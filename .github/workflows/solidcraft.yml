@@ -32,4 +32,5 @@ jobs:
           RETRY_FAILED: ${{ inputs.retry_failed }}
         run: |
           test -n "$COPR_BUILD_CONFIG"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash components/third-party-repos/solidcraft/track-release.sh
