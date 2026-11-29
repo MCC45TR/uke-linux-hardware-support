@@ -1,12 +1,13 @@
 Name:           thirparty-repos
-Version:        1.4.0
-Release:        2%{?dist}
+Version:        2.0.0
+Release:        1%{?dist}
 Summary:        Optional third-party DNF repositories for Uke
 License:        MIT
 URL:            https://github.com/MCC45TR/uke-linux-hardware-support/tree/main/components/third-party-repos
 Source0:        LICENSE
 Source1:        README.md
 Source2:        uke-google-chrome.repo
+Source3:        uke-solidcraft.repo
 Source4:        chrome-defaults
 Source5:        uke-vscode.repo
 Source6:        uke-brave.repo
@@ -22,20 +23,10 @@ Source20:       uke-chatgpt-preview.repo
 Source21:       RPM-GPG-KEY-uke-chatgpt.asc
 Source22:       uke-rpmfusion-nvidia-driver.repo
 ExclusiveArch:  aarch64
-Requires:       %{name}-google-chrome = %{version}-%{release}
-Requires:       %{name}-vscode = %{version}-%{release}
-Requires:       %{name}-brave = %{version}-%{release}
-Requires:       %{name}-mullvad = %{version}-%{release}
-Requires:       %{name}-1password = %{version}-%{release}
-Requires:       %{name}-fedora = %{version}-%{release}
-Requires:       %{name}-onlyoffice = %{version}-%{release}
-Requires:       %{name}-brave-nightly = %{version}-%{release}
-Requires:       %{name}-vivaldi = %{version}-%{release}
-Requires:       %{name}-cursor = %{version}-%{release}
-Requires:       %{name}-warp = %{version}-%{release}
-Requires:       %{name}-anydesk = %{version}-%{release}
-Requires:       %{name}-chatgpt = %{version}-%{release}
-Obsoletes:      %{name}-solidcraft < %{version}
+Provides:       %{name}-google-chrome = %{version}-%{release}
+Provides:       %{name}-solidcraft = %{version}-%{release}
+Obsoletes:      %{name}-google-chrome < %{version}-%{release}
+Obsoletes:      %{name}-solidcraft < %{version}-%{release}
 Obsoletes:      %{name}-orcaslicer < %{version}
 Obsoletes:      %{name}-rustdesk < %{version}
 Obsoletes:      %{name}-bruno < %{version}
@@ -43,15 +34,8 @@ Obsoletes:      %{name}-trilium < %{version}
 Obsoletes:      %{name}-ferdium < %{version}
 
 %description
-Select optional third-party RPM repositories on Fedora Rawhide AArch64.
-Install applications through DNF after repository setup.
-
-%package google-chrome
-Summary:        Google Chrome ARM64 repository for DNF
-
-%description google-chrome
-Register Google's ARM64 repository for Chrome Stable, Beta,
-Dev and Canary with Google RPM signature verification.
+Register the Google Chrome and SolidCraft repositories on Fedora Rawhide
+AArch64. Additional repository definitions are available as separate packages.
 
 %package vscode
 Summary:        Visual Studio Code and Insiders ARM64 repository for DNF
@@ -135,6 +119,7 @@ cp %{SOURCE1} README.md
 
 %install
 install -Dm0644 %{SOURCE2} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-google-chrome.repo
+install -Dm0644 %{SOURCE3} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-solidcraft.repo
 install -Dm0644 %{SOURCE5} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-vscode.repo
 install -Dm0644 %{SOURCE6} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-brave.repo
 install -Dm0644 %{SOURCE7} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-mullvad.repo
@@ -155,10 +140,8 @@ done
 %files
 %license LICENSE
 %doc README.md
-
-%files google-chrome
-%license LICENSE
 %config(noreplace) %{_sysconfdir}/yum.repos.d/uke-google-chrome.repo
+%config(noreplace) %{_sysconfdir}/yum.repos.d/uke-solidcraft.repo
 %config(noreplace) %{_sysconfdir}/default/google-chrome
 %config(noreplace) %{_sysconfdir}/default/google-chrome-beta
 %config(noreplace) %{_sysconfdir}/default/google-chrome-unstable
@@ -214,6 +197,10 @@ done
 %{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-uke-chatgpt.asc
 
 %changelog
+* Sun Nov 29 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 2.0.0-1
+- Register Chrome and SolidCraft directly from the main configuration RPM.
+- Keep the other repository definitions available for explicit installation.
+
 * Sun Nov 22 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 1.4.0-2
 - Register the AArch64 Fedora Workstation repositories without the Fedora opt-in tool dependency.
 

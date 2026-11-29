@@ -1,0 +1,35 @@
+name: Track SolidCraft stable RPM releases
+on:
+  schedule:
+    - cron: '46 */3 * * *'
+  workflow_dispatch:
+    inputs:
+      retry_failed:
+        description: Retry a failed or canceled build for the current stable release
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: solidcraft-stable
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'MCC45TR/uke-linux-hardware-support' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container: registry.fedoraproject.org/fedora:rawhide
+    steps:
+      - name: Install COPR and release tracking tools
+        run: dnf5 -y install copr-cli curl git jq
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Submit new stable ARM64 releases to Uke COPR
+        shell: bash
+        env:
+          COPR_BUILD_CONFIG: ${{ secrets.COPR_MESA_CONFIG }}
+          RETRY_FAILED: ${{ inputs.retry_failed }}
+        run: |
+          test -n "$COPR_BUILD_CONFIG"
+          bash components/third-party-repos/solidcraft/track-release.sh

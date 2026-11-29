@@ -1,24 +1,21 @@
 # Third-party DNF repositories for Uke
 
-On Fedora Rawhide AArch64, install `thirparty-repos` from Uke Unstable.
+On Fedora Rawhide AArch64, install `thirparty-repos` from Uke Unstable to
+register the Google Chrome and SolidCraft repositories.
 
 ```sh
 sudo dnf install thirparty-repos
+sudo dnf install google-chrome-stable solidcraft
 ```
 
-This package registers the following signed RPM repositories.
+Google publishes Chrome Stable, Beta, Dev and Canary in its signed ARM64
+repository. Uke COPR publishes the upstream stable SolidCraft ARM64 release
+in a signed repository. DNF can update both applications normally.
 
-- Google Chrome Stable, Beta, Dev and Canary
-- Brave Stable and Nightly
-- Vivaldi Stable
-- Visual Studio Code and Insiders
-- Cursor
-- Warp Terminal
-- Mullvad VPN Stable
-- 1Password CLI
-- ONLYOFFICE Desktop Editors
-- AnyDesk
-- RPM Fusion NVIDIA Driver from Fedora Workstation, disabled by default
-- OpenAI's ChatGPT desktop preview, disabled by default
+Other repository definitions are available individually as
+`thirparty-repos-<name>`.
 
-Install applications in a separate DNF transaction.
+- `1password`, `anydesk`, `brave`, `brave-nightly`, `cursor`, `mullvad`,
+  `onlyoffice`, `vivaldi`, `vscode` and `warp`
+- `fedora` for the Fedora Workstation RPM Fusion NVIDIA Driver repository
+  and `chatgpt` for the OpenAI desktop preview, both disabled by default
