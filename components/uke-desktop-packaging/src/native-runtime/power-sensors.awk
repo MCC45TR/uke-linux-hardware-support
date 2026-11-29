@@ -32,6 +32,7 @@ function check() {
         print "BuildRequires: glib2-devel >= 2.76\nBuildRequires: gcc python3 umockdev dbus-daemon systemd-rpm-macros"
     } else {
         print "Patch9997: 0001-initialize-before-dbus-name.patch\nPatch9998: 0002-uke-dual-light.patch"
+        print "Patch9999: 0003-uke-prefer-ready-native-proximity.patch\nPatch10000: 0004-skip-trigger-discovery-for-untriggered-buffers.patch"
         print "Source9996: uke-ssc.cil\nSource9997: dual-light.h\nSource9998: dual-light.cpp"
         print "BuildRequires: gcc-c++ pkgconfig(libssc)\nRequires: libssc >= 0.4.4-3"
         print "Provides: iio-sensor-proxy(ssc) = 1\nProvides: iio-sensor-proxy(uke-dual-light) = 1"

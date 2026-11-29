@@ -1,0 +1,131 @@
+From: Uke Maintainers <75160848+MCC45TR@users.noreply.github.com>
+Subject: [PATCH] sensor-proxy: select the fitted Uke proximity switch at startup
+
+The kernel can register the proximity input after the initial GUdev
+scan, when the legacy SSC backend has already been selected. Recheck
+the versioned native input before opening the proximity driver. Allow
+up to one second for its add event on the fitted provider. Keep
+discovery and selection of the other sensors in their existing order.
+Use the previous SSC choice if the native input remains unavailable.
+
+Signed-off-by: Uke Maintainers <75160848+MCC45TR@users.noreply.github.com>
+---
+diff --git a/src/iio-sensor-proxy.c b/src/iio-sensor-proxy.c
+index 702d58e02fe7cfb9a339b39fe0b6fa2746cb4529..77072067ba046af74efe46ab5a5ec8dfb3f4c9e1 100644
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -706,6 +706,95 @@ name_lost_handler (GDBusConnection *connection,
+ 	exit (0);
+ }
+ 
++#ifdef HAS_LIBSSC
++typedef struct {
++	GMainLoop *loop;
++	GUdevDevice *device;
++} UkeProximityWait;
++
++static gboolean
++is_uke_proximity_input (GUdevDevice *device)
++{
++	GUdevDevice *parent;
++	gboolean matches;
++
++	if (!g_udev_device_get_device_file (device))
++		return FALSE;
++
++	parent = g_udev_device_get_parent_with_subsystem (device, "iio", NULL);
++	if (!parent)
++		return FALSE;
++
++	matches = g_strcmp0 (g_udev_device_get_sysfs_attr (parent, "name"), "uke-ssc-proximity") == 0 &&
++		  g_strcmp0 (g_udev_device_get_sysfs_attr (parent, "ssc_proximity_input_abi"), "1") == 0;
++	g_object_unref (parent);
++
++	return matches && driver_discover (&input_proximity, device);
++}
++
++static void
++uke_proximity_added (GUdevClient *client,
++		     const gchar *action,
++		     GUdevDevice *device,
++		     gpointer user_data)
++{
++	UkeProximityWait *wait = user_data;
++
++	if (g_strcmp0 (action, "add") == 0 && is_uke_proximity_input (device)) {
++		g_set_object (&wait->device, device);
++		g_main_loop_quit (wait->loop);
++	}
++}
++
++static gboolean
++uke_proximity_timed_out (gpointer user_data)
++{
++	g_main_loop_quit (user_data);
++	return G_SOURCE_REMOVE;
++}
++
++static GUdevDevice *
++wait_for_uke_proximity (void)
++{
++	const gchar * const subsystems[] = { "input", NULL };
++	g_autoptr(GMainContext) context = g_main_context_new ();
++	g_autoptr(GMainLoop) loop = g_main_loop_new (context, FALSE);
++	UkeProximityWait wait = { .loop = loop };
++	GUdevClient *client;
++	GList *devices, *item;
++
++	/*
++	 * The kernel registers the fitted switch asynchronously. Subscribe
++	 * before enumerating and keep D-Bus and other sensors outside this wait.
++	 */
++	g_main_context_push_thread_default (context);
++	client = g_udev_client_new (subsystems);
++	g_signal_connect (client, "uevent", G_CALLBACK (uke_proximity_added), &wait);
++
++	devices = g_udev_client_query_by_subsystem (client, "input");
++	for (item = devices; item; item = item->next) {
++		if (is_uke_proximity_input (item->data)) {
++			wait.device = g_object_ref (item->data);
++			break;
++		}
++	}
++	g_list_free_full (devices, g_object_unref);
++
++	if (!wait.device) {
++		g_autoptr(GSource) timeout = g_timeout_source_new (1000);
++
++		g_source_set_callback (timeout, uke_proximity_timed_out, loop, NULL);
++		g_source_attach (timeout, context);
++		g_main_loop_run (loop);
++		g_source_destroy (timeout);
++	}
++
++	g_object_unref (client);
++	g_main_context_pop_thread_default (context);
++	return wait.device;
++}
++#endif
++
+ static void
+ bus_acquired_handler (GDBusConnection *connection,
+ 		      const gchar     *name,
+@@ -744,6 +833,18 @@ bus_acquired_handler (GDBusConnection *connection,
+ 		if (!driver_type_exists (data, i))
+ 			continue;
+ 
++#ifdef HAS_LIBSSC
++		if (i == DRIVER_TYPE_PROXIMITY && DRIVER_FOR_TYPE(i) == &ssc_proximity &&
++		    g_file_test ("/sys/bus/platform/devices/firmware:ssc-sensors", G_FILE_TEST_IS_DIR)) {
++			GUdevDevice *native = wait_for_uke_proximity ();
++
++			if (native) {
++				g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
++				UDEV_DEVICE_FOR_TYPE(i) = native;
++				DRIVER_FOR_TYPE(i) = &input_proximity;
++			}
++		}
++#endif
+ 		sensor_device = driver_open (DRIVER_FOR_TYPE(i), UDEV_DEVICE_FOR_TYPE(i),
+ 					     driver_type_to_callback_func (data->drivers[i]->type), data);
+ 		if (!sensor_device) {
