@@ -26,6 +26,7 @@ function check() {
     sources++; print
     if (name=="upower") {
         print "Patch9997: 0001-required-threshold-write-errors.patch\nPatch9998: 0002-preserve-reported-health-capacity.patch\nPatch9999: 0003-recognize-standard-wireless-supplies.patch"
+        print "Patch10001: 0005-wait-for-native-ssc-accelerometer-at-startup.patch"
         print "Patch10000: 0004-recover-late-capacity-units.patch\nSource9994: upower-late-capacity.sh"
         print "Patch10001: 0005-deterministic-history-selftest.patch"
         print "Source9996: upower-threshold-contract.sh\nSource9997: upower-health-contract.sh\nSource9998: upower-fixture.sh\nSource9999: ac-net-discharge.umockdev"
@@ -33,6 +34,7 @@ function check() {
     } else {
         print "Patch9997: 0001-initialize-before-dbus-name.patch\nPatch9998: 0002-uke-dual-light.patch"
         print "Patch9999: 0003-uke-prefer-ready-native-proximity.patch\nPatch10000: 0004-skip-trigger-discovery-for-untriggered-buffers.patch"
+        print "Patch10001: 0005-wait-for-native-ssc-accelerometer-at-startup.patch"
         print "Source9996: uke-ssc.cil\nSource9997: dual-light.h\nSource9998: dual-light.cpp"
         print "BuildRequires: gcc-c++ pkgconfig(libssc)\nRequires: libssc >= 0.4.4-3"
         print "Provides: iio-sensor-proxy(ssc) = 1\nProvides: iio-sensor-proxy(uke-dual-light) = 1"

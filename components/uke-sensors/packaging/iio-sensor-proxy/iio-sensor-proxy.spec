@@ -12,6 +12,7 @@ Patch0: 0001-initialize-before-dbus-name.patch
 Patch1: 0002-uke-dual-light.patch
 Patch2: 0003-uke-prefer-ready-native-proximity.patch
 Patch3: 0004-skip-trigger-discovery-for-untriggered-buffers.patch
+Patch4: 0005-wait-for-native-ssc-accelerometer-at-startup.patch
 BuildRequires: gcc gcc-c++ meson ninja-build pkgconf-pkg-config systemd-rpm-macros
 BuildRequires: python3 = 3.15.2-1.fc46
 BuildRequires: meson = 1.12.1-2.fc46
