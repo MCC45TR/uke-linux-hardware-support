@@ -1,0 +1,24 @@
+[Unit]
+Description=Restore verified Uke wall time before calendar timers
+DefaultDependencies=no
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+RequiresMountsFor=/var/lib/senemos/installation
+Wants=time-set.target
+Before=sysinit.target time-set.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/senemos-uke/uke-install-profile clock-restore
+RemainAfterExit=yes
+TimeoutStartSec=8
+StateDirectory=senemos/installation
+StateDirectoryMode=0700
+UMask=0077
+CapabilityBoundingSet=CAP_SYS_TIME
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=sysinit.target
