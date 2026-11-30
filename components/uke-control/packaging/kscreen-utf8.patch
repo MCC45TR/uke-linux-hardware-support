@@ -1,0 +1,46 @@
+--- a/ukectl/src/process.rs
++++ b/ukectl/src/process.rs
+@@ -92,11 +92,15 @@
+     reader.set_nonblocking(true)?;
+     let stderr = OwnedFd::from(writer.try_clone()?);
+     let writer = OwnedFd::from(writer);
++    let explicit_locale = command.get_envs()
++        .any(|(key, value)| key == "LC_ALL" && value.is_some());
++    if !explicit_locale {
++        command.env("LC_ALL", "C");
++    }
+     let mut child = command
+         .stdin(Stdio::null())
+         .stdout(Stdio::from(writer))
+         .stderr(Stdio::from(stderr))
+-        .env("LC_ALL", "C")
+         .env("SYSTEMD_COLORS", "0")
+         .env("SYSTEMD_PAGER", "cat")
+         .process_group(0)
+@@ -239,6 +243,15 @@
+     }
+ 
+     #[test]
++    fn preserves_explicit_child_locale() {
++        let mut child = shell("printf '%s' \"$LC_ALL\"");
++        child.env("LC_ALL", "C.UTF-8");
++        let (status, bytes) = capture(&mut child, Duration::from_secs(2), 16).unwrap();
++        assert!(status.success());
++        assert_eq!(bytes, b"C.UTF-8");
++    }
++
++    #[test]
+     fn rejects_truncated_output() {
+         let error = capture(&mut shell("printf data"), Duration::from_secs(2), 3).unwrap_err();
+         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+--- a/ukectl/src/plasma.rs
++++ b/ukectl/src/plasma.rs
+@@ -103,7 +103,7 @@
+ 
+ fn command(argument: &OsStr) -> std::io::Result<(ExitStatus, Vec<u8>)> {
+     let mut command = Command::new("/usr/bin/kscreen-doctor");
+-    command.arg(argument);
++    command.arg(argument).env("LC_ALL", "C.UTF-8");
+     process::capture(&mut command, Duration::from_secs(5), 65_536)
+ }
+ 

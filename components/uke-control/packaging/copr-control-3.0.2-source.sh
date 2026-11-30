@@ -38,6 +38,7 @@ printf '%s  %s\n' "$spec_hash" "$work/parent.spec" "$rust_hash" "$rust_source" |
 
 tar --no-same-permissions -xJf "$rust_source" -C "$work/rust"
 sed -i 's/^version = "3\.0\.1"$/version = "3.0.2"/' "$work/rust/ukectl/Cargo.toml"
+git -C "$work/rust" apply "$packaging/kscreen-utf8.patch"
 archive_args=(--sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner)
 tar "${archive_args[@]}" -cJf "$rust_source" -C "$work/rust" ukectl
 read -r next_rust_hash _ < <(sha256sum "$rust_source")
@@ -47,7 +48,7 @@ tar "${archive_args[@]}" --mode=u=rwX,go=rX -cJf "$work/SOURCES/uke-control-spea
 spec=$work/SPECS/uke-control.spec
 sed -e 's/^%global uke_control_version 3\.0\.1$/%global uke_control_version 3.0.2/' \
     -e "s/^echo $rust_hash /echo $next_rust_hash /" \
-    -e '/^%changelog$/a\* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1\n- Publish the fitted sound card after the speaker provisioning job completes.\n' \
+    -e '/^%changelog$/a\* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1\n- Publish the fitted sound card after the speaker provisioning job completes.\n- Keep the KScreen subprocess in a UTF-8 locale.\n' \
     "$work/parent.spec" > "$spec"
 bash "$packaging/fold-speaker-discovery-spec.sh" "$spec"
 rpmbuild -bs --nodeps --target aarch64 --define 'dist .fc46' --define '_buildhost uke-builder' \
