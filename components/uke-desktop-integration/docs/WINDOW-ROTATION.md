@@ -1,7 +1,8 @@
 # Windows after a screen rotation
 
-1 December 2026. Package: `uke-keep-windows-inside` (optional, disabled after
-installation).
+1 December 2026. Package: `uke-keep-windows-inside`, recommended by
+`uke-kde-plasma-meta`. The script is enabled by default and the package can be
+removed.
 
 ## Problem
 
@@ -16,10 +17,10 @@ changes, reduces those that are too large, and restores their earlier place when
 the screen is rotated back. Maximised, full-screen and tiled windows are left
 alone. No KDE file is replaced.
 
-Enable it per user in System Settings > Window Management > KWin Scripts, or:
+Turn it off per user in System Settings > Window Management > KWin Scripts, or:
 
 ```sh
-kwriteconfig6 --file kwinrc --group Plugins --key keep-windows-insideEnabled true
+kwriteconfig6 --file kwinrc --group Plugins --key keep-windows-insideEnabled false
 qdbus-qt6 org.kde.KWin /KWin reconfigure
 ```
 
@@ -30,6 +31,8 @@ qdbus-qt6 org.kde.KWin /KWin reconfigure
 | Tablet, first version, 5 rotation positions | 0 windows outside |
 | Tablet, current version, position after rotating back | restored |
 | Tablet, size after rotating back | confirmed in use by the tester |
+| Tablet, no user setting | script loads by default |
+| Tablet, user setting `false` | script is unloaded; loads again when the setting is removed |
 | RPM | source and binary package build; not installed on a tablet |
 
 The tablet tests used a copy in `~/.local/share/kwin/scripts`.

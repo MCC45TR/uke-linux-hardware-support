@@ -39,6 +39,6 @@
     "spectacle", "system-config-printer", "systemd-pam", "tar", "udisks2", "vulkan-tools",
     "wireplumber", "xsettingsd"
   ],
-  "recommended_device_packages": ["uke-plasma-controls"],
+  "recommended_device_packages": ["uke-plasma-controls", "uke-keep-windows-inside"],
   "removable_recommendations": true
 }
