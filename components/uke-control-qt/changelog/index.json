@@ -4,15 +4,16 @@
     {
       "version": "7.3.5 → 7.3.6",
       "date": "2026-11-28",
-      "summary": "Built-in display and dock modes",
+      "summary": "Built-in display, HDR10 and dock modes",
       "changes": [
-        "Use the built-in display at its native 3200 × 2136 resolution and up to 144 Hz.",
+        "Use the built-in display at 3200 × 2136 or 1200 × 801 with refresh rates up to 144 Hz.",
+        "Display HDR10 video on the built-in panel at 60 or 144 Hz when the player supplies HDR metadata to Plasma.",
+        "Wake the built-in display after screen blanking while the tablet stays awake.",
         "Use a tested 4K 60 Hz external display alongside the built-in panel.",
         "Avoid empty DisplayPort audio reports at startup while no monitor is connected.",
-        "Reduce startup warnings from optional Wi-Fi firmware lookups.",
+        "Reduce Wi-Fi startup warnings from optional firmware lookups and recognize the WCN6750 firmware notification.",
         "Avoid an unnecessary GPU lookup when opening the display controller.",
-        "Start microphone reads when recording begins, reducing audio warnings during device discovery.",
-        "Recognize the WCN6750 Wi-Fi firmware startup notification without an incorrect warning."
+        "Start microphone reads when recording begins, reducing audio warnings during device discovery."
       ]
     }
   ],
