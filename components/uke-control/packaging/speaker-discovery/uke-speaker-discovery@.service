@@ -1,0 +1,17 @@
+[Unit]
+Description=Publish the Uke sound card after speaker provisioning for %I
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+BindsTo=dev-snd-%i.device
+Wants=uke-speaker-provision@%i.service
+After=dev-snd-%i.device uke-speaker-provision@%i.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/uke-control/uke-speaker-discovery %I
+TimeoutStartSec=3s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ReadWritePaths=/sys/devices/platform/sound-uke/sound

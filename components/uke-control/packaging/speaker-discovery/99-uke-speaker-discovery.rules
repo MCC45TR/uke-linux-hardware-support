@@ -1,0 +1,14 @@
+# Keep the existing speaker provisioning path ahead of sound server discovery.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC[0-9]*", DEVPATH=="/devices/platform/sound-uke/sound/card[0-9]*/controlC[0-9]*", ATTRS{id}=="POCOPadX1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="uke-speaker-discovery@%k.service"
+
+ACTION!="change", GOTO="uke_speaker_discovery_end"
+SUBSYSTEM!="sound", GOTO="uke_speaker_discovery_end"
+KERNEL!="card[0-9]*", GOTO="uke_speaker_discovery_end"
+DEVPATH!="/devices/platform/sound-uke/sound/card[0-9]*", GOTO="uke_speaker_discovery_end"
+ATTR{id}!="POCOPadX1", GOTO="uke_speaker_discovery_end"
+
+ENV{SYNTH_ARG_UkeSpeakerReady}=="1", GOTO="uke_speaker_discovery_end"
+IMPORT{db}=="SOUND_INITIALIZED", GOTO="uke_speaker_discovery_end"
+ENV{SOUND_INITIALIZED}=""
+
+LABEL="uke_speaker_discovery_end"

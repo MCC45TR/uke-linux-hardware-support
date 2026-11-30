@@ -1,0 +1,2 @@
+dc7bd07e293a36f2ce34554441b6ef8bfa6350b685dde38ca2ca215bf61ec835  usr/lib/udev/rules.d/70-uke-speaker-provision.rules
+336dc42796ffadc461533a66ef743214a67879dfcabbe2536e942cff0ba9e4e2  usr/lib/systemd/system/uke-speaker-provision@.service

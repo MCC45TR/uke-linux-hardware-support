@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -Eeuo pipefail
+
+if [[ $# != 1 || $1 != controlC* ]]; then
+    exit 64
+fi
+index=${1#controlC}
+[[ $index =~ ^[0-9]+$ ]] || exit 64
+card=/sys/devices/platform/sound-uke/sound/card$index
+
+# The hardware may disappear before this queued job starts.
+if ! control=$(readlink -e -- "/sys/class/sound/$1"); then
+    exit 0
+fi
+[[ $control == "$card/$1" && $(< "$card/id") == POCOPadX1 ]] || exit 0
+IFS= read -r uuid < /proc/sys/kernel/random/uuid
+printf 'change %s UkeSpeakerReady=1\n' "$uuid" > "$card/uevent"
