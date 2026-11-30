@@ -11,7 +11,8 @@
         "Avoid empty DisplayPort audio reports at startup while no monitor is connected.",
         "Reduce startup warnings from optional Wi-Fi firmware lookups.",
         "Avoid an unnecessary GPU lookup when opening the display controller.",
-        "Start microphone reads when recording begins, reducing audio warnings during device discovery."
+        "Start microphone reads when recording begins, reducing audio warnings during device discovery.",
+        "Recognize the WCN6750 Wi-Fi firmware startup notification without an incorrect warning."
       ]
     }
   ],
