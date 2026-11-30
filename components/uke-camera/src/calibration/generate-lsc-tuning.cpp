@@ -19,6 +19,7 @@ constexpr std::size_t sensorHeight = 13;
 constexpr std::size_t outputWidth = 17;
 constexpr std::size_t channelCount = 4;
 constexpr double gainScale = 64.0;
+constexpr double minimumGain = 1.0 / gainScale;
 constexpr double maximumGain = 255.0 / gainScale;
 
 using Payload = std::array<std::uint8_t, checksumOffset + 1>;
@@ -64,6 +65,7 @@ std::array<double, 3> rgb(const Mesh &mesh, std::size_t x, std::size_t y)
 bool makeTuning(const Mesh &mesh, Tuning &tuning)
 {
     const auto reference = rgb(mesh, sensorWidth / 2, sensorHeight / 2);
+    double peakGain = 0.0;
     for (std::size_t y = 0; y < outputWidth; ++y) {
         const double sourceY = y * (sensorHeight - 1.0) / (outputWidth - 1.0);
         const auto firstRow = static_cast<std::size_t>(sourceY);
@@ -77,11 +79,20 @@ bool makeTuning(const Mesh &mesh, Tuning &tuning)
             for (std::size_t channel = 0; channel < tuning.size(); ++channel) {
                 const double sensitivity = first[channel] * (1 - weight) + next[channel] * weight;
                 const double gain = reference[channel] / sensitivity;
-                if (gain < 1.0 / gainScale || gain > maximumGain)
-                    return false;
-
+                peakGain = std::max(peakGain, gain);
                 tuning[channel][y * outputWidth + x] = gain;
             }
+        }
+    }
+
+    // SoftISP uses UQ<2, 6>. A single scale preserves the spatial and
+    // channel ratios when a fitted mesh needs more headroom.
+    for (auto &channel : tuning) {
+        for (double &gain : channel) {
+            if (peakGain > maximumGain)
+                gain = gain / peakGain * maximumGain;
+            if (gain < minimumGain)
+                return false;
         }
     }
 
