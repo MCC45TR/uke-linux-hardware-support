@@ -17,6 +17,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control 3.0.2",
+      "date": "2026-11-30",
+      "summary": "Fitted speaker startup and Plasma display fixes",
+      "changes": [
+        "Let speaker provisioning finish before making the internal sound card available to the audio session.",
+        "Keep Plasma display settings and adaptive refresh in a UTF-8 locale when they query or change screen settings."
+      ]
+    },
+    {
       "version": "Uke Control 1.6.0-26",
       "date": "2026-11-28",
       "summary": "Update channel changes appear immediately",

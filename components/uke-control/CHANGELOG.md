@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.0.2 — 2026-11-30
+
+Order fitted speaker discovery after protected speaker provisioning. Use a
+UTF-8 locale for Plasma display settings and adaptive refresh. Published as
+an AArch64 update through [COPR](https://copr.fedorainfracloud.org/coprs/build/11408493/).
+
 ## 2.8.0 — 2026-11-01
 
 Add a declared unstable package transition for the reviewed at-spi2-core,
