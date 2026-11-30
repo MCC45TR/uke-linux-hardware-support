@@ -48,7 +48,7 @@ tar "${archive_args[@]}" --mode=u=rwX,go=rX -cJf "$work/SOURCES/uke-control-spea
 spec=$work/SPECS/uke-control.spec
 sed -e 's/^%global uke_control_version 3\.0\.1$/%global uke_control_version 3.0.2/' \
     -e "s/^echo $rust_hash /echo $next_rust_hash /" \
-    -e '/^%changelog$/a\* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1\n- Publish the fitted sound card after the speaker provisioning job completes.\n- Keep the KScreen subprocess in a UTF-8 locale.\n' \
+    -e '/^%changelog$/a\* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1\n- Publish the fitted sound card after the speaker provisioning job completes.\n- Keep KScreen subprocesses in a UTF-8 locale.\n' \
     "$work/parent.spec" > "$spec"
 bash "$packaging/fold-speaker-discovery-spec.sh" "$spec"
 rpmbuild -bs --nodeps --target aarch64 --define 'dist .fc46' --define '_buildhost uke-builder' \

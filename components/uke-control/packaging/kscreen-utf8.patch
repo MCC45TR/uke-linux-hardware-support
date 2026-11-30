@@ -35,12 +35,46 @@
          assert_eq!(error.kind(), io::ErrorKind::InvalidData);
 --- a/ukectl/src/plasma.rs
 +++ b/ukectl/src/plasma.rs
-@@ -103,7 +103,7 @@
- 
- fn command(argument: &OsStr) -> std::io::Result<(ExitStatus, Vec<u8>)> {
-     let mut command = Command::new("/usr/bin/kscreen-doctor");
--    command.arg(argument);
-+    command.arg(argument).env("LC_ALL", "C.UTF-8");
-     process::capture(&mut command, Duration::from_secs(5), 65_536)
+@@ -101,8 +101,14 @@
+     (panel, ready)
  }
  
++pub(crate) fn kscreen_command() -> Command {
++    let mut command = Command::new("/usr/bin/kscreen-doctor");
++    command.env("LC_ALL", "C.UTF-8");
++    command
++}
++
+ fn command(argument: &OsStr) -> std::io::Result<(ExitStatus, Vec<u8>)> {
+-    let mut command = Command::new("/usr/bin/kscreen-doctor");
++    let mut command = kscreen_command();
+     command.arg(argument);
+     process::capture(&mut command, Duration::from_secs(5), 65_536)
+ }
+--- a/ukectl/src/refresh.rs
++++ b/ukectl/src/refresh.rs
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use crate::{boot, media_signals::{self, Signals}, process, state};
++use crate::{boot, media_signals::{self, Signals}, plasma, process, state};
+ use serde::{Deserialize, Serialize};
+ use serde_json::{json, Value};
+ use std::env;
+@@ -15,7 +15,6 @@
+ use wayland_client::{backend::WaylandError, delegate_noop, protocol::{wl_callback, wl_registry, wl_seat}, Connection, Dispatch, EventQueue, QueueHandle};
+ use wayland_protocols::ext::idle_notify::v1::client::{ext_idle_notification_v1 as idle_notification, ext_idle_notifier_v1 as idle_notifier};
+ 
+-const KSCREEN: &str = "/usr/bin/kscreen-doctor";
+ const MAX_MESSAGE: usize = 65_536;
+ const POLL_ERROR: libc::c_short = libc::POLLERR | libc::POLLNVAL;
+ 
+@@ -40,7 +39,7 @@
+ fn token(value: &str) -> bool { !value.is_empty() && value.len() <= 32 && value.bytes().all(|byte| byte.is_ascii_digit()) }
+ 
+ fn screen(arguments: &[&str]) -> Result<Vec<u8>, String> {
+-    let mut command = Command::new(KSCREEN);
++    let mut command = plasma::kscreen_command();
+     command.args(arguments);
+     unsafe { command.pre_exec(media_signals::unblock); }
+     let (status, bytes) = process::capture(&mut command, Duration::from_secs(4), 1 << 20)
