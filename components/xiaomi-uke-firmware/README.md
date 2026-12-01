@@ -1,5 +1,8 @@
 # xiaomi-uke-firmware
 
+
+The [firmware profile guide](docs/firmware-profiles.md) covers local HyperOS 4
+imports and selection alongside the default OS3 runtime package.
 30 October 2026: unstable builds this component independently on Rawhide AArch64.
 The [dated notice review](manifests/firmware-notice-review-20261030.json) verifies
 seven exact OEM file mappings to Apache-2.0 text. Redistribution evidence for
