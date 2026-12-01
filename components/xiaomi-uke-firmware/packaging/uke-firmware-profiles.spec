@@ -1,5 +1,5 @@
 Name:           uke-firmware-profiles
-Version:        1.1.1
+Version:        1.1.2
 Release:        1%{?dist}
 Summary:        Import verified local POCO Pad X1 firmware profiles
 License:        MIT
@@ -73,6 +73,9 @@ fi
 %{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
 
 %changelog
+* Tue Dec 01 2026 Uke contributors - 1.1.2-1
+- Allow the accepted fallback boot to remove an inactive failed profile.
+
 * Tue Dec 01 2026 Uke contributors - 1.1.1-1
 - Keep the sensor firmware binding installed while a runtime profile is selected.
 

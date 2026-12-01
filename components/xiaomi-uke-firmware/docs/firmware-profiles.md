@@ -24,7 +24,8 @@ The previously accepted kernel
 retains its default profile. Use the existing `uke-control set-slot next`
 workflow to review and select the next boot. To return the trial kernel to
 the packaged profile, boot the accepted default kernel and run
-`sudo uke-firmware-profile disable RELEASE`. Status verifies disk contents.
+`sudo uke-firmware-profile disable RELEASE`. This also removes profiles for
+inactive releases whose trial slot became unbootable. Status verifies disk contents.
 The module loader and SSC cache consume the selected files on the next boot.
 A release with an older profile can be switched back to its packaged firmware
 with `disable` before creating the new profile. Disable selected profiles

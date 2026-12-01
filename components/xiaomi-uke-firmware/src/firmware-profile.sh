@@ -172,7 +172,7 @@ verify_abi() {
 }
 
 slot_preflight() {
-    local release=$1 current state
+    local release=$1 check_trial=${2:-true} current state
     [[ $EUID == 0 ]] || die 'Administrator authentication is required'
     [[ $(uname -m) == aarch64 ]] || die 'Expected an AArch64 Uke device'
     grep -zFxq 'xiaomi,uke' /sys/firmware/devicetree/base/compatible ||
@@ -181,21 +181,24 @@ slot_preflight() {
         die 'Expected the Uke SM7675 device tree'
     current=$(uname -r)
     [[ $release != "$current" ]] || die 'Select an inactive kernel to keep the current boot coherent'
-    [[ ! -s /sys/module/firmware_class/parameters/path || -z $(</sys/module/firmware_class/parameters/path) ]] ||
-        die 'An override for firmware_class.path is already set'
+    if [[ $check_trial == true ]]; then
+        [[ ! -s /sys/module/firmware_class/parameters/path || -z $(</sys/module/firmware_class/parameters/path) ]] ||
+            die 'An override for firmware_class.path is already set'
+    fi
     [[ $(stat -c '%u:%a:%F' "$updates") == '0:755:directory' && ! -L $updates ]] ||
         die 'Expected the original firmware updates directory'
     [[ ! -e $updates/$current && ! -L $updates/$current ]] ||
         die 'The running kernel must retain its packaged firmware as a fallback'
     state=$(uke-control update status --json)
-    jq -e --arg active "$current" --arg trial "$release" '
+    jq -e --arg active "$current" --arg trial "$release" --argjson check_trial "$check_trial" '
         .complete and .running_kernel==$active and
         .current_slot==.next_boot_slot and (.pending_slot_switch|not) and
         .kernel_approval.running_kernel_approved and
         .kernel_approval.accepted_kernel==$active and
         .kernel_approval.accepted_slot==.current_slot and
-        ([.slots[] | select(.bootable) | .kernel_release] | sort)==([$active,$trial]|sort)
-    ' <<< "$state" >/dev/null || die 'A stable accepted boot and a separate bootable trial kernel are required'
+        (($check_trial|not) or
+         ([.slots[] | select(.bootable) | .kernel_release] | sort)==([$active,$trial]|sort))
+    ' <<< "$state" >/dev/null || die 'Verify the accepted boot and the requested trial state'
 }
 
 publish_profile() (
@@ -230,7 +233,7 @@ remove_profile() (
     [[ $EUID == 0 ]] || die 'Administrator authentication is required'
     exec 9>/run/lock/uke-firmware-profile.lock
     flock -n 9 || die 'Another profile operation is running'
-    slot_preflight "$release"
+    slot_preflight "$release" false
     if [[ -e $updates/$release/$profile_marker ]]; then
         # Even a damaged trial can be removed from an accepted fallback boot.
         tree_paths "$updates/$release" installed true
@@ -277,7 +280,7 @@ check_removal() {
 
 case ${1:-} in
     --help|-h) [[ $# == 1 ]] || die 'Unexpected argument'; usage ;;
-    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.1.1 ;;
+    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.1.2 ;;
     stage) [[ $# == 3 ]] || die 'Expected an OTA and a new output directory'; stage_ota "$2" "$3" ;;
     verify) [[ $# == 2 ]] || die 'Expected a staged directory'; verify_tree "$2" ;;
     enable) [[ $# == 3 ]] || die 'Expected an OTA and inactive kernel release'; publish_profile "$2" "$3" ;;
