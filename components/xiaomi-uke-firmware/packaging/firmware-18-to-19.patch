@@ -1,0 +1,52 @@
+--- a/uke-firmware.spec
++++ b/uke-firmware.spec
+@@ -10 +10 @@
+-Release: 18%{?dist}
++Release: 19%{?dist}
+@@ -72,0 +73,2 @@
++Source12: uke-iris-firmware-compat.conf
++Requires(posttrans): /usr/bin/systemd-tmpfiles
+@@ -124,0 +127 @@
++install -Dm644 %{SOURCE12} %{buildroot}/usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
+@@ -176,0 +180,31 @@
++
++# Apply the installed rule to a separate root so the RPM never owns the old path.
++(
++    set -eu
++    root=$(mktemp -d)
++    trap 'find "$root" -depth -delete' EXIT
++    name=uke-iris-firmware-compat.conf
++    firmware="$root/usr/lib/firmware/qcom/uke"
++    old="$firmware/vpu30_2v.mbn"
++    current="$firmware/video/vpu30_2v.mbn"
++    install -Dm644 "%{buildroot}/usr/lib/tmpfiles.d/$name" "$root/usr/lib/tmpfiles.d/$name"
++    install -Dm444 "%{buildroot}/usr/lib/firmware/qcom/uke/video/vpu30_2v.mbn" "$current"
++
++    systemd-tmpfiles --root="$root" --create "$name"
++    test "$(readlink "$old")" = video/vpu30_2v.mbn
++    cmp "$old" "$current"
++    systemd-tmpfiles --root="$root" --create "$name"
++    test "$(readlink "$old")" = video/vpu30_2v.mbn
++
++    unlink "$old"
++    printf 'fixture for separate local RPM\n' > "$old"
++    systemd-tmpfiles --root="$root" --create "$name"
++    test ! -L "$old"
++    grep -Fx 'fixture for separate local RPM' "$old"
++
++    unlink "$old"
++    ln -s local-vpu.mbn "$old"
++    systemd-tmpfiles --root="$root" --create "$name"
++    test "$(readlink "$old")" = local-vpu.mbn
++)
++
+@@ -177,0 +212 @@
++/usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
+@@ -220,0 +256,3 @@
++%posttrans
++/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
++
+@@ -221,0 +260,3 @@
++* Tue Dec 01 2026 Uke contributors - 3.0.304.0-19
++- Supply the legacy Iris firmware path when it is absent.
++
