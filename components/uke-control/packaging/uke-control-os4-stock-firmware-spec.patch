@@ -1,0 +1,50 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.2.2
++%global uke_control_version 3.3.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -34,6 +34,7 @@
+ Summary: Native Uke settings backend and command-line client
+ Provides: uke-control(frontend-v1) = 1
+ Provides: uke-control(charge-threshold-pair-v1) = 1
++Provides: uke-control(firmware-os4-cdsp-v1) = 1
+ Provides: uke-control(update-status-v1) = 1
+ Provides: uke-control(update-status-checkpoint-v2) = 1
+ Provides: uke-control(slot-selection-v1) = 1
+@@ -479,6 +480,7 @@
+ Source146: pogo-desktop-rust-payload.patch
+ Source147: uke-control-adreno-rust.tar.xz
+ Source148: uke-control-nt36532-rust.tar.xz
++Source149: uke-control-os4-stock-firmware.patch
+ BuildRequires: cmake
+ BuildRequires: pkgconfig(gstreamer-1.0)
+ Recommends: (mpv if plasma-workspace)
+@@ -527,6 +529,12 @@
+ echo 37e76819ee41c6570c268c4ed052b1b2bc7b23179addcc7a2fa524ebc4e3d67f "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
++printf '%%s  %%s\n' 8e618816eb9d475eb3697976989cf5cdaacce9a37f45ea08934ca4f1981db7ca %{SOURCE149} | sha256sum -c --strict --quiet -
++git apply --check --whitespace=error %{SOURCE149}
++git apply --whitespace=error %{SOURCE149}
++for input in Cargo.toml tools/fastrpc-integration/Cargo.toml tools/speaker-runtime/Cargo.toml; do
++    sed -i 's/^version = "3\.2\.2"$/version = "%{uke_control_version}"/' "$input"
++done
+ %cargo_prep
+ )
+ (
+@@ -5506,6 +5514,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 01 2026 Uke Linux Maintainers - 3.3.0-1
++- Admit matched HyperOS 4 CDSP and local authentication firmware while retaining the existing cohort.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.2.2-1
+ - Apply both battery thresholds through the guarded pair operation.
+ 
