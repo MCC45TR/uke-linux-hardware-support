@@ -27,7 +27,8 @@ the packaged profile, boot the accepted default kernel and run
 `sudo uke-firmware-profile disable RELEASE`. Status verifies disk contents.
 The module loader and SSC cache consume the selected files on the next boot.
 A release with an older profile can be switched back to its packaged firmware
-with `disable` before creating the new profile.
+with `disable` before creating the new profile. Disable selected profiles
+before removing the package so the ADSP and SSC data continue to match.
 
 The native CDSP importer verifies the selected higher-priority CDSP path
 before a slot can be selected. It accepts the retained stock and OS4 modem

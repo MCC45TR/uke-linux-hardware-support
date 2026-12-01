@@ -259,13 +259,30 @@ profile_status() {
     fi
 }
 
+check_removal() {
+    local dir digest expected
+    expected=$(jq -er '.files[]|select(.target_path=="adsp.mdt")|.sha256' "$manifest")
+    for dir in "$updates"/*-unstable; do
+        [[ -d $dir && ! -L $dir ]] || continue
+        if [[ -f $dir/$profile_marker && $(<"$dir/$profile_marker") == "$profile_owner" ]]; then
+            die "Disable the firmware profile for ${dir##*/} before removing this package"
+        fi
+        if [[ -f $dir/adsp.mdt && ! -L $dir/adsp.mdt ]]; then
+            digest=$(sha256sum < "$dir/adsp.mdt")
+            [[ ${digest%% *} != "$expected" ]] ||
+                die "Disable the firmware profile for ${dir##*/} before removing this package"
+        fi
+    done
+}
+
 case ${1:-} in
     --help|-h) [[ $# == 1 ]] || die 'Unexpected argument'; usage ;;
-    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.1.0 ;;
+    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.1.1 ;;
     stage) [[ $# == 3 ]] || die 'Expected an OTA and a new output directory'; stage_ota "$2" "$3" ;;
     verify) [[ $# == 2 ]] || die 'Expected a staged directory'; verify_tree "$2" ;;
     enable) [[ $# == 3 ]] || die 'Expected an OTA and inactive kernel release'; publish_profile "$2" "$3" ;;
     disable) [[ $# == 2 ]] || die 'Expected an inactive kernel release'; remove_profile "$2" ;;
+    check-remove) [[ $# == 1 ]] || die 'Unexpected argument'; check_removal ;;
     status) [[ $# == 2 ]] || die 'Expected a kernel release'; profile_status "$2" ;;
     early-adsp) [[ $# == 3 ]] || die 'Expected a staged directory and new archive'; early_adsp "$2" "$3" ;;
     *) usage >&2; exit 64 ;;
