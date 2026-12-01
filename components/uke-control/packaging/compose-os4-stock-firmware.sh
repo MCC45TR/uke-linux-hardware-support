@@ -18,5 +18,5 @@ trap 'rm -rf -- "$work"' EXIT
     patch --batch --forward --fuzz=0 -p1 < "$assets/uke-control-os4-stock-firmware-spec.patch"
     install -m644 "$assets/uke-control-os4-stock-firmware.patch" .
 )
-[[ $(rpmspec --target aarch64 --define 'dist .fc46' -q --srpm --qf '%{NAME}-%{VERSION}-%{RELEASE}' "$work/uke-control.spec") == uke-control-3.3.0-1.fc46 ]]
+[[ $(rpmspec --target aarch64 --define 'dist .fc46' -q --srpm --qf '%{NAME}-%{VERSION}-%{RELEASE}' "$work/uke-control.spec") == uke-control-3.3.1-1.fc46 ]]
 mv -T --no-copy --update=none-fail -- "$work" "$output"

@@ -5,7 +5,7 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.2.2
-+%global uke_control_version 3.3.0
++%global uke_control_version 3.3.1
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
@@ -29,7 +29,7 @@
  echo 37e76819ee41c6570c268c4ed052b1b2bc7b23179addcc7a2fa524ebc4e3d67f "%{SOURCE144}" | sha256sum -c --strict
  tar -xJf "%{SOURCE144}"
  cd ukectl
-+printf '%%s  %%s\n' 8e618816eb9d475eb3697976989cf5cdaacce9a37f45ea08934ca4f1981db7ca %{SOURCE149} | sha256sum -c --strict --quiet -
++printf '%%s  %%s\n' 607eb11506b4ec8a32d678232f87ad3306507b9246e9de30d5cbeafef9060cd7 %{SOURCE149} | sha256sum -c --strict --quiet -
 +git apply --check --whitespace=error %{SOURCE149}
 +git apply --whitespace=error %{SOURCE149}
 +for input in Cargo.toml tools/fastrpc-integration/Cargo.toml tools/speaker-runtime/Cargo.toml; do
@@ -42,7 +42,7 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
-+* Tue Dec 01 2026 Uke Linux Maintainers - 3.3.0-1
++* Tue Dec 01 2026 Uke Linux Maintainers - 3.3.1-1
 +- Admit matched HyperOS 4 CDSP and local authentication firmware while retaining the existing cohort.
 +
  * Mon Nov 30 2026 Uke Linux Maintainers - 3.2.2-1

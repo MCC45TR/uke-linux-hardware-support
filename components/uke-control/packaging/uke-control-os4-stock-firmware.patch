@@ -1,5 +1,5 @@
 diff --git a/src/managed_firmware/entry.rs b/src/managed_firmware/entry.rs
-index 0f9f189f..c0965e44 100644
+index 0f9f189f..1174bc2c 100644
 --- a/src/managed_firmware/entry.rs
 +++ b/src/managed_firmware/entry.rs
 @@ -13,7 +13,7 @@ use crate::sha256::sha256;
@@ -11,15 +11,6 @@ index 0f9f189f..c0965e44 100644
  use super::profiles::{self, qualified_idle_source, unstable_release};
  use super::publish::{prepare_managed, publish_family, Families, Family};
  use super::stock;
-@@ -22,7 +22,7 @@ use super::storage::{component, present, read_file, require, trusted, Directory}
- const PROFILES: &str = "/usr/share/senemos/uke";
- const MODULES: &str = "/usr/lib/modules";
- const FIRMWARE: &str = "/usr/lib/firmware";
--const USAGE: &str = "Usage: uke-cdsp-pogo-firmware --preflight | --preflight-auth | --inspect-stock | --provision-idle-current | --sync-installed | --prepare-target KERNEL_RELEASE | --verify-target KERNEL_RELEASE | --import KERNEL_RELEASE | --import-auth KERNEL_RELEASE";
-+const USAGE: &str = "Usage: uke-cdsp-pogo-firmware --preflight | --preflight-auth | --inspect-stock | --provision-idle-current | --sync-installed | --prepare-target KERNEL_RELEASE | --verify-target KERNEL_RELEASE | --import KERNEL_RELEASE | --import-auth KERNEL_RELEASE | --verify-cdsp-overlay DIRECTORY";
- 
- fn current_release() -> io::Result<String> {
-     let mut value = MaybeUninit::<libc::utsname>::uninit();
 @@ -123,6 +123,10 @@ fn sync(target: Option<&str>, verify_only: bool) -> io::Result<()> {
          (c"pogo-auth", Family::from([("devauth.mbn".into(), authentication)]))];
      let mut failed = false;
