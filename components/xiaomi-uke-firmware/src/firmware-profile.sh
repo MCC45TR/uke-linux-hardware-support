@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Import only the immutable firmware selections of the supported Uke OTA.
 set -Eeuo pipefail
-export LC_ALL=C
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 
 case $(realpath -e -- "${BASH_SOURCE[0]}") in
@@ -46,19 +46,41 @@ check_identity() {
 
 file_rows() {
     jq -er --arg selection "${1:-all}" '
-        .files[] | select($selection=="all" or (.target_path | startswith("qcom/uke/cdsp/") | not)) |
+        .files[] | select($selection!="legacy" or (.target_path | startswith("qcom/uke/cdsp/") | not)) |
         [.image,.source_path,.target_path,.bytes,.sha256] | @tsv' "$manifest"
+}
+
+profile_marker=.uke-os4-profile
+profile_owner=OS4.0.4.0.XOZCNXM
+
+tree_paths() {
+    local tree=$1 selection=$2 recovery=${3:-false}
+    [[ -d $tree && ! -L $tree ]] || die "Firmware directory is missing: $tree"
+    if [[ $(find "$tree" ! -type d ! -type f -printf x -quit) ]]; then
+        die 'Unexpected link or special file in firmware directory'
+    fi
+    if [[ $selection == installed ]]; then
+        [[ -f $tree/$profile_marker && $(<"$tree/$profile_marker") == "$profile_owner" &&
+           $(stat -c '%u:%a' -- "$tree/$profile_marker") == 0:644 ]] ||
+            die 'The installed profile marker is missing or invalid'
+    fi
+    local expected actual
+    expected=$(file_rows "$selection" | cut -f3 | sort)
+    actual=$(find "$tree" -type f -printf '%P\n' | sort)
+    if [[ $selection == installed ]]; then
+        actual=$(sed '/^\.uke-os4-profile$/d' <<< "$actual")
+    fi
+    if [[ $recovery == true ]]; then
+        [[ -z $(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual" | sed '/^$/d')) ]] ||
+            die 'Unrelated files are present in the firmware directory'
+    else
+        [[ $expected == "$actual" ]] || die 'Firmware set differs'
+    fi
 }
 
 verify_tree() {
     local tree=$1 selection=${2:-all} image source target bytes digest
-    [[ -d $tree && ! -L $tree ]] || die "Firmware directory is missing: $tree"
-    # Reject extras, including old split pieces, and reject every special file or link.
-    if [[ $(find "$tree" ! -type d ! -type f -printf x -quit) ]]; then
-        die 'Unexpected link or special file in firmware directory'
-    fi
-    diff -u <(file_rows "$selection" | cut -f3 | sort) \
-        <(find "$tree" -type f -printf '%P\n' | sort) || die 'Firmware set differs'
+    tree_paths "$tree" "$selection"
     while IFS=$'\t' read -r image source target bytes digest; do
         check_identity "$tree/$target" "$bytes" "$digest"
     done < <(file_rows "$selection")
@@ -188,9 +210,12 @@ publish_profile() (
     work=$(mktemp -d -- "$updates/.uke-publish.XXXXXXXX")
     trap 'rm -rf -- "$work"' EXIT
     stage_ota "$archive" "$work/profile"
-    # The native CDSP importer owns this separate firmware namespace.
-    mv -T --no-copy -- "$work/profile/qcom/uke/cdsp" "$work/cdsp"
-    verify_tree "$work/profile" runtime
+    local cdsp=/usr/libexec/uke-cdsp-pogo-firmware
+    "$cdsp" --verify-target "$release"
+    "$cdsp" --verify-cdsp-overlay "$work/profile/qcom/uke/cdsp"
+    printf '%s\n' "$profile_owner" > "$work/profile/$profile_marker"
+    chmod 644 "$work/profile/$profile_marker"
+    verify_tree "$work/profile" installed
     restorecon -R "$work/profile"
     sync -f "$work/profile"
     slot_preflight "$release"
@@ -206,7 +231,12 @@ remove_profile() (
     exec 9>/run/lock/uke-firmware-profile.lock
     flock -n 9 || die 'Another profile operation is running'
     slot_preflight "$release"
-    verify_tree "$updates/$release" runtime
+    if [[ -e $updates/$release/$profile_marker ]]; then
+        # Even a damaged trial can be removed from an accepted fallback boot.
+        tree_paths "$updates/$release" installed true
+    else
+        verify_tree "$updates/$release" legacy
+    fi
     work=$(mktemp -d -- "$updates/.uke-remove.XXXXXXXX")
     trap 'rm -rf -- "$work"' EXIT
     mv -T --no-copy -- "$updates/$release" "$work/profile"
@@ -217,8 +247,13 @@ remove_profile() (
 profile_status() {
     kernel_release "$1"
     if [[ -e $updates/$1 || -L $updates/$1 ]]; then
-        verify_tree "$updates/$1" runtime
-        printf '%s: OS4.0.4.0.XOZCNXM runtime profile verified on disk\n' "$1"
+        if [[ -e $updates/$1/$profile_marker ]]; then
+            verify_tree "$updates/$1" installed
+            printf '%s: OS4.0.4.0.XOZCNXM runtime profile verified on disk\n' "$1"
+        else
+            verify_tree "$updates/$1" legacy
+            printf '%s: OS4.0.4.0.XOZCNXM profile 1.0 verified on disk, with stock CDSP\n' "$1"
+        fi
     else
         printf '%s: packaged firmware\n' "$1"
     fi
@@ -226,7 +261,7 @@ profile_status() {
 
 case ${1:-} in
     --help|-h) [[ $# == 1 ]] || die 'Unexpected argument'; usage ;;
-    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.0.0 ;;
+    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.1.0 ;;
     stage) [[ $# == 3 ]] || die 'Expected an OTA and a new output directory'; stage_ota "$2" "$3" ;;
     verify) [[ $# == 2 ]] || die 'Expected a staged directory'; verify_tree "$2" ;;
     enable) [[ $# == 3 ]] || die 'Expected an OTA and inactive kernel release'; publish_profile "$2" "$3" ;;

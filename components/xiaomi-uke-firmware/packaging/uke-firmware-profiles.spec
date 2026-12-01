@@ -1,5 +1,5 @@
 Name:           uke-firmware-profiles
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Import verified local POCO Pad X1 firmware profiles
 License:        MIT
@@ -15,6 +15,7 @@ Source5:        firmware-profile-test.sh
 BuildRequires:  bash
 BuildRequires:  coreutils
 BuildRequires:  diffutils
+BuildRequires:  sed
 BuildRequires:  findutils
 BuildRequires:  jq
 Requires:       bash
@@ -22,13 +23,16 @@ Requires:       coreutils >= 9.5
 Requires:       diffutils
 Requires:       e2fsprogs
 Requires:       findutils
+Requires:       gawk
+Requires:       grep
 Requires:       jq
 Requires:       mtools
 Requires:       policycoreutils
+Requires:       sed
 Requires:       tar
 Requires:       unzip
 Requires:       util-linux-core
-Requires:       uke-control >= 3.2.2
+Requires:       uke-control(firmware-os4-cdsp-v1) >= 1
 Requires:       uke-firmware >= 3.0.304.0-19
 
 %description
@@ -64,5 +68,8 @@ cmp %{SOURCE1} %{buildroot}%{_datadir}/uke-firmware-profiles/os4-firmware-profil
 %{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
 
 %changelog
+* Tue Dec 01 2026 Uke contributors - 1.1.0-1
+- Pair the CDSP profile with native managed-firmware admission.
+
 * Tue Dec 01 2026 Uke contributors - 1.0.0-1
 - Add verified local import and per-kernel selection for the HyperOS 4 runtime firmware.

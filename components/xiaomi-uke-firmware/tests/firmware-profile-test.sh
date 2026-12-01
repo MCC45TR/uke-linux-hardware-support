@@ -22,7 +22,7 @@ jq -e '
     any(.files[];.target_path=="adsp.b24") and
     all(.files[];.target_path!="adsp.b25")
 ' "$manifest" >/dev/null
-[[ $("$tool" --version) == 1.0.0 ]]
+[[ $("$tool" --version) == 1.1.0 ]]
 [[ $("$tool" status 7.3.6-53-unstable) == '7.3.6-53-unstable: packaged firmware' ]]
 reject() {
     if "$tool" "$@" >/dev/null 2>&1; then
