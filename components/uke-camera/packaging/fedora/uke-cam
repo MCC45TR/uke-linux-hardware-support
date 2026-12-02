@@ -1,0 +1,13 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -Eeuo pipefail
+export LIBCAMERA_IPA_MODULE_PATH='@LIBDIR@/libcamera-uke/ipa'
+if [[ ${1:-} == --app ]]; then
+    shift
+    if [[ $# == 0 || $1 != /* || ! -f $1 || ! -x $1 ]]; then
+        printf 'Usage: uke-cam --app /absolute/path/to/libcamera-application [ARGUMENTS]\n' >&2
+        exit 64
+    fi
+    exec "$@"
+fi
+exec /usr/bin/cam "$@"
