@@ -7,6 +7,30 @@ accepts the user-supplied POCO Pad X1 firmware-only archive
 It verifies the archive and exact file selection before publication. The
 package contains the tool and its hash inventory.
 
+## Automatic selection
+
+At a cold boot on an admitted kernel, the service reads the active stock slot.
+Its OS4 check matches the ABL, AOP, HYP and TZ image prefixes. For this cohort
+it reads the matching modem, Bluetooth and DSP partitions and verifies every
+firmware file before making the temporary profile visible to Linux drivers
+and the SSC cache. This path reads the stock partitions directly and needs
+no local ZIP. Other stock firmware uses the packaged profile. A manual
+per-kernel trial and an administrator-configured kernel firmware path keep
+their priority.
+
+```bash
+sudo uke-firmware-profile detect-stock
+uke-firmware-profile status "$(uname -r)"
+journalctl -b -u uke-firmware-auto.service
+```
+
+Automatic OS4 selection is admitted for 7.3.6-53-unstable and
+7.3.6-54-unstable, which load the consumers after switch-root. The
+`uke.firmware=packaged` boot argument disables automatic selection.
+Stock firmware detection and physical loading can be checked separately.
+
+## Manual trials and build inputs
+
 To examine or create builder inputs without selecting firmware on a device:
 
 ```bash

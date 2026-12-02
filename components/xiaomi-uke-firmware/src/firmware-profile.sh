@@ -22,6 +22,7 @@ Usage: uke-firmware-profile stage OTA.zip NEW_DIRECTORY
        sudo uke-firmware-profile enable OTA.zip INACTIVE_KERNEL_RELEASE
        sudo uke-firmware-profile disable INACTIVE_KERNEL_RELEASE
        uke-firmware-profile status KERNEL_RELEASE
+       sudo uke-firmware-profile detect-stock
        uke-firmware-profile --version
 
 Stage verifies and extracts the local OS4.0.4.0.XOZCNXM firmware ZIP.
@@ -93,8 +94,23 @@ check_space() {
         die 'Insufficient free space for staging and the working reserve'
 }
 
+extract_image() {
+    local image=$1 path=$2 tree=$3 source target bytes digest
+    while IFS=$'\t' read -r source target bytes digest; do
+        install -d -m 755 -- "$(dirname -- "$tree/$target")"
+        if [[ $image == dsp ]]; then
+            debugfs -R "cat /$source" "$path" | head -c "$((bytes+1))" > "$tree/$target"
+        else
+            MTOOLSRC=/dev/null mtype -i "$path" "::/$source" | head -c "$((bytes+1))" > "$tree/$target"
+        fi
+        check_identity "$tree/$target" "$bytes" "$digest"
+        chmod 644 "$tree/$target"
+    done < <(jq -er --arg image "$image" \
+        '.files[]|select(.image==$image)|[.source_path,.target_path,.bytes,.sha256]|@tsv' "$manifest")
+}
+
 stage_ota() (
-    local input=$1 output=$2 work zip image bytes digest path source target
+    local input=$1 output=$2 work zip image bytes digest path
     local zip_size zip_sha
     output=$(realpath -e -- "$(dirname -- "$output")")/$(basename -- "$output")
     new_path "$output"
@@ -115,21 +131,9 @@ stage_ota() (
         path=$work/$image.img
         unzip -p "$zip" "firmware-update/$image.img" > "$path"
         check_identity "$path" "$bytes" "$digest"
-        while IFS=$'\t' read -r source target bytes digest; do
-            install -d -m 755 -- "$(dirname -- "$work/tree/$target")"
-            if [[ $image == dsp ]]; then
-                debugfs -R "cat /$source" "$path" > "$work/tree/$target"
-            else
-                # Read-only FAT access with no per-user or system mtools overrides.
-                MTOOLSRC=/dev/null mtype -i "$path" "::/$source" > "$work/tree/$target"
-            fi
-            check_identity "$work/tree/$target" "$bytes" "$digest"
-        done < <(jq -er --arg image "$image" \
-            '.files[]|select(.image==$image)|[.source_path,.target_path,.bytes,.sha256]|@tsv' "$manifest")
+        extract_image "$image" "$path" "$work/tree"
         unlink "$path"
     done
-    find "$work/tree" -type d -exec chmod 755 {} +
-    find "$work/tree" -type f -exec chmod 644 {} +
     verify_tree "$work/tree"
     mv -T --no-copy --update=none-fail -- "$work/tree" "$output"
     printf 'Verified OS4.0.4.0.XOZCNXM firmware staged at %s\n' "$output"
@@ -152,6 +156,8 @@ early_adsp() (
 
 
 updates=/usr/lib/firmware/updates
+auto_state=/run/uke-firmware-profile
+firmware_path=/sys/module/firmware_class/parameters/path
 
 kernel_release() {
     [[ $1 =~ ^[1-9][0-9]*\.[0-9]+\.[0-9]+-[1-9][0-9]*-unstable$ && ${#1} -le 64 ]] ||
@@ -171,14 +177,162 @@ verify_abi() {
     check_identity "$image_manifest" "$(stat -c %s "$image_manifest")" "$attestation"
 }
 
-slot_preflight() {
-    local release=$1 check_trial=${2:-true} current state
+require_uke() {
     [[ $EUID == 0 ]] || die 'Administrator authentication is required'
     [[ $(uname -m) == aarch64 ]] || die 'Expected an AArch64 Uke device'
-    grep -zFxq 'xiaomi,uke' /sys/firmware/devicetree/base/compatible ||
-        die 'Expected the Uke device tree'
-    grep -zFxq 'qcom,sm7675' /sys/firmware/devicetree/base/compatible ||
+    grep -zFxq 'xiaomi,uke' /sys/firmware/devicetree/base/compatible &&
+        grep -zFxq 'qcom,sm7675' /sys/firmware/devicetree/base/compatible ||
         die 'Expected the Uke SM7675 device tree'
+}
+
+slot_suffix() {
+    local word suffix='' options
+    read -ra options <<< "$1"
+    for word in "${options[@]}"; do
+        case $word in
+            androidboot.slot_suffix=_a|androidboot.slot_suffix=_b)
+                [[ -z $suffix ]] || return 1
+                suffix=${word#*=}
+                ;;
+            androidboot.slot_suffix=*) return 1 ;;
+        esac
+    done
+    [[ -n $suffix ]] || return 1
+    printf '%s\n' "$suffix"
+}
+
+# Devtmpfs already has the UFS partition nodes after switch-root. Read the
+# GPT labels via sysfs so the selector can run before udev coldplug.
+stock_device() {
+    local label=$1 node resolved key value found='' name='' partname='' number='' actual=''
+    for node in /sys/class/block/*; do
+        [[ -f $node/partition ]] || continue
+        name= partname=
+        while IFS='=' read -r key value; do
+            case $key in
+                DEVNAME) name=$value ;;
+                PARTNAME) partname=$value ;;
+            esac
+        done < "$node/uevent"
+        [[ $partname == "$label" ]] || continue
+        resolved=$(realpath -e -- "$node")
+        [[ $resolved == "$stock_controller/"* ]] || continue
+        [[ -z $found && $name =~ ^sd[a-z]+[0-9]+$ && -b /dev/$name && ! -L /dev/$name ]] ||
+            die "Unexpected or duplicate stock partition: $label"
+        number=$(<"$node/dev")
+        actual=$(stat -c '%t:%T' -- "/dev/$name")
+        [[ $actual =~ ^([0-9a-f]+):([0-9a-f]+)$ ]] ||
+            die "Cannot verify stock device: $label"
+        [[ $number == "$((16#${BASH_REMATCH[1]})):$((16#${BASH_REMATCH[2]}))" ]] ||
+            die "Stock device number differs: $label"
+        found=/dev/$name
+    done
+    [[ -n $found ]] || die "Missing stock partition: $label"
+    printf '%s\n' "$found"
+}
+
+stock_prefix_matches() {
+    local image=$1 device=$2 bytes expected actual sectors
+    read -r bytes expected < <(jq -er --arg image "$image" \
+        '.images[]|select(.name==$image)|[.bytes,.sha256]|@tsv' "$manifest")
+    sectors=$(<"/sys/class/block/${device##*/}/size")
+    [[ $sectors =~ ^[0-9]+$ ]] && ((sectors * 512 >= bytes)) || return 1
+    actual=$(head -c "$bytes" -- "$device" | sha256sum) || return 1
+    [[ ${actual%% *} == "$expected" ]]
+}
+
+stock_context() {
+    require_uke
+    stock_slot=$(slot_suffix "$(< /proc/cmdline)") || die 'Cannot establish active stock slot'
+    stock_controller=$(realpath -e /sys/bus/platform/devices/1d84000.ufshc)
+    [[ $(realpath -e -- "$stock_controller/driver") == /sys/bus/platform/drivers/ufshcd-qcom ]] ||
+        die 'Expected the original Uke UFS controller'
+}
+
+stock_profile() {
+    local image device
+    for image in abl aop hyp tz; do
+        # Assignment outside the conditional preserves a block identity error.
+        device=$(stock_device "$image$stock_slot") || return 2
+        if ! stock_prefix_matches "$image" "$device"; then
+            [[ $image == abl ]] && return 1
+            printf 'Inconsistent OS4 stock cohort at %s%s\n' "$image" "$stock_slot" >&2
+            return 2
+        fi
+    done
+}
+
+detect_stock() {
+    local result=0
+    stock_context
+    stock_profile || result=$?
+    case $result in
+        0) printf '%s: %s\n' "$stock_slot" "$profile_owner" ;;
+        1) printf '%s: packaged firmware profile\n' "$stock_slot" ;;
+        *) die 'Could not certify a complete stock firmware cohort' ;;
+    esac
+}
+
+verify_cdsp_overlay() {
+    /usr/libexec/uke-cdsp-pogo-firmware --verify-cdsp-overlay "$1"
+}
+
+require_unstarted_consumers() {
+    [[ -z $(compgen -G '/sys/class/remoteproc/remoteproc*' || :) &&
+       -z $(compgen -G '/sys/class/bluetooth/hci*' || :) ]] ||
+        die 'Firmware consumers have already started'
+}
+
+select_at_boot() (
+    local release selection work image device result=0
+    stock_context
+    release=$(uname -r)
+    kernel_release "$release"
+    selection=$auto_state/selected
+    [[ -d $auto_state && ! -L $auto_state && $(stat -c '%u:%a' -- "$auto_state") == 0:755 ]] ||
+        die 'Expected the private boot profile directory'
+    if [[ -e $updates/$release || -L $updates/$release ]]; then
+        printf '%s\n' 'Using the explicitly staged kernel firmware profile'
+        exit 0
+    fi
+    if [[ -n $(<"$firmware_path") ]]; then
+        printf '%s\n' 'Using the configured kernel firmware search path'
+        exit 0
+    fi
+    stock_profile || result=$?
+    case $result in
+        0) ;;
+        1) printf '%s\n' 'Using packaged firmware for this stock slot'; exit 0 ;;
+        *) die 'Inconsistent stock firmware, using packaged firmware' ;;
+    esac
+    verify_abi "$release"
+    require_unstarted_consumers
+    new_path "$selection"
+    check_space "$auto_state" $((96 * 1024 * 1024))
+    work=$(mktemp -d -- "$auto_state/.stock.XXXXXXXX")
+    trap 'if [[ ! -d $selection && $(<"$firmware_path") == "$selection" ]]; then
+              printf "\0" > "$firmware_path" || :
+          fi
+          rm -rf -- "$work"' EXIT
+    mkdir -m 755 -- "$work/firmware"
+    for image in modem bluetooth dsp; do
+        device=$(stock_device "$image$stock_slot")
+        extract_image "$image" "$device" "$work/firmware"
+    done
+    verify_tree "$work/firmware"
+    verify_cdsp_overlay "$work/firmware/qcom/uke/cdsp" || die 'OS4 CDSP overlay verification failed'
+    require_unstarted_consumers
+    [[ -z $(<"$firmware_path") ]] || die 'The kernel firmware search path changed'
+    # The kernel and SSC see either a complete verified directory or no
+    # directory, including if publication is interrupted between these steps.
+    printf '%s' "$selection" > "$firmware_path"
+    mv -T --no-copy --update=none-fail -- "$work/firmware" "$selection"
+    printf 'Selected %s from active stock slot %s for %s\n' "$profile_owner" "$stock_slot" "$release"
+)
+
+slot_preflight() {
+    local release=$1 check_trial=${2:-true} current state
+    require_uke
     current=$(uname -r)
     [[ $release != "$current" ]] || die 'Select an inactive kernel to keep the current boot coherent'
     if [[ $check_trial == true ]]; then
@@ -215,7 +369,7 @@ publish_profile() (
     stage_ota "$archive" "$work/profile"
     local cdsp=/usr/libexec/uke-cdsp-pogo-firmware
     "$cdsp" --verify-target "$release"
-    "$cdsp" --verify-cdsp-overlay "$work/profile/qcom/uke/cdsp"
+    verify_cdsp_overlay "$work/profile/qcom/uke/cdsp"
     printf '%s\n' "$profile_owner" > "$work/profile/$profile_marker"
     chmod 644 "$work/profile/$profile_marker"
     verify_tree "$work/profile" installed
@@ -249,7 +403,11 @@ remove_profile() (
 
 profile_status() {
     kernel_release "$1"
-    if [[ -e $updates/$1 || -L $updates/$1 ]]; then
+    if [[ $1 == "$(uname -r)" && -d $auto_state/selected &&
+          $(<"$firmware_path") == "$auto_state/selected" ]]; then
+        verify_tree "$auto_state/selected"
+        printf '%s: %s auto-selected from stock\n' "$1" "$profile_owner"
+    elif [[ -e $updates/$1 || -L $updates/$1 ]]; then
         if [[ -e $updates/$1/$profile_marker ]]; then
             verify_tree "$updates/$1" installed
             printf '%s: OS4.0.4.0.XOZCNXM runtime profile verified on disk\n' "$1"
@@ -278,15 +436,19 @@ check_removal() {
     done
 }
 
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 case ${1:-} in
     --help|-h) [[ $# == 1 ]] || die 'Unexpected argument'; usage ;;
-    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.1.2 ;;
+    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.2.0 ;;
     stage) [[ $# == 3 ]] || die 'Expected an OTA and a new output directory'; stage_ota "$2" "$3" ;;
     verify) [[ $# == 2 ]] || die 'Expected a staged directory'; verify_tree "$2" ;;
     enable) [[ $# == 3 ]] || die 'Expected an OTA and inactive kernel release'; publish_profile "$2" "$3" ;;
     disable) [[ $# == 2 ]] || die 'Expected an inactive kernel release'; remove_profile "$2" ;;
+    select-at-boot) [[ $# == 1 ]] || die 'Unexpected argument'; select_at_boot ;;
+    detect-stock) [[ $# == 1 ]] || die 'Unexpected argument'; detect_stock ;;
     check-remove) [[ $# == 1 ]] || die 'Unexpected argument'; check_removal ;;
     status) [[ $# == 2 ]] || die 'Expected a kernel release'; profile_status "$2" ;;
     early-adsp) [[ $# == 3 ]] || die 'Expected a staged directory and new archive'; early_adsp "$2" "$3" ;;
     *) usage >&2; exit 64 ;;
 esac
+fi

@@ -1,5 +1,5 @@
 Name:           uke-firmware-profiles
-Version:        1.1.2
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Import verified local POCO Pad X1 firmware profiles
 License:        MIT
@@ -12,6 +12,7 @@ Source2:        uke-ssc-os4-profile.conf
 Source3:        firmware-profiles.md
 Source4:        LICENSE
 Source5:        firmware-profile-test.sh
+Source6:        uke-firmware-auto.service
 BuildRequires:  bash
 BuildRequires:  coreutils
 BuildRequires:  diffutils
@@ -29,6 +30,7 @@ Requires:       jq
 Requires:       mtools
 Requires:       policycoreutils
 Requires:       sed
+Requires:       systemd
 Requires:       tar
 Requires:       unzip
 Requires:       util-linux-core
@@ -36,10 +38,9 @@ Requires:       uke-control(firmware-os4-cdsp-v1) >= 1
 Requires:       uke-firmware >= 3.0.304.0-19
 
 %description
-Import and verify a local HyperOS firmware archive for POCO Pad X1 and
-select the runtime profile for an inactive, admitted kernel. The package
-contains tools and integrity manifests. Firmware comes from the operator's
-local OEM archive and the existing Uke firmware package.
+Select the verified runtime firmware on POCO Pad X1 at boot from the
+active stock firmware slot, with a packaged fallback and optional local
+archive import. The package contains tools and integrity manifests.
 
 %prep
 %setup -q -c -T
@@ -52,6 +53,13 @@ install -Dm644 %{SOURCE3} firmware-profiles.md
 install -Dm755 src/firmware-profile.sh %{buildroot}%{_bindir}/uke-firmware-profile
 install -Dm644 manifests/os4-firmware-profile.json %{buildroot}%{_datadir}/uke-firmware-profiles/os4-firmware-profile.json
 install -Dm644 %{SOURCE2} %{buildroot}%{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
+
+install -Dm644 %{SOURCE6} %{buildroot}%{_prefix}/lib/systemd/system/uke-firmware-auto.service
+for consumer in systemd-udevd.service systemd-udev-trigger.service systemd-modules-load.service; do
+    dir=%{buildroot}%{_prefix}/lib/systemd/system/$consumer.wants
+    install -d "$dir"
+    ln -s ../uke-firmware-auto.service "$dir/uke-firmware-auto.service"
+done
 
 %check
 bash %{SOURCE5} src/firmware-profile.sh manifests/os4-firmware-profile.json
@@ -69,10 +77,17 @@ fi
 %doc firmware-profiles.md
 %{_bindir}/uke-firmware-profile
 %{_datadir}/uke-firmware-profiles/
+%{_prefix}/lib/systemd/system/uke-firmware-auto.service
+%{_prefix}/lib/systemd/system/systemd-udevd.service.wants/uke-firmware-auto.service
+%{_prefix}/lib/systemd/system/systemd-udev-trigger.service.wants/uke-firmware-auto.service
+%{_prefix}/lib/systemd/system/systemd-modules-load.service.wants/uke-firmware-auto.service
 %dir %{_prefix}/lib/systemd/system/uke-ssc-cache.service.d
 %{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
 
 %changelog
+* Wed Dec 02 2026 Uke contributors - 1.2.0-1
+- Select verified firmware from the active stock slot before device coldplug.
+
 * Tue Dec 01 2026 Uke contributors - 1.1.2-1
 - Allow the accepted fallback boot to remove an inactive failed profile.
 
