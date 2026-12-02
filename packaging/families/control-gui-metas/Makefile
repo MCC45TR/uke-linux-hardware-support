@@ -4,4 +4,4 @@ SHELL := /bin/bash
 outdir ?= $(CURDIR)/build/srpm
 .PHONY: srpm
 srpm:
-	$(MAKE) -C ../control-gui srpm PHASE=metas outdir='$(outdir)'
+	bash prepare.sh '$(outdir)'
