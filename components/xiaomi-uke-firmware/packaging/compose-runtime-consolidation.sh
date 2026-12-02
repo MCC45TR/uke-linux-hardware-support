@@ -92,6 +92,7 @@ pack uke-firmware-profiles-runtime
 pack uke-oem-resources-1.0.0
 pack uke-cdsp-pogo-runtime
 patch --directory "$work/firmware" --batch --forward --fuzz=0 -p1 < "$assets/firmware-19-to-20.patch"
+patch --directory "$work/firmware" --batch --forward --fuzz=0 -p1 < "$assets/firmware-20-to-21.patch"
 patch --directory "$work/control" --batch --forward --fuzz=0 -p1 < "$assets/control-firmware-ownership.patch"
 
 mkdir -- "$output"
