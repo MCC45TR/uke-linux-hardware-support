@@ -1,0 +1,119 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.4.0
++%global uke_control_version 3.5.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -95,7 +95,8 @@
+ Requires: linux-firmware
+ Requires: (libcamera-ipa if wireplumber)
+ Requires: (pipewire-plugin-libcamera if wireplumber)
+-Requires: uke-firmware >= 3.0.304.0
++Requires: uke-firmware >= 3.0.304.0-20
++Requires(pre): uke-firmware >= 3.0.304.0-20
+ Requires: (senemos-uke-linux-kernel-mainline-modules >= 7.2.9-1.53.native53 or senemos-uke-linux-kernel-mainline-unstable-modules >= 7.3.6-35)
+ Requires(pre): rpm systemd coreutils sed
+ Requires(posttrans): systemd coreutils sed
+@@ -486,9 +487,6 @@
+ BuildRequires: perl-interpreter
+ Provides: uke-control(normal-release-abi-v1) = 1
+ BuildRequires: systemd-udev
+-Provides: uke-cdsp-pogo-firmware = 0.2-15.fc46
+-Provides: uke-cdsp-pogo-firmware%{?_isa} = 0.2-15.fc46
+-Obsoletes: uke-cdsp-pogo-firmware <= 0.2-14.fc46
+ Requires: coreutils e2fsprogs grep /usr/bin/systemd-detect-virt
+ Requires: uke-firmware(factory-pogo-mcu-v1) >= 1
+ # UKE_USB_RECOVERY31_HEADER_END
+@@ -521,7 +519,7 @@
+ git apply --check --whitespace=error %{SOURCE149}
+ git apply --whitespace=error %{SOURCE149}
+ for input in Cargo.toml tools/fastrpc-integration/Cargo.toml tools/speaker-runtime/Cargo.toml; do
+-    sed -i 's/^version = "3\.2\.2"$/version = "%{uke_control_version}"/' "$input"
++    sed -i 's/^version = "3\.\(2\.2\|4\.0\)"$/version = "%{uke_control_version}"/' "$input"
+ done
+ %cargo_prep
+ )
+@@ -1937,10 +1935,6 @@
+ 
+ install -Dm644 %{_builddir}/uke-control-closed-cover-health/uke-boot/docs/CLOSED-COVER-HEALTH.md %{buildroot}%{_docdir}/uke-control/CLOSED-COVER-HEALTH.md
+ 
+-cdsp=%{_builddir}/uke-cdsp-normal-firmware
+-install -Dm755 %{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
+-cmp %{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
+-install -Dm644 "$cdsp/replay/uke-cdsp-pogo-firmware/README.md" %{buildroot}%{_docdir}/uke-cdsp-pogo-firmware/README.md
+ journal_order=%{_builddir}/uke-control-journal-boot-order
+ mkdir -p "$journal_order"
+ tar -xJf %{SOURCE9000} -C "$journal_order"
+@@ -2091,26 +2085,16 @@
+ grep -Fq "CDSP FastRPC diagnostics require root" <<< "$output"
+ )
+ cdsp=%{_builddir}/uke-cdsp-normal-firmware
+-installed=%{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
+-# RPM buildroot policy removes debug sections before check. Verify the runtime
+-# image bytes and program header mappings against the exact compiled helper.
+-rust_firmware=%{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware
+-objcopy -O binary "$rust_firmware" "$cdsp/original.load"
+-objcopy -O binary "$installed" "$cdsp/installed.load"
+-cmp "$cdsp/original.load" "$cdsp/installed.load"
+-readelf -Wl "$rust_firmware" | sed '/Section to Segment mapping:/,$d' > "$cdsp/original.phdr"
+-readelf -Wl "$installed" | sed '/Section to Segment mapping:/,$d' > "$cdsp/installed.phdr"
+-cmp "$cdsp/original.phdr" "$cdsp/installed.phdr"
+-cmp "$cdsp/replay/uke-cdsp-pogo-firmware/README.md" %{buildroot}%{_docdir}/uke-cdsp-pogo-firmware/README.md
++reference=%{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware
+ grep -F 'Normal ABI source-family checks' "$cdsp/qualification.txt"
+ (
+ cd %{_builddir}/ukectl
+ cargo test --offline --target-dir target --lib managed_firmware:: -- --nocapture
+ %{__cc} %{build_cflags} -std=c11 -Wall -Wextra -Werror -fsyntax-only tests/cdsp-firmware-loop-abi.c
+-readelf -h "$installed" | grep -E 'Machine:.*AArch64'
+-readelf -d "$installed" > firmware-linkage.txt
++readelf -h "$reference" | grep -E 'Machine:.*AArch64'
++readelf -d "$reference" > firmware-linkage.txt
+ if grep -Fq 'libstdc++.so' firmware-linkage.txt; then exit 1; fi
+-bash tests/cdsp-firmware-command-parity.sh "$cdsp/replay/helper" "$installed"
++bash tests/cdsp-firmware-command-parity.sh "$cdsp/replay/helper" "$reference"
+ )
+ test -x %{buildroot}/usr/bin/ukectl
+ test ! -L %{buildroot}/usr/bin/uke-control
+@@ -4524,17 +4508,6 @@
+ %transfiletriggerin -n uke-control -P 90000 -- /var/lib/selinux/targeted/active/modules/100 /var/lib/selinux/minimum/active/modules/100 /var/lib/selinux/mls/active/modules/100 /usr/share/selinux/packages /usr/libexec/uke-control/selinux-kernel-abi
+ if [ -x /usr/libexec/uke-control/selinux-kernel-abi ]; then /usr/libexec/uke-control/selinux-kernel-abi finish || exit $?; fi
+ 
+-%transfiletriggerin -n uke-control -P 2000000 -- /usr/share/senemos/uke /usr/lib/modules /usr/libexec/uke-cdsp-pogo-firmware
+-# Opportunistic transaction preparation. Trigger priority/failure is not a
+-# staging barrier: the native updater must prepare/verify its target itself.
+-# A chroot/unrelated machine must never inspect stock or create local firmware.
+-if [ -d /run/systemd/system ] && [ -r /sys/firmware/devicetree/base/compatible ] &&
+-   ! /usr/bin/systemd-detect-virt --quiet --chroot &&
+-   ! /usr/bin/systemd-detect-virt --quiet --container &&
+-   /usr/bin/tr '\000' '\n' < /sys/firmware/devicetree/base/compatible | /usr/bin/grep -Fxq xiaomi,uke; then
+-    %{_libexecdir}/uke-cdsp-pogo-firmware --sync-installed || exit 1
+-fi
+-
+ %files
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record
+@@ -4550,8 +4523,6 @@
+ %{_unitdir}/uke-userdata-fallback.service.d/50-uke-boot-notify.conf
+ %{_datadir}/polkit-1/actions/org.senemos.uke.kernel-notification.policy
+ %dir %attr(0755,root,root) %{_sharedstatedir}/senemos/kernel-notifications
+-/usr/libexec/uke-cdsp-pogo-firmware
+-%doc /usr/share/doc/uke-cdsp-pogo-firmware/README.md
+ # UKE_UKECTL29_FILES_BEGIN
+ /usr/libexec/uke-control/ukectl
+ /usr/lib/systemd/system/ukectl.service
+@@ -4870,6 +4841,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Wed Dec 02 2026 Uke contributors - 3.5.0-1
++- Transfer the device-local firmware helper and transaction trigger to uke-firmware.
++
+ * Wed Dec 02 2026 Uke Linux Maintainers - 3.4.0-1
+ - Report bounded kernel boot-event counts on demand.
+ 

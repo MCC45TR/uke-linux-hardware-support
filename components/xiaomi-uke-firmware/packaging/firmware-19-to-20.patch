@@ -1,0 +1,221 @@
+--- a/uke-firmware.spec
++++ b/uke-firmware.spec
+@@ -7,11 +7,11 @@
+ Obsoletes: uke-fastfetch-config <= 1.0.1-4.fc46
+ Name: uke-firmware
+ Version: 3.0.304.0
+-Release: 19%{?dist}
+-License: LicenseRef-Proprietary AND Apache-2.0
+-BuildArch: noarch
++Release: 20%{?dist}
++License: LicenseRef-Proprietary AND Apache-2.0 AND MIT
+ Summary: Consolidated Xiaomi Pad 7 and POCO Pad X1 firmware
+-AutoReqProv: no
++AutoProv: no
++%global __requires_exclude_from ^/usr/lib/firmware/
+ Provides: /usr/lib/firmware/qcom/uke/sensors/sns_tppe.so
+ Provides: /usr/share/uke-sensors/odm/json.lst
+ Provides: /usr/share/uke-sensors/sns_reg.conf
+@@ -72,12 +72,34 @@
+ # UKE_DISPLAY18_HEADER_END
+ Source12: uke-iris-firmware-compat.conf
+ Requires(posttrans): /usr/bin/systemd-tmpfiles
++
++Source13: uke-firmware-profiles-runtime.tar.xz
++Source14: uke-oem-resources-1.0.0.tar.xz
++Source15: uke-cdsp-pogo-runtime.tar.xz
++BuildRequires: bash coreutils diffutils findutils gawk jq sed util-linux-core
++BuildRequires: cargo-rpm-macros crate(libc/default) crate(serde_json/default) crate(serde_json/float_roundtrip) crate(serde_json/preserve_order) openssl-devel
++Requires: bash coreutils >= 9.5
++Requires: diffutils e2fsprogs findutils gawk grep jq mtools policycoreutils sed systemd tar unzip util-linux util-linux-core
++Requires: /usr/bin/systemd-detect-virt
++Requires(pre): /usr/bin/rpm /usr/bin/systemctl
++Requires(posttrans): /usr/bin/systemctl
++Requires: (uke-control(firmware-os4-cdsp-v1) if uke-control)
++Requires: (uke-ssc-fileservice(oem-defaults-v1) if uke-control)
++# Earlier Control RPMs own the helper and its transaction trigger.
++Conflicts: uke-control < 3.5.0
++Provides: uke-cdsp-pogo-firmware = 0.2-15%{?dist}
++Provides: uke-cdsp-pogo-firmware%{?_isa} = 0.2-15%{?dist}
++Obsoletes: uke-cdsp-pogo-firmware <= 0.2-14%{?dist}
++Provides: uke-firmware-profiles = 1.2.1-1%{?dist}
++Obsoletes: uke-firmware-profiles <= 1.2.1-1%{?dist}
++Provides: uke-oem-resources = 1.0.0-5%{?dist}
++Obsoletes: uke-oem-resources <= 1.0.0-5%{?dist}
++
+ %description -n uke-firmware
+-One data package for pinned Uke SSC defaults, DSP helper, Bluetooth candidates,
+-ADSP, WPSS, WLAN board/regulatory data, GPU firmware and OEM touch assets.
+-No application, service, factory address, persist or private calibration is
+-included. Existing touch runtime and its qualified device-local reference remain
+-separate. File-level redistribution review remains incomplete.
++Pinned Uke firmware, device-local firmware selection and read-only OEM resource
++helpers. Locally imported files remain on the device. The package carries no
++private calibration or factory identifiers. File-level redistribution review of
++the inherited firmware inputs remains incomplete.
+ 
+ 
+ 
+@@ -102,7 +124,19 @@
+ 
+ mkdir -p %{_builddir}/uke-speaker-preset
+ tar -xJf %{SOURCE1} --strip-components=1 -C %{_builddir}/uke-speaker-preset
++for source in %{SOURCE13} %{SOURCE14} %{SOURCE15}; do
++    tar -xJf "$source" -C %{_builddir}
++done
++(
++cd %{_builddir}/uke-cdsp-pogo-runtime
++%cargo_prep
++)
++
+ %build
++(
++cd %{_builddir}/uke-cdsp-pogo-runtime
++cargo build --offline --release
++)
+ (
+ cd "%{_builddir}/uke-firmware-3.0.304.0/work/uke-firmware/uke-firmware-3.0.304.0"
+ 
+@@ -125,6 +159,33 @@
+ )
+ mv "%{buildroot}/usr/lib/firmware" "%{_builddir}/uke-firmware-3.0.304.0/firmware-unprocessed"
+ install -Dm644 %{SOURCE12} %{buildroot}/usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
++
++(
++profiles=%{_builddir}/uke-firmware-profiles-runtime
++oem=%{_builddir}/uke-oem-resources-1.0.0
++pogo=%{_builddir}/uke-cdsp-pogo-runtime
++install -Dm755 "$profiles/src/firmware-profile.sh" %{buildroot}%{_bindir}/uke-firmware-profile
++install -Dm644 "$profiles/manifests/os4-firmware-profile.json" %{buildroot}%{_datadir}/uke-firmware-profiles/os4-firmware-profile.json
++install -Dm644 "$profiles/uke-ssc-os4-profile.conf" %{buildroot}%{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
++install -Dm644 "$profiles/uke-firmware-auto.service" %{buildroot}%{_prefix}/lib/systemd/system/uke-firmware-auto.service
++for consumer in systemd-udevd.service systemd-udev-trigger.service systemd-modules-load.service; do
++    dir=%{buildroot}%{_prefix}/lib/systemd/system/$consumer.wants
++    install -d "$dir"
++    ln -s ../uke-firmware-auto.service "$dir/uke-firmware-auto.service"
++done
++for helper in resources read-super; do
++    install -Dm755 "$oem/src/$helper.sh" "%{buildroot}%{_libexecdir}/uke-oem-resources/$helper.sh"
++done
++install -Dm644 "$oem/packaging/uke-oem-resources.service" %{buildroot}%{_prefix}/lib/systemd/system/uke-oem-resources.service
++install -Dm644 "$oem/packaging/oem-sources.conf" %{buildroot}%{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/oem-sources.conf
++install -Dm755 "$pogo/target/release/uke-cdsp-pogo-firmware" %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
++install -Dm644 "$pogo/README.md" %{buildroot}%{_docdir}/uke-cdsp-pogo-firmware/README.md
++install -Dm644 "$profiles/firmware-profiles.md" %{buildroot}%{_docdir}/uke-firmware-profiles/firmware-profiles.md
++install -Dm644 "$oem/README.md" %{buildroot}%{_docdir}/uke-oem-resources/README.md
++install -Dm644 "$profiles/LICENSE" %{buildroot}%{_licensedir}/uke-firmware-profiles/LICENSE
++install -Dm644 "$oem/LICENSE" %{buildroot}%{_licensedir}/uke-oem-resources/LICENSE
++install -Dm644 "$pogo/LICENSE" %{buildroot}%{_licensedir}/uke-cdsp-pogo-firmware/LICENSE
++)
+ 
+ %check
+ mv "%{_builddir}/uke-firmware-3.0.304.0/firmware-unprocessed" "%{buildroot}/usr/lib/firmware"
+@@ -208,7 +269,39 @@
+     test "$(readlink "$old")" = local-vpu.mbn
+ )
+ 
++(
++profiles=%{_builddir}/uke-firmware-profiles-runtime
++oem=%{_builddir}/uke-oem-resources-1.0.0
++pogo=%{_builddir}/uke-cdsp-pogo-runtime
++bash "$profiles/firmware-profile-test.sh" "$profiles/src/firmware-profile.sh" "$profiles/manifests/os4-firmware-profile.json"
++cmp "$profiles/src/firmware-profile.sh" %{buildroot}%{_bindir}/uke-firmware-profile
++cmp "$profiles/manifests/os4-firmware-profile.json" %{buildroot}%{_datadir}/uke-firmware-profiles/os4-firmware-profile.json
++grep -Fx 'ConditionPathExists=/etc/uke/firmware-auto-enabled' %{buildroot}%{_prefix}/lib/systemd/system/uke-firmware-auto.service
++grep -Fx 'ConditionPathExists=/etc/uke/oem-resources-enabled' %{buildroot}%{_prefix}/lib/systemd/system/uke-oem-resources.service
++(cd "$oem" && bash tests/metadata.sh)
++(cd "$pogo" && cargo test --offline)
++readelf -h %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware | grep -E 'Machine:.*AArch64'
++)
++
+ %files -n uke-firmware
++%{_bindir}/uke-firmware-profile
++%{_datadir}/uke-firmware-profiles/
++%{_prefix}/lib/systemd/system/uke-firmware-auto.service
++%{_prefix}/lib/systemd/system/systemd-udevd.service.wants/uke-firmware-auto.service
++%{_prefix}/lib/systemd/system/systemd-udev-trigger.service.wants/uke-firmware-auto.service
++%{_prefix}/lib/systemd/system/systemd-modules-load.service.wants/uke-firmware-auto.service
++%dir %{_prefix}/lib/systemd/system/uke-ssc-cache.service.d
++%{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
++%{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/oem-sources.conf
++%{_prefix}/lib/systemd/system/uke-oem-resources.service
++%{_libexecdir}/uke-oem-resources/
++%{_libexecdir}/uke-cdsp-pogo-firmware
++%doc %{_docdir}/uke-cdsp-pogo-firmware/README.md
++%doc %{_docdir}/uke-firmware-profiles/firmware-profiles.md
++%doc %{_docdir}/uke-oem-resources/README.md
++%license %{_licensedir}/uke-cdsp-pogo-firmware/LICENSE
++%license %{_licensedir}/uke-firmware-profiles/LICENSE
++%license %{_licensedir}/uke-oem-resources/LICENSE
+ /usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
+ # UKE_DISPLAY18_FILES_BEGIN
+ /usr/lib/firmware/qcom/uke/display/o82-36.json
+@@ -246,6 +339,49 @@
+ /usr/lib/firmware/qca
+ 
+ 
++
++%pre
++# The outgoing profiles RPM calls its ordinary erase guard. Check it before
++# this RPM changes ownership, so an active legacy profile cannot cause a partial
++# replacement. This retains the packaged-boot recovery requirement.
++if /usr/bin/rpm -q --quiet uke-firmware-profiles; then
++    %{_bindir}/uke-firmware-profile check-remove || exit $?
++fi
++# Inherit legacy opt-ins. An existing explicit packaged-profile override still
++# takes priority. Fresh firmware-only installs retain their current behavior.
++for pair in 'uke-firmware-profiles firmware-auto-enabled' 'uke-oem-resources oem-resources-enabled'; do
++    set -- $pair
++    if /usr/bin/rpm -q --quiet "$1"; then
++        mkdir -p /etc/uke || exit 1
++        marker=/etc/uke/$2
++        if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
++            (umask 022; set -C; : > "$marker") || exit 1
++        fi
++    fi
++done
++# Legacy systemd erase scriptlets may remove a multi-user enablement link.
++if /usr/bin/rpm -q --quiet uke-oem-resources &&
++   /usr/bin/systemctl --root=/ is-enabled --quiet uke-oem-resources.service; then
++    mkdir -p /var/lib/uke-firmware || exit 1
++    if [ ! -e /var/lib/uke-firmware/restore-oem-enablement ] &&
++       [ ! -L /var/lib/uke-firmware/restore-oem-enablement ]; then
++        (umask 077; set -C; : > /var/lib/uke-firmware/restore-oem-enablement) || exit 1
++    fi
++fi
++
++%preun
++if [ "$1" -eq 0 ]; then
++    %{_bindir}/uke-firmware-profile check-remove || exit $?
++fi
++
++%transfiletriggerin -P 2000000 -- /usr/share/senemos/uke /usr/lib/modules /usr/libexec/uke-cdsp-pogo-firmware
++if [ -d /run/systemd/system ] && [ -r /sys/firmware/devicetree/base/compatible ] &&
++   ! /usr/bin/systemd-detect-virt --quiet --chroot &&
++   ! /usr/bin/systemd-detect-virt --quiet --container &&
++   /usr/bin/tr '\000' '\n' < /sys/firmware/devicetree/base/compatible | /usr/bin/grep -Fxq xiaomi,uke; then
++    %{_libexecdir}/uke-cdsp-pogo-firmware --sync-installed || exit 1
++fi
++
+ # UKE_AUDIO_OOB16_POST_BEGIN
+ %post
+ test -f /usr/lib/firmware/qcom/uke/audio/Forte_acdb_cal.acdb && test ! -L /usr/lib/firmware/qcom/uke/audio/Forte_acdb_cal.acdb || exit 1
+@@ -254,9 +390,17 @@
+ 
+ # UKE_AUDIO_OOB16_POST_END
+ %posttrans
+-/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
++/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf || exit $?
++marker=/var/lib/uke-firmware/restore-oem-enablement
++if [ -f "$marker" ] && [ ! -L "$marker" ]; then
++    /usr/bin/systemctl --root=/ enable uke-oem-resources.service || exit $?
++    rm -- "$marker" || exit $?
++fi
+ 
+ %changelog
++* Wed Dec 02 2026 Uke contributors - 3.0.304.0-20
++- Consolidate existing device-local firmware helpers and preserve legacy capabilities.
++
+ * Tue Dec 01 2026 Uke contributors - 3.0.304.0-19
+ - Supply the legacy Iris firmware path when it is absent.
+ 
