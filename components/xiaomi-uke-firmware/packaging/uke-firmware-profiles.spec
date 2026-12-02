@@ -1,5 +1,5 @@
 Name:           uke-firmware-profiles
-Version:        1.2.0
+Version:        1.2.1
 Release:        1%{?dist}
 Summary:        Import verified local POCO Pad X1 firmware profiles
 License:        MIT
@@ -85,6 +85,9 @@ fi
 %{_prefix}/lib/systemd/system/uke-ssc-cache.service.d/60-uke-os4-profile.conf
 
 %changelog
+* Wed Dec 02 2026 Uke contributors - 1.2.1-1
+- Keep the SSC binding during an active automatic selection and add a local packaged-profile override.
+
 * Wed Dec 02 2026 Uke contributors - 1.2.0-1
 - Select verified firmware from the active stock slot before device coldplug.
 

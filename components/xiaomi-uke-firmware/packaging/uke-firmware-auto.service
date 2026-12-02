@@ -5,6 +5,7 @@ ConditionFirmware=device-tree-compatible(xiaomi,uke)
 ConditionFirmware=device-tree-compatible(qcom,sm7675)
 ConditionPathExists=!/etc/initrd-release
 ConditionKernelCommandLine=!uke.firmware=packaged
+ConditionPathExists=!/etc/uke/firmware-use-packaged
 Before=systemd-udevd.service systemd-udev-trigger.service systemd-modules-load.service uke-ssc-cache.service
 RefuseManualStart=yes
 RefuseManualStop=yes

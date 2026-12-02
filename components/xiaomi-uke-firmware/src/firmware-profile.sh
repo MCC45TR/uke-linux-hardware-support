@@ -422,6 +422,9 @@ profile_status() {
 
 check_removal() {
     local dir digest expected
+    if [[ -d $auto_state/selected && $(<"$firmware_path") == "$auto_state/selected" ]]; then
+        die 'Boot with the packaged firmware profile before removing this package'
+    fi
     expected=$(jq -er '.files[]|select(.target_path=="adsp.mdt")|.sha256' "$manifest")
     for dir in "$updates"/*-unstable; do
         [[ -d $dir && ! -L $dir ]] || continue
@@ -439,7 +442,7 @@ check_removal() {
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 case ${1:-} in
     --help|-h) [[ $# == 1 ]] || die 'Unexpected argument'; usage ;;
-    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.2.0 ;;
+    --version) [[ $# == 1 ]] || die 'Unexpected argument'; printf '%s\n' 1.2.1 ;;
     stage) [[ $# == 3 ]] || die 'Expected an OTA and a new output directory'; stage_ota "$2" "$3" ;;
     verify) [[ $# == 2 ]] || die 'Expected a staged directory'; verify_tree "$2" ;;
     enable) [[ $# == 3 ]] || die 'Expected an OTA and inactive kernel release'; publish_profile "$2" "$3" ;;

@@ -26,8 +26,11 @@ journalctl -b -u uke-firmware-auto.service
 
 Automatic OS4 selection is admitted for 7.3.6-53-unstable and
 7.3.6-54-unstable, which load the consumers after switch-root. The
-`uke.firmware=packaged` boot argument disables automatic selection.
-Stock firmware detection and physical loading can be checked separately.
+`uke.firmware=packaged` boot argument or the local file
+`/etc/uke/firmware-use-packaged` disables automatic selection at the next
+cold boot. Use a packaged-profile boot before removing this package so
+the active ADSP and SSC firmware remain a matched set. Stock firmware
+detection and physical loading can be checked separately.
 
 ## Manual trials and build inputs
 

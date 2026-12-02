@@ -22,7 +22,7 @@ jq -e '
     any(.files[];.target_path=="adsp.b24") and
     all(.files[];.target_path!="adsp.b25")
 ' "$manifest" >/dev/null
-[[ $("$tool" --version) == 1.2.0 ]]
+[[ $("$tool" --version) == 1.2.1 ]]
 [[ $("$tool" status 7.3.6-53-unstable) == '7.3.6-53-unstable: packaged firmware' ]]
 reject() {
     if "$tool" "$@" >/dev/null 2>&1; then
@@ -72,4 +72,17 @@ reject stage "$work/archive.zip" "$work/unused"
         if [[ $mismatch == abl_b ]]; then [[ $result == 1 ]]
         else [[ $result == 2 ]]; fi
     done
+)
+
+# Removing integration from a running OS4 profile would mix ADSP and SSC.
+(
+    source "$tool"
+    auto_state=$work/auto
+    firmware_path=$work/kernel-path
+    updates=$work/updates
+    mkdir -p "$auto_state/selected" "$updates"
+    printf '%s' "$auto_state/selected" > "$firmware_path"
+    if (check_removal >/dev/null 2>&1); then exit 1; fi
+    : > "$firmware_path"
+    check_removal
 )
