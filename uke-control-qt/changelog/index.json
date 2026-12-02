@@ -6,7 +6,7 @@
       "date": "2026-12-02",
       "summary": "Front and rear camera capture",
       "changes": [
-        "Capture colour previews with the built-in front and rear cameras on POCO Pad X1. Select one camera at a time.",
+        "Capture colour previews from both built-in cameras at the same time in one camera session on POCO Pad X1.",
         "Capture full-resolution 10-bit Bayer frames at 3280 × 2460 with the front camera and 4208 × 3120 with the rear camera."
       ]
     },
