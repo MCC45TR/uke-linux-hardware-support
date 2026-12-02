@@ -9,6 +9,22 @@ pipewire-monitor-srpm:
 	bash scripts/build-pipewire-monitor-srpm.sh "$(FEDORA_PIPEWIRE_SRPM)" "$(abspath $(BUILD_DIR))/pipewire-monitor/rpmbuild"
 .PHONY: speaker-controls-srpm
 .PHONY: displayport-audio-srpm
+.PHONY: shader-cache-srpm
+
+shader-cache-srpm:
+	top="$$(realpath -m '$(outdir)/shader-cache-rpmbuild')"
+	mkdir -p "$$top"/{SOURCES,SPECS,SRPMS}
+	spec=packaging/shader-cache/uke-shader-cache.spec
+	version="$$(rpmspec -q --srpm --qf '%{version}' "$$spec")"
+	epoch=1796256000
+	archive="$$top/SOURCES/uke-shader-cache-$$version.tar.gz"
+	tar --sort=name --mtime=@$$epoch --owner=0 --group=0 --numeric-owner --transform="s,^,uke-shader-cache-$$version/," -cf - LICENSE docs/SHADER-CACHE.md src/uke-shader-cache tests/shader-cache.sh | gzip -n > "$$archive"
+	install -m644 "$$spec" "$$top/SPECS/"
+	touch -d @$$epoch "$$archive" "$$top/SPECS/uke-shader-cache.spec"
+	cd "$$top"
+	SOURCE_DATE_EPOCH=$$epoch rpmbuild -bs --define '_topdir .' --define '_buildhost uke-builder' --define 'use_source_date_epoch_as_buildtime 1' SPECS/uke-shader-cache.spec
+	install -m644 "$$top/SRPMS/uke-shader-cache-$$version-"*.src.rpm "$$top/../"
+
 displayport-audio-srpm:
 	top="$$(realpath -m '$(outdir)/rpmbuild')"
 	mkdir -p "$$top"/{SOURCES,SPECS,SRPMS}

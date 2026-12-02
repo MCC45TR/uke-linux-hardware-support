@@ -35,6 +35,14 @@ srpm:
 		install -m644 "$$stage/"*.src.rpm "$(outdir)/"
 		exit 0
 	fi
+	if [[ "$$subdir" == components/uke-desktop-integration/packaging/shader-cache ]]; then
+		dnf -y --setopt=install_weak_deps=False install make tar gzip rpm-build coreutils bash redhat-rpm-config
+		stage="$$root/components/uke-desktop-integration/build/copr-shader-cache"
+		$(MAKE) -C "$$root/components/uke-desktop-integration" shader-cache-srpm outdir="$$stage"
+		mkdir -p "$(outdir)"
+		install -m644 "$$stage/"uke-shader-cache-*.src.rpm "$(outdir)/"
+		exit 0
+	fi
 	if [[ "$$subdir" == packaging/families/freecad ]]; then
 		dnf -y --setopt=install_weak_deps=False install make curl jq tar gzip rpm-build coreutils bash cmake-rpm-macros python3-rpm-macros
 		stage="$$root/packaging/families/freecad/build/copr-source"

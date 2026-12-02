@@ -40,3 +40,9 @@ Make targets retain the native diagnostic sources and require their respective
 SDK headers and libraries. They are outside default package builds. Browser
 workload fixtures and pinned research manifests are source tools; their
 presence does not establish conformance or a new tablet result.
+
+## Per-application shader cache
+
+`uke-shader-cache` provides opt-in Mesa cache profiles for native and Flatpak
+applications. See the [shader cache guide](docs/SHADER-CACHE.md) for launch,
+budget and diagnostics options.

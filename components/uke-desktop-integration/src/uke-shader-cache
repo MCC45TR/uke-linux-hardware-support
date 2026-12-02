@@ -1,0 +1,103 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage
+  uke-shader-cache [--size-mib MIB] [--stats] [--bypass] native PROFILE -- COMMAND [ARGUMENTS...]
+  uke-shader-cache [--size-mib MIB] [--stats] [--bypass] flatpak APP_ID -- [ARGUMENTS...]
+
+Launch an application with its own persistent Mesa shader cache. The default
+Mesa cache budget is 128 MiB. Use --bypass to run once with the cache disabled.
+EOF
+}
+
+fail() {
+    printf 'uke-shader-cache: %s\n' "$1" >&2
+    exit 2
+}
+
+matches() {
+    local LC_ALL=C
+    [[ $1 =~ $2 ]]
+}
+
+create_cache_directory() {
+    local directory
+    for directory in "$cache_root" "$cache_directory"; do
+        if [[ -L $directory || ( -e $directory && ( ! -d $directory || ! -O $directory ) ) ]]; then
+            return 1
+        fi
+    done
+    (umask 077; mkdir -p -- "$cache_directory")
+}
+
+size_mib=128
+stats=false
+bypass=false
+while (($#)); do
+    case $1 in
+        --help|-h) usage; exit 0 ;;
+        --version) printf 'uke-shader-cache 1.0.0\n'; exit 0 ;;
+        --size-mib)
+            size_mib=${2-}
+            if ! matches "$size_mib" '^[1-9][0-9]{0,3}$' || ((size_mib > 1024)); then
+                fail 'cache budget must be an integer from 1 to 1024 MiB'
+            fi
+            shift 2
+            ;;
+        --stats) stats=true; shift ;;
+        --bypass) bypass=true; shift ;;
+        native|flatpak) break ;;
+        *) fail 'use --help for launch syntax' ;;
+    esac
+done
+
+if (($# < 3)) || [[ $3 != -- ]]; then
+    fail 'use --help for launch syntax'
+fi
+
+kind=$1
+profile=$2
+shift 3
+if [[ $kind == native ]]; then
+    matches "$profile" '^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$' || fail 'invalid native profile name'
+    (($#)) && [[ -n $1 ]] || fail 'a native command is required'
+    cache_home=${XDG_CACHE_HOME-}
+    if [[ $cache_home != /* ]]; then
+        [[ ${HOME-} == /* ]] || fail 'an absolute HOME or XDG_CACHE_HOME is required'
+        cache_home=$HOME/.cache
+    fi
+    cache_root=$cache_home/uke-shader-cache
+    cache_directory=$cache_root/$profile
+else
+    app_id='^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\.[A-Za-z_][A-Za-z0-9_-]*$'
+    [[ ${#profile} -le 255 ]] && matches "$profile" "$app_id" || fail 'invalid Flatpak application ID'
+    command -v flatpak >/dev/null || fail 'Flatpak must be installed for this launch mode'
+    [[ ${HOME-} == /* ]] || fail 'an absolute HOME is required'
+    cache_root=$HOME/.var/app/$profile/cache/uke-shader-cache
+    cache_directory=$cache_root
+fi
+
+if [[ $bypass == false ]] && ! create_cache_directory; then
+    printf 'uke-shader-cache: could not use the shader cache directory, launching with the cache disabled\n' >&2
+    bypass=true
+fi
+
+cache_environment=("MESA_SHADER_CACHE_DISABLE=$bypass" "MESA_SHADER_CACHE_SHOW_STATS=$stats")
+if [[ $bypass == false ]]; then
+    cache_environment+=("MESA_SHADER_CACHE_DIR=$cache_directory" "MESA_SHADER_CACHE_MAX_SIZE=${size_mib}M"
+        MESA_DISK_CACHE_SINGLE_FILE=0 MESA_DISK_CACHE_DATABASE=1)
+fi
+
+if [[ $kind == native ]]; then
+    export "${cache_environment[@]}"
+    exec -- "$@"
+fi
+
+flatpak_environment=()
+for setting in "${cache_environment[@]}"; do
+    flatpak_environment+=("--env=$setting")
+done
+exec flatpak run "${flatpak_environment[@]}" "$profile" "$@"
