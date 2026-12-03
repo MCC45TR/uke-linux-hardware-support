@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MIT
+
+use std::time::{Duration, Instant};
+
+use super::Snapshot;
+
+const POWER_KEY_HOLD: Duration = Duration::from_secs(2);
+const MAX_POLL_MS: i32 = 1000;
+
+#[derive(Default)]
+pub(super) struct Observation {
+    pub(super) percent: Option<i32>,
+    pub(super) present: Option<i32>,
+    pub(super) online: Option<i32>,
+    pub(super) status: Vec<u8>,
+    pub(super) health: Vec<u8>,
+    pub(super) power_uw: Option<i32>,
+    pub(super) voltage_uv: Option<i32>,
+    pub(super) current_ua: Option<i32>,
+    pub(super) temperature_decic: Option<i32>,
+    pub(super) full_seconds: Option<i32>,
+}
+
+impl Observation {
+    pub(super) fn snapshot(self) -> Snapshot {
+        let percent = self.percent.filter(|percent| (0..=100).contains(percent));
+        let valid = percent.is_some() && self.present == Some(1) && !self.status.is_empty() && !self.health.is_empty();
+        let power = self.power_uw.map(i64::from).or_else(|| {
+            let voltage = self.voltage_uv.filter(|voltage| *voltage > 0)?;
+            let current = self.current_ua?;
+            Some(i64::from(voltage) * i64::from(current) / 1_000_000)
+        });
+        Snapshot {
+            valid,
+            input_known: matches!(self.online, Some(0 | 1)),
+            online: self.online == Some(1),
+            power_estimated: power.is_some(),
+            percent: percent.filter(|_| valid).unwrap_or(0),
+            status: self.status,
+            health: self.health,
+            power_uw: power,
+            temperature_decic: self.temperature_decic.map(i64::from),
+            full_seconds: self.full_seconds.filter(|seconds| (1..=9999 * 60).contains(seconds)).map(i64::from),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum PowerKey {
+    Pressed,
+    Released,
+    EventsDropped,
+}
+
+pub(super) struct ChargingSession {
+    awake: Instant,
+    pressed: Option<Instant>,
+    unplugged: Option<Instant>,
+    blank: bool,
+    blank_attempted: bool,
+}
+
+impl ChargingSession {
+    pub(super) fn new(now: Instant) -> Self {
+        Self { awake: now, pressed: None, unplugged: None, blank: false, blank_attempted: false }
+    }
+
+    pub(super) fn power_key(&mut self, event: PowerKey, now: Instant) -> bool {
+        match event {
+            PowerKey::Pressed => {
+                self.pressed = Some(now);
+                self.awake = now;
+                self.blank_attempted = false;
+                self.blank
+            }
+            PowerKey::Released => {
+                self.pressed = None;
+                self.awake = now;
+                false
+            }
+            PowerKey::EventsDropped => {
+                self.pressed = None;
+                false
+            }
+        }
+    }
+
+    pub(super) fn boot_requested(&self, now: Instant) -> bool {
+        self.pressed.is_some_and(|pressed| now.saturating_duration_since(pressed) >= POWER_KEY_HOLD)
+    }
+
+    pub(super) fn poll_timeout_ms(&self, now: Instant) -> i32 {
+        let Some(pressed) = self.pressed else { return MAX_POLL_MS; };
+        let remaining = POWER_KEY_HOLD.saturating_sub(now.saturating_duration_since(pressed));
+        remaining.as_nanos().div_ceil(1_000_000).min(MAX_POLL_MS as u128) as i32
+    }
+
+    pub(super) fn poweroff_requested(&mut self, sample: &Snapshot, now: Instant) -> bool {
+        if !sample.input_known || sample.online {
+            self.unplugged = None;
+            return false;
+        }
+        let since = *self.unplugged.get_or_insert(now);
+        now.saturating_duration_since(since) >= Duration::from_secs(3)
+    }
+
+    pub(super) fn screen_ready(&mut self, now: Instant) {
+        self.awake = now;
+        self.blank = false;
+        self.blank_attempted = false;
+    }
+
+    pub(super) fn should_blank(&mut self, now: Instant) -> bool {
+        let due = !self.blank_attempted && self.pressed.is_none()
+            && now.saturating_duration_since(self.awake) >= Duration::from_secs(10);
+        self.blank_attempted |= due;
+        due
+    }
+
+    pub(super) fn blanked(&mut self, enabled: bool) {
+        self.blank = enabled;
+    }
+
+    pub(super) fn is_blank(&self) -> bool {
+        self.blank
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_unknown_source_and_missing_pack_independent_of_valid_reported_power() {
+        let sample = Observation {
+            percent: Some(85), present: Some(1), online: Some(2), status: b"Charging".to_vec(),
+            health: b"Good".to_vec(), voltage_uv: Some(8_000_000), current_ua: Some(-400_000),
+            full_seconds: Some(600_000), ..Observation::default()
+        }.snapshot();
+        assert!(sample.valid && sample.power_estimated && !sample.input_known && !sample.online);
+        assert_eq!(sample.power_uw, Some(-3_200_000));
+        assert_eq!(sample.full_seconds, None);
+        let malformed = Observation { percent: Some(101), present: Some(0), online: Some(0), ..Observation::default() }.snapshot();
+        assert!(!malformed.valid && malformed.input_known && !malformed.online);
+        assert_eq!(malformed.power_uw, None);
+    }
+
+    #[test]
+    fn requests_only_confirmed_unplug_shutdown_and_a_continuous_two_second_power_press() {
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        let mut session = ChargingSession::new(now);
+        assert_eq!(session.poll_timeout_ms(now), 1000);
+        let offline = Observation { online: Some(0), ..Observation::default() }.snapshot();
+        assert!(!session.poweroff_requested(&offline, now));
+        assert!(!session.poweroff_requested(&Snapshot::default(), at(2999)));
+        assert!(!session.poweroff_requested(&offline, at(3000)));
+        assert!(!session.poweroff_requested(&offline, at(5999)));
+        assert!(session.poweroff_requested(&offline, at(6000)));
+        assert!(!session.should_blank(at(9999)));
+        assert!(session.should_blank(at(10_000)));
+        assert!(!session.should_blank(at(10_001)));
+        session.blanked(true);
+        assert!(session.power_key(PowerKey::Pressed, at(11_000)));
+        assert!(!session.boot_requested(at(12_999)));
+        session.power_key(PowerKey::EventsDropped, at(12_999));
+        assert!(!session.boot_requested(at(13_000)));
+        session.blanked(false);
+        assert!(!session.power_key(PowerKey::Pressed, at(13_000)));
+        assert_eq!(session.poll_timeout_ms(at(13_500)), 1000);
+        assert_eq!(session.poll_timeout_ms(at(14_750)), 250);
+        assert_eq!(session.poll_timeout_ms(at(14_999) + Duration::from_micros(500)), 1);
+        assert_eq!(session.poll_timeout_ms(at(15_000)), 0);
+        assert!(session.boot_requested(at(15_000)));
+        session.power_key(PowerKey::Released, at(15_000));
+        assert_eq!(session.poll_timeout_ms(at(15_000)), 1000);
+        assert!(!session.boot_requested(at(15_500)));
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "uke-fastrpc-integration"
+version = "3.7.1"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+name = "uke_fastrpc_notify"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "uke-fastrpc-session"
+path = "src/session.rs"
+
+[dependencies]
+libc = "0.2"

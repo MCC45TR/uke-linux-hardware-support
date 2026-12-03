@@ -1,0 +1,83 @@
+[package]
+name = "ukectl"
+version = "3.29.1"
+edition = "2021"
+publish = false
+license = "MIT AND Apache-2.0 AND GPL-2.0-or-later"
+
+[[bin]]
+name = "uke-install-profile"
+path = "src/bin/uke-install-profile.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-kernel-update"
+path = "src/bin/uke-kernel-update.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-o82-color-profile"
+path = "src/bin/uke-o82-color-profile.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-super-swap"
+path = "src/bin/uke-super-swap.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-selinux-kernel-abi"
+path = "src/bin/uke-selinux-kernel-abi.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-usb-network"
+path = "src/bin/uke-usb-network.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-rpm-unit-migration"
+path = "src/bin/uke-rpm-unit-migration.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-battery"
+path = "src/bin/uke-battery.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-offline-charge"
+path = "src/bin/uke-offline-charge.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-charge-control"
+path = "src/bin/uke-charge-control.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-cdsp-pogo-firmware"
+path = "src/bin/uke-cdsp-pogo-firmware.rs"
+required-features = ["backend"]
+
+[[bin]]
+name = "uke-pogo-auth"
+path = "src/bin/uke-pogo-auth.rs"
+required-features = ["pogo-auth-runtime"]
+
+[features]
+default = ["backend"]
+pogo-auth-runtime = ["backend"]
+display-cadence = []
+backend = ["dep:ashpd", "dep:futures-util", "dep:gstreamer", "dep:tokio", "dep:wayland-client", "dep:wayland-protocols"]
+
+[dependencies]
+ashpd = { version = "0.14", features = ["screencast"], optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+gstreamer = { version = "0.25", optional = true }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "time"], optional = true }
+wayland-client = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "staging"], optional = true }

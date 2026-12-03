@@ -1,0 +1,130 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+usage() {
+    printf '%s\n' 'Usage: uke-local-ai --vulkan|--cpu MODEL.gguf' \
+        '       uke-local-ai chat SOCKET [--max-tokens N]' \
+        'Serve a local GGUF model through a private Unix socket.' \
+        'Chat reads one prompt from standard input. Send EOF to finish typing.'
+}
+
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+
+require_runtime() {
+    if [[ $runtime != /* || $runtime == *,* || ! -d $runtime || ! -O $runtime || ! -w $runtime ]]; then
+        printf '%s\n' 'A writable user runtime directory is required for the socket.' >&2
+        return 69
+    fi
+}
+
+chat() {
+    local socket=${1-} directory runtime_path tokens=100 request reply
+    if (($# == 3)) && [[ $2 == --max-tokens && $3 =~ ^[1-9][0-9]{0,2}$ ]] && (($3 <= 256)); then
+        tokens=$3
+    elif (($# != 1)); then
+        usage >&2
+        return 64
+    fi
+
+    require_runtime || return
+    directory=${socket%/*}
+    runtime_path=$(/usr/bin/realpath -e -- "$runtime") || return 69
+    if [[ $socket != /* || ${socket##*/} != api.sock || ! ${directory##*/} =~ ^uke-ai[.][a-zA-Z0-9]{8}$ ||
+          ! -d $directory || -L $directory || ! -O $directory || ! -S $socket || -L $socket || ! -O $socket ||
+          $(/usr/bin/realpath -e -- "$directory/.." 2>/dev/null) != "$runtime_path" ||
+          $(/usr/bin/stat -c %a -- "$directory" 2>/dev/null) != 700 ]]; then
+        printf '%s\n' 'Select the private socket printed by uke-local-ai in this login.' >&2
+        return 66
+    fi
+
+    if ! request=$(/usr/bin/head -c 8193 | /usr/bin/jq -eRsc --argjson tokens "$tokens" '
+        select(utf8bytelength <= 8192 and test("\\S"))
+        | {messages: [{role: "user", content: .}], max_tokens: $tokens, stream: false}
+    '); then
+        printf '%s\n' 'Enter a nonempty prompt of up to 8192 bytes.' >&2
+        return 65
+    fi
+    if ! reply=$(printf '%s' "$request" | /usr/bin/curl -q --silent --fail \
+        --noproxy '*' --proto '=http' --unix-socket "$socket" --connect-timeout 3 \
+        --max-time 120 --max-filesize 65536 -H 'Content-Type: application/json' \
+        --data-binary @- http://localhost/v1/chat/completions); then
+        printf '%s\n' 'The local model could not answer. Check that its server is ready and the prompt fits its context.' >&2
+        return 69
+    fi
+
+    if ! printf '%s' "$reply" | /usr/bin/jq -ers '
+        select(length == 1) | .[0].choices[0].message.content | strings
+        | explode | map(select(. == 9 or . == 10 or (. >= 32 and (. < 127 or . >= 160)))) | implode
+        | select(length > 0)
+    ' 2>/dev/null; then
+        printf '%s\n' 'The local model returned no text response.' >&2
+        return 65
+    fi
+}
+
+if [[ ${1-} == --help && $# == 1 || ${1-} == chat && ${2-} == --help && $# == 2 ]]; then
+    usage
+    exit 0
+fi
+if [[ ${1-} == chat ]]; then
+    shift
+    chat "$@"
+    exit 0
+fi
+if (($# != 2)) || [[ $1 != --vulkan && $1 != --cpu ]]; then
+    usage >&2
+    exit 64
+fi
+
+if [[ ! -x /usr/bin/llama-server ]]; then
+    printf '%s\n' 'Install Fedora llama-cpp to run the local model server.' >&2
+    exit 69
+fi
+if [[ ! -f $2 || ! -r $2 ]]; then
+    printf '%s\n' 'Select a readable local GGUF model.' >&2
+    exit 66
+fi
+model=$(realpath -e -- "$2")
+
+device=none
+layers=0
+if [[ $1 == --vulkan ]]; then
+    export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json
+    if [[ ! -r $VK_DRIVER_FILES ]]; then
+        printf '%s\n' 'The native Turnip Vulkan driver is unavailable.' >&2
+        exit 69
+    fi
+    unset VK_ICD_FILENAMES GGML_VK_VISIBLE_DEVICES
+    export VK_LOADER_LAYERS_DISABLE='~all~'
+    device=Vulkan0
+    layers=all
+fi
+
+require_runtime
+umask 077
+run_dir=$(mktemp -d -- "$runtime/uke-ai.XXXXXXXX")
+socket=$run_dir/api.sock
+server_pid=
+cleanup() {
+    if [[ -n $server_pid ]]; then
+        kill -TERM "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
+    fi
+    rm -f -- "$socket"
+    rmdir -- "$run_dir"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+printf '%s\n' "$socket"
+/usr/bin/llama-server --offline --no-ui --host "$socket" --model "$model" \
+    --ctx-size 1024 --parallel 1 --threads 4 --threads-batch 4 \
+    --device "$device" --gpu-layers "$layers" >&2 &
+server_pid=$!
+status=0
+wait "$server_pid" || status=$?
+server_pid=
+exit "$status"

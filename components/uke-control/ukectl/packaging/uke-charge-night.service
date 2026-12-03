@@ -1,0 +1,30 @@
+[Unit]
+Description=Uke adaptive overnight charging
+After=systemd-udev-trigger.service sys-subsystem-auxiliary-devices-uke\x2dcharge\x2dprotection\x2dprovider.device
+BindsTo=sys-subsystem-auxiliary-devices-uke\x2dcharge\x2dprotection\x2dprovider.device
+After=sys-subsystem-power_supply-devices-qcom\x2dbattmgr\x2dbat.device sys-subsystem-power_supply-devices-qcom\x2dbattmgr\x2dusb.device
+BindsTo=sys-subsystem-power_supply-devices-qcom\x2dbattmgr\x2dbat.device sys-subsystem-power_supply-devices-qcom\x2dbattmgr\x2dusb.device
+ConditionPathExistsGlob=/sys/bus/auxiliary/devices/pmic_glink.power-supply.*/uke_charge_night_mode
+
+[Service]
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=10s
+ExecStart=/usr/libexec/uke-charge-control night-watch
+TimeoutStopSec=20s
+UMask=0077
+NoNewPrivileges=yes
+UnsetEnvironment=TZ
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=uke-charge-night
+StateDirectoryMode=0700
+RuntimeDirectory=uke-charge-control
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ReadWritePaths=/run/uke-charge-control
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_WAKE_ALARM
+
+[Install]
+WantedBy=multi-user.target

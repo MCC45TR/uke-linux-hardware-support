@@ -1,0 +1,9 @@
+[package]
+name = "uke-speaker-runtime"
+version = "3.7.1"
+edition = "2021"
+publish = false
+license = "GPL-2.0-only"
+
+[dependencies]
+libc = "0.2"
