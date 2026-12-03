@@ -1,5 +1,5 @@
 Name: uke-shader-cache
-Version: 1.0.0
+Version: 1.1.0
 Release: 1%{?dist}
 Summary: Per-application Mesa shader cache profiles
 License: MIT
@@ -7,8 +7,13 @@ BuildArch: noarch
 Source0: %{name}-%{version}.tar.gz
 BuildRequires: bash
 BuildRequires: coreutils
+BuildRequires: grep
 Requires: /usr/bin/mkdir
 Requires: /usr/bin/cat
+Requires: /usr/bin/ln
+Requires: /usr/bin/mktemp
+Requires: /usr/bin/rm
+Requires: /usr/bin/sha256sum
 
 %description
 Launch selected native and Flatpak applications with a persistent Mesa shader
@@ -34,5 +39,8 @@ test "$(bash src/uke-shader-cache --version)" = "%{name} %{version}"
 %{_bindir}/uke-shader-cache
 
 %changelog
+* Thu Dec 03 2026 Uke Linux project <75160848+MCC45TR@users.noreply.github.com> - 1.1.0-1
+- Create optional desktop shortcuts for native and Flatpak shader cache profiles.
+
 * Thu Dec 03 2026 Uke Linux project <75160848+MCC45TR@users.noreply.github.com> - 1.0.0-1
 - Add opt-in native and Flatpak Mesa shader cache profiles.

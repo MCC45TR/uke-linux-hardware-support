@@ -6,6 +6,7 @@ launcher=$(realpath -- "$1")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export HOME=$work/home XDG_CACHE_HOME=$work/cache
+export XDG_DATA_HOME=$work/data
 export MESA_DISK_CACHE_SINGLE_FILE=1
 mkdir -p -- "$HOME" "$work/bin" "$work/unrelated"
 
@@ -43,13 +44,44 @@ test "$("$launcher" native symlink -- printenv MESA_SHADER_CACHE_DISABLE)" = tru
 test -L "$XDG_CACHE_HOME/uke-shader-cache/symlink"
 test -z "$(ls -A -- "$work/unrelated")"
 
+entry=$("$launcher" --size-mib 24 shortcut native MenuDemo -- /usr/bin/cat 'two words' '15%')
+test -f "$entry"
+test "$(stat -c %a -- "$entry")" = 600
+test ! -e "$XDG_CACHE_HOME/uke-shader-cache/MenuDemo"
+grep -Fxq 'DBusActivatable=false' "$entry"
+grep -Fxq 'Exec=/usr/bin/uke-shader-cache "--size-mib" "24" "native" "MenuDemo" "--" "/usr/bin/cat" "two words" "15%%"' "$entry"
+before=$(sha256sum -- "$entry")
+if "$launcher" --size-mib 64 shortcut native MenuDemo -- /usr/bin/cat ||
+   "$launcher" shortcut native Relative -- cat ||
+   "$launcher" shortcut native WithNewline -- /usr/bin/cat $'bad\nExec=anything' ||
+   "$launcher" shortcut unknown Test -- /usr/bin/cat; then
+    printf 'Invalid shortcut or replacement was accepted\n' >&2
+    exit 1
+fi
+test "$(sha256sum -- "$entry")" = "$before"
+shopt -s nullglob
+temporary=("$XDG_DATA_HOME/applications"/.uke-shader-cache.*)
+test "${#temporary[@]}" = 0
+
 cat > "$work/bin/flatpak" <<'EOF'
 #!/usr/bin/bash
+if [[ $1 == info ]]; then
+    [[ $# == 2 && $2 == org.example.App ]]
+    exit
+fi
 printf '%s\n' "$@"
 EOF
 chmod +x "$work/bin/flatpak"
 export PATH="$work/bin:$PATH"
 flatpak_profile=$HOME/.var/app/org.example.App/cache/uke-shader-cache
+entry=$("$launcher" shortcut flatpak org.example.App -- --option 'two words')
+test ! -e "$flatpak_profile"
+grep -Fxq 'Icon=org.example.App' "$entry"
+grep -Fxq 'Exec=/usr/bin/uke-shader-cache "--size-mib" "128" "flatpak" "org.example.App" "--" "--option" "two words"' "$entry"
+if "$launcher" shortcut flatpak org.example.Missing --; then
+    printf 'Shortcut of an uninstalled Flatpak was accepted\n' >&2
+    exit 1
+fi
 test "$("$launcher" --stats flatpak org.example.App -- --example 'two words')" = "$(printf '%s\n' \
     run --env=MESA_SHADER_CACHE_DISABLE=false --env=MESA_SHADER_CACHE_SHOW_STATS=true \
     "--env=MESA_SHADER_CACHE_DIR=$flatpak_profile" --env=MESA_SHADER_CACHE_MAX_SIZE=128M \
