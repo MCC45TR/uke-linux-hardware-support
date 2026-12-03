@@ -2,6 +2,17 @@
   "schema": "org.uke.control.changelog.v1",
   "kernel_releases": [
     {
+      "version": "7.3.6 → 7.3.7",
+      "date": "2026-12-02",
+      "summary": "Camera capture and charging telemetry",
+      "changes": [
+        "Capture colour previews from both built-in cameras at the same time in one camera session on POCO Pad X1.",
+        "Find the built-in cameras as Front Camera and Rear Camera in apps that use PipeWire.",
+        "Capture full-resolution 10-bit Bayer frames at 3280 × 2460 with the front camera and 4208 × 3120 with the rear camera.",
+        "Report charge-pump status and raw input current and voltage in Uke Control."
+      ]
+    },
+    {
       "version": "7.3.5 → 7.3.6",
       "date": "2026-11-28",
       "summary": "Built-in display, HDR10 and dock modes",
