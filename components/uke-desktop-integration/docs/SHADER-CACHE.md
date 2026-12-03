@@ -27,6 +27,22 @@ be prepared, the application launches with Mesa's cache disabled.
 Use `--bypass` to diagnose cache behavior without writing to the profile. Launch
 the application directly to resume its usual Mesa settings.
 
+## Flatpak branches
+
+When an application has multiple installed branches, select one explicitly to
+keep a warm shader cache for each. The launcher resolves the installed Flatpak
+ref and uses `$HOME/.var/app/<app-id>/cache/uke-shader-cache.<arch>/<branch>`.
+Each explicit branch uses its own directory. A launch without `--branch` uses
+the application's usual Uke cache profile.
+
+```sh
+uke-shader-cache --branch stable flatpak org.blender.Blender --
+uke-shader-cache --branch beta shortcut flatpak org.blender.Blender --
+```
+
+The branch must already be installed. Shortcuts include the branch in their
+menu label and select that branch whenever launched.
+
 ## Applications menu
 
 Create a separate menu entry to reuse the selected cache profile on desktop

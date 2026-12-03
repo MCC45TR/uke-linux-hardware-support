@@ -1,5 +1,5 @@
 Name: uke-shader-cache
-Version: 1.1.0
+Version: 1.2.0
 Release: 1%{?dist}
 Summary: Per-application Mesa shader cache profiles
 License: MIT
@@ -39,6 +39,9 @@ test "$(bash src/uke-shader-cache --version)" = "%{name} %{version}"
 %{_bindir}/uke-shader-cache
 
 %changelog
+* Thu Dec 03 2026 Uke Linux project <75160848+MCC45TR@users.noreply.github.com> - 1.2.0-1
+- Select installed Flatpak branches with separate Mesa caches per branch and architecture.
+
 * Thu Dec 03 2026 Uke Linux project <75160848+MCC45TR@users.noreply.github.com> - 1.1.0-1
 - Create optional desktop shortcuts for native and Flatpak shader cache profiles.
 

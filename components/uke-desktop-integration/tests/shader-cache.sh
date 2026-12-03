@@ -66,6 +66,15 @@ test "${#temporary[@]}" = 0
 cat > "$work/bin/flatpak" <<'EOF'
 #!/usr/bin/bash
 if [[ $1 == info ]]; then
+    if [[ ${2-} == --show-ref ]]; then
+        [[ $# == 5 && $3 == -- && $4 == org.example.App ]] || exit 1
+        case $5 in
+            stable|beta) printf 'app/%s/x86_64/%s\n' "$4" "$5" ;;
+            invalid-ref) printf 'runtime/%s/../%s\n' "$4" "$5" ;;
+            *) exit 1 ;;
+        esac
+        exit
+    fi
     [[ $# == 2 && $2 == org.example.App ]]
     exit
 fi
@@ -90,3 +99,30 @@ test "$(stat -c %a -- "$flatpak_profile")" = 700
 test "$("$launcher" --bypass flatpak org.example.Other --)" = "$(printf '%s\n' \
     run --env=MESA_SHADER_CACHE_DISABLE=true --env=MESA_SHADER_CACHE_SHOW_STATS=false org.example.Other)"
 test ! -e "$HOME/.var/app/org.example.Other"
+
+legacy_entry=$entry
+for branch in stable beta; do
+    branch_entry=$("$launcher" --size-mib 36 --branch "$branch" shortcut flatpak org.example.App --)
+    [[ $branch_entry != "$legacy_entry" && $branch_entry != "${previous_entry-}" ]]
+    previous_entry=$branch_entry
+    grep -Fxq "Name=org.example.App (Mesa cache, $branch)" "$branch_entry"
+    grep -Fxq "Exec=/usr/bin/uke-shader-cache \"--size-mib\" \"36\" \"--branch\" \"$branch\" \"flatpak\" \"org.example.App\" \"--\"" "$branch_entry"
+    cache_directory=$flatpak_profile.x86_64/$branch
+    test ! -e "$cache_directory"
+    test "$("$launcher" --branch "$branch" flatpak org.example.App -- --example 'three words')" = "$(printf '%s\n' \
+        run --env=MESA_SHADER_CACHE_DISABLE=false --env=MESA_SHADER_CACHE_SHOW_STATS=false \
+        "--env=MESA_SHADER_CACHE_DIR=$cache_directory" --env=MESA_SHADER_CACHE_MAX_SIZE=128M \
+        --env=MESA_DISK_CACHE_SINGLE_FILE=0 --env=MESA_DISK_CACHE_DATABASE=1 "app/org.example.App/x86_64/$branch" --example 'three words')"
+    test "$(stat -c %a -- "$cache_directory")" = 700
+done
+test "$("$launcher" --bypass --branch beta flatpak org.example.App --)" = "$(printf '%s\n' \
+    run --env=MESA_SHADER_CACHE_DISABLE=true --env=MESA_SHADER_CACHE_SHOW_STATS=false app/org.example.App/x86_64/beta)"
+if "$launcher" --branch ../bad flatpak org.example.App -- ||
+   "$launcher" --branch stable native Example -- /usr/bin/cat ||
+   "$launcher" --branch missing flatpak org.example.App -- ||
+   "$launcher" --branch missing shortcut flatpak org.example.App -- ||
+   "$launcher" --branch invalid-ref flatpak org.example.App --; then
+    printf 'Invalid Flatpak branch request was accepted\n' >&2
+    exit 1
+fi
+test ! -e "$flatpak_profile.x86_64/missing"

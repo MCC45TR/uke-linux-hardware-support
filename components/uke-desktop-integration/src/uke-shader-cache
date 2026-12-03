@@ -6,9 +6,9 @@ usage() {
     cat <<'EOF'
 Usage
   uke-shader-cache [--size-mib MIB] [--stats] [--bypass] native PROFILE -- COMMAND [ARGUMENTS...]
-  uke-shader-cache [--size-mib MIB] [--stats] [--bypass] flatpak APP_ID -- [ARGUMENTS...]
+  uke-shader-cache [--size-mib MIB] [--stats] [--bypass] [--branch BRANCH] flatpak APP_ID -- [ARGUMENTS...]
   uke-shader-cache [--size-mib MIB] shortcut native PROFILE -- /path/to/command [ARGUMENTS...]
-  uke-shader-cache [--size-mib MIB] shortcut flatpak APP_ID -- [ARGUMENTS...]
+  uke-shader-cache [--size-mib MIB] [--branch BRANCH] shortcut flatpak APP_ID -- [ARGUMENTS...]
 
 Launch an application with its own persistent Mesa shader cache. The default
 Mesa cache budget is 128 MiB. Use --bypass to run once with the cache disabled.
@@ -50,13 +50,15 @@ desktop_argument() {
 
 create_shortcut() (
     local data_home=${XDG_DATA_HOME-} directory destination digest argument temporary
+    local name="$profile (Mesa cache)"
     local -a launch_options=(--size-mib "$size_mib")
+    local -a shortcut_identity=("$kind" "$profile")
     [[ $data_home == /* ]] || data_home=${HOME-}/.local/share
     [[ $data_home == /* && ( ${XDG_DATA_HOME-} == /* || ${HOME-} == /* ) ]] ||
         fail 'an absolute HOME or XDG_DATA_HOME is required'
     if [[ $kind == native ]]; then
         [[ $1 == /* && -f $1 && -x $1 ]] || fail 'use an absolute executable path in a native shortcut'
-    else
+    elif [[ -z $branch ]]; then
         flatpak info "$profile" >/dev/null || fail 'install the Flatpak before creating a shortcut'
     fi
     for argument; do
@@ -66,12 +68,17 @@ create_shortcut() (
     done
     [[ $stats == false ]] || launch_options+=(--stats)
     [[ $bypass == false ]] || launch_options+=(--bypass)
+    if [[ -n $branch ]]; then
+        launch_options+=(--branch "$branch")
+        shortcut_identity+=("$branch")
+        name="$profile (Mesa cache, $branch)"
+    fi
 
     directory=$data_home/applications
     umask 077
     mkdir -p -- "$directory"
     [[ ! -L $directory && -O $directory && -w $directory ]] || fail 'the applications directory must be writable and user-owned'
-    digest=$(printf '%s\n' "$kind" "$profile" | sha256sum)
+    digest=$(printf '%s\n' "${shortcut_identity[@]}" | sha256sum)
     destination=$directory/org.senemos.uke.ShaderCache.${digest%% *}.desktop
     temporary=$(mktemp -- "$directory/.uke-shader-cache.XXXXXXXX")
     trap 'rm -f -- "$temporary"' EXIT
@@ -79,7 +86,7 @@ create_shortcut() (
     trap 'exit 130' INT
     trap 'exit 143' TERM
     {
-        printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$profile (Mesa cache)" \
+        printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$name" \
             'TryExec=/usr/bin/uke-shader-cache' 'DBusActivatable=false'
         if [[ $kind == flatpak ]]; then
             printf 'Icon=%s\n' "$profile"
@@ -98,14 +105,22 @@ size_mib=128
 stats=false
 bypass=false
 shortcut=false
+branch=
 while (($#)); do
     case $1 in
         --help|-h) usage; exit 0 ;;
-        --version) printf 'uke-shader-cache 1.1.0\n'; exit 0 ;;
+        --version) printf 'uke-shader-cache 1.2.0\n'; exit 0 ;;
         --size-mib)
             size_mib=${2-}
             if ! matches "$size_mib" '^[1-9][0-9]{0,3}$' || ((size_mib > 1024)); then
                 fail 'cache budget must be an integer from 1 to 1024 MiB'
+            fi
+            shift 2
+            ;;
+        --branch)
+            branch=${2-}
+            if ! matches "$branch" '^[-A-Za-z0-9._]{1,255}$' || [[ $branch == . || $branch == .. ]]; then
+                fail 'invalid Flatpak branch name'
             fi
             shift 2
             ;;
@@ -126,6 +141,7 @@ profile=$2
 shift 3
 case $kind in
     native)
+        [[ -z $branch ]] || fail '--branch is available for Flatpak applications'
         matches "$profile" '^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$' || fail 'invalid native profile name'
         (($#)) && [[ -n $1 ]] || fail 'a native command is required'
         ;;
@@ -133,6 +149,15 @@ case $kind in
         app_id='^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\.[A-Za-z_][A-Za-z0-9_-]*$'
         [[ ${#profile} -le 255 ]] && matches "$profile" "$app_id" || fail 'invalid Flatpak application ID'
         command -v flatpak >/dev/null || fail 'Flatpak must be installed for this launch mode'
+        launch_ref=$profile
+        if [[ -n $branch ]]; then
+            launch_ref=$(flatpak info --show-ref -- "$profile" "$branch") || fail 'the requested Flatpak branch is not installed'
+            IFS=/ read -r _ _ architecture _ <<< "$launch_ref"
+            if [[ $launch_ref != "app/$profile/$architecture/$branch" ]] ||
+                ! matches "$architecture" '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'; then
+                fail 'unexpected Flatpak application ref'
+            fi
+        fi
         ;;
     *) fail 'use --help for launch syntax' ;;
 esac
@@ -153,6 +178,10 @@ else
     [[ ${HOME-} == /* ]] || fail 'an absolute HOME is required'
     cache_root=$HOME/.var/app/$profile/cache/uke-shader-cache
     cache_directory=$cache_root
+    if [[ -n $branch ]]; then
+        cache_root=$cache_root.$architecture
+        cache_directory=$cache_root/$branch
+    fi
 fi
 
 if [[ $bypass == false ]] && ! create_cache_directory; then
@@ -175,4 +204,4 @@ flatpak_environment=()
 for setting in "${cache_environment[@]}"; do
     flatpak_environment+=("--env=$setting")
 done
-exec flatpak run "${flatpak_environment[@]}" "$profile" "$@"
+exec flatpak run "${flatpak_environment[@]}" "$launch_ref" "$@"
