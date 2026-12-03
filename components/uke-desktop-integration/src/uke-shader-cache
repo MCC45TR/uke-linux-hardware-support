@@ -16,7 +16,7 @@ Options
   --bypass              Run with Mesa disk caching disabled.
   --branch BRANCH       Select an installed Flatpak branch.
   --generation LABEL    Use a separate cache for this generation.
-                        Use auto for the installed Fedora Mesa RPMs (native).
+                        Use auto for the installed Mesa RPMs (native).
 
 Launch an application with its own persistent Mesa shader cache. The default
 Mesa cache budget is 128 MiB. Use --bypass to run once with the cache disabled.
@@ -47,7 +47,7 @@ create_cache_directory() {
 mesa_rpm_generation() {
     local packages digest
     packages=$(rpm -qa --qf '%{NAME}\t%{ARCH}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' \
-        mesa-dri-drivers mesa-libgallium mesa-vulkan-drivers | LC_ALL=C sort -u) || return 1
+        mesa-dri-drivers mesa-libgallium mesa-vulkan-drivers uke-mesa | LC_ALL=C sort -u) || return 1
     [[ -n $packages ]] || return 1
     digest=$(printf '%s\n' "$packages" | sha256sum) || return 1
     printf 'mesa-rpm-%s\n' "${digest%% *}"
@@ -132,7 +132,7 @@ generation=
 while (($#)); do
     case $1 in
         --help|-h) usage; exit 0 ;;
-        --version) printf 'uke-shader-cache 1.3.0\n'; exit 0 ;;
+        --version) printf 'uke-shader-cache 1.3.1\n'; exit 0 ;;
         --size-mib)
             size_mib=${2-}
             if ! matches "$size_mib" '^[1-9][0-9]{0,3}$' || ((size_mib > 1024)); then
@@ -218,7 +218,7 @@ if [[ $bypass == false ]]; then
     cache_paths=("$cache_root" "$cache_directory")
     if [[ -n $generation ]]; then
         if [[ $generation == auto ]]; then
-            generation=$(mesa_rpm_generation) || fail 'could not identify the installed Fedora Mesa RPMs'
+            generation=$(mesa_rpm_generation) || fail 'could not identify the installed Mesa RPMs'
         fi
         generations=$cache_directory/generations
         cache_directory=$generations/$generation

@@ -148,9 +148,13 @@ test ! -e "$native_profile/generations/bypass"
 
 cat > "$work/bin/rpm" <<'EOF'
 #!/usr/bin/bash
-[[ $# == 6 && $1 == -qa && $2 == --qf && $4 == mesa-dri-drivers && $5 == mesa-libgallium &&
-   $6 == mesa-vulkan-drivers ]] || exit 1
+[[ $# == 7 && $1 == -qa && $2 == --qf && $4 == mesa-dri-drivers && $5 == mesa-libgallium &&
+   $6 == mesa-vulkan-drivers && $7 == uke-mesa ]] || exit 1
 if [[ -n ${FAKE_MESA_VERSION-} ]]; then
+    if [[ ${FAKE_MESA_PROVIDER-} == uke-mesa ]]; then
+        printf 'uke-mesa\taarch64\t0:%s-2.fc46\n' "$FAKE_MESA_VERSION"
+        exit
+    fi
     printf 'mesa-vulkan-drivers\tx86_64\t0:%s-1.fc46\nmesa-dri-drivers\tx86_64\t0:%s-1.fc46\n' \
         "$FAKE_MESA_VERSION" "$FAKE_MESA_VERSION"
 fi
@@ -167,6 +171,16 @@ second_auto=$(auto_generation 26.3.2)
 [[ $first_auto != "$second_auto" && -d $second_auto && ! -e $second_auto/retained ]]
 test "$(auto_generation 26.3.1)" = "$first_auto"
 test -f "$first_auto/retained"
+
+first_uke=$(FAKE_MESA_PROVIDER=uke-mesa auto_generation 26.3.1)
+uke_digest=$(printf 'uke-mesa\taarch64\t0:26.3.1-2.fc46\n' | sha256sum)
+test "$first_uke" = "$native_profile/generations/mesa-rpm-${uke_digest%% *}"
+test "$first_uke" != "$first_auto"
+touch -- "$first_uke/retained"
+second_uke=$(FAKE_MESA_PROVIDER=uke-mesa auto_generation 26.3.2)
+[[ $first_uke != "$second_uke" && -d $second_uke && ! -e $second_uke/retained ]]
+test "$(FAKE_MESA_PROVIDER=uke-mesa auto_generation 26.3.1)" = "$first_uke"
+test -f "$first_uke/retained"
 
 generation_entry=$("$launcher" --branch beta --generation mesa-26.3.1 shortcut flatpak org.example.App --)
 grep -Fxq 'Name=org.example.App (Mesa cache, beta, mesa-26.3.1)' "$generation_entry"

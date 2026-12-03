@@ -56,9 +56,10 @@ uke-shader-cache --generation auto shortcut native blender -- /usr/bin/blender
 uke-shader-cache --branch beta --generation mesa-26.3.1 flatpak org.blender.Blender --
 ```
 
-For native apps, `auto` selects a generation using installed Fedora
-`mesa-dri-drivers`, `mesa-vulkan-drivers` and `mesa-libgallium` package identities,
-including architecture, epoch, version and release. A native shortcut with
+For native apps, `auto` selects a generation using installed Mesa package
+identities. It includes Fedora's `mesa-dri-drivers`, `mesa-vulkan-drivers` and
+`mesa-libgallium` packages and the Uke tablet's `uke-mesa` package. The key uses
+architecture, epoch, version and release. A native shortcut with
 `auto` checks the current RPMs at each launch. Returning to the same set of RPMs
 selects the earlier cache. Use an explicit label for Flatpak and for native
 drivers supplied outside those RPMs.

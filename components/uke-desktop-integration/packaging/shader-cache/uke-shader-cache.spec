@@ -1,5 +1,5 @@
 Name: uke-shader-cache
-Version: 1.3.0
+Version: 1.3.1
 Release: 1%{?dist}
 Summary: Per-application Mesa shader cache profiles
 License: MIT
@@ -42,6 +42,9 @@ test "$(bash src/uke-shader-cache --version)" = "%{name} %{version}"
 %{_bindir}/uke-shader-cache
 
 %changelog
+* Thu Dec 03 2026 Uke Linux project <75160848+MCC45TR@users.noreply.github.com> - 1.3.1-1
+- Recognize the Uke tablet's Mesa package in automatic native cache generations.
+
 * Thu Dec 03 2026 Uke Linux project <75160848+MCC45TR@users.noreply.github.com> - 1.3.0-1
 - Keep separate cache generations by label or installed native Mesa RPM versions.
 
