@@ -43,6 +43,30 @@ uke-shader-cache --branch beta shortcut flatpak org.blender.Blender --
 The branch must already be installed. Shortcuts include the branch in their
 menu label and select that branch whenever launched.
 
+## Cache generations
+
+Use `--generation LABEL` to keep a separate cache for a graphics stack version
+or a test run. A generation is created under `generations/<label>` in the chosen
+native, Flatpak or Flatpak branch profile. Each generation receives the
+specified Mesa cache budget.
+
+```sh
+uke-shader-cache --generation auto native blender -- blender
+uke-shader-cache --generation auto shortcut native blender -- /usr/bin/blender
+uke-shader-cache --branch beta --generation mesa-26.3.1 flatpak org.blender.Blender --
+```
+
+For native apps, `auto` selects a generation using installed Fedora
+`mesa-dri-drivers`, `mesa-vulkan-drivers` and `mesa-libgallium` package identities,
+including architecture, epoch, version and release. A native shortcut with
+`auto` checks the current RPMs at each launch. Returning to the same set of RPMs
+selects the earlier cache. Use an explicit label for Flatpak and for native
+drivers supplied outside those RPMs.
+
+Existing profiles and older generations remain available. Their storage adds
+up across generations. Launch without `--generation` to use the original
+profile, or choose an earlier label to reuse its cache.
+
 ## Applications menu
 
 Create a separate menu entry to reuse the selected cache profile on desktop
@@ -54,8 +78,8 @@ uke-shader-cache --size-mib 256 shortcut native blender -- /usr/bin/blender
 uke-shader-cache --size-mib 256 shortcut flatpak org.blender.Blender --
 ```
 
-Choose the entry whose name ends in `(Mesa cache)` to use the profile. The
-command prints the path to the new per-user `.desktop` file. If a shortcut
+Choose the entry with `Mesa cache` and the selected branch or generation in its
+name. The command prints the path to the new per-user `.desktop` file. If a shortcut
 already occupies that path, creation fails. To remove the shortcut or change
 its launch options, remove the generated `.desktop` file using your desktop's
 menu editor. The cache is created when you first launch the application.

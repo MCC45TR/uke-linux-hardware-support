@@ -126,3 +126,62 @@ if "$launcher" --branch ../bad flatpak org.example.App -- ||
     exit 1
 fi
 test ! -e "$flatpak_profile.x86_64/missing"
+
+first_generation=$native_profile/generations/mesa-26.3.1
+test "$("$launcher" --generation mesa-26.3.1 native example -- printenv MESA_SHADER_CACHE_DIR)" = "$first_generation"
+touch -- "$first_generation/retained"
+second_generation=$("$launcher" --generation mesa-26.3.2 native example -- printenv MESA_SHADER_CACHE_DIR)
+test "$second_generation" = "$native_profile/generations/mesa-26.3.2"
+test ! -e "$second_generation/retained"
+"$launcher" --generation mesa-26.3.1 native example -- test -f "$first_generation/retained"
+test "$("$launcher" native example -- printenv MESA_SHADER_CACHE_DIR)" = "$native_profile"
+test -f "$native_profile/retained"
+
+ln -s -- "$work/unrelated" "$native_profile/generations/blocked"
+test "$("$launcher" --generation blocked native example -- printenv MESA_SHADER_CACHE_DISABLE)" = true
+mkdir -- "$XDG_CACHE_HOME/uke-shader-cache/blocked"
+ln -s -- "$work/unrelated" "$XDG_CACHE_HOME/uke-shader-cache/blocked/generations"
+test "$("$launcher" --generation test native blocked -- printenv MESA_SHADER_CACHE_DISABLE)" = true
+test -z "$(ls -A -- "$work/unrelated")"
+test "$("$launcher" --bypass --generation bypass native example -- printenv MESA_SHADER_CACHE_DISABLE)" = true
+test ! -e "$native_profile/generations/bypass"
+
+cat > "$work/bin/rpm" <<'EOF'
+#!/usr/bin/bash
+[[ $# == 6 && $1 == -qa && $2 == --qf && $4 == mesa-dri-drivers && $5 == mesa-libgallium &&
+   $6 == mesa-vulkan-drivers ]] || exit 1
+if [[ -n ${FAKE_MESA_VERSION-} ]]; then
+    printf 'mesa-vulkan-drivers\tx86_64\t0:%s-1.fc46\nmesa-dri-drivers\tx86_64\t0:%s-1.fc46\n' \
+        "$FAKE_MESA_VERSION" "$FAKE_MESA_VERSION"
+fi
+EOF
+chmod +x "$work/bin/rpm"
+auto_generation() {
+    FAKE_MESA_VERSION="$1" "$launcher" --generation auto native example -- printenv MESA_SHADER_CACHE_DIR
+}
+first_auto=$(auto_generation 26.3.1)
+first_digest=$(printf 'mesa-dri-drivers\tx86_64\t0:26.3.1-1.fc46\nmesa-vulkan-drivers\tx86_64\t0:26.3.1-1.fc46\n' | sha256sum)
+test "$first_auto" = "$native_profile/generations/mesa-rpm-${first_digest%% *}"
+touch -- "$first_auto/retained"
+second_auto=$(auto_generation 26.3.2)
+[[ $first_auto != "$second_auto" && -d $second_auto && ! -e $second_auto/retained ]]
+test "$(auto_generation 26.3.1)" = "$first_auto"
+test -f "$first_auto/retained"
+
+generation_entry=$("$launcher" --branch beta --generation mesa-26.3.1 shortcut flatpak org.example.App --)
+grep -Fxq 'Name=org.example.App (Mesa cache, beta, mesa-26.3.1)' "$generation_entry"
+grep -Fxq 'Exec=/usr/bin/uke-shader-cache "--size-mib" "128" "--branch" "beta" "--generation" "mesa-26.3.1" "flatpak" "org.example.App" "--"' "$generation_entry"
+test "$generation_entry" != "$branch_entry"
+test "$("$launcher" --branch beta --generation mesa-26.3.1 flatpak org.example.App --)" = "$(printf '%s\n' \
+    run --env=MESA_SHADER_CACHE_DISABLE=false --env=MESA_SHADER_CACHE_SHOW_STATS=false \
+    "--env=MESA_SHADER_CACHE_DIR=$flatpak_profile.x86_64/beta/generations/mesa-26.3.1" --env=MESA_SHADER_CACHE_MAX_SIZE=128M \
+    --env=MESA_DISK_CACHE_SINGLE_FILE=0 --env=MESA_DISK_CACHE_DATABASE=1 app/org.example.App/x86_64/beta)"
+test ! -e "$flatpak_profile.x86_64/stable/generations/mesa-26.3.1"
+auto_entry=$("$launcher" --generation auto shortcut native MenuDemo -- /usr/bin/cat)
+grep -Fxq 'Exec=/usr/bin/uke-shader-cache "--size-mib" "128" "--generation" "auto" "native" "MenuDemo" "--" "/usr/bin/cat"' "$auto_entry"
+if "$launcher" --generation ../bad native example -- true ||
+   "$launcher" --generation auto flatpak org.example.App -- ||
+   auto_generation ''; then
+    printf 'Invalid cache generation was accepted\n' >&2
+    exit 1
+fi

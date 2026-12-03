@@ -5,10 +5,18 @@ set -euo pipefail
 usage() {
     cat <<'EOF'
 Usage
-  uke-shader-cache [--size-mib MIB] [--stats] [--bypass] native PROFILE -- COMMAND [ARGUMENTS...]
-  uke-shader-cache [--size-mib MIB] [--stats] [--bypass] [--branch BRANCH] flatpak APP_ID -- [ARGUMENTS...]
-  uke-shader-cache [--size-mib MIB] shortcut native PROFILE -- /path/to/command [ARGUMENTS...]
-  uke-shader-cache [--size-mib MIB] [--branch BRANCH] shortcut flatpak APP_ID -- [ARGUMENTS...]
+  uke-shader-cache [OPTIONS] native PROFILE -- COMMAND [ARGUMENTS...]
+  uke-shader-cache [OPTIONS] flatpak APP_ID -- [ARGUMENTS...]
+  uke-shader-cache [OPTIONS] shortcut native PROFILE -- /path/to/command [ARGUMENTS...]
+  uke-shader-cache [OPTIONS] shortcut flatpak APP_ID -- [ARGUMENTS...]
+
+Options
+  --size-mib MIB        Cache budget from 1 to 1024 MiB (default 128).
+  --stats               Print Mesa cache statistics on application exit.
+  --bypass              Run with Mesa disk caching disabled.
+  --branch BRANCH       Select an installed Flatpak branch.
+  --generation LABEL    Use a separate cache for this generation.
+                        Use auto for the installed Fedora Mesa RPMs (native).
 
 Launch an application with its own persistent Mesa shader cache. The default
 Mesa cache budget is 128 MiB. Use --bypass to run once with the cache disabled.
@@ -28,12 +36,21 @@ matches() {
 
 create_cache_directory() {
     local directory
-    for directory in "$cache_root" "$cache_directory"; do
+    for directory; do
         if [[ -L $directory || ( -e $directory && ( ! -d $directory || ! -O $directory ) ) ]]; then
             return 1
         fi
     done
     (umask 077; mkdir -p -- "$cache_directory")
+}
+
+mesa_rpm_generation() {
+    local packages digest
+    packages=$(rpm -qa --qf '%{NAME}\t%{ARCH}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n' \
+        mesa-dri-drivers mesa-libgallium mesa-vulkan-drivers | LC_ALL=C sort -u) || return 1
+    [[ -n $packages ]] || return 1
+    digest=$(printf '%s\n' "$packages" | sha256sum) || return 1
+    printf 'mesa-rpm-%s\n' "${digest%% *}"
 }
 
 desktop_argument() {
@@ -50,7 +67,7 @@ desktop_argument() {
 
 create_shortcut() (
     local data_home=${XDG_DATA_HOME-} directory destination digest argument temporary
-    local name="$profile (Mesa cache)"
+    local name="$profile (Mesa cache"
     local -a launch_options=(--size-mib "$size_mib")
     local -a shortcut_identity=("$kind" "$profile")
     [[ $data_home == /* ]] || data_home=${HOME-}/.local/share
@@ -71,7 +88,12 @@ create_shortcut() (
     if [[ -n $branch ]]; then
         launch_options+=(--branch "$branch")
         shortcut_identity+=("$branch")
-        name="$profile (Mesa cache, $branch)"
+        name+=", $branch"
+    fi
+    if [[ -n $generation ]]; then
+        launch_options+=(--generation "$generation")
+        shortcut_identity+=(--generation "$generation")
+        name+=", $generation"
     fi
 
     directory=$data_home/applications
@@ -86,7 +108,7 @@ create_shortcut() (
     trap 'exit 130' INT
     trap 'exit 143' TERM
     {
-        printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$name" \
+        printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$name)" \
             'TryExec=/usr/bin/uke-shader-cache' 'DBusActivatable=false'
         if [[ $kind == flatpak ]]; then
             printf 'Icon=%s\n' "$profile"
@@ -106,10 +128,11 @@ stats=false
 bypass=false
 shortcut=false
 branch=
+generation=
 while (($#)); do
     case $1 in
         --help|-h) usage; exit 0 ;;
-        --version) printf 'uke-shader-cache 1.2.0\n'; exit 0 ;;
+        --version) printf 'uke-shader-cache 1.3.0\n'; exit 0 ;;
         --size-mib)
             size_mib=${2-}
             if ! matches "$size_mib" '^[1-9][0-9]{0,3}$' || ((size_mib > 1024)); then
@@ -122,6 +145,12 @@ while (($#)); do
             if ! matches "$branch" '^[-A-Za-z0-9._]{1,255}$' || [[ $branch == . || $branch == .. ]]; then
                 fail 'invalid Flatpak branch name'
             fi
+            shift 2
+            ;;
+        --generation)
+            generation=${2-}
+            matches "$generation" '^[A-Za-z0-9][A-Za-z0-9._-]{0,94}$' ||
+                fail 'invalid cache generation label'
             shift 2
             ;;
         --stats) stats=true; shift ;;
@@ -146,6 +175,7 @@ case $kind in
         (($#)) && [[ -n $1 ]] || fail 'a native command is required'
         ;;
     flatpak)
+        [[ $generation != auto ]] || fail 'select an explicit cache generation for Flatpak applications'
         app_id='^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\.[A-Za-z_][A-Za-z0-9_-]*$'
         [[ ${#profile} -le 255 ]] && matches "$profile" "$app_id" || fail 'invalid Flatpak application ID'
         command -v flatpak >/dev/null || fail 'Flatpak must be installed for this launch mode'
@@ -184,9 +214,20 @@ else
     fi
 fi
 
-if [[ $bypass == false ]] && ! create_cache_directory; then
-    printf 'uke-shader-cache: could not use the shader cache directory, launching with the cache disabled\n' >&2
-    bypass=true
+if [[ $bypass == false ]]; then
+    cache_paths=("$cache_root" "$cache_directory")
+    if [[ -n $generation ]]; then
+        if [[ $generation == auto ]]; then
+            generation=$(mesa_rpm_generation) || fail 'could not identify the installed Fedora Mesa RPMs'
+        fi
+        generations=$cache_directory/generations
+        cache_directory=$generations/$generation
+        cache_paths+=("$generations" "$cache_directory")
+    fi
+    if ! create_cache_directory "${cache_paths[@]}"; then
+        printf 'uke-shader-cache: could not use the shader cache directory, launching with the cache disabled\n' >&2
+        bypass=true
+    fi
 fi
 
 cache_environment=("MESA_SHADER_CACHE_DISABLE=$bypass" "MESA_SHADER_CACHE_SHOW_STATS=$stats")
