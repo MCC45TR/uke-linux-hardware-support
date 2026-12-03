@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/is/kcm_colors.po
+# Arnar Leosson, 2005.
+# Arnar Leósson, 2003.
+# Logi Ragnarsson, 1998-2000.
+# Richard Allen, 2004.
+# SPDX-FileCopyrightText: 2007, 2008, 2009, 2010, 2011, 2015, 2016, 2022, 2025, 2026 Sveinn í Felli
+# SPDX-FileCopyrightText: 2022, 2023, 2024 Guðmundur Erlingsson
+# From po/is/kfontinst.po
+# Arnar Leosson, 2005.
+# Richard Allen, 2004.
+# SPDX-FileCopyrightText: 2008, 2009, 2010, 2011, 2016, 2022, 2025 Sveinn í Felli
+# SPDX-FileCopyrightText: 2022, 2024 Guðmundur Erlingsson
+# Svanur Palsson, 2004.
+# From po/is/plasma_runner_sessions.po
+# SPDX-FileCopyrightText: 2008, 2009, 2011, 2025 Sveinn í Felli
+# SPDX-FileCopyrightText: 2022, 2023, 2025 Guðmundur Erlingsson
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: is\n"
+"Language: is\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Endurræsa"
+
+msgid "Shut Down"
+msgstr "Slökkva"
+
+msgid "Updating"
+msgstr "Uppfæri"
+
+msgid "Error"
+msgstr "Villa"

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/vi/kcm_colors.po
+# Nguyễn Hưng Vũ, 2002.
+# Phan Vĩnh Thịnh, 2006.
+# Phu Hung Nguyen, 2020, 2021, 2022.
+# From po/vi/kfontinst.po
+# Clytie Siddall, 2007.
+# Phu Hung Nguyen, 2020, 2021, 2022.
+# From po/vi/plasma_runner_sessions.po
+# Phu Hung Nguyen, 2020, 2022, 2023.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: vi\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Khởi động lại"
+
+msgid "Shut Down"
+msgstr "Tắt"
+
+msgid "Updating"
+msgstr "Đang cập nhật"
+
+msgid "Error"
+msgstr "Lỗi"

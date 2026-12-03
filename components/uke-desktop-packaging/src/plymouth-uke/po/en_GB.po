@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/en_GB/kcm_colors.po
+# Andrew Coles, 2004, 2005, 2009, 2010.
+# Malcolm Hunter, 2003, 2004, 2008.
+# SPDX-FileCopyrightText: 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024 Steve Allewell
+# From po/en_GB/kfontinst.po
+# Andrew Coles, 2004, 2005, 2009, 2010.
+# Malcolm Hunter, 2003, 2004, 2005, 2008.
+# SPDX-FileCopyrightText: 2014, 2016, 2017, 2018, 2019, 2021, 2024 Steve Allewell
+# From po/en_GB/plasma_runner_sessions.po
+# Andrew Coles, 2009, 2011.
+# SPDX-FileCopyrightText: 2018, 2020, 2022, 2024 Steve Allewell
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: en_GB\n"
+"Language: en_GB\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Restart"
+
+msgid "Shut Down"
+msgstr "Shut Down"
+
+msgid "Updating"
+msgstr "Updating"
+
+msgid "Error"
+msgstr "Error"

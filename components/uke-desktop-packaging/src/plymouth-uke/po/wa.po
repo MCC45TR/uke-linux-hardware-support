@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/wa/kcm_colors.po
+# Jean Cayron, 2007, 2008, 2009.
+# Lorint Hendschel, 1998-2002.
+# Pablo Saratxaga, 2003, 2004, 2007.
+# From po/wa/kfontinst.po
+# Jean Cayron, 2008, 2010.
+# Pablo Saratxaga, 2007.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: wa\n"
+"Language: wa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Renonder"
+
+msgid "Shut Down"
+msgstr "Distinde"
+
+msgid "Updating"
+msgstr "Metaedje a djoû"
+
+msgid "Error"
+msgstr "Aroke"

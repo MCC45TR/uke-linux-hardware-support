@@ -1,0 +1,10 @@
+[Unit]
+Description=Show a service failure on the boot splash
+DefaultDependencies=no
+ConditionKernelCommandLine=!plymouth.enable=0
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/plymouth update --status=uke-boot-failure:%i
+TimeoutStartSec=2s

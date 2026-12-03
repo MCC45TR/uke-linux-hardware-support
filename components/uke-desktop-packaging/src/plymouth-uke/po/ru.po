@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/ru/kcm_colors.po
+# Alexander Potashev, 2009, 2010, 2011, 2015, 2016, 2018, 2019.
+# Andrey Cherepanov, 2009.
+# Gregory Mokhin, 2005.
+# Igor Azarniy, 2000.
+# Julia Dronova, 2012.
+# Konstantin Volckov, 2001.
+# Leonid Kanter, 2004.
+# SPDX-FileCopyrightText: 2019, 2020, 2021, 2022, 2023, 2024, 2026 Alexander Yavorsky
+# Yaroslav Sidlovsky, 2019.
+# Yuri Efremov, 2010.
+# From po/ru/kfontinst.po
+# Alexander Potashev, 2010, 2011, 2015, 2016, 2018.
+# Alexander Yavorsky, 2019, 2020.
+# Andrey Cherepanov, 2005.
+# Andrey Cherepanov, 2009.
+# Gregory Mokhin, 2005.
+# Leonid Kanter, 2004, 2005.
+# Nick Shafff, 2003.
+# Nick Shaforostoff, 2009.
+# SPDX-FileCopyrightText: 2022, 2024 Olesya Gerasimenko
+# Yuri Efremov, 2010, 2011, 2012.
+# From po/ru/plasma_runner_sessions.po
+# Alexander Potashev, 2010, 2011.
+# Alexander Yavorskiy, 2025.
+# Andrey Cherepanov, 2009.
+# Leonid Kanter, 2008.
+# SPDX-FileCopyrightText: 2018, 2020, 2021, 2022, 2023, 2025 Alexander Yavorsky
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: ru\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Перезагрузить"
+
+msgid "Shut Down"
+msgstr "Выключить"
+
+msgid "Updating"
+msgstr "Обновление"
+
+msgid "Error"
+msgstr "Ошибка"

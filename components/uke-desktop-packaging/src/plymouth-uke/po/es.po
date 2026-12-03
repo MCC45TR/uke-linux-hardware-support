@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/es/kcm_colors.po
+# SPDX-FileCopyrightText: 2000-2002 Pablo de Vicente
+# SPDX-FileCopyrightText: 2003 Pablo de Vicente
+# SPDX-FileCopyrightText: 2003, 2007, 2008 Jaime Robles
+# SPDX-FileCopyrightText: 2004 Miguel Revilla Rodríguez
+# SPDX-FileCopyrightText: 2004, 2005 Pablo de Vicente
+# SPDX-FileCopyrightText: 2005 Jaime Robles
+# SPDX-FileCopyrightText: 2007 Enrique Matias Sanchez (aka Quique)
+# SPDX-FileCopyrightText: 2009, 2010, 2012, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026 Eloy Cuadra
+# SPDX-FileCopyrightText: 2010, 2011 Cristina Yenyxe González García
+# SPDX-FileCopyrightText: 2012 Javier Vinal
+# From po/es/kfontinst.po
+# SPDX-FileCopyrightText: 2003, 2004 Miguel Revilla Rodríguez
+# SPDX-FileCopyrightText: 2004, 2005 Pablo de Vicente
+# SPDX-FileCopyrightText: 2005, 2010, 2012, 2014, 2016, 2018, 2019, 2021, 2024, 2025 Eloy Cuadra
+# SPDX-FileCopyrightText: 2007 Enrique Matias Sanchez (aka Quique)
+# SPDX-FileCopyrightText: 2007 Pablo de Vicente
+# SPDX-FileCopyrightText: 2007, 2008, 2009 Jaime Robles
+# SPDX-FileCopyrightText: 2010 Cristina Yenyxe González García
+# SPDX-FileCopyrightText: 2011, 2012 Javier Vinal
+# From po/es/plasma_runner_sessions.po
+# SPDX-FileCopyrightText: 2008 Jaime Robles
+# SPDX-FileCopyrightText: 2010 Cristina Yenyxe González García
+# SPDX-FileCopyrightText: 2011 Javier Vinal
+# SPDX-FileCopyrightText: 2016, 2018, 2020, 2022, 2023, 2025 Eloy Cuadra
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: es\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Shut Down"
+msgstr "Apagar"
+
+msgid "Updating"
+msgstr "Actualizando"
+
+msgid "Error"
+msgstr "Error"

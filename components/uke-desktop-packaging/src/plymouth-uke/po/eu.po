@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/eu/kcm_colors.po
+# Asier Urio Larrea, 2008.
+# Iñigo Salvador Azurmendi, 2011, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2026.
+# Marcos, 2002, 2003, 2005, 2006, 2007, 2008.
+# SPDX-FileCopyrightText: 2024, 2025, 2026 KDE euskaratzeko proiektuaren arduraduna
+# From po/eu/kfontinst.po
+# Hizkuntza Politikarako Sailburuordetza, 2013.
+# Iñigo Salvador Azurmendi, 2010, 2011, 2014, 2018, 2019, 2021.
+# Juan Irigoien, 2004.
+# Marcos, 2003, 2005.
+# SPDX-FileCopyrightText: 2024 KDE euskaratzeko proiektuaren arduraduna
+# marcos, 2006, 2008.
+# From po/eu/plasma_runner_sessions.po
+# Asier Urio Larrea, 2008.
+# Hizkuntza Politikarako Sailburuordetza, 2013.
+# Iñigo Salvador Azurmendi, 2010, 2011, 2014, 2018, 2019, 2020, 2022, 2025.
+# SPDX-FileCopyrightText: 2023, 2025 KDE euskaratzeko proiektuaren arduraduna
+# marcos, 2008.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: eu\n"
+"Language: eu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Berrabiarazi"
+
+msgid "Shut Down"
+msgstr "Itzali"
+
+msgid "Updating"
+msgstr "Eguneratzen"
+
+msgid "Error"
+msgstr "Akatsa"

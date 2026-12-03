@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/eo/kcm_colors.po
+# Axel Rousseau, 2009.
+# Cindy McKee, 2007.
+# Matthias Peick, 2004.
+# Oliver Kellogg, 2023.
+# Pierre-Marie Pédrot, 2007.
+# Wolfram Diestel, 1998.
+# From po/eo/kfontinst.po
+# Cindy McKee, 2007.
+# Matthias Peick, 2004.
+# Oliver Kellogg, 2023.
+# From po/eo/plasma_runner_sessions.po
+# Markus Sunela, 2009.
+# Oliver Kellogg, 2023.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: eo\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Restartigi"
+
+msgid "Shut Down"
+msgstr "Malŝalti"
+
+msgid "Updating"
+msgstr "Ĝisdatigas"
+
+msgid "Error"
+msgstr "Eraro"

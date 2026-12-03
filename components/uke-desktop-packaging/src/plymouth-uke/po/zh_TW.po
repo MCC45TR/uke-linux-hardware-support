@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/zh_TW/kcm_colors.po
+# Chao-Hsiung Liao, 2002, 2003.
+# Frank Weng (a.k.a. Franklin), 2007.
+# Frank Weng (a.k.a. Franklin), 2008, 2009, 2010.
+# Franklin Weng, 2007, 2011, 2012, 2015.
+# Franklin Weng, 2007.
+# Jeff Huang, 2016.
+# SPDX-FileCopyrightText: 2022-2026 Kisaragi Hiu
+# Translator: Jing-Jong Shyue, 2001.
+# pan93412, 2018, 2019, 2020.
+# From po/zh_TW/kfontinst.po
+# Chaoting Liu, 2021.
+# Frank Weng (a.k.a. Franklin), 2007, 2008, 2009.
+# Frank Weng (a.k.a. Franklin), 2007.
+# Franklin Weng, 2007, 2008.
+# Franklin Weng, 2010, 2011, 2012.
+# Hydonsingore Sie, 2004.
+# Jeff Huang, 2016.
+# SPDX-FileCopyrightText: 2022, 2023, 2024 Kisaragi Hiu
+# pan93412, 2018, 2019, 2020.
+# From po/zh_TW/plasma_runner_sessions.po
+# Frank Weng (a.k.a. Franklin), 2008, 2009.
+# Franklin Weng, 2011.
+# SPDX-FileCopyrightText: 2023, 2025 Kisaragi Hiu
+# pan93412, 2018, 2020.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "重新啟動"
+
+msgid "Shut Down"
+msgstr "關機"
+
+msgid "Updating"
+msgstr "更新中"
+
+msgid "Error"
+msgstr "錯誤"
