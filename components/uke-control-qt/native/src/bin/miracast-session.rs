@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: MIT
+use ashpd::desktop::{
+    screencast::{
+        CursorMode, OpenPipeWireRemoteOptions, Screencast, SelectSourcesOptions, SourceType,
+        StartCastOptions,
+    },
+    CreateSessionOptions, PersistMode,
+};
+use gstreamer as gst;
+use gst::prelude::*;
+use std::{
+    error::Error,
+    io::{self, BufRead, Write},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4},
+    os::fd::{AsRawFd, BorrowedFd, RawFd},
+    process::Command,
+    time::Duration,
+};
+use tokio::{io::unix::AsyncFd, net::TcpListener, time};
+use tokio::runtime::Builder;
+use uke_control_qt_native::miracast::{
+    rtsp::{Control, Frame, METHODS},
+    AudioMode, CaptureMode, ReceiverOffer, AUDIO_PID, VIDEO_PID,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+const PORT: u16 = 7236;
+const SOURCE_RTP: u16 = 19000;
+const HANDSHAKE: Duration = Duration::from_secs(20);
+
+struct Media(gst::Pipeline);
+
+impl Drop for Media {
+    fn drop(&mut self) {
+        let _ = self.0.set_state(gst::State::Null);
+    }
+}
+
+fn default_audio_monitor() -> Result<String> {
+    let output = Command::new("/usr/bin/pactl").arg("get-default-sink").output()?;
+    let name = std::str::from_utf8(&output.stdout)?.trim();
+    if !output.status.success() || name.is_empty() || name.len() > 240
+        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return Err("Could not identify the current desktop audio output".into());
+    }
+    Ok(format!("{name}.monitor"))
+}
+
+impl Media {
+    fn start(remote: RawFd, node: u32, local: Ipv4Addr, peer: Ipv4Addr, offer: &ReceiverOffer) -> Result<Self> {
+        if offer.audio != Some(AudioMode::Aac) {
+            return Err("This receiver did not offer a compatible AAC audio mode".into());
+        }
+        let size = offer.video;
+        let fps = size.fps;
+        let level = size.h264_level();
+        let bitrate = match size.width {
+            1920 => 16_000,
+            1280 => 8_000,
+            _ => 4_000,
+        };
+        let encoder = if gst::ElementFactory::find("v4l2h264enc").is_some() {
+            format!("v4l2h264enc name=encoder extra-controls=\"controls,video_bitrate_mode=1,video_bitrate={},video_gop_size={},video_b_frames=0\"",
+                bitrate * 1000, fps - 1)
+        } else {
+            format!("vah264enc name=encoder bitrate={bitrate} cpb-size={} rate-control=cbr key-int-max={fps} \
+                     ref-frames=1 b-frames=0 cabac=false dct8x8=false", bitrate / 10)
+        };
+        let source = format!(
+            "pipewiresrc name=desktop ! video/x-raw ! queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream \
+             ! videorate skip-to-first=true ! video/x-raw,framerate={fps}/1 \
+             ! videoconvert ! video/x-raw,format=NV12,colorimetry=bt709 ! videoscale add-borders=true \
+             ! video/x-raw,format=NV12,width={},height={},framerate={fps}/1,colorimetry=bt709 \
+             ! {encoder} ! video/x-h264,profile=constrained-baseline,level=(string){level} ! h264parse config-interval=-1 \
+             ! video/x-h264,stream-format=byte-stream,alignment=au \
+             ! queue max-size-time=100000000 max-size-buffers=0 max-size-bytes=0 ! mux.sink_{VIDEO_PID}",
+            size.width, size.height
+        );
+        let audio = format!(
+            "pulsesrc name=system_audio latency-time=10000 buffer-time=50000 \
+             ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 \
+             ! fdkaacenc bitrate=128000 ! aacparse ! audio/mpeg,mpegversion=4,stream-format=adts \
+             ! queue max-size-time=100000000 max-size-buffers=0 max-size-bytes=0 ! mux.sink_{AUDIO_PID}"
+        );
+        let description = format!(
+            "mpegtsmux name=mux alignment=7 ! rtpmp2tpay pt=33 ssrc=1 seqnum-offset=0 timestamp-offset=0 perfect-rtptime=false \
+             ! udpsink host={peer} port={} bind-address={local} bind-port={SOURCE_RTP} sync=true async=false {source} {audio}",
+            offer.rtp_port
+        );
+        let media = Self(gst::parse::launch(&description)?.downcast::<gst::Pipeline>()
+            .map_err(|_| "The Miracast media graph is not a pipeline")?);
+        let desktop = media.0.by_name("desktop").ok_or("PipeWire capture is unavailable")?;
+        desktop.set_property("fd", remote);
+        desktop.set_property("path", node.to_string());
+        let audio = media.0.by_name("system_audio").ok_or("Desktop audio capture is unavailable")?;
+        audio.set_property("device", default_audio_monitor()?);
+        media.0.set_state(gst::State::Playing)?;
+        Ok(media)
+    }
+
+    fn request_keyframe(&self) {
+        if let Some(pad) = self.0.by_name("encoder").and_then(|encoder| encoder.static_pad("src")) {
+            let event = gst::event::CustomUpstream::new(gst::Structure::builder("GstForceKeyUnit")
+                .field("running-time", u64::MAX).field("all-headers", true).field("count", 0u32).build());
+            pad.send_event(event);
+        }
+    }
+}
+
+fn source_type(mode: CaptureMode) -> SourceType {
+    match mode {
+        CaptureMode::Mirror => SourceType::MONITOR,
+        CaptureMode::Extend => SourceType::VIRTUAL,
+    }
+}
+
+async fn portal_session(mode: CaptureMode) -> Result<()> {
+    let portal = time::timeout(HANDSHAKE, Screencast::new()).await??;
+    let session = time::timeout(HANDSHAKE, portal.create_session(CreateSessionOptions::default())).await??;
+    let result = async {
+        let source = source_type(mode);
+        let options = SelectSourcesOptions::default().set_sources(source).set_multiple(false)
+            .set_cursor_mode(CursorMode::EMBEDDED).set_persist_mode(PersistMode::DoNot);
+        time::timeout(HANDSHAKE, portal.select_sources(&session, options)).await??.response()?;
+        let response = time::timeout(Duration::from_secs(75), portal.start(&session, None, StartCastOptions::default()))
+            .await??.response()?;
+        let [stream] = response.streams() else { return Err("Choose exactly one screen to share".into()); };
+        if stream.source_type() != Some(source) || stream.pipe_wire_node_id() == 0 {
+            return Err("Plasma did not provide the requested screen type".into());
+        }
+        let fd = time::timeout(HANDSHAKE, portal.open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default())).await??;
+        println!("portal-ready");
+        io::stdout().flush()?;
+        let (local, prefix) = time::timeout(Duration::from_secs(65), tokio::task::spawn_blocking(read_link)).await???;
+        serve(local, prefix, fd.as_raw_fd(), stream.pipe_wire_node_id()).await
+    }.await;
+    let _ = time::timeout(Duration::from_secs(4), session.close()).await;
+    result
+}
+
+fn read_link() -> io::Result<(Ipv4Addr, u8)> {
+    use std::io::Read;
+    let mut line = String::new();
+    io::stdin().lock().take(64).read_line(&mut line)?;
+    let Some((address, mask)) = line.trim().split_once('/') else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let ip: Ipv4Addr = address.parse().map_err(|_| io::ErrorKind::InvalidInput)?;
+    let prefix: u8 = mask.parse().map_err(|_| io::ErrorKind::InvalidInput)?;
+    if !uke_control_qt_native::miracast::valid_link(ip, prefix) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok((ip, prefix))
+}
+
+async fn response(control: &mut Control, sequence: u32) -> Result<Frame> {
+    time::timeout(HANDSHAKE, async {
+        loop {
+            let frame = control.read().await?;
+            if frame.sequence == sequence && frame.method().is_none() {
+                if frame.success() {
+                    return Ok(frame);
+                }
+                return Err("The receiver rejected the Miracast request".into());
+            }
+            match frame.method() {
+                Some("OPTIONS") => control.respond(frame.sequence, &format!("Public: {METHODS}\r\n")).await?,
+                Some("GET_PARAMETER" | "SET_PARAMETER") => control.respond(frame.sequence, "").await?,
+                _ => return Err("Unexpected RTSP response during negotiation".into()),
+            }
+        }
+    }).await?
+}
+
+async fn serve(local: Ipv4Addr, prefix: u8, remote: RawFd, node: u32) -> Result<()> {
+    let local = SocketAddrV4::new(local, PORT);
+    let server = TcpListener::bind(local).await?;
+    let (socket, endpoint) = time::timeout(HANDSHAKE, server.accept()).await??;
+    let SocketAddr::V4(peer) = endpoint else { return Err("Expected an IPv4 Wi-Fi Direct peer".into()); };
+    let mask = u32::MAX << (32 - prefix);
+    if peer.ip() == local.ip() || (u32::from(*peer.ip()) & mask) != (u32::from(*local.ip()) & mask) {
+        return Err("The receiver is outside the negotiated Wi-Fi Direct link".into());
+    }
+    drop(server);
+    let mut control = Control::new(socket);
+    control.request("OPTIONS", 1, "Require: org.wfa.wfd1.0\r\n", "").await?;
+    response(&mut control, 1).await?;
+    control.request("GET_PARAMETER", 2, "", concat!(
+        "wfd_video_formats\r\nwfd_audio_codecs\r\nwfd_client_rtp_ports\r\n",
+        "wfd_content_protection\r\nwfd2_video_formats\r\n"
+    )).await?;
+    let offer = ReceiverOffer::parse(&response(&mut control, 2).await?.body)
+        .ok_or("No supported screen mode or network transport was offered")?;
+    if offer.audio != Some(AudioMode::Aac) {
+        return Err("The receiver did not offer a compatible AAC audio mode".into());
+    }
+    control.request("SET_PARAMETER", 3, "", &offer.presentation(local)).await?;
+    response(&mut control, 3).await?;
+    control.request("SET_PARAMETER", 4, "", "wfd_trigger_method: SETUP\r\n").await?;
+    response(&mut control, 4).await?;
+    let setup = time::timeout(HANDSHAKE, control.read()).await??;
+    let rtp = offer.rtp_port;
+    let expected = format!("client_port={rtp}");
+    if setup.method() != Some("SETUP") || !setup.headers.get("transport")
+        .is_some_and(|transport| transport.starts_with("RTP/AVP/UDP;unicast")
+            && transport.split(';').any(|value| value == expected || value.starts_with(&(expected.clone() + "-"))))
+        || rtp == u16::MAX
+    {
+        return Err("The receiver proposed an incompatible RTP transport".into());
+    }
+    let session = format!("{:08x}", std::process::id());
+    let header = format!("Session: {session}\r\n");
+    control.respond(setup.sequence, &format!(
+        "Session: {session};timeout=60\r\nTransport: RTP/AVP/UDP;unicast;client_port={rtp}-{};server_port={SOURCE_RTP}-{}\r\n",
+        rtp + 1, SOURCE_RTP + 1)).await?;
+    let play = time::timeout(HANDSHAKE, control.read()).await??;
+    let play_session = play.headers.get("session").and_then(|value| value.split(';').next());
+    if play.method() != Some("PLAY") || play_session != Some(session.as_str()) {
+        return Err("The receiver did not start the negotiated playback session".into());
+    }
+    control.respond(play.sequence, &header).await?;
+    let media = Media::start(remote, node, *local.ip(), *peer.ip(), &offer)?;
+    println!("streaming {} {} {}", offer.video.width, offer.video.height, offer.video.fps);
+    io::stdout().flush()?;
+    let bus = media.0.bus().ok_or("The media graph has no event bus")?;
+    let media_fd = bus.pollfd();
+    if media_fd < 0 { return Err("Cannot monitor the media graph".into()); }
+    // The GStreamer bus retains the descriptor until after the watcher drops.
+    let events = AsyncFd::new(unsafe { BorrowedFd::borrow_raw(media_fd) })?;
+    let interval = Duration::from_secs(12);
+    let mut keepalive = time::interval_at(time::Instant::now() + interval, interval);
+    let mut sequence = 5;
+    let mut pending = false;
+    loop {
+        tokio::select! {
+            frame = control.read() => {
+                let frame = frame?;
+                match frame.method() {
+                    Some("TEARDOWN") => {
+                        control.respond(frame.sequence, &header).await?;
+                        return Ok(());
+                    }
+                    Some("SET_PARAMETER") => {
+                        if frame.body.lines().any(|line| line.trim() == "wfd_idr_request") {
+                            media.request_keyframe();
+                        }
+                        control.respond(frame.sequence, &header).await?;
+                    }
+                    Some("GET_PARAMETER") => {
+                        control.respond(frame.sequence, &header).await?;
+                    }
+                    None if frame.sequence == sequence && frame.success() => pending = false,
+                    _ => (),
+                }
+            }
+            _ = keepalive.tick() => {
+                if pending { return Err("The receiver stopped acknowledging the stream".into()); }
+                sequence += 1;
+                control.request("GET_PARAMETER", sequence, &header, "").await?;
+                pending = true;
+            }
+            event = events.readable() => {
+                let mut event = event?;
+                while let Some(message) = bus.pop() {
+                    match message.view() {
+                        gst::MessageView::Eos(_) => return Ok(()),
+                        gst::MessageView::Error(error) => return Err(format!("Media stream: {}", error.error()).into()),
+                        _ => (),
+                    }
+                }
+                event.clear_ready();
+            }
+        }
+    }
+}
+
+fn run() -> Result<()> {
+    let mut arguments = std::env::args().skip(1);
+    let mode = arguments.next().as_deref().and_then(CaptureMode::from_argument)
+        .ok_or("Expected a screen mode: mirror or extend")?;
+    if arguments.next().is_some() || unsafe { libc::geteuid() } == 0 {
+        return Err("Run Miracast as the desktop session user".into());
+    }
+    // The registered Iris VA driver is needed for the proven 1080p60 path.
+    std::env::set_var("GST_VA_ALL_DRIVERS", "1");
+    gst::init()?;
+    let runtime = Builder::new_current_thread().enable_io().enable_time().build()?;
+    let result = runtime.block_on(portal_session(mode));
+    runtime.shutdown_timeout(Duration::from_millis(250));
+    result
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("{error}");
+        std::process::exit(1);
+    }
+}

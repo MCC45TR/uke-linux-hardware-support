@@ -1,7 +1,32 @@
 // SPDX-License-Identifier: MIT
 #include "navigation.hpp"
+#include "native.hpp"
 #include <KLocalizedString>
 namespace uq {
+namespace {
+QJsonArray selectActions(const QString &query, int area, const QString &kind, bool grouped) {
+  QJsonObject labels;
+  if (!query.trimmed().isEmpty()) {
+    for (const auto &entry : actions())
+      labels.insert(QString::fromStdString(entry.id), friendlyTitle(entry) + ' ' + actionRole(entry));
+  }
+  const auto request = QJsonDocument(QJsonObject{
+      {"query", query}, {"area", area}, {"kind", kind}, {"grouped", grouped}, {"labels", labels},
+  }).toJson(QJsonDocument::Compact);
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> response(
+      uke_qt_navigate(reinterpret_cast<const std::uint8_t *>(request.constData()), request.size()), uke_qt_text_drop);
+  return response ? QJsonDocument::fromJson(QByteArray(response.get())).array() : QJsonArray{};
+}
+
+QVariantList presentActions(const QJsonArray &ids) {
+  QVariantList entries;
+  entries.reserve(ids.size());
+  for (const auto &id : ids)
+    entries << actionItem(action(id.toString().toStdString()));
+  return entries;
+}
+}
+
 QVariantList areaModel() {
   struct Area {const char *id;QString title,caption;const char *icon;};
   const QList<Area> list{
@@ -36,31 +61,38 @@ QString accessLabel(const Action &a) {
   return {};
 }
 int actionArea(const Action &a) {
-  const auto &id=a.id;
-  if(id=="boot.set-slot"||id=="boot.slot-preview"||a.category=="sensors"||id=="overview.workload")return 9;
-  if(a.category=="updates"||id=="overview.recovery")return 6;
-  if(a.effect==Effect::maintenance||a.category=="recovery"||a.category=="developer")return 8;
-  if(a.category=="battery"||a.category=="charge"||a.category=="wake")return 1;
-  if(a.category=="display"||a.category=="desktop"||a.category=="lights")return 2;
-  if(a.category=="usb"||a.category=="network"||id.starts_with("nfc.")||id=="overview.nfc")return 3;
-  if(id=="overview.camera"||id=="hardware.status"||id=="firmware.status"||id=="overview.hardware")return 6;
-  if(a.category=="media")return 4;
-  if(a.category=="storage"||id=="overview.workload")return 5;
-  if(a.category=="diagnostics")return 7;
-  return id=="status"||id=="overview.all"?0:6;
+  return uke_qt_action_area(a.id.c_str(), a.category.c_str(), a.effect == Effect::maintenance);
 }
 QVariantMap actionItem(const Action &a) {
   return {{"id",QString::fromStdString(a.id)},{"title",friendlyTitle(a)},{"description",summary(a)},{"icon",actionIcon(a)},{"role",actionRole(a)},{"access",accessLabel(a)},{"area",actionArea(a)},{"read",a.effect==Effect::read}};
 }
 QVariantList taskGroups(int area) {
-  QVariantList entries;
-  for(const auto &a:actions())if(actionArea(a)==area)entries<<actionItem(a);
-  if(entries.isEmpty())return {};
-  return {QVariantMap{{"title",areaModel()[area].toMap().value("title")},{"description",i18n("Technical actions in this category")},{"entries",entries}}};
+  if (area < 0)
+    return {};
+  auto groups = catalogActions({}, area, {});
+  if (!groups.isEmpty()) {
+    auto group = groups.first().toMap();
+    group["description"] = i18n("Technical actions in this category");
+    groups.first() = group;
+  }
+  return groups;
 }
-bool matchesAction(const Action &a,const QString &query) {
-  const auto hay=QString::fromStdString(a.id+" "+a.title.en+" "+a.title.tr+" "+a.description.en+" "+a.description.tr)+" "+friendlyTitle(a)+" "+actionRole(a);
-  for(const auto &word:query.simplified().split(' ',Qt::SkipEmptyParts))if(!hay.contains(word,Qt::CaseInsensitive))return false;
-  return true;
+
+QVariantList searchActions(const QString &query) {
+  return presentActions(selectActions(query, -1, {}, false));
+}
+
+QVariantList catalogActions(const QString &query, int area, const QString &kind) {
+  QVariantList groups;
+  const auto areas = areaModel();
+  const auto selection = selectActions(query, area, kind, true);
+  for (const auto &entry : selection) {
+    const auto group = entry.toObject();
+    const auto section = group.value("area").toInt(-1);
+    if (section >= 0 && section < areas.size())
+      groups << QVariantMap{{"title", areas[section].toMap().value("title")},
+                            {"entries", presentActions(group.value("actions").toArray())}};
+  }
+  return groups;
 }
 } // namespace uq

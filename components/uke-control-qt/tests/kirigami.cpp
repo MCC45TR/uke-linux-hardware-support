@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "../src/bridge.hpp"
 #include "../src/theme-icons.hpp"
+#include "uke-control-qt-model/src/time_plot.cxxqt.h"
 #include <KIconTheme>
 #include <KIconLoader>
 #include <KLocalizedQmlContext>
@@ -8,7 +9,11 @@
 #include <KStyleManager>
 #include <QAccessible>
 #include <QApplication>
+#include <QClipboard>
+#include <QDesktopServices>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QMimeData>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -17,6 +22,7 @@
 #include <QtTest>
 #include <QNdefNfcTextRecord>
 #include <QNdefNfcUriRecord>
+#include <QScopeGuard>
 #include "manager-fixture.hpp"
 using namespace uq;
 static QQuickItem *visualItem(QQuickItem *parent, const QString &name) {
@@ -34,6 +40,7 @@ static QJsonObject coprRepository(const QString &id, bool enabled=true) {
 }
 class KirigamiTests : public QObject {
   Q_OBJECT
+  QList<QUrl> openedNfcUrls;
   Fixture fixture;
   ThemeIcons themeIcons;
   void snapshot(QQuickWindow *window, const QString &name) {
@@ -46,6 +53,9 @@ class KirigamiTests : public QObject {
     QVERIFY2(!image.isNull(), qPrintable(name));
     QVERIFY(image.save(directory + "/" + name + ".png"));
   }
+public:
+  Q_INVOKABLE void captureNfcUrl(const QUrl &url) { openedNfcUrls.append(url); }
+
 private slots:
   void initTestCase() {
     fixture = Fixture::load(qEnvironmentVariable("UKE_QT_TEST_FIXTURE", FIXTURE_PATH));
@@ -60,6 +70,66 @@ private slots:
         "phase":"stable","candidate_kernel":null,"last_failed_kernel":null},"issues":[]
     })").object();
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
+  }
+  void displayModesFollowSelectedDepthAndReportOlderBackend() {
+    auto displayFixture = fixture;
+    const auto report = QJsonDocument::fromJson(R"({
+      "schema":"org.uke.control.display.plan.v1","rgb_bpc":8,"layer_mixers":4,"dp_payload_kbps":12960000,
+      "cards":[{"outputs":[{"kind":"DisplayPort","id":93,
+      "options":[{"width":1920,"height":1080,"refresh_millihertz":60000,"reason":"within_known_budgets"}],
+      "requires_link_information_or_dsc":[{"width":3840,"height":2160,"refresh_millihertz":60000,"reason":"requires_dsc_negotiation"}],
+      "rejected":[]}]}]})").object();
+    displayFixture.results.insert("display.plan-rgb8", QJsonObject{{"data",report},{"delay_ms",30}});
+    displayFixture.results.insert("display.plan-rgb10", QJsonObject{{"status",64},{"delay_ms",30}});
+    Settings settings(displayFixture);
+    QVERIFY(settings.open("usb"));
+    QTRY_VERIFY(!settings.busy());
+    QVERIFY(settings.displayPlan().isEmpty());
+    settings.requestDisplayPlan(9);
+    QVERIFY(settings.displayPlan().isEmpty());
+    settings.requestDisplayPlan(8);
+    QCOMPARE(settings.displayPlan().value("depth").toInt(),8);
+    QTRY_VERIFY(!settings.busy());
+    const auto outputs=settings.displayPlan().value("outputs").toList();
+    QCOMPARE(outputs.size(),1);
+    const auto modes=outputs.first().toMap().value("modes").toList();
+    QCOMPARE(modes.size(),2);
+    QCOMPARE(modes.last().toMap().value("description").toString(),i18n("Requires display stream compression"));
+    settings.requestDisplayPlan(10);
+    QCOMPARE(settings.displayPlan().value("depth").toInt(),10);
+    QTRY_VERIFY(!settings.busy());
+    QCOMPARE(settings.displayPlan().value("error").toString(),
+             i18n("The installed Uke Control backend does not provide display mode planning yet."));
+    settings.close();
+    QVERIFY(settings.displayPlan().isEmpty());
+  }
+  void storageReportKeepsPartitionOrderAndStaleState() {
+    auto storageFixture = fixture;
+    const auto report = QJsonDocument::fromJson(R"({"components":[{"data":{"blockdevices":[{"children":[
+      {"name":"sda1","type":"part","partlabel":"boot_a"},
+      {"name":"sda2","type":"part","partlabel":"userdata","fstype":"crypto_LUKS","size":1073741824,
+       "children":[{"mountpoints":["/"]}]},
+      {"name":"sda3","type":"part","partlabel":"linux2","fstype":"btrfs"}
+    ]}]}}]})").object();
+    storageFixture.results.insert("overview.storage", QJsonObject{{"data", report}, {"delay_ms", 30}});
+    Settings settings(storageFixture);
+    QVERIFY(settings.open("storage"));
+    QTRY_VERIFY(!settings.busy());
+    const auto rows = settings.linuxPartitions();
+    QCOMPARE(rows.size(), 3);
+    const auto root = rows[0].toMap();
+    QCOMPARE(root.value("device").toString(), QStringLiteral("/dev/sda2"));
+    QCOMPARE(root.value("filesystem").toString(), QStringLiteral("LUKS"));
+    QVERIFY(root.value("root").toBool());
+    QVERIFY(root.value("encrypted").toBool());
+    QVERIFY(!root.value("size").toString().isEmpty());
+    QVERIFY(!root.value("stale").toBool());
+    QCOMPARE(rows[1].toMap().value("device").toString(), QStringLiteral("/dev/sda1"));
+    QCOMPARE(rows[2].toMap().value("device").toString(), QStringLiteral("/dev/sda3"));
+    settings.refresh();
+    QVERIFY(settings.busy());
+    settings.stop();
+    QVERIFY(settings.linuxPartitions().first().toMap().value("stale").toBool());
   }
   void themedCatalogAndEveryRequest() {
     QVERIFY(themeIcons.names().size() >= 40);
@@ -99,6 +169,7 @@ private slots:
         case Kind::swap_size: value = "half"; break;
         case Kind::repository: value = "example/synthetic-test"; break;
         case Kind::identifier: value = "synthetic"; break;
+        case Kind::clock_time: value = "07:30"; break;
         }
         bridge.setDraft(QString::fromStdString(p.id), value);
       }
@@ -170,10 +241,20 @@ private slots:
       QVERIFY(count > 0);
     }
     QVERIFY(!bridge.search("şarj").isEmpty());
+    QCOMPARE(bridge.search(" \tŞARJ  "), bridge.search("şarj"));
     bool batteryFound = false;
     for (const auto &entry : bridge.search("battery status"))
       if (entry.toMap().value("id").toString() == "battery.status") batteryFound = true;
     QVERIFY(batteryFound);
+    bool chargeLimitFound = false;
+    const auto chargeGroups = bridge.catalog("şarj", 1, "change");
+    QCOMPARE(chargeGroups.size(), 1);
+    for (const auto &entry : chargeGroups.first().toMap().value("entries").toList()) {
+      const auto id = entry.toMap().value("id").toString();
+      QVERIFY(id != "charge.status");
+      chargeLimitFound |= id == "charge.limit";
+    }
+    QVERIFY(chargeLimitFound);
     QCOMPARE(bridge.areaForAction("overview.nfc"), 3);
     QCOMPARE(bridge.areaForAction("overview.camera"), 6);
     QCOMPARE(bridge.areaForAction("sensors.once"), 9);
@@ -182,6 +263,69 @@ private slots:
     const auto previous = bridge.section();
     bridge.selectArea(999);
     QCOMPARE(bridge.section(), previous);
+  }
+  void reviewedNightChargingUsesTheGuardedAction() {
+    Bridge bridge(fixture, false);
+    QVERIFY(bridge.openAction("charge.night"));
+    QVERIFY(bridge.draftValues().value("mode").toString().isEmpty());
+    bridge.setDraft("mode", "on");
+    bridge.submit();
+    QVERIFY(bridge.review().value("blocked").toBool());
+    QVERIFY(!bridge.review().value("inApp").toBool());
+    QVERIFY(bridge.review().value("command").toString().contains("night"));
+    QVERIFY(!bridge.confirmReview(true,bridge.review().value("token").toString()));
+  }
+  void reviewedNightScheduleUsesTheSharedClockAndTerminalPolicy() {
+    Bridge bridge(fixture, false);
+    QVERIFY(bridge.openAction("charge.night-schedule"));
+    const auto parameters = bridge.guide().value("parameters").toList();
+    QCOMPARE(parameters.size(), 2);
+    QCOMPARE(parameters.last().toMap().value("kind").toString(), QString("clock_time"));
+    QVERIFY(bridge.draftValues().value("wake").toString().isEmpty());
+    bridge.setDraft("mode", "on");
+    bridge.setDraft("wake", "07:30");
+    bridge.submit();
+    QVERIFY(bridge.review().value("blocked").toBool());
+    QVERIFY(!bridge.review().value("inApp").toBool());
+    QVERIFY(bridge.review().value("command").toString().endsWith("'charge' 'night-schedule' 'on' '07:30'"));
+    QVERIFY(!bridge.confirmReview(true, bridge.review().value("token").toString()));
+
+    bridge.setDraft("mode", "off");
+    QVERIFY(bridge.draftValues().value("wake").toString().isEmpty());
+    bridge.submit();
+    QVERIFY(bridge.review().value("command").toString().endsWith("'charge' 'night-schedule' 'off'"));
+    QCOMPARE(bridge.review().value("values").toList().size(), 1);
+  }
+  void nightScheduleTelemetryToleratesOlderOrUnavailableCore() {
+    auto source = fixture;
+    source.results.insert("charge.night-status", QJsonObject{{"status", 64}});
+    Settings old(source);
+    QVERIFY(old.open("charging"));
+    QTRY_VERIFY_WITH_TIMEOUT(!old.busy(), 5000);
+    QVERIFY(old.nightChargingSchedule().isEmpty());
+
+    const auto status = [](bool available, QJsonValue enabled, QJsonValue active) {
+        return QJsonObject{{"data", QJsonObject{{"schema_version", 1}, {"kind", "uke_charge_night_schedule"},
+          {"available", available}, {"enabled", enabled}, {"active", active}}}};
+    };
+    source.results.insert("charge.night-status", status(false, QJsonValue::Null, QJsonValue::Null));
+    Settings unavailable(source);
+    QVERIFY(unavailable.open("charging"));
+    QTRY_VERIFY_WITH_TIMEOUT(!unavailable.busy(), 5000);
+    const auto missing = unavailable.nightChargingSchedule();
+    QVERIFY(missing.value("reported").toBool());
+    QCOMPARE(missing.value("available").toBool(), false);
+    QVERIFY(!missing.value("enabled").isValid());
+
+    source.results.insert("charge.night-status", status(true, true, false));
+    Settings scheduled(source);
+    QVERIFY(scheduled.open("charging"));
+    QTRY_VERIFY_WITH_TIMEOUT(!scheduled.busy(), 5000);
+    const auto enrolled = scheduled.nightChargingSchedule();
+    QVERIFY(enrolled.value("available").toBool());
+    QVERIFY(enrolled.value("enabled").toBool());
+    QVERIFY(enrolled.value("active").isValid());
+    QCOMPARE(enrolled.value("active").toBool(), false);
   }
   void observationContextAndDraftReset() {
     Bridge bridge(fixture, false);
@@ -279,6 +423,147 @@ private slots:
     QVERIFY(disabled.updateChannel().value("known").toBool());
     QVERIFY(!disabled.updateChannel().value("ready").toBool());
   }
+  void chargingThresholdReadback() {
+    const QJsonObject reply{
+        {"schema_version",1},{"kind","uke_charge_control"},{"operation","threshold_apply"},
+        {"applied",true},{"configuration_readback_verified",true},{"reported_feature_enabled",true},
+        {"start_percent",71},{"end_percent",81}};
+    QVERIFY(Settings::verifiedChargingThresholds(reply,71,81));
+    QVERIFY(!Settings::verifiedChargingThresholds(reply,71,80));
+    for (const auto &key : { "applied", "configuration_readback_verified", "reported_feature_enabled" }) {
+      auto invalid = reply;
+      invalid[key] = false;
+      QVERIFY(!Settings::verifiedChargingThresholds(invalid,71,81));
+    }
+    auto incomplete = reply;
+    incomplete.remove("end_percent");
+    QVERIFY(!Settings::verifiedChargingThresholds(incomplete,71,81));
+    auto unrelated = reply;
+    unrelated["operation"] = "metadata_only";
+    QVERIFY(!Settings::verifiedChargingThresholds(unrelated,71,81));
+    Settings simulated(fixture);
+    QVERIFY(!simulated.applyChargingThresholds("71","81"));
+  }
+  void ndefWebLinksRequireReview() {
+    QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "captureNfcUrl");
+    const auto restoreHandler = qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
+    openedNfcUrls.clear();
+
+    QNdefNfcUriRecord web;
+    web.setPayload(QByteArray(1, '\x04') + "example.net/a%20b?c=d#note");
+    QNdefNfcUriRecord file;
+    file.setUri(QUrl(QStringLiteral("file:///private/example")));
+    QNdefNfcUriRecord mail;
+    mail.setUri(QUrl(QStringLiteral("mailto:someone@example.net")));
+    QNdefNfcUriRecord credentials;
+    credentials.setPayload(QByteArray(1, '\x04') + "name:secret@example.net");
+    QNdefNfcUriRecord malformed;
+    malformed.setPayload(QByteArray(1, '\x04') + "example.net/a%ZZ");
+    QNdefNfcUriRecord controls;
+    controls.setPayload(QByteArray(1, '\x04') + "example.net/a\nb");
+    QNdefNfcUriRecord relative;
+    relative.setPayload(QByteArray(1, '\0') + "//example.net");
+    QNdefNfcUriRecord oversized;
+    oversized.setPayload(QByteArray(1, '\x04') + "example.net/" + QByteArray(2048, 'a'));
+    QNdefNfcTextRecord text;
+    text.setText(QStringLiteral("https://example.net/"));
+    QNdefMessage message;
+    message << web << file << mail << credentials << malformed << controls << relative << oversized << text;
+
+    NfcReader reader(false);
+    reader.completeRead(message);
+    QCOMPARE(reader.report().value("records").toList().size(), 9);
+    reader.confirmWebLink();
+    QVERIFY(openedNfcUrls.isEmpty());
+    for (const int index : {-1, 1, 2, 3, 4, 5, 6, 7, 8, 9})
+      QVERIFY(!reader.reviewWebLink(index));
+    QVERIFY(reader.reviewWebLink(0));
+    const QByteArray reviewed("https://example.net/a%20b?c=d#note");
+    QCOMPARE(reader.report().value("webLinkToConfirm").toString().toLatin1(), reviewed);
+    QVERIFY(openedNfcUrls.isEmpty());
+    reader.cancelWebLink();
+    reader.confirmWebLink();
+    QVERIFY(openedNfcUrls.isEmpty());
+
+    QVERIFY(reader.reviewWebLink(0));
+    reader.completeRead(message);
+    reader.confirmWebLink();
+    QVERIFY(openedNfcUrls.isEmpty());
+    QVERIFY(reader.reviewWebLink(0));
+    reader.confirmWebLink();
+    reader.confirmWebLink();
+    QCOMPARE(openedNfcUrls.size(), 1);
+    QCOMPARE(openedNfcUrls.constFirst().toEncoded(), reviewed);
+    QVERIFY(reader.reviewWebLink(0));
+    reader.clear();
+    reader.confirmWebLink();
+    QCOMPARE(openedNfcUrls.size(), 1);
+
+    NfcReader simulation(true);
+    simulation.completeRead(message);
+    QVERIFY(!simulation.reviewWebLink(0));
+    NfcReader restricted(false, nullptr, true);
+    restricted.completeRead(message);
+    QVERIFY(!restricted.reviewWebLink(0));
+  }
+
+  void ndefCopiesOnlyCurrentDisplayedContent() {
+    auto *clipboard = QGuiApplication::clipboard();
+    QVERIFY(clipboard);
+    clipboard->setText(QStringLiteral("original clipboard"));
+    const auto clearClipboard = qScopeGuard([clipboard] { clipboard->clear(); });
+
+    QNdefNfcTextRecord text;
+    text.setText(QStringLiteral("<b>Türkçe not</b>\nSatır\u202e"));
+    QNdefNfcTextRecord longText;
+    longText.setEncoding(QNdefNfcTextRecord::Utf8);
+    longText.setText(QString(2050, u'x'));
+    QNdefNfcUriRecord web;
+    web.setPayload(QByteArray(1, '\x04') + "example.net/notes%20here");
+    QNdefNfcUriRecord file;
+    file.setUri(QUrl(QStringLiteral("file:///private/example")));
+    QNdefMessage message;
+    message << text << longText << web << file;
+
+    NfcReader reader(false);
+    reader.completeRead(message);
+    QCOMPARE(clipboard->text(), QStringLiteral("original clipboard"));
+    QVERIFY(!reader.copyReviewedWebLink());
+    QVERIFY(!reader.copyRecordText(-1, {}));
+    const QString shown = QStringLiteral("<b>Türkçe not</b>\nSatır\\u202e");
+    QVERIFY(!reader.copyRecordText(0, QStringLiteral("stale selection")));
+    QVERIFY(!reader.copyRecordText(1, QString(2048, u'x')));
+    QVERIFY(!reader.copyRecordText(3, QStringLiteral("file:///private/example")));
+    QVERIFY(reader.copyRecordText(0, shown));
+    QCOMPARE(clipboard->text(), shown);
+    QVERIFY(!clipboard->mimeData()->hasHtml());
+    QVERIFY(reader.report().value("copied").toBool());
+
+    QVERIFY(reader.reviewWebLink(2));
+    reader.cancelWebLink();
+    QVERIFY(!reader.copyReviewedWebLink());
+    QCOMPARE(clipboard->text(), shown);
+    QVERIFY(reader.reviewWebLink(2));
+    reader.completeRead(message);
+    QVERIFY(!reader.report().value("copied").toBool());
+    QVERIFY(!reader.copyReviewedWebLink());
+    QVERIFY(reader.reviewWebLink(2));
+    QVERIFY(reader.copyReviewedWebLink());
+    QCOMPARE(clipboard->text(), QStringLiteral("https://example.net/notes%20here"));
+    QVERIFY(!reader.copyReviewedWebLink());
+    reader.clear();
+    QVERIFY(!reader.report().value("copied").toBool());
+    QVERIFY(!reader.copyRecordText(0, shown));
+
+    NfcReader simulated(true);
+    simulated.completeRead(message);
+    QVERIFY(!simulated.copyRecordText(0, shown));
+    NfcReader restricted(false, nullptr, true);
+    restricted.completeRead(message);
+    QVERIFY(!restricted.copyRecordText(0, shown));
+    QCOMPARE(clipboard->text(), QStringLiteral("https://example.net/notes%20here"));
+  }
+
   void kernelInformationAndNdef() {
     const QJsonObject dock{{"kernel_managed",true},{"ports",QJsonArray{QJsonObject{{"name","port0"},{"data_role","[host] device"},{"power_role","source [sink]"},{"partner",true}}}},
       {"devices",QJsonArray{QJsonObject{{"name","2-1"},{"product","USB hub"},{"speed","5000"},{"version","3.20"}}}},
@@ -297,6 +582,27 @@ private slots:
       {"admission",QJsonObject{{"reason","control_profile_unqualified"},{"threshold_admission_ready",false}}}});
     QCOMPARE(charging.size(),2);
     QVERIFY(charging.first().toMap().value("rows").toList()[3].toMap().value("value").toString().contains("80"));
+    const auto observations=kernelInformationSections("kernel.charging-observations",QJsonObject{
+      {"available",true},{"cc_short_latched",false},{"pack_authenticated",true},{"connector_temperature_mc",24024}});
+    QCOMPARE(observations.size(),2);
+    QVERIFY(!observations.last().toMap().value("nightModeAvailable").toBool());
+    const auto night=kernelInformationSections("kernel.charging-observations",QJsonObject{
+      {"available",true},{"night_charging_enabled",false},{"night_mode_available",true}});
+    QVERIFY(night.last().toMap().value("nightModeAvailable").toBool());
+    const auto protectionRows=observations.first().toMap().value("rows").toList();
+    QCOMPARE(protectionRows.first().toMap().value("value").toString(),QString("Clear"));
+    QVERIFY(protectionRows[2].toMap().value("value").toString().endsWith(" °C"));
+    const auto modeRows=observations.last().toMap().value("rows").toList();
+    QCOMPARE(modeRows.first().toMap().value("value").toString(),QString("Not reported"));
+    QCOMPARE(modeRows.size(),1);
+    const auto pump=kernelInformationSections("kernel.charging-observations",QJsonObject{
+      {"available",true},{"charge_pump_primary_ibus_raw",724},{"charge_pump_secondary_ibus_raw",0},
+      {"charge_pump_vbus_raw",5166}});
+    const auto pumpRows=pump.last().toMap().value("rows").toList();
+    QCOMPARE(pumpRows.size(),4);
+    QCOMPARE(pumpRows[1].toMap().value("value").toString(),QString("724"));
+    QCOMPARE(pumpRows[2].toMap().value("value").toString(),QString("0"));
+    QCOMPARE(pumpRows[3].toMap().value("value").toString(),QString("5166"));
     auto rich=fixture;rich.results["kernel.charging"]=QJsonObject{{"data",QJsonObject{{"admission",QJsonObject{{"threshold_admission_ready",false},{"reason","control_profile_unqualified"}}}}}};
     Settings settings(rich);QVERIFY(settings.open("charging"));QTRY_VERIFY(!settings.busy());
     QVERIFY(!settings.topic().value("canApply").toBool());
@@ -313,6 +619,11 @@ private slots:
     const auto rows=ndefRows(message);QCOMPARE(rows.size(),2);
     QCOMPARE(rows[0].toMap().value("value").toString(),QString("<script>alert(1)</script>"));
     QVERIFY(rows[1].toMap().value("title").toString().contains("display only"));
+    QNdefNfcTextRecord wide;wide.setText(QStringLiteral("ışık"));wide.setEncoding(QNdefNfcTextRecord::Utf16);
+    QNdefNfcTextRecord malformed;malformed.setPayload(QByteArray("\x03tr",3));
+    message.clear();message<<malformed<<wide;
+    const auto decoded=ndefRows(message);QCOMPARE(decoded.size(),1);
+    QCOMPARE(decoded.first().toMap().value("value").toString(),QStringLiteral("ışık"));
     QNdefRecord oversized;oversized.setPayload(QByteArray(5000,'x'));message.clear();message<<oversized;
     QCOMPARE(ndefRows(message).size(),1);
     QVERIFY(ndefRows(message).first().toMap().value("title").toString().contains("limit"));
@@ -370,6 +681,16 @@ private slots:
         {"admission",QJsonObject{{"threshold_admission_ready",true}}}
       }}
     }}};
+    rich.results["kernel.charging-observations"]=QJsonObject{{"data",QJsonObject{
+      {"schema","org.uke.qt.kernel-information.v1"},{"data",QJsonObject{
+        {"available",true},{"cc_short_latched",false},{"pack_authenticated",true},
+        {"night_charging_enabled",false},{"night_mode_available",true}
+      }}
+    }}};
+    rich.results["charge.night-status"]=QJsonObject{{"data",QJsonObject{
+        {"schema_version",1},{"kind","uke_charge_night_schedule"},
+        {"available",true},{"enabled",true},{"active",true}
+    }}};
     rich.results["battery.cells"]=QJsonObject{{"data",QJsonObject{{"provider_verified",true},{"snapshot_coherent",true}}}};
     rich.results["flashlight.status"]=QJsonObject{{"data",QJsonObject{{"schema","org.uke.control.lights.v1"},
       {"flashlight",QJsonObject{{"available",true},{"on",false},{"requested_percent",50},{"brightness_step_percent",50}}}}}};
@@ -404,6 +725,16 @@ private slots:
       QCOMPARE(page->property("topicId").toString(),topic.id);
       QVERIFY(bridge.review().isEmpty());
       if(topic.id=="charging") {
+        QTRY_VERIFY(visualItem(page,"nightChargingSchedule"));
+        QTRY_VERIFY(visualItem(page,"configureNightChargingSchedule"));
+        QTRY_VERIFY(visualItem(page,"disableNightChargingSchedule"));
+        auto *scheduleStatus = visualItem(page,"nightChargingScheduleStatus");
+        QVERIFY(scheduleStatus);
+        QCOMPARE(scheduleStatus->property("text").toString(), i18n("The schedule is enabled and running."));
+        QTRY_VERIFY(visualItem(page,"informationCard_charging-protection"));
+        QTRY_VERIFY(visualItem(page,"informationCard_charging-firmware-mode"));
+        QTRY_VERIFY(visualItem(page,"reviewNightCharging")
+                    && visualItem(page,"reviewNightCharging")->isVisible());
         settings->loadHistory();QVERIFY(settings->history().value("available").toBool());
         const auto findCard = [&] { return visualItem(window->contentItem(),"informationCard_battery.status"); };
         QQuickItem *card = nullptr;
@@ -441,13 +772,31 @@ private slots:
         QVERIFY(visualItem(page,"informationCard_battery.cells"));
         slider->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window,Qt::Key_Right);
-        QTRY_VERIFY(stop->property("text").toString().contains("90"));
+        auto *start=visualItem(page,"chargePercent_start");
+        QVERIFY(start);
+        QTRY_VERIFY(start->property("text").toString().contains("71"));
+        QCOMPARE(stop->property("text").toString(),QStringLiteral("80%"));
+        auto *stopSlider=visualItem(page,"chargeSlider_stop");
+        QVERIFY(stopSlider && stopSlider->isEnabled());
+        QCOMPARE(stopSlider->property("from").toInt(),72);
+        stopSlider->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Right);
+        QTRY_VERIFY(stop->property("text").toString().contains("81"));
+        QCOMPARE(start->property("text").toString(),QStringLiteral("71%"));
         QVERIFY(bridge.review().isEmpty());
         auto *review=visualItem(page,"reviewChargingThresholds");
         QVERIFY(review && review->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(review,"clicked"));
-        QCOMPARE(bridge.draftValues().value("mode").toString(),QString("hold80-90"));
+        QCOMPARE(bridge.guide().value("id").toString(),QStringLiteral("charge.thresholds"));
+        QCOMPARE(bridge.draftValues().value("start").toString(),QStringLiteral("71"));
+        QCOMPARE(bridge.draftValues().value("end").toString(),QStringLiteral("81"));
         QVERIFY(bridge.review().value("blocked").toBool());
+        QVERIFY(bridge.review().value("inApp").toBool());
+        auto *sheet = window->findChild<QObject *>("requestReview");
+        QVERIFY(sheet);
+        QTRY_VERIFY(sheet->findChild<QObject *>("applyReviewedChargingThresholds"));
+        QVERIFY(!sheet->findChild<QObject *>("launchTerminal"));
+        QVERIFY(!bridge.confirmReview(true,bridge.review().value("token").toString()));
         bridge.cancelReview();
         snapshot(window,"settings-charging");
       }
@@ -456,6 +805,16 @@ private slots:
         QQuickItem *stable=nullptr;
         QTRY_VERIFY((stable=visualItem(page,"selection_stable")));
         QVERIFY(stable->property("checked").toBool());
+      }
+      if (topic.id == "display") {
+        auto *miracast = visualItem(page, "findMiracast");
+        QVERIFY(miracast && !miracast->isEnabled());
+        QVERIFY(!settings->findMiracast());
+        QCOMPARE(settings->topics(2, "Miracast").size(), 1);
+        QVERIFY(MiracastDiscovery::isAvailableSink(QByteArray::fromHex("00000601111c440036")));
+        QVERIFY(!MiracastDiscovery::isAvailableSink(QByteArray::fromHex("00000600901c4400c8")));
+        QVERIFY(!MiracastDiscovery::isAvailableSink(QByteArray::fromHex("00000601011c440036")));
+        QVERIFY(!MiracastDiscovery::isAvailableSink(QByteArray::fromHex("00000601111c44")));
       }
       if(topic.id=="about") {
         QVERIFY(visualItem(page,"informationCard_mainboard"));
@@ -488,8 +847,19 @@ private slots:
         }
       }
       if(topic.id=="changelog") {
-        QVERIFY(!settings->changelog().value("entries").toList().isEmpty());
-        QVERIFY(visualItem(page,"informationCard_Uke Control 1.6.0-24-2026-11-28"));
+        const auto entries = settings->changelog().value("entries").toList();
+        QVERIFY(!entries.isEmpty());
+        const auto newest = entries.first().toMap();
+        const auto version = QStringLiteral("Uke Control Qt ") + QStringLiteral(UKE_CONTROL_QT_VERSION);
+        QFile feed(QStringLiteral(":/uke-control-qt/changelog/index.json"));
+        QVERIFY(feed.open(QIODevice::ReadOnly));
+        const auto shippedEntries = QJsonDocument::fromJson(feed.readAll()).object().value("entries").toArray();
+        QVERIFY(!shippedEntries.isEmpty());
+        const auto shipped = shippedEntries.first().toObject();
+        QCOMPARE(shipped.value("version").toString(), version);
+        const auto newestKey = version + QLatin1Char('-') + shipped.value("date").toString();
+        QCOMPARE(newest.value("key").toString(), newestKey);
+        QTRY_VERIFY(visualItem(page, QStringLiteral("informationCard_") + newestKey));
       }
       if(topic.id=="kernel")snapshot(window,"settings-kernel");
       if(topic.id=="nfc") {QVERIFY(visualItem(window->contentItem(),"nfcInspect"));snapshot(window,"settings-nfc");}
@@ -891,9 +1261,23 @@ private slots:
       QQuickItem *submit = nullptr;
       // Kirigami disables pages during transitions. Reacquire the visible
       // control while waiting: the outgoing page may be destroyed meanwhile.
-      QTRY_VERIFY_WITH_TIMEOUT(
+      if (entry.id == "charge.night-schedule") {
+        const auto scheduleSubmitEnabled = [&](bool enabled) {
+          auto *page = visualItem(window->contentItem(), "guidePage");
+          auto *control = page ? visualItem(page, "submitRequest") : nullptr;
+          return page && page->isEnabled() && control && control->isEnabled() == enabled;
+        };
+        QVERIFY(bridge.draftValues().value("mode").toString().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(scheduleSubmitEnabled(false), 1500);
+        bridge.setDraft("mode", "on");
+        QTRY_VERIFY(scheduleSubmitEnabled(true));
+        bridge.setDraft("wake", "24:00");
+        QTRY_VERIFY(scheduleSubmitEnabled(false));
+        bridge.setDraft("wake", "07:30");
+      }
+      QTRY_VERIFY2_WITH_TIMEOUT(
           (submit = visualItem(window->contentItem(), "submitRequest")) &&
-              submit->isEnabled(), 1500);
+              submit->isEnabled(), entry.id.c_str(), 1500);
       auto *submitAccess = QAccessible::queryAccessibleInterface(submit);
       QVERIFY(submitAccess);
       QVERIFY(!submitAccess->text(QAccessible::Name).isEmpty());

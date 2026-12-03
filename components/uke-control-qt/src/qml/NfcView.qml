@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -9,6 +11,7 @@ TileGrid {
     id: view
     readonly property var reader: backend.settings.nfc
     readonly property var reading: reader.report
+    readonly property bool recordActionsAvailable: !backend.readOnly && !backend.simulation
     minimumTileWidth: Kirigami.Units.gridUnit * 24
 
     SettingsSection {
@@ -62,12 +65,46 @@ TileGrid {
     SettingsSection {
         heading: i18n("Tag contents")
         visible: (view.reading.records || []).length > 0
+        SettingsNote {
+            objectName: "nfcCopyReceipt"
+            text: i18n("Copied to clipboard.")
+            visible: view.reading.copied || false
+        }
         Repeater {
             model: view.reading.records || []
-            delegate: SafeText {
+            delegate: ColumnLayout {
+                id: record
+                required property int index
                 required property var modelData
-                text: modelData.title
-                description: modelData.value
+                Layout.fillWidth: true
+                spacing: 0
+                SafeText {
+                    Layout.fillWidth: true
+                    text: record.modelData.title
+                    description: record.modelData.value
+                    descriptionItem.wrapMode: Text.WrapAnywhere
+                }
+                FormCard.FormButtonDelegate {
+                    objectName: "nfcCopyText"
+                    Layout.fillWidth: true
+                    text: i18n("Copy text")
+                    icon.name: "edit-copy"
+                    visible: view.recordActionsAvailable && !!record.modelData.canCopyText
+                    enabled: !view.reading.busy
+                    onClicked: view.reader.copyRecordText(record.index, record.modelData.value)
+                }
+                FormCard.FormButtonDelegate {
+                    objectName: "nfcReviewWebLink"
+                    Layout.fillWidth: true
+                    text: i18n("Review web link")
+                    icon.name: "internet-web-browser"
+                    visible: view.recordActionsAvailable && !!record.modelData.webAddress
+                    enabled: !view.reading.busy
+                    onClicked: {
+                        if (view.reader.reviewWebLink(record.index))
+                            view.linkReview.open()
+                    }
+                }
             }
         }
         FormCard.FormButtonDelegate {
@@ -75,5 +112,47 @@ TileGrid {
             icon.name: "edit-clear"
             onClicked: view.reader.clear()
         }
+    }
+
+    readonly property FormCard.FormCardDialog linkReview: FormCard.FormCardDialog {
+        id: dialog
+        objectName: "nfcWebLinkReview"
+        parent: Controls.Overlay.overlay
+        title: i18n("Review web address")
+        width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 28)
+        height: Math.min(implicitHeight, parent.height - Kirigami.Units.largeSpacing * 2)
+        standardButtons: Controls.Dialog.Cancel
+        onClosed: view.reader.cancelWebLink()
+
+        SafeText {
+            text: i18n("Address from the NFC tag")
+            description: view.reading.webLinkToConfirm || ""
+            descriptionItem.wrapMode: Text.WrapAnywhere
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "nfcCopyWebLink"
+            text: i18n("Copy address")
+            icon.name: "edit-copy"
+            enabled: !!view.reading.webLinkToConfirm
+            onClicked: view.reader.copyReviewedWebLink()
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "nfcOpenWebLink"
+            text: i18n("Open in browser")
+            icon.name: "internet-web-browser"
+            enabled: !!view.reading.webLinkToConfirm
+            onClicked: {
+                view.reader.confirmWebLink()
+                dialog.close()
+            }
+        }
+    }
+    onReadingChanged: {
+        if (linkReview && linkReview.visible && !reading.webLinkToConfirm)
+            linkReview.close()
+    }
+    onVisibleChanged: {
+        if (linkReview && !visible)
+            linkReview.close()
     }
 }

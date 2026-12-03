@@ -1,9 +1,9 @@
 # Uke Control for Qt
 
-A native Qt 6 Kirigami frontend for the existing typed Uke Control client.
-Application logic and the device adapter are C++; presentation uses original
-Kirigami/FormCard controls, the desktop palette and inherited theme icons.
-GTK and the existing CLI/device writers are separate components.
+A native Qt 6 Kirigami frontend for Uke Control. Its Rust client shares action
+metadata, request validation, and observations with the terminal interface.
+The frontend uses original Kirigami and FormCard controls, the desktop palette,
+and inherited theme icons.
 
 ## Android applications
 
@@ -42,7 +42,7 @@ project Python or on-device SDK/compiler is added.
 Home contains six category tiles: Battery and charging, Display and lights,
 Connections, Sound, Storage and memory, and System and updates. Help and
 Advanced are secondary destinations. Ctrl+K searches topics, including English
-and Turkish aliases. The complete installed SDK catalog remains searchable in
+and Turkish aliases. The complete shared action catalog is searchable in
 Advanced. Back retains the category/home path and cancels owned observations.
 
 Topic pages show related information directly, with readable labels, units,
@@ -81,11 +81,12 @@ bounded, serialized and cancellable; cached observations are shared with home
 summaries. Sensor acquisition, firmware interrogation and attended tests remain
 explicit expert actions. Raw provider output remains in the expert view.
 
-The C++ adapter validates typed IDs and values before every request. Reviews
+The Rust client validates typed IDs and values before every request. Reviews
 retain the frozen request, separate consent and required confirmation tokens.
-Typed device actions retain the frontend-request terminal path, authorization
-and backend qualification. Dedicated Kernel Manager and Waydroid pages use
-their fixed native authorized helpers. There are no optimistic instant switches.
+Typed device actions retain authorization and backend qualification. Charging
+thresholds use a dedicated authorized helper that confirms both percentages
+through firmware readback. Kernel Manager and Waydroid use their fixed native
+authorized helpers. The remaining typed actions use the frontend-request terminal path.
 A terminal opening is not reported as operation completion, verified application
 or physical hardware success. The GUI never automatically retries a mutation
 or terminates an independently handed-off terminal operation when closed.
@@ -97,20 +98,13 @@ Read-only mode independently refuses writes. Control characters remain escaped.
 
 ## Packaging and validation
 
-On POCO Pad X1, all native compilation belongs in COPR. Install the application
-and optional tests through DNF. Do not compile on the tablet or install copied
-binaries. The RPM requires the matched Control SDK/frontend capabilities and
+On POCO Pad X1, compile through COPR and install the signed application
+through DNF. The RPM requires the matched Control frontend capabilities and
 original Fedora Qt/KDE packages, including Kirigami Addons 1.9 or newer for the
 native file/folder delegates. Turkish messages use the application's KI18n
 translation domain.
 
-The optional uke-control-gui-qt-tests RPM provides:
-
-```sh
-/usr/libexec/uke-control-qt/tests/run-installed.sh
-```
-
-The native suites cover every catalog guide, all topics, typed validation,
+The build-time suites cover every catalog guide, all topics, typed validation,
 discrete controls, history ordering/gaps, zero/negative/unknown values, review
 refusal, cancellation, theme icons and real QML scene placement. Set
 UKE_QT_TEST_SCREENSHOTS to a private directory for window-only fixture captures.
@@ -118,22 +112,26 @@ Opt-in UKE_QT_TEST_DEVICE_READS=1 additionally reads installed providers and
 existing UPower history. Device tests preserve incomplete reported boot evidence
 rather than requiring a trial kernel to be accepted.
 
-Source builds use CMake, Qt Widgets/Qml/Quick/QuickControls2/DBus/Network,
-KI18n and the existing pkg-config uke-control-client SDK. No Python runtime or
-privileged GUI is introduced. Fixture/source checks are not physical acceptance
-of every hardware provider, charge cutoff, camera focus or a boot transition.
+Source builds use CMake, Cargo, Qt Widgets/Qml/Quick/QuickControls2/DBus/Network
+and KI18n. The RPM source includes the pinned CXX-Qt release to generate the
+native Qt interface for Rust models. Cargo uses the shared Uke Control client
+sources. The build checks action plans against the earlier C++ implementation.
 
 The USB and dock page groups actual kernel accessory link speeds, runtime power,
 USB Ethernet counters, Type-C data/power roles and advertised display modes.
 Automatic connection handling is owned by UCSI; Host/Device requests are single
 swaps rather than a saved forced mode. The charge page reads verified firmware
-settings separately from write admission and offers the existing guarded limit
-request when admitted. A fixed read-only PolicyKit helper handles protected
-charging information and the fitted NFC tag's capability query.
+settings separately from write admission and offers paired start and stop
+thresholds when admitted. The charging page can also show firmware-reported
+night charging, battery pack authentication and the USB-C short-circuit latch,
+alongside the kernel's connector temperature readings.
+A fixed read-only PolicyKit helper handles these observations and the fitted
+NFC tag's capability query.
 
 The built-in FM19511 is a Type 2 tag, not an NFC reader. Explicit external NDEF
 reading uses the original Qt NFC backend, with a 30-second deadline and local
-plain-text presentation. A supported external reader is required. No EEPROM
+plain-text presentation. Copy a displayed text record or review an HTTP/HTTPS
+address before copying or opening it. A supported external reader is required. No EEPROM
 contents are read or written by the built-in tag information page.
 
 Senemos Kernel Manager combines live CPU/GPU observations with advertised

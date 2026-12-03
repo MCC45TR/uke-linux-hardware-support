@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include "native.hpp"
+#include <QObject>
+#include <QSocketNotifier>
+#include <QVariantList>
+#include <memory>
+
+namespace uq {
+
+class MiracastDiscovery final : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool scanning READ scanning NOTIFY changed)
+  Q_PROPERTY(QVariantList receivers READ receivers NOTIFY changed)
+  Q_PROPERTY(QString status READ status NOTIFY changed)
+  Q_PROPERTY(bool sharing READ sharing NOTIFY changed)
+public:
+  explicit MiracastDiscovery(QObject *parent = nullptr);
+  ~MiracastDiscovery() override;
+
+  bool scanning() const { return scanNotifier_ != nullptr; }
+  QVariantList receivers() const;
+  QString status() const { return status_; }
+  bool sharing() const { return sender_ != nullptr; }
+
+  void start();
+  bool connectReceiver(const QString &peer, const QString &mode);
+  Q_INVOKABLE void stop();
+  Q_INVOKABLE void disconnectReceiver();
+  static bool isAvailableSink(const QByteArray &informationElements);
+
+signals:
+  void changed();
+
+private:
+  void finish(const QString &status);
+  void activateReceiver();
+  void finishSharing(const QString &status);
+  bool currentSender(std::uint64_t generation) const { return sender_ && generation == senderGeneration_; }
+  void senderEvents(std::uint64_t generation);
+  void stopSender();
+
+  std::unique_ptr<UkeQtMiracastScan, decltype(&uke_qt_miracast_scan_drop)> scan_{nullptr, uke_qt_miracast_scan_drop};
+  std::unique_ptr<QSocketNotifier> scanNotifier_;
+  QString receiverPath_;
+  QString status_;
+  std::uint64_t senderGeneration_ = 0;
+  std::unique_ptr<UkeQtMiracastSender, decltype(&uke_qt_miracast_sender_drop)> sender_{nullptr, uke_qt_miracast_sender_drop};
+  std::unique_ptr<QSocketNotifier> senderNotifier_;
+  std::unique_ptr<UkeQtMiracastLink, decltype(&uke_qt_miracast_link_drop)> link_{nullptr, uke_qt_miracast_link_drop};
+  std::unique_ptr<QSocketNotifier> linkNotifier_;
+};
+
+} // namespace uq

@@ -41,13 +41,52 @@ QVariantList kernelInformationSections(const QString &id,const QJsonObject &d) {
         out<<section("firmware-charging",i18n("Saved charge limit"),rows,false,
                      valid?i18n("These settings come from the firmware. A charging measurement is needed to verify when charging stops."):QString());
         const auto reason=a.value("reason").toString();
-        const QMap<QString,QString> reasons{{"control_profile_unqualified",i18n("This kernel profile has not been qualified for charge control")},{"control_root_required",i18n("Administrator access is required to inspect control admission")}};
+        const QMap<QString,QString> reasons{
+            {"control_profile_unqualified",i18n("This kernel profile has not been qualified for charge control")},
+            {"control_root_required",i18n("Administrator access is required to inspect control admission")},
+            {"manual_pair_preflight_passed",i18n("The firmware is ready to accept a charge range")}
+        };
         out<<section("charging-availability",i18n("Changing charging settings"),
                      {fact(i18n("Charge limit can be changed"),a.value("threshold_admission_ready")),
                       fact(i18n("Automatic control available"),a.value("automatic_admission_ready")),
                       fact(i18n("Provider explanation"),reasons.value(reason,reason.isEmpty()?i18n("No admission result was returned"):text(reason))),
                       fact(i18n("Physical cutoff verified"),i18n("Not reported"),false,true)});
         return out;
+    }
+    if(id=="kernel.charging-observations") {
+        if(!d.value("available").toBool())return out;
+        const auto state=[&d](const QString &name,const QString &on,const QString &off) {
+            const auto value=d.value(name);
+            return value.isBool()?(value.toBool()?on:off):i18n("Not reported");
+        };
+        const auto temperature=[&d](const QString &name) {
+            const auto value=d.value(name);
+            return value.isDouble()?i18nc("temperature in Celsius", "%1 °C",
+                QLocale().toString(value.toDouble()/1000.0,'f',1)):i18n("Not reported");
+        };
+        QVariantList modes{
+            fact(i18n("Firmware night mode"),state("night_charging_enabled",i18n("Enabled"),i18n("Disabled")))
+        };
+        const auto pumpMode=d.value("charge_pump_mode_raw");
+        if(pumpMode.isDouble()) modes<<fact(i18n("Charge pump mode code"),pumpMode);
+        const auto pumpPrimary=d.value("charge_pump_primary");
+        if(pumpPrimary.isBool()) modes<<fact(i18n("Firmware reports primary charge pump OK"),pumpPrimary);
+        const auto pumpSecondary=d.value("charge_pump_secondary");
+        if(pumpSecondary.isBool()) modes<<fact(i18n("Firmware reports secondary charge pump OK"),pumpSecondary);
+        const auto pumpPrimaryCurrent=d.value("charge_pump_primary_ibus_raw");
+        if(pumpPrimaryCurrent.isDouble()) modes<<fact(i18n("Primary charge pump input current (raw)"),pumpPrimaryCurrent);
+        const auto pumpSecondaryCurrent=d.value("charge_pump_secondary_ibus_raw");
+        if(pumpSecondaryCurrent.isDouble()) modes<<fact(i18n("Secondary charge pump input current (raw)"),pumpSecondaryCurrent);
+        const auto pumpVoltage=d.value("charge_pump_vbus_raw");
+        if(pumpVoltage.isDouble()) modes<<fact(i18n("Charge pump input voltage (raw)"),pumpVoltage);
+        auto firmwareMode=section("charging-firmware-mode",i18n("Firmware charging mode"),modes);
+        firmwareMode.insert("nightModeAvailable",d.value("night_mode_available").toBool());
+        return {section("charging-protection",i18n("Charging protection"),{
+            fact(i18n("USB-C short-circuit latch"),state("cc_short_latched",i18n("Latched"),i18n("Clear"))),
+            fact(i18n("Battery pack authentication"),state("pack_authenticated",i18n("Verified by firmware"),i18n("Unverified"))),
+            fact(i18n("USB-C temperature"),temperature("connector_temperature_mc")),
+            fact(i18n("USB-C temperature (sensor 2)"),temperature("connector2_temperature_mc"))
+        }),firmwareMode};
     }
     if(id=="kernel.tag") {
         const bool present=d.value("present").toBool();

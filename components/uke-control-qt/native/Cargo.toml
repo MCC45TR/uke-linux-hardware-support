@@ -1,0 +1,23 @@
+[package]
+name = "uke-control-qt-native"
+version = "1.23.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+sha2 = "0.11"
+chrono = { version = "0.4", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+libc = "0.2"
+regex = "1"
+serde = "1"
+serde_json = "1"
+ukectl = { path = "../../uke-control/ukectl", default-features = false, features = ["display-cadence"] }
+ashpd = { version = "0.14", features = ["screencast"] }
+gstreamer = "0.25"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+zbus = { version = "6.3", default-features = false, features = ["service", "tokio"] }

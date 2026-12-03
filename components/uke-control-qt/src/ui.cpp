@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: MIT
 #include "ui.hpp"
-#if defined(UKE_CONTROL_SOURCE_HEADERS)
-#include <frontend.hpp>
-#elif __has_include(<uke-control/frontend.hpp>)
-#include <uke-control/frontend.hpp>
-#else
-#include <frontend.hpp>
-#endif
 #include <algorithm>
 #include <climits>
 #include <fcntl.h>
@@ -81,7 +74,7 @@ static QWidget *details(const Action &a, const Plan *request = nullptr) {
       body->addWidget(label(q(c.title.en) + " — " + q(c.description.en)));
   }
   if (request) {
-    auto *exact = new QPlainTextEdit(safe(display_command(request->argv)));
+    auto *exact = new QPlainTextEdit(safe(request->command));
     exact->setReadOnly(true);
     exact->setObjectName("validatedCommand");
     exact->setMaximumHeight(100);
@@ -143,16 +136,6 @@ Observation::Observation(Fixture fixture, QWidget *parent)
   connect(refresh_, &QPushButton::clicked, this,
           [this] { start(id_.toStdString(), values_); });
   connect(stop_, &QPushButton::clicked, this, &Observation::cancel);
-  connect(&poll_, &QTimer::timeout, this, [this] {
-    if (!query_)
-      return;
-    query_->poll();
-    showResult(query_->result());
-    if (!query_->result().running) {
-      poll_.stop();
-      query_.reset();
-    }
-  });
   simulated_.setSingleShot(true);
   connect(&simulated_, &QTimer::timeout, this, [this] {
     auto r = fixture_.result(id_.toStdString());
@@ -183,8 +166,12 @@ void Observation::start(const std::string &id, const Values &values) {
     if (fixture_.enabled)
       simulated_.start(fixture_.delay(id));
     else {
-      query_ = std::make_unique<Query>(id, values);
-      poll_.start(40);
+      query_ = std::make_unique<Query>(id, values, Query::Updates::Progress);
+      query_->watch(this, [this](const Result &result) {
+        if (!result.running)
+          query_.reset();
+        showResult(result);
+      });
     }
   } catch (const std::exception &e) {
     Result r;
@@ -196,11 +183,7 @@ void Observation::start(const std::string &id, const Values &values) {
 }
 void Observation::cancel() {
   simulated_.stop();
-  poll_.stop();
-  if (query_) {
-    query_->cancel();
-    query_.reset();
-  }
+  query_.reset();
   if (result_.running) {
     auto r = result_;
     r.running = false;
@@ -656,7 +639,7 @@ void Window::showSection(int index) {
     auto *list = new QListWidget;
     list->setObjectName("advancedActions");
     list->setMinimumHeight(420);
-    for (const auto &a : uke::client::actions()) {
+    for (const auto &a : uq::actions()) {
       auto *item = new QListWidgetItem(q(a.title.en) + "\n" + q(a.id) + " · " +
                                            q(effect_name(a.effect)),
                                        list);
@@ -1015,7 +998,7 @@ void Window::review(const Plan &request) {
         label("This request publishes externally. Review the generated summary "
               "and the exact repository before continuing."));
   l->addWidget(details(a, &request));
-  QString token = q(uke::frontend::required_confirmation(request));
+  const QString token = q(request.confirmation_token);
   QLineEdit *confirmation = nullptr;
   if (!token.isEmpty()) {
     l->addWidget(label("Type " + token + " to confirm this reviewed request:"));
@@ -1066,10 +1049,8 @@ void Window::review(const Plan &request) {
   connect(run, &QPushButton::clicked, &dialog, &QDialog::accept);
   if (dialog.exec() != QDialog::Accepted || blocked)
     return;
-  // The shared terminal adapter revalidates the ID and values. No shell command
-  // is executed by this GUI.
-  const auto launched =
-      uke::frontend::launch_terminal(request.action_id, request.values, true);
+  const auto launched = launchTerminal(request, consent->isChecked(),
+      confirmation ? confirmation->text().toStdString() : std::string{});
   if (!launched.launched)
     QMessageBox::warning(this, "Cannot open terminal", safe(launched.error));
   else

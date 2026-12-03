@@ -70,10 +70,11 @@ FormCard.FormCardDialog {
     }
     FormCard.FormButtonDelegate {
         Accessible.name: text
-        objectName: "launchTerminal"
-        text: i18n("Continue in terminal")
-        description: i18n("The terminal requests any required authentication and shows the operation's result.")
-        icon.name: themeIcons.names["utilities-terminal"]
+        objectName: backend.review.inApp ? "applyReviewedChargingThresholds" : "launchTerminal"
+        text: backend.review.inApp ? i18n("Apply thresholds") : i18n("Continue in terminal")
+        description: backend.review.inApp ? i18n("Apply the two reviewed percentages together.")
+            : i18n("The terminal requests any required authentication and shows the operation's result.")
+        icon.name: themeIcons.names[backend.review.inApp ? "dialog-ok-apply" : "utilities-terminal"]
         enabled: !(backend.review.blocked || false) && consent.checked && confirmation.text === (backend.review.token || "")
         onClicked: backend.confirmReview(consent.checked, confirmation.text)
     }

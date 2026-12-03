@@ -15,6 +15,8 @@ ColumnLayout {
             required property var modelData
             readonly property string selectedValue: backend.draftValues[modelData.key] || ""
             readonly property bool deviceChoice: ["interface", "usb_device", "input_device"].includes(modelData.kind)
+            readonly property bool clockTime: modelData.kind === "clock_time"
+            visible: !(clockTime && backend.guide.id === "charge.night-schedule" && backend.draftValues.mode === "off")
             Layout.fillWidth: true
             spacing: 0
             Loader {
@@ -139,7 +141,7 @@ ColumnLayout {
                         label: fieldRow.modelData.title
                         Accessible.name: label
                         text: fieldRow.selectedValue
-                        maximumLength: 4096
+                        maximumLength: fieldRow.clockTime ? 5 : 4096
                         onTextEdited: backend.setDraft(fieldRow.modelData.key, text)
                     }
                 }

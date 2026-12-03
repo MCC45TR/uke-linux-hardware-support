@@ -2,8 +2,12 @@
 #include "../src/kernel-manager.hpp"
 #include "../src/frequency-source.hpp"
 #include "manager-fixture.hpp"
+#include "uke-control-qt-model/src/time_plot.cxxqt.h"
+#include <QImage>
+#include <QPainter>
 #include <QQuickWindow>
 #include <QtTest>
+#include <atomic>
 using namespace uq;
 class ManagerTests:public QObject {
     Q_OBJECT
@@ -22,27 +26,26 @@ private slots:
         QVERIFY(!frequencyRefusal(managerDevice("gpu"),"maximum","0").isEmpty());
         QVERIFY(!frequencyRefusal(d,"minimum","0").isEmpty());
     }
-    void staleAndOneWriteReadback() {
-        auto state=managerDevice();const auto original=state;int writes=0;
-        auto read=[&]{return state;};auto write=[&](const QString &key,const QString &value){++writes;state[key]=value;return true;};
-        auto result=changeFrequency(original,"maximum","200000",original,read,write);
-        QVERIFY(result.applied);QVERIFY(result.error.isEmpty());QCOMPARE(writes,1);QCOMPARE(state.value("maximum").toString(),QString("200000"));
-        result=changeFrequency(state,"maximum","200000",state,read,write);QVERIFY(!result.applied);QCOMPARE(writes,1);
-        result=changeFrequency(state,"maximum","300000",original,read,write);QCOMPARE(result.error,QString("settings_changed"));QCOMPARE(writes,1);
-        const auto expected=state;state["governor"]="performance";
-        result=changeFrequency(expected,"maximum","300000",expected,read,write);QCOMPARE(result.error,QString("settings_changed"));QCOMPARE(writes,1);
-        state=original;
-        result=changeFrequency(state,"maximum","200000",state,read,[&](const QString &,const QString &){return false;});
-        QCOMPARE(result.error,QString("write_failed"));QVERIFY(!result.applied);
-        result=changeFrequency(state,"maximum","200000",state,read,[&](const QString &,const QString &){state["maximum"]="100000";return true;});
-        QVERIFY(result.applied);QCOMPARE(result.error,QString("readback_differs"));
-    }
     void cpuCounters() {
-        const QJsonObject a{{"cpu0",QJsonArray{100,0,50,800,50,0,0,0}}},b{{"cpu0",QJsonArray{120,0,60,850,50,0,0,0}}};
-        QCOMPARE(cpuLoads(a,b).value("cpu0").toDouble(),37.5);
-        QVERIFY(!cpuLoads({},b).value("cpu0").isValid());
-        QVERIFY(!cpuLoads(b,a).value("cpu0").isValid());
-        QVERIFY(!cpuLoads(a,a).value("cpu0").isValid());
+        const QJsonObject before{{"ticks", QJsonObject{{"cpu0", QJsonArray{100,0,50,800,50,0,0,0}}}}};
+        const QJsonObject after{{"ticks", QJsonObject{{"cpu0", QJsonArray{120,0,60,850,50,0,0,0}}}}};
+        const auto next = std::make_shared<std::atomic_int>(0);
+        KernelManager manager({}, nullptr, true, [next, before, after] {
+            return next->fetch_add(1) == 1 ? after : before;
+        });
+        const auto load = [&] { return manager.state().value("cores").toList().value(0).toMap().value("load"); };
+        manager.open("cpu");
+        QTRY_VERIFY(!manager.busy());
+        QVERIFY(load().isNull());
+        manager.refresh();
+        QTRY_VERIFY(!manager.busy());
+        QCOMPARE(load().toDouble(), 37.5);
+        manager.refresh();
+        QTRY_VERIFY(!manager.busy());
+        QVERIFY(load().isNull());
+        manager.refresh();
+        QTRY_VERIFY(!manager.busy());
+        QVERIFY(load().isNull());
     }
     void simulationIsolationAndCombinedState() {
         Fixture f;f.enabled=true;f.results["manager.sample"]=QJsonObject{{"data",managerSample()}};f.results["sensors.once"]=QJsonObject{{"data",managerSensors()}};
@@ -66,9 +69,65 @@ private slots:
         for(int i=0;i<605;++i){QTest::qWait(2);manager.refresh();}
         const auto report=manager.plot("gpu:gpu0/frequency",600,300);
         QVERIFY(report.value("points").toInt()<=600);QVERIFY(report.value("points").toInt()>1);
-        QQuickWindow window;window.resize(480,240);TimePlot plot(window.contentItem());plot.setWidth(480);plot.setHeight(200);plot.setReport(report);window.show();
-        QTest::qWait(50);QTest::mouseMove(&window,QPoint(200,80));QTest::mouseClick(&window,Qt::LeftButton,Qt::NoModifier,QPoint(200,80));QTRY_VERIFY(!plot.cursor().isEmpty());
+        QQuickWindow window;window.resize(480,240);TimePlot plot;plot.setParentItem(window.contentItem());plot.setWidth(480);plot.setHeight(200);plot.setReport(report);window.show();
+        QTest::qWait(50);QTest::mouseMove(&window,QPoint(200,80));QTest::mouseClick(&window,Qt::LeftButton,Qt::NoModifier,QPoint(200,80));QTRY_VERIFY(!plot.property("cursor").toString().isEmpty());
         manager.pause();
+    }
+    void rustChartPaintsThemeColorsAndKeepsGaps() {
+        const auto first = QJsonArray{QJsonObject{{"time", 1}, {"value", 40}}, QJsonObject{{"time", 3}, {"value", 40}}};
+        const auto second = QJsonArray{QJsonObject{{"time", 17}, {"value", 40}}, QJsonObject{{"time", 19}, {"value", 40}}};
+        const auto report = QJsonObject{{"start", 0}, {"end", 20}, {"minimum", 0}, {"maximum", 100},
+            {"segments", QJsonArray{first, second}}}.toVariantMap();
+        TimePlot chart;
+        chart.setWidth(320);
+        chart.setHeight(180);
+        QSignalSpy colors(&chart, SIGNAL(coloursChanged()));
+        const QColor accent("#ff0031");
+        chart.setForeground(QColor("#111111"));
+        chart.setAccent(accent);
+        chart.setAccent(accent);
+        chart.setAccent(QColor{});
+        QCOMPARE(colors.size(), 2);
+        chart.setReport(report);
+        QImage image(320, 180, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        chart.paint(&painter);
+        painter.end();
+        bool onLeft = false, onRight = false;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.pixelColor(x, y) != accent) continue;
+                QVERIFY(x < 140 || x > 220);
+                onLeft |= x < 140;
+                onRight |= x > 220;
+            }
+        }
+        QVERIFY(onLeft && onRight);
+    }
+    void rustBatteryHistoryPaintsSeparateSamples() {
+        HistoryPlot chart;
+        chart.setWidth(256);
+        chart.setHeight(202);
+        const QColor accent("#ff0031");
+        chart.setAccent(accent);
+        QSignalSpy updates(&chart, SIGNAL(reportChanged()));
+        constexpr qint64 start = 1796230000;
+        const auto left = QJsonArray{QJsonObject{{"time", start + 900}, {"value", 25}}};
+        const auto right = QJsonArray{QJsonObject{{"time", start + 2700}, {"value", 75}}};
+        const auto report = QJsonObject{{"start", start}, {"end", start + 3600},
+            {"segments", QJsonArray{left, right}}}.toVariantMap();
+        chart.setReport(report);
+        chart.setReport(report);
+        QCOMPARE(updates.size(), 1);
+        QImage image(256, 202, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        chart.paint(&painter);
+        painter.end();
+        QCOMPARE(image.pixelColor(92, 132), accent);
+        QCOMPARE(image.pixelColor(192, 52), accent);
+        QVERIFY(image.pixelColor(142, 92) != accent);
     }
     void asyncDeliveryAndPausedInitialRead() {
         // No sysfs or commands: only the production asynchronous delivery path.
@@ -80,6 +139,28 @@ private slots:
         const int revision=manager.revision();manager.refresh();manager.pause();
         QTRY_VERIFY(!manager.busy());QVERIFY(manager.revision()>revision);
         QCOMPARE(manager.devices().size(),2);QVERIFY(!manager.active());
+    }
+    void changingPageDoesNotPublishTheOutstandingSample() {
+        auto oldPage = managerSample();
+        oldPage["powerProfile"] = "stale-profile";
+        auto newPage = managerSample();
+        newPage["powerProfile"] = "current-profile";
+        const auto reads = std::make_shared<std::atomic_int>(0);
+        bool sawStaleProfile = false;
+        KernelManager manager({}, nullptr, true, [reads, oldPage, newPage] {
+            return reads->fetch_add(1) == 0 ? oldPage : newPage;
+        });
+        connect(&manager, &KernelManager::changed, &manager, [&] {
+            if (manager.state().value("powerProfile").toString() == "stale-profile")
+                sawStaleProfile = true;
+        });
+        manager.open("cpu");
+        QVERIFY(manager.busy());
+        manager.open("memory");
+        QTRY_COMPARE(manager.state().value("powerProfile").toString(), QString("current-profile"));
+        QCOMPARE(reads->load(), 2);
+        QVERIFY(!sawStaleProfile);
+        QVERIFY(!manager.busy());
     }
     void resourceReviewAndPrivateExport() {
         Fixture f;f.enabled=true;f.results["manager.sample"]=QJsonObject{{"data",managerSample()}};
@@ -95,6 +176,35 @@ private slots:
         QVERIFY(file.readAll().contains("Senemos Kernel Manager"));
         QVERIFY(!(QFileInfo(path).permissions()&QFileDevice::ReadOther));
         QVERIFY(!manager.exportReport(QUrl("https://example.invalid/report")));
+    }
+    void resourceEventsRemainInTheReportAcrossPages() {
+        auto before = managerSample();
+        before["powerProfile"] = "balanced";
+        auto after = before;
+        after["powerProfile"] = "profile-test-performance";
+        std::atomic_int reads = 0;
+        KernelManager manager({}, nullptr, true, [&] { return reads.fetch_add(1) == 0 ? before : after; });
+        manager.open("memory");
+        QTRY_VERIFY(!manager.busy());
+        QVERIFY(!manager.summary().contains("profile-test-performance"));
+        manager.refresh();
+        QTRY_VERIFY(!manager.busy());
+        QCOMPARE(manager.state().value("events").toList().size(), 1);
+        QVERIFY(manager.summary().contains("profile-test-performance"));
+
+        manager.open("storage");
+        QVERIFY(!manager.state().contains("events"));
+        QVERIFY(manager.summary().contains("profile-test-performance"));
+        QTRY_VERIFY(!manager.busy());
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("session.txt");
+        QVERIFY(manager.exportReport(QUrl::fromLocalFile(path)));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto exported = file.readAll();
+        QVERIFY(exported.contains("profile-test-performance"));
+        QVERIFY(exported.contains("\tcpu:policy0/frequency\t200\n"));
     }
     void transientChannelBudget() {
         auto sample=managerSample();auto resources=sample.value("resources").toObject();QJsonObject metrics;

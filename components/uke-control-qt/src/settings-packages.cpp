@@ -1,92 +1,84 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "native.hpp"
 #include <KLocalizedString>
 #include <algorithm>
 #include <memory>
 
 namespace uq {
+namespace {
+QJsonObject packageReport(char *buffer) {
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> report(buffer, uke_qt_text_drop);
+  return report ? QJsonDocument::fromJson(QByteArray(report.get())).object() : QJsonObject{};
+}
+}
 QVariantMap Settings::updateChannel() const {
-  const auto status=data_.value("channel.status");
-  const auto selected=status.value("selected").toString();
-  const QStringList channels{"stable","test","unstable"};
-  const auto report=status.value("repositories");
-  const bool known=status.value("schema").toString()=="org.uke.control.channel.v1" &&
-      report.isArray() && !errors_.contains("channel.status");
-  const auto repositories=report.toArray();
-  const auto enabled=std::count_if(repositories.cbegin(),repositories.cend(),[](const auto &repo) {
-    return repo.toObject().value("enabled").toBool();
-  });
-  const auto active=known && enabled>0 && channels.contains(selected) ? selected : QString();
-  return {{"active",active},{"known",known},
-          {"multiple",known && enabled>1 && active.isEmpty()},{"ready",!active.isEmpty()},
-          {"kernel",safe(status.value("running_kernel").toString().left(120).toStdString())}};
+  const auto input = QJsonDocument(data_.value("channel.status")).toJson(QJsonDocument::Compact);
+  auto report = packageReport(uke_qt_update_channel(reinterpret_cast<const std::uint8_t *>(input.constData()),
+      input.size(), errors_.contains("channel.status")));
+  report["kernel"] = safe(report.value("kernel").toString().left(120).toStdString());
+  return report.toVariantMap();
 }
 
 void Settings::runPackageOperation(const QString &operation,const QString &channel) {
-  if (fixture_.enabled || restricted_ || packageProcess_ || !topic_ || topic_->id!="updates" || busy())
+  if (fixture_.enabled || restricted_ || packageJob_ || !topic_ || topic_->id!="updates" || busy())
     return;
-  const bool preview=operation=="check";
-  const bool switchChannel=operation=="channel";
-  const auto selection=updateChannel();
-  if (switchChannel) {
-    const auto choices=actionChoices("channel.set","channel");
-    const auto valid=std::any_of(choices.cbegin(),choices.cend(),[&](const auto &choice){
-      return choice.toMap().value("value").toString()==channel;
-    });
-    if (!valid || (selection.value("ready").toBool() && selection.value("active").toString()==channel)) return;
-  } else if ((!preview && operation!="update") || !channel.isEmpty()) {
+  const auto choices = operation == "channel" ? actionChoices("channel.set", "channel") : QVariantList{};
+  const bool offered = std::any_of(choices.cbegin(), choices.cend(), [&](const auto &choice) {
+    return choice.toMap().value("value").toString() == channel;
+  });
+  const auto name = operation.toUtf8(), target = channel.toUtf8();
+  const auto report = QJsonDocument(data_.value("channel.status")).toJson(QJsonDocument::Compact);
+  const auto launch = uke_qt_package_job_start(
+      reinterpret_cast<const std::uint8_t *>(name.constData()), name.size(),
+      reinterpret_cast<const std::uint8_t *>(target.constData()), target.size(),
+      reinterpret_cast<const std::uint8_t *>(report.constData()), report.size(),
+      errors_.contains("channel.status"), offered);
+  if (launch.kind == UkeQtPackageRefused)
     return;
-  } else if (!selection.value("ready").toBool()) {
+  if (!launch.job) {
+    finishPackage(launch.kind, {});
     return;
   }
-  auto *process=new QProcess(this);
-  packageProcess_=process;
-  packageOperation_={{"running",true},{"message",preview?i18n("Checking for updates…"):
-      switchChannel?i18n("Changing the update channel…"):i18n("Installing system updates…")}};
-  auto buffer=std::make_shared<QByteArray>();
-  const auto drain=[process,buffer] {
-    buffer->append(process->readAllStandardOutput());
-    if (buffer->size()>2*1024*1024) buffer->remove(0,buffer->size()-2*1024*1024);
-  };
-  connect(process,&QProcess::readyReadStandardOutput,this,drain);
-  process->setStandardErrorFile(QProcess::nullDevice());
-  const auto finish=[this,process,buffer,drain,preview,switchChannel](bool ok) {
-    if (packageProcess_!=process) return;
-    drain();
-    packageProcess_=nullptr;
-    process->deleteLater();
-    auto report=QJsonDocument::fromJson(*buffer).object();
-    const bool confirmed=ok && report.value("schema").toString()=="org.uke.control.packages.v1" &&
-        (preview?report.value("preview_only").toBool():report.value("operation_completed").toBool());
-    QVariantList packages;
-    if (confirmed && preview) {
-      const auto items=report.value("packages").toArray();
-      for (const auto &entry:items) {
-        const auto item=entry.toObject();
-        const auto action=item.value("action").toString();
-        if (action=="Replaced" || action=="Remove" || action=="Removed") continue;
-        if (packages.size()>=60) break;
-        packages<<safe(item.value("package").toString().left(240).toStdString());
-      }
+  packageJob_.reset(launch.job);
+  packageOperation_ = {{"running", true}, {"message",
+      launch.kind == UkeQtPackageCheck ? i18n("Checking for updates…") :
+      launch.kind == UkeQtPackageSwitch ? i18n("Changing the update channel…") : i18n("Installing system updates…")}};
+  packageNotifier_ = std::make_unique<QSocketNotifier>(
+      uke_qt_package_job_fd(packageJob_.get()), QSocketNotifier::Read, this);
+  connect(packageNotifier_.get(), &QSocketNotifier::activated, this, [this, kind = launch.kind] {
+    if (!packageJob_) return;
+    if (auto *result = uke_qt_package_job_take(packageJob_.get())) {
+      auto *notifier = packageNotifier_.release();
+      notifier->setEnabled(false);
+      notifier->disconnect(this);
+      notifier->deleteLater();
+      packageJob_.reset();
+      finishPackage(kind, packageReport(result));
     }
-    auto detail=report.value("error").toObject().value("message").toString().trimmed().left(750);
-    if (!confirmed && detail.isEmpty()) detail=i18n("Administrator authorization was cancelled or the update service could not start.");
-    if (detail.contains("thirparty-repos-orcaslicer") && detail.contains("obsoletes"))
-      detail=i18n("The new repository package conflicts with an older OrcaSlicer repository package. The system update is paused.");
-    const auto message=confirmed ? (preview ? (packages.isEmpty()?i18n("The system is up to date."):i18n("Updates are available.")) :
-        switchChannel?i18n("Update channel changed."):i18n("System update complete.")) :
-        switchChannel?i18n("Could not change the update channel."):i18n("The update task could not be completed.");
-    packageOperation_={{"running",false},{"error",!confirmed},{"message",message},
-                       {"packages",packages},{"detail",confirmed?QString():safe(detail.toStdString())}};
-    if (confirmed && !preview && topic_ && topic_->id=="updates") refresh();
-    else emit changed();
-  };
-  connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
-          [finish](int code,QProcess::ExitStatus status){finish(status==QProcess::NormalExit && code==0);});
-  connect(process,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError error){if(error==QProcess::FailedToStart)finish(false);});
-  QStringList args{"--disable-internal-agent","/usr/libexec/uke-control-qt/package-task",operation};
-  if (switchChannel) args<<channel;
-  process->start("/usr/bin/pkexec",args);
+  });
   emit changed();
+}
+
+void Settings::finishPackage(std::uint32_t kind, const QJsonObject &report) {
+  const bool preview = kind == UkeQtPackageCheck;
+  const bool switchChannel = kind == UkeQtPackageSwitch;
+  const bool confirmed = report.value("confirmed").toBool();
+  QVariantList packages;
+  const auto items = report.value("packages").toArray();
+  for (const auto &package : items)
+    packages << safe(package.toString().left(240).toStdString());
+  auto detail = report.value("detail").toString().trimmed().left(750);
+  if (!confirmed && detail.isEmpty())
+    detail = i18n("Administrator authorization was cancelled or the update service could not start.");
+  if (detail.contains("thirparty-repos-orcaslicer") && detail.contains("obsoletes"))
+    detail = i18n("The new repository package conflicts with an older OrcaSlicer repository package. The system update is paused.");
+  const auto message = confirmed ? (preview ? (packages.isEmpty() ? i18n("The system is up to date.") : i18n("Updates are available.")) :
+      switchChannel ? i18n("Update channel changed.") : i18n("System update complete.")) :
+      switchChannel ? i18n("Could not change the update channel.") : i18n("The update task could not be completed.");
+  packageOperation_ = {{"running", false}, {"error", !confirmed}, {"message", message},
+                       {"packages", packages}, {"detail", confirmed ? QString() : safe(detail.toStdString())}};
+  if (confirmed && !preview && topic_ && topic_->id == "updates") refresh();
+  else emit changed();
 }
 }

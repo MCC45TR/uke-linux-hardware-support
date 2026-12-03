@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../src/ui.hpp"
+#include <client.hpp>
 #include <QtTest>
 #include <KLocalizedString>
 #include <unistd.h>
@@ -25,6 +26,54 @@ private slots:
     QVERIFY(::symlink(source.constData(), QFile::encodeName(link).constData()) == 0);
     QVERIFY_EXCEPTION_THROWN(Fixture::load(link), std::exception);
     QCOMPARE(fixture.result("battery.health").exit_status, 69);
+  }
+  void rustPlansPreserveReviewedArguments() {
+    using uke::client::Kind;
+    for (const auto &action : uke::client::actions()) {
+      auto values = uke::client::defaults(action);
+      for (const auto &parameter : action.parameters) {
+        auto &value = values.at(parameter.id);
+        if (!value.empty() || parameter.optional)
+          continue;
+        switch (parameter.kind) {
+        case Kind::choice: value = parameter.choices.front().value; break;
+        case Kind::integer: value = std::to_string(parameter.minimum); break;
+        case Kind::path:
+        case Kind::identifier: value = "fixture"; break;
+        case Kind::absolute_path: value = "/tmp/fixture"; break;
+        case Kind::interface: value = "eth0"; break;
+        case Kind::usb_device: value = "1-2"; break;
+        case Kind::input_device: value = "/dev/input/event0"; break;
+        case Kind::partition_uuid: value = "0123-abcd"; break;
+        case Kind::color: value = "#123abc"; break;
+        case Kind::swap_size: value = "512"; break;
+        case Kind::repository: value = "owner/repo"; break;
+        }
+      }
+      const auto previous = uke::client::plan(action.id, values);
+      const auto native = uq::plan(action.id, values);
+      QVERIFY2(native.argv == previous.argv && native.values == previous.values &&
+               native.confirmation_required == previous.confirmation_required, action.id.c_str());
+    }
+    QVERIFY_EXCEPTION_THROWN(uq::plan("flashlight.level", {{"percent", "--help"}}), std::exception);
+    QVERIFY_EXCEPTION_THROWN(uq::Query("update.apply"), std::exception);
+  }
+  void nativeQueryNotifiesCompletionOnce() {
+    auto query = std::make_unique<Query>("nfc.status");
+    int deliveries = 0;
+    Result result;
+    query->watch(this, [&](const Result &entry) {
+      result = entry;
+      ++deliveries;
+      query.reset();
+    });
+    QTRY_COMPARE_WITH_TIMEOUT(deliveries, 1, 5000);
+    QCOMPARE(QString::fromStdString(result.action_id), QString("nfc.status"));
+    QVERIFY(!result.running);
+    QVERIFY(!result.cancelled);
+    QVERIFY(result.exit_status >= 0);
+    QCoreApplication::processEvents();
+    QCOMPARE(deliveries, 1);
   }
   void typedObservation() {
     Observation pane(fixture);

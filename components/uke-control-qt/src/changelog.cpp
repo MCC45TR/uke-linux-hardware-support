@@ -6,8 +6,6 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QRegularExpression>
-#include <QSet>
 #include <memory>
 
 namespace uq {
@@ -15,40 +13,25 @@ namespace {
 constexpr qsizetype maxChangelogBytes = 128 * 1024;
 
 QVariantMap readChangelog(const QByteArray &bytes) {
-  const auto report=QJsonDocument::fromJson(bytes).object();
-  if (report.value("schema").toString()!="org.uke.control.changelog.v1") return {};
-  static const QRegularExpression transition(R"(^[0-9]+\.[0-9]+\.[0-9]+ → [0-9]+\.[0-9]+\.[0-9]+$)");
-  const auto label=[](const QJsonValue &value,qsizetype limit) {
-    return safe(value.toString().simplified().left(limit).toStdString());
-  };
-  const auto cardsFor=[&](const QString &section) {
-  const bool kernel=section=="kernel_releases";
-  QVariantList cards;
-  QSet<QString> versions;
-  for (const auto &entry:report.value(section).toArray()) {
-    if (cards.size()>=24) break;
-    const auto record=entry.toObject();
-    const auto version=label(record.value("version"),64);
-    const auto date=QDate::fromString(record.value("date").toString(),Qt::ISODate);
-    const auto summary=label(record.value("summary"),120);
-    if (version.isEmpty() || !date.isValid() || summary.isEmpty()) continue;
-    if (kernel && (!transition.match(version).hasMatch() || versions.contains(version))) continue;
-    QVariantList rows;
-    for (const auto &change:record.value("changes").toArray()) {
-      if (rows.size()>=8) break;
-      const auto description=label(change,240);
-      if (!description.isEmpty())
-        rows<<QVariantMap{{"title",description},{"value",QString()}};
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> parsed(
+      uke_qt_read_changelog(reinterpret_cast<const std::uint8_t *>(bytes.constData()), bytes.size()),
+      uke_qt_text_drop);
+  if (!parsed) return {};
+  const auto report = QJsonDocument::fromJson(QByteArray(parsed.get())).object();
+  QVariantMap result;
+  for (const auto *section : {"entries", "kernel_releases"}) {
+    QVariantList cards;
+    const auto entries = report.value(QLatin1StringView(section)).toArray();
+    for (const auto &entry : entries) {
+      auto card = entry.toObject().toVariantMap();
+      const auto date = QDate::fromString(card.take("date").toString(), Qt::ISODate);
+      const auto version = card.take("version").toString();
+      card["message"] = i18n("%1 · %2", version, QLocale().toString(date, QLocale::ShortFormat));
+      cards << card;
     }
-    if (rows.isEmpty()) continue;
-    versions.insert(version);
-    cards<<QVariantMap{{"key",version+'-'+date.toString(Qt::ISODate)},{"title",summary},
-        {"message",i18n("%1 · %2",version,QLocale().toString(date,QLocale::ShortFormat))},
-        {"rows",rows},{"previewCount",3}};
+    result.insert(QString::fromLatin1(section), cards);
   }
-  return cards;
-  };
-  return {{"entries",cardsFor("entries")},{"kernel_releases",cardsFor("kernel_releases")}};
+  return result;
 }
 }
 

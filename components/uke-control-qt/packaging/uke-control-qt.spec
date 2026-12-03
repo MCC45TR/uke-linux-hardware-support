@@ -1,20 +1,38 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
-%global sdk_evr 2.17.0-64.fc46
-%global sdk_base https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-aarch64/Packages/u
 Name:           uke-control-gui-qt
-Version:        1.7.1
+Version:        1.23.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
 Source0:        %{source_name}-%{version}.tar.gz
-%ifarch aarch64
-Source1:        %{sdk_base}/uke-control-%{sdk_evr}.aarch64.rpm
-Source2:        %{sdk_base}/uke-control-client-devel-%{sdk_evr}.aarch64.rpm
-%endif
+Source1:        uke-control-client-source.tar.gz
+Source2:        uke-control-rust-client.tar.gz
+Source3:        https://codeload.github.com/KDAB/cxx-qt/tar.gz/refs/tags/v0.10.0#/cxx-qt-0.10.0.tar.gz
+Source4:        https://static.crates.io/crates/clang-format/clang-format-0.3.0.crate
+Provides:       bundled(crate(cxx-qt)) = 0.10.0
+Provides:       bundled(crate(cxx-qt-lib)) = 0.10.0
 Provides:       uke-control-qt = %{version}-%{release}
 Obsoletes:      uke-control-qt < 1.0.0-3
 BuildRequires:  gcc-c++
+BuildRequires:  cargo-rpm-macros
+BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/default)
+BuildRequires:  crate(chrono)
+BuildRequires:  crate(futures-util/std)
+BuildRequires:  crate(sha2/default) >= 0.11
+BuildRequires:  crate(ashpd/default) crate(ashpd/screencast) crate(gstreamer/default)
+BuildRequires:  crate(zbus/service) >= 6.3 crate(zbus/tokio) >= 6.3
+BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) crate(tokio/rt) crate(tokio/time)
+BuildRequires:  crate(tokio/process) crate(tokio/sync)
+BuildRequires:  pkgconfig(gstreamer-1.0)
+BuildRequires:  crate(serde/default) crate(serde/derive) crate(serde_json/float_roundtrip) crate(serde_json/preserve_order)
+BuildRequires:  clang-tools-extra
+BuildRequires:  crate(anyhow/default) crate(cc/parallel)
+BuildRequires:  rust-codespan-reporting0.11-devel rust-convert_case0.6-devel rust-thiserror1-devel
+BuildRequires:  crate(cxx/default) crate(cxx-gen/default)
+BuildRequires:  crate(indoc/default) crate(semver/default)
+BuildRequires:  crate(proc-macro2/default) crate(quote/default) crate(static_assertions/default)
+BuildRequires:  crate(syn/full) crate(syn/extra-traits) crate(which/default)
 BuildRequires:  zlib-devel
 BuildRequires:  cmake
 BuildRequires:  make
@@ -35,21 +53,12 @@ BuildRequires:  cmake(KF6ConfigWidgets) >= 6.6
 BuildRequires:  desktop-file-utils
 BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
-%ifarch aarch64
-# The Rawhide quic-teec build currently requires an unpublished libcbor SONAME.
-# Use the exact signed Control SDK payload without installing the Control RPM.
-BuildRequires:  cpio
-BuildRequires:  jsoncpp
-%else
-BuildRequires:  pkgconfig(uke-control-client) >= 2.8.0
-BuildRequires:  uke-control-client-devel >= 2.8.1-23
-BuildRequires:  %{_includedir}/uke-control/frontend.hpp
-BuildRequires:  uke-control(frontend-sdk-v1) >= 1
-%endif
+BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control >= 2.17.2
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
 Requires:       uke-control(frontend-v1) >= 1
+Requires:       uke-control(charge-threshold-pair-v1) = 1
 Requires:       %{_libexecdir}/uke-control/frontend-request
 Requires:       plasma-breeze-qt6
 Requires:       plasma-integration
@@ -64,6 +73,9 @@ Requires:       kf6-kirigami-addons >= 1.9
 Requires:       kf6-qqc2-desktop-style
 Requires:       konsole
 Requires:       systemd dnf5 coreutils rpm
+Requires:       NetworkManager-wifi dnsmasq firewalld
+Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free
+Requires:       pipewire-gstreamer pulseaudio-utils
 Requires:       (uke-waydroid-integration >= 0.1.0-8 if waydroid)
 Provides:       uke-waydroid-installer = %{version}-%{release}
 Provides:       uke-waydroid-installer%{?_isa} = %{version}-%{release}
@@ -73,9 +85,9 @@ Obsoletes:      uke-waydroid-installer < 1.6.0-8%{?dist}
 Obsoletes:      uke-control-gui-qt-tests < 1.6.0-7%{?dist}
 
 %description
-A native Qt 6 Kirigami frontend with a typed C++ adapter for Uke Control.
+A native Qt 6 Kirigami frontend with a shared Rust client for Uke Control.
 Daily task pages provide typed requests, asynchronous observations and explicit
-review before handing guarded operations to the distribution terminal.
+review before applying guarded operations.
 The interface also includes its native Waydroid installer.
 
 %post
@@ -85,29 +97,24 @@ The interface also includes its native Waydroid installer.
 %{_bindir}/systemctl daemon-reload || :
 
 %prep
-%autosetup -n %{source_name}-%{version}
-%ifarch aarch64
-sha256sum -c <<EOF
-8268a5540b41324ce3b2f19a08592522bf51a026f16c9dcb078889df8edcfff7  %{SOURCE1}
-150888ae153fda7133f9a37b8dd17361339577e58aeda799f891495bd76c8c2d  %{SOURCE2}
-EOF
-mkdir -p .control-sdk/{payload,src,build}
+%autosetup -n %{source_name}-%{version} -a 1
+tar -xzf %{SOURCE2} -C ..
 (
-    set -o pipefail
-    cd .control-sdk/payload
-    rpm2cpio %{SOURCE1} | cpio -id --quiet './usr/lib64/libuke-control-client.so.1'
-    rpm2cpio %{SOURCE2} | cpio -id --quiet './usr/include/uke-control/client.hpp' './usr/include/uke-control/frontend.hpp'
+cd native
+%cargo_prep
 )
-mv .control-sdk/payload/usr/include/uke-control/{client,frontend}.hpp .control-sdk/src/
-mv .control-sdk/payload/usr/lib64/libuke-control-client.so.1 .control-sdk/build/
-%endif
+(
+cd qt-model
+printf '%%s  %%s\n' \
+    234d79c8cb8c6ace4e5c83babdfabc916551f1260942c2328c43fb9c5de7bdc7 %{SOURCE3} \
+    696283b40e1a39d208ee614b92e5f6521d16962edeb47c48372585ec92419943 %{SOURCE4} | sha256sum --check --strict
+tar -xzf %{SOURCE3}
+tar -xzf %{SOURCE4}
+%cargo_prep
+)
 
 %build
-%ifarch aarch64
-%cmake -DBUILD_TESTING=ON -DUKE_CONTROL_SOURCE="$PWD/.control-sdk"
-%else
-%cmake -DBUILD_TESTING=ON
-%endif
+%cmake -DBUILD_TESTING=ON -DUKE_CONTROL_SOURCE="$PWD/.control-sdk" -DUKE_FEDORA_SPAWN_COMPAT=ON
 %cmake_build
 
 %install
@@ -115,7 +122,71 @@ mv .control-sdk/payload/usr/lib64/libuke-control-client.so.1 .control-sdk/build/
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+for executable in %{buildroot}%{_bindir}/{uke-control-qt,uke-kernel-status} \
+    %{buildroot}%{_libexecdir}/uke-control-qt/* \
+    %{buildroot}%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name; do
+    test -f "$executable" || continue
+    readelf --dyn-syms -W "$executable" > installed-runtime.symbols
+    if grep -E 'UND.*@GLIBC_2[.]45([[:space:]]|$)' installed-runtime.symbols; then exit 1; fi
+done
+readelf --dyn-syms -W %{buildroot}%{_bindir}/uke-control-qt | grep 'UND.*posix_spawn_file_actions_addchdir_np@GLIBC_2[.]29'
+printf 'Qt installed ELF files use the stable glibc spawn ABI.\n'
 %ctest
+readelf -d %{buildroot}%{_bindir}/uke-control-qt > client-linkage.txt
+if grep -F 'libuke-control-client.so' client-linkage.txt; then exit 1; fi
+nm -C %{_vpath_builddir}/uke-control-qt > client-symbols.txt
+nm %{_vpath_builddir}/uke-qt-desktop-entry.o > entry-symbols.txt
+grep -Eq '[[:space:]][Tt][[:space:]]main$' entry-symbols.txt
+grep -Eq '[[:space:]]U[[:space:]]uke_qt_toolkit_close$' entry-symbols.txt
+if grep -E 'uke::(client|frontend)::' client-symbols.txt; then exit 1; fi
+grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_run$' client-symbols.txt
+grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_action_guide$' client-symbols.txt
+grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_settings_reads_next$' client-symbols.txt
+grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_overlay_window_dispatch$' client-symbols.txt
+grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_device_information$' client-symbols.txt
+grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_monitor_session_sample$' client-symbols.txt
+grep -Fq 'RustThemeIcons::refresh()' client-symbols.txt
+grep -Fq 'TimePlot::paint(QPainter*)' client-symbols.txt
+grep -Fq 'HistoryPlot::paint(QPainter*)' client-symbols.txt
+for helper in application-control charge-thresholds frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
+    readelf -d "%{buildroot}%{_libexecdir}/uke-control-qt/$helper" > helper-linkage.txt
+    if grep -E 'libQt6|libstdc\+\+' helper-linkage.txt; then exit 1; fi
+done
+resource_helper="%{buildroot}%{_libexecdir}/uke-control-qt/resource-control"
+status=0
+"$resource_helper" || status=$?
+test "$status" -eq 64
+status=0
+"$resource_helper" memory.swappiness 60 /proc/sys/vm/swappiness 80 || status=$?
+test "$status" -eq 77
+application_helper="%{buildroot}%{_libexecdir}/uke-control-qt/application-control"
+status=0
+"$application_helper" '../../system.slice' unused unused normal > application-refusal.json || status=$?
+test "$status" -eq 69
+jq -e '.schema == "org.uke.qt.application-control.v1" and .persistent == false and .error == "settings_changed"' application-refusal.json
+kernel_status="%{buildroot}%{_bindir}/uke-kernel-status"
+readelf -d "$kernel_status" > kernel-status.linkage
+if grep -E 'libQt6|libstdc' kernel-status.linkage; then exit 1; fi
+status=0
+"$kernel_status" invalid > kernel-status.stdout 2> kernel-status.stderr || status=$?
+test "$status" -eq 64
+test ! -s kernel-status.stdout
+grep -Fx 'Usage: uke-kernel-status [cpu|gpu|memory|storage|thermal|profiles|diagnostics]' kernel-status.stderr
+"$kernel_status" profiles > kernel-status.profiles
+grep -Fx 'Kernel capabilities' kernel-status.profiles
+grep -Fx 'Application resource management' kernel-status.profiles
+dispatcher="%{buildroot}%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name"
+readelf -h "$dispatcher" | grep -F AArch64
+readelf -d "$dispatcher" > miracast-dispatcher.linkage
+if grep -E 'libQt6|libstdc' miracast-dispatcher.linkage; then exit 1; fi
+"$dispatcher" invalid down
+if "%{buildroot}%{_libexecdir}/uke-control-qt/wet-touch-filter" invalid; then exit 1; else test "$?" = 2; fi
+if "%{buildroot}%{_libexecdir}/uke-control-qt/frequency-control" invalid; then exit 1; else test "$?" = 64; fi
+if "%{buildroot}%{_libexecdir}/uke-control-qt/charge-thresholds" 80 70; then exit 1; else test "$?" = 64; fi
+if test "$(id -u)" -ne 0; then
+    if "%{buildroot}%{_libexecdir}/uke-control-qt/charge-thresholds" 70 80; then exit 1; else test "$?" = 77; fi
+    if "%{buildroot}%{_libexecdir}/uke-control-qt/package-task" check; then exit 1; else test "$?" = 77; fi
+fi
 # Retain every build-time test; completed checks are not runtime payload.
 for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}%{_datadir}/uke-control-qt/tests"; do
     test -d "$directory" && test ! -L "$directory"
@@ -128,15 +199,20 @@ done
 %{_bindir}/uke-control-qt
 %{_bindir}/uke-kernel-status
 %{_libexecdir}/uke-control-qt/kernel-information
+%{_libexecdir}/uke-control-qt/charge-thresholds
 %{_libexecdir}/uke-control-qt/package-task
 %{_libexecdir}/uke-control-qt/frequency-control
 %{_libexecdir}/uke-control-qt/wet-touch-filter
+%{_libexecdir}/uke-control-qt/miracast-session
+%{_prefix}/lib/firewalld/zones/uke-miracast.xml
+%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name
 %{_libexecdir}/uke-control-qt/resource-control
 %{_libexecdir}/uke-control-qt/application-control
 %{_datadir}/polkit-1/actions/org.senemos.uke.resource-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.frequency-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.wet-touch-filter.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-kernel-information.policy
+%{_datadir}/polkit-1/actions/org.senemos.uke.qt-charge-thresholds.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-package-task.policy
 %{_datadir}/applications/org.uke.ControlQt.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.ControlQt.svg
@@ -146,6 +222,258 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.23.0-1
+- Show the available firmware charge-pump input current and voltage readings.
+- Explain the ready state for firmware charge range writes.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.22.0-1
+- Keep battery and adapter power readings on one charging connection.
+- Report signed battery power from voltage and current when the driver omits power.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.21.0-1
+- Offer tablet-mode rotation on supported Uke Control installations.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.20.1-1
+- Exercise explicit night charging mode and time validation in the full guide test.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.20.0-1
+- Copy displayed NFC text and reviewed web addresses to the clipboard.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.19.0-1
+- Show adaptive night charging enrollment and its service status.
+- Review and set a wake time where the installed Core supports the schedule.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.18.0-1
+- Let users review a web address read from NFC before opening the browser.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.17.0-1
+- Show the display mode budget for a selected RGB colour depth in USB settings.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.16.0-1
+- Make the supported firmware night charging policy available in Charging.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.15.0-1
+- Show the firmware charge-pump mode and status when the tablet reports them.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.14.4-1
+- Own settings read admission, queueing and completion in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.14.3-1
+- Generate action guides and parameter choices in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.14.2-1
+- Start the desktop application through a Rust process entry point.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.14.1-1
+- Manage Kernel Manager page changes, sample scheduling and completion in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.14.0-1
+- Report internal UFS health and WriteBooster status in Device Information.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.53-1
+- Group device inventory and hardware status in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.52-1
+- Manage display overlay session events and frame sampling in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.51-1
+- Build the Kernel Manager and battery-history chart items in Rust with native Qt painting.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.49-1
+- Filter bilingual action search results and group the settings catalog in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.48-1
+- Track recent pressure, power profile and resource changes in Rust.
+- Generate bounded Kernel Manager session reports from Rust observations.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.46-1
+- Interpret Uke Control Qt startup options and dispatch in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.45-1
+- Discover fitted component identities and whole-device UFS capacity through Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.44-1
+- Discover and classify device-information sensors through Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.43-1
+- Move device-tree identity and installed memory region parsing to Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.42-1
+- Build the overlay service through the supported zbus 6 builder API.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.41-1
+- Use the shared Rust DRM provider for the display overlay's built-in panel.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.40-1
+- Serve the overlay's session-bus endpoint and handle screen-unlock events in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.39-1
+- Manage the KWin FPS effect through a native Rust session-bus client.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.38-1
+- Move display frame event validation and refresh-rate calculation to Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.37-1
+- Move the display overlay controller and owner tracking to Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.36-1
+- Retain NetworkManager transition coverage on the native link implementation.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.35-1
+- Monitor charging kernel events and schedule readings in a Rust worker.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.34-1
+- Activate and release the volatile Miracast NetworkManager link in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.33-1
+- Move Wi-Fi Direct scan lifetime and receiver discovery into Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.32-1
+- Handle PowerDevil brightness requests and display events in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.31-1
+- Handle interrupted event descriptor waits in the ARM64 tests.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.30-1
+- Send notification light requests and validate the service response in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.29-1
+- Read and select existing UPower battery history in the Rust worker.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.28-1
+- Move flashlight requests and response validation to the Rust D-Bus client.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.27-1
+- Build bounded action observations and validate Settings responses in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.26-1
+- Use shared Rust capture notifications for action, Settings and sensor reads.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.25-1
+- Sample kernel resources and power profiles through a native monitoring worker.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.24-1
+- Drive sensor reads through shared Core capture readiness and Rust completion events.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.23-1
+- Normalize sensor reports and keep selected observations in the Rust model.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.22-1
+- Assemble Kernel Manager samples, rates and application metrics in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.21-1
+- Keep monitoring history and chart projection in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.20-1
+- Calculate kernel CPU activity deltas in Rust.
+- Assert the compiled release identity through the bundled changelog and rendered card.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.19-1
+- Manage the Miracast media sender and its address handoff in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.18-1
+- Verify reviewed Kernel Manager settings and helper readbacks in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.17-1
+- Launch the display overlay and approved KDE modules through Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.16-1
+- Run display profile retention, readback and preference jobs in Rust.
+- Stabilize the Waydroid cancellation fixture in parallel test runs.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.15-1
+- Use native Rust jobs for infrared sends and hardware preferences.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.14-1
+- Manage NFC scan admission and the distribution reader service in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.13-1
+- Run charging threshold and USB developer actions with the Rust worker.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.12-1
+- Run kernel information reads with the Rust worker.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.11-1
+- Run Qt software-update tasks with the native Rust process runner.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.10-1
+- Run and supervise the Waydroid desktop helper processes in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.9-1
+- Parse Waydroid status and operation outcomes in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.8-1
+- Manage Miracast discovery and sender events in Rust.
+- Link spawn working-directory handling to the stable glibc alias.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.7-1
+- Interpret USB developer status and storage partitions in Rust.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.6-1
+- Use Rust for charging telemetry, hardware provider checks, and notification light requests.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.5-1
+- Share native Rust routines for journal reports, update results, NFC text and chart projections.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.4-1
+- Link zlib with the native resource model and use Rust for the Miracast device name dispatcher.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.3-1
+- Share native resource reports across Kernel Manager and the kernel status command.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.2-1
+- Use Rust for application scope discovery, preset review, and runtime readback.
+
+* Wed Dec 02 2026 Uke Linux Maintainers - 1.13.1-1
+- Use shared Rust validation for CPU, memory, and storage settings and counter rates.
+
+* Tue Dec 01 2026 Uke Linux Maintainers - 1.13.0-1
+- Add native Miracast screen mirroring and desktop extension with system audio.
+
+* Tue Dec 01 2026 Uke Linux Maintainers - 1.11.1-1
+- Open the Fedora Miracast sender from Display preferences.
+
+* Tue Dec 01 2026 Uke Linux Maintainers - 1.10.0-1
+- Show night charging, pack authentication, USB-C short-circuit latch and connector temperatures.
+
+* Tue Dec 01 2026 Uke Linux Maintainers - 1.9.0-1
+- Apply reviewed charging thresholds in the Qt interface.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.8.0-1
+- Edit charging start and stop percentages independently and review them as a pair.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.11-1
+- Run the Waydroid installation and status commands in Rust.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.10-1
+- Normalize bounded battery history readings in Rust.
+- Import the icon model headers and Qt types through the CXX-Qt 0.10 API.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.9-1
+- Resolve the active desktop icon roles from a Rust QObject.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.8-1
+- Choose the desktop launch mode and validate simulation startup in Rust.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.7-1
+- Share Rust fixture validation and parse release notes in Rust.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.6-1
+- Port CPU and GPU observations and guarded frequency changes to Rust.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.5-1
+- Load the action catalog and launch reviewed terminal requests through the Rust client.
+- Keep the earlier C++ client as a build-time plan comparison fixture.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.4-1
+- Use the shared Rust Control client for reviewed plans and background observations.
+
+* Mon Nov 30 2026 Uke Linux Maintainers - 1.7.3-1
+- Port settings action routing, wet touch, kernel observations and package request dispatch to Rust.
+
+* Sun Nov 29 2026 Uke Linux Maintainers - 1.7.2-1
+- Link the GUI client adapter into the application for compatibility with the unified Rust backend.
+
 * Sat Nov 28 2026 Uke Linux Maintainers - 1.7.1-1
 - Report the compiled product version and check the attached USB partner for developer sessions.
 

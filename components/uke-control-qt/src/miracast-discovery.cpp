@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT
+#include "miracast-discovery.hpp"
+
+#include <KLocalizedString>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <algorithm>
+#include <memory>
+
+namespace uq {
+MiracastDiscovery::MiracastDiscovery(QObject *parent) : QObject(parent) {}
+
+MiracastDiscovery::~MiracastDiscovery() = default;
+
+QVariantList MiracastDiscovery::receivers() const {
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> peers(
+      scan_ ? uke_qt_miracast_scan_peers(scan_.get()) : nullptr, uke_qt_text_drop);
+  auto result = peers ? QJsonDocument::fromJson(QByteArray(peers.get())).array().toVariantList() : QVariantList{};
+  std::sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+    return QString::localeAwareCompare(a.toMap().value("name").toString(), b.toMap().value("name").toString()) < 0;
+  });
+  return result;
+}
+
+bool MiracastDiscovery::isAvailableSink(const QByteArray &elements) {
+  return uke_qt_wfd_available_sink(reinterpret_cast<const std::uint8_t *>(elements.constData()),
+                                   static_cast<std::size_t>(elements.size()));
+}
+
+void MiracastDiscovery::start() {
+  if (sharing() || scanning())
+    return;
+  scan_.reset(uke_qt_miracast_scan_start());
+  if (!scan_) {
+    status_ = i18n("Wi-Fi Direct discovery could not start in this desktop session.");
+    emit changed();
+    return;
+  }
+  status_.clear();
+  scanNotifier_ = std::make_unique<QSocketNotifier>(uke_qt_miracast_scan_fd(scan_.get()), QSocketNotifier::Read, this);
+  connect(scanNotifier_.get(), &QSocketNotifier::activated, this, [this] {
+    switch (uke_qt_miracast_scan_take(scan_.get())) {
+    case UkeQtMiracastScanPending:
+      break;
+    case UkeQtMiracastScanReceivers:
+      emit changed();
+      break;
+    case UkeQtMiracastScanFinished:
+      finish(receivers().isEmpty() ? i18n("No available Miracast receivers found.") : QString());
+      break;
+    case UkeQtMiracastScanNoNetwork:
+      finish(i18n("NetworkManager could not provide a Wi-Fi Direct device."));
+      break;
+    case UkeQtMiracastScanNoP2p:
+      finish(i18n("Wi-Fi Direct is unavailable in this session."));
+      break;
+    case UkeQtMiracastScanStartFailed:
+      finish(i18n("Wi-Fi Direct discovery could not start in this desktop session."));
+      break;
+    }
+  });
+  emit changed();
+}
+
+void MiracastDiscovery::stop() {
+  if (scanning())
+    finish(QString());
+}
+
+void MiracastDiscovery::finish(const QString &status) {
+  if (auto *notifier = scanNotifier_.release()) {
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+  }
+  if (scan_)
+    uke_qt_miracast_scan_stop(scan_.get());
+  status_ = status;
+  emit changed();
+}
+
+bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode) {
+  if (sharing() || !scan_)
+    return false;
+  const auto captureMode = mode.toUtf8();
+  if (!uke_qt_miracast_scan_can_connect(scan_.get(), peer.toUtf8().constData(), captureMode.constData()))
+    return false;
+  stop();
+  receiverPath_ = peer;
+  sender_.reset(uke_qt_miracast_sender_start(
+      reinterpret_cast<const std::uint8_t *>(captureMode.constData()), captureMode.size()));
+  if (!sender_) {
+    status_ = i18n("Miracast media support could not start.");
+    emit changed();
+    return false;
+  }
+  const auto generation = ++senderGeneration_;
+  senderNotifier_ = std::make_unique<QSocketNotifier>(
+      uke_qt_miracast_sender_fd(sender_.get()), QSocketNotifier::Read, this);
+  connect(senderNotifier_.get(), &QSocketNotifier::activated, this, [this, generation] {
+    senderEvents(generation);
+  });
+  status_ = i18n("Approve screen sharing in Plasma.");
+  emit changed();
+  return true;
+}
+
+void MiracastDiscovery::senderEvents(std::uint64_t generation) {
+  while (currentSender(generation)) {
+    const auto event = uke_qt_miracast_sender_take(sender_.get());
+    switch (event.kind) {
+    case UkeQtMiracastIdle:
+      return;
+    case UkeQtMiracastPortalReady:
+      if (!link_)
+        activateReceiver();
+      break;
+    case UkeQtMiracastStreaming:
+      status_ = i18n("Sharing at %1 × %2, %3 fps", QString::number(event.width),
+                     QString::number(event.height), QString::number(event.fps));
+      emit changed();
+      break;
+    case UkeQtMiracastStartFailed:
+      finishSharing(i18n("Miracast media support could not start."));
+      return;
+    case UkeQtMiracastInvalidStatus:
+      finishSharing(i18n("Miracast returned an invalid status."));
+      return;
+    case UkeQtMiracastDisconnected:
+      finishSharing(i18n("The receiver disconnected."));
+      return;
+    case UkeQtMiracastLinkFailed:
+      finishSharing(i18n("The Wi-Fi Direct connection has no usable IPv4 address."));
+      return;
+    case UkeQtMiracastTimedOut:
+      finishSharing(i18n("Miracast connection did not become ready."));
+      return;
+    default:
+      finishSharing(i18n("Miracast ended before the receiver could continue playback."));
+      return;
+    }
+  }
+}
+
+void MiracastDiscovery::activateReceiver() {
+  const auto generation = senderGeneration_;
+  status_ = i18n("Connecting to the wireless display…");
+  emit changed();
+  if (!currentSender(generation))
+    return;
+  link_.reset(uke_qt_miracast_link_start(scan_.get(), receiverPath_.toUtf8().constData()));
+  if (!link_) {
+    finishSharing(i18n("NetworkManager could not connect to the wireless display."));
+    return;
+  }
+  linkNotifier_ = std::make_unique<QSocketNotifier>(uke_qt_miracast_link_fd(link_.get()), QSocketNotifier::Read, this);
+  connect(linkNotifier_.get(), &QSocketNotifier::activated, this, [this, generation] {
+    if (!currentSender(generation))
+      return;
+    const auto event = uke_qt_miracast_link_take(link_.get());
+    switch (event.status) {
+    case UkeQtMiracastLinkPending:
+    case UkeQtMiracastLinkCancelled:
+      return;
+    case UkeQtMiracastLinkReady:
+      if (uke_qt_miracast_sender_reserve_link(sender_.get()) &&
+          uke_qt_miracast_sender_link(sender_.get(), event.address, event.prefix)) {
+        status_ = i18n("Waiting for the receiver to start playback…");
+        emit changed();
+        return;
+      }
+      [[fallthrough]];
+    case UkeQtMiracastNoAddress:
+      finishSharing(i18n("The Wi-Fi Direct connection has no usable IPv4 address."));
+      return;
+    case UkeQtMiracastActivationFailed:
+      finishSharing(i18n("NetworkManager could not connect to the wireless display."));
+      return;
+    case UkeQtMiracastLinkLost:
+      finishSharing(i18n("The Wi-Fi Direct connection ended."));
+      return;
+    }
+  });
+}
+
+void MiracastDiscovery::disconnectReceiver() {
+  if (sender_)
+    finishSharing(i18n("Wireless display disconnected."));
+}
+
+void MiracastDiscovery::finishSharing(const QString &status) {
+  if (auto *notifier = linkNotifier_.release()) {
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+  }
+  link_.reset();
+  stopSender();
+  status_ = status;
+  emit changed();
+}
+
+void MiracastDiscovery::stopSender() {
+  if (auto *notifier = senderNotifier_.release()) {
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+  }
+  sender_.reset();
+}
+
+} // namespace uq

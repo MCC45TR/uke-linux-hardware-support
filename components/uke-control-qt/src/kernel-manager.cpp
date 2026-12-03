@@ -2,22 +2,13 @@
 #include "kernel-manager.hpp"
 #include "frequency-source.hpp"
 #include "resource-source.hpp"
-#include "application-source.hpp"
-#include <QDBusInterface>
-#include <QDBusReply>
-#include <chrono>
 #include <QtConcurrent>
 #include <KLocalizedString>
 #include <QGuiApplication>
+#include <QSaveFile>
 #include <cmath>
-#include <algorithm>
-#include <limits>
 namespace uq {
 namespace {
-QVariant number(const QJsonValue &v,double scale=1) {
-    bool ok=false;const auto n=v.isDouble()?v.toDouble():v.toString().toDouble(&ok);
-    if(v.isDouble())ok=true;return ok&&std::isfinite(n)&&n>=0?QVariant(n/scale):QVariant();
-}
 QString reason(const QString &error) {
     const QMap<QString,QString> reasons{{"settings_changed",i18n("Settings changed elsewhere. Refresh and review the request again.")},
       {"minimum_exceeds_maximum",i18n("The minimum frequency must not exceed the maximum.")},
@@ -28,158 +19,253 @@ QString reason(const QString &error) {
       {"write_failed",i18n("The driver refused the change. Current settings remain visible.")}};
     return reasons.value(error,i18n("This provider cannot accept that request. Refresh its current state."));
 }
-QVariantMap configuration(const QJsonObject &d){auto copy=d;copy.remove("frequency");return copy.toVariantMap();}
-}
-QVariantMap cpuLoads(const QJsonObject &before,const QJsonObject &after) {
-    QVariantMap out;
-    for(auto it=after.begin();it!=after.end();++it) {
-        const auto a=before.value(it.key()).toArray(),b=it.value().toArray();
-        if(a.size()!=8||b.size()!=8){out[it.key()]=QVariant();continue;}
-        double total=0,idle=0;bool valid=true;
-        for(int i=0;i<8;++i){const auto delta=b[i].toDouble()-a[i].toDouble();if(!a[i].isDouble()||!b[i].isDouble()||delta<0||!std::isfinite(delta)){valid=false;break;}total+=delta;if(i==3||i==4)idle+=delta;}
-        out[it.key()]=valid&&total>0?QVariant(100*(total-idle)/total):QVariant();
+
+QJsonArray localizedEvents(const QJsonArray &entries) {
+    QJsonArray events;
+    for (const auto &entry : entries) {
+        const auto event = entry.toObject();
+        const auto kind = event.value("kind").toString();
+        const auto title = kind == "power" ? i18n("System power profile") : event.value("title").toString();
+        auto value = event.value("value").toString();
+        if (kind == "pressure")
+            value = value == "elevated" ? i18n("Elevated pressure") : i18n("Below 10% pressure");
+        const auto time = QDateTime::fromMSecsSinceEpoch(event.value("at").toInteger()).time();
+        events.append(QJsonObject{{"time", time.toString("HH:mm:ss")}, {"title", title}, {"value", value}});
     }
-    return out;
+    return events;
+}
 }
 KernelManager::KernelManager(Fixture f,QObject *parent,bool restricted,std::function<QJsonObject()> reader):QObject(parent),fixture_(std::move(f)),restricted_(restricted),reader_(std::move(reader)) {
-    customReader_=bool(reader_);
-    clock_.start();timer_.setInterval(2000);deadline_.setSingleShot(true);queryPoll_.setInterval(40);
+    deadline_.setSingleShot(true);
     connect(&timer_,&QTimer::timeout,this,&KernelManager::refresh);
     connect(&deadline_,&QTimer::timeout,this,[this]{pause();message_=i18n("Monitoring paused after ten minutes. Start again to continue.");emit changed();});
-    connect(&worker_,&QFutureWatcher<QJsonObject>::finished,this,[this]{reading_=false;if(workerGeneration_==generation_)accept(worker_.result());if(requested_)QTimer::singleShot(0,this,&KernelManager::refresh);emit changed();});
-    connect(&queryPoll_,&QTimer::timeout,this,[this]{
-        if(!query_)return;query_->poll();const auto r=query_->result();if(r.running)return;
-        queryPoll_.stop();query_.reset();
-        if(r.exit_status||r.cancelled||r.timed_out||r.truncated){failure(i18n("Sensor reading failed. Previous values may be stale."));return;}
-        QJsonParseError e;const auto doc=QJsonDocument::fromJson(QByteArray::fromStdString(r.output),&e);
-        if(e.error!=QJsonParseError::NoError||!doc.isObject()){failure(i18n("Sensor reading failed. Previous values may be stale."));return;}acceptSensors(doc.object());
+    connect(&worker_, &QFutureWatcher<QJsonObject>::finished, this, [this] {
+        finishMonitorRead(QJsonDocument(worker_.result()).toJson(QJsonDocument::Compact));
     });
-    connect(qGuiApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){if(state!=Qt::ApplicationActive&&active_){pause();message_=i18n("Monitoring paused while the application is inactive.");emit changed();}});
+    connect(qGuiApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state){if(state!=Qt::ApplicationActive&&active()){pause();message_=i18n("Monitoring paused while the application is inactive.");emit changed();}});
 }
-KernelManager::~KernelManager(){pause();if(write_){write_->disconnect(this);write_->kill();connect(write_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),write_,&QObject::deleteLater);}}
+KernelManager::~KernelManager(){pause();}
 void KernelManager::open(const QString &mode) {
-    if(!QStringList{"cpu","gpu","sensors","manager-overview","memory","storage","thermal","profiles","diagnostics"}.contains(mode))return;
-    if(mode_!=mode){pause();++generation_;dismissReview();mode_=mode;outcome_.clear();message_.clear();history_.clear();previousTicks_={};previousCounters_={};previousSample_=0;state_={};devices_.clear();sensors_.clear();selectedSensor_.clear();interval_=mode=="sensors"?5:2;emit devicesChanged();}
-    requested_=true;
+    const auto encoded = mode.toUtf8();
+    if (encoded.contains('\0')) return;
+    const auto change = uke_qt_monitor_session_open(monitor_.get(), encoded.constData());
+    if (change == UkeQtMonitorPageUnsupported) return;
+    if (change == UkeQtMonitorPageChanged) {
+        pauseDelivery();
+        dismissReview();
+        outcome_.clear();
+        message_.clear();
+        const std::uint8_t noSensor = 0;
+        uke_qt_monitor_select_sensor(monitor_.get(), history_.get(), &noSensor, 0);
+        uke_qt_timeline_clear(history_.get());
+        state_ = {};
+        devices_.clear();
+        sensors_.clear();
+        emit devicesChanged();
+    }
     refresh();
 }
-void KernelManager::start(){if(mode_.isEmpty()||write_)return;active_=true;timer_.start(interval_*1000);deadline_.start(600000);refresh();emit changed();}
-void KernelManager::pause(){active_=false;requested_=false;previousCounters_={};previousSample_=0;previousTicks_={};timer_.stop();deadline_.stop();queryPoll_.stop();if(query_){query_->cancel();query_.reset();}for(auto it=history_.begin();it!=history_.end();++it)add(it.key(),QVariant());emit changed();}
-void KernelManager::close(){pause();++generation_;mode_.clear();dismissReview();}
-void KernelManager::setInterval(int seconds){if(seconds!=1&&seconds!=2&&seconds!=5)return;interval_=seconds;if(active_)timer_.start(seconds*1000);emit changed();}
+void KernelManager::start() {
+    const auto schedule = uke_qt_monitor_session_start(monitor_.get(), bool(write_));
+    if (!schedule.interval_ms) return;
+    timer_.start(schedule.interval_ms);
+    deadline_.start(schedule.limit_ms);
+    refresh();
+    emit changed();
+}
+
+void KernelManager::pauseDelivery() {
+    uke_qt_monitor_reset(monitor_.get());
+    timer_.stop();
+    deadline_.stop();
+    sensorQuery_.reset();
+    if (!session().reading)
+        stopMonitorRead();
+    uke_qt_timeline_gap(history_.get());
+    emit changed();
+}
+
+void KernelManager::pause() {
+    uke_qt_monitor_session_pause(monitor_.get());
+    pauseDelivery();
+}
+
+void KernelManager::close() {
+    pause();
+    const bool removed = bool(monitorRead_);
+    stopMonitorRead();
+    uke_qt_monitor_session_close(monitor_.get(), removed);
+    dismissReview();
+    emit changed();
+}
+
+void KernelManager::setInterval(int seconds) {
+    if (!uke_qt_monitor_session_interval(monitor_.get(), seconds)) return;
+    if (active()) timer_.start(seconds * 1000);
+    emit changed();
+}
+
 void KernelManager::refresh() {
-    if(mode_.isEmpty()||busy())return;
-    requested_=false;
-    if(fixture_.enabled) {
-        const auto d=fixture_.results.value(mode_=="sensors"?"sensors.once":"manager.sample").toObject().value("data").toObject();
-        if(mode_=="sensors")acceptSensors(d);else accept(d);return;
+    const auto task = uke_qt_monitor_session_sample(monitor_.get(), fixture_.enabled, sensorQuery_ || write_);
+    switch (task) {
+    case UkeQtMonitorTaskIdle:
+        return;
+    case UkeQtMonitorTaskSimulatedSensors:
+    case UkeQtMonitorTaskSimulatedSystem: {
+        const bool sensors = task == UkeQtMonitorTaskSimulatedSensors;
+        const auto data = fixture_.results.value(sensors ? "sensors.once" : "manager.sample")
+            .toObject().value("data").toObject();
+        const auto snapshot = QJsonDocument(data).toJson(QJsonDocument::Compact);
+        if (sensors) acceptSensors(snapshot);
+        else accept(snapshot);
+        return;
     }
-    if(mode_=="sensors") {try{query_=std::make_unique<Query>("sensors.once");queryPoll_.start();}catch(const std::exception &){failure(i18n("The sensor provider could not be started."));}emit changed();return;}
-    reading_=true;workerGeneration_=generation_;
-    worker_.setFuture(QtConcurrent::run([reader=reader_,custom=customReader_,mode=mode_]{
-        if(custom)return reader();
-        auto out=(mode=="cpu"||mode=="gpu"||mode=="manager-overview")?performanceSnapshot():QJsonObject{};
-        out["resources"]=resourceSnapshot(mode);
-        if(mode=="profiles"){
-            const auto apps=applicationScopes();out["applications"]=apps;out["lastPreset"]=lastApplicationPreset();
-            auto resources=out.value("resources").toObject();auto metrics=resources.value("metrics").toObject(),counters=resources.value("counters").toObject();auto charts=resources.value("charts").toArray();
-            for(const auto &v:apps){const auto app=v.toObject();const auto id="app/"+app.value("unit").toString();const auto memory=number(app.value("memory"),1048576);
-                metrics[id+"/memory"]=memory.isValid()?QJsonValue(memory.toDouble()):QJsonValue();
-                if(app.value("cpuUsage").isDouble())counters[id+"/cpu"]=QJsonObject{{"value",app.value("cpuUsage")},{"scale",.0001},{"generation",app.value("invocation")}};
-                charts<<QJsonObject{{"id",id+"/memory"},{"title",app.value("title").toString()+" / memory"},{"unit","MiB"},{"maximum",0}};
-                charts<<QJsonObject{{"id",id+"/cpu"},{"title",app.value("title").toString()+" / CPU"},{"unit","% of one CPU"},{"maximum",0}};
-            }resources["metrics"]=metrics;resources["counters"]=counters;resources["charts"]=charts;out["resources"]=resources;
-        }
-        out["sampleMonotonicMs"]=double(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
-        if(mode=="cpu"||mode=="manager-overview"||mode=="diagnostics") {
-            QDBusMessage msg=QDBusMessage::createMethodCall("net.hadess.PowerProfiles","/net/hadess/PowerProfiles","org.freedesktop.DBus.Properties","Get");
-            msg.setArguments({"net.hadess.PowerProfiles","ActiveProfile"});
-            const auto reply=QDBusConnection::systemBus().call(msg,QDBus::Block,750);
-            if(reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty())out["powerProfile"]=qvariant_cast<QDBusVariant>(reply.arguments().first()).variant().toString();
-        }
-        return out;
-    }));emit changed();
+    case UkeQtMonitorTaskSensors:
+        startSensorRead();
+        return;
+    case UkeQtMonitorTaskSystem:
+        if (reader_)
+            worker_.setFuture(QtConcurrent::run(reader_));
+        else
+            startMonitorRead();
+        emit changed();
+        return;
+    }
 }
-void KernelManager::add(const QString &id,const QVariant &value){
-    // Transient app/DRM identities must not accumulate between manual sessions.
-    if(!history_.contains(id)&&history_.size()>=256){auto oldest=history_.begin();for(auto it=history_.begin();it!=history_.end();++it)if(it.value().isEmpty()||(!oldest.value().isEmpty()&&it.value().last().time<oldest.value().last().time))oldest=it;history_.erase(oldest);}
-    auto &v=history_[id];const double time=clock_.elapsed()/1000.;if(!v.isEmpty()&&time<=v.last().time)v.last().value=value;else v.append({time,value});if(v.size()>600)v.remove(0,v.size()-600);
+
+void KernelManager::startMonitorRead() {
+    if (!monitorRead_) {
+        monitorRead_.reset(uke_qt_monitor_read_open());
+        if (!monitorRead_) {
+            finishMonitorRead({});
+            return;
+        }
+        monitorReadNotifier_ = std::make_unique<QSocketNotifier>(
+            uke_qt_monitor_read_fd(monitorRead_.get()), QSocketNotifier::Read, this);
+        connect(monitorReadNotifier_.get(), &QSocketNotifier::activated, this, [this] {
+            const auto sample = uke_qt_monitor_read_take(monitorRead_.get());
+            if (sample.ready) {
+                const std::unique_ptr<char, decltype(&uke_qt_text_drop)> document(sample.document, uke_qt_text_drop);
+                finishMonitorRead(document ? QByteArray(document.get()) : QByteArray{});
+            }
+        });
+    }
+    if (!uke_qt_monitor_read_request(monitorRead_.get(), session().page)) {
+        stopMonitorRead();
+        finishMonitorRead({});
+    }
 }
-void KernelManager::failure(const QString &message){message_=message;for(auto it=history_.begin();it!=history_.end();++it)add(it.key(),QVariant());++revision_;emit changed();}
-void KernelManager::accept(const QJsonObject &snapshot) {
-    const auto loads=cpuLoads(previousTicks_,snapshot.value("ticks").toObject());previousTicks_=snapshot.value("ticks").toObject();
-    QVariantList metadata,cores;QVariantMap values;
-    for(auto it=loads.begin();it!=loads.end();++it)cores<<QVariantMap{{"id",it.key()},{"load",it.value()}};
-    for(const auto &v:snapshot.value("devices").toArray()) {
-        const auto d=v.toObject();const auto id=d.value("id").toString();if(id.isEmpty())continue;
-        metadata<<configuration(d);auto frequency=number(d.value("frequency"),d.value("kind").toString()=="cpu"?1000:1000000);
-        QVariant load;double sum=0;int count=0;
-        for(const auto &cpu:d.value("cpus").toString().split(' ',Qt::SkipEmptyParts)){const auto n=loads.value("cpu"+cpu);if(n.isValid()){sum+=n.toDouble();++count;}}
-        if(count)load=sum/count;
-        values[id]=QVariantMap{{"frequency",frequency},{"load",load}};add(id+"/frequency",frequency);if(d.value("kind").toString()=="cpu")add(id+"/load",load);
+
+void KernelManager::stopMonitorRead() {
+    if (auto *notifier = monitorReadNotifier_.release()) {
+        notifier->setEnabled(false);
+        notifier->disconnect(this);
+        notifier->deleteLater();
     }
-    QVariant cpuTemp,gpuTemp;
-    for(const auto &v:snapshot.value("temperatures").toArray()) {
-        const auto t=v.toObject();if(!t.value("value").isDouble())continue;const auto label=t.value("label").toString();const auto n=t.value("value").toDouble();
-        if((label.startsWith("cpuss")||QRegularExpression("^cpu-[0-9]").match(label).hasMatch())&&(!cpuTemp.isValid()||n>cpuTemp.toDouble()))cpuTemp=n;
-        if(label.startsWith("gpu")&&(!gpuTemp.isValid()||n>gpuTemp.toDouble()))gpuTemp=n;
+    monitorRead_.reset();
+}
+
+void KernelManager::finishMonitorRead(const QByteArray &snapshot) {
+    const auto completion = uke_qt_monitor_session_finish(monitor_.get());
+    if (completion.close_reader)
+        stopMonitorRead();
+    if (completion.accept)
+        accept(snapshot);
+    if (session().follow_up)
+        QTimer::singleShot(0, this, &KernelManager::refresh);
+    emit changed();
+}
+void KernelManager::failure(const QString &message){message_=message;uke_qt_timeline_gap(history_.get());++revision_;emit changed();}
+void KernelManager::accept(const QByteArray &snapshot) {
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> reply(uke_qt_monitor_observe(
+        monitor_.get(), history_.get(), reinterpret_cast<const std::uint8_t *>(snapshot.constData()),
+        snapshot.size()), uke_qt_text_drop);
+    if (!reply) {
+        failure(i18n("Monitoring data could not be read. Previous values may be stale."));
+        return;
     }
-    add("cpuTemperature",cpuTemp);add("gpuTemperature",gpuTemp);
-    state_={{"values",values},{"cores",cores},{"cpuTemperature",cpuTemp},{"gpuTemperature",gpuTemp}};
-    state_["sampledAt"]=QDateTime::currentDateTime().toString(Qt::ISODate);
-    const auto resources=snapshot.value("resources").toObject();
-    if(!resources.isEmpty()) {
-        auto metrics=resources.value("metrics").toObject();
-        const qint64 sampled=qint64(snapshot.value("sampleMonotonicMs").toDouble());
-        const auto counters=resources.value("counters").toObject();
-        const auto rates=resourceRates(previousCounters_,counters,(sampled-previousSample_)/1000.);
-        previousCounters_=counters;previousSample_=sampled;
-        for(auto i=rates.begin();i!=rates.end();++i)metrics[i.key()]=i.value();
-        for(const auto &op:{"read","write"}) {
-            const auto count=rates.value("io/"+QString(op)+"-ops"),duration=rates.value("io/"+QString(op)+"-ms");
-            metrics["io/"+QString(op)+"-latency"]=count.isDouble()&&duration.isDouble()&&count.toDouble()>0?QJsonValue(duration.toDouble()/count.toDouble()):QJsonValue();
-        }
-        for(auto i=metrics.begin();i!=metrics.end();++i)add(i.key(),i.value().isDouble()?i.value().toVariant():QVariant());
-        state_["sections"]=resources.value("sections").toVariant();state_["controls"]=resources.value("controls").toVariant();
-        state_["charts"]=resources.value("charts").toVariant();state_["metrics"]=metrics.toVariantMap();
-        state_["powerProfile"]=snapshot.value("powerProfile").toString();
-        QVariantList applications;QVariantMap applicationValues;
-        for(const auto &v:snapshot.value("applications").toArray()){auto app=v.toObject();const auto unit=app.value("unit").toString();applicationValues[unit]=QVariantMap{{"memory",number(app.take("memory"),1048576)},{"cpu",metrics.value("app/"+unit+"/cpu").toVariant()}};app.remove("cpuUsage");applications<<app.toVariantMap();}
-        state_["applications"]=applications;state_["applicationValues"]=applicationValues;
-        state_["lastPreset"]=snapshot.value("lastPreset").toString();
-        auto event=[&](const QString &key,const QString &value){if(value.isEmpty())return;if(observed_.contains(key)&&observed_[key]!=value)events_.prepend(QVariantMap{{"time",QTime::currentTime().toString("HH:mm:ss")},{"title",key},{"value",value}});observed_[key]=value;};
-        event(i18n("System power profile"),snapshot.value("powerProfile").toString());
-        for(const auto &v:resources.value("controls").toArray()){const auto s=v.toObject();event(s.value("title").toString(),s.value("value").toString());}
-        for(auto i=metrics.begin();i!=metrics.end();++i)if(i.key().startsWith("psi/")&&i.value().isDouble()) {
-            const auto band=i.value().toDouble()>=10?i18n("Elevated pressure"):i18n("Below 10% pressure");event(i.key(),band);
-        }
-        if(events_.size()>100)events_=events_.mid(0,100);state_["events"]=events_;
-    }
+    const auto normalized = QJsonDocument::fromJson(QByteArray(reply.get())).object();
+    const auto state = normalized.value("state").toObject();
+    const auto metadata = normalized.value("metadata").toArray().toVariantList();
+    state_ = state.toVariantMap();
+    state_["sampledAt"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    if (state.contains("events"))
+        state_["events"] = localizedEvents(state.value("events").toArray()).toVariantList();
     if(metadata!=devices_){devices_=metadata;emit devicesChanged();}
-    message_=metadata.isEmpty()&&(mode_=="cpu"||mode_=="gpu")?i18n("No CPU/GPU frequency provider is exported by this kernel."):QString();++revision_;emit changed();
+    const auto page = QString::fromLatin1(session().page);
+    message_=metadata.isEmpty()&&(page=="cpu"||page=="gpu")?i18n("No CPU/GPU frequency provider is exported by this kernel."):QString();++revision_;emit changed();
 }
-void KernelManager::acceptSensors(const QJsonObject &snapshot) {
-    QVariantList catalog;QVariantMap values;int count=0;
-    for(const auto &v:snapshot.value("readings").toArray()) {
-        if(++count>512)break;const auto d=v.toObject();const auto id=d.value("source").toString();if(id.isEmpty()||id.size()>256)continue;
-        const auto status=d.value("status").toString();
-        const bool valid=!status.startsWith("unavailable")&&d.value("value").isDouble()&&std::isfinite(d.value("value").toDouble());
-        QString group=id.startsWith("SensorProxy/")?"desktop":id.startsWith("bus/iio/")?"iio":id.startsWith("class/thermal/")?"thermal":id.startsWith("class/hwmon/")?"hwmon":"other";
-        const QMap<QString,QString> labels{{"HasAccelerometer",i18n("Accelerometer available")},{"AccelerometerOrientation",i18n("Orientation")},{"AccelerometerTilt",i18n("Tilt")},{"HasAmbientLight",i18n("Ambient light available")},{"LightLevel",i18n("Ambient light")},{"HasProximity",i18n("Proximity sensor available")},{"ProximityNear",i18n("Object nearby")},{"HasCompass",i18n("Compass available")},{"CompassHeading",i18n("Compass heading")}};
-        const auto label=d.value("label").toString();
-        catalog<<QVariantMap{{"id",id},{"title",labels.value(label,safe(label.left(160).toStdString()))},{"unit",safe(d.value("unit").toString().left(40).toStdString())},{"group",group}};
-        QString statusText=status.startsWith("cached")?i18n("Cached value; sample age unknown"):status.startsWith("read")?i18n("Read from the kernel; sample age unknown"):status.startsWith("unavailable")?i18n("Unavailable; check the provider and access permissions"):safe(status.left(200).toStdString());
-        auto text=safe(d.value("text").toString().left(256).toStdString());
-        if(text=="true")text=i18n("Yes");else if(text=="false")text=i18n("No");else if(text=="normal")text=i18n("Normal");
-        values[id]=QVariantMap{{"value",valid?d.value("value").toVariant():QVariant()},{"text",text},{"status",statusText}};
+void KernelManager::startSensorRead() {
+    try {
+        sensorQuery_ = std::make_unique<Query>("sensors.once");
+    } catch (const std::exception &) {
+        failure(i18n("The sensor provider could not be started."));
+        return;
+    }
+    sensorQuery_->watch(this, [this](const Result &sample) {
+        sensorQuery_.reset();
+        if (sample.output_usable)
+            acceptSensors(QByteArray::fromStdString(sample.output));
+        else
+            failure(i18n("Sensor reading failed. Previous values may be stale."));
+    });
+    emit changed();
+}
+
+void KernelManager::acceptSensors(const QByteArray &snapshot) {
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> reply(uke_qt_monitor_observe_sensors(
+        monitor_.get(), history_.get(), reinterpret_cast<const std::uint8_t *>(snapshot.constData()),
+        snapshot.size()), uke_qt_text_drop);
+    if (!reply) {
+        failure(i18n("Sensor reading failed. Previous values may be stale."));
+        return;
+    }
+    const auto report = QJsonDocument::fromJson(QByteArray(reply.get())).object();
+    const QMap<QString, QString> labels{
+        {"HasAccelerometer", i18n("Accelerometer available")}, {"AccelerometerOrientation", i18n("Orientation")},
+        {"AccelerometerTilt", i18n("Tilt")}, {"HasAmbientLight", i18n("Ambient light available")},
+        {"LightLevel", i18n("Ambient light")}, {"HasProximity", i18n("Proximity sensor available")},
+        {"ProximityNear", i18n("Object nearby")}, {"HasCompass", i18n("Compass available")},
+        {"CompassHeading", i18n("Compass heading")},
+    };
+    QVariantList catalog;
+    for (const auto &entry : report.value("catalog").toArray()) {
+        const auto sensor = entry.toObject();
+        const auto label = sensor.value("label").toString();
+        catalog << QVariantMap{{"id", sensor.value("id").toString()},
+            {"title", labels.value(label, safe(label.toStdString()))},
+            {"unit", safe(sensor.value("unit").toString().toStdString())}, {"group", sensor.value("group").toString()}};
+    }
+    const auto readings = report.value("values").toObject();
+    QVariantMap values;
+    for (auto it = readings.begin(); it != readings.end(); ++it) {
+        const auto reading = it.value().toObject();
+        const auto kind = reading.value("statusKind").toString();
+        QString status = kind == "cached" ? i18n("Cached value; sample age unknown")
+            : kind == "read" ? i18n("Read from the kernel; sample age unknown")
+            : kind == "unavailable" ? i18n("Unavailable; check the provider and access permissions")
+            : safe(reading.value("status").toString().toStdString());
+        auto text = safe(reading.value("text").toString().toStdString());
+        if (text == "true") text = i18n("Yes");
+        else if (text == "false") text = i18n("No");
+        else if (text == "normal") text = i18n("Normal");
+        const auto value = reading.value("value");
+        values[it.key()] = QVariantMap{{"value", value.isDouble() ? value.toVariant() : QVariant{}},
+            {"text", text}, {"status", status}};
     }
     if(catalog!=sensors_){sensors_=catalog;emit devicesChanged();}
     state_={{"sensorValues",values}};
-    if(!selectedSensor_.isEmpty())add("sensor:"+selectedSensor_,values.value(selectedSensor_).toMap().value("value"));
     message_=catalog.isEmpty()?i18n("No sensor readings were returned by the provider."):QString();++revision_;emit changed();
 }
-void KernelManager::selectSensor(const QString &id){if(selectedSensor_==id)return;history_.remove("sensor:"+selectedSensor_);selectedSensor_=id;++revision_;emit changed();}
-QString KernelManager::format(const QVariant &value,const QString &unit)const{bool ok=false;const auto n=value.toDouble(&ok);return value.isValid()&&ok&&std::isfinite(n)?QLocale().toString(n,'f',unit=="MHz"?1:unit=="%"?0:2)+(unit.isEmpty()?QString():" "+unit):i18n("Not reported");}
+void KernelManager::selectSensor(const QString &id) {
+    const auto selection = id.toUtf8();
+    if (uke_qt_monitor_select_sensor(monitor_.get(), history_.get(),
+            reinterpret_cast<const std::uint8_t *>(selection.constData()), selection.size())) {
+        ++revision_;
+        emit changed();
+    }
+}
+QString KernelManager::format(const QVariant &value,const QString &unit)const{bool ok=false;const auto n=value.toDouble(&ok);return value.isValid()&&!value.isNull()&&ok&&std::isfinite(n)?QLocale().toString(n,'f',unit=="MHz"?1:unit=="%"?0:2)+(unit.isEmpty()?QString():" "+unit):i18n("Not reported");}
 QString KernelManager::current(const QString &id,const QString &field)const{for(const auto &v:devices_){const auto d=v.toMap();if(d.value("id").toString()==id)return d.value(field).toString();}return {};}
 QVariantList KernelManager::choices(const QString &id,const QString &field)const {
     QVariantList out;for(const auto &v:devices_) {const auto d=v.toMap();if(d.value("id").toString()!=id)continue;
@@ -187,25 +273,12 @@ QVariantList KernelManager::choices(const QString &id,const QString &field)const
         for(const auto &n:list){const auto s=n.toString();if(field=="governor"&&s=="userspace")continue;out<<QVariantMap{{"title",field=="governor"?s:format(s.toDouble()/(cpu?1000:1000000),"MHz")},{"value",s}};}
     }return out;
 }
-QVariantMap KernelManager::plot(const QString &metric,int seconds,double maximum)const {
-    seconds=std::clamp(seconds,30,600);const auto end=clock_.elapsed()/1000.;
-    auto start=std::max(0.,end-seconds);
-    const bool storageMetric=metric.startsWith("io/");
-    QVariantList segments,segment;double minimum=std::numeric_limits<double>::max(),high=-minimum,previous=-1;int points=0;
-    auto flush=[&]{if(!segment.isEmpty())segments<<QVariant(segment);segment.clear();};
-    for(const auto &p:history_.value(metric)) {
-        if(p.time<start)continue;
-        if(!p.value.isValid()||!std::isfinite(p.value.toDouble())){flush();previous=p.time;continue;}
-        if(previous>=0&&p.time-previous>std::max(3.,interval_*2.5))flush();previous=p.time;
-        if(storageMetric && !points)start=std::max(start,std::min(p.time,end-1.));
-        const auto n=p.value.toDouble();minimum=std::min(minimum,n);high=std::max(high,n);++points;
-        segment<<QVariantMap{{"time",p.time},{"value",n}};
-    }
-    flush();if(!points){minimum=0;high=1;}
-    if(maximum>0){minimum=0;high=maximum;}
-    else if(storageMetric){minimum=0;high=std::max(.01,high*1.12);}
-    else{const auto pad=std::max(1.,(high-minimum)*.15);minimum-=pad;high+=pad;}
-    return {{"segments",segments},{"start",start},{"end",std::max(start+1.,end)},{"minimum",minimum},{"maximum",high},{"points",points},{"available",points>=2}};
+QVariantMap KernelManager::plot(const QString &metric, int seconds, double maximum) const {
+    const auto name = metric.toUtf8();
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> report(uke_qt_timeline_plot(
+        history_.get(), reinterpret_cast<const std::uint8_t *>(name.constData()), name.size(),
+        seconds, maximum, interval()), uke_qt_text_drop);
+    return report ? QJsonDocument::fromJson(QByteArray(report.get())).object().toVariantMap() : QVariantMap{};
 }
 void KernelManager::dismissReview(){review_.clear();emit reviewChanged();}
 bool KernelManager::prepare(const QString &id,const QString &field,const QString &value) {
@@ -219,24 +292,68 @@ bool KernelManager::prepare(const QString &id,const QString &field,const QString
        {"token",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"blocked",fixture_.enabled||restricted_}};emit reviewChanged();return true;
 }
 bool KernelManager::apply(const QString &token) {
-    if(write_||review_.isEmpty()||token!=review_.value("token").toString()||restricted_||fixture_.enabled)return false;
-    const bool resource=review_.value("kind").toString()=="resource",application=review_.value("kind").toString()=="application";
-    if(!resource&&!application)for(const auto &key:{"minimum","maximum","governor"})if(current(review_.value("id").toString(),key)!=review_.value(key).toString()){message_=reason("settings_changed");dismissReview();emit changed();return false;}
-    pause();auto *p=new QProcess(this);write_=p;writeOutput_.clear();
-    connect(p,&QProcess::readyReadStandardOutput,this,[this,p]{writeOutput_+=p->readAllStandardOutput();if(writeOutput_.size()>32768)p->kill();});
-    const auto requestMode=mode_;
-    auto done=[this,p,requestMode](int code){
-        if(write_!=p)return;writeOutput_+=p->readAllStandardOutput();const auto d=QJsonDocument::fromJson(writeOutput_.left(32768)).object();
-        write_=nullptr;p->deleteLater();dismissReview();
-        if(mode_==requestMode)outcome_=code==0&&QStringList{"org.uke.qt.frequency-control.v1","org.uke.qt.resource-control.v1","org.uke.qt.application-control.v1"}.contains(d.value("schema").toString())?i18n("The setting was read back and confirmed. It is not saved for the next boot."):d.value("error").isString()&&!d.value("error").toString().isEmpty()?reason(d.value("error").toString()):i18n("The request was not completed. Check authorization and refresh current settings.");
-        refresh();emit changed();
-    };
-    connect(p,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[done](int code,QProcess::ExitStatus status){done(status==QProcess::NormalExit?code:70);});
-    connect(p,&QProcess::errorOccurred,this,[done](QProcess::ProcessError error){if(error==QProcess::FailedToStart)done(69);});
-    QStringList args{"/usr/libexec/uke-control-qt/frequency-control",review_.value("kind").toString(),review_.value("name").toString(),review_.value("field").toString(),review_.value("minimum").toString(),review_.value("maximum").toString(),review_.value("governor").toString(),review_.value("value").toString()};
-    if(resource)args={"/usr/libexec/uke-control-qt/resource-control",review_.value("id").toString(),review_.value("expected").toString(),review_.value("path").toString(),review_.value("value").toString()};
-    if(application){args={review_.value("unit").toString(),review_.value("invocation").toString(),review_.value("fingerprint").toString(),review_.value("preset").toString()};p->start("/usr/libexec/uke-control-qt/application-control",args);}
-    else p->start("/usr/bin/pkexec",args);QTimer::singleShot(60000,p,[p]{if(p->state()!=QProcess::NotRunning)p->kill();});emit changed();return true;
+    if (write_ || review_.isEmpty() || restricted_ || fixture_.enabled)
+        return false;
+    QJsonObject device;
+    const auto id = review_.value("id").toString();
+    for (const auto &item : devices_) {
+        const auto candidate = item.toMap();
+        if (candidate.value("id").toString() == id) {
+            device = {{"id", id}, {"minimum", QJsonValue::fromVariant(candidate.value("minimum"))},
+                {"maximum", QJsonValue::fromVariant(candidate.value("maximum"))},
+                {"governor", QJsonValue::fromVariant(candidate.value("governor"))}};
+            break;
+        }
+    }
+    const auto request = QJsonDocument(QJsonObject{
+        {"review", QJsonObject::fromVariantMap(review_)}, {"current", device}, {"token", token},
+    }).toJson(QJsonDocument::Compact);
+    const auto launch = uke_qt_kernel_setting_start(
+        reinterpret_cast<const std::uint8_t *>(request.constData()), request.size());
+    if (launch.submission == UkeQtKernelSettingRefused)
+        return false;
+    if (launch.submission == UkeQtKernelSettingStale) {
+        message_ = reason("settings_changed");
+        dismissReview();
+        emit changed();
+        return false;
+    }
+    const auto generation = session().generation;
+    if (!launch.job) {
+        finishWrite(UkeQtKernelSettingFailed, {}, generation);
+        return true;
+    }
+    write_.reset(launch.job);
+    writeNotifier_ = std::make_unique<QSocketNotifier>(
+        uke_qt_kernel_setting_fd(write_.get()), QSocketNotifier::Read, this);
+    connect(writeNotifier_.get(), &QSocketNotifier::activated, this, [this, generation] {
+        const auto result = uke_qt_kernel_setting_take(write_.get());
+        if (result.outcome == UkeQtKernelSettingPending)
+            return;
+        const std::unique_ptr<char, decltype(&uke_qt_text_drop)> error(result.reason, uke_qt_text_drop);
+        auto *notifier = writeNotifier_.release();
+        notifier->setEnabled(false);
+        notifier->disconnect(this);
+        notifier->deleteLater();
+        write_.reset();
+        finishWrite(result.outcome, error ? QString::fromUtf8(error.get()) : QString{}, generation);
+    });
+    pause();
+    return true;
+}
+
+void KernelManager::finishWrite(UkeQtKernelSettingOutcome outcome, const QString &error, unsigned generation) {
+    dismissReview();
+    if (session().generation == generation) {
+        if (outcome == UkeQtKernelSettingConfirmed)
+            outcome_ = i18n("The setting was read back and confirmed. It is not saved for the next boot.");
+        else if (outcome == UkeQtKernelSettingRejected && !error.isEmpty())
+            outcome_ = reason(error);
+        else
+            outcome_ = i18n("The request was not completed. Check authorization and refresh current settings.");
+    }
+    refresh();
+    emit changed();
 }
 bool KernelManager::prepareResource(const QString &id,const QString &value) {
     if(write_)return false;QJsonObject setting;
@@ -256,22 +373,31 @@ bool KernelManager::prepareApplication(const QString &unit,const QString &preset
         {"after",preset=="priority"?i18n("CPU weight 200; no memory high limit"):preset=="background"?i18n("CPU weight 25; no memory high limit"):preset=="limited"?i18n("CPU weight 100; memory high 1 GiB; CPU quota 50% only where supported"):i18n("CPU weight 100; no memory high limit or CPU quota")},
         {"token",QUuid::createUuid().toString(QUuid::WithoutBraces)},{"blocked",fixture_.enabled||restricted_}};emit reviewChanged();return true;
 }
-QString KernelManager::summary()const {
-    QString out=i18n("Senemos Kernel Manager — session observations")+"\n"+i18n("Page: %1",mode_)+"\n";
-    for(const auto &v:state_.value("sections").toList()){const auto s=v.toMap();out+="\n"+s.value("title").toString()+"\n";for(const auto &w:s.value("rows").toList()){const auto row=w.toMap();out+="  "+row.value("title").toString()+": "+row.value("value").toString()+" ["+row.value("status").toString()+"]\n";}}
-    for(const auto &v:events_){const auto e=v.toMap();out+=e.value("time").toString()+" "+e.value("title").toString()+": "+e.value("value").toString()+"\n";}return out.left(131072);
+QString KernelManager::sessionReport(bool includeSamples) const {
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> events(uke_qt_monitor_events(monitor_.get()), uke_qt_text_drop);
+    const auto recent = events ? QJsonDocument::fromJson(QByteArray(events.get())).array() : QJsonArray{};
+    const auto request = QJsonDocument(QJsonObject{
+        {"heading", i18n("Senemos Kernel Manager — session observations")},
+        {"page", i18n("Page: %1", QString::fromLatin1(session().page))},
+        {"sections", QJsonValue::fromVariant(state_.value("sections"))},
+        {"events", localizedEvents(recent)},
+        {"samples", i18n("Session samples: elapsed seconds, metric, value")},
+    }).toJson(QJsonDocument::Compact);
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> report(uke_qt_session_report(
+        history_.get(), reinterpret_cast<const std::uint8_t *>(request.constData()), request.size(),
+        includeSamples), uke_qt_text_drop);
+    return report ? QJsonDocument::fromJson(QByteArray(report.get())).object().value("report").toString() : QString{};
 }
+
+QString KernelManager::summary() const { return sessionReport(false); }
+
 bool KernelManager::exportReport(const QUrl &url) {
     if(!url.isLocalFile()||url.toLocalFile().isEmpty())return false;
-    QString report=summary()+"\n"+i18n("Session samples: elapsed seconds, metric, value")+"\n";
-    for(auto it=history_.begin();it!=history_.end();++it)for(const auto &p:it.value()) {
-        if(report.size()>1048576)break;
-        report+=QString::number(p.time,'f',3)+"\t"+it.key()+"\t"+(p.value.isValid()?QString::number(p.value.toDouble(),'g',12):QString("missing"))+"\n";
-    }
     QSaveFile out(url.toLocalFile());
-    const auto bytes=report.toUtf8();const bool opened=out.open(QIODevice::WriteOnly);
-    if(opened)out.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner);
-    const bool success=opened&&out.write(bytes)==bytes.size()&&out.commit();
+    const auto bytes = sessionReport(true).toUtf8();
+    const bool success = !bytes.isEmpty() && out.open(QIODevice::WriteOnly)
+        && out.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+        && out.write(bytes) == bytes.size() && out.commit();
     outcome_=success?i18n("The bounded session report was saved locally."):i18n("The report could not be saved. Choose a writable local file.");emit changed();return success;
 }
 }

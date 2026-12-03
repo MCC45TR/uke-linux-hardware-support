@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "model-data.hpp"
+#include "native.hpp"
+#include <QSocketNotifier>
+#include <memory>
+
 namespace uq {
 class WaydroidManager : public QObject {
   Q_OBJECT
@@ -13,20 +17,26 @@ class WaydroidManager : public QObject {
   Q_PROPERTY(QString phaseText READ phaseText NOTIFY changed)
   bool simulation_, readOnly_;
   QJsonObject fixture_, state_;
-  QProcess status_, request_;
-  QTimer poll_, deadline_;
-  QByteArray statusOutput_, requestOutput_;
-  QString message_, googleId_, requestKind_;
+  std::unique_ptr<UkeQtWaydroidRunner, decltype(&uke_qt_waydroid_runner_drop)> runner_{nullptr, uke_qt_waydroid_runner_drop};
+  std::unique_ptr<QSocketNotifier> notifier_;
+  QString message_, googleId_;
   bool watching_ = false;
-  void updateState(const QByteArray &data);
-  void request(const QString &kind, const QStringList &arguments);
+  bool authorizing_ = false;
+  bool currentRequestView_ = false;
+  bool workerBusy_ = false;
+  bool launchReady_ = false;
+  bool googleReady_ = false;
+  bool send(UkeQtWaydroidOperation operation);
+  bool request(UkeQtWaydroidOperation operation);
+  void receive();
+  void updateState(UkeQtWaydroidStatus status);
   void showError(const QString &code);
 public:
   explicit WaydroidManager(const Fixture &fixture, bool readOnly, QObject *parent = nullptr);
   ~WaydroidManager() override;
   QVariantMap state() const { return state_.toVariantMap(); }
-  bool busy() const { return authorizing() || state_.value("busy").toBool(); }
-  bool authorizing() const { return request_.state() != QProcess::NotRunning; }
+  bool busy() const { return authorizing() || workerBusy_; }
+  bool authorizing() const { return authorizing_; }
   bool blocked() const { return simulation_ || readOnly_; }
   QString message() const { return message_; }
   QString googleId() const { return googleId_; }

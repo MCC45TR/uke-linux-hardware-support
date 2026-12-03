@@ -67,7 +67,9 @@ Kirigami.ApplicationWindow {
             backend.settings.stop()
             backend.waydroid.close()
             if (pageStack.currentItem && pageStack.currentItem.objectName === "guidePage") pageStack.pop()
-            if (backend.openAction(id)) pageStack.push(guidePage)
+            if (!backend.openAction(id)) return false
+            pageStack.push(guidePage)
+            return true
         } finally { changingPage = false }
     }
     function openTopic(id) {
@@ -164,7 +166,7 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Ctrl+K"; onActivated: root.openSearch() }
     Shortcut { sequence: "Alt+Left"; enabled: pageStack.depth > 1; onActivated: pageStack.pop() }
     onClosing: event => {
-        if ((backend.settings.packageOperation || {}).running) {
+        if ((backend.settings.packageOperation || {}).running || backend.settings.chargingThresholds.applying) {
             event.accepted = false
             return
         }

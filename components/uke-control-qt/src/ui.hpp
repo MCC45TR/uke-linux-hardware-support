@@ -3,22 +3,14 @@
 #include "model-data.hpp"
 #include <KMessageWidget>
 #include <QtWidgets>
-#if defined(UKE_CONTROL_SOURCE_HEADERS)
-#include <client.hpp>
-#elif __has_include(<uke-control/client.hpp>)
-#include <uke-control/client.hpp>
-#else
-#include <client.hpp>
-#endif
 #include <memory>
 #include <optional>
 namespace uq {
-using namespace uke::client;
 class Observation : public QWidget {
   Q_OBJECT
   Fixture fixture_;
   std::unique_ptr<Query> query_;
-  QTimer poll_, simulated_;
+  QTimer simulated_;
   QElapsedTimer elapsed_;
   QString id_;
   Result result_;

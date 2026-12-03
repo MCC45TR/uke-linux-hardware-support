@@ -16,6 +16,7 @@ FormCard.FormCardPage {
         if (backend.guide.diagnostic) return i18n("Review diagnostic…")
         if (backend.guide.id === "channel.set") return i18n("Review channel change…")
         if (backend.guide.id === "update.apply") return i18n("Review installation…")
+        if (page.isNightSchedule) return i18n("Review schedule…")
         switch (backend.guide.effect) {
         case "packages": return i18n("Review software operation…")
         case "maintenance": return i18n("Review maintenance…")
@@ -24,13 +25,21 @@ FormCard.FormCardPage {
         default: return i18n("Review preference…")
         }
     }
+    readonly property bool isChargingThresholds: backend.guide.id === "charge.thresholds"
+    readonly property bool isNightSchedule: backend.guide.id === "charge.night-schedule"
+    readonly property string wakeTime: isNightSchedule ? backend.draftValues.wake || "" : ""
+    readonly property bool validWakeTime: wakeTime.length === 0 || /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(wakeTime)
+    readonly property bool validSchedule: !isNightSchedule
+        || (backend.draftValues.mode === "off" || (backend.draftValues.mode === "on" && validWakeTime))
+    readonly property var chargingThresholds: backend.settings.chargingThresholds
     readonly property string submitIcon: backend.guide.read && backend.guide.capture ? "view-refresh" : "document-preview"
     title: backend.guide.title || i18n("Settings")
     actions: [
         Kirigami.Action {
             text: page.submitText
             icon.name: themeIcons.names[page.submitIcon]
-            enabled: !backend.observation.running
+            enabled: page.validSchedule && !backend.observation.running
+                && !(page.isChargingThresholds && page.chargingThresholds.applying)
             onTriggered: backend.submit()
         }
     ]
@@ -47,13 +56,19 @@ FormCard.FormCardPage {
         type: backend.messageError ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
         text: backend.message
     }
+    Kirigami.InlineMessage {
+        Layout.fillWidth: true
+        visible: page.isChargingThresholds && text.length > 0
+        text: page.chargingThresholds.applyMessage || ""
+        type: page.chargingThresholds.applyFailed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+    }
     SafeText {
         icon.name: themeIcons.names[backend.guide.icon || "dialog-information"]
         text: (backend.guide.areaTitle || "") + " · " + (backend.guide.role || "")
         description: backend.guide.description || ""
     }
     FormCard.FormSectionText {
-        visible: !backend.guide.capture || backend.guide.administrator || false
+        visible: !page.isChargingThresholds && (!backend.guide.capture || backend.guide.administrator || false)
         text: backend.guide.read ? i18n("Review access before reading in the terminal.")
                                  : i18n("The terminal handles authentication and shows the result.")
     }
@@ -81,6 +96,10 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         visible: page.hasOptions
         RequestFields { Layout.fillWidth: true }
+        FormCard.FormSectionText {
+            visible: page.isNightSchedule && backend.draftValues.mode !== "off" && !page.validWakeTime
+            text: i18n("Enter a 24-hour time with two digits each for hours and minutes.")
+        }
     }
     FormCard.FormHeader {
         visible: !backend.guide.read
@@ -108,7 +127,7 @@ FormCard.FormCardPage {
             text: page.submitText
             Accessible.name: text
             icon.name: themeIcons.names[page.submitIcon]
-            enabled: !backend.observation.running
+            enabled: page.validSchedule && !backend.observation.running
             onClicked: backend.submit()
         }
     }
