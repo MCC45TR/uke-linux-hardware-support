@@ -1,0 +1,367 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4d2c094..f26a198 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ cmake_minimum_required(VERSION 3.22)
+-project(uke-control-qt VERSION 1.44.0 LANGUAGES CXX)
++project(uke-control-qt VERSION 1.45.0 LANGUAGES CXX)
+ set(CMAKE_CXX_STANDARD 20)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ set(CMAKE_AUTOMOC ON)
+diff --git a/changelog/index.json b/changelog/index.json
+index 175fb8f..a774b46 100644
+--- a/changelog/index.json
++++ b/changelog/index.json
+@@ -12,6 +12,15 @@
+     }
+   ],
+   "entries": [
++    {
++      "version": "Uke Control Qt 1.45.0",
++      "date": "2026-12-04",
++      "summary": "On-demand sensor readings",
++      "changes": [
++        "Sensor Monitor lists available sources and reads the selected channel.",
++        "The selected channel shows when a reading timed out or the provider data is stale."
++      ]
++    },
+     {
+       "version": "Uke Control Qt 1.44.0",
+       "date": "2026-12-04",
+diff --git a/native/Cargo.toml b/native/Cargo.toml
+index 0d8ae3c..115438c 100644
+--- a/native/Cargo.toml
++++ b/native/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "uke-control-qt-native"
+-version = "1.44.0"
++version = "1.45.0"
+ edition = "2021"
+ license = "MIT"
+ publish = false
+diff --git a/native/src/client.rs b/native/src/client.rs
+index 012fc65..8b54bf4 100644
+--- a/native/src/client.rs
++++ b/native/src/client.rs
+@@ -81,6 +81,11 @@ fn sensor_query_uses_the_shared_read_only_review_and_deadline() {
+     assert_eq!(review.action_id(), "sensors.once");
+     assert_eq!(review.arguments(), ["/usr/bin/uke-control", "--json", "sensors", "--once"]);
+     assert_eq!(review.admit(Mode::ReadOnly, Language::English, "", false), Ok(Execution::Capture));
++    let inventory = capture_review("sensors.inventory", "{}").unwrap();
++    assert_eq!(inventory.arguments(), ["/usr/bin/uke-control", "--json", "sensors", "inventory", "--include-desktop"]);
++    let sample = capture_review("sensors.sample", r#"{"source":"SensorProxy/LightLevel"}"#).unwrap();
++    assert_eq!(sample.arguments(), ["/usr/bin/uke-control", "--json", "sensors", "sample", "SensorProxy/LightLevel"]);
++    assert!(capture_review("sensors.sample", r#"{"source":"--once"}"#).is_err());
+     assert_eq!(review.capture_timeout(), Some(std::time::Duration::from_secs(20)));
+     assert!(capture_review("update.apply", "{}").is_err());
+ }
+diff --git a/native/src/monitoring.rs b/native/src/monitoring.rs
+index d4b0077..04db77c 100644
+--- a/native/src/monitoring.rs
++++ b/native/src/monitoring.rs
+@@ -340,7 +340,11 @@ fn sensor_group(source: &str) -> &'static str {
+ }
+ 
+ fn status_kind(status: &str) -> &'static str {
+-    ["cached", "read", "unavailable"].into_iter().find(|prefix| status.starts_with(*prefix)).unwrap_or("other")
++    match status {
++        "unavailable (kernel timeout)" => "timeout",
++        "publisher_stale" | "sample_stale" => "stale",
++        _ => ["cached", "read", "unavailable"].into_iter().find(|prefix| status.starts_with(*prefix)).unwrap_or("other"),
++    }
+ }
+ 
+ impl Monitor {
+@@ -367,10 +371,12 @@ impl Monitor {
+                 else { continue };
+             let status = reading["status"].as_str().unwrap_or_default();
+             let kind = status_kind(status);
+-            let value = reading["value"].as_f64().filter(|value| kind != "unavailable" && value.is_finite());
++            let available = !matches!(kind, "unavailable" | "timeout" | "stale");
++            let value = reading["value"].as_f64().filter(|value| available && value.is_finite());
+             catalog.push(json!({"id":id,"label":truncate(&reading["label"],160),
+                 "unit":truncate(&reading["unit"],40),"group":sensor_group(id)}));
+-            values.insert(id.into(), json!({"value":value,"text":truncate(&reading["text"],256),
++            let text = if available { truncate(&reading["text"], 256) } else { String::new() };
++            values.insert(id.into(), json!({"value":value,"text":text,
+                 "status":truncate(&reading["status"],200),"statusKind":kind}));
+         }
+         if !self.sensor.is_empty() {
+diff --git a/packaging/uke-control-qt.spec b/packaging/uke-control-qt.spec
+index cfc2cd9..427cce2 100644
+--- a/packaging/uke-control-qt.spec
++++ b/packaging/uke-control-qt.spec
+@@ -1,7 +1,7 @@
+ %global debug_package %{nil}
+ %global source_name uke-control-qt
+ Name:           uke-control-gui-qt
+-Version:        1.44.0
++Version:        1.45.0
+ Release:        1%{?dist}
+ Summary:        Native Kirigami interface for Uke Control
+ License:        MIT
+@@ -62,7 +62,8 @@ BuildRequires:  desktop-file-utils
+ BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
+ BuildRequires:  adwaita-icon-theme
+ BuildRequires:  pkgconfig(jsoncpp) binutils jq
+-Requires:       uke-control >= 3.45.0
++Requires:       uke-control >= 3.47.0
++Requires:       uke-control(sensor-selected-v1) = 1
+ Requires:       uke-control(update-status-v1) >= 1
+ Requires:       uke-control(slot-selection-v1) >= 1
+ Requires:       uke-control(frontend-v1) >= 1
+@@ -108,6 +109,7 @@ The interface also includes its native Waydroid installer.
+ %autosetup -n %{source_name}-%{version} -a 1
+ printf "%%s  %%s\n" 391dc108d3e1117f51c74878dfd46e734358c50c9ca8056efa60c8f1241bfdff "%{SOURCE5}" | sha256sum -c --strict --quiet
+ tar -xJf "%{SOURCE5}"
++printf "%%s  %%s\n" eb54aac200acecdcb65a3eebd2a7f31c37819c82e42c43e6b93ead7cf2087fb7 "%{SOURCE2}" | sha256sum -c --strict
+ tar -xzf %{SOURCE2} -C ..
+ (
+ cd native
+@@ -249,6 +251,9 @@ done
+ %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
+ 
+ %changelog
++* Fri Dec 04 2026 Uke Linux Maintainers - 1.45.0-1
++- Sample only the selected channel in Sensor Monitor.
++
+ * Fri Dec 04 2026 Uke Linux Maintainers - 1.44.0-1
+ - Create desktop shortcuts with per-application transparent huge page policy.
+ 
+diff --git a/qt-model/Cargo.toml b/qt-model/Cargo.toml
+index 42126df..c21bbf5 100644
+--- a/qt-model/Cargo.toml
++++ b/qt-model/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "uke-control-qt-model"
+-version = "1.44.0"
++version = "1.45.0"
+ edition = "2021"
+ license = "MIT"
+ publish = false
+diff --git a/src/kernel-manager.cpp b/src/kernel-manager.cpp
+index 5c92fe1..a93488c 100644
+--- a/src/kernel-manager.cpp
++++ b/src/kernel-manager.cpp
+@@ -37,7 +37,10 @@ QJsonArray localizedEvents(const QJsonArray &entries) {
+ }
+ KernelManager::KernelManager(Fixture f,QObject *parent,bool restricted,std::function<QJsonObject()> reader):QObject(parent),fixture_(std::move(f)),restricted_(restricted),reader_(std::move(reader)) {
+     deadline_.setSingleShot(true);
+-    connect(&timer_,&QTimer::timeout,this,&KernelManager::refresh);
++    connect(&timer_, &QTimer::timeout, this, [this] {
++        if (QString::fromLatin1(session().page) != "sensors" || !selectedSensor_.isEmpty())
++            refresh();
++    });
+     connect(&deadline_,&QTimer::timeout,this,[this]{pause();message_=i18n("Monitoring paused after ten minutes. Start again to continue.");emit changed();});
+     connect(&worker_, &QFutureWatcher<QJsonObject>::finished, this, [this] {
+         finishMonitorRead(QJsonDocument(worker_.result()).toJson(QJsonDocument::Compact));
+@@ -57,6 +60,7 @@ void KernelManager::open(const QString &mode) {
+         message_.clear();
+         const std::uint8_t noSensor = 0;
+         uke_qt_monitor_select_sensor(monitor_.get(), history_.get(), &noSensor, 0);
++        selectedSensor_.clear();
+         uke_qt_timeline_clear(history_.get());
+         state_ = {};
+         devices_.clear();
+@@ -196,28 +200,56 @@ void KernelManager::accept(const QByteArray &snapshot) {
+     message_=metadata.isEmpty()&&(page=="cpu"||page=="gpu")?i18n("No CPU/GPU frequency provider is exported by this kernel."):QString();++revision_;emit changed();
+ }
+ void KernelManager::startSensorRead() {
++    const auto source = sensors_.isEmpty() ? QString{} : selectedSensor_;
++    const bool inventory = source.isEmpty();
++    const auto selectionRevision = sensorSelectionRevision_;
+     try {
+-        sensorQuery_ = std::make_unique<Query>("sensors.once");
++        sensorQuery_ = inventory ? std::make_unique<Query>("sensors.inventory")
++                                 : std::make_unique<Query>("sensors.sample", Values{{"source", source.toStdString()}});
+     } catch (const std::exception &) {
+-        failure(i18n("The sensor provider could not be started."));
++        failSensorRead(i18n("The sensor provider could not be started."));
+         return;
+     }
+-    sensorQuery_->watch(this, [this](const Result &sample) {
+-        sensorQuery_.reset();
+-        if (sample.output_usable)
+-            acceptSensors(QByteArray::fromStdString(sample.output));
+-        else
+-            failure(i18n("Sensor reading failed. Previous values may be stale."));
++    sensorQuery_->watch(this, [this, inventory, source, selectionRevision](const Result &sample) {
++        const auto completedQuery = std::move(sensorQuery_);
++        if (!inventory && selectionRevision != sensorSelectionRevision_) {
++            refresh();
++            emit changed();
++            return;
++        }
++        if (!sample.output_usable) {
++            failSensorRead(i18n("The sensor reading failed."));
++            return;
++        }
++        const auto snapshot = QByteArray::fromStdString(sample.output);
++        const auto report = QJsonDocument::fromJson(snapshot).object();
++        const auto readings = report.value("readings").toArray();
++        if (report.value("schema").toString() != "org.uke.control.sensors.v1" ||
++                (!inventory && (readings.size() != 1 ||
++                 readings.first().toObject().value("source").toString() != source))) {
++            failSensorRead(i18n("The sensor provider returned an invalid result."));
++            return;
++        }
++        acceptSensors(snapshot, inventory);
+     });
+     emit changed();
+ }
+ 
+-void KernelManager::acceptSensors(const QByteArray &snapshot) {
++void KernelManager::failSensorRead(const QString &message) {
++    auto values = state_.value("sensorValues").toMap();
++    if (!selectedSensor_.isEmpty())
++        values[selectedSensor_] = QVariantMap{{"status", message}};
++    state_["sensorValues"] = values;
++    uke_qt_timeline_gap(history_.get());
++    failure(message);
++}
++
++void KernelManager::acceptSensors(const QByteArray &snapshot, bool inventory) {
+     const std::unique_ptr<char, decltype(&uke_qt_text_drop)> reply(uke_qt_monitor_observe_sensors(
+         monitor_.get(), history_.get(), reinterpret_cast<const std::uint8_t *>(snapshot.constData()),
+         snapshot.size()), uke_qt_text_drop);
+     if (!reply) {
+-        failure(i18n("Sensor reading failed. Previous values may be stale."));
++        failSensorRead(i18n("The sensor reading failed."));
+         return;
+     }
+     const auto report = QJsonDocument::fromJson(QByteArray(reply.get())).object();
+@@ -228,21 +260,33 @@ void KernelManager::acceptSensors(const QByteArray &snapshot) {
+         {"ProximityNear", i18n("Object nearby")}, {"HasCompass", i18n("Compass available")},
+         {"CompassHeading", i18n("Compass heading")},
+     };
+-    QVariantList catalog;
++    QVariantList catalog = inventory ? QVariantList{} : sensors_;
+     for (const auto &entry : report.value("catalog").toArray()) {
+         const auto sensor = entry.toObject();
+         const auto label = sensor.value("label").toString();
+-        catalog << QVariantMap{{"id", sensor.value("id").toString()},
++        QVariantMap descriptor{{"id", sensor.value("id").toString()},
+             {"title", labels.value(label, safe(label.toStdString()))},
+             {"unit", safe(sensor.value("unit").toString().toStdString())}, {"group", sensor.value("group").toString()}};
++        if (inventory) {
++            catalog << descriptor;
++        } else {
++            for (auto &item : catalog) {
++                if (item.toMap().value("id") == descriptor.value("id")) {
++                    item = std::move(descriptor);
++                    break;
++                }
++            }
++        }
+     }
+     const auto readings = report.value("values").toObject();
+-    QVariantMap values;
++    QVariantMap values = inventory ? QVariantMap{} : state_.value("sensorValues").toMap();
+     for (auto it = readings.begin(); it != readings.end(); ++it) {
+         const auto reading = it.value().toObject();
+         const auto kind = reading.value("statusKind").toString();
+         QString status = kind == "cached" ? i18n("Cached value; sample age unknown")
+             : kind == "read" ? i18n("Read from the kernel; sample age unknown")
++            : kind == "timeout" ? i18n("The kernel timed out waiting for a sample")
++            : kind == "stale" ? i18n("The provider's sample is stale")
+             : kind == "unavailable" ? i18n("Unavailable; check the provider and access permissions")
+             : safe(reading.value("status").toString().toStdString());
+         auto text = safe(reading.value("text").toString().toStdString());
+@@ -261,8 +305,17 @@ void KernelManager::selectSensor(const QString &id) {
+     const auto selection = id.toUtf8();
+     if (uke_qt_monitor_select_sensor(monitor_.get(), history_.get(),
+             reinterpret_cast<const std::uint8_t *>(selection.constData()), selection.size())) {
++        if (!fixture_.enabled) {
++            auto values = state_.value("sensorValues").toMap();
++            values.remove(selectedSensor_);
++            state_["sensorValues"] = values;
++        }
++        selectedSensor_ = id;
++        ++sensorSelectionRevision_;
+         ++revision_;
+         emit changed();
++        if (!fixture_.enabled && !selectedSensor_.isEmpty() && !sensors_.isEmpty())
++            refresh();
+     }
+ }
+ QString KernelManager::format(const QVariant &value,const QString &unit)const{bool ok=false;const auto n=value.toDouble(&ok);return value.isValid()&&!value.isNull()&&ok&&std::isfinite(n)?QLocale().toString(n,'f',unit=="MHz"?1:unit=="%"?0:2)+(unit.isEmpty()?QString():" "+unit):i18n("Not reported");}
+diff --git a/src/kernel-manager.hpp b/src/kernel-manager.hpp
+index eab287a..95dc208 100644
+--- a/src/kernel-manager.hpp
++++ b/src/kernel-manager.hpp
+@@ -31,6 +31,8 @@ class KernelManager : public QObject {
+     std::unique_ptr<QSocketNotifier> writeNotifier_;
+     std::unique_ptr<UkeQtMonitor, decltype(&uke_qt_monitor_drop)> monitor_{uke_qt_monitor_new(), uke_qt_monitor_drop};
+     QVariantList devices_,sensors_;
++    QString selectedSensor_;
++    std::uint64_t sensorSelectionRevision_ = 0;
+     QVariantMap state_,review_;
+     std::unique_ptr<UkeQtTimeline, decltype(&uke_qt_timeline_drop)> history_{
+         uke_qt_timeline_new(), uke_qt_timeline_drop};
+@@ -41,7 +43,8 @@ class KernelManager : public QObject {
+     void finishMonitorRead(const QByteArray &snapshot);
+     void accept(const QByteArray &snapshot);
+     void startSensorRead();
+-    void acceptSensors(const QByteArray &snapshot);
++    void acceptSensors(const QByteArray &snapshot, bool inventory = true);
++    void failSensorRead(const QString &message);
+     void failure(const QString &message);
+     void finishWrite(UkeQtKernelSettingOutcome outcome, const QString &error, unsigned generation);
+     QString sessionReport(bool includeSamples) const;
+diff --git a/src/model-data.hpp b/src/model-data.hpp
+index e6e870e..516e94d 100644
+--- a/src/model-data.hpp
++++ b/src/model-data.hpp
+@@ -14,7 +14,7 @@ enum class Effect { read, local_file, device, packages, maintenance, publish };
+ enum class Access { user, active_session, root };
+ enum class Presentation { capture, terminal };
+ enum class Kind { choice, integer, path, absolute_path, identifier, interface,
+-                  usb_device, input_device, partition_uuid, color, swap_size, repository, clock_time };
++                  usb_device, input_device, partition_uuid, color, swap_size, repository, clock_time, sensor_source };
+ struct Choice { std::string value; Text title, description; };
+ struct Parameter {
+   std::string id;
+diff --git a/src/native-client.cpp b/src/native-client.cpp
+index c9c1ec2..f32a549 100644
+--- a/src/native-client.cpp
++++ b/src/native-client.cpp
+@@ -24,7 +24,8 @@ constexpr std::array effects{"read", "local_file", "device", "packages", "mainte
+ constexpr std::array accessTypes{"user", "active_local_session", "root"};
+ constexpr std::array presentations{"capture", "terminal"};
+ constexpr std::array kinds{"choice", "integer", "path", "absolute_path", "identifier", "interface",
+-                           "usb_device", "input_device", "partition_uuid", "rgb_hex", "swap_size", "repository", "clock_time"};
++                           "usb_device", "input_device", "partition_uuid", "rgb_hex", "swap_size", "repository", "clock_time",
++                           "sensor_source"};
+ 
+ template <typename Enum, std::size_t Size>
+ Enum tag(const QJsonValue &value, const std::array<const char *, Size> &names) {
+diff --git a/src/qml/SensorView.qml b/src/qml/SensorView.qml
+index adf18fa..f02b7fe 100644
+--- a/src/qml/SensorView.qml
++++ b/src/qml/SensorView.qml
+@@ -18,8 +18,8 @@ ColumnLayout {
+     readonly property var selectedReading: manager.state.sensorValues ? (manager.state.sensorValues[selectedId] || {}) : ({})
+     function choose() { if (!catalog.some(s => s.id === selectedId)) selectedId = catalog.length ? catalog[0].id : "" }
+     onCatalogChanged: Qt.callLater(choose)
+-    onSelectedIdChanged: if (currentPage && selectedId.length) manager.selectSensor(selectedId)
+-    onCurrentPageChanged: if (currentPage && selectedId.length) manager.selectSensor(selectedId)
++    onSelectedIdChanged: if (currentPage) manager.selectSensor(selectedId)
++    onCurrentPageChanged: if (currentPage) manager.selectSensor(selectedId)
+     Layout.fillWidth: true
+     spacing: Kirigami.Units.largeSpacing
+     SettingsSection {
+diff --git a/tests/kirigami.cpp b/tests/kirigami.cpp
+index 2f05ac2..679695a 100644
+--- a/tests/kirigami.cpp
++++ b/tests/kirigami.cpp
+@@ -368,6 +368,7 @@ private slots:
+         case Kind::repository: value = "example/synthetic-test"; break;
+         case Kind::identifier: value = "synthetic"; break;
+         case Kind::clock_time: value = "07:30"; break;
++        case Kind::sensor_source: value = "bus/iio/devices/iio:device4/in_illuminance_raw"; break;
+         }
+         bridge.setDraft(QString::fromStdString(p.id), value);
+       }
