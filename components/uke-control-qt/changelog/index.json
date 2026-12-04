@@ -15,7 +15,8 @@
         "Read the front camera's factory calibration on the first attempt after its EEPROM powers on.",
         "Use the rear sensor's manual vertical blanking control to switch between 30 and 120 fps in its 1364 × 768 mode.",
         "Adjust rear camera focus in relative steps within its factory-calibrated range through V4L2.",
-        "Report charge-pump status and raw input current and voltage in Uke Control."
+        "Report charge-pump status and raw input current and voltage in Uke Control.",
+        "Keep RAW capture and processed preview running independently on either camera."
       ]
     },
     {
