@@ -29,8 +29,8 @@ install -m644 "$inputs/$devel" "$inputs/$source" "$output/"
 spec=$output/uke-iio-sensor-proxy.spec
 [[ $(grep -Fxc 'BuildRequires: gcc-c++ pkgconfig(libssc)' "$spec") == 1 ]]
 sed -i '/^Source6:/a Source7: uke-libssc-devel-0.4.4-26.fc46.aarch64.rpm\nSource8: uke-libssc-0.4.4-26.fc46.src.rpm\n%global ssc_overlay %{_builddir}/uke-libssc-sdk' "$spec"
-sed -i 's/^Release: 28%{?dist}$/Release: 29%{?dist}/;
-    s/^BuildRequires: gcc-c++ pkgconfig(libssc)$/BuildRequires: gcc-c++ pkgconf-pkg-config pkgconfig(qmi-glib)/' "$spec"
+sed -i 's/^Release: 28%{?dist}$/Release: 30%{?dist}/;
+    s/^BuildRequires: gcc-c++ pkgconfig(libssc)$/BuildRequires: gcc-c++ pkgconf-pkg-config pkgconfig(qmi-glib) protobuf-c/' "$spec"
 sed -i '/^%setup -q$/r /dev/stdin' "$spec" <<'SDK'
 rpmkeys --define "_dbpath $trust" --checksig %{SOURCE7} %{SOURCE8}
 mkdir -p %{ssc_overlay}/pkgconfig
@@ -62,7 +62,7 @@ Version: 0.4.4
 Release: 27%{?dist}
 Summary: Development files for the Uke Qualcomm Sensor Core library
 License: GPL-3.0-or-later
-Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-29%{?dist}
+Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-30%{?dist}
 Provides: libssc-devel = 0.4.4-27%{?dist}
 Provides: libssc-devel%{?_isa} = 0.4.4-27%{?dist}
 Obsoletes: libssc-devel < 0.4.4-27%{?dist}
@@ -78,5 +78,5 @@ sed -i '/^%changelog$/e cat /dev/stdin' "$spec" <<'FILES'
 %{_libdir}/pkgconfig/libssc.pc
 
 FILES
-sed -i '/^%changelog$/a * Fri Dec 04 2026 Uke Maintainers - 3.9-29\n- Build and publish the retained Sensor Core SDK with the sensor proxy.\n' "$spec"
+sed -i '/^%changelog$/a * Fri Dec 04 2026 Uke Maintainers - 3.9-30\n- Build and publish the retained Sensor Core SDK with the sensor proxy.\n' "$spec"
 rpmspec --target aarch64 --define 'dist .fc46' -q --qf '%{NAME} %{VERSION}-%{RELEASE}\n' "$spec"
