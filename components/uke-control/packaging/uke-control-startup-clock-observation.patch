@@ -1,0 +1,359 @@
+diff --git a/ukectl/src/diagnostic_events.rs b/ukectl/src/diagnostic_events.rs
+index d180433..6b6b33e 100644
+--- a/ukectl/src/diagnostic_events.rs
++++ b/ukectl/src/diagnostic_events.rs
+@@ -3,16 +3,19 @@
+ use serde::{Deserialize, Serialize};
+ use std::collections::BTreeMap;
+ use std::process::Command;
+-use std::time::Duration;
++use std::time::{Duration, Instant};
+ 
+ use crate::collection::MIB;
+ use crate::process::capture_stdout_quiet;
+ 
++mod startup_clock;
++
+ pub(crate) mod boot_health;
+ 
+ const MAX_BOOTS: usize = 4;
+ const MAX_ENTRIES: usize = 6000;
+ const JOURNAL_TIMEOUT: Duration = Duration::from_secs(4);
++const CLOCK_BUDGET: Duration = Duration::from_secs(4);
+ const FILTER: &str = concat!(
+     "^Linux version |Alternate GPT is invalid|Unhandled context fault|",
+     "880000\\.i2c: GPI transfer failed|800000\\.qcom,gpi-dma: Error in Transaction|",
+@@ -46,6 +49,8 @@ struct BootEvents {
+     invalid_entries: usize,
+     clipped: bool,
+     events: Vec<Event>,
++    #[serde(skip_serializing_if = "Option::is_none")]
++    startup_clock: Option<startup_clock::Summary>,
+ }
+ 
+ #[derive(Eq, Ord, PartialEq, PartialOrd, Serialize)]
+@@ -100,7 +105,7 @@ fn classify(message: &str) -> Option<(EventKind, u64)> {
+ 
+ impl BootEvents {
+     fn empty(boot_offset: i8) -> Self {
+-        Self { boot_offset, kernel: None, available: false, observed_entries: 0, invalid_entries: 0, clipped: false, events: Vec::new() }
++        Self { boot_offset, kernel: None, available: false, observed_entries: 0, invalid_entries: 0, clipped: false, events: Vec::new(), startup_clock: None }
+     }
+ 
+     fn summarize(boot: &Boot, bytes: &[u8], limit: usize) -> Self {
+@@ -155,15 +160,22 @@ fn recent_boots() -> Result<Vec<Boot>, String> {
+ }
+ 
+ pub fn event_summary() -> Result<String, String> {
++    let mut boots = recent_boots()?;
++    // Give the running boot the clock query budget before historical boots.
++    boots.sort_unstable_by_key(|boot| std::cmp::Reverse(boot.index));
+     let mut result = Vec::new();
+-    for boot in recent_boots()? {
++    let mut clock_budget = CLOCK_BUDGET;
++    for boot in boots {
+         let mut read = journal();
+         read.args(["--dmesg", "--boot", &boot.boot_id, "--reverse", "--output-fields=MESSAGE", "--grep", FILTER,
+             &format!("--lines={}", MAX_ENTRIES + 1)]);
+-        let report = match capture_stdout_quiet(&mut read, JOURNAL_TIMEOUT, 2 * MIB) {
++        let mut report = match capture_stdout_quiet(&mut read, JOURNAL_TIMEOUT, 2 * MIB) {
+             Ok((status, raw)) if status.success() => BootEvents::summarize(&boot, &raw, MAX_ENTRIES),
+             _ => BootEvents::empty(boot.index),
+         };
++        let started = Instant::now();
++        report.startup_clock = startup_clock::collect(&boot.boot_id, clock_budget);
++        clock_budget = clock_budget.saturating_sub(started.elapsed());
+         result.push(report);
+     }
+     result.sort_by_key(|entry| entry.boot_offset);
+diff --git a/ukectl/src/diagnostic_events/startup_clock.rs b/ukectl/src/diagnostic_events/startup_clock.rs
+new file mode 100644
+index 0000000..66db227
+--- /dev/null
++++ b/ukectl/src/diagnostic_events/startup_clock.rs
+@@ -0,0 +1,285 @@
++// SPDX-License-Identifier: MIT
++
++use serde::{Deserialize, Serialize};
++use std::borrow::Cow;
++use std::time::{Duration, Instant};
++
++use crate::process::capture_stdout_quiet;
++
++const MAX_ENTRIES: usize = 32;
++const FILTER: &str = concat!(
++    "setting system clock to|System time advanced to|^Reached target (time-set\\.target|System Time Set)|",
++    "[Rr]otating.*journal|^Restored startup UTC |^clock-restore: verified clock state applied$|",
++    "^Selected source |^System clock was stepped"
++);
++const FIELDS: &str = concat!(
++    "--output-fields=MESSAGE,_PID,_TRANSPORT,SYSLOG_IDENTIFIER,SYSLOG_PID,",
++    "_SOURCE_MONOTONIC_TIMESTAMP,_SYSTEMD_UNIT,UNIT"
++);
++
++#[derive(Deserialize)]
++struct Entry<'a> {
++    #[serde(rename = "_BOOT_ID")]
++    boot: &'a str,
++    #[serde(rename = "__MONOTONIC_TIMESTAMP")]
++    observed: &'a str,
++    #[serde(rename = "__REALTIME_TIMESTAMP")]
++    realtime: Option<&'a str>,
++    #[serde(rename = "_SOURCE_MONOTONIC_TIMESTAMP")]
++    source: Option<&'a str>,
++    #[serde(rename = "MESSAGE", borrow)]
++    message: Option<Cow<'a, str>>,
++    #[serde(rename = "_PID")]
++    pid: Option<&'a str>,
++    #[serde(rename = "_TRANSPORT")]
++    transport: Option<&'a str>,
++    #[serde(rename = "SYSLOG_IDENTIFIER")]
++    syslog_identifier: Option<&'a str>,
++    #[serde(rename = "SYSLOG_PID")]
++    syslog_pid: Option<&'a str>,
++    #[serde(rename = "_SYSTEMD_UNIT")]
++    service: Option<&'a str>,
++    #[serde(rename = "UNIT")]
++    unit: Option<&'a str>,
++}
++
++impl Entry<'_> {
++    fn stamp(&self, boot: &str) -> Option<(u64, Option<i128>)> {
++        if self.boot != boot {
++            return None;
++        }
++        let observed = self.observed.parse::<u64>().ok()?;
++        let offset = self.realtime.and_then(|stamp| stamp.parse::<u64>().ok())
++            .map(|stamp| i128::from(stamp) - i128::from(observed));
++        Some((observed, offset))
++    }
++
++    fn kind(&self) -> Option<&'static str> {
++        let message = self.message.as_deref()?;
++        let kernel = self.transport == Some("kernel");
++        let manager = self.pid == Some("1")
++            || (kernel && self.syslog_identifier == Some("systemd") && self.syslog_pid == Some("1"));
++
++        if manager && message.starts_with("System time advanced to built-in epoch:") {
++            Some("systemd_builtin_epoch")
++        } else if manager && message.starts_with("System time advanced to timestamp on /var/lib/systemd/timesync/clock:") {
++            Some("systemd_saved_timesync")
++        } else if manager && self.unit == Some("time-set.target") && message.starts_with("Reached target ") {
++            Some("time_set_reached")
++        } else if kernel && message.starts_with("rtc-pm8xxx ") && message.contains(" setting system clock to ") {
++            Some("rtc_set_wall_clock")
++        } else if self.service == Some("uke-clock-restore.service") && message.starts_with("Restored startup UTC ") {
++            Some("pmic_counter_anchor_restore")
++        } else if self.service == Some("uke-clock-restore.service") && message == "clock-restore: verified clock state applied" {
++            Some("verified_clock_restore")
++        } else if self.service == Some("systemd-journald.service") && message.contains("journal")
++            && (message.contains("Rotating") || message.contains("rotating")) {
++            Some("journal_rotation")
++        } else if self.service == Some("chronyd.service") && message.starts_with("Selected source ") {
++            Some("chronyd_source_selected")
++        } else if self.service == Some("chronyd.service") && message.starts_with("System clock was stepped") {
++            Some("chronyd_clock_step")
++        } else {
++            None
++        }
++    }
++}
++
++#[derive(Serialize)]
++pub(super) struct Summary {
++    first_journal_monotonic_usec: Option<u64>,
++    observed_entries: usize,
++    rejected_entries: usize,
++    clipped: bool,
++    events: Vec<Event>,
++}
++
++#[derive(Serialize)]
++struct Event {
++    kind: &'static str,
++    observed_monotonic_usec: u64,
++    source_monotonic_usec: Option<u64>,
++    // This is a difference of journal realtime-minus-monotonic offsets.
++    // A difference can include a suspend interval or more than one wall-clock action.
++    offset_delta_usec: Option<i64>,
++}
++
++fn summarize(boot: &str, first: &[u8], journal: &[u8]) -> Summary {
++    let origin = serde_json::from_slice::<Entry<'_>>(first).ok().and_then(|entry| entry.stamp(boot));
++    let mut report = Summary {
++        first_journal_monotonic_usec: origin.map(|(stamp, _)| stamp),
++        observed_entries: 0,
++        rejected_entries: 0,
++        clipped: false,
++        events: Vec::new(),
++    };
++    for line in journal.split_inclusive(|&byte| byte == b'\n') {
++        if report.observed_entries == MAX_ENTRIES {
++            report.clipped = true;
++            break;
++        }
++        report.observed_entries += 1;
++        let sample = serde_json::from_slice::<Entry<'_>>(line).ok().and_then(|entry| {
++            let (observed, offset) = entry.stamp(boot)?;
++            let kind = entry.kind()?;
++            let source = entry.source.and_then(|stamp| stamp.parse::<u64>().ok()).filter(|&stamp| stamp <= observed);
++            let offset_delta_usec = origin.and_then(|(first_seen, first_offset)| {
++                if first_seen > observed { return None; }
++                i64::try_from(offset? - first_offset?).ok()
++            });
++            Some(Event { kind, observed_monotonic_usec: observed, source_monotonic_usec: source, offset_delta_usec })
++        });
++        match sample {
++            Some(event) => report.events.push(event),
++            None => report.rejected_entries += 1,
++        }
++    }
++    report.events.sort_by_key(|event| event.observed_monotonic_usec);
++    let mut selected_source = false;
++    report.events.retain(|event| {
++        if event.kind != "chronyd_source_selected" { return true; }
++        let first_selection = !selected_source;
++        selected_source = true;
++        first_selection
++    });
++    report
++}
++
++pub(super) fn collect(boot: &str, budget: Duration) -> Option<Summary> {
++    if budget.is_zero() { return None; }
++    let started = Instant::now();
++    let mut events = super::journal();
++    events.args(["--boot", boot, FIELDS, "--grep", FILTER, &format!("--lines=+{}", MAX_ENTRIES + 1)]);
++    let (status, journal) = capture_stdout_quiet(&mut events, budget.min(Duration::from_secs(2)), 64 * 1024).ok()?;
++    if !status.success() {
++        return None;
++    }
++
++    let first_budget = budget.saturating_sub(started.elapsed()).min(Duration::from_secs(1));
++    let first = if first_budget.is_zero() {
++        Vec::new()
++    } else {
++        let mut read = super::journal();
++        read.args(["--boot", boot, "--lines=+1", "--output-fields=__MONOTONIC_TIMESTAMP"]);
++        capture_stdout_quiet(&mut read, first_budget, 4096).ok()
++            .filter(|(status, _)| status.success()).map(|(_, bytes)| bytes).unwrap_or_default()
++    };
++    Some(summarize(boot, &first, &journal))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use serde_json::{json, Value};
++
++    const BOOT: &str = "private-boot";
++    const EPOCH: u64 = 1_000_000_000_000_000;
++
++    fn row(stamp: u64, delta: i64, message: &str) -> Value {
++        json!({
++            "_BOOT_ID": BOOT,
++            "__MONOTONIC_TIMESTAMP": stamp.to_string(),
++            "__REALTIME_TIMESTAMP": (EPOCH + stamp).checked_add_signed(delta).unwrap().to_string(),
++            "MESSAGE": message
++        })
++    }
++
++    fn lines(rows: &[Value]) -> String {
++        rows.iter().map(|row| format!("{row}\n")).collect()
++    }
++
++    #[test]
++    fn retains_source_time_separately_and_reports_only_relative_clock_offsets() {
++        let first = row(700_000, 0, "private first message").to_string();
++        let mut epoch = row(800_000, 0, "System time advanced to built-in epoch: private-utc");
++        epoch["_TRANSPORT"] = json!("kernel");
++        epoch["SYSLOG_IDENTIFIER"] = json!("systemd");
++        epoch["SYSLOG_PID"] = json!("1");
++        epoch["_SOURCE_MONOTONIC_TIMESTAMP"] = json!("600000");
++        let mut saved = row(3_500_000, 120_000_000_000, "System time advanced to timestamp on /var/lib/systemd/timesync/clock: private-utc");
++        saved["_PID"] = json!("1");
++        saved["_SOURCE_MONOTONIC_TIMESTAMP"] = json!("2500000");
++        let mut rotate = row(3_600_000, 120_000_000_001, "Rotating private journal");
++        rotate["_SYSTEMD_UNIT"] = json!("systemd-journald.service");
++        let mut restored = row(4_100_000, 420_000_000_002, "clock-restore: verified clock state applied");
++        restored["_SYSTEMD_UNIT"] = json!("uke-clock-restore.service");
++        let mut target = row(5_000_000, 420_000_000_002, "Reached target time-set.target - System Time Set.");
++        target["_PID"] = json!("1");
++        target["UNIT"] = json!("time-set.target");
++        let mut source = row(25_000_000, 420_000_000_000, "Selected source private-ntp");
++        source["_SYSTEMD_UNIT"] = json!("chronyd.service");
++        let mut step = row(30_000_000, -3, "System clock was stepped by a private value");
++        step["_SYSTEMD_UNIT"] = json!("chronyd.service");
++        let mut reselection = row(61_000_000, -3, "Selected source another private-ntp");
++        reselection["_SYSTEMD_UNIT"] = json!("chronyd.service");
++        let log = lines(&[reselection, step, source, target, restored, saved, rotate, epoch]);
++        let report = summarize(BOOT, first.as_bytes(), log.as_bytes());
++        assert_eq!(report.first_journal_monotonic_usec, Some(700_000));
++        assert_eq!(report.rejected_entries, 0);
++        let kinds: Vec<_> = report.events.iter().map(|event| event.kind).collect();
++        assert_eq!(kinds, ["systemd_builtin_epoch", "systemd_saved_timesync", "journal_rotation",
++            "verified_clock_restore", "time_set_reached", "chronyd_source_selected", "chronyd_clock_step"]);
++        assert_eq!(report.events[1].source_monotonic_usec, Some(2_500_000));
++        let offsets: Vec<_> = report.events.iter().map(|event| event.offset_delta_usec).collect();
++        assert_eq!(offsets, [Some(0), Some(120_000_000_000), Some(120_000_000_001), Some(420_000_000_002),
++            Some(420_000_000_002), Some(420_000_000_000), Some(-3)]);
++        let rendered = serde_json::to_string(&report).unwrap();
++        assert!(!rendered.contains("private"));
++        assert!(!rendered.contains("__REALTIME_TIMESTAMP"));
++        assert!(!rendered.contains("/var/lib/"));
++    }
++
++    #[test]
++    fn classifies_the_counter_anchor_separately_from_final_restoration() {
++        let mut anchor = row(4_000_000, 160_000_000_005, "Restored startup UTC using a private hardware counter");
++        anchor["_SYSTEMD_UNIT"] = json!("uke-clock-restore.service");
++        let mut verified = row(4_000_400, 160_000_000_005, "clock-restore: verified clock state applied");
++        verified["_SYSTEMD_UNIT"] = json!("uke-clock-restore.service");
++        let mut spoofed = anchor.clone();
++        spoofed["_SYSTEMD_UNIT"] = json!("user-1000.slice");
++        let first = row(720_000, 0, "private-epoch").to_string();
++        let log = lines(&[verified, spoofed, anchor]);
++        let report = summarize(BOOT, first.as_bytes(), log.as_bytes());
++        assert_eq!(report.rejected_entries, 1);
++        assert_eq!(report.events.iter().map(|event| event.kind).collect::<Vec<_>>(),
++            vec!["pmic_counter_anchor_restore", "verified_clock_restore"]);
++        assert_eq!(report.events[1].observed_monotonic_usec, 4_000_400);
++        assert_eq!(report.events[1].offset_delta_usec, Some(160_000_000_005));
++    }
++
++    #[test]
++    fn rejects_forged_actors_wrong_boots_and_caps_the_matching_rows() {
++        let mut source = row(10, 0, "Selected source private-ntp");
++        source["_SYSTEMD_UNIT"] = json!("chronyd.service");
++        let mut spoof = row(5, 0, "System time advanced to built-in epoch: forged");
++        spoof["SYSLOG_IDENTIFIER"] = json!("systemd");
++        spoof["SYSLOG_PID"] = json!("1");
++        let mut other_boot = source.clone();
++        other_boot["_BOOT_ID"] = json!("other-boot");
++        let mut invalid = source.clone();
++        invalid["__MONOTONIC_TIMESTAMP"] = json!("not-a-number");
++        let mut rows = vec![spoof, other_boot, invalid];
++        rows.resize(MAX_ENTRIES + 1, source);
++        let log = lines(&rows);
++        let report = summarize(BOOT, b"", log.as_bytes());
++        assert!(report.clipped);
++        assert_eq!((report.observed_entries, report.rejected_entries), (MAX_ENTRIES, 3));
++        assert_eq!(report.events.len(), 1);
++        assert!(report.events.iter().all(|event| event.offset_delta_usec.is_none()));
++    }
++
++    #[test]
++    fn keeps_observations_with_missing_or_unrepresentable_offset_deltas() {
++        let mut first = row(0, 0, "private journal first");
++        first["__REALTIME_TIMESTAMP"] = json!("1");
++        let mut event = row(1, 0, "Selected source private-ntp");
++        event["_SYSTEMD_UNIT"] = json!("chronyd.service");
++        event["_SOURCE_MONOTONIC_TIMESTAMP"] = json!("2");
++        event["__REALTIME_TIMESTAMP"] = json!(u64::MAX.to_string());
++        let log = lines(&[event]);
++        let report = summarize(BOOT, first.to_string().as_bytes(), log.as_bytes());
++        assert_eq!(report.events.len(), 1);
++        assert_eq!(report.events[0].offset_delta_usec, None);
++        assert_eq!(report.events[0].source_monotonic_usec, None);
++    }
++}
