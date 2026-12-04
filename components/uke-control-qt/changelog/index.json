@@ -16,7 +16,8 @@
         "Use the rear sensor's manual vertical blanking control to switch between 30 and 120 fps in its 1364 × 768 mode.",
         "Adjust rear camera focus in relative steps within its factory-calibrated range through V4L2.",
         "Report charge-pump status and raw input current and voltage in Uke Control.",
-        "Keep RAW capture and processed preview running independently on either camera."
+        "Keep RAW capture and processed preview running independently on either camera.",
+        "Keep preview running when hardware white balance measurements start or restart on either camera."
       ]
     },
     {
