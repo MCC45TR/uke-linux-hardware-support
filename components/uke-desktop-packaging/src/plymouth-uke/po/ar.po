@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/ar/kcm_colors.po
+# Abdalrahim Fakhouri, 2012.
+# AbdulAziz AlSharif, 2007.
+# Amine Roukh, 2008.
+# Hajur Alasefer, 2012.
+# Isam Bayazidi, 2002.
+# Mohamed Eldesoky, 2001.
+# Ossama Khayat, 2004.
+# Ossama M. Khayat, 2004.
+# SPDX-FileCopyrightText: 2008, 2010, 2024, 2025, 2026 zayed
+# Youssef Chahibi, 2007.
+# محمد سعد  Mohamed SAAD, 2006.
+# From po/ar/kfontinst.po
+# AbdulAziz AlSharif, 2007.
+# Ahmad M. Zawawi, 2004.
+# Munzir Taha, 2004.
+# SPDX-FileCopyrightText: 2008, 2009, 2021, 2024, 2025 zayed
+# Youssef Chahibi, 2007.
+# عبدالعزيز الشريف, 2007.
+# محمد سعد  Mohamed SAAD, 2006.
+# From po/ar/plasma_runner_sessions.po
+# SPDX-FileCopyrightText: 2021, 2022, 2024, 2025 Zayed Al-Saidi
+# Safa Alfulaij, 2014.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: ar\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "أعد التّشغيل"
+
+msgid "Shut Down"
+msgstr "أطفئ"
+
+msgid "Updating"
+msgstr "يحدث"
+
+msgid "Error"
+msgstr "خطأ"

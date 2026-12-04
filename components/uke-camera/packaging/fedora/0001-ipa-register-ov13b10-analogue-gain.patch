@@ -1,0 +1,20 @@
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -748,6 +748,17 @@
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("mira220", CameraSensorHelperMira220)
+ 
++class CameraSensorHelperOv13b10 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv13b10()
++	{
++		/* The driver shifts the V4L2 code left once for the Q8 register. */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 128 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov13b10", CameraSensorHelperOv13b10)
++
+ class CameraSensorHelperOv2685 : public CameraSensorHelper
+ {
+ public:

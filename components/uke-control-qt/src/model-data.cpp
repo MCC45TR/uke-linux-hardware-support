@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "model-data.hpp"
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <stdexcept>
 namespace uq {
 QString fieldTitle(const QString &key) {
   static const QMap<QString, QString> labels{
@@ -68,71 +66,16 @@ QString safe(const std::string &text) {
   return out;
 }
 Fixture Fixture::load(const QString &path) {
-  const auto bytes = QFile::encodeName(path);
-  const int fd =
-      ::open(bytes.constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
-  if (fd < 0)
-    throw std::runtime_error(
-        "Cannot open fixture as a non-symlink regular file");
-  struct stat st{};
-  if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 2 ||
-      st.st_size > 1024 * 1024) {
-    ::close(fd);
-    throw std::runtime_error("Fixture must be a regular file of at most 1 MiB");
+  const auto encoded = QFile::encodeName(path);
+  char *error = nullptr;
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> document(
+      uke_qt_load_fixture(encoded.constData(), &error), uke_qt_text_drop);
+  if (!document) {
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> message(error, uke_qt_text_drop);
+    throw std::runtime_error(message ? message.get() : "Cannot load fixture");
   }
-  QByteArray data;
-  char buffer[4096];
-  ssize_t count;
-  while ((count = ::read(fd, buffer, sizeof(buffer))) > 0) {
-    data.append(buffer, int(count));
-    if (data.size() > 1024 * 1024)
-      break;
-  }
-  ::close(fd);
-  if (count < 0 || data.size() > 1024 * 1024)
-    throw std::runtime_error("Cannot read bounded fixture");
-  QJsonParseError error;
-  auto doc = QJsonDocument::fromJson(data, &error);
-  if (error.error != QJsonParseError::NoError || !doc.isObject() ||
-      doc.object().value("schema").toString() !=
-          "org.uke.control.tui-fixture.v1" ||
-      !doc.object().value("results").isObject())
-    throw std::runtime_error("Invalid org.uke.control.tui-fixture.v1 fixture");
-  const auto root = doc.object();
-  for (auto it = root.begin(); it != root.end(); ++it)
-    if (it.key() != "schema" && it.key() != "results")
-      throw std::runtime_error("Unknown fixture field");
-  Fixture fixture;
-  fixture.enabled = true;
-  fixture.results = doc.object().value("results").toObject();
-  for (auto it = fixture.results.begin(); it != fixture.results.end(); ++it) {
-    action(it.key().toStdString());
-    if (!it.value().isObject())
-      throw std::runtime_error("Fixture result must be an object");
-    const auto entry = it.value().toObject();
-    for (auto field = entry.begin(); field != entry.end(); ++field)
-      if (field.key() != "data" && field.key() != "stdout" &&
-          field.key() != "stderr" && field.key() != "status" &&
-          field.key() != "delay_ms")
-        throw std::runtime_error("Unknown fixture result field");
-    if (entry.contains("data") && entry.contains("stdout"))
-      throw std::runtime_error("Fixture data/stdout are mutually exclusive");
-    for (const auto &key : {"stdout", "stderr"})
-      if (entry.contains(key) && !entry.value(key).isString())
-        throw std::runtime_error("Fixture stdout/stderr must be strings");
-    for (const auto &key : {"delay_ms", "status"})
-      if (entry.contains(key) &&
-          (!entry.value(key).isDouble() ||
-           entry.value(key).toDouble() != entry.value(key).toInt(-1)))
-        throw std::runtime_error(
-            "Fixture delay/status must be bounded integers");
-    if (entry.value("delay_ms").toInt() < 0 ||
-        entry.value("delay_ms").toInt() > 3000 ||
-        entry.value("status").toInt() < 0 ||
-        entry.value("status").toInt() > 255)
-      throw std::runtime_error("Fixture delay/status outside allowed range");
-  }
-  return fixture;
+  const auto fixture = QJsonDocument::fromJson(QByteArray(document.get())).object();
+  return {true, fixture.value("results").toObject()};
 }
 Result Fixture::result(const std::string &id) const {
   Result r;

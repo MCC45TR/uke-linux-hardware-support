@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/mk/kcm_colors.po
+# Arangel Angov, 2002.
+# Bozidar Proevski, 2004, 2005, 2007, 2008.
+# Danko Ilik, 2000.
+# Maratonec, 2002,2003.
+# Novica Nakov, 2003.
+# From po/mk/kfontinst.po
+# Bozidar Proevski, 2004, 2005, 2007, 2008, 2010.
+# Zaklina Gjalevska, 2005.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: mk\n"
+"Language: mk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Рестартирај"
+
+msgid "Shut Down"
+msgstr "Исклучи"
+
+msgid "Updating"
+msgstr "Ажурирам"
+
+msgid "Error"
+msgstr "Грешка"

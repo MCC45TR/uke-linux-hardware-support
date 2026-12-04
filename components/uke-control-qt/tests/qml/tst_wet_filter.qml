@@ -24,6 +24,20 @@ TestCase {
         property var displayResources: ({read: false, available: false})
         property var topic: ({changes: []})
         property var requests: []
+        property int scanRequests: 0
+        property QtObject miracast: QtObject {
+            property bool scanning: false
+            property bool sharing: false
+            property string status: ""
+            property var receivers: []
+
+            function stop() {
+                scanning = false
+            }
+            function disconnectReceiver() {
+                sharing = false
+            }
+        }
 
         function status(supported, active, pending) {
             return {
@@ -33,10 +47,27 @@ TestCase {
             }
         }
 
+        function rotationStatus(policy, supported, pending) {
+            return Object.assign(status(false, false, pending), {
+                available: true, rotation: policy === "always",
+                rotationPolicy: policy, tabletRotationSupported: supported
+            })
+        }
+
         function nativeLinks() { return [] }
+        function findMiracast() {
+            scanRequests++
+            miracast.scanning = true
+        }
+        function connectMiracast(receiver, mode) {
+            requests.push([receiver, mode])
+            miracast.sharing = true
+        }
         function setDisplayPreference(id, value) {
             requests.push([id, value])
-            desktopDisplay = status(true, desktopDisplay.wetTouchEnabled, true)
+            desktopDisplay = id === "desktop.rotation"
+                ? rotationStatus(desktopDisplay.rotationPolicy, desktopDisplay.tabletRotationSupported, true)
+                : status(true, desktopDisplay.wetTouchEnabled, true)
         }
     }
 
@@ -45,6 +76,88 @@ TestCase {
         anchors.fill: parent
         settings: fake
         appWindow: test
+    }
+
+    function test_wirelessDisplay() {
+        test.backend.readOnly = false
+        test.backend.simulation = false
+        fake.scanRequests = 0
+        const item = findChild(panel, "findMiracast")
+        verify(item)
+        tryCompare(item, "enabled", true)
+        item.forceActiveFocus(Qt.TabFocusReason)
+        tryCompare(item, "activeFocus", true)
+        keyClick(Qt.Key_Space)
+        compare(fake.scanRequests, 1)
+        compare(panel.miracast.scanning, true)
+        mouseClick(item)
+        compare(fake.scanRequests, 1)
+        compare(panel.miracast.scanning, false)
+        test.backend.readOnly = true
+        tryCompare(item, "enabled", false)
+        test.backend.readOnly = false
+        test.backend.simulation = true
+        tryCompare(item, "enabled", false)
+        test.backend.simulation = false
+    }
+
+    function test_wirelessSharingModes() {
+        fake.requests = []
+        fake.miracast.receivers = [{name: "Samsung M7", path: "/receiver/1"}]
+        const mode = findChild(panel, "miracastMode")
+        const receiver = findChild(panel, "miracastReceiver")
+        const disconnect = findChild(panel, "disconnectMiracast")
+        verify(mode && receiver && disconnect)
+        receiver.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        compare(fake.requests[0], ["/receiver/1", "mirror"])
+        tryCompare(disconnect, "visible", true)
+        mouseClick(disconnect)
+        tryCompare(receiver, "enabled", true)
+        mode.currentIndex = 1
+        receiver.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        compare(fake.requests[1], ["/receiver/1", "extend"])
+        mouseClick(disconnect)
+        fake.miracast.receivers = []
+        mode.currentIndex = 0
+    }
+
+    function test_tabletRotation() {
+        test.backend.readOnly = false
+        test.backend.simulation = false
+        fake.requests = []
+        const picker = findChild(panel, "rotationPolicy")
+        const legacy = findChild(panel, "rotationLegacy")
+        verify(picker && legacy)
+
+        fake.desktopDisplay = fake.rotationStatus("inTabletMode", false, false)
+        tryCompare(picker, "visible", false)
+        tryCompare(legacy, "enabled", true)
+        compare(fake.requests.length, 0)
+
+        fake.desktopDisplay = fake.rotationStatus("always", true, false)
+        tryCompare(legacy, "visible", false)
+        tryCompare(picker, "enabled", true)
+        compare(picker.displayText, "Always")
+        picker.activated(1)
+        tryCompare(picker, "enabled", false)
+        compare(picker.displayText, "Always")
+        compare(fake.requests, [["desktop.rotation", "tablet"]])
+
+        fake.desktopDisplay = fake.rotationStatus("inTabletMode", true, false)
+        tryCompare(picker, "displayText", "Only in tablet mode")
+        compare(fake.requests.length, 1)
+        picker.activated(2)
+        compare(fake.requests[1], ["desktop.rotation", "off"])
+
+        fake.desktopDisplay = fake.rotationStatus("never", true, false)
+        tryCompare(picker, "displayText", "Never")
+        test.backend.readOnly = true
+        tryCompare(picker, "enabled", false)
+        picker.activated(0)
+        compare(fake.requests.length, 2)
+        test.backend.readOnly = false
     }
 
     function test_wet_setting_data() {

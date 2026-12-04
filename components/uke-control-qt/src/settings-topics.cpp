@@ -5,8 +5,8 @@ namespace uq {
 const QList<Topic> &settingTopics() {
   static const QList<Topic> topics{
     {"manager-overview",i18n("Kernel Manager overview"),i18n("Resource pressure, capabilities and related controls"),"utilities-system-monitor",9,{},{}},
-    {"charging",i18n("Battery and charging"),i18n("Charging thresholds, battery health, history and sleep"),"battery-charging",1,{"kernel.charging","battery.status","battery.cells","battery.health","battery.protocol","charge.protocols","overview.sleep","wake.status"},{"charge.limit","charge.mode","wake.set","wake.apply"}},
-    {"display",i18n("Display preferences"),i18n("Automatic brightness, rotation and refresh rate"),"video-display",2,{"desktop.plasma"},{"desktop.brightness","desktop.rotation","display.vrr-set"}},
+    {"charging",i18n("Battery and charging"),i18n("Charging thresholds, battery health, history and sleep"),"battery-charging",1,{"kernel.charging","charge.night-status","battery.status","battery.cells","battery.health","battery.protocol","charge.protocols","overview.sleep","wake.status","kernel.charging-observations"},{"charge.limit","charge.mode","wake.set","wake.apply"}},
+    {"display",i18n("Display preferences"),i18n("Brightness, rotation, refresh rate and Miracast"),"video-display",2,{"desktop.plasma"},{"desktop.brightness","desktop.rotation","display.vrr-set"}},
     {"flashlight",i18n("Flashlight"),i18n("Off, low or high brightness"),"camera-flash",2,{"flashlight.status"},{}},
     {"led",i18n("Notification light"),i18n("Automatic policy or a requested colour"),"preferences-desktop-color",2,{"led.status"},{"led.auto","led.color","led.test"}},
     {"usb",i18n("USB management"),i18n("USB devices, docks, external displays and developer connections"),"drive-removable-media-usb",3,{"kernel.dock","usb.status","display.profiles","display.bits","display.compression"},{"usb.role","usb.power","display.lanes","display.compression-set","display.profile","cdc.persistent"}},

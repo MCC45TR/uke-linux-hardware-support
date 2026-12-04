@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/ja/kcm_colors.po
+# Fumiaki Okushi, 2005, 2015, 2019.
+# Jumpei Ogawa (phanect), 2010.
+# Jumpei Ogawa, 2010.
+# Noboru Sinohara, 2002.
+# SPDX-FileCopyrightText: 2023, 2024 Ryuichi Yamada
+# SPDX-FileCopyrightText: 2026 Mint
+# Shinichi Tsunoda, 2005.
+# Shinsaku Nakagawa, 2004.
+# Taiki Komoda, 2004.
+# Tomohiro Hyakutake, 2019.
+# Yukiko Bando, 2007, 2008, 2010.
+# phanect, 2010.
+# From po/ja/kfontinst.po
+# Fumiaki Okushi, 2005, 2023.
+# Jumpei Ogawa (phanect), 2010.
+# Jumpei Ogawa, 2010.
+# Masaharu 'Max' Goto, 2004.
+# Ryuichi Yamada, 2023.
+# Shinichi Tsunoda, 2005.
+# Shinsaku Nakagawa, 2004.
+# Toyohiro Asukai, 2004.
+# Yukiko Bando, 2006, 2007, 2008, 2010.
+# From po/ja/libkicker.po
+# Fumiaki Okushi, 2015, 2017, 2022.
+# Fuminobu TAKEYAMA, 2015.
+# Ryuichi Yamada, 2022.
+# Tomohiro Hyakutake, 2019.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: ja\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "再起動"
+
+msgid "Shut Down"
+msgstr "シャットダウン"
+
+msgid "Updating"
+msgstr "更新"
+
+msgid "Error"
+msgstr "エラー"

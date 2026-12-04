@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/hi/kcm_colors.po
+# G Karunakar, 2010.
+# Raghavendra Kamath, 2021, 2022.
+# Ravishankar Shrivastava, 2007.
+# SPDX-FileCopyrightText: 2024 kali
+# From po/hi/kfontinst.po
+# Raghavendra Kamath, 2021, 2022.
+# Ravishankar Shrivastava, 2004.
+# SPDX-FileCopyrightText: 2024 kali
+# From po/hi/plasma_runner_sessions.po
+# Raghavendra Kamath, 2021, 2022, 2023.
+# Ravishankar Shrivastava, 2008.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: hi\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "पुनः प्रारंभ करें"
+
+msgid "Shut Down"
+msgstr "बन्द करें"
+
+msgid "Updating"
+msgstr "अद्यतन किया जा रहा है"
+
+msgid "Error"
+msgstr "त्रुटि"

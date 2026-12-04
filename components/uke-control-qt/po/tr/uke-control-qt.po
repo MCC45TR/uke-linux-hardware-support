@@ -437,6 +437,18 @@ msgstr "Otomatik döndürme"
 msgid "Rotation policy"
 msgstr "Döndürme politikası"
 
+msgid "Always"
+msgstr "Her zaman"
+
+msgid "Only in tablet mode"
+msgstr "Yalnızca tablet modunda"
+
+msgid "Never"
+msgstr "Hiçbir zaman"
+
+msgid "KDE currently rotates the screen only in tablet mode."
+msgstr "KDE şu anda ekranı yalnızca tablet modunda döndürüyor."
+
 msgid "Display output"
 msgstr "Ekran çıkışı"
 
@@ -1403,6 +1415,39 @@ msgstr "NFC okuması durduruldu."
 
 msgid "Read content cleared."
 msgstr "Okunan içerik temizlendi."
+
+msgid "Web address"
+msgstr "Web adresi"
+
+msgid "NDEF records read."
+msgstr "NDEF kayıtları okundu."
+
+msgid "Review web link"
+msgstr "Web bağlantısını incele"
+
+msgid "Review web address"
+msgstr "Web adresini incele"
+
+msgid "Address from the NFC tag"
+msgstr "NFC etiketinden okunan adres"
+
+msgid "Copy text"
+msgstr "Metni kopyala"
+
+msgid "Copy address"
+msgstr "Adresi kopyala"
+
+msgid "Copied to clipboard."
+msgstr "Panoya kopyalandı."
+
+msgid "Open in browser"
+msgstr "Tarayıcıda aç"
+
+msgid "Web address sent to the browser."
+msgstr "Web adresi tarayıcıya gönderildi."
+
+msgid "Could not open the web address."
+msgstr "Web adresi açılamadı."
 
 
 msgid "KDE energy saving settings"
@@ -2662,8 +2707,83 @@ msgstr "Açısal hız"
 msgid "Application version and license"
 msgstr "Uygulama sürümü ve lisansı"
 
-msgid "Automatic brightness, rotation and refresh rate"
-msgstr "Otomatik parlaklık, döndürme ve yenileme hızı"
+msgid "Brightness, rotation, refresh rate and Miracast"
+msgstr "Parlaklık, döndürme, yenileme hızı ve Miracast"
+
+msgid "Wireless display"
+msgstr "Kablosuz ekran"
+
+msgid "Sharing mode"
+msgstr "Paylaşım kipi"
+
+msgid "Mirror screen"
+msgstr "Ekranı yansıt"
+
+msgid "Extend desktop"
+msgstr "Masaüstünü genişlet"
+
+msgid "Disconnect wireless display"
+msgstr "Kablosuz ekran bağlantısını kes"
+
+msgid "Approve screen sharing in Plasma."
+msgstr "Plasma’da ekran paylaşımını onaylayın."
+
+msgid "Miracast connection did not become ready."
+msgstr "Miracast bağlantısı zamanında hazırlanamadı."
+
+msgid "Miracast returned an invalid status."
+msgstr "Miracast geçersiz bir durum bildirdi."
+
+msgid "Sharing at %1 × %2, %3 fps"
+msgstr "%1 × %2 çözünürlükte, %3 kare/sn paylaşılıyor"
+
+msgid "Miracast media support could not start."
+msgstr "Miracast görüntü ve ses aktarımı başlatılamadı."
+
+msgid "The receiver disconnected."
+msgstr "Alıcının bağlantısı kesildi."
+
+msgid "Miracast ended before the receiver could continue playback."
+msgstr "Miracast aktarımı sona erdi."
+
+msgid "Connecting to the wireless display…"
+msgstr "Kablosuz ekrana bağlanılıyor…"
+
+msgid "NetworkManager could not connect to the wireless display."
+msgstr "NetworkManager kablosuz ekrana bağlanamadı."
+
+msgid "The Wi-Fi Direct connection ended."
+msgstr "Wi-Fi Direct bağlantısı sona erdi."
+
+msgid "Waiting for the receiver to start playback…"
+msgstr "Alıcının oynatmayı başlatması bekleniyor…"
+
+msgid "The Wi-Fi Direct connection has no usable IPv4 address."
+msgstr "Wi-Fi Direct bağlantısında kullanılabilir bir IPv4 adresi yok."
+
+msgid "Wireless display disconnected."
+msgstr "Kablosuz ekran bağlantısı kesildi."
+
+msgid "Find Miracast displays"
+msgstr "Miracast ekranlarını bul"
+
+msgid "Stop searching"
+msgstr "Aramayı durdur"
+
+msgid "Searching for wireless displays…"
+msgstr "Kablosuz ekranlar aranıyor…"
+
+msgid "No available Miracast receivers found."
+msgstr "Kullanılabilir Miracast alıcısı bulunamadı."
+
+msgid "NetworkManager could not provide a Wi-Fi Direct device."
+msgstr "NetworkManager bir Wi-Fi Direct aygıtı sunamadı."
+
+msgid "Wi-Fi Direct is unavailable in this session."
+msgstr "Bu oturumda Wi-Fi Direct kullanılamıyor."
+
+msgid "Wi-Fi Direct discovery could not start in this desktop session."
+msgstr "Bu masaüstü oturumunda Wi-Fi Direct araması başlatılamadı."
 
 msgid "Automatic light rules"
 msgstr "Otomatik ışık kuralları"
@@ -2983,6 +3103,12 @@ msgstr "ADSP çöktü. Şarj ölçümleri şu anda okunamıyor."
 msgid "The ADSP is offline. Charging readings are unavailable."
 msgstr "ADSP çevrimdışı. Şarj ölçümleri şu anda okunamıyor."
 
+msgid "Charging readings are unavailable."
+msgstr "Şarj ölçümleri şu anda okunamıyor."
+
+msgid "The power connection changed. Updating the readings."
+msgstr "Güç bağlantısı değişti. Ölçümler yenileniyor."
+
 msgid "The battery is full."
 msgstr "Pil dolu."
 
@@ -3288,3 +3414,287 @@ msgstr "Yönetici onayı iptal edildi."
 
 msgid "The serial connection could not be changed. Check the USB role and close any active serial session."
 msgstr "Seri bağlantı değiştirilemedi. USB rolünü kontrol edin ve açık seri oturumu kapatın."
+
+msgid "Charging resumes below this level."
+msgstr "Şarj bu seviyenin altında yeniden başlar."
+
+msgid "Charging stops when the battery reaches this level."
+msgstr "Batarya bu seviyeye ulaştığında şarj durur."
+
+msgid "Choose a start and stop threshold. Both are applied together."
+msgstr "Başlangıç ve bitiş eşiklerini seçin. İkisi birlikte uygulanır."
+
+msgid "Choose a new charging range. The firmware has no saved thresholds."
+msgstr "Yeni bir şarj aralığı seçin. Firmware'de kayıtlı eşik yok."
+
+msgid "The installed charging provider does not expose the threshold editor."
+msgstr "Kurulu şarj sağlayıcısı eşik düzenlemeyi sunmuyor."
+
+msgid "Charge limit command"
+msgstr "Şarj sınırı komutu"
+
+msgid "Apply thresholds"
+msgstr "Eşikleri uygula"
+
+msgid "Apply the two reviewed percentages together."
+msgstr "Onaylanan iki yüzdeyi birlikte uygula."
+
+msgid "Administrator authentication is required to apply both thresholds."
+msgstr "İki eşiği uygulamak için yönetici kimlik doğrulaması gerekiyor."
+
+msgid "Applying charging thresholds…"
+msgstr "Şarj eşikleri uygulanıyor…"
+
+#, kde-format
+msgid "The firmware confirmed %1% to %2%."
+msgstr "Firmware %1 ile %2 arasındaki eşikleri doğruladı."
+
+msgid "Administrator authentication was cancelled."
+msgstr "Yönetici kimlik doğrulaması iptal edildi."
+
+msgid "Administrator authentication is unavailable."
+msgstr "Yönetici kimlik doğrulaması kullanılamıyor."
+
+msgid "The device’s charging protection conditions prevent changing the thresholds."
+msgstr "Cihazın şarj koruması eşiklerin değiştirilmesine izin vermiyor."
+
+msgid "The new charging thresholds could not be confirmed."
+msgstr "Yeni şarj eşikleri doğrulanamadı."
+
+msgid "Reading the current charging thresholds."
+msgstr "Geçerli şarj eşikleri okunuyor."
+
+msgid "Charging protection"
+msgstr "Şarj koruması"
+
+msgid "USB-C short-circuit latch"
+msgstr "USB-C kısa devre kilidi"
+
+msgid "Latched"
+msgstr "Kilitli"
+
+msgid "Clear"
+msgstr "Kilit yok"
+
+msgid "Battery pack authentication"
+msgstr "Pil paketi kimlik doğrulaması"
+
+msgid "Verified by firmware"
+msgstr "Firmware tarafından doğrulandı"
+
+msgid "Unverified"
+msgstr "Doğrulanmamış"
+
+msgid "Firmware charging mode"
+msgstr "Firmware şarj modu"
+
+msgid "Firmware night mode"
+msgstr "Donanım yazılımının gece kipi"
+
+msgid "Set firmware night mode…"
+msgstr "Gece kipini ayarla…"
+
+msgid "Night charging schedule"
+msgstr "Gece şarjı programı"
+
+msgid "The schedule is enabled and running."
+msgstr "Program açık ve çalışıyor."
+
+msgid "The schedule is enabled. Its service is stopped."
+msgstr "Program açık. Programın hizmeti durmuş."
+
+msgid "The schedule is enabled."
+msgstr "Program açık."
+
+msgid "The schedule is unavailable."
+msgstr "Program kullanılamıyor."
+
+msgid "The schedule is disabled."
+msgstr "Program kapalı."
+
+msgid "Schedule status is unknown."
+msgstr "Programın durumu bilinmiyor."
+
+msgid "The last reported schedule status could not be refreshed."
+msgstr "Programın son bildirilen durumu yenilenemedi."
+
+msgid "Refresh schedule status"
+msgstr "Program durumunu yenile"
+
+msgid "Configure schedule…"
+msgstr "Programı ayarla…"
+
+msgid "Disable schedule…"
+msgstr "Programı kapat…"
+
+msgid "Review schedule…"
+msgstr "Programı gözden geçir…"
+
+msgid "Learn from overnight charging"
+msgstr "Gece şarj geçmişinden öğren"
+
+msgid "Enter a 24-hour time with two digits each for hours and minutes."
+msgstr "Saat ve dakika için ikişer rakam kullanarak 24 saat biçiminde bir saat gir."
+
+msgid "The terminal is open. Complete any authentication there and check the final result before returning here."
+msgstr "Uçbirim açıldı. Gerekirse kimlik doğrulamayı orada tamamla ve dönmeden önce sonucu kontrol et."
+
+msgid "Charge pump mode code"
+msgstr "Şarj pompası mod kodu"
+
+msgid "Firmware reports primary charge pump OK"
+msgstr "Firmware birincil şarj pompasını sağlam bildiriyor"
+
+msgid "Firmware reports secondary charge pump OK"
+msgstr "Firmware ikincil şarj pompasını sağlam bildiriyor"
+
+msgid "Disabled"
+msgstr "Devre dışı"
+
+msgid "USB-C temperature"
+msgstr "USB-C sıcaklığı"
+
+msgid "USB-C temperature (sensor 2)"
+msgstr "İkinci USB-C sensörünün sıcaklığı"
+
+msgctxt "temperature in Celsius"
+msgid "%1 °C"
+msgstr "%1 °C"
+
+msgid "Estimated lifetime exceeded"
+msgstr "Tahmini ömür aşıldı"
+
+msgid "%1–%2% of estimated lifetime used"
+msgstr "Tahmini ömrün yüzde %1 ile %2 arası kullanıldı"
+
+msgid "Reserved block use warning"
+msgstr "Yedek blok kullanımı uyarısı"
+
+msgid "Critical reserved block use"
+msgstr "Yedek blok kullanımı kritik"
+
+msgid "Lifetime estimate A"
+msgstr "Tahmini ömür A"
+
+msgid "Lifetime estimate B"
+msgstr "Tahmini ömür B"
+
+msgid "Pre-end-of-life status"
+msgstr "Ömür sonu öncesi durum"
+
+msgid "WriteBooster"
+msgstr "WriteBooster"
+
+msgid "WriteBooster lifetime"
+msgstr "WriteBooster ömrü"
+
+msgid "WriteBooster buffer available"
+msgstr "Kullanılabilir WriteBooster tamponu"
+
+msgid "%1%"
+msgstr "Yüzde %1"
+
+msgid "Critical health events since boot"
+msgstr "Açılıştan bu yana kritik sağlık olayları"
+
+msgid "UFS link errors since boot"
+msgstr "Açılıştan bu yana UFS bağlantı hataları"
+
+msgid "SCSI I/O errors (%1)"
+msgstr "SCSI G/Ç hataları (%1)"
+
+msgid "Display mode budget"
+msgstr "Ekran kipi bütçesi"
+
+msgid "Colour depth"
+msgstr "Renk derinliği"
+
+msgid "RGB 8-bit"
+msgstr "8 bit RGB"
+
+msgid "RGB 10-bit"
+msgstr "10 bit RGB"
+
+msgid "Check display modes"
+msgstr "Ekran kiplerini denetle"
+
+msgid "Reading connected display modes…"
+msgstr "Bağlı ekran kipleri okunuyor…"
+
+msgid "No connected displays reported"
+msgstr "Bağlı ekran bildirilmedi"
+
+msgid "Available layer mixers · %1"
+msgstr "Kullanılabilir katman mikserleri · %1"
+
+msgid "No cached modes reported"
+msgstr "Önbellekte kip bildirilmedi"
+
+msgid "Within the reported budget"
+msgstr "Bildirilen bütçe içinde"
+
+msgid "Mode is wider than two mixers support"
+msgstr "Kip, iki mikserin desteklediğinden daha geniş"
+
+msgid "Too many mixers are needed with the other current modes"
+msgstr "Diğer etkin kiplerle birlikte daha fazla mikser gerekiyor"
+
+msgid "Connector does not support the selected colour depth"
+msgstr "Bağlantı noktası seçilen renk derinliğini desteklemiyor"
+
+msgid "Driver has no multi-stream support"
+msgstr "Sürücü birden çok akışı desteklemiyor"
+
+msgid "Display or dock has no multi-stream support"
+msgstr "Ekran veya dock birden çok akışı desteklemiyor"
+
+msgid "Too many streams for this link"
+msgstr "Bu bağlantının akış sınırı aşılıyor"
+
+msgid "Timing is missing for another active stream"
+msgstr "Başka bir etkin akışın zamanlaması bilinmiyor"
+
+msgid "The link budget is unavailable"
+msgstr "Bağlantı bütçesi okunamıyor"
+
+msgid "Requires display stream compression"
+msgstr "Ekran akışı sıkıştırması gerekiyor"
+
+msgid "Uncompressed mode exceeds the link budget"
+msgstr "Sıkıştırmasız kip bağlantı bütçesini aşıyor"
+
+msgid "Display stream compression policy is unavailable"
+msgstr "Ekran akışı sıkıştırma politikası okunamıyor"
+
+msgid "Budget result unavailable"
+msgstr "Bütçe sonucu okunamıyor"
+
+msgid "%1 × %2 at %3 Hz"
+msgstr "%1 × %2 · %3 Hz"
+
+msgid "%1 · connector %2"
+msgstr "%1 · bağlantı noktası %2"
+
+msgid "%1 Gbit/s DisplayPort payload"
+msgstr "%1 Gbit/sn DisplayPort veri kapasitesi"
+
+msgid "The display mode budget could not be read."
+msgstr "Ekran kipi bütçesi okunamadı."
+
+msgid "The display mode budget could not be read. Check the display connection and try again."
+msgstr "Ekran kipi bütçesi okunamadı. Ekran bağlantısını kontrol edip yeniden deneyin."
+
+msgid "The installed Uke Control backend does not provide display mode planning yet."
+msgstr "Kurulu Uke Control sürümü henüz ekran kipi planlamasını desteklemiyor."
+
+msgid "The firmware is ready to accept a charge range"
+msgstr "Aygıt yazılımı şarj aralığı ayarını kabul etmeye hazır"
+
+msgid "Primary charge pump input current (raw)"
+msgstr "Birincil şarj pompası giriş akımı (ham)"
+
+msgid "Secondary charge pump input current (raw)"
+msgstr "İkincil şarj pompası giriş akımı (ham)"
+
+msgid "Charge pump input voltage (raw)"
+msgstr "Şarj pompası giriş gerilimi (ham)"

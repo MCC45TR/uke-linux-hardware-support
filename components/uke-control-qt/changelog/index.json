@@ -39,12 +39,595 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.23.0",
+      "date": "2026-12-03",
+      "summary": "Charge pump readings",
+      "changes": [
+        "Show available raw charge pump input current and voltage readings.",
+        "Explain when the firmware is ready to accept a charge range."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.22.0",
+      "date": "2026-12-03",
+      "summary": "Battery and adapter power readings",
+      "changes": [
+        "Discard readings when the charging source changes during a sample.",
+        "Show battery power on drivers that report voltage and current."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.21.0",
+      "date": "2026-12-03",
+      "summary": "Tablet-mode screen rotation",
+      "changes": [
+        "Choose automatic rotation only in tablet mode on supported KDE sessions."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.20.1",
+      "date": "2026-12-03",
+      "summary": "Copy NFC tag contents",
+      "changes": [
+        "Copy text from an NFC tag or review a web address before copying it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.19.0",
+      "date": "2026-12-03",
+      "summary": "Adaptive night charging",
+      "changes": [
+        "Review the automatic charging schedule and set a wake time from the Charging page on supported systems."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.18.0",
+      "date": "2026-12-03",
+      "summary": "Review NFC web links",
+      "changes": [
+        "Review a web address read from an NFC tag before opening it in the browser."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.17.0",
+      "date": "2026-12-03",
+      "summary": "Display mode budgets",
+      "changes": [
+        "Check cached display modes at 8 or 10 bits per component and see which limits affect each mode."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.16.0",
+      "date": "2026-12-03",
+      "summary": "Night charging settings",
+      "changes": [
+        "Review and change night charging from the Charging page when the installed firmware controls support it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.15.0",
+      "date": "2026-12-02",
+      "summary": "Charge pump status",
+      "changes": [
+        "See the firmware charge-pump mode and status when available on the Charging page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.4",
+      "date": "2026-12-02",
+      "summary": "Rust settings observations",
+      "changes": [
+        "Schedule and cancel read-only settings observations through the Rust client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.3",
+      "date": "2026-12-02",
+      "summary": "Rust action guides",
+      "changes": [
+        "Build action guides, parameter choices and initial values from the shared Rust action catalog."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.2",
+      "date": "2026-12-02",
+      "summary": "Rust desktop startup",
+      "changes": [
+        "Start the Qt desktop process through the Rust entry point while preserving the toolkit's command-line options."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.1",
+      "date": "2026-12-02",
+      "summary": "Rust monitoring session",
+      "changes": [
+        "Route Kernel Manager sampling and page changes through the Rust monitoring session."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.0",
+      "date": "2026-12-02",
+      "summary": "Internal storage health",
+      "changes": [
+        "See UFS lifetime bands, pre-end-of-life status, WriteBooster, and internal storage error counts in Device Information."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.53",
+      "date": "2026-12-02",
+      "summary": "Rust device information",
+      "changes": [
+        "Group hardware, sensors and compatible accessories through the Rust device inventory."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.52",
+      "date": "2026-12-02",
+      "summary": "Rust display overlay monitoring",
+      "changes": [
+        "Handle frame measurement, screen wake and display-mode updates in the Rust overlay controller."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.51",
+      "date": "2026-12-02",
+      "summary": "Rust monitoring charts",
+      "changes": [
+        "Draw Kernel Manager timeline and battery-history charts from Rust data, preserving gaps in recorded samples."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.49",
+      "date": "2026-12-02",
+      "summary": "Action catalog search",
+      "changes": [
+        "Use the Rust action catalog to search in Turkish and English and filter actions by category and type."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.48",
+      "date": "2026-12-02",
+      "summary": "Resource event history",
+      "changes": [
+        "Record changes to power profiles, resource controls, and pressure levels through the Rust monitoring backend.",
+        "Keep recent changes in local session reports when switching Kernel Manager pages."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.46",
+      "date": "2026-12-02",
+      "summary": "Rust command-line startup",
+      "changes": [
+        "Handle the application’s startup options in Rust while retaining Qt’s platform options and help text."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.45",
+      "date": "2026-12-02",
+      "summary": "Device information components",
+      "changes": [
+        "Discover fitted components and report internal UFS capacity through the Rust backend."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.44",
+      "date": "2026-12-02",
+      "summary": "Device information sensors",
+      "changes": [
+        "Use the Rust backend to identify sensor functions from IIO, hardware monitoring and thermal entries."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.43",
+      "date": "2026-12-02",
+      "summary": "Board and memory information",
+      "changes": [
+        "Read the board identity and validate the memory regions reported by the device tree through the Rust backend."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.42",
+      "date": "2026-12-02",
+      "summary": "Display overlay compatibility",
+      "changes": [
+        "Build the native overlay service with Fedora’s zbus 6 API."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.41",
+      "date": "2026-12-02",
+      "summary": "Built-in display measurement",
+      "changes": [
+        "Select the built-in display, schedule frame events and read VRR state through the shared Rust DRM provider."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.40",
+      "date": "2026-12-02",
+      "summary": "Display overlay session",
+      "changes": [
+        "Handle the display overlay’s D-Bus service and wake notifications in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.39",
+      "date": "2026-12-02",
+      "summary": "KWin FPS overlay",
+      "changes": [
+        "Manage the FPS effect in Rust and release it only on the KWin instance that enabled it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.38",
+      "date": "2026-12-02",
+      "summary": "Display refresh-rate readings",
+      "changes": [
+        "Validate display frame events and calculate the measured refresh rate in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.37",
+      "date": "2026-12-02",
+      "summary": "Display timing overlay",
+      "changes": [
+        "Track KWin and display overlay availability through Rust session-bus notifications."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.36",
+      "date": "2026-12-02",
+      "summary": "Wireless display validation",
+      "changes": [
+        "Check NetworkManager connection-state transitions directly against the Rust implementation."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.35",
+      "date": "2026-12-02",
+      "summary": "Live charging readings",
+      "changes": [
+        "Read charging telemetry and handle kernel power events in Rust while the charging page is open."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.34",
+      "date": "2026-12-02",
+      "summary": "Wireless display connection",
+      "changes": [
+        "Connect and disconnect the temporary Wi-Fi Direct link through Rust while keeping it tied to the sharing session."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.33",
+      "date": "2026-12-02",
+      "summary": "Wireless display discovery",
+      "changes": [
+        "Discover Wi-Fi Direct receivers and stop completed or cancelled scans through the Rust NetworkManager client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.32",
+      "date": "2026-12-02",
+      "summary": "Manual screen brightness",
+      "changes": [
+        "Read and set internal-screen brightness through Rust and track PowerDevil display and range changes."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.31",
+      "date": "2026-12-02",
+      "summary": "Event notification validation",
+      "changes": [
+        "Keep event descriptor tests running after an interrupted wait and preserve their original deadline."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.30",
+      "date": "2026-12-02",
+      "summary": "Notification light",
+      "changes": [
+        "Send RGB previews and restore automatic notification light control through the Rust client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.29",
+      "date": "2026-12-02",
+      "summary": "Battery history",
+      "changes": [
+        "Discover the local battery and request its recorded UPower history in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.28",
+      "date": "2026-12-02",
+      "summary": "Flashlight controls",
+      "changes": [
+        "Send and check flashlight requests through the Rust system bus client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.27",
+      "date": "2026-12-02",
+      "summary": "Action result presentation",
+      "changes": [
+        "Build action result rows and validate Settings responses in the Rust model."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.26",
+      "date": "2026-12-02",
+      "summary": "Action and Settings observations",
+      "changes": [
+        "Show query progress as output arrives and receive completed Settings and sensor results directly from the Rust worker."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.25",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager sampling",
+      "changes": [
+        "Collect frequency, resource, application and power-profile readings in the Rust monitoring worker."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.24",
+      "date": "2026-12-02",
+      "summary": "Sensor page responsiveness",
+      "changes": [
+        "Receive completed sensor readings directly and cancel outstanding reads when monitoring stops."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.23",
+      "date": "2026-12-02",
+      "summary": "Sensor observations",
+      "changes": [
+        "Group sensor sources and record the selected sensor in Rust, keeping unavailable readings out of the chart."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.22",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager observations",
+      "changes": [
+        "Combine frequency, temperature, storage and application readings in Rust, including counter resets and recording gaps."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.21",
+      "date": "2026-12-02",
+      "summary": "Monitoring history and charts",
+      "changes": [
+        "Store and plot Kernel Manager samples in Rust, preserving gaps in interrupted readings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.20",
+      "date": "2026-12-02",
+      "summary": "CPU activity monitoring",
+      "changes": [
+        "Calculate CPU load in Rust and leave the reading unavailable when the kernel counters reset."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.19",
+      "date": "2026-12-02",
+      "summary": "Miracast sender session",
+      "changes": [
+        "Manage the Miracast sender, its connection status, and the Wi-Fi Direct address handoff in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.18",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager settings",
+      "changes": [
+        "Apply reviewed frequency, resource and application settings in Rust. The result is checked against the selected helper's readback."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.17",
+      "date": "2026-12-02",
+      "summary": "Desktop integration launch",
+      "changes": [
+        "Open the display timing overlay and installed KDE System Settings modules through Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.16",
+      "date": "2026-12-02",
+      "summary": "Display profiles and preferences",
+      "changes": [
+        "Run display profile reads, profile installation, automatic brightness and rotation, and wet touch changes in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.15",
+      "date": "2026-12-02",
+      "summary": "Infrared and hardware preferences",
+      "changes": [
+        "Run infrared sends and CPU and display compression preferences in Rust. The interface verifies saved preferences before it reports success."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.14",
+      "date": "2026-12-02",
+      "summary": "NFC reader session",
+      "changes": [
+        "Manage NFC scans and the distribution reader service in Rust. Only the selected tag can complete an active scan."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.13",
+      "date": "2026-12-02",
+      "summary": "Charging thresholds and USB developer connection",
+      "changes": [
+        "Run charging threshold changes and USB serial controls in Rust while preserving administrator approval and firmware readback."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.12",
+      "date": "2026-12-02",
+      "summary": "Hardware information reads",
+      "changes": [
+        "Run charging, USB dock, NFC and display resource information reads through the Rust task runner."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.11",
+      "date": "2026-12-02",
+      "summary": "Software update tasks",
+      "changes": [
+        "Run update checks, installations and channel changes through the Rust package task runner."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.10",
+      "date": "2026-12-02",
+      "summary": "Waydroid process handling",
+      "changes": [
+        "Run Waydroid status and installer requests in Rust. Leaving the page stops status checks while an approved installation continues."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.9",
+      "date": "2026-12-02",
+      "summary": "Waydroid installer status",
+      "changes": [
+        "Validate Waydroid status, installation edition, and operation results in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.8",
+      "date": "2026-12-02",
+      "summary": "Wireless display discovery",
+      "changes": [
+        "Track receiver discovery and screen-sharing status in Rust and ignore late replies from earlier scans.",
+        "Keep updates installable with the glibc version in the Fedora repository."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.7",
+      "date": "2026-12-02",
+      "summary": "USB developer status and storage partitions",
+      "changes": [
+        "Use Rust to verify USB serial connection results and identify Linux partitions for the storage page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.6",
+      "date": "2026-12-02",
+      "summary": "Charging and hardware checks",
+      "changes": [
+        "Verify charging thresholds and fitted display profiles in Rust and serialize notification-light preview requests."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.5",
+      "date": "2026-12-02",
+      "summary": "Journal, updates and NFC diagnostics",
+      "changes": [
+        "Use Rust for journal pagination, package update reports, chart measurements and bounded NFC text decoding."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.4",
+      "date": "2026-12-02",
+      "summary": "Wireless display name handling",
+      "changes": [
+        "Keep a custom Miracast device name when the wireless interface connects."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.3",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager resource reports",
+      "changes": [
+        "Use the same Rust resource reports in Kernel Manager and the uke-kernel-status command."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.2",
+      "date": "2026-12-02",
+      "summary": "Application performance presets",
+      "changes": [
+        "Verify that the reviewed application is still running before applying a performance preset."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.1",
+      "date": "2026-12-02",
+      "summary": "Kernel resource controls",
+      "changes": [
+        "Use the same validation for CPU, memory and storage settings in Kernel Manager and its privileged helper."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.0",
+      "date": "2026-12-01",
+      "summary": "Native wireless display sharing",
+      "changes": [
+        "Find Miracast displays in Display preferences, then mirror your screen or extend the desktop.",
+        "Share desktop audio and use hardware H.264 encoding with compatible displays."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.11.1",
+      "date": "2026-12-01",
+      "summary": "Miracast wireless display",
+      "changes": [
+        "Open Network Displays from Display preferences to choose a Miracast receiver and share your screen."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.10.0",
+      "date": "2026-12-01",
+      "summary": "Charging protection and night charging status",
+      "changes": [
+        "See firmware-reported night charging, battery pack authentication, the USB-C short-circuit latch and connector temperatures on supported devices."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.9.0",
+      "date": "2026-12-01",
+      "summary": "Apply charging thresholds in Uke Control",
+      "changes": [
+        "Confirm both percentages and see the firmware result in the charging screen."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.8.0",
+      "date": "2026-11-30",
+      "summary": "Charging start and stop thresholds",
+      "changes": [
+        "Set the two percentages independently and review both before applying them on a qualified charging provider."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.8",
+      "date": "2026-11-30",
+      "summary": "Shared Rust settings client",
+      "changes": [
+        "Use the same action catalog, plan validation and observation lifecycle in the Kirigami and terminal interfaces.",
+        "Use Rust for package requests, dock and kernel display information, the wet touch filter, and CPU and GPU frequency controls.",
+        "Validate release notes and simulation fixtures through Rust."
+      ]
+    },
+    {
       "version": "Uke Control 3.0.2",
       "date": "2026-11-30",
       "summary": "Fitted speaker startup and Plasma display fixes",
       "changes": [
         "Let speaker provisioning finish before making the internal sound card available to the audio session.",
         "Keep Plasma display settings and adaptive refresh in a UTF-8 locale when they query or change screen settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.2",
+      "date": "2026-11-29",
+      "summary": "Compatibility with the unified Uke Control package",
+      "changes": [
+        "Use the same settings and review workflow with the Rust Uke Control backend."
       ]
     },
     {

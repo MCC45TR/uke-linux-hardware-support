@@ -154,6 +154,7 @@ FormCard.FormCardPage {
                     }
                 }
                 DisplayLinkPanel { settings: page.settings; appWindow: page.appWindow }
+                DisplayPlanPanel { settings: page.settings }
             }
         }
     }
@@ -227,6 +228,7 @@ FormCard.FormCardPage {
     PagePanel {
         active: page.isCharging
         sourceComponent: Component { ChargingPanel {
+                appWindow: page.appWindow
                 settings: page.settings
                 information: page.information
                 currentPage: page.appWindow.pageStack.currentItem === page && settings.topic.id === page.topicId
@@ -303,7 +305,7 @@ FormCard.FormCardPage {
             delegate: FormCard.FormButtonDelegate {
                 required property var modelData
                 text: modelData.id === "charge.mode" ? i18n("Other charging policies")
-                    : modelData.id === "charge.limit" ? i18n("Stop threshold only") : modelData.title
+                    : modelData.id === "charge.limit" ? i18n("Charge limit command") : modelData.title
                 enabled: !backend.readOnly && (modelData.id.startsWith("wake.") || settings.topic.canApply !== false)
                 onClicked: page.appWindow.openGuide(modelData.id)
             }

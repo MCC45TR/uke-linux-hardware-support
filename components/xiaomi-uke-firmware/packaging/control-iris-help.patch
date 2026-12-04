@@ -1,0 +1,24 @@
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -17,7 +17,7 @@
+         if group == "display" && action == "content-refresh" && rest.first().is_none_or(|word| !matches!(word.to_str(), Some("--help" | "-h"))) {
+             return refresh::command(rest).map_err(|(error, code)| (error, false, code));
+         }
+-        if group == "video" && action == "iris-record" && rest.first().is_none_or(|word| !matches!(word.to_str(), Some("--help" | "-h"))) {
++        if group == "video" && action == "iris-record" {
+             return iris_record::command(rest).map_err(|(error, code)| (error, false, code));
+         }
+     }
+--- a/src/iris_record.rs
++++ b/src/iris_record.rs
+@@ -269,6 +269,10 @@
+ }
+ 
+ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
++    if matches!(args, [option] if option == "--help" || option == "-h") {
++        println!("{USAGE}");
++        return Ok(0);
++    }
+     let Some((destination, options)) = args.split_first() else { return Err((USAGE.into(), 64)); };
+     let orientation = Orientation::parse(options).map_err(|error| (error.into(), 64))?;
+     if unsafe { libc::getuid() } == 0 { return Err(("Run Iris recording as the active desktop user".into(), 64)); }

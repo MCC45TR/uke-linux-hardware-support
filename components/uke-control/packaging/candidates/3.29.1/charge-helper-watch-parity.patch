@@ -1,0 +1,42 @@
+--- a/ukectl/tests/charge-control-command-parity.sh
++++ b/ukectl/tests/charge-control-command-parity.sh
+@@ -24,21 +24,27 @@
+ "$cpp" --help > "$work/legacy-help"
+ "$rust" --help > "$work/native-help"
+ night_line='uke-charge-control night on|off  (root; matching O82 firmware)'
+-test "$(grep -Fxc -- "$night_line" "$work/native-help")" = 1
+-grep -Fvx -- "$night_line" "$work/native-help" > "$work/common-help"
++watch_line='uke-charge-control night-watch  (root; power supply event service)'
++for line in "$night_line" "$watch_line"; do
++    test "$(grep -Fxc -- "$line" "$work/native-help")" = 1
++done
++grep -Fvx -e "$night_line" -e "$watch_line" -- "$work/native-help" > "$work/common-help"
+ cmp "$work/legacy-help" "$work/common-help"
+ 
+-for setting in on off; do
+-    status=0
+-    "$rust" night "$setting" > "$work/night" || status=$?
++native_refuses() {
++    local reason=$1 status=0
++    shift
++    "$rust" "$@" > "$work/native-refusal" || status=$?
+     test "$status" = 69
+-    jq -e '.reason == "control_provider_unverified" and .applied == false and
+-        .write_delivery_may_be_uncertain == false' "$work/night" >/dev/null
+-done
+-status=0
+-"$rust" night > "$work/night" || status=$?
+-test "$status" = 69
+-jq -e '.reason == "control_arguments_invalid" and .applied == false' "$work/night" >/dev/null
++    jq -e --arg reason "$reason" '.reason == $reason and .applied == false and
++        .write_delivery_may_be_uncertain == false' "$work/native-refusal" >/dev/null
++}
++
++native_refuses control_provider_unverified night on
++native_refuses control_provider_unverified night off
++native_refuses control_provider_unverified night-watch
++native_refuses control_arguments_invalid night
++native_refuses control_arguments_invalid night-watch unexpected
+ 
+ compare
+ for verb in capabilities status admission protocols settings protection protection-status protection-serve protocol-inspect \

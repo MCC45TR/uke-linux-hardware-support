@@ -13,6 +13,7 @@ TileGrid {
     readonly property var policy: settings.hardwarePolicies ?? ({})
     readonly property var profiles: reading.ambientProfiles ?? []
     readonly property bool canChange: !backend.readOnly && !backend.simulation && !reading.busy
+    readonly property var miracast: settings.miracast
     function outputDescription(name) {
         if (name.startsWith("DSI-") || name.startsWith("eDP-"))
             return i18n("Built-in display · %1", name)
@@ -64,6 +65,52 @@ TileGrid {
     }
 
     SettingsSection {
+        heading: i18n("Wireless display")
+        FormCard.FormComboBoxDelegate {
+            id: wirelessMode
+            objectName: "miracastMode"
+            text: i18n("Sharing mode")
+            model: [i18n("Mirror screen"), i18n("Extend desktop")]
+            currentIndex: 0
+            visible: panel.miracast.receivers.length > 0
+            enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
+            displayMode: width < Kirigami.Units.gridUnit * 30
+                ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "findMiracast"
+            text: panel.miracast.scanning ? i18n("Stop searching") : i18n("Find Miracast displays")
+            enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
+            onClicked: {
+                if (panel.miracast.scanning)
+                    panel.miracast.stop()
+                else
+                    panel.settings.findMiracast()
+            }
+        }
+        SettingsNote {
+            visible: text.length > 0
+            text: panel.miracast.scanning ? i18n("Searching for wireless displays…") : panel.miracast.status
+        }
+        Repeater {
+            model: panel.miracast.receivers
+            delegate: FormCard.FormButtonDelegate {
+                objectName: "miracastReceiver"
+                required property var modelData
+                text: modelData.name
+                enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
+                onClicked: panel.settings.connectMiracast(modelData.path, wirelessMode.currentIndex === 1 ? "extend" : "mirror")
+            }
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "disconnectMiracast"
+            visible: panel.miracast.sharing
+            text: i18n("Disconnect wireless display")
+            onClicked: panel.miracast.disconnectReceiver()
+        }
+    }
+
+    SettingsSection {
         visible: panel.reading.wetTouchAvailable === true
         heading: i18n("Touchscreen")
         FormCard.FormSwitchDelegate {
@@ -80,10 +127,34 @@ TileGrid {
 
     SettingsSection {
         heading: i18n("Orientation and refresh rate")
-        FormCard.FormSwitchDelegate {
+        FormCard.FormComboBoxDelegate {
+            id: rotationPolicy
+            objectName: "rotationPolicy"
+            readonly property var policies: ["always", "inTabletMode", "never"]
+            readonly property var values: ["on", "tablet", "off"]
+            readonly property int reportedIndex: policies.indexOf(panel.reading.rotationPolicy)
             text: i18n("Automatic rotation")
-            description: i18n("Rotate the display when you turn the tablet.")
-            enabled: panel.canChange && panel.reading.available && typeof panel.reading.rotation === "boolean"
+            model: [i18n("Always"), i18n("Only in tablet mode"), i18n("Never")]
+            currentIndex: reportedIndex
+            displayText: reportedIndex >= 0 ? model[reportedIndex] : ""
+            visible: panel.reading.tabletRotationSupported === true
+            enabled: visible && panel.canChange && panel.reading.available && reportedIndex >= 0
+            displayMode: width < Kirigami.Units.gridUnit * 30
+                ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
+            onActivated: index => {
+                const value = values[index]
+                if (enabled && value !== undefined && index !== reportedIndex)
+                    panel.settings.setDisplayPreference("desktop.rotation", value)
+            }
+        }
+        FormCard.FormSwitchDelegate {
+            objectName: "rotationLegacy"
+            text: i18n("Automatic rotation")
+            description: panel.reading.rotationPolicy === "inTabletMode"
+                ? i18n("KDE currently rotates the screen only in tablet mode.")
+                : i18n("Rotate the display when you turn the tablet.")
+            visible: !rotationPolicy.visible
+            enabled: visible && panel.canChange && panel.reading.available && typeof panel.reading.rotation === "boolean"
             checked: panel.reading.rotation === true
             onToggled: panel.settings.setDisplayPreference("desktop.rotation", checked ? "on" : "off")
             Accessible.onPressAction: if (enabled) panel.settings.setDisplayPreference("desktop.rotation", checked ? "off" : "on")

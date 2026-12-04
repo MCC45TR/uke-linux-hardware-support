@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/uk/kcm_colors.po
+# Yuri Chornoivan, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026.
+# From po/uk/kfontinst.po
+# Andriy Rysin, 2002, 2003, 2006.
+# Eugene Onischenko, 2003, 2004, 2005.
+# Ivan Petrouchtchak, 2004, 2007, 2008.
+# Yuri Chornoivan, 2008, 2009, 2010, 2011, 2012, 2013, 2016, 2018, 2019, 2021, 2024.
+# From po/uk/plasma_runner_sessions.po
+# Yuri Chornoivan, 2008, 2009, 2010, 2011, 2018, 2020, 2022, 2023, 2025.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: uk\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Перезапустити"
+
+msgid "Shut Down"
+msgstr "Вимкнути"
+
+msgid "Updating"
+msgstr "Оновлення"
+
+msgid "Error"
+msgstr "Помилка"

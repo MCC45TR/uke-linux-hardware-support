@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "bridge.hpp"
 #include "navigation.hpp"
-#if defined(UKE_CONTROL_SOURCE_HEADERS)
-#include <frontend.hpp>
-#else
-#include <uke-control/frontend.hpp>
-#endif
-#include <climits>
+#include <stdexcept>
 #include <KLocalizedString>
 namespace uq {
 static QString q(const std::string &s) { return QString::fromStdString(s); }
@@ -18,44 +13,14 @@ int Bridge::areaForAction(const QString &id) const {
   catch (const std::exception &) { return 0; }
 }
 QVariantList Bridge::search(const QString &text) const {
-  QVariantList entries;
-  for (const auto &a : actions())
-    if (matchesAction(a, text)) entries << actionItem(a);
-  return entries;
+  return searchActions(text);
 }
 QVariantList Bridge::catalog(const QString &text, int area, const QString &kind) const {
-  QVariantList groups;
-  const auto model = areaModel();
-  for (int index = 0; index < model.size(); ++index) {
-    if (area >= 0 && index != area) continue;
-    QVariantList entries;
-    for (const auto &a : actions()) {
-      if (actionArea(a) != index || !matchesAction(a, text)) continue;
-      if (kind == "read" && a.effect != Effect::read) continue;
-      if (kind == "change" && a.effect != Effect::device && a.effect != Effect::packages) continue;
-      if (kind == "files" && a.effect != Effect::local_file && a.effect != Effect::publish) continue;
-      if (kind == "maintenance" && a.effect != Effect::maintenance) continue;
-      entries << actionItem(a);
-    }
-    if (!entries.isEmpty())
-      groups << QVariantMap{{"title", model[index].toMap().value("title")}, {"entries", entries}};
-  }
-  return groups;
+  return catalogActions(text, area, kind);
 }
 Bridge::Bridge(Fixture fixture, bool readOnly, QObject *parent)
     : QObject(parent), fixture_(std::move(fixture)), settings_(fixture_, this, readOnly),
       waydroid_(fixture_, readOnly, this), readOnly_(readOnly) {
-  poll_.setInterval(40);
-  connect(&poll_, &QTimer::timeout, this, [this] {
-    if (!query_)
-      return;
-    query_->poll();
-    showResult(query_->result());
-    if (!result_.running) {
-      poll_.stop();
-      query_.reset();
-    }
-  });
   simulated_.setSingleShot(true);
   connect(&simulated_, &QTimer::timeout, this, [this] {
     auto result = fixture_.result(readId_);
@@ -98,110 +63,56 @@ bool Bridge::openAction(const QString &id) {
   try {
     const auto &a = action(id.toStdString());
     leaveGuide();
-    draft_ = defaults(a);
-    if(a.id=="usb.role") {
-      const auto role=settings_.usbPolicy().value("role").toString();
-      if(role=="host"||role=="device")draft_["role"]=role.toStdString();
-    }
-    if(a.id=="boot.set-slot") {
-      const auto running=settings_.bootReport().value("current_slot").toString();
-      if(running=="a"||running=="b")draft_["slot"]=running=="a"?"b":"a";
-    }
-    QString details = localized(a.description);
-    QVariantList parameters;
-    for (const auto &p : a.parameters) {
-      details += "\n\n" + localized(p.title) + ": " + localized(p.description);
-      if (p.kind == Kind::integer)
-        details += QString("\nAllowed range: %1–%2")
-                       .arg(qulonglong(p.minimum))
-                       .arg(qulonglong(p.maximum));
-      QVariantList choices;
-      for (const auto &c : p.choices) {
-        details += "\n" + localized(c.title) + " — " + localized(c.description);
-        QString help = localized(c.description);
-        if (a.id == "charge.mode" && p.id == "mode" && QLocale().language()!=QLocale::Turkish) {
-          if (c.value == "firmware")
-            help = "Let firmware manage charging.";
-          else if (c.value == "charge80")
-            help = "Request an 80% charge cap without forced discharge.";
-          else if (c.value == "hold70-80")
-            help = "Request a 70–80% charging band for daily use.";
-          else if (c.value == "hold80-90")
-            help = "Request an 80–90% charging band.";
-          else if (c.value == "slow")
-            help = "Request the provider's supported slow-charge limit.";
-          else
-            help = "Use the charging provider's reviewed automatic limits.";
+    QJsonObject context{{"id", id}, {"turkish", QLocale().language() == QLocale::Turkish}};
+    if (a.id == "usb.role")
+      context["role"] = settings_.usbPolicy().value("role").toString();
+    if (a.id == "boot.set-slot")
+      context["slot"] = settings_.bootReport().value("current_slot").toString();
+    const auto request = QJsonDocument(context).toJson(QJsonDocument::Compact);
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> answer(uke_qt_action_guide(
+        reinterpret_cast<const std::uint8_t *>(request.constData()), request.size()), uke_qt_text_drop);
+    if (!answer)
+      throw std::runtime_error("The action guide could not be loaded");
+    const auto model = QJsonDocument::fromJson(QByteArray(answer.get())).object();
+    const auto initial = model.value("draft").toObject();
+    for (auto entry = initial.constBegin(); entry != initial.constEnd(); ++entry)
+      draft_.emplace(entry.key().toStdString(), entry.value().toString().toStdString());
+
+    auto guide = model.value("guide").toObject().toVariantMap();
+    auto parameters = guide.value("parameters").toList();
+    for (auto &entry : parameters) {
+      auto parameter = entry.toMap();
+      const auto caption = parameter.take("caption").toString();
+      if (caption == "flashlight") {
+        parameter["title"] = i18n("Brightness level");
+        parameter["description"] = i18n("Low uses 50% brightness. High uses 100%.");
+        const QMap<QString, QString> labels{{"off", i18n("Off")}, {"low", i18n("Low")}, {"high", i18n("High")}};
+        auto choices = parameter.value("choices").toList();
+        for (auto &option : choices) {
+          auto choice = option.toMap();
+          choice["title"] = labels.value(choice.take("label").toString());
+          option = choice;
         }
-        choices << QVariantMap{{"title", localized(c.title)},
-                               {"value", q(c.value)},
-                               {"description", help}};
+        parameter["choices"] = choices;
+      } else if (caption == "charge-limit") {
+        parameter["title"] = i18n("Charge limit (%)");
+        parameter["description"] = i18n("Choose the percentage at which charging should stop. The charging provider decides which values can be applied.");
+      } else if (caption == "led") {
+        parameter["title"] = i18n("Brightness (%)");
+        parameter["description"] = i18n("Choose the requested brightness. The device applies the hardware step it supports.");
       }
-      if (a.id == "flashlight.level" && p.id == "percent") {
-        choices = {QVariantMap{{"title",i18n("Off")},{"value","0"},{"description",QString()}},
-                   QVariantMap{{"title",i18n("Low")},{"value","50"},{"description",QString()}},
-                   QVariantMap{{"title",i18n("High")},{"value","100"},{"description",QString()}}};
-      }
-      if(a.id=="boot.set-slot"&&p.id=="slot"&&!settings_.bootReport().value("current_slot").toString().isEmpty()) {
-        QVariantList explicitSlots;for(const auto &v:choices)if(v.toMap().value("value").toString()!="next")explicitSlots<<v;choices=explicitSlots;
-      }
-      QString kind;
-      switch(p.kind) {
-        case Kind::interface:kind="interface";break;
-        case Kind::usb_device:kind="usb_device";break;
-        case Kind::input_device:kind="input_device";break;
-        case Kind::path:case Kind::absolute_path:kind=p.id=="directory"?"directory":"path";break;
-        case Kind::color:kind="color";break;
-        default:break;
-      }
-      if (choices.isEmpty() && (kind=="interface"||kind=="usb_device"||kind=="input_device")) choices=settings_.choices(kind);
-      QString title = localized(p.title);
-      QString description = localized(p.description);
-      const bool percentSlider = p.id == "percent" &&
-          (a.id == "flashlight.level" || a.id == "charge.limit" || a.id == "led.color");
-      if (percentSlider) {
-        if (a.id == "flashlight.level") {
-          title = i18n("Brightness level");
-          description = i18n("Low uses 50% brightness. High uses 100%.");
-        } else if (a.id == "charge.limit") {
-          title = i18n("Charge limit (%)");
-          description = i18n("Choose the percentage at which charging should stop. The charging provider decides which values can be applied.");
-        } else {
-          title = i18n("Brightness (%)");
-          description = i18n("Choose the requested brightness. The device applies the hardware step it supports.");
-        }
-      }
-      parameters << QVariantMap{
-          {"key", q(p.id)},
-          {"title", title},
-          {"description", description},
-          {"slider", percentSlider},
-          {"value", q(p.initial)},
-          {"choices", choices},
-          {"kind",kind},
-          {"integer", p.kind == Kind::integer && p.maximum <= INT_MAX},
-          {"minimum", int(std::min<std::uint64_t>(p.minimum, INT_MAX))},
-          {"maximum", int(std::min<std::uint64_t>(p.maximum, INT_MAX))}};
+      if (parameter.take("lookup").toBool())
+        parameter["choices"] = settings_.choices(parameter.value("kind").toString());
+      entry = parameter;
     }
-    guide_ = {{"id", id},
-              {"areaTitle", areaModel()[actionArea(a)].toMap().value("title")},
-              {"role", actionRole(a)},
-              {"accessLabel", accessLabel(a)},
-              {"administrator", a.access == Access::root},
-              {"diagnostic", a.tests_package},
-              {"icon", actionIcon(a)},
-              {"title", friendlyTitle(a)},
-              {"description", summary(a)},
-              {"details", details},
-              {"effect", q(effect_name(a.effect))},
-              {"access", q(access_name(a.access))},
-              {"parameters", parameters},
-              {"read", a.effect == Effect::read},
-              {"capture", a.presentation == Presentation::capture},
-              {"inspect", !a.inspect.empty()},
-              {"inspectTerminal", !a.inspect.empty() && action(a.inspect).presentation == Presentation::terminal},
-              {"previewTerminal", !a.preview.empty() && action(a.preview).presentation == Presentation::terminal},
-              {"preview", !a.preview.empty()}};
+    guide["parameters"] = parameters;
+    guide["areaTitle"] = areaModel()[actionArea(a)].toMap().value("title");
+    guide["role"] = actionRole(a);
+    guide["accessLabel"] = accessLabel(a);
+    guide["icon"] = actionIcon(a);
+    guide["title"] = friendlyTitle(a);
+    guide["description"] = summary(a);
+    guide_ = std::move(guide);
     emit guideChanged();
     emit draftChanged();
     return true;
@@ -219,6 +130,10 @@ void Bridge::setDraft(const QString &key, const QString &value) {
   cancelReview();
   if (draft_[key.toStdString()] == value.toStdString()) return;
   draft_[key.toStdString()] = value.toStdString();
+  if (guide_.value("id").toString() == "charge.night-schedule" && key == "mode" && value == "off") {
+    if (const auto wake = draft_.find("wake"); wake != draft_.end())
+      wake->second.clear();
+  }
   emit draftChanged();
   if (!readId_.empty() && (readOrigin_ != "inspect" || readValues_.contains(key.toStdString()))) {
     observationStale_ = true;
@@ -259,8 +174,12 @@ void Bridge::startRead(const Plan &request, const QString &origin) {
     simulated_.start(fixture_.delay(readId_));
   else {
     try {
-      query_ = std::make_unique<Query>(readId_, readValues_);
-      poll_.start();
+      query_ = std::make_unique<Query>(readId_, readValues_, Query::Updates::Progress);
+      query_->watch(this, [this](const Result &sample) {
+        if (!sample.running)
+          query_.reset();
+        showResult(sample);
+      });
     } catch (const std::exception &error) {
       result.running = false;
       result.exit_status = 69;
@@ -319,12 +238,8 @@ void Bridge::refresh() {
   }
 }
 void Bridge::cancelRead() {
-  poll_.stop();
   simulated_.stop();
-  if (query_) {
-    query_->cancel();
-    query_.reset();
-  }
+  query_.reset();
   if (result_.running) {
     auto result = result_;
     result.running = false;
@@ -334,81 +249,54 @@ void Bridge::cancelRead() {
 }
 void Bridge::showResult(const Result &result) {
   result_ = result;
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> encoded(uke_qt_observation_view(
+      result.action_id.c_str(), reinterpret_cast<const std::uint8_t *>(result.output.data()), result.output.size(),
+      {result.exit_status, result.running, result.cancelled, result.timed_out, result.truncated}),
+      uke_qt_text_drop);
+  const auto view = encoded ? QJsonDocument::fromJson(QByteArray(encoded.get())).object() : QJsonObject{};
   QVariantList rows;
-  unsigned count = 0;
-  std::function<void(const QString &, const QJsonValue &, unsigned)> add;
-  add = [&](const QString &key, const QJsonValue &value, unsigned depth) {
-    if (count++ >= 2000)
-      return;
+  for (const auto &entry : view.value("rows").toArray()) {
+    const auto row = entry.toObject();
+    const auto key = row.value("key").toString();
+    const auto kind = row.value("kind").toString();
+    const auto value = row.value("value");
     QString text;
-    if (value.isNull() || value.isUndefined())
+    if (kind == "array")
+      text = QString::number(value.toInt()) + " entries";
+    else if (kind == "object")
+      text = QString::number(value.toInt()) + " fields";
+    else if (value.isNull())
       text = "Unknown (not reported)";
     else if (value.isBool())
       text = value.toBool() ? "true" : "false";
     else if (value.isDouble())
       text = QString::number(value.toDouble(), 'g', 16);
-    else if (value.isString())
-      text = safe(value.toString().toStdString());
     else
-      text = value.isArray()
-                 ? QString::number(value.toArray().size()) + " entries"
-                 : QString::number(value.toObject().size()) + " fields";
+      text = safe(value.toString().toStdString());
     rows << QVariantMap{{"key", safe(key.toStdString())},
                         {"label", fieldTitle(key)},
                         {"value", text},
-                        {"depth", int(depth)}};
-    if (depth >= 16)
-      return;
-    if (value.isObject()) {
-      const auto object = value.toObject();
-      for (auto it = object.begin(); it != object.end() && count < 2000; ++it)
-        add(it.key(), it.value(), depth + 1);
-    } else if (value.isArray()) {
-      const auto array = value.toArray();
-      for (int i = 0; i < array.size() && count < 2000; ++i)
-        add(QString::number(i), array[i], depth + 1);
-    }
+                        {"depth", row.value("depth").toInt()}};
+  }
+  if (view.value("text_result").toBool())
+    rows << QVariantMap{{"key", "Text result"}, {"label", fieldTitle("Text result")},
+                        {"value", safe(result.output)}, {"depth", 0}};
+  static const QMap<QString, QString> states{
+      {"running", "Reading…"}, {"cancelled", "Read cancelled"},
+      {"timed_out", "Read timed out"}, {"complete", "Read complete"},
+      {"unavailable", "Provider unavailable"}, {"failed", "Information unavailable"},
   };
-  QString state = result.running            ? "Reading…"
-                  : result.cancelled        ? "Read cancelled"
-                  : result.timed_out        ? "Read timed out"
-                  : result.exit_status == 0 ? "Read complete"
-                                            : "Information unavailable";
-  QString icon = result.running ? "view-refresh"
-                 : result.cancelled ? "media-playback-stop"
-                 : result.timed_out || result.exit_status != 0 ? "dialog-warning"
-                 : "dialog-ok";
-  QString notice;
-  if (result.cancelled)
-    notice = "Read cancelled. Output may be partial.";
-  else if (result.timed_out)
-    notice = "The read timed out. Output may be partial.";
-  else if (!result.running && result.exit_status != 0)
-    notice = "The provider could not report this information. See the error "
-             "details.";
-  else if (!result.running && result.output.empty())
-    notice = "The provider returned no information.";
-  const auto document =
-      QJsonDocument::fromJson(QByteArray::fromStdString(result.output));
-  if (document.isObject()) {
-    const auto object = document.object();
-    if (!result.running && !result.cancelled && result.exit_status == 0 &&
-        object.contains("available") && object.value("available").isBool() &&
-        !object.value("available").toBool()) {
-      notice = "This provider is unavailable in the current session. No device "
-               "values can be shown.";
-      state = "Provider unavailable";
-      icon = "dialog-warning";
-    }
-    for (auto it = object.begin(); it != object.end(); ++it)
-      add(it.key(), it.value(), 0);
-  } else if (document.isArray())
-    add("Result", document.array(), 0);
-  else if (!result.output.empty())
-    add("Text result", QString::fromStdString(result.output), 0);
-  if (result.truncated)
+  static const QMap<QString, QString> notices{
+      {"cancelled", "Read cancelled. Output may be partial."},
+      {"timed_out", "The read timed out. Output may be partial."},
+      {"failed", "The provider could not report this information. See the error details."},
+      {"empty", "The provider returned no information."},
+      {"unavailable", "This provider is unavailable in the current session. No device values can be shown."},
+  };
+  auto notice = notices.value(view.value("notice").toString());
+  if (view.value("truncated").toBool())
     notice += " Output was truncated; inspect the bounded raw result.";
-  if (count >= 2000)
+  if (view.value("limit_reached").toBool())
     notice += " Showing the first 2,000 values.";
   QVariantList options;
   for (const auto &p : action(result.action_id).parameters) {
@@ -419,18 +307,15 @@ void Bridge::showResult(const Result &result) {
     options << QVariantMap{{"title", localized(p.title)}, {"value", value}};
   }
   observation_ = {{"title", friendlyTitle(action(result.action_id))},
-                  {"bootReport", result.action_id == "update.status" && document.isObject() &&
-                      document.object().value("schema").toString() == "org.uke.control.update-status.v1" &&
-                      document.object().value("available").toBool() ? document.object().toVariantMap() : QVariantMap{}},
+                  {"bootReport", view.value("boot_report").toObject().toVariantMap()},
                   {"origin", readOrigin_},
                   {"stale", observationStale_},
                   {"options", options},
-                  {"icon", icon},
+                  {"icon", view.value("icon").toString("dialog-warning")},
                   {"running", result.running},
-                  {"state", state},
+                  {"state", states.value(view.value("state").toString(), "Information unavailable")},
                   {"notice", notice},
-                  {"failed", result.exit_status != 0 && !result.running &&
-                                 !result.cancelled},
+                  {"failed", view.value("failed").toBool()},
                   {"rows", rows},
                   {"raw", safe(result.output)},
                   {"error", safe(result.error)},
@@ -446,6 +331,12 @@ void Bridge::prepare(const Plan &request) {
   QVariantList values;
   for (const auto &p : a.parameters) {
     QString value = safe(request.values.at(p.id));
+    if (a.id == "charge.night-schedule" && p.id == "wake") {
+      if (request.values.at("mode") == "off")
+        continue;
+      if (value.isEmpty())
+        value = i18n("Learn from overnight charging");
+    }
     for (const auto &choice : p.choices)
       if (choice.value == request.values.at(p.id))
         value = localized(choice.title);
@@ -461,24 +352,26 @@ void Bridge::prepare(const Plan &request) {
   if (request.effect == Effect::publish)
     warning = "This publishes externally. Review the generated summary and "
               "exact repository before continuing.";
+  const bool inApp = request.action_id == "charge.thresholds";
   if (request.access == Access::root)
-    warning +=
-        " Administrator authentication may be requested in the terminal.";
+    warning += inApp ? i18n("Administrator authentication is required to apply both thresholds.")
+                     : i18n("Administrator authentication may be requested in the terminal.");
   review_ = {
       {"read", request.effect == Effect::read},
+      {"inApp", inApp},
       {"role", actionRole(a)},
       {"access", accessLabel(a)},
       {"title", friendlyTitle(a)},
       {"description", summary(a)},
       {"values", values},
-      {"token", q(uke::frontend::required_confirmation(request))},
+      {"token", q(request.confirmation_token)},
       {"blocked", blocked},
       {"reason",
        fixture_.enabled
            ? "Simulation: all real commands and terminal handoffs are blocked."
            : "Read-only session: this change is blocked."},
       {"warning", warning},
-      {"command", safe(display_command(request.argv))}};
+      {"command", safe(request.command)}};
   emit reviewChanged();
 }
 void Bridge::cancelReview() {
@@ -489,17 +382,21 @@ void Bridge::cancelReview() {
 bool Bridge::confirmReview(bool consent, const QString &token) {
   if (!reviewed_ || !consent || fixture_.enabled ||
       (readOnly_ && reviewed_->effect != Effect::read) ||
-      token != q(uke::frontend::required_confirmation(*reviewed_)))
+      token != q(reviewed_->confirmation_token))
     return false;
   try {
-    const auto request = plan(reviewed_->action_id, reviewed_->values);
+    const auto request = *reviewed_;
+    if (request.action_id == "charge.thresholds") {
+      if (!settings_.applyChargingThresholds(q(request.values.at("start")), q(request.values.at("end"))))
+        return false;
+      cancelReview();
+      return true;
+    }
     cancelReview();
-    const auto result =
-        uke::frontend::launch_terminal(request.action_id, request.values, true);
+    const auto result = launchTerminal(request, consent, token.toStdString());
     messageError_ = !result.launched;
     message_ = result.launched
-                   ? "The terminal is open. Complete any authentication there "
-                     "and check the final result before returning here."
+                   ? i18n("The terminal is open. Complete any authentication there and check the final result before returning here.")
                    : safe(result.error);
     emit messageChanged();
     return result.launched;

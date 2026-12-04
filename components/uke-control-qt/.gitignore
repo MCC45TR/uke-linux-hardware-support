@@ -1,1 +1,6 @@
 /build*/
+/qt-model/.cargo/
+/qt-model/Cargo.lock
+/qt-model/target/
+/qt-model/cxx-qt-0.10.0/
+/qt-model/clang-format-0.3.0/

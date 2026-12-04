@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include <QFutureWatcher>
-#include <QJsonObject>
-#include <QTimer>
+#include "native.hpp"
+#include <QObject>
 #include <QVariantMap>
+#include <memory>
 
 class QSocketNotifier;
 
@@ -21,17 +21,9 @@ signals:
   void changed();
 
 private:
-  void sample();
-  void handlePowerEvents();
-  void releaseSocket();
-
-  QFutureWatcher<QVariantMap> watcher_;
-  QTimer timer_;
-  QSocketNotifier *events_ = nullptr;
-  int socket_ = -1;
-  bool active_ = false;
-  enum class Sample { Idle, Reading, ReadAgain, Discard };
-  Sample sample_ = Sample::Idle;
+  std::unique_ptr<UkeQtChargeTelemetry, decltype(&uke_qt_charge_telemetry_drop)> task_{
+      nullptr, uke_qt_charge_telemetry_drop};
+  std::unique_ptr<QSocketNotifier> events_;
   QVariantMap state_;
 };
 } // namespace uq

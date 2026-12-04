@@ -1,0 +1,9 @@
+[Unit]
+Description=Uke Background Storage I/O
+StopWhenUnneeded=yes
+
+[Slice]
+IOReadBandwidthMax=/ 64M
+IOWriteBandwidthMax=/ 32M
+IOReadIOPSMax=/ 2048
+IOWriteIOPSMax=/ 1024

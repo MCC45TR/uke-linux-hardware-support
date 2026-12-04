@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/th/kcm_colors.po
+# SPDX-FileCopyrightText: 2025 Pongsakorn S.
+# Sahachart Anukulkitch, 2005, 2007.
+# Thanomsub Noppaburana, 2003, 2005.
+# Thanomsub Noppaburana, 2005, 2008, 2010.
+# From po/th/kfontinst.po
+# Phuwanat Sakornsakolpat, 2010.
+# Sahachart Anukulkitch, 2007.
+# Thanomsub Noppaburana, 2008, 2010.
+# From po/th/session-shortcuts-kded.po
+# SPDX-FileCopyrightText: 2025 Pongsakorn S.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: th\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "รีบูต"
+
+msgid "Shut Down"
+msgstr "ปิดเครื่อง"
+
+msgid "Updating"
+msgstr "กำลังปรับปรุง"
+
+msgid "Error"
+msgstr "ผิดพลาด"

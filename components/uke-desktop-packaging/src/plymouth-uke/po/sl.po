@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/sl/kcm_colors.po
+# Andrej Mernik, 2013, 2015, 2016, 2018.
+# Andrej Vernekar, 2007.
+# Gregor Rakar, 2003, 2004, 2005.
+# Jure Repinc, 2006, 2007, 2008, 2009, 2010, 2011, 2012.
+# Marko Samastur, 1999.
+# Martin Srebotnjak, 2020, 2021, 2022.
+# Matjaž Jeran, 2020, 2021, 2022, 2023.
+# Roman Maurer, 2000.
+# From po/sl/kfontinst.po
+# Andrej Mernik, 2013, 2014, 2016.
+# Andrej Vernekar, 2007, 2009, 2011.
+# Gregor Rakar, 2003, 2004, 2005.
+# Matjaž Jeran, 2020, 2021.
+# Roman Maurer, 2003.
+# SPDX-FileCopyrightText: 2007, 2009, 2010, 2013, 2024 Jure Repinc
+# From po/sl/plasma_runner_sessions.po
+# Andrej Mernik, 2013.
+# Jure Repinc, 2008, 2009, 2011, 2012.
+# Matjaž Jeran, 2020, 2022.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: sl\n"
+"Language: sl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Znova zaženi"
+
+msgid "Shut Down"
+msgstr "Izklopi"
+
+msgid "Updating"
+msgstr "Posodabljanje"
+
+msgid "Error"
+msgstr "Napaka"

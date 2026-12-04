@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/km/kcm_colors.po
+# Auk Piseth, 2007, 2008.
+# Eng Vannak, 2007.
+# Khoem Sokhem, 2006, 2007, 2008, 2009, 2010.
+# From po/km/kfontinst.po
+# Khoem Sokhem, 2005, 2007, 2008, 2009, 2010, 2012.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: km\n"
+"Language: km\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "ចាប់ផ្តើមឡើងវិញ"
+
+msgid "Shut Down"
+msgstr "បិទ"
+
+msgid "Updating"
+msgstr "ការ​ធ្វើបច្ចុប្បន្នភាព​"
+
+msgid "Error"
+msgstr "កំហុស"

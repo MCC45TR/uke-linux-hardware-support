@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/el/kcm_colors.po
+# Dimitrios Glentadakis, 2011, 2012.
+# Dimitris Kamenopoulos, 2000-2001.
+# Dimitris Kardarakos, 2016.
+# Dimitrys Meliates, 2024.
+# SPDX-FileCopyrightText: 2010, 2026 Petros Vidalis
+# SPDX-FileCopyrightText: 2012, 2024 Antonis Geralis
+# Spiros Georgaras, 2005, 2006, 2007.
+# Spiros Georgaras, 2007.
+# Stergios Dramis, 2002-2004.
+# Toussis Manolis, 2005.
+# Toussis Manolis, 2007, 2008, 2009.
+# From po/el/kfontinst.po
+# Bouklis Panos, 2012.
+# Dimitrios Glentadakis, 2011, 2012.
+# Dimitris Kardarakos, 2016.
+# SPDX-FileCopyrightText: 2024 Antonis Geralis
+# Spiros Georgaras, 2005, 2006, 2007.
+# Spiros Georgaras, 2007, 2008.
+# Spiros Georgaras, 2008.
+# Stergios Dramis, 2003-2004.
+# Toussis Manolis, 2005, 2007, 2008.
+# From po/el/plasma_runner_sessions.po
+# Antonis Geralis, 2013.
+# Antonis Geralis, 2024.
+# Dimitrios Glentadakis, 2011.
+# Petros Vidalis, 2010.
+# Spiros Georgaras, 2008.
+# Toussis Manolis, 2009.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: el\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Επανεκκίνηση"
+
+msgid "Shut Down"
+msgstr "Τερματισμός"
+
+msgid "Updating"
+msgstr "Ενημέρωση"
+
+msgid "Error"
+msgstr "Σφάλμα"

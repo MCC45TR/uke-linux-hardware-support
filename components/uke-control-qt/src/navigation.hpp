@@ -5,9 +5,10 @@
 namespace uq {
 QVariantList areaModel();
 QVariantList taskGroups(int area);
+QVariantList searchActions(const QString &query);
+QVariantList catalogActions(const QString &query, int area, const QString &kind);
 int actionArea(const Action &action);
 QString actionRole(const Action &action);
 QString accessLabel(const Action &action);
 QVariantMap actionItem(const Action &action);
-bool matchesAction(const Action &action, const QString &query);
 } // namespace uq

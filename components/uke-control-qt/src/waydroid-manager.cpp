@@ -1,101 +1,112 @@
 // SPDX-License-Identifier: MIT
 #include "waydroid-manager.hpp"
-#include "waydroid-install.hpp"
+#include "native.hpp"
 #include <KLocalizedString>
 #include <QDesktopServices>
+#include <memory>
+#include <utility>
+
 namespace uq {
-namespace { const QString helper = "/usr/libexec/uke-control-qt/waydroid-installer"; }
+namespace {
+using RustText = std::unique_ptr<char, decltype(&uke_qt_text_drop)>;
+}
 WaydroidManager::WaydroidManager(const Fixture &fixture, bool readOnly, QObject *parent)
     : QObject(parent), simulation_(fixture.enabled), readOnly_(readOnly),
       fixture_(fixture.results.value("waydroid.installer").toObject()) {
   state_ = {{"ready", false}, {"busy", false}, {"initialized", false}, {"phase", "idle"}, {"progress", -1}};
-  poll_.setInterval(2000);
-  connect(&poll_, &QTimer::timeout, this, &WaydroidManager::refresh);
-  deadline_.setSingleShot(true);
-  connect(&deadline_, &QTimer::timeout, this, [this] { if (status_.state() != QProcess::NotRunning) status_.kill(); });
-  connect(&status_, &QProcess::readyReadStandardOutput, this, [this] {
-    statusOutput_ += status_.readAllStandardOutput();
-    if (statusOutput_.size() > 65536) status_.kill();
-  });
-  connect(&status_, qOverload<int,QProcess::ExitStatus>(&QProcess::finished), this,
-      [this](int code, QProcess::ExitStatus exit) {
-        deadline_.stop();
-        statusOutput_ += status_.readAllStandardOutput();
-        if (code == 0 && exit == QProcess::NormalExit) updateState(statusOutput_);
-        else showError("status-unavailable");
-      });
-  connect(&status_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart) { deadline_.stop(); showError("status-unavailable"); }
-  });
-  connect(&request_, &QProcess::readyReadStandardOutput, this, [this] {
-    requestOutput_ += request_.readAllStandardOutput();
-    if (requestOutput_.size() > 65536) request_.kill();
-  });
-  connect(&request_, qOverload<int,QProcess::ExitStatus>(&QProcess::finished), this,
-      [this](int code, QProcess::ExitStatus exit) {
-        requestOutput_ += request_.readAllStandardOutput();
-        const auto result = QJsonDocument::fromJson(requestOutput_).object();
-        if (code != 0 || exit != QProcess::NormalExit) {
-          showError(code == 126 || code == 127 ? "authorization-cancelled" : result.value("error").toString("request-failed"));
-        } else if (requestKind_ == "google-id") {
-          const auto id = result.value("android_id").toString();
-          if (QRegularExpression("^[0-9]{1,20}$").match(id).hasMatch()) googleId_ = id;
-          else showError("google-id-unavailable");
-        }
-        requestOutput_.fill('\0'); requestOutput_.clear();
-        emit changed();
-        if (watching_) refresh();
-      });
-  connect(&request_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart) { showError("request-failed"); emit changed(); }
-  });
 }
-WaydroidManager::~WaydroidManager() { close(); }
-void WaydroidManager::open() { watching_ = true; poll_.start(); refresh(); }
+WaydroidManager::~WaydroidManager() {
+  googleId_.fill(QChar('\0'));
+}
+bool WaydroidManager::send(UkeQtWaydroidOperation operation) {
+  if (!runner_) {
+    runner_.reset(uke_qt_waydroid_runner_new());
+    if (!runner_) return false;
+    notifier_ = std::make_unique<QSocketNotifier>(uke_qt_waydroid_runner_fd(runner_.get()), QSocketNotifier::Read);
+    connect(notifier_.get(), &QSocketNotifier::activated, this, [this] { receive(); });
+  }
+  return uke_qt_waydroid_runner_send(runner_.get(), operation);
+}
+void WaydroidManager::open() {
+  watching_ = true;
+  if (simulation_) refresh();
+  else if (!send(UkeQtWaydroidOpen)) showError("status-unavailable");
+}
 void WaydroidManager::close() {
-  watching_ = false; poll_.stop(); deadline_.stop();
-  if (status_.state() != QProcess::NotRunning) status_.kill();
+  watching_ = false;
+  currentRequestView_ = false;
+  if (runner_) uke_qt_waydroid_runner_send(runner_.get(), UkeQtWaydroidClose);
   googleId_.fill(QChar('\0')); googleId_.clear();
   // The system service owns installation. Closing this view cannot stop DNF.
   emit changed();
 }
 void WaydroidManager::refresh() {
-  if (simulation_) { updateState(QJsonDocument(fixture_.isEmpty() ? state_ : fixture_).toJson()); return; }
-  if (status_.state() != QProcess::NotRunning) return;
-  statusOutput_.clear();
-  status_.setStandardInputFile(QProcess::nullDevice());
-  status_.start(helper, {"status"});
-  deadline_.start(8000);
+  if (simulation_) {
+    const auto data = QJsonDocument(fixture_.isEmpty() ? state_ : fixture_).toJson();
+    updateState(uke_qt_waydroid_status(reinterpret_cast<const std::uint8_t *>(data.constData()), data.size(), true));
+  } else if (!send(UkeQtWaydroidRefresh)) {
+    showError("status-unavailable");
+  }
 }
-void WaydroidManager::updateState(const QByteArray &data) {
-  const auto value = QJsonDocument::fromJson(data).object();
-  if (!simulation_ && value.value("schema") != "org.uke.waydroid-installer.v1") { showError("status-unavailable"); return; }
-  state_ = value;
-  if (state_.value("phase") == "failed") showError(state_.value("error").toString("request-failed"));
+void WaydroidManager::receive() {
+  for (;;) {
+    const auto event = uke_qt_waydroid_runner_take(runner_.get());
+    if (event.kind == UkeQtWaydroidNoEvent) return;
+    if (event.kind == UkeQtWaydroidStatusEvent) {
+      updateState(event.status);
+    } else if (event.kind == UkeQtWaydroidRequestEvent) {
+      authorizing_ = false;
+      const bool showId = std::exchange(currentRequestView_, false);
+      const RustText error(event.request.error, uke_qt_text_drop), id(event.request.googleId, uke_qt_text_drop);
+      if (error) showError(QString::fromUtf8(error.get()));
+      else if (id && event.showId && showId) googleId_ = QString::fromUtf8(id.get());
+      emit changed();
+    } else if (event.kind == UkeQtWaydroidLaunchFailure) {
+      showError("launch-failed");
+    }
+  }
+}
+void WaydroidManager::updateState(UkeQtWaydroidStatus status) {
+  const RustText document(status.document, uke_qt_text_drop), error(status.error, uke_qt_text_drop);
+  if (document) {
+    state_ = QJsonDocument::fromJson(QByteArray(document.get())).object();
+    workerBusy_ = status.busy;
+    launchReady_ = status.launchReady;
+    googleReady_ = status.googleReady;
+  }
+  if (error) showError(QString::fromUtf8(error.get()));
+  if (!document) return;
   emit changed();
 }
-void WaydroidManager::request(const QString &kind, const QStringList &arguments) {
-  requestKind_ = kind; requestOutput_.clear(); message_.clear();
-  request_.setStandardInputFile(QProcess::nullDevice());
-  request_.start("/usr/bin/pkexec", QStringList{helper} + arguments);
+bool WaydroidManager::request(UkeQtWaydroidOperation operation) {
+  message_.clear();
+  if (!send(operation)) { showError("request-failed"); return false; }
+  authorizing_ = true;
+  currentRequestView_ = watching_;
   emit changed();
-}
-bool WaydroidManager::install(const QString &variant) {
-  if (blocked() || busy() || !waydroid::validVariant(variant)) return false;
-  const auto existing = state_.value("variant").toString();
-  if (!existing.isEmpty() && existing != variant) { showError("variant-conflict"); return false; }
-  request("install", {"start", variant});
   return true;
 }
+bool WaydroidManager::install(const QString &variant) {
+  if (blocked() || busy()) return false;
+  const auto existing = state_.value("variant").toString().toUtf8();
+  const auto requested = variant.toUtf8();
+  const auto edition = uke_qt_waydroid_check_edition(
+      reinterpret_cast<const std::uint8_t *>(existing.constData()), existing.size(),
+      reinterpret_cast<const std::uint8_t *>(requested.constData()), requested.size());
+  if (edition != UkeQtWaydroidAllowed) {
+    if (edition == UkeQtWaydroidConflict) showError("variant-conflict");
+    return false;
+  }
+  return request(variant == "GAPPS" ? UkeQtWaydroidInstallGapps : UkeQtWaydroidInstallVanilla);
+}
 bool WaydroidManager::launch() {
-  if (blocked() || busy() || !state_.value("ready").toBool() || !state_.value("kernel_ready").toBool()) return false;
-  if (!QProcess::startDetached("/usr/bin/waydroid", {"show-full-ui"})) { showError("launch-failed"); return false; }
+  if (blocked() || busy() || !launchReady_) return false;
+  if (!send(UkeQtWaydroidLaunch)) { showError("launch-failed"); return false; }
   return true;
 }
 bool WaydroidManager::readGoogleId() {
-  if (blocked() || busy() || state_.value("variant") != "GAPPS" || !state_.value("ready").toBool()) return false;
-  request("google-id", {"google-id"});
-  return true;
+  if (blocked() || busy() || !googleReady_) return false;
+  return request(UkeQtWaydroidGoogleId);
 }
 bool WaydroidManager::openGoogleRegistration() {
   return !blocked() && !googleId_.isEmpty() && QDesktopServices::openUrl(QUrl("https://www.google.com/android/uncertified"));

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "model-data.hpp"
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QQuickPaintedItem>
+#include <QByteArray>
+#include <QFutureWatcher>
+#include <QTimer>
 #include <QColor>
 #include <functional>
-#include <QProcess>
+#include <QSocketNotifier>
 #include "nfc-reader.hpp"
 #include "charge-telemetry.hpp"
 #include "kernel-manager.hpp"
+#include "miracast-discovery.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -34,12 +35,14 @@ class Settings : public QObject {
   Q_PROPERTY(bool chargeMiFc2Unavailable READ chargeMiFc2Unavailable NOTIFY changed)
   Q_PROPERTY(QStringList supportedChargeProtocols READ supportedChargeProtocols NOTIFY changed)
   Q_PROPERTY(QVariantMap chargingThresholds READ chargingThresholds NOTIFY changed)
-  Q_PROPERTY(QVariantList chargingBands READ chargingBands CONSTANT)
+  Q_PROPERTY(QVariantMap chargingThresholdLimits READ chargingThresholdLimits CONSTANT)
+  Q_PROPERTY(QVariantMap nightChargingSchedule READ nightChargingSchedule NOTIFY changed)
   Q_PROPERTY(QVariantMap flashlight READ flashlight NOTIFY changed)
   Q_PROPERTY(QVariantMap notificationLed READ notificationLed NOTIFY changed)
   Q_PROPERTY(QVariantMap infrared READ infrared NOTIFY changed)
   Q_PROPERTY(QVariantMap displayResources READ displayResources NOTIFY changed)
   Q_PROPERTY(QVariantMap desktopDisplay READ desktopDisplay NOTIFY changed)
+  Q_PROPERTY(QObject* miracast READ miracast CONSTANT)
   Q_PROPERTY(QVariantMap hardwarePolicies READ hardwarePolicies NOTIFY changed)
   Q_PROPERTY(QVariantMap changelog READ changelog NOTIFY changelogChanged)
   Q_PROPERTY(QVariantMap systemErrors READ systemErrors NOTIFY systemErrorsChanged)
@@ -47,6 +50,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantList deviceInformation READ deviceInformation NOTIFY deviceInformationChanged)
   Q_PROPERTY(bool deviceInventoryLoading READ deviceInventoryLoading NOTIFY deviceInformationChanged)
   Q_PROPERTY(QVariantMap displayLink READ displayLink NOTIFY changed)
+  Q_PROPERTY(QVariantMap displayPlan READ displayPlan NOTIFY changed)
   Q_PROPERTY(QVariantList linuxPartitions READ linuxPartitions NOTIFY changed)
   Q_PROPERTY(QVariantMap updateChannel READ updateChannel NOTIFY changed)
   Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -60,41 +64,68 @@ class Settings : public QObject {
   bool restricted_ = false;
   const Topic *topic_ = nullptr;
   QMap<QString, QJsonObject> data_;
+  QVariantList storagePartitions_;
   QMap<QString, QString> errors_, stamps_;
-  QStringList queue_;
-  QString current_, notice_, updated_;
+  QString displayPlanAction_;
+  std::unique_ptr<UkeQtSettingsReads, decltype(&uke_qt_settings_reads_drop)> reads_{
+      uke_qt_settings_reads_new(), uke_qt_settings_reads_drop};
+  QString currentRead() const { return QString::fromUtf8(uke_qt_settings_reads_current(reads_.get())); }
+  QString notice_, updated_;
   std::unique_ptr<Query> query_;
-  QTimer poll_, simulated_;
+  QTimer simulated_;
   QVariantMap history_;
-  unsigned historyGeneration_ = 0;
+  std::unique_ptr<UkeQtBatteryHistory, decltype(&uke_qt_battery_history_drop)> historyRead_{
+      nullptr, uke_qt_battery_history_drop};
+  std::unique_ptr<QSocketNotifier> historyNotifier_;
   NfcReader nfc_;
   ChargeTelemetry chargeTelemetry_;
   KernelManager manager_;
-  QProcess *kernel_ = nullptr;
-  QTimer kernelTimeout_;
-  QByteArray kernelOutput_;
-  bool flashlightPending_ = false;
+  MiracastDiscovery miracast_;
+  std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> kernelRead_{nullptr, uke_qt_kernel_read_drop};
+  std::unique_ptr<QSocketNotifier> kernelNotifier_;
+  std::unique_ptr<UkeQtFlashlightJob, decltype(&uke_qt_flashlight_drop)> flashlightJob_{nullptr, uke_qt_flashlight_drop};
+  std::unique_ptr<QSocketNotifier> flashlightNotifier_;
   QString flashlightError_;
-  void requestFlashlight(const QString &method, const QVariant &argument);
-  bool ledPending_ = false, ledTesting_ = false;
-  QString ledMethod_, ledError_;
-  QVariantList ledArguments_;
+  void requestFlashlight(bool brightness, std::uint32_t value);
+  void finishFlashlight(UkeQtFlashlightStatus status, const QJsonObject &report = {});
+  UkeQtLedState led_{};
+  std::unique_ptr<UkeQtLedJob, decltype(&uke_qt_led_drop)> ledJob_{nullptr, uke_qt_led_drop};
+  std::unique_ptr<QSocketNotifier> ledNotifier_;
+  QString ledError_;
   void sendLed();
-  QProcess *irProcess_ = nullptr, *displayProcess_ = nullptr;
-  QProcess *displayProfileProbe_ = nullptr;
-  QProcess *hardwarePolicyProcess_ = nullptr;
+  void finishLed(const char *report);
+  using SettingJob = std::unique_ptr<UkeQtSettingJob, decltype(&uke_qt_setting_action_drop)>;
+  SettingJob displayJob_{nullptr, uke_qt_setting_action_drop};
+  std::unique_ptr<QSocketNotifier> displayNotifier_;
+  std::unique_ptr<UkeQtDisplayProbe, decltype(&uke_qt_display_probe_drop)> displayProfileProbe_{nullptr, uke_qt_display_probe_drop};
+  std::unique_ptr<QSocketNotifier> displayProfileNotifier_;
+  SettingJob infraredJob_{nullptr, uke_qt_setting_action_drop};
+  std::unique_ptr<QSocketNotifier> infraredNotifier_;
+  SettingJob hardwarePolicyJob_{nullptr, uke_qt_setting_action_drop};
+  std::unique_ptr<QSocketNotifier> hardwarePolicyNotifier_;
   QString hardwarePolicyError_;
-  QProcess *usbDeveloperProcess_ = nullptr;
+  SettingJob chargeThresholdJob_{nullptr, uke_qt_setting_action_drop};
+  std::unique_ptr<QSocketNotifier> chargeThresholdNotifier_;
+  QString chargeThresholdMessage_;
+  bool chargeThresholdFailed_ = false;
+  SettingJob usbDeveloperJob_{nullptr, uke_qt_setting_action_drop};
+  std::unique_ptr<QSocketNotifier> usbDeveloperNotifier_;
   QString usbDeveloperMessage_;
   bool usbDeveloperFailed_ = false;
   QString displayProfile_;
   void readDisplayProfile(const QString &expected = {});
+  void finishDisplayProfile(UkeQtDisplayProfileResult result, const QString &expected);
   QString irMessage_, displayMessage_;
   bool irFailed_ = false, displayFailed_ = false;
-  bool overlayPending_ = false;
+  UkeQtOverlayView overlayView_{};
+  std::unique_ptr<UkeQtOverlay, decltype(&uke_qt_overlay_drop)> overlayTask_{nullptr, uke_qt_overlay_drop};
+  std::unique_ptr<QSocketNotifier> overlayNotifier_;
   void watchDisplayOverlay();
-  QProcess *packageProcess_ = nullptr;
+  void stopDisplayOverlayWatch();
+  std::unique_ptr<UkeQtPackageJob, decltype(&uke_qt_package_job_drop)> packageJob_{nullptr, uke_qt_package_job_drop};
+  std::unique_ptr<QSocketNotifier> packageNotifier_;
   QVariantMap packageOperation_;
+  void finishPackage(std::uint32_t kind, const QJsonObject &report);
   QVariantMap changelog_{{"message",QString()}};
   QNetworkAccessManager *changelogNetwork_ = nullptr;
   QNetworkReply *changelogReply_ = nullptr;
@@ -102,22 +133,22 @@ class Settings : public QObject {
   void loadChangelog();
   QFutureWatcher<QVariantMap> systemErrorsScan_;
   QVariantMap systemErrors_;
-  QVariantList deviceBoard_;
-  QFutureWatcher<QVariantList> deviceInventory_;
+  QByteArray deviceBoard_;
+  QFutureWatcher<QByteArray> deviceInventory_;
   bool deviceInventoryLoading_ = false;
-  QString screenBrightnessId_;
-  int brightness_ = -1, brightnessMaximum_ = 0;
-  unsigned brightnessGeneration_ = 0;
+  std::unique_ptr<UkeQtBrightness, decltype(&uke_qt_brightness_drop)> brightnessTask_{
+      nullptr, uke_qt_brightness_drop};
+  std::unique_ptr<QSocketNotifier> brightnessNotifier_;
+  std::uint64_t brightnessRevision_ = 0;
+  int brightness_ = -1;
   void readScreenBrightness();
+  void stopScreenBrightness();
   void readKernel(const QString &kind);
-  void readCommand(const QString &program,const QStringList &arguments,int timeout);
+  void watchSettingJob(SettingJob &job, std::unique_ptr<QSocketNotifier> &notifier,
+                       std::function<void(UkeQtSettingOutcome)> done);
   void next();
   void finish(const Result &result);
-  void call(const QString &path, const QString &interface, const QString &method,
-            const QVariantList &args, unsigned generation,
-            std::function<void(const QDBusMessage &)> done);
-  void discoverHistory(const QStringList &paths, int index, const QStringList &found,
-                       unsigned generation, unsigned seconds);
+  void stopHistoryRead();
 public:
   explicit Settings(Fixture fixture, QObject *parent = nullptr, bool restricted = false);
   ~Settings() override;
@@ -130,11 +161,17 @@ public:
   bool chargeMiFc2Unavailable() const;
   Q_INVOKABLE void setChargingVisible(bool visible);
   QVariantMap chargingThresholds() const;
-  QVariantList chargingBands() const;
+  QVariantMap chargingThresholdLimits() const;
+  QVariantMap nightChargingSchedule() const;
+  bool applyChargingThresholds(const QString &start, const QString &end);
+  static bool verifiedChargingThresholds(const QJsonObject &reply, int start, int end);
   QVariantMap flashlight() const;
   QVariantMap notificationLed() const;
   QVariantMap infrared() const;
   QVariantMap desktopDisplay() const;
+  QObject *miracast() { return &miracast_; }
+  Q_INVOKABLE bool findMiracast();
+  Q_INVOKABLE bool connectMiracast(const QString &receiver, const QString &mode);
   QVariantMap hardwarePolicies() const;
   Q_INVOKABLE void setHardwarePolicy(const QString &kind,bool enabled);
   QVariantMap displayResources() const;
@@ -147,6 +184,8 @@ public:
   QVariantList deviceInformation() const;
   bool deviceInventoryLoading() const { return deviceInventoryLoading_; }
   QVariantMap displayLink() const;
+  QVariantMap displayPlan() const;
+  Q_INVOKABLE void requestDisplayPlan(int depth);
   QVariantList linuxPartitions() const;
   QVariantMap updateChannel() const;
   QObject *nfc() { return &nfc_; }
@@ -154,7 +193,7 @@ public:
   QVariantMap usbPolicy() const;
   QVariantMap usbDeveloper() const;
   Q_INVOKABLE void setUsbDeveloper(bool enabled);
-  bool busy() const { return !current_.isEmpty() || !queue_.isEmpty(); }
+  bool busy() const { return uke_qt_settings_reads_busy(reads_.get()); }
   QString notice() const { return notice_; }
   QString updated() const { return updated_; }
   Q_INVOKABLE QVariantList topics(int area, const QString &search = {}) const;
@@ -177,34 +216,11 @@ public:
   Q_INVOKABLE void setScreenBrightness(int percent);
   Q_INVOKABLE void runPackageOperation(const QString &operation,const QString &channel = {});
   Q_INVOKABLE QVariantList actionChoices(const QString &id, const QString &key) const;
-private slots:
-  void screenBrightnessChanged(const QString &id,int value,const QString &,const QString &);
-  void screenBrightnessRangeChanged(const QString &id,int value,int maximum);
 signals:
   void changed();
   void historyChanged();
   void changelogChanged();
   void systemErrorsChanged();
   void deviceInformationChanged();
-};
-class HistoryPlot : public QQuickPaintedItem {
-  Q_OBJECT
-  Q_PROPERTY(QVariantMap report READ report WRITE setReport NOTIFY reportChanged)
-  Q_PROPERTY(QColor foreground READ foreground WRITE setForeground NOTIFY coloursChanged)
-  Q_PROPERTY(QColor accent READ accent WRITE setAccent NOTIFY coloursChanged)
-  QVariantMap report_;
-  QColor foreground_, accent_;
-public:
-  explicit HistoryPlot(QQuickItem *parent = nullptr);
-  QVariantMap report() const { return report_; }
-  void setReport(const QVariantMap &report);
-  QColor foreground() const { return foreground_; }
-  QColor accent() const { return accent_; }
-  void setForeground(const QColor &colour) { if(colour.isValid()&&colour!=foreground_){foreground_=colour;update();emit coloursChanged();} }
-  void setAccent(const QColor &colour) { if(colour.isValid()&&colour!=accent_){accent_=colour;update();emit coloursChanged();} }
-  void paint(QPainter *painter) override;
-signals:
-  void reportChanged();
-  void coloursChanged();
 };
 } // namespace uq

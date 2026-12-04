@@ -34,7 +34,7 @@ class Bridge : public QObject {
   bool observationStale_ = false;
   std::optional<Plan> reviewed_;
   std::unique_ptr<Query> query_;
-  QTimer poll_, simulated_;
+  QTimer simulated_;
   QElapsedTimer elapsed_;
   Result result_;
   void showResult(const Result &result);

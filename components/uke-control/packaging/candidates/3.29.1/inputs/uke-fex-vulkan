@@ -1,0 +1,190 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+usage() {
+    printf '%s\n' 'Usage: uke-fex-vulkan -- /guest/application [ARGUMENTS...]' \
+        '       uke-fex-vulkan --wine-prepare /path/to/new-prefix /path/to/dxvk/x64 [/path/to/dxvk/x32]' \
+        '       uke-fex-vulkan --wine-d3d11 /path/to/prefix [--workdir /shared/directory] -- /guest/application.exe [ARGUMENTS...]' \
+        'Run an x86-64 Wayland application using Vulkan in the Fedora FEX guest.' \
+        'The Wine Direct3D 11 mode uses native DXVK DLLs in the application directory or prefix.'
+}
+
+dxvk_dll() {
+    local file=$1 architecture=$2 size mz0 mz1 lo mid1 mid2 hi offset
+    local -a header
+    [[ -f $file && ! -L $file ]] || return 1
+    size=$(stat -c %s -- "$file") || return 1
+    ((size >= 90 && size <= 64 * 1024 * 1024)) || return 1
+    read -r mz0 mz1 < <(od -An -tu1 -N2 -- "$file") || return 1
+    [[ $mz0 == 77 && $mz1 == 90 ]] || return 1
+    read -r lo mid1 mid2 hi < <(od -An -tu1 -j60 -N4 -- "$file") || return 1
+    offset=$((lo | mid1 << 8 | mid2 << 16 | hi << 24))
+    ((offset >= 64 && offset <= size - 26)) || return 1
+    read -r -a header < <(od -An -v -tu1 -w26 -j "$offset" -N26 -- "$file") || return 1
+    [[ ${#header[@]} == 26 && ${header[*]:0:4} == '80 69 0 0' ]] || return 1
+    ((header[23] & 32)) || return 1
+    # Match the COFF machine and optional header format for each Wine directory.
+    case $architecture in
+        x64) [[ ${header[*]:4:2} == '100 134' && ${header[*]:24:2} == '11 2' ]] ;;
+        x32) [[ ${header[*]:4:2} == '76 1' && ${header[*]:24:2} == '11 1' ]] ;;
+        *) return 1 ;;
+    esac
+}
+
+copy_dxvk_pair() {
+    local source=$1 destination=$2 architecture=$3 dll
+    mkdir -- "$destination"
+    for dll in d3d11.dll dxgi.dll; do
+        if ! dxvk_dll "$source/$dll" "$architecture"; then
+            printf 'Expected a regular %s DXVK DLL at %s\n' "$architecture" "$source/$dll" >&2
+            return 65
+        fi
+        cp --reflink=auto -- "$source/$dll" "$destination/$dll"
+        dxvk_dll "$destination/$dll" "$architecture" || return 65
+    done
+}
+
+prepare_wine() (
+    local destination=$1 dxvk64=$2 dxvk32=$3 leaf=${1##*/} mode work dll windows
+    if [[ -z $leaf || $leaf == . || $leaf == .. ]] || ((EUID == 0)); then
+        printf '%s\n' 'Choose a new Wine prefix as your normal user.' >&2
+        exit 64
+    fi
+    cd -P -- "${destination%/*}/" || exit 66
+    mode=$(stat -c %a -- .)
+    if [[ ! -O . || ! -w . ]] || ((8#$mode & 8#022)); then
+        printf '%s\n' 'Use a writable, user-owned parent directory for the new Wine prefix.' >&2
+        exit 66
+    fi
+    if [[ -e $leaf || -L $leaf ]]; then
+        printf '%s\n' 'The Wine prefix path already exists.' >&2
+        exit 73
+    fi
+
+    umask 077
+    work=$(mktemp -d -- ./.uke-wine.XXXXXXXX)
+    trap 'rm -rf -- "$work"' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    copy_dxvk_pair "$dxvk64" "$work/x64" x64
+    if [[ -n $dxvk32 ]]; then
+        copy_dxvk_pair "$dxvk32" "$work/x32" x32
+    fi
+
+    export WINEPREFIX="$PWD/${work#./}/prefix"
+    export WINEDLLOVERRIDES='mscoree,mshtml,winemenubuilder.exe=d'
+    timeout --kill-after=3s 90s /usr/bin/FEX /usr/bin/bash --norc -c '
+        status=0
+        /usr/bin/wine wineboot --init || status=$?
+        /usr/bin/wineserver --kill
+        /usr/bin/wineserver --wait || exit $?
+        exit "$status"
+    ' uke-fex-vulkan
+
+    windows=$WINEPREFIX/drive_c/windows
+    if [[ ! -s $WINEPREFIX/system.reg || ! -s $windows/system32/kernel32.dll || -L $WINEPREFIX ||
+          -L $WINEPREFIX/drive_c || -L $windows || -L $windows/system32 ]] ||
+        ! grep -Fxq '#arch=win64' "$WINEPREFIX/system.reg"; then
+        printf '%s\n' 'Fedora Wine did not initialize a usable x86-64 prefix.' >&2
+        exit 70
+    fi
+    if [[ -n $dxvk32 ]]; then
+        if [[ ! -s $windows/syswow64/kernel32.dll || -L $windows/syswow64 ]]; then
+            printf '%s\n' 'Fedora Wine did not initialize the 32-bit WoW64 libraries.' >&2
+            exit 70
+        fi
+        for dll in d3d11.dll dxgi.dll; do
+            mv --no-copy -fT -- "$work/x32/$dll" "$windows/syswow64/$dll"
+        done
+    fi
+    for dll in d3d11.dll dxgi.dll; do
+        mv --no-copy -fT -- "$work/x64/$dll" "$windows/system32/$dll"
+    done
+    mv --no-copy --update=none-fail -T -- "$WINEPREFIX" "./$leaf"
+)
+
+if [[ ${1-} == --help && $# == 1 ]]; then
+    usage
+    exit 0
+fi
+
+wine_prefix=
+wine_workdir=
+prepare_dxvk=
+prepare_dxvk32=
+if [[ ${1-} == --wine-prepare ]]; then
+    if (($# < 3 || $# > 4)) || [[ $2 != /* || $3 != /* || ( $# == 4 && $4 != /* ) ]]; then
+        usage >&2
+        exit 64
+    fi
+    wine_prefix=$2
+    prepare_dxvk=$3
+    prepare_dxvk32=${4-}
+elif [[ ${1-} == --wine-d3d11 ]]; then
+    if (($# < 4)) || [[ $2 != /* ]]; then
+        usage >&2
+        exit 64
+    fi
+    wine_prefix=$2
+    shift 2
+    if [[ ${1-} == --workdir ]]; then
+        if (($# < 4)) || [[ $2 != /* ]]; then
+            usage >&2
+            exit 64
+        fi
+        wine_workdir=$2
+        shift 2
+    fi
+fi
+if [[ -z $prepare_dxvk ]]; then
+    if (($# < 2)) || [[ $1 != -- || $2 != /* ]]; then
+        usage >&2
+        exit 64
+    fi
+    shift
+fi
+
+if [[ ! -x /usr/bin/FEX ]]; then
+    printf '%s\n' 'Install the Fedora FEX package before launching a guest application.' >&2
+    exit 69
+fi
+
+export FEX_APP_CONFIG=/usr/share/uke-control/compat/fex-native-vulkan.json
+if [[ ! -r $FEX_APP_CONFIG ]]; then
+    printf '%s\n' 'The Uke Control FEX Vulkan profile is unavailable.' >&2
+    exit 66
+fi
+unset FEX_THUNKCONFIG VK_DRIVER_FILES VK_ICD_FILENAMES
+
+if [[ -n $wine_prefix ]]; then
+    if [[ -z $prepare_dxvk && ( ! -d $wine_prefix || ! -w $wine_prefix || ! -r $wine_prefix/system.reg ) ]]; then
+        printf '%s\n' 'Select an initialized, writable Wine prefix.' >&2
+        exit 66
+    fi
+    if [[ -z ${WAYLAND_DISPLAY:-}${WAYLAND_SOCKET:-} ]]; then
+        printf '%s\n' 'Launch Wine Direct3D 11 from a Wayland session.' >&2
+        exit 69
+    fi
+
+    unset BASH_ENV DISPLAY WINEARCH WINELOADER WINESERVER WINEDLLPATH
+    if [[ -n $prepare_dxvk ]]; then
+        prepare_wine "$wine_prefix" "$prepare_dxvk" "$prepare_dxvk32"
+        exit
+    fi
+    export WINEPREFIX="$wine_prefix"
+    export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:+$WINEDLLOVERRIDES;}d3d11,dxgi=n"
+    # Fedora's Wine entry is an absolute alternatives link inside the guest.
+    if [[ -n $wine_workdir ]]; then
+        set -- /usr/bin/bash --norc -c '
+            cd -P -- "$1" || exit 66
+            shift
+            exec /usr/bin/wine "$@"
+        ' uke-fex-vulkan "$wine_workdir" "$@"
+    else
+        set -- /usr/bin/bash --norc -c 'exec /usr/bin/wine "$@"' uke-fex-vulkan "$@"
+    fi
+fi
+
+exec /usr/bin/FEX "$@"

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# KDE Plasma Workspace 6.8.3 translations and Uke additions.
+# From po/hsb/kcm_colors.po
+# Eduard Werner, 2005, 2008.
+# From po/hsb/kfontinst.po
+# Bianka Šwejdźic, 2005.
+# Eduard Werner, 2008.
+# From po/hsb/libkicker.po
+# Edward Wornar, 2021.
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-plymouth 1.2.0\n"
+"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Last-Translator: Uke contributors\n"
+"Language-Team: hsb\n"
+"Language: hsb\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Restart"
+msgstr "Znowa startować"
+
+msgid "Shut Down"
+msgstr "Hasnyć"
+
+msgid "Updating"
+msgstr "Aktualizuju"
+
+msgid "Error"
+msgstr "Zmylk"

@@ -1,265 +1,159 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
-#include "display-overlay.hpp"
-#include "wet-touch-filter.hpp"
+#include "native.hpp"
 #include <KLocalizedString>
-#include <QDBusPendingCallWatcher>
-#include <QDBusPendingReply>
-#include <QDBusVariant>
-#include <QDBusConnectionInterface>
-#include <QDBusServiceWatcher>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <memory>
-#include <QDir>
 #include <QFile>
-#include <QFileInfo>
-#include <QSaveFile>
 #include <QStandardPaths>
-#include <QtEndian>
-#include <algorithm>
-#include <sys/stat.h>
 
 namespace uq {
 namespace {
-QByteArray displayAttribute(const QString &path, qsizetype limit=64) {
-  QFile file(path);
-  return file.open(QIODevice::ReadOnly) ? file.read(limit) : QByteArray();
+QByteArray profileDataHome() {
+  return QFile::encodeName(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
 }
 
-QString fittedColourPanel() {
-  const QDir panels("/sys/bus/mipi-dsi/devices");
-  QString panel;
-  for (const auto &entry : panels.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-    const auto path = panels.filePath(entry);
-    if (!QFileInfo::exists(path+"/factory_color_profile")) continue;
-    if (!panel.isEmpty()) return {};
-    panel=path;
-  }
-  return panel;
-}
-
-QString storedProfilePath(const QString &profile) {
-  const auto directory=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-  return directory.isEmpty() ? QString() : directory+"/display/"+profile+".icc";
-}
-
-QString retainFactoryProfile(const QString &panel,const QString &profile) {
-  if (panel.isEmpty()) return {};
-  const auto path=storedProfilePath(profile);
-  const auto attribute=profile=="factory-p3" ? "/factory_icc_p3_d65" : "/factory_icc";
-  const auto data=displayAttribute(panel+attribute,4*1024*1024+1);
-  if (path.isEmpty() || data.size()<132 || data.size()>4*1024*1024 ||
-      qFromBigEndian<quint32>(data.constData())!=data.size() ||
-      data.mid(12,4)!="mntr" || data.mid(36,4)!="acsp")
-    return {};
-  if (displayAttribute(path,data.size()+1)==data) return path;
-  if (!QDir().mkpath(QFileInfo(path).absolutePath())) return {};
-  QSaveFile file(path);
-  if (!file.open(QIODevice::WriteOnly) ||
-      !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
-      file.write(data)!=data.size() || !file.commit())
-    return {};
-  return path;
-}
-
-QString internalConnector(const QJsonObject &data) {
-  static const QRegularExpression internal("^(?:DSI|eDP)-[0-9]{1,4}$");
-  const auto name=data.value("output").toString();
-  return internal.match(name).hasMatch() ? name : QString();
-}
-
-void startKScreen(QProcess *process,const QStringList &arguments) {
-  auto environment=QProcessEnvironment::systemEnvironment();
-  environment.insert("QT_QPA_PLATFORM","wayland");
-  environment.insert("LC_ALL","C");
-  process->setProcessEnvironment(environment);
-  process->start("/usr/bin/kscreen-doctor",arguments);
-}
-
-QString infraredDevice() {
-  QString result;
-  for (const auto &name : QDir("/sys/class/lirc").entryList({"lirc*"},QDir::Dirs | QDir::NoDotAndDotDot)) {
-    static const QRegularExpression node("^lirc[0-9]{1,4}$");
-    if (!node.match(name).hasMatch() ||
-        QFileInfo("/sys/class/lirc/"+name+"/device/device/driver").canonicalFilePath()!="/sys/bus/spi/drivers/ir-spi")
-      continue;
-    const QString path="/dev/"+name;
-    struct stat device{};
-    if (lstat(QFile::encodeName(path).constData(),&device)!=0 || !S_ISCHR(device.st_mode) ||
-        device.st_uid!=0 || (device.st_mode&S_IWOTH))
-      continue;
-    if (!result.isEmpty()) return {};
-    result=path;
-  }
-  return result;
-}
 }
 QVariantMap Settings::hardwarePolicies() const {
-  const QString helper="/usr/libexec/uke-control/hardware-policy";
-  const auto compatible=displayAttribute("/sys/firmware/devicetree/base/compatible",4096).split('\0');
-  const bool available=!fixture_.enabled && QFileInfo(helper).isExecutable() &&
-      compatible.contains("xiaomi,uke") && compatible.contains("qcom,sm7675");
-  const auto active=displayAttribute("/sys/module/msm/parameters/uke_dsi_dsc_sharing").trimmed();
-  const bool dscAvailable=available && (active=="N" || active=="Y");
-  const auto savedDsc=displayAttribute("/etc/uke-control/dsi-dsc-sharing").trimmed();
-  const bool dscEnabled=savedDsc=="on" || (savedDsc!="off" && active=="Y");
-  const bool cpuAvailable=available &&
-      displayAttribute("/sys/devices/system/cpu/cpu0/online").trimmed()=="1" &&
-      QFileInfo::exists("/sys/devices/system/cpu/cpu3/cpu_capacity") &&
-      QFileInfo::exists("/sys/devices/system/cpu/cpu3/online");
-  return {{"dscAvailable",dscAvailable},{"dscActive",active=="Y"},{"dscEnabled",dscEnabled},
-      {"dscPending",dscAvailable && dscEnabled!=(active=="Y")},
-      {"cpuAvailable",cpuAvailable},{"cpuEnabled",displayAttribute("/etc/uke-control/cpu-sleep").trimmed()=="on"},
-      {"busy",hardwarePolicyProcess_!=nullptr},{"error",hardwarePolicyError_}};
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> response(
+      uke_qt_hardware_policies(fixture_.enabled), uke_qt_text_drop);
+  auto result = response ? QJsonDocument::fromJson(QByteArray(response.get())).toVariant().toMap() : QVariantMap{};
+  result["busy"] = hardwarePolicyJob_ != nullptr;
+  result["error"] = hardwarePolicyError_;
+  return result;
 }
 
-void Settings::setHardwarePolicy(const QString &kind,bool enabled) {
-  if (fixture_.enabled || restricted_ || hardwarePolicyProcess_ || !topic_) return;
-  const auto policy=hardwarePolicies();
-  if ((kind=="dsc" && (topic_->id!="display" || !policy.value("dscAvailable").toBool())) ||
-      (kind=="cpu" && (topic_->id!="cpu" || !policy.value("cpuAvailable").toBool())) ||
-      (kind!="cpu" && kind!="dsc")) return;
-  auto *process=new QProcess(this);
-  hardwarePolicyProcess_=process;
+void Settings::setHardwarePolicy(const QString &kind, bool enabled) {
+  if (fixture_.enabled || restricted_ || hardwarePolicyJob_ || !topic_)
+    return;
+  const bool dsc = kind == "dsc" && topic_->id == "display";
+  const bool cpu = kind == "cpu" && topic_->id == "cpu";
+  if (!dsc && !cpu)
+    return;
+  const auto launch = uke_qt_hardware_policy_start(dsc, enabled);
+  if (!launch.admitted)
+    return;
+  hardwarePolicyJob_.reset(launch.job);
   hardwarePolicyError_.clear();
-  const auto done=[this,process,kind,enabled](bool ok) {
-    if (hardwarePolicyProcess_!=process) return;
-    hardwarePolicyProcess_=nullptr;
-    process->deleteLater();
-    const auto key=kind=="cpu" ? "cpuEnabled" : "dscEnabled";
-    if (!ok || hardwarePolicies().value(key).toBool()!=enabled)
-      hardwarePolicyError_=i18n("The hardware preference could not be saved.");
+  watchSettingJob(hardwarePolicyJob_, hardwarePolicyNotifier_, [this](UkeQtSettingOutcome outcome) {
+    if (outcome != UkeQtSettingConfirmed)
+      hardwarePolicyError_ = i18n("The hardware preference could not be saved.");
     emit changed();
-  };
-  connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
-          [done](int code,QProcess::ExitStatus status){done(status==QProcess::NormalExit && code==0);});
-  connect(process,&QProcess::errorOccurred,this,[done](QProcess::ProcessError error){if(error==QProcess::FailedToStart)done(false);});
-  process->setStandardOutputFile(QProcess::nullDevice());
-  process->setStandardErrorFile(QProcess::nullDevice());
-  process->start("/usr/bin/pkexec",{"/usr/libexec/uke-control/hardware-policy",kind,enabled?"on":"off"});
+  });
   emit changed();
 }
 
 QVariantMap Settings::notificationLed() const {
-  const auto data=data_.value("led.status");
-  const bool available=data.value("schema").toString()=="org.uke.control.rgb.v1" &&
-      data.value("available").toBool() && !errors_.contains("led.status");
-  return {{"available",available},{"testing",ledTesting_},{"settling",ledPending_ || !ledMethod_.isEmpty()},
-          {"camera",data.value("camera_integration_available").toBool()},
-          {"battery",data.value("battery_valid").toBool()},{"error",ledError_}};
+  const auto document = QJsonDocument(data_.value("led.status")).toJson(QJsonDocument::Compact);
+  const auto view = uke_qt_led_view(document.constData(), errors_.contains("led.status"));
+  return {{"available", view.available}, {"testing", led_.testing},
+          {"settling", led_.pending || led_.queued.kind != UkeQtLedIdle},
+          {"camera", view.camera}, {"battery", view.battery}, {"error", ledError_}};
 }
 void Settings::previewLed(const QColor &color,int percent) {
   if (fixture_.enabled || restricted_ || !topic_ || topic_->id!="led" || !color.isValid() ||
-      percent<1 || percent>100 || !notificationLed().value("available").toBool())
+      !notificationLed().value("available").toBool())
     return;
-  ledTesting_=true;
-  ledMethod_="SetColor";
-  ledArguments_={color.name(QColor::HexRgb),static_cast<uint>(percent)};
-  sendLed();
+  if (uke_qt_led_preview(&led_, color.rgb() & 0x00ffffffu, percent)) sendLed();
 }
 void Settings::stopLedPreview() {
-  if (!ledTesting_)
-    return;
-  ledTesting_=false;
-  ledMethod_="Automatic";
-  ledArguments_.clear();
-  sendLed();
+  if (uke_qt_led_automatic(&led_)) sendLed();
 }
 void Settings::sendLed() {
-  if (ledPending_ || ledMethod_.isEmpty())
+  const auto command = uke_qt_led_next(&led_);
+  if (command.kind == UkeQtLedIdle) return;
+  ledJob_.reset(uke_qt_led_start(command));
+  if (!ledJob_) {
+    finishLed(nullptr);
     return;
-  auto request=QDBusMessage::createMethodCall("org.senemos.Uke.Rgb","/org/senemos/Uke/Rgb",
-                                             "org.senemos.Uke.Rgb1",ledMethod_);
-  request.setArguments(ledArguments_);
-  request.setInteractiveAuthorizationAllowed(false);
-  ledMethod_.clear();
-  ledArguments_.clear();
-  ledPending_=true;
-  auto *watcher=new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(request,3000),this);
-  connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,watcher] {
-    const QDBusPendingReply<QString> reply=*watcher;
-    QJsonObject result;
-    if (!reply.isError() && reply.value().size()<=65536)
-      result=QJsonDocument::fromJson(reply.value().toUtf8()).object();
-    if (result.value("schema").toString()=="org.uke.control.rgb.v1" && result.value("available").toBool()) {
-      data_["led.status"]=result;
-      ledError_.clear();
-    } else {
-      ledError_=i18n("The notification light did not confirm the change.");
-      if (ledMethod_=="SetColor") ledMethod_.clear();
-    }
-    ledPending_=false;
-    watcher->deleteLater();
-    sendLed();
-    emit changed();
+  }
+  ledNotifier_ = std::make_unique<QSocketNotifier>(uke_qt_led_fd(ledJob_.get()), QSocketNotifier::Read, this);
+  connect(ledNotifier_.get(), &QSocketNotifier::activated, this, [this] {
+    const auto reply = uke_qt_led_take(ledJob_.get());
+    if (!reply.ready)
+      return;
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> report(reply.report, uke_qt_text_drop);
+    auto *notifier = ledNotifier_.release();
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+    ledJob_.reset();
+    finishLed(report.get());
   });
 }
+
+void Settings::finishLed(const char *report) {
+  if (report) {
+    data_["led.status"] = QJsonDocument::fromJson(QByteArray(report)).object();
+    ledError_.clear();
+  } else {
+    ledError_ = i18n("The notification light did not confirm the change.");
+  }
+  uke_qt_led_complete(&led_, report != nullptr);
+  sendLed();
+  emit changed();
+}
 QVariantMap Settings::infrared() const {
-  const auto device=fixture_.enabled?QString():infraredDevice();
-  return {{"available",!device.isEmpty() && QFileInfo("/usr/bin/ir-ctl").isExecutable()},
-          {"busy",irProcess_!=nullptr},{"message",irMessage_},{"error",irFailed_}};
+  return {{"available", !fixture_.enabled && uke_qt_infrared_available()},
+          {"busy", infraredJob_ != nullptr}, {"message", irMessage_}, {"error", irFailed_}};
 }
 void Settings::sendInfrared(const QString &code) {
-  static const QRegularExpression nec("^[0-9a-fA-F]{4}$");
-  if (fixture_.enabled || restricted_ || irProcess_ || !topic_ || topic_->id!="infrared" ||
-      !nec.match(code).hasMatch())
+  if (fixture_.enabled || restricted_ || infraredJob_ || !topic_ || topic_->id != "infrared")
     return;
-  const auto device=infraredDevice();
-  if (device.isEmpty() || !QFileInfo("/usr/bin/ir-ctl").isExecutable())
+  const auto bytes = code.toUtf8();
+  const auto launch = uke_qt_infrared_start(reinterpret_cast<const std::uint8_t *>(bytes.constData()), bytes.size());
+  if (!launch.admitted)
     return;
+  infraredJob_.reset(launch.job);
   irMessage_.clear();
-  irFailed_=false;
-  auto *process=new QProcess(this);
-  irProcess_=process;
-  const auto done=[this,process](bool ok) {
-    if (irProcess_!=process) return;
-    irProcess_=nullptr;
-    process->deleteLater();
-    irFailed_=!ok;
-    irMessage_=ok?i18n("Signal sent. Check the target device."):i18n("The transmitter could not send the signal in this session.");
+  irFailed_ = false;
+  watchSettingJob(infraredJob_, infraredNotifier_, [this](UkeQtSettingOutcome outcome) {
+    irFailed_ = outcome != UkeQtSettingConfirmed;
+    irMessage_ = irFailed_ ? i18n("The transmitter could not send the signal in this session.")
+                           : i18n("Signal sent. Check the target device.");
     emit changed();
-  };
-  connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
-          [done](int code,QProcess::ExitStatus status){done(status==QProcess::NormalExit && code==0);});
-  connect(process,&QProcess::errorOccurred,this,[done](QProcess::ProcessError error){if(error==QProcess::FailedToStart)done(false);});
-  process->setStandardOutputFile(QProcess::nullDevice());
-  process->setStandardErrorFile(QProcess::nullDevice());
-  process->start("/usr/bin/ir-ctl",{"--device",device,"--scancode","nec:0x"+code});
-  QTimer::singleShot(5000,process,[process]{if(process->state()!=QProcess::NotRunning)process->kill();});
+  });
   emit changed();
 }
 void Settings::watchDisplayOverlay() {
-  if (fixture_.enabled) return;
-  auto *watcher=new QDBusServiceWatcher(displayOverlayBusName,QDBusConnection::sessionBus(),
-      QDBusServiceWatcher::WatchForOwnerChange,this);
-  connect(watcher,&QDBusServiceWatcher::serviceOwnerChanged,this,[this] {
-    overlayPending_=false;
+  if (fixture_.enabled || overlayTask_ || !QGuiApplication::platformName().startsWith("wayland"))
+    return;
+  const auto executable = QFile::encodeName(QCoreApplication::applicationFilePath());
+  overlayTask_.reset(uke_qt_overlay_start(executable.constData()));
+  if (!overlayTask_)
+    return;
+  overlayNotifier_ = std::make_unique<QSocketNotifier>(uke_qt_overlay_fd(overlayTask_.get()), QSocketNotifier::Read, this);
+  connect(overlayNotifier_.get(), &QSocketNotifier::activated, this, [this] {
+    const auto updated = uke_qt_overlay_take(overlayTask_.get());
+    if (!updated.ready)
+      return;
+    overlayView_ = updated;
+    if (updated.notice == UkeQtOverlayLaunchFailed)
+      displayMessage_ = i18n("The display overlay could not start.");
+    else if (updated.notice == UkeQtOverlayChangeFailed)
+      displayMessage_ = i18n("KWin could not change the display overlay in this session.");
     emit changed();
   });
 }
 
-void Settings::setDisplayOverlay(bool enabled) {
-  if (fixture_.enabled || restricted_ || overlayPending_ || !topic_ || topic_->id!="display") return;
-  if (!desktopDisplay().value("overlayAvailable").toBool()) return;
-  auto bus=QDBusConnection::sessionBus();
-  if (enabled==desktopDisplay().value("overlayActive").toBool()) return;
-  overlayPending_=true;
-  displayMessage_.clear();
-  if (enabled) {
-    if (!QProcess::startDetached(QCoreApplication::applicationFilePath(),{"--display-overlay"}))
-      displayMessage_=i18n("The display overlay could not start.");
-  } else {
-    bus.asyncCall(QDBusMessage::createMethodCall(displayOverlayBusName,displayOverlayBusPath,
-        displayOverlayBusInterface,"Quit"),1500);
+void Settings::stopDisplayOverlayWatch() {
+  if (auto *notifier = overlayNotifier_.release()) {
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
   }
-  QTimer::singleShot(3000,this,[this,enabled] {
-    if (!overlayPending_) return;
-    overlayPending_=false;
-    if (desktopDisplay().value("overlayActive").toBool()!=enabled)
-      displayMessage_=i18n("KWin could not change the display overlay in this session.");
-    emit changed();
-  });
+  overlayTask_.reset();
+  overlayView_ = {};
+}
+
+void Settings::setDisplayOverlay(bool enabled) {
+  if (fixture_.enabled || restricted_ || !overlayTask_ || overlayView_.pending ||
+      !topic_ || topic_->id != "display" || !overlayView_.available || enabled == overlayView_.active)
+    return;
+  displayMessage_.clear();
+  overlayView_.pending = true;
+  uke_qt_overlay_request(overlayTask_.get(), enabled);
   emit changed();
 }
 
@@ -271,217 +165,179 @@ QVariantMap Settings::displayResources() const {
 }
 
 void Settings::readDisplayResources() {
-  if (fixture_.enabled || restricted_ || busy() || !topic_ || topic_->id!="display") return;
-  queue_<<QStringLiteral("kernel.display-resources");
-  next();
+  if (uke_qt_settings_reads_display(reads_.get(), fixture_.enabled, restricted_, topic_ && topic_->id == "display"))
+    next();
+}
+
+bool Settings::findMiracast() {
+  if (fixture_.enabled || restricted_ || !topic_ || topic_->id != "display")
+    return false;
+  miracast_.start();
+  return true;
+}
+
+bool Settings::connectMiracast(const QString &receiver, const QString &mode) {
+  if (fixture_.enabled || restricted_ || !topic_ || topic_->id != "display")
+    return false;
+  return miracast_.connectReceiver(receiver, mode);
 }
 
 QVariantMap Settings::desktopDisplay() const {
   const auto data=data_.value("desktop.plasma");
-  auto *bus=QDBusConnection::sessionBus().interface();
   const bool wayland=!fixture_.enabled && QGuiApplication::platformName().startsWith("wayland");
-  const bool overlayAvailable=wayland && bus && bus->isServiceRegistered("org.kde.KWin").value();
-  const bool overlayActive=overlayAvailable && bus->isServiceRegistered(displayOverlayBusName).value();
-  const auto parameter=[](const QString &path) { return displayAttribute(path).trimmed(); };
-  const auto ambient=wayland ? parameter("/sys/module/panel_xiaomi_o82/parameters/ambient_white_balance") : QByteArray();
-  const auto wetTouch=fixture_.enabled ? QByteArray() : wetTouchFilterValue(wetTouchFilterPath());
-  const auto panel=ambient=="Y" ? fittedColourPanel() : QString();
+  const auto wetTouch=fixture_.enabled ? -1 : uke_qt_wet_touch_filter_value();
+  const auto connector = data.value("output").toString().toUtf8();
+  const auto offered = wayland ? uke_qt_display_profiles(
+      reinterpret_cast<const std::uint8_t *>(connector.constData()), connector.size()) : 0;
   QVariantList profiles;
-  if (!panel.isEmpty() && !internalConnector(data).isEmpty()) {
+  if (offered & UkeQtHasEdid)
     profiles<<QVariantMap{{"id","edid"},{"title",i18n("Built-in display profile (EDID)")}};
-    if (parameter(panel+"/factory_color_profile")=="O82 Factory sRGB D65")
-      profiles<<QVariantMap{{"id","factory-srgb"},{"title",i18n("Factory sRGB · D65")}};
-    if (parameter(panel+"/factory_color_profile_p3_d65")=="O82 Factory Display P3 D65")
-      profiles<<QVariantMap{{"id","factory-p3"},{"title",i18n("Factory Display P3 · D65")}};
-  }
+  if (offered & UkeQtHasSrgb)
+    profiles<<QVariantMap{{"id","factory-srgb"},{"title",i18n("Factory sRGB · D65")}};
+  if (offered & UkeQtHasP3)
+    profiles<<QVariantMap{{"id","factory-p3"},{"title",i18n("Factory Display P3 · D65")}};
   return {{"brightness",data.value("automatic_brightness").toVariant()},
           {"rotation",data.value("rotation").toVariant()},
-          {"manualBrightness",brightnessMaximum_>0 && brightness_>=0 ? qRound(brightness_*100./brightnessMaximum_) : -1},
+          {"rotationPolicy",data.value("rotation_policy").toString()},
+          {"tabletRotationSupported",data.value("tablet_rotation_supported").toBool()},
+          {"manualBrightness", brightness_},
           {"output",data.value("output").toVariant()},
           {"available",data.value("schema").toString()=="org.uke.control.plasma.v1" &&
                        data.value("output").isString() && !errors_.contains("desktop.plasma")},
-          {"overlayAvailable",overlayAvailable},{"overlayActive",overlayActive},{"overlayPending",overlayPending_},
+          {"overlayAvailable",overlayView_.available},{"overlayActive",overlayView_.active},{"overlayPending",overlayView_.pending},
           {"ambientProfiles",profiles},{"ambientProfile",displayProfile_},{"ambientReading",displayProfileProbe_!=nullptr},
-          {"wetTouchAvailable",!wetTouch.isEmpty()},{"wetTouchEnabled",wetTouch=="1"},
-          {"liveVrr",!fixture_.enabled && parameter("/sys/module/msm/parameters/o82_vrr_floor_api")=="1"},
-          {"busy",displayProcess_!=nullptr},{"message",displayMessage_},{"error",displayFailed_}};
+          {"wetTouchAvailable",wetTouch>=0},{"wetTouchEnabled",wetTouch==1},
+          {"liveVrr",!fixture_.enabled && uke_qt_display_live_vrr()},
+          {"busy",displayJob_!=nullptr},{"message",displayMessage_},{"error",displayFailed_}};
 }
 void Settings::readDisplayProfile(const QString &expected) {
-  if (fixture_.enabled || displayProfileProbe_ || desktopDisplay().value("ambientProfiles").toList().isEmpty()) return;
-  const auto connector=internalConnector(data_.value("desktop.plasma"));
-  auto *process=new QProcess(this);
-  displayProfileProbe_=process;
-  const auto done=[this,process,connector,expected](bool ok) {
-    if (displayProfileProbe_!=process) return;
-    displayProfileProbe_=nullptr;
-    auto output=QString::fromUtf8(process->readAllStandardOutput());
-    process->deleteLater();
-    output.remove(QRegularExpression(QString(QChar(0x1b))+R"(\[[0-9;]*m)"));
-    QString source,icc;
-    bool internal=false;
-    static const QRegularExpression header(R"(^Output:\s+\d+\s+(\S+))");
-    if (ok) for (const auto &line : output.split('\n')) {
-      const auto match=header.match(line);
-      if (match.hasMatch()) internal=match.captured(1)==connector;
-      if (!internal) continue;
-      const auto field=line.trimmed();
-      if (field.startsWith("Color profile source:")) source=field.sliced(21).trimmed();
-      if (field.startsWith("ICC profile:")) icc=field.sliced(12).trimmed();
-    }
-    displayProfile_.clear();
-    if (source=="EDID") displayProfile_="edid";
-    if (source=="ICC") {
-      for (const auto &profile : {QStringLiteral("factory-srgb"),QStringLiteral("factory-p3")})
-        if (icc==storedProfilePath(profile)) displayProfile_=profile;
-    }
-    if (!expected.isEmpty()) {
-      displayFailed_=displayProfile_!=expected;
-      displayMessage_=displayFailed_ ? i18n("Plasma did not confirm the selected display profile.")
-                                     : i18n("Display profile applied.");
-    }
-    emit changed();
-  };
-  connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
-          [done](int code,QProcess::ExitStatus status){done(status==QProcess::NormalExit && code==0);});
-  connect(process,&QProcess::errorOccurred,this,[done](QProcess::ProcessError error){if(error==QProcess::FailedToStart)done(false);});
-  process->setStandardErrorFile(QProcess::nullDevice());
-  startKScreen(process,{"--outputs"});
-  QTimer::singleShot(5000,process,[process]{if(process->state()!=QProcess::NotRunning)process->kill();});
+  if (fixture_.enabled || displayProfileProbe_ || displayJob_)
+    return;
+  if (desktopDisplay().value("ambientProfiles").toList().isEmpty()) {
+    if (!expected.isEmpty())
+      finishDisplayProfile(UkeQtDisplayUnknown, expected);
+    return;
+  }
+  const auto connector = data_.value("desktop.plasma").value("output").toString().toUtf8();
+  const auto home = profileDataHome();
+  displayProfileProbe_.reset(uke_qt_display_probe_start(
+      reinterpret_cast<const std::uint8_t *>(connector.constData()), connector.size(), home.constData()));
+  if (!displayProfileProbe_) {
+    finishDisplayProfile(UkeQtDisplayUnknown, expected);
+    return;
+  }
+  displayProfileNotifier_ = std::make_unique<QSocketNotifier>(
+      uke_qt_display_probe_fd(displayProfileProbe_.get()), QSocketNotifier::Read, this);
+  connect(displayProfileNotifier_.get(), &QSocketNotifier::activated, this, [this, expected] {
+    const auto result = uke_qt_display_probe_take(displayProfileProbe_.get());
+    if (result == UkeQtDisplayPending)
+      return;
+    auto *notifier = displayProfileNotifier_.release();
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+    displayProfileProbe_.reset();
+    finishDisplayProfile(result, expected);
+  });
   emit changed();
 }
 
-void Settings::setDisplayPreference(const QString &id,const QString &value) {
-  const bool wetTouch = id == "touch.wet-filter";
-  if (fixture_.enabled || restricted_ || displayProcess_ || !topic_ || topic_->id!="display" ||
-      (!wetTouch && id!="display.ambient-color" && !desktopDisplay().value("available").toBool()))
-    return;
-  QStringList args;
-  QString program="/usr/bin/uke-control";
-  const bool colour=id=="display.ambient-color";
-  if (wetTouch) {
-    if ((value!="0" && value!="1") || !desktopDisplay().value("wetTouchAvailable").toBool()) return;
-    program="/usr/bin/pkexec";
-    args << QStringLiteral("/usr/libexec/uke-control-qt/wet-touch-filter") << value;
-  } else if (colour) {
-    if (displayProfileProbe_) return;
-    const auto profiles=desktopDisplay().value("ambientProfiles").toList();
-    if (std::none_of(profiles.begin(),profiles.end(),[&](const auto &profile){
-          return profile.toMap().value("id").toString()==value;
-        })) return;
-    const auto output="output."+internalConnector(data_.value("desktop.plasma"))+'.';
-    program="/usr/bin/kscreen-doctor";
-    if (value=="edid") {
-      args<<output+"colorProfileSource.EDID";
-    } else {
-      const auto path=retainFactoryProfile(fittedColourPanel(),value);
-      if (path.isEmpty()) {
-        displayFailed_=true;
-        displayMessage_=i18n("The fitted panel’s factory profile could not be opened.");
-        emit changed();
-        return;
-      }
-      args<<output+"iccprofile."+path<<output+"colorProfileSource.ICC";
-    }
-  } else try {
-    if (id!="desktop.brightness" && id!="desktop.rotation") return;
-    const auto &descriptor=action(id.toStdString());
-    if (descriptor.access!=Access::user || descriptor.effect!=Effect::device || descriptor.parameters.size()!=1)
-      return;
-    const auto request=plan(descriptor.id,{{descriptor.parameters.front().id,value.toStdString()}});
-    if (request.argv.empty() || request.argv.front()!="/usr/bin/uke-control") return;
-    for (auto it=request.argv.begin()+1;it!=request.argv.end();++it)
-      args << QString::fromStdString(*it);
-  } catch (const std::exception &) {
-    return;
+void Settings::finishDisplayProfile(UkeQtDisplayProfileResult result, const QString &expected) {
+  switch (result) {
+  case UkeQtDisplayEdid: displayProfile_ = QStringLiteral("edid"); break;
+  case UkeQtDisplaySrgb: displayProfile_ = QStringLiteral("factory-srgb"); break;
+  case UkeQtDisplayP3: displayProfile_ = QStringLiteral("factory-p3"); break;
+  default: displayProfile_.clear(); break;
   }
+  if (!expected.isEmpty()) {
+    displayFailed_ = displayProfile_ != expected;
+    displayMessage_ = displayFailed_ ? i18n("Plasma did not confirm the selected display profile.")
+                                    : i18n("Display profile applied.");
+  }
+  emit changed();
+}
+
+void Settings::setDisplayPreference(const QString &id, const QString &value) {
+  const bool wetTouch = id == "touch.wet-filter";
+  const bool colour = id == "display.ambient-color";
+  if (fixture_.enabled || restricted_ || displayJob_ || !topic_ || topic_->id != "display")
+    return;
+  UkeQtSettingLaunch launch{};
+  if (wetTouch) {
+    if ((value != "0" && value != "1") || uke_qt_wet_touch_filter_value() < 0)
+      return;
+    launch = uke_qt_display_wet_touch_start(value == "1");
+  } else if (colour) {
+    if (displayProfileProbe_ || !QGuiApplication::platformName().startsWith("wayland"))
+      return;
+    const auto connector = data_.value("desktop.plasma").value("output").toString().toUtf8();
+    const auto profile = value.toUtf8(), home = profileDataHome();
+    launch = uke_qt_display_apply_profile(
+        reinterpret_cast<const std::uint8_t *>(connector.constData()), connector.size(),
+        reinterpret_cast<const std::uint8_t *>(profile.constData()), profile.size(), home.constData());
+  } else {
+    const auto display = desktopDisplay();
+    if (!display.value("available").toBool() ||
+        (id == "desktop.rotation" && value == "tablet" && !display.value("tabletRotationSupported").toBool()))
+      return;
+    const auto name = id.toUtf8(), setting = value.toUtf8();
+    launch = uke_qt_desktop_preference_start(
+        reinterpret_cast<const std::uint8_t *>(name.constData()), name.size(),
+        reinterpret_cast<const std::uint8_t *>(setting.constData()), setting.size());
+  }
+  if (!launch.admitted)
+    return;
+  displayJob_.reset(launch.job);
   displayMessage_.clear();
-  displayFailed_=false;
-  auto *process=new QProcess(this);
-  displayProcess_=process;
-  const auto done=[this,process,colour,value,wetTouch](bool ok) {
-    if (displayProcess_!=process) return;
-    displayProcess_=nullptr;
-    process->deleteLater();
-    displayFailed_=!ok;
-    displayMessage_=ok ? QString() : wetTouch ? i18n("The wet touch filter could not be changed.")
-                                             : i18n("The desktop could not apply this preference.");
+  displayFailed_ = false;
+  watchSettingJob(displayJob_, displayNotifier_, [this, colour, value, wetTouch](UkeQtSettingOutcome outcome) {
+    const bool ok = outcome == UkeQtSettingConfirmed;
+    displayFailed_ = !ok;
+    if (outcome == UkeQtSettingProfileUnavailable)
+      displayMessage_ = i18n("The fitted panel’s factory profile could not be opened.");
+    else if (!ok)
+      displayMessage_ = wetTouch ? i18n("The wet touch filter could not be changed.")
+                                 : i18n("The desktop could not apply this preference.");
     if (colour && ok) readDisplayProfile(value);
-    else if (!colour && topic_ && topic_->id=="display") refresh();
+    else if (!colour && topic_ && topic_->id == "display") refresh();
     else emit changed();
-  };
-  connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
-          [done](int code,QProcess::ExitStatus status){done(status==QProcess::NormalExit && code==0);});
-  connect(process,&QProcess::errorOccurred,this,[done](QProcess::ProcessError error){if(error==QProcess::FailedToStart)done(false);});
-  process->setStandardOutputFile(QProcess::nullDevice());
-  process->setStandardErrorFile(QProcess::nullDevice());
-  if (colour) startKScreen(process,args);
-  else process->start(program,args);
-  QTimer::singleShot(wetTouch ? 90000 : 15000, process,
-      [process]{if(process->state()!=QProcess::NotRunning)process->kill();});
+  });
   emit changed();
 }
 void Settings::readScreenBrightness() {
-  if (fixture_.enabled) return;
-  const auto generation=brightnessGeneration_;
-  const QString service="org.kde.ScreenBrightness", path="/org/kde/ScreenBrightness";
-  auto request=QDBusMessage::createMethodCall(service,path,"org.freedesktop.DBus.Properties","Get");
-  request.setArguments({service,QStringLiteral("DisplaysDBusNames")});
-  auto bus=QDBusConnection::sessionBus();
-  auto *watcher=new QDBusPendingCallWatcher(bus.asyncCall(request,1500),this);
-  connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,watcher,generation,service,path,bus] {
-    const QDBusPendingReply<QDBusVariant> reply=*watcher;
-    watcher->deleteLater();
-    if (reply.isError() || generation!=brightnessGeneration_) return;
-    auto names=reply.value().variant().toStringList();
-    static const QRegularExpression display("^display[0-9]{1,8}$");
-    names.removeIf([](const QString &name){return !display.match(name).hasMatch();});
-    if (names.isEmpty() || names.size()>16) return;
-    auto remaining=std::make_shared<qsizetype>(names.size());
-    auto internal=std::make_shared<QList<QPair<QString,QVariantMap>>>();
-    for (const auto &name : names) {
-      auto properties=QDBusMessage::createMethodCall(service,path+"/"+name,"org.freedesktop.DBus.Properties","GetAll");
-      properties.setArguments({QStringLiteral("org.kde.ScreenBrightness.Display")});
-      auto *worker=new QDBusPendingCallWatcher(bus.asyncCall(properties,1500),this);
-      connect(worker,&QDBusPendingCallWatcher::finished,this,[this,worker,generation,name,remaining,internal] {
-        const QDBusPendingReply<QVariantMap> answer=*worker;
-        worker->deleteLater();
-        if (generation!=brightnessGeneration_) return;
-        if (!answer.isError() && answer.value().value("IsInternal").toBool())
-          internal->push_back({name,answer.value()});
-        if (--*remaining==0 && internal->size()==1) {
-          const auto data=internal->first().second;
-          screenBrightnessId_=internal->first().first;
-          screenBrightnessRangeChanged(screenBrightnessId_,data.value("Brightness").toInt(),data.value("MaxBrightness").toInt());
-        }
-      });
+  if (fixture_.enabled || brightnessTask_)
+    return;
+  brightnessTask_.reset(uke_qt_brightness_start());
+  if (!brightnessTask_)
+    return;
+  brightnessNotifier_ = std::make_unique<QSocketNotifier>(uke_qt_brightness_fd(brightnessTask_.get()), QSocketNotifier::Read, this);
+  connect(brightnessNotifier_.get(), &QSocketNotifier::activated, this, [this] {
+    const auto event = uke_qt_brightness_take(brightnessTask_.get());
+    if (event.kind == UkeQtBrightnessPending)
+      return;
+    if (event.kind == UkeQtBrightnessState) {
+      brightness_ = event.percent;
+      brightnessRevision_ = event.revision;
+    } else {
+      displayFailed_ = true;
+      displayMessage_ = i18n("The desktop could not apply this preference.");
     }
+    emit changed();
   });
 }
-void Settings::screenBrightnessChanged(const QString &id,int value,const QString &,const QString &) {
-  if (id==screenBrightnessId_ && value>=0 && value<=brightnessMaximum_) {brightness_=value;emit changed();}
-}
-void Settings::screenBrightnessRangeChanged(const QString &id,int value,int maximum) {
-  if (id==screenBrightnessId_ && maximum>0 && maximum<=1000000 && value>=0 && value<=maximum) {
-    brightnessMaximum_=maximum;
-    brightness_=value;
-    emit changed();
+void Settings::stopScreenBrightness() {
+  if (auto *notifier = brightnessNotifier_.release()) {
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
   }
+  brightnessTask_.reset();
+  brightnessRevision_ = 0;
+  brightness_ = -1;
 }
 void Settings::setScreenBrightness(int percent) {
-  if (fixture_.enabled || restricted_ || !topic_ || topic_->id!="display" || screenBrightnessId_.isEmpty() ||
-      brightnessMaximum_<=0 || percent<1 || percent>100)
+  if (fixture_.enabled || restricted_ || !topic_ || topic_->id != "display" || !brightnessTask_ || brightness_ < 0)
     return;
-  auto request=QDBusMessage::createMethodCall("org.kde.ScreenBrightness","/org/kde/ScreenBrightness/"+screenBrightnessId_,
-                                             "org.kde.ScreenBrightness.Display","SetBrightness");
-  request.setArguments({qMax(1,qRound(percent*brightnessMaximum_/100.)),uint(0)});
-  auto *watcher=new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(request,1500),this);
-  connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,watcher] {
-    if (watcher->isError()) {
-      displayFailed_=true;
-      displayMessage_=i18n("The desktop could not apply this preference.");
-      emit changed();
-    }
-    watcher->deleteLater();
-  });
+  uke_qt_brightness_set(brightnessTask_.get(), brightnessRevision_, percent);
 }
 }

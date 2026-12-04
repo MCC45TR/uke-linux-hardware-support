@@ -140,8 +140,9 @@ uke-power)
     [[ ${#batteries[@]} == 1 && -f ${batteries[0]} ]]
     printf '%s\t%s\n' uke-battery-observer "${batteries[0]}" >>"$stage/inputs";;
 uke-extras)
-    make -C components/uke-desktop-packaging srpm PACKAGE=plymouth-uke outdir="$root/components/uke-desktop-packaging/build/srpm/plymouth-uke" >"$stage/local.log"
-    printf '%s\t%s\n' uke-plymonth "$root/components/uke-desktop-packaging/build/srpm/plymouth-uke/uke-plymonth-1.0.2-4$(rpm --eval '%{?dist}').src.rpm" >"$stage/inputs";;
+    make -C components/uke-desktop-packaging srpm PACKAGE=plymouth-uke outdir="$stage/plymouth" >"$stage/local.log"
+    themes=("$stage/plymouth/"*.src.rpm); [[ ${#themes[@]} == 1 && -s ${themes[0]} ]]
+    printf '%s\t%s\n' uke-plymonth "${themes[0]}" >"$stage/inputs";;
 uke-additional)
     make -C components/uke-video srpm outdir="$stage/video" >"$stage/local.log"
     backends=("$stage/video/SRPMS/"*.src.rpm)

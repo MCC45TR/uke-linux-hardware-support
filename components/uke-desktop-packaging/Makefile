@@ -1,9 +1,10 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -Eeuo pipefail -c
 .ONESHELL:
-.PHONY: validate srpm track-stable track-rawhide
+.PHONY: validate srpm theme-sources track-stable track-rawhide
 PACKAGE ?= plymouth-uke
 outdir ?= $(CURDIR)/build/srpm/$(PACKAGE)
+theme_version := $(shell sed -n 's/^Version: //p' packaging/plymouth-uke/plymouth-uke.spec)
 validate:
 	jq -e '.device == "uke" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '(.commit|test("^[a-f0-9]{40}$$")) and (.sha256|test("^[a-f0-9]{64}$$")) and (.version|test("^[0-9]+[.][0-9]+$$")) and .hardware_specific==false and .hardware_tested==false' manifests/material-decoration.json >/dev/null
@@ -37,12 +38,16 @@ srpm: validate
 		cp manifests/material-decoration.json "$$top/SOURCES/material-decoration-source-lock.json"
 		cp packaging/material-decoration/*.patch "$$top/SOURCES/"
 	else
-		tar --sort=name --mtime=@1791158400 --owner=0 --group=0 --numeric-owner -cJf "$$top/SOURCES/uke-plymonth-1.0.2.tar.xz" --transform 's,^,uke-plymonth-1.0.2/,' LICENSE README.md src/plymouth-uke tests/plymouth-parser.cpp
+		$(MAKE) theme-sources outdir="$$top/SOURCES"
 	fi
 	cp "packaging/$(PACKAGE)/$(PACKAGE).spec" "$$top/SPECS/"
 	rpmbuild -bs --nodeps --target aarch64 --define "_topdir $$top" "$$top/SPECS/$(PACKAGE).spec"
 	mkdir -p "$(outdir)"
 	install -m644 "$$top/SRPMS/"*.src.rpm "$(outdir)/"
+theme-sources:
+	mkdir -p "$(outdir)"
+	tar --sort=name --mtime=@1796162400 --owner=0 --group=0 --numeric-owner -cJf "$(outdir)/uke-plymonth-$(theme_version).tar.xz" \
+		--transform 's,^,uke-plymonth-$(theme_version)/,' LICENSE README.md src/plymouth-uke tests/plymouth-physical.cpp
 track-rawhide:
 	bash ../../packaging/families/host/track-rawhide.sh
 track-stable:

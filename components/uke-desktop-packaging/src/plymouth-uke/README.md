@@ -1,32 +1,33 @@
 # Uke Plymouth theme
 
-22 October 2026. Target: Fedora Rawhide AArch64, Xiaomi Pad 7 / POCO Pad X1.
+The original Fedora Plymouth engine loads the Uke splash plugin. The tablet
+logo comes from the live device-tree model on `xiaomi,uke`. POCO Pad X1 and
+Xiaomi Pad 7 use their respective artwork. Unidentified models show Fedora
+branding. Each display uses cached DRM geometry when available. Ambiguous or
+missing dimensions use the 96-DPI fallback. A newly available display uses
+the current splash state through Plymouth's display callbacks.
 
-The artwork and script originate from
-[`Nabu-Fedora-Rawhide-Builder` at `67b6bb2398195bd026dae7e6258681a9c3420f08`](https://github.com/MCC45TR/Nabu-Fedora-Rawhide-Builder/tree/67b6bb2398195bd026dae7e6258681a9c3420f08/packaging/copr/senemos-nabu-plymouth/source).
-`LICENSE.Nabu` retains its MIT copyright and permission notice. Xiaomi and
-Fedora artwork retain their original identities; this package claims no
-trademark ownership or endorsement.
+Offline updates show the provider's status and a percentage when it supplies
+one. Reboot has a moving blue bar. Power off contracts a neutral bar and ends
+its timer. A systemd failure changes the boot bar to red and displays the
+service unit name below it while the splash is active. Passwords remain
+masked. Plymouth's renderer supplies the available keyboard layout and Caps
+Lock state. The charge-only boot screen is provided separately by Uke Control.
 
-The archived source SHA-256 is
-`f2869dd426dc7f0c2f7c7f8d02852f0eb4293661dad0dcb801f22d64b5f718ec`.
-The five PNG assets are unchanged. Xiaomi is 312 × 312 pixels and Fedora is
-427 × 120 pixels, with a 40-pixel lower margin. The script centers artwork using
-the current renderer dimensions and pulses the progress bar during shutdown.
-Boot and offline-update progress, messages, questions and password prompts
-retain the original callbacks.
+The `uke-plymouth` gettext domain includes every locale from KDE Plasma
+Workspace 6.8.3 at `4302f699329ebb155097beaab2d5aabbb21e33b3`. Catalog comments
+credit the upstream translators. Uke adds translations where the source
+catalogs lack a string. Locale and font selection follow the system's
+Plymouth environment. The early initramfs can use a smaller set of fonts.
 
-The existing package name is `uke-plymonth`. Core recommends it through RPM
-weak dependencies. Install/upgrade selects this theme when the current choice
-is a distribution default; a custom theme remains selected. Removal resets the
-selection only when this theme is selected. Distribution service conditions,
-including `plymouth.enable=0`, remain authoritative. The four service drop-ins
-use Plymouth's standard `--graphical-boot` option and `PLYMOUTH_FORCE_SCALE=1`;
-they do not edit the kernel command line or global DPI configuration.
+The current Fedora RPM owner is `uke-core-meta`. Its compatibility
+capabilities retain the previous theme name. A kernel build must explicitly
+compose and verify the embedded copy. Updating the installed theme does not
+change a written A/B boot image.
 
-The original Fedora daemon, plugins and systemd units are dependencies. No Nabu
-COPR, patched daemon, kernel setting, device geometry, boot writer or Python
-payload is installed. The existing minimal initramfs remains unchanged; the
-boot splash starts after root mount, and shutdown uses Fedora's original units.
-Source, package and host-renderer checks do not establish physical Uke boot,
-display handoff, shutdown or offline-update acceptance.
+Xiaomi and Fedora artwork comes from the
+[Nabu theme](https://github.com/MCC45TR/Nabu-Fedora-Rawhide-Builder/tree/67b6bb2398195bd026dae7e6258681a9c3420f08/packaging/copr/senemos-nabu-plymouth/source)
+and retains the `LICENSE.Nabu` notice. The POCO wordmark is the original
+[Xiaomi POCO site asset](https://i02.appmifile.com/930_operatorx_operatorx_xm/04/07/2024/3e49f982a9641e9f0e3e351927c61a77.png).
+All trademarks remain with their owners. Theme code and translated catalogs
+use the GPL-2.0-or-later license.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="DROP">
+  <short>Uke Miracast</short>
+  <description>Temporary Wi-Fi Direct network for a selected Miracast display.</description>
+  <service name="dhcp"/>
+  <port port="7236" protocol="tcp"/>
+</zone>

@@ -1,0 +1,46 @@
+{
+  "schema_version": 3,
+  "super_bytes": 4294967296,
+  "phase": "ready",
+  "partition_table_changes": false,
+  "layout_kind": "liblp",
+  "metadata_size": 65536,
+  "metadata_slots": 3,
+  "metadata_reserved_bytes": 405504,
+  "alignment_bytes": 1048576,
+  "first_logical_byte": 1048576,
+  "usable_payload_bytes": 4293918720,
+  "alignment_padding_bytes": 643072,
+  "group": {
+    "name": "uke_linux",
+    "maximum_size": 4293918720
+  },
+  "allocation_order": [
+    "system_b",
+    "system_a"
+  ],
+  "rescue_relocation_required": false,
+  "partitions": [
+    {
+      "name": "system_a",
+      "label": "linux_swap",
+      "role": "swap",
+      "format": "swap",
+      "bytes": 3435134976,
+      "start_byte": 859832320,
+      "percentage": 80
+    },
+    {
+      "name": "system_b",
+      "label": "FEDORA_RESCUE",
+      "role": "fedora-live-rescue",
+      "format": "ext4",
+      "bytes": 858783744,
+      "start_byte": 1048576,
+      "percentage": 20
+    }
+  ],
+  "opt_partition": false,
+  "android_restore": "restore matching stock super and boot cohort; GPT geometry remains unchanged",
+  "physical_acceptance": false
+}

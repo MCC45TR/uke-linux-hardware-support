@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "native.hpp"
 #include <QtConcurrentRun>
 #include <KLocalizedString>
-#include <QDBusPendingCallWatcher>
-#include <QDBusPendingReply>
 #include <QNetworkInterface>
 #include <QStorageInfo>
 #include <QLibraryInfo>
-#include <QProcess>
 #include <QSet>
 #include <algorithm>
 #include <cmath>
+#include <memory>
 namespace uq {
-QVariantMap platformBoardInformation();
-QVariantList platformComponentInformation();
-QVariantMap platformSensorInformation();
+QByteArray platformDeviceInventory();
 namespace {
 QString unknown() { return i18n("Not reported"); }
 QString value(const QJsonValue &v) {
@@ -177,26 +174,13 @@ QVariantList informationRows(const QString &id,const QJsonObject &data) {
   walk(d,0);return rows;
 }
 Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
-  watchDisplayOverlay();
-  connect(&deviceInventory_,&QFutureWatcher<QVariantList>::finished,this,[this] {
+  connect(&deviceInventory_,&QFutureWatcher<QByteArray>::finished,this,[this] {
     deviceBoard_=deviceInventory_.result();
     deviceInventoryLoading_=false;
     emit deviceInformationChanged();
   });
-  kernelTimeout_.setSingleShot(true);
-  connect(&kernelTimeout_,&QTimer::timeout,this,[this]{if(kernel_)kernel_->kill();});
-  poll_.setInterval(50);
-  connect(&poll_,&QTimer::timeout,this,[this] {
-    if(!query_)return;query_->poll();const auto r=query_->result();
-    if(!r.running){poll_.stop();query_.reset();finish(r);}
-  });
   simulated_.setSingleShot(true);
-  connect(&simulated_,&QTimer::timeout,this,[this] {finish(fixture_.result(current_.toStdString()));});
-  auto session=QDBusConnection::sessionBus();
-  session.connect("org.kde.ScreenBrightness","/org/kde/ScreenBrightness","org.kde.ScreenBrightness","BrightnessChanged",
-                  this,SLOT(screenBrightnessChanged(QString,int,QString,QString)));
-  session.connect("org.kde.ScreenBrightness","/org/kde/ScreenBrightness","org.kde.ScreenBrightness","BrightnessRangeChanged",
-                  this,SLOT(screenBrightnessRangeChanged(QString,int,int)));
+  connect(&simulated_,&QTimer::timeout,this,[this] {finish(fixture_.result(currentRead().toStdString()));});
 }
 Settings::~Settings(){stop();}
 QVariantMap Settings::topic()const {
@@ -246,12 +230,12 @@ QString Settings::summary(int area)const {
 QVariantList Settings::information()const {
   QVariantList out;if(!topic_)return out;
   for(const auto &id:topic_->reads) {
-    if(id=="channel.status"||id=="usb.status")continue;
+    if(id=="channel.status"||id=="usb.status"||id=="charge.night-status")continue;
     if(id=="update.status"&&!bootReport().isEmpty())continue;
     const bool kernel=id.startsWith("kernel.");
     const bool cached=data_.contains(id);
     const bool failed=errors_.contains(id);
-    const bool loading=current_==id;
+    const bool loading=currentRead()==id;
     QString title=topic_->title;
     if(id=="battery.cells")
       title=i18n("Battery cells");
@@ -268,7 +252,7 @@ QVariantList Settings::information()const {
       QVariantMap card{{"key",id},{"title",title},{"rows",rows}};
       if(rows.isEmpty()) {
         card["message"]=loading?i18n("Reading…"):failed?errors_.value(id):
-                        queue_.contains(id)?i18n("Waiting to read…"):cached?i18n("No summary available. Open Technical Tools for the original output."):i18n("Not checked");
+                        uke_qt_settings_reads_waiting(reads_.get(), id.toUtf8().constData())?i18n("Waiting to read…"):cached?i18n("No summary available. Open Technical Tools for the original output."):i18n("Not checked");
       }
       sections<<card;
     }
@@ -319,35 +303,111 @@ QVariantMap Settings::chargingThresholds() const {
   const auto admission=data.value("admission").toObject();
   const int start=saved.value("reported_start_percent").toInt(-1);
   const int stop=saved.value("reported_end_percent").toInt(-1);
-  const bool valid=saved.value("firmware_get_complete").toBool() &&
-      saved.value("exit_status").toInt(-1)==0 && start>=0 && start<stop && stop<=100;
-  const bool stale=errors_.contains("kernel.charging") && valid;
+  const bool observed=saved.value("firmware_get_complete").toBool() &&
+      saved.value("exit_status").toInt(-1)==0;
+  const bool valid=observed && start>=0 && start<stop && stop<=100;
+  const bool stale=errors_.contains("kernel.charging") && observed;
   return {
       {"available",valid}, {"start",start}, {"stop",stop},
       {"enabled",saved.value("reported_enabled").toVariant()},
       {"physicalStopVerified",saved.value("physical_charge_stopped").isBool() &&
                               saved.value("physical_charge_stopped").toBool()},
       {"stale",stale}, {"stamp",stamps_.value("kernel.charging")},
+      {"applying",chargeThresholdJob_ != nullptr},
+      {"applyMessage",chargeThresholdMessage_}, {"applyFailed",chargeThresholdFailed_},
       {"profileUnqualified",admission.value("reason").toString()=="control_profile_unqualified"},
-      {"admitted",valid && !stale && !busy() && admission.value("threshold_admission_ready").toBool()}
+      {"admitted",observed && !stale && !busy() && !chargeThresholdJob_ &&
+          (valid || (start==0 && stop==0 && saved.value("reported_enabled")==QJsonValue(false))) &&
+          admission.value("threshold_admission_ready").toBool()}
   };
 }
-QVariantList Settings::chargingBands() const {
-  static const QRegularExpression bandId("^hold([0-9]{2})-([0-9]{2,3})$");
-  QVariantList bands;
-  for(const auto &choice:actionChoices("charge.mode","mode")) {
-    const auto name=choice.toMap().value("value").toString();
-    const auto match=bandId.match(name);
-    if(!match.hasMatch())continue;
-    const int start=match.captured(1).toInt();
-    const int stop=match.captured(2).toInt();
-    if(start<stop && stop<=100)
-      bands<<QVariantMap{{"mode",name},{"start",start},{"stop",stop}};
-  }
-  std::sort(bands.begin(),bands.end(),[](const QVariant &left,const QVariant &right) {
-    return left.toMap().value("start").toInt()<right.toMap().value("start").toInt();
+QVariantMap Settings::nightChargingSchedule() const {
+  const auto id = QStringLiteral("charge.night-status");
+  const auto report = data_.value(id);
+  if (report.value("schema_version").toInt(-1) != 1 ||
+      report.value("kind").toString() != QStringLiteral("uke_charge_night_schedule"))
+    return {};
+
+  const auto flag = [&report](const QString &name) {
+    const auto value = report.value(name);
+    return value.isBool() ? QVariant(value.toBool()) : QVariant();
+  };
+  return {{"reported", true},
+          {"available", flag("available")},
+          {"enabled", flag("enabled")},
+          {"active", flag("active")},
+          {"stale", errors_.contains(id)},
+          {"reading", currentRead() == id}};
+}
+bool Settings::verifiedChargingThresholds(const QJsonObject &reply, int start, int end) {
+  const auto bytes = QJsonDocument(reply).toJson(QJsonDocument::Compact);
+  return uke_qt_charge_thresholds_verified(reinterpret_cast<const std::uint8_t *>(bytes.constData()), bytes.size(), start, end);
+}
+bool Settings::applyChargingThresholds(const QString &start, const QString &end) {
+  if (fixture_.enabled || restricted_ || chargeThresholdJob_)
+    return false;
+
+  const auto first = start.toUtf8(), last = end.toUtf8();
+  chargeThresholdJob_.reset(uke_qt_charge_apply_start(
+      reinterpret_cast<const std::uint8_t *>(first.constData()), first.size(),
+      reinterpret_cast<const std::uint8_t *>(last.constData()), last.size()));
+  chargeThresholdMessage_ = i18n("Applying charging thresholds…");
+  chargeThresholdFailed_ = false;
+  watchSettingJob(chargeThresholdJob_, chargeThresholdNotifier_, [this, start, end](UkeQtSettingOutcome outcome) {
+    chargeThresholdFailed_ = outcome != UkeQtSettingConfirmed && outcome != UkeQtSettingCancelled;
+    if (outcome == UkeQtSettingConfirmed)
+      chargeThresholdMessage_ = i18n("The firmware confirmed %1% to %2%.", start, end);
+    else if (outcome == UkeQtSettingCancelled)
+      chargeThresholdMessage_ = i18n("Administrator authentication was cancelled.");
+    else if (outcome == UkeQtSettingAgentUnavailable)
+      chargeThresholdMessage_ = i18n("Administrator authentication is unavailable.");
+    else if (outcome == UkeQtSettingAdmissionDenied)
+      chargeThresholdMessage_ = i18n("The device’s charging protection conditions prevent changing the thresholds.");
+    else
+      chargeThresholdMessage_ = i18n("The new charging thresholds could not be confirmed.");
+
+    if (outcome != UkeQtSettingCancelled && outcome != UkeQtSettingAgentUnavailable) {
+      errors_["kernel.charging"] = i18n("Reading the current charging thresholds.");
+      if (topic_ && topic_->id == "charging")
+        refresh();
+    }
+    emit changed();
   });
-  return bands;
+  emit changed();
+  return true;
+}
+void Settings::watchSettingJob(SettingJob &job, std::unique_ptr<QSocketNotifier> &notifier,
+                               std::function<void(UkeQtSettingOutcome)> done) {
+  if (!job) {
+    done(UkeQtSettingFailed);
+    return;
+  }
+  notifier = std::make_unique<QSocketNotifier>(uke_qt_setting_action_fd(job.get()), QSocketNotifier::Read, this);
+  connect(notifier.get(), &QSocketNotifier::activated, this, [&job, &notifier, this, done = std::move(done)] {
+    const auto outcome = uke_qt_setting_action_take(job.get());
+    if (outcome == UkeQtSettingPending)
+      return;
+    auto *completed = notifier.release();
+    completed->setEnabled(false);
+    completed->disconnect(this);
+    completed->deleteLater();
+    job.reset();
+    done(outcome);
+  });
+}
+QVariantMap Settings::chargingThresholdLimits() const {
+  QVariantMap limits;
+  try {
+    for (const auto &field : action("charge.thresholds").parameters) {
+      if ((field.id=="start" || field.id=="end") && field.kind==Kind::integer
+          && field.minimum <= field.maximum && field.maximum <= 100)
+        limits[QString::fromStdString(field.id)]=QVariantMap{
+            {"minimum",static_cast<int>(field.minimum)},{"maximum",static_cast<int>(field.maximum)}};
+    }
+  } catch (const std::exception &) {
+    return {};
+  }
+  return limits;
 }
 QVariantList Settings::actionChoices(const QString &id,const QString &key) const {
   QVariantList choices;
@@ -365,61 +425,62 @@ QVariantList Settings::actionChoices(const QString &id,const QString &key) const
   return choices;
 }
 QVariantMap Settings::flashlight() const {
-  const auto data=data_.value("flashlight.status");
-  const auto torch=data.value("flashlight").toObject();
-  const bool available=data.value("schema").toString()=="org.uke.control.lights.v1" &&
-      torch.value("available").toBool() && torch.value("on").isBool() &&
-      !errors_.contains("flashlight.status");
-  const int requested=torch.value("requested_percent").toInt(-1);
-  const int step=torch.value("brightness_step_percent").toInt();
+  const auto document = QJsonDocument(data_.value("flashlight.status")).toJson(QJsonDocument::Compact);
+  const auto view = uke_qt_flashlight_state(document.constData(), errors_.contains("flashlight.status"));
   return {
-      {"available",available}, {"on",available && torch.value("on").toBool()},
-      {"level",requested>=1 && requested<=100 && step==50 ? (requested==100 ? 100 : 50) : 0},
-      {"step",step==50?50:0}, {"pending",flashlightPending_}, {"error",flashlightError_}
+      {"available", view.available}, {"on", view.on},
+      {"level", int(view.level)}, {"step", int(view.step)},
+      {"pending", bool(flashlightJob_)}, {"error", flashlightError_}
   };
 }
 void Settings::setFlashlight(bool enabled) {
-  requestFlashlight("SetEnabled",enabled);
+  requestFlashlight(false, enabled);
 }
 void Settings::setFlashlightBrightness(int percent) {
   if((percent==50 || percent==100) && flashlight().value("step").toInt()==50)
-    requestFlashlight("SetBrightness",static_cast<uint>(percent));
+    requestFlashlight(true, static_cast<std::uint32_t>(percent));
 }
-void Settings::requestFlashlight(const QString &method,const QVariant &argument) {
-  const QString id="flashlight.status";
+void Settings::requestFlashlight(bool brightness, std::uint32_t value) {
   if(fixture_.enabled || restricted_ || !topic_ || topic_->id!="flashlight" || busy() ||
-     flashlightPending_ || !flashlight().value("available").toBool())
+     flashlightJob_ || !flashlight().value("available").toBool())
     return;
-  auto message=QDBusMessage::createMethodCall("org.senemos.Uke.Torch","/org/senemos/Uke/Torch",
-                                               "org.senemos.Uke.Torch1",method);
-  message.setArguments({argument});
-  message.setInteractiveAuthorizationAllowed(false);
   flashlightError_.clear();
-  flashlightPending_=true;
-  emit changed();
-  auto *watcher=new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message,3000),this);
-  connect(watcher,&QDBusPendingCallWatcher::finished,this,[this,watcher,id] {
-    const QDBusPendingReply<QString> reply=*watcher;
-    QJsonObject result;
-    if(!reply.isError() && reply.value().size()<=65536)
-      result=QJsonDocument::fromJson(reply.value().toUtf8()).object();
-    if(reply.error().type()==QDBusError::AccessDenied) {
-      flashlightError_=i18n("Flashlight controls require an active local session.");
-    } else if(result.value("schema").toString()=="org.uke.control.lights.v1" &&
-              result.value("flashlight").isObject()) {
-      if(current_==id)stop();
-      data_[id]=result;
-      errors_.remove(id);
-      updated_=QDateTime::currentDateTime().toString(QLocale().timeFormat(QLocale::ShortFormat));
-      stamps_[id]=updated_;
-    } else {
-      flashlightError_=i18n("The flashlight service did not confirm the change. Refresh to check its state.");
-      errors_[id]=flashlightError_;
-    }
-    flashlightPending_=false;
-    watcher->deleteLater();
-    emit changed();
+  flashlightJob_.reset(uke_qt_flashlight_start(brightness, value));
+  if (!flashlightJob_) {
+    finishFlashlight(UkeQtFlashlightFailed);
+    return;
+  }
+  flashlightNotifier_ = std::make_unique<QSocketNotifier>(uke_qt_flashlight_fd(flashlightJob_.get()), QSocketNotifier::Read, this);
+  connect(flashlightNotifier_.get(), &QSocketNotifier::activated, this, [this] {
+    const auto reply = uke_qt_flashlight_take(flashlightJob_.get());
+    if (reply.status == UkeQtFlashlightPending)
+      return;
+    const std::unique_ptr<char, decltype(&uke_qt_text_drop)> report(reply.report, uke_qt_text_drop);
+    auto *notifier = flashlightNotifier_.release();
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+    flashlightJob_.reset();
+    finishFlashlight(reply.status, report ? QJsonDocument::fromJson(QByteArray(report.get())).object() : QJsonObject{});
   });
+  emit changed();
+}
+
+void Settings::finishFlashlight(UkeQtFlashlightStatus status, const QJsonObject &report) {
+  const QString id = "flashlight.status";
+  if (status == UkeQtFlashlightDenied) {
+    flashlightError_ = i18n("Flashlight controls require an active local session.");
+  } else if (status == UkeQtFlashlightConfirmed) {
+    if (currentRead() == id) stop();
+    data_[id] = report;
+    errors_.remove(id);
+    updated_ = QDateTime::currentDateTime().toString(QLocale().timeFormat(QLocale::ShortFormat));
+    stamps_[id] = updated_;
+  } else {
+    flashlightError_ = i18n("The flashlight service did not confirm the change. Refresh to check its state.");
+    errors_[id] = flashlightError_;
+  }
+  emit changed();
 }
 QVariantMap Settings::displayLink() const {
   const QString id="display.profiles";
@@ -440,63 +501,82 @@ QVariantMap Settings::displayLink() const {
       {"stale",errors_.contains(id)}
   };
 }
-QVariantList Settings::linuxPartitions() const {
-  const QString id="overview.storage";
-  const auto snapshot=data_.value(id);
-  const auto inventory=component(snapshot).value("blockdevices").toArray();
-  static const QRegularExpression diskName("^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$");
-  QVariantList mounted, others;
-  const auto hasMount=[](const QJsonObject &node,const QString &path,const auto &visit)->bool {
-    if(node.value("mountpoints").toArray().contains(path))
-      return true;
-    for(const auto &child:node.value("children").toArray())
-      if(visit(child.toObject(),path,visit))
-        return true;
-    return false;
+QVariantMap Settings::displayPlan() const {
+  if(displayPlanAction_.isEmpty())return {};
+  const auto &id=displayPlanAction_;
+  const bool pending=currentRead()==id||uke_qt_settings_reads_waiting(reads_.get(),id.toUtf8().constData());
+  const auto data=data_.value(id);
+  const int depth=id.endsWith("10")?10:8;
+  QVariantMap plan{{"pending",pending},{"depth",depth}};
+  if(pending)return plan;
+  if(errors_.contains(id)||data.value("schema").toString()!="org.uke.control.display.plan.v1"||
+     data.value("rgb_bpc").toInt()!=depth) {
+    plan["error"]=errors_.value(id,i18n("The display mode budget could not be read."));
+    return plan;
+  }
+  const QMap<QString,QString> reasons{
+    {"within_known_budgets",i18n("Within the reported budget")},
+    {"mode_width_exceeds_two_mixers",i18n("Mode is wider than two mixers support")},
+    {"mixer_budget_exceeded",i18n("Too many mixers are needed with the other current modes")},
+    {"requested_depth_exceeds_connector_limit",i18n("Connector does not support the selected colour depth")},
+    {"driver_mst_unavailable",i18n("Driver has no multi-stream support")},
+    {"sink_mst_unavailable",i18n("Display or dock has no multi-stream support")},
+    {"mst_stream_budget_exceeded",i18n("Too many streams for this link")},
+    {"active_stream_timing_unavailable",i18n("Timing is missing for another active stream")},
+    {"link_budget_unavailable",i18n("The link budget is unavailable")},
+    {"requires_dsc_negotiation",i18n("Requires display stream compression")},
+    {"uncompressed_link_budget_exceeded",i18n("Uncompressed mode exceeds the link budget")},
+    {"dsc_policy_unavailable",i18n("Display stream compression policy is unavailable")},
   };
-  bool usesUserdata=false;
-  for(const auto &drive:inventory)
-    for(const auto &item:drive.toObject().value("children").toArray()) {
-      const auto part=item.toObject();
-      if(part.value("type").toString()=="part" && part.value("partlabel").toString()=="userdata" && hasMount(part,"/",hasMount))
-        usesUserdata=true;
+  QVariantList outputs;
+  for(const auto &cardValue:data.value("cards").toArray()) {
+    const auto card=cardValue.toObject();
+    for(const auto &outputValue:card.value("outputs").toArray()) {
+      const auto output=outputValue.toObject();
+      const bool builtin=output.value("kind").toString()=="DSI";
+      const auto name=builtin?i18n("Built-in display"):i18n("External display");
+      const int connector=output.value("id").toInt();
+      QVariantList modes;
+      for(const auto *category:{"options","requires_link_information_or_dsc","rejected"}) {
+        for(const auto &modeValue:output.value(category).toArray()) {
+          const auto mode=modeValue.toObject();
+          const auto dimensions=i18n("%1 × %2 at %3 Hz",mode.value("width").toInt(),mode.value("height").toInt(),
+              QLocale().toString(mode.value("refresh_millihertz").toDouble()/1000,'f',3));
+          const auto reason=reasons.value(mode.value("reason").toString(),i18n("Budget result unavailable"));
+          modes<<QVariantMap{{"title",dimensions},{"description",reason}};
+        }
+      }
+      outputs<<QVariantMap{{"name",i18n("%1 · connector %2",name,connector)},{"modes",modes}};
     }
-  const QMap<QString,QString> linuxLabels{{"linux",i18n("Linux root volume")},{"linux2",i18n("Second Linux volume")},
-      {"linux_boot",i18n("Linux boot volume")},{"linux_swap",i18n("Linux swap")},{"esp",i18n("EFI system partition")}};
-  for(const auto &drive:inventory)
-    for(const auto &item:drive.toObject().value("children").toArray()) {
-      const auto part=item.toObject();
-      const auto name=part.value("name").toString();
-      if(part.value("type").toString()!="part" || !diskName.match(name).hasMatch())
-        continue;
-      const auto label=part.value("partlabel").toString();
-      const auto filesystem=part.value("fstype").toString();
-      const bool root=hasMount(part,"/",hasMount);
-      QString role;
-      if(root)role=i18n("Running Linux system");
-      else if(hasMount(part,"/boot/efi",hasMount))role=i18n("EFI system partition");
-      else if(hasMount(part,"/boot",hasMount))role=i18n("Linux boot volume");
-      else if(usesUserdata && (label=="boot_a" || label=="boot_b"))
-        role=label=="boot_a"?i18n("Boot slot A"):i18n("Boot slot B");
-      else if(!filesystem.isEmpty())role=linuxLabels.value(label);
-      if(role.isEmpty())continue;
-      const auto size=part.value("size").toDouble();
-      const bool encrypted=filesystem=="crypto_LUKS";
-      (root?mounted:others)<<QVariantMap{
-          {"title",role}, {"device","/dev/"+name},
-          {"filesystem",encrypted?QStringLiteral("LUKS"):safe(filesystem.left(24).toStdString())},
-          {"size",size>0 && std::isfinite(size)?bytes(size):QString()},
-          {"root",root}, {"encrypted",encrypted}, {"stale",errors_.contains(id)}
-      };
-    }
-  return mounted+others;
+  }
+  plan["available"]=true;
+  plan["mixers"]=data.value("layer_mixers").toInt();
+  const auto payload=data.value("dp_payload_kbps").toDouble();
+  if(payload>0)plan["payload"]=i18n("%1 Gbit/s DisplayPort payload",QLocale().toString(payload/1000000,'f',2));
+  plan["outputs"]=outputs;
+  return plan;
+}
+void Settings::requestDisplayPlan(int depth) {
+  if(!uke_qt_settings_reads_display_plan(reads_.get(),depth,topic_&&topic_->id=="usb"))return;
+  displayPlanAction_=depth==8?"display.plan-rgb8":"display.plan-rgb10";
+  next();
+}
+QVariantList Settings::linuxPartitions() const {
+  QVariantList rows = storagePartitions_;
+  const bool stale = errors_.contains("overview.storage");
+  for (auto &entry : rows) {
+    auto row = entry.toMap();
+    row["stale"] = stale;
+    entry = std::move(row);
+  }
+  return rows;
 }
 bool Settings::open(const QString &id) {
   const auto name=QStringList{"battery","health","charger","sleep"}.contains(id)?QStringLiteral("charging"):
       id=="external"||id=="serial"?QStringLiteral("usb"):id=="display-expert"?QStringLiteral("display"):id;
   close();for(const auto &t:settingTopics())if(t.id==name){
     topic_=&t;emit changed();refresh();
-    if(name=="display") readScreenBrightness();
+    if(name=="display") { readScreenBrightness(); watchDisplayOverlay(); }
     if(name=="changelog") loadChangelog();
     if(name=="system-errors" && systemErrors_.isEmpty()) scanSystemErrors();
     return true;
@@ -504,96 +584,155 @@ bool Settings::open(const QString &id) {
 }
 void Settings::refresh() {
   stop();notice_.clear();flashlightError_.clear();if(!topic_)return;
-  queue_=topic_->reads;
-  if(topic_->id=="about"){
-    if(!fixture_.enabled) {
-      queue_.clear();
-      if(deviceBoard_.isEmpty() && !deviceInventoryLoading_) {
-        deviceInventoryLoading_=true;
-        deviceInventory_.setFuture(QtConcurrent::run([] {
-          return QVariantList{platformBoardInformation(),platformComponentInformation(),platformSensorInformation()};
-        }));
-        emit deviceInformationChanged();
-      }
-    }
-    queue_.removeIf([this](const QString &id){return data_.contains(id);});
+  QJsonArray cached;
+  if (topic_->id == "about" && fixture_.enabled) {
+    for (auto it = data_.constBegin(); it != data_.constEnd(); ++it)
+      cached.append(it.key());
+  }
+  const auto request = QJsonDocument(QJsonObject{
+      {"topic", topic_->id}, {"reads", QJsonArray::fromStringList(topic_->reads)}, {"cached", cached},
+      {"simulation", fixture_.enabled}, {"inventoryKnown", !deviceBoard_.isEmpty() || deviceInventoryLoading_},
+  }).toJson(QJsonDocument::Compact);
+  const auto refresh = uke_qt_settings_reads_refresh(
+      reads_.get(), reinterpret_cast<const std::uint8_t *>(request.constData()), request.size());
+  if (refresh.inventory) {
+    deviceInventoryLoading_ = true;
+    deviceInventory_.setFuture(QtConcurrent::run(platformDeviceInventory));
+    emit deviceInformationChanged();
   }
   next();
-  if(QStringList{"cpu","gpu","sensors","manager-overview","memory","storage","thermal","profiles","diagnostics"}.contains(topic_->id))manager_.open(topic_->id);
+  if (refresh.monitor && topic_) manager_.open(topic_->id);
 }
 void Settings::stop() {
+  miracast_.stop();
   chargeTelemetry_.setActive(false);
   manager_.pause();
-  if(!current_.isEmpty())errors_[current_]=i18n("Read stopped. Use Refresh to try again.");
-  poll_.stop();simulated_.stop();queue_.clear();
-  kernelTimeout_.stop();if(kernel_){
-    auto *p=kernel_;kernel_=nullptr;p->disconnect(this);
-    // pkexec may already have dropped the caller's kill permission. Let the
-    // bounded read finish without blocking the GUI in QProcess's destructor.
-    connect(p,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),p,&QObject::deleteLater);
-    p->kill();if(p->state()==QProcess::NotRunning)p->deleteLater();
-  }
-  if(query_){query_->cancel();query_.reset();}current_.clear();
-  ++historyGeneration_;if(history_.value("busy").toBool()){history_["busy"]=false;history_["message"]=i18n("History read stopped");emit historyChanged();}
+  const auto stopped = currentRead();
+  if (!stopped.isEmpty()) errors_[stopped] = i18n("Read stopped. Use Refresh to try again.");
+  simulated_.stop();
+  kernelNotifier_.reset();
+  kernelRead_.reset();
+  query_.reset();
+  uke_qt_settings_reads_clear(reads_.get());
+  stopHistoryRead();
+  if(history_.value("busy").toBool()){history_["busy"]=false;history_["message"]=i18n("History read stopped");emit historyChanged();}
   emit changed();
 }
-void Settings::close(){stopLedPreview();stop();manager_.close();nfc_.clear();++brightnessGeneration_;screenBrightnessId_.clear();brightness_=-1;brightnessMaximum_=0;topic_=nullptr;notice_.clear();updated_.clear();emit changed();}
+void Settings::close(){stopDisplayOverlayWatch();stopScreenBrightness();stopLedPreview();stop();manager_.close();nfc_.clear();topic_=nullptr;displayPlanAction_.clear();notice_.clear();updated_.clear();emit changed();}
 void Settings::next() {
-  if(!current_.isEmpty())return;
-  if(!topic_||queue_.isEmpty()){current_.clear();emit changed();return;}
-  current_=queue_.takeFirst();emit changed();
+  const auto selection = uke_qt_settings_reads_next(reads_.get());
+  if (selection.source == UkeQtSettingsReadRunning) return;
+  if (selection.source == UkeQtSettingsReadIdle) { emit changed(); return; }
+  const auto id = QString::fromUtf8(selection.id);
+  emit changed();
+  if (currentRead() != id) return;
   try {
-    if(current_.startsWith("kernel.")) {
-      if(fixture_.enabled)simulated_.start(fixture_.delay(current_.toStdString()));
-      else readKernel(current_.mid(7));
+    if (selection.source == UkeQtSettingsReadRefused)
+      throw std::runtime_error("This observation requires explicit options or terminal access");
+    if (fixture_.enabled) {
+      simulated_.start(fixture_.delay(id.toStdString()));
       return;
     }
-    const auto p=plan(current_.toStdString(),{});
-    if(p.effect!=Effect::read||p.presentation!=Presentation::capture||!p.values.empty())throw std::runtime_error("This observation requires explicit options or terminal access");
-    if(fixture_.enabled)simulated_.start(fixture_.delay(current_.toStdString()));
-    else{query_=std::make_unique<Query>(current_.toStdString());poll_.start();}
-  } catch(const std::exception &e){Result r;r.action_id=current_.toStdString();r.exit_status=69;r.error=e.what();finish(r);}
+    if (selection.source == UkeQtSettingsReadKernel) {
+      readKernel(id.mid(7));
+      return;
+    }
+    query_ = std::make_unique<Query>(id.toStdString());
+    query_->watch(this, [this](const Result &result) {
+      query_.reset();
+      finish(result);
+    });
+  } catch (const std::exception &error) {
+    Result result;
+    result.action_id = id.toStdString();
+    result.exit_status = 69;
+    result.error = error.what();
+    finish(result);
+  }
 }
 void Settings::finish(const Result &r) {
-  if(current_.isEmpty()||QString::fromStdString(r.action_id)!=current_)return;
-  const auto id=current_;
-  QJsonParseError e;const auto document=QJsonDocument::fromJson(QByteArray::fromStdString(r.output),&e);
-  const auto d=document.object();
-  if(r.exit_status||r.cancelled||r.timed_out||r.truncated||e.error!=QJsonParseError::NoError||!document.isObject()) {
-    errors_[id]=i18n("The provider could not return usable information. Refresh to try again.");
-    notice_=errors_.value(id);
+  if (!uke_qt_settings_reads_finish(reads_.get(), r.action_id.c_str())) return;
+  const auto id = QString::fromStdString(r.action_id);
+  const std::unique_ptr<char, decltype(&uke_qt_text_drop)> accepted(uke_qt_settings_observation(
+      r.action_id.c_str(), reinterpret_cast<const std::uint8_t *>(r.output.data()), r.output.size(),
+      {r.exit_status, r.running, r.cancelled, r.timed_out, r.truncated}), uke_qt_text_drop);
+  if (!accepted) {
+    if (id.startsWith("display.plan-rgb"))
+      errors_[id]=r.exit_status==64
+          ? i18n("The installed Uke Control backend does not provide display mode planning yet.")
+          : i18n("The display mode budget could not be read. Check the display connection and try again.");
+    else
+      errors_[id]=i18n("The provider could not return usable information. Refresh to try again.");
+    if (id != "charge.night-status")
+      notice_=errors_.value(id);
   } else {
-    data_[id]=id.startsWith("kernel.")&&d.value("schema").toString()=="org.uke.qt.kernel-information.v1"?d.value("data").toObject():d;errors_.remove(id);updated_=QDateTime::currentDateTime().toString(QLocale().timeFormat(QLocale::ShortFormat));stamps_[id]=updated_;
+    const auto d = QJsonDocument::fromJson(QByteArray(accepted.get())).object();
+    data_[id]=d;errors_.remove(id);updated_=QDateTime::currentDateTime().toString(QLocale().timeFormat(QLocale::ShortFormat));stamps_[id]=updated_;
+    if (id == "overview.storage") {
+      const auto inventory = QJsonDocument(component(d).value("blockdevices").toArray()).toJson(QJsonDocument::Compact);
+      const std::unique_ptr<char, decltype(&uke_qt_text_drop)> result(uke_qt_linux_partitions(
+          reinterpret_cast<const std::uint8_t *>(inventory.constData()), inventory.size()), uke_qt_text_drop);
+      const auto partitions = result ? QJsonDocument::fromJson(QByteArray(result.get())).array() : QJsonArray{};
+      const QMap<QString, QString> titles{
+          {"root", i18n("Running Linux system")}, {"linux", i18n("Linux root volume")},
+          {"linux2", i18n("Second Linux volume")}, {"linux_boot", i18n("Linux boot volume")},
+          {"linux_swap", i18n("Linux swap")}, {"esp", i18n("EFI system partition")},
+          {"boot_a", i18n("Boot slot A")}, {"boot_b", i18n("Boot slot B")},
+      };
+      storagePartitions_.clear();
+      for (const auto &entry : partitions) {
+        const auto part = entry.toObject();
+        const auto size = part.value("size").toDouble();
+        const bool encrypted = part.value("encrypted").toBool();
+        storagePartitions_ << QVariantMap{
+            {"title", titles.value(part.value("role").toString())},
+            {"device", part.value("device").toString()},
+            {"filesystem", encrypted ? QStringLiteral("LUKS") : safe(part.value("filesystem").toString().left(24).toStdString())},
+            {"size", size > 0 && std::isfinite(size) ? bytes(size) : QString()},
+            {"root", part.value("root").toBool()}, {"encrypted", encrypted},
+        };
+      }
+    }
   }
-  current_.clear();
   if (id=="desktop.plasma" && topic_ && topic_->id=="display") readDisplayProfile();
   if (id=="hardware.status") emit deviceInformationChanged();
   emit changed();
   QTimer::singleShot(0,this,&Settings::next);
 }
 void Settings::readKernel(const QString &kind) {
-  const QString helper="/usr/libexec/uke-control-qt/kernel-information";
-  if(kind=="charging"||kind=="tag"||kind=="display-resources")readCommand("/usr/bin/pkexec",{helper,kind},20000);
-  else readCommand(helper,{kind},20000);
-}
-void Settings::readCommand(const QString &program,const QStringList &arguments,int timeout) {
-  auto *p=new QProcess(this);kernel_=p;kernelOutput_.clear();
-  const auto id=current_;
-  connect(p,&QProcess::readyReadStandardOutput,this,[this,p]{
-    kernelOutput_+=p->readAllStandardOutput();if(kernelOutput_.size()>131072)p->kill();
+  const auto argument = kind.toUtf8();
+  const auto id = currentRead().toStdString();
+  kernelRead_.reset(uke_qt_kernel_read_start(
+      reinterpret_cast<const std::uint8_t *>(argument.constData()), argument.size()));
+  if (!kernelRead_) {
+    Result result;
+    result.action_id = id;
+    result.exit_status = 69;
+    finish(result);
+    return;
+  }
+  kernelNotifier_ = std::make_unique<QSocketNotifier>(
+      uke_qt_kernel_read_fd(kernelRead_.get()), QSocketNotifier::Read, this);
+  connect(kernelNotifier_.get(), &QSocketNotifier::activated, this, [this, id] {
+    const auto observation = uke_qt_kernel_read_take(kernelRead_.get());
+    if (!observation.ready)
+      return;
+    const std::unique_ptr<UkeQtKernelReply, decltype(&uke_qt_kernel_reply_drop)> reply(
+        observation.reply, uke_qt_kernel_reply_drop);
+    auto *notifier = kernelNotifier_.release();
+    notifier->setEnabled(false);
+    notifier->disconnect(this);
+    notifier->deleteLater();
+    kernelRead_.reset();
+    Result result;
+    result.action_id = id;
+    result.exit_status = observation.status;
+    result.truncated = observation.truncated;
+    result.timed_out = observation.timedOut;
+    if (observation.length)
+      result.output.assign(reinterpret_cast<const char *>(observation.data), observation.length);
+    finish(result);
   });
-  connect(p,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this,p,id](int code,QProcess::ExitStatus status){
-    if(kernel_!=p)return;kernelTimeout_.stop();kernelOutput_+=p->readAllStandardOutput();
-    Result r;r.action_id=id.toStdString();r.exit_status=status==QProcess::NormalExit?code:70;
-    r.truncated=kernelOutput_.size()>131072;r.output=kernelOutput_.left(131072).toStdString();
-    kernel_=nullptr;p->deleteLater();finish(r);
-  });
-  connect(p,&QProcess::errorOccurred,this,[this,p,id](QProcess::ProcessError error){
-    if(error!=QProcess::FailedToStart||kernel_!=p)return;kernelTimeout_.stop();kernel_=nullptr;p->deleteLater();Result r;r.action_id=id.toStdString();r.exit_status=69;finish(r);
-  });
-  p->setStandardErrorFile(QProcess::nullDevice());
-  p->start(program,arguments);
-  kernelTimeout_.start(timeout);
 }
 QVariantMap Settings::usbPolicy()const {
   const auto d=data_.value("kernel.dock");
@@ -606,63 +745,39 @@ QVariantMap Settings::usbPolicy()const {
           {"message",i18n("Automatic connection handling belongs to the kernel Type-C controller. Host and Device request a role for the attached partner; they do not save a forced mode. Reconnecting negotiates the role again.")}};
 }
 QVariantMap Settings::usbDeveloper() const {
-  const auto status = data_.value("usb.status");
-  const bool available = !errors_.contains("usb.status") &&
-      status.value("schema").toString() == "org.uke.control.usb.v1" &&
-      status.value("boot_profile").toString() == "typec-v1";
-  const auto controllers = status.value("role_switches").toArray();
-  const bool deviceRole = controllers.size() == 1 &&
-      controllers.first().toObject().value("role").toString() == "device";
-  const auto typec = status.value("typec").toArray();
-  const bool partnerAttached = std::any_of(typec.cbegin(), typec.cend(), [](const QJsonValue &entry) {
-    return entry.toObject().value("name").toString() == "port0-partner";
-  });
-  return {{"available", available}, {"readyToStart", deviceRole && partnerAttached},
-          {"busy", usbDeveloperProcess_ != nullptr}, {"message", usbDeveloperMessage_},
+  const auto status = QJsonDocument(data_.value("usb.status")).toJson(QJsonDocument::Compact);
+  const auto state = uke_qt_usb_developer_state(
+      reinterpret_cast<const std::uint8_t *>(status.constData()), status.size(),
+      errors_.contains("usb.status"));
+  return {{"available", state.available}, {"readyToStart", state.readyToStart},
+          {"busy", usbDeveloperJob_ != nullptr}, {"message", usbDeveloperMessage_},
           {"failed", usbDeveloperFailed_}};
 }
 
 void Settings::setUsbDeveloper(bool enabled) {
-  if (fixture_.enabled || restricted_ || usbDeveloperProcess_ || !topic_ || topic_->id != "usb")
+  if (fixture_.enabled || restricted_ || usbDeveloperJob_ || !topic_ || topic_->id != "usb")
     return;
   const auto state = usbDeveloper();
   if (!state.value("available").toBool() || (enabled && !state.value("readyToStart").toBool()))
     return;
 
-  auto *process = new QProcess(this);
-  usbDeveloperProcess_ = process;
+  usbDeveloperJob_.reset(uke_qt_usb_developer_start(enabled));
   usbDeveloperMessage_.clear();
   usbDeveloperFailed_ = false;
-  const auto done = [this, process, enabled](int code) {
-    if (usbDeveloperProcess_ != process)
-      return;
-    usbDeveloperProcess_ = nullptr;
-    const auto reply = QJsonDocument::fromJson(process->readAllStandardOutput()).object();
-    process->deleteLater();
-    const bool confirmed = code == 0 && reply.value("request_converged").toBool() &&
-        reply.value("scope").toString() == "project_manual_acm" &&
-        reply.value("gadget_bound_observed").isBool() &&
-        reply.value("gadget_bound_observed").toBool() == enabled;
+  watchSettingJob(usbDeveloperJob_, usbDeveloperNotifier_, [this, enabled](UkeQtSettingOutcome outcome) {
+    const bool confirmed = outcome == UkeQtSettingConfirmed;
     usbDeveloperFailed_ = !confirmed;
     if (confirmed)
       usbDeveloperMessage_ = enabled ? i18n("The USB serial port is ready. Open it on the connected computer.")
                                      : i18n("The USB developer connection is off.");
-    else if (code == 126)
+    else if (outcome == UkeQtSettingCancelled)
       usbDeveloperMessage_ = i18n("Administrator approval was cancelled.");
     else
       usbDeveloperMessage_ = i18n("The serial connection could not be changed. Check the USB role and close any active serial session.");
     if (topic_ && topic_->id == "usb")
       refresh();
     emit changed();
-  };
-  connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
-          [done](int code, QProcess::ExitStatus status) { done(status == QProcess::NormalExit ? code : 70); });
-  connect(process, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
-    if (error == QProcess::FailedToStart)
-      done(69);
   });
-  process->setStandardErrorFile(QProcess::nullDevice());
-  process->start("/usr/bin/pkexec", {"--disable-internal-agent", "/usr/bin/uke-control", "--json", "cdc", enabled ? "on" : "off"});
   emit changed();
 }
 QVariantList Settings::choices(const QString &kind)const {
@@ -691,13 +806,21 @@ QVariantList Settings::nativeLinks(int area)const {
     {{"id","kcm_pulseaudio"},{"title",i18n("KDE sound settings")},{"area",4}},
     {{"id","kcm_networkmanagement"},{"title",i18n("KDE network settings")},{"area",3}},
     {{"id","kcm_bluetooth"},{"title",i18n("KDE Bluetooth settings")},{"area",3}}};
-  for(const auto &e:entries)if(e.value("area").toInt()==area&&QFile::exists("/usr/bin/systemsettings")&&QFile::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath)+"/plasma/kcms/systemsettings/"+e.value("id").toString()+".so"))out<<e;
+  const auto plugins = QFile::encodeName(QLibraryInfo::path(QLibraryInfo::PluginsPath));
+  for (const auto &entry : entries) {
+    if (entry.value("area").toInt() != area)
+      continue;
+    const auto name = entry.value("id").toString().toUtf8();
+    if (uke_qt_native_module_available(reinterpret_cast<const std::uint8_t *>(name.constData()), name.size(), plugins.constData()))
+      out << entry;
+  }
   return out;
 }
 bool Settings::openNative(const QString &id) {
-  if(fixture_.enabled||restricted_)return false;
-  for(int area:{1,2,3,4})for(const auto &entry:nativeLinks(area))if(entry.toMap().value("id").toString()==id)
-    return QProcess::startDetached("/usr/bin/systemsettings",{id});
-  return false;
+  if (fixture_.enabled || restricted_)
+    return false;
+  const auto plugins = QFile::encodeName(QLibraryInfo::path(QLibraryInfo::PluginsPath));
+  const auto name = id.toUtf8();
+  return uke_qt_native_module_open(reinterpret_cast<const std::uint8_t *>(name.constData()), name.size(), plugins.constData());
 }
 } // namespace uq
