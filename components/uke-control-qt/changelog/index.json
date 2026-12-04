@@ -17,7 +17,8 @@
         "Adjust rear camera focus in relative steps within its factory-calibrated range through V4L2.",
         "Report charge-pump status and raw input current and voltage in Uke Control.",
         "Keep RAW capture and processed preview running independently on either camera.",
-        "Keep preview running when hardware white balance measurements start or restart on either camera."
+        "Keep preview running when hardware white balance measurements start or restart on either camera.",
+        "Apply each built-in camera’s factory white balance when starting a hardware-processed camera stream."
       ]
     },
     {
