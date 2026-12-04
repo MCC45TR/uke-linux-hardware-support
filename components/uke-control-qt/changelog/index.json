@@ -40,6 +40,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.45.0",
+      "date": "2026-12-04",
+      "summary": "On-demand sensor readings",
+      "changes": [
+        "Sensor Monitor lists available sources and reads the selected channel.",
+        "The selected channel shows when a reading timed out or the provider data is stale."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.44.0",
       "date": "2026-12-04",
       "summary": "Per-application large memory pages",
