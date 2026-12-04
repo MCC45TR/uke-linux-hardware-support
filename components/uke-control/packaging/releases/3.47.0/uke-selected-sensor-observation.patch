@@ -1,0 +1,505 @@
+diff --git a/ukectl/data/action-catalog.json b/ukectl/data/action-catalog.json
+index 7e2b2d7..bdd50e6 100644
+--- a/ukectl/data/action-catalog.json
++++ b/ukectl/data/action-catalog.json
+@@ -3544,6 +3544,74 @@
+           "tr": "Sonlu canlı sensör dizisi"
+         }
+       },
++      {
++        "access": "user",
++        "category": "sensors",
++        "confirmation_required": false,
++        "description": {
++          "en": "List sensor sources and units without taking a hardware sample.",
++          "tr": "Donanım örneği almadan sensör kaynaklarını ve birimlerini listeler."
++        },
++        "effect": "read",
++        "effect_description": {
++          "en": "Read exported metadata.",
++          "tr": "Sunulan üstveriyi okur."
++        },
++        "id": "sensors.inventory",
++        "inspect_action": null,
++        "optional_tests_package": false,
++        "parameters": [],
++        "physical_acceptance": null,
++        "presentation": "capture",
++        "preview_action": null,
++        "query_timeout_seconds": 10,
++        "title": {
++          "en": "Sensor inventory",
++          "tr": "Sensör envanteri"
++        }
++      },
++      {
++        "access": "user",
++        "category": "sensors",
++        "confirmation_required": false,
++        "description": {
++          "en": "Read a single source from the sensor inventory.",
++          "tr": "Sensör envanterinden seçili kaynağı okur."
++        },
++        "effect": "read",
++        "effect_description": {
++          "en": "Observe the selected sensor.",
++          "tr": "Seçili sensörü gözlemler."
++        },
++        "id": "sensors.sample",
++        "inspect_action": null,
++        "optional_tests_package": false,
++        "parameters": [
++          {
++            "choices": [],
++            "default": "",
++            "description": {
++              "en": "Copy the source identifier from the sensor inventory.",
++              "tr": "Kaynak kimliğini sensör envanterinden kopyalayın."
++            },
++            "id": "source",
++            "kind": "sensor_source",
++            "optional": false,
++            "title": {
++              "en": "Sensor source",
++              "tr": "Sensör kaynağı"
++            }
++          }
++        ],
++        "physical_acceptance": null,
++        "presentation": "capture",
++        "preview_action": null,
++        "query_timeout_seconds": 12,
++        "title": {
++          "en": "Read a selected sensor",
++          "tr": "Seçili sensörü oku"
++        }
++      },
+       {
+         "access": "user",
+         "category": "overview",
+@@ -6818,6 +6886,11 @@
+       "roots",
+       "list"
+     ],
++    "sensors.inventory": [
++      "sensors",
++      "inventory",
++      "--include-desktop"
++    ],
+     "sensors.list": [
+       "sensors",
+       "list"
+@@ -6826,6 +6899,11 @@
+       "sensors",
+       "--once"
+     ],
++    "sensors.sample": [
++      "sensors",
++      "sample",
++      "{source}"
++    ],
+     "sensors.watch": [
+       "sensors",
+       "-n",
+diff --git a/ukectl/src/actions.rs b/ukectl/src/actions.rs
+index be15025..427bfe2 100644
+--- a/ukectl/src/actions.rs
++++ b/ukectl/src/actions.rs
+@@ -72,6 +72,11 @@ fn decimal(value: &str) -> Result<u64, String> {
+     state::decimal(value).map_err(|_| "Expected a nonnegative decimal integer".into())
+ }
+ 
++pub(crate) fn valid_sensor_source(source: &str) -> bool {
++    !source.is_empty() && source.len() <= 256 && !source.starts_with('-')
++        && source.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"/_.:-".contains(&byte))
++}
++
+ fn validate(p: &Value, id: &str, value: &str) -> Result<(), String> {
+     if value.len() > 4096 { return Err(format!("Parameter exceeds 4096 bytes: {id}")); }
+     if value.is_empty() {
+@@ -107,6 +112,8 @@ fn validate(p: &Value, id: &str, value: &str) -> Result<(), String> {
+         Some("absolute_path") => return Err(format!("An absolute file path is required: {id}")),
+         Some("identifier") if name(value, b"_.+-", 128) => return Ok(()),
+         Some("identifier") => return Err(format!("Invalid plain identifier: {id}")),
++        Some("sensor_source") if valid_sensor_source(value) => return Ok(()),
++        Some("sensor_source") => "Use a source identifier from the sensor inventory",
+         Some("interface") if name(value, b"_.:-", 15) => return Ok(()),
+         Some("interface") => "Invalid Linux interface name",
+         Some("usb_device") if value.len() <= 64 && value.split_once('-').is_some_and(|(bus, route)|
+@@ -275,10 +282,24 @@ mod tests {
+         }
+         assert!(plan(&reference, "charge.mode", &["mode=firmware".into(), "mode=slow".into()]).is_err());
+         let manifest = reference["catalog"]["actions"].as_array().unwrap();
+-        assert_eq!(manifest.len(), 141);
++        assert_eq!(manifest.len(), 143);
+         assert!(manifest.iter().all(|item| reference["templates"][item["id"].as_str().unwrap()].is_array()));
+     }
+ 
++    #[test]
++    fn sensor_inventory_and_sample_keep_distinct_argument_vectors() {
++        let reference = serde_json::from_str(CATALOG).unwrap();
++        let inventory = plan(&reference, "sensors.inventory", &[]).unwrap();
++        assert_eq!(inventory["argv"], json!([PROGRAM, "--json", "sensors", "inventory", "--include-desktop"]));
++        let source = "bus/iio/devices/iio:device4/in_illuminance_raw";
++        let sample = plan(&reference, "sensors.sample", &[format!("source={source}").into()]).unwrap();
++        assert_eq!(sample["argv"], json!([PROGRAM, "--json", "sensors", "sample", source]));
++        assert_eq!(sample["effect"], "read");
++        for source in ["--once", "bad source", "SensorProxy/LightLevel\n"] {
++            assert!(plan(&reference, "sensors.sample", &[format!("source={source}").into()]).is_err());
++        }
++    }
++
+     #[test]
+     fn tablet_rotation_review_preserves_confirmation_and_takes_no_operands() {
+         let reference = serde_json::from_str(CATALOG).unwrap();
+diff --git a/ukectl/src/help.rs b/ukectl/src/help.rs
+index 1a6de13..77b3cb9 100644
+--- a/ukectl/src/help.rs
++++ b/ukectl/src/help.rs
+@@ -42,7 +42,7 @@ const GROUPS: &[(&str, &str, &str)] = &[
+     ("wake","Driver wake permissions", "wake status [SOURCE]\nwake set SOURCE on|off\nwake apply\n\nStatus lists available source names, including supported usb-device-PORT, lid-open and double-tap.\nSaved choices override supported USB, Bluetooth, lid and gesture wake defaults.\nPermission readback is not physical wake validation."),
+     ("flashlight","Torch on/off and requested brightness", "flashlight status\nflashlight on|off\nflashlight set 1..100\n\nThe retained 20 mA limit provides two lit steps: 1–99 requests use 50%; 100 uses 100%.\nCLI zero also means off. On restores the in-service request, default 100.\nAn active local user may request changes without sudo."),
+     ("led","Kernel notification LED requests", "led status\nled auto\nled test\nled set '#RRGGBB' [0..100]\n\nTest requests one ten-second color transition. Auto restores kernel policy.\nAn active local user may request changes without sudo."),
+-    ("sensors","Exported sensor channels and live readings", "sensors [list|switches] [-n SECONDS] [--count=N] [--once]\nsensors inventory\nsensors sample SOURCE [-n SECONDS] [--count=N] [--once]\n\nInventory lists exported kernel channels without sampling. Sample reads the named inventory source. Switches reads kernel input switch state.\nDefault: one snapshot. -n5 also repeats every five seconds. Ctrl-C stops.\n--json emits one JSON object per sample; polling time is not acquisition time."),
++    ("sensors","Exported sensor channels and live readings", "sensors [list|switches] [-n SECONDS] [--count=N] [--once]\nsensors inventory [--include-desktop]\nsensors sample SOURCE [-n SECONDS] [--count=N] [--once]\n\nInventory lists exported kernel channels without sampling. --include-desktop adds SensorProxy and front color sources. Sample reads the named inventory source. Switches reads kernel input switch state.\nDefault: one snapshot. -n5 also repeats every five seconds. Ctrl-C stops.\n--json emits one JSON object per sample; polling time is not acquisition time."),
+     ("diagnostics","Inspect boot events or collect a private log", "diagnostics all|TOPIC\ndiagnostics boot-events --json\n\nBoot events emits recent kernel event counts and monotonic ranges on stdout.\nTopics: all system hardware kernel boot packages services wifi bluetooth\n        sensors sleep power usb display audio input camera storage firmware security\n\nTopic collection writes uke-diagnostic-TOPIC.log with mode 0600.\nExisting files are never overwritten. Logs can contain private identifiers; review before sharing."),
+     ("report","Collect and inspect a private report bundle", "report\nreport show DIRECTORY [--json]\nreport compare BEFORE AFTER [--json]\nreport github DIRECTORY OWNER/REPOSITORY\n\nShow selected fields, collection timing, component outcomes, and UFS health from one completed local report. Older reports may have gaps.\nCompare two completed local report directories from the same device. The comparison reads selected graphics, USB, external display and UFS fields. UFS and USB error totals are snapshots. Collection outcomes show regressions, recoveries and missing records. UFS reports do not retain a shared driver counter epoch.\nThe GitHub command publishes only the generated anonymous summary."),
+     ("resize","Check or prepare offline system filesystem growth", "resize system --check\nresize system\n\nThe second form requires interactive confirmation and may request a normal reboot.\n--json is supported with --check only."),
+diff --git a/ukectl/src/sensor_proxy.rs b/ukectl/src/sensor_proxy.rs
+index 278f046..77b4364 100644
+--- a/ukectl/src/sensor_proxy.rs
++++ b/ukectl/src/sensor_proxy.rs
+@@ -15,33 +15,67 @@ struct Channel {
+     capability: &'static CStr,
+     claim: &'static CStr,
+     release: &'static CStr,
++    measurements: &'static [(&'static CStr, &'static str)],
+ }
+ 
+ const CHANNELS: [Channel; 4] = [
+-    Channel { path: MAIN, interface: SERVICE, capability: c"HasAccelerometer", claim: c"ClaimAccelerometer", release: c"ReleaseAccelerometer" },
+-    Channel { path: MAIN, interface: SERVICE, capability: c"HasAmbientLight", claim: c"ClaimLight", release: c"ReleaseLight" },
+-    Channel { path: MAIN, interface: SERVICE, capability: c"HasProximity", claim: c"ClaimProximity", release: c"ReleaseProximity" },
++    Channel { path: MAIN, interface: SERVICE, capability: c"HasAccelerometer", claim: c"ClaimAccelerometer",
++        release: c"ReleaseAccelerometer", measurements: &[(c"AccelerometerOrientation", ""), (c"AccelerometerTilt", "")] },
++    Channel { path: MAIN, interface: SERVICE, capability: c"HasAmbientLight", claim: c"ClaimLight",
++        release: c"ReleaseLight", measurements: &[(c"LightLevel", "unverified")] },
++    Channel { path: MAIN, interface: SERVICE, capability: c"HasProximity", claim: c"ClaimProximity",
++        release: c"ReleaseProximity", measurements: &[(c"ProximityNear", "near/far; not distance")] },
+     Channel { path: c"/net/hadess/SensorProxy/Compass", interface: c"net.hadess.SensorProxy.Compass", capability: c"HasCompass",
+-        claim: c"ClaimCompass", release: c"ReleaseCompass" },
++        claim: c"ClaimCompass", release: c"ReleaseCompass", measurements: &[(c"CompassHeading", "degrees")] },
+ ];
+ 
++#[derive(Clone, Copy)]
++pub(crate) struct Selection {
++    channel: usize,
++    property: &'static CStr,
++    unit: &'static str,
++}
++
++impl Selection {
++    pub(crate) fn for_source(source: &str) -> Option<Self> {
++        let property = source.strip_prefix("SensorProxy/")?.as_bytes();
++        for (index, channel) in CHANNELS.iter().enumerate() {
++            if channel.capability.to_bytes() == property {
++                return Some(Self { channel: index, property: channel.capability, unit: "" });
++            }
++            for &(name, unit) in channel.measurements {
++                if name.to_bytes() == property {
++                    return Some(Self { channel: index, property: name, unit });
++                }
++            }
++        }
++        None
++    }
++}
++
+ pub(crate) struct Proxy {
+     bus: Option<Bus>,
+     owner: Option<CString>,
+-    claim_requested: bool,
+-    claim_count: usize,
++    requested: [bool; CHANNELS.len()],
+     held: [bool; 4],
+     retry_after: Instant,
+ }
+ 
+ impl Proxy {
+     pub(crate) fn new(claim_requested: bool) -> Self {
+-        Self { bus: None, owner: None, claim_requested, claim_count: CHANNELS.len(), held: [false; 4], retry_after: Instant::now() }
++        Self { bus: None, owner: None, requested: [claim_requested; CHANNELS.len()],
++            held: [false; CHANNELS.len()], retry_after: Instant::now() }
+     }
+ 
+     pub(crate) fn for_diagnostics() -> Self {
+         let mut proxy = Self::new(true);
+-        proxy.claim_count = 3;
++        proxy.requested[3] = false;
++        proxy
++    }
++
++    pub(crate) fn for_selection(selection: Selection) -> Self {
++        let mut proxy = Self::new(false);
++        proxy.requested[selection.channel] = selection.property != CHANNELS[selection.channel].capability;
+         proxy
+     }
+ 
+@@ -77,9 +111,9 @@ impl Proxy {
+         // Send releases to the old unique name before installing its replacement.
+         self.release();
+         self.owner = next;
+-        if self.owner.is_none() || !self.claim_requested { return; }
+-        for (index, channel) in CHANNELS.iter().take(self.claim_count).enumerate() {
+-            if self.property(channel, channel.capability) == Value::Bool(true) {
++        if self.owner.is_none() { return; }
++        for (index, channel) in CHANNELS.iter().enumerate() {
++            if self.requested[index] && self.property(channel, channel.capability) == Value::Bool(true) {
+                 self.held[index] = self.call(channel, channel.claim, None).is_some();
+             }
+         }
+@@ -97,15 +131,54 @@ impl Proxy {
+         self.call(channel, c"Get", Some(name)).and_then(|mut reply| reply.sensor_variant()).unwrap_or(Value::Null)
+     }
+ 
++    fn descriptor(name: &CStr, unit: &str) -> Reading {
++        let label = name.to_string_lossy();
++        Reading { source: format!("SensorProxy/{label}"), label: label.into_owned(), unit: unit.into(),
++            status: "sample not requested".into(), value: None, text: None }
++    }
++
+     fn reading(&self, channel: &Channel, name: &CStr, unit: &str) -> Reading {
+         let value = self.property(channel, name);
+-        let label = name.to_string_lossy();
++        let mut reading = Self::descriptor(name, unit);
+         let text = value.as_bool().map(|value| value.to_string())
+             .or_else(|| value.as_str().map(clean)).filter(|text| !text.is_empty());
+         let value = value.as_f64().filter(|value| value.is_finite());
+-        Reading { source: format!("SensorProxy/{label}"), label: label.into_owned(), unit: unit.into(),
+-            status: if value.is_some() || text.is_some() { "cached (sample age unknown)" } else { "unavailable" }.into(),
+-            value, text }
++        reading.status = if value.is_some() || text.is_some() { "cached (sample age unknown)" }
++            else { "unavailable" }.into();
++        reading.value = value;
++        reading.text = text;
++        reading
++    }
++
++    fn measurement(&self, selection: Selection, available: bool) -> Reading {
++        let channel = &CHANNELS[selection.channel];
++        let unit = (selection.property == c"LightLevel")
++            .then(|| self.property(channel, c"LightLevelUnit"))
++            .and_then(|value| value.as_str().map(clean))
++            .filter(|unit| !unit.is_empty());
++        let unit = unit.as_deref().unwrap_or(selection.unit);
++        if !available || !self.held[selection.channel] {
++            let mut reading = Self::descriptor(selection.property, unit);
++            reading.status = "unavailable (sensor absent or not claimed)".into();
++            return reading;
++        }
++        self.reading(channel, selection.property, unit)
++    }
++
++    pub(crate) fn inventory(readings: &mut Vec<Reading>) {
++        for channel in &CHANNELS {
++            readings.push(Self::descriptor(channel.capability, ""));
++            readings.extend(channel.measurements.iter().map(|(name, unit)| Self::descriptor(name, unit)));
++        }
++    }
++
++    pub(crate) fn sample(&mut self, selection: Selection) -> Reading {
++        self.reconnect();
++        let channel = &CHANNELS[selection.channel];
++        if selection.property == channel.capability {
++            return self.reading(channel, selection.property, selection.unit);
++        }
++        self.measurement(selection, true)
+     }
+ 
+     pub(crate) fn append(&mut self, readings: &mut Vec<Reading>, list: bool) {
+@@ -115,27 +188,8 @@ impl Proxy {
+             let available = capability.text.as_deref() == Some("true");
+             readings.push(capability);
+             if list { continue; }
+-            let mut add = |name: &CStr, unit: &str| {
+-                let mut reading = self.reading(channel, name, unit);
+-                if !available || !self.held[index] {
+-                    reading.value = None;
+-                    reading.text = None;
+-                    reading.status = "unavailable (sensor absent or not claimed)".into();
+-                }
+-                readings.push(reading);
+-            };
+-            match index {
+-                0 => {
+-                    add(c"AccelerometerOrientation", "");
+-                    add(c"AccelerometerTilt", "");
+-                }
+-                1 => {
+-                    let unit = self.reading(channel, c"LightLevelUnit", "");
+-                    add(c"LightLevel", unit.text.as_deref().unwrap_or("unverified"));
+-                }
+-                2 => add(c"ProximityNear", "near/far; not distance"),
+-                3 => add(c"CompassHeading", "degrees"),
+-                _ => unreachable!("all SensorProxy channels are represented"),
++            for &(property, unit) in channel.measurements {
++                readings.push(self.measurement(Selection { channel: index, property, unit }, available));
+             }
+         }
+     }
+@@ -162,4 +216,20 @@ mod tests {
+         proxy.append(&mut rows, true);
+         assert_eq!(rows.len(), 4);
+     }
++
++    #[test]
++    fn selected_desktop_properties_claim_only_their_own_channel() {
++        let mut rows = Vec::new();
++        Proxy::inventory(&mut rows);
++        assert_eq!(rows.len(), 9);
++        for row in rows {
++            assert!(row.value.is_none() && row.text.is_none() && row.status == "sample not requested");
++            let selection = Selection::for_source(&row.source).unwrap();
++            let proxy = Proxy::for_selection(selection);
++            let claims = proxy.requested.iter().filter(|requested| **requested).count();
++            assert_eq!(claims, (!row.label.starts_with("Has")) as usize);
++            if claims == 1 { assert!(proxy.requested[selection.channel]); }
++        }
++        assert!(Selection::for_source("SensorProxy/LightLevel/extra").is_none());
++    }
+ }
+diff --git a/ukectl/src/sensors.rs b/ukectl/src/sensors.rs
+index 78816b2..e57ecc1 100644
+--- a/ukectl/src/sensors.rs
++++ b/ukectl/src/sensors.rs
+@@ -252,6 +252,7 @@ struct Options {
+     list: bool,
+     switches_only: bool,
+     inventory: bool,
++    include_desktop: bool,
+     source: Option<String>,
+ }
+ 
+@@ -270,14 +271,11 @@ fn options(args: &[OsString]) -> Result<Options, String> {
+             "--list" | "list" => options.list = true,
+             "switches" => options.switches_only = true,
+             "inventory" => options.inventory = true,
++            "--include-desktop" => options.include_desktop = true,
+             "sample" => {
+                 if options.source.is_some() { return Err("Duplicate sensor source".into()); }
+                 let source = arguments.next().and_then(|value| value.to_str()).ok_or("Missing sensor source")?;
+-                if source.len() > 256 || source.is_empty() || source.starts_with('-')
+-                    || !source.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"/_.:-".contains(&byte))
+-                {
+-                    return Err("Invalid sensor source".into());
+-                }
++                if !crate::actions::valid_sensor_source(source) { return Err("Invalid sensor source".into()); }
+                 options.source = Some(source.to_owned());
+             }
+             "--once" => once = true,
+@@ -303,6 +301,9 @@ fn options(args: &[OsString]) -> Result<Options, String> {
+     if options.inventory && (options.interval != 0 || options.count > 1) {
+         return Err("Sensor inventory is a single observation".into());
+     }
++    if options.include_desktop && !options.inventory {
++        return Err("--include-desktop requires sensors inventory".into());
++    }
+     if options.count > 1 && (options.interval == 0 || once) {
+         return Err("Repeated samples require -n; --once conflicts with --count > 1".into());
+     }
+@@ -316,22 +317,44 @@ pub fn run(args: &[OsString], json: bool) -> Result<(), String> {
+     let _restore = signals::RestoreSignals::install("Cannot install the sensor signal handler")?;
+     let selected = options.source.as_deref();
+     let full_snapshot = !options.inventory && !options.switches_only && selected.is_none();
+-    let mut proxy = full_snapshot.then(|| Proxy::new(!options.list));
++    let desktop = selected.and_then(crate::sensor_proxy::Selection::for_source);
++    let front_color = selected.is_some_and(|source| source == "front-color" || source.starts_with("front-color/"));
++    let mut proxy = desktop.map(Proxy::for_selection)
++        .or_else(|| full_snapshot.then(|| Proxy::new(!options.list)));
+     let terminal = io::stdout().is_terminal();
+     let mut output = io::stdout().lock();
+     let mut samples = 0;
+     let mut due = Instant::now();
+     while !signals::stopped() {
+         let started = selected.map(|_| crate::monotonic_ns(libc::CLOCK_MONOTONIC)).transpose()?;
+-        let mut readings = if options.switches_only || selected.is_some_and(|source| source.starts_with("input/")) {
++        let mut readings = if options.switches_only || front_color
++            || selected.is_some_and(|source| source.starts_with("input/") || source.starts_with("SensorProxy/"))
++        {
+             Vec::new()
+         } else {
+             readings(&tree, options.inventory, selected)?
+         };
+         if let Some(proxy) = &mut proxy {
+-            proxy.append(&mut readings, options.list);
++            if let Some(desktop) = desktop {
++                readings.push(proxy.sample(desktop));
++            } else {
++                proxy.append(&mut readings, options.list);
++            }
++        }
++        if front_color || full_snapshot || options.include_desktop {
+             color(&mut readings);
+         }
++        if options.include_desktop {
++            for reading in &mut readings {
++                reading.value = None;
++                reading.text = None;
++                reading.status = "sample not requested".into();
++            }
++            Proxy::inventory(&mut readings);
++        }
++        if let Some(source) = selected {
++            readings.retain(|reading| reading.source == source);
++        }
+         if selected.is_none_or(|source| source.starts_with("input/")) {
+             input_switches(&tree, &mut readings, options.inventory, selected);
+         }
+diff --git a/ukectl/tests/check-installed-cli.sh b/ukectl/tests/check-installed-cli.sh
+index bf71685..9e5b687 100644
+--- a/ukectl/tests/check-installed-cli.sh
++++ b/ukectl/tests/check-installed-cli.sh
+@@ -84,8 +84,17 @@ legacy_cli --json actions | jq -S . > "$work/legacy-catalog.json"
+ jq -e '[.actions[] | select(.id == "charge.thresholds")] | length == 1' "$work/native-catalog.json" >/dev/null
+ jq -S 'del(.actions[] | select(.id == "charge.thresholds" or .id == "charge.night" or
+     .id == "charge.night-schedule" or .id == "charge.night-status" or
+-    .id == "display.plan-rgb8" or .id == "display.plan-rgb10" or .id == "desktop.rotation-tablet"))' "$work/native-catalog.json" > "$work/native-legacy-catalog.json"
++    .id == "display.plan-rgb8" or .id == "display.plan-rgb10" or .id == "desktop.rotation-tablet" or
++    .id == "sensors.inventory" or .id == "sensors.sample"))' "$work/native-catalog.json" > "$work/native-legacy-catalog.json"
+ cmp "$work/native-legacy-catalog.json" "$work/legacy-catalog.json"
++"$native" --json actions plan sensors.inventory |
++    jq -e '.argv == ["/usr/bin/uke-control", "--json", "sensors", "inventory", "--include-desktop"] and
++        .access == "user" and .effect == "read" and (.confirmation_required == false) and (.executed == false)' >/dev/null
++sensor_source=bus/iio/devices/iio:device4/in_illuminance_raw
++"$native" --json actions plan sensors.sample "source=$sensor_source" |
++    jq -e --arg source "$sensor_source" '.argv == ["/usr/bin/uke-control", "--json", "sensors", "sample", $source] and
++        .access == "user" and .effect == "read" and (.confirmation_required == false) and (.executed == false)' >/dev/null
++printf 'PASS: installed AArch64 CLI preserves the legacy catalog and reviews dedicated sensor requests\n'
+ "$native" --json actions plan desktop.rotation-tablet |
+     jq -e '.argv == ["/usr/bin/uke-control", "desktop", "rotation", "tablet"] and
+         .access == "user" and .confirmation_required and (.executed == false)' >/dev/null
+diff --git a/ukectl/tests/public_cli.rs b/ukectl/tests/public_cli.rs
+index af7526a..3950fb6 100644
+--- a/ukectl/tests/public_cli.rs
++++ b/ukectl/tests/public_cli.rs
+@@ -357,7 +357,7 @@ fn public_action_plans_match_existing_arguments_without_running_them() {
+     let metadata: serde_json::Value = serde_json::from_slice(&catalog.stdout).unwrap();
+     assert_eq!(metadata["schema"], "org.uke.control.actions.v1");
+     assert_eq!(metadata["application_version"], env!("CARGO_PKG_VERSION"));
+-    assert_eq!(metadata["actions"].as_array().unwrap().len(), 141);
++    assert_eq!(metadata["actions"].as_array().unwrap().len(), 143);
+     for depth in ["8", "10"] {
+         let action = format!("display.plan-rgb{depth}");
+         let output = run(&["--json", "actions", "plan", &action]);
+diff --git a/ukectl/tests/tui_contract.rs b/ukectl/tests/tui_contract.rs
+index 8bb626e..9b1d8e0 100644
+--- a/ukectl/tests/tui_contract.rs
++++ b/ukectl/tests/tui_contract.rs
+@@ -215,6 +215,7 @@ fn review_admits_metadata_for_every_existing_action() {
+             "rgb_hex" => "#123abc".into(),
+             "swap_size" => "512".into(),
+             "repository" => "owner/repo".into(),
++            "sensor_source" => "bus/iio/devices/iio:device4/in_illuminance_raw".into(),
+             "integer" => parameter["minimum"].to_string(),
+             "choice" => parameter["choices"][0]["value"].as_str().unwrap().into(),
+             other => panic!("Unknown parameter kind {other}"),
