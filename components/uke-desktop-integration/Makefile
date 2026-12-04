@@ -40,6 +40,14 @@ speaker-controls-srpm:
 	cp packaging/uke-speaker-controls.spec "$$top/SPECS/"
 	rpmbuild -bs --nodeps --define "_topdir $$top" "$$top/SPECS/uke-speaker-controls.spec"
 	install -m644 "$$top/SRPMS/"*.src.rpm '$(outdir)/'
+.PHONY: keep-windows-inside-srpm
+keep-windows-inside-srpm:
+	top="$$(realpath -m '$(outdir)/rpmbuild')"
+	mkdir -p "$$top"/{SOURCES,SPECS,SRPMS}
+	tar --sort=name --mtime=@1796083200 --owner=0 --group=0 --numeric-owner --transform='s,^,uke-keep-windows-inside-0.1.0/,' -cf - LICENSE.GPL-3.0 docs/WINDOW-ROTATION.md src/keep-windows-inside | gzip -n > "$$top/SOURCES/uke-keep-windows-inside-0.1.0.tar.gz"
+	cp packaging/uke-keep-windows-inside.spec "$$top/SPECS/"
+	rpmbuild -bs --nodeps --define "_topdir $$top" "$$top/SPECS/uke-keep-windows-inside.spec"
+	install -m644 "$$top/SRPMS/"*.src.rpm '$(outdir)/'
 validate:
 	jq -e '.schema_version == 1 and .device == "uke" and .soc == "SM7675" and .hardware_tested == false and .python_target_payload == false and (.expected_packages | index("uke-adaptive-display") != null)' manifests/component.json >/dev/null
 	bash tests/adaptive-display.sh
