@@ -1,0 +1,61 @@
+--- a/src/boot/make-initramfs-base.sh
++++ b/src/boot/make-initramfs-base.sh
+@@ -24,7 +24,11 @@
+ dracut_line=${command_line/root=PARTLABEL=linux /}
+ dracut_line=${dracut_line/rootfstype=ext4,f2fs,xfs,btrfs /}
+ dracut_line=${dracut_line/panic=0 /}
+-PLYMOUTH_THEME_NAME=senemos-uke dracutbasedir="$work/dracut" dracut --conf /dev/null --confdir "$work/empty-config" \
++theme_input=$(realpath -e -- "${UKE_PLYMOUTH_SOURCE_DIR:?}")
++theme_archive=$theme_input/uke-plymonth-1.1.0-3.fc46.aarch64.rpm
++theme_root=$work/uke-plymouth-source
++bash "$theme_input/stage-theme.sh" "$theme_archive" "$work/dracut" "$theme_root" "$theme_input"
++UKE_EARLY_PLYMOUTH_ROOT="$theme_root" PLYMOUTH_THEME_NAME=senemos-uke dracutbasedir="$work/dracut" dracut --conf /dev/null --confdir "$work/empty-config" \
+     --tmpdir "$work" --no-hostonly --no-hostonly-cmdline --no-early-microcode --no-kernel --gzip \
+     --add "uke-abl uke-super-tools uke-super-boot plymouth" --kernel-cmdline "$dracut_line" \
+     --force-drivers 'qrtr_smd qcom_pd_mapper ufs_qcom phy_qcom_qmp_ufs qcom_battmgr dwc3_qcom phy_msm_snps_eusb2_uke repeater_qti_pmic_eusb2_uke i2c_qcom_geni gpi ktz8866' \
+@@ -41,7 +45,10 @@
+     "$units/plymouth-start.service" "$units/plymouth-switch-root.service" \
+     "$theme/senemos-uke.plymouth" "$theme/xiaomi-logo.png" "$theme/fedora-logo.png" \
+     "$theme/progress-cap.png" "$theme/progress-center.png" "$theme/progress-track.png"; do
+-    cmp "$path" "$work/base$path"
++    case $path in
++        "$theme/"*|"$plugins/uke-physical.so") cmp "$theme_root$path" "$work/base$path" ;;
++        *) cmp "$path" "$work/base$path" ;;
++    esac
+ done
+ grep -Fxq 'Theme=senemos-uke' "$work/base/etc/plymouth/plymouthd.conf"
+ for link in "$units/sysinit.target.wants/plymouth-start.service" \
+@@ -53,7 +60,7 @@
+ done
+ # Keep the installed Uke theme's graphical-boot flags across switch-root.
+ start_dropin=$units/plymouth-start.service.d/50-uke-theme.conf
+-install -Dm644 "$start_dropin" "$work/base$start_dropin"
++install -Dm644 "$theme_root$start_dropin" "$work/base$start_dropin"
+ # The public Swedish XKB font URL contains a path that matches the private
+ # home-directory detector. Drop only that exact comment from the staged copy.
+ swedish_symbols=$work/base/usr/share/X11/xkb/symbols/se
+@@ -85,6 +92,7 @@
+ fi
+ printf 'dracut\nf2fs-tools\n' > "$work/owners.list"
+ while IFS= read -r -d '' file; do
++    [[ ! -f $theme_root/${file#"$work/base/"} ]] || continue
+     rpm -qf --qf '%{NAME}\n' "/${file#"$work/base/"}" 2>/dev/null >> "$work/owners.list" || :
+ done < <(find "$work/base" -type f -print0)
+ LC_ALL=C sort -u "$work/owners.list" | while IFS= read -r package; do
+@@ -94,7 +102,15 @@
+         [[ -f $path ]] || continue
+         install -Dm644 "$path" "$work/licenses/$package/$path"
+     done
+-done > "$work/build-rpms.tsv"
++done > "$work/build-rpms.unsorted"
++rpm -qp --qf '%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\t%{LICENSE}\n' \
++    "$theme_archive" >> "$work/build-rpms.unsorted"
++rpm -qp --licensefiles "$theme_archive" | while IFS= read -r path; do
++    [[ -f $theme_root$path && ! -L $theme_root$path ]] || exit 1
++    install -Dm644 "$theme_root$path" "$work/licenses/uke-plymonth/$path"
++done
++LC_ALL=C sort -u "$work/build-rpms.unsorted" > "$work/build-rpms.tsv"
++rm -- "$work/build-rpms.unsorted"
+ (cd "$work"; find base licenses -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$work/base-files.sha256"
+ find "$work/base" -type l -printf '%P\t%l\n' | LC_ALL=C sort > "$work/base-links.tsv"
+ sha256sum "$here/boot-status.cpp" "$here/userdata-grow.cpp" "$here/userdata-grow.hpp" "$here/make-initramfs-base.sh" "$here/dracut/"* | sed "s|$here/||" > "$work/recipe-files.sha256"

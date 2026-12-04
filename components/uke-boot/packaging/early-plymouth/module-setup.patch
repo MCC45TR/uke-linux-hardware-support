@@ -1,0 +1,11 @@
+--- module-setup
++++ module-setup
+@@ -57,7 +57,7 @@
+ install() {
+     PKGLIBDIR=$(pkglib_dir)
+     PLYMOUTH_POPULATE_SOURCE_FUNCTIONS="$dracutfunctions" \
+-        "${dracutsysrootdir-}${PKGLIBDIR}"/plymouth-populate-initrd -t "$initdir" 2> /dev/null
++        "$moddir"/uke-populate-initrd -t "$initdir" || return 1
+ 
+     inst_hook emergency 50 "$moddir"/plymouth-emergency.sh
+ 

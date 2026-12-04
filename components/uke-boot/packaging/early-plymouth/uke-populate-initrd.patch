@@ -1,0 +1,72 @@
+--- uke-populate-initrd
++++ uke-populate-initrd
+@@ -546,12 +546,17 @@
+     fi
+ fi
+ 
+-PLYMOUTH_MODULE_NAME=$(grep "ModuleName *= *" ${PLYMOUTH_SYSROOT}${PLYMOUTH_THEME_DIR}/${PLYMOUTH_THEME_NAME}.plymouth | sed 's/ModuleName *= *//')
+-PLYMOUTH_IMAGE_DIR=$(grep "ImageDir *= *" ${PLYMOUTH_SYSROOT}${PLYMOUTH_THEME_DIR}/${PLYMOUTH_THEME_NAME}.plymouth | sed 's/ImageDir *= *//')
++# Use the build input for the Uke theme only. The remaining files still
++# come from the distribution and install to their normal initramfs paths.
++theme_source=${UKE_EARLY_PLYMOUTH_ROOT:?}${PLYMOUTH_THEME_DIR}
++theme_description=$theme_source/$PLYMOUTH_THEME_NAME.plymouth
++test -s "$theme_description" || exit 1
++PLYMOUTH_MODULE_NAME=$(grep "ModuleName *= *" "$theme_description" | sed 's/ModuleName *= *//')
++PLYMOUTH_IMAGE_DIR=$(grep "ImageDir *= *" "$theme_description" | sed 's/ImageDir *= *//')
+ 
+ 
+ PLYMOUTH_FONT_PATH=""
+-PLYMOUTH_FONT=$(grep "\bFont *= *" ${PLYMOUTH_SYSROOT}${PLYMOUTH_THEME_DIR}/${PLYMOUTH_THEME_NAME}.plymouth | sed 's/Font *= *//' | head -1)
++PLYMOUTH_FONT=$(grep "\bFont *= *" "$theme_description" | sed 's/Font *= *//' | head -1)
+ if [ ! -z "$PLYMOUTH_FONT" ]; then
+      PLYMOUTH_FONT_PATH=$(fc-match -f %{file} "$PLYMOUTH_FONT" 2> /dev/null)
+      if [ ! -z "$PLYMOUTH_FONT_PATH" ]; then
+@@ -560,7 +565,7 @@
+ fi
+ 
+ PLYMOUTH_TITLE_FONT_PATH=""
+-PLYMOUTH_TITLE_FONT=$(grep "\bTitleFont *= *" ${PLYMOUTH_SYSROOT}${PLYMOUTH_THEME_DIR}/${PLYMOUTH_THEME_NAME}.plymouth | sed 's/TitleFont *= *//' | head -1)
++PLYMOUTH_TITLE_FONT=$(grep "\bTitleFont *= *" "$theme_description" | sed 's/TitleFont *= *//' | head -1)
+ if [ ! -z "$PLYMOUTH_TITLE_FONT" ]; then
+      PLYMOUTH_TITLE_FONT_PATH=$(fc-match -f %{file} "$PLYMOUTH_TITLE_FONT" 2> /dev/null)
+      if [ ! -z "$PLYMOUTH_TITLE_FONT_PATH" ]; then
+@@ -569,7 +574,7 @@
+ fi
+ 
+ PLYMOUTH_MONOSPACE_FONT_PATH=""
+-PLYMOUTH_MONOSPACE_FONT=$(grep "\bMonospaceFont *= *" ${PLYMOUTH_SYSROOT}${PLYMOUTH_THEME_DIR}/${PLYMOUTH_THEME_NAME}.plymouth | sed 's/MonospaceFont *= *//' | head -1)
++PLYMOUTH_MONOSPACE_FONT=$(grep "\bMonospaceFont *= *" "$theme_description" | sed 's/MonospaceFont *= *//' | head -1)
+ if [ ! -z "$PLYMOUTH_MONOSPACE_FONT" ]; then
+      PLYMOUTH_MONOSPACE_FONT_PATH=$(fc-match -f %{file} "$PLYMOUTH_MONOSPACE_FONT" 2> /dev/null)
+      if [ ! -z "$PLYMOUTH_MONOSPACE_FONT_PATH" ]; then
+@@ -578,23 +583,17 @@
+ fi
+ 
+ 
+-if [ ! -f ${PLYMOUTH_SYSROOT}${PLYMOUTH_PLUGIN_PATH}/${PLYMOUTH_MODULE_NAME}.so ]; then
+-    echo "The default plymouth plugin (${PLYMOUTH_MODULE_NAME}) doesn't exist" >&2
+-    exit 1
+-fi
+-
+-inst ${PLYMOUTH_PLUGIN_PATH}/${PLYMOUTH_MODULE_NAME}.so $INITRDDIR
++staged_plugin=${UKE_EARLY_PLYMOUTH_ROOT}${PLYMOUTH_PLUGIN_PATH}/${PLYMOUTH_MODULE_NAME}.so
++[[ $PLYMOUTH_MODULE_NAME == uke-physical && $PLYMOUTH_IMAGE_DIR == "$PLYMOUTH_THEME_DIR" && -s $staged_plugin ]] || exit 1
++inst "$staged_plugin" "$INITRDDIR" "${PLYMOUTH_PLUGIN_PATH}/${PLYMOUTH_MODULE_NAME}.so" || exit 1
+ 
+ [ -f "${PLYMOUTH_SYSROOT}${PLYMOUTH_PLUGIN_PATH}/renderers/drm.so" ] && inst ${PLYMOUTH_PLUGIN_PATH}/renderers/drm.so $INITRDDIR
+ inst ${PLYMOUTH_PLUGIN_PATH}/renderers/frame-buffer.so $INITRDDIR
+ 
+-if [ -d "${PLYMOUTH_SYSROOT}${PLYMOUTH_THEME_DIR}" ]; then
+-     inst_recur "${PLYMOUTH_THEME_DIR}"
+-fi
+-
+-if [ "${PLYMOUTH_IMAGE_DIR}" != "${PLYMOUTH_THEME_DIR}" -a -d "${PLYMOUTH_SYSROOT}${PLYMOUTH_IMAGE_DIR}" ]; then
+-     inst_recur "${PLYMOUTH_IMAGE_DIR}"
+-fi
++for image in "$theme_source"/*; do
++    [[ -f $image && ! -L $image ]] || exit 1
++    inst "$image" "$INITRDDIR" "$PLYMOUTH_THEME_DIR/${image##*/}" || exit 1
++done
+ 
+ DEFAULT_FONT=$(fc-match -f %{file} 2> /dev/null)
+ [ ! -z "$DEFAULT_FONT" ] && inst "$DEFAULT_FONT" $INITRDDIR

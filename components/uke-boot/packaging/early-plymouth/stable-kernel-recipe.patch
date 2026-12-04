@@ -1,0 +1,31 @@
+--- a/senemos-uke-linux-kernel-mainline.spec
++++ b/senemos-uke-linux-kernel-mainline.spec
+@@ -124,9 +124,9 @@
+ Source232: uke-early-plymouth-source.tar.xz
+ Source233: early-plymouth734-proof.rpm
+ Source234: prepare-early-plymouth-full734.sh
+-BuildRequires: plymouth-scripts plymouth-graphics-libs plymouth-plugin-label fontconfig
++BuildRequires: plymouth-scripts plymouth-graphics-libs plymouth-plugin-label fontconfig abattis-cantarell-fonts
+ # Match the standalone build input used by the signed early-boot proof.
+-BuildRequires: (uke-plymonth = 1.1.0-3.fc46 without uke-core-meta)
++Source580: uke-early-plymouth-retained-source.tar.xz
+ # UKE_EARLY_PLYMOUTH734_HEADER_END
+ # UKE_GUNYAH_WATCHDOG_FULL734_HEADER_BEGIN
+ Source235: uke-gunyah-watchdog-source.tar.xz
+@@ -703,7 +703,15 @@
+ cp boot-recipe/lock.json native-generated/normal-boot-lock-before.json
+ apply_normal_boot_recipe
+ if test ! -e %{uke_boot_userspace}; then
+-    bash boot-recipe/src/boot/make-initramfs-base.sh %{uke_boot_userspace} '%{krel}'
++    plymouth_input="$PWD/native-generated/plymouth-source-input"
++    echo ddc2e80df3db46348571725bf32418e503ff063d83e3ec1fdfeb8aec71b05817 %{SOURCE580} | sha256sum -c --strict
++    mkdir "$plymouth_input"
++    tar -xJf %{SOURCE580} -C "$plymouth_input"
++    (cd "$plymouth_input"; sha256sum -c --strict SHA256SUMS)
++    (cd boot-recipe; git apply --check "$plymouth_input/boot-recipe.patch"; git apply "$plymouth_input/boot-recipe.patch")
++    UKE_PLYMOUTH_SOURCE_DIR="$plymouth_input" \
++        bash boot-recipe/src/boot/make-initramfs-base.sh %{uke_boot_userspace} '%{krel}'
++    (cd boot-recipe; git apply --reverse "$plymouth_input/boot-recipe.patch")
+ fi
+ # UKE_EARLY_PLYMOUTH734_RESTORE_BEGIN
+ git apply --reverse --include='boot-recipe/**' %{SOURCE396}
