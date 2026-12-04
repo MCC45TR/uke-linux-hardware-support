@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: MIT
+#include "settings.hpp"
+#include <KLocalizedString>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSet>
+#include <QStandardPaths>
+#include <QtConcurrent/QtConcurrentRun>
+#include <limits>
+#include <optional>
+
+namespace uq {
+namespace {
+bool isShaderProfileName(const QString &profile) {
+    static const QRegularExpression profileName(QRegularExpression::anchoredPattern(
+        QStringLiteral("[A-Za-z0-9][A-Za-z0-9._-]{0,126}")));
+    return profileName.match(profile).hasMatch();
+}
+
+QVariantMap writeShortcut(const QString &executable, const QString &profile, int mib, bool automatic) {
+    if (!isShaderProfileName(profile) || mib < 1 || mib > 1024)
+        return {{"message", i18n("Choose a profile name and a cache size between 1 and 1024 MiB.")}};
+
+    const QFileInfo app(executable);
+    if (!app.isAbsolute() || !app.isFile() || !app.isExecutable() ||
+        executable.contains(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]"))))
+        return {{"message", i18n("Choose an executable file.")}};
+
+    QStringList arguments{"--size-mib", QString::number(mib)};
+    if (automatic) arguments << "--generation" << "auto";
+    arguments << "shortcut" << "native" << profile << "--" << executable;
+    QProcess process;
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.start(QStringLiteral("/usr/bin/uke-shader-cache"), arguments);
+    if (!process.waitForStarted(1500))
+        return {{"message", i18n("The Mesa cache helper could not be started.")}};
+    if (!process.waitForFinished(5000)) {
+        process.kill();
+        process.waitForFinished(500);
+        return {{"message", i18n("The Mesa cache helper did not finish. Check the Applications menu before retrying.")}};
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        return {{"message", i18n("The shortcut could not be created. Check whether the profile name is already in use.")}};
+
+    const auto written = process.readAllStandardOutput();
+    if (!written.endsWith('\n') || written.count('\n') != 1 || written.size() > 4097)
+        return {{"message", i18n("The shortcut could not be verified.")}};
+    const QFileInfo shortcut(QFile::decodeName(written.chopped(1)));
+    if (!shortcut.isAbsolute() || !shortcut.isFile() || shortcut.isSymLink() ||
+        shortcut.dir().absolutePath() != QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation)) ||
+        !shortcut.fileName().startsWith("org.senemos.uke.ShaderCache.") || shortcut.suffix() != "desktop")
+        return {{"message", i18n("The shortcut could not be verified.")}};
+
+    return {{"saved", true}, {"message", i18n("Shortcut added to the Applications menu.")}};
+}
+
+constexpr qsizetype maxRetentionOutput = 64 * 1024;
+
+QByteArray readRetention(const QString &profile, int keep, bool apply) {
+    QStringList arguments{"prune-generations", "native", profile, QString::number(keep)};
+    if (apply)
+        arguments << "--apply";
+
+    QProcess process;
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.start(QStringLiteral("/usr/bin/uke-shader-cache"), arguments);
+    if (!process.waitForStarted(1500))
+        return {};
+
+    QElapsedTimer elapsed;
+    elapsed.start();
+    QByteArray output;
+    for (;;) {
+        if (process.bytesAvailable() > maxRetentionOutput - output.size())
+            break;
+        output += process.readAllStandardOutput();
+        if (process.state() == QProcess::NotRunning) {
+            if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0)
+                return output;
+            return {};
+        }
+        const auto remaining = 30000 - elapsed.elapsed();
+        if (remaining <= 0)
+            break;
+        process.waitForReadyRead(static_cast<int>(remaining));
+    }
+    process.kill();
+    process.waitForFinished(500);
+    return {};
+}
+
+struct RetentionTotals {
+    int affected = 0;
+    int skipped = 0;
+    qint64 bytes = 0;
+};
+
+std::optional<RetentionTotals> parseRetention(const QByteArray &output, bool apply) {
+    const auto lines = output.split('\n');
+    if (lines.size() < 2 || lines.front() != "action\tallocated_bytes\tgeneration" || !lines.back().isEmpty())
+        return std::nullopt;
+
+    static const QRegularExpression generation(QStringLiteral("\\Amesa-rpm-[0-9a-f]{64}\\z"));
+    RetentionTotals totals;
+    QSet<QByteArray> labels;
+    for (qsizetype index = 1; index < lines.size() - 1; ++index) {
+        const auto fields = lines[index].split('\t');
+        if (fields.size() != 3 || !generation.match(QString::fromLatin1(fields[2])).hasMatch() || labels.contains(fields[2]))
+            return std::nullopt;
+        labels.insert(fields[2]);
+        const auto &action = fields[0];
+        if (action == (apply ? "removed" : "candidate")) {
+            bool valid = false;
+            const qint64 bytes = fields[1].toLongLong(&valid);
+            if (!valid || bytes < 0 || bytes > std::numeric_limits<qint64>::max() - totals.bytes)
+                return std::nullopt;
+            totals.bytes += bytes;
+            ++totals.affected;
+        } else if (action == "skip-mount" || action == "skip-unreadable" ||
+                   (apply && (action == "skip-busy" || action == "skip-changed"))) {
+            ++totals.skipped;
+        } else if (action != "keep-current" && action != "keep-recent") {
+            return std::nullopt;
+        }
+    }
+    return totals;
+}
+
+QVariantMap shaderRetentionResult(const QString &profile, int keep, const QByteArray &expected) {
+    const bool apply = !expected.isEmpty();
+    const auto preview = readRetention(profile, keep, false);
+    const auto planned = parseRetention(preview, false);
+    if (!planned)
+        return {{"failed", true}, {"message", i18n("The old Mesa cache generations could not be previewed.")}};
+    const auto plan = QCryptographicHash::hash(preview, QCryptographicHash::Sha256);
+    if (apply && plan != expected)
+        return {{"failed", true}, {"message", i18n("The caches changed. Preview the retention rule again.")}};
+
+    const auto report = apply ? parseRetention(readRetention(profile, keep, true), true) : planned;
+    if (!report)
+        return {{"failed", true}, {"message", i18n("Cache cleanup did not complete. Preview the remaining caches.")}};
+
+    const auto size = QLocale().formattedDataSize(report->bytes);
+    QString message;
+    if (report->affected == 0) {
+        message = apply ? i18n("No cache generations were cleared.") : i18n("No old cache generations are eligible.");
+    } else if (apply) {
+        message = i18np("Cleared %1 old cache generation.", "Cleared %1 old cache generations.", report->affected)
+            + " " + i18n("Freed %1.", size);
+    } else {
+        message = i18np("%1 old cache generation can be cleared.", "%1 old cache generations can be cleared.", report->affected)
+            + " " + i18n("This would free about %1.", size);
+    }
+    if (report->skipped > 0)
+        message += " " + i18np("Skipped %1 unavailable cache generation.", "Skipped %1 unavailable cache generations.", report->skipped);
+
+    return {{"profile", profile}, {"keep", keep}, {"message", message},
+            {"canApply", !apply && report->affected > 0}, {"plan", apply ? QByteArray() : plan}};
+}
+}
+
+void Settings::createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic) {
+    if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled || shaderShortcut_.value("busy").toBool())
+        return;
+
+    connect(&shaderShortcutJob_, &QFutureWatcher<QVariantMap>::finished, this, [this] {
+        shaderShortcut_ = shaderShortcutJob_.result();
+        emit shaderShortcutChanged();
+    }, Qt::SingleShotConnection);
+    shaderShortcut_ = {{"busy", true}};
+    shaderShortcutJob_.setFuture(QtConcurrent::run(writeShortcut, executable, profile, mib, automatic));
+    emit shaderShortcutChanged();
+}
+
+void Settings::requestShaderRetention(const QString &profile, int keep, bool apply) {
+    if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled || shaderRetention_.value("busy").toBool()
+        || !isShaderProfileName(profile) || keep < 0 || keep > 99)
+        return;
+
+    QByteArray expected;
+    if (apply) {
+        if (!shaderRetention_.value("canApply").toBool() || shaderRetention_.value("profile").toString() != profile
+            || shaderRetention_.value("keep").toInt() != keep)
+            return;
+        expected = shaderRetention_.value("plan").toByteArray();
+        if (expected.isEmpty())
+            return;
+    }
+
+    shaderRetention_ = {{"busy", true}, {"profile", profile}, {"keep", keep}};
+    connect(&shaderRetentionJob_, &QFutureWatcher<QVariantMap>::finished, this, [this, profile, keep] {
+        shaderRetention_ = shaderRetentionJob_.result();
+        shaderRetention_.insert("profile", profile);
+        shaderRetention_.insert("keep", keep);
+        emit shaderRetentionChanged();
+    }, Qt::SingleShotConnection);
+    shaderRetentionJob_.setFuture(QtConcurrent::run(shaderRetentionResult, profile, keep, expected));
+    emit shaderRetentionChanged();
+}
+}

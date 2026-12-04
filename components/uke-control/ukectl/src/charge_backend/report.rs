@@ -9,6 +9,7 @@ use crate::battery_pd_contract::PdContract;
 
 use super::platform::read_file;
 use super::policy::{Admission, Profile};
+use super::pump_observation::PumpObservation;
 use super::records::{oem_usb_type_name, Protection, ProtectionCache, MiFc2Observation, ProtocolInspection, ProtocolState, Settings, State};
 
 pub(super) fn identifier(reason: &str) -> String {
@@ -167,6 +168,16 @@ pub(super) fn protocol_mi_fc2(result: &MiFc2Observation) -> Value {
         "firmware_pd_verified_reported": result.firmware_verified,
         "authentication_completed": null, "negotiated_power_uw": null,
         "firmware_set_performed": false, "applied": false,
+    })
+}
+
+pub(super) fn charge_pumps(sample: PumpObservation) -> Value {
+    let [mode, primary, secondary, primary_ibus, secondary_ibus, vbus] = sample.values;
+    json!({
+        "mode_raw": mode, "primary_status_reported": primary == 1, "secondary_status_reported": secondary == 1,
+        "primary_bus_current_raw": primary_ibus, "secondary_bus_current_raw": secondary_ibus,
+        "bus_voltage_raw": vbus, "sample_window_ns": sample.window_ns,
+        "atomic_remote_snapshot": false, "physical_pump_activity": null,
     })
 }
 

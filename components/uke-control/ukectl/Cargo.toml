@@ -1,6 +1,6 @@
 [package]
 name = "ukectl"
-version = "3.29.1"
+version = "3.46.0"
 edition = "2021"
 publish = false
 license = "MIT AND Apache-2.0 AND GPL-2.0-or-later"

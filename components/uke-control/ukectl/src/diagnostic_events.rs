@@ -8,6 +8,8 @@ use std::time::Duration;
 use crate::collection::MIB;
 use crate::process::capture_stdout_quiet;
 
+pub(crate) mod boot_health;
+
 const MAX_BOOTS: usize = 4;
 const MAX_ENTRIES: usize = 6000;
 const JOURNAL_TIMEOUT: Duration = Duration::from_secs(4);
@@ -140,16 +142,21 @@ fn journal() -> Command {
     command
 }
 
-pub fn event_summary() -> Result<String, String> {
+fn recent_boots() -> Result<Vec<Boot>, String> {
     let mut list = journal();
     list.args(["--list-boots", "--lines=4"]);
     let (status, raw) = capture_stdout_quiet(&mut list, JOURNAL_TIMEOUT, 4096)
         .map_err(|_| "Cannot read the bounded journal boot index")?;
     if !status.success() { return Err("Journal boot index unavailable".into()); }
     let boots: Vec<Boot> = serde_json::from_slice(&raw).map_err(|_| "Journal boot index unreadable")?;
+    Ok(boots.into_iter().filter(|boot| (-3..=0).contains(&boot.index)
+        && boot.boot_id.len() == 32 && boot.boot_id.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .take(MAX_BOOTS).collect())
+}
+
+pub fn event_summary() -> Result<String, String> {
     let mut result = Vec::new();
-    for boot in boots.into_iter().filter(|boot|
-        (-3..=0).contains(&boot.index) && boot.boot_id.len() == 32 && boot.boot_id.bytes().all(|byte| byte.is_ascii_hexdigit())).take(MAX_BOOTS) {
+    for boot in recent_boots()? {
         let mut read = journal();
         read.args(["--dmesg", "--boot", &boot.boot_id, "--reverse", "--output-fields=MESSAGE", "--grep", FILTER,
             &format!("--lines={}", MAX_ENTRIES + 1)]);

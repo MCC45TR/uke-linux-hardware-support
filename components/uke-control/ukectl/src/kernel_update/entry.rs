@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Retains the installed updater command and the DNF and systemd contracts.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::{CString, OsStr, OsString};
 use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::boot_notice::{self, Outcome};
-use crate::install_profile::{inspect_root, stored::Directory, Filesystem, Profile};
+use crate::install_profile::{clock_synchronized, inspect_root, stored::Directory, Filesystem, Profile};
 use crate::process::capture_stdout;
 
 use super::{acceptance, boot_image, bundle, development, device, fallback, firmware, guard, health, health_watch, in_place, manual, package,
@@ -120,9 +120,29 @@ fn queue_deferred_staging() -> Result<()> {
     let mut command = std::process::Command::new("/usr/bin/systemctl");
     command.args(["--no-block", "start", "uke-userdata-stage.service"]);
     let (status, _) = capture_stdout(&mut command, Duration::from_secs(5), 4096)?;
-    require(status.success(), "Cannot schedule power-deferred kernel staging")?;
-    println!("Userdata kernel staging deferred until sufficient power is available");
+    require(status.success(), "Cannot schedule deferred kernel staging")?;
     Ok(())
+}
+
+fn journal_automatic_staging(priority: libc::c_int, message: &str) {
+    if let Ok(message) = CString::new(message) {
+        unsafe { libc::syslog(priority, c"Uke automatic kernel staging: %s".as_ptr(), message.as_ptr()) };
+    }
+}
+
+fn defer_staging_for_clock() -> Result<()> {
+    let message = "Userdata kernel staging deferred until the clock is synchronized";
+    println!("{message}");
+    journal_automatic_staging(libc::LOG_NOTICE, message);
+    let mut command = std::process::Command::new("/usr/bin/systemctl");
+    command.args(["--quiet", "is-active", "uke-userdata-accept.service"]);
+    let (status, _) = capture_stdout(&mut command, Duration::from_secs(5), 4096)?;
+    match status.code() {
+        Some(0) => queue_deferred_staging(),
+        // The acceptance service already pulls in staging when the normal boot starts it.
+        Some(3) => Ok(()),
+        _ => Err(format!("Cannot inspect userdata acceptance service: {status}").into()),
+    }
 }
 
 struct Session<'a> {
@@ -182,6 +202,9 @@ impl Session<'_> {
         if !matches!(plan, SeamlessStage::Apply | SeamlessStage::RotateTrial) {
             println!("Seamless policy enabled. Current, pending or older selection needs no additional staging.");
             return Ok(());
+        }
+        if apply && !clock_synchronized()? {
+            return Err(Error::StagingClockDeferred);
         }
         staging::stage(self.config, self.state, staging::Request {
             bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial,
@@ -271,7 +294,8 @@ impl Session<'_> {
                 staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false },
                     signed, |signed, running, apply| {
                         firmware::managed(&signed.release, apply)?;
-                        firmware::color(&signed.release, running, signed.private_color, apply)
+                        firmware::color(&signed.release, running, signed.private_color, apply)?;
+                        Ok(())
                     })?;
             }
             (Update::Development, _) => development::replace(self.config, self.state, path, apply)?,
@@ -370,6 +394,7 @@ fn execute(command: Command<'_>) -> Result<()> {
     if wait == health_watch::Wait::Approved { return Ok(()); }
     let session = Session { config: &config, state: &state, profile, filesystem: mounted.filesystem, cmdline: &cmdline, release: &release, boot: &boot };
     if command == Command::BootStage {
+        let mut waited_for_clock = false;
         loop {
             let locked = lock(&state, true)?;
             let stage = session.boot_stage();
@@ -378,6 +403,13 @@ fn execute(command: Command<'_>) -> Result<()> {
                 Err(Error::StagingPowerDeferred) => {
                     println!("Userdata kernel staging deferred until sufficient power is available");
                     health_watch::wait_for_staging_power()?;
+                }
+                Err(Error::StagingClockDeferred) => {
+                    if waited_for_clock || !firmware::wait_for_staging_clock()? {
+                        println!("Userdata kernel remains unstaged because the clock is unsynchronized");
+                        return Ok(());
+                    }
+                    waited_for_clock = true;
                 }
                 other => return other,
             }
@@ -389,7 +421,11 @@ fn execute(command: Command<'_>) -> Result<()> {
             if profile == Profile::Userdata {
                 let selected = session.selected()?;
                 match session.automatic(&selected, preview) {
-                    Err(Error::StagingPowerDeferred) if !preview => queue_deferred_staging()?,
+                    Err(Error::StagingPowerDeferred) if !preview => {
+                        queue_deferred_staging()?;
+                        println!("Userdata kernel staging deferred until sufficient power is available");
+                    }
+                    Err(Error::StagingClockDeferred) if !preview => defer_staging_for_clock()?,
                     result => result?,
                 }
             } else {
@@ -434,21 +470,18 @@ fn execute(command: Command<'_>) -> Result<()> {
 
 pub fn run() -> u8 {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    match parse(&arguments).map_err(Error::from).and_then(execute) {
-        Ok(()) => 0,
-        Err(Error::Health(failure)) => {
-            eprintln!("uke-kernel-update: trial health rejected: {}; accepted rollback retained", failure.reason());
-            78
-        }
-        Err(Error::Operation(error)) => {
-            eprintln!("uke-kernel-update: {error}");
-            1
-        }
-        Err(Error::StagingPowerDeferred) => {
-            eprintln!("uke-kernel-update: {}", guard::STAGING_POWER_MESSAGE);
-            1
-        }
+    let (status, message) = match parse(&arguments).map_err(Error::from).and_then(execute) {
+        Ok(()) => return 0,
+        Err(Error::Health(failure)) => (78, format!("trial health rejected: {}; accepted rollback retained", failure.reason())),
+        Err(Error::Operation(error)) => (1, error),
+        Err(Error::StagingPowerDeferred) => (1, guard::STAGING_POWER_MESSAGE.into()),
+        Err(Error::StagingClockDeferred) => (1, "NTP synchronization required before staging a new signed kernel".into()),
+    };
+    if matches!(arguments.as_slice(), [action] if action == "auto") {
+        journal_automatic_staging(libc::LOG_ERR, &message);
     }
+    eprintln!("uke-kernel-update: {message}");
+    status
 }
 
 #[cfg(test)]

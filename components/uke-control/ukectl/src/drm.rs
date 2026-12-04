@@ -201,16 +201,16 @@ impl<T> Drop for Owned<T> {
 }
 
 fn is_msm(fd: RawFd) -> bool {
-    is_driver(fd, b"msm-kms")
+    is_driver(fd, &[b"msm-kms"])
 }
 
-fn is_driver(fd: RawFd, name: &[u8]) -> bool {
+fn is_driver(fd: RawFd, names: &[&[u8]]) -> bool {
     // libdrm allocates both the version and its name.
     let Some(version) = (unsafe { Owned::new(drmGetVersion(fd), drmFreeVersion) }) else {
         return false;
     };
-    version.name_len == name.len() as c_int
-        && unsafe { version.slice(version.name.cast::<u8>(), name.len()) } == Some(name)
+    let Ok(length) = usize::try_from(version.name_len) else { return false };
+    unsafe { version.slice(version.name.cast::<u8>(), length) }.is_some_and(|name| names.contains(&name))
 }
 
 fn usb_connector_properties(fd: RawFd, connector: &Owned<Connector>) -> Option<(Option<u64>, bool)> {
@@ -289,7 +289,7 @@ pub(crate) fn usb_kms_snapshot(cards: &Path, mut account: impl FnMut(&Value) -> 
     for (path, index) in candidates.take(16) {
         let Ok(card) = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path) else { continue };
         let fd = card.as_raw_fd();
-        if !is_driver(fd, b"msm") { continue; }
+        if !is_driver(fd, &[b"msm", b"msm-kms"]) { continue; }
         let Some(resources) = (unsafe { Owned::new(drmModeGetResources(fd), drmModeFreeResources) }) else { continue };
         let Ok(count) = usize::try_from(resources.count_connectors) else { continue };
         if count > 128 { continue; }
@@ -539,11 +539,15 @@ mod tests {
     fn usb_cached_kms_fixture() {
         let cards = std::env::var_os("UKE_USB_KMS_FIXTURE").unwrap();
         let mut count = 0;
-        let observed = usb_kms_snapshot(Path::new(&cards), |_| { count += 1; Ok(()) }).unwrap();
-        assert_eq!(observed.len(), 1);
-        assert_eq!(count, 2);
+        let mut observed = usb_kms_snapshot(Path::new(&cards), |_| { count += 1; Ok(()) }).unwrap();
+        observed.sort_by_key(|card| card["card_index"].as_u64());
+        assert_eq!(observed.len(), 2);
+        assert_eq!(count, 4);
+        assert_eq!(observed[0]["card_index"], 4);
+        assert_eq!(observed[1]["card_index"], 7);
+        assert_eq!(observed[0]["connectors"], observed[1]["connectors"]);
+        assert_eq!(observed[1]["driver"], "msm");
         let card = &observed[0];
-        assert_eq!(card["card_index"], 4);
         assert_eq!(card["driver"], "msm");
         assert_eq!(card["distinct_active_crtcs"], 1);
         assert_eq!(card["snapshot_atomic"], false);

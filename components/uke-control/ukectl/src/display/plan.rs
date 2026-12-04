@@ -3,6 +3,8 @@
 use crate::{drm, sysfs::Sysfs};
 use serde_json::{json, Value};
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::path::Path;
 
 use super::{compression_status, profiles};
@@ -10,6 +12,29 @@ use super::{compression_status, profiles};
 const MIXERS: u64 = 4;
 const MIXER_WIDTH: u64 = 2560;
 const OPTIONS_PER_OUTPUT: usize = 4;
+const USAGE: &str = "expected display plan [8|10] [--without CONNECTOR_ID ...]";
+
+pub fn arguments(args: &[OsString]) -> Result<(u64, BTreeSet<u32>), &'static str> {
+    let (bpc, mut arguments) = match args.split_first() {
+        Some((depth, rest)) if depth != "--without" => {
+            let bpc = depth.to_str().and_then(|value| value.parse().ok())
+                .filter(|depth| matches!(depth, 8 | 10)).ok_or(USAGE)?;
+            (bpc, rest)
+        }
+        _ => (8, args),
+    };
+    let mut excluded = BTreeSet::new();
+    while let [option, id, rest @ ..] = arguments {
+        if option != "--without" { return Err(USAGE); }
+        let id = id.to_str().filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|value| value.parse::<u32>().ok()).filter(|&id| id != 0)
+            .ok_or("--without requires a positive DRM connector ID")?;
+        if !excluded.insert(id) { return Err("List each connector ID only once"); }
+        arguments = rest;
+    }
+    if !arguments.is_empty() { return Err(USAGE); }
+    Ok((bpc, excluded))
+}
 
 fn mixers(width: u64, internal: bool) -> u64 {
     if internal { 2 } else { width.div_ceil(MIXER_WIDTH) }
@@ -123,7 +148,30 @@ fn card_options(card: &Value, profile: &Value, dsc: &Value, bpc: u64) -> Value {
     json!({"card":card["card_index"], "outputs":outputs})
 }
 
-pub fn snapshot(bpc: u64) -> Result<Value, String> {
+fn plan_cards(mut cards: Vec<Value>, profile: &Value, dsc: &Value, bpc: u64,
+    excluded: &BTreeSet<u32>) -> Result<Vec<Value>, String>
+{
+    let connector_id = |output: &Value| output["connector_id"].as_u64().and_then(|id| u32::try_from(id).ok());
+    for &id in excluded {
+        let count = cards.iter().filter_map(|card| card["connectors"].as_array()).flatten()
+            .filter(|output| output["connected"] == true && connector_id(output) == Some(id)).count();
+        match count {
+            0 => return Err(format!("Connector {id} is not connected in the current KMS snapshot")),
+            1 => (),
+            _ => return Err(format!("Connector {id} is ambiguous across the current KMS cards")),
+        }
+    }
+    if !excluded.is_empty() {
+        for card in &mut cards {
+            if let Some(connectors) = card.get_mut("connectors").and_then(Value::as_array_mut) {
+                connectors.retain(|output| connector_id(output).is_none_or(|id| !excluded.contains(&id)));
+            }
+        }
+    }
+    Ok(cards.iter().map(|card| card_options(card, profile, dsc, bpc)).collect())
+}
+
+pub fn snapshot(bpc: u64, excluded: &BTreeSet<u32>) -> Result<Value, String> {
     if !matches!(bpc, 8 | 10) { return Err("Choose RGB 8 or 10 bits per component".into()); }
     let sysfs = Sysfs::new(Path::new("/"))?;
     let compatible = sysfs.attribute_bytes(&sysfs.root().join("sys/firmware/devicetree/base/compatible"))?
@@ -135,15 +183,73 @@ pub fn snapshot(bpc: u64) -> Result<Value, String> {
     let dsc = compression_status(sysfs.root())?;
     let cards = drm::usb_kms_snapshot(Path::new("/dev/dri"), |_| Ok(()))?;
     if cards.is_empty() { return Err("The MSM DRM card could not be read".into()); }
-    let planned: Vec<_> = cards.iter().map(|card| card_options(card, &profile, &dsc, bpc)).collect();
-    Ok(json!({"schema":"org.uke.control.display.plan.v1", "rgb_bpc":bpc, "layer_mixers":MIXERS,
+    let planned = plan_cards(cards, &profile, &dsc, bpc, excluded)?;
+    let mut result = json!({"schema":"org.uke.control.display.plan.v1", "rgb_bpc":bpc, "layer_mixers":MIXERS,
         "mixer_width":MIXER_WIDTH, "dp_payload_kbps":link_capacity(&profile),
-        "mst":profile["mst"], "dsc_policy":dsc["policy"], "cards":planned, "kms_test_only":false}))
+        "mst":profile["mst"], "dsc_policy":dsc["policy"], "cards":planned, "kms_test_only":false});
+    if !excluded.is_empty() { result["excluded_connectors"] = json!(excluded); }
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_connector_exclusions_with_the_existing_rgb_depth_and_json_option() {
+        let words = |args: &[&str]| args.iter().copied().map(OsString::from).collect::<Vec<_>>();
+        assert_eq!(arguments(&[]), Ok((8, BTreeSet::new())));
+        assert_eq!(arguments(&words(&["10"])), Ok((10, BTreeSet::new())));
+        assert_eq!(arguments(&words(&["--without", "36"])), Ok((8, BTreeSet::from([36]))));
+        let input = words(&["display", "plan", "10", "--without", "42", "--json", "--without", "36"]);
+        let parsed = crate::arguments::Arguments::parse(input).unwrap();
+        assert!(parsed.json);
+        assert_eq!(arguments(&parsed.words[2..]), Ok((10, BTreeSet::from([36, 42]))));
+        for input in [
+            &["--without"][..],
+            &["8", "--without", "0"],
+            &["8", "--without", "4294967296"],
+            &["8", "--without", "+36"],
+            &["16", "--without", "36"],
+            &["--without", "36", "--without", "36"],
+        ] {
+            assert!(arguments(&words(input)).is_err());
+        }
+    }
+
+    #[test]
+    fn excluded_outputs_release_mixer_and_stream_budget_but_not_the_link_limit() {
+        let mode = |clock| json!({"width":3840,"height":2160,"pixel_clock_khz":clock,
+            "htotal":4400,"vtotal":2250,"interlaced":false,"preferred":true});
+        let card = json!({"card_index":2, "connectors":[
+            {"connector_id":36,"kind":"DSI","connected":true,"active_mode":{"width":3200}},
+            {"connector_id":42,"kind":"DisplayPort","connected":true,
+                "cached_modes":[mode(594000), mode(297000)]},
+            {"connector_id":43,"kind":"DisplayPort","connected":true,
+                "active_mode":{"width":2560,"pixel_clock_khz":200000}},
+        ]});
+        let profile = json!({"observed_mst_link":{"lanes":2,"rate_khz":810000},
+            "mst":{"driver_available":true,"sink_capable":true,"max_streams":2}});
+        let dsc = json!({"policy":"auto"});
+        let plan = |excluded| plan_cards(vec![card.clone()], &profile, &dsc, 8, &excluded).unwrap();
+
+        let all = plan(BTreeSet::new());
+        assert_eq!(all[0]["outputs"][1]["rejected"][0]["reason"], "mixer_budget_exceeded");
+        let without_panel = plan(BTreeSet::from([36]));
+        let dp = &without_panel[0]["outputs"][0];
+        assert_eq!(without_panel[0]["outputs"].as_array().unwrap().len(), 2);
+        assert_eq!(dp["id"], 42);
+        assert_eq!(dp["options"][0]["minimum_mixers"], 3);
+        assert_eq!(dp["options"][0]["uncompressed_dp_kbps"], 11_928_000);
+        assert_eq!(dp["requires_link_information_or_dsc"][0]["reason"], "requires_dsc_negotiation");
+
+        let without_sibling = plan(BTreeSet::from([43]));
+        assert_eq!(without_sibling[0]["outputs"][1]["options"][0]["minimum_mixers"], 4);
+        assert_eq!(without_sibling[0]["outputs"][1]["options"][0]["uncompressed_dp_kbps"], 7_128_000);
+        assert_eq!(card["connectors"].as_array().unwrap().len(), 3);
+        assert!(plan_cards(vec![card.clone()], &profile, &dsc, 8, &BTreeSet::from([99])).is_err());
+        assert!(plan_cards(vec![card.clone(), card], &profile, &dsc, 8, &BTreeSet::from([36])).is_err());
+    }
 
     #[test]
     fn explains_mixer_pressure_and_lower_mode_alternative() {

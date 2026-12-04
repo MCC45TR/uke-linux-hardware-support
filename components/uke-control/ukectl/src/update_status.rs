@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 pub(crate) mod disk;
+mod sandbox;
 
 use crate::boot;
 use disk::Image;
@@ -363,6 +364,7 @@ pub fn status(args: &[OsString]) -> u8 {
     let json = args.len() == 1 && args[0] == "--json";
     let result = require(args.is_empty() || json, "Usage: update-status [--json]")
         .and_then(|_| require(unsafe { libc::geteuid() } == 0, "Use uke-control update status from an active local session, or with sudo"))
+        .and_then(|_| sandbox::install())
         .and_then(|_| inspect()).and_then(|value| write_status(&value, json));
     if let Err(error) = result {
         if json { let _ = write_status(&json!({"schema": SCHEMA, "available": false, "error": error}), true); }
@@ -418,11 +420,20 @@ mod tests {
 
     #[test]
     fn identifies_a_kernel_only_android_image_and_refuses_an_ambiguous_banner() {
+        const CAPACITY: u64 = 1 << 20;
+        const SANDBOX_IMAGE: &str = "UKE_STATUS_SANDBOX_IMAGE";
+        if let Some(path) = std::env::var_os(SANDBOX_IMAGE) {
+            sandbox::install().unwrap();
+            let image = disk::open_read(Path::new(&path)).unwrap();
+            let good = disk::image(&image, CAPACITY).unwrap();
+            assert_eq!(good.release, "7.3.6-41-unstable");
+            assert!(digest(&good.kernel_hash) && digest(&good.boot_hash));
+            assert_eq!(OpenOptions::new().write(true).open(path).unwrap_err().raw_os_error(), Some(libc::EPERM));
+            return;
+        }
         let path = std::env::temp_dir().join(format!("uke-slot-status-fixture-{}", std::process::id()));
         let file = OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap();
-        fs::remove_file(&path).unwrap();
-        let capacity = 1 << 20;
-        file.set_len(capacity).unwrap();
+        file.set_len(CAPACITY).unwrap();
         let mut header = [0u8; 4096];
         header[..8].copy_from_slice(b"ANDROID!");
         header[8..12].copy_from_slice(&(100_000u32).to_le_bytes());
@@ -432,11 +443,16 @@ mod tests {
         file.write_all_at(b"MZ", 4096).unwrap();
         file.write_all_at(b"ARMd", 4096 + 56).unwrap();
         file.write_all_at(b"Linux version 7.3.6-41-unstable \0", 4096 + 65_530).unwrap();
-        let good = disk::image(&file, capacity).unwrap();
-        assert_eq!(good.release, "7.3.6-41-unstable");
-        assert!(digest(&good.kernel_hash) && digest(&good.boot_hash));
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "update_status::tests::identifies_a_kernel_only_android_image_and_refuses_an_ambiguous_banner"])
+            .env(SANDBOX_IMAGE, &path).output();
+        fs::remove_file(&path).unwrap();
+        let child = child.unwrap();
+        assert!(child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "isolated status test: {}\n{}\n{}", child.status,
+            String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
         file.write_all_at(b"Linux version 7.3.6-42-unstable \0", 4096 + 70_000).unwrap();
-        assert!(disk::image(&file, capacity).is_err());
+        assert!(disk::image(&file, CAPACITY).is_err());
     }
 
     #[test]

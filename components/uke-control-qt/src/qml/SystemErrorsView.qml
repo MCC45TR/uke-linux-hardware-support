@@ -19,7 +19,88 @@ ColumnLayout {
                 || row.source.toLocaleLowerCase().includes(term)))
     }
     property int visibleRows: 30
+    readonly property var bootEvents: settings.bootEvents ?? ({})
+    readonly property var eventBoots: bootEvents.boots ?? []
+    readonly property var eventBoot: eventBoots[eventBootSelector.currentIndex]
+    readonly property var eventRows: eventBoot?.rows ?? []
     spacing: Kirigami.Units.largeSpacing
+
+    SettingsSection {
+        heading: i18n("Boot event summary")
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            columns: width >= Kirigami.Units.gridUnit * 30 ? 2 : 1
+
+            Controls.Button {
+                objectName: "bootEventsReadButton"
+                Layout.fillWidth: true
+                text: i18n("Read boot events")
+                icon.name: "view-refresh"
+                enabled: view.bootEvents.busy !== true
+                onClicked: view.settings.scanBootEvents()
+            }
+            Controls.ComboBox {
+                id: eventBootSelector
+                objectName: "bootEventsBootSelector"
+                Layout.fillWidth: true
+                Accessible.name: i18n("Boot for event summary")
+                visible: view.eventBoots.length > 0
+                model: view.eventBoots
+                textRole: "title"
+            }
+        }
+        Controls.BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            Accessible.name: i18n("Reading boot events")
+            visible: running
+            running: view.bootEvents.busy === true
+        }
+        SettingsNote {
+            visible: text.length > 0
+            text: view.bootEvents.message ?? ""
+        }
+        SettingsNote {
+            visible: (view.eventBoot?.kernel ?? "").length > 0
+            text: visible ? i18n("Kernel %1", view.eventBoot.kernel) : ""
+        }
+        SettingsNote {
+            visible: view.eventBoot?.available === false
+            text: i18n("Kernel events are unavailable for this boot.")
+        }
+        SettingsNote {
+            visible: view.eventBoot?.clipped === true
+            text: i18n("Only part of this boot’s event summary is available.")
+        }
+        SettingsNote {
+            visible: view.eventBoot?.available === true && view.eventBoot?.clipped !== true
+                     && view.eventRows.length === 0
+            text: i18n("No matching boot events.")
+        }
+        Repeater {
+            model: view.eventRows
+            delegate: ColumnLayout {
+                id: eventRow
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                Controls.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.bold: true
+                    text: eventRow.modelData.title
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: eventRow.modelData.detail ?? ""
+                }
+            }
+        }
+    }
 
     SettingsSection {
         heading: i18n("System journal")

@@ -13,6 +13,7 @@
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QLocale>
 #include <QMimeData>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -70,6 +71,32 @@ private slots:
         "phase":"stable","candidate_kernel":null,"last_failed_kernel":null},"issues":[]
     })").object();
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
+  }
+  void bootEventSummaryReadsOnlyOnRequest() {
+    Settings settings(fixture);
+    settings.scanBootEvents();
+    QVERIFY(settings.bootEvents().isEmpty());
+    QVERIFY(settings.open("system-errors"));
+    QVERIFY(settings.bootEvents().isEmpty());
+
+    QSignalSpy changed(&settings, &Settings::bootEventsChanged);
+    settings.scanBootEvents();
+    QCOMPARE(changed.size(), 1);
+    const auto boots = settings.bootEvents().value("boots").toList();
+    QCOMPARE(boots.size(), 2);
+    const auto current = boots.first().toMap();
+    const auto older = boots.last().toMap();
+    QVERIFY(current.value("available").toBool());
+    QVERIFY(current.value("clipped").toBool());
+    QCOMPARE(current.value("kernel").toString(), QStringLiteral("7.3.7-8"));
+    QVERIFY(!older.value("available").toBool());
+    QVERIFY(older.value("kernel").toString().isEmpty());
+    const auto rows = current.value("rows").toList();
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(rows[0].toMap().value("title").toString(), i18n("Invalid backup GPT"));
+    QVERIFY(rows[0].toMap().value("detail").toString().contains(i18n("%1–%2 µs after boot", 850123, 851363)));
+    QVERIFY(rows[1].toMap().value("detail").toString().contains(i18n("Error number %1", -5)));
+    QVERIFY(rows[2].toMap().value("detail").toString().contains(i18n("Suppressed %1", 14)));
   }
   void displayModesFollowSelectedDepthAndReportOlderBackend() {
     auto displayFixture = fixture;
@@ -130,6 +157,177 @@ private slots:
     QVERIFY(settings.busy());
     settings.stop();
     QVERIFY(settings.linuxPartitions().first().toMap().value("stale").toBool());
+  }
+  void ufsEventSamplePreservesCounterMeaning() {
+    const auto report = QJsonDocument::fromJson(R"({
+      "schema":"org.uke.control.hardware.ufs-events.sample.v1","read_only":true,
+      "elapsed_ms":1003,"controllers":[{
+        "delta_events":{"critical_health_events":0,"host_resets":null,"network":5,"extra":99},
+        "unavailable_counters":["network"],"decreased_counters":["host_resets"]
+      }]
+    })").object();
+    auto storageFixture = fixture;
+    storageFixture.results.insert("hardware.ufs-events", QJsonObject{{"data", report}});
+    Settings settings(storageFixture);
+    settings.sampleUfsEvents();
+    QVERIFY(settings.ufsEvents().isEmpty());
+    QVERIFY(settings.open("storage"));
+    QVERIFY(settings.ufsEvents().isEmpty());
+    settings.sampleUfsEvents();
+    const auto sample = settings.ufsEvents();
+    QCOMPARE(sample.value("elapsed_ms").toInt(), 1003);
+    const auto groups = sample.value("controllers").toList();
+    QCOMPARE(groups.size(), 1);
+    const auto group = groups.first().toMap();
+    QCOMPARE(group.value("summary").toString(), i18n("%1 counters reported, %2 unavailable", 2, 13));
+    const auto rows = group.value("rows").toList();
+    QCOMPARE(rows.size(), 2);
+    QCOMPARE(rows[0].toMap().value("title").toString(), i18n("Host resets"));
+    QCOMPARE(rows[0].toMap().value("value").toString(), i18n("Counter reset or decreased"));
+    QCOMPARE(rows[1].toMap().value("title").toString(), i18n("Critical health events"));
+    QCOMPARE(rows[1].toMap().value("value").toString(), QLocale().toString(0));
+
+    auto invalid = report;
+    invalid.insert("read_only", false);
+    storageFixture.results.insert("hardware.ufs-events", QJsonObject{{"data", invalid}});
+    Settings invalidSettings(storageFixture);
+    QVERIFY(invalidSettings.open("storage"));
+    invalidSettings.sampleUfsEvents();
+    QVERIFY(!invalidSettings.ufsEvents().value("message").toString().isEmpty());
+    QVERIFY(!invalidSettings.ufsEvents().contains("controllers"));
+  }
+  void runtimePowerSampleUsesSelectedDeviceAndPreservesEvidence() {
+    auto pmFixture = fixture;
+    const auto report = QJsonDocument::fromJson(R"({
+      "schema":"org.uke.control.hardware.runtime-pm.v1","read_only":true,
+      "bus":"platform","device":"example.gpu,0",
+      "state":{"runtime_status":"suspended"},
+      "sample":{
+        "elapsed_ms":1000,"final_state":{"runtime_status":"suspended","control":"auto"},
+        "residency":{"active_ms":321,"suspended_ms":679,"counters_decreased":false},
+        "transition_evidence":"opposite_residency"
+      }
+    })").object();
+    pmFixture.results.insert("hardware.runtime-pm.example.gpu,0", QJsonObject{{"data", report}});
+    Settings settings(pmFixture);
+    const auto target = settings.runtimePowerTargets().first().toMap().value("device").toString();
+    QCOMPARE(target, QStringLiteral("example.gpu,0"));
+    settings.sampleRuntimePower(target);
+    QVERIFY(settings.runtimePower().isEmpty());
+    QVERIFY(settings.open("diagnostics"));
+    settings.sampleRuntimePower("../device");
+    QVERIFY(settings.runtimePower().isEmpty());
+    settings.sampleRuntimePower(target);
+    const auto view = settings.runtimePower();
+    QCOMPARE(view.value("device").toString(), target);
+    const auto rows = view.value("rows").toList();
+    QCOMPARE(rows.size(), 7);
+    QCOMPARE(rows[2].toMap().value("value").toString(), i18n("Suspended"));
+    QCOMPARE(rows[3].toMap().value("value").toString(), i18n("Suspended"));
+    QCOMPARE(rows[4].toMap().value("value").toString(), i18n("%1 ms", QLocale().toString(321)));
+    QCOMPARE(rows[6].toMap().value("value").toString(), i18n("The device spent time in both states"));
+
+    auto mismatched = report;
+    mismatched.insert("device", "a-different-device");
+    pmFixture.results.insert("hardware.runtime-pm.example.gpu,0", QJsonObject{{"data", mismatched}});
+    Settings changed(pmFixture);
+    QVERIFY(changed.open("diagnostics"));
+    changed.sampleRuntimePower(target);
+    QVERIFY(!changed.runtimePower().value("message").toString().isEmpty());
+    QVERIFY(!changed.runtimePower().contains("rows"));
+  }
+  void localReportInspectorPreservesCollectionOutcomes() {
+    const auto show = QJsonDocument::fromJson(R"({
+      "schema":"org.uke.control.report.show.v1","partial":true,
+      "collection":{"kernel_release":"7.3.7-22-unstable","elapsed_ms":140,"data_bytes":4096},
+      "observed":{"usb_device_entries":3,"graphics_driver":"/home/private/device"},
+      "component_status":{"kernel":"collected","firmware.json":"failed","display-kms.json":"bounded"}
+    })").object();
+    const auto comparison = QJsonDocument::fromJson(R"({
+      "schema":"org.uke.control.report.compare.v1","before_partial":true,"after_partial":false,
+      "changes":[{"field":"usb_device_entries","before":2,"after":3},
+                 {"field":"private_path","before":"some-private-key","after":"other-private-key"}],
+      "unavailable_fields":[{"field":"kwin_version","before":null,"after":"6.8.3"}],
+      "collection_comparison":{"before_log_available":true,"after_log_available":true,
+        "changes":[{"component":"firmware.json","before":"failed","after":"collected","change":"recovery"}],
+        "missing_outcomes":[{"component":"hardware-variant.json","before":"not_recorded","after":"collected"}],
+        "persistent_issues":[{"component":"journal-kde","status":"bounded"}]}
+    })").object();
+    auto saved = fixture;
+    saved.results["report.local.show"] = QJsonObject{{"data", show}};
+    saved.results["report.local.compare"] = QJsonObject{{"data", comparison}};
+    Settings settings(saved);
+    const auto before = QStringLiteral("/tmp/earlier report");
+    const auto after = QStringLiteral("/tmp/later report");
+    settings.inspectLocalReport(before, {});
+    QVERIFY(settings.localReport().isEmpty());
+    QVERIFY(settings.open("support"));
+    settings.inspectLocalReport(before, {});
+    auto groups = settings.localReport().value("sections").toList();
+    QCOMPARE(groups.size(), 3);
+    QCOMPARE(groups[0].toMap().value("title").toString(), i18n("Report summary"));
+    auto rows = groups[1].toMap().value("rows").toList();
+    QCOMPARE(rows[0].toMap().value("value").toString(), i18n("Reached collection limit"));
+    QCOMPARE(rows[1].toMap().value("value").toString(), i18n("Failed"));
+    QVERIFY(!QJsonDocument::fromVariant(groups).toJson().contains("/home/private"));
+    settings.inspectLocalReport(before, after);
+    groups = settings.localReport().value("sections").toList();
+    QCOMPARE(groups.size(), 6);
+    QCOMPARE(groups[1].toMap().value("title").toString(), i18n("Collection changes"));
+    rows = groups[1].toMap().value("rows").toList();
+    QCOMPARE(rows.first().toMap().value("value").toString(),
+             i18nc("before and after report", "%1 → %2", i18n("Failed"), i18n("Collected")));
+    QVERIFY(!QJsonDocument::fromVariant(groups).toJson().contains("private-key"));
+    settings.inspectLocalReport(QStringLiteral("https://example.invalid/report"), after);
+    QVERIFY(!settings.localReport().contains("sections"));
+    QVERIFY(!settings.localReport().value("message").toString().isEmpty());
+  }
+  void kwinFallbackReportsOwnedProfilesWithoutFixtureWrites() {
+    auto sample = fixture;
+    const QJsonObject configured{{"schema", "org.uke.control.kwin-fallback.v1"},
+        {"profile", "software-cursor"}, {"state", "configured"}, {"effect", "next_compositor_start"}};
+    sample.results["kwin-fallback.status.software-cursor"] = QJsonObject{{"data", configured}};
+    sample.results["kwin-fallback.status.buffer-age-off"] = QJsonObject{{"data", configured}};
+    Settings settings(sample);
+    settings.runKwinFallback("software-cursor", "status");
+    QVERIFY(settings.kwinFallback().isEmpty());
+    QVERIFY(settings.open("display"));
+    settings.runKwinFallback("software-cursor", "status");
+    const auto state = settings.kwinFallback();
+    QVERIFY(state.value("known").toBool());
+    QVERIFY(state.value("configured").toBool());
+    settings.runKwinFallback("software-cursor", "restore");
+    settings.runKwinFallback("/tmp/unowned", "status");
+    QCOMPARE(settings.kwinFallback(), state);
+    settings.runKwinFallback("buffer-age-off", "status");
+    QVERIFY(!settings.kwinFallback().value("known").toBool());
+    QVERIFY(!settings.kwinFallback().value("message").toString().isEmpty());
+  }
+  void remoteDesktopOnlyRecognisesVerifiedLoopback() {
+    auto sample = fixture;
+    sample.results["remote-desktop.status"] = QJsonObject{
+      {"stdout", "Background KRDP share is listening on 127.0.0.1:13389.\n"},
+    };
+    Settings settings(sample);
+    settings.runRemoteDesktop("status", 0);
+    QVERIFY(settings.remoteDesktop().isEmpty());
+    QVERIFY(settings.open("remote-desktop"));
+    settings.runRemoteDesktop("status", 0);
+    const auto state = settings.remoteDesktop();
+    QVERIFY(state.value("known").toBool());
+    QVERIFY(state.value("sharing").toBool());
+    QCOMPARE(state.value("port").toInt(), 13389);
+    settings.runRemoteDesktop("start", 30);
+    settings.runRemoteDesktop("stop", 0);
+    QCOMPARE(settings.remoteDesktop(), state);
+
+    sample.results["remote-desktop.status"] = QJsonObject{
+      {"stdout", "Background KRDP share is listening on 0.0.0.0:13389.\n"},
+    };
+    Settings unverified(sample);
+    QVERIFY(unverified.open("remote-desktop"));
+    unverified.runRemoteDesktop("status", 0);
+    QVERIFY(!unverified.remoteDesktop().contains("port"));
   }
   void themedCatalogAndEveryRequest() {
     QVERIFY(themeIcons.names().size() >= 40);
@@ -357,6 +555,32 @@ private slots:
     bridge.cancelRead();
     bridge.leaveGuide();
     QVERIFY(bridge.observation().isEmpty());
+  }
+  void chargingContractRows() {
+    const QJsonObject contract{
+        {"available",true},{"fixed_supply_decoded",true},{"source","ucsi_firmware_cache"},
+        {"electrical_measurement",false},{"voltage_uv",9000000},{"operating_current_ua",2000000},
+        {"contract_operating_power_uw",18000000}
+    };
+    const auto rows = [](const QJsonObject &pd) {
+      return informationRows("battery.protocol", QJsonObject{{"pd_contract",pd}});
+    };
+    const auto valid=rows(contract);
+    QCOMPARE(valid.size(),5);
+    QCOMPARE(valid[3].toMap().value("key").toString(),QString("pd-operating-point"));
+    QCOMPARE(valid[4].toMap().value("value").toString(),QLocale().toString(18.0,'f',2)+" W");
+    for (const auto &field : {"available","fixed_supply_decoded","source","electrical_measurement",
+                             "voltage_uv","operating_current_ua","contract_operating_power_uw"}) {
+      auto incomplete=contract;
+      incomplete.remove(field);
+      QCOMPARE(rows(incomplete).size(),3);
+    }
+    auto inconsistent=contract;
+    inconsistent["contract_operating_power_uw"]=65000000;
+    QCOMPARE(rows(inconsistent).size(),3);
+    auto measurement=contract;
+    measurement["electrical_measurement"]=true;
+    QCOMPARE(rows(measurement).size(),3);
   }
   void topicFactsAndHistoryContract() {
     const auto history=normaliseHistory({QVariantList{200,80.,2},QVariantList{100,90.,2},QVariantList{150,0.,0},QVariantList{200,0.,0},QVariantList{220,0.,2},QVariantList{4000,40.,2}},1,3600);
@@ -591,6 +815,18 @@ private slots:
     QVERIFY(night.last().toMap().value("nightModeAvailable").toBool());
     const auto protectionRows=observations.first().toMap().value("rows").toList();
     QCOMPARE(protectionRows.first().toMap().value("value").toString(),QString("Clear"));
+    QCOMPARE(protectionRows.last().toMap().value("title").toString(), QString("USB-C liquid detection"));
+    QCOMPARE(protectionRows.last().toMap().value("value").toString(), QString("Not reported"));
+    const auto liquidDetection = [](const char *state) {
+      const auto sections = kernelInformationSections("kernel.charging-observations", QJsonObject{
+          {"available", true}, {"usb_liquid_detection", state}});
+      return sections.first().toMap().value("rows").toList().last().toMap().value("value").toString();
+    };
+    QCOMPARE(liquidDetection("firmware_disabled"), QString("Disabled by firmware"));
+    QCOMPARE(liquidDetection("enabled"), QString("Enabled"));
+    QCOMPARE(liquidDetection("wet"), QString("Moisture reported"));
+    QCOMPARE(liquidDetection("latched"), QString("Moisture protection latched"));
+    QCOMPARE(liquidDetection("unknown-code"), QString("Not reported"));
     QVERIFY(protectionRows[2].toMap().value("value").toString().endsWith(" °C"));
     const auto modeRows=observations.last().toMap().value("rows").toList();
     QCOMPARE(modeRows.first().toMap().value("value").toString(),QString("Not reported"));
@@ -603,6 +839,10 @@ private slots:
     QCOMPARE(pumpRows[1].toMap().value("value").toString(),QString("724"));
     QCOMPARE(pumpRows[2].toMap().value("value").toString(),QString("0"));
     QCOMPARE(pumpRows[3].toMap().value("value").toString(),QString("5166"));
+    const auto qc=kernelInformationSections("kernel.charging-observations",QJsonObject{
+      {"available",true},{"reported_hvdcp_type","hvdcp3p5"}});
+    QCOMPARE(qc.last().toMap().value("rows").toList().last().toMap().value("value").toString(),
+             QString("HVDCP 3.5"));
     auto rich=fixture;rich.results["kernel.charging"]=QJsonObject{{"data",QJsonObject{{"admission",QJsonObject{{"threshold_admission_ready",false},{"reason","control_profile_unqualified"}}}}}};
     Settings settings(rich);QVERIFY(settings.open("charging"));QTRY_VERIFY(!settings.busy());
     QVERIFY(!settings.topic().value("canApply").toBool());
@@ -675,6 +915,13 @@ private slots:
       {"readings",QJsonObject{{"battery.capacity",QJsonObject{{"value",72},{"unit","percent"},{"errno",0}}}}},
       {"history_end",10000},{"history",QJsonArray{QJsonArray{1000,80,2},QJsonArray{1300,78,2},QJsonArray{1400,0,0},QJsonArray{1600,77,2},QJsonArray{1900,76,2}}}};
     rich.results["battery.status"]=QJsonObject{{"data",battery}};
+    rich.results["battery.protocol"]=QJsonObject{{"data",QJsonObject{
+      {"schema","org.uke.control.battery.v1"},{"pd_contract",QJsonObject{
+        {"available",true},{"fixed_supply_decoded",true},{"source","ucsi_firmware_cache"},
+        {"electrical_measurement",false},{"voltage_uv",9000000},{"operating_current_ua",2000000},
+        {"contract_operating_power_uw",18000000}
+      }}
+    }}};
     rich.results["kernel.charging"]=QJsonObject{{"data",QJsonObject{
       {"schema","org.uke.qt.kernel-information.v1"},{"data",QJsonObject{
         {"settings",QJsonObject{{"firmware_get_complete",true},{"exit_status",0},{"reported_enabled",true},{"reported_start_percent",70},{"reported_end_percent",80}}},
@@ -703,6 +950,11 @@ private slots:
         cameras.append(QJsonObject{{"name",QString("Additional camera device %1").arg(i)}});
     const QJsonObject hardware{{"identity",identity},{"media",QJsonObject{{"devices",cameras}}}};
     rich.results["hardware.status"]=QJsonObject{{"data",hardware}};
+    rich.results["report.local.show"]=QJsonObject{{"data", QJsonObject{
+      {"schema","org.uke.control.report.show.v1"},{"partial",true},{"collection",QJsonObject{}}}}};
+    rich.results["report.local.compare"]=QJsonObject{{"data", QJsonObject{
+      {"schema","org.uke.control.report.compare.v1"},{"before_partial",true},{"after_partial",false},
+      {"changes",QJsonArray{}}}}};
     Bridge bridge(rich,false);
     QQmlApplicationEngine engine;KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty("backend",&bridge);
@@ -770,6 +1022,7 @@ private slots:
         QVERIFY(stop);
         QVERIFY(stop->property("text").toString().contains("80"));
         QVERIFY(visualItem(page,"informationCard_battery.cells"));
+        QTRY_VERIFY(visualItem(page,"informationCard_charging-pd-contract"));
         slider->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(window,Qt::Key_Right);
         auto *start=visualItem(page,"chargePercent_start");
@@ -887,6 +1140,38 @@ private slots:
           QVERIFY(!manager->apply(manager->review().value("token").toString()));
           manager->dismissReview();QTRY_COMPARE(visibleReviews(),0);
         }
+      }
+      if(topic.id=="storage") {
+        auto *sample = visualItem(page, "ufsEventSample");
+        QVERIFY(sample && sample->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(sample, "clicked"));
+        QVERIFY(!settings->ufsEvents().value("message").toString().isEmpty());
+      }
+      if(topic.id=="support") {
+        auto *earlier = visualItem(page, "earlierReportFolder");
+        auto *later = visualItem(page, "laterReportFolder");
+        auto *show = visualItem(page, "inspectSavedReport");
+        auto *compare = visualItem(page, "compareSavedReports");
+        QVERIFY(earlier && later && show && compare);
+        QVERIFY(earlier->setProperty("text", QStringLiteral("/tmp/example-before")));
+        QTRY_VERIFY(show->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(show, "clicked"));
+        QTRY_VERIFY(visualItem(page, "informationCard_report-summary"));
+        QVERIFY(later->setProperty("text", QStringLiteral("/tmp/example-after")));
+        QTRY_VERIFY(compare->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(compare, "clicked"));
+        QTRY_VERIFY(visualItem(page, "informationCard_comparison-summary"));
+      }
+      if(topic.id=="diagnostics") {
+        QQuickItem *sample = nullptr;
+        QTRY_VERIFY((sample = visualItem(page, "runtimePowerSample0")) && sample->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(sample, "clicked"));
+        QCOMPARE(settings->runtimePower().value("device").toString(), QStringLiteral("example.gpu,0"));
+        QVERIFY(!settings->runtimePower().value("message").toString().isEmpty());
+        QTRY_VERIFY((sample = visualItem(page, "runtimePowerSample1")) && sample->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(sample, "clicked"));
+        QCOMPARE(settings->runtimePower().value("device").toString(), QStringLiteral("example.ufs,0"));
+        QVERIFY(!settings->runtimePower().value("message").toString().isEmpty());
       }
       if(topic.id=="memory"||topic.id=="storage"||topic.id=="thermal"||topic.id=="profiles"||topic.id=="diagnostics"||topic.id=="manager-overview") {
         QVERIFY(visualItem(window->contentItem(),"kernelMonitoring"));

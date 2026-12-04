@@ -23,6 +23,7 @@ pub(super) enum Error {
     Operation(String),
     Health(health::Failure),
     StagingPowerDeferred,
+    StagingClockDeferred,
 }
 
 impl From<String> for Error {

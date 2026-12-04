@@ -13,7 +13,7 @@ use crate::sha256::sha256;
 
 use super::fat::Fat;
 use super::idle::{require_idle, sysfile};
-use super::images::{admitted_auth, admitted_mcu, auth_image, cdsp_family, inspect_auth, mdt_summary};
+use super::images::{admitted_auth, admitted_mcu, auth_image, cdsp_family, inspect_auth, mdt_summary, validate_cdsp_override};
 use super::profiles::{self, qualified_idle_source, unstable_release};
 use super::publish::{prepare_managed, publish_family, Families, Family};
 use super::stock;
@@ -123,6 +123,10 @@ fn sync(target: Option<&str>, verify_only: bool) -> io::Result<()> {
         (c"pogo-auth", Family::from([("devauth.mbn".into(), authentication)]))];
     let mut failed = false;
     for profile in targets {
+        let overlay = root.join("updates").join(&profile.release).join("qcom/uke/cdsp");
+        if present(&overlay)? {
+            validate_cdsp_override(&Directory::open(&overlay, false)?)?;
+        }
         match prepare_managed(&profile, &current, root, &families, idle, verify_only) {
             Ok(added) => {
                 let operation = if added { "prepared" } else { "verified" };
@@ -151,6 +155,9 @@ fn run(args: &[OsString]) -> io::Result<()> {
         [command] if command == "--sync-installed" => sync(None, false),
         [command, release] if command == "--prepare-target" || command == "--verify-target" => {
             sync(Some(&release.to_string_lossy()), command == "--verify-target")
+        }
+        [command, path] if command == "--verify-cdsp-overlay" => {
+            validate_cdsp_override(&Directory::open(Path::new(path), false)?)
         }
         [command, release] if command == "--import" || command == "--import-auth" => {
             import(&release.to_string_lossy(), command == "--import-auth")

@@ -8,6 +8,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
+use super::images::verify_retained_family;
 use super::profiles::{qualified_idle_source, Profile};
 use super::storage::{component, present, require, Directory, MAXIMUM};
 
@@ -116,23 +117,26 @@ pub(super) fn prepare_managed(
     profile: &Profile, current: &str, root: &Path, families: &Families, idle: impl Fn() -> io::Result<()>, verify_only: bool,
 ) -> io::Result<bool> {
     let parent = root.join(&profile.release).join("qcom/uke");
-    let mut missing = false;
+    let mut missing = Vec::new();
     for (kind, files) in families {
         let name = kind.to_str().map_err(|_| io::Error::other("Invalid firmware family"))?;
         if present(&parent.join(name))? {
-            verify_family(&Directory::open(&parent.join(name), false)?, files)?;
+            let directory = Directory::open(&parent.join(name), false)?;
+            if verify_family(&directory, files).is_err() {
+                verify_retained_family(&directory, kind)?;
+            }
         } else {
-            missing = true;
+            missing.push((kind, files));
         }
     }
-    if !missing { return Ok(false); }
+    if missing.is_empty() { return Ok(false); }
     require(!verify_only, "Managed kernel firmware is incomplete")?;
     let running = profile.release == current;
     if running {
         require(qualified_idle_source(profile), "Current-kernel additions require an exact qualified source")?;
         idle()?;
     }
-    for (kind, files) in families {
+    for (kind, files) in missing {
         if running { idle()?; }
         publish_family(&parent, kind, files)?;
     }

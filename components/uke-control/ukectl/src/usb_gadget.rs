@@ -6,6 +6,7 @@ mod gadget;
 mod pen;
 mod recovery;
 mod tool;
+mod webcam;
 
 use std::ffi::OsString;
 use std::io::IsTerminal;
@@ -15,6 +16,7 @@ use std::time::Duration;
 use crate::media_signals::Signals;
 use crate::sysfs::Sysfs;
 use crate::usb_inhibit::GadgetLock;
+use crate::uvc_webcam;
 
 use admission::Provider;
 use contract::Profile;
@@ -116,7 +118,7 @@ fn execute(action: Action) -> Result<(), Failure> {
             }
         }
         Action::Stop => {
-            if gadget.exists() && gadget.profile() != Some(Profile::RecoveryEcm) {
+            if gadget.exists() && !matches!(gadget.profile(), Some(Profile::RecoveryEcm | Profile::Webcam)) {
                 gadget.cleanup()?;
             }
         }
@@ -194,7 +196,7 @@ pub fn share_pen(path: &Path) -> Result<(), String> {
     let sysfs = Sysfs::new(Path::new("/"))?;
     let gadget = Gadget::real();
     gadget.private_state()?;
-    let ready = || admission::pen_ready(&sysfs).map_err(|error| error.name().to_owned());
+    let ready = || admission::native_device_ready(&sysfs).map_err(|error| error.name().to_owned());
     let provider = ready()?;
     // An interrupted earlier pen session can leave its own endpoint behind.
     gadget.stop_if(Profile::Pen)?;
@@ -213,6 +215,67 @@ pub fn share_pen(path: &Path) -> Result<(), String> {
         (Err(error), _) | (_, Err(error)) => Err(error),
         _ => Ok(()),
     }
+}
+
+pub fn set_webcam(enabled: bool) -> Result<serde_json::Value, String> {
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("USB webcam setup requires root".into());
+    }
+    let _lock = GadgetLock::open_wait(Duration::from_secs(5))?;
+    let gadget = Gadget::real();
+    gadget.private_state()?;
+    let mut device = None;
+    if enabled {
+        let sysfs = Sysfs::new(Path::new("/"))?;
+        let ready = || {
+            let inhibit = sysfs.root().join("run/senemos-uke/usb-gadget-inhibit");
+            match inhibit.symlink_metadata() {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                _ => return Err("A USB role transition is pending".into()),
+            }
+            admission::native_device_ready(&sysfs).map_err(|error| error.name().to_owned())
+        };
+        let provider = ready()?;
+        let create = !gadget.exists();
+        udc_free(&sysfs, &gadget, &provider).map_err(|error| error.message)?;
+        gadget.bind(Profile::Webcam, &provider.udc, || current_udc(&provider, ready()?))?;
+        let output = ready().and_then(|now| current_udc(&provider, now))
+            .and_then(|()| uvc_webcam::managed_device(gadget::GADGET_NAME, &provider.udc));
+        device = Some(match output {
+            Ok(device) => device,
+            Err(error) => {
+                if create {
+                    gadget.stop_if(Profile::Webcam).map_err(|cleanup| format!("{error}. USB webcam cleanup: {cleanup}"))?;
+                }
+                return Err(error);
+            }
+        });
+    } else {
+        gadget.stop_if(Profile::Webcam)?;
+    }
+    Ok(serde_json::json!({"bound":device.is_some(), "gadget":gadget::GADGET_NAME, "device":device}))
+}
+
+pub fn set_maintenance(enabled: bool) -> Result<serde_json::Value, String> {
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("USB maintenance requires root".into());
+    }
+    let _lock = GadgetLock::open_wait(Duration::from_secs(5))?;
+    let sysfs = Sysfs::new(Path::new("/"))?;
+    let gadget = Gadget::real();
+    gadget.private_state()?;
+    if !enabled {
+        gadget.stop_if(Profile::NetworkNcm)?;
+        return Ok(serde_json::json!({"bound":false, "network_interface":null, "serial_device":null,
+            "serial_login_requested":false}));
+    }
+    if !admission::full_typec(&sysfs) {
+        return Err("USB maintenance requires the matched full Type-C profile".into());
+    }
+    let ready = || admission::ready(&sysfs, true, tool::boot_status).map_err(|error| error.name().to_owned());
+    let provider = ready()?;
+    udc_free(&sysfs, &gadget, &provider).map_err(|error| error.message)?;
+    gadget.bind_maintenance(&sysfs, &provider.udc, || current_udc(&provider, ready()?))
 }
 
 pub fn run(args: impl Iterator<Item = OsString>) -> u8 {

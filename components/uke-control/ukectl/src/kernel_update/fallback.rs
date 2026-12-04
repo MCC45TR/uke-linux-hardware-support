@@ -2,6 +2,8 @@
 // Return to a verified retained slot after the admitted rollback policy fires.
 
 use std::ffi::{CStr, CString};
+use std::fs::File;
+use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -20,7 +22,17 @@ use super::ufs_lun::BootLun;
 type Result<T> = std::result::Result<T, String>;
 const STATE: &CStr = c"userdata.state";
 
-fn request_reboot() -> Result<()> {
+fn require_empty_misc_command(file: &File) -> Result<()> {
+    // Android bootloader_message.command is a C string at offset zero in misc.
+    let mut command = [0; 32];
+    file.read_exact_at(&mut command, 0)
+        .map_err(|_| "Accepted slot selected. Cannot read the persisted reboot command")?;
+    require(command[0] == 0,
+        "Accepted slot selected. Resolve the persisted misc reboot command through the verified recovery route before rebooting")?;
+    Ok(())
+}
+
+fn request_reboot(sys: &Path, devices: &device::BootPair) -> Result<()> {
     const TIMEOUT: Duration = Duration::from_secs(5);
     let bus = Bus::open(false).ok_or("Accepted slot selected but system bus is unavailable for reboot")?;
     let parameter = bus.property(LOGIN, LOGIN_PATH, MANAGER, c"RebootParameter", b's', TIMEOUT);
@@ -29,6 +41,14 @@ fn request_reboot() -> Result<()> {
     let mut request = bus.request(LOGIN, LOGIN_PATH, MANAGER, c"RebootWithFlags")
         .ok_or("Cannot create the guarded fallback reboot request")?;
     request.append_u64(1).ok_or("Cannot encode the guarded fallback reboot request")?;
+    let misc = device::partition(sys, "misc")
+        .map_err(|error| format!("Accepted slot selected. Cannot identify the persisted reboot command: {error}"))?;
+    require(misc.controller() == devices.root.controller() && misc.device() != devices.root.device()
+        && devices.slots.iter().all(|slot| misc.device() != slot.device()),
+        "Accepted slot selected. The misc partition does not match the measured UFS layout")?;
+    let (file, _) = device::readonly_partition(&misc)
+        .map_err(|_| "Accepted slot selected. Cannot open the physical misc partition")?;
+    require_empty_misc_command(&file)?;
     require(bus.send(&request, TIMEOUT).is_some(),
         "Accepted slot selected but reboot was refused or inhibited. Reboot normally when ready")?;
     Ok(())
@@ -178,5 +198,43 @@ pub(super) fn fallback(config: &Directory, state: &Directory, notification_criti
         println!("Rollback policy changed after selection. Reboot skipped.");
         return Ok(());
     }
-    request_reboot()
+    request_reboot(sys, &devices)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::require_empty_misc_command;
+    use std::fs::File;
+    use std::os::fd::FromRawFd;
+    use std::os::unix::fs::FileExt;
+
+    #[test]
+    fn fallback_reads_only_the_persisted_command() {
+        let fd = unsafe { libc::memfd_create(c"fallback-misc".as_ptr(), libc::MFD_CLOEXEC) };
+        assert!(fd >= 0);
+        let file = unsafe { File::from_raw_fd(fd) };
+        let mut sector = [0; 4096];
+        sector[32..].fill(0xff);
+        for command in [
+            b"\0".as_slice(),
+            b"\0stale padding",
+            b"boot-recovery\0",
+            b"boot-recovery\0stale padding",
+            b"bootonce-bootloader\0",
+            b"boot-fastboot\0",
+            b"other\0",
+            b"boot-recoveryXXXXXXXXXXXXXXXXXXX",
+            &[0xff; 32],
+        ] {
+            sector[..32].fill(0);
+            sector[..command.len()].copy_from_slice(command);
+            file.write_all_at(&sector, 0).unwrap();
+            assert_eq!(require_empty_misc_command(&file).is_ok(), command[0] == 0);
+            let mut readback = [0; 4096];
+            file.read_exact_at(&mut readback, 0).unwrap();
+            assert_eq!(readback, sector);
+        }
+        file.set_len(31).unwrap();
+        assert!(require_empty_misc_command(&file).unwrap_err().contains("Cannot read"));
+    }
 }

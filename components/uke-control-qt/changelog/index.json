@@ -39,6 +39,183 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.44.0",
+      "date": "2026-12-04",
+      "summary": "Per-application large memory pages",
+      "changes": [
+        "Create or remove an Applications menu shortcut with a transparent huge page policy."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.43.0",
+      "date": "2026-12-04",
+      "summary": "Background file copies",
+      "changes": [
+        "Copy a file at a selected storage speed from the Storage page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.42.0",
+      "date": "2026-12-04",
+      "summary": "Boot event summaries",
+      "changes": [
+        "Read grouped kernel events for retained boots from System Errors."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.41.0",
+      "date": "2026-12-04",
+      "summary": "Copy diagnostic summaries",
+      "changes": [
+        "Copy the displayed local report summary or comparison to the clipboard from Support."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.40.0",
+      "date": "2026-12-04",
+      "summary": "Local AI models",
+      "changes": [
+        "Open a local GGUF model, select CPU or Adreno Vulkan and generate an answer from Settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.39.0",
+      "date": "2026-12-04",
+      "summary": "Matched refresh across local videos",
+      "changes": [
+        "Queue local videos in Display settings and match the built-in panel to each video’s frame rate."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.38.0",
+      "date": "2026-12-04",
+      "summary": "Old Mesa cache cleanup",
+      "changes": [
+        "Preview how much space old Mesa cache generations use and clear them from Application profiles."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.37.0",
+      "date": "2026-12-04",
+      "summary": "Charging contract and adapter type",
+      "changes": [
+        "See the voltage, current and power of the last reported USB Power Delivery contract.",
+        "See the Quick Charge type reported by the connected charger firmware when available."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.36.0",
+      "date": "2026-12-04",
+      "summary": "Refresh rate matched to a video",
+      "changes": [
+        "Open a local video from Display settings and match the built-in panel refresh rate to its frame rate."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.35.0",
+      "date": "2026-12-04",
+      "summary": "Display mode budget comparisons",
+      "changes": [
+        "Select displays to exclude from a budget calculation without changing their settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.34.0",
+      "date": "2026-12-04",
+      "summary": "Separate Mesa shader caches",
+      "changes": [
+        "Create an application shortcut with its own shader cache from Application profiles."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.33.1",
+      "date": "2026-12-04",
+      "summary": "Accessible audio tabs",
+      "changes": [
+        "Activate the audio output and microphone tabs with a screen reader."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.33.0",
+      "date": "2026-12-04",
+      "summary": "Default microphone",
+      "changes": [
+        "Choose a microphone and see recording devices appear or disappear in Sound and microphone."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.32.1",
+      "date": "2026-12-04",
+      "summary": "Default audio output",
+      "changes": [
+        "Choose an available audio output and see devices appear or disappear in Sound and microphone."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.31.0",
+      "date": "2026-12-04",
+      "summary": "Time-limited Plasma desktop sharing",
+      "changes": [
+        "Review, start and stop a private KRDP session from Connections."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.30.0",
+      "date": "2026-12-04",
+      "summary": "KWin graphics fallbacks",
+      "changes": [
+        "Review, enable or restore per-user graphics profiles from Display preferences."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.29.0",
+      "date": "2026-12-04",
+      "summary": "Open and compare saved diagnostics reports",
+      "changes": [
+        "Review local report coverage, hardware differences and collection issues from Logs and support files."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.28.0",
+      "date": "2026-12-04",
+      "summary": "Device runtime power samples",
+      "changes": [
+        "Measure active and suspended time for supported devices from Kernel diagnostics."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.27.0",
+      "date": "2026-12-04",
+      "summary": "Internal storage layout",
+      "changes": [
+        "See the capacity and logical block size of each internal UFS logical unit in Device information."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.26.0",
+      "date": "2026-12-04",
+      "summary": "UFS error counter samples",
+      "changes": [
+        "Compare storage error counters a second apart from the Storage page and see which counters the driver makes available."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.25.1",
+      "date": "2026-12-04",
+      "summary": "Charge pump readings after unplugging",
+      "changes": [
+        "Show charge pump readings when wired input remains connected during the measurement."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.25.0",
+      "date": "2026-12-04",
+      "summary": "USB-C liquid detection status",
+      "changes": [
+        "Show the firmware’s reported USB-C liquid detection state in Charging protection."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.23.0",
       "date": "2026-12-03",
       "summary": "Charge pump readings",
@@ -102,6 +279,22 @@
       "summary": "Night charging settings",
       "changes": [
         "Review and change night charging from the Charging page when the installed firmware controls support it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.24.0",
+      "date": "2026-12-03",
+      "summary": "O82 white balance",
+      "changes": [
+        "The O82 white-balance tool ships with Uke Control Qt."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.23.1",
+      "date": "2026-12-03",
+      "summary": "Charging threshold refresh",
+      "changes": [
+        "Keep the charge range editor available after a brief firmware read limit."
       ]
     },
     {

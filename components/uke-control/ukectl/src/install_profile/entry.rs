@@ -6,7 +6,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 
-use super::{clock_floor, configuration, counter_clock, counter_platform, platform, rtc_platform, secure_rtc, Profile};
+use super::{clock_floor, configuration, counter_clock, counter_platform, platform, rtc_platform, secure_rtc, Profile, STAGING_CLOCK_DEFERRED_STATUS};
 use super::clock_floor::Timestamp;
 use super::stored::Directory;
 
@@ -23,6 +23,7 @@ enum Action {
     Grow,
     ClockSave,
     ClockSaveRequired,
+    ClockSaveForStage,
     ClockRestore,
     CounterCheck,
     RtcSync,
@@ -42,6 +43,7 @@ fn parse_action(mut arguments: impl Iterator<Item = OsString>) -> io::Result<(Ac
         "grow" => Action::Grow,
         "clock-save" => Action::ClockSave,
         "clock-save-required" => Action::ClockSaveRequired,
+        "clock-save-for-stage" => Action::ClockSaveForStage,
         "clock-restore" => Action::ClockRestore,
         "clock-counter-check" => Action::CounterCheck,
         "rtc-sync" => Action::RtcSync,
@@ -114,10 +116,21 @@ fn restore_counter(state: &Directory) -> bool {
     }
 }
 
-fn operate_clock(state: &Directory, action: Action, command: &str) -> io::Result<()> {
+fn clock_save_admission(action: &Action, synchronized: bool) -> io::Result<bool> {
+    if synchronized {
+        return Ok(true);
+    }
+    match action {
+        Action::ClockSaveRequired => Err(io::Error::other("NTP synchronization required before staging a new signed kernel")),
+        Action::ClockSaveForStage => Ok(false),
+        _ => Ok(true),
+    }
+}
+
+fn operate_clock(state: &Directory, action: Action, command: &str) -> io::Result<u8> {
     let sample = clock_floor::sample()?;
-    if action == Action::ClockSaveRequired && !sample.synchronized {
-        return Err(io::Error::other("NTP synchronization required before staging a new signed kernel"));
+    if !clock_save_admission(&action, sample.synchronized)? {
+        return Ok(STAGING_CLOCK_DEFERRED_STATUS);
     }
     let changed = if action == Action::ClockRestore {
         let counter_changed = restore_counter(state);
@@ -129,7 +142,7 @@ fn operate_clock(state: &Directory, action: Action, command: &str) -> io::Result
     };
     let result = if changed { "verified clock state applied" } else { "no clock/state change required" };
     println!("{command}: {result}");
-    Ok(())
+    Ok(0)
 }
 
 fn operate_rtc(action: Action) -> io::Result<()> {
@@ -230,7 +243,7 @@ fn reconcile(state: &Directory, action: Action) -> io::Result<()> {
     Ok(())
 }
 
-fn execute(action: Action, command: &str) -> io::Result<()> {
+fn execute(action: Action, command: &str) -> io::Result<u8> {
     if action != Action::Status {
         let compatible = platform::observation(Path::new("/sys/firmware/devicetree/base/compatible"), 4096)
             .map_err(io::Error::other)?;
@@ -240,19 +253,20 @@ fn execute(action: Action, command: &str) -> io::Result<()> {
     }
     if action == Action::Check {
         println!("{}", inspect_root()?.1.name());
-        return Ok(());
+        return Ok(0);
     }
     if unsafe { libc::geteuid() } != 0 {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Root privileges required for system installation state"));
     }
     if matches!(action, Action::RtcSync | Action::RtcCheck) {
-        return operate_rtc(action);
+        operate_rtc(action)?;
+        return Ok(0);
     }
     let state = Directory::open(Path::new(STATE), !matches!(action, Action::Status | Action::CounterCheck))?;
     if action == Action::Status {
         let profile = state.profile()?.ok_or_else(|| io::Error::other("Cannot open profile descriptor"))?;
         println!("{}", profile.name());
-        return Ok(());
+        return Ok(0);
     }
     let _lock = state.lock(action == Action::CounterCheck)?;
     match action {
@@ -263,16 +277,18 @@ fn execute(action: Action, command: &str) -> io::Result<()> {
             println!("clock-counter-check: private counter anchor and current UTC match; no clock, PMIC or persist write.");
             Ok(())
         }
-        Action::ClockSave | Action::ClockSaveRequired | Action::ClockRestore => operate_clock(&state, action, command),
+        Action::ClockSave | Action::ClockSaveRequired | Action::ClockSaveForStage | Action::ClockRestore =>
+            return operate_clock(&state, action, command),
         Action::Grow => grow(&state),
         Action::Initialize | Action::Reconcile => reconcile(&state, action),
         _ => unreachable!("device-independent actions exit before opening state"),
-    }
+    }?;
+    Ok(0)
 }
 
 pub fn run() -> u8 {
     match parse_action(std::env::args_os().skip(1)).and_then(|(action, command)| execute(action, &command)) {
-        Ok(()) => 0,
+        Ok(status) => status,
         Err(error) => {
             eprintln!("uke-install-profile: {error}");
             1
@@ -283,6 +299,16 @@ pub fn run() -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_internal_staging_can_defer_an_unsynchronized_save() {
+        let parsed = parse_action([OsString::from("clock-save-for-stage")].into_iter()).unwrap();
+        assert_eq!(parsed.0, Action::ClockSaveForStage);
+        assert!(!clock_save_admission(&parsed.0, false).unwrap());
+        assert!(clock_save_admission(&parsed.0, true).unwrap());
+        assert!(clock_save_admission(&Action::ClockSaveRequired, false).is_err());
+        assert!(clock_save_admission(&Action::ClockSave, false).unwrap());
+    }
 
     #[test]
     fn requires_one_known_action_and_complete_exact_board_tokens() {

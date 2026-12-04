@@ -18,6 +18,7 @@ use super::Stamp;
 
 const RUNTIME: &str = "/run/uke-charge-control";
 const NIGHT_HOLD: &CStr = c"night-hold.json";
+const NIGHT_FAST: &CStr = c"night-wired-recharge.json";
 const NIGHT_HISTORY: &CStr = c"history.json";
 const NIGHT_HISTORY_DIRECTORY: &str = "/var/lib/uke-charge-night";
 
@@ -158,6 +159,11 @@ impl Sysfs {
         self.optional(name)?.ok_or_else(|| format!("control_backend_unavailable_{}_errno_{}", name.to_string_lossy(), libc::ENOENT))
     }
 
+    pub(super) fn has_attribute(&self, name: &CStr) -> bool {
+        open_at(&self.0, name, libc::O_PATH, 0)
+            .and_then(|file| file.metadata()).is_ok_and(|metadata| metadata.is_file())
+    }
+
     pub(super) fn input_disconnected(&self) -> bool {
         self.attribute(c"power_supply/qcom-battmgr-usb/online")
             .is_ok_and(|online| online == "0\n")
@@ -268,6 +274,17 @@ pub(super) fn night_hold() -> IoResult<Option<Vec<u8>>> {
     read_private(&runtime_directory()?, NIGHT_HOLD, "night_hold", 4096)
 }
 
+pub(super) fn night_fast() -> IoResult<Option<Vec<u8>>> {
+    read_private(&runtime_directory()?, NIGHT_FAST, "night_wired_recharge", 1024)
+}
+
+pub(super) fn set_night_fast(bytes: &[u8]) -> IoResult<()> {
+    let dir = runtime_directory()?;
+    let temporary = CString::new(format!(".night-wired-recharge.json-{}", std::process::id())).unwrap();
+    publish(&dir, NIGHT_FAST, &temporary, bytes)
+        .map_err(|_| "night_wired_recharge_commit_failed".into())
+}
+
 fn night_history_directory() -> IoResult<File> {
     trusted_directory(Path::new(NIGHT_HISTORY_DIRECTORY), "night_history")
 }
@@ -289,13 +306,21 @@ pub(super) fn set_night_hold(bytes: &[u8]) -> IoResult<()> {
 }
 
 pub(super) fn remove_night_hold() -> IoResult<()> {
+    remove_night_record(NIGHT_HOLD, "night_hold_remove_failed")
+}
+
+pub(super) fn remove_night_fast() -> IoResult<()> {
+    remove_night_record(NIGHT_FAST, "night_wired_recharge_remove_failed")
+}
+
+fn remove_night_record(name: &CStr, failure: &'static str) -> IoResult<()> {
     let dir = runtime_directory()?;
-    if unsafe { libc::unlinkat(dir.as_raw_fd(), NIGHT_HOLD.as_ptr(), 0) } == 0
+    if unsafe { libc::unlinkat(dir.as_raw_fd(), name.as_ptr(), 0) } == 0
         || io::Error::last_os_error().raw_os_error() == Some(libc::ENOENT)
     {
         return Ok(());
     }
-    Err("night_hold_remove_failed".into())
+    Err(failure.into())
 }
 
 pub(super) fn lock(policy: bool) -> IoResult<File> {

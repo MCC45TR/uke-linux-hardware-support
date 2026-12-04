@@ -32,9 +32,14 @@ impl DriverControl {
         Ok(Self { file })
     }
 
+    pub(crate) fn identity(&self) -> io::Result<(u64, u64)> {
+        let held = self.file.metadata()?;
+        Ok((held.dev(), held.ino()))
+    }
+
     pub(crate) fn matches(&self, path: &Path) -> bool {
-        matches!((self.file.metadata(), fs::symlink_metadata(path)),
-            (Ok(held), Ok(fresh)) if fresh.is_file() && (held.dev(), held.ino()) == (fresh.dev(), fresh.ino()))
+        matches!((self.identity(), fs::symlink_metadata(path)),
+            (Ok(held), Ok(fresh)) if fresh.is_file() && held == (fresh.dev(), fresh.ino()))
     }
 
     pub(crate) fn read(&mut self) -> Result<String, String> {
@@ -111,24 +116,28 @@ impl Sysfs {
     }
 
     pub fn attribute_bytes(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
+        match self.attribute_bytes_with_error(path) {
+            Ok(value) => Ok(value),
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => Err(error.to_string()),
+            Err(_) => Ok(None),
+        }
+    }
+
+    pub(crate) fn attribute_bytes_with_error(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
         let Some(path) = self.resolve(path) else {
             return Ok(None);
         };
         if !path.is_file() {
             return Ok(None);
         }
-        let Ok(file) = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path) else {
-            return Ok(None);
-        };
+        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?;
         if !matches!(file.metadata(), Ok(info) if info.is_file()) {
             return Ok(None);
         }
         let mut bytes = Vec::new();
-        if file.take(4097).read_to_end(&mut bytes).is_err() {
-            return Ok(None);
-        }
+        file.take(4097).read_to_end(&mut bytes)?;
         if bytes.len() > 4096 {
-            return Err("Sysfs attribute exceeds 4096 bytes".into());
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Sysfs attribute exceeds 4096 bytes"));
         }
         Ok(Some(bytes))
     }

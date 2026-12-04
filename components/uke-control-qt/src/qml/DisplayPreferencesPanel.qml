@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
@@ -14,6 +15,23 @@ TileGrid {
     readonly property var profiles: reading.ambientProfiles ?? []
     readonly property bool canChange: !backend.readOnly && !backend.simulation && !reading.busy
     readonly property var miracast: settings.miracast
+    readonly property var videoRefresh: settings.videoRefresh ?? ({})
+    readonly property bool videoRefreshReady: !backend.readOnly && !backend.simulation
+        && videoRefresh.available === true && !videoRefresh.busy
+    property list<url> videoQueue: []
+
+    FileDialog {
+        id: refreshVideoPicker
+        objectName: "refreshVideoPicker"
+        property bool addToQueue: false
+        title: addToQueue ? i18n("Add a video to the queue") : i18n("Choose a video")
+        onAccepted: {
+            if (addToQueue)
+                panel.videoQueue = [...panel.videoQueue, selectedFile]
+            else
+                panel.settings.playVideosWithMatchedRefresh([selectedFile])
+        }
+    }
     function outputDescription(name) {
         if (name.startsWith("DSI-") || name.startsWith("eDP-"))
             return i18n("Built-in display · %1", name)
@@ -165,6 +183,49 @@ TileGrid {
             description: i18n("Open the KDE display settings.")
             enabled: !backend.readOnly && panel.settings.nativeLinks(2).some(item => item.id === "kcm_kscreen")
             onClicked: panel.settings.openNative("kcm_kscreen")
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "playVideoWithMatchedRefresh"
+            text: panel.videoQueue.length ? i18n("Play queued videos with matched refresh rate")
+                                          : i18n("Play video with matched refresh rate")
+            description: i18n("Playback restores the previous refresh rate when it ends.")
+            enabled: panel.videoRefreshReady
+            visible: panel.videoRefresh.available === true || panel.videoRefresh.busy === true
+            onClicked: {
+                if (panel.videoQueue.length) {
+                    panel.settings.playVideosWithMatchedRefresh(panel.videoQueue)
+                } else {
+                    refreshVideoPicker.addToQueue = false
+                    refreshVideoPicker.open()
+                }
+            }
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "addVideoToQueue"
+            text: i18n("Add video to playback queue")
+            enabled: panel.videoRefreshReady
+            visible: panel.videoRefresh.available === true || panel.videoRefresh.busy === true
+            onClicked: {
+                refreshVideoPicker.addToQueue = true
+                refreshVideoPicker.open()
+            }
+        }
+        Repeater {
+            model: panel.videoQueue
+            delegate: FormCard.FormButtonDelegate {
+                id: queuedVideo
+                required property url modelData
+                required property int index
+                objectName: "removeQueuedVideo" + index
+                text: i18n("Remove %1 from queue", panel.settings.localPath(modelData).split("/").pop())
+                enabled: panel.videoRefreshReady
+                visible: panel.videoRefresh.available === true || panel.videoRefresh.busy === true
+                onClicked: panel.videoQueue = panel.videoQueue.filter((file, position) => position !== queuedVideo.index)
+            }
+        }
+        SettingsNote {
+            visible: panel.videoRefresh.busy || text.length > 0
+            text: panel.videoRefresh.error || (panel.videoRefresh.busy ? i18n("Waiting for video playback to finish…") : "")
         }
         FormCard.FormButtonDelegate {
             text: i18n("Minimum variable refresh rate")

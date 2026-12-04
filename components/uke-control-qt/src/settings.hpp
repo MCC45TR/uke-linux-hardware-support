@@ -3,13 +3,16 @@
 #include "model-data.hpp"
 #include <QByteArray>
 #include <QFutureWatcher>
+#include <QProcess>
 #include <QTimer>
 #include <QColor>
 #include <functional>
 #include <QSocketNotifier>
 #include "nfc-reader.hpp"
+#include "audio-outputs.hpp"
 #include "charge-telemetry.hpp"
 #include "kernel-manager.hpp"
+#include "local-ai-session.hpp"
 #include "miracast-discovery.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -25,6 +28,7 @@ QVariantMap topicMap(const Topic &topic);
 QVariantList informationRows(const QString &id, const QJsonObject &data);
 QVariantList kernelInformationSections(const QString &id, const QJsonObject &data);
 QVariantMap normaliseHistory(const QVariantList &records, qint64 start, qint64 end);
+QByteArray readDiagnosticResult(const QStringList &arguments);
 class Settings : public QObject {
   Q_OBJECT
   Q_PROPERTY(QVariantMap topic READ topic NOTIFY changed)
@@ -32,6 +36,8 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap history READ history NOTIFY historyChanged)
   Q_PROPERTY(QVariantMap bootReport READ bootReport NOTIFY changed)
   Q_PROPERTY(QObject* chargeTelemetry READ chargeTelemetry CONSTANT)
+  Q_PROPERTY(QObject* audioOutputs READ audioOutputs CONSTANT)
+  Q_PROPERTY(QObject* localAi READ localAi CONSTANT)
   Q_PROPERTY(bool chargeMiFc2Unavailable READ chargeMiFc2Unavailable NOTIFY changed)
   Q_PROPERTY(QStringList supportedChargeProtocols READ supportedChargeProtocols NOTIFY changed)
   Q_PROPERTY(QVariantMap chargingThresholds READ chargingThresholds NOTIFY changed)
@@ -42,16 +48,27 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap infrared READ infrared NOTIFY changed)
   Q_PROPERTY(QVariantMap displayResources READ displayResources NOTIFY changed)
   Q_PROPERTY(QVariantMap desktopDisplay READ desktopDisplay NOTIFY changed)
+  Q_PROPERTY(QVariantMap videoRefresh READ videoRefresh NOTIFY videoRefreshChanged)
+  Q_PROPERTY(QVariantMap storageCopy READ storageCopy NOTIFY storageCopyChanged)
   Q_PROPERTY(QObject* miracast READ miracast CONSTANT)
   Q_PROPERTY(QVariantMap hardwarePolicies READ hardwarePolicies NOTIFY changed)
   Q_PROPERTY(QVariantMap changelog READ changelog NOTIFY changelogChanged)
   Q_PROPERTY(QVariantMap systemErrors READ systemErrors NOTIFY systemErrorsChanged)
+  Q_PROPERTY(QVariantMap bootEvents READ bootEvents NOTIFY bootEventsChanged)
   Q_PROPERTY(QVariantMap packageOperation READ packageOperation NOTIFY changed)
   Q_PROPERTY(QVariantList deviceInformation READ deviceInformation NOTIFY deviceInformationChanged)
   Q_PROPERTY(bool deviceInventoryLoading READ deviceInventoryLoading NOTIFY deviceInformationChanged)
   Q_PROPERTY(QVariantMap displayLink READ displayLink NOTIFY changed)
   Q_PROPERTY(QVariantMap displayPlan READ displayPlan NOTIFY changed)
   Q_PROPERTY(QVariantList linuxPartitions READ linuxPartitions NOTIFY changed)
+  Q_PROPERTY(QVariantMap ufsEvents READ ufsEvents NOTIFY ufsEventsChanged)
+  Q_PROPERTY(QVariantMap runtimePower READ runtimePower NOTIFY runtimePowerChanged)
+  Q_PROPERTY(QVariantMap localReport READ localReport NOTIFY localReportChanged)
+  Q_PROPERTY(QVariantMap shaderShortcut READ shaderShortcut NOTIFY shaderShortcutChanged)
+  Q_PROPERTY(QVariantMap thpShortcut READ thpShortcut NOTIFY thpShortcutChanged)
+  Q_PROPERTY(QVariantMap shaderRetention READ shaderRetention NOTIFY shaderRetentionChanged)
+  Q_PROPERTY(QVariantMap kwinFallback READ kwinFallback NOTIFY kwinFallbackChanged)
+  Q_PROPERTY(QVariantMap remoteDesktop READ remoteDesktop NOTIFY remoteDesktopChanged)
   Q_PROPERTY(QVariantMap updateChannel READ updateChannel NOTIFY changed)
   Q_PROPERTY(bool busy READ busy NOTIFY changed)
   Q_PROPERTY(QString notice READ notice NOTIFY changed)
@@ -67,16 +84,32 @@ class Settings : public QObject {
   QVariantList storagePartitions_;
   QMap<QString, QString> errors_, stamps_;
   QString displayPlanAction_;
+  QVariantList displayPlanConnectors_;
+  struct DisplayPlanScenario {
+    QVariantList excluded;
+    QJsonObject result;
+    bool pending = false;
+  } displayPlanScenario_;
+  QFutureWatcher<QJsonObject> displayPlanScenarioJob_;
+  std::uint64_t displayPlanScenarioSerial_ = 0;
   std::unique_ptr<UkeQtSettingsReads, decltype(&uke_qt_settings_reads_drop)> reads_{
       uke_qt_settings_reads_new(), uke_qt_settings_reads_drop};
   QString currentRead() const { return QString::fromUtf8(uke_qt_settings_reads_current(reads_.get())); }
   QString notice_, updated_;
+  QProcess videoRefreshJob_;
+  QString videoRefreshError_;
+  QProcess storageCopyJob_;
+  QByteArray storageCopyError_;
+  QString storageCopyMessage_;
+  bool storageCopyCancelled_ = false;
   std::unique_ptr<Query> query_;
   QTimer simulated_;
   QVariantMap history_;
   std::unique_ptr<UkeQtBatteryHistory, decltype(&uke_qt_battery_history_drop)> historyRead_{
       nullptr, uke_qt_battery_history_drop};
   std::unique_ptr<QSocketNotifier> historyNotifier_;
+  AudioOutputs audioOutputs_;
+  LocalAiSession localAi_;
   NfcReader nfc_;
   ChargeTelemetry chargeTelemetry_;
   KernelManager manager_;
@@ -133,6 +166,24 @@ class Settings : public QObject {
   void loadChangelog();
   QFutureWatcher<QVariantMap> systemErrorsScan_;
   QVariantMap systemErrors_;
+  QFutureWatcher<QVariantMap> bootEventsScan_;
+  QVariantMap bootEvents_;
+  QFutureWatcher<QVariantMap> ufsEventsScan_;
+  QVariantMap ufsEvents_;
+  QFutureWatcher<QVariantMap> runtimePowerScan_;
+  QVariantMap runtimePower_;
+  QFutureWatcher<QVariantMap> localReportRead_;
+  QVariantMap localReport_;
+  QFutureWatcher<QVariantMap> shaderShortcutJob_;
+  QVariantMap shaderShortcut_;
+  QFutureWatcher<QVariantMap> thpShortcutJob_;
+  QVariantMap thpShortcut_;
+  QFutureWatcher<QVariantMap> shaderRetentionJob_;
+  QVariantMap shaderRetention_;
+  QFutureWatcher<QVariantMap> kwinFallbackJob_;
+  QVariantMap kwinFallback_;
+  QFutureWatcher<QVariantMap> remoteDesktopJob_;
+  QVariantMap remoteDesktop_;
   QByteArray deviceBoard_;
   QFutureWatcher<QByteArray> deviceInventory_;
   bool deviceInventoryLoading_ = false;
@@ -157,6 +208,9 @@ public:
   QVariantMap history() const { return history_; }
   QVariantMap bootReport() const;
   QObject *chargeTelemetry() { return &chargeTelemetry_; }
+  QObject *audioOutputs() { return &audioOutputs_; }
+  QObject *localAi() { return &localAi_; }
+  Q_INVOKABLE void runLocalAi(const QUrl &model, const QString &prompt, bool vulkan);
   QStringList supportedChargeProtocols() const;
   bool chargeMiFc2Unavailable() const;
   Q_INVOKABLE void setChargingVisible(bool visible);
@@ -177,16 +231,39 @@ public:
   QVariantMap displayResources() const;
   Q_INVOKABLE void readDisplayResources();
   Q_INVOKABLE void setDisplayOverlay(bool enabled);
+  QVariantMap videoRefresh() const;
+  Q_INVOKABLE void playVideosWithMatchedRefresh(const QList<QUrl> &files);
   QVariantMap changelog() const { return changelog_; }
   QVariantMap systemErrors() const { return systemErrors_; }
   Q_INVOKABLE void scanSystemErrors(int olderBoot = -1);
+  QVariantMap bootEvents() const { return bootEvents_; }
+  Q_INVOKABLE void scanBootEvents();
   QVariantMap packageOperation() const { return packageOperation_; }
   QVariantList deviceInformation() const;
   bool deviceInventoryLoading() const { return deviceInventoryLoading_; }
   QVariantMap displayLink() const;
   QVariantMap displayPlan() const;
   Q_INVOKABLE void requestDisplayPlan(int depth);
+  Q_INVOKABLE void requestDisplayPlanWithout(int depth, const QVariantList &excluded);
   QVariantList linuxPartitions() const;
+  QVariantMap ufsEvents() const { return ufsEvents_; }
+  Q_INVOKABLE void sampleUfsEvents();
+  QVariantMap runtimePower() const { return runtimePower_; }
+  Q_INVOKABLE QVariantList runtimePowerTargets() const;
+  Q_INVOKABLE void sampleRuntimePower(const QString &device);
+  QVariantMap localReport() const { return localReport_; }
+  Q_INVOKABLE void inspectLocalReport(const QString &report, const QString &later);
+  Q_INVOKABLE bool copyLocalReportSummary() const;
+  QVariantMap shaderShortcut() const { return shaderShortcut_; }
+  QVariantMap thpShortcut() const { return thpShortcut_; }
+  Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
+  QVariantMap shaderRetention() const { return shaderRetention_; }
+  Q_INVOKABLE void requestShaderRetention(const QString &profile, int keep, bool apply);
+  Q_INVOKABLE void createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic);
+  QVariantMap kwinFallback() const { return kwinFallback_; }
+  Q_INVOKABLE void runKwinFallback(const QString &profile, const QString &action);
+  QVariantMap remoteDesktop() const { return remoteDesktop_; }
+  Q_INVOKABLE void runRemoteDesktop(const QString &action, int minutes);
   QVariantMap updateChannel() const;
   QObject *nfc() { return &nfc_; }
   QObject *manager() { return &manager_; }
@@ -205,6 +282,9 @@ public:
   Q_INVOKABLE void loadHistory(unsigned seconds = 86400);
   Q_INVOKABLE QVariantList choices(const QString &kind) const;
   Q_INVOKABLE QString localPath(const QUrl &url) const;
+  QVariantMap storageCopy() const;
+  Q_INVOKABLE void startStorageCopy(const QString &source, const QString &destination, int level);
+  Q_INVOKABLE void cancelStorageCopy();
   Q_INVOKABLE QVariantList nativeLinks(int area) const;
   Q_INVOKABLE bool openNative(const QString &id);
   Q_INVOKABLE void setFlashlight(bool enabled);
@@ -217,10 +297,21 @@ public:
   Q_INVOKABLE void runPackageOperation(const QString &operation,const QString &channel = {});
   Q_INVOKABLE QVariantList actionChoices(const QString &id, const QString &key) const;
 signals:
+  void videoRefreshChanged();
   void changed();
   void historyChanged();
   void changelogChanged();
   void systemErrorsChanged();
+  void bootEventsChanged();
+  void ufsEventsChanged();
+  void runtimePowerChanged();
+  void localReportChanged();
+  void storageCopyChanged();
+  void shaderShortcutChanged();
+  void thpShortcutChanged();
+  void shaderRetentionChanged();
+  void kwinFallbackChanged();
+  void remoteDesktopChanged();
   void deviceInformationChanged();
 };
 } // namespace uq

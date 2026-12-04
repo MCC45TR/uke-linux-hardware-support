@@ -77,10 +77,15 @@ fn iio_unit(kind: &str) -> &'static str {
     }
 }
 
-fn readings(tree: &Sysfs) -> Result<Vec<Reading>, String> {
+fn readings(tree: &Sysfs, inventory: bool, selected: Option<&str>) -> Result<Vec<Reading>, String> {
     let mut result = Vec::new();
     for group in ["class/hwmon", "bus/iio/devices", "class/thermal", "class/backlight"] {
         for directory in entries(tree, &tree.root().join(group)) {
+            if let Some(selected) = selected {
+                if Path::new(selected).parent() != directory.strip_prefix(tree.root()).ok() {
+                    continue;
+                }
+            }
             let name = directory.file_name().unwrap_or_default().to_string_lossy();
             if (group == "bus/iio/devices" && !name.starts_with("iio:device"))
                 || (group == "class/thermal" && !name.starts_with("thermal_zone")) { continue; }
@@ -90,7 +95,12 @@ fn readings(tree: &Sysfs) -> Result<Vec<Reading>, String> {
             let label = clean(&label);
             for file in entries(tree, &directory) {
                 if result.len() >= 4096 { return Err("Sensor inventory exceeds 4096 channels".into()); }
+                let source = file.strip_prefix(tree.root()).map_err(|_| "Sensor path escaped sysfs")?;
+                if selected.is_some_and(|expected| source != Path::new(expected)) {
+                    continue;
+                }
                 let name = file.file_name().unwrap_or_default().to_string_lossy();
+                let quaternion = selected.is_some() && group == "bus/iio/devices" && name.ends_with("_quaternion_raw");
                 let mut scale = 1.0;
                 let mut offset = Some(0.0);
                 let (unit, divisor) = match group {
@@ -98,7 +108,9 @@ fn readings(tree: &Sysfs) -> Result<Vec<Reading>, String> {
                     "bus/iio/devices" => {
                         let Some((kind, raw)) = iio(&name) else { continue };
                         let mut unit = iio_unit(kind);
-                        if raw {
+                        if raw && (inventory || quaternion) {
+                            unit = "raw counts";
+                        } else if raw {
                             let stem = name.strip_suffix("_raw").unwrap();
                             let property = |suffix: &str| {
                                 let value = read(tree, &directory.join(format!("{stem}_{suffix}")));
@@ -116,16 +128,42 @@ fn readings(tree: &Sysfs) -> Result<Vec<Reading>, String> {
                     "class/backlight" if matches!(name.as_ref(), "actual_brightness" | "max_brightness" | "brightness") => ("driver units", 1.0),
                     _ => continue,
                 };
-                let value = number(&read(tree, &file)).zip(offset).map(|(value, offset)| (value + offset) * scale / divisor)
-                    .filter(|value| value.is_finite());
+                let sample = if inventory {
+                    Ok(None)
+                } else if selected.is_some() {
+                    tree.attribute_bytes_with_error(&file)
+                        .map(|value| value.map(|bytes| String::from_utf8_lossy(&bytes).trim_end_matches(['\n', '\r']).to_owned()))
+                } else {
+                    Ok(Some(read(tree, &file)))
+                };
+                let mut status = if inventory { "sample not requested" } else { "unavailable" };
+                let mut text = None;
+                let mut value = None;
+                match sample {
+                    Ok(Some(data)) if quaternion => {
+                        let words: Vec<_> = data.split_whitespace().collect();
+                        if words.len() == 4 && words.iter().all(|word| word.parse::<i32>().is_ok()) {
+                            text = Some(words.join(" "));
+                        }
+                    }
+                    Ok(Some(data)) => {
+                        value = number(&data).zip(offset).map(|(value, offset)| (value + offset) * scale / divisor)
+                            .filter(|value| value.is_finite());
+                    }
+                    Ok(None) => {}
+                    Err(error) if error.raw_os_error() == Some(libc::ETIMEDOUT) => status = "unavailable (kernel timeout)",
+                    Err(error) if error.raw_os_error() == Some(libc::ENODATA) => status = "unavailable (no kernel sample)",
+                    Err(_) => {}
+                }
+                if value.is_some() || text.is_some() {
+                    status = "read (sample age unknown)";
+                }
                 let stem = name.rsplit_once('_').map_or(name.as_ref(), |(stem, _)| stem);
                 let label_value = read(tree, &directory.join(format!("{stem}_label")));
-                let source = file.strip_prefix(tree.root()).map_err(|_| "Sensor path escaped sysfs")?;
                 result.push(Reading {
                     source: source.to_string_lossy().into_owned(),
                     label: format!("{label} / {}", clean(if label_value.is_empty() { &name } else { &label_value })),
-                    unit: unit.into(), status: if value.is_some() { "read (sample age unknown)" } else { "unavailable" }.into(),
-                    value, text: None,
+                    unit: unit.into(), status: status.into(), value, text,
                 });
             }
         }
@@ -143,35 +181,48 @@ fn report(readings: &[Reading]) -> Result<Value, String> {
 }
 
 pub fn sysfs_report(path: &Path) -> Result<Value, String> {
-    report(&readings(&Sysfs::new(path)?)?)
+    report(&readings(&Sysfs::new(path)?, false, None)?)
 }
 
-fn input_switches(tree: &Sysfs, rows: &mut Vec<Reading>) {
+fn switch_flags(tree: &Sysfs, entry: &Path, name: &str) -> Option<u64> {
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(Path::new("/dev/input").join(name));
+    let mut flags = 0u64;
+    // EVIOCGSW(sizeof(u64)) reads switch state on the corresponding evdev fd.
+    let expected = read(tree, &entry.join("dev"));
+    let valid = file.is_ok_and(|file| {
+        let Ok(metadata) = file.metadata() else { return false };
+        let rdev = metadata.rdev();
+        metadata.file_type().is_char_device()
+            && expected == format!("{}:{}", libc::major(rdev), libc::minor(rdev))
+            && unsafe { libc::ioctl(file.as_raw_fd(), 0x8008_451b as libc::c_ulong, &mut flags) } >= 0
+    });
+    valid.then_some(flags)
+}
+
+fn input_switches(tree: &Sysfs, rows: &mut Vec<Reading>, inventory: bool, selected: Option<&str>) {
     for entry in entries(tree, &tree.root().join("class/input")) {
         let name = entry.file_name().unwrap_or_default().to_string_lossy();
         if !name.starts_with("event") { continue; }
         let bits = read(tree, &entry.join("device/capabilities/sw"));
         let Ok(supported) = u64::from_str_radix(&bits, 16) else { continue };
         if supported == 0 || !bits.bytes().all(|byte| byte.is_ascii_hexdigit()) { continue; }
-        let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-            .open(Path::new("/dev/input").join(name.as_ref()));
-        let mut flags = 0u64;
-        // EVIOCGSW(sizeof(u64)) reads switch state on the corresponding evdev fd.
-        let expected = read(tree, &entry.join("dev"));
-        let valid = file.is_ok_and(|file| {
-            let Ok(metadata) = file.metadata() else { return false };
-            let rdev = metadata.rdev();
-            metadata.file_type().is_char_device()
-                && expected == format!("{}:{}", libc::major(rdev), libc::minor(rdev))
-                && unsafe { libc::ioctl(file.as_raw_fd(), 0x8008_451b as libc::c_ulong, &mut flags) } >= 0
-        });
-        for index in 0..=17 {
-            if supported & (1 << index) == 0 { continue; }
-            rows.push(Reading { source: format!("input/{name}/switch{index}"), unit: "boolean".into(),
+        let matching: Vec<_> = (0..=17).filter_map(|index| {
+            if supported & (1 << index) == 0 { return None; }
+            let source = format!("input/{name}/switch{index}");
+            if selected.is_some_and(|expected| expected != source.as_str()) { return None; }
+            Some((index, source))
+        }).collect();
+        if matching.is_empty() { continue; }
+        let flags = if inventory { None } else { switch_flags(tree, &entry, name.as_ref()) };
+        let status = if inventory { "sample not requested" } else if flags.is_some() { "kernel switch state" }
+            else { "unavailable (input permission or disconnected)" };
+        for (index, source) in matching {
+            rows.push(Reading { source, unit: "boolean".into(),
                 label: match index { 0 => "Lid closed".into(), 1 => "Tablet mode".into(), 5 => "Dock present".into(),
                     _ => format!("Input switch {index}") },
-                status: if valid { "kernel switch state" } else { "unavailable (input permission or disconnected)" }.into(),
-                value: valid.then(|| if flags & (1 << index) == 0 { 0.0 } else { 1.0 }), text: None,
+                status: status.into(),
+                value: flags.map(|flags| if flags & (1 << index) == 0 { 0.0 } else { 1.0 }), text: None,
             });
         }
     }
@@ -199,6 +250,9 @@ struct Options {
     interval: u64,
     count: u64,
     list: bool,
+    switches_only: bool,
+    inventory: bool,
+    source: Option<String>,
 }
 
 fn positive(text: &str, max: u64) -> Result<u64, String> {
@@ -214,6 +268,18 @@ fn options(args: &[OsString]) -> Result<Options, String> {
         let word = word.to_string_lossy();
         match word.as_ref() {
             "--list" | "list" => options.list = true,
+            "switches" => options.switches_only = true,
+            "inventory" => options.inventory = true,
+            "sample" => {
+                if options.source.is_some() { return Err("Duplicate sensor source".into()); }
+                let source = arguments.next().and_then(|value| value.to_str()).ok_or("Missing sensor source")?;
+                if source.len() > 256 || source.is_empty() || source.starts_with('-')
+                    || !source.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"/_.:-".contains(&byte))
+                {
+                    return Err("Invalid sensor source".into());
+                }
+                options.source = Some(source.to_owned());
+            }
             "--once" => once = true,
             "-n" | "--interval" => {
                 let next = arguments.next().ok_or("Missing sensor interval")?.to_string_lossy();
@@ -229,6 +295,14 @@ fn options(args: &[OsString]) -> Result<Options, String> {
             }
         }
     }
+    if [options.list, options.switches_only, options.inventory, options.source.is_some()]
+        .into_iter().filter(|mode| *mode).count() > 1
+    {
+        return Err("Choose one sensor mode: list, inventory, switches or sample".into());
+    }
+    if options.inventory && (options.interval != 0 || options.count > 1) {
+        return Err("Sensor inventory is a single observation".into());
+    }
     if options.count > 1 && (options.interval == 0 || once) {
         return Err("Repeated samples require -n; --once conflicts with --count > 1".into());
     }
@@ -240,17 +314,39 @@ pub fn run(args: &[OsString], json: bool) -> Result<(), String> {
     let options = options(args)?;
     let tree = Sysfs::new(Path::new("/sys"))?;
     let _restore = signals::RestoreSignals::install("Cannot install the sensor signal handler")?;
-    let mut proxy = Proxy::new(!options.list);
+    let selected = options.source.as_deref();
+    let full_snapshot = !options.inventory && !options.switches_only && selected.is_none();
+    let mut proxy = full_snapshot.then(|| Proxy::new(!options.list));
     let terminal = io::stdout().is_terminal();
     let mut output = io::stdout().lock();
     let mut samples = 0;
     let mut due = Instant::now();
     while !signals::stopped() {
-        let mut readings = readings(&tree)?;
-        proxy.append(&mut readings, options.list);
-        color(&mut readings);
-        input_switches(&tree, &mut readings);
-        let written = if json { writeln!(output, "{}", report(&readings)?) } else {
+        let started = selected.map(|_| crate::monotonic_ns(libc::CLOCK_MONOTONIC)).transpose()?;
+        let mut readings = if options.switches_only || selected.is_some_and(|source| source.starts_with("input/")) {
+            Vec::new()
+        } else {
+            readings(&tree, options.inventory, selected)?
+        };
+        if let Some(proxy) = &mut proxy {
+            proxy.append(&mut readings, options.list);
+            color(&mut readings);
+        }
+        if selected.is_none_or(|source| source.starts_with("input/")) {
+            input_switches(&tree, &mut readings, options.inventory, selected);
+        }
+        if selected.is_some() && readings.is_empty() {
+            return Err("Sensor source is not currently exported".into());
+        }
+        let written = if json {
+            let mut result = report(&readings)?;
+            if let Some(started) = started {
+                result["query_started_monotonic_ns"] = json!(started);
+                result["acquired_monotonic_ns"] = Value::Null;
+                result["source_generation"] = Value::Null;
+            }
+            writeln!(output, "{result}")
+        } else {
             (|| {
                 if options.interval != 0 && terminal { write!(output, "\x1b[H\x1b[2J")?; }
                 writeln!(output, "Uke sensors | sample {} | {} channels | Ctrl-C stops", samples + 1, readings.len())?;
@@ -292,6 +388,72 @@ mod tests {
         assert_eq!(options(&["--once".into(), "-n5".into()]).unwrap().count, 1);
         assert!(options(&["--count=2".into()]).is_err());
         assert!(options(&["--interval".into(), "3".into(), "-n4".into()]).is_err());
+    }
+
+    #[test]
+    fn switch_observation_uses_the_same_sample_limits_as_sensor_snapshots() {
+        let single = options(&["switches".into()]).unwrap();
+        assert!(single.switches_only);
+        assert!(!single.list);
+        assert_eq!(single.count, 1);
+
+        let repeated = options(&["switches".into(), "-n2".into(), "--count=3".into()]).unwrap();
+        assert!(repeated.switches_only);
+        assert_eq!((repeated.interval, repeated.count), (2, 3));
+        assert!(options(&["switches".into(), "--list".into()]).is_err());
+        assert!(options(&["switches".into(), "--count=2".into()]).is_err());
+        assert!(!options(&["list".into()]).unwrap().switches_only);
+    }
+
+    #[test]
+    fn inventory_and_selected_modes_are_explicit_and_exclusive() {
+        let inventory = options(&["inventory".into()]).unwrap();
+        assert!(inventory.inventory);
+        assert_eq!(inventory.count, 1);
+        assert!(options(&["inventory".into(), "-n2".into()]).is_err());
+        assert!(options(&["sample".into()]).is_err());
+        assert!(options(&["sample".into(), "--once".into()]).is_err());
+        assert!(options(&["inventory".into(), "sample".into(), "class/thermal/thermal_zone0/temp".into()]).is_err());
+        let selected = options(&["sample".into(), "bus/iio/devices/iio:device0/in_accel_x_raw".into()]).unwrap();
+        assert_eq!(selected.source.as_deref(), Some("bus/iio/devices/iio:device0/in_accel_x_raw"));
+        assert_eq!(selected.count, 1);
+    }
+
+    #[test]
+    fn inventory_has_only_metadata_and_the_requested_sample_keeps_its_identity() {
+        let root = std::env::temp_dir().join(format!("ukectl-sensor-inventory-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let iio = root.join("bus/iio/devices/iio:device0");
+        let switch = root.join("class/input/event9753/device/capabilities");
+        fs::create_dir_all(&iio).unwrap();
+        fs::create_dir_all(&switch).unwrap();
+        for (name, value) in [
+            ("name", "fixture\n"), ("in_accel_x_raw", "10\n"), ("in_accel_scale", "0.5\n"),
+            ("in_rot_quaternion_raw", "-1 0 7 65536\n"),
+        ] {
+            fs::write(iio.join(name), value).unwrap();
+        }
+        fs::write(switch.join("sw"), "3\n").unwrap();
+
+        let tree = Sysfs::new(&root).unwrap();
+        let mut inventory = readings(&tree, true, None).unwrap();
+        input_switches(&tree, &mut inventory, true, None);
+        assert_eq!(inventory.len(), 4);
+        assert!(inventory.iter().all(|row| row.value.is_none() && row.text.is_none() && row.status == "sample not requested"));
+        assert!(inventory.iter().any(|row| row.source == "input/event9753/switch0"));
+
+        let raw = "bus/iio/devices/iio:device0/in_accel_x_raw";
+        let sample = readings(&tree, false, Some(raw)).unwrap();
+        assert_eq!(sample.len(), 1);
+        assert_eq!(sample[0].source, raw);
+        assert_eq!(sample[0].value, Some(5.0));
+        let quaternion = "bus/iio/devices/iio:device0/in_rot_quaternion_raw";
+        let sample = readings(&tree, false, Some(quaternion)).unwrap();
+        assert_eq!(sample.len(), 1);
+        assert_eq!(sample[0].text.as_deref(), Some("-1 0 7 65536"));
+        assert_eq!(sample[0].unit, "raw counts");
+        assert!(readings(&tree, false, Some("bus/iio/devices/iio:device0/in_unknown_raw")).unwrap().is_empty());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -4,6 +4,9 @@
 #include <QtConcurrentRun>
 #include <KLocalizedString>
 #include <QNetworkInterface>
+#include <QProcess>
+#include <QFileInfo>
+#include <QGuiApplication>
 #include <QStorageInfo>
 #include <QLibraryInfo>
 #include <QSet>
@@ -97,6 +100,27 @@ QVariantList informationRows(const QString &id,const QJsonObject &data) {
     rows<<row(i18n("Reported USB type"),value(data.value("reported_usb_type")));
     rows<<row(i18n("Negotiated protocol"),value(data.value("negotiated_protocol")));
     rows<<row(i18n("Negotiated PD revision"),value(data.value("negotiated_pd_revision")));
+    const auto contract=data.value("pd_contract").toObject();
+    if (contract.value("available") == QJsonValue(true)
+        && contract.value("fixed_supply_decoded") == QJsonValue(true)
+        && contract.value("source") == QJsonValue(QStringLiteral("ucsi_firmware_cache"))
+        && contract.value("electrical_measurement") == QJsonValue(false)) {
+      const auto voltage=contract.value("voltage_uv").toInteger();
+      const auto current=contract.value("operating_current_ua").toInteger();
+      const auto power=contract.value("contract_operating_power_uw").toInteger();
+      if (voltage>0 && voltage<=51'150'000 && current>0 && current<=10'230'000
+          && power>0 && power==voltage*current/1'000'000) {
+        const auto locale=QLocale();
+        auto operatingPoint=row(i18n("Contract operating point"),i18nc("Voltage and current",
+          "%1 V · %2 A",locale.toString(voltage/1'000'000.0,'f',2),locale.toString(current/1'000'000.0,'f',2)));
+        operatingPoint["key"]="pd-operating-point";
+        rows<<operatingPoint;
+        auto contractPower=row(i18n("Contract operating power"),
+          i18nc("Power in watts","%1 W",locale.toString(power/1'000'000.0,'f',2)));
+        contractPower["key"]="pd-operating-power";
+        rows<<contractPower;
+      }
+    }
     return rows;
   }
   if(id=="sensors.list") {
@@ -173,16 +197,69 @@ QVariantList informationRows(const QString &id,const QJsonObject &data) {
   };
   walk(d,0);return rows;
 }
-Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
+Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),audioOutputs_(restricted,fixture_.enabled),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
   connect(&deviceInventory_,&QFutureWatcher<QByteArray>::finished,this,[this] {
     deviceBoard_=deviceInventory_.result();
     deviceInventoryLoading_=false;
     emit deviceInformationChanged();
   });
+  connect(&videoRefreshJob_, &QProcess::stateChanged, this, &Settings::videoRefreshChanged);
+  connect(&videoRefreshJob_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+    if (status != QProcess::NormalExit || code != 0)
+      videoRefreshError_ = i18n("The video could not be played with a matching refresh rate.");
+    emit videoRefreshChanged();
+  });
+  connect(&videoRefreshJob_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) {
+      videoRefreshError_ = i18n("The video player could not be started.");
+      emit videoRefreshChanged();
+    }
+  });
+  storageCopyJob_.setStandardInputFile(QProcess::nullDevice());
+  storageCopyJob_.setStandardOutputFile(QProcess::nullDevice());
+  const auto collectCopyError = [this] {
+    const auto details = storageCopyJob_.readAllStandardError();
+    storageCopyError_ += details.left(1024 - storageCopyError_.size());
+  };
+  connect(&storageCopyJob_, &QProcess::readyReadStandardError, this, collectCopyError);
+  connect(&storageCopyJob_, &QProcess::stateChanged, this, &Settings::storageCopyChanged);
+  connect(&storageCopyJob_, &QProcess::finished, this, [this, collectCopyError](int code, QProcess::ExitStatus status) {
+    collectCopyError();
+    if (status == QProcess::NormalExit && code == 0)
+      storageCopyMessage_ = i18n("File copied.");
+    else if (storageCopyCancelled_)
+      storageCopyMessage_ = i18n("Copy canceled.");
+    else {
+      const auto detail = QString::fromLocal8Bit(storageCopyError_).trimmed();
+      storageCopyMessage_ = detail.isEmpty() ? i18n("The file could not be copied.") : detail;
+    }
+    emit storageCopyChanged();
+  });
+  connect(&storageCopyJob_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) {
+      storageCopyMessage_ = i18n("The Uke background copy command could not be started.");
+      emit storageCopyChanged();
+    }
+  });
   simulated_.setSingleShot(true);
   connect(&simulated_,&QTimer::timeout,this,[this] {finish(fixture_.result(currentRead().toStdString()));});
 }
-Settings::~Settings(){stop();}
+Settings::~Settings() {
+  disconnect(&storageCopyJob_, nullptr, this, nullptr);
+  if (storageCopyJob_.state() != QProcess::NotRunning) {
+    storageCopyJob_.kill();
+    storageCopyJob_.waitForFinished(500);
+  }
+  disconnect(&videoRefreshJob_, nullptr, this, nullptr);
+  if (videoRefreshJob_.state() != QProcess::NotRunning) {
+    videoRefreshJob_.terminate();
+    if (!videoRefreshJob_.waitForFinished(250)) {
+      videoRefreshJob_.kill();
+      videoRefreshJob_.waitForFinished(500);
+    }
+  }
+  stop();
+}
 QVariantMap Settings::topic()const {
   if(!topic_)return {};
   auto map=topicMap(*topic_);
@@ -250,6 +327,18 @@ QVariantList Settings::information()const {
     if(sections.isEmpty()) {
       auto rows=cached && !kernel ? informationRows(id,data_.value(id)) : QVariantList{};
       QVariantMap card{{"key",id},{"title",title},{"rows",rows}};
+      if (id=="battery.protocol" && topic_->id=="charging") {
+        rows.removeIf([](const QVariant &entry) {
+          return !entry.toMap().value("key").toString().startsWith("pd-");
+        });
+        if (rows.isEmpty())
+          continue;
+        card["key"]="charging-pd-contract";
+        card["title"]=i18n("USB Power Delivery contract");
+        card["rows"]=rows;
+        if (!stamps_.value(id).isEmpty())
+          card["note"]=i18n("Last read at %1.",stamps_.value(id));
+      }
       if(rows.isEmpty()) {
         card["message"]=loading?i18n("Reading…"):failed?errors_.value(id):
                         uke_qt_settings_reads_waiting(reads_.get(), id.toUtf8().constData())?i18n("Waiting to read…"):cached?i18n("No summary available. Open Technical Tools for the original output."):i18n("Not checked");
@@ -504,14 +593,18 @@ QVariantMap Settings::displayLink() const {
 QVariantMap Settings::displayPlan() const {
   if(displayPlanAction_.isEmpty())return {};
   const auto &id=displayPlanAction_;
-  const bool pending=currentRead()==id||uke_qt_settings_reads_waiting(reads_.get(),id.toUtf8().constData());
-  const auto data=data_.value(id);
-  const int depth=id.endsWith("10")?10:8;
-  QVariantMap plan{{"pending",pending},{"depth",depth}};
-  if(pending)return plan;
-  if(errors_.contains(id)||data.value("schema").toString()!="org.uke.control.display.plan.v1"||
-     data.value("rgb_bpc").toInt()!=depth) {
-    plan["error"]=errors_.value(id,i18n("The display mode budget could not be read."));
+  const bool scenario = !displayPlanScenario_.excluded.isEmpty();
+  const bool pending = scenario ? displayPlanScenario_.pending :
+      currentRead() == id || uke_qt_settings_reads_waiting(reads_.get(), id.toUtf8().constData());
+  const auto data = scenario ? displayPlanScenario_.result : data_.value(id);
+  const int depth = id.endsWith("10") ? 10 : 8;
+  QVariantMap plan{{"pending", pending}, {"depth", depth}, {"connectors", displayPlanConnectors_},
+      {"excluded", displayPlanScenario_.excluded}, {"canCompare", !fixture_.enabled}};
+  if (pending) return plan;
+  if ((!scenario && errors_.contains(id)) || data.value("schema") != "org.uke.control.display.plan.v1" ||
+      data.value("rgb_bpc").toInt() != depth) {
+    plan["error"] = scenario ? i18n("The comparison could not be read. Check all displays before trying again.") :
+        errors_.value(id, i18n("The display mode budget could not be read."));
     return plan;
   }
   const QMap<QString,QString> reasons{
@@ -557,9 +650,66 @@ QVariantMap Settings::displayPlan() const {
   return plan;
 }
 void Settings::requestDisplayPlan(int depth) {
-  if(!uke_qt_settings_reads_display_plan(reads_.get(),depth,topic_&&topic_->id=="usb"))return;
-  displayPlanAction_=depth==8?"display.plan-rgb8":"display.plan-rgb10";
+  if (!uke_qt_settings_reads_display_plan(reads_.get(), depth, topic_ && topic_->id == "usb")) return;
+  ++displayPlanScenarioSerial_;
+  displayPlanScenario_ = {};
+  displayPlanAction_ = depth == 8 ? "display.plan-rgb8" : "display.plan-rgb10";
   next();
+}
+namespace {
+QJsonObject runDisplayPlanScenario(int depth, const QVariantList &excluded) {
+  QProcess process;
+  process.setStandardErrorFile(QProcess::nullDevice());
+  QStringList arguments{"--json", "display", "plan", QString::number(depth)};
+  for (const auto &id : excluded) arguments << "--without" << id.toString();
+  process.start(QStringLiteral("/usr/bin/ukectl"), arguments);
+  if (!process.waitForStarted(1000)) return {};
+  if (!process.waitForFinished(4000)) {
+    process.kill();
+    process.waitForFinished(500);
+    return {};
+  }
+  const auto output = process.readAllStandardOutput();
+  if (process.exitStatus() != QProcess::NormalExit || process.exitCode() || output.size() > 1024 * 1024)
+    return {};
+  const auto data = QJsonDocument::fromJson(output).object();
+  const auto applied = data.value("excluded_connectors").toArray();
+  if (data.value("schema") != "org.uke.control.display.plan.v1" || data.value("rgb_bpc").toInt() != depth ||
+      !data.value("cards").isArray() || applied.size() != excluded.size())
+    return {};
+  for (const auto &id : excluded)
+    if (!applied.contains(QJsonValue(id.toLongLong()))) return {};
+  return data;
+}
+}
+void Settings::requestDisplayPlanWithout(int depth, const QVariantList &requested) {
+  if (!topic_ || topic_->id != "usb" || fixture_.enabled || busy() ||
+      displayPlanScenarioJob_.isRunning() || displayPlanScenario_.pending ||
+      (depth != 8 && depth != 10) || requested.isEmpty() || requested.size() > displayPlanConnectors_.size())
+    return;
+
+  QVariantList excluded;
+  for (const auto &value : requested) {
+    bool valid = false;
+    const auto id = value.toLongLong(&valid);
+    const auto match = std::any_of(displayPlanConnectors_.cbegin(), displayPlanConnectors_.cend(), [id](const auto &entry) {
+      return entry.toMap().value("id").toLongLong() == id;
+    });
+    if (!valid || !match || excluded.contains(id)) return;
+    excluded.append(id);
+  }
+
+  const auto serial = ++displayPlanScenarioSerial_;
+  displayPlanAction_ = depth == 8 ? "display.plan-rgb8" : "display.plan-rgb10";
+  displayPlanScenario_ = {excluded, {}, true};
+  connect(&displayPlanScenarioJob_, &QFutureWatcher<QJsonObject>::finished, this, [this, serial] {
+    if (displayPlanScenarioSerial_ != serial) return;
+    displayPlanScenario_.result = displayPlanScenarioJob_.result();
+    displayPlanScenario_.pending = false;
+    emit changed();
+  }, Qt::SingleShotConnection);
+  displayPlanScenarioJob_.setFuture(QtConcurrent::run(runDisplayPlanScenario, depth, excluded));
+  emit changed();
 }
 QVariantList Settings::linuxPartitions() const {
   QVariantList rows = storagePartitions_;
@@ -618,7 +768,29 @@ void Settings::stop() {
   if(history_.value("busy").toBool()){history_["busy"]=false;history_["message"]=i18n("History read stopped");emit historyChanged();}
   emit changed();
 }
-void Settings::close(){stopDisplayOverlayWatch();stopScreenBrightness();stopLedPreview();stop();manager_.close();nfc_.clear();topic_=nullptr;displayPlanAction_.clear();notice_.clear();updated_.clear();emit changed();}
+void Settings::close() {
+  ++displayPlanScenarioSerial_;
+  displayPlanScenario_ = {};
+  displayPlanConnectors_.clear();
+  stopDisplayOverlayWatch();
+  stopScreenBrightness();
+  stopLedPreview();
+  stop();
+  manager_.close();
+  nfc_.clear();
+  if (topic_ && topic_->id == "local-ai")
+    localAi_.reset();
+  topic_ = nullptr;
+  displayPlanAction_.clear();
+  notice_.clear();
+  updated_.clear();
+  emit changed();
+}
+
+void Settings::runLocalAi(const QUrl &model, const QString &prompt, bool vulkan) {
+  if (topic_ && topic_->id == "local-ai" && !fixture_.enabled && !restricted_)
+    localAi_.run(model, prompt, vulkan);
+}
 void Settings::next() {
   const auto selection = uke_qt_settings_reads_next(reads_.get());
   if (selection.source == UkeQtSettingsReadRunning) return;
@@ -668,6 +840,18 @@ void Settings::finish(const Result &r) {
   } else {
     const auto d = QJsonDocument::fromJson(QByteArray(accepted.get())).object();
     data_[id]=d;errors_.remove(id);updated_=QDateTime::currentDateTime().toString(QLocale().timeFormat(QLocale::ShortFormat));stamps_[id]=updated_;
+    if (id.startsWith("display.plan-rgb") && d.value("schema") == "org.uke.control.display.plan.v1") {
+      displayPlanConnectors_.clear();
+      for (const auto &card : d.value("cards").toArray()) {
+        for (const auto &entry : card.toObject().value("outputs").toArray()) {
+          const auto output = entry.toObject();
+          const auto connector = output.value("id").toInteger();
+          if (connector <= 0) continue;
+          const auto name = output.value("kind") == "DSI" ? i18n("Built-in display") : i18n("External display");
+          displayPlanConnectors_.append(QVariantMap{{"id", connector}, {"name", i18n("%1 · connector %2", name, connector)}});
+        }
+      }
+    }
     if (id == "overview.storage") {
       const auto inventory = QJsonDocument(component(d).value("blockdevices").toArray()).toJson(QJsonDocument::Compact);
       const std::unique_ptr<char, decltype(&uke_qt_text_drop)> result(uke_qt_linux_partitions(
@@ -796,6 +980,84 @@ QVariantList Settings::choices(const QString &kind)const {
   return out;
 }
 QString Settings::localPath(const QUrl &url)const {return url.isLocalFile()?url.toLocalFile():url.scheme().isEmpty()&&url.path().startsWith('/')&&url.authority().isEmpty()?QDir::cleanPath(url.path()):QString();}
+QVariantMap Settings::storageCopy() const {
+  return {{"busy", storageCopyJob_.state() != QProcess::NotRunning}, {"message", storageCopyMessage_}};
+}
+
+void Settings::startStorageCopy(const QString &source, const QString &destination, int level) {
+  if (restricted_ || fixture_.enabled || !topic_ || topic_->id != "storage" ||
+      storageCopyJob_.state() != QProcess::NotRunning)
+    return;
+  const QStringList speeds{"2", "8", "64"};
+  const QStringList writes{"1", "4", "32"};
+  if (!source.startsWith('/') || !destination.startsWith('/') ||
+      source.contains(QChar::Null) || destination.contains(QChar::Null) || level < 0 || level >= speeds.size()) {
+    storageCopyMessage_ = i18n("Choose the source file and a new destination on this device.");
+    emit storageCopyChanged();
+    return;
+  }
+  storageCopyError_.clear();
+  storageCopyMessage_.clear();
+  storageCopyCancelled_ = false;
+  storageCopyJob_.start(QStringLiteral("/usr/bin/ukectl"),
+      {"io-budget", "copy", "--limits", speeds.at(level), writes.at(level), "2048", "1024",
+       "--", source, destination});
+}
+
+void Settings::cancelStorageCopy() {
+  if (!topic_ || topic_->id != "storage" || storageCopyJob_.state() == QProcess::NotRunning) return;
+  // ukectl replaces this process within the owned scope. The unnamed partial copy is reclaimed on exit.
+  storageCopyCancelled_ = true;
+  storageCopyJob_.kill();
+}
+
+QVariantMap Settings::videoRefresh() const {
+  const bool available = !fixture_.enabled && !restricted_ &&
+      QGuiApplication::platformName().startsWith(QStringLiteral("wayland")) &&
+      !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") &&
+      QFileInfo(QStringLiteral("/usr/bin/mpv")).isExecutable() &&
+      QFileInfo(QStringLiteral("/usr/bin/ukectl")).isExecutable();
+  return {{QStringLiteral("available"), available},
+          {QStringLiteral("busy"), videoRefreshJob_.state() != QProcess::NotRunning},
+          {QStringLiteral("error"), videoRefreshError_}};
+}
+
+void Settings::playVideosWithMatchedRefresh(const QList<QUrl> &files) {
+  if (!topic_ || topic_->id != "display" || !videoRefresh().value("available").toBool() ||
+      videoRefreshJob_.state() != QProcess::NotRunning || files.isEmpty())
+    return;
+
+  QStringList paths;
+  paths.reserve(files.size());
+  for (const QUrl &file : files) {
+    const QFileInfo selected(file.toLocalFile());
+    if (!file.isLocalFile() || !file.host().isEmpty() || !selected.isFile() || !selected.isReadable()) {
+      videoRefreshError_ = i18n("Choose readable video files on this device.");
+      emit videoRefreshChanged();
+      return;
+    }
+    paths.append(selected.absoluteFilePath());
+  }
+
+  videoRefreshError_.clear();
+  videoRefreshJob_.setStandardOutputFile(QProcess::nullDevice());
+  videoRefreshJob_.setStandardErrorFile(QProcess::nullDevice());
+  // The user manager owns playback so closing Settings cannot interrupt restoration.
+  QStringList arguments{QStringLiteral("--user"), QStringLiteral("--wait"), QStringLiteral("--collect"),
+       QStringLiteral("--quiet"), QStringLiteral("--service-type=exec"),
+       QStringLiteral("--expand-environment=no"),
+       QStringLiteral("--description=Uke video refresh matching"),
+       QStringLiteral("--unit=uke-content-refresh-playback.service"),
+       QStringLiteral("--property=KillMode=mixed"), QStringLiteral("--property=TimeoutStopSec=20s"),
+       QStringLiteral("--property=StandardOutput=null"), QStringLiteral("--property=StandardError=null"),
+       QStringLiteral("--setenv=WAYLAND_DISPLAY"),
+       QStringLiteral("--setenv=DBUS_SESSION_BUS_ADDRESS"),
+       QStringLiteral("/usr/bin/ukectl"), QStringLiteral("display"), QStringLiteral("content-refresh"),
+       QStringLiteral("--input-grace"), QStringLiteral("3"), QStringLiteral("play")};
+  arguments.append(paths);
+  videoRefreshJob_.start(QStringLiteral("/usr/bin/systemd-run"), arguments);
+}
+
 QVariantList Settings::nativeLinks(int area)const {
   if(fixture_.enabled)return {};
   QVariantList out;

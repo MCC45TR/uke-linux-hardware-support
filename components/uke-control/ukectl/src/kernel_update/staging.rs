@@ -8,6 +8,7 @@ use crate::install_profile::{stored::{bounded_read, Directory}, Profile};
 use crate::sha256::sha256;
 
 use super::{boot_image, boot_write, bundle, device, gpt_slots, metadata, package, policy_store, slot};
+use super::acceptance::Error;
 use super::device::MetadataDisk;
 use super::gpt_snapshot::Snapshot;
 use super::guard::ProtectedWrite;
@@ -155,8 +156,8 @@ fn preserve_accepted(state: &Directory, saved: &Record, image: &[u8], kernel: &[
 pub(super) fn stage(
     config: &Directory, state: &Directory, request: Request<'_>,
     mut signed: bundle::Validated,
-    prepare: impl FnOnce(&bundle::Validated, &str, bool) -> Result<()>,
-) -> std::result::Result<(), super::acceptance::Error> {
+    prepare: impl FnOnce(&bundle::Validated, &str, bool) -> std::result::Result<(), Error>,
+) -> std::result::Result<(), Error> {
     let installation = Directory::open(Path::new("/var/lib/senemos/installation"), false).map_err(|error| error.to_string())?;
     let profile = installation.file(c"profile", libc::O_RDONLY).and_then(|file| bounded_read(&file, 64))
         .map_err(|error| error.to_string())?;
@@ -241,12 +242,20 @@ pub(super) fn stage(
     require(policy_store::vrr(config).map_err(|error| error.to_string())? == vrr,
         "Boot wrapper policy changed during slot admission")?;
     require(device::boot_id()? == boot_id && record(state)? == original, "Boot identity changed during slot admission")?;
-    if let Some((image, kernel)) = recovery { preserve_accepted(state, &original, image, kernel)?; }
     let accepted = device::boot_partition(&devices.slots[running.index()], false)?;
     let destination = device::boot_partition(&devices.slots[target.index()], true)?;
     require(boot_write::matches(&accepted, &images[running.index()]).unwrap_or(false)
         && boot_write::matches(&destination, &images[target.index()]).unwrap_or(false),
         "Boot images changed during slot admission")?;
+
+    // Inhibitor acquisition and slot readback can outlast the earlier checks.
+    ProtectedWrite::admit_staging(state, reserve)?;
+    if let Some((image, kernel)) = recovery {
+        preserve_accepted(state, &original, image, kernel)?;
+        // The checkpoint already consumed its allowance. Check the remaining
+        // transaction reserve and power before writing slot metadata.
+        ProtectedWrite::admit_staging(state, RESERVE)?;
+    }
     drop(std::mem::take(&mut images[target.index()]));
 
     let mut expected = original.clone();

@@ -207,14 +207,13 @@ fn tag_info(device: &Path) -> io::Result<[u32; 8]> {
     Ok(info)
 }
 
-fn helper_output(child: &mut Child) -> Result<Value, &'static str> {
+fn helper_output(child: &mut Child, deadline: Instant) -> Result<Value, &'static str> {
     let mut stream = child.stdout.take().ok_or("helper_start_failed")?;
     let descriptor = stream.as_raw_fd();
     let flags = unsafe { libc::fcntl(descriptor, libc::F_GETFL) };
     if flags < 0 || unsafe { libc::fcntl(descriptor, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
         return Err("helper_start_failed");
     }
-    let deadline = Instant::now() + Duration::from_secs(5);
     let mut data = Vec::new();
     let mut eof = false;
     while Instant::now() < deadline {
@@ -252,12 +251,14 @@ fn helper_output(child: &mut Child) -> Result<Value, &'static str> {
     Err("helper_timeout")
 }
 
-fn charge_helper(program: &str, arguments: &[&str]) -> Value {
+const CHARGE_HELPER_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn charge_helper_before(program: &str, arguments: &[&str], deadline: Instant) -> Value {
     let child = Command::new(program).args(arguments)
         .env_clear().env("PATH", "/usr/sbin:/usr/bin").env("LANG", "C.UTF-8")
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn();
     let Ok(mut child) = child else { return json!({"error": "helper_start_failed"}) };
-    match helper_output(&mut child) {
+    match helper_output(&mut child, deadline) {
         Ok(value) => value,
         Err(error) => {
             if child.try_wait().ok().flatten().is_none() {
@@ -268,6 +269,29 @@ fn charge_helper(program: &str, arguments: &[&str]) -> Value {
             json!({"error": error})
         }
     }
+}
+
+fn charge_helper(program: &str, arguments: &[&str]) -> Value {
+    charge_helper_before(program, arguments, Instant::now() + CHARGE_HELPER_TIMEOUT)
+}
+
+fn charge_settings(program: &str) -> Value {
+    let deadline = Instant::now() + CHARGE_HELPER_TIMEOUT;
+    let result = charge_helper_before(program, &["settings"], deadline);
+    let interval = Duration::from_secs(1);
+    // This fixed GET shares the fitted firmware's one-second read limit.
+    if result["schema_version"] == 1
+        && result["kind"] == "uke_charge_settings"
+        && result["exit_status"] == 69
+        && result["firmware_get_complete"] == false
+        && result["firmware_set_performed"] == false
+        && result["reason"] == "control_metadata_read_failed_uke_charge_settings_errno_11"
+        && deadline.saturating_duration_since(Instant::now()) > interval
+    {
+        thread::sleep(interval);
+        return charge_helper_before(program, &["settings"], deadline);
+    }
+    result
 }
 
 fn charging_epoch(provider: &Path) -> Option<[u64; 4]> {
@@ -311,6 +335,73 @@ fn connector_temperatures(sys: &Path) -> [Option<i32>; 2] {
     readings
 }
 
+fn usb_liquid_detection(cache: &Value) -> &'static str {
+    if cache["exit_status"] != 0 || cache["schema_version"] != 1
+        || cache["kind"] != "uke_charge_protection_cache" || cache["metadata_only"] != true
+        || cache["firmware_rpc_performed"] != false
+    {
+        return "unavailable";
+    }
+    if cache["wet_latched"] == true {
+        return "latched";
+    }
+    if cache["fresh"] != true || cache["wet_latched"] != false {
+        return "unavailable";
+    }
+    match (cache["reported_moisture_detection_enabled"].as_bool(),
+        cache["reported_moisture"].as_bool())
+    {
+        (_, Some(true)) => "wet",
+        (Some(true), Some(false)) => "enabled",
+        (Some(false), Some(false)) => "firmware_disabled",
+        _ => "unavailable",
+    }
+}
+
+#[derive(Default)]
+struct WiredChargingObservation {
+    mode: Option<u32>,
+    status: [Option<bool>; 2],
+    meters: [Option<i32>; 3],
+    hvdcp_type: Option<&'static str>,
+}
+
+fn wired_charging_observation(
+    provider: &Path,
+    wired_online: impl Fn() -> Option<bool>,
+) -> WiredChargingObservation {
+    if wired_online() != Some(true) {
+        return WiredChargingObservation::default();
+    }
+    let mode = attribute(&provider.join("uke_oem_charge_pump_mode_raw"))
+        .as_str().and_then(|value| value.parse().ok());
+    let status = [
+        "uke_oem_charge_pump_primary_raw",
+        "uke_oem_charge_pump_secondary_raw",
+    ].map(|name| firmware_flag(provider, name));
+    let meters = [
+        "uke_oem_charge_pump_primary_ibus_raw",
+        "uke_oem_charge_pump_secondary_ibus_raw",
+        "uke_oem_charge_pump_vbus_raw",
+    ].map(|name| attribute(&provider.join(name)).as_str()
+        .and_then(|value| value.parse::<i32>().ok()).filter(|value| *value >= 0));
+    // MiCode Uke USB_REAL_TYPE reports HVDCP and distinguishes its variants.
+    // Report the firmware's type without inferring a wire handshake.
+    let hvdcp_type = match attribute(&provider.join("uke_oem_usb_real_type_raw")).as_str()
+        .and_then(|value| value.parse::<u8>().ok())
+    {
+        Some(0x80) => Some("hvdcp2"),
+        Some(0x81) => Some("hvdcp3"),
+        Some(0x82) => Some("hvdcp3p5"),
+        Some(0x84) => Some("hvdcp3_class_b"),
+        _ => None,
+    };
+    if wired_online() != Some(true) {
+        return WiredChargingObservation::default();
+    }
+    WiredChargingObservation { mode, status, meters, hvdcp_type }
+}
+
 fn charging_observations(sys: &Path) -> Value {
     let compatible = bounded(&sys.join("firmware/devicetree/base/compatible"), 4096)
         .unwrap_or_default();
@@ -334,22 +425,16 @@ fn charging_observations(sys: &Path) -> Value {
             action["id"] == "charge.night" && action["access"] == "root"
                 && action["confirmation_required"] == true && action["exit_status"] == 0
         };
-    let pump_mode = attribute(&provider.join("uke_oem_charge_pump_mode_raw"))
-        .as_str().and_then(|value| value.parse::<u32>().ok());
-    let pump_primary = firmware_flag(&provider, "uke_oem_charge_pump_primary_raw");
-    let pump_secondary = firmware_flag(&provider, "uke_oem_charge_pump_secondary_raw");
-    let [pump_primary_ibus, pump_secondary_ibus, pump_vbus] = [
-        "uke_oem_charge_pump_primary_ibus_raw",
-        "uke_oem_charge_pump_secondary_ibus_raw",
-        "uke_oem_charge_pump_vbus_raw",
-    ].map(|name| attribute(&provider.join(name)).as_str()
-        .and_then(|value| value.parse::<i32>().ok()).filter(|value| *value >= 0));
+    let usb = sys.join("class/power_supply/qcom-battmgr-usb");
+    let WiredChargingObservation { mode: pump_mode, status: [pump_primary, pump_secondary],
+        meters: [pump_primary_ibus, pump_secondary_ibus, pump_vbus], hvdcp_type } =
+        wired_charging_observation(&provider, || firmware_flag(&usb, "online"));
     let [connector, connector2] = connector_temperatures(sys);
     if charging_epoch(&provider) != Some(epoch)
         || ([short, pack, night, pump_primary, pump_secondary].iter().all(Option::is_none)
             && [pump_primary_ibus, pump_secondary_ibus, pump_vbus, connector, connector2]
                 .iter().all(Option::is_none)
-            && pump_mode.is_none())
+            && pump_mode.is_none() && hvdcp_type.is_none())
     {
         return json!({"available": false});
     }
@@ -361,6 +446,7 @@ fn charging_observations(sys: &Path) -> Value {
         "charge_pump_primary_ibus_raw": pump_primary_ibus,
         "charge_pump_secondary_ibus_raw": pump_secondary_ibus,
         "charge_pump_vbus_raw": pump_vbus,
+        "reported_hvdcp_type": hvdcp_type,
         "connector_temperature_mc": connector, "connector2_temperature_mc": connector2})
 }
 
@@ -376,15 +462,21 @@ fn main() -> ExitCode {
             if unsafe { libc::geteuid() } != 0 {
                 return ExitCode::from(77);
             }
-            let query = |argument| charge_helper("/usr/libexec/uke-charge-control", &[argument]);
-            json!({"admission": query("admission"), "settings": query("settings"),
-                "status": query("status")})
+            let program = "/usr/libexec/uke-charge-control";
+            let settings = charge_settings(program);
+            json!({"admission": charge_helper(program, &["admission"]), "settings": settings,
+                "status": charge_helper(program, &["status"])})
         }
         [argument] if argument == "charging-observations" => {
             if unsafe { libc::geteuid() } != 0 {
                 return ExitCode::from(77);
             }
-            charging_observations(sys)
+            let mut observed = charging_observations(sys);
+            if observed["available"] == true {
+                let report = charge_helper("/usr/libexec/uke-charge-control", &["protection-status"]);
+                observed["usb_liquid_detection"] = json!(usb_liquid_detection(&report));
+            }
+            observed
         }
         _ => return ExitCode::from(64),
     };
@@ -395,7 +487,76 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn reports_only_bound_liquid_protection_cache() {
+        let mut cache = json!({"exit_status": 0, "schema_version": 1,
+            "kind": "uke_charge_protection_cache", "metadata_only": true,
+            "firmware_rpc_performed": false, "fresh": true, "wet_latched": false,
+            "reported_moisture_detection_enabled": false, "reported_moisture": false});
+        assert_eq!(usb_liquid_detection(&cache), "firmware_disabled");
+        cache["reported_moisture"] = json!(true);
+        assert_eq!(usb_liquid_detection(&cache), "wet");
+        cache["reported_moisture_detection_enabled"] = json!(true);
+        cache["reported_moisture"] = json!(false);
+        assert_eq!(usb_liquid_detection(&cache), "enabled");
+        cache["fresh"] = json!(false);
+        assert_eq!(usb_liquid_detection(&cache), "unavailable");
+        cache["wet_latched"] = json!(true);
+        assert_eq!(usb_liquid_detection(&cache), "latched");
+        cache["firmware_rpc_performed"] = json!(true);
+        assert_eq!(usb_liquid_detection(&cache), "unavailable");
+        cache["firmware_rpc_performed"] = json!(false);
+        cache["exit_status"] = json!(69);
+        assert_eq!(usb_liquid_detection(&cache), "unavailable");
+        assert_eq!(usb_liquid_detection(&json!({})), "unavailable");
+    }
+
+    #[test]
+    fn retries_only_the_read_only_settings_rate_limit_once() {
+        let fixture = env::temp_dir().join(format!("uke-qt-settings-retry-{}", std::process::id()));
+        fs::create_dir(&fixture).unwrap();
+        let success = json!({"kind":"uke_charge_settings", "firmware_get_complete":true,
+            "firmware_set_performed":false, "reported_start_percent":70, "reported_end_percent":90});
+        let rate_limit = json!({"schema_version":1, "kind":"uke_charge_settings",
+            "firmware_get_complete":false, "firmware_set_performed":false,
+            "reason":"control_metadata_read_failed_uke_charge_settings_errno_11"});
+        let mut stale = rate_limit.clone();
+        stale["reason"] = json!("settings_epoch_or_time_changed");
+        let mut write_observed = rate_limit.clone();
+        write_observed["firmware_set_performed"] = json!(true);
+        let script = r#"#!/bin/sh
+set -eu
+[ "$#" = 1 ]
+[ "$1" = settings ]
+if [ -f "$0.calls" ]; then
+    printf '.\n' >> "$0.calls"
+    cat "$0.second"
+    case "$0" in */still-limited) exit 69 ;; *) exit 0 ;; esac
+fi
+printf '.\n' > "$0.calls"
+cat "$0.first"
+exit 69
+"#;
+        for (name, first, second, expected_calls, complete) in [
+            ("rate-limit", &rate_limit, &success, 2, true),
+            ("still-limited", &rate_limit, &rate_limit, 2, false),
+            ("source-changed", &stale, &success, 1, false),
+            ("write-observed", &write_observed, &success, 1, false),
+        ] {
+            let program = fixture.join(name);
+            fs::write(&program, script).unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+            fs::write(program.with_extension("first"), first.to_string()).unwrap();
+            fs::write(program.with_extension("second"), second.to_string()).unwrap();
+            let value = charge_settings(program.to_str().unwrap());
+            assert_eq!(fs::read_to_string(program.with_extension("calls")).unwrap().lines().count(), expected_calls);
+            assert_eq!(value["firmware_get_complete"], complete);
+            assert_eq!(value["exit_status"], if complete { 0 } else { 69 });
+        }
+        fs::remove_dir_all(fixture).unwrap();
+    }
 
     #[test]
     fn reads_only_known_fitted_charging_flags() {
@@ -423,6 +584,7 @@ mod tests {
             "charge_pump_mode_raw": null, "charge_pump_primary": null, "charge_pump_secondary": null,
             "charge_pump_primary_ibus_raw": null, "charge_pump_secondary_ibus_raw": null,
             "charge_pump_vbus_raw": null,
+            "reported_hvdcp_type": null,
             "connector_temperature_mc": null, "connector2_temperature_mc": 23976}));
         fs::write(provider.join("uke_oem_charge_pump_mode_raw"), "2\n").unwrap();
         fs::write(provider.join("uke_oem_charge_pump_primary_raw"), "1\n").unwrap();
@@ -430,6 +592,21 @@ mod tests {
         fs::write(provider.join("uke_oem_charge_pump_primary_ibus_raw"), "724\n").unwrap();
         fs::write(provider.join("uke_oem_charge_pump_secondary_ibus_raw"), "0\n").unwrap();
         fs::write(provider.join("uke_oem_charge_pump_vbus_raw"), "4294967274\n").unwrap();
+        let usb = sys.join("class/power_supply/qcom-battmgr-usb");
+        fs::create_dir_all(&usb).unwrap();
+        let online = usb.join("online");
+        let real_type = provider.join("uke_oem_usb_real_type_raw");
+        fs::write(&real_type, "130\n").unwrap();
+        fs::write(&online, "0\n").unwrap();
+        let offline = charging_observations(&sys);
+        assert_eq!(offline["pack_authenticated"], true);
+        assert!(offline["charge_pump_mode_raw"].is_null());
+        assert!(offline["charge_pump_primary"].is_null());
+        assert!(offline["charge_pump_primary_ibus_raw"].is_null());
+        assert!(offline["reported_hvdcp_type"].is_null());
+        fs::write(&online, "unknown\n").unwrap();
+        assert!(charging_observations(&sys)["charge_pump_primary"].is_null());
+        fs::write(&online, "1\n").unwrap();
         let observations = charging_observations(&sys);
         assert_eq!(observations["charge_pump_mode_raw"], 2);
         assert_eq!(observations["charge_pump_primary"], true);
@@ -437,8 +614,26 @@ mod tests {
         assert_eq!(observations["charge_pump_primary_ibus_raw"], 724);
         assert_eq!(observations["charge_pump_secondary_ibus_raw"], 0);
         assert!(observations["charge_pump_vbus_raw"].is_null());
+        assert_eq!(observations["reported_hvdcp_type"], "hvdcp3p5");
+        for (code, expected) in [(128, Some("hvdcp2")), (129, Some("hvdcp3")),
+            (130, Some("hvdcp3p5")), (132, Some("hvdcp3_class_b")), (131, None),
+            (6, None), (u32::MAX, None)]
+        {
+            fs::write(&real_type, format!("{code}\n")).unwrap();
+            assert_eq!(charging_observations(&sys)["reported_hvdcp_type"], json!(expected));
+        }
         fs::write(provider.join("uke_oem_charge_pump_vbus_raw"), "5166\n").unwrap();
         assert_eq!(charging_observations(&sys)["charge_pump_vbus_raw"], 5166);
+        let reads = std::cell::Cell::new(0);
+        let detached = wired_charging_observation(&provider, || {
+            reads.set(reads.get() + 1);
+            Some(reads.get() == 1)
+        });
+        assert_eq!(reads.get(), 2);
+        assert_eq!(detached.mode, None);
+        assert_eq!(detached.status, [None; 2]);
+        assert_eq!(detached.meters, [None; 3]);
+        assert_eq!(detached.hvdcp_type, None);
         fs::write(&epoch, "2 1998 6 1 5 1 1 1 1138 6 1 5\n").unwrap();
         assert_eq!(charging_observations(&sys), json!({"available": false}));
         fs::remove_dir_all(sys).unwrap();

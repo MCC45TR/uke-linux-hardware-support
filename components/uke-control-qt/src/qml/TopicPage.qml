@@ -66,6 +66,67 @@ FormCard.FormCardPage {
         sourceComponent: Component { StoragePartitions { settings: page.settings } }
     }
     PagePanel {
+        active: page.topicId === "storage"
+        sourceComponent: Component {
+            StorageCopyPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "storage"
+        sourceComponent: Component {
+            SettingsSection {
+                id: ufsPanel
+                readonly property var sample: page.settings.ufsEvents
+                heading: i18n("UFS error counters")
+                FormCard.FormButtonDelegate {
+                    objectName: "ufsEventSample"
+                    text: i18n("Sample error counters")
+                    description: i18n("Compare storage controller counters one second apart.")
+                    enabled: !ufsPanel.sample.busy
+                    onClicked: page.settings.sampleUfsEvents()
+                }
+                Controls.BusyIndicator {
+                    Layout.alignment: Qt.AlignHCenter
+                    running: !!ufsPanel.sample.busy
+                    visible: running
+                }
+                Kirigami.InlineMessage {
+                    Layout.fillWidth: true
+                    type: Kirigami.MessageType.Warning
+                    text: ufsPanel.sample.message || ""
+                    visible: text.length > 0
+                }
+                SafeText {
+                    text: ufsPanel.sample.duration || ""
+                    visible: text.length > 0
+                }
+                Repeater {
+                    model: ufsPanel.sample.controllers || []
+                    delegate: ColumnLayout {
+                        id: controller
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 0
+                        SafeText {
+                            Layout.fillWidth: true
+                            text: controller.modelData.title || controller.modelData.summary
+                            description: controller.modelData.title ? controller.modelData.summary : ""
+                        }
+                        Repeater {
+                            model: controller.modelData.rows
+                            delegate: SafeText {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                text: modelData.title
+                                description: modelData.value
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    PagePanel {
         active: page.topicId === "cpu"
         sourceComponent: Component {
             SettingsSection {
@@ -85,6 +146,32 @@ FormCard.FormCardPage {
                 }
             }
         }
+    }
+    PagePanel {
+        active: page.topicId === "support"
+        sourceComponent: Component { ReportInspector { settings: page.settings } }
+    }
+    PagePanel {
+        active: page.topicId === "local-ai"
+        sourceComponent: Component {
+            LocalAiPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "profiles"
+        sourceComponent: Component {
+            ShaderShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "profiles"
+        sourceComponent: Component {
+            ThpShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "diagnostics"
+        sourceComponent: Component { RuntimePowerPanel { settings: page.settings } }
     }
     PagePanel {
         active: ["cpu", "gpu", "sensors", "manager-overview", "memory", "storage", "thermal", "profiles", "diagnostics"].includes(page.topicId)
@@ -163,6 +250,24 @@ FormCard.FormCardPage {
         sourceComponent: Component { NfcView {} }
     }
     PagePanel {
+        active: page.topicId === "sound"
+        sourceComponent: Component {
+            AudioOutputsPanel {
+                outputs: page.settings.audioOutputs
+                readOnly: backend.readOnly || backend.simulation
+            }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "remote-desktop"
+        sourceComponent: Component {
+            RemoteDesktopPanel {
+                settings: page.settings
+                readOnly: backend.readOnly || backend.simulation
+            }
+        }
+    }
+    PagePanel {
         active: page.topicId === "infrared"
         sourceComponent: Component { InfraredPanel { settings: page.settings } }
     }
@@ -173,6 +278,15 @@ FormCard.FormCardPage {
     PagePanel {
         active: page.topicId === "display"
         sourceComponent: Component { DisplayPreferencesPanel { settings: page.settings; appWindow: page.appWindow } }
+    }
+    PagePanel {
+        active: page.topicId === "display"
+        sourceComponent: Component {
+            KwinFallbackPanel {
+                settings: page.settings
+                readOnly: backend.readOnly || backend.simulation
+            }
+        }
     }
     PagePanel {
         active: page.topicId === "about"

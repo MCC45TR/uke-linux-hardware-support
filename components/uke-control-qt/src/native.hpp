@@ -166,6 +166,7 @@ extern "C" char *uke_qt_frequency_refusal(const char *device, const char *field,
 extern "C" char *uke_qt_resource_setting(const char *id, std::size_t length, const char *proc, const char *sys);
 extern "C" char *uke_qt_resource_observations(const char *domain, const char *proc, const char *sys);
 extern "C" char *uke_qt_scan_system_errors(const std::uint8_t *data, std::size_t size, int older);
+extern "C" char *uke_qt_load_boot_events();
 extern "C" char *uke_qt_update_channel(const std::uint8_t *data, std::size_t size, bool has_error);
 struct UkeQtKernelRead;
 struct UkeQtKernelReply;

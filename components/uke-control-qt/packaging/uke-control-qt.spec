@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.23.0
+Version:        1.44.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -10,6 +10,14 @@ Source1:        uke-control-client-source.tar.gz
 Source2:        uke-control-rust-client.tar.gz
 Source3:        https://codeload.github.com/KDAB/cxx-qt/tar.gz/refs/tags/v0.10.0#/cxx-qt-0.10.0.tar.gz
 Source4:        https://static.crates.io/crates/clang-format/clang-format-0.3.0.crate
+Source5:        uke-o82-white-balance-0.3.0.tar.xz
+BuildRequires:  pkgconfig(Qt6Widgets) >= 6.12
+BuildRequires:  pkgconfig(Qt6DBus) pkgconfig(lcms2)
+Requires:       /usr/bin/kscreen-doctor qt6-qtwayland
+Requires:       /usr/bin/pactl /usr/bin/uke-shader-cache
+Provides:       uke-o82-white-balance = 0.3.0-2%{?dist}
+Provides:       uke-o82-white-balance%{?_isa} = 0.3.0-2%{?dist}
+Obsoletes:      uke-o82-white-balance <= 0.3.0-2%{?dist}
 Provides:       bundled(crate(cxx-qt)) = 0.10.0
 Provides:       bundled(crate(cxx-qt-lib)) = 0.10.0
 Provides:       uke-control-qt = %{version}-%{release}
@@ -54,7 +62,7 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
-Requires:       uke-control >= 2.17.2
+Requires:       uke-control >= 3.45.0
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
 Requires:       uke-control(frontend-v1) >= 1
@@ -98,6 +106,8 @@ The interface also includes its native Waydroid installer.
 
 %prep
 %autosetup -n %{source_name}-%{version} -a 1
+printf "%%s  %%s\n" 391dc108d3e1117f51c74878dfd46e734358c50c9ca8056efa60c8f1241bfdff "%{SOURCE5}" | sha256sum -c --strict --quiet
+tar -xJf "%{SOURCE5}"
 tar -xzf %{SOURCE2} -C ..
 (
 cd native
@@ -116,12 +126,25 @@ tar -xzf %{SOURCE4}
 %build
 %cmake -DBUILD_TESTING=ON -DUKE_CONTROL_SOURCE="$PWD/.control-sdk" -DUKE_FEDORA_SPAWN_COMPAT=ON
 %cmake_build
+(
+cd uke-o82-white-balance-0.3.0
+g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cpp $(pkg-config --cflags --libs Qt6Widgets Qt6DBus lcms2) %{build_ldflags} -o uke-o82-white-balance
+)
 
 %install
 %cmake_install
+(
+cd uke-o82-white-balance-0.3.0
+install -Dpm755 uke-o82-white-balance %{buildroot}%{_bindir}/uke-o82-white-balance
+desktop-file-install --dir=%{buildroot}%{_datadir}/applications org.uke.O82WhiteBalance.desktop
+install -Dpm644 LICENSE %{buildroot}%{_licensedir}/uke-o82-white-balance/LICENSE
+install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
+)
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+%{buildroot}%{_bindir}/uke-o82-white-balance --self-test
+desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 for executable in %{buildroot}%{_bindir}/{uke-control-qt,uke-kernel-status} \
     %{buildroot}%{_libexecdir}/uke-control-qt/* \
     %{buildroot}%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name; do
@@ -194,6 +217,10 @@ for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}
 done
 
 %files
+%{_bindir}/uke-o82-white-balance
+%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
+%license %{_licensedir}/uke-o82-white-balance/
+%doc %{_docdir}/uke-o82-white-balance/
 %license LICENSE
 %doc README.md
 %{_bindir}/uke-control-qt
@@ -222,6 +249,78 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.44.0-1
+- Create desktop shortcuts with per-application transparent huge page policy.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.43.0-1
+- Add cancellable background file copies with selectable storage limits.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.42.0-1
+- Read grouped boot events on demand in System Errors.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.41.0-1
+- Copy the visible local diagnostic summary or comparison to the clipboard.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.40.0-1
+- Run selected local GGUF models with the Fedora native helper.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.39.0-1
+- Match the built-in display refresh rate across multiple local videos.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.38.0-1
+- Review and apply storage retention for old automatic Mesa shader caches.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.37.0-1
+- Show the observed USB Power Delivery contract and firmware-reported HVDCP type in the charging view.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.36.0-1
+- Open local videos with automatic panel refresh matching from Display settings.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.35.0-1
+- Compare display-mode budgets with selected connectors excluded.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.34.0-1
+- Create a per-application Mesa shader cache shortcut from Application profiles.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.33.1-1
+- Enable screen-reader activation of both audio device tabs.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.33.0-1
+- Select the default microphone without listing playback monitor sources.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.32.1-1
+- Select the default PipeWire audio output and reflect local device events, including translated sessions.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.31.0-1
+- Control time-limited loopback KRDP desktop sharing from Connections.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.30.0-1
+- Review and manage personal KWin graphics fallbacks from Display preferences.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.29.0-1
+- Open and compare completed diagnostic report folders from Logs and support files.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.28.0-1
+- Add on-demand per-device runtime power samples to Kernel diagnostics.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.27.0-1
+- Show each internal UFS logical unit's capacity and block size in Device information.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.26.0-1
+- Add on-demand UFS error counter samples to the Storage page.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.25.1-1
+- Verify wired input before and after reading the charge pump.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.25.0-1
+- Show the reported USB-C liquid detection state in the charging panel.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.24.0-1
+- Consolidate the existing O82 white-balance application and its tests.
+
+* Thu Dec 03 2026 Uke Linux Maintainers - 1.23.1-1
+- Retry one briefly rate-limited read of the charging thresholds.
+
 * Thu Dec 03 2026 Uke Linux Maintainers - 1.23.0-1
 - Show the available firmware charge-pump input current and voltage readings.
 - Explain the ready state for firmware charge range writes.

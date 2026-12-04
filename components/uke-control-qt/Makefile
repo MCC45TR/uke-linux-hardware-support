@@ -7,6 +7,8 @@ package := uke-control-qt
 version := $(shell awk '/^Version:/ {print $$2; exit}' packaging/$(package).spec)
 outdir ?= $(CURDIR)/build/srpm
 TARGET_ARCH ?= aarch64
+control_source_override := $(filter-out undefined,$(origin CONTROL_SOURCE) $(origin CONTROL_VERSION))
+signed_sources := $(CURDIR)/references/$(version)
 CONTROL_SOURCE ?= $(CURDIR)/../uke-control
 CONTROL_VERSION ?= $(shell awk -F '"' '/^version = / {print $$2; exit}' '$(CONTROL_SOURCE)/ukectl/Cargo.toml')
 SOURCE_DATE_EPOCH ?= 1793577600
@@ -30,15 +32,21 @@ validate:
 	test "$(version)" = "$$(awk -F '"' '/^version = / {print $$2; exit}' native/Cargo.toml)"
 	test "$(version)" = "$$(awk -F '"' '/^version = / {print $$2; exit}' qt-model/Cargo.toml)"
 	test -s data/org.uke.ControlQt.desktop -a -s data/org.uke.ControlQt.svg
+	(cd "$(signed_sources)" && sha256sum --check --strict SHA256SUMS)
 	if test -f ../uke-control/tests/fixtures/tui.json; then cmp tests/fixtures/tui.json ../uke-control/tests/fixtures/tui.json; fi
 srpm: validate qt-bindings
 	top="$$(realpath -m "$(outdir)/rpmbuild")"
 	mkdir -p "$$top"/{BUILD,BUILDROOT,RPMS,SRPMS,SOURCES,SPECS}
 	tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner --exclude=native/target --exclude=native/.cargo --exclude=native/Cargo.lock -czf "$$top/SOURCES/$(package)-$(version).tar.gz" --transform 's,^,$(package)-$(version)/,' LICENSE README.md CMakeLists.txt Makefile src native tests data packaging po changelog qt-model/Cargo.toml qt-model/build.rs qt-model/src qt-model/include
-	bash "$(CONTROL_SOURCE)/packaging/client-source-kit.sh" "$(CONTROL_SOURCE)" \
-	  "$$top/SOURCES/uke-control-client-source.tar.gz" "$(SOURCE_DATE_EPOCH)" "$(CONTROL_VERSION)"
-	tar -C "$(CONTROL_SOURCE)" --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner \
-	  --transform 's,^,uke-control/,' -czf "$$top/SOURCES/uke-control-rust-client.tar.gz" ukectl/Cargo.toml ukectl/src ukectl/data
+	if [[ -n "$(control_source_override)" ]]; then
+		bash "$(CONTROL_SOURCE)/packaging/client-source-kit.sh" "$(CONTROL_SOURCE)" \
+		  "$$top/SOURCES/uke-control-client-source.tar.gz" "$(SOURCE_DATE_EPOCH)" "$(CONTROL_VERSION)"
+		tar -C "$(CONTROL_SOURCE)" --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner \
+		  --transform 's,^,uke-control/,' -czf "$$top/SOURCES/uke-control-rust-client.tar.gz" ukectl/Cargo.toml ukectl/src ukectl/data
+	else
+	  install -m644 "$(signed_sources)"/uke-control-{client-source,rust-client}.tar.gz "$$top/SOURCES/"
+	fi
+	install -m644 "$(signed_sources)/uke-o82-white-balance-0.3.0.tar.xz" "$$top/SOURCES/"
 	install -m644 "$(CXX_QT_SOURCE)" "$$top/SOURCES/cxx-qt-0.10.0.tar.gz"
 	install -m644 "$(CLANG_FORMAT_SOURCE)" "$$top/SOURCES/clang-format-0.3.0.crate"
 	cp packaging/$(package).spec "$$top/SPECS/"

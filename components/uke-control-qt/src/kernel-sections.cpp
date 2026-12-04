@@ -67,6 +67,14 @@ QVariantList kernelInformationSections(const QString &id,const QJsonObject &d) {
         QVariantList modes{
             fact(i18n("Firmware night mode"),state("night_charging_enabled",i18n("Enabled"),i18n("Disabled")))
         };
+        const QMap<QString, QString> hvdcpTypes{
+            {QStringLiteral("hvdcp2"), i18n("HVDCP 2.0")},
+            {QStringLiteral("hvdcp3"), i18n("HVDCP 3.0")},
+            {QStringLiteral("hvdcp3p5"), i18n("HVDCP 3.5")},
+            {QStringLiteral("hvdcp3_class_b"), i18n("HVDCP 3.0 Class B")},
+        };
+        const auto hvdcp = hvdcpTypes.value(d.value("reported_hvdcp_type").toString());
+        if (!hvdcp.isEmpty()) modes<<fact(i18n("Firmware-reported Quick Charge type"),hvdcp);
         const auto pumpMode=d.value("charge_pump_mode_raw");
         if(pumpMode.isDouble()) modes<<fact(i18n("Charge pump mode code"),pumpMode);
         const auto pumpPrimary=d.value("charge_pump_primary");
@@ -81,11 +89,19 @@ QVariantList kernelInformationSections(const QString &id,const QJsonObject &d) {
         if(pumpVoltage.isDouble()) modes<<fact(i18n("Charge pump input voltage (raw)"),pumpVoltage);
         auto firmwareMode=section("charging-firmware-mode",i18n("Firmware charging mode"),modes);
         firmwareMode.insert("nightModeAvailable",d.value("night_mode_available").toBool());
+        const auto moisture = d.value("usb_liquid_detection").toString();
+        const QMap<QString, QString> detectionStates{
+            {QStringLiteral("latched"), i18n("Moisture protection latched")},
+            {QStringLiteral("wet"), i18n("Moisture reported")},
+            {QStringLiteral("enabled"), i18n("Enabled")},
+            {QStringLiteral("firmware_disabled"), i18n("Disabled by firmware")},
+        };
         return {section("charging-protection",i18n("Charging protection"),{
             fact(i18n("USB-C short-circuit latch"),state("cc_short_latched",i18n("Latched"),i18n("Clear"))),
             fact(i18n("Battery pack authentication"),state("pack_authenticated",i18n("Verified by firmware"),i18n("Unverified"))),
             fact(i18n("USB-C temperature"),temperature("connector_temperature_mc")),
-            fact(i18n("USB-C temperature (sensor 2)"),temperature("connector2_temperature_mc"))
+            fact(i18n("USB-C temperature (sensor 2)"),temperature("connector2_temperature_mc")),
+            fact(i18n("USB-C liquid detection"),detectionStates.value(moisture,i18n("Not reported")))
         }),firmwareMode};
     }
     if(id=="kernel.tag") {

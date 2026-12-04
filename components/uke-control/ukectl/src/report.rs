@@ -20,6 +20,21 @@ const MIB: usize = collection::MIB;
 const DATA_LIMIT: usize = 63 * MIB;
 const RETENTION_LIMIT: u64 = 512 * MIB as u64;
 const REPORT_DIRECTORY: &str = "/var/lib/uke-control/reports";
+const KDE: &str = "journal-kde";
+const GRAPHICS: &str = "graphics-stack.json";
+const UFS: &str = "ufs-health";
+const WAKE: &str = "wake.json";
+const PROC_FILES: &[&str] = &["meminfo", "swaps", "vmstat", "interrupts", "softirqs", "uptime",
+    "loadavg", "stat", "schedstat", "diskstats", "buddyinfo", "pressure/cpu", "pressure/memory", "pressure/io"];
+const THP_FILES: &[&str] = &["enabled", "defrag", "shmem_enabled"];
+
+fn component_names() -> impl Iterator<Item = String> {
+    COMMANDS.iter().map(|&(name, _)| name.to_owned())
+        .chain([KDE, GRAPHICS, UFS, WAKE].map(str::to_owned))
+        .chain(SNAPSHOTS.iter().map(|&(name, _)| name.to_owned()))
+        .chain(PROC_FILES.iter().map(|name| format!("proc-{}.log", name.replace('/', "-"))))
+        .chain(THP_FILES.iter().map(|name| format!("thp-{name}.log")))
+}
 
 fn check_retention(root: &Path) -> Result<(), String> {
     let mut retained = 0;
@@ -108,22 +123,25 @@ impl Bundle {
             self.bounded(name);
             return Ok(());
         }
-        let data = match state::read_bounded(path, allowance as u64 + 1) {
+        let (data, complete) = match state::read_bounded(path, allowance as u64 + 1) {
             Ok(mut bytes) => {
-                if bytes.len() > allowance {
+                let complete = bytes.len() <= allowance;
+                if !complete {
                     let _ = writeln!(self.receipt, "{name} truncated=true");
                     self.partial = true;
                     bytes.truncate(allowance);
                 }
-                bytes
+                (bytes, complete)
             }
             Err(_) => {
                 let _ = writeln!(self.receipt, "{name} unavailable=true");
                 self.partial = true;
-                b"unavailable\n".to_vec()
+                (b"unavailable\n".to_vec(), false)
             }
         };
-        self.store(name, &data)?;
+        if self.store(name, &data)? && complete {
+            let _ = writeln!(self.receipt, "{name} exit=0");
+        }
         Ok(())
     }
 
@@ -151,6 +169,33 @@ fn encode(value: Value) -> Vec<u8> {
     format!("{value}\n").into_bytes()
 }
 
+type Snapshot = fn(&Path) -> Result<Vec<u8>, String>;
+
+const SNAPSHOTS: &[(&str, Snapshot)] = &[
+    ("partitions.json", |_| boot::inventory(false)),
+    ("device-status.log", |_| overview::device_status().map(encode)),
+    ("firmware.json", |root| firmware::snapshot(root).map(encode)),
+    ("hardware.json", |root| hardware::snapshot(root).map(encode)),
+    ("hardware-variant.json", |root| hardware::variant::snapshot(root).map(encode)),
+    ("usb-topology.json", |root| usb::snapshot(root).map(encode)),
+    ("display-profiles.json", |root| display::profiles(root).map(encode)),
+    ("display-compression.json", |root| display::compression_status(root).map(encode)),
+    ("display-kms.json", |_| {
+        let mut bytes = 0;
+        let cards = drm::usb_kms_snapshot(Path::new("/dev/dri"), |connector| {
+            bytes += connector.to_string().len();
+            if bytes > MIB { return Err("KMS metadata exceeds 1 MiB".into()); }
+            Ok(())
+        })?;
+        if cards.is_empty() { return Err("No readable MSM DRM card".into()); }
+        Ok(encode(json!({"cards":cards})))
+    }),
+];
+
+pub fn show(path: &Path) -> Result<Value, String> {
+    compare::show(path)
+}
+
 pub fn compare(before: &Path, after: &Path) -> Result<Value, String> {
     compare::compare(before, after)
 }
@@ -164,6 +209,7 @@ pub fn collect() -> Result<PathBuf, String> {
     if collection::available(&store)? <= collection::DISK_RESERVE {
         return Err("Insufficient space or inodes for a report and the filesystem reserve".into());
     }
+    let started = Instant::now();
     let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "UTC clock unavailable")?.as_secs();
     let path = reports.join(timestamp.to_string());
     DirBuilder::new().mode(0o700).create(&path).map_err(|error| {
@@ -173,66 +219,60 @@ pub fn collect() -> Result<PathBuf, String> {
     let directory = state::private_directory(&path)?;
     let receipt_path = path.join("collection-state.json");
     state::atomic_write(&receipt_path, b"{\"complete\":false,\"partial\":true}\n")?;
-    let mut bundle = Bundle { path, directory, deadline: Instant::now() + Duration::from_secs(300),
+    let mut bundle = Bundle { path, directory, deadline: started + Duration::from_secs(300),
         used: 0, receipt: String::new(), partial: false };
     let uid = login::graphical_uid();
     let selection = if uid.is_some() { "unique_active_graphical_session" } else { "unknown_or_ambiguous" };
     state::atomic_write(&bundle.path.join("journal-session.json"), &encode(json!({"uid": uid, "selection": selection})))?;
     if uid.is_none() {
-        bundle.receipt.push_str("journal-kde unavailable=unknown_or_ambiguous_graphical_session\n");
+        let _ = writeln!(bundle.receipt, "{KDE} unavailable=unknown_or_ambiguous_graphical_session");
         bundle.partial = true;
     }
     for &(name, args) in COMMANDS {
         bundle.command(name, args)?;
     }
     if let Some(uid) = uid {
-        bundle.command("journal-kde", &["/usr/bin/journalctl", "-b", &format!("_UID={uid}"), "--no-pager", "-n", "30000"])?;
+        bundle.command(KDE, &["/usr/bin/journalctl", "-b", &format!("_UID={uid}"), "--no-pager", "-n", "30000"])?;
     }
     let graphics_time = bundle.deadline.saturating_duration_since(Instant::now());
-    bundle.snapshot("graphics-stack.json", || Ok(encode(graphics::snapshot(graphics_time))))?;
-    for name in ["meminfo", "swaps", "vmstat", "interrupts", "softirqs", "uptime", "loadavg", "stat", "schedstat",
-        "diskstats", "buddyinfo", "pressure/cpu", "pressure/memory", "pressure/io"]
-    {
+    bundle.snapshot(GRAPHICS, || Ok(encode(graphics::snapshot(graphics_time))))?;
+    for &name in PROC_FILES {
         bundle.file(&format!("proc-{}.log", name.replace('/', "-")), &Path::new("/proc").join(name))?;
     }
-    for name in ["enabled", "defrag", "shmem_enabled"] {
+    for &name in THP_FILES {
         bundle.file(&format!("thp-{name}.log"), &Path::new("/sys/kernel/mm/transparent_hugepage").join(name))?;
     }
     let root = Path::new("/");
-    bundle.snapshot("partitions.json", || boot::inventory(false))?;
-    bundle.snapshot("device-status.log", || overview::device_status().map(encode))?;
-    bundle.snapshot("firmware.json", || firmware::snapshot(root).map(encode))?;
-    bundle.snapshot("hardware.json", || hardware::snapshot(root).map(encode))?;
-    bundle.snapshot("hardware-variant.json", || hardware::variant::snapshot(root).map(encode))?;
-    bundle.snapshot("usb-topology.json", || usb::snapshot(root).map(encode))?;
-    bundle.snapshot("display-profiles.json", || display::profiles(root).map(encode))?;
-    bundle.snapshot("display-compression.json", || display::compression_status(root).map(encode))?;
-    bundle.snapshot("display-kms.json", || {
-        let mut bytes = 0;
-        let cards = drm::usb_kms_snapshot(Path::new("/dev/dri"), |connector| {
-            bytes += connector.to_string().len();
-            if bytes > MIB { return Err("KMS metadata exceeds 1 MiB".into()); }
-            Ok(())
-        })?;
-        if cards.is_empty() { return Err("No readable MSM DRM card".into()); }
-        Ok(encode(json!({"cards":cards})))
-    })?;
-    bundle.command("ufs-health", &["/usr/bin/ukectl", "hardware", "ufs-health", "--json"])?;
-    bundle.snapshot("wake.json", || wake::status(Path::new("/sys"), None).map(encode))?;
+    for &(name, collect) in SNAPSHOTS {
+        bundle.snapshot(name, || collect(root))?;
+    }
+    bundle.command(UFS, &["/usr/bin/ukectl", "hardware", "ufs-health", "--json"])?;
+    bundle.snapshot(WAKE, || wake::status(Path::new("/sys"), None).map(encode))?;
     state::atomic_write(&bundle.path.join("collection.log"), bundle.receipt.as_bytes())?;
 
     let (status, output) = process::report(Command::new("/usr/bin/uname").arg("-r"), Duration::from_secs(5), 256);
     let release = if status == 0 { String::from_utf8_lossy(&output) } else { "unavailable".into() };
-    let content = summary(&collection::utc_now()?, release.trim_end_matches('\n'))?;
+    let release = release.trim_end_matches('\n');
+    let content = summary(&collection::utc_now()?, release)?;
     state::atomic_write(&bundle.path.join("github-summary.md"), content.as_bytes())?;
-    state::atomic_write(&receipt_path, &encode(json!({"complete": true, "partial": bundle.partial, "data_bytes": bundle.used})))?;
+    state::atomic_write(&receipt_path, &encode(json!({
+        "complete": true,
+        "partial": bundle.partial,
+        "data_bytes": bundle.used,
+        "collection_started_unix_seconds": timestamp,
+        "collection_elapsed_ms": started.elapsed().as_millis(),
+        "kernel_release": (release != "unavailable").then_some(release),
+    })))?;
     Ok(bundle.path)
 }
 
-fn summary(date: &str, release: &str) -> Result<String, String> {
-    if release.is_empty() || release.len() > 255 || !release.bytes().all(|byte|
+fn valid_kernel_release(release: &str) -> bool {
+    !release.is_empty() && release.len() <= 255 && release.bytes().all(|byte|
         byte.is_ascii_alphanumeric() || b".-+_".contains(&byte))
-    {
+}
+
+fn summary(date: &str, release: &str) -> Result<String, String> {
+    if !valid_kernel_release(release) {
         return Err("Unexpected kernel release; refusing public summary".into());
     }
     Ok(format!("Date: {date}\nDevice family: Uke / SM7675\nApplication: uke-control {}\nKernel: {release}\n\
@@ -330,6 +370,30 @@ mod tests {
         assert!(!bundle.store("extra", b"data").unwrap());
         assert!(bundle.partial);
         assert!(!cleanup.0.join("extra").exists());
+    }
+
+    #[test]
+    fn records_file_success_only_after_storage() {
+        let path = std::env::temp_dir().join(format!("ukectl-report-member-{}", std::process::id()));
+        DirBuilder::new().mode(0o700).create(&path).unwrap();
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+        }
+        let cleanup = Cleanup(path.clone());
+        let source = path.join("source");
+        fs::write(&source, b"local sample\n").unwrap();
+        let directory = File::open(&path).unwrap();
+        let mut bundle = Bundle { path, directory, deadline: Instant::now() + Duration::from_secs(5),
+            used: 0, receipt: String::new(), partial: false };
+        bundle.file("proc-meminfo.log", &source).unwrap();
+        bundle.file("proc-swaps.log", &cleanup.0.join("missing")).unwrap();
+        bundle.deadline = Instant::now();
+        bundle.file("proc-vmstat.log", &source).unwrap();
+        assert_eq!(bundle.receipt, "proc-meminfo.log exit=0\nproc-swaps.log unavailable=true\nproc-vmstat.log bounded=total_time_bytes_or_free_space\n");
+        assert!(bundle.partial);
+        assert_eq!(fs::read(cleanup.0.join("proc-meminfo.log")).unwrap(), b"local sample\n");
+        assert!(!cleanup.0.join("proc-vmstat.log").exists());
     }
 }
 

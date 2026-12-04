@@ -46,11 +46,19 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
     }
     if let [group, operation, rest @ ..] = words.as_slice() {
         if group == "io-budget" {
+            if operation == "copy" {
+                if let Some(result) = io_budget::copy(rest) {
+                    return result.map_err(|message| (message, false, 1));
+                }
+            }
             if let Some(invocation) = io_budget::invocation(rest) {
                 match operation.to_str() {
                     Some("run") => return io_budget::run(invocation).map_err(|message| (message, false, 1)),
                     Some("exec-in-scope") => {
                         return io_budget::exec_in_scope(invocation).map_err(|message| (message, false, 1));
+                    }
+                    Some("copy-in-scope") => {
+                        return io_budget::copy_in_scope(invocation).map_err(|message| (message, false, 1));
                     }
                     _ => {}
                 }
@@ -144,6 +152,11 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
         "hardware" if args.words.len() == 2 && args.words[1] == "ufs-health" => {
             emit(hardware::ufs::health(Path::new("/")).map_err(failed)?)?;
         }
+        "hardware" if args.words.len() == 4 && args.words[1] == "ufs-health" && args.words[2] == "sample" => {
+            let interval = args.words[3].to_str().and_then(|text| text.parse::<u32>().ok())
+                .ok_or_else(|| usage("Invalid UFS sampling interval".into()))?;
+            emit(hardware::ufs::sample(Path::new("/"), interval).map_err(failed)?)?;
+        }
         "diagnostics" => {
             if let Some(path) = diagnostic::command(&args.words[1..]).map_err(failed)? {
                 print!("{}", output::result(path.as_bytes(), args.json).map_err(failed)?);
@@ -154,12 +167,15 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
                 let path = report::collect().map_err(failed)?;
                 print!("{}", output::result(path.to_string_lossy().as_bytes(), args.json).map_err(failed)?);
             }
+            [_, operation, directory] if operation == "show" => {
+                emit(report::show(Path::new(directory)).map_err(failed)?)?;
+            }
             [_, operation, before, after] if operation == "compare" => {
                 emit(report::compare(Path::new(before), Path::new(after)).map_err(failed)?)?;
             }
             [_, destination, directory, target] if destination == "github" => {
                 if args.json {
-                    return Err(usage("--json supports local report collection and comparison; GitHub submission prints its issue URL".into()));
+                    return Err(usage("--json supports local report commands. GitHub submission prints its issue URL".into()));
                 }
                 let result = report::submit(directory, target.to_str().unwrap_or("")).map_err(failed)?;
                 print!("{}", String::from_utf8_lossy(&result));
@@ -178,12 +194,9 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
             [_, operation] if operation == "sensor" => emit(front_color::status())?,
             [_, operation] if operation == "bits" => emit(display::bits(Path::new("/")).map_err(failed)?)?,
             [_, operation] if operation == "profiles" => emit(display::profiles(Path::new("/")).map_err(failed)?)?,
-            [_, operation] if operation == "plan" => emit(display::plan::snapshot(8).map_err(failed)?)?,
-            [_, operation, depth] if operation == "plan" => {
-                let bpc = depth.to_str().and_then(|value| value.parse().ok())
-                    .filter(|value| matches!(value, 8 | 10))
-                    .ok_or_else(|| usage("expected display plan [8|10]".into()))?;
-                emit(display::plan::snapshot(bpc).map_err(failed)?)?;
+            [_, operation, words @ ..] if operation == "plan" => {
+                let (bpc, excluded) = display::plan::arguments(words).map_err(|error| usage(error.into()))?;
+                emit(display::plan::snapshot(bpc, &excluded).map_err(failed)?)?;
             }
             [_, operation, profile] if operation == "profile" => {
                 let (status, receipt) = typec::profile(&profile.to_string_lossy()).map_err(failed)?;
@@ -286,6 +299,15 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
                 .map_err(|(message, code)| (message, args.json, code))?;
             print!("{receipt}");
         }
+        "update" if args.words.get(1).is_some_and(|word| word == "health") => {
+            let previous = match &args.words[2..] {
+                [] => false,
+                [boot] if boot == "current" => false,
+                [boot] if boot == "previous" => true,
+                _ => return Err(usage("Use update health [current|previous] [--json]".into())),
+            };
+            emit(diagnostic::boot_health(previous))?;
+        }
         "update" if args.words.get(1).is_some_and(|word| word == "status") => {
             if args.words.len() != 2 { return Err(usage("status accepts no transaction options".into())); }
             let mut options = Vec::new();
@@ -368,14 +390,63 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
             _ => return Err(usage("unknown command or arguments; see 'uke-control wake --help'".into())),
         },
         "cec" => {
+            let syntax = "expected cec status|power-status|tv-name|audio-status|source-status|wake|active-source|standby /dev/cecN";
             let [_, operation, device] = args.words.as_slice() else {
-                return Err(usage("expected cec status|power-status|wake|active-source|standby /dev/cecN".into()));
+                return Err(usage(syntax.into()));
             };
             let action = operation.to_str().and_then(ukectl::cec::Action::parse)
-                .ok_or_else(|| usage("expected cec status|power-status|wake|active-source|standby /dev/cecN".into()))?;
+                .ok_or_else(|| usage(syntax.into()))?;
             emit(ukectl::cec::run(action, Path::new(device)).map_err(failed)?)?;
         }
+        "wifi" => {
+            let [_, operation, station, access_point, ssid] = args.words.as_slice() else {
+                return Err(usage("expected wifi hotspot-profile STATION AP_INTERFACE SSID".into()));
+            };
+            let (Some(station), Some(access_point), Some(ssid)) =
+                (station.to_str(), access_point.to_str(), ssid.to_str())
+            else {
+                return Err(usage("Wi-Fi profile arguments must be UTF-8".into()));
+            };
+            if operation != "hotspot-profile" {
+                return Err(usage("expected wifi hotspot-profile STATION AP_INTERFACE SSID".into()));
+            }
+            let profile = ukectl::wifi::hotspot_profile(station, access_point, ssid).map_err(failed)?;
+            if args.json {
+                emit(serde_json::json!({
+                    "schema": "org.uke.control.wifi-hotspot-profile.v1",
+                    "channel": profile.channel,
+                    "frequency_mhz": profile.frequency,
+                    "matching_beacon_interval": profile.matching_beacon_interval,
+                    "keyfile": profile.keyfile,
+                }))?;
+            } else {
+                print!("{}", profile.keyfile);
+            }
+        }
         "usb" => match args.words.as_slice() {
+            [_, operation, action, hub] if operation == "host-policy" => {
+                let syntax = "expected usb host-policy status|block-new|restore usbN";
+                let action = action.to_str().and_then(usb::host_policy::Action::parse)
+                    .ok_or_else(|| usage(syntax.into()))?;
+                let hub = hub.to_str().ok_or_else(|| usage(syntax.into()))?;
+                emit(usb::host_policy::run(action, hub).map_err(failed)?)?;
+            }
+            [_, operation, state] if operation == "maintenance" => {
+                let enabled = match state.to_str() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err(usage("expected usb maintenance on|off".into())),
+                };
+                emit(ukectl::usb_gadget::set_maintenance(enabled).map_err(failed)?)?;
+            }
+            [_, operation, state] if operation == "webcam" => {
+                let enabled = match state.to_str() {
+                    Some("on") => true,
+                    Some("off") => false,
+                    _ => return Err(usage("expected usb webcam on|off".into())),
+                };
+                emit(ukectl::usb_gadget::set_webcam(enabled).map_err(failed)?)?;
+            }
             [_, operation, device] if operation == "pen-share" => {
                 ukectl::usb_gadget::share_pen(Path::new(device)).map_err(failed)?;
             }

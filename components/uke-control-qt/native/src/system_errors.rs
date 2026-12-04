@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MIT
 
 use crate::client::text;
-use serde_json::{json, Value};
+use crate::task_io::{capture, OutputLimit};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::ffi::c_char;
+use std::io::ErrorKind;
 use std::process::Command;
 use std::time::{Duration, Instant};
 use ukectl::process::bounded_report;
 
 const MAX_ROWS: usize = 1000;
 const MAX_OUTPUT: usize = 12 * 1024 * 1024;
+const BOOT_EVENT_TIMEOUT: Duration = Duration::from_secs(26);
+// Fits compact summaries for four boots and bounds unusually diverse kernel errors.
+const BOOT_EVENT_OUTPUT: usize = 512 * 1024;
 const JOURNAL_OPTIONS: [&str; 3] = ["--quiet", "--no-pager", "--output=json"];
 const OUTPUT_FIELDS: &str = "--output-fields=MESSAGE,PRIORITY,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,SYSLOG_IDENTIFIER,_COMM";
 
@@ -188,6 +193,45 @@ pub unsafe extern "C" fn uke_qt_scan_system_errors(data: *const u8, size: usize,
     }
     let start = Instant::now();
     text(scan(previous, older, |arguments| collect(arguments, start)).to_string())
+}
+
+fn boot_event_list(bytes: &[u8]) -> Option<Vec<Map<String, Value>>> {
+    let boots: Vec<Map<String, Value>> = serde_json::from_slice(bytes).ok()?;
+    (boots.len() <= 4).then_some(boots)
+}
+
+async fn load_boot_events() -> Result<Vec<Map<String, Value>>, &'static str> {
+    let mut command = tokio::process::Command::new("/usr/bin/uke-control");
+    command.env_clear().env("LC_ALL", "C").args(["diagnostics", "boot-events", "--json"]);
+    match tokio::time::timeout(BOOT_EVENT_TIMEOUT, capture(command, OutputLimit::Reject(BOOT_EVENT_OUTPUT))).await {
+        Ok(Ok(reply)) if reply.normal_exit && reply.code == 0 => boot_event_list(&reply.data).ok_or("failed"),
+        Ok(Err(error)) if error.kind() == ErrorKind::NotFound => Err("unavailable"),
+        _ => Err("failed"),
+    }
+}
+
+/// Call on a Qt worker. The caller owns the returned JSON string.
+#[no_mangle]
+pub extern "C" fn uke_qt_load_boot_events() -> *mut c_char {
+    let result = tokio::runtime::Builder::new_current_thread()
+        .enable_io().enable_time().build().map_err(|_| "failed")
+        .and_then(|runtime| runtime.block_on(load_boot_events()));
+    let envelope = match result {
+        Ok(boots) => json!({"status": "ok", "boots": boots}),
+        Err(status) => json!({"status": status}),
+    };
+    text(envelope.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn boot_event_list_accepts_empty_and_forward_compatible_reports() {
+    assert!(boot_event_list(b"[]").unwrap().is_empty());
+    let reports = boot_event_list(br#"[{"boot_offset":0,"startup_clock":{"available":true}}]"#).unwrap();
+    assert_eq!(reports[0]["startup_clock"]["available"], true);
+    for invalid in [b"{}".as_slice(), b"[null]", b"[1]", b"[{}] trailing", b"[{},{},{},{},{}]"] {
+        assert!(boot_event_list(invalid).is_none());
+    }
 }
 
 #[cfg(test)]

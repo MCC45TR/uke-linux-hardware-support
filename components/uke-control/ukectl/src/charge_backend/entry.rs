@@ -14,6 +14,7 @@ use super::{night_hold, night_watch};
 use super::platform::{self, lock, now, Sysfs};
 use super::policy::{current_ceiling, inspect_admission, Automatic, Profile};
 use super::profile::{resolve, review_identity};
+use super::pump_observation;
 use super::records::{
     parse_oem_usb_class, preconfigured_cap_context_matches, Context, MiFc2Observation, Protection, ProtectionCache,
     ProtocolInspection, ProtocolState, Settings, State,
@@ -111,8 +112,15 @@ fn protocol_mi_fc2(io: &mut Sysfs) -> IoResult<Value> {
     let before = io.context()?;
     let text = io.attribute(c"uke_mifc_session")?;
     let sample = MiFc2Observation::parse(&text)?;
-    if !sample.matches(&before, &io.context()?) { return Err("mi_fc2_source_or_time_changed".into()); }
-    Ok(report::protocol_mi_fc2(&sample))
+    let after_mi = io.context()?;
+    if !sample.matches(&before, &after_mi) { return Err("mi_fc2_source_or_time_changed".into()); }
+    let mut result = report::protocol_mi_fc2(&sample);
+    if sample.online {
+        if let Some(pumps) = pump_observation::read(io, &before, &after_mi) {
+            result["charge_pump_observation"] = report::charge_pumps(pumps);
+        }
+    }
+    Ok(result)
 }
 
 fn identity_review(io: &mut Sysfs, review: &Path) -> IoResult<Value> {

@@ -13,6 +13,12 @@ pub(crate) mod stored;
 pub use entry::run;
 pub(crate) use platform::inspect_root;
 
+pub(crate) const STAGING_CLOCK_DEFERRED_STATUS: u8 = 75;
+
+pub(crate) fn clock_synchronized() -> std::io::Result<bool> {
+    Ok(clock_floor::sample()?.synchronized)
+}
+
 pub(crate) fn check_rtc() -> std::io::Result<()> {
     let mut rtc = rtc_platform::Device::open(false)?;
     secure_rtc::check(&mut rtc, clock_floor::sample)

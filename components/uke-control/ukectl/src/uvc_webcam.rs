@@ -11,9 +11,15 @@ use std::path::{Path, PathBuf};
 use tokio::io::{unix::AsyncFd, Interest};
 
 const USAGE: &str = "Usage: ukectl video usb-webcam GADGET /dev/videoN (--test-pattern | --camera CAMERA_ID | --screen)";
-const FUNCTION: &str = "uvc.usb0";
+pub(crate) const FUNCTION: &str = "uvc.usb0";
 const YUY2_GUID: &[u8] = b"YUY2\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71";
 const CAPS: &str = "video/x-raw,format=YUY2,width=320,height=240,framerate=5/1";
+pub(crate) const FRAME: &str = "streaming/uncompressed/yuyv/qvga";
+pub(crate) const FRAME_FIELDS: &[(&str, &str)] = &[
+    ("wWidth", "320"), ("wHeight", "240"),
+    ("dwMaxVideoFrameBufferSize", "153600"), ("dwDefaultFrameInterval", "2000000"),
+    ("dwFrameInterval", "2000000"),
+];
 
 enum Source<'a> {
     Pattern,
@@ -98,7 +104,7 @@ fn checked_video(root: &Path, gadget: &str, node: &str) -> Result<String, String
 
     let streaming = function.join("streaming");
     let format = canonical(&streaming.join("uncompressed/yuyv"))?;
-    let frame = format.join("qvga");
+    let frame = function.join(FRAME);
     let guid = state::read_bounded(&format.join("guidFormat"), 32).map_err(|error| error.to_string())?;
     if guid != YUY2_GUID {
         return Err("The USB webcam requires the configured YUY2 format".into());
@@ -109,10 +115,7 @@ fn checked_video(root: &Path, gadget: &str, node: &str) -> Result<String, String
             return Err("The USB webcam requires one configured frame size".into());
         }
     }
-    for (field, expected) in [("wWidth", "320"), ("wHeight", "240"),
-        ("dwMaxVideoFrameBufferSize", "153600"), ("dwDefaultFrameInterval", "2000000"),
-        ("dwFrameInterval", "2000000")]
-    {
+    for &(field, expected) in FRAME_FIELDS {
         if attribute(&frame.join(field))? != expected {
             return Err("The USB webcam requires the configured 320×240 YUY2 5 fps profile".into());
         }
@@ -139,6 +142,24 @@ fn admitted_device(gadget: &str, device: &str) -> Result<(), String> {
         return Err("The webcam device number does not match the configured UVC output".into());
     }
     Ok(())
+}
+
+#[cfg(feature = "backend")]
+pub(crate) fn managed_device(gadget: &str, udc: &str) -> Result<String, String> {
+    let directory = Path::new("/sys/class/udc").join(udc).join("gadget/video4linux");
+    let mut stream = None;
+    for entry in fs::read_dir(directory).map_err(|_| "Cannot locate the registered USB webcam output")? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let device = format!("/dev/{}", entry.file_name().to_string_lossy());
+        if device_name(&device).is_some() && attribute(&entry.path().join("function_name"))? == FUNCTION {
+            if stream.replace(device).is_some() {
+                return Err("More than one output belongs to the USB webcam function".into());
+            }
+        }
+    }
+    let device = stream.ok_or("Cannot locate the registered USB webcam output")?;
+    admitted_device(gadget, &device)?;
+    Ok(device)
 }
 
 struct Pipeline(gst::Pipeline);

@@ -165,6 +165,42 @@ impl ProtocolInspection {
     }
 }
 
+pub(super) struct WiredRechargeObservation {
+    stamp: Stamp,
+    received_ns: u64,
+    pub(super) source_eligible: bool,
+    pub(super) actively_charging: bool,
+}
+
+impl WiredRechargeObservation {
+    pub(super) fn parse(text: &str) -> Result<Self> {
+        let (words, extra) = row::<8>(text, 512, true, "wired_recharge_size_invalid",
+            "wired_recharge_fields_missing")?;
+        let observation = Self {
+            stamp: timestamp((&words[1..5]).try_into().unwrap())?,
+            received_ns: decimal(words[5])?,
+            source_eligible: flag(words[6], "wired_recharge_source_invalid")?,
+            actively_charging: flag(words[7], "wired_recharge_status_invalid")?,
+        };
+        if words[0] != "1" || extra || observation.stamp.instance == 0
+            || observation.received_ns == 0
+            || (observation.actively_charging && !observation.source_eligible)
+        {
+            return Err("wired_recharge_observation_invalid");
+        }
+        Ok(observation)
+    }
+
+    pub(super) fn matches(&self, before: &Context, after: &Context) -> bool {
+        let admitted = |context: &Context| {
+            context.provider_verified && context.state.compiled && quiescent(&context.state)
+                && context.state.stamp == self.stamp
+        };
+        admitted(before) && admitted(after) && in_window(self.received_ns, before, after)
+            && after.boottime_ns - before.boottime_ns <= 3_000_000_000
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct MiFc2Observation {
     stamp: Stamp,
@@ -258,7 +294,7 @@ pub(super) struct Context {
     pub(super) boottime_ns: u64,
 }
 
-fn same_running_system(before: &Context, after: &Context) -> bool {
+pub(super) fn same_running_system(before: &Context, after: &Context) -> bool {
     !before.boot_id.is_empty() && before.boot_id == after.boot_id
         && !before.kernel_release.is_empty() && before.kernel_release == after.kernel_release
         && before.boottime_ns != 0 && before.boottime_ns <= after.boottime_ns

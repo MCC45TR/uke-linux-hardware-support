@@ -13,6 +13,104 @@ msgstr "Sistem hataları"
 msgid "Find kernel and service warnings from the last three boots"
 msgstr "Son üç açılıştaki çekirdek ve servis uyarılarını bul"
 
+msgid "Boot event summary"
+msgstr "Açılış olayı özeti"
+
+msgid "Read boot events"
+msgstr "Açılış olaylarını oku"
+
+msgid "Boot for event summary"
+msgstr "Özetlenecek açılış"
+
+msgid "Reading boot events"
+msgstr "Açılış olayları okunuyor"
+
+msgid "Kernel %1"
+msgstr "Çekirdek %1"
+
+msgid "Kernel events are unavailable for this boot."
+msgstr "Bu açılış için çekirdek olaylarına erişilemiyor."
+
+msgid "Only part of this boot’s event summary is available."
+msgstr "Bu açılış için olay özetinin bir bölümü görüntülenebiliyor."
+
+msgid "No matching boot events."
+msgstr "Eşleşen açılış olayı yok."
+
+msgid "Invalid primary GPT"
+msgstr "Geçersiz birincil GPT"
+
+msgid "Invalid backup GPT"
+msgstr "Geçersiz yedek GPT"
+
+msgid "Matching backup GPT used"
+msgstr "Eşleşen yedek GPT kullanıldı"
+
+msgid "IOMMU context fault"
+msgstr "IOMMU bağlam hatası"
+
+msgid "Camera bus GPI transfer failure"
+msgstr "Kamera veri yolu GPI aktarım hatası"
+
+msgid "GPI transaction failure"
+msgstr "GPI işlem hatası"
+
+msgid "Touch matrix packet rejected"
+msgstr "Dokunma matrisi paketi reddedildi"
+
+msgid "Video streaming warning"
+msgstr "Video akışı uyarısı"
+
+msgid "Suspend entry"
+msgstr "Askıya alma başlangıcı"
+
+msgid "Suspend exit"
+msgstr "Askıdan dönüş"
+
+msgid "Suspend callback failure"
+msgstr "Askıya alma geri çağırım hatası"
+
+msgid "Audit events rate limited"
+msgstr "Denetim olaylarının sıklığı sınırlandı"
+
+msgid "Watchdog stop warning"
+msgstr "Watchdog durdurma uyarısı"
+
+msgid "Ext4 error"
+msgstr "Ext4 hatası"
+
+msgid "SCSI I/O error"
+msgstr "SCSI G/Ç hatası"
+
+msgid "Out of memory"
+msgstr "Bellek yetersiz"
+
+msgid "The installed Uke Control Core does not provide this summary."
+msgstr "Kurulu Uke Control Core sürümü bu özeti sunmuyor."
+
+msgid "The boot event summary could not be read. Check the Core version and this account’s journal access."
+msgstr "Açılış olayı özeti okunamadı. Core sürümünü ve bu hesabın sistem günlüğüne erişimini denetleyin."
+
+msgid "No retained boot summaries are accessible to this account."
+msgstr "Bu hesap kayıtlı açılış özetlerine erişemiyor."
+
+msgid "%1 µs after boot"
+msgstr "Açılıştan %1 µs sonra"
+
+msgid "%1–%2 µs after boot"
+msgstr "Açılıştan %1–%2 µs sonra"
+
+msgid "Suppressed %1"
+msgstr "%1 olay bastırıldı"
+
+msgid "Error number %1"
+msgstr "Hata numarası %1"
+
+msgid "One occurrence"
+msgid_plural "%1 occurrences"
+msgstr[0] "Bir kez"
+msgstr[1] "%1 kez"
+
 msgid "System journal"
 msgstr "Sistem günlüğü"
 
@@ -3698,3 +3796,95 @@ msgstr "İkincil şarj pompası giriş akımı (ham)"
 
 msgid "Charge pump input voltage (raw)"
 msgstr "Şarj pompası giriş gerilimi (ham)"
+
+msgid "Moisture protection latched"
+msgstr "Sıvı koruması devrede"
+
+msgid "Moisture reported"
+msgstr "Sıvı algılandı"
+
+msgid "Disabled by firmware"
+msgstr "Donanım yazılımında kapalı"
+
+msgid "USB-C liquid detection"
+msgstr "USB-C sıvı algılama"
+
+msgid "Contract operating point"
+msgstr "PD anlaşmasındaki voltaj ve akım"
+
+msgctxt "Voltage and current"
+msgid "%1 V · %2 A"
+msgstr "%1 V · %2 A"
+
+msgid "Contract operating power"
+msgstr "PD anlaşmasındaki güç"
+
+msgctxt "Power in watts"
+msgid "%1 W"
+msgstr "%1 W"
+
+msgid "USB Power Delivery contract"
+msgstr "USB Güç Dağıtımı anlaşması"
+
+msgid "Last read at %1."
+msgstr "Son okuma %1."
+
+msgid "Firmware-reported Quick Charge type"
+msgstr "Firmware’in bildirdiği Quick Charge türü"
+
+msgid "Large memory pages"
+msgstr "Büyük bellek sayfaları"
+
+msgid "The shortcut sets the policy for a fresh application process and its children. Close any running instance before using it. Requested pages still depend on the system's memory policy."
+msgstr "Kısayol, yeni uygulama sürecinin ve alt süreçlerinin bellek politikasını belirler. Kullanmadan önce çalışan uygulamayı kapatın. İstenen sayfaların ayrılması sistemin bellek politikasına bağlıdır."
+
+msgid "Choose an application executable"
+msgstr "Uygulamanın çalıştırılabilir dosyasını seçin"
+
+msgid "Executable"
+msgstr "Çalıştırılabilir dosya"
+
+msgid "Browse for executable"
+msgstr "Çalıştırılabilir dosyaya göz at"
+
+msgid "Transparent huge pages"
+msgstr "Saydam büyük sayfalar"
+
+msgid "Only where the application requests them"
+msgstr "Yalnızca uygulamanın istediği yerlerde"
+
+msgid "Disabled for this application"
+msgstr "Bu uygulama için kapalı"
+
+msgid "Create large-page shortcut"
+msgstr "Büyük sayfa kısayolu oluştur"
+
+msgid "Remove large-page shortcut"
+msgstr "Büyük sayfa kısayolunu kaldır"
+
+msgid "Choose an executable with an absolute path and no percent signs or control characters."
+msgstr "Tam yolunda yüzde işareti veya denetim karakteri bulunmayan bir çalıştırılabilir dosya seçin."
+
+msgid "Choose an executable file."
+msgstr "Çalıştırılabilir bir dosya seçin."
+
+msgid "The Applications menu folder is unavailable."
+msgstr "Uygulamalar menüsünün klasörüne erişilemiyor."
+
+msgid "The matching shortcut could not be removed. It may be missing or changed."
+msgstr "Eşleşen kısayol kaldırılamadı. Kısayol silinmiş veya değiştirilmiş olabilir."
+
+msgid "Shortcut removed from the Applications menu."
+msgstr "Kısayol Uygulamalar menüsünden kaldırıldı."
+
+msgid "The Applications menu folder could not be created."
+msgstr "Uygulamalar menüsünün klasörü oluşturulamadı."
+
+msgid "The shortcut could not be written."
+msgstr "Kısayol kaydedilemedi."
+
+msgid "The shortcut could not be created. Check whether it already exists."
+msgstr "Kısayol oluşturulamadı. Aynı kısayolun zaten var olup olmadığını denetleyin."
+
+msgid "Shortcut added to the Applications menu."
+msgstr "Kısayol Uygulamalar menüsüne eklendi."

@@ -7,6 +7,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+pub mod host_policy;
+
 pub fn snapshot(root: &Path) -> Result<Value, String> {
     let sys = Sysfs::new(root)?;
     let started = super::monotonic_ns(libc::CLOCK_MONOTONIC)? / 1_000_000;

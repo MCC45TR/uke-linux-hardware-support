@@ -298,7 +298,7 @@ ColumnLayout {
         Layout.maximumWidth: Number.POSITIVE_INFINITY
         Layout.margins: 0
         sections: panel.information.filter(section =>
-            ["charging-protection", "charging-firmware-mode"].includes(section.key))
+            ["charging-pd-contract", "charging-protection", "charging-firmware-mode"].includes(section.key))
     }
 
     Controls.Button {

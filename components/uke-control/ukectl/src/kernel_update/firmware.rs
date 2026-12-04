@@ -3,19 +3,21 @@
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
 
-use crate::install_profile::Profile;
+use crate::install_profile::{clock_synchronized, Profile, STAGING_CLOCK_DEFERRED_STATUS};
 use crate::managed_firmware::video;
 use crate::process::capture_stdout;
 
 use super::{bundle, device};
+use super::acceptance::Error;
 use super::transaction::{release_token, require};
 
 type Result<T> = std::result::Result<T, String>;
 const FIRMWARE_TIMEOUT: Duration = Duration::from_secs(120);
 const CLOCK_TIMEOUT: Duration = Duration::from_secs(15);
+const CLOCK_HELPER: &str = "/usr/libexec/senemos-uke/uke-install-profile";
 
 fn remaining(deadline: Option<Instant>, limit: Duration) -> Result<Duration> {
     match deadline {
@@ -46,12 +48,17 @@ fn required(release: &str) -> Result<bool> {
     Ok(version > (7, 3, 1) || version == (7, 3, 1) && revision >= 11003)
 }
 
-fn helper(executable: &str, args: &[&str], timeout: Duration) -> Result<()> {
+fn helper_status(executable: &str, args: &[&str], timeout: Duration) -> Result<ExitStatus> {
     bundle::trusted_file(Path::new(executable)).map_err(|error| error.to_string())?;
     let mut command = Command::new(executable);
     command.env_clear().env("LC_ALL", "C").env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin").args(args);
     let (status, _) = capture_stdout(&mut command, timeout, 4096)
         .map_err(|error| format!("{executable}: {error}"))?;
+    Ok(status)
+}
+
+fn helper(executable: &str, args: &[&str], timeout: Duration) -> Result<()> {
+    let status = helper_status(executable, args, timeout)?;
     if status.success() { Ok(()) } else { Err(format!("{executable} failed with {status}")) }
 }
 
@@ -77,7 +84,31 @@ pub(super) fn video_check() -> Result<()> {
 }
 
 pub(super) fn preserve_clock() -> Result<()> {
-    helper("/usr/libexec/senemos-uke/uke-install-profile", &["clock-save-required"], CLOCK_TIMEOUT)
+    helper(CLOCK_HELPER, &["clock-save-required"], CLOCK_TIMEOUT)
+}
+
+fn stage_clock_result(status: ExitStatus) -> std::result::Result<(), Error> {
+    match status.code() {
+        Some(0) => Ok(()),
+        Some(code) if code == i32::from(STAGING_CLOCK_DEFERRED_STATUS) => Err(Error::StagingClockDeferred),
+        _ => Err(format!("{CLOCK_HELPER} failed with {status}").into()),
+    }
+}
+
+pub(super) fn wait_for_staging_clock() -> io::Result<bool> {
+    if clock_synchronized()? {
+        return Ok(true);
+    }
+    let mut command = Command::new("/usr/bin/chronyc");
+    command.env_clear().env("LC_ALL", "C")
+        .args(["-h", "127.0.0.1,::1", "waitsync", "30", "0", "0", "5"]);
+    // The packaged client queries the local daemon within one bounded retry window.
+    match capture_stdout(&mut command, Duration::from_secs(165), 16 * 1024) {
+        Ok((status, _)) if matches!(status.code(), Some(0 | 1)) => clock_synchronized(),
+        Ok((status, _)) => Err(io::Error::other(format!("chronyc waitsync failed with {status}"))),
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => clock_synchronized(),
+        Err(error) => Err(error),
+    }
 }
 
 pub(super) fn import_video(release: &str, running: &str, apply: bool) -> Result<()> {
@@ -129,7 +160,7 @@ fn color_with_deadline(release: &str, running: &str, opted_in: bool, apply: bool
 
 pub(super) fn prepare_userdata_stage(
     release: &str, running: &str, private_color: bool, apply: bool, prepare_managed: bool,
-) -> Result<()> {
+) -> std::result::Result<(), Error> {
     let deadline = Some(Instant::now() + FIRMWARE_TIMEOUT);
     if prepare_managed {
         managed_with_deadline(release, apply, deadline)?;
@@ -138,7 +169,8 @@ pub(super) fn prepare_userdata_stage(
     if apply {
         remaining(deadline, FIRMWARE_TIMEOUT)?;
         import_video(release, running, true)?;
-        helper("/usr/libexec/senemos-uke/uke-install-profile", &["clock-save-required"], remaining(deadline, CLOCK_TIMEOUT)?)?;
+        let timeout = remaining(deadline, CLOCK_TIMEOUT)?;
+        stage_clock_result(helper_status(CLOCK_HELPER, &["clock-save-for-stage"], timeout)?)?;
     }
     remaining(deadline, FIRMWARE_TIMEOUT)?;
     Ok(())
@@ -147,6 +179,17 @@ pub(super) fn prepare_userdata_stage(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::process::ExitStatusExt;
+
+    #[test]
+    fn staging_clock_retries_only_the_explicit_helper_deferral() {
+        let exited = |code: u8| ExitStatus::from_raw(i32::from(code) << 8);
+        assert!(stage_clock_result(exited(0)).is_ok());
+        assert!(matches!(stage_clock_result(exited(STAGING_CLOCK_DEFERRED_STATUS)), Err(Error::StagingClockDeferred)));
+        assert!(matches!(stage_clock_result(exited(1)), Err(Error::Operation(_))));
+        assert!(matches!(stage_clock_result(exited(124)), Err(Error::Operation(_))));
+        assert!(matches!(stage_clock_result(ExitStatus::from_raw(9)), Err(Error::Operation(_))));
+    }
 
     #[test]
     fn preparation_helpers_share_the_original_deadline() {

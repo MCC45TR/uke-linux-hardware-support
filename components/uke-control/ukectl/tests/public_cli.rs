@@ -98,6 +98,11 @@ fn background_io_requires_an_explicit_command_and_verified_scope() {
     assert!(help.status.success());
     assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget run -- COMMAND"));
     assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget run --device /dev/DEVICE -- COMMAND"));
+    assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget run --path FILE_OR_DIRECTORY -- COMMAND"));
+    assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget copy [--limits"));
+    let invalid_path = run(&["io-budget", "run", "--path", "/dev/null", "--", "/usr/bin/true"]);
+    assert_eq!(invalid_path.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&invalid_path.stderr).contains("existing regular file or directory"));
     assert_eq!(run(&["io-budget", "run", "--"]).status.code(), Some(64));
     assert_eq!(run(&["io-budget", "run", "true"]).status.code(), Some(64));
     assert_eq!(run(&["io-budget", "run", "--device", "/dev/null", "--"]).status.code(), Some(64));
@@ -108,6 +113,19 @@ fn background_io_requires_an_explicit_command_and_verified_scope() {
     assert_eq!(outside.status.code(), Some(1));
     assert!(outside.stdout.is_empty());
     assert!(String::from_utf8_lossy(&outside.stderr).contains("outside the Uke background slice"));
+}
+
+#[test]
+fn background_copy_requires_one_source_one_new_destination_and_applied_limits() {
+    assert_eq!(run(&["io-budget", "copy", "--", "source"]).status.code(), Some(64));
+    assert_eq!(run(&["io-budget", "copy", "--limits", "0", "1", "1", "1", "--", "source", "dest"])
+        .status.code(), Some(64));
+    let existing = run(&["io-budget", "copy", "--", "/dev/null", "/dev/null"]);
+    assert_eq!(existing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&existing.stderr).contains("The destination already exists"));
+    let unscoped = run(&["io-budget", "copy-in-scope", "--", "/dev/null", "dest"]);
+    assert_eq!(unscoped.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&unscoped.stderr).contains("outside the Uke background slice"));
 }
 
 #[test]

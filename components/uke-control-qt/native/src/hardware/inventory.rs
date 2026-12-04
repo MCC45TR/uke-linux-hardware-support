@@ -104,11 +104,19 @@ fn ufs_health(controller: &Path, scsi_errors: &BTreeMap<String, u64>) -> Value {
     })
 }
 
-fn ufs(sys: &Path) -> (String, Option<u64>, Option<Value>) {
+struct UfsInventory {
+    model: String,
+    capacity: Option<u64>,
+    health: Option<Value>,
+    logical_units: Vec<Value>,
+}
+
+fn ufs(sys: &Path) -> UfsInventory {
     let mut model = String::new();
     let mut sectors = Some(0_u64);
     let mut controllers = HashSet::new();
     let mut scsi_errors = BTreeMap::new();
+    let mut logical_units = Vec::new();
     for disk in directories(sys.join("class/block"), "") {
         let device = disk.join("device");
         if disk.join("partition").exists() {
@@ -126,20 +134,30 @@ fn ufs(sys: &Path) -> (String, Option<u64>, Option<Value>) {
             let product = hardware_name(&device.join("model"));
             model = format!("{vendor} {product}").trim().to_owned();
         }
-        if let Some(count) = sysfs_number(&disk.join("size")).filter(|&count| count < (1_u64 << 36)) {
+        let size = sysfs_number(&disk.join("size")).filter(|&count| count < (1_u64 << 36));
+        if let Some(count) = size {
             sectors = sectors.and_then(|total| total.checked_add(count));
         }
-        if let Some((name, errors)) = disk.file_name().and_then(|name| name.to_str())
-            .zip(sysfs_number(&device.join("ioerr_cnt")))
-        {
-            scsi_errors.insert(name.to_owned(), errors);
+        if let Some(name) = disk.file_name().and_then(|name| name.to_str()) {
+            if let Some(errors) = sysfs_number(&device.join("ioerr_cnt")) {
+                scsi_errors.insert(name.to_owned(), errors);
+            }
+            if sysfs_number(&device.join("type")) == Some(0) {
+                let logical_block_bytes = sysfs_number(&disk.join("queue/logical_block_size"))
+                    .filter(|bytes| (512..=65536).contains(bytes) && bytes.is_power_of_two());
+                logical_units.push(json!({
+                    "name": name,
+                    "capacity_bytes": size.filter(|&sectors| sectors != 0).map(|sectors| sectors * 512),
+                    "logical_block_bytes": logical_block_bytes,
+                }));
+            }
         }
     }
-    let bytes = sectors.filter(|&total| total != 0).and_then(|total| total.checked_mul(512))
+    let capacity = sectors.filter(|&total| total != 0).and_then(|total| total.checked_mul(512))
         .filter(|&total| i64::try_from(total).is_ok());
     let health = controllers.iter().next().filter(|_| controllers.len() == 1)
         .map(|controller| ufs_health(controller, &scsi_errors));
-    (model, bytes, health)
+    UfsInventory { model, capacity, health, logical_units }
 }
 
 fn wireless(devices: PathBuf, wifi: bool) -> Option<String> {
@@ -174,8 +192,8 @@ fn component_inventory(sys: &Path) -> Vec<Value> {
         .map(|entry| hardware_name(&entry.join("of_node/compatible")))
         .find(|model| model.to_ascii_lowercase().contains("touch")).unwrap_or_default();
     add("touch-controller", &touch, "touch-controller", None, None);
-    let (model, capacity, health) = ufs(sys);
-    add("ufs-storage", &model, "ufs-storage", None, capacity);
+    let storage = ufs(sys);
+    add("ufs-storage", &storage.model, "ufs-storage", None, storage.capacity);
     if let Some(model) = wireless(sys.join("class/net"), true) {
         add("wifi", &model, "wifi", None, None);
     }
@@ -218,8 +236,13 @@ fn component_inventory(sys: &Path) -> Vec<Value> {
             add(&format!("soundwire-{model}"), &model, "audio-component", None, None);
         }
     }
-    if let Some((part, health)) = parts.iter_mut().find(|part| part["key"] == "ufs-storage").zip(health) {
-        part["ufs_health"] = health;
+    if let Some(part) = parts.iter_mut().find(|part| part["key"] == "ufs-storage") {
+        if let Some(health) = storage.health {
+            part["ufs_health"] = health;
+        }
+        if !storage.logical_units.is_empty() {
+            part["ufs_logical_units"] = json!(storage.logical_units);
+        }
     }
     parts
 }
@@ -357,6 +380,9 @@ fn hardware_cards(board: &Value, components: &Value, status: &Value) -> Vec<Valu
         if let Some(health) = part.get("ufs_health") {
             component["ufs_health"] = health.clone();
         }
+        if let Some(logical_units) = part.get("ufs_logical_units") {
+            component["ufs_logical_units"] = logical_units.clone();
+        }
         cards.push(component);
     }
     for (category, field, role) in [
@@ -435,7 +461,9 @@ mod tests {
         let inventory = json!({
             "board":{"model":"Uke","soc":"SM7675","processor":"","codename":"uke",
                      "ram_type":"LPDDR5","memory_bytes":8192,"pen_model":"Pen","keyboard_model":""},
-            "components":[{"key":"ufs","model":"UFS","role":"ufs-storage","manufacturer":"Vendor","capacity_bytes":65536,"ufs_health":{"pre_eol":1,"uic_link_errors":null}}],
+            "components":[{"key":"ufs","model":"UFS","role":"ufs-storage","manufacturer":"Vendor",
+                           "capacity_bytes":65536,"ufs_logical_units":[{"name":"sda","capacity_bytes":65536,"logical_block_bytes":4096}],
+                           "ufs_health":{"pre_eol":1,"uic_link_errors":null}}],
             "sensors":{"ambient":["ambient-light"],"mixed":["temperature","voltage"],"pack":["temperature"]},
         });
         let mut devices = vec![json!({"driver":""}), json!({"driver":"name\u{202e}"}), json!({"driver":"name\\u202e"})];
@@ -452,7 +480,9 @@ mod tests {
         assert_eq!(cards[1]["title"], "SM7675");
         assert_eq!(cards[2]["rows"][0]["bytes"], 8192);
         assert_eq!(cards[3]["rows"][1]["bytes"], 65536);
+        assert_eq!(cards[3]["ufs_logical_units"], inventory["components"][0]["ufs_logical_units"]);
         assert_eq!(cards[3]["ufs_health"], json!({"pre_eol":1,"uic_link_errors":null}));
+        assert!(cards[4].get("ufs_logical_units").is_none());
         assert!(cards[4].get("ufs_health").is_none());
         assert_eq!(cards[4]["title"], "name\\u202e");
         assert_eq!(cards[35]["title"], "codec-30");
@@ -490,6 +520,7 @@ mod tests {
         put("bus/spi/devices/spi0.0/of_node/compatible", "vendor,touch\0");
         put("devices/1d84000.ufshc/lun0/vendor", " VENDOR \n");
         put("devices/1d84000.ufshc/lun0/model", "UFS\n");
+        put("devices/1d84000.ufshc/lun0/type", "0\n");
         put("devices/1d84000.ufshc/lun0/ioerr_cnt","0x3\n");
         put("devices/1d84000.ufshc/health_descriptor/life_time_estimation_a","0x01\n");
         put("devices/1d84000.ufshc/health_descriptor/life_time_estimation_b","0xFF\n");
@@ -499,11 +530,20 @@ mod tests {
         put("devices/1d84000.ufshc/uic_link_error_count","0\n");
         put("devices/1d84000.ufshc/critical_health","0\n");
         put("class/block/sda/size", "1024\n");
+        put("class/block/sda/queue/logical_block_size", "4096\n");
         put("class/block/sda1/size", "768\n");
         put("class/block/sda1/partition", "1\n");
         for disk in ["sda", "sda1"] {
             symlink(sys.join("devices/1d84000.ufshc/lun0"), sys.join("class/block").join(disk).join("device")).unwrap();
         }
+        put("devices/1d84000.ufshc/lun1/type", "0\n");
+        put("class/block/sdb/size", "0\n");
+        put("class/block/sdb/queue/logical_block_size", "3072\n");
+        symlink(sys.join("devices/1d84000.ufshc/lun1"), sys.join("class/block/sdb/device")).unwrap();
+        put("devices/usb/disk/type", "0\n");
+        put("class/block/sdc/size", "8192\n");
+        put("class/block/sdc/queue/logical_block_size", "512\n");
+        symlink(sys.join("devices/usb/disk"), sys.join("class/block/sdc/device")).unwrap();
         put("class/net/wlan0/device/of_node/compatible", "vendor,board\0qcom,wcn6750\0");
         fs::create_dir(sys.join("class/net/wlan0/phy80211")).unwrap();
         put("class/power_supply/qcom-battmgr-bat/model_name", "Unknown\n");
@@ -524,6 +564,10 @@ mod tests {
         fs::remove_file(sys.join("devices/1d84000.ufshc/uic_link_error_count")).unwrap();
         assert!(component_inventory(&sys)[2]["ufs_health"]["uic_link_errors"].is_null());
         assert_eq!(inventory[2]["capacity_bytes"], 524288_u64);
+        assert_eq!(inventory[2]["ufs_logical_units"], json!([
+            {"name":"sda","capacity_bytes":524288,"logical_block_bytes":4096},
+            {"name":"sdb","capacity_bytes":null,"logical_block_bytes":null},
+        ]));
         assert_eq!(inventory[3]["model"], "qcom,wcn6750");
         put(&format!("{panel}/panel@2/compatible"), "test,ambiguous\0");
         assert!(super::panel(&sys.join("firmware/devicetree/base")).is_none());

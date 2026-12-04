@@ -19,6 +19,7 @@ pub(super) enum Profile {
     NetworkNcm,
     RecoveryEcm,
     Pen,
+    Webcam,
 }
 
 impl Profile {
@@ -30,6 +31,7 @@ impl Profile {
             "network-ncm" => Some(Self::NetworkNcm),
             "recovery-ecm" => Some(Self::RecoveryEcm),
             "pen" => Some(Self::Pen),
+            "webcam" => Some(Self::Webcam),
             _ => None,
         }
     }
@@ -42,6 +44,7 @@ impl Profile {
             Self::NetworkNcm => "network-ncm",
             Self::RecoveryEcm => "recovery-ecm",
             Self::Pen => "pen",
+            Self::Webcam => "webcam",
         }
     }
 
@@ -49,6 +52,7 @@ impl Profile {
         match name {
             "acm.gs0" => matches!(self, Self::AutoAcm | Self::ManualAcm | Self::Network | Self::NetworkNcm),
             super::pen::FUNCTION => self == Self::Pen,
+            crate::uvc_webcam::FUNCTION => self == Self::Webcam,
             "ecm.usb0" => matches!(self, Self::Network | Self::RecoveryEcm),
             "ncm.usb0" => self == Self::NetworkNcm,
             _ => false,
@@ -131,6 +135,9 @@ mod tests {
         assert!(!Profile::AutoAcm.allows("ecm.usb0") && !Profile::RecoveryEcm.allows("acm.gs0"));
         assert!(Profile::parse("other-ecm").is_none());
         assert!(!Profile::ManualAcm.allows("hid.usb0"));
+        assert_eq!(Profile::parse(Profile::Webcam.name()), Some(Profile::Webcam));
+        assert!(Profile::Webcam.allows(crate::uvc_webcam::FUNCTION));
+        assert!(!Profile::Webcam.allows("acm.gs0"));
         assert!(port("port7") && port("port29") && !port("port9-partner"));
         for invalid in ["../usb0", "usb:f", "xxxxxxxxxxxxxxxx", "..", ""] {
             assert!(!iface(invalid));

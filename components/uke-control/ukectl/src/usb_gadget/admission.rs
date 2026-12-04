@@ -143,7 +143,7 @@ pub(super) fn ready(sysfs: &Sysfs, manual: bool, boot_status: impl FnOnce(&[&str
     attached(sysfs)
 }
 
-pub(super) fn pen_ready(sysfs: &Sysfs) -> Result<Provider, Refusal> {
+pub(super) fn native_device_ready(sysfs: &Sysfs) -> Result<Provider, Refusal> {
     let path = sysfs.root().join("sys/firmware/devicetree/base/compatible");
     let compatible = sysfs.attribute_bytes(&path).map_err(|_| Refusal::ProfileMismatch)?
         .ok_or(Refusal::ProfileMismatch)?;

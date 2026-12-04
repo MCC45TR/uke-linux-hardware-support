@@ -14,7 +14,7 @@ const CHANGED: &str = "Runtime PM device or driver changed during sampling";
 
 fn device_name(name: &str) -> bool {
     name.len() <= 128 && name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_-.+:@".contains(&byte))
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_-.,+:@".contains(&byte))
 }
 
 #[derive(PartialEq, Eq)]
@@ -73,15 +73,59 @@ fn power(sys: &Sysfs, path: &Path) -> Power {
     }
 }
 
-fn difference(before: &Power, after: &Power) -> Value {
+#[derive(Serialize)]
+struct Residency {
+    active_ms: Option<u64>,
+    suspended_ms: Option<u64>,
+    counters_decreased: bool,
+}
+
+fn difference(before: &Power, after: &Power) -> Residency {
     let delta = |before, after: Option<u64>| after?.checked_sub(before?);
     let active_ms = delta(before.runtime_active_time_ms, after.runtime_active_time_ms);
     let suspended_ms = delta(before.runtime_suspended_time_ms, after.runtime_suspended_time_ms);
     let decreased = |before, after| matches!((before, after), (Some(a), Some(b)) if b < a);
     let counters_decreased = decreased(before.runtime_active_time_ms, after.runtime_active_time_ms)
         || decreased(before.runtime_suspended_time_ms, after.runtime_suspended_time_ms);
-    json!({"active_ms": if counters_decreased { None } else { active_ms },
-        "suspended_ms": if counters_decreased { None } else { suspended_ms }, "counters_decreased": counters_decreased})
+    Residency {
+        active_ms: if counters_decreased { None } else { active_ms },
+        suspended_ms: if counters_decreased { None } else { suspended_ms },
+        counters_decreased,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum TransitionEvidence {
+    EndpointsChanged,
+    InProgress,
+    OppositeResidency,
+    NoneObserved,
+    Inconclusive,
+}
+
+fn transition_evidence(before: &Power, after: &Power, residency: &Residency) -> TransitionEvidence {
+    use TransitionEvidence::*;
+
+    if residency.counters_decreased {
+        return Inconclusive;
+    }
+    let (current_ms, opposite_ms) = match (before.runtime_status, after.runtime_status) {
+        (Some("suspending" | "resuming"), _) | (_, Some("suspending" | "resuming")) => {
+            return InProgress;
+        }
+        (Some("active"), Some("suspended")) | (Some("suspended"), Some("active")) => {
+            return EndpointsChanged;
+        }
+        (Some("active"), Some("active")) => (residency.active_ms, residency.suspended_ms),
+        (Some("suspended"), Some("suspended")) => (residency.suspended_ms, residency.active_ms),
+        _ => return Inconclusive,
+    };
+    match (current_ms, opposite_ms) {
+        (_, Some(1..)) => OppositeResidency,
+        (Some(1..), Some(0)) => NoneObserved,
+        _ => Inconclusive,
+    }
 }
 
 fn collect(root: &Path, bus: &str, name: &str, interval: Option<u32>, wait: impl FnOnce(Duration)) -> Result<Value, String> {
@@ -114,8 +158,10 @@ fn collect(root: &Path, bus: &str, name: &str, interval: Option<u32>, wait: impl
         if !observed() { return Err(CHANGED.into()); }
         let after = power(&sys, &first_device.path);
         if !observed() { return Err(CHANGED.into()); }
+        let residency = difference(&before, &after);
+        let evidence = transition_evidence(&before, &after, &residency);
         result["sample"] = json!({"requested_interval_ms": interval, "elapsed_ms": started.elapsed().as_millis(),
-            "final_state": after, "residency": difference(&before, &after)});
+            "final_state": after, "residency": residency, "transition_evidence": evidence});
     }
     Ok(result)
 }
@@ -188,6 +234,7 @@ mod tests {
         assert_eq!(reading["state"]["autosuspend_delay_ms"], -1);
         assert_eq!(reading["sample"]["final_state"]["runtime_status"], "suspended");
         assert_eq!(reading["sample"]["residency"], json!({"active_ms": 30, "suspended_ms": 70, "counters_decreased": false}));
+        assert_eq!(reading["sample"]["transition_evidence"], "endpoints_changed");
         assert_eq!(fs::read_to_string(f.device.join("power/control")).unwrap(), "auto\n");
     }
 
@@ -206,6 +253,68 @@ mod tests {
             f.put("runtime_suspended_time", "25\n");
         }).unwrap();
         assert_eq!(reset["sample"]["residency"], json!({"active_ms": null, "suspended_ms": null, "counters_decreased": true}));
+        assert_eq!(reset["sample"]["transition_evidence"], "inconclusive");
+    }
+
+    #[test]
+    fn distinguishes_opposite_residency_from_steady_and_unavailable_samples() {
+        let f = Fixture::new("transitions");
+        f.put("runtime_status", "suspended\n");
+        f.put("runtime_active_time", "200\n");
+        f.put("runtime_suspended_time", "300\n");
+        let steady = f.observe(Some(100), |_| {
+            f.put("runtime_suspended_time", "400\n");
+        }).unwrap();
+        assert_eq!(steady["sample"]["transition_evidence"], "none_observed");
+
+        let wake_and_idle = f.observe(Some(100), |_| {
+            f.put("runtime_active_time", "215\n");
+            f.put("runtime_suspended_time", "485\n");
+        }).unwrap();
+        assert_eq!(wake_and_idle["state"]["runtime_status"], "suspended");
+        assert_eq!(wake_and_idle["sample"]["final_state"]["runtime_status"], "suspended");
+        assert_eq!(wake_and_idle["sample"]["transition_evidence"], "opposite_residency");
+
+        let no_elapsed = f.observe(Some(100), |_| {}).unwrap();
+        assert_eq!(no_elapsed["sample"]["transition_evidence"], "inconclusive");
+        fs::remove_file(f.device.join("power/runtime_active_time")).unwrap();
+        let missing = f.observe(Some(100), |_| {
+            f.put("runtime_suspended_time", "585\n");
+        }).unwrap();
+        assert_eq!(missing["sample"]["transition_evidence"], "inconclusive");
+    }
+
+    #[test]
+    fn uses_endpoint_status_without_duration_counters() {
+        let f = Fixture::new("endpoint-status");
+        f.put("runtime_status", "suspended\n");
+        let waking = f.observe(Some(100), |_| {
+            f.put("runtime_status", "resuming\n");
+        }).unwrap();
+        assert_eq!(waking["sample"]["transition_evidence"], "in_progress");
+        f.put("runtime_status", "suspended\n");
+        let resumed = f.observe(Some(100), |_| {
+            f.put("runtime_status", "active\n");
+        }).unwrap();
+        assert_eq!(resumed["sample"]["transition_evidence"], "endpoints_changed");
+        let unsupported = f.observe(Some(100), |_| {
+            f.put("runtime_status", "unsupported\n");
+        }).unwrap();
+        assert_eq!(unsupported["sample"]["transition_evidence"], "inconclusive");
+    }
+
+    #[test]
+    fn reads_platform_names_from_device_tree() {
+        let f = Fixture::new("device-tree-name");
+        let name = "3d00000.qcom,kgsl-3d0";
+        f.put("runtime_status", "suspended\n");
+        let renamed = f.device.with_file_name(name);
+        fs::rename(&f.device, &renamed).unwrap();
+        symlink(&renamed, f.bus.join("devices").join(name)).unwrap();
+        let reading = snapshot(&f.root, "platform", name, None).unwrap();
+        assert_eq!(reading["device"], name);
+        assert_eq!(reading["state"]["runtime_status"], "suspended");
+        assert!(snapshot(&f.root, "platform", "3d00000.qcom,kgsl-3d0 ../sys", None).is_err());
     }
 
     #[test]

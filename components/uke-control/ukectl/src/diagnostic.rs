@@ -2,6 +2,7 @@
 
 use crate::{collection, diagnostic_jobs as jobs, output, process};
 pub use crate::diagnostic_events::event_summary;
+pub use crate::diagnostic_events::boot_health::boot_health;
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::{self, File, OpenOptions, Permissions};
 use std::io::Write;
@@ -279,7 +280,7 @@ mod tests {
             .collect();
         let expected: &[&[&str]] = &[
             &["hardware", "status"],
-            &["sensors", "list"],
+            &["sensors", "inventory"],
             &["display", "sensor"],
             &["wake", "status"],
             &["usb", "status"],

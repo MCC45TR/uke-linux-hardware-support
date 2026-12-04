@@ -97,7 +97,8 @@ impl Observer {
         Ok(Self { io, online: None, started: None, full: None, capacity: None, history, wake, prediction })
     }
 
-    fn plan(&self, at: Moment, window: Option<&FallbackWindow>, now_ms: i64) -> Option<(u64, ReleaseTiming)> {
+    fn plan(&self, at: Moment, window: Option<&FallbackWindow>, now_ms: i64,
+        allowance: RechargeAllowance) -> Option<(u64, ReleaseTiming)> {
         if self.prediction {
             let predicted = night_schedule::prediction_end(&self.history, now_ms)
                 .zip(self.wake).and_then(|(end, alarm)| {
@@ -108,9 +109,6 @@ impl Observer {
             }
         }
 
-        // The exact quick-type gate remains device-dependent. Until the
-        // fitted value is available, allow the tablet's longer recharge band.
-        let allowance = RechargeAllowance::for_tablet(false, None);
         let delay = match window {
             Some(window) => night_schedule::learned_release_ms(at.local, window, self.wake, allowance),
             None => self.wake.and_then(|wake| night_schedule::history_release_ms(at.local, wake, self.wake, allowance)),
@@ -145,6 +143,7 @@ impl Observer {
         };
         let changed = Some(online) != self.online;
         if !changed && observation == Observation::Input {
+            night_hold::stop_if_wired_source_changed(&mut self.io)?;
             return Ok(None);
         }
         let at = Moment::now()?;
@@ -170,19 +169,28 @@ impl Observer {
             let start = at.deadline(at.local.until_next_night_ms(start_local))
                 .ok_or("night_local_time_unavailable")?;
             let mut next_check = start;
-            if let Some((deadline, timing)) = self.plan(at, window.as_ref(), now_ms) {
+            if let Some((deadline, timing)) = self.plan(at, window.as_ref(), now_ms, RechargeAllowance::TwoHours) {
                 match observation {
                     Observation::NightStart => {
-                        let alarm = night_desktop_alarm::next(at.unix);
-                        if let Some(deadline) = timing.limit_with_alarm(at.unix, deadline, alarm) {
-                            if let Err(reason) = night_hold::begin_automatic(&mut self.io, deadline) {
-                                eprintln!("Uke night hold: {reason}");
-                            }
+                        let fast = if matches!(timing, ReleaseTiming::History(_)) {
+                            self.plan(at, window.as_ref(), now_ms, RechargeAllowance::OneHour)
+                        } else {
+                            None
+                        };
+                        if let Err(reason) = night_hold::begin_automatic(&mut self.io, || {
+                            let alarm = night_desktop_alarm::next(at.unix);
+                            let deadline = timing.limit_with_alarm(at.unix, deadline, alarm)?;
+                            let fast_deadline = fast.and_then(|(later, mode)| {
+                                mode.limit_with_alarm(at.unix, later, alarm)
+                            }).filter(|later| *later > deadline);
+                            Some(night_hold::ReleasePlan { deadline, fast_deadline })
+                        }) {
+                            eprintln!("Uke night hold: {reason}");
                         }
                     }
                     Observation::Input | Observation::Screen => {
                         if self.io.attribute(c"uke_charge_screen").is_ok_and(|value| night_hold::confirmed_screen_blank(&value)) {
-                            next_check = night_recheck(at.unix, start, deadline);
+                            next_check = night_recheck(at.unix, start, deadline, night_hold::release_pending());
                         }
                     }
                     Observation::TimeZone => {}
@@ -206,8 +214,9 @@ impl Observer {
     }
 }
 
-fn night_recheck(now: u64, next_start: u64, release: u64) -> u64 {
+fn night_recheck(now: u64, next_start: u64, release: u64, release_pending: bool) -> u64 {
     const RECHECK_SECONDS: u64 = 15 * 60;
+    if release_pending { return next_start; }
     now.checked_add(RECHECK_SECONDS).filter(|recheck| *recheck < release)
         .map_or(next_start, |recheck| next_start.min(recheck))
 }
@@ -531,10 +540,11 @@ mod tests {
 
     #[test]
     fn a_blank_panel_or_an_attachment_in_the_window_defers_the_recheck() {
-        assert_eq!(night_recheck(100, 2000, 1800), 1000);
-        assert_eq!(night_recheck(100, 2000, 1000), 2000);
-        assert_eq!(night_recheck(100, 900, 1800), 900);
-        assert_eq!(night_recheck(u64::MAX, 2000, 1800), 2000);
+        assert_eq!(night_recheck(100, 2000, 1800, false), 1000);
+        assert_eq!(night_recheck(100, 2000, 1000, false), 2000);
+        assert_eq!(night_recheck(100, 900, 1800, false), 900);
+        assert_eq!(night_recheck(u64::MAX, 2000, 1800, false), 2000);
+        assert_eq!(night_recheck(100, 2000, 1800, true), 2000);
     }
 
     #[test]

@@ -11,6 +11,7 @@ mod night_watch;
 mod policy;
 mod profile;
 mod platform;
+mod pump_observation;
 mod report;
 mod session;
 

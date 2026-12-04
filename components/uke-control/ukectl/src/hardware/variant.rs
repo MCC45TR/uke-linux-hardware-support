@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::{dt_strings, effective_status};
+use super::{dt_strings, effective_status, ufs};
 use crate::sysfs::Sysfs;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -108,6 +108,10 @@ pub fn snapshot(root: &Path) -> Result<Value, String> {
             && names.iter().any(|name| name == "qcom,sm7675"));
     let (product, product_status) = if is_uke { product_snapshot(&sys) } else { (None, "board_unrecognized") };
     let (panel, panel_status) = if is_uke { panel(&sys, &base) } else { (None, "board_unrecognized") };
+    let storage = if is_uke { ufs::storage_capacity(&sys) } else {
+        json!({"status":"board_unrecognized", "technology":null,
+            "kernel_addressable_bytes":null, "logical_units":[]})
+    };
     let memory = sys.attribute(&sys.root().join("proc/meminfo")).ok().flatten().as_deref().and_then(memory_kib);
     let kernel_release = sys.attribute(&sys.root().join("proc/sys/kernel/osrelease")).ok().flatten()
         .filter(|release| !release.is_empty() && release.len() <= 255 && release.bytes().all(|byte|
@@ -118,6 +122,7 @@ pub fn snapshot(root: &Path) -> Result<Value, String> {
         "product": {"model": product, "identification": product_status},
         "panel": {"compatible": panel, "status": panel_status},
         "memory": {"kernel_visible_kib": memory, "retail_capacity_bytes": null},
+        "storage": storage,
         "kernel_release": kernel_release, "android_firmware_release": null, "physical_acceptance": null,
     }))
 }
@@ -176,6 +181,8 @@ mod tests {
         assert_eq!(result["product"]["model"], "POCO Pad X1");
         assert_eq!(result["panel"], json!({"compatible": "xiaomi,o82-42-02-0b", "status": "bound"}));
         assert_eq!(result["memory"]["kernel_visible_kib"], 8_105_000);
+        assert_eq!(result["storage"]["status"], "unavailable");
+        assert!(result["storage"]["technology"].is_null());
         assert_eq!(result["kernel_release"], "7.3.7-13-unstable");
         assert!(result["physical_acceptance"].is_null() && result["android_firmware_release"].is_null());
         let encoded = result.to_string();
@@ -193,5 +200,6 @@ mod tests {
         let foreign = snapshot(&root).unwrap();
         assert!(foreign["board_family"].is_null());
         assert_eq!(foreign["panel"]["status"], "board_unrecognized");
+        assert_eq!(foreign["storage"]["status"], "board_unrecognized");
     }
 }

@@ -206,6 +206,7 @@ pub mod update_status;
 pub mod vrr;
 #[cfg(feature = "backend")]
 pub mod wake;
+pub mod wifi;
 
 #[cfg(feature = "backend")]
 fn monotonic_ns(clock: libc::clockid_t) -> Result<u64, String> {

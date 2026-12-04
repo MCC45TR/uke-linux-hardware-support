@@ -12,7 +12,7 @@ use std::os::unix::{fs::{FileTypeExt, MetadataExt, OpenOptionsExt}, net::UnixStr
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
-use wayland_client::{backend::WaylandError, delegate_noop, protocol::{wl_callback, wl_registry, wl_seat}, Connection, Dispatch, EventQueue, QueueHandle};
+use wayland_client::{backend::WaylandError, delegate_noop, protocol::{wl_callback, wl_registry, wl_seat}, Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::ext::idle_notify::v1::client::{ext_idle_notification_v1 as idle_notification, ext_idle_notifier_v1 as idle_notifier};
 
 const MAX_MESSAGE: usize = 65_536;
@@ -21,7 +21,7 @@ const MPV: &str = "/usr/bin/mpv";
 const MAX_FOLLOWED: usize = 4;
 const PLAYBACK_PROPERTIES: [&str; 6] = ["container-fps", "pause", "fullscreen", "display-names", "video-out-params", "focused"];
 const REQUIRED_PROPERTIES: usize = PLAYBACK_PROPERTIES.len() - 1;
-const USAGE: &str = "Usage: ukectl display content-refresh idle | play FILE... | follow SOCKET [SOCKET...] | restore";
+const USAGE: &str = "Usage: ukectl display content-refresh idle | restore\n       ukectl display content-refresh [--input-grace SECONDS] play FILE... | follow SOCKET [SOCKET...]";
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Mode { id: String, width: u32, height: u32, hz: f64 }
@@ -191,8 +191,13 @@ struct Idle {
     ready: bool,
     ambiguous: bool,
     idle: bool,
+    input_quiet: Option<bool>,
+    input_resumed: bool,
     changed: bool,
 }
+
+#[derive(Clone, Copy)]
+enum IdleKind { Session, Input }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Idle {
     fn event(s: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, q: &QueueHandle<Self>) {
@@ -201,9 +206,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Idle {
                 if s.seat.is_some() { s.ambiguous = true; }
                 else { s.seat = Some((name, registry.bind(name, 1, q, ()))); }
             }
-            wl_registry::Event::Global { name, interface, .. } if interface == "ext_idle_notifier_v1" => {
+            wl_registry::Event::Global { name, interface, version } if interface == "ext_idle_notifier_v1" => {
                 if s.notifier.is_some() { s.ambiguous = true; }
-                else { s.notifier = Some((name, registry.bind(name, 1, q, ()))); }
+                else { s.notifier = Some((name, registry.bind(name, version.min(2), q, ()))); }
             }
             wl_registry::Event::GlobalRemove { name } if s.seat.as_ref().is_some_and(|(id, _)| *id == name)
                 || s.notifier.as_ref().is_some_and(|(id, _)| *id == name) => s.ambiguous = true,
@@ -214,12 +219,35 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Idle {
 impl Dispatch<wl_callback::WlCallback, ()> for Idle {
     fn event(s: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) { s.ready = true; }
 }
-impl Dispatch<idle_notification::ExtIdleNotificationV1, ()> for Idle {
-    fn event(s: &mut Self, _: &idle_notification::ExtIdleNotificationV1, event: idle_notification::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        match event {
-            idle_notification::Event::Idled => { s.idle = true; s.changed = true; }
-            idle_notification::Event::Resumed => { s.idle = false; s.changed = true; }
-            _ => (),
+impl Dispatch<idle_notification::ExtIdleNotificationV1, IdleKind> for Idle {
+    fn event(s: &mut Self, _: &idle_notification::ExtIdleNotificationV1, event: idle_notification::Event, kind: &IdleKind, _: &Connection, _: &QueueHandle<Self>) {
+        let quiet = match event {
+            idle_notification::Event::Idled => true,
+            idle_notification::Event::Resumed => false,
+            _ => return,
+        };
+        s.notification(*kind, quiet);
+    }
+}
+
+impl Idle {
+    fn notification(&mut self, kind: IdleKind, quiet: bool) {
+        match kind {
+            IdleKind::Session => self.idle = quiet,
+            IdleKind::Input => {
+                self.input_quiet = Some(quiet);
+                self.input_resumed = !quiet;
+            }
+        }
+        self.changed = true;
+    }
+
+    fn refresh_request(&self, cadence: Cadence) -> (Option<f64>, bool) {
+        if self.input_quiet == Some(false) { return (None, false); }
+        match cadence {
+            Cadence::Idle => (None, self.idle),
+            Cadence::Video(fps) => (Some(fps), false),
+            Cadence::Uncertain => (None, false),
         }
     }
 }
@@ -444,7 +472,28 @@ fn next_events(connection: &Connection, queue: &mut EventQueue<Idle>, idle: &mut
 
 enum Playback<'a> { Idle, Play(&'a [OsString]), Follow(&'a [OsString]) }
 
-fn session(signals: &Signals, state: &mut Session, runtime: &Path, playback: Playback<'_>) -> Result<u8, String> {
+fn invocation(args: &[OsString]) -> Result<(Option<Playback<'_>>, Option<u32>), (String, u8)> {
+    let usage = || (USAGE.into(), 64);
+    let (args, grace) = match args {
+        [option, seconds, rest @ ..] if option == "--input-grace" => {
+            let seconds = seconds.to_str().filter(|value| token(value))
+                .and_then(|value| value.parse::<u32>().ok()).filter(|seconds| (1..=120).contains(seconds))
+                .ok_or_else(usage)?;
+            (rest, Some(seconds * 1000))
+        }
+        _ => (args, None),
+    };
+    let playback = match args {
+        [mode] if mode == "restore" && grace.is_none() => None,
+        [mode] if mode == "idle" && grace.is_none() => Some(Playback::Idle),
+        [mode, paths @ ..] if mode == "follow" && (1..=MAX_FOLLOWED).contains(&paths.len()) => Some(Playback::Follow(paths)),
+        [mode, files @ ..] if mode == "play" && !files.is_empty() => Some(Playback::Play(files)),
+        _ => return Err(usage()),
+    };
+    Ok((playback, grace))
+}
+
+fn session(signals: &Signals, state: &mut Session, runtime: &Path, playback: Playback<'_>, grace: Option<u32>) -> Result<u8, String> {
     let connection = Connection::connect_to_env().map_err(|_| "Wayland display unavailable")?;
     let mut queue = connection.new_event_queue();
     let handle = queue.handle();
@@ -457,7 +506,14 @@ fn session(signals: &Signals, state: &mut Session, runtime: &Path, playback: Pla
     }
     let notifier = idle.notifier.as_ref().filter(|_| idle.ready && !idle.ambiguous).ok_or("The Wayland idle notification interface is unavailable")?;
     let seat = idle.seat.as_ref().ok_or("The active Wayland seat is unavailable")?;
-    let _tracker = notifier.1.get_idle_notification(15_000, &seat.1, &handle, ());
+    let _tracker = notifier.1.get_idle_notification(15_000, &seat.1, &handle, IdleKind::Session);
+    let _input_tracker = if let Some(milliseconds) = grace {
+        if notifier.1.version() < 2 {
+            return Err("Input grace requires the Wayland idle notification interface version 2".into());
+        }
+        idle.input_quiet = Some(false);
+        Some(notifier.1.get_input_idle_notification(milliseconds, &seat.1, &handle, IdleKind::Input))
+    } else { None };
     let mut players = match playback {
         Playback::Idle => Vec::new(),
         Playback::Play(files) => vec![Player::open(files, &state.record.connector)?],
@@ -485,25 +541,17 @@ fn session(signals: &Signals, state: &mut Session, runtime: &Path, playback: Pla
         }
         if changed { refresh = Some(now + Duration::from_millis(600)); }
         let idle_changed = std::mem::take(&mut idle.changed);
-        if refresh.map_or(idle_changed, |when| now >= when) {
-            match cadence(&players, &state.record.connector) {
-                Cadence::Idle => state.update(None, idle.idle)?,
-                Cadence::Uncertain => state.update(None, false)?,
-                Cadence::Video(fps) => state.update(Some(fps), false)?,
-            }
+        if idle.input_resumed || refresh.map_or(idle_changed, |when| now >= when) {
+            let (fps, allow_idle) = idle.refresh_request(cadence(&players, &state.record.connector));
+            state.update(fps, allow_idle)?;
+            idle.input_resumed = false;
             refresh = None;
         }
     }
 }
 
 pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
-    let playback = match args {
-        [mode] if mode == "restore" => None,
-        [mode] if mode == "idle" => Some(Playback::Idle),
-        [mode, paths @ ..] if mode == "follow" && (1..=MAX_FOLLOWED).contains(&paths.len()) => Some(Playback::Follow(paths)),
-        [mode, files @ ..] if mode == "play" && !files.is_empty() => Some(Playback::Play(files)),
-        _ => return Err((USAGE.into(), 64)),
-    };
+    let (playback, grace) = invocation(args)?;
     let result = || -> Result<u8, String> {
         if unsafe { libc::getuid() } == 0 || boot::require_board().is_err() || env::var_os("WAYLAND_DISPLAY").is_none_or(|value| value.is_empty()) {
             return Err("Run content refresh as the active POCO Pad X1 Wayland user".into());
@@ -513,7 +561,7 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
         let journal = directory.join("uke-content-refresh.json");
         let Some(playback) = playback else { recover(&journal)?; return Ok(0); };
         let mut current = Session::start(journal)?;
-        let outcome = session(&signals, &mut current, &directory, playback);
+        let outcome = session(&signals, &mut current, &directory, playback, grace);
         recover(&current.journal)?;
         outcome
     };
@@ -523,6 +571,41 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_grace_is_opt_in_and_bounded_for_play_and_follow() {
+        let follow = ["--input-grace", "3", "follow", "/run/user/test/a.sock"].map(OsString::from);
+        assert!(matches!(invocation(&follow), Ok((Some(Playback::Follow(_)), Some(3000)))));
+        let play = ["--input-grace", "120", "play", "movie.mkv"].map(OsString::from);
+        assert!(matches!(invocation(&play), Ok((Some(Playback::Play(_)), Some(120_000)))));
+        let ordinary = ["play", "movie.mkv"].map(OsString::from);
+        assert!(matches!(invocation(&ordinary), Ok((Some(Playback::Play(_)), None))));
+        for invalid in [
+            &["--input-grace", "0", "play", "movie.mkv"][..],
+            &["--input-grace", "121", "follow", "socket"],
+            &["--input-grace", "+3", "follow", "socket"],
+            &["--input-grace", "3", "restore"],
+            &["--input-grace", "3", "idle"],
+        ] {
+            let args: Vec<_> = invalid.iter().map(OsString::from).collect();
+            assert!(matches!(invocation(&args), Err((_, 64))));
+        }
+    }
+
+    #[test]
+    fn input_resume_restores_baseline_even_if_the_session_still_reports_idle() {
+        let mut idle = Idle::default();
+        assert_eq!(idle.refresh_request(Cadence::Video(24.0)), (Some(24.0), false));
+        idle.input_quiet = Some(false);
+        idle.notification(IdleKind::Session, true);
+        assert_eq!(idle.refresh_request(Cadence::Video(24.0)), (None, false));
+        assert_eq!(idle.refresh_request(Cadence::Idle), (None, false));
+        idle.notification(IdleKind::Input, true);
+        assert_eq!(idle.refresh_request(Cadence::Video(24.0)), (Some(24.0), false));
+        idle.notification(IdleKind::Input, false);
+        assert_eq!(idle.refresh_request(Cadence::Idle), (None, false));
+        assert_eq!(idle.refresh_request(Cadence::Video(24.0)), (None, false));
+    }
 
     #[test]
     fn playback_observer_requires_only_matching_property_events_and_never_controls_the_peer() {

@@ -9,18 +9,21 @@ use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt
 use std::path::{Path, PathBuf};
 
 use crate::signals;
+use crate::sysfs::Sysfs;
+use crate::uvc_webcam;
 
-use super::contract::{HOST_MAC, NETWORK_MAC, Profile, RECOVERY_MAC, name, state_line};
-use super::{pen, tool};
+use super::contract::{HOST_MAC, NETWORK_MAC, Profile, RECOVERY_MAC, iface, name, state_line};
+use super::{pen, tool, webcam};
 
 const CONFIGFS: &str = "/sys/kernel/config";
 const CONFIGFS_MAGIC: libc::c_long = 0x6265_6570;
-const GADGET: &str = "usb_gadget/uke_debug";
-const FUNCTIONS: [(&str, &str); 4] = [
+pub(super) const GADGET_NAME: &str = "uke_debug";
+const FUNCTIONS: [(&str, &str); 5] = [
     ("acm.gs0", "usb_f_acm"),
     ("ecm.usb0", "usb_f_ecm"),
     ("ncm.usb0", "usb_f_ncm"),
     (pen::FUNCTION, "usb_f_hid"),
+    (uvc_webcam::FUNCTION, "usb_f_uvc"),
 ];
 
 const OWNER: &str = "usb-gadget-owner";
@@ -44,7 +47,7 @@ pub(super) fn content(path: &Path) -> Result<String, String> {
     Ok(state_line(&text).to_owned())
 }
 
-fn control(path: &Path, value: &str) -> Result<(), String> {
+pub(super) fn control(path: &Path, value: &str) -> Result<(), String> {
     control_bytes(path, format!("{value}\n").as_bytes())
 }
 
@@ -103,7 +106,7 @@ pub(super) struct Gadget {
 
 impl Gadget {
     pub(super) fn real() -> Self {
-        Self { node: Path::new(CONFIGFS).join(GADGET), state: PathBuf::from("/run/senemos-uke"), owner: 0 }
+        Self { node: Path::new(CONFIGFS).join("usb_gadget").join(GADGET_NAME), state: PathBuf::from("/run/senemos-uke"), owner: 0 }
     }
 
     pub(super) fn private_state(&self) -> Result<(), String> {
@@ -245,9 +248,49 @@ impl Gadget {
         Ok(())
     }
 
+    fn maintenance_session(&self, sysfs: &Sysfs, udc: &str) -> Result<serde_json::Value, String> {
+        require(self.validate_owned()? == Profile::NetworkNcm, "USB maintenance profile is unavailable")?;
+        require(content(&self.node.join("UDC"))? == udc, "USB maintenance controller is no longer bound")?;
+        let interface = content(&self.node.join("functions/ncm.usb0/ifname"))?;
+        require(iface(&interface), "Invalid USB maintenance interface name")?;
+        let address = sysfs.root().join("sys/class/net").join(&interface).join("address");
+        require(sysfs.attribute(&address)?.as_deref() == Some(NETWORK_MAC),
+            "USB maintenance interface identity differs")?;
+
+        let line = self.acm_line()?.ok_or("USB maintenance serial line is unavailable")?;
+        let serial = format!("/dev/{line}");
+        require(fs::symlink_metadata(&serial).is_ok_and(|metadata| metadata.file_type().is_char_device()),
+            "USB maintenance serial device is unavailable")?;
+        require(Path::new(SYSTEMD).is_dir(), "USB maintenance login requires the system service manager")?;
+        let unit = format!("serial-getty@{line}.service");
+        tool::run("systemctl", &["--no-block", "start", &unit], 4)?;
+        Ok(serde_json::json!({"bound":true, "network_interface":interface, "serial_device":serial,
+            "serial_login_requested":true}))
+    }
+
+    pub(super) fn bind_maintenance(&self, sysfs: &Sysfs, udc: &str, ready: impl Fn() -> Result<(), String>)
+        -> Result<serde_json::Value, String>
+    {
+        let created = !self.exists();
+        self.bind(Profile::NetworkNcm, udc, &ready)?;
+        let session = ready().and_then(|()| self.maintenance_session(sysfs, udc));
+        match session {
+            Err(error) if created => {
+                self.stop_if(Profile::NetworkNcm)
+                    .map_err(|cleanup| format!("{error}. USB maintenance cleanup: {cleanup}"))?;
+                Err(error)
+            }
+            result => result,
+        }
+    }
+
     pub(super) fn cleanup(&self) -> Result<(), String> {
         mount_configfs(false)?;
-        self.validate_owned()?;
+        let profile = self.validate_owned()?;
+        let uvc = self.node.join("functions").join(uvc_webcam::FUNCTION);
+        if profile == Profile::Webcam {
+            webcam::validate_links(&uvc)?;
+        }
         let bind = self.node.join("UDC");
         if bind.exists() && !content(&bind)?.is_empty() {
             control(&bind, "")?;
@@ -259,6 +302,9 @@ impl Gadget {
                 require(self.link_is(function), "unknown USB gadget link")?;
                 fs::remove_file(link).map_err(reason)?;
             }
+        }
+        if profile == Profile::Webcam {
+            webcam::remove(&uvc)?;
         }
         for path in ["configs/c.1/strings/0x409", "configs/c.1", "functions/acm.gs0", "functions/ecm.usb0", "functions/ncm.usb0", "functions/hid.pen", "strings/0x409"] {
             let path = self.node.join(path);
@@ -315,10 +361,15 @@ impl Gadget {
             Profile::NetworkNcm => "Uke USB maintenance",
             Profile::RecoveryEcm => "Uke USB recovery",
             Profile::Pen => "Uke USB pen",
+            Profile::Webcam => "Uke USB webcam",
             _ => "Uke USB debug",
         };
-        if profile == Profile::Pen {
-            control(&self.node.join("bcdDevice"), "0x0201")?;
+        if let Some(version) = match profile {
+            Profile::Pen => Some("0x0201"),
+            Profile::Webcam => Some("0x0202"),
+            _ => None,
+        } {
+            control(&self.node.join("bcdDevice"), version)?;
         }
         for (path, value) in [
             ("strings/0x409/manufacturer", "Senemos"), ("strings/0x409/product", product),
@@ -339,6 +390,8 @@ impl Gadget {
                 control(&path.join("no_out_endpoint"), "1")?;
                 control(&path.join("report_length"), &pen::REPORT_LENGTH.to_string())?;
                 control_bytes(&path.join("report_desc"), &pen::descriptor(pen_size))?;
+            } else if function == uvc_webcam::FUNCTION {
+                webcam::configure(&path)?;
             }
             symlink(path, self.node.join("configs/c.1").join(function)).map_err(reason)?;
         }

@@ -176,14 +176,6 @@ pub(super) enum RechargeAllowance {
 }
 
 impl RechargeAllowance {
-    pub(super) fn for_tablet(fast_class: bool, quick_type: Option<u32>) -> Self {
-        if fast_class && quick_type.is_some_and(|quick_type| quick_type != 1) {
-            Self::OneHour
-        } else {
-            Self::TwoHours
-        }
-    }
-
     fn millis(self) -> i64 {
         match self {
             Self::OneHour => HOUR,
@@ -392,12 +384,7 @@ mod tests {
     }
 
     #[test]
-    fn tablet_allowance_and_wake_time_follow_the_stock_contract() {
-        use RechargeAllowance::{OneHour, TwoHours};
-        assert_eq!(RechargeAllowance::for_tablet(false, Some(2)), TwoHours);
-        assert_eq!(RechargeAllowance::for_tablet(true, Some(1)), TwoHours);
-        assert_eq!(RechargeAllowance::for_tablet(true, None), TwoHours);
-        assert_eq!(RechargeAllowance::for_tablet(true, Some(2)), OneHour);
+    fn wake_time_follows_the_stock_clock_format() {
         assert_eq!(LocalTime::parse("07:30"), Some(time(7, 30)));
         for invalid in ["7:30", "07:60", "24:00", "07:+1", "0700"] {
             assert_eq!(LocalTime::parse(invalid), None);

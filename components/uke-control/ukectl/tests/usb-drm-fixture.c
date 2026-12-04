@@ -34,9 +34,14 @@ drmVersionPtr drmGetVersion(int fd) {
 
 void drmFreeVersion(drmVersionPtr version) { assert(version != NULL); }
 
+static int is_msm_kms_device(int fd) {
+    drmVersionPtr version = drmGetVersion(fd);
+    return version && (strcmp(version->name, "msm") == 0 || strcmp(version->name, "msm-kms") == 0);
+}
+
 drmModeResPtr drmModeGetResources(int fd) {
     static drmModeRes resources = {.count_connectors = 4, .connectors = connector_ids};
-    assert(drmGetVersion(fd)->name_len == 3);
+    assert(is_msm_kms_device(fd));
     return &resources;
 }
 
@@ -56,7 +61,7 @@ drmModeConnectorPtr drmModeGetConnectorCurrent(int fd, uint32_t id) {
     static drmModeConnector malformed = {
         .connector_id = 14, .connector_type = DRM_MODE_CONNECTOR_DisplayPort, .count_modes = 513,
     };
-    assert(drmGetVersion(fd)->name_len == 3);
+    assert(is_msm_kms_device(fd));
     switch (id) {
     case 11: return &dsi;
     case 12: return &dp;
@@ -78,7 +83,7 @@ void drmModeFreeConnector(drmModeConnectorPtr connector) { assert(connector != N
 drmModePropertyPtr drmModeGetProperty(int fd, uint32_t id) {
     static drmModePropertyRes bpc = {.name = "max bpc"};
     static drmModePropertyRes edid = {.name = "EDID"};
-    assert(drmGetVersion(fd)->name_len == 3 && (id == 1 || id == 2));
+    assert(is_msm_kms_device(fd) && (id == 1 || id == 2));
     return id == 1 ? &bpc : &edid;
 }
 
@@ -86,7 +91,7 @@ void drmModeFreeProperty(drmModePropertyPtr property) { assert(property != NULL)
 
 drmModeEncoderPtr drmModeGetEncoder(int fd, uint32_t id) {
     static drmModeEncoder encoder = {.crtc_id = 31};
-    assert(drmGetVersion(fd)->name_len == 3 && (id == 21 || id == 22));
+    assert(is_msm_kms_device(fd) && (id == 21 || id == 22));
     return &encoder;
 }
 
@@ -94,7 +99,7 @@ void drmModeFreeEncoder(drmModeEncoderPtr encoder) { assert(encoder != NULL); }
 
 drmModeCrtcPtr drmModeGetCrtc(int fd, uint32_t id) {
     static drmModeCrtc crtc = {.crtc_id = 31, .mode_valid = 1, .x = 17, .y = 19};
-    assert(drmGetVersion(fd)->name_len == 3 && id == 31);
+    assert(is_msm_kms_device(fd) && id == 31);
     crtc.mode = modes[0];
     return &crtc;
 }
