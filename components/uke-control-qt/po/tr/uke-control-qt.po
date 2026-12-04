@@ -3888,3 +3888,57 @@ msgstr "Kısayol oluşturulamadı. Aynı kısayolun zaten var olup olmadığın�
 
 msgid "Shortcut added to the Applications menu."
 msgstr "Kısayol Uygulamalar menüsüne eklendi."
+
+msgid "Face unlock"
+msgstr "Yüzle kilit açma"
+
+msgid "Enroll or remove a face for the Plasma lock screen"
+msgstr "Plasma kilit ekranı için yüz kaydedin veya kaydı silin"
+
+msgid "Unlock your Plasma session with the front camera. Your face template is stored on this device. Use your password whenever face verification is unavailable."
+msgstr "Ön kamerayla Plasma oturumunuzun kilidini açın. Yüz şablonunuz bu aygıtta saklanır. Yüz doğrulaması kullanılamadığında parolanızı kullanın."
+
+msgid "The RGB camera has limited protection against photos and videos. Use your password if you need stronger protection."
+msgstr "RGB kamera, fotoğraf ve videolara karşı sınırlı koruma sağlar. Daha güçlü koruma için parolanızı kullanın."
+
+msgid "Enrollment"
+msgstr "Yüz kaydı"
+
+msgid "Face enrolled"
+msgstr "Yüz kaydedildi"
+
+msgid "Enroll again"
+msgstr "Yeniden kaydet"
+
+msgid "Enroll face"
+msgstr "Yüz kaydet"
+
+msgid "Remove face and turn off"
+msgstr "Yüz kaydını sil ve kapat"
+
+msgid "Look at the front camera in even light after authentication."
+msgstr "Kimliğinizi doğruladıktan sonra eşit aydınlatmada ön kameraya bakın."
+
+msgid "Authenticate and enroll"
+msgstr "Kimliği doğrula ve kaydet"
+
+msgid "Face unlock requires the Uke face verification service and Plasma."
+msgstr "Yüzle kilit açmak için Uke yüz doğrulama hizmeti ve Plasma gerekir."
+
+msgid "The enrollment changed, but Plasma’s face setting could not be saved."
+msgstr "Yüz kaydı değişti ancak Plasma’nın yüzle kilit açma ayarı kaydedilemedi."
+
+msgid "Face saved. Choose Face on the next Plasma lock screen."
+msgstr "Yüzünüz kaydedildi. Plasma kilit ekranı açıldığında Yüz seçeneğini seçin."
+
+msgid "The camera could not verify one live face. Face the camera in even light and try again."
+msgstr "Kamera tek bir canlı yüz doğrulayamadı. Eşit aydınlatmada kameraya bakıp yeniden deneyin."
+
+msgid "Face verification is busy. Try again in a moment."
+msgstr "Yüz doğrulaması meşgul. Biraz sonra yeniden deneyin."
+
+msgid "Face enrollment was cancelled."
+msgstr "Yüz kaydı iptal edildi."
+
+msgid "Face verification is unavailable for this session."
+msgstr "Bu oturumda yüz doğrulaması kullanılamıyor."

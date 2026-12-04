@@ -81,6 +81,11 @@ fn sensor_query_uses_the_shared_read_only_review_and_deadline() {
     assert_eq!(review.action_id(), "sensors.once");
     assert_eq!(review.arguments(), ["/usr/bin/uke-control", "--json", "sensors", "--once"]);
     assert_eq!(review.admit(Mode::ReadOnly, Language::English, "", false), Ok(Execution::Capture));
+    let inventory = capture_review("sensors.inventory", "{}").unwrap();
+    assert_eq!(inventory.arguments(), ["/usr/bin/uke-control", "--json", "sensors", "inventory", "--include-desktop"]);
+    let sample = capture_review("sensors.sample", r#"{"source":"SensorProxy/LightLevel"}"#).unwrap();
+    assert_eq!(sample.arguments(), ["/usr/bin/uke-control", "--json", "sensors", "sample", "SensorProxy/LightLevel"]);
+    assert!(capture_review("sensors.sample", r#"{"source":"--once"}"#).is_err());
     assert_eq!(review.capture_timeout(), Some(std::time::Duration::from_secs(20)));
     assert!(capture_review("update.apply", "{}").is_err());
 }

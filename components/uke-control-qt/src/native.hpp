@@ -23,6 +23,7 @@ extern "C" bool uke_qt_settings_reads_busy(const UkeQtSettingsReads *reads);
 extern "C" void uke_qt_settings_reads_clear(UkeQtSettingsReads *reads);
 extern "C" bool uke_qt_settings_reads_waiting(const UkeQtSettingsReads *reads, const char *id);
 extern "C" bool uke_qt_settings_reads_finish(UkeQtSettingsReads *reads, const char *id);
+extern "C" void uke_qt_settings_reads_charging_sources(UkeQtSettingsReads *reads);
 extern "C" bool uke_qt_settings_reads_display_plan(UkeQtSettingsReads *reads, int depth, bool usb_page);
 extern "C" bool uke_qt_settings_reads_display(UkeQtSettingsReads *reads, bool simulation, bool restricted,
                                                bool display_page);

@@ -340,7 +340,11 @@ fn sensor_group(source: &str) -> &'static str {
 }
 
 fn status_kind(status: &str) -> &'static str {
-    ["cached", "read", "unavailable"].into_iter().find(|prefix| status.starts_with(*prefix)).unwrap_or("other")
+    match status {
+        "unavailable (kernel timeout)" => "timeout",
+        "publisher_stale" | "sample_stale" => "stale",
+        _ => ["cached", "read", "unavailable"].into_iter().find(|prefix| status.starts_with(*prefix)).unwrap_or("other"),
+    }
 }
 
 impl Monitor {
@@ -367,10 +371,12 @@ impl Monitor {
                 else { continue };
             let status = reading["status"].as_str().unwrap_or_default();
             let kind = status_kind(status);
-            let value = reading["value"].as_f64().filter(|value| kind != "unavailable" && value.is_finite());
+            let available = !matches!(kind, "unavailable" | "timeout" | "stale");
+            let value = reading["value"].as_f64().filter(|value| available && value.is_finite());
             catalog.push(json!({"id":id,"label":truncate(&reading["label"],160),
                 "unit":truncate(&reading["unit"],40),"group":sensor_group(id)}));
-            values.insert(id.into(), json!({"value":value,"text":truncate(&reading["text"],256),
+            let text = if available { truncate(&reading["text"], 256) } else { String::new() };
+            values.insert(id.into(), json!({"value":value,"text":text,
                 "status":truncate(&reading["status"],200),"statusKind":kind}));
         }
         if !self.sensor.is_empty() {

@@ -259,6 +259,15 @@ FormCard.FormCardPage {
         }
     }
     PagePanel {
+        active: page.topicId === "face-unlock"
+        sourceComponent: Component {
+            FaceUnlockPanel {
+                settings: page.settings
+                readOnly: backend.readOnly || backend.simulation
+            }
+        }
+    }
+    PagePanel {
         active: page.topicId === "remote-desktop"
         sourceComponent: Component {
             RemoteDesktopPanel {

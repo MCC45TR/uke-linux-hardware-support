@@ -31,6 +31,8 @@ class KernelManager : public QObject {
     std::unique_ptr<QSocketNotifier> writeNotifier_;
     std::unique_ptr<UkeQtMonitor, decltype(&uke_qt_monitor_drop)> monitor_{uke_qt_monitor_new(), uke_qt_monitor_drop};
     QVariantList devices_,sensors_;
+    QString selectedSensor_;
+    std::uint64_t sensorSelectionRevision_ = 0;
     QVariantMap state_,review_;
     std::unique_ptr<UkeQtTimeline, decltype(&uke_qt_timeline_drop)> history_{
         uke_qt_timeline_new(), uke_qt_timeline_drop};
@@ -41,7 +43,8 @@ class KernelManager : public QObject {
     void finishMonitorRead(const QByteArray &snapshot);
     void accept(const QByteArray &snapshot);
     void startSensorRead();
-    void acceptSensors(const QByteArray &snapshot);
+    void acceptSensors(const QByteArray &snapshot, bool inventory = true);
+    void failSensorRead(const QString &message);
     void failure(const QString &message);
     void finishWrite(UkeQtKernelSettingOutcome outcome, const QString &error, unsigned generation);
     QString sessionReport(bool includeSamples) const;

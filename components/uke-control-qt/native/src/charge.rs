@@ -126,11 +126,14 @@ fn snapshot(sys: &Path, previous: bool) -> Value {
     }
     match measurement(source, "online", 0, 1) {
         Some(0) => return json!({"connected":false,"state":"disconnected_during_sample"}),
-        Some(1) if source_epoch(source) == Some(epoch) => (),
+        Some(1) if source_epoch(source).as_ref() == Some(&epoch) => (),
         _ => {
             report["state"] = json!("source_changed_during_sample");
             return report;
         }
+    }
+    if wired {
+        report["wired_source"] = json!(format!("{}:{}:{}", epoch.instance, epoch.firmware, epoch.source));
     }
     report["rows"] = json!(rows);
     report["incomplete_input"] = json!(v.is_none() || a.is_none());

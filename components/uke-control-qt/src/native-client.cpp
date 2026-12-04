@@ -24,7 +24,8 @@ constexpr std::array effects{"read", "local_file", "device", "packages", "mainte
 constexpr std::array accessTypes{"user", "active_local_session", "root"};
 constexpr std::array presentations{"capture", "terminal"};
 constexpr std::array kinds{"choice", "integer", "path", "absolute_path", "identifier", "interface",
-                           "usb_device", "input_device", "partition_uuid", "rgb_hex", "swap_size", "repository", "clock_time"};
+                           "usb_device", "input_device", "partition_uuid", "rgb_hex", "swap_size", "repository", "clock_time",
+                           "sensor_source"};
 
 template <typename Enum, std::size_t Size>
 Enum tag(const QJsonValue &value, const std::array<const char *, Size> &names) {

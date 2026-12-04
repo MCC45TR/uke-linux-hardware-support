@@ -14,7 +14,7 @@ enum class Effect { read, local_file, device, packages, maintenance, publish };
 enum class Access { user, active_session, root };
 enum class Presentation { capture, terminal };
 enum class Kind { choice, integer, path, absolute_path, identifier, interface,
-                  usb_device, input_device, partition_uuid, color, swap_size, repository, clock_time };
+                  usb_device, input_device, partition_uuid, color, swap_size, repository, clock_time, sensor_source };
 struct Choice { std::string value; Text title, description; };
 struct Parameter {
   std::string id;

@@ -198,6 +198,18 @@ QVariantList informationRows(const QString &id,const QJsonObject &data) {
   walk(d,0);return rows;
 }
 Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),audioOutputs_(restricted,fixture_.enabled),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
+  connect(&chargeTelemetry_, &ChargeTelemetry::changed, this, [this] {
+    const auto source = chargeTelemetry_.state().value("wiredSource").toString();
+    if (source == wiredChargingSource_) return;
+    wiredChargingSource_ = source;
+    pdContractSource_.clear();
+    pumpObservationSource_.clear();
+    if (!source.isEmpty() && topic_ && topic_->id == "charging" && !restricted_) {
+      uke_qt_settings_reads_charging_sources(reads_.get());
+      next();
+    }
+    emit changed();
+  });
   connect(&deviceInventory_,&QFutureWatcher<QByteArray>::finished,this,[this] {
     deviceBoard_=deviceInventory_.result();
     deviceInventoryLoading_=false;
@@ -322,12 +334,20 @@ QVariantList Settings::information()const {
       try { title=friendlyTitle(action(id.toStdString())); } catch(const std::exception &) {}
     }
     QVariantList sections;
-    if(cached && kernel)
-      sections=kernelInformationSections(id,data_.value(id));
+    if(cached && kernel) {
+      const auto snapshot = data_.value(id);
+      const bool showWired = id != "kernel.charging-observations" || fixture_.enabled ||
+          (!failed && !wiredChargingSource_.isEmpty() &&
+           pumpObservationSource_ == wiredChargingSource_);
+      sections=kernelInformationSections(id,snapshot,showWired);
+    }
     if(sections.isEmpty()) {
       auto rows=cached && !kernel ? informationRows(id,data_.value(id)) : QVariantList{};
       QVariantMap card{{"key",id},{"title",title},{"rows",rows}};
       if (id=="battery.protocol" && topic_->id=="charging") {
+        if (!fixture_.enabled && (failed || wiredChargingSource_.isEmpty() ||
+                                  pdContractSource_ != wiredChargingSource_))
+          continue;
         rows.removeIf([](const QVariant &entry) {
           return !entry.toMap().value("key").toString().startsWith("pd-");
         });
@@ -733,7 +753,7 @@ bool Settings::open(const QString &id) {
   }return false;
 }
 void Settings::refresh() {
-  stop();notice_.clear();flashlightError_.clear();if(!topic_)return;
+  stopReads();notice_.clear();flashlightError_.clear();if(!topic_)return;
   QJsonArray cached;
   if (topic_->id == "about" && fixture_.enabled) {
     for (auto it = data_.constBegin(); it != data_.constEnd(); ++it)
@@ -754,8 +774,11 @@ void Settings::refresh() {
   if (refresh.monitor && topic_) manager_.open(topic_->id);
 }
 void Settings::stop() {
-  miracast_.stop();
   chargeTelemetry_.setActive(false);
+  stopReads();
+}
+void Settings::stopReads() {
+  miracast_.stop();
   manager_.pause();
   const auto stopped = currentRead();
   if (!stopped.isEmpty()) errors_[stopped] = i18n("Read stopped. Use Refresh to try again.");
@@ -798,6 +821,7 @@ void Settings::next() {
   const auto id = QString::fromUtf8(selection.id);
   emit changed();
   if (currentRead() != id) return;
+  if (id == "battery.protocol") pdSourceAtRead_ = wiredChargingSource_;
   try {
     if (selection.source == UkeQtSettingsReadRefused)
       throw std::runtime_error("This observation requires explicit options or terminal access");
@@ -839,6 +863,9 @@ void Settings::finish(const Result &r) {
       notice_=errors_.value(id);
   } else {
     const auto d = QJsonDocument::fromJson(QByteArray(accepted.get())).object();
+    if (id == "battery.protocol") pdContractSource_ = pdSourceAtRead_;
+    if (id == "kernel.charging-observations")
+      pumpObservationSource_ = d.value("wired_source").toString();
     data_[id]=d;errors_.remove(id);updated_=QDateTime::currentDateTime().toString(QLocale().timeFormat(QLocale::ShortFormat));stamps_[id]=updated_;
     if (id.startsWith("display.plan-rgb") && d.value("schema") == "org.uke.control.display.plan.v1") {
       displayPlanConnectors_.clear();

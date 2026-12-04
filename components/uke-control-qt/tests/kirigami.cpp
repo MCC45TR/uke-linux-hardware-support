@@ -368,6 +368,7 @@ private slots:
         case Kind::repository: value = "example/synthetic-test"; break;
         case Kind::identifier: value = "synthetic"; break;
         case Kind::clock_time: value = "07:30"; break;
+        case Kind::sensor_source: value = "bus/iio/devices/iio:device4/in_illuminance_raw"; break;
         }
         bridge.setDraft(QString::fromStdString(p.id), value);
       }
@@ -839,6 +840,13 @@ private slots:
     QCOMPARE(pumpRows[1].toMap().value("value").toString(),QString("724"));
     QCOMPARE(pumpRows[2].toMap().value("value").toString(),QString("0"));
     QCOMPARE(pumpRows[3].toMap().value("value").toString(),QString("5166"));
+    const auto detachedPump=kernelInformationSections("kernel.charging-observations", QJsonObject{
+      {"available",true},{"night_charging_enabled",true},{"night_mode_available",true},
+      {"charge_pump_primary_ibus_raw",724},{"charge_pump_vbus_raw",5166},{"reported_hvdcp_type","hvdcp3p5"}}, false);
+    const auto detachedMode=detachedPump.last().toMap();
+    QCOMPARE(detachedMode.value("rows").toList().size(),1);
+    QCOMPARE(detachedMode.value("rows").toList().first().toMap().value("value").toString(),QString("Enabled"));
+    QVERIFY(detachedMode.value("nightModeAvailable").toBool());
     const auto qc=kernelInformationSections("kernel.charging-observations",QJsonObject{
       {"available",true},{"reported_hvdcp_type","hvdcp3p5"}});
     QCOMPARE(qc.last().toMap().value("rows").toList().last().toMap().value("value").toString(),

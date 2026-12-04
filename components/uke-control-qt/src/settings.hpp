@@ -26,7 +26,7 @@ struct Topic {
 const QList<Topic> &settingTopics();
 QVariantMap topicMap(const Topic &topic);
 QVariantList informationRows(const QString &id, const QJsonObject &data);
-QVariantList kernelInformationSections(const QString &id, const QJsonObject &data);
+QVariantList kernelInformationSections(const QString &id, const QJsonObject &data, bool showWired = true);
 QVariantMap normaliseHistory(const QVariantList &records, qint64 start, qint64 end);
 QByteArray readDiagnosticResult(const QStringList &arguments);
 class Settings : public QObject {
@@ -69,6 +69,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap shaderRetention READ shaderRetention NOTIFY shaderRetentionChanged)
   Q_PROPERTY(QVariantMap kwinFallback READ kwinFallback NOTIFY kwinFallbackChanged)
   Q_PROPERTY(QVariantMap remoteDesktop READ remoteDesktop NOTIFY remoteDesktopChanged)
+  Q_PROPERTY(QVariantMap faceUnlock READ faceUnlock NOTIFY faceUnlockChanged)
   Q_PROPERTY(QVariantMap updateChannel READ updateChannel NOTIFY changed)
   Q_PROPERTY(bool busy READ busy NOTIFY changed)
   Q_PROPERTY(QString notice READ notice NOTIFY changed)
@@ -112,6 +113,10 @@ class Settings : public QObject {
   LocalAiSession localAi_;
   NfcReader nfc_;
   ChargeTelemetry chargeTelemetry_;
+  QString wiredChargingSource_;
+  QString pdSourceAtRead_;
+  QString pdContractSource_;
+  QString pumpObservationSource_;
   KernelManager manager_;
   MiracastDiscovery miracast_;
   std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> kernelRead_{nullptr, uke_qt_kernel_read_drop};
@@ -184,6 +189,7 @@ class Settings : public QObject {
   QVariantMap kwinFallback_;
   QFutureWatcher<QVariantMap> remoteDesktopJob_;
   QVariantMap remoteDesktop_;
+  QVariantMap faceUnlock_;
   QByteArray deviceBoard_;
   QFutureWatcher<QByteArray> deviceInventory_;
   bool deviceInventoryLoading_ = false;
@@ -194,6 +200,7 @@ class Settings : public QObject {
   int brightness_ = -1;
   void readScreenBrightness();
   void stopScreenBrightness();
+  void stopReads();
   void readKernel(const QString &kind);
   void watchSettingJob(SettingJob &job, std::unique_ptr<QSocketNotifier> &notifier,
                        std::function<void(UkeQtSettingOutcome)> done);
@@ -263,6 +270,8 @@ public:
   QVariantMap kwinFallback() const { return kwinFallback_; }
   Q_INVOKABLE void runKwinFallback(const QString &profile, const QString &action);
   QVariantMap remoteDesktop() const { return remoteDesktop_; }
+  QVariantMap faceUnlock() const { return faceUnlock_; }
+  Q_INVOKABLE void runFaceUnlock(const QString &action);
   Q_INVOKABLE void runRemoteDesktop(const QString &action, int minutes);
   QVariantMap updateChannel() const;
   QObject *nfc() { return &nfc_; }
@@ -312,6 +321,7 @@ signals:
   void shaderRetentionChanged();
   void kwinFallbackChanged();
   void remoteDesktopChanged();
+  void faceUnlockChanged();
   void deviceInformationChanged();
 };
 } // namespace uq

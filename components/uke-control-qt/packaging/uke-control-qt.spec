@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.44.0
+Version:        1.46.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -62,7 +62,9 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
-Requires:       uke-control >= 3.45.0
+Requires:       uke-control >= 3.47.0
+Requires:       uke-control(face-unlock-v1) = 1
+Requires:       uke-control(sensor-selected-v1) = 1
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
 Requires:       uke-control(frontend-v1) >= 1
@@ -108,6 +110,7 @@ The interface also includes its native Waydroid installer.
 %autosetup -n %{source_name}-%{version} -a 1
 printf "%%s  %%s\n" 391dc108d3e1117f51c74878dfd46e734358c50c9ca8056efa60c8f1241bfdff "%{SOURCE5}" | sha256sum -c --strict --quiet
 tar -xJf "%{SOURCE5}"
+printf "%%s  %%s\n" eb54aac200acecdcb65a3eebd2a7f31c37819c82e42c43e6b93ead7cf2087fb7 "%{SOURCE2}" | sha256sum -c --strict
 tar -xzf %{SOURCE2} -C ..
 (
 cd native
@@ -249,6 +252,16 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 05 2026 Uke Linux Maintainers - 1.46.1-1
+- Keep live charging measurements running when the threshold settings refresh.
+- Refresh cable-specific charging observations when the wired source changes.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.46.0-1
+- Add enrollment and removal for Plasma face unlock.
+
+* Fri Dec 04 2026 Uke Linux Maintainers - 1.45.0-1
+- Sample only the selected channel in Sensor Monitor.
+
 * Fri Dec 04 2026 Uke Linux Maintainers - 1.44.0-1
 - Create desktop shortcuts with per-application transparent huge page policy.
 

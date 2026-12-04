@@ -25,7 +25,7 @@ QString role(const QJsonValue &v) {
 }
 QString speed(const QJsonValue &v) {bool ok=false;const auto n=v.toString().toDouble(&ok);return ok&&n>0?(n>=1000?QLocale().toString(n/1000,'g',4)+" Gbit/s":QLocale().toString(n,'g',4)+" Mbit/s"):i18n("Not reported");}
 }
-QVariantList kernelInformationSections(const QString &id,const QJsonObject &d) {
+QVariantList kernelInformationSections(const QString &id,const QJsonObject &d,bool showWired) {
     QVariantList out;
     if(id=="kernel.charging") {
         const auto s=d.value("settings").toObject(),a=d.value("admission").toObject();
@@ -67,26 +67,28 @@ QVariantList kernelInformationSections(const QString &id,const QJsonObject &d) {
         QVariantList modes{
             fact(i18n("Firmware night mode"),state("night_charging_enabled",i18n("Enabled"),i18n("Disabled")))
         };
-        const QMap<QString, QString> hvdcpTypes{
-            {QStringLiteral("hvdcp2"), i18n("HVDCP 2.0")},
-            {QStringLiteral("hvdcp3"), i18n("HVDCP 3.0")},
-            {QStringLiteral("hvdcp3p5"), i18n("HVDCP 3.5")},
-            {QStringLiteral("hvdcp3_class_b"), i18n("HVDCP 3.0 Class B")},
-        };
-        const auto hvdcp = hvdcpTypes.value(d.value("reported_hvdcp_type").toString());
-        if (!hvdcp.isEmpty()) modes<<fact(i18n("Firmware-reported Quick Charge type"),hvdcp);
-        const auto pumpMode=d.value("charge_pump_mode_raw");
-        if(pumpMode.isDouble()) modes<<fact(i18n("Charge pump mode code"),pumpMode);
-        const auto pumpPrimary=d.value("charge_pump_primary");
-        if(pumpPrimary.isBool()) modes<<fact(i18n("Firmware reports primary charge pump OK"),pumpPrimary);
-        const auto pumpSecondary=d.value("charge_pump_secondary");
-        if(pumpSecondary.isBool()) modes<<fact(i18n("Firmware reports secondary charge pump OK"),pumpSecondary);
-        const auto pumpPrimaryCurrent=d.value("charge_pump_primary_ibus_raw");
-        if(pumpPrimaryCurrent.isDouble()) modes<<fact(i18n("Primary charge pump input current (raw)"),pumpPrimaryCurrent);
-        const auto pumpSecondaryCurrent=d.value("charge_pump_secondary_ibus_raw");
-        if(pumpSecondaryCurrent.isDouble()) modes<<fact(i18n("Secondary charge pump input current (raw)"),pumpSecondaryCurrent);
-        const auto pumpVoltage=d.value("charge_pump_vbus_raw");
-        if(pumpVoltage.isDouble()) modes<<fact(i18n("Charge pump input voltage (raw)"),pumpVoltage);
+        if (showWired) {
+            const QMap<QString, QString> hvdcpTypes{
+                {QStringLiteral("hvdcp2"), i18n("HVDCP 2.0")},
+                {QStringLiteral("hvdcp3"), i18n("HVDCP 3.0")},
+                {QStringLiteral("hvdcp3p5"), i18n("HVDCP 3.5")},
+                {QStringLiteral("hvdcp3_class_b"), i18n("HVDCP 3.0 Class B")},
+            };
+            const auto hvdcp = hvdcpTypes.value(d.value("reported_hvdcp_type").toString());
+            if (!hvdcp.isEmpty()) modes<<fact(i18n("Firmware-reported Quick Charge type"),hvdcp);
+            const auto pumpMode=d.value("charge_pump_mode_raw");
+            if(pumpMode.isDouble()) modes<<fact(i18n("Charge pump mode code"),pumpMode);
+            const auto pumpPrimary=d.value("charge_pump_primary");
+            if(pumpPrimary.isBool()) modes<<fact(i18n("Firmware reports primary charge pump OK"),pumpPrimary);
+            const auto pumpSecondary=d.value("charge_pump_secondary");
+            if(pumpSecondary.isBool()) modes<<fact(i18n("Firmware reports secondary charge pump OK"),pumpSecondary);
+            const auto pumpPrimaryCurrent=d.value("charge_pump_primary_ibus_raw");
+            if(pumpPrimaryCurrent.isDouble()) modes<<fact(i18n("Primary charge pump input current (raw)"),pumpPrimaryCurrent);
+            const auto pumpSecondaryCurrent=d.value("charge_pump_secondary_ibus_raw");
+            if(pumpSecondaryCurrent.isDouble()) modes<<fact(i18n("Secondary charge pump input current (raw)"),pumpSecondaryCurrent);
+            const auto pumpVoltage=d.value("charge_pump_vbus_raw");
+            if(pumpVoltage.isDouble()) modes<<fact(i18n("Charge pump input voltage (raw)"),pumpVoltage);
+        }
         auto firmwareMode=section("charging-firmware-mode",i18n("Firmware charging mode"),modes);
         firmwareMode.insert("nightModeAvailable",d.value("night_mode_available").toBool());
         const auto moisture = d.value("usb_liquid_detection").toString();

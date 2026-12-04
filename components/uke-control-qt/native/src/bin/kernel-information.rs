@@ -364,6 +364,7 @@ struct WiredChargingObservation {
     status: [Option<bool>; 2],
     meters: [Option<i32>; 3],
     hvdcp_type: Option<&'static str>,
+    online: bool,
 }
 
 fn wired_charging_observation(
@@ -399,7 +400,7 @@ fn wired_charging_observation(
     if wired_online() != Some(true) {
         return WiredChargingObservation::default();
     }
-    WiredChargingObservation { mode, status, meters, hvdcp_type }
+    WiredChargingObservation { mode, status, meters, hvdcp_type, online: true }
 }
 
 fn charging_observations(sys: &Path) -> Value {
@@ -427,7 +428,7 @@ fn charging_observations(sys: &Path) -> Value {
         };
     let usb = sys.join("class/power_supply/qcom-battmgr-usb");
     let WiredChargingObservation { mode: pump_mode, status: [pump_primary, pump_secondary],
-        meters: [pump_primary_ibus, pump_secondary_ibus, pump_vbus], hvdcp_type } =
+        meters: [pump_primary_ibus, pump_secondary_ibus, pump_vbus], hvdcp_type, online } =
         wired_charging_observation(&provider, || firmware_flag(&usb, "online"));
     let [connector, connector2] = connector_temperatures(sys);
     if charging_epoch(&provider) != Some(epoch)
@@ -438,7 +439,8 @@ fn charging_observations(sys: &Path) -> Value {
     {
         return json!({"available": false});
     }
-    json!({"available": true, "cc_short_latched": short,
+    let wired_source = online.then(|| format!("{}:{}:{}", epoch[0], epoch[2], epoch[3]));
+    json!({"available": true, "wired_source": wired_source, "cc_short_latched": short,
         "pack_authenticated": pack, "night_charging_enabled": night,
         "night_mode_available": night_mode_available,
         "charge_pump_mode_raw": pump_mode, "charge_pump_primary": pump_primary,
@@ -578,7 +580,7 @@ exit 69
         fs::create_dir_all(&sensor).unwrap();
         fs::write(sensor.join("type"), "conn_therm2\n").unwrap();
         fs::write(sensor.join("temp"), "23976\n").unwrap();
-        assert_eq!(charging_observations(&sys), json!({"available": true, "cc_short_latched": false,
+        assert_eq!(charging_observations(&sys), json!({"available": true, "wired_source": null, "cc_short_latched": false,
             "pack_authenticated": true, "night_charging_enabled": null,
             "night_mode_available": false,
             "charge_pump_mode_raw": null, "charge_pump_primary": null, "charge_pump_secondary": null,
@@ -600,6 +602,7 @@ exit 69
         fs::write(&online, "0\n").unwrap();
         let offline = charging_observations(&sys);
         assert_eq!(offline["pack_authenticated"], true);
+        assert!(offline["wired_source"].is_null());
         assert!(offline["charge_pump_mode_raw"].is_null());
         assert!(offline["charge_pump_primary"].is_null());
         assert!(offline["charge_pump_primary_ibus_raw"].is_null());
@@ -608,6 +611,7 @@ exit 69
         assert!(charging_observations(&sys)["charge_pump_primary"].is_null());
         fs::write(&online, "1\n").unwrap();
         let observations = charging_observations(&sys);
+        assert_eq!(observations["wired_source"], "1998:1:5");
         assert_eq!(observations["charge_pump_mode_raw"], 2);
         assert_eq!(observations["charge_pump_primary"], true);
         assert!(observations["charge_pump_secondary"].is_null());
@@ -630,6 +634,7 @@ exit 69
             Some(reads.get() == 1)
         });
         assert_eq!(reads.get(), 2);
+        assert!(!detached.online);
         assert_eq!(detached.mode, None);
         assert_eq!(detached.status, [None; 2]);
         assert_eq!(detached.meters, [None; 3]);

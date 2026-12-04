@@ -60,6 +60,7 @@ QVariantMap formatChargeState(const char *response) {
     rows << QVariantMap{{"title",labels.value(id).toString()},{"value",display}};
   }
   return {{"connected",report.value("connected").toBool()},{"wired",report.value("wired").toBool()},
+          {"wiredSource",report.value("wired_source").toString()},
           {"retry",report.value("retry").toBool()},{"message",message},{"rows",rows}};
 }
 }
@@ -78,6 +79,10 @@ void ChargeTelemetry::setActive(bool active) {
       notifier->deleteLater();
     }
     task_.reset();
+    if (!state_.isEmpty()) {
+      state_.clear();
+      emit changed();
+    }
     return;
   }
   task_.reset(uke_qt_charge_telemetry_start(state_.value("connected").toBool()));

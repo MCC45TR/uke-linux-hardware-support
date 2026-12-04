@@ -89,6 +89,14 @@ impl Reads {
         true
     }
 
+    fn charging_sources(&mut self) {
+        for id in [c"battery.protocol", c"kernel.charging-observations"] {
+            if self.pending.iter().all(|queued| queued.as_c_str() != id) {
+                self.pending.push_back(id.to_owned());
+            }
+        }
+    }
+
     fn display_plan(&mut self, depth: i32, usb_page: bool) -> bool {
         if !usb_page || self.busy() {
             return false;
@@ -179,6 +187,11 @@ pub unsafe extern "C" fn uke_qt_settings_reads_finish(reads: &mut Reads, id: *co
 }
 
 #[no_mangle]
+pub extern "C" fn uke_qt_settings_reads_charging_sources(reads: &mut Reads) {
+    reads.charging_sources();
+}
+
+#[no_mangle]
 pub extern "C" fn uke_qt_settings_reads_display(reads: &mut Reads, simulation: bool, restricted: bool, display_page: bool) -> bool {
     reads.display_resources(simulation, restricted, display_page)
 }
@@ -192,6 +205,22 @@ pub extern "C" fn uke_qt_settings_reads_display_plan(reads: &mut Reads, depth: i
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn wiring_change_refreshes_pending_source_reads_at_most_once() {
+        let mut queue = Reads::default();
+        queue.charging_sources();
+        assert_eq!(queue.next().source, Source::Catalog);
+        assert!(!queue.finish(c"kernel.charging-observations"));
+        queue.charging_sources();
+        queue.charging_sources();
+        assert!(queue.finish(c"battery.protocol"));
+        assert_eq!(queue.next().source, Source::Kernel);
+        assert!(queue.finish(c"kernel.charging-observations"));
+        assert_eq!(queue.next().source, Source::Catalog);
+        assert!(queue.finish(c"battery.protocol"));
+        assert!(!queue.busy());
+    }
 
     #[test]
     fn sequences_settings_reads_and_rejects_unrelated_completions() {

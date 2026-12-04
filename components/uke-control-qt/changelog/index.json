@@ -45,6 +45,23 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.46.1",
+      "date": "2026-12-05",
+      "summary": "Live charging readings",
+      "changes": [
+        "Keep live charging readings updating when charge thresholds are refreshed.",
+        "Clear old USB-C contract and charge pump readings when the connection changes."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.46.0",
+      "date": "2026-12-04",
+      "summary": "Face unlock",
+      "changes": [
+        "Enroll or remove a face for the Plasma lock screen from System and updates."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.45.0",
       "date": "2026-12-04",
       "summary": "On-demand sensor readings",

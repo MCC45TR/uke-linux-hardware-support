@@ -11,6 +11,7 @@ const QList<Topic> &settingTopics() {
     {"led",i18n("Notification light"),i18n("Automatic policy or a requested colour"),"preferences-desktop-color",2,{"led.status"},{"led.auto","led.color","led.test"}},
     {"usb",i18n("USB management"),i18n("USB devices, docks, external displays and developer connections"),"drive-removable-media-usb",3,{"kernel.dock","usb.status","display.profiles","display.bits","display.compression"},{"usb.role","usb.power","display.lanes","display.compression-set","display.profile","cdc.persistent"}},
     {"remote-desktop",i18n("Remote desktop"),i18n("Time-limited Plasma desktop sharing"),"preferences-desktop-remote-desktop",3,{},{}},
+    {"face-unlock",i18n("Face unlock"),i18n("Enroll or remove a face for the Plasma lock screen"),"edit-image-face-detect-symbolic",6,{},{}},
     {"infrared",i18n("Infrared transmitter"),i18n("Send a single NEC test signal"),"network-wireless",3,{},{}},
     {"nfc",i18n("NFC tags and reading"),i18n("Built-in tag information and connected NDEF readers"),"network-wireless",3,{"kernel.tag"},{}},
     {"ethernet",i18n("Ethernet"),i18n("Choose a detected interface to inspect or configure"),"network-wired",3,{}, {"ethernet.status","ethernet.profile"}},

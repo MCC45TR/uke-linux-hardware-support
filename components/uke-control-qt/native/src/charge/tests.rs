@@ -23,6 +23,16 @@ fn reads_signed_battery_measurements_and_refuses_unavailable_adsp_data() {
     let report = snapshot(&sys, false);
     assert_eq!(report["state"], "charging");
     assert_eq!(report["wired"], true);
+    assert_eq!(report["wired_source"], "5000:1:5");
+    put("class/power_supply/qcom-battmgr-usb/device/uke_battmgr_state",
+        "1 8 1 6 1 0 0 0 0 0 0 9007199254740993\n");
+    assert_eq!(snapshot(&sys, false)["wired_source"], "9007199254740993:1:6");
+    put("class/power_supply/qcom-battmgr-usb/online", "0\n");
+    let detached = snapshot(&sys, true);
+    assert_eq!(detached["wired"], false);
+    assert!(detached["wired_source"].is_null());
+    assert_eq!(detached["rows"], json!([]));
+    put("class/power_supply/qcom-battmgr-usb/online", "1\n");
     assert_eq!(report["rows"][0]["value"], 18.0);
     assert!(report["rows"].as_array().unwrap().iter().any(|row| row["id"] == "technology" && row["value"] == "PD_PPS"));
     assert!(report["rows"].as_array().unwrap().iter().any(|row| row["id"] == "battery_current" && row["value"] == -0.125));
@@ -71,6 +81,7 @@ fn discards_adapter_readings_when_an_online_source_changes_during_the_sample() {
         reader.join().unwrap()
     });
     assert_eq!(report["state"], "source_changed_during_sample");
+    assert!(report["wired_source"].is_null());
     assert_eq!(report["connected"], true);
     assert_eq!(report["rows"], json!([]));
     assert_eq!(fs::read_to_string(usb.join("online")).unwrap(), "1\n");

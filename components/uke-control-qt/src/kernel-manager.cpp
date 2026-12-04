@@ -37,7 +37,10 @@ QJsonArray localizedEvents(const QJsonArray &entries) {
 }
 KernelManager::KernelManager(Fixture f,QObject *parent,bool restricted,std::function<QJsonObject()> reader):QObject(parent),fixture_(std::move(f)),restricted_(restricted),reader_(std::move(reader)) {
     deadline_.setSingleShot(true);
-    connect(&timer_,&QTimer::timeout,this,&KernelManager::refresh);
+    connect(&timer_, &QTimer::timeout, this, [this] {
+        if (QString::fromLatin1(session().page) != "sensors" || !selectedSensor_.isEmpty())
+            refresh();
+    });
     connect(&deadline_,&QTimer::timeout,this,[this]{pause();message_=i18n("Monitoring paused after ten minutes. Start again to continue.");emit changed();});
     connect(&worker_, &QFutureWatcher<QJsonObject>::finished, this, [this] {
         finishMonitorRead(QJsonDocument(worker_.result()).toJson(QJsonDocument::Compact));
@@ -57,6 +60,7 @@ void KernelManager::open(const QString &mode) {
         message_.clear();
         const std::uint8_t noSensor = 0;
         uke_qt_monitor_select_sensor(monitor_.get(), history_.get(), &noSensor, 0);
+        selectedSensor_.clear();
         uke_qt_timeline_clear(history_.get());
         state_ = {};
         devices_.clear();
@@ -196,28 +200,56 @@ void KernelManager::accept(const QByteArray &snapshot) {
     message_=metadata.isEmpty()&&(page=="cpu"||page=="gpu")?i18n("No CPU/GPU frequency provider is exported by this kernel."):QString();++revision_;emit changed();
 }
 void KernelManager::startSensorRead() {
+    const auto source = sensors_.isEmpty() ? QString{} : selectedSensor_;
+    const bool inventory = source.isEmpty();
+    const auto selectionRevision = sensorSelectionRevision_;
     try {
-        sensorQuery_ = std::make_unique<Query>("sensors.once");
+        sensorQuery_ = inventory ? std::make_unique<Query>("sensors.inventory")
+                                 : std::make_unique<Query>("sensors.sample", Values{{"source", source.toStdString()}});
     } catch (const std::exception &) {
-        failure(i18n("The sensor provider could not be started."));
+        failSensorRead(i18n("The sensor provider could not be started."));
         return;
     }
-    sensorQuery_->watch(this, [this](const Result &sample) {
-        sensorQuery_.reset();
-        if (sample.output_usable)
-            acceptSensors(QByteArray::fromStdString(sample.output));
-        else
-            failure(i18n("Sensor reading failed. Previous values may be stale."));
+    sensorQuery_->watch(this, [this, inventory, source, selectionRevision](const Result &sample) {
+        const auto completedQuery = std::move(sensorQuery_);
+        if (!inventory && selectionRevision != sensorSelectionRevision_) {
+            refresh();
+            emit changed();
+            return;
+        }
+        if (!sample.output_usable) {
+            failSensorRead(i18n("The sensor reading failed."));
+            return;
+        }
+        const auto snapshot = QByteArray::fromStdString(sample.output);
+        const auto report = QJsonDocument::fromJson(snapshot).object();
+        const auto readings = report.value("readings").toArray();
+        if (report.value("schema").toString() != "org.uke.control.sensors.v1" ||
+                (!inventory && (readings.size() != 1 ||
+                 readings.first().toObject().value("source").toString() != source))) {
+            failSensorRead(i18n("The sensor provider returned an invalid result."));
+            return;
+        }
+        acceptSensors(snapshot, inventory);
     });
     emit changed();
 }
 
-void KernelManager::acceptSensors(const QByteArray &snapshot) {
+void KernelManager::failSensorRead(const QString &message) {
+    auto values = state_.value("sensorValues").toMap();
+    if (!selectedSensor_.isEmpty())
+        values[selectedSensor_] = QVariantMap{{"status", message}};
+    state_["sensorValues"] = values;
+    uke_qt_timeline_gap(history_.get());
+    failure(message);
+}
+
+void KernelManager::acceptSensors(const QByteArray &snapshot, bool inventory) {
     const std::unique_ptr<char, decltype(&uke_qt_text_drop)> reply(uke_qt_monitor_observe_sensors(
         monitor_.get(), history_.get(), reinterpret_cast<const std::uint8_t *>(snapshot.constData()),
         snapshot.size()), uke_qt_text_drop);
     if (!reply) {
-        failure(i18n("Sensor reading failed. Previous values may be stale."));
+        failSensorRead(i18n("The sensor reading failed."));
         return;
     }
     const auto report = QJsonDocument::fromJson(QByteArray(reply.get())).object();
@@ -228,21 +260,33 @@ void KernelManager::acceptSensors(const QByteArray &snapshot) {
         {"ProximityNear", i18n("Object nearby")}, {"HasCompass", i18n("Compass available")},
         {"CompassHeading", i18n("Compass heading")},
     };
-    QVariantList catalog;
+    QVariantList catalog = inventory ? QVariantList{} : sensors_;
     for (const auto &entry : report.value("catalog").toArray()) {
         const auto sensor = entry.toObject();
         const auto label = sensor.value("label").toString();
-        catalog << QVariantMap{{"id", sensor.value("id").toString()},
+        QVariantMap descriptor{{"id", sensor.value("id").toString()},
             {"title", labels.value(label, safe(label.toStdString()))},
             {"unit", safe(sensor.value("unit").toString().toStdString())}, {"group", sensor.value("group").toString()}};
+        if (inventory) {
+            catalog << descriptor;
+        } else {
+            for (auto &item : catalog) {
+                if (item.toMap().value("id") == descriptor.value("id")) {
+                    item = std::move(descriptor);
+                    break;
+                }
+            }
+        }
     }
     const auto readings = report.value("values").toObject();
-    QVariantMap values;
+    QVariantMap values = inventory ? QVariantMap{} : state_.value("sensorValues").toMap();
     for (auto it = readings.begin(); it != readings.end(); ++it) {
         const auto reading = it.value().toObject();
         const auto kind = reading.value("statusKind").toString();
         QString status = kind == "cached" ? i18n("Cached value; sample age unknown")
             : kind == "read" ? i18n("Read from the kernel; sample age unknown")
+            : kind == "timeout" ? i18n("The kernel timed out waiting for a sample")
+            : kind == "stale" ? i18n("The provider's sample is stale")
             : kind == "unavailable" ? i18n("Unavailable; check the provider and access permissions")
             : safe(reading.value("status").toString().toStdString());
         auto text = safe(reading.value("text").toString().toStdString());
@@ -261,8 +305,17 @@ void KernelManager::selectSensor(const QString &id) {
     const auto selection = id.toUtf8();
     if (uke_qt_monitor_select_sensor(monitor_.get(), history_.get(),
             reinterpret_cast<const std::uint8_t *>(selection.constData()), selection.size())) {
+        if (!fixture_.enabled) {
+            auto values = state_.value("sensorValues").toMap();
+            values.remove(selectedSensor_);
+            state_["sensorValues"] = values;
+        }
+        selectedSensor_ = id;
+        ++sensorSelectionRevision_;
         ++revision_;
         emit changed();
+        if (!fixture_.enabled && !selectedSensor_.isEmpty() && !sensors_.isEmpty())
+            refresh();
     }
 }
 QString KernelManager::format(const QVariant &value,const QString &unit)const{bool ok=false;const auto n=value.toDouble(&ok);return value.isValid()&&!value.isNull()&&ok&&std::isfinite(n)?QLocale().toString(n,'f',unit=="MHz"?1:unit=="%"?0:2)+(unit.isEmpty()?QString():" "+unit):i18n("Not reported");}

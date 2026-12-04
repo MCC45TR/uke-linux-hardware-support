@@ -18,8 +18,8 @@ ColumnLayout {
     readonly property var selectedReading: manager.state.sensorValues ? (manager.state.sensorValues[selectedId] || {}) : ({})
     function choose() { if (!catalog.some(s => s.id === selectedId)) selectedId = catalog.length ? catalog[0].id : "" }
     onCatalogChanged: Qt.callLater(choose)
-    onSelectedIdChanged: if (currentPage && selectedId.length) manager.selectSensor(selectedId)
-    onCurrentPageChanged: if (currentPage && selectedId.length) manager.selectSensor(selectedId)
+    onSelectedIdChanged: if (currentPage) manager.selectSensor(selectedId)
+    onCurrentPageChanged: if (currentPage) manager.selectSensor(selectedId)
     Layout.fillWidth: true
     spacing: Kirigami.Units.largeSpacing
     SettingsSection {
