@@ -10,7 +10,7 @@
         "Find the built-in cameras as Front Camera and Rear Camera in apps that use PipeWire.",
         "Capture hardware-processed NV12 from both built-in cameras, including centered cropping on Front Camera.",
         "Read a hardware brightness histogram alongside video from either built-in camera.",
-        "Read white balance measurements across the image alongside video from either built-in camera.",
+        "Read hardware white balance measurements with correctly identified red, blue and both green channels from either built-in camera.",
         "Capture full-resolution 10-bit Bayer frames at 3280 × 2460 with the front camera and 4208 × 3120 with the rear camera.",
         "Read the front camera's factory calibration on the first attempt after its EEPROM powers on.",
         "Use the rear sensor's manual vertical blanking control to switch between 30 and 120 fps in its 1364 × 768 mode.",
