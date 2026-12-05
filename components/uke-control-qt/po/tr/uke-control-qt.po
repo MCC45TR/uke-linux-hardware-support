@@ -3964,3 +3964,24 @@ msgstr "Bu oynatma akışı sona erdi."
 
 msgid "The audio service did not confirm the playback move."
 msgstr "Ses hizmeti oynatma akışının taşındığını doğrulamadı."
+
+msgid "Recording"
+msgstr "Kayıt"
+
+msgid "Recording stream %1"
+msgstr "Kayıt akışı %1"
+
+msgid "The local recording streams could not be read."
+msgstr "Yerel kayıt akışları okunamadı."
+
+msgid "That recording stream has already ended."
+msgstr "Bu kayıt akışı sona ermiş."
+
+msgid "The audio service did not confirm the recording move."
+msgstr "Ses hizmeti kayıt akışının taşındığını doğrulamadı."
+
+msgid "No active recording streams"
+msgstr "Etkin kayıt akışı yok"
+
+msgid "Refresh recording streams"
+msgstr "Kayıt akışlarını yenile"

@@ -47,6 +47,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.48.0",
+      "date": "2026-12-05",
+      "summary": "Recording inputs",
+      "changes": [
+        "Move one active recording to another microphone from Sound and microphone."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.47.0",
       "date": "2026-12-05",
       "summary": "Playback outputs",

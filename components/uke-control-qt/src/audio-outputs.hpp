@@ -11,14 +11,14 @@ class AudioOutputs : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
 public:
-    enum Mode { Outputs, Inputs, Playback };
+    enum Mode { Outputs, Inputs, Playback, Recording };
     AudioOutputs(bool restricted, bool simulated);
     QVariantMap state() const { return state_; }
     Q_INVOKABLE void setActive(bool active);
     Q_INVOKABLE void setMode(int mode);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void choose(const QString &sink, uint index);
-    Q_INVOKABLE void movePlayback(uint stream, const QString &serial, const QString &sink, uint index);
+    Q_INVOKABLE void moveStream(uint stream, const QString &serial, const QString &device, uint index);
 
 signals:
     void changed();

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.47.0
+Version:        1.48.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -252,6 +252,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 05 2026 Uke Linux Maintainers - 1.48.0-1
+- Add per-stream microphone selection for active recordings.
+
 * Sat Dec 05 2026 Uke Linux Maintainers - 1.47.0-1
 - Move active playback between available PipeWire outputs.
 

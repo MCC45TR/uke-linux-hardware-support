@@ -67,8 +67,12 @@ QString audioLabel(QString label) {
     return label.replace('<', QChar(0x2039)).replace('>', QChar(0x203a));
 }
 
-std::optional<QVariantList> playbackStreams(const QString &server) {
-    const auto raw = pulseCommand(server, {"--format=json", "list", "sink-inputs"});
+bool isStreamMode(AudioOutputs::Mode mode) {
+    return mode == AudioOutputs::Playback || mode == AudioOutputs::Recording;
+}
+
+std::optional<QVariantList> audioStreams(const QString &server, bool input) {
+    const auto raw = pulseCommand(server, {"--format=json", "list", input ? "source-outputs" : "sink-inputs"});
     if (!raw) return std::nullopt;
     const auto streams = QJsonDocument::fromJson(*raw);
     if (!streams.isArray()) return std::nullopt;
@@ -78,27 +82,29 @@ std::optional<QVariantList> playbackStreams(const QString &server) {
         const auto stream = entry.toObject();
         const auto props = stream.value("properties").toObject();
         const auto index = stream.value("index").toInteger(-1);
-        const auto sink = stream.value("sink").toInteger(-1);
+        const auto device = stream.value(input ? "source" : "sink").toInteger(-1);
         const auto serialValue = props.value("object.serial");
         const auto serial = serialValue.isString() ? serialValue.toString()
             : QString::number(serialValue.toInteger(-1));
         bool validSerial = false;
         const auto objectSerial = serial.toULongLong(&validSerial);
-        if (!validSerial || !objectSerial || serial.startsWith('-') || index < 0 || sink < 0
-            || index > std::numeric_limits<uint>::max() || sink > std::numeric_limits<uint>::max())
+        if (!validSerial || !objectSerial || serial.startsWith('-') || index < 0 || device < 0
+            || index > std::numeric_limits<uint>::max() || device > std::numeric_limits<uint>::max())
             continue;
         const auto application = audioLabel(props.value("application.name").toString());
         const auto media = audioLabel(props.value("media.name").toString());
-        const auto label = application.isEmpty() ? media : application;
+        auto label = application.isEmpty() ? media : application;
+        const auto detail = label == media ? QString{} : media;
+        if (label.isEmpty())
+            label = input ? i18n("Recording stream %1", index) : i18n("Playback stream %1", index);
         result.push_back(QVariantMap{{"index", static_cast<uint>(index)}, {"serial", serial},
-            {"sink", static_cast<uint>(sink)}, {"label", label.isEmpty() ? i18n("Playback stream %1", index) : label},
-            {"detail", label == media ? QString{} : media}});
+            {"device", static_cast<uint>(device)}, {"label", label}, {"detail", detail}});
     }
     return result;
 }
 
 QVariantMap probe(const QString &server, AudioOutputs::Mode mode) {
-    const bool input = mode == AudioOutputs::Inputs;
+    const bool input = mode == AudioOutputs::Inputs || mode == AudioOutputs::Recording;
     const auto rawDevices = pulseCommand(server, {"--format=json", "list", input ? "sources" : "sinks"});
     const auto rawInfo = pulseCommand(server, {"--format=json", "info"});
     if (!rawDevices || !rawInfo)
@@ -130,9 +136,13 @@ QVariantMap probe(const QString &server, AudioOutputs::Mode mode) {
         return a.toMap().value("label").toString().localeAwareCompare(b.toMap().value("label").toString()) < 0;
     });
     QVariantMap result{{"known", true}, {"outputs", outputs}, {"current", current}};
-    if (mode == AudioOutputs::Playback) {
-        const auto streams = playbackStreams(server);
-        if (!streams) return {{"message", i18n("The local playback streams could not be read.")}};
+    if (isStreamMode(mode)) {
+        const auto streams = audioStreams(server, input);
+        if (!streams) {
+            const auto message = input ? i18n("The local recording streams could not be read.")
+                                       : i18n("The local playback streams could not be read.");
+            return {{"message", message}};
+        }
         result["streams"] = *streams;
     }
     return result;
@@ -147,7 +157,7 @@ bool selectable(const QVariantMap &state, const QString &name, uint index) {
     });
 }
 
-QVariantMap playbackStream(const QVariantMap &state, uint index, const QString &serial) {
+QVariantMap findStream(const QVariantMap &state, uint index, const QString &serial) {
     const auto streams = state.value("streams").toList();
     for (const auto &entry : streams) {
         const auto stream = entry.toMap();
@@ -165,18 +175,22 @@ QVariantMap route(const QString &server, AudioOutputs::Mode mode, const QString 
         before["message"] = i18n("That audio device is no longer available.");
         return before;
     }
-    if (mode == AudioOutputs::Playback) {
-        const auto currentStream = playbackStream(before, stream, serial);
+    if (isStreamMode(mode)) {
+        const bool recording = mode == AudioOutputs::Recording;
+        const auto currentStream = findStream(before, stream, serial);
         if (currentStream.isEmpty()) {
-            before["message"] = i18n("That playback stream has already ended.");
+            before["message"] = recording ? i18n("That recording stream has already ended.")
+                                          : i18n("That playback stream has already ended.");
             return before;
         }
-        if (currentStream.value("sink").toUInt() == index) return before;
-        const auto moved = pulseCommand(server, {"move-sink-input", QString::number(stream), QString::number(index)});
+        if (currentStream.value("device").toUInt() == index) return before;
+        const auto command = recording ? "move-source-output" : "move-sink-input";
+        const auto moved = pulseCommand(server, {command, QString::number(stream), QString::number(index)});
         auto after = probe(server, mode);
-        const auto updatedStream = playbackStream(after, stream, serial);
-        if (!moved || updatedStream.isEmpty() || updatedStream.value("sink").toUInt() != index)
-            after["message"] = i18n("The audio service did not confirm the playback move.");
+        const auto updatedStream = findStream(after, stream, serial);
+        if (!moved || updatedStream.isEmpty() || updatedStream.value("device").toUInt() != index)
+            after["message"] = recording ? i18n("The audio service did not confirm the recording move.")
+                                         : i18n("The audio service did not confirm the playback move.");
         return after;
     }
     const auto changed = pulseCommand(server, {mode == AudioOutputs::Inputs ? "set-default-source" : "set-default-sink", name});
@@ -194,13 +208,15 @@ AudioOutputs::AudioOutputs(bool restricted, bool simulated)
     connect(&debounce_, &QTimer::timeout, this, [this] { request(); });
     connect(&events_, &QProcess::readyReadStandardOutput, this, [this] {
         static const auto event = QRegularExpression(
-            QStringLiteral("^Event '(?:new|remove|change)' on (sink-input|sink|source|server)(?: |$)"));
+            QStringLiteral("^Event '(?:new|remove|change)' on (sink-input|source-output|sink|source|server)(?: |$)"));
         while (events_.canReadLine()) {
             const auto line = events_.readLine();
             const auto match = event.match(QString::fromUtf8(line));
-            if (active_ && match.hasMatch() && (mode_ == Playback || match.captured(1) != "sink-input")
-                && !debounce_.isActive())
-                debounce_.start();
+            if (!active_ || !match.hasMatch() || debounce_.isActive()) continue;
+            const auto type = match.captured(1);
+            if ((type == "sink-input" && mode_ != Playback) || (type == "source-output" && mode_ != Recording))
+                continue;
+            debounce_.start();
         }
     });
     connect(&events_, &QProcess::finished, this, [this] {
@@ -237,7 +253,7 @@ void AudioOutputs::setActive(bool active) {
 }
 
 void AudioOutputs::setMode(int mode) {
-    if (mode < Outputs || mode > Playback || mode_ == mode) return;
+    if (mode < Outputs || mode > Recording || mode_ == mode) return;
     mode_ = static_cast<Mode>(mode);
     state_.clear();
     emit changed();
@@ -260,17 +276,17 @@ void AudioOutputs::refresh() {
 }
 
 void AudioOutputs::choose(const QString &sink, uint index) {
-    if (!active_ || restricted_ || simulated_ || inFlight_ || mode_ == Playback || state_.value("current") == sink
+    if (!active_ || restricted_ || simulated_ || inFlight_ || isStreamMode(mode_) || state_.value("current") == sink
         || !selectable(state_, sink, index))
         return;
     request(sink, index);
 }
 
-void AudioOutputs::movePlayback(uint stream, const QString &serial, const QString &sink, uint index) {
-    if (!active_ || restricted_ || simulated_ || inFlight_ || mode_ != Playback
-        || playbackStream(state_, stream, serial).isEmpty() || !selectable(state_, sink, index))
+void AudioOutputs::moveStream(uint stream, const QString &serial, const QString &device, uint index) {
+    if (!active_ || restricted_ || simulated_ || inFlight_ || !isStreamMode(mode_)
+        || findStream(state_, stream, serial).isEmpty() || !selectable(state_, device, index))
         return;
-    request(sink, index, stream, serial);
+    request(device, index, stream, serial);
 }
 
 void AudioOutputs::request(const QString &sink, uint index, uint stream, const QString &serial) {

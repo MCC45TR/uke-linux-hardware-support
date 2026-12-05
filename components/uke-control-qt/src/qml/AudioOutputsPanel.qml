@@ -11,7 +11,8 @@ SettingsSection {
     required property bool readOnly
     readonly property var state: outputs.state
     readonly property bool inputMode: direction.currentIndex === 1
-    readonly property bool playbackMode: direction.currentIndex === 2
+    readonly property bool recordingMode: direction.currentIndex === 3
+    readonly property bool streamMode: direction.currentIndex === 2 || panel.recordingMode
     readonly property var availableOutputs: (state.outputs || []).filter(output => output.available)
     heading: i18n("Audio devices")
 
@@ -40,6 +41,11 @@ SettingsSection {
             text: i18n("Playback")
             Accessible.onPressAction: direction.currentIndex = Controls.TabBar.index
         }
+        Controls.TabButton {
+            objectName: "audioRecordingTab"
+            text: i18n("Recording")
+            Accessible.onPressAction: direction.currentIndex = Controls.TabBar.index
+        }
     }
 
     Kirigami.InlineMessage {
@@ -50,13 +56,14 @@ SettingsSection {
     }
     SettingsNote {
         text: panel.state.busy ? i18n("Checking audio devices…")
-            : panel.playbackMode ? i18n("No active playback streams")
+            : panel.recordingMode ? i18n("No active recording streams")
+            : panel.streamMode ? i18n("No active playback streams")
             : panel.inputMode ? i18n("No microphones available") : i18n("No audio outputs available")
-        visible: !!panel.state.busy || (panel.state.known === true && (panel.playbackMode
+        visible: !!panel.state.busy || (panel.state.known === true && (panel.streamMode
             ? !(panel.state.streams || []).length : !(panel.state.outputs || []).length))
     }
     Repeater {
-        model: panel.playbackMode ? [] : panel.state.outputs || []
+        model: panel.streamMode ? [] : panel.state.outputs || []
         delegate: FormCard.FormButtonDelegate {
             id: row
             required property var modelData
@@ -70,28 +77,29 @@ SettingsSection {
         }
     }
     Repeater {
-        model: panel.playbackMode ? panel.state.streams || [] : []
+        model: panel.streamMode ? panel.state.streams || [] : []
         delegate: FormCard.FormComboBoxDelegate {
             id: stream
             required property var modelData
-            objectName: "audioPlaybackOutput-" + stream.modelData.index
+            objectName: (panel.recordingMode ? "audioRecordingInput-" : "audioPlaybackOutput-") + stream.modelData.index
             text: stream.modelData.label
             description: stream.modelData.detail || ""
             model: panel.availableOutputs
             textRole: "label"
-            currentIndex: panel.availableOutputs.findIndex(output => output.index === stream.modelData.sink)
+            currentIndex: panel.availableOutputs.findIndex(output => output.index === stream.modelData.device)
             enabled: !panel.readOnly && !panel.state.busy && panel.availableOutputs.length > 0
             onActivated: index => {
                 const output = panel.availableOutputs[index]
                 if (output)
-                    panel.outputs.movePlayback(stream.modelData.index, stream.modelData.serial,
-                                               output.name, output.index)
+                    panel.outputs.moveStream(stream.modelData.index, stream.modelData.serial,
+                                             output.name, output.index)
             }
         }
     }
     FormCard.FormButtonDelegate {
         objectName: "audioOutputRefresh"
-        text: panel.playbackMode ? i18n("Refresh playback streams")
+        text: panel.recordingMode ? i18n("Refresh recording streams")
+            : panel.streamMode ? i18n("Refresh playback streams")
             : panel.inputMode ? i18n("Refresh microphones") : i18n("Refresh audio outputs")
         enabled: !panel.state.busy
         onClicked: panel.outputs.refresh()
