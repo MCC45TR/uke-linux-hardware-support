@@ -45,6 +45,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.47.0",
+      "date": "2026-12-05",
+      "summary": "Playback outputs",
+      "changes": [
+        "Move an active playback stream to another output from Sound and microphone."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.46.1",
       "date": "2026-12-05",
       "summary": "Live charging readings",

@@ -3942,3 +3942,25 @@ msgstr "Yüz kaydı iptal edildi."
 
 msgid "Face verification is unavailable for this session."
 msgstr "Bu oturumda yüz doğrulaması kullanılamıyor."
+
+msgid "Playback"
+msgstr "Oynatma"
+
+msgid "No active playback streams"
+msgstr "Etkin oynatma akışı yok"
+
+msgid "Refresh playback streams"
+msgstr "Oynatma akışlarını yenile"
+
+#, kde-format
+msgid "Playback stream %1"
+msgstr "%1 numaralı oynatma akışı"
+
+msgid "The local playback streams could not be read."
+msgstr "Yerel oynatma akışları okunamadı."
+
+msgid "That playback stream has already ended."
+msgstr "Bu oynatma akışı sona erdi."
+
+msgid "The audio service did not confirm the playback move."
+msgstr "Ses hizmeti oynatma akışının taşındığını doğrulamadı."

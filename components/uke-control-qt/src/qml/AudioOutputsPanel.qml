@@ -11,10 +11,12 @@ SettingsSection {
     required property bool readOnly
     readonly property var state: outputs.state
     readonly property bool inputMode: direction.currentIndex === 1
+    readonly property bool playbackMode: direction.currentIndex === 2
+    readonly property var availableOutputs: (state.outputs || []).filter(output => output.available)
     heading: i18n("Audio devices")
 
     Component.onCompleted: {
-        outputs.setInputMode(inputMode)
+        outputs.setMode(direction.currentIndex)
         outputs.setActive(true)
     }
     Component.onDestruction: if (outputs) outputs.setActive(false)
@@ -22,7 +24,7 @@ SettingsSection {
     Controls.TabBar {
         id: direction
         Layout.fillWidth: true
-        onCurrentIndexChanged: if (panel.outputs) panel.outputs.setInputMode(direction.currentIndex === 1)
+        onCurrentIndexChanged: if (panel.outputs) panel.outputs.setMode(direction.currentIndex)
         Controls.TabButton {
             objectName: "audioOutputTab"
             text: i18n("Audio output")
@@ -31,6 +33,11 @@ SettingsSection {
         Controls.TabButton {
             objectName: "audioInputTab"
             text: i18n("Microphones")
+            Accessible.onPressAction: direction.currentIndex = Controls.TabBar.index
+        }
+        Controls.TabButton {
+            objectName: "audioPlaybackTab"
+            text: i18n("Playback")
             Accessible.onPressAction: direction.currentIndex = Controls.TabBar.index
         }
     }
@@ -43,11 +50,13 @@ SettingsSection {
     }
     SettingsNote {
         text: panel.state.busy ? i18n("Checking audio devices…")
+            : panel.playbackMode ? i18n("No active playback streams")
             : panel.inputMode ? i18n("No microphones available") : i18n("No audio outputs available")
-        visible: !!panel.state.busy || (panel.state.known === true && !(panel.state.outputs || []).length)
+        visible: !!panel.state.busy || (panel.state.known === true && (panel.playbackMode
+            ? !(panel.state.streams || []).length : !(panel.state.outputs || []).length))
     }
     Repeater {
-        model: panel.state.outputs || []
+        model: panel.playbackMode ? [] : panel.state.outputs || []
         delegate: FormCard.FormButtonDelegate {
             id: row
             required property var modelData
@@ -60,9 +69,30 @@ SettingsSection {
             onClicked: panel.outputs.choose(row.modelData.name, row.modelData.index)
         }
     }
+    Repeater {
+        model: panel.playbackMode ? panel.state.streams || [] : []
+        delegate: FormCard.FormComboBoxDelegate {
+            id: stream
+            required property var modelData
+            objectName: "audioPlaybackOutput-" + stream.modelData.index
+            text: stream.modelData.label
+            description: stream.modelData.detail || ""
+            model: panel.availableOutputs
+            textRole: "label"
+            currentIndex: panel.availableOutputs.findIndex(output => output.index === stream.modelData.sink)
+            enabled: !panel.readOnly && !panel.state.busy && panel.availableOutputs.length > 0
+            onActivated: index => {
+                const output = panel.availableOutputs[index]
+                if (output)
+                    panel.outputs.movePlayback(stream.modelData.index, stream.modelData.serial,
+                                               output.name, output.index)
+            }
+        }
+    }
     FormCard.FormButtonDelegate {
         objectName: "audioOutputRefresh"
-        text: panel.inputMode ? i18n("Refresh microphones") : i18n("Refresh audio outputs")
+        text: panel.playbackMode ? i18n("Refresh playback streams")
+            : panel.inputMode ? i18n("Refresh microphones") : i18n("Refresh audio outputs")
         enabled: !panel.state.busy
         onClicked: panel.outputs.refresh()
     }
