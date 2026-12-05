@@ -1,0 +1,346 @@
+diff --git a/ukectl/src/bin/ukectl-cli/main.rs b/ukectl/src/bin/ukectl-cli/main.rs
+index d41bb22eed7940137cd576ddda036842a37546ad..0c4bd1879c2c97e1a8415b93c29743b19bb5542f 100644
+--- a/ukectl/src/bin/ukectl-cli/main.rs
++++ b/ukectl/src/bin/ukectl-cli/main.rs
+@@ -46,8 +46,13 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+     }
+     if let [group, operation, rest @ ..] = words.as_slice() {
+         if group == "io-budget" {
+-            if operation == "copy" {
+-                if let Some(result) = io_budget::copy(rest) {
++            let transfer = match operation.to_str() {
++                Some("copy") => Some(io_budget::Transfer::File),
++                Some("archive") => Some(io_budget::Transfer::Archive),
++                _ => None,
++            };
++            if let Some(kind) = transfer {
++                if let Some(result) = io_budget::transfer(rest, kind) {
+                     return result.map_err(|message| (message, false, 1));
+                 }
+             }
+@@ -58,7 +63,12 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+                         return io_budget::exec_in_scope(invocation).map_err(|message| (message, false, 1));
+                     }
+                     Some("copy-in-scope") => {
+-                        return io_budget::copy_in_scope(invocation).map_err(|message| (message, false, 1));
++                        return io_budget::transfer_in_scope(invocation, io_budget::Transfer::File)
++                            .map_err(|message| (message, false, 1));
++                    }
++                    Some("archive-in-scope") => {
++                        return io_budget::transfer_in_scope(invocation, io_budget::Transfer::Archive)
++                            .map_err(|message| (message, false, 1));
+                     }
+                     _ => {}
+                 }
+diff --git a/ukectl/src/help.rs b/ukectl/src/help.rs
+index 77b3cb9e7e7e71edebfa9caffc2e3d3f1b4f2a4e..b841a18da4b78e73be530db842d40fcb863e9263 100644
+--- a/ukectl/src/help.rs
++++ b/ukectl/src/help.rs
+@@ -22,7 +22,7 @@ const GROUPS: &[(&str, &str, &str)] = &[
+     ("nfc","Linux NFC controller and radio permission", "nfc status\nnfc on|off\n\nOn/off changes only a unique NFC controller's rfkill permission and requires root.\nIt does not start tag polling or provide card emulation.\nA passive tap-to-share feature does not establish a controllable Linux reader."),
+     ("channel","COPR channel selection and explicit version synchronization", "channel status\nchannel set stable|test|unstable [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."),
+     ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate status [--json]\nupdate health [current|previous] [--json]\n\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
+-    ("io-budget","Run a background command or copy a file with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopies apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files.\nUse your normal account for builds and copies. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
++    ("io-budget","Run a command, copy a file or archive a directory with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopy and archive apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files. The archive uses uncompressed tar and skips the contents of mounted child filesystems.\nUse your normal account for builds, copies and archives. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
+     ("pm-qos","Temporarily limit CPU idle latency during a workload", "pm-qos status\npm-qos hold PID LIMIT_US MILLISECONDS\n\nPass a process owned by the invoking user. Hold requires administrator access and accepts 50–2000 microseconds for 100–5000 milliseconds. The request affects the kernel CPU idle latency aggregate until the process exits or the duration ends."),
+diff --git a/ukectl/src/io_budget.rs b/ukectl/src/io_budget.rs
+index 6fc195881abf7542ea8cf62e3fd22b5bb35a7a04..77dabf90d6befeb53ffa1a4a34439a2019254f4f 100644
+--- a/ukectl/src/io_budget.rs
++++ b/ukectl/src/io_budget.rs
+@@ -8,7 +8,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
+ use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
+ use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+-use std::process::Command;
++use std::process::{Command, Stdio};
+ 
+ const SLICE: &str = "uke-background.slice";
+ const LIMITS: [(&str, &str, &str); 4] = [
+@@ -18,7 +18,7 @@ const LIMITS: [(&str, &str, &str); 4] = [
+     ("wiops", "IOWriteIOPSMax", "1024"),
+ ];
+ const MAX_DEVICES: usize = 8;
+-pub const USAGE: &str = "Usage: ukectl io-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- COMMAND [ARGUMENTS...]\n       ukectl io-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\n       ukectl io-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n       ukectl io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE";
++pub const USAGE: &str = "Usage: ukectl io-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- COMMAND [ARGUMENTS...]\n       ukectl io-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\n       ukectl io-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n       ukectl io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\n       ukectl io-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR";
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ struct Budget([u64; 4]);
+@@ -220,7 +220,13 @@ fn verify_scope(invocation: &Invocation<'_>) -> Result<Vec<Disk>, String> {
+     Ok(verified)
+ }
+ 
+-pub fn copy(words: &[OsString]) -> Option<Result<u8, String>> {
++#[derive(Clone, Copy)]
++pub enum Transfer {
++    File,
++    Archive,
++}
++
++pub fn transfer(words: &[OsString], kind: Transfer) -> Option<Result<u8, String>> {
+     let (args, budget) = match words {
+         [flag, read, write, read_iops, write_iops, args @ ..] if flag == "--limits" =>
+             (args, Some(Budget::parse([read, write, read_iops, write_iops])?)),
+@@ -232,18 +238,26 @@ pub fn copy(words: &[OsString]) -> Option<Result<u8, String>> {
+         require_new_file(Path::new(destination))?;
+         let devices = copy_disks(Path::new(source), parent)?.into_iter()
+             .map(|disk| (disk, budget)).collect();
+-        launch_scope(devices, None, "copy-in-scope", [source.as_os_str(), destination.as_os_str()])
++        let operation = match kind {
++            Transfer::File => "copy-in-scope",
++            Transfer::Archive => "archive-in-scope",
++        };
++        launch_scope(devices, None, operation, [source.as_os_str(), destination.as_os_str()])
+     })
+ }
+ 
+-pub fn copy_in_scope(invocation: Invocation<'_>) -> Result<u8, String> {
++pub fn transfer_in_scope(invocation: Invocation<'_>, kind: Transfer) -> Result<u8, String> {
+     let [destination] = invocation.args else { return Err("Choose one new destination file".into()); };
+     let verified = verify_scope(&invocation)?;
+     let (parent, name) = destination_parts(Path::new(destination))?;
+-    let source = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY)
+-        .open(invocation.program).map_err(|error| format!("Cannot open the source file: {error}"))?;
+-    let info = source.metadata().map_err(|error| format!("Cannot inspect the source file: {error}"))?;
+-    if !info.is_file() {
++    let (flags, description) = match kind {
++        Transfer::File => (libc::O_NONBLOCK | libc::O_NOCTTY, "file"),
++        Transfer::Archive => (libc::O_DIRECTORY, "directory"),
++    };
++    let source = OpenOptions::new().read(true).custom_flags(flags)
++        .open(invocation.program).map_err(|error| format!("Cannot open the source {description}: {error}"))?;
++    let info = source.metadata().map_err(|error| format!("Cannot inspect the source {description}: {error}"))?;
++    if matches!(kind, Transfer::File) && !info.is_file() {
+         return Err("Choose a regular source file".into());
+     }
+     let directory = OpenOptions::new().read(true).custom_flags(libc::O_PATH | libc::O_DIRECTORY)
+@@ -253,7 +267,10 @@ pub fn copy_in_scope(invocation: Invocation<'_>) -> Result<u8, String> {
+         return Err("The opened source or destination is outside the verified I/O budget".into());
+     }
+ 
+-    copy_file(source, &directory, name, info.mode() & 0o777)?;
++    match kind {
++        Transfer::File => copy_file(source, &directory, name, info.mode() & 0o777)?,
++        Transfer::Archive => archive_directory(source, &directory, name)?,
++    }
+     Ok(0)
+ }
+ 
+@@ -291,6 +308,68 @@ fn descriptor_path(file: &File) -> PathBuf {
+ }
+ 
+ fn copy_file(mut source: File, directory: &File, name: &OsStr, mode: u32) -> Result<(), String> {
++    publish_file(directory, name, mode, |temporary| {
++        let mut buffer = vec![0; 256 * 1024];
++        let transfer = (|| -> io::Result<()> {
++            loop {
++                let count = match source.read(&mut buffer) {
++                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
++                    result => result?,
++                };
++                if count == 0 {
++                    return temporary.sync_all();
++                }
++                temporary.write_all(&buffer[..count])?;
++            }
++        })();
++        transfer.map_err(|error| format!("Cannot copy the file: {error}"))
++    })
++}
++
++fn archive_directory(source: File, destination: &File, name: &OsStr) -> Result<(), String> {
++    publish_file(destination, name, 0o600, |temporary| {
++        let output = temporary.try_clone()
++            .map_err(|error| format!("Cannot open the archive output: {error}"))?;
++        let source_fd = source.as_raw_fd();
++        let parent = std::process::id() as libc::pid_t;
++        let mut tar = Command::new("/usr/bin/tar");
++        tar.args(["--create", "--file=-", "--format=pax", "--one-file-system",
++            "--sparse", "--acls", "--xattrs", "--", "."])
++            .env_remove("TAR_OPTIONS")
++            .stdin(Stdio::null())
++            .stdout(Stdio::from(output));
++        // The source descriptor belongs to this invocation and stays open through tar's exit.
++        // These libc calls are safe between fork and exec. The parent check covers an early exit.
++        unsafe {
++            tar.pre_exec(move || {
++                let signal = libc::SIGTERM as libc::c_ulong;
++                let zero = 0 as libc::c_ulong;
++                if libc::prctl(libc::PR_SET_PDEATHSIG, signal, zero, zero, zero) != 0 {
++                    return Err(io::Error::last_os_error());
++                }
++                if libc::getppid() != parent {
++                    return Err(io::Error::from_raw_os_error(libc::EINTR));
++                }
++                if libc::fchdir(source_fd) != 0 {
++                    return Err(io::Error::last_os_error());
++                }
++                Ok(())
++            });
++        }
++        let status = tar.status().map_err(|error| format!("Cannot start tar: {error}"))?;
++        if !status.success() {
++            return Err(format!("Cannot create the archive: tar {status}"));
++        }
++        temporary.sync_all().map_err(|error| format!("Cannot synchronize the archive: {error}"))
++    })
++}
++
++fn publish_file(
++    directory: &File,
++    name: &OsStr,
++    mode: u32,
++    write: impl FnOnce(&mut File) -> Result<(), String>,
++) -> Result<(), String> {
+     require_new_file(&descriptor_path(directory).join(name))?;
+     let name = CString::new(name.as_encoded_bytes()).map_err(|_| "Invalid destination filename")?;
+     // The unnamed inode is dropped on any error or interruption before publication.
+@@ -303,20 +382,7 @@ fn copy_file(mut source: File, directory: &File, name: &OsStr, mode: u32) -> Res
+     }
+     // openat returned a unique owned descriptor.
+     let mut temporary = unsafe { File::from_raw_fd(temporary) };
+-    let mut buffer = vec![0; 256 * 1024];
+-    let transfer = (|| -> io::Result<()> {
+-        loop {
+-            let count = match source.read(&mut buffer) {
+-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+-                result => result?,
+-            };
+-            if count == 0 {
+-                return temporary.sync_all();
+-            }
+-            temporary.write_all(&buffer[..count])?;
+-        }
+-    })();
+-    transfer.map_err(|error| format!("Cannot copy the file: {error}"))?;
++    write(&mut temporary)?;
+ 
+     let inode = CString::new(descriptor_path(&temporary).into_os_string().into_encoded_bytes())
+         .expect("the temporary descriptor path contains only decimal ASCII");
+@@ -418,16 +484,18 @@ fn devices_with_budget(input: &str, budget: Option<Budget>) -> impl Iterator<Ite
+ mod tests {
+     use super::*;
+ 
++    struct RemoveTestDirectory(PathBuf);
++
++    impl Drop for RemoveTestDirectory {
++        fn drop(&mut self) {
++            let _ = fs::remove_dir_all(&self.0);
++        }
++    }
++
+     #[test]
+     fn publishes_a_complete_copy_and_preserves_existing_entries() {
+         let directory = std::env::temp_dir().join(format!("ukectl-copy-test-{}", std::process::id()));
+         fs::create_dir(&directory).unwrap();
+-        struct RemoveTestDirectory(PathBuf);
+-        impl Drop for RemoveTestDirectory {
+-            fn drop(&mut self) {
+-                let _ = fs::remove_dir_all(&self.0);
+-            }
+-        }
+         let _cleanup = RemoveTestDirectory(directory.clone());
+         let payload = vec![0xa7; 256 * 1024 + 19];
+         let source = directory.join("source");
+@@ -447,6 +515,61 @@ mod tests {
+         assert_eq!(fs::read_dir(&directory).unwrap().count(), 3);
+     }
+ 
++    #[test]
++    fn archive_uses_the_open_directory_and_keeps_the_output_private() {
++        let directory = env::temp_dir().join(format!("ukectl-archive-test-{}", std::process::id()));
++        fs::create_dir(&directory).unwrap();
++        let _cleanup = RemoveTestDirectory(directory.clone());
++        let source_path = directory.join("source");
++        fs::create_dir(&source_path).unwrap();
++        fs::write(source_path.join("payload"), b"original directory").unwrap();
++        std::os::unix::fs::symlink("payload", source_path.join("link")).unwrap();
++        let source = File::open(&source_path).unwrap();
++        fs::rename(&source_path, directory.join("saved")).unwrap();
++        fs::create_dir(&source_path).unwrap();
++        fs::write(source_path.join("payload"), b"replacement").unwrap();
++        let destination = File::open(&directory).unwrap();
++        archive_directory(source, &destination, OsStr::new("copy.tar")).unwrap();
++        let output = directory.join("copy.tar");
++        assert_eq!(fs::metadata(&output).unwrap().mode() & 0o777, 0o600);
++        let extracted = Command::new("/usr/bin/tar")
++            .args(["--extract", "--to-stdout", "--file"]).arg(&output).arg("./payload")
++            .env_remove("TAR_OPTIONS").output().unwrap();
++        assert!(extracted.status.success());
++        assert_eq!(extracted.stdout, b"original directory");
++        let archive = Command::new("/usr/bin/tar")
++            .args(["--list", "--verbose", "--file"]).arg(output).arg("./link")
++            .env_remove("TAR_OPTIONS").output().unwrap();
++        assert!(archive.status.success());
++        assert!(String::from_utf8_lossy(&archive.stdout).contains("./link -> payload"));
++    }
++
++    #[test]
++    fn publishes_neither_a_failed_output_nor_over_a_concurrent_writer() {
++        let directory = env::temp_dir().join(format!("ukectl-archive-publish-test-{}", std::process::id()));
++        fs::create_dir(&directory).unwrap();
++        let _cleanup = RemoveTestDirectory(directory.clone());
++        let handle = File::open(&directory).unwrap();
++        let file = directory.join("result.tar");
++        let name = OsStr::new("result.tar");
++        let failed = publish_file(&handle, name, 0o600, |temporary| {
++            temporary.write_all(b"partial output").unwrap();
++            assert!(!file.exists());
++            Err("failed transfer".into())
++        });
++        assert_eq!(failed.unwrap_err(), "failed transfer");
++        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
++
++        let collision = publish_file(&handle, name, 0o600, |temporary| {
++            temporary.write_all(b"archive bytes").unwrap();
++            fs::write(&file, b"competing output").unwrap();
++            Ok(())
++        });
++        assert!(collision.unwrap_err().contains("Cannot publish"));
++        assert_eq!(fs::read(&file).unwrap(), b"competing output");
++        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
++    }
++
+     #[test]
+     fn requires_an_explicit_destination_filename() {
+         assert_eq!(destination_parts(Path::new("file")).unwrap(), (Path::new("."), OsStr::new("file")));
+diff --git a/ukectl/tests/public_cli.rs b/ukectl/tests/public_cli.rs
+index 3950fb65179fa0b6873e39680c3cea7349614d8a..fad14a439675f66fe04f04f50e35a4c03473d646 100644
+--- a/ukectl/tests/public_cli.rs
++++ b/ukectl/tests/public_cli.rs
+@@ -100,6 +100,7 @@ fn background_io_requires_an_explicit_command_and_verified_scope() {
+     assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget run --device /dev/DEVICE -- COMMAND"));
+     assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget run --path FILE_OR_DIRECTORY -- COMMAND"));
+     assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget copy [--limits"));
++    assert!(String::from_utf8_lossy(&help.stdout).contains("io-budget archive [--limits"));
+     let invalid_path = run(&["io-budget", "run", "--path", "/dev/null", "--", "/usr/bin/true"]);
+     assert_eq!(invalid_path.status.code(), Some(1));
+     assert!(String::from_utf8_lossy(&invalid_path.stderr).contains("existing regular file or directory"));
+@@ -117,15 +118,17 @@ fn background_io_requires_an_explicit_command_and_verified_scope() {
+ 
+ #[test]
+ fn background_copy_requires_one_source_one_new_destination_and_applied_limits() {
+-    assert_eq!(run(&["io-budget", "copy", "--", "source"]).status.code(), Some(64));
+-    assert_eq!(run(&["io-budget", "copy", "--limits", "0", "1", "1", "1", "--", "source", "dest"])
+-        .status.code(), Some(64));
+-    let existing = run(&["io-budget", "copy", "--", "/dev/null", "/dev/null"]);
+-    assert_eq!(existing.status.code(), Some(1));
+-    assert!(String::from_utf8_lossy(&existing.stderr).contains("The destination already exists"));
+-    let unscoped = run(&["io-budget", "copy-in-scope", "--", "/dev/null", "dest"]);
+-    assert_eq!(unscoped.status.code(), Some(1));
+-    assert!(String::from_utf8_lossy(&unscoped.stderr).contains("outside the Uke background slice"));
++    for (command, reentry) in [("copy", "copy-in-scope"), ("archive", "archive-in-scope")] {
++        assert_eq!(run(&["io-budget", command, "--", "source"]).status.code(), Some(64));
++        assert_eq!(run(&["io-budget", command, "--limits", "0", "1", "1", "1", "--", "source", "dest"])
++            .status.code(), Some(64));
++        let existing = run(&["io-budget", command, "--", "/dev/null", "/dev/null"]);
++        assert_eq!(existing.status.code(), Some(1));
++        assert!(String::from_utf8_lossy(&existing.stderr).contains("The destination already exists"));
++        let unscoped = run(&["io-budget", reentry, "--", "/dev/null", "dest"]);
++        assert_eq!(unscoped.status.code(), Some(1));
++        assert!(String::from_utf8_lossy(&unscoped.stderr).contains("outside the Uke background slice"));
++    }
+ }
+ 
+ #[test]
