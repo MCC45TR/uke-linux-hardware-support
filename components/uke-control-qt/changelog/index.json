@@ -27,7 +27,8 @@
         "Keep preview running when hardware white balance measurements start or restart on either camera.",
         "Apply each built-in camera’s factory white balance when starting a hardware-processed camera stream.",
         "Front ambient light stays responsive while another sensor waits for its first reading.",
-        "On POCO Pad X1, the optional WCN6750 beacon filter reduces routine Wi-Fi beacon delivery during station power saving."
+        "Use large memory pages by default for eligible shared Adreno buffers on POCO Pad X1.",
+        "Filter routine Wi-Fi beacons by default on POCO Pad X1 when station power saving is active."
       ]
     },
     {
