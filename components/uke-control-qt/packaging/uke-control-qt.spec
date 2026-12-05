@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.49.0
+Version:        1.50.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -63,6 +63,7 @@ BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control >= 3.47.0
+Requires:       uke-control(io-budget-archive-v1) = 1
 Requires:       uke-control(face-unlock-v1) = 1
 Requires:       uke-control(sensor-selected-v1) = 1
 Requires:       uke-control(update-status-v1) >= 1
@@ -252,6 +253,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 05 2026 Uke Linux Maintainers - 1.50.0-1
+- Archive a folder from Storage with the selected background I/O limits.
+
 * Sat Dec 05 2026 Uke Linux Maintainers - 1.49.0-1
 - Save the current local diagnostic summary or comparison as text.
 

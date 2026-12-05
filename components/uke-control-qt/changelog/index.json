@@ -48,6 +48,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.50.0",
+      "date": "2026-12-05",
+      "summary": "Background folder archives",
+      "changes": [
+        "Archive a folder from Storage using the selected read and write limits."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.49.0",
       "date": "2026-12-05",
       "summary": "Local diagnostic summary files",

@@ -3997,3 +3997,51 @@ msgstr "Özet yerel dosyaya kaydedildi."
 
 msgid "The summary could not be saved. Choose a writable local file."
 msgstr "Özet kaydedilemedi. Yazılabilir bir yerel dosya seçin."
+
+msgid "Background storage jobs"
+msgstr "Arka plan depolama işlemleri"
+
+msgid "Operation"
+msgstr "İşlem"
+
+msgid "Archive folder"
+msgstr "Klasörü arşivle"
+
+msgid "Choose the source folder"
+msgstr "Kaynak klasörü seçin"
+
+msgid "Choose a new archive"
+msgstr "Yeni arşiv dosyasını seçin"
+
+msgid "Source folder"
+msgstr "Kaynak klasör"
+
+msgid "Browse for the source folder"
+msgstr "Kaynak klasöre göz at"
+
+msgid "Destination archive"
+msgstr "Hedef arşiv"
+
+msgid "Choose a new tar filename in an existing folder."
+msgstr "Mevcut bir klasörde yeni bir tar dosyası adı seçin."
+
+msgid "Cancel archive"
+msgstr "Arşivlemeyi iptal et"
+
+msgid "Archive in progress"
+msgstr "Arşivleniyor"
+
+msgid "Archive created."
+msgstr "Arşiv oluşturuldu."
+
+msgid "Archive canceled."
+msgstr "Arşivleme iptal edildi."
+
+msgid "The archive could not be created."
+msgstr "Arşiv oluşturulamadı."
+
+msgid "The Uke background archive command could not be started."
+msgstr "Uke arka plan arşivleme komutu başlatılamadı."
+
+msgid "Choose the source folder and a new archive on this device."
+msgstr "Bu cihazda kaynak klasörü ve yeni bir arşiv dosyasını seçin."

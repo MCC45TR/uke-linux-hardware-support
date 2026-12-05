@@ -237,19 +237,24 @@ Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fi
   connect(&storageCopyJob_, &QProcess::stateChanged, this, &Settings::storageCopyChanged);
   connect(&storageCopyJob_, &QProcess::finished, this, [this, collectCopyError](int code, QProcess::ExitStatus status) {
     collectCopyError();
+    const bool archive = storageTransfer_ == StorageTransfer::Archive;
     if (status == QProcess::NormalExit && code == 0)
-      storageCopyMessage_ = i18n("File copied.");
+      storageCopyMessage_ = archive ? i18n("Archive created.") : i18n("File copied.");
     else if (storageCopyCancelled_)
-      storageCopyMessage_ = i18n("Copy canceled.");
+      storageCopyMessage_ = archive ? i18n("Archive canceled.") : i18n("Copy canceled.");
     else {
       const auto detail = QString::fromLocal8Bit(storageCopyError_).trimmed();
-      storageCopyMessage_ = detail.isEmpty() ? i18n("The file could not be copied.") : detail;
+      storageCopyMessage_ = archive ? i18n("The archive could not be created.") : i18n("The file could not be copied.");
+      if (!detail.isEmpty())
+        storageCopyMessage_ = detail;
     }
     emit storageCopyChanged();
   });
   connect(&storageCopyJob_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
     if (error == QProcess::FailedToStart) {
-      storageCopyMessage_ = i18n("The Uke background copy command could not be started.");
+      storageCopyMessage_ = storageTransfer_ == StorageTransfer::Archive
+          ? i18n("The Uke background archive command could not be started.")
+          : i18n("The Uke background copy command could not be started.");
       emit storageCopyChanged();
     }
   });
@@ -1012,6 +1017,14 @@ QVariantMap Settings::storageCopy() const {
 }
 
 void Settings::startStorageCopy(const QString &source, const QString &destination, int level) {
+  startStorageTransfer(source, destination, level, StorageTransfer::Copy);
+}
+
+void Settings::startStorageArchive(const QString &source, const QString &destination, int level) {
+  startStorageTransfer(source, destination, level, StorageTransfer::Archive);
+}
+
+void Settings::startStorageTransfer(const QString &source, const QString &destination, int level, StorageTransfer transfer) {
   if (restricted_ || fixture_.enabled || !topic_ || topic_->id != "storage" ||
       storageCopyJob_.state() != QProcess::NotRunning)
     return;
@@ -1019,21 +1032,25 @@ void Settings::startStorageCopy(const QString &source, const QString &destinatio
   const QStringList writes{"1", "4", "32"};
   if (!source.startsWith('/') || !destination.startsWith('/') ||
       source.contains(QChar::Null) || destination.contains(QChar::Null) || level < 0 || level >= speeds.size()) {
-    storageCopyMessage_ = i18n("Choose the source file and a new destination on this device.");
+    storageCopyMessage_ = transfer == StorageTransfer::Archive
+        ? i18n("Choose the source folder and a new archive on this device.")
+        : i18n("Choose the source file and a new destination on this device.");
     emit storageCopyChanged();
     return;
   }
   storageCopyError_.clear();
   storageCopyMessage_.clear();
   storageCopyCancelled_ = false;
+  storageTransfer_ = transfer;
   storageCopyJob_.start(QStringLiteral("/usr/bin/ukectl"),
-      {"io-budget", "copy", "--limits", speeds.at(level), writes.at(level), "2048", "1024",
+      {"io-budget", transfer == StorageTransfer::Archive ? QStringLiteral("archive") : QStringLiteral("copy"),
+       "--limits", speeds.at(level), writes.at(level), "2048", "1024",
        "--", source, destination});
 }
 
 void Settings::cancelStorageCopy() {
   if (!topic_ || topic_->id != "storage" || storageCopyJob_.state() == QProcess::NotRunning) return;
-  // ukectl replaces this process within the owned scope. The unnamed partial copy is reclaimed on exit.
+  // ukectl owns the unnamed output and terminates its archive writer when this process exits.
   storageCopyCancelled_ = true;
   storageCopyJob_.kill();
 }

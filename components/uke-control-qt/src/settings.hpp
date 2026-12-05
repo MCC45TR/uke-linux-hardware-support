@@ -99,6 +99,9 @@ class Settings : public QObject {
   QString notice_, updated_;
   QProcess videoRefreshJob_;
   QString videoRefreshError_;
+  enum class StorageTransfer { Copy, Archive };
+  StorageTransfer storageTransfer_ = StorageTransfer::Copy;
+  void startStorageTransfer(const QString &source, const QString &destination, int level, StorageTransfer transfer);
   QProcess storageCopyJob_;
   QByteArray storageCopyError_;
   QString storageCopyMessage_;
@@ -295,6 +298,7 @@ public:
   Q_INVOKABLE QString localPath(const QUrl &url) const;
   QVariantMap storageCopy() const;
   Q_INVOKABLE void startStorageCopy(const QString &source, const QString &destination, int level);
+  Q_INVOKABLE void startStorageArchive(const QString &source, const QString &destination, int level);
   Q_INVOKABLE void cancelStorageCopy();
   Q_INVOKABLE QVariantList nativeLinks(int area) const;
   Q_INVOKABLE bool openNative(const QString &id);

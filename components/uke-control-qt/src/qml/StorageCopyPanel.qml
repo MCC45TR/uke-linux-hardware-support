@@ -12,35 +12,52 @@ SettingsSection {
     required property bool readOnly
     readonly property var copyState: settings.storageCopy
     readonly property bool ready: !readOnly && !copyState.busy
-    heading: i18n("Background file copy")
+    readonly property bool archiving: operation.currentIndex === 1
+    heading: i18n("Background storage jobs")
 
     FileDialog {
         id: sourcePicker
         title: i18n("Choose the source file")
         onAccepted: source.text = panel.settings.localPath(selectedFile)
     }
+    FolderDialog {
+        id: folderPicker
+        objectName: "storageCopyFolderPicker"
+        title: i18n("Choose the source folder")
+        onAccepted: source.text = panel.settings.localPath(selectedFolder)
+    }
     FileDialog {
         id: destinationPicker
-        title: i18n("Choose a new destination")
+        objectName: "storageCopyDestinationPicker"
+        title: panel.archiving ? i18n("Choose a new archive") : i18n("Choose a new destination")
         fileMode: FileDialog.SaveFile
+        defaultSuffix: panel.archiving ? "tar" : ""
         onAccepted: destination.text = panel.settings.localPath(selectedFile)
+    }
+    FormCard.FormComboBoxDelegate {
+        id: operation
+        objectName: "storageCopyOperation"
+        text: i18n("Operation")
+        enabled: panel.ready
+        model: [i18n("Copy file"), i18n("Archive folder")]
     }
     FormCard.FormTextFieldDelegate {
         id: source
         objectName: "storageCopySource"
-        label: i18n("Source file")
+        label: panel.archiving ? i18n("Source folder") : i18n("Source file")
         enabled: panel.ready
         trailing: Controls.ToolButton {
             icon.name: "document-open"
-            Accessible.name: i18n("Browse for the source file")
-            onClicked: sourcePicker.open()
+            Accessible.name: panel.archiving ? i18n("Browse for the source folder") : i18n("Browse for the source file")
+            onClicked: panel.archiving ? folderPicker.open() : sourcePicker.open()
         }
     }
     FormCard.FormTextFieldDelegate {
         id: destination
         objectName: "storageCopyDestination"
-        label: i18n("Destination file")
-        description: i18n("Choose a new filename in an existing folder.")
+        label: panel.archiving ? i18n("Destination archive") : i18n("Destination file")
+        description: panel.archiving ? i18n("Choose a new tar filename in an existing folder.")
+                                    : i18n("Choose a new filename in an existing folder.")
         enabled: panel.ready
         trailing: Controls.ToolButton {
             icon.name: "document-save-as"
@@ -59,21 +76,26 @@ SettingsSection {
     }
     FormCard.FormButtonDelegate {
         objectName: "startStorageCopy"
-        text: i18n("Copy file")
-        icon.name: "edit-copy"
+        text: panel.archiving ? i18n("Archive folder") : i18n("Copy file")
+        icon.name: panel.archiving ? "package-x-generic" : "edit-copy"
         enabled: panel.ready && source.text.startsWith("/") && destination.text.startsWith("/")
-        onClicked: panel.settings.startStorageCopy(source.text, destination.text, limit.currentIndex)
+        onClicked: {
+            if (panel.archiving)
+                panel.settings.startStorageArchive(source.text, destination.text, limit.currentIndex)
+            else
+                panel.settings.startStorageCopy(source.text, destination.text, limit.currentIndex)
+        }
     }
     FormCard.FormButtonDelegate {
         objectName: "cancelStorageCopy"
-        text: i18n("Cancel copy")
+        text: panel.archiving ? i18n("Cancel archive") : i18n("Cancel copy")
         icon.name: "process-stop"
         visible: panel.copyState.busy === true
         onClicked: panel.settings.cancelStorageCopy()
     }
     Controls.BusyIndicator {
         Layout.alignment: Qt.AlignHCenter
-        Accessible.name: i18n("Copy in progress")
+        Accessible.name: panel.archiving ? i18n("Archive in progress") : i18n("Copy in progress")
         running: panel.copyState.busy === true
         visible: running
     }
