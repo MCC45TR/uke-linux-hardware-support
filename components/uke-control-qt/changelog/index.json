@@ -20,6 +20,8 @@
         "Adjust the rear camera black level through the hardware-processed V4L2 stream.",
         "Preserve the rear camera green Bayer sample alignment when mirroring the 2104 × 1184 mode.",
         "Control the rear camera torch at either of its two brightness levels through V4L2.",
+        "Read hardware frame start and end timestamps with brightness and white balance measurements from both cameras.",
+        "Capture ambient light flicker waveform samples alongside rear-camera video.",
         "Report charge-pump status and raw input current and voltage in Uke Control.",
         "Keep RAW capture and processed preview running independently on either camera.",
         "Keep preview running when hardware white balance measurements start or restart on either camera.",
