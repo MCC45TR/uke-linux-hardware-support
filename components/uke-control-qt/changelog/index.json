@@ -47,6 +47,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.49.0",
+      "date": "2026-12-05",
+      "summary": "Local diagnostic summary files",
+      "changes": [
+        "Save the visible diagnostic summary or comparison to a local text file."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.48.0",
       "date": "2026-12-05",
       "summary": "Recording inputs",

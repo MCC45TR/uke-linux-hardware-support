@@ -3,10 +3,12 @@
 #include <KLocalizedString>
 #include <QClipboard>
 #include <QDateTime>
+#include <QDir>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QtConcurrentRun>
 
 namespace uq {
@@ -175,12 +177,9 @@ QVariantMap reportView(const QByteArray &bytes, bool comparing) {
 }
 }
 
-bool Settings::copyLocalReportSummary() const {
-  if (!topic_ || topic_->id != "support" || localReport_.value("busy").toBool()) return false;
-  auto *clipboard = QGuiApplication::clipboard();
+QString Settings::localReportSummary() const {
+  if (!topic_ || topic_->id != "support" || localReport_.value("busy").toBool()) return {};
   const auto sections = localReport_.value("sections").toList();
-  if (!clipboard || sections.isEmpty()) return false;
-
   QStringList text;
   for (const auto &sectionValue : sections) {
     const auto section = sectionValue.toMap();
@@ -193,8 +192,29 @@ bool Settings::copyLocalReportSummary() const {
     }
     text << lines.join(QLatin1Char('\n'));
   }
-  clipboard->setText(text.join(QStringLiteral("\n\n")), QClipboard::Clipboard);
+  return text.join(QStringLiteral("\n\n"));
+}
+
+bool Settings::copyLocalReportSummary() const {
+  auto *clipboard = QGuiApplication::clipboard();
+  const auto text = localReportSummary();
+  if (!clipboard || text.isEmpty()) return false;
+  clipboard->setText(text, QClipboard::Clipboard);
   return true;
+}
+
+bool Settings::saveLocalReportSummary(const QUrl &url) const {
+  const auto path = url.toLocalFile();
+  if (!url.isLocalFile() || !url.host().isEmpty() || !QDir::isAbsolutePath(path) || path.contains(QChar::Null))
+    return false;
+  const auto text = localReportSummary();
+  if (text.isEmpty()) return false;
+
+  const auto bytes = (text + QLatin1Char('\n')).toUtf8();
+  QSaveFile file(path);
+  return file.open(QIODevice::WriteOnly)
+      && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+      && file.write(bytes) == bytes.size() && file.commit();
 }
 
 void Settings::inspectLocalReport(const QString &report, const QString &later) {

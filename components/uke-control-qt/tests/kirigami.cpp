@@ -13,6 +13,7 @@
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QTemporaryDir>
 #include <QLocale>
 #include <QMimeData>
 #include <QQmlApplicationEngine>
@@ -261,7 +262,15 @@ private slots:
     const auto after = QStringLiteral("/tmp/later report");
     settings.inspectLocalReport(before, {});
     QVERIFY(settings.localReport().isEmpty());
+    QTemporaryDir exportDirectory;
+    QVERIFY(exportDirectory.isValid());
+    QFile summaryFile(exportDirectory.filePath("summary.txt"));
+    QFile comparisonFile(exportDirectory.filePath("comparison.txt"));
+    const auto exportUrl = QUrl::fromLocalFile(summaryFile.fileName());
+    QVERIFY(!settings.saveLocalReportSummary(exportUrl));
     QVERIFY(settings.open("support"));
+    QVERIFY(!settings.saveLocalReportSummary(exportUrl));
+    QVERIFY(!summaryFile.exists());
     settings.inspectLocalReport(before, {});
     auto groups = settings.localReport().value("sections").toList();
     QCOMPARE(groups.size(), 3);
@@ -270,6 +279,18 @@ private slots:
     QCOMPARE(rows[0].toMap().value("value").toString(), i18n("Reached collection limit"));
     QCOMPARE(rows[1].toMap().value("value").toString(), i18n("Failed"));
     QVERIFY(!QJsonDocument::fromVariant(groups).toJson().contains("/home/private"));
+    QVERIFY(!settings.saveLocalReportSummary(QUrl("https://example.invalid/summary.txt")));
+    QVERIFY(!settings.saveLocalReportSummary(QUrl::fromLocalFile("relative.txt")));
+    QVERIFY(!settings.saveLocalReportSummary(QUrl::fromLocalFile(exportDirectory.path())));
+    QVERIFY(settings.copyLocalReportSummary());
+    QVERIFY(settings.saveLocalReportSummary(exportUrl));
+    QVERIFY(summaryFile.open(QIODevice::ReadOnly));
+    const auto summaryBytes = summaryFile.readAll();
+    QCOMPARE(QString::fromUtf8(summaryBytes), QGuiApplication::clipboard()->text() + QLatin1Char('\n'));
+    QVERIFY(summaryBytes.contains("7.3.7-22-unstable"));
+    QVERIFY(!summaryBytes.contains("/home/private"));
+    const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser;
+    QCOMPARE(summaryFile.permissions(), ownerOnly);
     settings.inspectLocalReport(before, after);
     groups = settings.localReport().value("sections").toList();
     QCOMPARE(groups.size(), 6);
@@ -278,7 +299,18 @@ private slots:
     QCOMPARE(rows.first().toMap().value("value").toString(),
              i18nc("before and after report", "%1 → %2", i18n("Failed"), i18n("Collected")));
     QVERIFY(!QJsonDocument::fromVariant(groups).toJson().contains("private-key"));
+    QVERIFY(settings.copyLocalReportSummary());
+    QVERIFY(settings.saveLocalReportSummary(QUrl::fromLocalFile(comparisonFile.fileName())));
+    QVERIFY(comparisonFile.open(QIODevice::ReadOnly));
+    const auto comparisonBytes = comparisonFile.readAll();
+    QCOMPARE(QString::fromUtf8(comparisonBytes), QGuiApplication::clipboard()->text() + QLatin1Char('\n'));
+    QCOMPARE(comparisonFile.permissions(), ownerOnly);
+    QVERIFY(comparisonBytes.contains("firmware.json"));
+    QVERIFY(!comparisonBytes.contains("private-key"));
     settings.inspectLocalReport(QStringLiteral("https://example.invalid/report"), after);
+    QVERIFY(!settings.saveLocalReportSummary(exportUrl));
+    QVERIFY(summaryFile.seek(0));
+    QCOMPARE(summaryFile.readAll(), summaryBytes);
     QVERIFY(!settings.localReport().contains("sections"));
     QVERIFY(!settings.localReport().value("message").toString().isEmpty());
   }

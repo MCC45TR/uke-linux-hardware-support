@@ -3985,3 +3985,15 @@ msgstr "Etkin kayıt akışı yok"
 
 msgid "Refresh recording streams"
 msgstr "Kayıt akışlarını yenile"
+
+msgid "Save visible summary"
+msgstr "Görünen özeti kaydet"
+
+msgid "Text files (*.txt)"
+msgstr "Metin dosyaları (*.txt)"
+
+msgid "Saved the summary to a local file."
+msgstr "Özet yerel dosyaya kaydedildi."
+
+msgid "The summary could not be saved. Choose a writable local file."
+msgstr "Özet kaydedilemedi. Yazılabilir bir yerel dosya seçin."

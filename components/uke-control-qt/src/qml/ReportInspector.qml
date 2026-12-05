@@ -11,9 +11,15 @@ ColumnLayout {
     required property var settings
     readonly property var report: settings.localReport
     property bool showResult: false
-    property string copyStatus: ""
-    onShowResultChanged: copyStatus = ""
-    onReportChanged: copyStatus = ""
+    readonly property bool hasSummary: showResult && !report.busy && (report.sections || []).length > 0
+    property string summaryStatus: ""
+    onShowResultChanged: summaryStatus = ""
+    onReportChanged: {
+        summaryStatus = ""
+        if (summaryFile.visible)
+            summaryFile.close()
+    }
+    onHasSummaryChanged: if (!hasSummary && summaryFile.visible) summaryFile.close()
 
     component ReportFolderField: FormCard.FormTextFieldDelegate {
         id: field
@@ -33,6 +39,21 @@ ColumnLayout {
         property var field
         title: i18n("Choose a diagnostic report folder")
         onAccepted: field.text = panel.settings.localPath(selectedFolder)
+    }
+    FileDialog {
+        id: summaryFile
+        objectName: "localReportSaveDialog"
+        title: i18n("Save visible summary")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [i18n("Text files (*.txt)")]
+        defaultSuffix: "txt"
+        onAccepted: {
+            if (!panel.hasSummary)
+                return
+            panel.summaryStatus = panel.settings.saveLocalReportSummary(selectedFile)
+                    ? i18n("Saved the summary to a local file.")
+                    : i18n("The summary could not be saved. Choose a writable local file.")
+        }
     }
     SettingsSection {
         heading: i18n("Saved diagnostics")
@@ -82,20 +103,26 @@ ColumnLayout {
         sections: panel.showResult ? panel.report.sections || [] : []
     }
     SettingsSection {
-        visible: panel.showResult && !panel.report.busy && (panel.report.sections || []).length > 0
+        visible: panel.hasSummary
         FormCard.FormButtonDelegate {
             objectName: "copyLocalReportSummary"
             text: i18n("Copy visible summary")
             icon.name: "edit-copy"
             onClicked: {
-                panel.copyStatus = panel.settings.copyLocalReportSummary()
+                panel.summaryStatus = panel.settings.copyLocalReportSummary()
                         ? i18n("Copied to clipboard.")
                         : i18n("The summary could not be copied.")
             }
         }
+        FormCard.FormButtonDelegate {
+            objectName: "saveLocalReportSummary"
+            text: i18n("Save visible summary")
+            icon.name: "document-save"
+            onClicked: summaryFile.open()
+        }
         SettingsNote {
-            objectName: "copyLocalReportStatus"
-            text: panel.copyStatus
+            objectName: "localReportSummaryStatus"
+            text: panel.summaryStatus
             visible: text.length > 0
         }
     }

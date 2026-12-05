@@ -178,6 +178,7 @@ class Settings : public QObject {
   QFutureWatcher<QVariantMap> runtimePowerScan_;
   QVariantMap runtimePower_;
   QFutureWatcher<QVariantMap> localReportRead_;
+  QString localReportSummary() const;
   QVariantMap localReport_;
   QFutureWatcher<QVariantMap> shaderShortcutJob_;
   QVariantMap shaderShortcut_;
@@ -261,6 +262,7 @@ public:
   QVariantMap localReport() const { return localReport_; }
   Q_INVOKABLE void inspectLocalReport(const QString &report, const QString &later);
   Q_INVOKABLE bool copyLocalReportSummary() const;
+  Q_INVOKABLE bool saveLocalReportSummary(const QUrl &url) const;
   QVariantMap shaderShortcut() const { return shaderShortcut_; }
   QVariantMap thpShortcut() const { return thpShortcut_; }
   Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
