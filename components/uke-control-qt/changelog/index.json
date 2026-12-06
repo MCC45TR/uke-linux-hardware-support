@@ -6,6 +6,7 @@
       "date": "2026-12-02",
       "summary": "Camera capture and charging telemetry",
       "changes": [
+        "Capture lossless 8-bit QC08C video from both built-in cameras on POCO Pad X1. Import the original DMA-BUFs into the display pipeline and feed front camera buffers directly to Iris H.264 encoding.",
         "Send hardware-decoded 8-bit NV12 and 10-bit P030 UBWC buffers directly to the built-in display through DRM on POCO Pad X1.",
         "Capture colour previews from both built-in cameras at the same time in one camera session on POCO Pad X1.",
         "Find the built-in cameras as Front Camera and Rear Camera in apps that use PipeWire.",
