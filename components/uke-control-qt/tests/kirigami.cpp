@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+#include "../src/face-enrollment-preview.hpp"
+#include "../src/face-preview-wire.hpp"
 #include "../src/bridge.hpp"
 #include "../src/theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
@@ -72,6 +74,23 @@ private slots:
         "phase":"stable","candidate_kernel":null,"last_failed_kernel":null},"issues":[]
     })").object();
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
+  }
+  void facePreviewRejectsInvalidGeometryAndProgress() {
+    std::array<std::uint32_t, 5> header{0x554b4650, 240, 180, FacePreviewFrame::HoldStill, 2};
+    QByteArray packet(FacePreviewFrame::frameBytes, '\0');
+    std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
+    const auto frame = FacePreviewFrame::read(packet.constData());
+    QVERIFY(frame.has_value());
+    QCOMPARE(frame->image.size(), QSize(240, 180));
+    QCOMPARE(frame->accepted, 2);
+    QCOMPARE(frame->framing, FacePreviewFrame::HoldStill);
+    header[1] = 241;
+    std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
+    QVERIFY(!FacePreviewFrame::read(packet.constData()));
+    header[1] = 240;
+    header[4] = 4;
+    std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
+    QVERIFY(!FacePreviewFrame::read(packet.constData()));
   }
   void bootEventSummaryReadsOnlyOnRequest() {
     Settings settings(fixture);
@@ -1700,6 +1719,7 @@ int main(int argc, char **argv) {
   KLocalizedString::setApplicationDomain("uke-control-qt");
   KStyleManager::initStyle();
   QQuickStyle::setStyle("org.kde.desktop");
+  qmlRegisterType<uq::FaceEnrollmentPreview>("org.uke.settings",1,0,"FaceEnrollmentPreview");
   qmlRegisterType<HistoryPlot>("org.uke.settings",1,0,"HistoryPlot");
   qmlRegisterType<TimePlot>("org.uke.settings",1,0,"TimePlot");
   KirigamiTests tests;

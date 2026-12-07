@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <sys/types.h>
+
+namespace uke::face {
+
+enum class Operation : std::uint32_t { status = 1, verify, enroll, remove, enrollGuided };
+enum class Result : std::uint32_t {
+    off = 0, enrolled, verified, removed, denied, unavailable, busy, noFace, rateLimited,
+};
+
+struct Request {
+    std::uint32_t version = 1;
+    Operation operation{};
+    std::uint32_t uid{};
+};
+
+enum class Framing : std::uint32_t { searching, multiple, closer, center, checking, holdStill };
+struct Preview {
+    std::uint32_t magic = 0x554b4650; // UKFP
+    std::uint32_t width{};
+    std::uint32_t height{};
+    Framing framing{};
+    std::uint32_t accepted{};
+};
+constexpr std::uint32_t previewLong = 240;
+constexpr std::uint32_t previewShort = 180;
+constexpr std::uint32_t previewBytes = previewLong * previewShort * 3;
+static_assert(sizeof(Preview) == 20);
+
+constexpr char socketPath[] = "/run/uke-face-unlock.sock";
+constexpr char workerPath[] = "/usr/libexec/kscreenlocker_worker";
+static_assert(sizeof(Request) == 12 && sizeof(Result) == 4);
+
+Result request(Operation operation, uid_t uid = 0);
+bool requestPending(int connection);
+Result enrollPreview(uid_t uid);
+std::optional<uid_t> eligibleUid(const char *name);
+bool activeLocalSession(uid_t uid, bool requireLocked);
+
+}

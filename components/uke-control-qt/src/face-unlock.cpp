@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "face-preview-wire.hpp"
+
 #include <KConfig>
 #include <KConfigGroup>
 #include <KLocalizedString>
@@ -15,6 +17,31 @@ bool plasmaSession()
     return QString::fromLatin1(qgetenv("XDG_CURRENT_DESKTOP"))
         .split(QLatin1Char(':')).contains(QStringLiteral("KDE"), Qt::CaseInsensitive);
 }
+
+QString framingMessage(FacePreviewFrame::Framing framing)
+{
+    switch (framing) {
+    case FacePreviewFrame::Searching: return i18n("Look directly at the front camera.");
+    case FacePreviewFrame::Multiple: return i18n("Make sure only your face is in view.");
+    case FacePreviewFrame::Closer: return i18n("Move a little closer.");
+    case FacePreviewFrame::Center: return i18n("Fit your face inside the guide. Move back if it is too close.");
+    case FacePreviewFrame::Checking: return i18n("Face in view. Look straight at the camera in even light.");
+    case FacePreviewFrame::HoldStill: return i18n("Hold still while your face is captured.");
+    }
+    return {};
+}
+}
+
+void Settings::cancelFaceEnrollment()
+{
+    if (!faceUnlock_.value("guided").toBool() || !faceUnlock_.value("busy").toBool())
+        return;
+    faceUnlock_["cancelling"] = true;
+    faceUnlock_.remove("preview");
+    faceUnlock_["instructions"] = i18n("Stopping the camera…");
+    faceUnlockJob_.closeWriteChannel();
+    faceUnlockJob_.terminate();
+    Q_EMIT faceUnlockChanged();
 }
 
 void Settings::runFaceUnlock(const QString &action)
@@ -22,63 +49,113 @@ void Settings::runFaceUnlock(const QString &action)
     if (!topic_ || topic_->id != "face-unlock" || faceUnlock_.value("busy").toBool())
         return;
     const bool status = action == "status";
-    if (!status && (restricted_ || fixture_.enabled || (action != "enroll" && action != "remove")))
-        return;
+    const bool guided = action == "enroll";
     if (restricted_ || fixture_.enabled || !plasmaSession() || !QFileInfo(helper).isExecutable()) {
         faceUnlock_ = {{"available", false},
                        {"message", i18n("Face unlock requires the Uke face verification service and Plasma.")}};
         Q_EMIT faceUnlockChanged();
         return;
     }
+    if (!status && !guided && action != "remove")
+        return;
 
-    faceUnlock_.insert("busy", true);
+    auto &job = faceUnlockJob_;
+    disconnect(&job, nullptr, this, nullptr);
+    facePreviewBytes_.clear();
+    faceUnlock_["busy"] = true;
+    faceUnlock_["guided"] = guided;
+    faceUnlock_["cancelling"] = false;
+    faceUnlock_["accepted"] = 0;
+    faceUnlock_["insideGuide"] = false;
     faceUnlock_.remove("message");
+    faceUnlock_.remove("outcome");
+    faceUnlock_.remove("preview");
+    if (guided)
+        faceUnlock_["instructions"] = i18n("Authenticate to start the front camera.");
     Q_EMIT faceUnlockChanged();
-    auto *job = new QProcess(this);
-    job->setStandardInputFile(QProcess::nullDevice());
-    job->setStandardErrorFile(QProcess::nullDevice());
-    job->setStandardOutputFile(QProcess::nullDevice());
 
-    const auto finish = [this, job, status](int code) {
-        job->deleteLater();
+    job.setStandardErrorFile(QProcess::nullDevice());
+    if (guided) {
+        connect(&job, &QProcess::readyReadStandardOutput, this, [this] {
+            const auto received = faceUnlockJob_.readAllStandardOutput();
+            if (faceUnlock_.value("cancelling").toBool())
+                return;
+            facePreviewBytes_.append(received);
+            const auto complete = facePreviewBytes_.size() / FacePreviewFrame::frameBytes;
+            if (!complete)
+                return;
+            const auto latest = FacePreviewFrame::read(facePreviewBytes_.constData()
+                + (complete - 1) * FacePreviewFrame::frameBytes);
+            facePreviewBytes_.remove(0, complete * FacePreviewFrame::frameBytes);
+            if (!latest) {
+                cancelFaceEnrollment();
+                return;
+            }
+            faceUnlock_["preview"] = latest->image;
+            faceUnlock_["previewAspect"] = double(latest->image.width()) / latest->image.height();
+            faceUnlock_["accepted"] = latest->accepted;
+            faceUnlock_["insideGuide"] = latest->framing >= FacePreviewFrame::Checking;
+            faceUnlock_["instructions"] = framingMessage(latest->framing);
+            Q_EMIT faceUnlockChanged();
+        });
+    }
+    const auto finish = [this, status, guided](int code) {
+        if (!faceUnlock_.value("busy").toBool())
+            return;
         const bool enrolled = code == 1;
         const bool removed = code == 3;
-        faceUnlock_.insert("busy", false);
+        const bool cancelled = faceUnlock_.value("cancelling").toBool() || code == 126;
+        facePreviewBytes_.clear();
+        faceUnlock_["busy"] = false;
+        faceUnlock_.remove("preview");
+        faceUnlock_.remove("instructions");
         if (status)
-            faceUnlock_.insert("available", enrolled || code == 0);
+            faceUnlock_["available"] = enrolled || code == 0;
         if (enrolled || removed || (status && code == 0))
-            faceUnlock_.insert("enrolled", enrolled);
+            faceUnlock_["enrolled"] = enrolled;
         if (!status && (enrolled || removed)) {
             KConfig config(QStringLiteral("kscreenlockerrc"), KConfig::NoGlobals);
             auto authenticators = config.group(QStringLiteral("Authenticators"));
             authenticators.writeEntry(QStringLiteral("Face"), enrolled);
             if (!config.sync() || authenticators.readEntry(QStringLiteral("Face"), false) != enrolled) {
-                faceUnlock_.insert("message", i18n("The enrollment changed, but Plasma’s face setting could not be saved."));
+                faceUnlock_["outcome"] = QStringLiteral("error");
+                faceUnlock_["message"] = i18n("The enrollment changed, but Plasma’s face setting could not be saved.");
             } else if (enrolled) {
-                faceUnlock_.insert("message", i18n("Face saved. Choose Face on the next Plasma lock screen."));
+                faceUnlock_["outcome"] = QStringLiteral("success");
+                faceUnlock_["accepted"] = 3;
+                faceUnlock_["message"] = i18n("Face saved. Choose Face on the next Plasma lock screen.");
             }
-        } else if (code == 7) {
-            faceUnlock_.insert("message", i18n("The camera could not verify one live face. Face the camera in even light and try again."));
-        } else if (code == 6) {
-            faceUnlock_.insert("message", i18n("Face verification is busy. Try again in a moment."));
-        } else if (code == 126) {
-            faceUnlock_.insert("message", i18n("Face enrollment was cancelled."));
+        } else if (cancelled) {
+            faceUnlock_["outcome"] = QStringLiteral("cancelled");
+            faceUnlock_["message"] = i18n("Face enrollment was cancelled.");
+        } else if (guided) {
+            faceUnlock_["outcome"] = QStringLiteral("error");
+            if (code == 7)
+                faceUnlock_["message"] = i18n("Enrollment timed out. Try again with your face inside the guide and evenly lit.");
+            else if (code == 6)
+                faceUnlock_["message"] = i18n("Face verification is busy. Try again in a moment.");
+            else if (code == 4 || code == 127)
+                faceUnlock_["message"] = i18n("Face enrollment was not authorized. Authenticate and try again.");
+            else
+                faceUnlock_["message"] = i18n("The front camera could not be used. Close any camera app and try again.");
         } else if (!status || (code != 0 && !enrolled)) {
-            faceUnlock_.insert("message", i18n("Face verification is unavailable for this session."));
+            faceUnlock_["outcome"] = QStringLiteral("error");
+            faceUnlock_["message"] = i18n("Face verification is unavailable for this session.");
         }
         Q_EMIT faceUnlockChanged();
     };
-    connect(job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus exit) {
+    connect(&job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus exit) {
         finish(exit == QProcess::NormalExit ? code : -1);
     });
-    connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+    connect(&job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
             finish(-1);
     });
     if (status)
-        job->start(QString::fromLatin1(helper), {action});
+        job.start(QString::fromLatin1(helper), {action});
     else
-        job->start(QStringLiteral("/usr/bin/pkexec"), {QString::fromLatin1(helper), action});
+        job.start(QStringLiteral("/usr/bin/pkexec"), {QString::fromLatin1(helper),
+                                                     guided ? QStringLiteral("enroll-guided") : action});
 }
 
 } // namespace uq

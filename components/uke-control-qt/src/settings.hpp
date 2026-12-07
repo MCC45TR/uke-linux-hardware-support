@@ -194,6 +194,8 @@ class Settings : public QObject {
   QFutureWatcher<QVariantMap> remoteDesktopJob_;
   QVariantMap remoteDesktop_;
   QVariantMap faceUnlock_;
+  QProcess faceUnlockJob_;
+  QByteArray facePreviewBytes_;
   QByteArray deviceBoard_;
   QFutureWatcher<QByteArray> deviceInventory_;
   bool deviceInventoryLoading_ = false;
@@ -277,6 +279,7 @@ public:
   QVariantMap remoteDesktop() const { return remoteDesktop_; }
   QVariantMap faceUnlock() const { return faceUnlock_; }
   Q_INVOKABLE void runFaceUnlock(const QString &action);
+  Q_INVOKABLE void cancelFaceEnrollment();
   Q_INVOKABLE void runRemoteDesktop(const QString &action, int minutes);
   QVariantMap updateChannel() const;
   QObject *nfc() { return &nfc_; }

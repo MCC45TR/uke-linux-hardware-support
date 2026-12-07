@@ -4045,3 +4045,48 @@ msgstr "Uke arka plan arşivleme komutu başlatılamadı."
 
 msgid "Choose the source folder and a new archive on this device."
 msgstr "Bu cihazda kaynak klasörü ve yeni bir arşiv dosyasını seçin."
+
+msgid "Look directly at the front camera."
+msgstr "Doğrudan ön kameraya bakın."
+
+msgid "Make sure only your face is in view."
+msgstr "Kamerada yalnızca yüzünüz görünsün."
+
+msgid "Move a little closer."
+msgstr "Biraz yaklaşın."
+
+msgid "Fit your face inside the guide. Move back if it is too close."
+msgstr "Yüzünüzü çerçevenin içine alın. Çok yakınsanız biraz geri çekilin."
+
+msgid "Face in view. Look straight at the camera in even light."
+msgstr "Yüzünüz çerçevenin içinde. Eşit aydınlatmada doğrudan kameraya bakın."
+
+msgid "Hold still while your face is captured."
+msgstr "Yüzünüz kaydedilirken sabit durun."
+
+msgid "Stopping the camera…"
+msgstr "Kamera kapatılıyor…"
+
+msgid "Authenticate to start the front camera."
+msgstr "Ön kamerayı başlatmak için kimliğinizi doğrulayın."
+
+msgid "Enrollment timed out. Try again with your face inside the guide and evenly lit."
+msgstr "Kayıt zaman aşımına uğradı. Yüzünüz çerçevenin içinde ve eşit aydınlatılmışken tekrar deneyin."
+
+msgid "Face enrollment was not authorized. Authenticate and try again."
+msgstr "Yüz kaydına izin verilmedi. Kimliğinizi doğrulayıp tekrar deneyin."
+
+msgid "The front camera could not be used. Close any camera app and try again."
+msgstr "Ön kamera kullanılamadı. Açık kamera uygulamalarını kapatıp tekrar deneyin."
+
+msgid "Face capture progress"
+msgstr "Yüz kaydı ilerlemesi"
+
+msgid "%1 of %2 captures complete"
+msgstr "%2 çekimden %1 tanesi tamamlandı"
+
+msgid "Cancel enrollment"
+msgstr "Kaydı iptal et"
+
+msgid "Try again"
+msgstr "Tekrar dene"

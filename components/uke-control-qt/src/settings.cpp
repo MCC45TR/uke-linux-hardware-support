@@ -262,6 +262,12 @@ Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fi
   connect(&simulated_,&QTimer::timeout,this,[this] {finish(fixture_.result(currentRead().toStdString()));});
 }
 Settings::~Settings() {
+  disconnect(&faceUnlockJob_, nullptr, this, nullptr);
+  if (faceUnlockJob_.state() != QProcess::NotRunning) {
+    faceUnlockJob_.closeWriteChannel();
+    faceUnlockJob_.terminate();
+    faceUnlockJob_.waitForFinished(500);
+  }
   disconnect(&storageCopyJob_, nullptr, this, nullptr);
   if (storageCopyJob_.state() != QProcess::NotRunning) {
     storageCopyJob_.kill();

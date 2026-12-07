@@ -1,0 +1,25 @@
+[Unit]
+Description=Uke Control local face verification
+
+[Service]
+ExecStart=/usr/libexec/uke-control/face-unlock serve
+StandardInput=socket
+StandardOutput=null
+RuntimeMaxSec=36s
+TimeoutStopSec=1s
+UMask=0077
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+LimitCORE=0
+ReadWritePaths=/var/lib/uke-face-unlock /run/uke-face-unlock
+Environment=GST_REGISTRY=/run/uke-face-unlock/gst-registry.bin

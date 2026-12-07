@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.50.0
+Version:        1.51.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -64,7 +64,7 @@ BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control >= 3.47.0
 Requires:       uke-control(io-budget-archive-v1) = 1
-Requires:       uke-control(face-unlock-v1) = 1
+Requires:       uke-control(face-unlock-guided-v1) = 1
 Requires:       uke-control(sensor-selected-v1) = 1
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
@@ -253,6 +253,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Mon Dec 07 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.51.0-1
+- Show a live face guide and capture progress during enrollment.
+
 * Sat Dec 05 2026 Uke Linux Maintainers - 1.50.0-1
 - Archive a folder from Storage with the selected background I/O limits.
 

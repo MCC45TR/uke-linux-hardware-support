@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "bridge.hpp"
 #include "display-overlay.hpp"
+#include "face-enrollment-preview.hpp"
 #include "theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
 #include <KIconTheme>
@@ -152,6 +153,7 @@ extern "C" void *uke_qt_toolkit_open(int *argc, char **argv) noexcept {
     auto app = std::make_unique<QApplication>(*argc, argv);
     QCoreApplication::setApplicationName("uke-control-qt");
     QCoreApplication::setApplicationVersion(QStringLiteral(UKE_CONTROL_QT_VERSION));
+    qmlRegisterType<uq::FaceEnrollmentPreview>("org.uke.settings", 1, 0, "FaceEnrollmentPreview");
     qmlRegisterType<HistoryPlot>("org.uke.settings", 1, 0, "HistoryPlot");
     qmlRegisterType<TimePlot>("org.uke.settings", 1, 0, "TimePlot");
     QCoreApplication::setOrganizationName("Uke");

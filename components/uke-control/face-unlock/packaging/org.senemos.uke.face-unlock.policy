@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "https://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <action id="org.senemos.uke.face-unlock">
+    <description>Manage your face unlock enrollment</description>
+    <description xml:lang="tr">Yüzle kilit açma kaydınızı yönetin</description>
+    <message>Authenticate to change your face unlock enrollment</message>
+    <message xml:lang="tr">Yüzle kilit açma kaydınızı değiştirmek için kimliğinizi doğrulayın</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/uke-control/face-unlock</annotate>
+  </action>
+</policyconfig>

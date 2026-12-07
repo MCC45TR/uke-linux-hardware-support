@@ -1,0 +1,11 @@
+[Unit]
+Description=Uke Control local face verification socket
+
+[Socket]
+ListenSequentialPacket=/run/uke-face-unlock.sock
+SocketMode=0666
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target
