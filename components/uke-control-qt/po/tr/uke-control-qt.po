@@ -4120,3 +4120,15 @@ msgstr "%2 adımın %1 tanesi tamamlandı"
 
 msgid "Enrollment timed out. Keep your face in the guide and follow each movement on screen."
 msgstr "Kayıt zaman aşımına uğradı. Yüzünüzü çerçevede tutup ekrandaki hareketleri sırayla yapın."
+
+msgid "Light your face from the front."
+msgstr "Yüzünüzü önden aydınlatın."
+
+msgid "Your face could not be verified. Hold the tablet steady and move it a little farther away."
+msgstr "Yüzünüz doğrulanamadı. Tableti sabit tutup biraz uzaklaştırın."
+
+msgid "Look straight into the camera with both eyes visible."
+msgstr "İki gözünüz görünecek şekilde doğrudan kameraya bakın."
+
+msgid "Enrollment timed out. %1"
+msgstr "Kayıt zaman aşımına uğradı. %1"

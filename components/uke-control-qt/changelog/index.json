@@ -61,6 +61,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.53.0",
+      "date": "2026-12-08",
+      "summary": "Clearer face enrollment",
+      "changes": [
+        "See a sharper, smoother front-camera preview while enrolling your face.",
+        "Get guidance when the room is too dark or the camera cannot verify your face."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.52.0",
       "date": "2026-12-08",
       "summary": "Movement prompts for face unlock",

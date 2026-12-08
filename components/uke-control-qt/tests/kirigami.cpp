@@ -76,12 +76,13 @@ private slots:
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
   }
   void facePreviewRejectsInvalidGeometryAndProgress() {
-    std::array<std::uint32_t, 5> header{0x554b4650, 240, 180, FacePreviewFrame::HoldStill, 2};
+    std::array<std::uint32_t, 5> header{0x554b4650, 360, 270, FacePreviewFrame::HoldStill, 2};
     QByteArray packet(FacePreviewFrame::frameBytes, '\0');
     std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
     const auto frame = FacePreviewFrame::read(packet.constData());
     QVERIFY(frame.has_value());
-    QCOMPARE(frame->image.size(), QSize(240, 180));
+    QCOMPARE(frame->image.size(), QSize(360, 270));
+    QCOMPARE(frame->image.format(), QImage::Format_RGB16);
     QCOMPARE(frame->accepted, 2);
     QCOMPARE(frame->framing, FacePreviewFrame::HoldStill);
     header[3] = FacePreviewFrame::LookForward;
@@ -91,10 +92,17 @@ private slots:
     QVERIFY(motion.has_value());
     QCOMPARE(motion->framing, FacePreviewFrame::LookForward);
     QCOMPARE(motion->accepted, 4);
-    header[1] = 241;
+    header[1] = 361;
     std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
     QVERIFY(!FacePreviewFrame::read(packet.constData()));
-    header[1] = 240;
+    header[1] = 270;
+    header[2] = 360;
+    header[3] = FacePreviewFrame::Dark;
+    std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
+    const auto portrait = FacePreviewFrame::read(packet.constData());
+    QVERIFY(portrait.has_value());
+    QCOMPARE(portrait->image.size(), QSize(270, 360));
+    QCOMPARE(portrait->framing, FacePreviewFrame::Dark);
     header[4] = 5;
     std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
     QVERIFY(!FacePreviewFrame::read(packet.constData()));

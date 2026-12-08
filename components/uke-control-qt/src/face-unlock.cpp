@@ -32,6 +32,9 @@ QString framingMessage(FacePreviewFrame::Framing framing)
     case FacePreviewFrame::TurnRight: return i18n("Turn your head a little to your right.");
     case FacePreviewFrame::LookForward: return i18n("Look straight at the camera again.");
     case FacePreviewFrame::Finishing: return i18n("Hold still for the final check.");
+    case FacePreviewFrame::Dark: return i18n("Light your face from the front.");
+    case FacePreviewFrame::Unclear: return i18n("Your face could not be verified. Hold the tablet steady and move it a little farther away.");
+    case FacePreviewFrame::LookStraight: return i18n("Look straight into the camera with both eyes visible.");
     }
     return {};
 }
@@ -99,7 +102,8 @@ void Settings::runFaceUnlock(const QString &action)
             faceUnlock_["preview"] = latest->image;
             faceUnlock_["previewAspect"] = double(latest->image.width()) / latest->image.height();
             faceUnlock_["accepted"] = latest->accepted;
-            faceUnlock_["insideGuide"] = latest->framing >= FacePreviewFrame::Checking;
+            faceUnlock_["insideGuide"] = latest->framing >= FacePreviewFrame::Checking
+                && latest->framing != FacePreviewFrame::Dark;
             faceUnlock_["instructions"] = framingMessage(latest->framing);
             Q_EMIT faceUnlockChanged();
         });
@@ -110,6 +114,7 @@ void Settings::runFaceUnlock(const QString &action)
         const bool enrolled = code == 1;
         const bool removed = code == 3;
         const bool cancelled = faceUnlock_.value("cancelling").toBool() || code == 126;
+        const auto lastInstruction = faceUnlock_.value("instructions").toString();
         facePreviewBytes_.clear();
         faceUnlock_["busy"] = false;
         faceUnlock_.remove("preview");
@@ -136,7 +141,9 @@ void Settings::runFaceUnlock(const QString &action)
         } else if (guided) {
             faceUnlock_["outcome"] = QStringLiteral("error");
             if (code == 7)
-                faceUnlock_["message"] = i18n("Enrollment timed out. Keep your face in the guide and follow each movement on screen.");
+                faceUnlock_["message"] = lastInstruction.isEmpty()
+                    ? i18n("Enrollment timed out. Keep your face in the guide and follow each movement on screen.")
+                    : i18n("Enrollment timed out. %1", lastInstruction);
             else if (code == 6)
                 faceUnlock_["message"] = i18n("Face verification is busy. Try again in a moment.");
             else if (code == 4 || code == 127)
@@ -160,7 +167,7 @@ void Settings::runFaceUnlock(const QString &action)
         job.start(QString::fromLatin1(helper), {action});
     else
         job.start(QStringLiteral("/usr/bin/pkexec"), {QString::fromLatin1(helper),
-                                                     guided ? QStringLiteral("enroll-challenge") : action});
+                                                     guided ? QStringLiteral("enroll-quality") : action});
 }
 
 } // namespace uq

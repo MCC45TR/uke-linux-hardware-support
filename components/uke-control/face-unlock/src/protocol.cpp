@@ -74,7 +74,8 @@ Result enrollPreview(uid_t uid, Operation operation)
         && size == sizeof(server) && server.uid == 0
         && send(socket, &message, sizeof(message), MSG_NOSIGNAL) == sizeof(message)) {
         std::signal(SIGPIPE, SIG_IGN);
-        std::array<char, sizeof(Preview) + previewBytes> packet;
+        std::array<char, sizeof(Preview) + qualityBytes> packet;
+        const auto packetBytes = sizeof(Preview) + (operation == Operation::enrollQuality ? qualityBytes : previewBytes);
         pollfd fds[]{ {socket, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0} };
         while (poll(fds, std::size(fds), 37000) > 0 && fds[1].revents == 0) {
             const auto count = recv(socket, packet.data(), packet.size(), MSG_TRUNC);
@@ -84,18 +85,18 @@ Result enrollPreview(uid_t uid, Operation operation)
                     result = Result::unavailable;
                 break;
             }
-            if (count != static_cast<ssize_t>(packet.size()))
+            if (count != static_cast<ssize_t>(packetBytes))
                 break;
             std::size_t sent = 0;
-            while (sent < packet.size()) {
-                const auto bytes = write(STDOUT_FILENO, packet.data() + sent, packet.size() - sent);
+            while (sent < packetBytes) {
+                const auto bytes = write(STDOUT_FILENO, packet.data() + sent, packetBytes - sent);
                 if (bytes < 0 && errno == EINTR)
                     continue;
                 if (bytes <= 0)
                     break;
                 sent += bytes;
             }
-            if (sent != packet.size())
+            if (sent != packetBytes)
                 break;
         }
     }

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.52.0
+Version:        1.53.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -64,7 +64,7 @@ BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control >= 3.47.0
 Requires:       uke-control(io-budget-archive-v1) = 1
-Requires:       uke-control(face-unlock-motion-v1) = 1
+Requires:       uke-control(face-unlock-quality-v1) = 1
 Requires:       uke-control(sensor-selected-v1) = 1
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
@@ -253,6 +253,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Tue Dec 08 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.53.0-1
+- Improve the face enrollment preview and describe why capture is waiting.
+
 * Tue Dec 08 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.52.0-1
 - Guide face enrollment through a blink and a head turn.
 

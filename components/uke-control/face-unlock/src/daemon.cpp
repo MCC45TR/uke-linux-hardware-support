@@ -127,13 +127,14 @@ bool writeRecord(int directory, const std::string &name, const Record &record)
 
 Result serve(const Request &request, const ucred &peer)
 {
-    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::verifyChallenge)
+    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::enrollQuality)
         return Result::denied;
     // A worker already running during the upgrade can try the old protocol.
     // Only the current verification operation supports motion prompts.
     if (request.operation == Operation::verify)
         return Result::denied;
-    const bool guided = request.operation == Operation::enrollGuided || request.operation == Operation::enrollChallenge;
+    const bool guided = request.operation == Operation::enrollGuided || request.operation == Operation::enrollChallenge
+        || request.operation == Operation::enrollQuality;
     const bool management = guided || request.operation == Operation::enroll || request.operation == Operation::remove;
     if (management ? peer.uid != 0 : request.uid != 0)
         return Result::denied;
@@ -271,6 +272,8 @@ int main(int argc, char **argv)
             return static_cast<int>(enrollPreview(*uid, Operation::enrollGuided));
         if (uid && command == "enroll-challenge")
             return static_cast<int>(enrollPreview(*uid, Operation::enrollChallenge));
+        if (uid && command == "enroll-quality")
+            return static_cast<int>(enrollPreview(*uid, Operation::enrollQuality));
         if (uid && (command == "enroll" || command == "remove"))
             return static_cast<int>(request(command == "enroll" ? Operation::enroll : Operation::remove, *uid));
     }

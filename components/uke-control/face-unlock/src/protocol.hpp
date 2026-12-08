@@ -7,7 +7,9 @@
 
 namespace uke::face {
 
-enum class Operation : std::uint32_t { status = 1, verify, enroll, remove, enrollGuided, enrollChallenge, verifyChallenge };
+enum class Operation : std::uint32_t {
+    status = 1, verify, enroll, remove, enrollGuided, enrollChallenge, verifyChallenge, enrollQuality,
+};
 enum class Result : std::uint32_t {
     off = 0, enrolled, verified, removed, denied, unavailable, busy, noFace, rateLimited,
 };
@@ -20,6 +22,7 @@ struct Request {
 
 enum class Framing : std::uint32_t {
     searching, multiple, closer, center, checking, holdStill, blink, turnLeft, turnRight, lookForward, finishing,
+    dark, unclear, lookStraight,
 };
 struct Preview {
     std::uint32_t magic = 0x554b4650; // UKFP
@@ -31,6 +34,9 @@ struct Preview {
 constexpr std::uint32_t previewLong = 240;
 constexpr std::uint32_t previewShort = 180;
 constexpr std::uint32_t previewBytes = previewLong * previewShort * 3;
+constexpr std::uint32_t qualityLong = 360;
+constexpr std::uint32_t qualityShort = 270;
+constexpr std::uint32_t qualityBytes = qualityLong * qualityShort * 2; // Native RGB565.
 static_assert(sizeof(Preview) == 20);
 
 constexpr char socketPath[] = "/run/uke-face-unlock.sock";

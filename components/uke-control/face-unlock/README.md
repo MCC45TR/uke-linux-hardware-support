@@ -30,8 +30,9 @@ The authorized enrollment connection receives reduced-size previews from the
 same acquisition used for detection. Uke Control Qt keeps one preview in memory
 and clears it on cancel or completion. Plasma displays the movement instructions
 through PAM messages. The lock-screen connection carries instructions and the
-result. The new enrollment protocol is exposed as
-`uke-control(face-unlock-motion-v1)`; the earlier Qt enrollment protocol is
-retained for upgrades.
+result. The enrollment preview uses the fitted front camera's 960 × 720,
+30 fps stream and gives guidance for dim light and an unverified face. It
+can display a new preview while waiting for the next face measurement.
+The package exposes this protocol as `uke-control(face-unlock-quality-v1)`.
 
 [open-closed-eye-0001]: https://github.com/openvinotoolkit/open_model_zoo/tree/2023.3.0/models/public/open-closed-eye-0001
