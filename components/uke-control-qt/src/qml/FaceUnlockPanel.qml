@@ -20,7 +20,7 @@ SettingsSection {
 
     SettingsNote {
         visible: !panel.capturing
-        text: i18n("Unlock your Plasma session with the front camera. Your face template is stored on this device. Use your password whenever face verification is unavailable.")
+        text: i18n("Unlock Plasma with the front camera. Follow the prompts to blink and turn your head. Your face template stays on this device.")
     }
     SettingsNote {
         visible: !panel.capturing
@@ -84,6 +84,7 @@ SettingsSection {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+                Accessible.role: Accessible.StatusBar
                 text: panel.enrollment.instructions || ""
             }
             Controls.ProgressBar {
@@ -91,10 +92,10 @@ SettingsSection {
                 objectName: "faceEnrollmentProgress"
                 Layout.fillWidth: true
                 from: 0
-                to: 3
+                to: 5
                 value: panel.accepted
                 indeterminate: panel.capturing && !preview.hasFrame
-                Accessible.name: i18n("Face capture progress")
+                Accessible.name: i18n("Face enrollment progress")
 
                 background: Rectangle {
                     implicitHeight: Kirigami.Units.smallSpacing * 2
@@ -117,7 +118,7 @@ SettingsSection {
             Controls.Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: i18n("%1 of %2 captures complete", panel.accepted, 3)
+                text: i18n("%1 of %2 steps complete", panel.accepted, 5)
             }
             Controls.Button {
                 Layout.alignment: Qt.AlignHCenter

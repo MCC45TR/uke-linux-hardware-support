@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "recognition.hpp"
+#include "liveness.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect/face.hpp>
+#include <sys/random.h>
 #include <sys/socket.h>
 #include <gst/app/gstappsink.h>
 #include <gst/video/video.h>
@@ -27,13 +29,76 @@ constexpr char camera[] = "/base/soc/qcom,qupv3_1_geni_se@8c0000/i2c@880000/came
 constexpr double matchThreshold = 0.55;
 constexpr float liveThreshold = 0.90F;
 constexpr auto collectionTime = 7s;
+constexpr auto motionFrameGap = 1s;
+
+struct FacePose {
+    cv::Point2f left, right, horizontal;
+    float distance;
+    float yaw;
+};
+
+std::optional<FacePose> pose(const cv::Mat &face)
+{
+    const auto point = [&face](int index) {
+        return cv::Point2f(face.at<float>(index), face.at<float>(index + 1));
+    };
+    auto left = point(4), right = point(6);
+    if (left.x > right.x)
+        std::swap(left, right);
+    const auto axis = right - left;
+    const auto distance = static_cast<float>(cv::norm(axis));
+    if (distance < 30.0F)
+        return {};
+    const auto horizontal = axis / distance;
+    if (std::abs(horizontal.y) > 0.40F)
+        return {};
+    const auto midline = (left + right) / 3.0F + (point(10) + point(12)) / 6.0F;
+    return FacePose{left, right, horizontal, distance, (point(8) - midline).dot(horizontal) / distance};
+}
 
 struct Vision {
     explicit Vision(const std::filesystem::path &models)
         : detector(cv::FaceDetectorYN::create((models / "yunet.onnx").string(), "", {width, height}, 0.90F)),
           recognizer(cv::FaceRecognizerSF::create((models / "sface.onnx").string(), "")),
-          liveness(cv::dnn::readNetFromONNX((models / "liveness.onnx").string()))
+          liveness(cv::dnn::readNetFromONNX((models / "liveness.onnx").string())),
+          eyeState(cv::dnn::readNetFromONNX((models / "eyes.onnx").string()))
     {
+    }
+
+    float openProbability(const cv::Mat &image)
+    {
+        eyeState.setInput(cv::dnn::blobFromImage(image, 1.0 / 255.0, {32, 32}, {127, 127, 127}));
+        const auto scores = eyeState.forward();
+        if (scores.type() != CV_32F || scores.total() != 2 || !cv::checkRange(scores, true, nullptr, 0, 1.001))
+            throw std::runtime_error("Unexpected Open Model Zoo eye state output");
+        const auto *probability = scores.ptr<float>();
+        if (std::abs(probability[0] + probability[1] - 1.0F) > 0.001F)
+            throw std::runtime_error("Invalid eye state probabilities");
+        return probability[0];
+    }
+
+    Eyes eyes(const cv::Mat &frame, const FacePose &pose)
+    {
+        const auto cropOpen = [&](const cv::Point2f &center) {
+            // Use the two YuNet eye centres to estimate the eye region's
+            // size and roll. A separate square goes into the model per eye.
+            constexpr int side = 32;
+            const auto x = pose.horizontal * (pose.distance * 0.78F / side);
+            const cv::Point2f y(-x.y, x.x);
+            const auto corner = center - (x + y) * ((side - 1) / 2.0F);
+            const cv::Matx23f toFrame(x.x, y.x, corner.x, x.y, y.y, corner.y);
+            cv::Mat crop;
+            cv::warpAffine(frame, crop, toFrame, {side, side}, cv::INTER_LINEAR | cv::WARP_INVERSE_MAP,
+                           cv::BORDER_REPLICATE);
+            return openProbability(crop);
+        };
+        const auto left = cropOpen(pose.left);
+        const auto right = cropOpen(pose.right);
+        if (left >= 0.75F && right >= 0.75F)
+            return Eyes::open;
+        if (left <= 0.25F && right <= 0.25F)
+            return Eyes::closed;
+        return Eyes::unknown;
     }
 
     float liveProbability(const cv::Mat &frame, const cv::Mat &face)
@@ -68,14 +133,15 @@ struct Vision {
         return faces;
     }
 
-    std::optional<Embedding> sample(const cv::Mat &frame, const cv::Mat &faces)
+    std::optional<Embedding> sample(const cv::Mat &frame, const cv::Mat &faces, bool checkLiveness)
     {
         if (faces.rows != 1 || faces.cols != 15 || !cv::checkRange(faces))
             return {};
         const auto face = faces.row(0);
         const auto w = face.at<float>(2);
         const auto h = face.at<float>(3);
-        if (w < 90 || h < 90 || w > frame.cols || h > frame.rows || liveProbability(frame, face) < liveThreshold)
+        if (w < 90 || h < 90 || w > frame.cols || h > frame.rows
+            || (checkLiveness && liveProbability(frame, face) < liveThreshold))
             return {};
         cv::Mat crop, features;
         recognizer->alignCrop(frame, face, crop);
@@ -92,6 +158,7 @@ struct Vision {
     cv::Ptr<cv::FaceDetectorYN> detector;
     cv::Ptr<cv::FaceRecognizerSF> recognizer;
     cv::dnn::Net liveness;
+    cv::dnn::Net eyeState;
 };
 
 Framing framing(const cv::Mat &frame, const cv::Mat &faces)
@@ -130,6 +197,12 @@ void preview(int connection, const cv::Mat &frame, Framing state, std::size_t ac
     message.msg_iovlen = std::size(slices);
     // A blocked preview consumer must never affect camera or authentication timing.
     sendmsg(connection, &message, MSG_NOSIGNAL | MSG_DONTWAIT);
+}
+
+bool showPrompt(int connection, Framing state)
+{
+    const std::uint32_t packet[]{Preview{}.magic, static_cast<std::uint32_t>(state)};
+    return send(connection, packet, sizeof(packet), MSG_NOSIGNAL | MSG_DONTWAIT) == sizeof(packet);
 }
 
 struct StopPipeline {
@@ -187,6 +260,40 @@ void checkModels(const std::filesystem::path &models)
     const auto probability = vision.liveProbability(frame, bbox);
     if (!std::isfinite(probability) || probability < 0 || probability >= liveThreshold)
         throw std::runtime_error("Invalid MiniFASNet probability");
+    vision.openProbability(frame);
+
+    for (const bool left : {false, true}) {
+        const Framing requested = left ? Framing::turnLeft : Framing::turnRight;
+        const float turned = left ? 0.27F : -0.27F;
+        const auto start = Clock::time_point{};
+        Motion motion(left);
+        motion.advance(Eyes::closed, 0.0F, start);
+        motion.advance(Eyes::open, 0.0F, start + 100ms);
+        motion.advance(Eyes::unknown, 0.0F, start + 200ms);
+        motion.advance(Eyes::open, 0.0F, start + 300ms);
+        if (motion.prompt() != Framing::blink || motion.completed() != 0)
+            throw std::runtime_error("Blink accepted without a bilateral close after open");
+        motion.advance(Eyes::closed, 0.0F, start + 400ms);
+        motion.advance(Eyes::open, 0.0F, start + 3s);
+        if (motion.prompt() != Framing::blink)
+            throw std::runtime_error("Blink accepted after the eyes stayed closed");
+        motion.advance(Eyes::closed, 0.0F, start + 3100ms);
+        motion.advance(Eyes::open, 0.0F, start + 3200ms);
+        if (motion.prompt() != requested || motion.completed() != 1)
+            throw std::runtime_error("Blink did not advance to the requested turn");
+        motion.advance(Eyes::open, -turned, start + 3300ms);
+        motion.advance(Eyes::open, -turned, start + 3400ms);
+        if (motion.prompt() != requested)
+            throw std::runtime_error("Wrong direction accepted");
+        motion.advance(Eyes::open, turned, start + 3500ms);
+        motion.advance(Eyes::open, turned, start + 3600ms);
+        if (motion.prompt() != Framing::lookForward || motion.finished())
+            throw std::runtime_error("Turn did not require a return to the forward pose");
+        motion.advance(Eyes::open, 0.0F, start + 3700ms);
+        motion.advance(Eyes::open, 0.0F, start + 3800ms);
+        if (!motion.finished())
+            throw std::runtime_error("Requested motion was not accepted");
+    }
     Template sample{};
     for (auto &embedding : sample)
         embedding.front() = 1.0F;
@@ -198,8 +305,12 @@ void checkModels(const std::filesystem::path &models)
         throw std::runtime_error("Mismatched fixture was accepted");
 }
 
-Result observe(const std::filesystem::path &models, Template &samples, const Template *stored, int connection, bool guided)
+Result observe(const std::filesystem::path &models, Template &samples, const Template *stored, int connection,
+               Operation operation)
 {
+    const bool locking = operation == Operation::verifyChallenge;
+    const bool guided = operation == Operation::enrollGuided || operation == Operation::enrollChallenge;
+    const bool challenge = locking || operation == Operation::enrollChallenge;
     cv::setNumThreads(2);
     Vision vision(models);
     gst_init(nullptr, nullptr);
@@ -226,9 +337,12 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     std::size_t orientation = 0;
     bool aligned = false;
     std::size_t accepted = 0;
+    std::optional<Motion> motion;
+    auto lastMatched = start;
+    auto lastPrompt = Framing::searching;
     bool seen = false;
     GstClockTime lastTimestamp = GST_CLOCK_TIME_NONE;
-    const auto deadline = start + (guided ? 25s : collectionTime);
+    const auto deadline = start + (guided ? 28s : locking ? 17s : collectionTime);
     while (Clock::now() < deadline && requestPending(connection)) {
         std::unique_ptr<GstSample, decltype(&gst_sample_unref)> sample(
             gst_app_sink_try_pull_sample(GST_APP_SINK(sink.get()), 225 * GST_MSECOND), gst_sample_unref);
@@ -261,8 +375,12 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             cv::rotate(frame, upright, rotation);
         const auto &image = rotation >= 0 ? upright : frame;
         const auto faces = vision.detect(image);
-        auto state = guided ? framing(image, faces) : Framing::checking;
-        const auto embedding = state == Framing::checking ? vision.sample(image, faces) : std::nullopt;
+        auto state = guided || locking ? framing(image, faces) : Framing::checking;
+        const auto head = challenge && state == Framing::checking ? pose(faces.row(0)) : std::nullopt;
+        const bool inPosition = !challenge || (head && (motion
+            ? !motion->finished() || motion->forward(head->yaw) : std::abs(head->yaw) <= 0.18F));
+        const auto embedding = state == Framing::checking && inPosition
+            ? vision.sample(image, faces, !motion || motion->finished()) : std::nullopt;
         if (!aligned) {
             // For setup, a detected face establishes orientation even before it
             // fits the guide or passes liveness. The preview does not spin while probing.
@@ -271,14 +389,39 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             else
                 orientation = (orientation + 1) % rotations.size();
         }
-        const bool match = embedding && (stored
-            ? std::ranges::count_if(*stored, [&](const auto &reference) { return matching(reference, *embedding); }) >= 2
-            : std::ranges::all_of(std::span(samples.data(), accepted),
-                                  [&](const auto &earlier) { return matching(earlier, *embedding); }));
-        if (match) {
-            samples[accepted++] = *embedding;
-            state = Framing::holdStill;
-        } else {
+        const auto matches = [&](const auto &reference) { return matching(reference, *embedding); };
+        const bool match = embedding
+            && (!stored || std::ranges::count_if(*stored, matches) >= 2)
+            && std::ranges::all_of(std::span(samples.data(), accepted), matches);
+        const auto now = Clock::now();
+        const bool lostMotion = motion && (faces.rows > 1 || now - lastMatched > motionFrameGap);
+        if (lostMotion) {
+            if (locking)
+                return Result::denied;
+            accepted = 0;
+            motion.reset();
+        } else if (match) {
+            lastMatched = now;
+            if (motion) {
+                // Completion must also pass the original passive model on a
+                // subsequent frontal frame of the same identity.
+                if (motion->finished())
+                    return stored ? Result::verified : Result::enrolled;
+                motion->advance(motion->prompt() == Framing::blink ? vision.eyes(image, *head) : Eyes::unknown,
+                                head->yaw, now);
+                state = motion->finished() ? Framing::finishing : motion->prompt();
+            } else {
+                samples[accepted++] = *embedding;
+                state = Framing::holdStill;
+                if (challenge && accepted == samples.size()) {
+                    unsigned char random{};
+                    if (getrandom(&random, sizeof(random), 0) != sizeof(random))
+                        return Result::unavailable;
+                    motion.emplace((random & 1) != 0);
+                    state = motion->prompt();
+                }
+            }
+        } else if (!motion) {
             accepted = 0;
         }
         if (guided) {
@@ -287,12 +430,19 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
                 cv::rotate(frame, waiting, rotations.front());
                 state = Framing::searching;
             }
-            preview(connection, aligned ? image : waiting, state, accepted);
+            const auto movements = motion ? std::min(motion->completed(), 1U) : 0U;
+            preview(connection, aligned ? image : waiting, state, accepted + movements);
         }
-        if (accepted == samples.size())
+        if (locking && motion && motion->prompt() != lastPrompt) {
+            lastPrompt = motion->prompt();
+            if (!showPrompt(connection, lastPrompt))
+                return Result::unavailable;
+        }
+        if (!challenge && accepted == samples.size())
             return stored ? Result::verified : Result::enrolled;
-        if (match || guided)
-            next = Clock::now() + 230ms;
+        // With a challenge, read new frames promptly enough to observe a blink.
+        if (!motion && (match || guided))
+            next = now + 230ms;
     }
     return seen ? Result::noFace : Result::unavailable;
 }

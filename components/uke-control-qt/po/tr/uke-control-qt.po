@@ -4070,23 +4070,53 @@ msgstr "Kamera kapatılıyor…"
 msgid "Authenticate to start the front camera."
 msgstr "Ön kamerayı başlatmak için kimliğinizi doğrulayın."
 
-msgid "Enrollment timed out. Try again with your face inside the guide and evenly lit."
-msgstr "Kayıt zaman aşımına uğradı. Yüzünüz çerçevenin içinde ve eşit aydınlatılmışken tekrar deneyin."
-
 msgid "Face enrollment was not authorized. Authenticate and try again."
 msgstr "Yüz kaydına izin verilmedi. Kimliğinizi doğrulayıp tekrar deneyin."
 
 msgid "The front camera could not be used. Close any camera app and try again."
 msgstr "Ön kamera kullanılamadı. Açık kamera uygulamalarını kapatıp tekrar deneyin."
 
-msgid "Face capture progress"
-msgstr "Yüz kaydı ilerlemesi"
-
-msgid "%1 of %2 captures complete"
-msgstr "%2 çekimden %1 tanesi tamamlandı"
-
 msgid "Cancel enrollment"
 msgstr "Kaydı iptal et"
 
 msgid "Try again"
 msgstr "Tekrar dene"
+
+msgid "Unlock Plasma with the front camera. Follow the prompts to blink and turn your head. Your face template stays on this device."
+msgstr "Plasma kilidini ön kamerayla açın. Göz kırpmak ve başınızı çevirmek için ekrandaki yönergeleri izleyin. Yüz şablonunuz bu cihazda kalır."
+
+msgid "Close both eyes briefly, then open them."
+msgstr "İki gözünüzü kısa süre kapatıp açın."
+
+msgid "Turn your head a little to your left."
+msgstr "Başınızı hafifçe solunuza çevirin."
+
+msgid "Turn your head a little to your right."
+msgstr "Başınızı hafifçe sağınıza çevirin."
+
+msgid "Look straight at the camera again."
+msgstr "Tekrar doğrudan kameraya bakın."
+
+msgid "Hold still for the final check."
+msgstr "Son kontrol için sabit durun."
+
+msgid "1. Close both eyes briefly, then open them."
+msgstr "1. İki gözünüzü kısa süre kapatıp açın."
+
+msgid "2. Turn your head a little to your left."
+msgstr "2. Başınızı hafifçe solunuza çevirin."
+
+msgid "2. Turn your head a little to your right."
+msgstr "2. Başınızı hafifçe sağınıza çevirin."
+
+msgid "3. Look straight at the camera again."
+msgstr "3. Tekrar doğrudan kameraya bakın."
+
+msgid "Face enrollment progress"
+msgstr "Yüz kaydı ilerlemesi"
+
+msgid "%1 of %2 steps complete"
+msgstr "%2 adımın %1 tanesi tamamlandı"
+
+msgid "Enrollment timed out. Keep your face in the guide and follow each movement on screen."
+msgstr "Kayıt zaman aşımına uğradı. Yüzünüzü çerçevede tutup ekrandaki hareketleri sırayla yapın."

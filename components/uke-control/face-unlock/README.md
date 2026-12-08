@@ -13,15 +13,25 @@ directory. Camera frames are processed in memory. The fitted RGB camera and
 software presentation checks provide limited resistance to photos and videos.
 
 The production core package carries YuNet (MIT) and SFace (Apache-2.0) from
-OpenCV Zoo, and the Apache-2.0 ONNX conversion of MiniFASNet-V2 from
-garciafido, based on minivision-ai's Silent-Face-Anti-Spoofing. The source
-manifest pins the model inputs and the RPM build checks that each model loads
-and executes with Fedora OpenCV.
+OpenCV Zoo, the Apache-2.0 ONNX conversion of MiniFASNet-V2 from garciafido,
+based on minivision-ai's Silent-Face-Anti-Spoofing, and Intel's Apache-2.0
+[open-closed-eye-0001] model. The source manifest pins the model inputs and
+the RPM build checks each model with Fedora OpenCV.
 
-Guided enrollment shows a mirrored preview, a placement guide and the accepted
-capture count. The authorized enrollment connection receives reduced-size
-previews from the same acquisition used for detection. The Qt interface keeps
-one preview in memory and clears it on cancel or completion. The lock-screen
-PAM request continues to use the non-streaming verification protocol.
+Guided enrollment shows a mirrored preview, a placement guide and progress
+through three face captures and two movements. Briefly close both eyes and
+open them again. Turn your head a little to the requested side, then look back
+at the camera. The side is selected independently for each attempt. The camera
+must keep tracking the same face through the movements. Face verification also
+checks the stored template and passive presentation model. Existing templates
+work with the movement prompts.
 
-The preview protocol is exposed as `uke-control(face-unlock-guided-v1)`.
+The authorized enrollment connection receives reduced-size previews from the
+same acquisition used for detection. Uke Control Qt keeps one preview in memory
+and clears it on cancel or completion. Plasma displays the movement instructions
+through PAM messages. The lock-screen connection carries instructions and the
+result. The new enrollment protocol is exposed as
+`uke-control(face-unlock-motion-v1)`; the earlier Qt enrollment protocol is
+retained for upgrades.
+
+[open-closed-eye-0001]: https://github.com/openvinotoolkit/open_model_zoo/tree/2023.3.0/models/public/open-closed-eye-0001

@@ -61,6 +61,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.52.0",
+      "date": "2026-12-08",
+      "summary": "Movement prompts for face unlock",
+      "changes": [
+        "Follow a blink and a head-turn prompt when enrolling your face and unlocking Plasma.",
+        "See the current movement and progress in the enrollment preview."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.51.0",
       "date": "2026-12-07",
       "summary": "Guided face enrollment",

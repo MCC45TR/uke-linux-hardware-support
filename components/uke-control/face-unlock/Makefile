@@ -6,7 +6,7 @@ vision = gstreamer-app-1.0 gstreamer-video-1.0 opencv4 openssl libsystemd
 
 all: face-unlock pam_uke_face_unlock.so
 
-face-unlock: src/daemon.cpp src/protocol.cpp src/recognition.cpp src/protocol.hpp src/recognition.hpp
+face-unlock: src/daemon.cpp src/protocol.cpp src/recognition.cpp src/protocol.hpp src/recognition.hpp src/liveness.hpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(shell $(PKG_CONFIG) --cflags $(vision)) $(filter %.cpp,$^) $(LDFLAGS) $(shell $(PKG_CONFIG) --libs $(vision)) -o $@
 
 pam_uke_face_unlock.so: src/pam.cpp src/protocol.cpp src/protocol.hpp

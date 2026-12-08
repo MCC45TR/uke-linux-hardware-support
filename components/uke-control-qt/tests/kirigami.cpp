@@ -84,11 +84,18 @@ private slots:
     QCOMPARE(frame->image.size(), QSize(240, 180));
     QCOMPARE(frame->accepted, 2);
     QCOMPARE(frame->framing, FacePreviewFrame::HoldStill);
+    header[3] = FacePreviewFrame::LookForward;
+    header[4] = 4;
+    std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
+    const auto motion = FacePreviewFrame::read(packet.constData());
+    QVERIFY(motion.has_value());
+    QCOMPARE(motion->framing, FacePreviewFrame::LookForward);
+    QCOMPARE(motion->accepted, 4);
     header[1] = 241;
     std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
     QVERIFY(!FacePreviewFrame::read(packet.constData()));
     header[1] = 240;
-    header[4] = 4;
+    header[4] = 5;
     std::memcpy(packet.data(), header.data(), FacePreviewFrame::headerBytes);
     QVERIFY(!FacePreviewFrame::read(packet.constData()));
   }

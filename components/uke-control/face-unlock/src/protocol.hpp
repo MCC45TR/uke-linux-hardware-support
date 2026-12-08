@@ -7,7 +7,7 @@
 
 namespace uke::face {
 
-enum class Operation : std::uint32_t { status = 1, verify, enroll, remove, enrollGuided };
+enum class Operation : std::uint32_t { status = 1, verify, enroll, remove, enrollGuided, enrollChallenge, verifyChallenge };
 enum class Result : std::uint32_t {
     off = 0, enrolled, verified, removed, denied, unavailable, busy, noFace, rateLimited,
 };
@@ -18,7 +18,9 @@ struct Request {
     std::uint32_t uid{};
 };
 
-enum class Framing : std::uint32_t { searching, multiple, closer, center, checking, holdStill };
+enum class Framing : std::uint32_t {
+    searching, multiple, closer, center, checking, holdStill, blink, turnLeft, turnRight, lookForward, finishing,
+};
 struct Preview {
     std::uint32_t magic = 0x554b4650; // UKFP
     std::uint32_t width{};
@@ -35,9 +37,10 @@ constexpr char socketPath[] = "/run/uke-face-unlock.sock";
 constexpr char workerPath[] = "/usr/libexec/kscreenlocker_worker";
 static_assert(sizeof(Request) == 12 && sizeof(Result) == 4);
 
-Result request(Operation operation, uid_t uid = 0);
+using ShowPrompt = bool (*)(Framing, void *);
+Result request(Operation operation, uid_t uid = 0, ShowPrompt show = nullptr, void *context = nullptr);
 bool requestPending(int connection);
-Result enrollPreview(uid_t uid);
+Result enrollPreview(uid_t uid, Operation operation);
 std::optional<uid_t> eligibleUid(const char *name);
 bool activeLocalSession(uid_t uid, bool requireLocked);
 

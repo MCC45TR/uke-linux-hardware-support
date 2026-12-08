@@ -13,7 +13,8 @@ namespace uq {
 
 // Native-endian packets from the same machine's authorized Core helper.
 struct FacePreviewFrame {
-    enum Framing { Searching, Multiple, Closer, Center, Checking, HoldStill };
+    enum Framing { Searching, Multiple, Closer, Center, Checking, HoldStill, Blink, TurnLeft, TurnRight,
+                   LookForward, Finishing };
     QImage image;
     Framing framing;
     int accepted;
@@ -26,7 +27,7 @@ struct FacePreviewFrame {
         std::array<std::uint32_t, 5> header;
         std::memcpy(header.data(), bytes, headerBytes);
         const auto [magic, width, height, framing, accepted] = header;
-        if (magic != 0x554b4650 || framing > HoldStill || accepted > 3
+        if (magic != 0x554b4650 || framing > Finishing || accepted > 4
             || !((width == 240 && height == 180) || (width == 180 && height == 240)))
             return std::nullopt;
         const QImage frame(reinterpret_cast<const uchar *>(bytes + headerBytes), width, height,

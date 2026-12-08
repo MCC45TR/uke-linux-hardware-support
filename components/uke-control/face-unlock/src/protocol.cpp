@@ -17,7 +17,7 @@
 
 namespace uke::face {
 
-Result request(Operation operation, uid_t uid)
+Result request(Operation operation, uid_t uid, ShowPrompt show, void *context)
 {
     const int socket = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
     if (socket < 0)
@@ -27,22 +27,37 @@ Result request(Operation operation, uid_t uid)
     std::strcpy(address.sun_path, socketPath);
     ucred server{};
     socklen_t size = sizeof(server);
-    const timeval timeout{.tv_sec = 13, .tv_usec = 0};
+    const timeval timeout{.tv_sec = show ? 23 : 13, .tv_usec = 0};
     const Request message{.operation = operation, .uid = uid};
-    Result result{};
+    Result result = Result::unavailable;
     const bool ok = setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0
         && setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0
         && connect(socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == 0
         && getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &server, &size) == 0
         && size == sizeof(server) && server.uid == 0
-        && send(socket, &message, sizeof(message), MSG_NOSIGNAL) == sizeof(message)
-        && recv(socket, &result, sizeof(result), MSG_TRUNC) == sizeof(result)
-        && result <= Result::rateLimited;
+        && send(socket, &message, sizeof(message), MSG_NOSIGNAL) == sizeof(message);
+    if (ok) {
+        // Results are one word. Lock-screen prompts contain only the requested
+        // movement and never carry images or pose data.
+        for (auto remaining = show ? 4 : 1; remaining > 0; --remaining) {
+            std::array<std::uint32_t, 2> packet{};
+            const auto bytes = recv(socket, packet.data(), sizeof(packet), MSG_TRUNC);
+            if (bytes == sizeof(Result)) {
+                if (packet[0] <= static_cast<std::uint32_t>(Result::rateLimited))
+                    result = static_cast<Result>(packet[0]);
+                break;
+            }
+            const auto prompt = static_cast<Framing>(packet[1]);
+            if (!show || bytes != sizeof(packet) || packet[0] != Preview{}.magic
+                || prompt < Framing::blink || prompt > Framing::lookForward || !show(prompt, context))
+                break;
+        }
+    }
     close(socket);
-    return ok ? result : Result::unavailable;
+    return result;
 }
 
-Result enrollPreview(uid_t uid)
+Result enrollPreview(uid_t uid, Operation operation)
 {
     const int socket = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
     if (socket < 0)
@@ -52,7 +67,7 @@ Result enrollPreview(uid_t uid)
     std::strcpy(address.sun_path, socketPath);
     ucred server{};
     socklen_t size = sizeof(server);
-    const Request message{.operation = Operation::enrollGuided, .uid = uid};
+    const Request message{.operation = operation, .uid = uid};
     Result result = Result::unavailable;
     if (connect(socket, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == 0
         && getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &server, &size) == 0

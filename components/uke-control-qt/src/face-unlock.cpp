@@ -27,6 +27,11 @@ QString framingMessage(FacePreviewFrame::Framing framing)
     case FacePreviewFrame::Center: return i18n("Fit your face inside the guide. Move back if it is too close.");
     case FacePreviewFrame::Checking: return i18n("Face in view. Look straight at the camera in even light.");
     case FacePreviewFrame::HoldStill: return i18n("Hold still while your face is captured.");
+    case FacePreviewFrame::Blink: return i18n("Close both eyes briefly, then open them.");
+    case FacePreviewFrame::TurnLeft: return i18n("Turn your head a little to your left.");
+    case FacePreviewFrame::TurnRight: return i18n("Turn your head a little to your right.");
+    case FacePreviewFrame::LookForward: return i18n("Look straight at the camera again.");
+    case FacePreviewFrame::Finishing: return i18n("Hold still for the final check.");
     }
     return {};
 }
@@ -122,7 +127,7 @@ void Settings::runFaceUnlock(const QString &action)
                 faceUnlock_["message"] = i18n("The enrollment changed, but Plasma’s face setting could not be saved.");
             } else if (enrolled) {
                 faceUnlock_["outcome"] = QStringLiteral("success");
-                faceUnlock_["accepted"] = 3;
+                faceUnlock_["accepted"] = 5;
                 faceUnlock_["message"] = i18n("Face saved. Choose Face on the next Plasma lock screen.");
             }
         } else if (cancelled) {
@@ -131,7 +136,7 @@ void Settings::runFaceUnlock(const QString &action)
         } else if (guided) {
             faceUnlock_["outcome"] = QStringLiteral("error");
             if (code == 7)
-                faceUnlock_["message"] = i18n("Enrollment timed out. Try again with your face inside the guide and evenly lit.");
+                faceUnlock_["message"] = i18n("Enrollment timed out. Keep your face in the guide and follow each movement on screen.");
             else if (code == 6)
                 faceUnlock_["message"] = i18n("Face verification is busy. Try again in a moment.");
             else if (code == 4 || code == 127)
@@ -155,7 +160,7 @@ void Settings::runFaceUnlock(const QString &action)
         job.start(QString::fromLatin1(helper), {action});
     else
         job.start(QStringLiteral("/usr/bin/pkexec"), {QString::fromLatin1(helper),
-                                                     guided ? QStringLiteral("enroll-guided") : action});
+                                                     guided ? QStringLiteral("enroll-challenge") : action});
 }
 
 } // namespace uq

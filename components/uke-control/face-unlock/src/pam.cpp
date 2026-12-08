@@ -2,11 +2,29 @@
 #include "protocol.hpp"
 
 #include <cstring>
+#include <libintl.h>
 #include <security/pam_ext.h>
 #include <security/pam_modules.h>
 #include <unistd.h>
 
 using namespace uke::face;
+
+namespace {
+
+bool showMovement(Framing prompt, void *context)
+{
+    const char *instruction = nullptr;
+    switch (prompt) {
+    case Framing::blink: instruction = "1. Close both eyes briefly, then open them."; break;
+    case Framing::turnLeft: instruction = "2. Turn your head a little to your left."; break;
+    case Framing::turnRight: instruction = "2. Turn your head a little to your right."; break;
+    case Framing::lookForward: instruction = "3. Look straight at the camera again."; break;
+    default: return false;
+    }
+    return pam_info(static_cast<pam_handle_t *>(context), "%s", dgettext("uke-control-qt", instruction)) == PAM_SUCCESS;
+}
+
+}
 
 extern "C" int pam_sm_authenticate(pam_handle_t *handle, int, int, const char **)
 {
@@ -22,7 +40,7 @@ extern "C" int pam_sm_authenticate(pam_handle_t *handle, int, int, const char **
     if (!uid || *uid != getuid())
         return PAM_AUTHINFO_UNAVAIL;
 
-    const Result result = request(Operation::verify);
+    const Result result = request(Operation::verifyChallenge, 0, showMovement, handle);
     if (result == Result::verified)
         return PAM_SUCCESS;
     if (result == Result::denied || result == Result::noFace) {

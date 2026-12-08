@@ -127,9 +127,13 @@ bool writeRecord(int directory, const std::string &name, const Record &record)
 
 Result serve(const Request &request, const ucred &peer)
 {
-    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::enrollGuided)
+    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::verifyChallenge)
         return Result::denied;
-    const bool guided = request.operation == Operation::enrollGuided;
+    // A worker already running during the upgrade can try the old protocol.
+    // Only the current verification operation supports motion prompts.
+    if (request.operation == Operation::verify)
+        return Result::denied;
+    const bool guided = request.operation == Operation::enrollGuided || request.operation == Operation::enrollChallenge;
     const bool management = guided || request.operation == Operation::enroll || request.operation == Operation::remove;
     if (management ? peer.uid != 0 : request.uid != 0)
         return Result::denied;
@@ -167,7 +171,7 @@ Result serve(const Request &request, const ucred &peer)
     if (request.operation == Operation::status)
         return enrolled ? Result::enrolled : Result::off;
 
-    const bool verifying = request.operation == Operation::verify;
+    const bool verifying = request.operation == Operation::verifyChallenge;
     if (!activeLocalSession(uid, verifying) || (verifying && (!enrolled || !systemWorker(peer.pid))))
         return Result::unavailable;
 
@@ -192,7 +196,7 @@ Result serve(const Request &request, const ucred &peer)
     }
 
     Template samples{};
-    const auto result = observe(modelDirectory, samples, verifying ? &record.samples : nullptr, STDIN_FILENO, guided);
+    const auto result = observe(modelDirectory, samples, verifying ? &record.samples : nullptr, STDIN_FILENO, request.operation);
     if (result != Result::verified && result != Result::enrolled)
         return result;
     if (!requestPending(STDIN_FILENO) || !activeLocalSession(uid, verifying) || localAccount(uid) != account)
@@ -264,7 +268,9 @@ int main(int argc, char **argv)
         const std::string_view command(argv[1]);
         const auto uid = caller();
         if (uid && command == "enroll-guided")
-            return static_cast<int>(enrollPreview(*uid));
+            return static_cast<int>(enrollPreview(*uid, Operation::enrollGuided));
+        if (uid && command == "enroll-challenge")
+            return static_cast<int>(enrollPreview(*uid, Operation::enrollChallenge));
         if (uid && (command == "enroll" || command == "remove"))
             return static_cast<int>(request(command == "enroll" ? Operation::enroll : Operation::remove, *uid));
     }
