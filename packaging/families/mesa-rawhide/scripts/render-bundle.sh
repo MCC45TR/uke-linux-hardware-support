@@ -74,7 +74,27 @@ emit_metadata() {
     done
 }
 
-emit_metadata "${runtime[@]}" >> "$spec"
+# Mesa's pinned builtins replace Fedora's libclc22-spirv for one libclc22
+# upstream version. Follow Fedora's release of that version; a new upstream
+# version needs a reviewed builtins package instead.
+rebind_libclc22() {
+    local evr=${LIBCLC22_EVR:?Fedora libclc22 EVR is required} pinned
+    [[ $evr =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc[0-9]+$ ]]
+    pinned=$(rpm --dbpath "$input/keydb" -qp --provides "${file[libclc22-spirv]}" |
+        awk '$1=="libclc22-spirv" && $2=="=" {print $3}')
+    [[ $pinned =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.fc[0-9]+$ ]]
+    if [[ ${pinned%%-*} != "${evr%%-*}" ]]; then
+        echo "Fedora libclc22 $evr is not the reviewed upstream version ${pinned%%-*}." >&2
+        return 1
+    fi
+    sed -E "s/^(Provides: libclc22-spirv(\(aarch-64\))? = )$pinned\$/\1$evr/;
+            s/^(Obsoletes: libclc22-spirv <= )$pinned\$/\1$evr/"
+}
+emit_metadata "${runtime[@]}" | rebind_libclc22 > "$source_dir/runtime-metadata"
+[[ $(grep -Ec "^(Provides: libclc22-spirv(\(aarch-64\))? = |Obsoletes: libclc22-spirv <= )$LIBCLC22_EVR\$" \
+    "$source_dir/runtime-metadata") == 3 ]]
+cat "$source_dir/runtime-metadata" >> "$spec"
+rm "$source_dir/runtime-metadata"
 for child in "${runtime[@]}"; do
     rpm --dbpath "$input/keydb" -qp --qf 'Obsoletes: %{NAME} <= %{VERSION}-%{RELEASE}\n' \
         "${file[$child]}" >> "$spec"

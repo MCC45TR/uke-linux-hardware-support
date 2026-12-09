@@ -41,19 +41,38 @@ fetch() {
         --retry 2 --max-time 80 --max-filesize 100000000 -o "$input/$1" "$2"
 }
 fetch copr.asc "$download/$runtime_project/pubkey.gpg"
+# COPR now serves results from Pulp; keep the earlier results path as a fallback.
+pulp=https://packages.redhat.com/api/pulp-content/public-copr/mcc45tr
 build_dir="$download/$build_project/fedora-rawhide-aarch64/$build-uke-mesa"
+fetch_rpm() {
+    fetch "$1" "$pulp/$2/fedora-rawhide-aarch64/Packages/u/$1" || fetch "$1" "$build_dir/$1"
+}
 for child in dri-drivers filesystem libEGL libGL libOpenCL libTeflon libgbm vulkan-drivers \
     libEGL-devel libGL-devel libgbm-devel libOpenCL-devel; do
-    name=uke-mesa-$child-$source_evr.aarch64.rpm
-    fetch "$name" "$build_dir/$name"
+    fetch_rpm "uke-mesa-$child-$source_evr.aarch64.rpm" "$build_project"
 done
 builtins=uke-mesa-libclc22-spirv-0.2.0-7.fc46.aarch64.rpm
-fetch "$builtins" "https://packages.redhat.com/api/pulp-content/public-copr/mcc45tr/$runtime_project/fedora-rawhide-aarch64/Packages/u/$builtins"
-printf '%s  %s\n' 8f9e1287f4cca65d0abfc75c076698937ae019f1234de747fd36d732551a4abc "$input/$builtins" |
-    sha256sum --check
+builtins_sha256=8f9e1287f4cca65d0abfc75c076698937ae019f1234de747fd36d732551a4abc
+if ! fetch "$builtins" "$pulp/$runtime_project/fedora-rawhide-aarch64/Packages/u/$builtins"; then
+    # The standalone builtins RPM is no longer published. Every runtime source
+    # RPM carries the exact signed input, so take it from the last runtime.
+    last=$(jq -er '.runtime_id|select(type=="number" and .>0)' state.json)
+    last_evr=$(curl -fsS --proto '=https' --max-time 30 "$copr/build/$last" |
+        jq -er --arg project "$runtime_project" '
+            select(.state=="succeeded" and .project_dirname==$project and
+                   .source_package.name=="uke-mesa") | .source_package.version')
+    last_srpm=uke-mesa-$last_evr.src.rpm
+    fetch "$last_srpm" "$pulp/$runtime_project/fedora-rawhide-aarch64/Packages/u/$last_srpm"
+    mkdir -p "$input/srpm-keydb"
+    rpmkeys --dbpath "$input/srpm-keydb" --import "$input/copr.asc"
+    rpmkeys --dbpath "$input/srpm-keydb" --checksig "$input/$last_srpm" | grep -Fq 'signatures OK'
+    rpm2cpio "$input/$last_srpm" | cpio -i --quiet --to-stdout "./$builtins" > "$input/$builtins"
+    rm "$input/$last_srpm"
+fi
+printf '%s  %s\n' "$builtins_sha256" "$input/$builtins" | sha256sum --check
 
 release=$runtime_release.fc$fedora
 bash scripts/render-bundle.sh "$input" "$version" "$release" "$stage/rpm"
 srpm=out/uke-mesa-$version-$release.src.rpm
 install -m644 "$stage/rpm/SRPMS/${srpm##*/}" "$srpm"
-jq --arg srpm "$srpm" '. + {srpm:$srpm,kind:"runtime"}' state.json > out/submission.json
+jq --arg srpm "$srpm" --arg clc "${LIBCLC22_EVR:?}" '. + {srpm:$srpm,kind:"runtime",libclc22_evr:$clc}' state.json > out/submission.json

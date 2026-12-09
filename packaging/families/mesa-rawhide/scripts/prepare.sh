@@ -21,6 +21,21 @@ mapfile -t rows < "$stage/source"
 IFS='|' read -r binary epoch version fedora_release source <<< "${rows[0]}"
 [[ $binary == mesa-dri-drivers && $epoch == 0 && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ $fedora_release =~ ^[a-zA-Z0-9._+~^]+$ && $source == "mesa-$version-$fedora_release.src.rpm" ]]
+# Fedora's libclc22 requires libclc22-spirv at its exact EVR. The runtime
+# carries Mesa's pinned SPIR-V builtins in place of that subpackage, so a
+# libclc22 release bump needs new metadata only, not a rebuilt payload.
+query libclc22 '%{name}|%{epoch}|%{version}|%{release}\n' > "$stage/libclc22"
+mapfile -t rows < "$stage/libclc22"
+[[ ${#rows[@]} == 1 ]]
+IFS='|' read -r binary epoch clc_version clc_release <<< "${rows[0]}"
+[[ $binary == libclc22 && $epoch == 0 && $clc_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ &&
+   $clc_release =~ ^[0-9]+\.fc[0-9]+$ ]]
+export LIBCLC22_EVR=$clc_version-$clc_release
+"${repo[@]}" repoquery --arch=aarch64 --latest-limit=1 --list libclc22-spirv | sort > "$stage/libclc22-files"
+if ! diff -u scripts/libclc22-spirv.files "$stage/libclc22-files"; then
+    echo "Fedora libclc22-spirv $LIBCLC22_EVR changed its file set; review the SPIR-V replacement." >&2
+    exit 1
+fi
 if [[ $source == "$(jq -er .fedora_source state.json)" ]]; then
     build=$(jq -er '.build_id|select(type=="number" and .>0)' state.json)
     build_state=$(curl --fail --silent --show-error --proto '=https' --max-time 30 \
@@ -37,6 +52,14 @@ if [[ $source == "$(jq -er .fedora_source state.json)" ]]; then
                             echo "COPR runtime build $runtime ended in $runtime_state." >&2
                             exit 1
                         fi
+                        ;;
+                    succeeded)
+                        bound=$(jq -r '.libclc22_evr // "22.1.8-4.fc46"' state.json)
+                        if [[ $bound == "$LIBCLC22_EVR" ]]; then
+                            echo "Rawhide source already submitted: $source (COPR runtime $runtime, succeeded)"
+                            exit 0
+                        fi
+                        echo "Fedora libclc22 moved from $bound to $LIBCLC22_EVR; republishing the runtime metadata."
                         ;;
                     *)
                         echo "Rawhide source already submitted: $source (COPR runtime $runtime, $runtime_state)"
