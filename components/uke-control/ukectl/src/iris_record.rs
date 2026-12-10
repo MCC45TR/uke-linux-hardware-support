@@ -12,8 +12,9 @@ use tokio::io::unix::AsyncFd;
 use tokio::io::Interest;
 use tokio::time::Instant;
 
+// Keep the conversion next to Iris so it can write into the encoder's pool.
 const CONVERT: &str = "queue max-size-buffers=4 max-size-time=0 max-size-bytes=0 \
-    leaky=downstream ! videoconvert ! videoscale add-borders=true ! videorate";
+    leaky=downstream ! videorate ! videoconvert ! videoscale add-borders=true";
 const SCREEN_CAPS: &str = "video/x-raw,format=NV12,width=1920,height=1080,framerate=30/1,colorimetry=bt709";
 const CAMERA_CAPS: &str = "video/x-raw,format=NV12,width=1280,height=720,framerate=30/1,colorimetry=bt709,pixel-aspect-ratio=1/1";
 const FILE_OUTPUT: &str = "mux.video_0 matroskamux name=mux ! fdsink name=record sync=false";
