@@ -7,7 +7,7 @@ use super::Snapshot;
 const POWER_KEY_HOLD: Duration = Duration::from_secs(2);
 const MAX_POLL_MS: i32 = 1000;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Observation {
     pub(super) percent: Option<i32>,
     pub(super) present: Option<i32>,
@@ -19,6 +19,18 @@ pub(super) struct Observation {
     pub(super) current_ua: Option<i32>,
     pub(super) temperature_decic: Option<i32>,
     pub(super) full_seconds: Option<i32>,
+    pub(super) charge_full_uah: Option<i32>,
+}
+
+// The Uke gauge reports no time to full. Estimate it in a straight line from
+// the energy still missing and the charging power, as UPower does for the
+// desktop: (100 - percent) % of charge_full at the present voltage.
+fn estimate_full_seconds(percent: i32, charge_full_uah: i32, voltage_uv: i32, power_uw: i64) -> Option<i32> {
+    if !(0..100).contains(&percent) || charge_full_uah <= 0 || voltage_uv <= 0 || power_uw <= 0 {
+        return None;
+    }
+    let missing_uwh = i128::from(100 - percent) * i128::from(charge_full_uah) * i128::from(voltage_uv) / 100 / 1_000_000;
+    i32::try_from(missing_uwh * 3600 / i128::from(power_uw)).ok()
 }
 
 impl Observation {
@@ -40,7 +52,9 @@ impl Observation {
             health: self.health,
             power_uw: power,
             temperature_decic: self.temperature_decic.map(i64::from),
-            full_seconds: self.full_seconds.filter(|seconds| (1..=9999 * 60).contains(seconds)).map(i64::from),
+            full_seconds: self.full_seconds
+                .or_else(|| estimate_full_seconds(percent?, self.charge_full_uah?, self.voltage_uv?, power?))
+                .filter(|seconds| (1..=9999 * 60).contains(seconds)).map(i64::from),
         }
     }
 }
@@ -129,6 +143,27 @@ impl ChargingSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn estimates_time_to_full_in_a_straight_line_when_the_gauge_has_none() {
+        // Values KDE showed on a Pad 7 at 84 %: 35.37 Wh full, 7.79 W, 43.6 min.
+        let charging = Observation {
+            percent: Some(84), present: Some(1), online: Some(1), status: b"Charging".to_vec(),
+            health: b"Good".to_vec(), power_uw: Some(7_786_130), voltage_uv: Some(4_292_791),
+            charge_full_uah: Some(8_240_000), ..Observation::default()
+        };
+        assert_eq!(charging.clone().snapshot().full_seconds, Some(2616));
+        let reported = Observation { full_seconds: Some(600), ..charging.clone() };
+        assert_eq!(reported.snapshot().full_seconds, Some(600));
+        for missing in [
+            Observation { percent: Some(100), ..charging.clone() },
+            Observation { power_uw: Some(-3_215_111), ..charging.clone() },
+            Observation { charge_full_uah: None, ..charging.clone() },
+            Observation { voltage_uv: None, ..charging.clone() },
+        ] {
+            assert_eq!(missing.snapshot().full_seconds, None);
+        }
+    }
 
     #[test]
     fn keeps_unknown_source_and_missing_pack_independent_of_valid_reported_power() {

@@ -64,6 +64,10 @@ pub(super) fn sample(root: &Path) -> io::Result<Snapshot> {
     }
     readings.temperature_decic = optional(&battery.join("temp"));
     readings.full_seconds = optional(&battery.join("time_to_full_avg"));
+    if readings.full_seconds.is_none() {
+        readings.charge_full_uah = optional(&battery.join("charge_full"));
+        readings.voltage_uv = readings.voltage_uv.or_else(|| optional(&battery.join("voltage_now")));
+    }
     if epoch(&state)? != Some(first) || verified_provider(&battery, root).as_ref() != Some(&provider)
         || verified_provider(&usb, root).as_ref() != Some(&provider)
     {
@@ -295,6 +299,33 @@ mod tests {
         assert_eq!(current.percent, 100);
         assert_eq!(current.power_uw, Some(2_292_090));
         assert_eq!(current.full_seconds, None);
+    }
+
+    #[test]
+    fn reads_the_capacity_and_voltage_for_an_estimate_when_time_to_full_is_missing() {
+        let scratch = Scratch::new();
+        let root = scratch.0.join("sys");
+        let driver = root.join("bus/auxiliary/drivers/qcom_battmgr.pmic_glink_power_supply");
+        let provider = root.join("devices/power");
+        let battery = root.join("class/power_supply/qcom-battmgr-bat");
+        let usb = root.join("class/power_supply/qcom-battmgr-usb");
+        for path in [&driver, &provider, &battery, &usb] { fs::create_dir_all(path).unwrap(); }
+        symlink(driver, provider.join("driver")).unwrap();
+        symlink(&provider, battery.join("device")).unwrap();
+        symlink(&provider, usb.join("device")).unwrap();
+        fs::write(provider.join("uke_battmgr_state"), b"1 1 2 3 1 0 0 0 0 0 1 4\n").unwrap();
+        for (name, value) in [
+            ("capacity", "84\n"), ("present", "1"), ("status", "Charging\n"), ("health", "Good\n"),
+            ("power_now", "7786130"), ("voltage_now", "4292791"), ("charge_full", "8240000"),
+        ] {
+            fs::write(battery.join(name), value).unwrap();
+        }
+        fs::create_dir(battery.join("time_to_full_avg")).unwrap();
+        fs::write(usb.join("online"), "1").unwrap();
+        let current = sample(&root).unwrap();
+        assert!(current.valid && current.online);
+        assert_eq!(current.power_uw, Some(7_786_130));
+        assert_eq!(current.full_seconds, Some(2616));
     }
 
     #[test]
