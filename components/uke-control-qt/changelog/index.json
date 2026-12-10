@@ -7,7 +7,8 @@
       "summary": "Smoother native 144 Hz scanout and less GPU deadline work",
       "changes": [
         "Reuse up to four native framebuffer mappings to reduce scanout stalls on POCO Pad X1.",
-        "Skip extra GPU deadline work in Power Saver when frame boosting is disabled."
+        "Skip extra GPU deadline work in Power Saver when frame boosting is disabled.",
+        "Read camera frame rates and adjust them through standard V4L2 controls on both built-in cameras of POCO Pad X1."
       ]
     },
     {
