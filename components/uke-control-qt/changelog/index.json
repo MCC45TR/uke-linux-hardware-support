@@ -64,6 +64,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.56.0",
+      "date": "2026-12-11",
+      "summary": "Choose memory settings for local AI",
+      "changes": [
+        "Set how many tokens the prompt and answer can use together.",
+        "Choose the key/value cache format and how many model layers to place on Adreno."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.55.0",
       "date": "2026-12-11",
       "summary": "Clean up old Flatpak Mesa caches",

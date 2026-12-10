@@ -821,9 +821,10 @@ void Settings::close() {
   emit changed();
 }
 
-void Settings::runLocalAi(const QUrl &model, const QString &prompt, bool vulkan) {
+void Settings::runLocalAi(const QUrl &model, const QString &prompt, bool vulkan,
+                          int contextTokens, const QString &cacheFormat, const QString &gpuLayers) {
   if (topic_ && topic_->id == "local-ai" && !fixture_.enabled && !restricted_)
-    localAi_.run(model, prompt, vulkan);
+    localAi_.run(model, prompt, vulkan, contextTokens, cacheFormat, gpuLayers);
 }
 void Settings::next() {
   const auto selection = uke_qt_settings_reads_next(reads_.get());

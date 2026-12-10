@@ -228,7 +228,8 @@ public:
   QObject *chargeTelemetry() { return &chargeTelemetry_; }
   QObject *audioOutputs() { return &audioOutputs_; }
   QObject *localAi() { return &localAi_; }
-  Q_INVOKABLE void runLocalAi(const QUrl &model, const QString &prompt, bool vulkan);
+  Q_INVOKABLE void runLocalAi(const QUrl &model, const QString &prompt, bool vulkan,
+                              int contextTokens, const QString &cacheFormat, const QString &gpuLayers);
   QStringList supportedChargeProtocols() const;
   bool chargeMiFc2Unavailable() const;
   Q_INVOKABLE void setChargingVisible(bool visible);

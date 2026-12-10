@@ -10,7 +10,11 @@ TestCase {
     height: 800
     visible: true
 
-    function i18n(text) { return text }
+    function i18n(text, ...args) {
+        for (let i = 0; i < args.length; ++i)
+            text = text.replace("%" + (i + 1), args[i])
+        return text
+    }
 
     QtObject {
         id: session
@@ -27,8 +31,8 @@ TestCase {
         property var localAi: session
         property var request: null
         function localPath(file) { return file.toString() }
-        function runLocalAi(file, prompt, vulkan) {
-            request = { file: file.toString(), prompt: prompt, vulkan: vulkan }
+        function runLocalAi(file, prompt, vulkan, context, cache, layers) {
+            request = { file: file.toString(), prompt, vulkan, context, cache, layers }
         }
     }
     Uke.LocalAiPanel {
@@ -56,10 +60,12 @@ TestCase {
         prompt.text = "Name a color."
         verify(generate.enabled)
         generate.clicked()
-        compare(settings.request, { file: file.toString(), prompt: prompt.text, vulkan: false })
+        compare(settings.request, { file: file.toString(), prompt: prompt.text, vulkan: false,
+                                    context: 1024, cache: "", layers: "" })
         processor.activated(1)
         generate.clicked()
         compare(settings.request.vulkan, true)
+        compare(settings.request.layers, "")
         session.busy = true
         verify(!generate.enabled && cancel.visible)
         session.answer = "<b>Blue</b>"
@@ -71,5 +77,61 @@ TestCase {
         session.busy = false
         panel.readOnly = true
         verify(!generate.enabled && !choose.enabled)
+        panel.readOnly = false
+    }
+
+    function test_inferenceOptionsAndValidation() {
+        const generate = findChild(panel, "generateLocalAiAnswer")
+        const processor = findChild(panel, "localAiProcessor")
+        const placement = findChild(panel, "localAiPlacement")
+        const limit = findChild(panel, "localAiGpuLimit")
+        const context = findChild(panel, "localAiContext")
+        const contextValue = findChild(panel, "localAiContextValue")
+        const cache = findChild(panel, "localAiCache")
+        const prompt = findChild(panel, "localAiPrompt")
+        panel.modelFile = Qt.resolvedUrl("tst_local_ai.qml")
+        prompt.text = "Name a color."
+
+        context.activated(2)
+        cache.activated(2)
+        processor.activated(1)
+        placement.activated(2)
+        limit.text = "7"
+        verify(limit.visible && generate.enabled)
+        generate.clicked()
+        compare(settings.request.context, 2048)
+        compare(settings.request.cache, "q8_0")
+        compare(settings.request.layers, "7")
+        verify(settings.request.vulkan)
+
+        limit.text = "2147483648"
+        verify(!generate.enabled)
+        processor.activated(0)
+        verify(!placement.visible && !limit.visible && generate.enabled)
+        generate.clicked()
+        compare(settings.request.layers, "")
+        verify(!settings.request.vulkan)
+
+        context.activated(5)
+        contextValue.text = "0"
+        verify(contextValue.visible && !generate.enabled)
+        contextValue.text = "3072"
+        verify(generate.enabled)
+        processor.activated(1)
+        placement.activated(1)
+        cache.activated(1)
+        generate.clicked()
+        compare(settings.request.context, 3072)
+        compare(settings.request.cache, "f16")
+        compare(settings.request.layers, "auto")
+        session.busy = true
+        verify(!context.enabled && !cache.enabled && !placement.enabled && !generate.enabled)
+        session.busy = false
+        context.activated(1)
+        cache.activated(0)
+        placement.activated(0)
+        processor.activated(0)
+        panel.modelFile = ""
+        prompt.clear()
     }
 }

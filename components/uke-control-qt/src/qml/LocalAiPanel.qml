@@ -12,8 +12,18 @@ SettingsSection {
     required property bool readOnly
     readonly property var session: settings.localAi
     readonly property bool ready: session.available && !readOnly && !session.busy
+    readonly property bool vulkan: session.vulkanAvailable && processorIndex === 1
+    readonly property var contextPresets: [512, 1024, 2048, 4096, 8192]
+    readonly property var cacheFormats: ["", "f16", "q8_0"]
+    readonly property bool customContext: contextIndex === contextPresets.length
+    readonly property bool limitedGpu: vulkan && placementIndex === 2
+    readonly property bool validContext: !customContext || (contextValue.acceptableInput && Number(contextValue.text) <= 2147483647)
+    readonly property bool validGpu: !limitedGpu || (gpuLimit.acceptableInput && Number(gpuLimit.text) <= 2147483647)
     property url modelFile
     property int processorIndex: 0
+    property int contextIndex: 1
+    property int cacheIndex: 0
+    property int placementIndex: 0
 
     FileDialog {
         id: chooser
@@ -44,6 +54,61 @@ SettingsSection {
             ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
         onActivated: index => panel.processorIndex = index
     }
+    FormCard.FormComboBoxDelegate {
+        objectName: "localAiContext"
+        text: i18n("Context window")
+        description: i18n("The prompt and answer share this token budget.")
+        model: panel.contextPresets.map(tokens => i18n("%1 tokens", tokens)).concat([i18n("Custom")])
+        currentIndex: panel.contextIndex
+        enabled: panel.ready
+        displayMode: processor.displayMode
+        onActivated: index => panel.contextIndex = index
+    }
+    FormCard.FormTextFieldDelegate {
+        id: contextValue
+        objectName: "localAiContextValue"
+        label: i18n("Context size in tokens")
+        text: "2048"
+        inputMethodHints: Qt.ImhDigitsOnly
+        validator: RegularExpressionValidator { regularExpression: /^[1-9][0-9]{0,9}$/ }
+        visible: panel.customContext
+        enabled: panel.ready
+    }
+    FormCard.FormComboBoxDelegate {
+        objectName: "localAiCache"
+        text: i18n("Key/value cache format")
+        description: i18n("Q8 uses less memory on supported models and processors.")
+        model: [i18n("Default"), i18n("F16"), i18n("Q8")]
+        currentIndex: panel.cacheIndex
+        enabled: panel.ready
+        displayMode: processor.displayMode
+        onActivated: index => panel.cacheIndex = index
+    }
+    FormCard.FormComboBoxDelegate {
+        objectName: "localAiPlacement"
+        text: i18n("Adreno model layers")
+        model: [i18n("All layers"), i18n("Automatic"), i18n("Set a layer limit")]
+        currentIndex: panel.placementIndex
+        visible: panel.vulkan
+        enabled: panel.ready
+        displayMode: processor.displayMode
+        onActivated: index => panel.placementIndex = index
+    }
+    FormCard.FormTextFieldDelegate {
+        id: gpuLimit
+        objectName: "localAiGpuLimit"
+        label: i18n("GPU layer limit")
+        text: "6"
+        inputMethodHints: Qt.ImhDigitsOnly
+        validator: RegularExpressionValidator { regularExpression: /^(0|[1-9][0-9]{0,9})$/ }
+        visible: panel.limitedGpu
+        enabled: panel.ready
+    }
+    SettingsNote {
+        visible: !panel.validContext || !panel.validGpu
+        text: !panel.validContext ? i18n("Enter a positive context size up to 2,147,483,647 tokens.")
+                                  : i18n("Enter a GPU layer count from 0 to 2,147,483,647.")
+    }
     Controls.TextArea {
         id: prompt
         objectName: "localAiPrompt"
@@ -59,8 +124,15 @@ SettingsSection {
     FormCard.FormButtonDelegate {
         objectName: "generateLocalAiAnswer"
         text: i18n("Generate answer")
-        enabled: panel.ready && panel.modelFile.toString().length > 0 && prompt.text.trim().length > 0
-        onClicked: panel.settings.runLocalAi(panel.modelFile, prompt.text, processor.currentIndex === 1)
+        enabled: panel.ready && panel.validContext && panel.validGpu
+            && panel.modelFile.toString().length > 0 && prompt.text.trim().length > 0
+        onClicked: {
+            const tokens = panel.customContext ? Number(contextValue.text) : panel.contextPresets[panel.contextIndex]
+            const layers = panel.limitedGpu ? gpuLimit.text
+                : (panel.vulkan && panel.placementIndex === 1 ? "auto" : "")
+            panel.settings.runLocalAi(panel.modelFile, prompt.text, panel.vulkan, tokens,
+                                      panel.cacheFormats[panel.cacheIndex], layers)
+        }
     }
     FormCard.FormButtonDelegate {
         objectName: "cancelLocalAi"

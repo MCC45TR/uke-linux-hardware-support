@@ -54,7 +54,7 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
     if (phase_ == Phase::stopping)
       finishIfStopped();
     else if (busy())
-      stop(i18n("The model stopped. Check the GGUF file and selected processor."));
+      stop(i18n("The model stopped. Check the GGUF file and inference settings."));
   });
   connect(&client_, &QProcess::started, this, [this] {
     if (phase_ != Phase::generating)
@@ -123,7 +123,8 @@ bool LocalAiSession::vulkanAvailable() const {
 
 bool LocalAiSession::busy() const { return phase_ != Phase::idle; }
 
-void LocalAiSession::run(const QUrl &model, const QString &prompt, bool vulkan) {
+void LocalAiSession::run(const QUrl &model, const QString &prompt, bool vulkan,
+                         int contextTokens, const QString &cacheFormat, const QString &gpuLayers) {
   if (busy() || !available() || (vulkan && !vulkanAvailable()))
     return;
   answer_.clear();
@@ -140,6 +141,26 @@ void LocalAiSession::run(const QUrl &model, const QString &prompt, bool vulkan) 
     emit changed();
     return;
   }
+
+  bool validLayerCount = false;
+  const int layerCount = gpuLayers.toInt(&validLayerCount);
+  const bool validGpuLayers = gpuLayers.isEmpty() || (vulkan &&
+      (gpuLayers == "auto" || gpuLayers == "all" ||
+       (validLayerCount && layerCount >= 0 && QString::number(layerCount) == gpuLayers)));
+  if (contextTokens <= 0 || !validGpuLayers ||
+      (!cacheFormat.isEmpty() && cacheFormat != "f16" && cacheFormat != "q8_0")) {
+    message_ = i18n("Choose a valid context size, cache format and GPU layer limit.");
+    emit changed();
+    return;
+  }
+  QStringList arguments{vulkan ? QStringLiteral("--vulkan") : QStringLiteral("--cpu"), file.absoluteFilePath()};
+  if (contextTokens != 1024)
+    arguments << "--ctx-size" << QString::number(contextTokens);
+  if (!cacheFormat.isEmpty())
+    arguments << "--kv-cache" << cacheFormat;
+  if (!gpuLayers.isEmpty())
+    arguments << "--gpu-layers" << gpuLayers;
+
   const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
   if (!runtime.isEmpty())
     runtime_ = std::make_unique<QTemporaryDir>(QDir(runtime).filePath(QStringLiteral("uke-ai-ui.XXXXXX")));
@@ -159,8 +180,7 @@ void LocalAiSession::run(const QUrl &model, const QString &prompt, bool vulkan) 
   phase_ = Phase::loading;
   message_ = i18n("Loading model…");
   deadline_.start(60000);
-  server_.start(QString::fromLatin1(launcher),
-                {vulkan ? QStringLiteral("--vulkan") : QStringLiteral("--cpu"), file.absoluteFilePath()});
+  server_.start(QString::fromLatin1(launcher), arguments);
   emit changed();
 }
 

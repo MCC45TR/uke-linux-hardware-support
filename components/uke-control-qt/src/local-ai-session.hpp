@@ -28,7 +28,8 @@ public:
   bool busy() const;
   QString message() const { return message_; }
   QString answer() const { return answer_; }
-  void run(const QUrl &model, const QString &prompt, bool vulkan);
+  void run(const QUrl &model, const QString &prompt, bool vulkan,
+           int contextTokens, const QString &cacheFormat, const QString &gpuLayers);
   Q_INVOKABLE void cancel();
   void reset();
 
