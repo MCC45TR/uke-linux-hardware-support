@@ -9,7 +9,8 @@
         "Reuse up to four native framebuffer mappings to reduce scanout stalls on POCO Pad X1.",
         "Skip extra GPU deadline work in Power Saver when frame boosting is disabled.",
         "Read camera frame rates and adjust them through standard V4L2 controls on both built-in cameras of POCO Pad X1.",
-        "Change the number of HEVC temporal layers during an active hierarchical-P VBR stream on POCO Pad X1."
+        "Change the number of HEVC temporal layers during an active hierarchical-P VBR stream on POCO Pad X1.",
+        "Send hardware-decoded 10-bit Qualcomm UBWC frames directly to the HEVC Main 10 encoder on POCO Pad X1."
       ]
     },
     {
