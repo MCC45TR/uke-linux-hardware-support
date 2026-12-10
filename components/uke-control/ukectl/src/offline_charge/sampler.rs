@@ -29,6 +29,12 @@ fn number(path: &Path) -> io::Result<Option<i32>> {
         .filter(|text| !text.starts_with('+')).and_then(|text| text.parse().ok()))
 }
 
+// Estimates such as time to full report ENODATA while the gauge has none; that
+// leaves only the estimate unknown instead of the whole sample.
+fn optional(path: &Path) -> Option<i32> {
+    number(path).ok().flatten()
+}
+
 fn epoch(path: &Path) -> io::Result<Option<Epoch>> {
     Ok(Epoch::parse(&read(path, 512)?).filter(|epoch| {
         epoch.up && epoch.instance != 0 && !epoch.desynced && !epoch.suspended && !epoch.removing
@@ -49,15 +55,15 @@ pub(super) fn sample(root: &Path) -> io::Result<Snapshot> {
         online: number(&usb.join("online"))?,
         status: trim_ascii_space(&read(&battery.join("status"), 64)?).to_vec(),
         health: trim_ascii_space(&read(&battery.join("health"), 64)?).to_vec(),
-        power_uw: number(&battery.join("power_now"))?,
+        power_uw: optional(&battery.join("power_now")),
         ..Observation::default()
     };
     if readings.power_uw.is_none() {
-        readings.voltage_uv = number(&battery.join("voltage_now"))?;
-        readings.current_ua = number(&battery.join("current_now"))?;
+        readings.voltage_uv = optional(&battery.join("voltage_now"));
+        readings.current_ua = optional(&battery.join("current_now"));
     }
-    readings.temperature_decic = number(&battery.join("temp"))?;
-    readings.full_seconds = number(&battery.join("time_to_full_avg"))?;
+    readings.temperature_decic = optional(&battery.join("temp"));
+    readings.full_seconds = optional(&battery.join("time_to_full_avg"));
     if epoch(&state)? != Some(first) || verified_provider(&battery, root).as_ref() != Some(&provider)
         || verified_provider(&usb, root).as_ref() != Some(&provider)
     {
@@ -260,6 +266,35 @@ mod tests {
         assert_eq!(current.full_seconds, Some(600));
         fs::write(&state, b"1 1 2 3 1 0 1 0 0 0 1 4\n").unwrap();
         assert_eq!(sample(&root).unwrap(), Snapshot::default());
+    }
+
+    #[test]
+    fn keeps_the_sample_valid_when_an_estimate_cannot_be_read() {
+        let scratch = Scratch::new();
+        let root = scratch.0.join("sys");
+        let driver = root.join("bus/auxiliary/drivers/qcom_battmgr.pmic_glink_power_supply");
+        let provider = root.join("devices/power");
+        let battery = root.join("class/power_supply/qcom-battmgr-bat");
+        let usb = root.join("class/power_supply/qcom-battmgr-usb");
+        for path in [&driver, &provider, &battery, &usb] { fs::create_dir_all(path).unwrap(); }
+        symlink(driver, provider.join("driver")).unwrap();
+        symlink(&provider, battery.join("device")).unwrap();
+        symlink(&provider, usb.join("device")).unwrap();
+        fs::write(provider.join("uke_battmgr_state"), b"1 1 2 3 1 0 0 0 0 0 1 4\n").unwrap();
+        for (name, value) in [
+            ("capacity", "100\n"), ("present", "1"), ("status", "Charging\n"),
+            ("health", "Good\n"), ("power_now", "2292090"), ("temp", "320"),
+        ] {
+            fs::write(battery.join(name), value).unwrap();
+        }
+        // A full pack reports ENODATA for time_to_full_avg; a directory gives the same read error.
+        fs::create_dir(battery.join("time_to_full_avg")).unwrap();
+        fs::write(usb.join("online"), "1").unwrap();
+        let current = sample(&root).unwrap();
+        assert!(current.valid && current.online);
+        assert_eq!(current.percent, 100);
+        assert_eq!(current.power_uw, Some(2_292_090));
+        assert_eq!(current.full_seconds, None);
     }
 
     #[test]
