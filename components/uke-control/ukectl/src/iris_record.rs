@@ -4,6 +4,7 @@ use crate::{media_output::Recording, media_screen::ScreenSession, media_signals:
 use gstreamer as gst;
 use gst::prelude::*;
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
@@ -11,6 +12,8 @@ use std::time::Duration;
 use tokio::io::unix::AsyncFd;
 use tokio::io::Interest;
 use tokio::time::Instant;
+
+mod layers;
 
 // Keep the conversion next to Iris so it can write into the encoder's pool.
 const CONVERT: &str = "queue max-size-buffers=4 max-size-time=0 max-size-bytes=0 \
@@ -29,7 +32,7 @@ const AUDIO: &str = "pipewiresrc name=audio do-timestamp=false provide-clock=fal
     ! opusenc name=audio_encoder";
 
 const USAGE: &str =
-    "Usage: ukectl video iris-record NEW_FILE.mkv [--codec h264|hevc] [--camera CAMERA_ID] [--audio-source PIPEWIRE_SERIAL] [--rtp-port PORT | --ts-port PORT] [--rotate 0|90|180|270] [--mirror horizontal|vertical|both] [--cyclic-refresh FRAMES]";
+    "Usage: ukectl video iris-record NEW_FILE.mkv [--codec h264|hevc] [--camera CAMERA_ID] [--audio-source PIPEWIRE_SERIAL] [--rtp-port PORT | --ts-port PORT] [--rotate 0|90|180|270] [--mirror horizontal|vertical|both] [--cyclic-refresh FRAMES] [--temporal-layers COUNT] [--layer-control-fd FD]";
 
 // Linux videodev2.h and v4l2-controls.h, shared by the supported Linux architectures.
 const VIDIOC_G_CTRL: libc::c_ulong = 0xc008_561b;
@@ -58,6 +61,8 @@ struct Orientation {
 struct Options<'a> {
     codec: Option<VideoCodec>,
     cyclic_refresh: Option<i32>,
+    temporal_layers: Option<layers::Layers>,
+    layer_control_fd: Option<RawFd>,
     orientation: Orientation,
     camera: Option<&'a str>,
     audio_source: Option<u64>,
@@ -164,6 +169,14 @@ impl<'a> Options<'a> {
                         .filter(|&value| value > 0 && period.bytes().all(|byte| byte.is_ascii_digit()))
                         .ok_or("Choose a positive cyclic refresh period in frames")?);
                 }
+                (Some("--temporal-layers"), Some(count)) if options.temporal_layers.is_none() => {
+                    options.temporal_layers = Some(layers::Layers::parse(count)?);
+                }
+                (Some("--layer-control-fd"), Some(fd)) if options.layer_control_fd.is_none() => {
+                    options.layer_control_fd = Some(fd.parse::<RawFd>().ok()
+                        .filter(|&value| value >= 3 && fd.bytes().all(|byte| byte.is_ascii_digit()))
+                        .ok_or("Choose an inherited pipe descriptor numbered 3 or higher")?);
+                }
                 (Some("--camera"), Some(id))
                     if options.camera.is_none() && !id.trim().is_empty()
                         && !id.chars().any(char::is_control) =>
@@ -204,6 +217,12 @@ impl<'a> Options<'a> {
                 }
                 _ => return Err(USAGE),
             }
+        }
+        if options.temporal_layers.is_some() && options.codec != Some(VideoCodec::Hevc) {
+            return Err("Temporal layers require --codec hevc");
+        }
+        if options.layer_control_fd.is_some() && options.temporal_layers.is_none() {
+            return Err("Live layer control requires --temporal-layers COUNT");
         }
         Ok(options)
     }
@@ -252,6 +271,9 @@ fn verify_control(fd: RawFd, id: u32, expected: i32, name: &str) -> Result<(), S
 
 fn configure_encoder(encoder: &gst::Element, pipeline: &gst::Pipeline, options: &Options<'_>) -> Result<(), String> {
     let mut controls = options.orientation.controls();
+    if let Some(layers) = options.temporal_layers {
+        layers.apply_initial(controls.get_or_insert_with(|| gst::Structure::new_empty("controls")));
+    }
     if let Some(period) = options.cyclic_refresh {
         let controls = controls.get_or_insert_with(|| gst::Structure::new_empty("controls"));
         controls.set("intra_refresh_period_type", V4L2_INTRA_REFRESH_CYCLIC);
@@ -268,6 +290,9 @@ fn configure_encoder(encoder: &gst::Element, pipeline: &gst::Pipeline, options: 
     if let Some(period) = options.cyclic_refresh {
         verify_control(fd, V4L2_CID_INTRA_REFRESH_PERIOD_TYPE, V4L2_INTRA_REFRESH_CYCLIC, "cyclic refresh type")?;
         verify_control(fd, V4L2_CID_INTRA_REFRESH_PERIOD, period, "cyclic refresh period")?;
+    }
+    if let Some(layers) = options.temporal_layers {
+        layers.verify_initial(fd)?;
     }
     Ok(())
 }
@@ -335,7 +360,7 @@ fn audio_description(stream: Option<LocalStream>) -> String {
 }
 
 async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, input: Input<'_>, file: RawFd,
-    options: &Options<'_>) -> Result<(), String> {
+    layer_input: Option<File>, options: &Options<'_>) -> Result<(), String> {
     let (factory, caps) = match input {
         Input::Screen(_) => ("pipewiresrc name=capture", SCREEN_CAPS),
         Input::Camera(_) => ("libcamerasrc name=capture ! video/x-raw,width=1280,height=720", CAMERA_CAPS),
@@ -383,6 +408,23 @@ async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, input: In
     let has_payload = || payload.as_ref().is_none_or(|streams| streams.iter().all(|seen| seen.load(Ordering::Relaxed)));
     configure_encoder(&encoder, &pipeline.0, options)?;
     let bus = pipeline.0.bus().ok_or("The capture pipeline has no status bus")?;
+    let mut layer_input = layer_input.map(|file| AsyncFd::with_interest(file, Interest::READABLE)).transpose()
+        .map_err(|_| "Cannot observe the HEVC temporal layer input")?;
+    let mut layer_commands = options.temporal_layers.map(layers::Commands::new);
+    let mut layer_bytes = [0; 64];
+    let mut live_encoder_fd = None;
+    if layer_input.is_some() {
+        let ready_bus = bus.clone();
+        get("video_parser")?.static_pad("src").ok_or("Cannot observe the first HEVC frame")?
+            .add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if info.buffer().is_some_and(|buffer| buffer.size() > 0 && buffer.pts().is_some()) {
+                    let _ = ready_bus.post(gst::message::Application::new(gst::Structure::new_empty(layers::READY)));
+                    gst::PadProbeReturn::Remove
+                } else {
+                    gst::PadProbeReturn::Ok
+                }
+            }).ok_or("Cannot observe the first HEVC frame")?;
+    }
     let poll = bus.pollfd();
     if poll < 0 { return Err("Cannot observe GStreamer recording".into()); }
     // The live GStreamer bus owns this stable descriptor until the watcher drops.
@@ -404,6 +446,10 @@ async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, input: In
                         gst::MessageView::Latency(_) if payload.is_some() => {
                             let _ = pipeline.0.recalculate_latency();
                         }
+                        gst::MessageView::Application(event) if event.has_name(layers::READY) => {
+                            live_encoder_fd = Some(encoder.property::<i32>("device-fd"));
+                            if let Some(layers) = options.temporal_layers { layers.announce_ready(); }
+                        }
                         _ => (),
                     }
                 }
@@ -417,6 +463,22 @@ async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, input: In
                 }
                 ready.clear_ready();
             }
+            received = layers::read_commands(layer_input.as_ref(), &mut layer_bytes),
+                if layer_input.is_some() && live_encoder_fd.is_some() && drain.is_none() => {
+                match received {
+                    Ok(0) => layer_input = None,
+                    Ok(size) => {
+                        if let (Some(commands), Some(fd)) = (&mut layer_commands, live_encoder_fd) {
+                            commands.apply(fd, &layer_bytes[..size]);
+                        }
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => (),
+                    Err(error) => {
+                        layers::log(format_args!("HEVC layer input closed after a read error ({error})"));
+                        layer_input = None;
+                    }
+                }
+            }
             _ = tokio::time::sleep_until(drain.unwrap_or_else(Instant::now)), if drain.is_some() => {
                 return Err("The recorded stream did not finish cleanly".into());
             }
@@ -428,7 +490,7 @@ async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, input: In
     }
 }
 
-async fn session(recording: &Recording, stopped: &Signals, options: Options<'_>) -> Result<(), String> {
+async fn session(recording: &Recording, stopped: &Signals, options: Options<'_>, layer_input: Option<File>) -> Result<(), String> {
     // The signal guard retains its descriptor for the entire session.
     let signal = unsafe { AsyncFd::register_with_interest(stopped.fd.as_fd(), Interest::READABLE) }
         .map_err(|_| "Cannot observe recording interruption")?;
@@ -436,10 +498,10 @@ async fn session(recording: &Recording, stopped: &Signals, options: Options<'_>)
         if gst::ElementFactory::find("libcamerasrc").is_none() {
             return Err("Install Fedora's libcamera-gstreamer package for camera recording".into());
         }
-        return capture(&signal, stopped, Input::Camera(id), recording.file.as_raw_fd(), &options).await;
+        return capture(&signal, stopped, Input::Camera(id), recording.file.as_raw_fd(), layer_input, &options).await;
     }
     let screen = ScreenSession::open(&signal, stopped).await?;
-    let outcome = capture(&signal, stopped, Input::Screen(&screen), recording.file.as_raw_fd(), &options).await;
+    let outcome = capture(&signal, stopped, Input::Screen(&screen), recording.file.as_raw_fd(), layer_input, &options).await;
     screen.close().await;
     outcome
 }
@@ -451,6 +513,8 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
         println!("Use wpctl status and wpctl inspect SOURCE_ID to find the selected audio source's object.serial.");
         println!("The default is H.264. Use --codec hevc for 8-bit HEVC Main SDR recording.");
         println!("Use --cyclic-refresh FRAMES to refresh the picture gradually over the requested number of frames.");
+        println!("Use --temporal-layers COUNT to start hierarchical-P HEVC with 2 to 6 temporal layers.");
+        println!("With --layer-control-fd FD, pass an inherited pipe and write one layer count per line. Live requests range from 1 to the initial count.");
         println!("Use --rtp-port to receive the selected video codec on 127.0.0.1 with RTP payload type 96 and a 90000 Hz clock.");
         println!("Use --ts-port to receive the selected video codec and any selected Opus audio in one MPEG transport stream on udp://127.0.0.1:PORT.");
         return Ok(0);
@@ -458,6 +522,7 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
     let Some((destination, options)) = args.split_first() else { return Err((USAGE.into(), 64)); };
     let options = Options::parse(options).map_err(|error| (error.into(), 64))?;
     if unsafe { libc::getuid() } == 0 { return Err(("Run Iris recording as the active desktop user".into(), 64)); }
+    let layer_input = options.layer_control_fd.map(layers::open_commands).transpose().map_err(|error| (error, 64))?;
     let record = || -> Result<(), String> {
         let signals = Signals::new()?;
         gst::init().map_err(|error| format!("GStreamer is unavailable: {error}"))?;
@@ -472,7 +537,7 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
         let recording = Recording::open(Path::new(destination), ".uke-iris.XXXXXX")?;
         let runtime = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build()
             .map_err(|error| format!("Cannot launch the recording session: {error}"))?;
-        runtime.block_on(session(&recording, &signals, options))?;
+        runtime.block_on(session(&recording, &signals, options, layer_input))?;
         recording.publish(1024)
     };
     record().map(|()| 0).map_err(|error| (error, 1))
@@ -481,6 +546,19 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temporal_layers_and_live_commands_require_explicit_hevc() {
+        let parse = |args: &[&str]| {
+            let args: Vec<_> = args.iter().copied().map(OsString::from).collect();
+            Options::parse(&args).is_ok()
+        };
+        assert!(parse(&["--layer-control-fd", "3", "--temporal-layers", "3", "--codec", "hevc"]));
+        assert!(parse(&["--codec", "hevc", "--temporal-layers", "6"]));
+        assert!(!parse(&["--temporal-layers", "3"]));
+        assert!(!parse(&["--codec", "hevc", "--layer-control-fd", "3"]));
+        assert!(!parse(&["--codec", "hevc", "--temporal-layers", "3", "--layer-control-fd", "0"]));
+    }
 
     #[test]
     fn accepts_only_numbered_kernel_video_devices() {
