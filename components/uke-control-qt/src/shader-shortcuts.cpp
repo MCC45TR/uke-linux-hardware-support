@@ -23,18 +23,35 @@ bool isShaderProfileName(const QString &profile) {
     return profileName.match(profile).hasMatch();
 }
 
-QVariantMap writeShortcut(const QString &executable, const QString &profile, int mib, bool automatic) {
-    if (!isShaderProfileName(profile) || mib < 1 || mib > 1024)
-        return {{"message", i18n("Choose a profile name and a cache size between 1 and 1024 MiB.")}};
+bool isFlatpakApp(const QString &app, const QString &branch) {
+    static const QRegularExpression appPattern(QRegularExpression::anchoredPattern(
+        QStringLiteral("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+\\.[A-Za-z_][A-Za-z0-9_-]*")));
+    static const QRegularExpression branchPattern(QRegularExpression::anchoredPattern(
+        QStringLiteral("[A-Za-z0-9._-]{1,255}")));
+    return app.size() <= 255 && appPattern.match(app).hasMatch() &&
+           branch != "." && branch != ".." && branchPattern.match(branch).hasMatch();
+}
 
-    const QFileInfo app(executable);
-    if (!app.isAbsolute() || !app.isFile() || !app.isExecutable() ||
-        executable.contains(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]"))))
-        return {{"message", i18n("Choose an executable file.")}};
+QVariantMap writeShortcut(const QString &target, const QString &profile, const QString &branch,
+                          int mib, bool automatic) {
+    if (mib < 1 || mib > 1024)
+        return {{"message", i18n("Choose a cache size between 1 and 1024 MiB.")}};
 
     QStringList arguments{"--size-mib", QString::number(mib)};
     if (automatic) arguments << "--generation" << "auto";
-    arguments << "shortcut" << "native" << profile << "--" << executable;
+    if (branch.isEmpty()) {
+        if (!isShaderProfileName(profile))
+            return {{"message", i18n("Choose a valid profile name.")}};
+        const QFileInfo app(target);
+        if (!app.isAbsolute() || !app.isFile() || !app.isExecutable() ||
+            target.contains(QRegularExpression(QStringLiteral("[\\x00-\\x1f\\x7f]"))))
+            return {{"message", i18n("Choose an executable file.")}};
+        arguments << "shortcut" << "native" << profile << "--" << target;
+    } else {
+        if (!isFlatpakApp(target, branch))
+            return {{"message", i18n("Choose an installed Flatpak application and branch.")}};
+        arguments << "--branch" << branch << "shortcut" << "flatpak" << target << "--";
+    }
     QProcess process;
     process.setStandardErrorFile(QProcess::nullDevice());
     process.start(QStringLiteral("/usr/bin/uke-shader-cache"), arguments);
@@ -45,8 +62,11 @@ QVariantMap writeShortcut(const QString &executable, const QString &profile, int
         process.waitForFinished(500);
         return {{"message", i18n("The Mesa cache helper did not finish. Check the Applications menu before retrying.")}};
     }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-        return {{"message", i18n("The shortcut could not be created. Check whether the profile name is already in use.")}};
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        return {{"message", branch.isEmpty()
+            ? i18n("The shortcut could not be created. Check whether the profile name is already in use.")
+            : i18n("The shortcut could not be created. Refresh the Flatpak list and check the Applications menu.")}};
+    }
 
     const auto written = process.readAllStandardOutput();
     if (!written.endsWith('\n') || written.count('\n') != 1 || written.size() > 4097)
@@ -60,39 +80,70 @@ QVariantMap writeShortcut(const QString &executable, const QString &profile, int
     return {{"saved", true}, {"message", i18n("Shortcut added to the Applications menu.")}};
 }
 
-constexpr qsizetype maxRetentionOutput = 64 * 1024;
-
-QByteArray readRetention(const QString &profile, int keep, bool apply) {
-    QStringList arguments{"prune-generations", "native", profile, QString::number(keep)};
-    if (apply)
-        arguments << "--apply";
-
+std::optional<QByteArray> boundedOutput(const QString &program, const QStringList &arguments, int timeout) {
+    constexpr qsizetype maxOutput = 64 * 1024;
     QProcess process;
     process.setStandardErrorFile(QProcess::nullDevice());
-    process.start(QStringLiteral("/usr/bin/uke-shader-cache"), arguments);
+    process.start(program, arguments);
     if (!process.waitForStarted(1500))
-        return {};
+        return std::nullopt;
 
     QElapsedTimer elapsed;
     elapsed.start();
     QByteArray output;
     for (;;) {
-        if (process.bytesAvailable() > maxRetentionOutput - output.size())
+        if (process.bytesAvailable() > maxOutput - output.size())
             break;
         output += process.readAllStandardOutput();
         if (process.state() == QProcess::NotRunning) {
             if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0)
                 return output;
-            return {};
+            return std::nullopt;
         }
-        const auto remaining = 30000 - elapsed.elapsed();
+        const auto remaining = timeout - elapsed.elapsed();
         if (remaining <= 0)
             break;
         process.waitForReadyRead(static_cast<int>(remaining));
     }
     process.kill();
     process.waitForFinished(500);
-    return {};
+    return std::nullopt;
+}
+
+QVariantMap readFlatpakApps() {
+    constexpr auto flatpak = "/usr/bin/flatpak";
+    if (!QFileInfo(QString::fromLatin1(flatpak)).isExecutable())
+        return {{"message", i18n("Install Flatpak to create shortcuts for its applications.")}};
+
+    const auto output = boundedOutput(QString::fromLatin1(flatpak),
+        {"list", "--app", "--columns=application:full,branch:full"}, 5000);
+    if (!output)
+        return {{"message", i18n("Could not list installed Flatpak applications.")}};
+    QVariantList applications;
+    QSet<QString> seen;
+    for (const auto &line : output->split('\n')) {
+        const auto columns = line.split('\t');
+        if (columns.size() != 2)
+            continue;
+        const auto app = QString::fromLatin1(columns[0]);
+        const auto branch = QString::fromLatin1(columns[1]);
+        const auto ref = app + '/' + branch;
+        if (!isFlatpakApp(app, branch) || seen.contains(ref))
+            continue;
+        seen.insert(ref);
+        applications.append(QVariantMap{{"app", app}, {"branch", branch}, {"ref", ref},
+                                        {"title", i18n("%1 (%2)", app, branch)}});
+    }
+    if (applications.isEmpty())
+        return {{"message", i18n("No installed Flatpak applications found.")}};
+    return {{"applications", applications}};
+}
+
+QByteArray readRetention(const QString &profile, int keep, bool apply) {
+    QStringList arguments{"prune-generations", "native", profile, QString::number(keep)};
+    if (apply)
+        arguments << "--apply";
+    return boundedOutput(QStringLiteral("/usr/bin/uke-shader-cache"), arguments, 30000).value_or(QByteArray());
 }
 
 struct RetentionTotals {
@@ -165,7 +216,8 @@ QVariantMap shaderRetentionResult(const QString &profile, int keep, const QByteA
 }
 }
 
-void Settings::createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic) {
+void Settings::startShaderShortcut(const QString &target, const QString &profile, const QString &branch,
+                                   int mib, bool automatic) {
     if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled || shaderShortcut_.value("busy").toBool())
         return;
 
@@ -174,8 +226,31 @@ void Settings::createShaderShortcut(const QString &executable, const QString &pr
         emit shaderShortcutChanged();
     }, Qt::SingleShotConnection);
     shaderShortcut_ = {{"busy", true}};
-    shaderShortcutJob_.setFuture(QtConcurrent::run(writeShortcut, executable, profile, mib, automatic));
+    shaderShortcutJob_.setFuture(QtConcurrent::run(writeShortcut, target, profile, branch, mib, automatic));
     emit shaderShortcutChanged();
+}
+
+void Settings::createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic) {
+    startShaderShortcut(executable, profile, {}, mib, automatic);
+}
+
+void Settings::createFlatpakShaderShortcut(const QString &app, const QString &branch, int mib, bool automatic) {
+    if (!branch.isEmpty() && !shaderFlatpaks_.value("busy").toBool())
+        startShaderShortcut(app, {}, branch, mib, automatic);
+}
+
+void Settings::refreshShaderFlatpaks() {
+    if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled ||
+        shaderFlatpaks_.value("busy").toBool())
+        return;
+
+    connect(&shaderFlatpaksJob_, &QFutureWatcher<QVariantMap>::finished, this, [this] {
+        shaderFlatpaks_ = shaderFlatpaksJob_.result();
+        emit shaderFlatpaksChanged();
+    }, Qt::SingleShotConnection);
+    shaderFlatpaks_ = {{"busy", true}};
+    shaderFlatpaksJob_.setFuture(QtConcurrent::run(readFlatpakApps));
+    emit shaderFlatpaksChanged();
 }
 
 void Settings::requestShaderRetention(const QString &profile, int keep, bool apply) {

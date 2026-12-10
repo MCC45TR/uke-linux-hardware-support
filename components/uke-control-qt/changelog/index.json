@@ -64,6 +64,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.54.0",
+      "date": "2026-12-11",
+      "summary": "Mesa cache shortcuts for Flatpak applications",
+      "changes": [
+        "Choose an installed Flatpak application and branch when creating a Mesa shader cache shortcut.",
+        "Choose the cache size and keep separate caches across graphics runtime updates."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.53.0",
       "date": "2026-12-08",
       "summary": "Clearer face enrollment",

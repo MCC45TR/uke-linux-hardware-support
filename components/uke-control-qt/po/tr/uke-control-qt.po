@@ -3889,6 +3889,45 @@ msgstr "Kısayol oluşturulamadı. Aynı kısayolun zaten var olup olmadığın�
 msgid "Shortcut added to the Applications menu."
 msgstr "Kısayol Uygulamalar menüsüne eklendi."
 
+msgid "Application type"
+msgstr "Uygulama türü"
+
+msgid "Choose a cache size between 1 and 1024 MiB."
+msgstr "1 ile 1024 MiB arasında bir önbellek boyutu seçin."
+
+msgid "Choose a valid profile name."
+msgstr "Geçerli bir profil adı seçin."
+
+msgid "Choose an installed Flatpak application and branch."
+msgstr "Kurulu bir Flatpak uygulaması ve dalı seçin."
+
+msgid "Choose an application"
+msgstr "Bir uygulama seçin"
+
+msgid "Could not list installed Flatpak applications."
+msgstr "Kurulu Flatpak uygulamaları listelenemedi."
+
+msgid "Flatpak application and branch"
+msgstr "Flatpak uygulaması ve dalı"
+
+msgid "Install Flatpak to create shortcuts for its applications."
+msgstr "Flatpak uygulamalarına kısayol oluşturmak için Flatpak’i kurun."
+
+msgid "Looking for installed Flatpak applications…"
+msgstr "Kurulu Flatpak uygulamaları aranıyor…"
+
+msgid "No installed Flatpak applications found."
+msgstr "Kurulu Flatpak uygulaması bulunamadı."
+
+msgid "Refresh installed Flatpaks"
+msgstr "Kurulu Flatpak listesini yenile"
+
+msgid "Separate cache after graphics runtime updates"
+msgstr "Grafik çalışma ortamı güncellenince ayrı önbellek kullan"
+
+msgid "The shortcut could not be created. Refresh the Flatpak list and check the Applications menu."
+msgstr "Kısayol oluşturulamadı. Flatpak listesini yenileyin ve Uygulamalar menüsünü kontrol edin."
+
 msgid "Face unlock"
 msgstr "Yüzle kilit açma"
 

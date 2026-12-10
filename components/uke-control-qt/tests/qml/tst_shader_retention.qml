@@ -18,8 +18,16 @@ TestCase {
     QtObject {
         id: model
         property var shaderShortcut: ({busy: false})
+        property var shaderFlatpaks: ({})
+        property var flatpakRequests: []
         property var shaderRetention: ({})
         property var requests: []
+        function refreshShaderFlatpaks() {
+            shaderFlatpaks = {busy: true}
+        }
+        function createFlatpakShaderShortcut(app, branch, mib, automatic) {
+            flatpakRequests = flatpakRequests.concat([[app, branch, mib, automatic]])
+        }
         function requestShaderRetention(profile, keep, apply) {
             requests = requests.concat([[profile, keep, apply]])
             shaderRetention = {profile, keep, canApply: !apply, message: "Retention result"}
@@ -30,6 +38,36 @@ TestCase {
         settings: model
         readOnly: false
         width: 620
+    }
+
+    function test_flatpakBranchSelection() {
+        const source = findChild(panel, "shaderSource")
+        const apps = findChild(panel, "shaderFlatpakApp")
+        const create = findChild(panel, "createShaderShortcut")
+        const preview = findChild(panel, "shaderRetentionPreview")
+        const refresh = findChild(panel, "refreshShaderFlatpaks")
+        source.currentIndex = 1
+        source.activated(1)
+        verify(model.shaderFlatpaks.busy)
+        verify(apps.visible && !preview.visible && !create.enabled && !refresh.enabled)
+        const stable = {app: "org.kde.haruna", branch: "stable", ref: "org.kde.haruna/stable", title: "Haruna (stable)"}
+        const beta = {app: "org.kde.haruna", branch: "beta", ref: "org.kde.haruna/beta", title: "Haruna (beta)"}
+        model.shaderFlatpaks = {applications: [stable, beta]}
+        tryCompare(apps, "count", 3)
+        verify(!create.enabled)
+        apps.activated(2)
+        tryCompare(apps, "currentIndex", 2)
+        verify(create.enabled)
+        create.clicked()
+        compare(model.flatpakRequests[0], ["org.kde.haruna", "beta", 128, true])
+        refresh.clicked()
+        verify(!create.enabled)
+        model.shaderFlatpaks = {applications: [stable]}
+        tryCompare(apps, "currentIndex", 0)
+        verify(!create.enabled)
+        source.currentIndex = 0
+        source.activated(0)
+        verify(!apps.visible && preview.visible)
     }
 
     function test_previewAndConfirm() {

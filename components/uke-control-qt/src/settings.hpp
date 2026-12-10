@@ -65,6 +65,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap runtimePower READ runtimePower NOTIFY runtimePowerChanged)
   Q_PROPERTY(QVariantMap localReport READ localReport NOTIFY localReportChanged)
   Q_PROPERTY(QVariantMap shaderShortcut READ shaderShortcut NOTIFY shaderShortcutChanged)
+  Q_PROPERTY(QVariantMap shaderFlatpaks READ shaderFlatpaks NOTIFY shaderFlatpaksChanged)
   Q_PROPERTY(QVariantMap thpShortcut READ thpShortcut NOTIFY thpShortcutChanged)
   Q_PROPERTY(QVariantMap shaderRetention READ shaderRetention NOTIFY shaderRetentionChanged)
   Q_PROPERTY(QVariantMap kwinFallback READ kwinFallback NOTIFY kwinFallbackChanged)
@@ -185,6 +186,10 @@ class Settings : public QObject {
   QVariantMap localReport_;
   QFutureWatcher<QVariantMap> shaderShortcutJob_;
   QVariantMap shaderShortcut_;
+  QFutureWatcher<QVariantMap> shaderFlatpaksJob_;
+  QVariantMap shaderFlatpaks_;
+  void startShaderShortcut(const QString &target, const QString &profile, const QString &branch,
+                           int mib, bool automatic);
   QFutureWatcher<QVariantMap> thpShortcutJob_;
   QVariantMap thpShortcut_;
   QFutureWatcher<QVariantMap> shaderRetentionJob_;
@@ -269,11 +274,14 @@ public:
   Q_INVOKABLE bool copyLocalReportSummary() const;
   Q_INVOKABLE bool saveLocalReportSummary(const QUrl &url) const;
   QVariantMap shaderShortcut() const { return shaderShortcut_; }
+  QVariantMap shaderFlatpaks() const { return shaderFlatpaks_; }
   QVariantMap thpShortcut() const { return thpShortcut_; }
   Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
   QVariantMap shaderRetention() const { return shaderRetention_; }
   Q_INVOKABLE void requestShaderRetention(const QString &profile, int keep, bool apply);
   Q_INVOKABLE void createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic);
+  Q_INVOKABLE void refreshShaderFlatpaks();
+  Q_INVOKABLE void createFlatpakShaderShortcut(const QString &app, const QString &branch, int mib, bool automatic);
   QVariantMap kwinFallback() const { return kwinFallback_; }
   Q_INVOKABLE void runKwinFallback(const QString &profile, const QString &action);
   QVariantMap remoteDesktop() const { return remoteDesktop_; }
@@ -326,6 +334,7 @@ signals:
   void localReportChanged();
   void storageCopyChanged();
   void shaderShortcutChanged();
+  void shaderFlatpaksChanged();
   void thpShortcutChanged();
   void shaderRetentionChanged();
   void kwinFallbackChanged();

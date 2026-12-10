@@ -11,12 +11,30 @@ SettingsSection {
     required property var settings
     required property bool readOnly
     readonly property var job: settings.shaderShortcut
+    readonly property var flatpakList: settings.shaderFlatpaks ?? ({})
+    readonly property var flatpakApps: flatpakList.applications ?? []
+    readonly property var flatpakChoices: [{title: i18n("Choose an application"), ref: ""}].concat(flatpakApps)
+    readonly property bool flatpakMode: source.currentIndex === 1
+    readonly property var selectedApp: flatpakApps.find(app => app.ref === flatpakRef)
     readonly property var retention: settings.shaderRetention ?? ({})
     readonly property bool currentRetention: retention.profile === profile.text && retention.keep === retain.value
     readonly property bool editable: !readOnly && !job.busy
     property bool showResult: false
+    property string flatpakRef: ""
     heading: i18n("Mesa shader cache")
 
+    FormCard.FormComboBoxDelegate {
+        id: source
+        objectName: "shaderSource"
+        text: i18n("Application type")
+        model: [i18n("Executable"), i18n("Flatpak")]
+        enabled: panel.editable
+        onActivated: index => {
+            panel.showResult = false
+            if (index === 1)
+                panel.settings.refreshShaderFlatpaks()
+        }
+    }
     FileDialog {
         id: picker
         title: i18n("Choose an application executable")
@@ -26,6 +44,7 @@ SettingsSection {
         id: program
         objectName: "shaderExecutable"
         label: i18n("Executable")
+        visible: !panel.flatpakMode
         enabled: panel.editable
         onTextChanged: panel.showResult = false
         trailing: Controls.ToolButton {
@@ -40,8 +59,37 @@ SettingsSection {
         label: i18n("Profile name")
         placeholderText: i18n("Letters, numbers, dots, underscores or hyphens")
         validator: RegularExpressionValidator { regularExpression: /^[A-Za-z0-9][A-Za-z0-9._-]{0,126}$/ }
+        visible: !panel.flatpakMode
         enabled: panel.editable
         onTextChanged: panel.showResult = false
+    }
+    FormCard.FormComboBoxDelegate {
+        objectName: "shaderFlatpakApp"
+        text: i18n("Flatpak application and branch")
+        model: panel.flatpakChoices
+        textRole: "title"
+        currentIndex: Math.max(0, panel.flatpakChoices.findIndex(app => app.ref === panel.flatpakRef))
+        visible: panel.flatpakMode
+        enabled: panel.editable && !panel.flatpakList.busy && panel.flatpakApps.length > 0
+        onActivated: index => {
+            panel.flatpakRef = panel.flatpakChoices[index]?.ref ?? ""
+            panel.showResult = false
+        }
+    }
+    FormCard.FormButtonDelegate {
+        objectName: "refreshShaderFlatpaks"
+        text: i18n("Refresh installed Flatpaks")
+        icon.name: "view-refresh"
+        visible: panel.flatpakMode
+        enabled: panel.editable && !panel.flatpakList.busy
+        onClicked: {
+            panel.showResult = false
+            panel.settings.refreshShaderFlatpaks()
+        }
+    }
+    SettingsNote {
+        visible: panel.flatpakMode && text.length > 0
+        text: panel.flatpakList.busy ? i18n("Looking for installed Flatpak applications…") : panel.flatpakList.message ?? ""
     }
     FormCard.FormSpinBoxDelegate {
         id: size
@@ -56,7 +104,8 @@ SettingsSection {
     FormCard.FormSwitchDelegate {
         id: versioned
         objectName: "shaderAutomatic"
-        text: i18n("Separate cache for each Mesa version")
+        text: panel.flatpakMode ? i18n("Separate cache after graphics runtime updates")
+                                 : i18n("Separate cache for each Mesa version")
         checked: true
         enabled: panel.editable
         onCheckedChanged: panel.showResult = false
@@ -65,10 +114,17 @@ SettingsSection {
         objectName: "createShaderShortcut"
         text: i18n("Create shortcut")
         icon.name: "list-add"
-        enabled: panel.editable && program.text.startsWith("/") && profile.text.length > 0
+        enabled: panel.editable && (panel.flatpakMode
+            ? !panel.flatpakList.busy && !!panel.selectedApp
+            : program.text.startsWith("/") && profile.text.length > 0)
         onClicked: {
             panel.showResult = true
-            panel.settings.createShaderShortcut(program.text, profile.text, size.value, versioned.checked)
+            if (panel.flatpakMode) {
+                const app = panel.selectedApp
+                panel.settings.createFlatpakShaderShortcut(app.app, app.branch, size.value, versioned.checked)
+            } else {
+                panel.settings.createShaderShortcut(program.text, profile.text, size.value, versioned.checked)
+            }
         }
     }
     Kirigami.InlineMessage {
@@ -85,23 +141,25 @@ SettingsSection {
         from: 0
         to: 99
         value: 2
+        visible: !panel.flatpakMode
         enabled: !panel.readOnly && !panel.retention.busy
     }
     FormCard.FormButtonDelegate {
         objectName: "shaderRetentionPreview"
         text: i18n("Preview old cache cleanup")
+        visible: !panel.flatpakMode
         enabled: !panel.readOnly && !panel.retention.busy && profile.text.length > 0
         onClicked: panel.settings.requestShaderRetention(profile.text, retain.value, false)
     }
     SettingsNote {
         objectName: "shaderRetentionResult"
-        visible: text.length > 0
+        visible: !panel.flatpakMode && text.length > 0
         text: panel.currentRetention ? (panel.retention.message || "") : ""
     }
     FormCard.FormButtonDelegate {
         objectName: "shaderRetentionReview"
         text: i18n("Clear old cache generations")
-        visible: panel.currentRetention && panel.retention.canApply === true
+        visible: !panel.flatpakMode && panel.currentRetention && panel.retention.canApply === true
         enabled: !panel.readOnly && !panel.retention.busy
         onClicked: {
             confirm.profile = profile.text
