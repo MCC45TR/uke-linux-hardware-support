@@ -139,8 +139,11 @@ QVariantMap readFlatpakApps() {
     return {{"applications", applications}};
 }
 
-QByteArray readRetention(const QString &profile, int keep, bool apply) {
-    QStringList arguments{"prune-generations", "native", profile, QString::number(keep)};
+QByteArray readRetention(const QString &profile, const QString &branch, int keep, bool apply) {
+    QStringList arguments;
+    if (!branch.isEmpty())
+        arguments << "--branch" << branch;
+    arguments << "prune-generations" << (branch.isEmpty() ? "native" : "flatpak") << profile << QString::number(keep);
     if (apply)
         arguments << "--apply";
     return boundedOutput(QStringLiteral("/usr/bin/uke-shader-cache"), arguments, 30000).value_or(QByteArray());
@@ -152,12 +155,14 @@ struct RetentionTotals {
     qint64 bytes = 0;
 };
 
-std::optional<RetentionTotals> parseRetention(const QByteArray &output, bool apply) {
+std::optional<RetentionTotals> parseRetention(const QByteArray &output, bool flatpak, bool apply) {
     const auto lines = output.split('\n');
     if (lines.size() < 2 || lines.front() != "action\tallocated_bytes\tgeneration" || !lines.back().isEmpty())
         return std::nullopt;
 
-    static const QRegularExpression generation(QStringLiteral("\\Amesa-rpm-[0-9a-f]{64}\\z"));
+    static const QRegularExpression nativeGeneration(QStringLiteral("\\Amesa-rpm-[0-9a-f]{64}\\z"));
+    static const QRegularExpression flatpakGeneration(QStringLiteral("\\Aflatpak-stack-[0-9a-f]{64}\\z"));
+    const auto &generation = flatpak ? flatpakGeneration : nativeGeneration;
     RetentionTotals totals;
     QSet<QByteArray> labels;
     for (qsizetype index = 1; index < lines.size() - 1; ++index) {
@@ -183,17 +188,18 @@ std::optional<RetentionTotals> parseRetention(const QByteArray &output, bool app
     return totals;
 }
 
-QVariantMap shaderRetentionResult(const QString &profile, int keep, const QByteArray &expected) {
+QVariantMap shaderRetentionResult(const QString &profile, const QString &branch, int keep, const QByteArray &expected) {
     const bool apply = !expected.isEmpty();
-    const auto preview = readRetention(profile, keep, false);
-    const auto planned = parseRetention(preview, false);
+    const bool flatpak = !branch.isEmpty();
+    const auto preview = readRetention(profile, branch, keep, false);
+    const auto planned = parseRetention(preview, flatpak, false);
     if (!planned)
         return {{"failed", true}, {"message", i18n("The old Mesa cache generations could not be previewed.")}};
     const auto plan = QCryptographicHash::hash(preview, QCryptographicHash::Sha256);
     if (apply && plan != expected)
         return {{"failed", true}, {"message", i18n("The caches changed. Preview the retention rule again.")}};
 
-    const auto report = apply ? parseRetention(readRetention(profile, keep, true), true) : planned;
+    const auto report = apply ? parseRetention(readRetention(profile, branch, keep, true), flatpak, true) : planned;
     if (!report)
         return {{"failed", true}, {"message", i18n("Cache cleanup did not complete. Preview the remaining caches.")}};
 
@@ -211,8 +217,8 @@ QVariantMap shaderRetentionResult(const QString &profile, int keep, const QByteA
     if (report->skipped > 0)
         message += " " + i18np("Skipped %1 unavailable cache generation.", "Skipped %1 unavailable cache generations.", report->skipped);
 
-    return {{"profile", profile}, {"keep", keep}, {"message", message},
-            {"canApply", !apply && report->affected > 0}, {"plan", apply ? QByteArray() : plan}};
+    return {{"message", message}, {"canApply", !apply && report->affected > 0},
+            {"plan", apply ? QByteArray() : plan}};
 }
 }
 
@@ -253,29 +259,33 @@ void Settings::refreshShaderFlatpaks() {
     emit shaderFlatpaksChanged();
 }
 
-void Settings::requestShaderRetention(const QString &profile, int keep, bool apply) {
+void Settings::requestShaderRetention(const QString &profile, const QString &branch, int keep, bool apply) {
     if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled || shaderRetention_.value("busy").toBool()
-        || !isShaderProfileName(profile) || keep < 0 || keep > 99)
+        || keep < 0 || keep > 99)
+        return;
+    if (branch.isEmpty() ? !isShaderProfileName(profile)
+                         : !isFlatpakApp(profile, branch) || shaderFlatpaks_.value("busy").toBool())
         return;
 
     QByteArray expected;
     if (apply) {
         if (!shaderRetention_.value("canApply").toBool() || shaderRetention_.value("profile").toString() != profile
-            || shaderRetention_.value("keep").toInt() != keep)
+            || shaderRetention_.value("branch").toString() != branch || shaderRetention_.value("keep").toInt() != keep)
             return;
         expected = shaderRetention_.value("plan").toByteArray();
         if (expected.isEmpty())
             return;
     }
 
-    shaderRetention_ = {{"busy", true}, {"profile", profile}, {"keep", keep}};
-    connect(&shaderRetentionJob_, &QFutureWatcher<QVariantMap>::finished, this, [this, profile, keep] {
+    shaderRetention_ = {{"busy", true}, {"profile", profile}, {"branch", branch}, {"keep", keep}};
+    connect(&shaderRetentionJob_, &QFutureWatcher<QVariantMap>::finished, this, [this, profile, branch, keep] {
         shaderRetention_ = shaderRetentionJob_.result();
         shaderRetention_.insert("profile", profile);
+        shaderRetention_.insert("branch", branch);
         shaderRetention_.insert("keep", keep);
         emit shaderRetentionChanged();
     }, Qt::SingleShotConnection);
-    shaderRetentionJob_.setFuture(QtConcurrent::run(shaderRetentionResult, profile, keep, expected));
+    shaderRetentionJob_.setFuture(QtConcurrent::run(shaderRetentionResult, profile, branch, keep, expected));
     emit shaderRetentionChanged();
 }
 }

@@ -64,6 +64,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.55.0",
+      "date": "2026-12-11",
+      "summary": "Clean up old Flatpak Mesa caches",
+      "changes": [
+        "Preview how much space you can recover from old automatic Mesa caches for an installed Flatpak branch.",
+        "Choose how many older caches to keep, then confirm cleanup for the selected branch."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.54.0",
       "date": "2026-12-11",
       "summary": "Mesa cache shortcuts for Flatpak applications",

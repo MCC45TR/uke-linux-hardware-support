@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.54.0
+Version:        1.55.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -253,6 +253,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.55.0-1
+- Preview and confirm old automatic Mesa cache cleanup for the selected Flatpak branch.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.54.0-1
 - Add Mesa shader cache shortcuts for installed Flatpak applications and branches.
 

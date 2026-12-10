@@ -278,7 +278,7 @@ public:
   QVariantMap thpShortcut() const { return thpShortcut_; }
   Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
   QVariantMap shaderRetention() const { return shaderRetention_; }
-  Q_INVOKABLE void requestShaderRetention(const QString &profile, int keep, bool apply);
+  Q_INVOKABLE void requestShaderRetention(const QString &profile, const QString &branch, int keep, bool apply);
   Q_INVOKABLE void createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic);
   Q_INVOKABLE void refreshShaderFlatpaks();
   Q_INVOKABLE void createFlatpakShaderShortcut(const QString &app, const QString &branch, int mib, bool automatic);

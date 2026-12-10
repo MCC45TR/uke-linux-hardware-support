@@ -17,7 +17,12 @@ SettingsSection {
     readonly property bool flatpakMode: source.currentIndex === 1
     readonly property var selectedApp: flatpakApps.find(app => app.ref === flatpakRef)
     readonly property var retention: settings.shaderRetention ?? ({})
-    readonly property bool currentRetention: retention.profile === profile.text && retention.keep === retain.value
+    readonly property string retentionProfile: flatpakMode ? selectedApp?.app ?? "" : profile.text
+    readonly property string retentionBranch: flatpakMode ? selectedApp?.branch ?? "" : ""
+    readonly property bool retentionReady: !readOnly && !retention.busy && retentionProfile.length > 0
+                                           && (!flatpakMode || !flatpakList.busy)
+    readonly property bool currentRetention: retention.profile === retentionProfile
+                                             && retention.branch === retentionBranch && retention.keep === retain.value
     readonly property bool editable: !readOnly && !job.busy
     property bool showResult: false
     property string flatpakRef: ""
@@ -141,28 +146,27 @@ SettingsSection {
         from: 0
         to: 99
         value: 2
-        visible: !panel.flatpakMode
         enabled: !panel.readOnly && !panel.retention.busy
     }
     FormCard.FormButtonDelegate {
         objectName: "shaderRetentionPreview"
         text: i18n("Preview old cache cleanup")
-        visible: !panel.flatpakMode
-        enabled: !panel.readOnly && !panel.retention.busy && profile.text.length > 0
-        onClicked: panel.settings.requestShaderRetention(profile.text, retain.value, false)
+        enabled: panel.retentionReady
+        onClicked: panel.settings.requestShaderRetention(panel.retentionProfile, panel.retentionBranch, retain.value, false)
     }
     SettingsNote {
         objectName: "shaderRetentionResult"
-        visible: !panel.flatpakMode && text.length > 0
+        visible: text.length > 0
         text: panel.currentRetention ? (panel.retention.message || "") : ""
     }
     FormCard.FormButtonDelegate {
         objectName: "shaderRetentionReview"
         text: i18n("Clear old cache generations")
-        visible: !panel.flatpakMode && panel.currentRetention && panel.retention.canApply === true
-        enabled: !panel.readOnly && !panel.retention.busy
+        visible: panel.currentRetention && panel.retention.canApply === true
+        enabled: panel.retentionReady
         onClicked: {
-            confirm.profile = profile.text
+            confirm.profile = panel.retentionProfile
+            confirm.branch = panel.retentionBranch
             confirm.keep = retain.value
             confirm.open()
         }
@@ -172,6 +176,7 @@ SettingsSection {
         id: confirm
         objectName: "shaderRetentionDialog"
         property string profile: ""
+        property string branch: ""
         property int keep: 0
         parent: Controls.Overlay.overlay
         title: i18n("Clear old cache generations")
@@ -179,15 +184,18 @@ SettingsSection {
         width: Math.min(parent.width - Kirigami.Units.largeSpacing * 2, Kirigami.Units.gridUnit * 28)
         height: Math.min(implicitHeight, parent.height - Kirigami.Units.largeSpacing * 2)
         SettingsNote {
-            text: i18n("Apply the preview to %1. The current Mesa cache and caches in use are kept.", confirm.profile)
+            text: confirm.branch.length > 0
+                ? i18n("Apply the preview to %1 (%2). The current Mesa cache and caches in use are kept.", confirm.profile, confirm.branch)
+                : i18n("Apply the preview to %1. The current Mesa cache and caches in use are kept.", confirm.profile)
         }
         FormCard.FormButtonDelegate {
             objectName: "shaderRetentionConfirm"
             text: i18n("Clear old caches")
-            enabled: !panel.readOnly && panel.currentRetention && panel.retention.canApply === true
-                && confirm.profile === profile.text && confirm.keep === retain.value
+            enabled: panel.retentionReady && panel.currentRetention && panel.retention.canApply === true
+                && confirm.profile === panel.retentionProfile && confirm.branch === panel.retentionBranch
+                && confirm.keep === retain.value
             onClicked: {
-                panel.settings.requestShaderRetention(confirm.profile, confirm.keep, true)
+                panel.settings.requestShaderRetention(confirm.profile, confirm.branch, confirm.keep, true)
                 confirm.close()
             }
         }
