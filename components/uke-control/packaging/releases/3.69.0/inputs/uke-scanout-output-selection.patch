@@ -1,0 +1,124 @@
+diff --git a/ukectl/src/bin/ukectl-cli/main.rs b/ukectl/src/bin/ukectl-cli/main.rs
+index 3277b01..e462f37 100644
+--- a/ukectl/src/bin/ukectl-cli/main.rs
++++ b/ukectl/src/bin/ukectl-cli/main.rs
+@@ -261,7 +261,14 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+                 emit(display::scanout::session(value).map_err(failed)?)?;
+             }
+             [_, operation, action, value] if operation == "scanout" && (action == "color" || action == "scale") => {
+-                emit(plasma::scanout_output(action.to_str().unwrap_or(""), value.to_str().unwrap_or(""))
++                emit(plasma::scanout_output(action.to_str().unwrap_or(""), value.to_str().unwrap_or(""), None)
++                    .map_err(failed)?)?;
++            }
++            [_, operation, action, value, flag, output]
++                if operation == "scanout" && action == "color" && flag == "--output" =>
++            {
++                let output = output.to_str().ok_or_else(|| usage("Expected a Plasma output name".into()))?;
++                emit(plasma::scanout_output("color", value.to_str().unwrap_or(""), Some(output))
+                     .map_err(failed)?)?;
+             }
+             [_, operation] if operation == "vrr-min" => emit(vrr::status().map_err(failed)?)?,
+diff --git a/ukectl/src/help.rs b/ukectl/src/help.rs
+index 700d782..bd2d999 100644
+--- a/ukectl/src/help.rs
++++ b/ukectl/src/help.rs
+@@ -33,7 +33,7 @@ const GROUPS: &[(&str, &str, &str)] = &[
+     ("cec","HDMI-CEC status and TV control", "cec status /dev/cecN\ncec power-status /dev/cecN\ncec tv-name /dev/cecN\ncec audio-status /dev/cecN\ncec source-status /dev/cecN\ncec wake /dev/cecN\ncec active-source /dev/cecN\ncec standby /dev/cecN\n\nUse an adapter with a configured playback role and a valid HDMI route. power-status and tv-name query the TV. audio-status reads mute and volume from the HDMI audio system. A null volume means the receiver reported it as unknown. source-status reads the active source reported on the bus. Active-source announces this adapter as the source. Wake, active-source and standby report message delivery."),
+     ("cdc","Manual USB serial export", "cdc on|off [--persistent]"),
+     ("ethernet","Ethernet capabilities, link profiles and runtime power", "ethernet status IFACE\nethernet profile IFACE auto|1000-full|100-full|10-full\nethernet autosuspend IFACE SECONDS"),
+-    ("display","Display stream, lane profiles and VRR minimum", "display cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay plan [8|10] [--without CONNECTOR_ID ...]\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay scanout [status]\ndisplay scanout set on|off\ndisplay scanout retention on|off\ndisplay scanout session status|enable|restore\ndisplay scanout color accuracy|efficiency\ndisplay scanout scale 2.5|8/3\ndisplay sensor\ndisplay content-refresh idle|restore\ndisplay content-refresh [--input-grace SECONDS] play FILE...\ndisplay content-refresh [--input-grace SECONDS] follow SOCKET [SOCKET...]  (up to four private Fedora mpv sockets)\n\nEach --without omits a connector ID from the budget calculation. IDs are listed in the current display plan.\n\nIf several players are fullscreen on the internal display, the uniquely focused player selects the cadence. Pausing it releases its video cadence. With input grace, the original refresh rate stays active during input and video cadence resumes after 1 to 120 quiet seconds. Requires Wayland idle notification version 2.\n\nScanout kernel settings apply at the next boot. The Plasma user profile applies when KWin next starts. Video presentation depends on the application and compositor.\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
++    ("display","Display stream, lane profiles and VRR minimum", "display cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay plan [8|10] [--without CONNECTOR_ID ...]\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay scanout [status]\ndisplay scanout set on|off\ndisplay scanout retention on|off\ndisplay scanout session status|enable|restore\ndisplay scanout color accuracy|efficiency [--output NAME]\ndisplay scanout scale 2.5|8/3\ndisplay sensor\ndisplay content-refresh idle|restore\ndisplay content-refresh [--input-grace SECONDS] play FILE...\ndisplay content-refresh [--input-grace SECONDS] follow SOCKET [SOCKET...]  (up to four private Fedora mpv sockets)\n\nEach --without omits a connector ID from the budget calculation. IDs are listed in the current display plan.\n\nIf several players are fullscreen on the internal display, the uniquely focused player selects the cadence. Pausing it releases its video cadence. With input grace, the original refresh rate stays active during input and video cadence resumes after 1 to 120 quiet seconds. Requires Wayland idle notification version 2.\n\nScanout kernel settings apply at the next boot. The Plasma user profile applies when KWin next starts. Video presentation depends on the application and compositor.\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
+     ("video","Iris recording, SDR conversion and USB webcam", "video iris-record NEW_FILE.mkv [--codec h264|hevc] [--camera CAMERA_ID] [--audio-source PIPEWIRE_SERIAL] [--rtp-port PORT | --ts-port PORT] [--rotate 0|90|180|270] [--mirror horizontal|vertical|both] [--cyclic-refresh FRAMES] [--temporal-layers COUNT] [--layer-control-fd FD]\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv|NEW_OUTPUT.webm\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv --iris-h264 BITRATE_KBPS\nvideo usb-webcam GADGET /dev/videoN (--test-pattern | --camera CAMERA_ID | --screen)\n\nChoose an output or window through the desktop portal, or use cam -l to find a camera ID for 720p SDR capture. For audio, pass the object.serial of the chosen PipeWire source from wpctl inspect SOURCE_ID. The default is H.264. Use --codec hevc for 8-bit HEVC Main SDR recording. --rtp-port streams the selected codec on 127.0.0.1 with RTP payload type 96 and a 90000 Hz clock. --ts-port sends the same encoded video and selected Opus audio on udp://127.0.0.1:PORT while writing the MKV. Use --cyclic-refresh with a positive number of frames to refresh the Iris picture gradually. HEVC supports 2 to 6 initial temporal layers and live count requests through an inherited pipe. Tone mapping uses Fedora ffmpeg-free for local 10-bit BT.2020 PQ or HLG video. MKV copies audio and WebM encodes Opus. The --iris-h264 option uses the hardware encoder for MKV. The webcam uses an already bound 320×240 YUY2 5 fps UVC profile. --screen opens the desktop sharing dialog to select one monitor or window. Ctrl-C stops the session."),
+     ("audio","Monitor a selected PipeWire source on a selected sink", "audio monitor SOURCE_SERIAL SINK_SERIAL [--latency-ms 5..100] [--gain-percent 0..100]\n\nUse wpctl status and wpctl inspect ID to find each node's object.serial. Defaults request 20 ms graph latency at 25% of the input sample amplitude. Ctrl-C stops monitoring."),
+     ("desktop","Original desktop interfaces and KDE policies", "desktop status\ndesktop plasma\ndesktop rotation on|off|tablet\ndesktop brightness on|off\ndesktop brightness-curve status|queue-oss|queue-restore|cancel\n\nUse tablet to rotate the built-in display only while KWin detects tablet mode.\nCurve requests apply before the next fresh Plasma session. Existing layout and other output preferences are preserved."),
+diff --git a/ukectl/src/plasma.rs b/ukectl/src/plasma.rs
+index 7f0daa6..f2d8633 100644
+--- a/ukectl/src/plasma.rs
++++ b/ukectl/src/plasma.rs
+@@ -82,10 +82,14 @@ fn text(bytes: &[u8]) -> Panel {
+     result
+ }
+ 
++fn outputs(value: &Value) -> Option<&[Value]> {
++    value["outputs"].as_array().filter(|outputs| outputs.len() <= 64).map(Vec::as_slice)
++}
++
+ fn structured(bytes: &[u8]) -> (Panel, bool) {
+     let mut panel = Panel::default();
+     let Ok(value) = overview::parse(bytes) else { return (panel, false) };
+-    let Some(outputs) = value["outputs"].as_array().filter(|outputs| outputs.len() <= 64) else { return (panel, false) };
++    let Some(outputs) = outputs(&value) else { return (panel, false) };
+     let mut ready = false;
+     for output in outputs {
+         let Some(name) = output["name"].as_str().filter(|name| dsi(name)) else { continue };
+@@ -168,10 +172,28 @@ pub fn set(feature: &str, value: &str) -> Result<(u8, Vec<u8>), String> {
+     Ok((status.code().unwrap_or_else(|| 128 + status.signal().unwrap_or_default()) as u8, bytes))
+ }
+ 
+-pub fn scanout_output(control: &str, value: &str) -> Result<Value, String> {
++fn active_named_output(bytes: &[u8], name: &str) -> bool {
++    if name.len() > 64 || !name.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
++        || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
++    {
++        return false;
++    }
++    let Ok(value) = overview::parse(bytes) else { return false };
++    let Some(outputs) = outputs(&value) else { return false };
++    let mut named = outputs.iter().filter(|output| output["name"].as_str() == Some(name));
++    let Some(output) = named.next() else { return false };
++    named.next().is_none()
++        && output["connected"].as_bool() == Some(true)
++        && output["enabled"].as_bool() == Some(true)
++}
++
++pub fn scanout_output(control: &str, value: &str, output: Option<&str>) -> Result<Value, String> {
+     if !crate::wake::applicable() || unsafe { libc::geteuid() } == 0 {
+         return Err("Run this option from the Plasma Wayland user session on POCO Pad X1".into());
+     }
++    if output.is_some() && control != "color" {
++        return Err("An explicit output is supported for the color preference".into());
++    }
+     let request = match (control, value) {
+         ("color", "accuracy") => "colorPowerTradeoff.preferAccuracy",
+         ("color", "efficiency") => "colorPowerTradeoff.preferEfficiency",
+@@ -180,9 +202,16 @@ pub fn scanout_output(control: &str, value: &str) -> Result<Value, String> {
+         _ => return Err("Expected color accuracy|efficiency or scale 2.5|8/3".into()),
+     };
+     let (status, bytes) = command(OsStr::new("--json")).map_err(|error| error.to_string())?;
+-    let (panel, ready) = structured(&bytes);
+-    let name = panel.output.filter(|_| status.success() && ready)
+-        .ok_or("The internal Plasma output is unavailable")?;
++    let name = if let Some(name) = output {
++        if !status.success() || !active_named_output(&bytes, name) {
++            return Err("The requested Plasma output is unavailable".into());
++        }
++        name.to_owned()
++    } else {
++        let (panel, ready) = structured(&bytes);
++        panel.output.filter(|_| status.success() && ready)
++            .ok_or("The internal Plasma output is unavailable")?
++    };
+     let target = format!("output.{name}.{request}");
+     let (status, bytes) = command(OsStr::new(&target)).map_err(|error| error.to_string())?;
+     if !status.success() {
+@@ -196,6 +225,20 @@ pub fn scanout_output(control: &str, value: &str) -> Result<Value, String> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn scanout_color_targets_one_active_connector_by_name() {
++        let layout = br#"{"outputs":[{"name":"DSI-1","connected":true,"enabled":true},{"name":"DP-1","connected":true,"enabled":true},{"name":"DP-1-1","connected":true,"enabled":true},{"name":"DP-2","connected":false,"enabled":true},{"name":"DP-3","connected":true,"enabled":false}]}"#;
++        assert!(active_named_output(layout, "DP-1"));
++        assert!(active_named_output(layout, "DP-1-1"));
++        assert!(!active_named_output(layout, "DP-2"));
++        assert!(!active_named_output(layout, "DP-3"));
++        assert!(!active_named_output(layout, "DP-4"));
++        let ambiguous = br#"{"outputs":[{"name":"DP-1","connected":true,"enabled":true},{"name":"DP-1","connected":false,"enabled":false}]}"#;
++        assert!(!active_named_output(ambiguous, "DP-1"));
++        let property_path = br#"{"outputs":[{"name":"DP-1.disable","connected":true,"enabled":true}]}"#;
++        assert!(!active_named_output(property_path, "DP-1.disable"));
++    }
++
+     #[test]
+     fn distinguishes_supported_rotation_and_brightness_on_the_single_dsi_panel() {
+         let panel = text(b"Output: 1 DSI-1 enabled\n  \x1b[31mAuto Rotate Policy: always\x1b[0m\n Automatic brightness: supported, disabled\nOutput: 2 DP-1 enabled\n Automatic brightness: supported, enabled\n");
