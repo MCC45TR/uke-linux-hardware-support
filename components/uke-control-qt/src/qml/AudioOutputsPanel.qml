@@ -8,6 +8,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 SettingsSection {
     id: panel
     required property var outputs
+    property var priorities
     required property bool readOnly
     readonly property var state: outputs.state
     readonly property bool inputMode: direction.currentIndex === 1
@@ -104,6 +105,19 @@ SettingsSection {
             : panel.inputMode ? i18n("Refresh microphones") : i18n("Refresh audio outputs")
         enabled: !panel.state.busy
         onClicked: panel.outputs.refresh()
+    }
+    Loader {
+        Layout.fillWidth: true
+        active: panel.priorities !== undefined && panel.priorities !== null
+        visible: active && !panel.streamMode
+        sourceComponent: Component {
+            AudioPrioritiesPanel {
+                policy: panel.priorities
+                devices: panel.state.outputs || []
+                captureMode: panel.inputMode
+                readOnly: panel.readOnly
+            }
+        }
     }
     InformationGrid {
         objectName: "audioReceiverCapabilities"

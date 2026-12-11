@@ -10,6 +10,7 @@
 #include <QSocketNotifier>
 #include "nfc-reader.hpp"
 #include "audio-outputs.hpp"
+#include "audio-priorities.hpp"
 #include "charge-telemetry.hpp"
 #include "kernel-manager.hpp"
 #include "local-ai-session.hpp"
@@ -39,6 +40,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap bootReport READ bootReport NOTIFY changed)
   Q_PROPERTY(QObject* chargeTelemetry READ chargeTelemetry CONSTANT)
   Q_PROPERTY(QObject* audioOutputs READ audioOutputs CONSTANT)
+  Q_PROPERTY(QObject* audioPriorities READ audioPriorities CONSTANT)
   Q_PROPERTY(QObject* localAi READ localAi CONSTANT)
   Q_PROPERTY(QObject* hdrConversion READ hdrConversion CONSTANT)
   Q_PROPERTY(bool chargeMiFc2Unavailable READ chargeMiFc2Unavailable NOTIFY changed)
@@ -120,6 +122,7 @@ class Settings : public QObject {
       nullptr, uke_qt_battery_history_drop};
   std::unique_ptr<QSocketNotifier> historyNotifier_;
   AudioOutputs audioOutputs_;
+  AudioPriorities audioPriorities_;
   LocalAiSession localAi_;
   HdrConversion hdrConversion_;
   NfcReader nfc_;
@@ -236,6 +239,7 @@ public:
   QVariantMap bootReport() const;
   QObject *chargeTelemetry() { return &chargeTelemetry_; }
   QObject *audioOutputs() { return &audioOutputs_; }
+  QObject *audioPriorities() { return &audioPriorities_; }
   QObject *localAi() { return &localAi_; }
   QObject *hdrConversion() { return &hdrConversion_; }
   Q_INVOKABLE void convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate);

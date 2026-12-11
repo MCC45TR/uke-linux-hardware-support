@@ -266,6 +266,7 @@ FormCard.FormCardPage {
         sourceComponent: Component {
             AudioOutputsPanel {
                 outputs: page.settings.audioOutputs
+                priorities: page.settings.audioPriorities
                 readOnly: backend.readOnly || backend.simulation
             }
         }

@@ -197,7 +197,7 @@ QVariantList informationRows(const QString &id,const QJsonObject &data) {
   };
   walk(d,0);return rows;
 }
-Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),audioOutputs_(restricted,fixture_.enabled),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
+Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),audioOutputs_(restricted,fixture_.enabled),audioPriorities_(restricted,fixture_.enabled),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
   connect(&chargeTelemetry_, &ChargeTelemetry::changed, this, [this] {
     const auto source = chargeTelemetry_.state().value("wiredSource").toString();
     if (source == wiredChargingSource_) return;

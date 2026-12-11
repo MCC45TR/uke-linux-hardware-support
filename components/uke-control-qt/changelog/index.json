@@ -64,6 +64,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.60.0",
+      "date": "2026-12-11",
+      "summary": "Set audio device priorities",
+      "changes": [
+        "Choose separate speaker and microphone fallback orders and when a preferred device resumes."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.59.0",
       "date": "2026-12-11",
       "summary": "Add x86 applications to the Plasma menu",
