@@ -4274,6 +4274,21 @@ msgstr "Kendi kullanıcı hesabınızla çalışan bir uygulamanın penceresini 
 msgid "The selected application has closed. Select its window again."
 msgstr "Seçilen uygulama kapandı. Penceresini yeniden seçin."
 
+msgid "%1 · Ready in %2 ms · First output in %3 ms · Response took %4 ms"
+msgstr "%1 · %2 ms’de hazır · İlk çıktı %3 ms · Yanıt süresi %4 ms"
+
+msgid "Completed runs with matching model, prompt, context and cache settings"
+msgstr "Aynı model, istem, bağlam ve önbellek ayarlarıyla tamamlanan çalıştırmalar"
+
+msgid "Adreno Vulkan (automatic layers)"
+msgstr "Adreno Vulkan (otomatik katman)"
+
+msgid "Adreno Vulkan (all layers)"
+msgstr "Adreno Vulkan (tüm katmanlar)"
+
+msgid "Adreno Vulkan (layer limit %1)"
+msgstr "Adreno Vulkan (katman sınırı %1)"
+
 msgid "The shortcut applies a brief scheduling hint when the application starts. Close any running instance before using it."
 msgstr "Kısayol, uygulama açılırken zamanlayıcıya kısa süreli bir ipucu verir. Kısayolu kullanmadan önce uygulamanın açık örneklerini kapatın."
 
