@@ -13,6 +13,7 @@
 #include "charge-telemetry.hpp"
 #include "kernel-manager.hpp"
 #include "local-ai-session.hpp"
+#include "hdr-conversion.hpp"
 #include "miracast-discovery.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -38,6 +39,7 @@ class Settings : public QObject {
   Q_PROPERTY(QObject* chargeTelemetry READ chargeTelemetry CONSTANT)
   Q_PROPERTY(QObject* audioOutputs READ audioOutputs CONSTANT)
   Q_PROPERTY(QObject* localAi READ localAi CONSTANT)
+  Q_PROPERTY(QObject* hdrConversion READ hdrConversion CONSTANT)
   Q_PROPERTY(bool chargeMiFc2Unavailable READ chargeMiFc2Unavailable NOTIFY changed)
   Q_PROPERTY(QStringList supportedChargeProtocols READ supportedChargeProtocols NOTIFY changed)
   Q_PROPERTY(QVariantMap chargingThresholds READ chargingThresholds NOTIFY changed)
@@ -115,6 +117,7 @@ class Settings : public QObject {
   std::unique_ptr<QSocketNotifier> historyNotifier_;
   AudioOutputs audioOutputs_;
   LocalAiSession localAi_;
+  HdrConversion hdrConversion_;
   NfcReader nfc_;
   ChargeTelemetry chargeTelemetry_;
   QString wiredChargingSource_;
@@ -228,6 +231,8 @@ public:
   QObject *chargeTelemetry() { return &chargeTelemetry_; }
   QObject *audioOutputs() { return &audioOutputs_; }
   QObject *localAi() { return &localAi_; }
+  QObject *hdrConversion() { return &hdrConversion_; }
+  Q_INVOKABLE void convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate);
   Q_INVOKABLE void runLocalAi(const QUrl &model, const QString &prompt, bool vulkan,
                               int contextTokens, const QString &cacheFormat, const QString &gpuLayers);
   QStringList supportedChargeProtocols() const;

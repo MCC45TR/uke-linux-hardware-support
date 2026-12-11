@@ -64,6 +64,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.58.0",
+      "date": "2026-12-11",
+      "summary": "Convert HDR videos to SDR",
+      "changes": [
+        "Save local PQ or HLG videos as SDR MKV or WebM.",
+        "Choose Iris H.264 hardware encoding and a target bitrate for MKV."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.57.0",
       "date": "2026-12-11",
       "summary": "See external audio capabilities",

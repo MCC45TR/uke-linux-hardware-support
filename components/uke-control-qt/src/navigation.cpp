@@ -34,7 +34,7 @@ QVariantList areaModel() {
     {"power",i18n("Battery and charging"),i18n("Battery use, charging and health"),"battery"},
     {"display",i18n("Display and lights"),i18n("Brightness, rotation and lights"),"video-display"},
     {"connections",i18n("Connections"),i18n("USB, NFC and Ethernet"),"network-wired"},
-    {"media",i18n("Sound"),i18n("Audio devices and microphone"),"audio-card"},
+    {"media",i18n("Sound and video"),i18n("Audio devices, microphone and video conversion"),"audio-card"},
     {"storage",i18n("Storage and memory"),i18n("Available space and memory"),"drive-harddisk"},
     {"updates",i18n("System and updates"),i18n("Software, kernels and device information"),"system-software-update"},
     {"diagnostics",i18n("Help and diagnostics"),i18n("Local reports and saved observations"),"document-properties"},

@@ -16,6 +16,7 @@ const QList<Topic> &settingTopics() {
     {"nfc",i18n("NFC tags and reading"),i18n("Built-in tag information and connected NDEF readers"),"network-wireless",3,{"kernel.tag"},{}},
     {"ethernet",i18n("Ethernet"),i18n("Choose a detected interface to inspect or configure"),"network-wired",3,{}, {"ethernet.status","ethernet.profile"}},
     {"sound",i18n("Sound and microphone"),i18n("Audio devices and microphone preference"),"audio-input-microphone",4,{"microphone.status","overview.audio"},{"microphone.select"}},
+    {"hdr-conversion",i18n("HDR video conversion"),i18n("Save local HDR videos as SDR"),"video-x-generic",4,{},{}},
     {"storage",i18n("Storage"),i18n("Filesystem space, I/O pressure, latency and queue policy"),"drive-harddisk",5,{"overview.storage"},{}},
     {"memory",i18n("Memory and swap"),i18n("Pressure, reclaim, swap activity and allocation policy"),"cpu",5,{"overview.workload","swap.status"},{"swap.set","swap.apply"}},
     {"local-ai",i18n("Local AI"),i18n("Run a GGUF model on the CPU or Adreno GPU"),"cpu",5,{},{}},
