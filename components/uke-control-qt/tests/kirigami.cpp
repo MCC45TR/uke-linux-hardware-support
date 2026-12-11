@@ -362,7 +362,7 @@ private slots:
       Settings settings(saved);
       settings.open("support");
       settings.inspectLocalReport(QStringLiteral("/tmp/journal report"), {});
-      return settings.localReportSummary();
+      return settings.copyLocalReportSummary() ? QGuiApplication::clipboard()->text() : QString{};
     };
     const auto recent = summarize(1760000000125000);
     const auto startLabel = i18n("Journal start");
