@@ -13,6 +13,7 @@
         "Send hardware-decoded 10-bit Qualcomm UBWC frames directly to the HEVC Main 10 encoder on POCO Pad X1.",
         "Play hardware-decoded video on both displays through KWin using DMA-BUF. With compatible modes and the efficiency colour profile, both displays can scan out NV12 directly.",
         "Use shared AudioReach PCM rings and direct PipeWire access to native ALSA sample windows for compatible speaker, DisplayPort and built-in microphone streams on POCO Pad X1.",
+        "Keep Iris memory bandwidth steady between 4K VP9 frames on POCO Pad X1.",
         "Decode MP3 on the protected ALSA speaker route using the AudioReach DSP."
       ]
     },
