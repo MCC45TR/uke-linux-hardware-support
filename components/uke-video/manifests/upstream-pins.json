@@ -93,6 +93,10 @@
     {
       "path": "patches/0006-shared-surface-write-combined.patch",
       "sha256": "29116d2a380c268a765c1fab2b7dc82ed493264106c212ceb43f2a57172db659"
+    },
+    {
+      "path": "patches/0007-accept-i420-surface-requests.patch",
+      "sha256": "2c757b0590c271c91037313a91ce60d6b72654dbc45054482ddc0481b7d12013"
     }
   ],
   "delivery": {

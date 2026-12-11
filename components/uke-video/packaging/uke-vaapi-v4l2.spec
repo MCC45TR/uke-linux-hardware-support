@@ -3,7 +3,7 @@
 
 Name:           uke-vaapi-v4l2
 Version:        1.0.0
-Release:        0.7.20261028git6d03c3f%{?dist}
+Release:        0.8.20261211git6d03c3f%{?dist}
 Summary:        Experimental stateful Iris VA-API backend
 License:        MIT
 URL:            https://github.com/radxa-pkg/libva-v4l2
@@ -21,6 +21,7 @@ Patch2:         0003-runtime-encode-rate-limits.patch
 Patch3:         0004-runtime-frame-dimensions.patch
 Patch4:         0005-preserve-decode-error-status.patch
 Patch5:         0006-shared-surface-write-combined.patch
+Patch6:         0007-accept-i420-surface-requests.patch
 BuildRequires:  gcc-c++
 BuildRequires:  meson >= 0.61
 BuildRequires:  ninja-build
@@ -47,6 +48,7 @@ echo '%{source_digest}  %{SOURCE0}' | sha256sum --check --status
 %patch -P 3 -p1
 %patch -P 4 -p1
 %patch -P 5 -p1
+%patch -P 6 -p1
 
 %build
 %meson -Dgpu_copy=enabled -Dfastcv=disabled
@@ -76,6 +78,9 @@ install -m 0644 %{SOURCE2} UKE-README.md
 %{_libdir}/dri/msm_drv_video.so
 
 %changelog
+* Fri Dec 11 2026 Shantil Khadatkar <89357370+Shantil-K@users.noreply.github.com> - 1.0.0-0.8.20261211git6d03c3f
+- Accept I420 surface requests with NV12 storage for FFmpeg uploads.
+
 * Wed Oct 28 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 1.0.0-0.7.20261028git6d03c3f
 - Allocate shared VA surfaces as write-combined storage across import domains.
 - Retain private encoder allocation and checked allocation/export cleanup.
