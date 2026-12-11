@@ -12,7 +12,8 @@
         "Change the number of HEVC temporal layers during an active hierarchical-P VBR stream on POCO Pad X1.",
         "Send hardware-decoded 10-bit Qualcomm UBWC frames directly to the HEVC Main 10 encoder on POCO Pad X1.",
         "Play hardware-decoded H.264 and HEVC Main 10 video simultaneously on the internal display and DisplayPort through KWin using DMA-BUF on POCO Pad X1.",
-        "Share ALSA PCM ring memory with the AudioReach DSP for speaker, DisplayPort and built-in microphone streams on POCO Pad X1."
+        "Share ALSA PCM ring memory with the AudioReach DSP for speaker, DisplayPort and built-in microphone streams on POCO Pad X1.",
+        "Decode MP3 on the protected ALSA speaker route using the AudioReach DSP."
       ]
     },
     {
