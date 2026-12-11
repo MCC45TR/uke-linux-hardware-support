@@ -1,0 +1,176 @@
+diff --git a/src/bin/ukectl-cli/main.rs b/src/bin/ukectl-cli/main.rs
+index a024134..dd098b8 100644
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -34,6 +34,17 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+                 return thp::exec(mode, program, args).map_err(|message| (message, false, 1));
+             }
+         }
++        if group == "thp" && action == "measure" && rest.first().is_none_or(|word| !matches!(word.to_str(), Some("--help" | "-h"))) {
++            let json = rest.first().is_some_and(|word| word == "--json");
++            let (mode, program, args) = thp::invocation(&rest[usize::from(json)..])
++                .ok_or_else(|| (thp::USAGE.into(), json, 64))?;
++            let (code, measurement) = thp::measure(mode, program, args)
++                .map_err(|error| (format!("Cannot measure the application: {error}"), json, 1))?;
++            let output = output::result(measurement.to_string().as_bytes(), json)
++                .map_err(|error| (error, json, 1))?;
++            print!("{output}");
++            return Ok(code);
++        }
+         if group == "cpu-boost" {
+             if let Some((hint, program, args)) = cpu_boost::invocation(rest) {
+                 match action.to_str() {
+diff --git a/src/help.rs b/src/help.rs
+index 360845b..2a484c9 100644
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -26,7 +26,7 @@ const GROUPS: &[(&str, &str, &str)] = &[
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
+     ("pm-qos","Temporarily limit CPU idle latency during a workload", "pm-qos status\npm-qos hold PID LIMIT_US MILLISECONDS\n\nPass a process owned by the invoking user. Hold requires administrator access and accepts 50–2000 microseconds for 100–5000 milliseconds. The request affects the kernel CPU idle latency aggregate until the process exits or the duration ends."),
+-    ("thp","Select anonymous large pages for an application", "thp status\nthp set-size SIZE_KIB madvise|never\nthp run advised|off -- COMMAND [ARGUMENTS...]\n\nRun advised restricts THP to the ranges that the application advises. Off disables THP in the application and its children.\nSet-size requires root and changes a single supported sub-PMD size until reboot. Use madvise to make that size eligible for applications that advise THP.\nUse --json with status or set-size."),
++    ("thp","Select anonymous large pages for an application", "thp status\nthp set-size SIZE_KIB madvise|never\nthp run advised|off -- COMMAND [ARGUMENTS...]\nthp measure [--json] advised|off -- COMMAND [ARGUMENTS...]\n\nRun advised restricts THP to the ranges that the application advises. Off disables THP in the application and its children.\nSet-size requires root and changes a single supported sub-PMD size until reboot. Use madvise to make that size eligible for applications that advise THP.\nMeasure runs the command once and reports elapsed time, peak RSS in KiB, page faults, and exit status. Application output goes to stderr. Use a fresh foreground process for each run. Peak RSS is the largest reported process peak.\nUse --json with status or set-size."),
+     ("inventory","Partition and filesystem inventory", "inventory [--refresh]"),
+     ("charge","Charging status, qualification and guarded requests", "charge status\ncharge capabilities|admission|protocols|protocol-inspect|settings|protection|protection-status\ncharge protocol-inspect mi-fc2\ncharge modes\ncharge plan firmware|charge80|hold60-70|hold70-80|hold80-90|hold90-100|slow|automatic\ncharge plan temporary-full MINUTES\ncharge mode firmware|charge80|hold60-70|hold70-80|hold80-90|hold90-100|slow|automatic\ncharge review /ABSOLUTE/REVIEW_FILE\ncharge restore-current\ncharge limit PERCENT\ncharge thresholds START END\ncharge night on|off\ncharge night-schedule on|off [HH:MM]\ncharge night-status\ncharge enable-cap80|apply-cap80|apply-cap80-online|moisture-enable\ncharge notifications\n\nReview installs expiring operator evidence; it does not start charging control.\nRestore-current uses the reviewed positive FCC value and is not a factory reset."),
+     ("usb","USB topology, roles and per-device power policy", "usb status\nusb watch [SECONDS]\nusb pen-share /dev/input/eventN\nusb webcam on|off [--json]\nusb maintenance on|off [--json]\nusb role host|device\nusb power DEVICE performance|auto\nusb transition status|recover\nusb host-policy status|block-new|restore usbN\n\nConnect Uke in device mode and use root to configure USB webcam output. Use the returned gadget and device with video usb-webcam to select a source. USB maintenance exports CDC-NCM networking and requests the authenticated ACM login. Addressing and SSH follow the system network policy. Recovery requires root and stable, unused Uke role readbacks. Unknown legacy records are preserved for review. Host policy block-new and restore require root. Use one USB policy manager per hub. Restore the saved default before reconnecting devices denied while blocking was enabled."),
+diff --git a/src/output.rs b/src/output.rs
+index 6667163..5f99b96 100644
+--- a/src/output.rs
++++ b/src/output.rs
+@@ -59,6 +59,7 @@ fn label(key: &str) -> String {
+         "brightness_percent" => "Applied brightness (%)",
+         "max_microamp" => "Maximum current (µA)",
+         "io_error" | "kernel_io_error" => "Kernel I/O error",
++        "peak_rss_kib" => "Peak RSS (KiB)",
+         _ => "",
+     };
+     if !named.is_empty() {
+diff --git a/src/thp.rs b/src/thp.rs
+index a248cf7..fec53d7 100644
+--- a/src/thp.rs
++++ b/src/thp.rs
+@@ -4,14 +4,17 @@ use serde_json::{json, Value};
+ use std::ffi::{OsStr, OsString};
+ use std::fs;
+ use std::io::{self, Write};
+-use std::os::unix::process::CommandExt;
++use std::mem::MaybeUninit;
++use std::os::fd::AsFd;
++use std::os::unix::process::{CommandExt, ExitStatusExt};
+ use std::path::Path;
+-use std::process::Command;
++use std::process::{Command, ExitStatus, Stdio};
++use std::time::Instant;
+ 
+ const ROOT: &str = "/sys/kernel/mm/transparent_hugepage";
+ // Linux UAPI include/uapi/linux/prctl.h. Older libc releases omit this flag.
+ const PR_THP_DISABLE_EXCEPT_ADVISED: libc::c_ulong = 1 << 1;
+-pub const USAGE: &str = "Usage: ukectl thp status | thp set-size SIZE_KIB madvise|never | thp run advised|off -- COMMAND [ARGUMENTS...]";
++pub const USAGE: &str = "Usage: ukectl thp status | thp set-size SIZE_KIB madvise|never | thp run advised|off -- COMMAND [ARGUMENTS...] | thp measure [--json] advised|off -- COMMAND [ARGUMENTS...]";
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub enum ProcessMode {
+@@ -29,7 +32,13 @@ pub fn invocation(args: &[OsString]) -> Option<(ProcessMode, &OsStr, &[OsString]
+     (separator == "--" && !program.is_empty()).then_some((mode, program, arguments))
+ }
+ 
+-pub fn exec(mode: ProcessMode, program: &OsStr, args: &[OsString]) -> Result<u8, String> {
++enum PolicyError {
++    Set(io::Error),
++    Read(io::Error),
++    Unexpected,
++}
++
++fn apply_policy(mode: ProcessMode) -> Result<(), PolicyError> {
+     let (flag, expected) = match mode {
+         ProcessMode::Advised => (PR_THP_DISABLE_EXCEPT_ADVISED, 3),
+         ProcessMode::Off => (0, 1),
+@@ -40,18 +49,85 @@ pub fn exec(mode: ProcessMode, program: &OsStr, args: &[OsString]) -> Result<u8,
+     // All five arguments are kernel integer values with no borrowed storage.
+     let result = unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, enable, flag, zero, zero) };
+     if result < 0 {
+-        return Err(format!("Cannot set the requested application THP policy: {}", io::Error::last_os_error()));
++        return Err(PolicyError::Set(io::Error::last_os_error()));
+     }
+     let actual = unsafe { libc::prctl(libc::PR_GET_THP_DISABLE, zero, zero, zero, zero) };
+     if actual < 0 {
+-        return Err(format!("Cannot read the application THP policy: {}", io::Error::last_os_error()));
++        return Err(PolicyError::Read(io::Error::last_os_error()));
+     }
+     if actual != expected {
+-        return Err("The kernel did not confirm the requested application THP policy".into());
++        return Err(PolicyError::Unexpected);
+     }
++    Ok(())
++}
++
++pub fn exec(mode: ProcessMode, program: &OsStr, args: &[OsString]) -> Result<u8, String> {
++    apply_policy(mode).map_err(|error| match error {
++        PolicyError::Set(error) => format!("Cannot set the requested application THP policy: {error}"),
++        PolicyError::Read(error) => format!("Cannot read the application THP policy: {error}"),
++        PolicyError::Unexpected => "The kernel did not confirm the requested application THP policy".into(),
++    })?;
+     Err(format!("Cannot start the application: {}", Command::new(program).args(args).exec()))
+ }
+ 
++pub fn measure(mode: ProcessMode, program: &OsStr, args: &[OsString]) -> io::Result<(u8, Value)> {
++    let app_output = io::stderr().as_fd().try_clone_to_owned()?;
++    let parent_pid = std::process::id() as libc::pid_t;
++    let mut command = Command::new(program);
++    command.args(args).stdout(Stdio::from(app_output));
++    // This runs before exec in the child. Use only system calls and errno here.
++    unsafe {
++        command.pre_exec(move || {
++            let zero: libc::c_ulong = 0;
++            let signal = libc::SIGTERM as libc::c_ulong;
++            if libc::prctl(libc::PR_SET_PDEATHSIG, signal, zero, zero, zero) < 0 {
++                return Err(io::Error::last_os_error());
++            }
++            if libc::getppid() != parent_pid {
++                return Err(io::Error::from_raw_os_error(libc::ESRCH));
++            }
++            apply_policy(mode).map_err(|error| match error {
++                PolicyError::Set(error) | PolicyError::Read(error) => error,
++                PolicyError::Unexpected => io::Error::from_raw_os_error(libc::EOPNOTSUPP),
++            })
++        });
++    }
++
++    let start = Instant::now();
++    let child = command.spawn()?;
++    let mut status = 0;
++    let mut usage = MaybeUninit::<libc::rusage>::uninit();
++    // Reap only the process just spawned, with the kernel's accounting for that child.
++    let usage = loop {
++        let result = unsafe { libc::wait4(child.id() as libc::pid_t, &mut status, 0, usage.as_mut_ptr()) };
++        if result > 0 {
++            break unsafe { usage.assume_init() };
++        }
++        let error = io::Error::last_os_error();
++        if error.kind() != io::ErrorKind::Interrupted {
++            return Err(error);
++        }
++    };
++    let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
++    let status = ExitStatus::from_raw(status);
++    let exit_code = status.code();
++    let signal = status.signal();
++    let code = exit_code.or_else(|| signal.map(|signal| 128 + signal)).unwrap_or(1) as u8;
++    let mode = match mode {
++        ProcessMode::Advised => "advised",
++        ProcessMode::Off => "off",
++    };
++    Ok((code, json!({
++        "mode": mode,
++        "elapsed_ms": elapsed_ms,
++        "peak_rss_kib": usage.ru_maxrss,
++        "minor_faults": usage.ru_minflt,
++        "major_faults": usage.ru_majflt,
++        "exit_code": exit_code,
++        "signal": signal,
++    })))
++}
++
+ fn kernel_policy(path: &Path) -> Result<String, String> {
+     let text = fs::read_to_string(path).map_err(|err| format!("Cannot read THP policy at {}: {err}", path.display()))?;
+     let mut selected = text.split_whitespace().filter_map(|word| {
