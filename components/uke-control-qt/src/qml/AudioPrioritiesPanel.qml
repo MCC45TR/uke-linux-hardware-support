@@ -31,6 +31,7 @@ SettingsSection {
         playbackDelay = state.playbackDelay || 0
         captureDelay = state.captureDelay || 0
         waitForIdle = state.waitForIdle === true
+        waitToggle.checked = waitForIdle
         refreshDelay()
         modified = false
     }
@@ -145,13 +146,15 @@ SettingsSection {
         }
     }
     FormCard.FormSwitchDelegate {
+        id: waitToggle
         objectName: "waitForIdleAudioPriority"
         text: i18n("Wait for active recordings to finish")
         description: i18n("Keep the working microphone until recording stops when the preferred microphone returns.")
-        checked: panel.waitForIdle
         visible: panel.state.known === true && panel.captureMode
         enabled: panel.editable
-        onToggled: {
+        onCheckedChanged: {
+            if (!panel.editable || checked === panel.waitForIdle)
+                return
             panel.waitForIdle = checked
             panel.modified = true
         }

@@ -64,6 +64,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.60.1",
+      "date": "2026-12-11",
+      "summary": "Save the microphone return preference",
+      "changes": [
+        "Save the active-recording switch when it is used through accessibility tools."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.60.0",
       "date": "2026-12-11",
       "summary": "Set audio device priorities",

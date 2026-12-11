@@ -59,7 +59,7 @@ TestCase {
         compare(panel.order, ["mic_usb", "mic_builtin"])
         verify(waitForIdle.visible)
         waitForIdle.checked = true
-        waitForIdle.toggled()
+        verify(panel.waitForIdle)
         verify(save.enabled)
         save.clicked()
         compare(policy.request, {playback: ["speaker", "dp"], capture: ["mic_usb", "mic_builtin"],
