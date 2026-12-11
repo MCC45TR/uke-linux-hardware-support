@@ -152,6 +152,12 @@ FormCard.FormCardPage {
         sourceComponent: Component { ReportInspector { settings: page.settings } }
     }
     PagePanel {
+        active: page.topicId === "fex-apps"
+        sourceComponent: Component {
+            FexShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
         active: page.topicId === "hdr-conversion"
         sourceComponent: Component {
             HdrConversionPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }

@@ -21,6 +21,7 @@ const QList<Topic> &settingTopics() {
     {"memory",i18n("Memory and swap"),i18n("Pressure, reclaim, swap activity and allocation policy"),"cpu",5,{"overview.workload","swap.status"},{"swap.set","swap.apply"}},
     {"local-ai",i18n("Local AI"),i18n("Run a GGUF model on the CPU or Adreno GPU"),"cpu",5,{},{}},
     {"updates",i18n("Software updates"),i18n("Selected channel, available updates and installation"),"system-software-update",6,{"channel.status"},{"update.preview","update.apply","channel.set"}},
+    {"fex-apps",i18n("x86 application launchers"),i18n("Add FEX applications to the Plasma menu"),"application-x-executable",6,{},{}},
     {"changelog",i18n("What’s new"),i18n("Release highlights for Uke"),"document-preview",6,{},{}},
     {"kernel",i18n("Kernel and boot slots"),i18n("Running kernel, approval and next boot selection"),"system-reboot",9,{"update.status"},{"boot.set-slot"}},
     {"about",i18n("Device information"),i18n("Hardware, cameras, sensors and firmware"),"dialog-information",6,{"hardware.status"},{}},

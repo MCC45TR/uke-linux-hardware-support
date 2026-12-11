@@ -64,6 +64,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.59.0",
+      "date": "2026-12-11",
+      "summary": "Add x86 applications to the Plasma menu",
+      "changes": [
+        "Create a FEX launcher with its own arguments, working directory and Vulkan option."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.58.0",
       "date": "2026-12-11",
       "summary": "Convert HDR videos to SDR",

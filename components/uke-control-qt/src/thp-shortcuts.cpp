@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "desktop-shortcut.hpp"
 #include <KLocalizedString>
 #include <QCryptographicHash>
 #include <QDir>
@@ -7,9 +8,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QStandardPaths>
-#include <QTemporaryFile>
 #include <QtConcurrent/QtConcurrentRun>
-#include <unistd.h>
 
 namespace uq {
 namespace {
@@ -31,19 +30,13 @@ QVariantMap updateShortcut(const QString &executable, const QString &mode, bool 
     const auto id = QCryptographicHash::hash(executable.toUtf8(), QCryptographicHash::Sha256).toHex();
     const auto path = menu.filePath(QStringLiteral("org.uke.Thp.%1.%2.desktop").arg(QString::fromLatin1(id), mode));
 
-    // Apply the Exec quoting rules before the desktop entry string escaping.
-    auto argument = executable;
-    argument.replace('\\', QStringLiteral("\\\\"));
-    for (const auto character : {QChar('"'), QChar('`'), QChar('$')})
-        argument.replace(character, QStringLiteral("\\") + character);
-    argument.replace('\\', QStringLiteral("\\\\"));
     auto name = program.fileName();
     name.replace('\\', QStringLiteral("\\\\"));
     name.replace(' ', QStringLiteral("\\s"));
     const auto contents = QStringLiteral(
         "[Desktop Entry]\nType=Application\nName=%1 (THP %2)\n"
-        "TryExec=/usr/bin/ukectl\nExec=/usr/bin/ukectl thp run %2 -- \"%3\"\n"
-        "Icon=applications-system\nTerminal=false\nCategories=Utility;\n").arg(name, mode, argument).toUtf8();
+        "TryExec=/usr/bin/ukectl\nExec=/usr/bin/ukectl thp run %2 -- %3\n"
+        "Icon=applications-system\nTerminal=false\nCategories=Utility;\n").arg(name, mode, desktopShortcut::quoteArgument(executable)).toUtf8();
 
     if (remove) {
         const QFileInfo entry(path);
@@ -54,12 +47,12 @@ QVariantMap updateShortcut(const QString &executable, const QString &mode, bool 
         return {{"done", true}, {"message", i18n("Shortcut removed from the Applications menu.")}};
     }
 
-    if (!QDir().mkpath(dataDir))
+    const auto published = desktopShortcut::publish(path, contents);
+    if (published == desktopShortcut::Result::directoryError)
         return {{"message", i18n("The Applications menu folder could not be created.")}};
-    QTemporaryFile file(menu.filePath(QStringLiteral(".uke-thp-XXXXXX")));
-    if (!file.open() || file.write(contents) != contents.size() || !file.flush())
+    if (published == desktopShortcut::Result::writeError)
         return {{"message", i18n("The shortcut could not be written.")}};
-    if (::link(QFile::encodeName(file.fileName()).constData(), QFile::encodeName(path).constData()) != 0)
+    if (published == desktopShortcut::Result::publishError)
         return {{"message", i18n("The shortcut could not be created. Check whether it already exists.")}};
     return {{"done", true}, {"message", i18n("Shortcut added to the Applications menu.")}};
 }

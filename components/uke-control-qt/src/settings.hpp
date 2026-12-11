@@ -14,6 +14,7 @@
 #include "kernel-manager.hpp"
 #include "local-ai-session.hpp"
 #include "hdr-conversion.hpp"
+#include "fex-shortcut.hpp"
 #include "miracast-discovery.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -69,6 +70,9 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap shaderShortcut READ shaderShortcut NOTIFY shaderShortcutChanged)
   Q_PROPERTY(QVariantMap shaderFlatpaks READ shaderFlatpaks NOTIFY shaderFlatpaksChanged)
   Q_PROPERTY(QVariantMap thpShortcut READ thpShortcut NOTIFY thpShortcutChanged)
+  Q_PROPERTY(QVariantMap fexShortcut READ fexShortcut NOTIFY fexShortcutChanged)
+  Q_PROPERTY(bool fexAvailable READ hasFex CONSTANT)
+  Q_PROPERTY(bool fexVulkanAvailable READ hasFexVulkan CONSTANT)
   Q_PROPERTY(QVariantMap shaderRetention READ shaderRetention NOTIFY shaderRetentionChanged)
   Q_PROPERTY(QVariantMap kwinFallback READ kwinFallback NOTIFY kwinFallbackChanged)
   Q_PROPERTY(QVariantMap remoteDesktop READ remoteDesktop NOTIFY remoteDesktopChanged)
@@ -195,6 +199,8 @@ class Settings : public QObject {
                            int mib, bool automatic);
   QFutureWatcher<QVariantMap> thpShortcutJob_;
   QVariantMap thpShortcut_;
+  QFutureWatcher<QVariantMap> fexShortcutJob_;
+  QVariantMap fexShortcut_;
   QFutureWatcher<QVariantMap> shaderRetentionJob_;
   QVariantMap shaderRetention_;
   QFutureWatcher<QVariantMap> kwinFallbackJob_;
@@ -282,6 +288,12 @@ public:
   QVariantMap shaderShortcut() const { return shaderShortcut_; }
   QVariantMap shaderFlatpaks() const { return shaderFlatpaks_; }
   QVariantMap thpShortcut() const { return thpShortcut_; }
+  QVariantMap fexShortcut() const { return fexShortcut_; }
+  bool hasFex() const { return uq::fexAvailable(); }
+  bool hasFexVulkan() const { return uq::fexVulkanAvailable(); }
+  Q_INVOKABLE void addFexShortcut(const QString &name, const QString &application,
+                                  const QString &argumentLines, const QString &directory,
+                                  bool vulkan, bool terminal);
   Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
   QVariantMap shaderRetention() const { return shaderRetention_; }
   Q_INVOKABLE void requestShaderRetention(const QString &profile, const QString &branch, int keep, bool apply);
@@ -342,6 +354,7 @@ signals:
   void shaderShortcutChanged();
   void shaderFlatpaksChanged();
   void thpShortcutChanged();
+  void fexShortcutChanged();
   void shaderRetentionChanged();
   void kwinFallbackChanged();
   void remoteDesktopChanged();
