@@ -42,6 +42,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control 3.60.0",
+      "date": "2026-12-11",
+      "summary": "Automatic GPU recording and shared PCM",
+      "changes": [
+        "Use GPU conversion automatically when recording a display or window to a file. If GPU conversion cannot start, recording can switch to CPU conversion without reopening the source chooser.",
+        "Share audio buffers automatically with compatible PipeWire sources."
+      ]
+    },
+    {
       "version": "Uke Control 3.59.0",
       "date": "2026-12-11",
       "summary": "GPU display recording and shared audio buffers",
