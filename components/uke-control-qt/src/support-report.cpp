@@ -77,6 +77,17 @@ QVariantList showSections(const QJsonObject &document) {
     const auto date = QDateTime::fromSecsSinceEpoch(started);
     if (date.isValid()) summary << fact(i18n("Collected"), locale.toString(date, QLocale::ShortFormat));
   }
+  const auto journal = collection.value("journal_window").toObject();
+  const auto sinceUsec = journal.value("since_unix_usec").toInteger(-1);
+  const auto untilUsec = journal.value("until_unix_usec").toInteger(-1);
+  if (started > 0 && sinceUsec >= 0 && sinceUsec < untilUsec && untilUsec / 1000000 == started) {
+    const auto since = QDateTime::fromMSecsSinceEpoch(sinceUsec / 1000);
+    const auto until = QDateTime::fromMSecsSinceEpoch(untilUsec / 1000);
+    if (since.isValid() && until.isValid()) {
+      summary << fact(i18n("Journal start"), locale.toString(since, QLocale::LongFormat));
+      summary << fact(i18n("Journal end"), locale.toString(until, QLocale::LongFormat));
+    }
+  }
   if (elapsed > 0) summary << fact(i18n("Collection time"), i18n("%1 ms", locale.toString(elapsed)));
   if (bytes >= 0) summary << fact(i18n("Report data"), locale.formattedDataSize(bytes));
   if (components.isEmpty()) summary << fact(i18n("Collection outcomes"), i18n("Not recorded"));

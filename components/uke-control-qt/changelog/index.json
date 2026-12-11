@@ -67,6 +67,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.63.0",
+      "date": "2026-12-11",
+      "summary": "See the journal period in saved diagnostics",
+      "changes": [
+        "Show the start and end of the journal period when opening a saved report that has a time filter."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.62.0",
       "date": "2026-12-11",
       "summary": "Open a Flatpak with a fresh Mesa cache",

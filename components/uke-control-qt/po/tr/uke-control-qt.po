@@ -4171,3 +4171,9 @@ msgstr "İki gözünüz görünecek şekilde doğrudan kameraya bakın."
 
 msgid "Enrollment timed out. %1"
 msgstr "Kayıt zaman aşımına uğradı. %1"
+
+msgid "Journal start"
+msgstr "Günlük aralığının başlangıcı"
+
+msgid "Journal end"
+msgstr "Günlük aralığının sonu"

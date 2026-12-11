@@ -12,6 +12,7 @@
 #include <QAccessible>
 #include <QApplication>
 #include <QClipboard>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
@@ -322,6 +323,7 @@ private slots:
     const auto summaryBytes = summaryFile.readAll();
     QCOMPARE(QString::fromUtf8(summaryBytes), QGuiApplication::clipboard()->text() + QLatin1Char('\n'));
     QVERIFY(summaryBytes.contains("7.3.7-22-unstable"));
+    QVERIFY(!summaryBytes.contains(i18n("Journal start").toUtf8()));
     QVERIFY(!summaryBytes.contains("/home/private"));
     const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser;
     QCOMPARE(summaryFile.permissions(), ownerOnly);
@@ -347,6 +349,32 @@ private slots:
     QCOMPARE(summaryFile.readAll(), summaryBytes);
     QVERIFY(!settings.localReport().contains("sections"));
     QVERIFY(!settings.localReport().value("message").toString().isEmpty());
+  }
+  void localReportInspectorDisplaysOnlyValidJournalWindows() {
+    const auto summarize = [&](qint64 untilUsec) {
+      auto saved = fixture;
+      const QJsonObject collection{{"started_unix_seconds", QJsonValue(qint64{1760000000})},
+          {"journal_window", QJsonObject{{"since_unix_usec", QJsonValue(qint64{1759999988125000})},
+                                         {"until_unix_usec", QJsonValue(untilUsec)}}}};
+      const QJsonObject show{{"schema", "org.uke.control.report.show.v1"},
+          {"partial", false}, {"collection", collection}};
+      saved.results["report.local.show"] = QJsonObject{{"data", show}};
+      Settings settings(saved);
+      settings.open("support");
+      settings.inspectLocalReport(QStringLiteral("/tmp/journal report"), {});
+      return settings.localReportSummary();
+    };
+    const auto recent = summarize(1760000000125000);
+    const auto startLabel = i18n("Journal start");
+    const auto endLabel = i18n("Journal end");
+    QVERIFY(recent.contains(startLabel));
+    QVERIFY(recent.contains(endLabel));
+    QVERIFY(recent.contains(QLocale().toString(QDateTime::fromMSecsSinceEpoch(1759999988125), QLocale::LongFormat)));
+    QVERIFY(recent.contains(QLocale().toString(QDateTime::fromMSecsSinceEpoch(1760000000125), QLocale::LongFormat)));
+    const auto wrongDate = summarize(1760000001125000);
+    QVERIFY(!wrongDate.isEmpty());
+    QVERIFY(!wrongDate.contains(startLabel));
+    QVERIFY(!wrongDate.contains(endLabel));
   }
   void kwinFallbackReportsOwnedProfilesWithoutFixtureWrites() {
     auto sample = fixture;
