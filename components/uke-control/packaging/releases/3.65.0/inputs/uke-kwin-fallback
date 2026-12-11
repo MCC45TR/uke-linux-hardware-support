@@ -1,0 +1,187 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Per-user KWin fallbacks for the next compositor start.
+set -Eeuo pipefail
+export LC_ALL=C
+umask 077
+
+unit=plasma-kwin_wayland.service
+fragment=/usr/lib/systemd/user/$unit
+wrapper=/usr/bin/kwin_wayland_wrapper
+object=/org/freedesktop/systemd1/unit/plasma_2dkwin_5fwayland_2eservice
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+
+error() { printf '%s\n' "$*" >&2; exit 1; }
+
+select_profile() {
+    profile=$1
+    case "$profile" in
+        direct-scanout-off) settings=(KWIN_DRM_NO_DIRECT_SCANOUT=1) ;;
+        software-cursor) settings=(KWIN_FORCE_SW_CURSOR=1) ;;
+        buffer-age-off) settings=(KWIN_USE_BUFFER_AGE=0) ;;
+        plane-color-off) settings=(KWIN_DRM_USE_COLOR_PIPELINE=0) ;;
+        overlays-off) settings=(KWIN_USE_OVERLAYS=0) ;;
+        video-scanout) settings=(KWIN_DRM_USE_COLOR_PIPELINE=1 KWIN_USE_OVERLAYS=1) ;;
+        compatibility) settings=(KWIN_DRM_NO_DIRECT_SCANOUT=1 KWIN_FORCE_SW_CURSOR=1 KWIN_USE_BUFFER_AGE=0) ;;
+        *) error 'Choose direct-scanout-off, software-cursor, buffer-age-off, plane-color-off, overlays-off, video-scanout or compatibility.' ;;
+    esac
+    dropin=$config/systemd/user/$unit.d/90-uke-$profile.conf
+}
+
+select_profile direct-scanout-off
+
+payload() {
+    printf '# Uke Control diagnostic profile: %s/v1\n[Service]\n' "$profile"
+    printf 'Environment=%s\n' "${settings[@]}"
+}
+
+managed() {
+    [[ -f $dropin && ! -L $dropin && -O $dropin ]] && cmp -s "$dropin" <(payload)
+}
+
+conflicting_overlay_profile() (
+    case "$profile" in
+        overlays-off) select_profile video-scanout ;;
+        video-scanout) select_profile overlays-off ;;
+        *) return 1 ;;
+    esac
+    managed
+)
+
+exists() { [[ -e $dropin || -L $dropin ]]; }
+
+result() {
+    printf '{"schema":"org.uke.control.kwin-fallback.v1","profile":"%s","state":"%s","effect":"%s"}\n' \
+        "$profile" "$1" "$2"
+}
+
+manager() { /usr/bin/timeout 10s /usr/bin/systemctl --user --no-ask-password --no-pager "$@"; }
+
+service_environment() {
+    /usr/bin/timeout 10s /usr/bin/busctl --user get-property org.freedesktop.systemd1 \
+        "$object" org.freedesktop.systemd1.Service Environment UnsetEnvironment EnvironmentFiles PAMName
+}
+
+stock_unit() {
+    local exec_start
+    [[ $(manager show --property=FragmentPath --value "$unit") == "$fragment" ]] ||
+        error 'The stock Fedora KWin Wayland user unit is unavailable.'
+    exec_start=$(manager show --property=ExecStart --value "$unit")
+    [[ $exec_start == "{ path=$wrapper ;"* ]] ||
+        error 'The KWin user unit starts a different program.'
+}
+
+supported_version() {
+    case "$(/usr/bin/rpm -q --qf '%{VERSION}\n' kwin)" in
+        6.8.3|6.8.4) ;;
+        *) error 'The selected profile supports Fedora KWin 6.8.3 and 6.8.4.' ;;
+    esac
+}
+
+# Guard the destination before creating anything in it. User drop-ins above or
+# beside this file are left alone. A symlink is never an owned profile file.
+prepare_directory() {
+    local path
+    for path in "$config" "$config/systemd" "$config/systemd/user" "${dropin%/*}"; do
+        if ! mkdir -- "$path" 2>/dev/null; then
+            [[ -d $path ]] || error "Cannot create the profile directory: $path"
+        fi
+        [[ ! -L $path && -O $path ]] || error "Unmanaged profile directory: $path"
+    done
+}
+
+loaded() {
+    manager cat "$unit" | grep -Fx -- "# $dropin" >/dev/null
+}
+
+effective() {
+    local reply assignment key
+    local -a properties
+    reply=$(service_environment) || return 1
+    mapfile -t properties <<< "$reply"
+    [[ ${#properties[@]} == 4 &&
+        ${properties[2]} == 'a(sb) 0' && ${properties[3]} == 's ""' ]] || return 1
+    if [[ $profile == video-scanout && " ${properties[0]} " == *' "KWIN_DRM_NO_DIRECT_SCANOUT=1" '* ]]; then
+        return 1
+    fi
+    for assignment in "${settings[@]}"; do
+        key=${assignment%%=*}
+        [[ " ${properties[0]} " == *" \"$assignment\" "* &&
+            " ${properties[1]} " != *" \"$key\" "* &&
+            " ${properties[1]} " != *" \"$assignment\" "* ]] || return 1
+    done
+}
+
+enable() {
+    local added=0
+    if conflicting_overlay_profile; then
+        error 'Restore the conflicting KWin overlay profile first.'
+    fi
+    if ! managed; then
+        pending=$(mktemp -- "${dropin%/*}/.uke-kwin-fallback.XXXXXXXX")
+        trap 'unlink -- "$pending"' EXIT
+        payload > "$pending"
+        ln -T -- "$pending" "$dropin" || error 'The profile destination changed.'
+        added=1
+    fi
+    if ! manager daemon-reload || ! loaded || ! effective; then
+        if [[ $added == 1 ]] && managed; then
+            unlink -- "$dropin"
+            manager daemon-reload || :
+        fi
+        error 'The KWin user manager did not accept the profile.'
+    fi
+    result configured next_compositor_start
+}
+
+restore() {
+    unlink -- "$dropin"
+    if manager daemon-reload; then
+        result unconfigured next_compositor_start
+    else
+        result unconfigured next_user_manager_reload
+    fi
+}
+
+main() {
+    local usage='Usage: uke-kwin-fallback status|enable|restore [direct-scanout-off|software-cursor|buffer-age-off|plane-color-off|overlays-off|video-scanout|compatibility]'
+    (( $# >= 1 && $# <= 2 )) || error "$usage"
+    case "$1" in
+        -h|--help)
+            [[ $# == 1 ]] || error "$usage"
+            printf '%s\n' "$usage" \
+                'direct-scanout-off selects the composited path and is the default profile.' \
+                'software-cursor renders the cursor as part of the composed scene.' \
+                'buffer-age-off repaints the full output to help diagnose stale regions.' \
+                'plane-color-off disables KWin use of the DRM plane color pipeline.' \
+                'overlays-off excludes hardware overlay layers from KWin composition.' \
+                'video-scanout enables the DRM plane color pipeline and hardware overlays.' \
+                'compatibility combines direct-scanout-off, software-cursor and buffer-age-off.' \
+                'Changes apply at the next start of Fedora KWin Wayland.'
+            return
+            ;;
+        status|enable|restore) ;;
+        *) error "$usage" ;;
+    esac
+    select_profile "${2-direct-scanout-off}"
+    (( EUID != 0 )) || error 'Run this command as the Plasma user.'
+    [[ $config == /* && $config != *$'\n'* ]] || error 'XDG_CONFIG_HOME must be an absolute path.'
+    if exists && ! managed; then error 'An unmanaged file occupies the profile path.'; fi
+    if [[ $1 == status ]]; then
+        if managed; then result configured next_compositor_start
+        else result unconfigured next_compositor_start; fi
+        return
+    fi
+    if [[ $1 == restore ]] && ! exists; then result unconfigured next_compositor_start; return; fi
+    if [[ $1 == enable ]]; then supported_version; stock_unit; fi
+    prepare_directory
+    # Lock the parent directory so no additional user configuration file is
+    # left behind. Ordinary systemd drop-ins can still be edited independently.
+    exec 9<"${dropin%/*}"
+    flock -n 9 || error 'Another KWin profile operation is running.'
+    if exists && ! managed; then error 'An unmanaged file occupies the profile path.'; fi
+    if [[ $1 == restore ]] && ! exists; then result unconfigured next_compositor_start; return; fi
+    if [[ $1 == enable ]]; then enable; else restore; fi
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
