@@ -19,12 +19,22 @@ TestCase {
         property bool stopping: false
         property string status: ""
         property string details: ""
+        property bool windowPickingAvailable: true
+        property bool pickingWindow: false
+        property string windowSelectionStatus: ""
+        property string keptPid: ""
+        signal foregroundWindowPicked(string pid)
+        function forgetForegroundWindowUnless(pid) { keptPid = pid }
         function cancel() { stopping = true }
     }
     QtObject {
         id: settings
         property var pressureTask: task
         property var request: null
+        function pickPressureForegroundWindow() {
+            task.pickingWindow = true
+            task.windowSelectionStatus = "Selecting…"
+        }
         function localPath(url) { return url.toString().replace(/^file:\/\//, "") }
         function startPressureTask(program, args, directory, pid, cpu) {
             request = {program, args, directory, pid, cpu}
@@ -123,5 +133,37 @@ TestCase {
         verify(!disk.visible && budget.visible && start.enabled)
         task.available = true
         pid.text = ""
+    }
+
+    function test_chooseForegroundWindow() {
+        const exe = findChild(panel, "psiExecutable")
+        const pid = findChild(panel, "psiForegroundPid")
+        const pick = findChild(panel, "pickPressureForegroundWindow")
+        const start = findChild(panel, "startPressureTask")
+        const status = findChild(panel, "pressureWindowSelectionStatus")
+
+        exe.text = "/usr/bin/tool"
+        pid.text = "456"
+        verify(pick.visible && pick.enabled && start.enabled)
+        pick.clicked()
+        verify(!pick.enabled && !start.enabled && status.visible)
+        task.pickingWindow = false
+        task.windowSelectionStatus = "Canceled."
+        compare(pid.text, "456")
+
+        pick.clicked()
+        task.foregroundWindowPicked("6192")
+        task.pickingWindow = false
+        task.windowSelectionStatus = ""
+        compare(pid.text, "6192")
+        verify(!status.visible)
+        start.clicked()
+        compare(settings.request.pid, "6192")
+        pid.text = ""
+        compare(task.keptPid, "")
+        panel.readOnly = true
+        verify(!pick.visible && !start.enabled)
+        panel.readOnly = false
+        exe.text = ""
     }
 }

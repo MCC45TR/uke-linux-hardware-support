@@ -68,6 +68,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.68.0",
+      "date": "2026-12-11",
+      "summary": "Choose which foreground application to protect",
+      "changes": [
+        "Select a Plasma window to use its application’s pressure when running a background command."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.67.0",
       "date": "2026-12-11",
       "summary": "Start applications with a short CPU boost",

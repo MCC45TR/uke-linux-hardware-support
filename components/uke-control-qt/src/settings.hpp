@@ -252,6 +252,7 @@ public:
   QObject *localAi() { return &localAi_; }
   QObject *hdrConversion() { return &hdrConversion_; }
   QObject *pressureTask() { return &pressureTask_; }
+  Q_INVOKABLE void pickPressureForegroundWindow();
   Q_INVOKABLE void startPressureTask(const QString &program, const QString &argumentLines, const QString &directory,
                                     const QString &foregroundPid, bool cpuPressure);
   Q_INVOKABLE void startIoBudgetTask(const QString &program, const QString &argumentLines, const QString &directory,

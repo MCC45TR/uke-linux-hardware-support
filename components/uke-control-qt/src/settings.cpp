@@ -832,6 +832,11 @@ void Settings::startPressureTask(const QString &program, const QString &argument
     pressureTask_.start(program, argumentLines, directory, foregroundPid, cpuPressure);
 }
 
+void Settings::pickPressureForegroundWindow() {
+  if (topic_ && topic_->id == "profiles" && !fixture_.enabled && !restricted_)
+    pressureTask_.pickForegroundWindow();
+}
+
 void Settings::startIoBudgetTask(const QString &program, const QString &argumentLines, const QString &directory,
                                 const QString &budgetDirectory, int level) {
   if (topic_ && topic_->id == "profiles" && !fixture_.enabled && !restricted_)

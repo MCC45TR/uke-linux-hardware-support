@@ -4256,6 +4256,24 @@ msgstr "Donanım katmanı uyumluluk profili daha yeni bir Uke Control Core gerek
 msgid "CPU boost at launch"
 msgstr "Başlangıçta CPU ipucu"
 
+msgid "Choose a foreground window"
+msgstr "Bir ön plan penceresi seç"
+
+msgid "Select a window to monitor. Press Escape to cancel."
+msgstr "İzlenecek pencereyi seçin. İptal etmek için Esc tuşuna basın."
+
+msgid "Window selection canceled."
+msgstr "Pencere seçimi iptal edildi."
+
+msgid "Plasma could not select a window. You can enter a process ID."
+msgstr "Plasma bir pencere seçemedi. İşlem numarasını girebilirsiniz."
+
+msgid "Choose a window from an application running as your user."
+msgstr "Kendi kullanıcı hesabınızla çalışan bir uygulamanın penceresini seçin."
+
+msgid "The selected application has closed. Select its window again."
+msgstr "Seçilen uygulama kapandı. Penceresini yeniden seçin."
+
 msgid "The shortcut applies a brief scheduling hint when the application starts. Close any running instance before using it."
 msgstr "Kısayol, uygulama açılırken zamanlayıcıya kısa süreli bir ipucu verir. Kısayolu kullanmadan önce uygulamanın açık örneklerini kapatın."
 
