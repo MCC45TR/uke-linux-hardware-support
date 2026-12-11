@@ -2,6 +2,20 @@
   "schema": "org.uke.control.changelog.v1",
   "kernel_releases": [
     {
+      "version": "7.3.7 → 7.3.8",
+      "date": "2026-12-07",
+      "summary": "Smoother native 144 Hz scanout and less GPU deadline work",
+      "changes": [
+        "Reuse up to four native framebuffer mappings to reduce scanout stalls on POCO Pad X1.",
+        "Skip extra GPU deadline work in Power Saver when frame boosting is disabled.",
+        "Read camera frame rates and adjust them through standard V4L2 controls on both built-in cameras of POCO Pad X1.",
+        "Change the number of HEVC temporal layers during an active hierarchical-P VBR stream on POCO Pad X1.",
+        "Send hardware-decoded 10-bit Qualcomm UBWC frames directly to the HEVC Main 10 encoder on POCO Pad X1.",
+        "Play hardware-decoded H.264 and HEVC Main 10 video simultaneously on the internal display and DisplayPort through KWin using DMA-BUF on POCO Pad X1.",
+        "Share ALSA PCM ring memory with the AudioReach DSP for speaker, DisplayPort and built-in microphone streams on POCO Pad X1."
+      ]
+    },
+    {
       "version": "7.3.6 → 7.3.7",
       "date": "2026-12-02",
       "summary": "Front and rear camera capture",
