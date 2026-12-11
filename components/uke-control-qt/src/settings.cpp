@@ -832,6 +832,12 @@ void Settings::startPressureTask(const QString &program, const QString &argument
     pressureTask_.start(program, argumentLines, directory, foregroundPid, cpuPressure);
 }
 
+void Settings::startIoBudgetTask(const QString &program, const QString &argumentLines, const QString &directory,
+                                const QString &budgetDirectory, int level) {
+  if (topic_ && topic_->id == "profiles" && !fixture_.enabled && !restricted_)
+    pressureTask_.startIoBudget(program, argumentLines, directory, budgetDirectory, level);
+}
+
 void Settings::convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate) {
   if (topic_ && topic_->id == "hdr-conversion" && !fixture_.enabled && !restricted_)
     hdrConversion_.start(source, destination, extension, bitrate);
@@ -1046,10 +1052,9 @@ void Settings::startStorageTransfer(const QString &source, const QString &destin
   if (restricted_ || fixture_.enabled || !topic_ || topic_->id != "storage" ||
       storageCopyJob_.state() != QProcess::NotRunning)
     return;
-  const QStringList speeds{"2", "8", "64"};
-  const QStringList writes{"1", "4", "32"};
+  const auto limits = storageIoLimits(level);
   if (!source.startsWith('/') || !destination.startsWith('/') ||
-      source.contains(QChar::Null) || destination.contains(QChar::Null) || level < 0 || level >= speeds.size()) {
+      source.contains(QChar::Null) || destination.contains(QChar::Null) || limits.isEmpty()) {
     storageCopyMessage_ = transfer == StorageTransfer::Archive
         ? i18n("Choose the source folder and a new archive on this device.")
         : i18n("Choose the source file and a new destination on this device.");
@@ -1061,9 +1066,8 @@ void Settings::startStorageTransfer(const QString &source, const QString &destin
   storageCopyCancelled_ = false;
   storageTransfer_ = transfer;
   storageCopyJob_.start(QStringLiteral("/usr/bin/ukectl"),
-      {"io-budget", transfer == StorageTransfer::Archive ? QStringLiteral("archive") : QStringLiteral("copy"),
-       "--limits", speeds.at(level), writes.at(level), "2048", "1024",
-       "--", source, destination});
+      QStringList{"io-budget", transfer == StorageTransfer::Archive ? QStringLiteral("archive") : QStringLiteral("copy")}
+          + limits + QStringList{"--", source, destination});
 }
 
 void Settings::cancelStorageCopy() {

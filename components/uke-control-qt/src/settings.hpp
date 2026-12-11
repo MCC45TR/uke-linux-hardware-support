@@ -251,6 +251,8 @@ public:
   QObject *pressureTask() { return &pressureTask_; }
   Q_INVOKABLE void startPressureTask(const QString &program, const QString &argumentLines, const QString &directory,
                                     const QString &foregroundPid, bool cpuPressure);
+  Q_INVOKABLE void startIoBudgetTask(const QString &program, const QString &argumentLines, const QString &directory,
+                                    const QString &budgetDirectory, int level);
   Q_INVOKABLE void convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate);
   Q_INVOKABLE void runLocalAi(const QUrl &model, const QString &prompt, bool vulkan,
                               int contextTokens, const QString &cacheFormat, const QString &gpuLayers);

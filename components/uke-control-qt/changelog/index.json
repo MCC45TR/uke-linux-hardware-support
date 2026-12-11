@@ -67,6 +67,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.64.0",
+      "date": "2026-12-11",
+      "summary": "Set disk limits for background commands",
+      "changes": [
+        "Run a background command with a read and write budget on a selected storage device."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.63.0",
       "date": "2026-12-11",
       "summary": "See the journal period in saved diagnostics",

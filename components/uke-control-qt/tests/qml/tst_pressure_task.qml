@@ -14,6 +14,7 @@ TestCase {
     QtObject {
         id: task
         property bool available: true
+        property bool ioBudgetAvailable: true
         property bool busy: false
         property bool stopping: false
         property string status: ""
@@ -27,6 +28,9 @@ TestCase {
         function localPath(url) { return url.toString().replace(/^file:\/\//, "") }
         function startPressureTask(program, args, directory, pid, cpu) {
             request = {program, args, directory, pid, cpu}
+        }
+        function startIoBudgetTask(program, args, directory, budgetDirectory, level) {
+            request = {program, args, directory, budgetDirectory, level}
         }
     }
     Uke.PressureTaskPanel {
@@ -76,6 +80,48 @@ TestCase {
         verify(!start.enabled && !stop.visible)
         panel.readOnly = false
         task.available = false
+        task.ioBudgetAvailable = false
         verify(!start.enabled)
+        task.available = true
+        task.ioBudgetAvailable = true
+    }
+
+    function test_selectedStorageDeviceAndLimits() {
+        const exe = findChild(panel, "psiExecutable")
+        const args = findChild(panel, "psiArguments")
+        const directory = findChild(panel, "psiWorkingDirectory")
+        const pid = findChild(panel, "psiForegroundPid")
+        const disk = findChild(panel, "useStorageIoBudget")
+        const budget = findChild(panel, "storageTaskBudgetFolder")
+        const limit = findChild(panel, "storageTaskIoLimit")
+        const start = findChild(panel, "startPressureTask")
+
+        task.stopping = false
+        exe.text = "/usr/bin/tool"
+        args.text = "a literal argument\n--flag"
+        directory.text = "/work build"
+        pid.text = "0"
+        verify(!budget.visible && !start.enabled)
+        disk.checked = true
+        verify(budget.visible && limit.visible && !pid.visible)
+        budget.text = "relative"
+        verify(!start.enabled)
+        budget.text = "/mnt/external disk"
+        limit.currentIndex = 0
+        verify(start.enabled)
+        start.clicked()
+        compare(settings.request, {program: exe.text, args: args.text, directory: directory.text,
+                                   budgetDirectory: budget.text, level: 0})
+        budget.text = ""
+        start.clicked()
+        compare(settings.request.budgetDirectory, "")
+        panel.readOnly = true
+        verify(!disk.enabled && !start.enabled)
+        panel.readOnly = false
+        task.available = false
+        disk.checked = false
+        verify(!disk.visible && budget.visible && start.enabled)
+        task.available = true
+        pid.text = ""
     }
 }

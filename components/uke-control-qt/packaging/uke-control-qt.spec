@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.63.0
+Version:        1.64.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -254,6 +254,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.64.0-1
+- Run background commands with limits on the selected storage device.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.63.0-1
 - Display the journal time window in a saved diagnostic report summary.
 

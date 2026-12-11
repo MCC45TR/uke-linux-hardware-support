@@ -10,13 +10,21 @@
 
 namespace uq {
 namespace {
-const auto launcher = QStringLiteral("/usr/bin/uke-psi-background");
+const auto pressureLauncher = QStringLiteral("/usr/bin/uke-psi-background");
+const auto ioLauncher = QStringLiteral("/usr/bin/ukectl");
 
 bool validPath(const QString &path) {
     return QDir::isAbsolutePath(path) && path.toUtf8().size() < 4096 &&
         !path.contains(QChar::Null);
 }
 } // namespace
+
+QStringList storageIoLimits(int level) {
+    static const QStringList reads{"2", "8", "64"};
+    static const QStringList writes{"1", "4", "32"};
+    if (level < 0 || level >= reads.size()) return {};
+    return {"--limits", reads.at(level), writes.at(level), "2048", "1024"};
+}
 
 PressureTask::PressureTask(QObject *parent) : QObject(parent) {
     QProcess::UnixProcessParameters parameters;
@@ -39,7 +47,7 @@ PressureTask::PressureTask(QObject *parent) : QObject(parent) {
     });
     connect(&job_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
-            finish(i18n("The pressure monitor could not start."));
+            finish(i18n("The background command could not start."));
     });
     connect(&job_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
         readOutput();
@@ -48,7 +56,7 @@ PressureTask::PressureTask(QObject *parent) : QObject(parent) {
         else if (stopping_ && (exit == QProcess::CrashExit || code == 128 + SIGTERM || code == 128 + SIGKILL))
             finish(i18n("Background command stopped."));
         else if (exit == QProcess::CrashExit)
-            finish(i18n("The pressure monitor terminated unexpectedly."));
+            finish(i18n("The background command terminated unexpectedly."));
         else
             finish(i18n("Background command exited with code %1.", code));
     });
@@ -67,7 +75,8 @@ PressureTask::~PressureTask() {
     }
 }
 
-bool PressureTask::available() const { return QFileInfo(launcher).isExecutable(); }
+bool PressureTask::available() const { return QFileInfo(pressureLauncher).isExecutable(); }
+bool PressureTask::ioBudgetAvailable() const { return QFileInfo(ioLauncher).isExecutable(); }
 
 void PressureTask::start(const QString &program, const QString &argumentLines, const QString &directory,
                          const QString &foregroundPid, bool cpuPressure) {
@@ -77,15 +86,7 @@ void PressureTask::start(const QString &program, const QString &argumentLines, c
         finish(i18n("Install Uke Control’s pressure monitor to run a background command."));
         return;
     }
-    const QFileInfo executable(program);
-    if (!validPath(program) || !executable.isFile() || !executable.isExecutable()) {
-        finish(i18n("Choose an executable local file."));
-        return;
-    }
-    if (!directory.isEmpty() && (!validPath(directory) || !QFileInfo(directory).isDir())) {
-        finish(i18n("Choose an existing local working directory."));
-        return;
-    }
+    if (!validateCommand(program, argumentLines, directory)) return;
 
     bool validPid = false;
     const auto pid = foregroundPid.toInt(&validPid);
@@ -95,13 +96,55 @@ void PressureTask::start(const QString &program, const QString &argumentLines, c
         finish(i18n("Enter a positive process ID to monitor a foreground application."));
         return;
     }
-    if (argumentLines.toUtf8().size() > 32768 || argumentLines.contains(QChar::Null)) {
-        finish(i18n("Enter one argument per line, up to 32 KiB in total."));
-        return;
-    }
     QStringList arguments;
     if (validPid) arguments << QStringLiteral("--foreground-pid") << QString::number(pid);
     if (cpuPressure) arguments << QStringLiteral("--cpu-pressure");
+    launch(pressureLauncher, arguments, program, argumentLines, directory);
+}
+
+void PressureTask::startIoBudget(const QString &program, const QString &argumentLines, const QString &directory,
+                                 const QString &budgetDirectory, int level) {
+    if (busy_) return;
+    output_.clear();
+    if (!ioBudgetAvailable()) {
+        finish(i18n("The installed Uke Control package does not provide storage I/O limits."));
+        return;
+    }
+    if (!validateCommand(program, argumentLines, directory)) return;
+    const auto workingDirectory = directory.isEmpty() ? QDir::homePath() : directory;
+    const auto budgetPath = budgetDirectory.isEmpty() ? workingDirectory : budgetDirectory;
+    if (!validPath(budgetPath) || !QFileInfo(budgetPath).isDir()) {
+        finish(i18n("Choose an existing folder on the storage device to limit."));
+        return;
+    }
+    const auto limits = storageIoLimits(level);
+    if (limits.isEmpty()) {
+        finish(i18n("Choose read and write limits."));
+        return;
+    }
+    launch(ioLauncher, QStringList{"io-budget", "run", "--path", budgetPath} + limits,
+           program, argumentLines, workingDirectory);
+}
+
+bool PressureTask::validateCommand(const QString &program, const QString &argumentLines, const QString &directory) {
+    const QFileInfo executable(program);
+    if (!validPath(program) || !executable.isFile() || !executable.isExecutable()) {
+        finish(i18n("Choose an executable local file."));
+        return false;
+    }
+    if (!directory.isEmpty() && (!validPath(directory) || !QFileInfo(directory).isDir())) {
+        finish(i18n("Choose an existing local working directory."));
+        return false;
+    }
+    if (argumentLines.toUtf8().size() > 32768 || argumentLines.contains(QChar::Null)) {
+        finish(i18n("Enter one argument per line, up to 32 KiB in total."));
+        return false;
+    }
+    return true;
+}
+
+void PressureTask::launch(const QString &launcher, QStringList arguments, const QString &program,
+                          const QString &argumentLines, const QString &directory) {
     arguments << QStringLiteral("--") << program;
     if (!argumentLines.isEmpty()) {
         auto provided = argumentLines.split('\n');

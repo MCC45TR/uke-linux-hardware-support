@@ -4177,3 +4177,42 @@ msgstr "Günlük aralığının başlangıcı"
 
 msgid "Journal end"
 msgstr "Günlük aralığının sonu"
+
+msgid "Background command"
+msgstr "Arka plan komutu"
+
+msgid "Limit disk I/O"
+msgstr "Disk okuma ve yazmasını sınırla"
+
+msgid "Limit reads and writes on the selected storage device. Closing Uke Control stops the command."
+msgstr "Seçilen depolama aygıtındaki okuma ve yazmayı sınırlar. Uke Control kapanınca komut durur."
+
+msgid "The installed Uke Control package does not provide background command limits."
+msgstr "Kurulu Uke Control paketi arka plan komutlarını sınırlandırmayı desteklemiyor."
+
+msgid "Choose a folder on the storage device to limit"
+msgstr "Sınırlandırılacak depolama aygıtında bir klasör seç"
+
+msgid "Folder on the storage device to limit"
+msgstr "Sınırlandırılacak depolama aygıtındaki klasör"
+
+msgid "Leave blank to use the device that holds the working directory."
+msgstr "Çalışma dizininin bulunduğu aygıtı kullanmak için boş bırakın."
+
+msgid "Browse for a folder on the storage device"
+msgstr "Depolama aygıtında klasör seç"
+
+msgid "The background command could not start."
+msgstr "Arka plan komutu başlatılamadı."
+
+msgid "The background command terminated unexpectedly."
+msgstr "Arka plan komutu beklenmedik biçimde sonlandı."
+
+msgid "The installed Uke Control package does not provide storage I/O limits."
+msgstr "Kurulu Uke Control paketi depolama okuma ve yazma sınırlarını desteklemiyor."
+
+msgid "Choose an existing folder on the storage device to limit."
+msgstr "Sınırlandırılacak depolama aygıtında mevcut bir klasör seçin."
+
+msgid "Choose read and write limits."
+msgstr "Okuma ve yazma sınırlarını seçin."
