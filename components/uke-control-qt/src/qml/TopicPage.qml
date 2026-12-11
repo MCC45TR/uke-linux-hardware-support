@@ -182,6 +182,12 @@ FormCard.FormCardPage {
         }
     }
     PagePanel {
+        active: page.topicId === "profiles"
+        sourceComponent: Component {
+            PressureTaskPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
         active: page.topicId === "diagnostics"
         sourceComponent: Component { RuntimePowerPanel { settings: page.settings } }
     }

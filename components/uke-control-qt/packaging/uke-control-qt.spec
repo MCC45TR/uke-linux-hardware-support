@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.60.1
+Version:        1.61.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -253,6 +253,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.61.0-1
+- Launch background commands with system or foreground application pressure monitoring.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.60.1-1
 - Save the active-recording preference when the switch is operated through accessibility.
 

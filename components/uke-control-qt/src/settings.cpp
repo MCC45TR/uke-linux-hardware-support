@@ -826,6 +826,12 @@ void Settings::runLocalAi(const QUrl &model, const QString &prompt, bool vulkan,
   if (topic_ && topic_->id == "local-ai" && !fixture_.enabled && !restricted_)
     localAi_.run(model, prompt, vulkan, contextTokens, cacheFormat, gpuLayers);
 }
+void Settings::startPressureTask(const QString &program, const QString &argumentLines, const QString &directory,
+                                 const QString &foregroundPid, bool cpuPressure) {
+  if (topic_ && topic_->id == "profiles" && !fixture_.enabled && !restricted_)
+    pressureTask_.start(program, argumentLines, directory, foregroundPid, cpuPressure);
+}
+
 void Settings::convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate) {
   if (topic_ && topic_->id == "hdr-conversion" && !fixture_.enabled && !restricted_)
     hdrConversion_.start(source, destination, extension, bitrate);

@@ -15,6 +15,7 @@
 #include "kernel-manager.hpp"
 #include "local-ai-session.hpp"
 #include "hdr-conversion.hpp"
+#include "pressure-task.hpp"
 #include "fex-shortcut.hpp"
 #include "miracast-discovery.hpp"
 class QNetworkAccessManager;
@@ -43,6 +44,7 @@ class Settings : public QObject {
   Q_PROPERTY(QObject* audioPriorities READ audioPriorities CONSTANT)
   Q_PROPERTY(QObject* localAi READ localAi CONSTANT)
   Q_PROPERTY(QObject* hdrConversion READ hdrConversion CONSTANT)
+  Q_PROPERTY(QObject* pressureTask READ pressureTask CONSTANT)
   Q_PROPERTY(bool chargeMiFc2Unavailable READ chargeMiFc2Unavailable NOTIFY changed)
   Q_PROPERTY(QStringList supportedChargeProtocols READ supportedChargeProtocols NOTIFY changed)
   Q_PROPERTY(QVariantMap chargingThresholds READ chargingThresholds NOTIFY changed)
@@ -125,6 +127,7 @@ class Settings : public QObject {
   AudioPriorities audioPriorities_;
   LocalAiSession localAi_;
   HdrConversion hdrConversion_;
+  PressureTask pressureTask_;
   NfcReader nfc_;
   ChargeTelemetry chargeTelemetry_;
   QString wiredChargingSource_;
@@ -242,6 +245,9 @@ public:
   QObject *audioPriorities() { return &audioPriorities_; }
   QObject *localAi() { return &localAi_; }
   QObject *hdrConversion() { return &hdrConversion_; }
+  QObject *pressureTask() { return &pressureTask_; }
+  Q_INVOKABLE void startPressureTask(const QString &program, const QString &argumentLines, const QString &directory,
+                                    const QString &foregroundPid, bool cpuPressure);
   Q_INVOKABLE void convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate);
   Q_INVOKABLE void runLocalAi(const QUrl &model, const QString &prompt, bool vulkan,
                               int contextTokens, const QString &cacheFormat, const QString &gpuLayers);

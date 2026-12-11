@@ -64,6 +64,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.61.0",
+      "date": "2026-12-11",
+      "summary": "Run pressure-aware background commands",
+      "changes": [
+        "Launch a background task with system or foreground application pressure monitoring from Kernel Manager."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.60.1",
       "date": "2026-12-11",
       "summary": "Save the microphone return preference",
