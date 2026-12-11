@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "cpu-boost-shortcut.hpp"
 #include "desktop-shortcut.hpp"
 #include <KLocalizedString>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QtConcurrent/QtConcurrentRun>
 
@@ -14,11 +14,7 @@ namespace uq {
 namespace {
 QVariantMap updateShortcut(const QString &executable, const QString &mode, bool remove) {
     const QFileInfo program(executable);
-    // Field codes are undefined inside quoted Exec arguments.
-    static const QRegularExpression unsupported(QStringLiteral("[\\x00-\\x1f\\x7f%]"));
-    if (!program.isAbsolute() || executable.size() > 4095 || unsupported.match(executable).hasMatch()
-        || program.fileName().isEmpty() || executable.endsWith('/')
-        || (mode != "advised" && mode != "off"))
+    if (!desktopShortcut::isSupportedExecutablePath(executable) || (mode != "advised" && mode != "off"))
         return {{"message", i18n("Choose an executable with an absolute path and no percent signs or control characters.")}};
     if (!remove && (!program.isFile() || !program.isExecutable()))
         return {{"message", i18n("Choose an executable file.")}};
@@ -30,9 +26,7 @@ QVariantMap updateShortcut(const QString &executable, const QString &mode, bool 
     const auto id = QCryptographicHash::hash(executable.toUtf8(), QCryptographicHash::Sha256).toHex();
     const auto path = menu.filePath(QStringLiteral("org.uke.Thp.%1.%2.desktop").arg(QString::fromLatin1(id), mode));
 
-    auto name = program.fileName();
-    name.replace('\\', QStringLiteral("\\\\"));
-    name.replace(' ', QStringLiteral("\\s"));
+    const auto name = desktopShortcut::escapeName(program.fileName());
     const auto contents = QStringLiteral(
         "[Desktop Entry]\nType=Application\nName=%1 (THP %2)\n"
         "TryExec=/usr/bin/ukectl\nExec=/usr/bin/ukectl thp run %2 -- %3\n"
@@ -69,5 +63,20 @@ void Settings::updateThpShortcut(const QString &executable, const QString &mode,
     thpShortcut_ = {{"busy", true}};
     thpShortcutJob_.setFuture(QtConcurrent::run(updateShortcut, executable, mode, remove));
     emit thpShortcutChanged();
+}
+
+void Settings::updateCpuBoostShortcut(const QString &executable, int minimum, int duration, bool remove) {
+    if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled || cpuBoostShortcut_.value("busy").toBool())
+        return;
+
+    const auto applications = QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation);
+    connect(&cpuBoostShortcutJob_, &QFutureWatcher<QVariantMap>::finished, this, [this] {
+        cpuBoostShortcut_ = cpuBoostShortcutJob_.result();
+        emit cpuBoostShortcutChanged();
+    }, Qt::SingleShotConnection);
+    cpuBoostShortcut_ = {{"busy", true}};
+    cpuBoostShortcutJob_.setFuture(QtConcurrent::run(cpuBoostShortcut::update, applications, executable,
+                                                    minimum, duration, remove));
+    emit cpuBoostShortcutChanged();
 }
 }

@@ -75,6 +75,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap shaderFlatpaks READ shaderFlatpaks NOTIFY shaderFlatpaksChanged)
   Q_PROPERTY(QVariantMap flatpakColdLaunch READ flatpakColdLaunch NOTIFY flatpakColdLaunchChanged)
   Q_PROPERTY(QVariantMap thpShortcut READ thpShortcut NOTIFY thpShortcutChanged)
+  Q_PROPERTY(QVariantMap cpuBoostShortcut READ cpuBoostShortcut NOTIFY cpuBoostShortcutChanged)
   Q_PROPERTY(QVariantMap fexShortcut READ fexShortcut NOTIFY fexShortcutChanged)
   Q_PROPERTY(bool fexAvailable READ hasFex CONSTANT)
   Q_PROPERTY(bool fexVulkanAvailable READ hasFexVulkan CONSTANT)
@@ -208,6 +209,8 @@ class Settings : public QObject {
                            int mib, bool automatic);
   QFutureWatcher<QVariantMap> thpShortcutJob_;
   QVariantMap thpShortcut_;
+  QFutureWatcher<QVariantMap> cpuBoostShortcutJob_;
+  QVariantMap cpuBoostShortcut_;
   QFutureWatcher<QVariantMap> fexShortcutJob_;
   QVariantMap fexShortcut_;
   QFutureWatcher<QVariantMap> shaderRetentionJob_;
@@ -304,6 +307,7 @@ public:
   QVariantMap shaderFlatpaks() const { return shaderFlatpaks_; }
   QVariantMap flatpakColdLaunch() const { return flatpakColdLaunch_; }
   QVariantMap thpShortcut() const { return thpShortcut_; }
+  QVariantMap cpuBoostShortcut() const { return cpuBoostShortcut_; }
   QVariantMap fexShortcut() const { return fexShortcut_; }
   bool hasFex() const { return uq::fexAvailable(); }
   bool hasFexVulkan() const { return uq::fexVulkanAvailable(); }
@@ -311,6 +315,7 @@ public:
                                   const QString &argumentLines, const QString &directory,
                                   bool vulkan, bool terminal);
   Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
+  Q_INVOKABLE void updateCpuBoostShortcut(const QString &executable, int minimum, int duration, bool remove);
   QVariantMap shaderRetention() const { return shaderRetention_; }
   Q_INVOKABLE void requestShaderRetention(const QString &profile, const QString &branch, int keep, bool apply);
   Q_INVOKABLE void createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic);
@@ -372,6 +377,7 @@ signals:
   void shaderFlatpaksChanged();
   void flatpakColdLaunchChanged();
   void thpShortcutChanged();
+  void cpuBoostShortcutChanged();
   void fexShortcutChanged();
   void shaderRetentionChanged();
   void kwinFallbackChanged();

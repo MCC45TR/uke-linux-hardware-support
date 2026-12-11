@@ -2,6 +2,7 @@
 #include "desktop-shortcut.hpp"
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QTemporaryFile>
 #include <unistd.h>
 
@@ -14,6 +15,20 @@ QString quoteArgument(QString argument) {
         argument.replace(character, QStringLiteral("\\") + character);
     argument.replace('\\', QStringLiteral("\\\\"));
     return QChar('"') + argument + QChar('"');
+}
+
+bool isSupportedExecutablePath(const QString &path) {
+    // Field codes are undefined inside quoted Exec arguments.
+    static const QRegularExpression unsupported(QStringLiteral("[\\x00-\\x1f\\x7f%]"));
+    const QFileInfo program(path);
+    return program.isAbsolute() && path.size() <= 4095 && !unsupported.match(path).hasMatch()
+        && !program.fileName().isEmpty() && !path.endsWith('/');
+}
+
+QString escapeName(QString name) {
+    name.replace('\\', QStringLiteral("\\\\"));
+    name.replace(' ', QStringLiteral("\\s"));
+    return name;
 }
 
 Result publish(const QString &path, const QByteArray &contents) {

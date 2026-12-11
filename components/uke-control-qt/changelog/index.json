@@ -68,6 +68,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.67.0",
+      "date": "2026-12-11",
+      "summary": "Start applications with a short CPU boost",
+      "changes": [
+        "Create a Plasma application shortcut with a preferred CPU hint and duration from Application Profiles."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.66.0",
       "date": "2026-12-11",
       "summary": "Adjust the built-in display’s white balance",

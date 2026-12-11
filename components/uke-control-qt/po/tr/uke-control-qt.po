@@ -4252,3 +4252,24 @@ msgstr "Bu profili yapılandırmadan önce Donanım katmanlarını kapat profili
 
 msgid "The hardware overlay fallback requires an updated Uke Control Core."
 msgstr "Donanım katmanı uyumluluk profili daha yeni bir Uke Control Core gerektiriyor."
+
+msgid "CPU boost at launch"
+msgstr "Başlangıçta CPU ipucu"
+
+msgid "The shortcut applies a brief scheduling hint when the application starts. Close any running instance before using it."
+msgstr "Kısayol, uygulama açılırken zamanlayıcıya kısa süreli bir ipucu verir. Kısayolu kullanmadan önce uygulamanın açık örneklerini kapatın."
+
+msgid "Minimum CPU hint (%)"
+msgstr "Asgari CPU ipucu (%)"
+
+msgid "CPU boost duration (ms)"
+msgstr "CPU ipucu süresi (ms)"
+
+msgid "Create CPU boost shortcut"
+msgstr "CPU ipucu kısayolu oluştur"
+
+msgid "Remove CPU boost shortcut"
+msgstr "CPU ipucu kısayolunu kaldır"
+
+msgid "Choose a CPU hint from 5 to 40 percent and a duration from 100 to 5000 milliseconds."
+msgstr "Yüzde 5 ile 40 arasında bir CPU ipucu ve 100 ile 5000 milisaniye arasında bir süre seçin."

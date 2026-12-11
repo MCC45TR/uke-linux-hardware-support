@@ -178,6 +178,12 @@ FormCard.FormCardPage {
     PagePanel {
         active: page.topicId === "profiles"
         sourceComponent: Component {
+            CpuBoostShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "profiles"
+        sourceComponent: Component {
             ThpShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
         }
     }

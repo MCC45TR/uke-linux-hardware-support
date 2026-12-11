@@ -2,6 +2,7 @@
 #include "../src/face-enrollment-preview.hpp"
 #include "../src/face-preview-wire.hpp"
 #include "../src/bridge.hpp"
+#include "../src/cpu-boost-shortcut.hpp"
 #include "../src/theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
 #include <KIconTheme>
@@ -16,6 +17,7 @@
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QLocale>
 #include <QMimeData>
@@ -62,6 +64,43 @@ public:
   Q_INVOKABLE void captureNfcUrl(const QUrl &url) { openedNfcUrls.append(url); }
 
 private slots:
+  void cpuBoostShortcutPreservesExistingEntriesAndRemovesOnlyItsOwnFile() {
+    QTemporaryDir work;
+    QVERIFY(work.isValid());
+    const auto menu = work.filePath("applications");
+    const auto path = work.filePath("My App");
+    QFile executable(path);
+    QVERIFY(executable.open(QIODevice::WriteOnly));
+    QCOMPARE(executable.write("#!/usr/bin/sh\n"), 14);
+    QVERIFY(executable.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    executable.close();
+    QVERIFY(!cpuBoostShortcut::update(menu, "relative-app", 20, 1500, false).value("done").toBool());
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 41, 1500, false).value("done").toBool());
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 20, 99, false).value("done").toBool());
+    QVERIFY(!QFileInfo::exists(menu));
+    QVERIFY(cpuBoostShortcut::update(menu, path, 25, 2300, false).value("done").toBool());
+    const QDir directory(menu);
+    const auto entries = directory.entryList({"org.uke.CpuBoost.*.desktop"}, QDir::Files);
+    QCOMPARE(entries.size(), 1);
+    QFile shortcut(directory.filePath(entries.first()));
+    QVERIFY(shortcut.open(QIODevice::ReadOnly));
+    const auto contents = shortcut.readAll();
+    shortcut.close();
+    QVERIFY(contents.contains("Name=My\\sApp (CPU boost)\n"));
+    QVERIFY(contents.contains(QStringLiteral("Exec=/usr/bin/ukectl cpu-boost run 25 2300 -- \"%1\"\n").arg(path).toUtf8()));
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 20, 1000, false).value("done").toBool());
+    QVERIFY(shortcut.open(QIODevice::ReadOnly));
+    QCOMPARE(shortcut.readAll(), contents);
+    shortcut.close();
+    QVERIFY(cpuBoostShortcut::update(menu, path, 20, 1000, true).value("done").toBool());
+    QVERIFY(!shortcut.exists());
+    QVERIFY(shortcut.open(QIODevice::WriteOnly));
+    QVERIFY(shortcut.write(contents + "Comment=Edited\n") > 0);
+    shortcut.close();
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 20, 1000, true).value("done").toBool());
+    QVERIFY(shortcut.exists());
+  }
+
   void initTestCase() {
     fixture = Fixture::load(qEnvironmentVariable("UKE_QT_TEST_FIXTURE", FIXTURE_PATH));
     const auto boot = QJsonDocument::fromJson(R"({
