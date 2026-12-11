@@ -20,6 +20,8 @@ TestCase {
         property var shaderShortcut: ({busy: false})
         property var shaderFlatpaks: ({})
         property var flatpakRequests: []
+        property var flatpakColdLaunch: ({})
+        property var coldLaunchRequests: []
         property var shaderRetention: ({})
         property var requests: []
         function refreshShaderFlatpaks() {
@@ -27,6 +29,10 @@ TestCase {
         }
         function createFlatpakShaderShortcut(app, branch, mib, automatic) {
             flatpakRequests = flatpakRequests.concat([[app, branch, mib, automatic]])
+        }
+        function launchFlatpakWithFreshCache(app, branch, mib) {
+            coldLaunchRequests = coldLaunchRequests.concat([[app, branch, mib]])
+            flatpakColdLaunch = {ref: app + "/" + branch, busy: true}
         }
         function requestShaderRetention(profile, branch, keep, apply) {
             requests = requests.concat([[profile, branch, keep, apply]])
@@ -68,6 +74,36 @@ TestCase {
         source.currentIndex = 0
         source.activated(0)
         verify(!apps.visible && preview.visible)
+    }
+
+    function test_flatpakFreshCacheUsesSelectedBranch() {
+        const source = findChild(panel, "shaderSource")
+        const apps = findChild(panel, "shaderFlatpakApp")
+        const launch = findChild(panel, "launchFlatpakWithFreshCache")
+        const result = findChild(panel, "flatpakColdLaunchResult")
+        const stable = {app: "org.kde.haruna", branch: "stable", ref: "org.kde.haruna/stable", title: "Haruna (stable)"}
+        const beta = {app: "org.kde.haruna", branch: "beta", ref: "org.kde.haruna/beta", title: "Haruna (beta)"}
+
+        verify(!launch.visible)
+        source.currentIndex = 1
+        apps.activated(0)
+        model.shaderFlatpaks = {applications: [stable, beta]}
+        verify(launch.visible && !launch.enabled)
+        apps.activated(2)
+        verify(launch.enabled)
+        panel.readOnly = true
+        verify(!launch.enabled)
+        panel.readOnly = false
+        findChild(panel, "shaderBudget").value = 192
+        launch.clicked()
+        compare(model.coldLaunchRequests, [[beta.app, beta.branch, 192]])
+        verify(!launch.enabled && result.visible)
+        model.flatpakColdLaunch = {ref: beta.ref, message: "Requested beta launch"}
+        compare(result.text, "Requested beta launch")
+        apps.activated(1)
+        verify(!result.visible && launch.enabled)
+        source.currentIndex = 0
+        findChild(panel, "shaderBudget").value = 128
     }
 
     function test_flatpakRetentionStaysWithBranch() {

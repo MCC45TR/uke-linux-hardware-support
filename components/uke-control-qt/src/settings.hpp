@@ -73,6 +73,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap localReport READ localReport NOTIFY localReportChanged)
   Q_PROPERTY(QVariantMap shaderShortcut READ shaderShortcut NOTIFY shaderShortcutChanged)
   Q_PROPERTY(QVariantMap shaderFlatpaks READ shaderFlatpaks NOTIFY shaderFlatpaksChanged)
+  Q_PROPERTY(QVariantMap flatpakColdLaunch READ flatpakColdLaunch NOTIFY flatpakColdLaunchChanged)
   Q_PROPERTY(QVariantMap thpShortcut READ thpShortcut NOTIFY thpShortcutChanged)
   Q_PROPERTY(QVariantMap fexShortcut READ fexShortcut NOTIFY fexShortcutChanged)
   Q_PROPERTY(bool fexAvailable READ hasFex CONSTANT)
@@ -201,6 +202,8 @@ class Settings : public QObject {
   QVariantMap shaderShortcut_;
   QFutureWatcher<QVariantMap> shaderFlatpaksJob_;
   QVariantMap shaderFlatpaks_;
+  QFutureWatcher<QVariantMap> flatpakColdLaunchJob_;
+  QVariantMap flatpakColdLaunch_;
   void startShaderShortcut(const QString &target, const QString &profile, const QString &branch,
                            int mib, bool automatic);
   QFutureWatcher<QVariantMap> thpShortcutJob_;
@@ -297,6 +300,7 @@ public:
   Q_INVOKABLE bool saveLocalReportSummary(const QUrl &url) const;
   QVariantMap shaderShortcut() const { return shaderShortcut_; }
   QVariantMap shaderFlatpaks() const { return shaderFlatpaks_; }
+  QVariantMap flatpakColdLaunch() const { return flatpakColdLaunch_; }
   QVariantMap thpShortcut() const { return thpShortcut_; }
   QVariantMap fexShortcut() const { return fexShortcut_; }
   bool hasFex() const { return uq::fexAvailable(); }
@@ -310,6 +314,7 @@ public:
   Q_INVOKABLE void createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic);
   Q_INVOKABLE void refreshShaderFlatpaks();
   Q_INVOKABLE void createFlatpakShaderShortcut(const QString &app, const QString &branch, int mib, bool automatic);
+  Q_INVOKABLE void launchFlatpakWithFreshCache(const QString &app, const QString &branch, int mib);
   QVariantMap kwinFallback() const { return kwinFallback_; }
   Q_INVOKABLE void runKwinFallback(const QString &profile, const QString &action);
   QVariantMap remoteDesktop() const { return remoteDesktop_; }
@@ -363,6 +368,7 @@ signals:
   void storageCopyChanged();
   void shaderShortcutChanged();
   void shaderFlatpaksChanged();
+  void flatpakColdLaunchChanged();
   void thpShortcutChanged();
   void fexShortcutChanged();
   void shaderRetentionChanged();

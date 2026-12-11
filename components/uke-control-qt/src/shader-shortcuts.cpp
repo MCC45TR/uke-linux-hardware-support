@@ -139,6 +139,28 @@ QVariantMap readFlatpakApps() {
     return {{"applications", applications}};
 }
 
+QVariantMap launchColdFlatpak(const QString &app, const QString &branch, int mib) {
+    const QString flatpak = QStringLiteral("/usr/bin/flatpak");
+    if (!boundedOutput(flatpak, {"info", "--show-ref", "--", app, branch}, 5000))
+        return {{"message", i18n("The selected Flatpak branch is unavailable. Refresh the application list.")}};
+
+    const auto running = boundedOutput(flatpak, {"ps", "--columns=application:full"}, 5000);
+    if (!running)
+        return {{"message", i18n("Could not check for an open copy of the Flatpak application.")}};
+    if (running->split('\n').contains(app.toLatin1()))
+        return {{"message", i18n("Close the running application before launching it with a fresh cache.")}};
+
+    QProcess launcher;
+    launcher.setProgram(QStringLiteral("/usr/bin/uke-shader-cache"));
+    launcher.setArguments({"--cold", "--branch", branch, "--size-mib", QString::number(mib), "flatpak", app, "--"});
+    launcher.setStandardInputFile(QProcess::nullDevice());
+    launcher.setStandardOutputFile(QProcess::nullDevice());
+    launcher.setStandardErrorFile(QProcess::nullDevice());
+    if (!launcher.startDetached())
+        return {{"message", i18n("The Mesa cache helper could not be started.")}};
+    return {{"message", i18n("Requested a fresh-cache launch of %1 (%2).", app, branch)}};
+}
+
 QByteArray readRetention(const QString &profile, const QString &branch, int keep, bool apply) {
     QStringList arguments;
     if (!branch.isEmpty())
@@ -243,6 +265,23 @@ void Settings::createShaderShortcut(const QString &executable, const QString &pr
 void Settings::createFlatpakShaderShortcut(const QString &app, const QString &branch, int mib, bool automatic) {
     if (!branch.isEmpty() && !shaderFlatpaks_.value("busy").toBool())
         startShaderShortcut(app, {}, branch, mib, automatic);
+}
+
+void Settings::launchFlatpakWithFreshCache(const QString &app, const QString &branch, int mib) {
+    if (!topic_ || topic_->id != "profiles" || restricted_ || fixture_.enabled ||
+        flatpakColdLaunch_.value("busy").toBool() || shaderFlatpaks_.value("busy").toBool() ||
+        !isFlatpakApp(app, branch) || mib < 1 || mib > 1024)
+        return;
+
+    const QString ref = app + '/' + branch;
+    flatpakColdLaunch_ = {{"busy", true}, {"ref", ref}};
+    connect(&flatpakColdLaunchJob_, &QFutureWatcher<QVariantMap>::finished, this, [this, ref] {
+        flatpakColdLaunch_ = flatpakColdLaunchJob_.result();
+        flatpakColdLaunch_.insert("ref", ref);
+        emit flatpakColdLaunchChanged();
+    }, Qt::SingleShotConnection);
+    flatpakColdLaunchJob_.setFuture(QtConcurrent::run(launchColdFlatpak, app, branch, mib));
+    emit flatpakColdLaunchChanged();
 }
 
 void Settings::refreshShaderFlatpaks() {

@@ -16,6 +16,7 @@ SettingsSection {
     readonly property var flatpakChoices: [{title: i18n("Choose an application"), ref: ""}].concat(flatpakApps)
     readonly property bool flatpakMode: source.currentIndex === 1
     readonly property var selectedApp: flatpakApps.find(app => app.ref === flatpakRef)
+    readonly property var coldLaunch: settings.flatpakColdLaunch ?? ({})
     readonly property var retention: settings.shaderRetention ?? ({})
     readonly property string retentionProfile: flatpakMode ? selectedApp?.app ?? "" : profile.text
     readonly property string retentionBranch: flatpakMode ? selectedApp?.branch ?? "" : ""
@@ -137,6 +138,26 @@ SettingsSection {
         type: panel.job.saved ? Kirigami.MessageType.Positive : Kirigami.MessageType.Warning
         text: panel.showResult ? panel.job.message || "" : ""
         visible: text.length > 0
+    }
+
+    FormCard.FormButtonDelegate {
+        objectName: "launchFlatpakWithFreshCache"
+        text: i18n("Launch with a fresh cache")
+        description: i18n("Use a temporary Mesa cache for this run. Existing caches are kept.")
+        icon.name: "media-playback-start"
+        visible: panel.flatpakMode
+        enabled: panel.editable && !panel.flatpakList.busy && !!panel.selectedApp && !panel.coldLaunch.busy
+        onClicked: {
+            const app = panel.selectedApp
+            panel.settings.launchFlatpakWithFreshCache(app.app, app.branch, size.value)
+        }
+    }
+    SettingsNote {
+        objectName: "flatpakColdLaunchResult"
+        visible: panel.flatpakMode && text.length > 0
+        text: panel.coldLaunch.ref === panel.selectedApp?.ref
+            ? panel.coldLaunch.busy ? i18n("Checking the selected Flatpak…") : panel.coldLaunch.message ?? ""
+            : ""
     }
 
     FormCard.FormSpinBoxDelegate {
