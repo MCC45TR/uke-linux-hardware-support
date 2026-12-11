@@ -4216,3 +4216,24 @@ msgstr "Sınırlandırılacak depolama aygıtında mevcut bir klasör seçin."
 
 msgid "Choose read and write limits."
 msgstr "Okuma ve yazma sınırlarını seçin."
+
+msgid "Hardware overlays off"
+msgstr "Donanım katmanlarını kapat"
+
+msgid "Excludes hardware overlay layers from KWin composition."
+msgstr "Donanım katmanlarını KWin birleştirmesinin dışında tutar."
+
+msgid "Hardware video scanout"
+msgstr "Donanımla doğrudan video gösterimi"
+
+msgid "Enables hardware overlays and the DRM plane color pipeline."
+msgstr "Donanım katmanlarını ve DRM düzleminin renk işleme yolunu etkinleştirir."
+
+msgid "Restore Hardware video scanout before configuring this profile."
+msgstr "Bu profili yapılandırmadan önce Donanımla doğrudan video gösterimi profilini geri alın."
+
+msgid "Restore Hardware overlays off before configuring this profile."
+msgstr "Bu profili yapılandırmadan önce Donanım katmanlarını kapat profilini geri alın."
+
+msgid "The hardware overlay fallback requires an updated Uke Control Core."
+msgstr "Donanım katmanı uyumluluk profili daha yeni bir Uke Control Core gerektiriyor."

@@ -382,6 +382,13 @@ private slots:
         {"profile", "software-cursor"}, {"state", "configured"}, {"effect", "next_compositor_start"}};
     sample.results["kwin-fallback.status.software-cursor"] = QJsonObject{{"data", configured}};
     sample.results["kwin-fallback.status.buffer-age-off"] = QJsonObject{{"data", configured}};
+    auto overlays = configured;
+    overlays["profile"] = "overlays-off";
+    sample.results["kwin-fallback.status.overlays-off"] = QJsonObject{{"data", overlays}};
+    auto video = configured;
+    video["profile"] = "video-scanout";
+    video["state"] = "unconfigured";
+    sample.results["kwin-fallback.status.video-scanout"] = QJsonObject{{"data", video}};
     Settings settings(sample);
     settings.runKwinFallback("software-cursor", "status");
     QVERIFY(settings.kwinFallback().isEmpty());
@@ -396,6 +403,12 @@ private slots:
     settings.runKwinFallback("buffer-age-off", "status");
     QVERIFY(!settings.kwinFallback().value("known").toBool());
     QVERIFY(!settings.kwinFallback().value("message").toString().isEmpty());
+    settings.runKwinFallback("overlays-off", "status");
+    QVERIFY(settings.kwinFallback().value("known").toBool());
+    QVERIFY(settings.kwinFallback().value("configured").toBool());
+    settings.runKwinFallback("video-scanout", "status");
+    QVERIFY(settings.kwinFallback().value("known").toBool());
+    QVERIFY(!settings.kwinFallback().value("configured").toBool());
   }
   void remoteDesktopOnlyRecognisesVerifiedLoopback() {
     auto sample = fixture;

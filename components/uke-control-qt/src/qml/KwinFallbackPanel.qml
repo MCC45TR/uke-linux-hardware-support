@@ -15,7 +15,9 @@ SettingsSection {
         { id: "software-cursor", title: i18n("Software cursor"), description: i18n("Draws the cursor as part of the composed scene.") },
         { id: "buffer-age-off", title: i18n("Full repaint"), description: i18n("Repaints the full output to investigate stale regions.") },
         { id: "plane-color-off", title: i18n("DRM plane color fallback"), description: i18n("Disables KWin’s DRM plane color pipeline.") },
-        { id: "compatibility", title: i18n("Combined compatibility"), description: i18n("Uses compositor rendering, software cursor and full repaint together.") }
+        { id: "compatibility", title: i18n("Combined compatibility"), description: i18n("Uses compositor rendering, software cursor and full repaint together.") },
+        { id: "overlays-off", title: i18n("Hardware overlays off"), description: i18n("Excludes hardware overlay layers from KWin composition.") },
+        { id: "video-scanout", title: i18n("Hardware video scanout"), description: i18n("Enables hardware overlays and the DRM plane color pipeline.") }
     ]
     property int selected: 0
     readonly property var profile: profiles[selected]

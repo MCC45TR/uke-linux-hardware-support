@@ -68,6 +68,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.65.0",
+      "date": "2026-12-11",
+      "summary": "Switch KWin hardware overlays off",
+      "changes": [
+        "Configure and restore the hardware overlay fallback from the Display preferences."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.64.0",
       "date": "2026-12-11",
       "summary": "Set disk limits for background commands",

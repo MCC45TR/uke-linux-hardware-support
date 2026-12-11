@@ -40,13 +40,20 @@ QVariantMap runFallback(const QString &profile, const QString &action) {
       return {{"profile", profile}, {"message", i18n("This profile path contains a file managed outside Uke Control.")}};
     if (error == "The selected profile supports Fedora KWin 6.8.3 and 6.8.4.")
       return {{"profile", profile}, {"message", i18n("The selected profile is unavailable for this KWin version.")}};
+    if (error == "Restore the conflicting KWin overlay profile first.")
+      return {{"profile", profile}, {"message", profile == "overlays-off"
+          ? i18n("Restore Hardware video scanout before configuring this profile.")
+          : i18n("Restore Hardware overlays off before configuring this profile.")}};
+    if (profile == "overlays-off" && error.startsWith("Choose direct-scanout-off, "))
+      return {{"profile", profile}, {"message", i18n("The hardware overlay fallback requires an updated Uke Control Core.")}};
   }
   return fallbackResult(profile, action, {});
 }
 }
 
 void Settings::runKwinFallback(const QString &profile, const QString &action) {
-  static const QStringList profiles{"direct-scanout-off", "software-cursor", "buffer-age-off", "plane-color-off", "compatibility"};
+  static const QStringList profiles{"direct-scanout-off", "software-cursor", "buffer-age-off", "plane-color-off",
+                                    "compatibility", "overlays-off", "video-scanout"};
   const bool mutating = action == "enable" || action == "restore";
   if (!topic_ || topic_->id != "display" || kwinFallback_.value("busy").toBool() ||
       !profiles.contains(profile) || (!mutating && action != "status") || (mutating && restricted_))
