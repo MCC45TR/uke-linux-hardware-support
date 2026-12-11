@@ -40,8 +40,8 @@ msgstr "Batterieffekt"
 msgid "Temperature"
 msgstr "Temperatur"
 
-msgid "Hold Volume Up to start"
-msgstr "Håll volym upp intryckt för att starta"
+msgid "Hold and release Volume Up to start"
+msgstr "Håll volym upp intryckt och släpp för att starta"
 
 msgid "Press Power to wake the screen"
 msgstr "Tryck på strömknappen för att väcka skärmen"

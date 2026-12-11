@@ -40,8 +40,8 @@ msgstr "电池功率"
 msgid "Temperature"
 msgstr "温度"
 
-msgid "Hold Volume Up to start"
-msgstr "长按音量增大键开机"
+msgid "Hold and release Volume Up to start"
+msgstr "长按并松开音量增大键开机"
 
 msgid "Press Power to wake the screen"
 msgstr "按电源键唤醒屏幕"

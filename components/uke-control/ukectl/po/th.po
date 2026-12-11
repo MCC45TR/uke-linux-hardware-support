@@ -40,8 +40,8 @@ msgstr "กำลังไฟของแบตเตอรี่"
 msgid "Temperature"
 msgstr "อุณหภูมิ"
 
-msgid "Hold Volume Up to start"
-msgstr "กดปุ่มเพิ่มเสียงค้างไว้เพื่อเปิดเครื่อง"
+msgid "Hold and release Volume Up to start"
+msgstr "กดปุ่มเพิ่มเสียงค้างไว้แล้วปล่อยเพื่อเปิดเครื่อง"
 
 msgid "Press Power to wake the screen"
 msgstr "กดปุ่มเปิดปิดเพื่อปลุกหน้าจอ"

@@ -40,8 +40,8 @@ msgstr "Akkuleistung"
 msgid "Temperature"
 msgstr "Temperatur"
 
-msgid "Hold Volume Up to start"
-msgstr "Zum Starten Lauter gedrückt halten"
+msgid "Hold and release Volume Up to start"
+msgstr "Zum Starten Lauter gedrückt halten und loslassen"
 
 msgid "Press Power to wake the screen"
 msgstr "Ein/Aus drücken, um den Bildschirm zu aktivieren"

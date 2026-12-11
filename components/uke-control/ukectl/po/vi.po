@@ -40,8 +40,8 @@ msgstr "Công suất pin"
 msgid "Temperature"
 msgstr "Nhiệt độ"
 
-msgid "Hold Volume Up to start"
-msgstr "Giữ nút Tăng âm lượng để khởi động"
+msgid "Hold and release Volume Up to start"
+msgstr "Giữ rồi thả nút Tăng âm lượng để khởi động"
 
 msgid "Press Power to wake the screen"
 msgstr "Nhấn nút Nguồn để bật màn hình"

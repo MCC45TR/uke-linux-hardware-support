@@ -40,8 +40,8 @@ msgstr "הספק הסוללה"
 msgid "Temperature"
 msgstr "טמפרטורה"
 
-msgid "Hold Volume Up to start"
-msgstr "יש ללחוץ לחיצה ממושכת על הגברת עוצמת הקול להפעלה"
+msgid "Hold and release Volume Up to start"
+msgstr "להפעלה יש ללחוץ לחיצה ממושכת על הגברת עוצמת הקול ואז לשחרר"
 
 msgid "Press Power to wake the screen"
 msgstr "יש ללחוץ על לחצן ההפעלה כדי להעיר את המסך"

@@ -40,8 +40,8 @@ msgstr "Pil gücü"
 msgid "Temperature"
 msgstr "Sıcaklık"
 
-msgid "Hold Volume Up to start"
-msgstr "Açmak için Ses Açma tuşunu basılı tutun"
+msgid "Hold and release Volume Up to start"
+msgstr "Açmak için Ses Açma tuşunu basılı tutup bırakın"
 
 msgid "Press Power to wake the screen"
 msgstr "Ekranı uyandırmak için Güç tuşuna basın"

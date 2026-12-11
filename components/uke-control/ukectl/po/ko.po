@@ -40,8 +40,8 @@ msgstr "배터리 전력"
 msgid "Temperature"
 msgstr "온도"
 
-msgid "Hold Volume Up to start"
-msgstr "시작하려면 음량 높이기 버튼을 길게 누르세요"
+msgid "Hold and release Volume Up to start"
+msgstr "시작하려면 음량 높이기 버튼을 길게 눌렀다 놓으세요"
 
 msgid "Press Power to wake the screen"
 msgstr "화면을 켜려면 전원 버튼을 누르세요"

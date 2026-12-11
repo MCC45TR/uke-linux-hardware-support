@@ -39,7 +39,7 @@ msgstr ""
 msgid "Temperature"
 msgstr ""
 
-msgid "Hold Volume Up to start"
+msgid "Hold and release Volume Up to start"
 msgstr ""
 
 msgid "Press Power to wake the screen"

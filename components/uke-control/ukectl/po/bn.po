@@ -40,8 +40,8 @@ msgstr "ব্যাটারির ক্ষমতা"
 msgid "Temperature"
 msgstr "তাপমাত্রা"
 
-msgid "Hold Volume Up to start"
-msgstr "চালু করতে ভলিউম বাড়ানোর বোতাম চেপে ধরুন"
+msgid "Hold and release Volume Up to start"
+msgstr "চালু করতে ভলিউম বাড়ানোর বোতাম চেপে ধরে ছেড়ে দিন"
 
 msgid "Press Power to wake the screen"
 msgstr "স্ক্রিন জাগাতে পাওয়ার বোতাম চাপুন"

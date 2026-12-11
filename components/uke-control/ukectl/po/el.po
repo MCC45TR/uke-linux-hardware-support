@@ -40,8 +40,8 @@ msgstr "Ισχύς μπαταρίας"
 msgid "Temperature"
 msgstr "Θερμοκρασία"
 
-msgid "Hold Volume Up to start"
-msgstr "Κρατήστε πατημένο το πλήκτρο αύξησης έντασης για εκκίνηση"
+msgid "Hold and release Volume Up to start"
+msgstr "Για εκκίνηση, κρατήστε πατημένο και αφήστε το πλήκτρο αύξησης έντασης"
 
 msgid "Press Power to wake the screen"
 msgstr "Πατήστε το πλήκτρο λειτουργίας για ενεργοποίηση της οθόνης"

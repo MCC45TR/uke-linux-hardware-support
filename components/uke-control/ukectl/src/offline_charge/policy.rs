@@ -82,13 +82,14 @@ pub(super) enum KeyEvent {
 pub(super) struct ChargingSession {
     screen_until: Option<Instant>,
     pressed: [Option<(usize, Instant)>; 2],
+    volume_start: Option<usize>,
     unplugged: Option<Instant>,
     blank: bool,
 }
 
 impl ChargingSession {
     pub(super) fn new() -> Self {
-        Self { screen_until: None, pressed: [None; 2], unplugged: None, blank: false }
+        Self { screen_until: None, pressed: [None; 2], volume_start: None, unplugged: None, blank: false }
     }
 
     pub(super) fn key_event(&mut self, source: usize, event: KeyEvent, now: Instant) -> bool {
@@ -103,11 +104,18 @@ impl ChargingSession {
                     self.screen_until = Some(now + SCREEN_ON);
                     return self.blank;
                 }
+                self.volume_start = None;
             }
             KeyEvent::Released(key) => {
                 let pressed = &mut self.pressed[key as usize];
-                if pressed.is_some_and(|(device, _)| device == source) {
-                    *pressed = None;
+                if let Some((device, deadline)) = *pressed {
+                    if device == source {
+                        *pressed = None;
+                        if key == Key::VolumeUp && now >= deadline {
+                            // The bootloader interprets Volume Up held during reboot as recovery.
+                            self.volume_start = Some(source);
+                        }
+                    }
                 }
             }
             KeyEvent::EventsDropped => {
@@ -116,17 +124,27 @@ impl ChargingSession {
                         *pressed = None;
                     }
                 }
+                if self.volume_start == Some(source) {
+                    self.volume_start = None;
+                }
             }
         }
         false
     }
 
     pub(super) fn boot_requested(&self, now: Instant) -> bool {
-        self.pressed.iter().flatten().any(|(_, deadline)| now >= *deadline)
+        self.volume_start.is_some() || self.power_deadline().is_some_and(|deadline| now >= deadline)
+    }
+
+    fn power_deadline(&self) -> Option<Instant> {
+        if self.pressed[Key::VolumeUp as usize].is_some() {
+            return None;
+        }
+        self.pressed[Key::Power as usize].map(|(_, deadline)| deadline)
     }
 
     pub(super) fn poll_timeout_ms(&self, now: Instant) -> i32 {
-        self.pressed.iter().flatten().map(|(_, deadline)| *deadline)
+        self.power_deadline().into_iter()
             .chain(self.screen_until)
             .map(|deadline| deadline.saturating_duration_since(now).as_nanos().div_ceil(1_000_000))
             .min().unwrap_or(MAX_POLL_MS as u128).min(MAX_POLL_MS as u128) as i32
@@ -231,14 +249,19 @@ mod tests {
         assert!(session.should_blank(at(31_000)));
         session.blanked(true);
         assert!(!session.key_event(2, KeyEvent::Pressed(Key::VolumeUp), at(32_000)));
-        assert_eq!(session.poll_timeout_ms(at(33_750)), 250);
-        assert_eq!(session.poll_timeout_ms(at(33_999) + Duration::from_micros(500)), 1);
+        assert_eq!(session.poll_timeout_ms(at(33_750)), 1000);
         session.key_event(1, KeyEvent::EventsDropped, at(33_999));
+        assert!(!session.boot_requested(at(34_000)));
+        session.key_event(2, KeyEvent::Released(Key::VolumeUp), at(34_000));
         assert!(session.boot_requested(at(34_000)));
         session.key_event(2, KeyEvent::EventsDropped, at(34_000));
         assert!(!session.boot_requested(at(34_500)));
         session.key_event(2, KeyEvent::Pressed(Key::VolumeUp), at(35_000));
         session.key_event(2, KeyEvent::Released(Key::VolumeUp), at(36_999));
         assert!(!session.boot_requested(at(37_000)));
+        session.key_event(1, KeyEvent::Pressed(Key::Power), at(38_000));
+        assert_eq!(session.poll_timeout_ms(at(39_750)), 250);
+        assert_eq!(session.poll_timeout_ms(at(39_999) + Duration::from_micros(500)), 1);
+        assert!(session.boot_requested(at(40_000)));
     }
 }

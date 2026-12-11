@@ -40,8 +40,8 @@ msgstr "Потужність акумулятора"
 msgid "Temperature"
 msgstr "Температура"
 
-msgid "Hold Volume Up to start"
-msgstr "Утримуйте кнопку збільшення гучності для запуску"
+msgid "Hold and release Volume Up to start"
+msgstr "Для запуску утримуйте, а потім відпустіть кнопку збільшення гучності"
 
 msgid "Press Power to wake the screen"
 msgstr "Натисніть кнопку живлення, щоб увімкнути екран"

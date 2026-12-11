@@ -40,8 +40,8 @@ msgstr "Výkon baterie"
 msgid "Temperature"
 msgstr "Teplota"
 
-msgid "Hold Volume Up to start"
-msgstr "Pro spuštění podržte tlačítko zvýšení hlasitosti"
+msgid "Hold and release Volume Up to start"
+msgstr "Pro spuštění podržte a uvolněte tlačítko zvýšení hlasitosti"
 
 msgid "Press Power to wake the screen"
 msgstr "Stisknutím tlačítka napájení probudíte displej"

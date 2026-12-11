@@ -40,8 +40,8 @@ msgstr "Akun teho"
 msgid "Temperature"
 msgstr "Lämpötila"
 
-msgid "Hold Volume Up to start"
-msgstr "Käynnistä pitämällä äänenvoimakkuuden lisäyspainiketta pohjassa"
+msgid "Hold and release Volume Up to start"
+msgstr "Käynnistä pitämällä äänenvoimakkuuden lisäyspainiketta pohjassa ja vapauttamalla se"
 
 msgid "Press Power to wake the screen"
 msgstr "Herätä näyttö painamalla virtapainiketta"

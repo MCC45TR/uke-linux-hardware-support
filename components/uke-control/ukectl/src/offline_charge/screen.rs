@@ -82,7 +82,7 @@ impl Screen {
         text.line(tr(c"Time remaining"), 382, 19, DIM, 120, 218);
         text.line(tr(c"Battery power"), 382, 19, DIM, 360, 218);
         text.line(tr(c"Temperature"), 382, 19, DIM, 600, 218);
-        text.line(tr(c"Hold Volume Up to start"), 423, 21, WHITE, CENTER, 670);
+        text.line(tr(c"Hold and release Volume Up to start"), 423, 21, WHITE, CENTER, 670);
         text.line(tr(c"Press Power to wake the screen"), 450, 17, DIM, CENTER, 670);
     }
 }

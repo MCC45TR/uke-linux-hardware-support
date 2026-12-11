@@ -40,8 +40,8 @@ msgstr "Daya baterai"
 msgid "Temperature"
 msgstr "Suhu"
 
-msgid "Hold Volume Up to start"
-msgstr "Tahan tombol Volume Naik untuk menyalakan"
+msgid "Hold and release Volume Up to start"
+msgstr "Tahan lalu lepas tombol Volume Naik untuk menyalakan"
 
 msgid "Press Power to wake the screen"
 msgstr "Tekan tombol Daya untuk menyalakan layar"

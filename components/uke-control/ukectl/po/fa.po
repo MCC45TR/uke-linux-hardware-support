@@ -40,8 +40,8 @@ msgstr "توان باتری"
 msgid "Temperature"
 msgstr "دما"
 
-msgid "Hold Volume Up to start"
-msgstr "برای راه‌اندازی دکمهٔ افزایش صدا را نگه دارید"
+msgid "Hold and release Volume Up to start"
+msgstr "برای راه‌اندازی دکمهٔ افزایش صدا را نگه دارید و رها کنید"
 
 msgid "Press Power to wake the screen"
 msgstr "برای روشن کردن صفحه دکمهٔ روشن/خاموش را فشار دهید"

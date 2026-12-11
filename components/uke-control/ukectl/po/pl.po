@@ -40,8 +40,8 @@ msgstr "Moc baterii"
 msgid "Temperature"
 msgstr "Temperatura"
 
-msgid "Hold Volume Up to start"
-msgstr "Przytrzymaj przycisk zwiększania głośności, aby uruchomić"
+msgid "Hold and release Volume Up to start"
+msgstr "Przytrzymaj i zwolnij przycisk zwiększania głośności, aby uruchomić"
 
 msgid "Press Power to wake the screen"
 msgstr "Naciśnij przycisk zasilania, aby wybudzić ekran"
