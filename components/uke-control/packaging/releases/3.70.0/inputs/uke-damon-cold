@@ -1,0 +1,263 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -Eeuo pipefail
+export LC_ALL=C
+umask 077
+
+damon=/sys/kernel/mm/damon/admin/kdamonds
+instance=$damon/0
+ownership=
+worker=
+schema=org.uke.control.damon-cold.v1
+
+error() { printf '%s\n' "$*" >&2; exit 1; }
+write_value() { printf '%s\n' "$1" > "$2"; }
+instance_id() { stat -Lc '%d:%i' -- "$instance" 2>/dev/null; }
+lock_damon() {
+    exec 9>/run/lock/uke-damon-reclaim-test.lock
+    flock -n 9 || error 'A Uke DAMON operation already holds this lock.'
+}
+
+target_start() {
+    local line name= real= effective= saved= fs=
+    local -a fields
+    while read -r name real effective saved fs; do
+        if [[ $name == Uid: ]]; then break; fi
+    done < "/proc/$pid/status" || return 1
+    [[ $name == Uid: && $real == "$caller" && $effective == "$caller" &&
+        $saved == "$caller" && $fs == "$caller" ]] || return 1
+    line=$(< "/proc/$pid/stat")
+    read -ra fields <<< "${line##*) }"
+    [[ ${fields[19]:-} =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "${fields[19]}"
+}
+
+scan_target_ranges() {
+    local range permissions offset device inode path key start end previous_end=0
+    local -A seen=()
+    local -a matched=()
+    while read -r range permissions offset device inode path; do
+        [[ $permissions == r--p && $inode =~ ^[1-9][0-9]*$ ]] || continue
+        [[ -n ${selected_inodes[$inode]:-} && $device =~ ^([0-9a-f]{1,8}):([0-9a-f]{1,8})$ ]] || continue
+        key="$((16#${BASH_REMATCH[1]})):$((16#${BASH_REMATCH[2]})):$inode"
+        [[ -n ${selected_files[$key]:-} ]] || continue
+        [[ -z ${seen[$key]:-} && $offset =~ ^[0-9a-f]{1,16}$ &&
+            $range =~ ^([0-9a-f]{1,15})-([0-9a-f]{1,15})$ ]] || return 1
+        start=$((16#${BASH_REMATCH[1]}))
+        end=$((16#${BASH_REMATCH[2]}))
+        (( end > start && start >= previous_end )) || return 1
+        previous_end=$end
+        seen[$key]=1
+        matched+=("$start $end $offset $key")
+    done < "$1" || return 1
+    (( ${#matched[@]} == ${#selected_files[@]} )) || return 1
+    printf '%s\n' "${matched[@]}"
+}
+
+target_range() {
+    scan_target_ranges "/proc/$pid/maps"
+}
+
+same_target() {
+    local live_start live_region
+    live_start=$(target_start) && [[ $live_start == "$started" ]] || return 1
+    live_region=$(target_range) && [[ $live_region == "$region" ]]
+}
+
+cleanup() {
+    [[ -n $ownership ]] || return 0
+    if [[ $(< "$damon/nr_kdamonds") != 1 || $(instance_id) != "$ownership" ]]; then
+        printf '%s\n' 'DAMON ownership changed during the session.' >&2
+        return 1
+    fi
+    if [[ $(< "$instance/state") == on ]]; then
+        [[ -n $worker && $(< "$instance/pid") == "$worker" ]] || return 1
+        write_value off "$instance/state" || return 1
+    fi
+    [[ $(< "$instance/state") == off && $(instance_id) == "$ownership" ]] || return 1
+    write_value 0 "$damon/nr_kdamonds" || return 1
+    [[ $(< "$damon/nr_kdamonds") == 0 ]] || return 1
+    ownership=
+}
+
+on_exit() {
+    local code=$?
+    trap - EXIT
+    cleanup || { printf '%s\n' 'Could not verify DAMON cleanup.' >&2; exit 1; }
+    exit "$code"
+}
+
+configure() {
+    local context=$instance/contexts/0 key value index start end rest range_path
+    local watermarks=schemes/0/watermarks/metric=none
+    if [[ $free_selected == true ]]; then
+        watermarks="schemes/0/watermarks/high=$free_high
+schemes/0/watermarks/mid=$free_mid
+schemes/0/watermarks/low=$free_low
+schemes/0/watermarks/interval_us=1000000
+schemes/0/watermarks/metric=free_mem_rate"
+    fi
+    write_value 1 "$instance/contexts/nr_contexts" || return 1
+    while IFS='=' read -r key value; do
+        write_value "$value" "$context/$key" || return 1
+        [[ $(< "$context/$key") == "$value" ]] || return 1
+    done <<CONF
+operations=fvaddr
+monitoring_attrs/intervals/sample_us=10000
+monitoring_attrs/intervals/aggr_us=100000
+monitoring_attrs/intervals/update_us=1000000
+monitoring_attrs/nr_regions/min=3
+monitoring_attrs/nr_regions/max=32
+targets/nr_targets=1
+targets/0/pid_target=$pid
+targets/0/regions/nr_regions=${#ranges[@]}
+schemes/nr_schemes=1
+schemes/0/action=cold
+schemes/0/apply_interval_us=250000
+schemes/0/access_pattern/sz/min=$page_size
+schemes/0/access_pattern/sz/max=$mapping_bytes
+schemes/0/access_pattern/nr_accesses/min=0
+schemes/0/access_pattern/nr_accesses/max=0
+schemes/0/access_pattern/age/min=$((idle_ms / 100))
+schemes/0/access_pattern/age/max=1000
+schemes/0/quotas/ms=2
+schemes/0/quotas/bytes=$((budget_kib * 1024))
+schemes/0/quotas/reset_interval_ms=1000
+$watermarks
+schemes/0/stats/max_nr_snapshots=16
+CONF
+    for index in "${!ranges[@]}"; do
+        read -r start end rest <<< "${ranges[index]}"
+        range_path=$context/targets/0/regions/$index
+        write_value "$start" "$range_path/start" && write_value "$end" "$range_path/end" || return 1
+        [[ $(< "$range_path/start") == "$start" && $(< "$range_path/end") == "$end" ]] || return 1
+    done
+}
+
+require_root() { (( EUID == 0 )) || error 'DAMON configuration requires root.'; }
+check_interface() {
+    [[ $(stat -f -c %t -- "$damon" 2>/dev/null) == 62656572 ]] || error 'DAMON sysfs is unavailable.'
+}
+usage() {
+    printf '%s\n' 'Usage: uke-damon-cold PID ABSOLUTE_FILE [--also ABSOLUTE_FILE]... [--idle-ms MILLISECONDS] [--budget-kib KIB_PER_SECOND] [--free-watermarks HIGH,MID,LOW]' \
+        'Select up to four private read-only file mappings in one process, up to 8 MiB combined.' \
+        'The minimum idle time is 100–10000 ms in 100 ms steps. The default is 600 ms.' \
+        'The budget is up to 512 KiB per second in whole kernel pages. The default is 512 KiB.' \
+        'Watermarks are descending free-memory rates per thousand, from 0 to 1000.'
+}
+
+main() {
+    if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; return; fi
+    (( $# >= 2 )) || { usage >&2; return 64; }
+    local pid=$1 file caller=${SUDO_UID:-$EUID}
+    local identity file_major file_minor file_inode started region start end page_size entry rest
+    local mapping_bytes=0
+    local -a files=("$2") ranges=()
+    local -A selected_files=() selected_inodes=()
+    local round stats tried advised snapshots idle_ms=600 budget_kib=512 seconds
+    local idle_selected=false budget_selected=false free_selected=false free_high free_mid free_low
+    local rate='(0|[1-9][0-9]{0,3})'
+    shift 2
+    while (( $# )); do
+        case "$1" in
+            --also)
+                [[ -n ${2-} && ${#files[@]} -lt 4 ]] || error 'Choose up to four file mappings.'
+                files+=("$2")
+                ;;
+            --idle-ms)
+                [[ $idle_selected == false && ${2-} =~ ^[1-9][0-9]{2,4}$ ]] &&
+                    (( $2 >= 100 && $2 <= 10000 && $2 % 100 == 0 )) ||
+                    error 'Choose one minimum idle interval of 100 to 10000 ms in 100 ms steps.'
+                idle_ms=$2 idle_selected=true
+                ;;
+            --budget-kib)
+                [[ $budget_selected == false && ${2-} =~ ^[1-9][0-9]{0,2}$ ]] && (( $2 <= 512 )) ||
+                    error 'Choose one budget of up to 512 KiB per second.'
+                budget_kib=$2 budget_selected=true
+                ;;
+            --free-watermarks)
+                [[ $free_selected == false && ${2-} =~ ^$rate,$rate,$rate$ ]] ||
+                    error 'Choose one set of free-memory watermarks with HIGH,MID,LOW.'
+                IFS=, read -r free_high free_mid free_low <<< "$2"
+                (( free_high <= 1000 && free_high > free_mid && free_mid > free_low )) ||
+                    error 'Watermarks must satisfy 1000 >= high > mid > low >= 0.'
+                free_selected=true
+                ;;
+            *) error 'Unknown DAMON cold-profile option.' ;;
+        esac
+        shift 2
+    done
+    [[ $pid =~ ^[1-9][0-9]{0,8}$ ]] && (( pid > 1 )) || error 'Choose a process PID.'
+    for file in "${files[@]}"; do
+        [[ $file == /* && -f $file ]] || error 'Choose an absolute regular-file path.'
+    done
+    require_root
+    for file in "${files[@]}"; do
+        identity=$(stat -Lc '%Hd %Ld %i' -- "$file") || error 'Cannot read the backing file identity.'
+        read -r file_major file_minor file_inode <<< "$identity"
+        identity=$file_major:$file_minor:$file_inode
+        [[ -z ${selected_files[$identity]:-} ]] || error 'Choose distinct backing files.'
+        selected_files[$identity]=1
+        selected_inodes[$file_inode]=1
+    done
+    started=$(target_start) || error 'The process must belong to the invoking account.'
+    region=$(target_range) || error 'Each file must have exactly one private read-only mapping.'
+    same_target || error 'The process mapping changed.'
+    page_size=$(getconf PAGE_SIZE)
+    mapfile -t ranges <<< "$region"
+    for entry in "${ranges[@]}"; do
+        read -r start end rest <<< "$entry"
+        (( end - start >= 3 * page_size && start % page_size == 0 && end % page_size == 0 )) ||
+            error 'Choose mappings of at least three complete pages each.'
+        mapping_bytes=$((mapping_bytes + end - start))
+        (( mapping_bytes <= 8388608 )) || error 'Keep the combined mapping size at or below 8 MiB.'
+    done
+    (( budget_kib * 1024 % page_size == 0 )) ||
+        error 'The byte budget must cover a whole number of kernel pages.'
+    seconds=$(( (idle_ms + 999) / 1000 + 2 ))
+    if (( seconds < 4 )); then seconds=4; fi
+    check_interface
+    lock_damon
+    [[ $(< "$damon/nr_kdamonds") == 0 ]] || error 'An existing DAMON instance owns the configuration.'
+    trap on_exit EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    write_value 1 "$damon/nr_kdamonds"
+    ownership=$(instance_id)
+    configure || error 'The kernel did not accept the fixed-range cold profile.'
+    same_target || error 'The process mapping changed before activation.'
+    trap '' INT HUP TERM
+    write_value on "$instance/state"
+    worker=$(< "$instance/pid")
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    [[ $worker =~ ^[1-9][0-9]*$ ]] || error 'The kernel did not report a DAMON worker.'
+    for (( round=0; round<2*seconds; round++ )); do
+        sleep 0.5
+        same_target || error 'The process or its mapping changed during monitoring.'
+    done
+    write_value update_schemes_stats "$instance/state"
+    stats=$instance/contexts/0/schemes/0/stats
+    tried=$(< "$stats/sz_tried")
+    advised=$(< "$stats/sz_applied")
+    snapshots=$(< "$stats/nr_snapshots")
+    [[ $tried =~ ^[0-9]+$ && $advised =~ ^[0-9]+$ && $snapshots =~ ^[0-9]+$ ]] ||
+        error 'The kernel reported malformed DAMON statistics.'
+    cleanup || error 'Could not verify DAMON cleanup.'
+    printf '{"schema":"%s","pid":%s,"mapping_bytes":%s,"attempted_bytes":%s,"advised_bytes":%s,"snapshots":%s' \
+        "$schema" "$pid" "$mapping_bytes" "$tried" "$advised" "$snapshots"
+    if (( ${#ranges[@]} > 1 )); then
+        printf ',"mapping_count":%s' "${#ranges[@]}"
+    fi
+    if [[ $idle_selected == true || $budget_selected == true ]]; then
+        printf ',"minimum_idle_ms":%s,"budget_bytes_per_second":%s,"observation_seconds":%s' \
+            "$idle_ms" "$((budget_kib * 1024))" "$seconds"
+    fi
+    if [[ $free_selected == true ]]; then
+        printf ',"watermarks":{"metric":"free_mem_rate","high":%s,"mid":%s,"low":%s,"interval_us":1000000}' \
+            "$free_high" "$free_mid" "$free_low"
+    fi
+    printf '}\n'
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
