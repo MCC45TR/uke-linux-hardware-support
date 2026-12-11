@@ -42,6 +42,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control 3.59.0",
+      "date": "2026-12-11",
+      "summary": "GPU display recording and shared audio buffers",
+      "changes": [
+        "Use --screen-conversion gpu to record either display through Iris while both outputs are enabled.",
+        "Use --audio-buffers shared to record from a compatible PipeWire source with shared PCM buffers."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.61.0",
       "date": "2026-12-11",
       "summary": "Run pressure-aware background commands",
