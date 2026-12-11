@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Wachten op de accu"
+
+msgid "Check battery"
+msgstr "Controleer de accu"
+
+msgid "Connected, battery discharging"
+msgstr "Lader aangesloten, accu loopt leeg"
+
+msgid "Charging"
+msgstr "Wordt opgeladen"
+
+msgid "Full"
+msgstr "Vol"
+
+msgid "Not charging"
+msgstr "Wordt niet opgeladen"
+
+msgid "Discharging"
+msgstr "Loopt leeg"
+
+msgid "Battery status unknown"
+msgstr "Accustatus onbekend"
+
+msgid "Time remaining"
+msgstr "Resterende tijd"
+
+msgid "Battery power"
+msgstr "Accuvermogen"
+
+msgid "Temperature"
+msgstr "Temperatuur"
+
+msgid "Hold Volume Up to start"
+msgstr "Houd Volume omhoog ingedrukt om te starten"
+
+msgid "Press Power to wake the screen"
+msgstr "Druk op de aan-uitknop om het scherm te wekken"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Laadlimieten {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "Start bij {lower}%"
+
+msgid "Stop at {upper}%"
+msgstr "Stop bij {upper}%"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} u {minutes} min"

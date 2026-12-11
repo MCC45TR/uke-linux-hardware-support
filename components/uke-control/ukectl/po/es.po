@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Esperando a la batería"
+
+msgid "Check battery"
+msgstr "Comprueba la batería"
+
+msgid "Connected, battery discharging"
+msgstr "Cargador conectado, batería descargándose"
+
+msgid "Charging"
+msgstr "Cargando"
+
+msgid "Full"
+msgstr "Llena"
+
+msgid "Not charging"
+msgstr "Sin cargar"
+
+msgid "Discharging"
+msgstr "Descargando"
+
+msgid "Battery status unknown"
+msgstr "Estado de la batería desconocido"
+
+msgid "Time remaining"
+msgstr "Tiempo restante"
+
+msgid "Battery power"
+msgstr "Potencia de la batería"
+
+msgid "Temperature"
+msgstr "Temperatura"
+
+msgid "Hold Volume Up to start"
+msgstr "Mantén pulsado Subir volumen para iniciar"
+
+msgid "Press Power to wake the screen"
+msgstr "Pulsa Encendido para activar la pantalla"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Límites de carga {lower} %–{upper} %"
+
+msgid "Start at {lower}%"
+msgstr "Inicio al {lower} %"
+
+msgid "Stop at {upper}%"
+msgstr "Fin al {upper} %"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} h {minutes} min"

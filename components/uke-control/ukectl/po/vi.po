@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Đang chờ pin"
+
+msgid "Check battery"
+msgstr "Kiểm tra pin"
+
+msgid "Connected, battery discharging"
+msgstr "Đã cắm sạc, pin đang xả"
+
+msgid "Charging"
+msgstr "Đang sạc"
+
+msgid "Full"
+msgstr "Đã đầy"
+
+msgid "Not charging"
+msgstr "Không sạc"
+
+msgid "Discharging"
+msgstr "Đang xả"
+
+msgid "Battery status unknown"
+msgstr "Không rõ trạng thái pin"
+
+msgid "Time remaining"
+msgstr "Thời gian còn lại"
+
+msgid "Battery power"
+msgstr "Công suất pin"
+
+msgid "Temperature"
+msgstr "Nhiệt độ"
+
+msgid "Hold Volume Up to start"
+msgstr "Giữ nút Tăng âm lượng để khởi động"
+
+msgid "Press Power to wake the screen"
+msgstr "Nhấn nút Nguồn để bật màn hình"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Giới hạn sạc {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "Bắt đầu ở {lower}%"
+
+msgid "Stop at {upper}%"
+msgstr "Dừng ở {upper}%"
+
+msgid "{minutes} min"
+msgstr "{minutes} phút"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} giờ {minutes} phút"

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "배터리 응답을 기다리는 중"
+
+msgid "Check battery"
+msgstr "배터리를 확인하세요"
+
+msgid "Connected, battery discharging"
+msgstr "충전기가 연결되었지만 배터리가 방전 중입니다"
+
+msgid "Charging"
+msgstr "충전 중"
+
+msgid "Full"
+msgstr "충전 완료"
+
+msgid "Not charging"
+msgstr "충전되지 않음"
+
+msgid "Discharging"
+msgstr "방전 중"
+
+msgid "Battery status unknown"
+msgstr "배터리 상태를 알 수 없음"
+
+msgid "Time remaining"
+msgstr "남은 시간"
+
+msgid "Battery power"
+msgstr "배터리 전력"
+
+msgid "Temperature"
+msgstr "온도"
+
+msgid "Hold Volume Up to start"
+msgstr "시작하려면 음량 높이기 버튼을 길게 누르세요"
+
+msgid "Press Power to wake the screen"
+msgstr "화면을 켜려면 전원 버튼을 누르세요"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "충전 범위 {lower}%~{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "{lower}%에서 시작"
+
+msgid "Stop at {upper}%"
+msgstr "{upper}%에서 중지"
+
+msgid "{minutes} min"
+msgstr "{minutes}분"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours}시간 {minutes}분"

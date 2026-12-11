@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Pil bekleniyor"
+
+msgid "Check battery"
+msgstr "Pili kontrol edin"
+
+msgid "Connected, battery discharging"
+msgstr "Şarj cihazı bağlı, pil boşalıyor"
+
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+msgid "Full"
+msgstr "Dolu"
+
+msgid "Not charging"
+msgstr "Şarj olmuyor"
+
+msgid "Discharging"
+msgstr "Pil boşalıyor"
+
+msgid "Battery status unknown"
+msgstr "Pil durumu bilinmiyor"
+
+msgid "Time remaining"
+msgstr "Kalan süre"
+
+msgid "Battery power"
+msgstr "Pil gücü"
+
+msgid "Temperature"
+msgstr "Sıcaklık"
+
+msgid "Hold Volume Up to start"
+msgstr "Açmak için Ses Açma tuşunu basılı tutun"
+
+msgid "Press Power to wake the screen"
+msgstr "Ekranı uyandırmak için Güç tuşuna basın"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Şarj sınırları %{lower}–%{upper}"
+
+msgid "Start at {lower}%"
+msgstr "%{lower} seviyesinde başlar"
+
+msgid "Stop at {upper}%"
+msgstr "%{upper} seviyesinde durur"
+
+msgid "{minutes} min"
+msgstr "{minutes} dk"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} sa {minutes} dk"

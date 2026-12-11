@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Odotetaan akkua"
+
+msgid "Check battery"
+msgstr "Tarkista akku"
+
+msgid "Connected, battery discharging"
+msgstr "Laturi liitetty, akun varaus purkautuu"
+
+msgid "Charging"
+msgstr "Ladataan"
+
+msgid "Full"
+msgstr "Täynnä"
+
+msgid "Not charging"
+msgstr "Ei lataudu"
+
+msgid "Discharging"
+msgstr "Varaus purkautuu"
+
+msgid "Battery status unknown"
+msgstr "Akun tila tuntematon"
+
+msgid "Time remaining"
+msgstr "Jäljellä oleva aika"
+
+msgid "Battery power"
+msgstr "Akun teho"
+
+msgid "Temperature"
+msgstr "Lämpötila"
+
+msgid "Hold Volume Up to start"
+msgstr "Käynnistä pitämällä äänenvoimakkuuden lisäyspainiketta pohjassa"
+
+msgid "Press Power to wake the screen"
+msgstr "Herätä näyttö painamalla virtapainiketta"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Latausrajat {lower} %–{upper} %"
+
+msgid "Start at {lower}%"
+msgstr "Aloitus kohdassa {lower} %"
+
+msgid "Stop at {upper}%"
+msgstr "Lopetus kohdassa {upper} %"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} t {minutes} min"

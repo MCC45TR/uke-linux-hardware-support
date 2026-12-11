@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: bn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "ব্যাটারির জন্য অপেক্ষা করা হচ্ছে"
+
+msgid "Check battery"
+msgstr "ব্যাটারি পরীক্ষা করুন"
+
+msgid "Connected, battery discharging"
+msgstr "চার্জার সংযুক্ত, ব্যাটারির চার্জ কমছে"
+
+msgid "Charging"
+msgstr "চার্জ হচ্ছে"
+
+msgid "Full"
+msgstr "সম্পূর্ণ চার্জ"
+
+msgid "Not charging"
+msgstr "চার্জ হচ্ছে না"
+
+msgid "Discharging"
+msgstr "চার্জ কমছে"
+
+msgid "Battery status unknown"
+msgstr "ব্যাটারির অবস্থা অজানা"
+
+msgid "Time remaining"
+msgstr "অবশিষ্ট সময়"
+
+msgid "Battery power"
+msgstr "ব্যাটারির ক্ষমতা"
+
+msgid "Temperature"
+msgstr "তাপমাত্রা"
+
+msgid "Hold Volume Up to start"
+msgstr "চালু করতে ভলিউম বাড়ানোর বোতাম চেপে ধরুন"
+
+msgid "Press Power to wake the screen"
+msgstr "স্ক্রিন জাগাতে পাওয়ার বোতাম চাপুন"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "চার্জের সীমা {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "{lower}% এ শুরু"
+
+msgid "Stop at {upper}%"
+msgstr "{upper}% এ বন্ধ"
+
+msgid "{minutes} min"
+msgstr "{minutes} মিনিট"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} ঘণ্টা {minutes} মিনিট"

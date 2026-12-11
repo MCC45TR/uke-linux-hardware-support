@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Очікування на акумулятор"
+
+msgid "Check battery"
+msgstr "Перевірте акумулятор"
+
+msgid "Connected, battery discharging"
+msgstr "Зарядний пристрій підключено, акумулятор розряджається"
+
+msgid "Charging"
+msgstr "Заряджання"
+
+msgid "Full"
+msgstr "Повністю заряджено"
+
+msgid "Not charging"
+msgstr "Не заряджається"
+
+msgid "Discharging"
+msgstr "Розряджання"
+
+msgid "Battery status unknown"
+msgstr "Стан акумулятора невідомий"
+
+msgid "Time remaining"
+msgstr "Залишилося часу"
+
+msgid "Battery power"
+msgstr "Потужність акумулятора"
+
+msgid "Temperature"
+msgstr "Температура"
+
+msgid "Hold Volume Up to start"
+msgstr "Утримуйте кнопку збільшення гучності для запуску"
+
+msgid "Press Power to wake the screen"
+msgstr "Натисніть кнопку живлення, щоб увімкнути екран"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Межі заряджання {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "Початок за {lower}%"
+
+msgid "Stop at {upper}%"
+msgstr "Зупинка за {upper}%"
+
+msgid "{minutes} min"
+msgstr "{minutes} хв"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} год {minutes} хв"

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Čeká se na baterii"
+
+msgid "Check battery"
+msgstr "Zkontrolujte baterii"
+
+msgid "Connected, battery discharging"
+msgstr "Nabíječka je připojena, baterie se vybíjí"
+
+msgid "Charging"
+msgstr "Nabíjení"
+
+msgid "Full"
+msgstr "Nabito"
+
+msgid "Not charging"
+msgstr "Nenabíjí se"
+
+msgid "Discharging"
+msgstr "Vybíjení"
+
+msgid "Battery status unknown"
+msgstr "Neznámý stav baterie"
+
+msgid "Time remaining"
+msgstr "Zbývající čas"
+
+msgid "Battery power"
+msgstr "Výkon baterie"
+
+msgid "Temperature"
+msgstr "Teplota"
+
+msgid "Hold Volume Up to start"
+msgstr "Pro spuštění podržte tlačítko zvýšení hlasitosti"
+
+msgid "Press Power to wake the screen"
+msgstr "Stisknutím tlačítka napájení probudíte displej"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Limity nabíjení {lower} %–{upper} %"
+
+msgid "Start at {lower}%"
+msgstr "Začátek při {lower} %"
+
+msgid "Stop at {upper}%"
+msgstr "Konec při {upper} %"
+
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} h {minutes} min"

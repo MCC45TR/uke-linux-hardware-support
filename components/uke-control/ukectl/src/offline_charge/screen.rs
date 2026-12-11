@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use super::Snapshot;
+use super::locale::translate as tr;
+use super::text::Text;
+use super::{ChargeLimits, ChargeSource, Snapshot};
 
 const BACKGROUND: u32 = 0x0b1018;
 const WHITE: u32 = 0xe9eef5;
@@ -22,26 +24,9 @@ impl Screen {
     }
 
     fn rect(&mut self, x: i32, y: i32, width: i32, height: i32, color: u32) {
-        let left = x.clamp(0, Self::WIDTH) as usize;
-        let right = x.saturating_add(width).clamp(0, Self::WIDTH) as usize;
-        if left >= right { return; }
-        for row in y.max(0)..y.saturating_add(height).min(Self::HEIGHT) {
-            let offset = (row * Self::WIDTH) as usize;
-            self.pixels[offset + left..offset + right].fill(color);
-        }
-    }
-
-    fn text(&mut self, text: &str, y: i32, scale: i32, color: u32, center: i32) {
-        let mut x = center - (text.len() as i32 * 6 * scale - scale) / 2;
-        for character in text.bytes() {
-            for (row, glyph) in glyph(character).iter().enumerate() {
-                for column in 0..5 {
-                    if *glyph & (1 << (4 - column)) != 0 {
-                        self.rect(x + column * scale, y + row as i32 * scale, scale, scale, color);
-                    }
-                }
-            }
-            x += 6 * scale;
+        for row in y..y + height {
+            let offset = (row * Self::WIDTH + x) as usize;
+            self.pixels[offset..offset + width as usize].fill(color);
         }
     }
 
@@ -49,151 +34,132 @@ impl Screen {
         self.pixels.fill(BACKGROUND);
         let good_health = snapshot.health == b"Good";
         let color = if snapshot.valid && good_health { GREEN } else { AMBER };
-        self.text("UKE", 16, 2, DIM, CENTER);
-        self.rect(285, 61, 150, 190, DIM);
-        self.rect(340, 49, 40, 12, DIM);
-        self.rect(293, 69, 134, 174, BACKGROUND);
+        self.rect(300, 48, 120, 154, DIM);
+        self.rect(344, 38, 32, 10, DIM);
+        self.rect(306, 54, 108, 142, BACKGROUND);
         if snapshot.valid {
-            let fill = 160 * snapshot.percent / 100;
-            self.rect(300, 236 - fill, 120, fill, color);
+            let fill = 132 * snapshot.percent / 100;
+            self.rect(311, 191 - fill, 98, fill, color);
         }
-        let percent = if snapshot.valid { format!("{}%", snapshot.percent) } else { "--%".into() };
-        self.text(&percent, 270, 7, WHITE, CENTER);
+        let Some(mut text) = Text::new(&mut self.pixels, Self::WIDTH, Self::HEIGHT) else { return; };
+        text.line("Uke", 10, 21, DIM, CENTER, 670);
+        let percent = if snapshot.valid { format!("{}%", snapshot.percent) } else { "—%".into() };
+        text.line(&percent, 206, 55, WHITE, CENTER, 670);
         let adapter_drain = snapshot.input_known && snapshot.online && snapshot.power_uw.is_some_and(|power| power < 0);
         let state = if !snapshot.valid {
-            "WAITING FOR BATTERY"
+            tr(c"Waiting for battery")
         } else if !good_health {
-            "CHECK BATTERY"
+            tr(c"Check battery")
         } else if adapter_drain {
-            "ADAPTER - BATTERY DRAINING"
+            tr(c"Connected, battery discharging")
         } else {
             match snapshot.status.as_slice() {
-                b"Charging" => "CHARGING",
-                b"Full" => "FULL",
-                b"Not charging" if snapshot.online => "NOT CHARGING",
-                b"Discharging" => "DISCHARGING",
-                _ => "STATUS UNKNOWN",
+                b"Charging" => tr(c"Charging"),
+                b"Full" => tr(c"Full"),
+                b"Not charging" if snapshot.online => tr(c"Not charging"),
+                b"Discharging" => tr(c"Discharging"),
+                _ => tr(c"Battery status unknown"),
             }
         };
-        self.text(state, 333, 2, color, CENTER);
-        let net_charging = snapshot.valid && good_health && snapshot.input_known && snapshot.online
-            && snapshot.status == b"Charging" && snapshot.power_uw.is_some_and(|power| power > 0);
-        let time = snapshot.full_seconds.filter(|seconds| net_charging && *seconds > 0)
-            .map_or_else(|| "-- MIN".into(), |seconds| format!("{} MIN", seconds.saturating_add(59) / 60));
+        text.line(state, 274, 26, color, CENTER, 670);
+
+        if snapshot.valid {
+            if let Some(source) = snapshot.source {
+                text.line(source_name(source), 308, 20, WHITE, 190, 310);
+            }
+            if let Some(limits) = limits_text(snapshot.limits) {
+                text.line(&limits, 308, 20, WHITE, 530, 310);
+            }
+        }
+
         let power = snapshot.power_uw.filter(|_| snapshot.valid)
-            .map_or_else(|| "-- W".into(), |power| format!("{}W", decimal(power / 100_000)));
+            .map_or_else(|| "— W".into(), |power| format!("{} W", decimal(power / 100_000)));
         let temperature = snapshot.temperature_decic.filter(|_| snapshot.valid)
-            .map_or_else(|| "-- C".into(), |temperature| format!("{}C", decimal(temperature)));
-        self.text(&time, 390, 2, WHITE, 120);
-        self.text(&power, 390, 2, WHITE, 360);
-        self.text(&temperature, 390, 2, WHITE, 600);
-        self.text("TO FULL", 416, 1, DIM, 120);
-        self.text(if snapshot.power_estimated { "BATTERY ESTIMATE" } else { "BATTERY" }, 416, 1, DIM, 360);
-        self.text("TEMP", 416, 1, DIM, 600);
-        self.text("HOLD POWER TO START", 459, 1, DIM, CENTER);
+            .map_or_else(|| "— °C".into(), |temperature| format!("{} °C", decimal(temperature)));
+        text.line(&remaining_time(snapshot, good_health), 349, 26, WHITE, 120, 218);
+        text.line(&power, 349, 26, WHITE, 360, 218);
+        text.line(&temperature, 349, 26, WHITE, 600, 218);
+        text.line(tr(c"Time remaining"), 382, 19, DIM, 120, 218);
+        text.line(tr(c"Battery power"), 382, 19, DIM, 360, 218);
+        text.line(tr(c"Temperature"), 382, 19, DIM, 600, 218);
+        text.line(tr(c"Hold Volume Up to start"), 423, 21, WHITE, CENTER, 670);
+        text.line(tr(c"Press Power to wake the screen"), 450, 17, DIM, CENTER, 670);
     }
+}
+
+fn source_name(source: ChargeSource) -> &'static str {
+    match source {
+        ChargeSource::Sdp => "USB SDP",
+        ChargeSource::Dcp => "USB DCP",
+        ChargeSource::Cdp => "USB CDP",
+        ChargeSource::Aca => "USB ACA",
+        ChargeSource::TypeC => "USB-C",
+        ChargeSource::Pd => "USB PD",
+        ChargeSource::PdDrp => "USB PD (DRP)",
+        ChargeSource::Pps => "USB PD (PPS)",
+        ChargeSource::Hvdcp => "HVDCP",
+        ChargeSource::Hvdcp3 => "HVDCP 3",
+        ChargeSource::Hvdcp3Plus => "HVDCP 3+",
+        ChargeSource::Hvdcp3ClassB => "HVDCP 3 (Class B)",
+    }
+}
+
+fn limits_text(limits: ChargeLimits) -> Option<String> {
+    match (limits.lower, limits.upper) {
+        (Some(lower), Some(upper)) => Some(tr(c"Charge limits {lower}%–{upper}%")
+            .replace("{lower}", &lower.to_string()).replace("{upper}", &upper.to_string())),
+        (Some(lower), None) => Some(tr(c"Start at {lower}%").replace("{lower}", &lower.to_string())),
+        (None, Some(upper)) => Some(tr(c"Stop at {upper}%").replace("{upper}", &upper.to_string())),
+        (None, None) => None,
+    }
+}
+
+fn remaining_time(snapshot: &Snapshot, good_health: bool) -> String {
+    let net_charging = snapshot.valid && good_health && snapshot.input_known && snapshot.online
+        && snapshot.status == b"Charging" && snapshot.power_uw.is_some_and(|power| power > 0);
+    let Some(seconds) = snapshot.full_seconds.filter(|seconds| net_charging && *seconds > 0) else {
+        return "—".into();
+    };
+    let minutes = seconds.saturating_add(59) / 60;
+    if minutes < 60 {
+        return tr(c"{minutes} min").replace("{minutes}", &minutes.to_string());
+    }
+    tr(c"{hours} h {minutes} min")
+        .replace("{hours}", &(minutes / 60).to_string()).replace("{minutes}", &(minutes % 60).to_string())
 }
 
 fn decimal(tenths: i64) -> String {
-    let amount = tenths.unsigned_abs();
-    let sign = if tenths < 0 { "-" } else { "" };
-    format!("{sign}{}.{}", amount / 10, amount % 10)
-}
-
-fn glyph(character: u8) -> [u8; 7] {
-    match character {
-        b'A' => [14, 17, 17, 31, 17, 17, 17],
-        b'B' => [30, 17, 17, 30, 17, 17, 30],
-        b'C' => [14, 17, 16, 16, 16, 17, 14],
-        b'D' => [30, 17, 17, 17, 17, 17, 30],
-        b'E' => [31, 16, 16, 30, 16, 16, 31],
-        b'F' => [31, 16, 16, 30, 16, 16, 16],
-        b'G' => [14, 17, 16, 23, 17, 17, 14],
-        b'H' => [17, 17, 17, 31, 17, 17, 17],
-        b'I' => [14, 4, 4, 4, 4, 4, 14],
-        b'J' => [7, 2, 2, 2, 2, 18, 12],
-        b'K' => [17, 18, 20, 24, 20, 18, 17],
-        b'L' => [16, 16, 16, 16, 16, 16, 31],
-        b'M' => [17, 27, 21, 21, 17, 17, 17],
-        b'N' => [17, 25, 21, 19, 17, 17, 17],
-        b'O' => [14, 17, 17, 17, 17, 17, 14],
-        b'P' => [30, 17, 17, 30, 16, 16, 16],
-        b'Q' => [14, 17, 17, 17, 21, 18, 13],
-        b'R' => [30, 17, 17, 30, 20, 18, 17],
-        b'S' => [15, 16, 16, 14, 1, 1, 30],
-        b'T' => [31, 4, 4, 4, 4, 4, 4],
-        b'U' => [17, 17, 17, 17, 17, 17, 14],
-        b'V' => [17, 17, 17, 17, 17, 10, 4],
-        b'W' => [17, 17, 17, 21, 21, 21, 10],
-        b'X' => [17, 17, 10, 4, 10, 17, 17],
-        b'Y' => [17, 17, 10, 4, 4, 4, 4],
-        b'Z' => [31, 1, 2, 4, 8, 16, 31],
-        b'0' => [14, 17, 19, 21, 25, 17, 14],
-        b'1' => [4, 12, 4, 4, 4, 4, 14],
-        b'2' => [14, 17, 1, 2, 4, 8, 31],
-        b'3' => [30, 1, 1, 14, 1, 1, 30],
-        b'4' => [2, 6, 10, 18, 31, 2, 2],
-        b'5' => [31, 16, 16, 30, 1, 1, 30],
-        b'6' => [14, 16, 16, 30, 17, 17, 14],
-        b'7' => [31, 1, 2, 4, 8, 8, 8],
-        b'8' => [14, 17, 17, 14, 17, 17, 14],
-        b'9' => [14, 17, 17, 15, 1, 1, 14],
-        b'%' => [17, 2, 2, 4, 8, 8, 17],
-        b'-' => [0, 0, 0, 31, 0, 0, 0],
-        b'.' => [0, 0, 0, 0, 0, 6, 6],
-        _ => [0; 7],
-    }
+    let magnitude = tenths.unsigned_abs();
+    let sign = if tenths < 0 { "−" } else { "" };
+    format!("{sign}{}.{}", magnitude / 10, magnitude % 10)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn charging() -> Snapshot {
-        Snapshot {
-            valid: true, input_known: true, online: true, power_estimated: true, percent: 80,
-            status: b"Charging".to_vec(), health: b"Good".to_vec(), power_uw: Some(950_000),
-            temperature_decic: None, full_seconds: None,
-        }
-    }
-
     #[test]
-    fn charge_time_requires_positive_battery_flow_and_valid_telemetry() {
-        let mut screen = Screen::new();
-        let mut sample = charging();
-        screen.render(&sample);
-        let charging = screen.pixels.clone();
-        sample.full_seconds = Some(600);
-        screen.render(&sample);
-        assert_ne!(charging, screen.pixels);
+    fn formats_hours_and_minutes_only_while_net_charging() {
+        let mut sample = Snapshot {
+            valid: true, input_known: true, online: true, percent: 80, status: b"Charging".to_vec(),
+            health: b"Good".to_vec(), power_uw: Some(950_000), full_seconds: Some(2616),
+            ..Snapshot::default()
+        };
+        assert_eq!(remaining_time(&sample, true), "44 min");
+        sample.full_seconds = Some(3601);
+        assert_eq!(remaining_time(&sample, true), "1 h 1 min");
         for power in [None, Some(-950_000), Some(0)] {
             sample.power_uw = power;
-            sample.full_seconds = Some(600);
-            screen.render(&sample);
-            let without_time = screen.pixels.clone();
-            sample.full_seconds = None;
-            screen.render(&sample);
-            assert_eq!(screen.pixels, without_time);
+            assert_eq!(remaining_time(&sample, true), "—");
         }
-        sample.valid = false;
-        sample.power_uw = Some(700_000);
-        screen.render(&sample);
-        let missing = screen.pixels.clone();
-        sample.power_uw = None;
-        screen.render(&sample);
-        assert_eq!(screen.pixels, missing);
     }
 
     #[test]
-    fn preserves_published_offline_charging_screen_pixels() {
-        let Some(reference) = std::env::var_os("UKE_OFFLINE_SCREEN_REFERENCE") else { return; };
-        let mut image = b"P6\n720 480\n255\n".to_vec();
+    fn shapes_unicode_into_the_existing_drm_pixel_format() {
         let mut screen = Screen::new();
-        screen.render(&charging());
-        for pixel in screen.pixels {
-            image.extend([(pixel >> 16) as u8, (pixel >> 8) as u8, pixel as u8]);
-        }
-        assert!(image == std::fs::read(reference).unwrap(), "Rust screen differs from the published C++ screen");
-        println!("Rust offline charge screen pixels match the published reference");
+        let mut text = Text::new(&mut screen.pixels, Screen::WIDTH, Screen::HEIGHT).unwrap();
+        text.line("Şarj oluyor", 20, 26, WHITE, CENTER, 670);
+        drop(text);
+        assert!(screen.pixels.iter().any(|pixel| pixel & 0xffffff != BACKGROUND));
     }
 }

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Αναμονή για την μπαταρία"
+
+msgid "Check battery"
+msgstr "Ελέγξτε την μπαταρία"
+
+msgid "Connected, battery discharging"
+msgstr "Ο φορτιστής είναι συνδεδεμένος, η μπαταρία αποφορτίζεται"
+
+msgid "Charging"
+msgstr "Φόρτιση"
+
+msgid "Full"
+msgstr "Πλήρης φόρτιση"
+
+msgid "Not charging"
+msgstr "Δεν φορτίζει"
+
+msgid "Discharging"
+msgstr "Αποφόρτιση"
+
+msgid "Battery status unknown"
+msgstr "Άγνωστη κατάσταση μπαταρίας"
+
+msgid "Time remaining"
+msgstr "Χρόνος που απομένει"
+
+msgid "Battery power"
+msgstr "Ισχύς μπαταρίας"
+
+msgid "Temperature"
+msgstr "Θερμοκρασία"
+
+msgid "Hold Volume Up to start"
+msgstr "Κρατήστε πατημένο το πλήκτρο αύξησης έντασης για εκκίνηση"
+
+msgid "Press Power to wake the screen"
+msgstr "Πατήστε το πλήκτρο λειτουργίας για ενεργοποίηση της οθόνης"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Όρια φόρτισης {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "Έναρξη στο {lower}%"
+
+msgid "Stop at {upper}%"
+msgstr "Διακοπή στο {upper}%"
+
+msgid "{minutes} min"
+msgstr "{minutes} λεπ."
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} ώρ. {minutes} λεπ."

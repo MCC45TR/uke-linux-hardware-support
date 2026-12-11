@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "正在等待電池回應"
+
+msgid "Check battery"
+msgstr "請檢查電池"
+
+msgid "Connected, battery discharging"
+msgstr "已連接充電器，電池正在放電"
+
+msgid "Charging"
+msgstr "正在充電"
+
+msgid "Full"
+msgstr "已充飽"
+
+msgid "Not charging"
+msgstr "未充電"
+
+msgid "Discharging"
+msgstr "正在放電"
+
+msgid "Battery status unknown"
+msgstr "電池狀態未知"
+
+msgid "Time remaining"
+msgstr "剩餘時間"
+
+msgid "Battery power"
+msgstr "電池功率"
+
+msgid "Temperature"
+msgstr "溫度"
+
+msgid "Hold Volume Up to start"
+msgstr "長按音量增加鍵開機"
+
+msgid "Press Power to wake the screen"
+msgstr "按電源鍵喚醒螢幕"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "充電範圍 {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "在 {lower}% 開始"
+
+msgid "Stop at {upper}%"
+msgstr "在 {upper}% 停止"
+
+msgid "{minutes} min"
+msgstr "{minutes} 分鐘"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} 小時 {minutes} 分鐘"

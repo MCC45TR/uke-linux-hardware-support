@@ -13,7 +13,7 @@ use crate::process;
 use crate::service_event::SignalMask;
 
 use super::input::{Input, Termination};
-use super::policy::{ChargingSession, PowerKey};
+use super::policy::{ChargingSession, KeyEvent};
 use super::sampler::{self, Sampler};
 use super::screen::Screen;
 use super::Snapshot;
@@ -50,6 +50,7 @@ fn wait(waiters: &mut [libc::pollfd], timeout: libc::c_int) -> io::Result<()> {
 }
 
 fn charge_screen() -> io::Result<()> {
+    super::locale::initialize();
     let _mask = SignalMask::block_termination()?;
     let termination = Termination::open()?;
     if Path::new("/run/plymouth/pid").exists() {
@@ -75,9 +76,11 @@ fn run_session(
     let mut next_input_probe = Some(now);
     let mut display = None::<(OfflineDisplay, Screen)>;
     let mut keys = Vec::<Input>::new();
-    let mut session = ChargingSession::new(now);
+    let mut session = ChargingSession::new();
     let mut sampler = Sampler::new(now);
+    let mut detail_sampler = Sampler::new(now);
     let mut snapshot = Snapshot::default();
+    let mut details = Snapshot::default();
     let mut rendered = snapshot.clone();
     let mut prior = String::new();
     let mut output = io::stdout().lock();
@@ -85,9 +88,10 @@ fn run_session(
     output.flush()?;
     while !termination.pending() {
         let now = Instant::now();
-        for key in &keys {
+        for key in &mut keys {
+            let source = key.index;
             key.drain(|event| {
-                if session.power_key(event, now) {
+                if session.key_event(source, event, now) {
                     if let Some((display, screen)) = &mut display {
                         if rendered != snapshot {
                             screen.render(&snapshot);
@@ -108,18 +112,6 @@ fn run_session(
             if session.poweroff_requested(&sample, now) {
                 return power("poweroff", "poweroff_request_failed");
             }
-            if !session.is_blank() && rendered != sample {
-                if let Some((panel, screen)) = &mut display {
-                    screen.render(&sample);
-                    match panel.show(&screen.pixels, dimensions.0, dimensions.1) {
-                        Ok(()) => rendered = sample.clone(),
-                        Err(error) => {
-                            eprintln!("Offline charging display stopped: {error}");
-                            display = None;
-                        }
-                    }
-                }
-            }
             let capacity = if sample.valid { sample.percent.to_string() } else { "unknown".into() };
             let state = format!("{capacity}/{}/{}", String::from_utf8_lossy(&sample.status), String::from_utf8_lossy(&sample.health));
             if state != prior {
@@ -128,6 +120,29 @@ fn run_session(
                 prior = state;
             }
             snapshot = sample;
+        }
+        let visible = display.is_some() && !session.is_blank();
+        let stamp = snapshot.stamp;
+        if let Some(detail) = detail_sampler.update_when(now, visible && snapshot.online, || sampler::details(&sys, stamp)) {
+            details = detail;
+        }
+        snapshot.source = None;
+        snapshot.limits = Default::default();
+        if visible && snapshot.online && details.stamp == stamp {
+            snapshot.source = details.source;
+            snapshot.limits = details.limits;
+        }
+        if visible && rendered != snapshot {
+            if let Some((panel, screen)) = &mut display {
+                screen.render(&snapshot);
+                match panel.show(&screen.pixels, dimensions.0, dimensions.1) {
+                    Ok(()) => rendered = snapshot.clone(),
+                    Err(error) => {
+                        eprintln!("Offline charging display stopped: {error}");
+                        display = None;
+                    }
+                }
+            }
         }
         if next_display_probe.is_some_and(|next| now >= next.min(readiness)) {
             if now >= readiness {
@@ -150,18 +165,25 @@ fn run_session(
         if next_input_probe.is_some_and(|next| now >= next.min(readiness)) {
             if now >= readiness {
                 next_input_probe = None;
-                eprintln!("Offline charging power key unavailable; unplug shutdown remains active.");
+                eprintln!("Offline charging key discovery ended; unplug shutdown remains active.");
             } else {
-                keys = Input::power_keys(&input);
-                next_input_probe = keys.is_empty().then_some(now + Duration::from_secs(1));
+                let discovered = Input::discover(&input, &keys);
+                keys.extend(discovered);
+                let complete = keys.iter().any(|key| key.accepts_power) && keys.iter().any(|key| key.accepts_volume);
+                next_input_probe = (!complete).then_some(now + Duration::from_secs(1));
             }
         }
         if let Some((display, _)) = &display {
-            if session.should_blank(now) { session.blanked(display.blank(true)); }
+            if session.should_blank(now) {
+                session.blanked(display.blank(true));
+                details = Snapshot::default();
+            }
+        } else {
+            session.should_blank(now);
         }
         let mut waiters: Vec<_> = keys.iter().map(Input::waiter).collect();
         waiters.push(termination.waiter());
-        if let Some(fd) = sampler.descriptor() {
+        for fd in [sampler.descriptor(), detail_sampler.descriptor()].into_iter().flatten() {
             waiters.push(libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
         }
         let now = Instant::now();
@@ -173,8 +195,11 @@ fn run_session(
         wait(&mut waiters, timeout)?;
         for (index, waiter) in waiters[..keys.len()].iter().enumerate().rev() {
             if waiter.revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
-                keys.remove(index);
-                session.power_key(PowerKey::EventsDropped, Instant::now());
+                let source = keys.remove(index).index;
+                session.key_event(source, KeyEvent::EventsDropped, Instant::now());
+                if Instant::now() < readiness {
+                    next_input_probe = Some(Instant::now());
+                }
             }
         }
     }

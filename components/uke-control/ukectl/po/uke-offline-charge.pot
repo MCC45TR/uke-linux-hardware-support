@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr ""
+
+msgid "Check battery"
+msgstr ""
+
+msgid "Connected, battery discharging"
+msgstr ""
+
+msgid "Charging"
+msgstr ""
+
+msgid "Full"
+msgstr ""
+
+msgid "Not charging"
+msgstr ""
+
+msgid "Discharging"
+msgstr ""
+
+msgid "Battery status unknown"
+msgstr ""
+
+msgid "Time remaining"
+msgstr ""
+
+msgid "Battery power"
+msgstr ""
+
+msgid "Temperature"
+msgstr ""
+
+msgid "Hold Volume Up to start"
+msgstr ""
+
+msgid "Press Power to wake the screen"
+msgstr ""
+
+#. Keep the names inside braces unchanged.
+msgid "Charge limits {lower}%–{upper}%"
+msgstr ""
+
+#. Keep the names inside braces unchanged.
+msgid "Start at {lower}%"
+msgstr ""
+
+#. Keep the names inside braces unchanged.
+msgid "Stop at {upper}%"
+msgstr ""
+
+#. Keep the names inside braces unchanged.
+msgid "{minutes} min"
+msgstr ""
+
+#. Keep the names inside braces unchanged.
+msgid "{hours} h {minutes} min"
+msgstr ""

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "Menunggu baterai"
+
+msgid "Check battery"
+msgstr "Periksa baterai"
+
+msgid "Connected, battery discharging"
+msgstr "Pengisi daya terhubung, baterai sedang terkuras"
+
+msgid "Charging"
+msgstr "Mengisi daya"
+
+msgid "Full"
+msgstr "Penuh"
+
+msgid "Not charging"
+msgstr "Tidak mengisi daya"
+
+msgid "Discharging"
+msgstr "Daya baterai berkurang"
+
+msgid "Battery status unknown"
+msgstr "Status baterai tidak diketahui"
+
+msgid "Time remaining"
+msgstr "Waktu tersisa"
+
+msgid "Battery power"
+msgstr "Daya baterai"
+
+msgid "Temperature"
+msgstr "Suhu"
+
+msgid "Hold Volume Up to start"
+msgstr "Tahan tombol Volume Naik untuk menyalakan"
+
+msgid "Press Power to wake the screen"
+msgstr "Tekan tombol Daya untuk menyalakan layar"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "Batas pengisian {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "Mulai pada {lower}%"
+
+msgid "Stop at {upper}%"
+msgstr "Berhenti pada {upper}%"
+
+msgid "{minutes} min"
+msgstr "{minutes} mnt"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} jam {minutes} mnt"

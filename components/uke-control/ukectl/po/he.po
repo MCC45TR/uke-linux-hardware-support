@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: uke-offline-charge\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for battery"
+msgstr "ממתין לסוללה"
+
+msgid "Check battery"
+msgstr "יש לבדוק את הסוללה"
+
+msgid "Connected, battery discharging"
+msgstr "המטען מחובר והסוללה מתרוקנת"
+
+msgid "Charging"
+msgstr "בטעינה"
+
+msgid "Full"
+msgstr "מלאה"
+
+msgid "Not charging"
+msgstr "לא בטעינה"
+
+msgid "Discharging"
+msgstr "מתרוקנת"
+
+msgid "Battery status unknown"
+msgstr "מצב הסוללה לא ידוע"
+
+msgid "Time remaining"
+msgstr "זמן שנותר"
+
+msgid "Battery power"
+msgstr "הספק הסוללה"
+
+msgid "Temperature"
+msgstr "טמפרטורה"
+
+msgid "Hold Volume Up to start"
+msgstr "יש ללחוץ לחיצה ממושכת על הגברת עוצמת הקול להפעלה"
+
+msgid "Press Power to wake the screen"
+msgstr "יש ללחוץ על לחצן ההפעלה כדי להעיר את המסך"
+
+msgid "Charge limits {lower}%–{upper}%"
+msgstr "גבולות טעינה {lower}%–{upper}%"
+
+msgid "Start at {lower}%"
+msgstr "התחלה ב־{lower}%"
+
+msgid "Stop at {upper}%"
+msgstr "עצירה ב־{upper}%"
+
+msgid "{minutes} min"
+msgstr "{minutes} דק׳"
+
+msgid "{hours} h {minutes} min"
+msgstr "{hours} שע׳ ו־{minutes} דק׳"
