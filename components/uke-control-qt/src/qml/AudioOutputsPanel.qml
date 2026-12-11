@@ -24,6 +24,7 @@ SettingsSection {
 
     Controls.TabBar {
         id: direction
+        objectName: "audioDirection"
         Layout.fillWidth: true
         onCurrentIndexChanged: if (panel.outputs) panel.outputs.setMode(direction.currentIndex)
         Controls.TabButton {
@@ -103,5 +104,11 @@ SettingsSection {
             : panel.inputMode ? i18n("Refresh microphones") : i18n("Refresh audio outputs")
         enabled: !panel.state.busy
         onClicked: panel.outputs.refresh()
+    }
+    InformationGrid {
+        objectName: "audioReceiverCapabilities"
+        Layout.fillWidth: true
+        sections: !panel.inputMode && !panel.streamMode && !panel.state.busy
+            ? panel.state.receivers || [] : []
     }
 }

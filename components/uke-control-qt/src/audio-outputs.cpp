@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MIT
 #include "audio-outputs.hpp"
 #include <KLocalizedString>
+#include <QDir>
+#include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QRegularExpression>
+#include <QSet>
 #include <QtConcurrent/QtConcurrentRun>
 #include <algorithm>
 #include <limits>
@@ -67,6 +71,90 @@ QString audioLabel(QString label) {
     return label.replace('<', QChar(0x2039)).replace('>', QChar(0x203a));
 }
 
+bool externalAudioPort(const QJsonObject &sink) {
+    const auto active = sink.value("active_port").toString();
+    if (active.isEmpty()) return false;
+    for (const auto &entry : sink.value("ports").toArray()) {
+        const auto port = entry.toObject();
+        if (port.value("name") == active)
+            return port.value("type") == "HDMI" || port.value("type") == "DisplayPort";
+    }
+    return false;
+}
+
+QString eldList(const QByteArray &field) {
+    static const QRegularExpression maskedList(QRegularExpression::anchoredPattern(
+        QStringLiteral("\\[0x[0-9a-fA-F]{1,8}\\] ([0-9]{1,6}(?: [0-9]{1,6}){0,15})")));
+    const auto match = maskedList.match(QString::fromLatin1(field.simplified()));
+    if (!match.hasMatch()) return {};
+    return match.captured(1).replace(QLatin1Char(' '), QStringLiteral(", "));
+}
+
+QVariantMap receiverAudio(const QByteArray &data, const QString &key) {
+    if (data.size() > 8192 || data.contains('\0')) return {};
+    QHash<QByteArray, QByteArray> fields;
+    for (const auto &line : data.split('\n')) {
+        const auto tab = line.indexOf('\t');
+        if (tab <= 0) continue;
+        const auto name = line.left(tab);
+        if (fields.contains(name)) return {};
+        fields.insert(name, line.sliced(tab + 1).trimmed());
+    }
+    // HDA publishes validity flags. ASoC exports the parsed ELD itself.
+    if (fields.value("monitor_present", "1") != "1" || fields.value("eld_valid", "1") != "1")
+        return {};
+    const auto transport = fields.value("connection_type");
+    if ((transport != "DisplayPort" && transport != "HDMI") || fields.value("eld_version").isEmpty())
+        return {};
+
+    bool valid = false;
+    const auto count = fields.value("sad_count").toUInt(&valid);
+    if (!valid || count > 16) return {};
+    const auto monitor = audioLabel(QString::fromUtf8(fields.value("monitor_name")));
+    QVariantList rows;
+    if (!monitor.isEmpty()) rows.append(QVariantMap{{"title", i18n("Receiver")}, {"value", monitor}});
+    const auto receiverRows = rows.size();
+    for (uint index = 0; index < count; ++index) {
+        const auto prefix = "sad" + QByteArray::number(index);
+        const auto coding = fields.value(prefix + "_coding_type");
+        const auto closing = coding.indexOf(']');
+        const auto format = closing > 0 && coding.startsWith("[0x")
+            ? audioLabel(QString::fromLatin1(coding.sliced(closing + 1))) : QString{};
+        const auto channels = fields.value(prefix + "_channels").toUInt(&valid);
+        if (format.isEmpty() || !valid || channels < 1 || channels > 32) continue;
+        QStringList detail{i18np("%1 channel", "%1 channels", channels)};
+        const auto rates = eldList(fields.value(prefix + "_rates"));
+        if (!rates.isEmpty()) detail << i18n("%1 Hz", rates);
+        const auto bits = eldList(fields.value(prefix + "_bits"));
+        if (!bits.isEmpty()) detail << i18n("%1 bit", bits);
+        rows.append(QVariantMap{{"title", format}, {"value", detail.join(QStringLiteral(" · "))}});
+    }
+    if (rows.size() == receiverRows)
+        rows.append(QVariantMap{{"title", i18n("Audio formats")}, {"value", i18n("Unavailable")}});
+    return {{"key", key}, {"title", transport == "DisplayPort"
+        ? i18n("DisplayPort audio capabilities") : i18n("HDMI audio capabilities")}, {"rows", rows}};
+}
+
+QVariantList receiverSections(const QSet<int> &cards) {
+    static const QRegularExpression entryName(QRegularExpression::anchoredPattern(
+        QStringLiteral("eld#[0-9]{1,6}(?:\\.[0-9]{1,6})?")));
+    auto ordered = cards.values();
+    std::sort(ordered.begin(), ordered.end());
+    QVariantList result;
+    for (const auto card : ordered) {
+        const QDir directory(QStringLiteral("/proc/asound/card%1").arg(card));
+        const auto entries = directory.entryList({"eld#*"}, QDir::Files | QDir::Readable | QDir::NoSymLinks);
+        for (const auto &entry : entries) {
+            if (!entryName.match(entry).hasMatch()) continue;
+            QFile file(directory.filePath(entry));
+            if (!file.open(QIODevice::ReadOnly)) continue;
+            const auto section = receiverAudio(file.read(8193), QString::number(card) + '-' + entry);
+            if (!section.isEmpty()) result.append(section);
+        }
+    }
+    return result;
+}
+
 bool isStreamMode(AudioOutputs::Mode mode) {
     return mode == AudioOutputs::Playback || mode == AudioOutputs::Recording;
 }
@@ -119,6 +207,7 @@ QVariantMap probe(const QString &server, AudioOutputs::Mode mode) {
     static const QRegularExpression sinkName(QRegularExpression::anchoredPattern(
         QStringLiteral("[a-zA-Z0-9_.:-]{1,256}")));
     QVariantList outputs;
+    QSet<int> receiverCards;
     for (const auto &entry : devices.array()) {
         const auto sink = entry.toObject();
         if (input && !isCaptureDevice(sink)) continue;
@@ -127,15 +216,23 @@ QVariantMap probe(const QString &server, AudioOutputs::Mode mode) {
         if (!sinkName.match(name).hasMatch() || name.startsWith('-') || index < 0 || index > std::numeric_limits<uint>::max())
             continue;
         const auto label = audioLabel(sink.value("description").toString());
+        const bool connected = available(sink);
         outputs.push_back(QVariantMap{
             {"name", name}, {"index", static_cast<uint>(index)}, {"label", label.isEmpty() || label == "(null)" ? name : label},
-            {"available", available(sink)}, {"current", name == current}
+            {"available", connected}, {"current", name == current}
         });
+        if (mode == AudioOutputs::Outputs && connected && externalAudioPort(sink)) {
+            bool validCard = false;
+            const auto card = sink.value("properties").toObject().value("alsa.card").toString().toInt(&validCard);
+            if (validCard && card >= 0) receiverCards.insert(card);
+        }
     }
     std::sort(outputs.begin(), outputs.end(), [](const QVariant &a, const QVariant &b) {
         return a.toMap().value("label").toString().localeAwareCompare(b.toMap().value("label").toString()) < 0;
     });
     QVariantMap result{{"known", true}, {"outputs", outputs}, {"current", current}};
+    if (!receiverCards.isEmpty())
+        result["receivers"] = receiverSections(receiverCards);
     if (isStreamMode(mode)) {
         const auto streams = audioStreams(server, input);
         if (!streams) {

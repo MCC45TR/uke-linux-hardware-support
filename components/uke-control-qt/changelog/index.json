@@ -64,6 +64,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.57.0",
+      "date": "2026-12-11",
+      "summary": "See external audio capabilities",
+      "changes": [
+        "See which formats, channel counts, sample rates and bit depths a connected DisplayPort or HDMI receiver reports."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.56.0",
       "date": "2026-12-11",
       "summary": "Choose memory settings for local AI",
