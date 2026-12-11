@@ -44,6 +44,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.69.0",
+      "date": "2026-12-11",
+      "summary": "Compare local AI response times",
+      "changes": [
+        "Local AI shows model readiness, first output and total response time for matching CPU and Adreno Vulkan runs."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.68.0",
       "date": "2026-12-11",
       "summary": "Choose which foreground application to protect",
