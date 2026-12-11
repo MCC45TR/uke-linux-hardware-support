@@ -1,0 +1,282 @@
+diff --git a/src/bin/ukectl-cli/main.rs b/src/bin/ukectl-cli/main.rs
+index dd098b8..3277b01 100644
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -29,6 +29,11 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+         if group == "video" && action == "usb-webcam" {
+             return uvc_webcam::command(rest).map_err(|(error, code)| (error, false, code));
+         }
++        if group == "pm-qos" && action == "run" && rest.first().is_none_or(|word| !matches!(word.to_str(), Some("--help" | "-h"))) {
++            let (limits, program, args) = pm_qos::invocation(rest)
++                .ok_or_else(|| (pm_qos::USAGE.into(), false, 64))?;
++            return pm_qos::run(limits, program, args).map_err(|error| (error, false, 1));
++        }
+         if group == "thp" && action == "run" {
+             if let Some((mode, program, args)) = thp::invocation(rest) {
+                 return thp::exec(mode, program, args).map_err(|message| (message, false, 1));
+diff --git a/src/help.rs b/src/help.rs
+index 2a484c9..700d782 100644
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -25,7 +25,7 @@ const GROUPS: &[(&str, &str, &str)] = &[
+     ("io-budget","Run a command, copy a file or archive a directory with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopy and archive apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files. The archive uses uncompressed tar and skips the contents of mounted child filesystems.\nUse your normal account for builds, copies and archives. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
+-    ("pm-qos","Temporarily limit CPU idle latency during a workload", "pm-qos status\npm-qos hold PID LIMIT_US MILLISECONDS\n\nPass a process owned by the invoking user. Hold requires administrator access and accepts 50–2000 microseconds for 100–5000 milliseconds. The request affects the kernel CPU idle latency aggregate until the process exits or the duration ends."),
++    ("pm-qos","Temporarily limit CPU idle latency during a workload", "pm-qos status\npm-qos hold PID LIMIT_US MILLISECONDS\npm-qos run LIMIT_US MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nHold takes a process owned by the invoking user. Run starts a foreground command as the regular user who invoked sudo and preserves its output and exit status. Both take 50–2000 microseconds for 100–5000 milliseconds. The kernel CPU idle latency request ends at process exit or the deadline. A command running past the deadline continues under the remaining kernel constraints."),
+     ("thp","Select anonymous large pages for an application", "thp status\nthp set-size SIZE_KIB madvise|never\nthp run advised|off -- COMMAND [ARGUMENTS...]\nthp measure [--json] advised|off -- COMMAND [ARGUMENTS...]\n\nRun advised restricts THP to the ranges that the application advises. Off disables THP in the application and its children.\nSet-size requires root and changes a single supported sub-PMD size until reboot. Use madvise to make that size eligible for applications that advise THP.\nMeasure runs the command once and reports elapsed time, peak RSS in KiB, page faults, and exit status. Application output goes to stderr. Use a fresh foreground process for each run. Peak RSS is the largest reported process peak.\nUse --json with status or set-size."),
+     ("inventory","Partition and filesystem inventory", "inventory [--refresh]"),
+     ("charge","Charging status, qualification and guarded requests", "charge status\ncharge capabilities|admission|protocols|protocol-inspect|settings|protection|protection-status\ncharge protocol-inspect mi-fc2\ncharge modes\ncharge plan firmware|charge80|hold60-70|hold70-80|hold80-90|hold90-100|slow|automatic\ncharge plan temporary-full MINUTES\ncharge mode firmware|charge80|hold60-70|hold70-80|hold80-90|hold90-100|slow|automatic\ncharge review /ABSOLUTE/REVIEW_FILE\ncharge restore-current\ncharge limit PERCENT\ncharge thresholds START END\ncharge night on|off\ncharge night-schedule on|off [HH:MM]\ncharge night-status\ncharge enable-cap80|apply-cap80|apply-cap80-online|moisture-enable\ncharge notifications\n\nReview installs expiring operator evidence; it does not start charging control.\nRestore-current uses the reviewed positive FCC value and is not a factory reset."),
+diff --git a/src/pm_qos.rs b/src/pm_qos.rs
+index b59fee6..e14dc38 100644
+--- a/src/pm_qos.rs
++++ b/src/pm_qos.rs
+@@ -3,27 +3,47 @@
+ use crate::process;
+ use serde_json::{json, Value};
+ use std::env;
+-use std::ffi::{OsStr, OsString};
++use std::ffi::{CStr, OsStr, OsString};
+ use std::fs::{self, File, OpenOptions};
+ use std::io::{self, Read, Write};
+ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+-use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
++use std::os::unix::ffi::OsStrExt;
++use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
++use std::os::unix::process::ExitStatusExt;
++use std::path::{Path, PathBuf};
++use std::process::Command;
+ 
+ const DEVICE: &str = "/dev/cpu_dma_latency";
+-pub const USAGE: &str = "Usage: ukectl pm-qos status | pm-qos hold PID LIMIT_US MILLISECONDS";
++pub const USAGE: &str = "Usage: ukectl pm-qos status | pm-qos hold PID LIMIT_US MILLISECONDS | pm-qos run LIMIT_US MILLISECONDS -- COMMAND [ARGUMENTS...]";
++
++pub struct Limits {
++    target_us: i32,
++    millis: u32,
++}
+ 
+ pub struct Request {
+     pid: libc::pid_t,
+-    limit: i32,
+-    millis: u32,
++    limits: Limits,
++}
++
++fn parse_limits(limit: &OsStr, millis: &OsStr) -> Option<Limits> {
++    let target_us = limit.to_str()?.parse().ok().filter(|limit| (50..=2000).contains(limit))?;
++    let millis = millis.to_str()?.parse().ok().filter(|ms| (100..=5000).contains(ms))?;
++    Some(Limits { target_us, millis })
+ }
+ 
+ pub fn request(args: &[OsString]) -> Option<Request> {
+     let [pid, limit, millis] = args else { return None };
+     let pid = pid.to_str()?.parse().ok().filter(|&pid| pid > 1)?;
+-    let limit = limit.to_str()?.parse().ok().filter(|limit| (50..=2000).contains(limit))?;
+-    let millis = millis.to_str()?.parse().ok().filter(|ms| (100..=5000).contains(ms))?;
+-    Some(Request { pid, limit, millis })
++    Some(Request { pid, limits: parse_limits(limit, millis)? })
++}
++
++pub fn invocation(args: &[OsString]) -> Option<(Limits, &OsStr, &[OsString])> {
++    let [limit, millis, separator, program, arguments @ ..] = args else { return None };
++    if separator != "--" || program.is_empty() {
++        return None;
++    }
++    Some((parse_limits(limit, millis)?, program, arguments))
+ }
+ 
+ fn device(write: bool) -> io::Result<File> {
+@@ -105,41 +125,121 @@ fn hold_until_exit(req: Request) -> io::Result<Value> {
+     if !uid_from_status(&status, caller) {
+         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "The workload must belong to the invoking account"));
+     }
+-    let target_event = libc::pollfd { fd: target.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+-    let mut initial = [target_event];
++    let mut initial = [readable(&target)];
+     read_events(&mut initial, 0)?;
+     if initial[0].revents != 0 {
+         return Err(io::Error::other("The workload process has already exited"));
+     }
+     let initial_limit = read_limit()?;
++    let (lease, timer, active_limit) = start_lease(&req.limits)?;
++    let reason = wait_lease(&target, &timer)?;
++    drop(lease);
++    Ok(json!({
++        "pid": req.pid, "requested_limit_us": req.limits.target_us,
++        "maximum_duration_ms": req.limits.millis, "initial_limit_us": initial_limit,
++        "active_limit_us": active_limit, "released_limit_us": read_limit()?, "release_reason": reason,
++    }))
++}
++
++fn start_lease(limits: &Limits) -> io::Result<(File, OwnedFd, i32)> {
+     let mut lease = device(true)?;
+-    let timer = lease_timer(req.millis)?;
+-    lease.write_all(&req.limit.to_ne_bytes())?;
++    let timer = lease_timer(limits.millis)?;
++    lease.write_all(&limits.target_us.to_ne_bytes())?;
+     let active_limit = read_limit()?;
+-    if active_limit > req.limit {
++    if active_limit > limits.target_us {
+         return Err(io::Error::other("The kernel did not apply the requested CPU PM QoS limit"));
+     }
+-    let mut watches = [target_event, libc::pollfd { fd: timer.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
++    Ok((lease, timer, active_limit))
++}
++
++fn readable(fd: &OwnedFd) -> libc::pollfd {
++    libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 }
++}
++
++fn wait_lease(target: &OwnedFd, timer: &OwnedFd) -> io::Result<&'static str> {
++    let mut watches = [readable(target), readable(timer)];
+     read_events(&mut watches, -1)?;
+-    let reason = if watches[0].revents & (libc::POLLIN | libc::POLLHUP) != 0 {
+-        "workload_exited"
++    if watches[0].revents & (libc::POLLIN | libc::POLLHUP) != 0 {
++        Ok("workload_exited")
+     } else if watches[1].revents & libc::POLLIN != 0 {
+-        "deadline"
++        Ok("deadline")
+     } else {
+-        return Err(io::Error::other("The CPU PM QoS deadline became unavailable"));
+-    };
+-    drop(lease);
+-    Ok(json!({
+-        "pid": req.pid, "requested_limit_us": req.limit, "maximum_duration_ms": req.millis,
+-        "initial_limit_us": initial_limit, "active_limit_us": active_limit,
+-        "released_limit_us": read_limit()?, "release_reason": reason,
+-    }))
++        Err(io::Error::other("The CPU PM QoS deadline became unavailable"))
++    }
+ }
+ 
+ pub fn hold(req: Request) -> Result<Value, String> {
+     hold_until_exit(req).map_err(|err| format!("CPU PM QoS lease failed: {err}"))
+ }
+ 
++fn run_identity(uid: Option<&OsStr>, gid: Option<&OsStr>, effective: libc::uid_t) -> io::Result<(libc::uid_t, libc::gid_t)> {
++    let uid = caller_uid(uid, effective)?;
++    let gid = gid.and_then(OsStr::to_str).and_then(|value| value.parse().ok());
++    match (uid, gid) {
++        (uid, Some(gid)) if uid != 0 && uid != libc::uid_t::MAX && gid != 0 && gid != libc::gid_t::MAX => Ok((uid, gid)),
++        _ => Err(io::Error::new(io::ErrorKind::PermissionDenied, "Run this command through sudo from a regular user account")),
++    }
++}
++
++fn workload_command(program: &OsStr, args: &[OsString]) -> io::Result<Command> {
++    let (uid, gid) = run_identity(
++        env::var_os("SUDO_UID").as_deref(), env::var_os("SUDO_GID").as_deref(), unsafe { libc::geteuid() },
++    )?;
++    // This one-shot CLI copies the NSS strings before another account lookup.
++    let account = unsafe { libc::getpwuid(uid).as_ref() }.filter(|account| {
++        !account.pw_dir.is_null() && !account.pw_name.is_null()
++    }).ok_or_else(|| io::Error::other("The invoking account has no local user record"))?;
++    let home = OsStr::from_bytes(unsafe { CStr::from_ptr(account.pw_dir) }.to_bytes()).to_owned();
++    let user = OsStr::from_bytes(unsafe { CStr::from_ptr(account.pw_name) }.to_bytes()).to_owned();
++    if !Path::new(&home).is_absolute() || user.is_empty() {
++        return Err(io::Error::other("The invoking account has invalid desktop settings"));
++    }
++
++    let mut command = Command::new("/usr/bin/setpriv");
++    command.arg(format!("--reuid={uid}")).arg(format!("--regid={gid}"))
++        .args(["--init-groups", "--inh-caps=-all", "--ambient-caps=-all", "--pdeathsig", "TERM", "--"])
++        .arg(program).args(args);
++    command.env_clear().env("HOME", home).env("USER", &user).env("LOGNAME", &user)
++        .env("PATH", "/usr/local/bin:/usr/bin:/bin");
++    // sudo may remove the runtime directory even for a live desktop session.
++    let runtime = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).into_iter()
++        .chain([PathBuf::from(format!("/run/user/{uid}"))])
++        .find(|path| path.is_absolute() && fs::symlink_metadata(path)
++            .is_ok_and(|metadata| metadata.is_dir() && metadata.uid() == uid));
++    if let Some(runtime) = runtime {
++        command.env("XDG_RUNTIME_DIR", runtime);
++    }
++    // Only carry the desktop connection and locale variables needed by the workload.
++    for name in ["DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
++        "DBUS_SESSION_BUS_ADDRESS", "PIPEWIRE_REMOTE", "PULSE_SERVER", "LANG", "LC_ALL", "TERM"] {
++        if let Some(value) = env::var_os(name) {
++            command.env(name, value);
++        }
++    }
++    Ok(command)
++}
++
++fn run_with_lease(limits: Limits, program: &OsStr, args: &[OsString]) -> io::Result<u8> {
++    let mut command = workload_command(program, args)?;
++    let (lease, timer, _) = start_lease(&limits)?;
++    let mut child = command.spawn()?;
++    let result = process::open_pidfd(child.id() as libc::pid_t)
++        .ok_or_else(|| io::Error::other("Cannot monitor the launched workload"))
++        .and_then(|target| wait_lease(&target, &timer));
++    drop(lease);
++    if let Err(error) = result {
++        let _ = child.kill();
++        let _ = child.wait();
++        return Err(error);
++    }
++    let status = child.wait()?;
++    Ok(status.code().or_else(|| status.signal().map(|signal| 128 + signal)).unwrap_or(1) as u8)
++}
++
++pub fn run(limits: Limits, program: &OsStr, args: &[OsString]) -> Result<u8, String> {
++    run_with_lease(limits, program, args).map_err(|err| format!("Cannot run the workload with CPU PM QoS: {err}"))
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -148,7 +248,7 @@ mod tests {
+     fn validates_bounded_requests_and_checks_all_process_credentials() {
+         let args = ["123", "100", "5000"].map(OsString::from);
+         let lease = request(&args).unwrap();
+-        assert_eq!((lease.pid, lease.limit, lease.millis), (123, 100, 5000));
++        assert_eq!((lease.pid, lease.limits.target_us, lease.limits.millis), (123, 100, 5000));
+         for invalid in [["1", "100", "500"], ["123", "49", "500"], ["123", "2001", "500"],
+             ["123", "100", "99"], ["123", "100", "5001"]] {
+             assert!(request(&invalid.map(OsString::from)).is_none());
+@@ -158,4 +258,44 @@ mod tests {
+         assert!(!uid_from_status("Uid:\t1000\t1000\t1000\n", 1000));
+         assert!(caller_uid(Some(OsStr::new("1000")), 1000).is_err());
+     }
++
++    #[test]
++    fn workload_launcher_preserves_arguments_and_refuses_privileged_identities() {
++        use std::os::unix::ffi::OsStringExt;
++
++        let args = ["200", "100", "--", "application", "--json"].map(OsString::from);
++        let args: Vec<_> = args.into_iter().chain([OsString::from_vec(vec![0xf5])]).collect();
++        let (limits, program, rest) = invocation(&args).unwrap();
++        assert_eq!((limits.target_us, limits.millis, program, rest), (200, 100, OsStr::new("application"), &args[4..]));
++        for invalid in [["49", "100", "--", "app"], ["200", "5001", "--", "app"],
++            ["200", "100", "_", "app"], ["200", "100", "--", ""]] {
++            assert!(invocation(&invalid.map(OsString::from)).is_none());
++        }
++        for (uid, gid, effective) in [(None, Some("1000"), 0), (Some("0"), Some("1000"), 0),
++            (Some("1000"), Some("0"), 0), (Some("1000"), None, 0), (Some("1000"), Some("1000"), 1000),
++            (Some("4294967295"), Some("1000"), 0), (Some("1000"), Some("4294967295"), 0)] {
++            assert!(run_identity(uid.map(OsStr::new), gid.map(OsStr::new), effective).is_err());
++        }
++        assert_eq!(run_identity(Some(OsStr::new("1000")), Some(OsStr::new("100")), 0).unwrap(), (1000, 100));
++    }
++
++    #[test]
++    fn deadline_leaves_the_workload_alive_and_exit_ends_the_lease() {
++        let mut running = Command::new("/usr/bin/sleep").arg("5").spawn().unwrap();
++        let target = process::open_pidfd(running.id() as libc::pid_t).unwrap();
++        let timer = lease_timer(20).unwrap();
++        let reason = wait_lease(&target, &timer).unwrap();
++        let still_running = running.try_wait().unwrap().is_none();
++        let _ = running.kill();
++        running.wait().unwrap();
++        assert_eq!(reason, "deadline");
++        assert!(still_running);
++
++        let mut exited = Command::new("/usr/bin/true").spawn().unwrap();
++        let target = process::open_pidfd(exited.id() as libc::pid_t).unwrap();
++        let timer = lease_timer(1000).unwrap();
++        let reason = wait_lease(&target, &timer).unwrap();
++        assert!(exited.wait().unwrap().success());
++        assert_eq!(reason, "workload_exited");
++    }
+ }
