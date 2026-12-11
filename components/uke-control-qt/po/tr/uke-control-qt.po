@@ -3348,6 +3348,21 @@ msgstr "Katman karıştırıcı %1"
 msgid "Ambient colour profiles"
 msgstr "Ortam rengi profilleri"
 
+msgid "Reduce red"
+msgstr "Kırmızıyı azalt"
+
+msgid "Reduce blue"
+msgstr "Maviyi azalt"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Beyaz dengesini ortam ışığına göre ayarla"
+
+msgid "Ambient adjustment strength"
+msgstr "Ortama göre ayar gücü"
+
+msgid "Apply white balance"
+msgstr "Beyaz dengesini uygula"
+
 msgid "Factory P3 · D65"
 msgstr "Fabrika P3 · D65"
 

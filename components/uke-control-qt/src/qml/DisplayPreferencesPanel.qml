@@ -14,6 +14,49 @@ TileGrid {
     readonly property var policy: settings.hardwarePolicies ?? ({})
     readonly property var profiles: reading.ambientProfiles ?? []
     readonly property bool canChange: !backend.readOnly && !backend.simulation && !reading.busy
+    readonly property string whiteBalanceKey: reading.whiteBalanceAvailable
+        ? [reading.whiteBalanceRed, reading.whiteBalanceBlue, reading.whiteBalanceAutomatic ? 1 : 0,
+           reading.whiteBalanceStrength].join(",") : ""
+    property int redReduction: 0
+    property int blueReduction: 0
+    property bool automaticWhiteBalance: true
+    property int whiteBalanceStrength: 100
+    readonly property string whiteBalanceDraft: [redReduction, blueReduction, automaticWhiteBalance ? 1 : 0,
+                                                   whiteBalanceStrength].join(",")
+    onWhiteBalanceKeyChanged: syncWhiteBalance()
+    Component.onCompleted: syncWhiteBalance()
+
+    function syncWhiteBalance() {
+        if (!reading.whiteBalanceAvailable)
+            return
+        redReduction = reading.whiteBalanceRed
+        blueReduction = reading.whiteBalanceBlue
+        automaticWhiteBalance = reading.whiteBalanceAutomatic
+        whiteBalanceStrength = reading.whiteBalanceStrength
+    }
+
+    component WhiteBalanceSlider: ColumnLayout {
+        id: field
+        required property string title
+        required property int amount
+        signal adjusted(int value)
+        RowLayout {
+            Layout.fillWidth: true
+            Controls.Label { Layout.fillWidth: true; text: field.title; wrapMode: Text.Wrap }
+            Controls.Label { text: i18nc("percentage", "%1%", Math.round(slider.value)) }
+        }
+        Controls.Slider {
+            id: slider
+            Layout.fillWidth: true
+            from: 0
+            to: 100
+            stepSize: 1
+            value: field.amount
+            Accessible.name: field.title
+            onMoved: field.adjusted(Math.round(value))
+        }
+    }
+
     readonly property var miracast: settings.miracast
     readonly property var videoRefresh: settings.videoRefresh ?? ({})
     readonly property bool videoRefreshReady: !backend.readOnly && !backend.simulation
@@ -293,6 +336,41 @@ TileGrid {
             visible: panel.profiles.length === 0
             text: panel.settings.busy ? i18n("Reading the built-in display…")
                                       : i18n("The built-in display with active ambient white balance was not detected in this Plasma session.")
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            visible: panel.reading.whiteBalanceAvailable === true
+            enabled: panel.canChange
+            WhiteBalanceSlider {
+                Layout.fillWidth: true
+                title: i18n("Reduce red")
+                amount: panel.redReduction
+                onAdjusted: value => panel.redReduction = value
+            }
+            WhiteBalanceSlider {
+                Layout.fillWidth: true
+                title: i18n("Reduce blue")
+                amount: panel.blueReduction
+                onAdjusted: value => panel.blueReduction = value
+            }
+            Controls.Switch {
+                text: i18n("Adjust white balance to ambient light")
+                checked: panel.automaticWhiteBalance
+                onToggled: panel.automaticWhiteBalance = checked
+            }
+            WhiteBalanceSlider {
+                Layout.fillWidth: true
+                title: i18n("Ambient adjustment strength")
+                enabled: panel.automaticWhiteBalance
+                amount: panel.whiteBalanceStrength
+                onAdjusted: value => panel.whiteBalanceStrength = value
+            }
+            Controls.Button {
+                text: i18n("Apply white balance")
+                enabled: panel.whiteBalanceDraft !== panel.whiteBalanceKey
+                onClicked: panel.settings.setDisplayPreference("display.white-balance", panel.whiteBalanceDraft)
+            }
         }
         SettingsNote {
             visible: panel.reading.message.length > 0

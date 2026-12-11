@@ -189,6 +189,7 @@ QVariantMap Settings::desktopDisplay() const {
   const auto connector = data.value("output").toString().toUtf8();
   const auto offered = wayland ? uke_qt_display_profiles(
       reinterpret_cast<const std::uint8_t *>(connector.constData()), connector.size()) : 0;
+  const auto balance = offered ? uke_qt_display_white_balance() : -1;
   QVariantList profiles;
   if (offered & UkeQtHasEdid)
     profiles<<QVariantMap{{"id","edid"},{"title",i18n("Built-in display profile (EDID)")}};
@@ -206,6 +207,9 @@ QVariantMap Settings::desktopDisplay() const {
                        data.value("output").isString() && !errors_.contains("desktop.plasma")},
           {"overlayAvailable",overlayView_.available},{"overlayActive",overlayView_.active},{"overlayPending",overlayView_.pending},
           {"ambientProfiles",profiles},{"ambientProfile",displayProfile_},{"ambientReading",displayProfileProbe_!=nullptr},
+          {"whiteBalanceAvailable",balance >= 0},{"whiteBalanceRed",balance & 255},
+          {"whiteBalanceBlue",(balance >> 8) & 255},{"whiteBalanceStrength",(balance >> 16) & 255},
+          {"whiteBalanceAutomatic",balance >= 0 && (balance & (1 << 24)) != 0},
           {"wetTouchAvailable",wetTouch>=0},{"wetTouchEnabled",wetTouch==1},
           {"liveVrr",!fixture_.enabled && uke_qt_display_live_vrr()},
           {"busy",displayJob_!=nullptr},{"message",displayMessage_},{"error",displayFailed_}};
@@ -260,6 +264,7 @@ void Settings::finishDisplayProfile(UkeQtDisplayProfileResult result, const QStr
 void Settings::setDisplayPreference(const QString &id, const QString &value) {
   const bool wetTouch = id == "touch.wet-filter";
   const bool colour = id == "display.ambient-color";
+  const bool whiteBalance = id == "display.white-balance";
   if (fixture_.enabled || restricted_ || displayJob_ || !topic_ || topic_->id != "display")
     return;
   UkeQtSettingLaunch launch{};
@@ -267,6 +272,12 @@ void Settings::setDisplayPreference(const QString &id, const QString &value) {
     if ((value != "0" && value != "1") || uke_qt_wet_touch_filter_value() < 0)
       return;
     launch = uke_qt_display_wet_touch_start(value == "1");
+  } else if (whiteBalance) {
+    if (!desktopDisplay().value("whiteBalanceAvailable").toBool())
+      return;
+    const auto setting = value.toUtf8();
+    launch = uke_qt_display_white_balance_start(
+        reinterpret_cast<const std::uint8_t *>(setting.constData()), setting.size());
   } else if (colour) {
     if (displayProfileProbe_ || !QGuiApplication::platformName().startsWith("wayland"))
       return;

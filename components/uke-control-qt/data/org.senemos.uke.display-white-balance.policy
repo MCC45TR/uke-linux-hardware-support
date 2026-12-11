@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<policyconfig>
+  <vendor>Senemos</vendor>
+  <action id="org.senemos.uke.display-white-balance">
+    <description>Change the built-in display’s white balance</description>
+    <description xml:lang="tr">Dahili ekranın beyaz dengesini değiştir</description>
+    <message>Authentication is required to change the display’s white balance.</message>
+    <message xml:lang="tr">Ekranın beyaz dengesini değiştirmek için kimlik doğrulaması gerekiyor.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/uke-control-qt/display-white-balance</annotate>
+  </action>
+</policyconfig>

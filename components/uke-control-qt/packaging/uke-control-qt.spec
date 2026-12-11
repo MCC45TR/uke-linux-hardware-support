@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.65.0
+Version:        1.66.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -138,6 +138,8 @@ g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cp
 
 %install
 %cmake_install
+install -d %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
+ln -s ../uke-display-white-balance.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 (
 cd uke-o82-white-balance-0.3.0
 install -Dpm755 uke-o82-white-balance %{buildroot}%{_bindir}/uke-o82-white-balance
@@ -176,7 +178,7 @@ grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_monitor_session_sample$' client-symbo
 grep -Fq 'RustThemeIcons::refresh()' client-symbols.txt
 grep -Fq 'TimePlot::paint(QPainter*)' client-symbols.txt
 grep -Fq 'HistoryPlot::paint(QPainter*)' client-symbols.txt
-for helper in application-control charge-thresholds frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
+for helper in application-control charge-thresholds display-white-balance frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
     readelf -d "%{buildroot}%{_libexecdir}/uke-control-qt/$helper" > helper-linkage.txt
     if grep -E 'libQt6|libstdc\+\+' helper-linkage.txt; then exit 1; fi
 done
@@ -235,6 +237,7 @@ done
 %{_libexecdir}/uke-control-qt/package-task
 %{_libexecdir}/uke-control-qt/frequency-control
 %{_libexecdir}/uke-control-qt/wet-touch-filter
+%{_libexecdir}/uke-control-qt/display-white-balance
 %{_libexecdir}/uke-control-qt/miracast-session
 %{_prefix}/lib/firewalld/zones/uke-miracast.xml
 %{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name
@@ -243,6 +246,9 @@ done
 %{_datadir}/polkit-1/actions/org.senemos.uke.resource-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.frequency-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.wet-touch-filter.policy
+%{_datadir}/polkit-1/actions/org.senemos.uke.display-white-balance.policy
+%{_prefix}/lib/systemd/system/uke-display-white-balance.service
+%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-kernel-information.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-charge-thresholds.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-package-task.policy
@@ -254,6 +260,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.66.0-1
+- Add independent red and blue reductions and ambient white balance strength.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.65.0-1
 - Add the KWin hardware overlay fallback and video scanout controls.
 

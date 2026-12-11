@@ -68,6 +68,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.66.0",
+      "date": "2026-12-11",
+      "summary": "Adjust the built-in display’s white balance",
+      "changes": [
+        "Set independent red and blue reductions and choose the strength of automatic adjustment to room light on supported Uke kernels."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.65.0",
       "date": "2026-12-11",
       "summary": "Switch KWin hardware overlays off",

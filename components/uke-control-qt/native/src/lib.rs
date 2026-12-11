@@ -8,6 +8,7 @@ mod changelog;
 mod charge;
 mod client;
 mod display;
+pub mod display_balance;
 mod display_cadence;
 mod flashlight;
 pub mod frequency;
