@@ -15,6 +15,7 @@ BuildRequires:  pkgconfig(Qt6Widgets) >= 6.12
 BuildRequires:  pkgconfig(Qt6DBus) pkgconfig(lcms2)
 Requires:       /usr/bin/kscreen-doctor qt6-qtwayland
 Requires:       /usr/bin/pactl /usr/bin/uke-shader-cache
+Requires:       uke-shader-cache >= 1.8.1
 Provides:       uke-o82-white-balance = 0.3.0-2%{?dist}
 Provides:       uke-o82-white-balance%{?_isa} = 0.3.0-2%{?dist}
 Obsoletes:      uke-o82-white-balance <= 0.3.0-2%{?dist}
