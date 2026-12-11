@@ -42,6 +42,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.62.0",
+      "date": "2026-12-11",
+      "summary": "Open a Flatpak with a fresh Mesa cache",
+      "changes": [
+        "Launch the selected Flatpak branch once with a temporary Mesa shader cache and keep the existing cache for normal launches."
+      ]
+    },
+    {
       "version": "Uke Control 3.60.0",
       "date": "2026-12-11",
       "summary": "Automatic GPU recording and shared PCM",
