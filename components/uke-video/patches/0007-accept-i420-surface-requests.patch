@@ -1,0 +1,21 @@
+diff --git a/src/backend.cpp b/src/backend.cpp
+index eea94b6..cf28557 100644
+--- a/src/backend.cpp
++++ b/src/backend.cpp
+@@ -513,9 +513,14 @@ API(
+         }
+         check(attrs[i].value.type == VAGenericValueTypeInteger, "unsupported surface attribute",
+               VA_STATUS_ERROR_ATTR_NOT_SUPPORTED);
++        // Without a config, libva clients take surface formats from the image
++        // format list. Surfaces keep NV12 storage; I420 uploads are interleaved
++        // by put_image, and derived images report NV12, so clients fall back.
+         if (attrs[i].type == VASurfaceAttribPixelFormat)
+-            check(unsigned(attrs[i].value.value.i) ==
+-                      (format == VA_RT_FORMAT_YUV420_10 ? VA_FOURCC_P010 : VA_FOURCC_NV12),
++            check(format == VA_RT_FORMAT_YUV420_10
++                      ? unsigned(attrs[i].value.value.i) == VA_FOURCC_P010
++                      : unsigned(attrs[i].value.value.i) == VA_FOURCC_NV12 ||
++                            unsigned(attrs[i].value.value.i) == VA_FOURCC_I420,
+                   "surface pixel format does not match RT format",
+                   VA_STATUS_ERROR_UNSUPPORTED_RT_FORMAT);
+         else if (attrs[i].type == VASurfaceAttribMemoryType)
