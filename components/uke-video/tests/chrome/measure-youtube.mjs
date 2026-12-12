@@ -4,7 +4,7 @@
 import {once} from 'node:events';
 import {writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {track, checkSample, verify, hasMediaError} from './hdr-contract.mjs';
+import {track, checkSample, checkDuration, verify, hasMediaError} from './hdr-contract.mjs';
 
 import {observe} from './observe.mjs';
 import {openEncoder} from './encoder.mjs';
@@ -18,7 +18,8 @@ const encoders = range === 'sdr' ? ['vp09.00.51.08', 'avc1.640034', 'hvc1.1.6.L1
 assert.ok(!codec || encoders.includes(codec));
 const seconds = Number(interval);
 assert.match(id, /^[\w-]{11}$/);
-assert.ok(output && Number.isInteger(seconds) && seconds >= 60 && seconds <= 240);
+assert.ok(output);
+checkDuration(seconds, codec);
 const origin = process.env.PLAYBACK_ENDPOINT;
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d{1,5}$/);
 async function read(path) {
@@ -95,6 +96,7 @@ try {
     if (exceptionDetails || !result.value) throw Error('Page observation failed');
     report.samples = result.value.samples;
     report.frames = result.value.frames;
+    report.events = result.value.events;
     report.encoding = result.value.encoding;
     for (const error of result.value.faults) fault(error);
     await send('Media.disable');

@@ -19,7 +19,14 @@ Use a fresh private output path per run.
 export PLAYBACK_ENDPOINT=http://127.0.0.1:LOCAL_PORT
 node measure-youtube.mjs VIDEO_ID playback.json 120
 node measure-youtube.mjs --sdr VIDEO_ID sdr.json 120
+node measure-youtube.mjs --sdr VIDEO_ID endurance.json 9000
 ```
+
+Playback accepts 60 to 10800 seconds. The last example covers 2.5 hours in
+one continuous observation. Select a stream with enough time remaining and
+keep the target fullscreen and visible throughout. A recorded interruption
+includes the media time, the frames counted by Chrome and the playable buffer
+at that instant. The separate WebCodecs test accepts 60 to 240 seconds.
 
 A nonzero exit rejects the observation. Inspect the first sample and the
 failure reason. The cumulative drop counter includes any losses before

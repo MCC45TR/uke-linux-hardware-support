@@ -52,13 +52,20 @@ export function checkSample(s, transfer, id) {
     if (s.dropped !== 0) throw Error('Chrome reported dropped frames');
 }
 
+export function checkDuration(seconds, codec) {
+    const limit = codec ? 240 : 3 * 60 * 60;
+    assert.ok(Number.isSafeInteger(seconds) && seconds >= 60 && seconds <= limit,
+        'Expected an observation of 60 to ' + limit + ' seconds');
+}
+
 export function verify(report) {
     const {browser, id, seconds, properties, faults, samples, frames} = report;
     assert.match(browser, /^Chrome\/\d+\./);
     assert.match(id, /^[\w-]{11}$/);
-    assert.ok(Number.isInteger(seconds) && seconds >= 60 && seconds <= 240);
+    checkDuration(seconds, report.codec);
     const transfer = track(properties, report.range);
     assert.deepEqual(faults, []);
+    if (report.events !== undefined) assert.deepEqual(report.events, [], 'playback interrupted');
     assert.equal(samples.length, seconds + 1);
     const first = samples[0], last = samples.at(-1);
     for (const [i, s] of samples.entries()) {

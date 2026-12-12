@@ -7,7 +7,7 @@ import {observe} from './observe.mjs';
 import {openEncoder} from './encoder.mjs';
 import {checkSample} from './hdr-contract.mjs';
 
-async function simulate(inject = '', codec = '', sdr = false) {
+async function simulate(inject = '', codec = '', sdr = false, seconds = 60) {
     const id = 'abcdefghijk';
     let now = 0, frame = 0, handle, next, closed = 0, encoderClosed = false;
     const colorSpace = sdr ? {primaries: 'bt709', transfer: 'bt709', matrix: 'bt709'}
@@ -37,9 +37,11 @@ async function simulate(inject = '', codec = '', sdr = false) {
                 ++frame;
                 const cb = next;
                 next = undefined;
+                if (frame === 3541 && inject === 'minute') v.dispatchEvent(new Event('waiting'));
                 if (frame === 30 && inject === 'wait') v.dispatchEvent(new Event('waiting'));
                 cb(now, {width: 3840, height: 2160, mediaTime: frame / 60,
-                    expectedDisplayTime: frame * 1000 / 60, processingDuration: 0.012,
+                    expectedDisplayTime: frame * 1000 / 60,
+                    processingDuration: inject === 'timing' ? (frame % 100) / 1000 : 0.012,
                     presentedFrames: frame + (frame >= 33 && inject === 'hole' ? 1 : 0)});
             }
             now += ms;
@@ -68,7 +70,7 @@ async function simulate(inject = '', codec = '', sdr = false) {
         }};
     v.currentTime = 0;
     const result = await runInNewContext('(' + observe + ')("' + id +
-        '",60,"' + (sdr ? 'BT709' : 'PQ') + '",' + checkSample + ',"' + codec + '",' + openEncoder + ')', env);
+        '",' + seconds + ',"' + (sdr ? 'BT709' : 'PQ') + '",' + checkSample + ',"' + codec + '",' + openEncoder + ')', env);
     assert.equal(next, undefined);
     if (codec && inject !== 'unsupported') {
         assert.equal(closed, result.encoding.submitted);
@@ -116,3 +118,28 @@ for (const codec of ['', 'vp09.00.51.08', 'avc1.640034', 'hvc1.1.6.L153.B0'])
         assert.equal(r.frames.count, 3600);
         if (codec) assert.equal(r.encoding.encoded, 3600);
     });
+
+test('report a transient wait at 59 seconds during a longer SDR observation', async () => {
+    const run = await simulate('minute', '', true, 150);
+    assert.equal(run.faults[0], 'waiting');
+    assert.equal(run.events[0].type, 'waiting');
+    assert.equal(run.events[0].mediaTime, 59);
+    assert.equal(run.events[0].total, 3542);
+    assert.equal(run.events[0].dropped, 0);
+    assert.equal(run.events[0].buffered, 0);
+});
+
+test('measure 9000 seconds with one continuous callback sequence', async () => {
+    const run = await simulate('', '', true, 9000);
+    assert.equal(run.faults.length, 0);
+    assert.equal(run.frames.count, 540000);
+    assert.equal(run.frames.holes, 0);
+    assert.equal(run.frames.discontinuities, 0);
+    assert.equal(run.frames.p95ProcessingMs, 12);
+    assert.equal(run.samples.length, 9001);
+});
+
+test('count repeated processing durations at the original zero-based p95 rank', async () => {
+    const run = await simulate('timing');
+    assert.equal(run.frames.p95ProcessingMs, 95);
+});

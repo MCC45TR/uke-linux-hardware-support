@@ -3,27 +3,39 @@ export async function observe(id, seconds, transfer, check, codec, openEncoder) 
     const host = document.querySelector('#movie_player');
     const v = host?.querySelector('video.html5-main-video');
     if (!v || !v.requestVideoFrameCallback) return {faults: ['video missing']};
-    const samples = [], faults = [], processing = [];
+    const samples = [], faults = [], interruptions = [];
+    const processing = new Map();
+    let processed = 0;
     const frames = {count: 0, holes: 0, discontinuities: 0, maxGapMs: 0};
     const events = ['pause', 'waiting', 'stalled', 'seeking', 'resize', 'error', 'ended',
         'ratechange', 'emptied', 'loadstart', 'visibilitychange', 'fullscreenchange'];
     const hdr = matchMedia('(dynamic-range: high)');
-    const changed = event => { if (!faults.length) faults.push(event.type); };
+    const bufferedSeconds = () => {
+        const ranges = v.buffered;
+        for (let i = 0; i < ranges.length; ++i)
+            if (ranges.start(i) <= v.currentTime && ranges.end(i) >= v.currentTime)
+                return ranges.end(i) - v.currentTime;
+        return 0;
+    };
+    const changed = event => {
+        if (!faults.length) faults.push(event.type);
+        if (interruptions.length >= 8) return;
+        const q = v.getVideoPlaybackQuality();
+        interruptions.push({type: event.type, wall: performance.now(), mediaTime: v.currentTime,
+            total: q.totalVideoFrames, dropped: q.droppedVideoFrames, buffered: bufferedSeconds(),
+            ready: v.readyState, paused: v.paused, visible: !document.hidden,
+            fullscreen: document.fullscreenElement?.contains(v) === true});
+    };
     const source = name => ['visibilitychange', 'fullscreenchange'].includes(name) ? document : v;
     const sample = () => {
         const q = v.getVideoPlaybackQuality(), stats = host.getStatsForNerds?.() ?? {};
-        const ranges = v.buffered;
-        let buffered = 0;
-        for (let i = 0; i < ranges.length; ++i)
-            if (ranges.start(i) <= v.currentTime && ranges.end(i) >= v.currentTime)
-                buffered = ranges.end(i) - v.currentTime;
         const s = {id: host.getVideoData?.()?.video_id, wall: performance.now(),
             time: v.currentTime, total: q.totalVideoFrames, dropped: q.droppedVideoFrames,
             width: v.videoWidth, height: v.videoHeight, rate: v.playbackRate,
             visible: v.isConnected && !document.hidden && v.getClientRects().length > 0,
             fullscreen: document.fullscreenElement?.contains(v) === true, hdrDisplay: hdr.matches,
             ad: host.classList.contains('ad-showing'), paused: v.paused, seeking: v.seeking,
-            ready: v.readyState, error: !!v.error, ended: v.ended, buffered,
+            ready: v.readyState, error: !!v.error, ended: v.ended, buffered: bufferedSeconds(),
             resolution: stats.resolution, codecs: stats.codecs, color: stats.color, quality: host.getPlaybackQuality?.()};
         samples.push(s);
         check(s, transfer, id);
@@ -37,7 +49,11 @@ export async function observe(id, seconds, transfer, check, codec, openEncoder) 
             try { encoder.push(v, f); }
             catch (e) { faults.push(e.message); return; }
         }
-        if (Number.isFinite(f.processingDuration)) processing.push(f.processingDuration * 1000);
+        if (Number.isFinite(f.processingDuration)) {
+            const ms = f.processingDuration * 1000;
+            processing.set(ms, (processing.get(ms) ?? 0) + 1);
+            ++processed;
+        }
         if (prev) {
             const gap = f.expectedDisplayTime - prev.expectedDisplayTime;
             const pts = f.mediaTime - prev.mediaTime;
@@ -75,7 +91,15 @@ export async function observe(id, seconds, transfer, check, codec, openEncoder) 
         for (const name of events) source(name)
             .removeEventListener(name, changed);
     }
-    processing.sort((a,b) => a-b);
-    frames.p95ProcessingMs = processing[Math.floor(processing.length * 0.95)] ?? null;
-    return {samples, faults, frames, encoding: encoder?.stats};
+    // Preserve the original percentile rank without sorting one entry per frame.
+    let rank = Math.floor(processed * 0.95);
+    frames.p95ProcessingMs = null;
+    for (const ms of [...processing.keys()].sort((a, b) => a - b)) {
+        rank -= processing.get(ms);
+        if (rank < 0) {
+            frames.p95ProcessingMs = ms;
+            break;
+        }
+    }
+    return {samples, faults, frames, events: interruptions, encoding: encoder?.stats};
 }

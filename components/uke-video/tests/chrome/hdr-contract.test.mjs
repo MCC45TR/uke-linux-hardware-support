@@ -2,7 +2,7 @@
 // Synthetic telemetry for parser checks. No media file or playback.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {verify, hasMediaError} from './hdr-contract.mjs';
+import {checkDuration, verify, hasMediaError} from './hdr-contract.mjs';
 
 function fixture(transfer = 'PQ') {
     const id = 'abcdefghijk';
@@ -32,6 +32,7 @@ for (const transfer of ['PQ', 'HLG'])
     });
 
 const bad = {
+    'unreported interruption': r => r.events = [{type: 'waiting'}],
     'one dropped frame': r => r.samples.at(-1).dropped++,
     'startup loss hidden by delta': r => r.samples.forEach(s => s.dropped = 3),
     'browser decoder fallback': r => r.properties.kIsPlatformVideoDecoder = 'false',
@@ -116,4 +117,27 @@ for (const [name, change] of Object.entries({
     const r = sdr();
     change(r);
     assert.throws(() => verify(r));
+});
+
+test('long windows are limited to playback, with the existing encoder bound', () => {
+    for (const seconds of [NaN, 59, 60.1, 10801, Infinity])
+        assert.throws(() => checkDuration(seconds));
+    checkDuration(10800);
+    checkDuration(240, 'vp09.00.51.08');
+    assert.throws(() => checkDuration(241, 'vp09.00.51.08'));
+});
+
+test('accept 2.5 hours of continuous playback and reject a loss near the end', () => {
+    const run = fixture();
+    const first = run.samples[0];
+    run.seconds = 9000;
+    run.samples = Array.from({length: run.seconds + 1}, (_, i) =>
+        ({...first, wall: i * 1000, time: i, total: first.total + i * 60}));
+    run.frames.count = run.seconds * 60;
+    assert.equal(verify(run).total, 540000);
+    run.samples.at(-2).dropped = 1;
+    assert.throws(() => verify(run), /reported dropped/);
+    run.samples.at(-2).dropped = 0;
+    run.samples[59].time -= 0.5;
+    assert.throws(() => verify(run), /clock stalled/);
 });
