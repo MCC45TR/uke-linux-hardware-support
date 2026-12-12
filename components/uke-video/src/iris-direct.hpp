@@ -8,16 +8,22 @@
 namespace irisva {
 // Match the single linear plane negotiated with Iris, including the padded
 // luma rows before UV. Never round an imported buffer up to the expected size.
-struct DirectLayout {
-    static constexpr unsigned width = 3840, height = 2160;
-    static constexpr unsigned pitch = width * 2, rows = 2176;
-    static constexpr unsigned bytes = pitch * rows * 3 / 2;
-    static bool capture(unsigned w, unsigned h, unsigned stride, unsigned size) {
-        return w == width && h == rows && stride == pitch && size == bytes;
+class DirectLayout {
+    unsigned pitch_ = 0;
+    explicit constexpr DirectLayout(unsigned pitch) : pitch_(pitch) {}
+  public:
+    static constexpr unsigned width = 3840, height = 2160, rows = 2176;
+    constexpr DirectLayout() = default;
+    static constexpr DirectLayout nv12() { return DirectLayout(width); }
+    static constexpr DirectLayout p010() { return DirectLayout(width * 2); }
+    bool valid() const { return pitch_ != 0; }
+    unsigned bytes() const { return pitch_ * rows * 3 / 2; }
+    bool capture(unsigned w, unsigned h, unsigned stride, unsigned size) const {
+        return valid() && w == width && h == rows && stride == pitch_ && size == bytes();
     }
-    template<class M> static bool target(const M &m) {
-        return m.fd >= 0 && !m.data_offset && m.width == width && m.height == height &&
-               m.stride == pitch && m.storage_height == rows && m.size == bytes;
+    template<class M> bool target(const M &m) const {
+        return valid() && m.fd >= 0 && !m.data_offset && m.width == width && m.height == height &&
+               m.stride == pitch_ && m.storage_height == rows && m.size == bytes();
     }
 };
 
@@ -27,12 +33,14 @@ struct DirectLayout {
 template<class M> class DirectSlots {
     std::array<std::weak_ptr<M>, 64> owners_{};
     std::shared_ptr<M> current_;
+    DirectLayout layout_;
     unsigned count_ = 0, index_ = 0;
     std::uint64_t token_ = 0;
   public:
-    bool start(unsigned count, unsigned minimum) {
-        if (!count || count < minimum || count > owners_.size() || count_)
+    bool start(unsigned count, unsigned minimum, DirectLayout layout) {
+        if (!layout.valid() || !count || count < minimum || count > owners_.size() || count_)
             return false;
+        layout_ = layout;
         count_ = count;
         return true;
     }
@@ -40,7 +48,7 @@ template<class M> class DirectSlots {
     bool busy() const { return bool(current_); }
     unsigned index() const { return index_; }
     bool arm(const std::shared_ptr<M> &m, std::uint64_t token) {
-        if (!count_ || current_ || !token || !m || !DirectLayout::target(*m))
+        if (!count_ || current_ || !token || !m || !layout_.target(*m))
             return false;
         unsigned slot = count_;
         for (unsigned i = 0; i < count_; ++i) {
@@ -58,7 +66,7 @@ template<class M> class DirectSlots {
     bool matches(const std::shared_ptr<M> &m, std::uint64_t token, unsigned index,
                  int fd, unsigned used, unsigned offset) const {
         return current_ && current_ == m && token_ == token && index_ == index &&
-               fd == m->fd && used == DirectLayout::bytes && !offset;
+               fd == m->fd && used == layout_.bytes() && !offset && layout_.target(*m);
     }
     void retire() { current_.reset(); token_ = 0; }
 };

@@ -17,6 +17,7 @@ install -m644 "$video/patches/0009-p010-uhd-transfer.patch" "$video/src/p010-tra
     "$video/tests/p010-transfer.cpp" "$video/packaging/prepare-p010.sh" .
 install -m644 "$video/patches/0010-vp9-direct-capture.patch" "$video/src/iris-direct.hpp" "$video/tests/iris-direct.cpp" .
 install -m644 "$video/patches/0011-vp9-completion.patch" "$video/tests/decode-error-contract.sh" "$video/tests/vp9-slice.cpp" .
+install -m644 "$video/patches/0012-vp9-nv12-capture.patch" .
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
 cd ..

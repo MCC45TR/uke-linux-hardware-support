@@ -1,0 +1,80 @@
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -98,8 +98,14 @@
+       fourcc_((is_10bit(profile) && (rt_format == VA_RT_FORMAT_YUV420_10)) ? VA_FOURCC_P010
+                                                                            : VA_FOURCC_NV12),
+       copier_(render_fd, CopyDefault::Cpu) {
+-    vp9_uhd_ = profile == VAProfileVP9Profile2 && fourcc_ == VA_FOURCC_P010 &&
+-               width == DirectLayout::width && height == DirectLayout::height;
++    if (width == DirectLayout::width && height == DirectLayout::height) {
++        if (profile == VAProfileVP9Profile0 && rt_format == VA_RT_FORMAT_YUV420 &&
++            fourcc_ == VA_FOURCC_NV12)
++            vp9_uhd_ = DirectLayout::nv12();
++        else if (profile == VAProfileVP9Profile2 && rt_format == VA_RT_FORMAT_YUV420_10 &&
++                 fourcc_ == VA_FOURCC_P010)
++            vp9_uhd_ = DirectLayout::p010();
++    }
+     fd_ = open(device.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+     check(fd_ >= 0, "open Iris decoder");
+     try {
+@@ -200,7 +206,7 @@
+     return surface.persistent_export && surface.width == width_ && surface.height == height_ &&
+            surface.fourcc == fourcc_ && m && m->fourcc == fourcc_ &&
+            (m->origin == MemoryOrigin::MsmWriteCombined || m->origin == MemoryOrigin::Imported) &&
+-           DirectLayout::target(*m);
++           vp9_uhd_.target(*m);
+ }
+ bool Decoder::queue_direct(const Surface &surface, uint64_t token) {
+     check(direct_target(surface), "changed direct VP9 capture target", VA_STATUS_ERROR_INVALID_SURFACE);
+@@ -235,23 +241,24 @@
+     const auto &layout = fmt.fmt.pix_mp;
+     const auto &plane = layout.plane_fmt[0];
+     const unsigned count = std::max(pool_size_, unsigned(minimum.value));
+-    if (vp9_uhd_ && !std::getenv("IRIS_VAAPI_COPY") && pending_.size() == 1 &&
++    if (vp9_uhd_.valid() && !std::getenv("IRIS_VAAPI_COPY") && pending_.size() == 1 &&
+         direct_target(*pending_.begin()->second) &&
+-        DirectLayout::capture(layout.width, layout.height, plane.bytesperline, plane.sizeimage)) {
++        vp9_uhd_.capture(layout.width, layout.height, plane.bytesperline, plane.sizeimage)) {
+         v4l2_requestbuffers req{};
+         req.type = CAPTURE;
+         req.memory = V4L2_MEMORY_DMABUF;
+         req.count = count;
+         if (!call(fd_, VIDIOC_REQBUFS, &req)) {
+             const auto &[token, surface] = *pending_.begin();
+-            if (!direct_.start(req.count, minimum.value) || !queue_direct(*surface, token)) {
++            if (!direct_.start(req.count, minimum.value, vp9_uhd_) || !queue_direct(*surface, token)) {
+                 // No successful capture QBUF yet. Unbind the import queue
+                 // before selecting the ordinary MMAP path for this session.
+                 req.count = 0;
+                 checked(fd_, VIDIOC_REQBUFS, &req, "release direct CAPTURE");
+                 direct_ = {};
+             } else {
+-                trace("direct VP9 P010 capture slots=%u imported=%d", req.count,
++                trace("direct VP9 %s capture slots=%u imported=%d",
++                      fourcc_ == VA_FOURCC_NV12 ? "NV12" : "P010", req.count,
+                       surface->memory->origin == MemoryOrigin::Imported);
+             }
+         }
+@@ -519,9 +526,9 @@
+             shutdown_session();
+         throw;
+     }
+-    // Respect the selected system profile during UHD VP9 Profile 2 playback,
++    // Respect the selected system profile during UHD VP9 playback,
+     // including the compatibility copy path.
+-    if (!vp9_uhd_ && uint64_t(width_) * height_ >= 3840ULL * 2160) {
++    if (!vp9_uhd_.valid() && uint64_t(width_) * height_ >= 3840ULL * 2160) {
+         // Policy transport is optional and runs off the decoder path.
+         try {
+             if (!activity_attempted_) {
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -192,7 +192,7 @@
+     std::unique_ptr<VideoActivity> activity_;
+     bool activity_attempted_ = false;
+     void allocate(unsigned type, unsigned count, std::vector<std::shared_ptr<Memory>> &pool);
+-    bool vp9_uhd_ = false;
++    DirectLayout vp9_uhd_;
+     DirectSlots<Memory> direct_;
+     bool direct_target(const Surface &surface) const;
+     bool queue_direct(const Surface &surface, uint64_t token);
