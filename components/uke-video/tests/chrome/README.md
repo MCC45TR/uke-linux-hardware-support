@@ -183,3 +183,36 @@ panel disappears, any remaining row counts appear only as partial evidence.
 The longest repeated position includes the first and last sampled buffer
 endpoints. A repeated reading bounds the observed hold. It cannot establish
 a transport error, identify a server decision or rule out shorter skips.
+
+### Compare video presentation intervals
+
+On the PC, use a short Chrome startup trace from a dedicated 3840×2160
+60 fps media test. Record the media category in legacy JSON with trace
+processor statistics. Keep the trace private. Ordinary profile content
+and account sessions should stay out of this capture.
+
+~~~sh
+node frame-feedback.mjs TRACE.json.gz
+~~~
+
+The input can also be uncompressed JSON, up to 96 MiB after decoding.
+The report requires one video submitter and a constant opaque NV12 or
+P010LE format. Verify VP9, frame rate and output independently. The tool
+pairs media timestamps and resource quads with the matching
+VideoFrameSubmitter feedback. It reports the following measurements.
+
+- The trace's frame drop count and attempts without a resource quad.
+  Repeated attempts for the same previously submitted picture are
+  counted separately.
+- Missing 60 fps timestamps across submitted pictures and across the
+  subset with feedback. At the end of the trace, some submissions can
+  still be pending.
+- Intervals in microseconds between adjacent media pictures, including
+  the count of intervals lasting at least 25 ms. The report keeps the
+  first interval in the full series. The additional afterFirst section
+  separates the effect of a poster frame held before playback.
+
+A successful exit means the trace could be analyzed. Compare these
+diagnostics with uninterrupted player counters, the media clock,
+physical display timing and audio. Browser feedback alone cannot
+establish optical presentation or zero frame loss.
