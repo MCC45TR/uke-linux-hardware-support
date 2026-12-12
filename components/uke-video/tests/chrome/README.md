@@ -136,3 +136,9 @@ pauses or a change of video, visibility or fullscreen state. Never splice
 separate intervals. Check player identity, hardware decoding, frame delivery
 and the output state independently. The panel cannot resolve individual
 presentation times or prove the decoder type.
+
+For a verified live broadcast, use `node screen-stats.mjs --live PANEL_LOG 9000`.
+Some live panels omit the color row. When it is absent, place the connection
+speed directly after the codecs. The report records `color` as `null`.
+Confirm that the live player control belongs to the selected stream
+separately. Keep the standard format for on-demand videos.

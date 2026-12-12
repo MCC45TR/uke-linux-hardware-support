@@ -108,3 +108,19 @@ test('sparse readings after a freeze cannot establish a clean interval', () => {
     assert.ok(result.failures.includes('clock drift'));
     assert.equal(result.longestHold, null);
 });
+
+test('live panel without a color row reports color as unavailable', () => {
+    const log = observation().replaceAll('opus (251)', 'mp4a.40.2 (140)').replaceAll('" bt709 / bt709",', '');
+    assert.throws(() => screenStats(log, 60));
+    const result = screenStats(log, 60, {live: true});
+    assert.deepEqual(result.failures, []);
+    assert.equal(result.color, null);
+    assert.equal(screenStats(observation(), 60).color, 'bt709 / bt709');
+});
+
+test('live mode still rejects an invalid transfer and a different video profile', () => {
+    for (const log of [observation().replace('bt709 / bt709', 'bt2020 / bt709'),
+        observation().replace('vp09.00', 'vp09.02')]) {
+        assert.throws(() => screenStats(log, 60, {live: true}));
+    }
+});
