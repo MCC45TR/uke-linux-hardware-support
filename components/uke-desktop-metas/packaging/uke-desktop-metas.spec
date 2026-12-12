@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 Name: uke-desktop-metas
 Version: 1.0.0
-Release: 40%{?dist}
+Release: 41%{?dist}
 Summary: Explicit desktop package selections for the Uke development platform
 License: MIT
 URL: https://github.com/MCC45TR/uke-linux-hardware-support/tree/main/components/uke-desktop-metas
@@ -24,6 +24,7 @@ Requires: (senemos-uke-linux-kernel-mainline >= 7.2.11-16 or senemos-uke-linux-k
 Requires(posttrans): firewalld
 Requires(postun): firewalld
 Recommends: uke-plasma-controls >= 1.0.0
+Recommends: uke-keep-windows-inside >= 0.1.0
 Requires: uke-control-gui-qt >= 1.0.0-3
 # Keep this optional selection independent of the Python-free console meta.
 # BEGIN ORIGINAL FEDORA PLASMA PACKAGES
@@ -191,6 +192,9 @@ fi
 %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/
 
 %changelog
+* Tue Dec 01 2026 Shantil Khadatkar <89357370+Shantil-K@users.noreply.github.com> - 1.0.0-41
+- Recommend the KWin script that fits windows after a screen rotation.
+
 * Tue Nov 03 2026 Uke contributors - 1.0.0-37
 - Require the matching Qt or GTK Control GUI in its original desktop selection.
 
