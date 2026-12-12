@@ -145,3 +145,14 @@ Some live panels omit the color row. When it is absent, place the connection
 speed directly after the codecs. The report records `color` as `null`.
 Confirm that the live player control belongs to the selected stream
 separately. Keep the standard format for on-demand videos.
+
+For a physical transfer from the 3840×2160 external output at scale 1 to
+the 3200×2136 panel at scale 2.5, record the timestamps bracketing the
+single output change on the same boot clock as the samples. Use
+`node screen-stats.mjs [--live] --handoff BEGIN END PANEL_LOG SECONDS`.
+The transition between the last external and first internal sample must
+overlap the recorded operation. Require at least two samples on either
+side. A second change, missing transfer or intermediate viewport fails.
+The same clock, buffer checks, loss and audio track requirements span the
+entire interval. Verify the output modes, automatic system audio route
+and uninterrupted presentation separately.

@@ -153,3 +153,71 @@ test('detect an audio rendition switch inside a single measurement', () => {
     const log = observation().replace('opus (251)', 'mp4a.40.2 (140)');
     assert.ok(screenStats(log, 60).failures.includes('codec changed'));
 });
+
+function switchPanel(changeAt = 30, mutate) {
+    return observation(60, 60, mutate).trimEnd().split('\n').map((line, i) =>
+        2 * i < changeAt ? line.replace('1280x720*2.50', '3840x2160') : line
+    ).join('\n') + '\n';
+}
+
+const handoff = {begin: 3029.02, end: 3029.35};
+
+test('only a measured DP to panel transition may change the viewport', () => {
+    const log = switchPanel();
+    assert.ok(screenStats(log, 60).failures.includes('viewport changed'));
+    const result = screenStats(log, 60, {handoff});
+    assert.deepEqual(result.failures, []);
+    assert.deepEqual(result.handoff, {before: 3028, after: 3030, target: '1280x720*2.50'});
+    assert.equal(result.totalFrames, 3605);
+    assert.equal(result.samples, 31);
+});
+
+test('the switch may span a sample as modesetting runs', () => {
+    const log = switchPanel().replaceAll('3840x2160 / 0 dropped', '3840x2160*1.00 / 0 dropped');
+    const result = screenStats(log, 60, {handoff: {begin: 3027, end: 3030.5}});
+    assert.deepEqual(result.failures, []);
+});
+
+for (const [name, log] of [
+    ['no change', observation()],
+    ['external only', switchPanel(61)],
+    ['early change', switchPanel(28)],
+    ['late change', switchPanel(32)],
+    ['non-native initial window', switchPanel().replace('3840x2160 /', '1920x1080 /')],
+    ['temporary window', switchPanel().replace('1280x720*2.50', '918x516*2.50')],
+    ['return to external', switchPanel().replace('1280x720*2.50 / 0 dropped of 2885', '3840x2160 / 0 dropped of 2885')],
+    ['same window at a different scale', switchPanel().replaceAll('1280x720*2.50', '1280x720*1.50')]
+]) {
+    test('handoff fails on ' + name, () => {
+        assert.ok(screenStats(log, 60, {handoff}).failures.includes('invalid display handoff'));
+    });
+}
+
+test('a single end sample cannot prove continuing playback after transfer', () => {
+    assert.ok(screenStats(switchPanel(60), 60, {handoff: {begin: 3059, end: 3059.2}})
+        .failures.includes('invalid display handoff'));
+});
+
+test('a switch never clears losses or hides a pause or a counter reset', () => {
+    const log = switchPanel(30, (s, t) => {
+        if (t < 30) s.lost = 1;
+        if (t === 30) { s.frames = 0; s.buffered = 0; }
+    });
+    const result = screenStats(log, 60, {handoff});
+    for (const fault of ['dropped frames', 'buffer empty', 'clock drift', 'counter reset'])
+        assert.ok(result.failures.includes(fault));
+});
+
+test('live handoff accepts omitted color without dropping the codec check', () => {
+    const log = switchPanel().replaceAll('" bt709 / bt709",', '');
+    assert.deepEqual(screenStats(log, 60, {live: true, handoff}).failures, []);
+    const changed = log.replace('opus (251)', 'mp4a.40.2 (140)');
+    assert.ok(screenStats(changed, 60, {live: true, handoff}).failures.includes('codec changed'));
+});
+
+test('reject invalid modeset clock bounds', () => {
+    for (const interval of [true, {}, {begin: 30, end: 29}, {begin: -1, end: 0},
+        {begin: Infinity, end: Infinity}, {begin: '3029', end: 3030}]) {
+        assert.throws(() => screenStats(switchPanel(), 60, {handoff: interval}));
+    }
+});
