@@ -1,0 +1,157 @@
+--- a/uke-core-meta.spec
++++ b/uke-core-meta.spec
+@@ -1,6 +1,6 @@
+ %global debug_package %{nil}
+ Name: uke-core-meta
+-Version: 1.3.1
++Version: 1.3.2
+ Release: 1%{?dist}
+ License: MIT AND GPL-2.0-or-later
+ 
+@@ -85,10 +85,17 @@
+ URL: https://github.com/MCC45TR/uke-linux-hardware-support/tree/main/uke-core-meta
+ Source0: %{name}-1.0.7.tar.xz
+ Source1: uke-plymonth-1.2.2.tar.xz
+-# Retain the exact signed binary and its corresponding source.
++# Retain the signed session payload and rebuild the VA driver from its source.
+ Source2: uke-vaapi-v4l2-1.0.0-14.fc46.aarch64.rpm
+ Source3: uke-video-integration-1.0.0-4.fc46.src.rpm
+ Source4: uke-desktop-selection.tar.xz
++Source5: 0009-p010-uhd-transfer.patch
++Source6: p010-transfer.hpp
++Source7: p010-transfer.cpp
++Source8: prepare-p010.sh
++BuildRequires: patch meson >= 0.61 ninja-build dbus-daemon
++BuildRequires: pkgconfig(libva) >= 1.10 pkgconfig(egl) pkgconfig(gbm)
++BuildRequires: pkgconfig(glesv2) >= 3.2 pkgconfig(libsystemd)
+ BuildRequires: rpm rpm-build cpio
+ BuildRequires: tar xz systemd-rpm-macros gettext systemd
+ BuildRequires: gcc-c++ clang compiler-rt libasan libubsan pkgconfig(ply-splash-graphics) >= 26.134.222 pkgconfig(libdrm)
+@@ -146,7 +153,7 @@
+ selection and does not establish hardware acceptance.
+ 
+ %package -n uke-desktop-metas
+-Version: 1.3.1
++Version: 1.3.2
+ Release: 1%{?dist}
+ License: MIT
+ 
+@@ -173,7 +180,7 @@
+ Obsoletes: uke-material-decoration <= 20261006.094154-8.fc46
+ Obsoletes: material-decoration < 20261006.094154-7.fc46
+ Conflicts: material-decoration
+-Version: 1.3.1
++Version: 1.3.2
+ Release: 1%{?dist}
+ Provides: kde-plasma-uke-meta = 1.0.0-23
+ Obsoletes: kde-plasma-uke-meta < 1.0.0-23
+@@ -275,7 +282,7 @@
+ 
+ 
+ %package -n uke-cutefish-meta
+-Version: 1.3.1
++Version: 1.3.2
+ Release: 1%{?dist}
+ License: MIT
+ Summary: Optional upstream Cutefish Wayland session selection
+@@ -293,7 +300,7 @@
+ 
+ 
+ %package -n uke-plasma-controls
+-Version: 1.3.1
++Version: 1.3.2
+ Release: 1%{?dist}
+ License: GPL-3.0-or-later
+ Summary: Removable Plasma system tray controls using uke-control
+@@ -316,7 +323,7 @@
+ 
+ 
+ %package -n uke-gnome-meta
+-Version: 1.3.1
++Version: 1.3.2
+ Release: 1%{?dist}
+ Summary: Original Fedora GNOME applications and native Uke Control
+ License: MIT
+@@ -338,8 +345,12 @@
+ 
+ printf '%s  %s\n' c60c14104210611f9ee279c1ad88fcf4f31752ad32fc7b5ad62d77fea47139e0 %{SOURCE2} 0a12b1c4e8e4b5ac59a3dfd8ba9f092569bfa297fffb3c14b002d01b9fdaa485 %{SOURCE3} | sha256sum -c --strict
+ test "$(rpm -qp --qf '%{SOURCERPM}' %{SOURCE2})" = 'uke-video-integration-1.0.0-4.fc46.src.rpm'
++bash %{SOURCE8} %{SOURCE3} %{SOURCE5} %{SOURCE6}
+ 
+ %build
++meson setup --wrap-mode=nodownload --buildtype=plain --auto-features=enabled \
++    -Dgpu_copy=enabled -Dfastcv=disabled video-build video-source/driver
++meson compile -C video-build -j%{_smp_build_ncpus}
+ pushd uke-plymonth-1.2.2
+ gcc %{build_cflags} -std=c11 -Wall -Wextra -Werror -fvisibility=hidden -fPIC -c src/plymouth-uke/label-bridge.c \
+     $(pkg-config --cflags ply-splash-graphics) -o label-bridge.o
+@@ -377,8 +388,10 @@
+ done
+ popd
+ 
+-# Existing data, symlinks and executables move to the new owner unchanged.
++# Keep the session helper, data and alias byte-identical to the signed input.
+ rpm2cpio %{SOURCE2} | (cd %{buildroot}; cpio -idm --quiet --no-absolute-filenames --no-preserve-owner)
++install -m755 video-build/v4l2_drv_video.so %{buildroot}%{_libdir}/dri/v4l2_drv_video.so
++cmp video-build/v4l2_drv_video.so %{buildroot}%{_libdir}/dri/v4l2_drv_video.so
+ 
+ %find_lang uke-plymouth
+ 
+@@ -392,6 +405,21 @@
+ done
+ 
+ %check
++(
++    set -eu
++    inputs="$PWD/video-source/uke-video-integration-1.0.0/inputs/uke-vaapi-v4l2"
++    cd video-source/driver
++    g++ -std=c++17 -O2 -Wall -Wextra -Werror $(pkg-config --cflags libva) \
++        -Isrc src/runtime-caps.cpp "$inputs/runtime-caps.cpp" \
++        -Wl,--wrap=open,--wrap=ioctl,--wrap=close -o runtime-caps-test
++    ./runtime-caps-test
++    for check in main10-contract rate-negotiation dimension-contract decode-error-contract \
++                 shared-surface-cache-contract activity-client-contract; do
++        bash "$inputs/$check.sh" "$PWD"
++    done
++    g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -Isrc %{SOURCE7} -o p010-transfer-test
++    timeout 90s ./p010-transfer-test
++)
+ for input in %{_builddir}/desktop-selection/rpms/*.rpm; do
+     rpm -qp --qf '[%{FILENAMES}|%{FILEDIGESTS}|%{FILELINKTOS}\n]' "$input" |
+     while IFS='|' read -r path digest link; do
+@@ -437,6 +465,15 @@
+ rpm -qp --qf '[%{FILENAMES}|%{FILEDIGESTS}|%{FILELINKTOS}\n]' %{SOURCE2} |
+ while IFS='|' read -r path digest link; do
+     installed=%{buildroot}$path
++    if [ "$path" = "%{_libdir}/dri/v4l2_drv_video.so" ]; then
++        test -f "$installed" && test ! -L "$installed" || exit 1
++        objcopy -O binary --only-section=.text video-build/v4l2_drv_video.so built.text || exit 1
++        objcopy -O binary --only-section=.text "$installed" installed.text || exit 1
++        test -s installed.text || exit 1
++        cmp built.text installed.text || exit 1
++        nm -D --defined-only "$installed" | grep -F " T __vaDriverInit_1_0" || exit 1
++        continue
++    fi
+     if [ -n "$link" ]; then
+         test "$(readlink "$installed")" = "$link" || exit 1
+     elif [ -n "$digest" ]; then
+@@ -449,7 +486,7 @@
+ for path in %{_libdir}/dri/v4l2_drv_video.so /usr/libexec/uke-video-session; do
+     readelf -h "%{buildroot}$path" | grep -F AArch64
+ done
+-printf 'Retained all 18 video package paths from the signed production input.\n'
++printf 'Verified the rebuilt VA driver and the other 17 signed video paths.\n'
+ 
+ %post
+ %systemd_user_post uke-video-session.service
+@@ -564,6 +601,10 @@
+ %files -n uke-plasma-controls -f %{_builddir}/desktop-selection/uke-plasma-controls.files
+ 
+ %changelog
++* Sat Dec 12 2026 Uke Maintainers - 1.3.2-1
++- Split synchronous UHD P010 surface copies between two CPU threads.
++- Preserve DMA-BUF synchronization and the existing video session helper.
++
+ * Mon Dec 07 2026 Uke Maintainers - 1.3.1-1
+ - Keep satellite receiver software optional on POCO Pad X1.
+ 

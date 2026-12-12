@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+export async function observe(id, seconds, transfer, check, codec, openEncoder) {
+    const host = document.querySelector('#movie_player');
+    const v = host?.querySelector('video.html5-main-video');
+    if (!v || !v.requestVideoFrameCallback) return {faults: ['video missing']};
+    const samples = [], faults = [], processing = [];
+    const frames = {count: 0, holes: 0, discontinuities: 0, maxGapMs: 0};
+    const events = ['pause', 'waiting', 'stalled', 'seeking', 'resize', 'error', 'ended',
+        'ratechange', 'emptied', 'loadstart', 'visibilitychange', 'fullscreenchange'];
+    const hdr = matchMedia('(dynamic-range: high)');
+    const changed = event => { if (!faults.length) faults.push(event.type); };
+    const source = name => ['visibilitychange', 'fullscreenchange'].includes(name) ? document : v;
+    const sample = () => {
+        const q = v.getVideoPlaybackQuality(), stats = host.getStatsForNerds?.() ?? {};
+        const ranges = v.buffered;
+        let buffered = 0;
+        for (let i = 0; i < ranges.length; ++i)
+            if (ranges.start(i) <= v.currentTime && ranges.end(i) >= v.currentTime)
+                buffered = ranges.end(i) - v.currentTime;
+        const s = {id: host.getVideoData?.()?.video_id, wall: performance.now(),
+            time: v.currentTime, total: q.totalVideoFrames, dropped: q.droppedVideoFrames,
+            width: v.videoWidth, height: v.videoHeight, rate: v.playbackRate,
+            visible: v.isConnected && !document.hidden && v.getClientRects().length > 0,
+            fullscreen: document.fullscreenElement?.contains(v) === true, hdrDisplay: hdr.matches,
+            ad: host.classList.contains('ad-showing'), paused: v.paused, seeking: v.seeking,
+            ready: v.readyState, error: !!v.error, ended: v.ended, buffered,
+            resolution: stats.resolution, codecs: stats.codecs, quality: host.getPlaybackQuality?.()};
+        samples.push(s);
+        check(s, transfer, id);
+    };
+    let prev, handle, encoder;
+    function onFrame(_, f) {
+        if (faults.length) return;
+        ++frames.count;
+        if (f.width !== 3840 || f.height !== 2160) { faults.push('frame size changed'); return; }
+        if (encoder) {
+            try { encoder.push(v, f); }
+            catch (e) { faults.push(e.message); return; }
+        }
+        if (Number.isFinite(f.processingDuration)) processing.push(f.processingDuration * 1000);
+        if (prev) {
+            const gap = f.expectedDisplayTime - prev.expectedDisplayTime;
+            const pts = f.mediaTime - prev.mediaTime;
+            if (f.presentedFrames !== prev.presentedFrames + 1) ++frames.holes;
+            if (!(pts >= 0.014 && pts <= 0.020 && gap > 0 && gap < 1000 * 1.75 / 59.94))
+                ++frames.discontinuities;
+            frames.maxGapMs = Math.max(frames.maxGapMs, gap);
+        }
+        prev = f;
+        handle = v.requestVideoFrameCallback(onFrame);
+    }
+    for (const name of events) source(name)
+        .addEventListener(name, changed);
+    hdr.addEventListener('change', changed);
+    try {
+        if (codec) encoder = await openEncoder(codec, transfer);
+        sample();
+        handle = v.requestVideoFrameCallback(onFrame);
+        for (let i = 1; i <= seconds && !faults.length; ++i) {
+            const due = samples[0].wall + i * 1000;
+            await new Promise(r => setTimeout(r, Math.max(0, Math.ceil(due - performance.now()))));
+            sample();
+        }
+        if (handle !== undefined) {
+            v.cancelVideoFrameCallback(handle);
+            handle = undefined;
+        }
+        if (encoder && !faults.length) await encoder.finish();
+    } catch (e) {
+        faults.push(e.message);
+    } finally {
+        encoder?.close();
+        if (handle !== undefined) v.cancelVideoFrameCallback(handle);
+        hdr.removeEventListener('change', changed);
+        for (const name of events) source(name)
+            .removeEventListener(name, changed);
+    }
+    processing.sort((a,b) => a-b);
+    frames.p95ProcessingMs = processing[Math.floor(processing.length * 0.95)] ?? null;
+    return {samples, faults, frames, encoding: encoder?.stats};
+}

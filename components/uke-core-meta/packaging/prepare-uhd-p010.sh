@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Assemble the existing Core Meta source family. No separate VA package.
+set -Eeuo pipefail
+base=$(realpath "${1:?signed Core Meta 1.3.1 source RPM required}")
+output=$(realpath -m "${2:?new RPM output directory required}")
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+video="$here/../../uke-video"
+echo "db5811372bf7e8bc13d1d0a6ea38d7196129b30cc7054b2798bacc7b8077ed40  $base" | sha256sum -c --strict
+mkdir "$output"
+cd "$output"
+mkdir SOURCES SPECS
+cd SOURCES
+rpm2cpio "$base" | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner
+mv uke-core-meta.spec ../SPECS/
+install -m644 "$video/patches/0009-p010-uhd-transfer.patch" "$video/src/p010-transfer.hpp" \
+    "$video/tests/p010-transfer.cpp" "$video/packaging/prepare-p010.sh" .
+cd ../SPECS
+patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
+cd ..
+export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1797033600
+touch -d "@$SOURCE_DATE_EPOCH" SOURCES/* SPECS/*.spec
+rpmbuild -bs --target aarch64 --define "_topdir ." --define "_smp_build_ncpus 4" --define 'dist .fc46' \
+    --define '_buildhost uke-copr-source' --define 'use_source_date_epoch_as_buildtime 1' \
+    --define 'source_date_epoch_from_changelog 0' SPECS/uke-core-meta.spec

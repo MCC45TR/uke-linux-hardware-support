@@ -1,0 +1,149 @@
+Subject: [PATCH] Share UHD P010 transfers inside the existing CPU access interval
+
+Base: libva-v4l2 6d03c3f with the eight Uke video integration patches.
+License: MIT
+
+diff -urN a/src/cpu-copy.cpp b/src/cpu-copy.cpp
+--- a/src/cpu-copy.cpp
++++ b/src/cpu-copy.cpp
+@@ -21,6 +21,6 @@
+                          unsigned w, unsigned h) {
+     if (!impl_)
+         impl_ = std::make_unique<Impl>();
+-    copy_surface(*dst, *src, w, h);
++    copy_surface(*dst, *src, w, h, &p010_);
+ }
+ } // namespace irisva
+diff -urN a/src/encoder.cpp b/src/encoder.cpp
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -381,6 +381,7 @@
+     std::map<uint64_t, std::shared_ptr<Job>> jobs;
+     int current_qp = -1;
+     std::unique_ptr<SurfaceCopier> copier;
++    P010Transfer raw_p010;
+     unsigned width, height, stride = 0, storage_height = 0, input_size = 0, input_count = 0;
+     bool output_on = false, capture_on = false, failed = false;
+     uint64_t token = 0;
+@@ -867,7 +868,7 @@
+             !memory->data_offset && memory->size >= e.input_size;
+         if (!e.import) {
+             auto raw = e.raw[index];
+-            copy_surface(*raw, *memory, e.width, e.height);
++            copy_surface(*raw, *memory, e.width, e.height, &e.raw_p010);
+             memory = raw;
+         } else if (!direct) {
+             // Never send write-combined GEM directly to a coherent VPU, or
+diff -urN a/src/gpu-copy.cpp b/src/gpu-copy.cpp
+--- a/src/gpu-copy.cpp
++++ b/src/gpu-copy.cpp
+@@ -250,7 +250,7 @@
+         if (!impl_)
+             impl_ = std::make_unique<Impl>(render_fd_, default_);
+         if (impl_->cpu) {
+-            copy_surface(*dst, *src, w, h);
++            copy_surface(*dst, *src, w, h, &p010_);
+             return;
+         }
+         auto start = std::chrono::steady_clock::now();
+diff -urN a/src/internal.hpp b/src/internal.hpp
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -23,6 +23,7 @@
+ #include <atomic>
+ #include <type_traits>
+ #include "uke-video-activity.hpp"
++#include "p010-transfer.hpp"
+ 
+ extern "C" int irisva_msm_allocate(int drm_fd, uint64_t size, int *coherent);
+ extern "C" int irisva_msm_allocate_wc(int drm_fd, uint64_t size);
+@@ -62,6 +63,7 @@
+ class Decoder;
+ enum class CopyDefault { Gpu, Cpu };
+ class SurfaceCopier {
++    P010Transfer p010_;
+     // Calls are serialized by the owning decoder or encoder, including lazy setup.
+     struct Impl;
+     // Borrowed VA display fd; duplicated when GPU copying is first used.
+@@ -244,7 +246,8 @@
+     void refresh();
+     void finish();
+ };
+-void copy_surface(Memory &destination, Memory &source, unsigned width, unsigned height);
++void copy_surface(Memory &destination, Memory &source, unsigned width, unsigned height,
++                  P010Transfer *p010 = nullptr);
+ std::shared_ptr<Memory> allocate_surface(int render_fd, unsigned width, unsigned height,
+                                          unsigned fourcc);
+ void fill_neutral_surface(Memory &memory, unsigned width, unsigned height);
+diff -urN a/src/surface-copy.cpp b/src/surface-copy.cpp
+--- a/src/surface-copy.cpp
++++ b/src/surface-copy.cpp
+@@ -114,28 +114,47 @@
+     }
+     write.finish();
+ }
+-void copy_surface(Memory &destination, Memory &source, unsigned width, unsigned height) {
++void copy_surface(Memory &destination, Memory &source, unsigned width, unsigned height,
++                  P010Transfer *p010) {
+     check(destination.fourcc == source.fourcc &&
+               (source.fourcc == VA_FOURCC_NV12 || source.fourcc == VA_FOURCC_P010),
+           "persistent surface copy format mismatch", VA_STATUS_ERROR_INVALID_IMAGE_FORMAT);
+     unsigned bytes = source.fourcc == VA_FOURCC_P010 ? 2 : 1;
+     validate(source, width, height, bytes);
+     validate(destination, width, height, bytes);
++    // Keep explicit diagnostic overrides on their original path.
++    if (p010 && source.fourcc == VA_FOURCC_P010 && P010Transfer::eligible(width, height) &&
++        !std::getenv("IRIS_VAAPI_COPY"))
++        p010->prepare();
++    else
++        p010 = nullptr;
+     auto start = std::chrono::steady_clock::now();
+     auto *src = source.map();
+     auto *dst = destination.map();
+     CpuAccess read(source, DMA_BUF_SYNC_READ);
+     CpuAccess write(destination, DMA_BUF_SYNC_WRITE);
+-    for (unsigned plane = 0; plane < 2; ++plane) {
+-        size_t src_offset =
+-            source.data_offset + (plane ? size_t(source.stride) * source.storage_height : 0);
+-        size_t dst_offset = destination.data_offset +
+-                            (plane ? size_t(destination.stride) * destination.storage_height : 0);
+-        unsigned rows = plane ? (height + 1) / 2 : height;
+-        unsigned row_bytes = (plane ? ((width + 1) & ~1u) : width) * bytes;
+-        for (unsigned row = 0; row < rows; ++row)
+-            std::memcpy(dst + dst_offset + size_t(row) * destination.stride,
+-                        src + src_offset + size_t(row) * source.stride, row_bytes);
++    if (p010) {
++        auto plane = [&](unsigned index, unsigned rows) {
++            const size_t src_offset = source.data_offset +
++                (index ? size_t(source.stride) * source.storage_height : 0);
++            const size_t dst_offset = destination.data_offset +
++                (index ? size_t(destination.stride) * destination.storage_height : 0);
++            return P010Rows{dst + dst_offset, src + src_offset, destination.stride,
++                            source.stride, size_t(width) * 2, rows};
++        };
++        p010->copy(plane(0, height), plane(1, height / 2));
++    } else {
++        for (unsigned plane = 0; plane < 2; ++plane) {
++            size_t src_offset =
++                source.data_offset + (plane ? size_t(source.stride) * source.storage_height : 0);
++            size_t dst_offset = destination.data_offset +
++                                (plane ? size_t(destination.stride) * destination.storage_height : 0);
++            unsigned rows = plane ? (height + 1) / 2 : height;
++            unsigned row_bytes = (plane ? ((width + 1) & ~1u) : width) * bytes;
++            for (unsigned row = 0; row < rows; ++row)
++                std::memcpy(dst + dst_offset + size_t(row) * destination.stride,
++                            src + src_offset + size_t(row) * source.stride, row_bytes);
++        }
+     }
+     write.finish();
+     read.finish();
+@@ -143,7 +162,8 @@
+         auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now() - start)
+                       .count();
+-        trace("surface copy mode=cpu %ux%u fourcc=%#x capture=%u time-us=%lld", width, height,
++        trace("surface copy mode=cpu parallel=%u %ux%u fourcc=%#x capture=%u time-us=%lld",
++              unsigned(p010 && p010->parallel()), width, height,
+               source.fourcc, source.index, (long long)us);
+     }
+ }
