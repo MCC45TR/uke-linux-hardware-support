@@ -124,3 +124,32 @@ test('live mode still rejects an invalid transfer and a different video profile'
         assert.throws(() => screenStats(log, 60, {live: true}));
     }
 });
+
+for (const [what, after] of [
+    ['player size', '735x413*2.50'],
+    ['display scale', '1280x720*1.75']
+]) {
+    test('reject a temporary change of ' + what + ' even when the stream remains 4K60', () => {
+        const log = observation().replace('1280x720*2.50 / 0 dropped of 125', after + ' / 0 dropped of 125');
+        assert.ok(screenStats(log, 60).failures.includes('viewport changed'));
+    });
+}
+
+test('report the viewport for both scaled and unscaled displays', () => {
+    for (const viewport of ['1280x720*2.50', '3840x2160']) {
+        const log = observation().replaceAll('1280x720*2.50', viewport);
+        const result = screenStats(log, 60);
+        assert.deepEqual(result.failures, []);
+        assert.equal(result.viewport, viewport);
+    }
+});
+
+test('reject a missing audio track even while the video counters advance', () => {
+    const log = observation().replaceAll(' / opus (251)', '');
+    assert.ok(screenStats(log, 60).failures.includes('missing audio track'));
+});
+
+test('detect an audio rendition switch inside a single measurement', () => {
+    const log = observation().replace('opus (251)', 'mp4a.40.2 (140)');
+    assert.ok(screenStats(log, 60).failures.includes('codec changed'));
+});

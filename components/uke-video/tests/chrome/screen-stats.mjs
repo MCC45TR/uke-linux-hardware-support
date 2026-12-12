@@ -31,7 +31,7 @@ function sample(line, live) {
     assert.ok(extra.length <= 2 && extra.every(s => /^\d+(?:\.\d+)? s$/.test(s)), 'unexpected extra fields');
     const buffered = parseFloat(buffer);
     assert.ok(Number.isFinite(buffered), 'invalid buffer health');
-    return {time, frames, lost, buffered, color};
+    return {time, frames, lost, buffered, color, codec, viewport: viewport.split(' / ')[0]};
 }
 
 export function screenStats(log, seconds, {live = false} = {}) {
@@ -47,6 +47,9 @@ export function screenStats(log, seconds, {live = false} = {}) {
     let previous, maxGapSeconds = 0, minBufferSeconds = Infinity, maxDropped = 0;
     let unchangedSince = first.time, longestHold = null;
     for (const current of samples) {
+        if (current.viewport !== first.viewport) failures.add('viewport changed');
+        if (current.codec !== first.codec) failures.add('codec changed');
+        if (!current.codec.includes(' / ')) failures.add('missing audio track');
         if (current.color !== first.color) failures.add('color changed');
         if (previous) {
             const gap = current.time - previous.time;
@@ -83,7 +86,8 @@ export function screenStats(log, seconds, {live = false} = {}) {
     }).sort((a, b) => a.driftSeconds - b.driftSeconds);
     if (fit.driftSeconds > 2.5) failures.add('clock drift');
     if (last.frames - first.frames < Math.floor(seconds * 60000 / 1001)) failures.add('short frame count');
-    return {samples: samples.length, elapsedSeconds, initialFrames: first.frames, color: first.color,
+    return {samples: samples.length, elapsedSeconds, initialFrames: first.frames,
+        viewport: first.viewport, codec: first.codec, color: first.color,
         totalFrames: last.frames, maxDropped, minBufferSeconds, maxGapSeconds, longestHold,
         ...fit, failures: [...failures]};
 }

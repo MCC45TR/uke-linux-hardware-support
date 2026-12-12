@@ -127,15 +127,18 @@ node screen-stats.mjs PANEL_LOG 9000
 ```
 
 The check rejects a nonzero initial or later loss, an unchanged or reset
-frame count, empty buffer, format change, invalid clock, observation gaps
-over 5.5 seconds and an insufficient interval or frame count. It compares
+frame count, empty buffer, viewport or format change, missing audio track,
+invalid clock, observation gaps over 5.5 seconds and an insufficient interval
+or frame count. It compares
 the full counter history with a single 60 or 60000/1001 fps clock and rejects
 more than 2.5 seconds of drift. A repeated reading only bounds the time
 the counter looked unchanged. Stop on advertisements, seeks, rate changes,
 pauses or a change of video, visibility or fullscreen state. Never splice
 separate intervals. Check player identity, hardware decoding, frame delivery
 and the output state independently. The panel cannot resolve individual
-presentation times or prove the decoder type.
+presentation times or prove the decoder type. An audio codec identifies
+a track. Check that the player and stream are unmuted, the intended sink
+is running and the sound is audible separately.
 
 For a verified live broadcast, use `node screen-stats.mjs --live PANEL_LOG 9000`.
 Some live panels omit the color row. When it is absent, place the connection
