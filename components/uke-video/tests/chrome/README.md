@@ -216,3 +216,29 @@ A successful exit means the trace could be analyzed. Compare these
 diagnostics with uninterrupted player counters, the media clock,
 physical display timing and audio. Browser feedback alone cannot
 establish optical presentation or zero frame loss.
+
+## System audio during a display change
+
+Use the active desktop user on the unlocked tablet. Identify the audio
+service PID in the controlled Chrome session from its uncorked playback
+stream. Run the following command over the existing SSH connection in
+that user's desktop environment. Keep the system output selection intact.
+
+~~~sh
+bash tablet-audio.sh CHROME_AUDIO_PID
+~~~
+
+Capture once during playback, then just before and after switching
+outputs. The check reads the local PulseAudio-compatible server and
+PipeWire. It rejects a pinned target, mute, zero channel volume,
+a different default, an inactive graph or a change of stream or sink
+during a sample. It requires two distinct active channel paths. It
+reports only object serials, an output category, the link count and
+sample timing. HDMI1 and the tablet speakers are recognized explicitly.
+Other outputs remain eligible when the system selects them.
+
+Compare stream serials across the handoff and verify that the system
+output is available on the active display configuration. The same
+serial demonstrates stream continuity across snapshots. Inspect audio
+errors and verify audible playback separately. A snapshot cannot rule
+out a gap between measurements.
