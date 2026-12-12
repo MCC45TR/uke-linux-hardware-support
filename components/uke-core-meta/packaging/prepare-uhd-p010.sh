@@ -15,6 +15,7 @@ rpm2cpio "$base" | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner
 mv uke-core-meta.spec ../SPECS/
 install -m644 "$video/patches/0009-p010-uhd-transfer.patch" "$video/src/p010-transfer.hpp" \
     "$video/tests/p010-transfer.cpp" "$video/packaging/prepare-p010.sh" .
+install -m644 "$video/patches/0010-vp9-direct-capture.patch" "$video/src/iris-direct.hpp" "$video/tests/iris-direct.cpp" .
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
 cd ..

@@ -1,0 +1,245 @@
+diff -urN a/src/decoder.cpp b/src/decoder.cpp
+--- a/src/decoder.cpp	2026-12-12 13:41:05.716796444 +0300
++++ b/src/decoder.cpp	2026-12-12 13:43:16.284436710 +0300
+@@ -98,6 +98,8 @@
+       fourcc_((is_10bit(profile) && (rt_format == VA_RT_FORMAT_YUV420_10)) ? VA_FOURCC_P010
+                                                                            : VA_FOURCC_NV12),
+       copier_(render_fd, CopyDefault::Cpu) {
++    vp9_uhd_ = profile == VAProfileVP9Profile2 && fourcc_ == VA_FOURCC_P010 &&
++               width == DirectLayout::width && height == DirectLayout::height;
+     fd_ = open(device.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+     check(fd_ >= 0, "open Iris decoder");
+     try {
+@@ -140,6 +142,9 @@
+ Decoder::~Decoder() {
+     if (dump_)
+         fclose(dump_);
++    shutdown_session();
++}
++void Decoder::shutdown_session() {
+     if (fd_ >= 0) {
+         unsigned type = OUTPUT;
+         if (output_on_)
+@@ -148,11 +153,15 @@
+         if (capture_on_)
+             call(fd_, VIDIOC_STREAMOFF, &type);
+         close(fd_);
++        fd_ = -1;
+     }
++    // Quiesce both queues before releasing any in-flight client DMA-BUF.
++    direct_.retire();
+     for (auto &[token, surface] : pending_) {
+         surface->status = VA_STATUS_ERROR_DECODING_ERROR;
+         surface->pending = false;
+     }
++    pending_.clear();
+ }
+ void Decoder::allocate(unsigned type, unsigned count, std::vector<std::shared_ptr<Memory>> &pool) {
+     v4l2_requestbuffers req{};
+@@ -184,6 +193,26 @@
+         pool.push_back(m);
+     }
+ }
++bool Decoder::direct_target(const Surface &surface) const {
++    const auto &m = surface.memory;
++    // PRIME import validates the real allocation, linear modifier, plane
++    // offsets, equal pitches and single-object ownership in backend.cpp.
++    return surface.persistent_export && surface.width == width_ && surface.height == height_ &&
++           surface.fourcc == fourcc_ && m && m->fourcc == fourcc_ &&
++           (m->origin == MemoryOrigin::MsmWriteCombined || m->origin == MemoryOrigin::Imported) &&
++           DirectLayout::target(*m);
++}
++bool Decoder::queue_direct(const Surface &surface, uint64_t token) {
++    check(direct_target(surface), "changed direct VP9 capture target", VA_STATUS_ERROR_INVALID_SURFACE);
++    const auto &m = surface.memory;
++    wait_surface_access(*m, POLLOUT);
++    check(direct_.arm(m, token), "overlapping direct VP9 pictures");
++    QueueBuffer q(CAPTURE, direct_.index());
++    q.buffer.memory = V4L2_MEMORY_DMABUF;
++    q.plane.length = m->size;
++    q.plane.m.fd = m->fd;
++    return call(fd_, VIDIOC_QBUF, &q.buffer) == 0;
++}
+ void Decoder::configure_capture() {
+     check(!capture_on_, "in-context dynamic resolution change not yet implemented",
+           VA_STATUS_ERROR_UNIMPLEMENTED);
+@@ -203,18 +232,45 @@
+     // reference/reorder queues. Reserve at least 32 slots and honor larger
+     // renderer pools (VLC), within the patched Iris driver's 64-buffer limit.
+     trace("CAPTURE pool target=%u firmware-min=%d", pool_size_, minimum.value);
+-    allocate(CAPTURE, std::max(pool_size_, unsigned(minimum.value)), capture_);
+-    check(capture_.size() >= pool_size_,
+-          "CAPTURE pool too small; apply the Iris gen2 capture-pool kernel patch",
+-          VA_STATUS_ERROR_ALLOCATION_FAILED);
+-    for (auto &m : capture_) {
+-        m->stride = fmt.fmt.pix_mp.plane_fmt[0].bytesperline;
+-        m->storage_height = fmt.fmt.pix_mp.height;
+-        m->width = fmt.fmt.pix_mp.width;
+-        m->height = fmt.fmt.pix_mp.height;
+-        m->fourcc = fourcc_;
++    const auto &layout = fmt.fmt.pix_mp;
++    const auto &plane = layout.plane_fmt[0];
++    const unsigned count = std::max(pool_size_, unsigned(minimum.value));
++    if (vp9_uhd_ && !std::getenv("IRIS_VAAPI_COPY") && pending_.size() == 1 &&
++        direct_target(*pending_.begin()->second) &&
++        DirectLayout::capture(layout.width, layout.height, plane.bytesperline, plane.sizeimage)) {
++        v4l2_requestbuffers req{};
++        req.type = CAPTURE;
++        req.memory = V4L2_MEMORY_DMABUF;
++        req.count = count;
++        if (!call(fd_, VIDIOC_REQBUFS, &req)) {
++            const auto &[token, surface] = *pending_.begin();
++            if (!direct_.start(req.count, minimum.value) || !queue_direct(*surface, token)) {
++                // No successful capture QBUF yet. Unbind the import queue
++                // before selecting the ordinary MMAP path for this session.
++                req.count = 0;
++                checked(fd_, VIDIOC_REQBUFS, &req, "release direct CAPTURE");
++                direct_ = {};
++            } else {
++                trace("direct VP9 P010 capture slots=%u imported=%d", req.count,
++                      surface->memory->origin == MemoryOrigin::Imported);
++            }
++        }
++    }
++    if (!direct_.active()) {
++        trace("MMAP CAPTURE sizeimage=%u", plane.sizeimage);
++        allocate(CAPTURE, count, capture_);
++        check(capture_.size() >= pool_size_,
++              "CAPTURE pool too small; apply the Iris gen2 capture-pool kernel patch",
++              VA_STATUS_ERROR_ALLOCATION_FAILED);
++        for (auto &m : capture_) {
++            m->stride = fmt.fmt.pix_mp.plane_fmt[0].bytesperline;
++            m->storage_height = fmt.fmt.pix_mp.height;
++            m->width = fmt.fmt.pix_mp.width;
++            m->height = fmt.fmt.pix_mp.height;
++            m->fourcc = fourcc_;
++        }
++        requeue();
+     }
+-    requeue();
+     unsigned type = CAPTURE;
+     checked(fd_, VIDIOC_STREAMON, &type, "STREAMON CAPTURE");
+     capture_on_ = true;
+@@ -263,6 +319,7 @@
+           unsigned(surface->status));
+ }
+ void Decoder::pump(int timeout_ms) {
++    check(fd_ >= 0, "decoder session closed", VA_STATUS_ERROR_DECODING_ERROR);
+     requeue();
+     if (timeout_ms) {
+         pollfd p{fd_, POLLIN | POLLPRI | POLLOUT, 0};
+@@ -292,6 +349,7 @@
+         check(q.buffer.index < output_.size(), "invalid OUTPUT index");
+         output_[q.buffer.index]->queued = false;
+         if (q.buffer.flags & V4L2_BUF_FLAG_ERROR) {
++            check(!direct_.active(), "direct VP9 OUTPUT failed", VA_STATUS_ERROR_DECODING_ERROR);
+             uint64_t token =
+                 uint64_t(q.buffer.timestamp.tv_sec) * 1000000 + q.buffer.timestamp.tv_usec;
+             recover_picture(token);
+@@ -301,10 +359,29 @@
+         return;
+     for (;;) {
+         QueueBuffer q(CAPTURE);
++        if (direct_.active())
++            q.buffer.memory = V4L2_MEMORY_DMABUF;
+         if (call(fd_, VIDIOC_DQBUF, &q.buffer) < 0) {
+             check(errno == EAGAIN || errno == EPIPE, "DQBUF CAPTURE failed");
+             break;
+         }
++        if (direct_.active()) {
++            uint64_t token = uint64_t(q.buffer.timestamp.tv_sec) * 1000000 +
++                             q.buffer.timestamp.tv_usec;
++            auto it = pending_.find(token);
++            check(!(q.buffer.flags & (V4L2_BUF_FLAG_ERROR | V4L2_BUF_FLAG_LAST)) &&
++                      !source_change_ && q.buffer.length == 1 && it != pending_.end() &&
++                      direct_.matches(it->second->memory, token, q.buffer.index, q.plane.m.fd,
++                                      q.plane.bytesused, q.plane.data_offset),
++                  "invalid direct VP9 completion", VA_STATUS_ERROR_DECODING_ERROR);
++            trace("direct VP9 token=%llu slot=%u used=%u", (unsigned long long)token,
++                  q.buffer.index, q.plane.bytesused);
++            direct_.retire();
++            it->second->status = VA_STATUS_SUCCESS;
++            it->second->pending = false;
++            pending_.erase(it);
++            continue;
++        }
+         check(q.buffer.index < capture_.size(), "invalid CAPTURE index");
+         auto &m = capture_[q.buffer.index];
+         m->queued = false;
+@@ -390,21 +467,40 @@
+     q.plane.length = slot->size;
+     q.buffer.timestamp.tv_sec = token / 1000000;
+     q.buffer.timestamp.tv_usec = token % 1000000;
+-    checked(fd_, VIDIOC_QBUF, &q.buffer, "QBUF OUTPUT");
+-    ++next_token_;
+-    slot->queued = true;
+-    surface->pending = true;
+-    surface->token = token;
+-    surface->status = VA_STATUS_SUCCESS;
+-    pending_[token] = surface;
+-    trace("submit token=%llu bytes=%zu", (unsigned long long)token, bytes.size());
+-    if (!capture_on_) {
+-        while (!capture_on_) {
+-            check(!expired(start), "initial SOURCE_CHANGE timeout", VA_STATUS_ERROR_TIMEDOUT);
+-            pump(20);
++    // Chrome may reuse the persistent pixmap without a further vaSyncSurface.
++    // Queue just its target, then complete that exact picture under the lock.
++    try {
++        if (direct_.active())
++            check(pending_.empty() && queue_direct(*surface, token), "QBUF direct CAPTURE");
++        checked(fd_, VIDIOC_QBUF, &q.buffer, "QBUF OUTPUT");
++        ++next_token_;
++        slot->queued = true;
++        surface->pending = true;
++        surface->token = token;
++        surface->status = VA_STATUS_SUCCESS;
++        pending_[token] = surface;
++        trace("submit token=%llu bytes=%zu", (unsigned long long)token, bytes.size());
++        if (!capture_on_) {
++            while (!capture_on_) {
++                check(!expired(start), "initial SOURCE_CHANGE timeout", VA_STATUS_ERROR_TIMEDOUT);
++                pump(20);
++            }
++        }
++        while (direct_.busy()) {
++            check(!expired(start), "direct VP9 capture timeout", VA_STATUS_ERROR_TIMEDOUT);
++            pollfd ready{fd_, POLLIN | POLLPRI, 0};
++            int result = poll(&ready, 1, 20);
++            check(result >= 0 || errno == EINTR, "direct VP9 poll failed");
++            pump(0);
+         }
++    } catch (...) {
++        if (direct_.active())
++            shutdown_session();
++        throw;
+     }
+-    if (uint64_t(width_) * height_ >= 3840ULL * 2160) {
++    // Respect the selected system profile during UHD VP9 Profile 2 playback,
++    // including the compatibility copy path.
++    if (!vp9_uhd_ && uint64_t(width_) * height_ >= 3840ULL * 2160) {
+         // Policy transport is optional and runs off the decoder path.
+         try {
+             if (!activity_attempted_) {
+diff -urN a/src/internal.hpp b/src/internal.hpp
+--- a/src/internal.hpp	2026-12-12 13:41:05.716796444 +0300
++++ b/src/internal.hpp	2026-12-12 13:43:16.283192056 +0300
+@@ -24,6 +24,7 @@
+ #include <type_traits>
+ #include "uke-video-activity.hpp"
+ #include "p010-transfer.hpp"
++#include "iris-direct.hpp"
+ 
+ extern "C" int irisva_msm_allocate(int drm_fd, uint64_t size, int *coherent);
+ extern "C" int irisva_msm_allocate_wc(int drm_fd, uint64_t size);
+@@ -191,6 +192,11 @@
+     std::unique_ptr<VideoActivity> activity_;
+     bool activity_attempted_ = false;
+     void allocate(unsigned type, unsigned count, std::vector<std::shared_ptr<Memory>> &pool);
++    bool vp9_uhd_ = false;
++    DirectSlots<Memory> direct_;
++    bool direct_target(const Surface &surface) const;
++    bool queue_direct(const Surface &surface, uint64_t token);
++    void shutdown_session();
+     void configure_capture();
+     void pump(int timeout_ms);
+     void requeue();
