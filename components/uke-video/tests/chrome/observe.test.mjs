@@ -7,10 +7,11 @@ import {observe} from './observe.mjs';
 import {openEncoder} from './encoder.mjs';
 import {checkSample} from './hdr-contract.mjs';
 
-async function simulate(inject = '', codec = '') {
+async function simulate(inject = '', codec = '', sdr = false) {
     const id = 'abcdefghijk';
     let now = 0, frame = 0, handle, next, closed = 0, encoderClosed = false;
-    const colorSpace = {primaries: 'bt2020', transfer: 'pq', matrix: 'bt2020-ncl'};
+    const colorSpace = sdr ? {primaries: 'bt709', transfer: 'bt709', matrix: 'bt709'}
+        : {primaries: 'bt2020', transfer: 'pq', matrix: 'bt2020-ncl'};
     const v = Object.assign(new EventTarget(), {
         videoWidth: 3840, videoHeight: 2160, readyState: 4, playbackRate: 1,
         paused: false, ended: false, seeking: false, isConnected: true,
@@ -22,10 +23,11 @@ async function simulate(inject = '', codec = '') {
     });
     const host = {querySelector: () => v, getVideoData: () => ({video_id: id}),
         classList: {contains: () => false}, getPlaybackQuality: () => 'hd2160',
-        getStatsForNerds: () => ({resolution: '3840x2160@60', codecs: 'vp09.02.51.10'})};
+        getStatsForNerds: () => ({resolution: '3840x2160@60',
+            codecs: sdr ? 'vp09.00.51.08' : 'vp09.02.51.10', color: sdr ? 'bt709 / bt709' : 'PQ'})};
     const document = Object.assign(new EventTarget(), {hidden: false, querySelector: () => host,
         fullscreenElement: {contains: el => el === v}});
-    const hdr = Object.assign(new EventTarget(), {matches: true});
+    const hdr = Object.assign(new EventTarget(), {matches: !sdr});
     const env = {document, matchMedia: () => hdr, performance: {now: () => now},
         clearTimeout() {},
         setTimeout(done, ms) {
@@ -66,7 +68,7 @@ async function simulate(inject = '', codec = '') {
         }};
     v.currentTime = 0;
     const result = await runInNewContext('(' + observe + ')("' + id +
-        '",60,"PQ",' + checkSample + ',"' + codec + '",' + openEncoder + ')', env);
+        '",60,"' + (sdr ? 'BT709' : 'PQ') + '",' + checkSample + ',"' + codec + '",' + openEncoder + ')', env);
     assert.equal(next, undefined);
     if (codec && inject !== 'unsupported') {
         assert.equal(closed, result.encoding.submitted);
@@ -105,4 +107,12 @@ for (const issue of ['unsupported', 'loss', 'color'])
     test('refuse encoder ' + issue, async () => {
         const r = await simulate(issue, 'vp09.02.51.10');
         assert.ok(r.faults.length > 0);
+    });
+
+for (const codec of ['', 'vp09.00.51.08', 'avc1.640034', 'hvc1.1.6.L153.B0'])
+    test('verify SDR observer and ' + (codec || 'playback only'), async () => {
+        const r = await simulate('', codec, true);
+        assert.equal(r.faults.length, 0);
+        assert.equal(r.frames.count, 3600);
+        if (codec) assert.equal(r.encoding.encoded, 3600);
     });

@@ -24,7 +24,7 @@ export async function observe(id, seconds, transfer, check, codec, openEncoder) 
             fullscreen: document.fullscreenElement?.contains(v) === true, hdrDisplay: hdr.matches,
             ad: host.classList.contains('ad-showing'), paused: v.paused, seeking: v.seeking,
             ready: v.readyState, error: !!v.error, ended: v.ended, buffered,
-            resolution: stats.resolution, codecs: stats.codecs, quality: host.getPlaybackQuality?.()};
+            resolution: stats.resolution, codecs: stats.codecs, color: stats.color, quality: host.getPlaybackQuality?.()};
         samples.push(s);
         check(s, transfer, id);
     };

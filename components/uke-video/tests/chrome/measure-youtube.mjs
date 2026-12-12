@@ -8,8 +8,14 @@ import {track, checkSample, verify, hasMediaError} from './hdr-contract.mjs';
 
 import {observe} from './observe.mjs';
 import {openEncoder} from './encoder.mjs';
-const [id, output, interval = '120', codec = ''] = process.argv.slice(2);
-assert.ok(['', 'vp09.02.51.10', 'hvc1.2.4.L153.B0'].includes(codec));
+const args = process.argv.slice(2);
+const range = args[0] === '--sdr' ? 'sdr' : 'hdr';
+if (range === 'sdr') args.shift();
+assert.ok(args.length >= 2 && args.length <= 4);
+const [id, output, interval = '120', codec = ''] = args;
+const encoders = range === 'sdr' ? ['vp09.00.51.08', 'avc1.640034', 'hvc1.1.6.L153.B0']
+    : ['vp09.02.51.10', 'hvc1.2.4.L153.B0'];
+assert.ok(!codec || encoders.includes(codec));
 const seconds = Number(interval);
 assert.match(id, /^[\w-]{11}$/);
 assert.ok(output && Number.isInteger(seconds) && seconds >= 60 && seconds <= 240);
@@ -31,7 +37,7 @@ assert.equal(url.searchParams.get('v'), id);
 const wsUrl = new URL(pages[0].webSocketDebuggerUrl);
 assert.equal(wsUrl.origin, origin.replace('http:', 'ws:'));
 const ws = new WebSocket(wsUrl);
-const report = {browser, id, seconds, codec, faults: [], samples: []};
+const report = {browser, id, seconds, range, codec, faults: [], samples: []};
 const pending = new Map(), players = new Map();
 let sequence = 0, target;
 function send(method, params = {}) {
@@ -81,7 +87,7 @@ try {
     assert.equal(uhd.length, 1, 'Require one active 4K decoder');
     target = uhd[0][0];
     report.properties = {...uhd[0][1]};
-    const transfer = track(report.properties);
+    const transfer = track(report.properties, range);
     const expression = '(' + observe + ')(' + [JSON.stringify(id), seconds,
         JSON.stringify(transfer), checkSample.toString(), JSON.stringify(codec), openEncoder.toString()].join(',') + ')';
     const {result, exceptionDetails} = await send('Runtime.evaluate',

@@ -2,7 +2,8 @@
 // Chrome Media domain and YouTube Stats for Nerds must agree on the stream.
 import assert from 'node:assert/strict';
 
-export function track(properties) {
+export function track(properties, range = 'hdr') {
+    assert.ok(range === 'hdr' || range === 'sdr');
     assert.equal(properties.kVideoDecoderName, 'VaapiVideoDecoder', 'VA decoder inactive');
     assert.equal(String(properties.kIsPlatformVideoDecoder), 'true', 'non-platform decoder');
     assert.equal(properties.kResolution, '3840x2160');
@@ -10,9 +11,14 @@ export function track(properties) {
     assert.equal(tracks.length, 1);
     const t = tracks[0];
     assert.equal(t.codec, 'vp9');
-    assert.equal(t.profile, 'vp9 profile2');
     assert.equal(t['natural size'], '3840x2160');
     const color = t['color space'];
+    if (range === 'sdr') {
+        assert.equal(t.profile, 'vp9 profile0');
+        for (const field of ['primaries', 'transfer', 'matrix']) assert.equal(color[field], 'BT709');
+        return 'BT709';
+    }
+    assert.equal(t.profile, 'vp9 profile2');
     assert.equal(color.primaries, 'BT2020');
     assert.match(color.matrix, /^BT2020_?NCL$/);
     if (/^(PQ|SMPTEST2084|SMPTE_ST_2084)$/.test(color.transfer)) return 'PQ';
@@ -22,16 +28,24 @@ export function track(properties) {
 
 // This function is also serialized into the inspected page. Keep it standalone.
 export function checkSample(s, transfer, id) {
-    if (s.id !== id || s.visible !== true || s.fullscreen !== true || s.hdrDisplay !== true || s.ad !== false ||
+    const sdr = transfer === 'BT709';
+    if (!sdr && transfer !== 'PQ' && transfer !== 'HLG') throw Error('Unknown transfer');
+    if (s.id !== id || s.visible !== true || s.fullscreen !== true || (!sdr && s.hdrDisplay !== true) || s.ad !== false ||
         s.width !== 3840 || s.height !== 2160 || s.rate !== 1 || ![3, 4].includes(s.ready) ||
         s.paused !== false || s.seeking !== false || s.ended !== false || s.error !== false || s.quality !== 'hd2160')
-        throw Error('YouTube playback, visibility, HDR display or resolution changed');
+        throw Error('YouTube playback, visibility, display or resolution changed');
     if (!/^3840x2160@(?:60|59\.94)(?:\s*\/|$)/.test(s.resolution))
         throw Error('Missing current 2160p60 stream');
     const video = s.codecs?.split(/\s+/)[0] ?? '';
-    const codec = /^vp09\.02\.\d{2}\.10(?:\.0[01]\.09\.(16|18)\.09\.0[01])?$/.exec(video);
-    if (!codec || (codec[1] && codec[1] !== (transfer === 'PQ' ? '16' : '18')))
-        throw Error('Expected VP9 Profile 2 10-bit with matching HDR transfer');
+    if (sdr) {
+        if (!/^vp09\.00\.51\.08(?:\.0[01]\.01\.01\.01\.0[01])?$/.test(video) ||
+            !/^bt709\s*\/\s*bt709$/i.test(s.color))
+            throw Error('Expected VP9 Profile 0 8-bit BT.709');
+    } else {
+        const codec = /^vp09\.02\.\d{2}\.10(?:\.0[01]\.09\.(16|18)\.09\.0[01])?$/.exec(video);
+        if (!codec || (codec[1] && codec[1] !== (transfer === 'PQ' ? '16' : '18')))
+            throw Error('Expected VP9 Profile 2 10-bit with matching HDR transfer');
+    }
     if (!Number.isSafeInteger(s.total) || s.total < 1 || !Number.isSafeInteger(s.dropped) ||
         s.dropped < 0 || !Number.isFinite(s.time) || !Number.isFinite(s.wall))
         throw Error('Missing browser counters');
@@ -43,7 +57,7 @@ export function verify(report) {
     assert.match(browser, /^Chrome\/\d+\./);
     assert.match(id, /^[\w-]{11}$/);
     assert.ok(Number.isInteger(seconds) && seconds >= 60 && seconds <= 240);
-    const transfer = track(properties);
+    const transfer = track(properties, report.range);
     assert.deepEqual(faults, []);
     assert.equal(samples.length, seconds + 1);
     const first = samples[0], last = samples.at(-1);

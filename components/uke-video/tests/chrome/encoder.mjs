@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: MIT
-// Optional stress run, separate from playback. Feed decoded HDR pictures
+// Optional stress run, separate from playback. Feed decoded pictures
 // directly to WebCodecs. Retain only timestamps and stream metadata.
 export async function openEncoder(codec, transfer) {
     const config = {codec, width: 3840, height: 2160, bitrate: 40000000, framerate: 60,
         latencyMode: 'realtime', hardwareAcceleration: 'prefer-hardware'};
-    const color = transfer === 'PQ' ? 'pq' : 'hlg';
-    const hdr = c => c?.primaries === 'bt2020' && c.transfer === color && c.matrix === 'bt2020-ncl';
+    const sdr = transfer === 'BT709';
+    const color = sdr ? 'bt709' : transfer === 'PQ' ? 'pq' : 'hlg';
+    const matchesColor = c => c?.primaries === (sdr ? 'bt709' : 'bt2020') &&
+        c.transfer === color && c.matrix === (sdr ? 'bt709' : 'bt2020-ncl');
+    const matchesProfile = encoded => {
+        if (codec.startsWith('vp09.'))
+            return sdr ? /^vp09\.00\.\d\d\.08(?:\.|$)/.test(encoded) : /^vp09\.02\.\d\d\.10(?:\.|$)/.test(encoded);
+        if (codec.startsWith('avc1.')) return sdr && /^avc1\.64[0-9a-f]{4}$/i.test(encoded);
+        return sdr ? /^(?:hev1|hvc1)\.1\./.test(encoded) : /^(?:hev1|hvc1)\.2\./.test(encoded);
+    };
     if (!globalThis.VideoEncoder || !(await VideoEncoder.isConfigSupported(config)).supported)
         throw Error('Chrome does not offer this 4K60 encoder configuration');
     const pending = new Set();
@@ -18,10 +26,8 @@ export async function openEncoder(codec, transfer) {
             if (d) {
                 ++stats.configurations;
                 if (!(d.codedWidth === 3840 && [2160, 2176].includes(d.codedHeight)
-                    && hdr(d.colorSpace) && (codec.startsWith('vp09.')
-                        ? /^vp09\.02\.\d\d\.10(?:\.|$)/.test(d.codec)
-                        : /^(?:hev1|hvc1)\.2\./.test(d.codec))))
-                    failure = 'Encoded profile, resolution or HDR metadata mismatch';
+                    && matchesColor(d.colorSpace) && matchesProfile(d.codec)))
+                    failure = 'Encoded profile, resolution or color metadata mismatch';
             }
             if (!pending.delete(chunk.timestamp) || !chunk.byteLength)
                 failure = 'Invalid or duplicate encoder output';
@@ -42,8 +48,8 @@ export async function openEncoder(codec, transfer) {
             const timestamp = Math.round(metadata.mediaTime * 1e6);
             const frame = new VideoFrame(video, {timestamp});
             try {
-                if (frame.displayWidth !== 3840 || frame.displayHeight !== 2160 || !hdr(frame.colorSpace))
-                    throw Error('Input frame lost HDR or UHD extent');
+                if (frame.displayWidth !== 3840 || frame.displayHeight !== 2160 || !matchesColor(frame.colorSpace))
+                    throw Error('Input frame lost color metadata or UHD extent');
                 pending.add(timestamp);
                 encoder.encode(frame, {keyFrame: stats.submitted === 0});
                 ++stats.submitted;

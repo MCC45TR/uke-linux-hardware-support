@@ -71,3 +71,49 @@ test('real and malformed Media.playerErrorsRaised events fail closed', () => {
     for (const payload of [null, {}, {errors: {}}, {errors: [{code: 1}]}])
         assert.equal(hasMediaError(payload), true);
 });
+
+function sdr() {
+    const r = fixture();
+    r.range = 'sdr';
+    const [track] = JSON.parse(r.properties.kVideoTracks);
+    track.profile = 'vp9 profile0';
+    track['color space'] = {primaries: 'BT709', transfer: 'BT709', matrix: 'BT709'};
+    r.properties.kVideoTracks = JSON.stringify([track]);
+    for (const s of r.samples) {
+        s.hdrDisplay = false;
+        s.codecs = 'vp09.00.51.08.01.01.01.01.00 (315) / opus (251)';
+        s.color = 'bt709 / bt709';
+    }
+    return r;
+}
+
+test('SDR is explicit and does not depend on the HDR capability of the display', () => {
+    const r = sdr();
+    assert.equal(verify(r).transfer, 'BT709');
+    r.samples.forEach(s => { s.hdrDisplay = true; });
+    assert.equal(verify(r).total, 3600);
+    delete r.range;
+    assert.throws(() => verify(r));
+    assert.throws(() => verify({...fixture(), range: 'sdr'}));
+    assert.throws(() => verify({...fixture(), range: 'auto'}));
+});
+
+for (const [name, change] of Object.entries({
+    'one dropped frame': bad['one dropped frame'],
+    'startup loss': bad['startup loss hidden by delta'],
+    'decoder fallback': bad['browser decoder fallback'],
+    'presentation gap': bad['presentation gap'],
+    'callback hole': bad['lost callback'],
+    'buffer wait': bad['buffer wait'],
+    'absent color': r => delete r.samples[12].color,
+    'inconsistent colors': r => r.samples[5].color = 'smpte2084 (PQ) / bt2020',
+    'unknown transfer': r => r.properties.kVideoTracks = r.properties.kVideoTracks.replace('"transfer":"BT709"', '"transfer":"unknown"'),
+    '10 bit': r => r.samples.forEach(s => { s.codecs = 'vp09.00.51.10'; }),
+    'wrong VP9 level': r => r.samples.forEach(s => { s.codecs = 'vp09.00.41.08'; }),
+    'inconsistent codec color': r => r.samples.forEach(s => { s.codecs = 'vp09.00.51.08.01.09.16.09.00'; }),
+    '30 fps': r => r.samples[8].resolution = '3840x2160@30 / 3840x2160@60'
+})) test('SDR rejects ' + name, () => {
+    const r = sdr();
+    change(r);
+    assert.throws(() => verify(r));
+});
