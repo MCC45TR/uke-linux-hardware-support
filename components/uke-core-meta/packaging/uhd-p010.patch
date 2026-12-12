@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.3.1
-+Version: 1.3.2
++Version: 1.3.3
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -32,7 +32,7 @@
  
  %package -n uke-desktop-metas
 -Version: 1.3.1
-+Version: 1.3.2
++Version: 1.3.3
  Release: 1%{?dist}
  License: MIT
  
@@ -41,7 +41,7 @@
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.3.1
-+Version: 1.3.2
++Version: 1.3.3
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
@@ -50,7 +50,7 @@
  
  %package -n uke-cutefish-meta
 -Version: 1.3.1
-+Version: 1.3.2
++Version: 1.3.3
  Release: 1%{?dist}
  License: MIT
  Summary: Optional upstream Cutefish Wayland session selection
@@ -59,7 +59,7 @@
  
  %package -n uke-plasma-controls
 -Version: 1.3.1
-+Version: 1.3.2
++Version: 1.3.3
  Release: 1%{?dist}
  License: GPL-3.0-or-later
  Summary: Removable Plasma system tray controls using uke-control
@@ -68,7 +68,7 @@
  
  %package -n uke-gnome-meta
 -Version: 1.3.1
-+Version: 1.3.2
++Version: 1.3.3
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
@@ -144,10 +144,13 @@
  
  %post
  %systemd_user_post uke-video-session.service
-@@ -564,6 +601,10 @@
+@@ -564,6 +601,13 @@
  %files -n uke-plasma-controls -f %{_builddir}/desktop-selection/uke-plasma-controls.files
  
  %changelog
++* Sat Dec 12 2026 Uke Maintainers - 1.3.3-1
++- Balance UHD P010 rows across the caller and up to three reusable workers.
++
 +* Sat Dec 12 2026 Uke Maintainers - 1.3.2-1
 +- Split synchronous UHD P010 surface copies between two CPU threads.
 +- Preserve DMA-BUF synchronization and the existing video session helper.

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -29,62 +32,91 @@ struct P010Rows {
     }
 };
 
-// One outstanding job per serialized VA copier. The worker neither owns a
-// buffer nor runs outside the caller's DMA_BUF_SYNC_START / END pair.
+// One transfer at a time under the VA copier's existing serialization.
+// Share bounded strips so a slower CPU cannot hold half the picture.
 class P010Transfer {
+    static constexpr std::size_t strip = 32;
+    std::array<std::thread, 3> workers_;
     std::mutex lock_;
-    std::condition_variable changed_;
-    std::thread worker_;
-    bool tried_ = false;
-    bool stopping_ = false;
-    P010Rows job_{};
+    std::condition_variable work_, idle_;
+    std::size_t generation_ = 0, active_ = 0, started_ = 0;
+    bool stopping_ = false, tried_ = false, open_ = false;
+    P010Rows y_{}, uv_{};
+    std::atomic<std::size_t> next_{0};
+
+    void drain() noexcept {
+        // Publishing and retiring the two layouts is protected by lock_.
+        // The counter only assigns exclusive, non-overlapping row ranges.
+        for (;;) {
+            std::size_t row = next_.fetch_add(strip, std::memory_order_relaxed);
+            if (row >= y_.rows + uv_.rows)
+                return;
+            const auto end = std::min(row + strip, y_.rows + uv_.rows);
+            while (row < end) {
+                const auto offset = row < y_.rows ? row : row - y_.rows;
+                auto part = row < y_.rows ? y_ : uv_;
+                part.rows = std::min(part.rows - offset, end - row);
+                part.src += offset * part.src_stride;
+                part.dst += offset * part.dst_stride;
+                part.copy();
+                row += part.rows;
+            }
+        }
+    }
 
     void run() {
+        std::size_t seen = 0;
         std::unique_lock<std::mutex> guard(lock_);
         for (;;) {
-            changed_.wait(guard, [this] { return stopping_ || job_.rows; });
+            work_.wait(guard, [&] { return stopping_ || (open_ && generation_ != seen); });
             if (stopping_)
                 return;
-            const P010Rows work = job_;
+            seen = generation_;
+            ++active_;
             guard.unlock();
-            work.copy();
+            drain();
             guard.lock();
-            job_ = {};
-            changed_.notify_one();
+            if (!--active_ && !open_)
+                idle_.notify_one();
         }
     }
 
   public:
     static bool eligible(unsigned width, unsigned height) noexcept {
-        // The coded 2160p surface may include one extra alignment block.
         return width == 3840 && (height == 2160 || height == 2176);
     }
 
-    // Setup is lazy. A sandbox or resource limit can prevent thread creation.
-    // In that case keep the same synchronous copy and never retry per frame.
+    // Keep any workers already created if resource limits prevent the rest.
     void prepare() {
         if (tried_)
             return;
         tried_ = true;
-        try {
-            worker_ = std::thread(&P010Transfer::run, this);
-        } catch (const std::system_error &) {
-        } catch (const std::bad_alloc &) {
+        for (auto &worker : workers_) {
+            try {
+                worker = std::thread(&P010Transfer::run, this);
+                ++started_;
+            } catch (const std::system_error &) {
+                break;
+            } catch (const std::bad_alloc &) {
+                break;
+            }
         }
     }
 
     ~P010Transfer() {
-        if (worker_.joinable()) {
-            {
-                std::lock_guard<std::mutex> guard(lock_);
-                stopping_ = true;
-            }
-            changed_.notify_one();
-            worker_.join();
+        if (!started_)
+            return;
+        {
+            std::lock_guard<std::mutex> guard(lock_);
+            stopping_ = true;
         }
+        work_.notify_all();
+        for (auto &worker : workers_)
+            if (worker.joinable())
+                worker.join();
     }
 
-    bool parallel() const noexcept { return worker_.joinable(); }
+    bool parallel() const noexcept { return started_ != 0; }
 
     void copy(P010Rows y, P010Rows uv) {
         if (!parallel()) {
@@ -92,21 +124,21 @@ class P010Transfer {
             uv.copy();
             return;
         }
-        // Split the total row count evenly. UV starts at the actual chroma
-        // offset, never at the end of visible Y on an aligned allocation.
-        P010Rows first = y;
-        first.rows = (y.rows + uv.rows) / 2;
-        y.dst += first.rows * y.dst_stride;
-        y.src += first.rows * y.src_stride;
-        y.rows -= first.rows;
         std::unique_lock<std::mutex> guard(lock_);
-        job_ = first;
+        y_ = y;
+        uv_ = uv;
+        next_.store(0, std::memory_order_relaxed);
+        ++generation_;
+        open_ = true;
         guard.unlock();
-        changed_.notify_one();
-        y.copy();
-        uv.copy();
+        work_.notify_all();
+        drain();
         guard.lock();
-        changed_.wait(guard, [this] { return !job_.rows; });
+        // A late worker must never access a retired DMA-BUF mapping.
+        open_ = false;
+        idle_.wait(guard, [this] { return active_ == 0; });
+        y_ = {};
+        uv_ = {};
     }
 };
 

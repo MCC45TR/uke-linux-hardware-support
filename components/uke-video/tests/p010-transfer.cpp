@@ -7,8 +7,8 @@
 using namespace irisva;
 using Bytes = std::vector<std::uint8_t>;
 
-static void verify(std::size_t src_stride, std::size_t dst_stride, bool parallel) {
-    constexpr std::size_t width = 3840, height = 2160, bytes = width * 2;
+static void verify(std::size_t src_stride, std::size_t dst_stride, bool parallel, std::size_t height = 2160) {
+    constexpr std::size_t width = 3840, bytes = width * 2;
     constexpr std::size_t src_start = 128, dst_start = 256;
     const std::size_t src_uv = src_start + src_stride * 2176;
     const std::size_t dst_uv = dst_start + dst_stride * 2208;
@@ -49,5 +49,6 @@ int main() {
     assert(!P010Transfer::eligible(3839, 2160));
     verify(7680, 7680, true);
     verify(7936, 7808, true);
+    verify(7808, 7680, true, 2176);
     verify(7680, 7936, false);
 }
