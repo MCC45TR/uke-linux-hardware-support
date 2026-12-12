@@ -65,3 +65,29 @@ test('rejects mixed profiles, cross-format completions and stale NV12 surfaces',
     assert.throws(() => timing(nv12Trace, nv12Log.replace('slot=5', 'slot=4'), 'sdr'));
     assert.throws(() => timing(trace, log.replace('profile=2', 'profile=0')));
 });
+
+const raced = trace.replace(/(3\.012: vb2_buf_done:.*\n)(3\.040: v4l2_dqbuf:.*\n)/,
+    (_, done, dq) => '[003] ..... ' + dq + '[000] ..... ' + done.replace('3.012:', '3.040029:'));
+
+test('accounts for a cross-CPU dequeue between VB2 unlock and the done tracepoint', () => {
+    const result = timing(raced, log);
+    assert.deepEqual(result.visible, {count: 0});
+    assert.equal(result.hidden.count, 1);
+    assert.equal(result.queueToDequeue.count, 2);
+    assert.equal(result.completionToDequeue.count, 1);
+    assert.equal(result.completionToDequeue.medianMs, 5);
+    assert.equal(result.dequeueBeforeDone.count, 1);
+    assert.equal(result.dequeueBeforeDone.medianMs, 0.029);
+});
+
+test('requires both matching events, monotonic times and different CPUs for reversed probes', () => {
+    for (const invalid of [
+        raced.replace('[003]', '[000]'),
+        raced.replace('[000]', ''),
+        raced.replace('3.040029:', '3.039999:'),
+        raced.replace('3.040:', '2.999:'),
+        raced.replace('3.040029: vb2_buf_done', 'unrelated'),
+        raced.replace('index = 4', 'index = 1'),
+        raced.replace(/(3\.040: v4l2_dqbuf:.*\n)/, '$1[003] ..... $1')
+    ]) assert.throws(() => timing(invalid, log));
+});

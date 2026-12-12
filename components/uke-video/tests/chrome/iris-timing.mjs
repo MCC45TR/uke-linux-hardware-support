@@ -47,6 +47,10 @@ function summary(values) {
         medianMs: Number(((sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2).toFixed(3)), p95Ms: quantile(0.95)};
 }
 
+function traceCpu(line) {
+    return line.match(/\[(\d+)\]\s+\S+\s+\d+\.\d+:/)?.[1];
+}
+
 export function timing(trace, log, range = 'hdr') {
     assert(range === 'hdr' || range === 'sdr', 'Expected hdr or sdr');
     const frameBytes = (range === 'sdr' ? 3840 : 7680) * 2176 * 3 / 2;
@@ -56,12 +60,15 @@ export function timing(trace, log, range = 'hdr') {
         loss.length && loss.every(m => m[1] === '0'), 'Incomplete trace or lost events');
     const roles = classify(log, range === 'sdr' ? '0' : '2', frameBytes);
     const visible = [], hidden = [], delivery = [];
-    let owner, current, previous;
+    const total = [], reversed = [];
+    let owner, current, previous, last = 0;
     for (const line of trace.split('\n')) {
         const match = line.match(/(\d+\.\d+): (v4l2_qbuf|vb2_buf_done|v4l2_dqbuf): (.*)/);
         if (!match) continue;
         const [, stamp, name, fields] = match;
         const time = Number(stamp);
+        assert(Number.isFinite(time) && time >= last, 'Non-monotonic event time');
+        last = time;
         const token = Number(fields.match(/timestamp = (\d+)/)?.[1]) / 1000;
         const slot = Number(fields.match(/index = (\d+)/)?.[1]);
         assert(Number.isSafeInteger(token) && token > 0 && Number.isInteger(slot), 'Bad event identity');
@@ -79,18 +86,35 @@ export function timing(trace, log, range = 'hdr') {
             assert(fields.includes('type = 9,') && Number(fields.match(/bytesused = (\d+)/)?.[1]) === frameBytes);
             assert(current.slot === slot && current.done === undefined && time >= current.time);
             current.done = time;
+            if (current.dequeue !== undefined) {
+                // vb2_buffer_done() unlocks the done list before tracing it. A
+                // second CPU can dequeue the buffer in that interval. Keep the
+                // end-to-end time and report the skew outside service metrics.
+                const cpu = traceCpu(line);
+                assert(cpu && current.cpu && cpu !== current.cpu, 'Unverified tracepoint race');
+                reversed.push((time - current.dequeue) * 1000);
+            }
         } else {
             assert.equal(current?.token, token, 'Unmatched dequeue');
             assert(fields.includes('type = VIDEO_CAPTURE_MPLANE') && !/ERROR|LAST/.test(fields));
-            assert(current.slot === slot && time >= current.done, 'Wrong slot or missing completion');
-            (current.visible ? visible : hidden).push((current.done - current.time) * 1000);
-            delivery.push((time - current.done) * 1000);
+            assert(current.slot === slot && current.dequeue === undefined, 'Wrong slot or duplicate dequeue');
+            current.dequeue = time;
+            total.push((time - current.time) * 1000);
+            if (current.done === undefined) {
+                current.cpu = traceCpu(line);
+            } else {
+                (current.visible ? visible : hidden).push((current.done - current.time) * 1000);
+                delivery.push((time - current.done) * 1000);
+            }
+        }
+        if (current.done !== undefined && current.dequeue !== undefined) {
             previous = token;
             current = undefined;
         }
     }
-    assert(!current && delivery.length, 'No complete interval');
-    return {visible: summary(visible), hidden: summary(hidden), completionToDequeue: summary(delivery)};
+    assert(!current && total.length && total.length === delivery.length + reversed.length, 'No complete interval');
+    return {visible: summary(visible), hidden: summary(hidden), completionToDequeue: summary(delivery),
+        queueToDequeue: summary(total), dequeueBeforeDone: summary(reversed)};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
