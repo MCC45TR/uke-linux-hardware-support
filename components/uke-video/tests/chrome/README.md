@@ -47,7 +47,9 @@ and image fidelity require separate verification.
 ## Iris completion timing
 
 Use Node.js on the host. Match a bounded, private trace to the chronological
-driver log from a single direct VP9 Profile 2 session. Qualify the source
+driver log from a single direct VP9 session. Use the default for Profile 2 or
+`--sdr` for Profile 0. Both the VB2 completion and the driver must report the
+exact byte count for the selected format. Qualify the source
 and Chrome decoder with the playback observer first. The timing report
 does not count presented or dropped frames.
 
@@ -60,6 +62,7 @@ enabled only for this bounded diagnostic. Keep the trace and journal private.
 
 ```sh
 node iris-timing.mjs capture.trace chronological.log
+node iris-timing.mjs --sdr nv12.trace nv12-chronological.log
 node --test *.test.mjs
 ```
 

@@ -4,17 +4,16 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
-const frameBytes = 7680 * 2176 * 3 / 2;
-
-function classify(log) {
+function classify(log, profile, frameBytes) {
     const roles = new Map();
     let frame, pending;
     for (const line of log.split('\n')) {
         const msg = line.split('iris-vaapi: ')[1];
         if (!msg) continue;
         let m;
-        if ((m = msg.match(/^VP9 frame profile=2 show=([01]) key=[01] bytes=(\d+)$/))) {
-            frame = {visible: m[1] === '1', bytes: Number(m[2])};
+        if ((m = msg.match(/^VP9 frame profile=([0-9]+) show=([01]) key=[01] bytes=(\d+)$/))) {
+            assert.equal(m[1], profile, 'Unexpected VP9 profile');
+            frame = {visible: m[2] === '1', bytes: Number(m[3])};
             pending = undefined;
         } else if (frame && (m = msg.match(/^VP9 invisible reference slot=[0-7] superframe bytes=(\d+)$/))) {
             assert(!frame.visible && !frame.wrapped, 'Unexpected reference suffix');
@@ -48,12 +47,14 @@ function summary(values) {
         medianMs: Number(((sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2).toFixed(3)), p95Ms: quantile(0.95)};
 }
 
-export function timing(trace, log) {
+export function timing(trace, log, range = 'hdr') {
+    assert(range === 'hdr' || range === 'sdr', 'Expected hdr or sdr');
+    const frameBytes = (range === 'sdr' ? 3840 : 7680) * 2176 * 3 / 2;
     const minor = trace.match(/^Iris_minor (\d+)$/m)?.[1];
     const loss = [...trace.matchAll(/^TRACE_LOSS (.*)$/gm)];
     assert(minor && /^TRACE_READY$/m.test(trace) && /^TRACE_DONE$/m.test(trace) &&
         loss.length && loss.every(m => m[1] === '0'), 'Incomplete trace or lost events');
-    const roles = classify(log);
+    const roles = classify(log, range === 'sdr' ? '0' : '2', frameBytes);
     const visible = [], hidden = [], delivery = [];
     let owner, current, previous;
     for (const line of trace.split('\n')) {
@@ -93,6 +94,10 @@ export function timing(trace, log) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    assert.equal(process.argv.length, 4, 'Expected TRACE and chronological JOURNAL paths');
-    console.log(JSON.stringify(timing(...process.argv.slice(2).map(p => readFileSync(p, 'utf8')))));
+    const args = process.argv.slice(2);
+    const sdr = args[0] === '--sdr';
+    if (sdr) args.shift();
+    assert.equal(args.length, 2, 'Expected [--sdr] TRACE and chronological JOURNAL paths');
+    console.log(JSON.stringify(timing(readFileSync(args[0], 'utf8'), readFileSync(args[1], 'utf8'),
+        sdr ? 'sdr' : 'hdr')));
 }

@@ -47,3 +47,21 @@ test('rejects incomplete, ambiguous and malformed picture records', () => {
         log.replace('used=25067520', 'used=0'), log.replace('submit token=2', 'submit token=3')])
         assert.throws(() => timing(trace, bad));
 });
+
+const nv12Trace = trace.replaceAll('25067520', '12533760');
+const nv12Log = log.replaceAll('25067520', '12533760').replaceAll('profile=2', 'profile=0');
+
+test('matches 2160p NV12 only when Profile 0 is selected for the entire observation', () => {
+    assert.deepEqual(timing(nv12Trace, nv12Log, 'sdr'), timing(trace, log));
+    assert.throws(() => timing(nv12Trace, nv12Log));
+    assert.throws(() => timing(trace, log, 'sdr'));
+    assert.throws(() => timing(nv12Trace, nv12Log, 'auto'));
+});
+
+test('rejects mixed profiles, cross-format completions and stale NV12 surfaces', () => {
+    assert.throws(() => timing(nv12Trace, nv12Log.replace('profile=0', 'profile=2'), 'sdr'));
+    assert.throws(() => timing(nv12Trace.replace('12533760', '25067520'), nv12Log, 'sdr'));
+    assert.throws(() => timing(nv12Trace, nv12Log.replace('12533760', '25067520'), 'sdr'));
+    assert.throws(() => timing(nv12Trace, nv12Log.replace('slot=5', 'slot=4'), 'sdr'));
+    assert.throws(() => timing(trace, log.replace('profile=2', 'profile=0')));
+});
