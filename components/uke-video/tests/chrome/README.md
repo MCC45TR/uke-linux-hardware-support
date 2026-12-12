@@ -70,3 +70,28 @@ The report splits QBUF to VB2 completion by the VP9 show flag. It measures
 VB2 completion to DQBUF separately. The median averages the two middle
 observations for even counts. The 95th percentile uses nearest rank.
 An operation over the 60 fps interval can be absorbed by the player queue.
+
+`queueToDequeue` covers all complete input/output pairs. A second CPU can
+dequeue after the kernel releases the done-list lock and before the completion
+tracepoint runs. The tool reports that delay in `dequeueBeforeDone` and omits
+those pairs from the separate service and delivery distributions. Both events
+must still match the same slot and token, with distinct CPUs and monotonic
+timestamps. Missing events or trace loss invalidate the measurement.
+
+## Hardware engine snapshots
+
+In the same unlocked tablet session, take a read-only snapshot just before
+playback and another after the measured interval, while the same dedicated
+Chrome GPU process is alive. Get its PID from Chrome's task manager. Run the
+following command on the tablet with the script sent over SSH.
+
+```sh
+sudo bash tablet-engines.sh CHROME_GPU_PID
+```
+
+Compare DRM GPU time only for matching client IDs and compare interrupt
+counts only within the same boot. File descriptors identify interfaces opened
+by Chrome. The interrupts are system-wide and other clients can contribute.
+Keep workloads separate. A bound EVA driver alone cannot demonstrate motion
+estimation. Check DME frame deltas and the relevant driver completions.
+Discard partial output on a nonzero exit, resume or GPU process replacement.
