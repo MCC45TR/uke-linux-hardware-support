@@ -7,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 const uhd = '3840x2160@60 / 3840x2160@60';
 const vp9 = /^vp09\.00\.\d{2}\.08(?:\.\d{2}){5} \(315\)(?: \/ (?:opus|mp4a\.40\.2) \(\d+\))?$/;
 
-function sample(line, live) {
+export function panelSample(line, live) {
     const entry = line.match(/^(\d+(?:\.\d+)?) (\[.*\])$/);
     assert.ok(entry && line.length <= 1024, 'invalid observation');
     const time = Number(entry[1]);
@@ -56,7 +56,7 @@ export function screenStats(log, seconds, {live = false, handoff} = {}) {
     assert.ok(Number.isInteger(seconds) && seconds >= 60 && seconds <= 10800, 'invalid duration');
     const lines = log.replace(/\n$/, '').split('\n');
     assert.ok(lines.length >= 2 && lines.length <= 12000, 'invalid sample count');
-    const samples = lines.map(line => sample(line, live));
+    const samples = lines.map(line => panelSample(line, live));
     const first = samples[0], last = samples.at(-1);
     const elapsedSeconds = last.time - first.time;
     const failures = new Set();

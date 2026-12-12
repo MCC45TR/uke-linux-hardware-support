@@ -156,3 +156,30 @@ side. A second change, missing transfer or intermediate viewport fails.
 The same clock, buffer checks, loss and audio track requirements span the
 entire interval. Verify the output modes, automatic system audio route
 and uninterrupted presentation separately.
+
+### Check the media clock and buffered range
+
+For each frame panel sample, save the player state, position in seconds and
+current buffered range from the same observation. Use the same monotonic
+timestamp text and order in both files. Keep a final error or reset row, even
+if it contains no buffer. Include only these redacted fields.
+
+~~~text
+10.00 [" s:4"," t:0.00"," b:0.000-5.316"]
+~~~
+
+Run both checks together on the PC.
+
+~~~sh
+node playhead.mjs [--live] [--handoff BEGIN END] PANEL_LOG POSITIONS_LOG SECONDS
+~~~
+
+This check accepts the observed playing state 8 and allows state 4 for
+the initial sample only. Treat any other code as unverified. It requires
+a moving playhead inside the recorded range, the full requested media
+duration, at most 2.5 seconds of drift over the interval and all frame checks.
+A position reset invalidates the duration and drift estimates. If the frame
+panel disappears, any remaining row counts appear only as partial evidence.
+The longest repeated position includes the first and last sampled buffer
+endpoints. A repeated reading bounds the observed hold. It cannot establish
+a transport error, identify a server decision or rule out shorter skips.
