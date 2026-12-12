@@ -102,3 +102,37 @@ by Chrome. The interrupts are system-wide and other clients can contribute.
 Keep workloads separate. A bound EVA driver alone cannot demonstrate motion
 estimation. Check DME frame deltas and the relevant driver completions.
 Discard partial output on a nonzero exit, resume or GPU process replacement.
+
+## Cross-check the visible YouTube statistics on the PC
+
+For fullscreen VP9 SDR playback in an ordinary browser without a debugging
+port, open the player's Stats for nerds panel. Capture a single uninterrupted
+run. Record the panel fields every two to five seconds with the same monotonic
+clock on the device. Store observations privately. Keep only the viewport
+and counters, current and optimal formats, codecs, color, connection speed,
+network activity, buffer health and optional latency durations, in that order.
+Omit identifiers, URLs, tokens, page content, account data and raw UI trees.
+
+Each line contains the clock in seconds, one space and a JSON array of the
+visible values. A synthetic record illustrates the format.
+
+```text
+10.00 ["1280x720*2.50 / 0 dropped of 10","3840x2160@60 / 3840x2160@60","vp09.00.51.08.01.01.01.01.00 (315) / opus (251)","bt709 / bt709","44000 Kbps","0 KB","8.20 s"]
+```
+
+Run the check on the PC. Set the minimum interval to 60 through 10800 seconds.
+
+```sh
+node screen-stats.mjs PANEL_LOG 9000
+```
+
+The check rejects a nonzero initial or later loss, an unchanged or reset
+frame count, empty buffer, format change, invalid clock, observation gaps
+over 5.5 seconds and an insufficient interval or frame count. It compares
+the full counter history with a single 60 or 60000/1001 fps clock and rejects
+more than 2.5 seconds of drift. A repeated reading only bounds the time
+the counter looked unchanged. Stop on advertisements, seeks, rate changes,
+pauses or a change of video, visibility or fullscreen state. Never splice
+separate intervals. Check player identity, hardware decoding, frame delivery
+and the output state independently. The panel cannot resolve individual
+presentation times or prove the decoder type.

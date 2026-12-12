@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: MIT
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {screenStats} from './screen-stats.mjs';
+
+function observation(seconds = 60, rate = 60, mutate = () => {}) {
+    const lines = [];
+    for (let t = 0; t <= seconds; t += 2) {
+        const sample = {
+            at: 3000 + t, frames: 5 + Math.round(t * rate), lost: 0, buffered: 8,
+            quality: '3840x2160@60 / 3840x2160@60', codec: 'vp09.00.51.08.01.01.01.01.00 (315) / opus (251)',
+            color: 'bt709 / bt709'
+        };
+        mutate(sample, t);
+        const fields = [' 1280x720*2.50 / ' + sample.lost + ' dropped of ' + sample.frames,
+            ' ' + sample.quality, ' ' + sample.codec, ' ' + sample.color, ' 50000 Kbps',
+            ' 0 KB', ' ' + sample.buffered.toFixed(2) + ' s'];
+        lines.push(sample.at.toFixed(2) + ' ' + JSON.stringify(fields));
+    }
+    return lines.join('\n') + '\n';
+}
+
+for (const rate of [60, 60000 / 1001]) {
+    test('single 2.5 hour counter at ' + rate, () => {
+        const result = screenStats(observation(9000, rate), 9000);
+        assert.deepEqual(result.failures, []);
+        assert.equal(result.totalFrames, 5 + Math.round(9000 * rate));
+        assert.equal(result.elapsedSeconds, 9000);
+        assert.equal(result.cadence, rate);
+    });
+}
+
+test('a second time field never replaces buffer health', () => {
+    const log = observation().replace('8.00 s"]', '0.00 s"," 14.00 s"]');
+    assert.ok(screenStats(log, 60).failures.includes('buffer empty'));
+});
+
+test('an ordinary live AAC track is accepted with the same VP9 video', () => {
+    const log = observation().replaceAll('opus (251)', 'mp4a.40.2 (140)');
+    assert.deepEqual(screenStats(log, 60).failures, []);
+});
+
+for (const [name, mutate, fault] of [
+    ['initial loss', s => { s.lost = 1; }, 'dropped frames'],
+    ['last sample loss', (s, t) => { if (t === 60) s.lost = 1; }, 'dropped frames'],
+    ['counter reset', (s, t) => { if (t === 30) s.frames = 3; }, 'counter reset'],
+    ['freeze and recovery', (s, t) => { if (t === 60) s.frames -= 120; }, 'stalled counter'],
+    ['persistent slow playback', (s, t) => { s.frames -= t * 4; }, 'clock drift'],
+    ['sampling gap', (s, t) => { if (t >= 12) s.at += 5; }, 'observation gap'],
+    ['reversed time', (s, t) => { if (t === 22) s.at -= 3; }, 'clock reset'],
+    ['premature end', (s, t) => { if (t === 60) s.at -= 0.5; }, 'short interval']
+]) {
+    test(name, () => {
+        const report = screenStats(observation(60, 60, mutate), 60);
+        assert.ok(report.failures.includes(fault), JSON.stringify(report));
+    });
+}
+
+test('reject a loss even if the counter clears after it', () => {
+    const log = observation(60, 60, (s, t) => { if (t === 12) s.lost = 1; });
+    const report = screenStats(log, 60);
+    assert.ok(report.failures.includes('counter reset'));
+    assert.ok(report.failures.includes('dropped frames'));
+});
+
+for (const [name, before, after] of [
+    ['downgraded pixels', '3840x2160@60', '1920x1080@60'],
+    ['downgraded frame rate', '3840x2160@60', '3840x2160@30'],
+    ['wrong codec', 'vp09.00', 'av01.00'],
+    ['wrong profile', 'vp09.00', 'vp09.02'],
+    ['wrong format', '(315)', '(313)'],
+    ['inconsistent transfer', 'bt709 / bt709', 'bt2020 / bt709'],
+    ['impossible counters', '0 dropped of 5', '9 dropped of 5'],
+    ['invalid time', '3000.00', 'NaN'],
+    ['missing buffer', '8.00 s', 'none'],
+    ['wrong track count', '8.00 s"]', '8.00 s"," 0 dropped of 8"]']
+]) {
+    test(name, () => assert.throws(() => screenStats(observation().replace(before, after), 60)));
+}
+
+test('do not splice an empty row, ad or hidden panel into an interval', () => {
+    assert.throws(() => screenStats(observation() + '3060.50 []\n', 60));
+    assert.throws(() => screenStats(observation().replace('\n', '\n\n'), 60));
+});
+
+test('reject unsupported sample bounds', () => {
+    for (const duration of [0, 59, 60.5, 10801, Infinity, NaN])
+        assert.throws(() => screenStats(observation(), duration));
+});
+
+test('report the lower bound of a repeated counter around one minute', () => {
+    const data = observation(90, 60, (s, t) => {
+        if (t >= 60 && t < 70) {
+            s.frames = 3605;
+            s.buffered = 0;
+        }
+    });
+    const result = screenStats(data, 60);
+    assert.deepEqual(result.longestHold, {frames: 3605, observedSeconds: 8});
+    assert.ok(result.failures.includes('buffer empty'));
+    assert.ok(result.failures.includes('clock drift'));
+});
+
+test('sparse readings after a freeze cannot establish a clean interval', () => {
+    const result = screenStats(observation(90, 60, (s, t) => {
+        if (t > 30 && t < 50) s.frames -= (t - 30) * 11;
+    }), 60);
+    assert.ok(result.failures.includes('clock drift'));
+    assert.equal(result.longestHold, null);
+});
