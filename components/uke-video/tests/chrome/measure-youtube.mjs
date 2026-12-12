@@ -4,7 +4,7 @@
 import {once} from 'node:events';
 import {writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-import {track, checkSample, verify} from './hdr-contract.mjs';
+import {track, checkSample, verify, hasMediaError} from './hdr-contract.mjs';
 
 import {observe} from './observe.mjs';
 import {openEncoder} from './encoder.mjs';
@@ -58,7 +58,7 @@ ws.addEventListener('message', ({data}) => {
         return;
     }
     const p = m.params;
-    if (m.method === 'Media.playerErrorsRaised') fault('decoder error');
+    if (m.method === 'Media.playerErrorsRaised' && hasMediaError(p)) fault('decoder error');
     if (m.method !== 'Media.playerPropertiesChanged') return;
     const props = players.get(p.playerId) ?? {};
     for (const {name, value} of p.properties) {

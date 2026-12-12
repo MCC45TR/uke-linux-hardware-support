@@ -2,7 +2,7 @@
 // Synthetic telemetry for parser checks. No media file or playback.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {verify} from './hdr-contract.mjs';
+import {verify, hasMediaError} from './hdr-contract.mjs';
 
 function fixture(transfer = 'PQ') {
     const id = 'abcdefghijk';
@@ -62,3 +62,12 @@ for (const [name, change] of Object.entries(bad))
         change(r);
         assert.throws(() => verify(r));
     });
+
+test('empty Media.playerErrorsRaised snapshot carries no decoder failure', () => {
+    assert.equal(hasMediaError({playerId: 'video', errors: []}), false);
+});
+
+test('real and malformed Media.playerErrorsRaised events fail closed', () => {
+    for (const payload of [null, {}, {errors: {}}, {errors: [{code: 1}]}])
+        assert.equal(hasMediaError(payload), true);
+});

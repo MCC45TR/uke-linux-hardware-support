@@ -75,3 +75,9 @@ export function verify(report) {
     return {browser, transfer, encoding: report.encoding, seconds: elapsed, total: count, dropped: last.dropped,
         presented: frames.count, maxGapMs: frames.maxGapMs, p95ProcessingMs: frames.p95ProcessingMs};
 }
+
+// Media.enable replays a snapshot for every existing player. Chrome may
+// send an empty error list, including for a healthy newly selected track.
+export function hasMediaError(payload) {
+    return !Array.isArray(payload?.errors) || payload.errors.length > 0;
+}
