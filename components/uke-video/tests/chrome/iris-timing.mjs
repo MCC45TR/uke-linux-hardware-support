@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: MIT
+// Host-only. One Iris direct VP9 stream and a bounded, filtered trace.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+
+const frameBytes = 7680 * 2176 * 3 / 2;
+
+function classify(log) {
+    const roles = new Map();
+    let frame, pending;
+    for (const line of log.split('\n')) {
+        const msg = line.split('iris-vaapi: ')[1];
+        if (!msg) continue;
+        let m;
+        if ((m = msg.match(/^VP9 frame profile=2 show=([01]) key=[01] bytes=(\d+)$/))) {
+            frame = {visible: m[1] === '1', bytes: Number(m[2])};
+            pending = undefined;
+        } else if (frame && (m = msg.match(/^VP9 invisible reference slot=[0-7] superframe bytes=(\d+)$/))) {
+            assert(!frame.visible && !frame.wrapped, 'Unexpected reference suffix');
+            const width = Math.max(1, Math.ceil(Math.log2(frame.bytes + 1) / 8));
+            assert.equal(Number(m[1]), frame.bytes + 3 + 2 * width, 'Wrong superframe size');
+            frame.wrapped = Number(m[1]);
+        } else if ((m = msg.match(/^submit token=(\d+) bytes=(\d+)$/))) {
+            pending = undefined;
+            if (frame) {
+                assert.equal(Number(m[2]), frame.visible ? frame.bytes : frame.wrapped, 'Wrong submit size');
+                pending = {token: Number(m[1]), visible: frame.visible};
+                frame = undefined;
+            }
+        } else if ((m = msg.match(/^direct VP9 token=(\d+) slot=(\d+) used=(\d+)$/))) {
+            const token = Number(m[1]);
+            assert.equal(pending?.token, token, 'Missing or reordered VP9 submission');
+            assert.equal(Number(m[3]), frameBytes);
+            assert(!roles.has(token), 'Ambiguous direct decoder sessions');
+            roles.set(token, {visible: pending.visible, slot: Number(m[2])});
+            pending = undefined;
+        }
+    }
+    return roles;
+}
+
+function summary(values) {
+    if (!values.length) return {count: 0};
+    const sorted = values.toSorted((a, b) => a - b);
+    const quantile = p => Number(sorted[Math.ceil(p * sorted.length) - 1].toFixed(3));
+    return {count: values.length, over60fpsBudget: values.filter(t => t > 1000 / 60).length,
+        medianMs: Number(((sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.floor(sorted.length / 2)]) / 2).toFixed(3)), p95Ms: quantile(0.95)};
+}
+
+export function timing(trace, log) {
+    const minor = trace.match(/^Iris_minor (\d+)$/m)?.[1];
+    const loss = [...trace.matchAll(/^TRACE_LOSS (.*)$/gm)];
+    assert(minor && /^TRACE_READY$/m.test(trace) && /^TRACE_DONE$/m.test(trace) &&
+        loss.length && loss.every(m => m[1] === '0'), 'Incomplete trace or lost events');
+    const roles = classify(log);
+    const visible = [], hidden = [], delivery = [];
+    let owner, current, previous;
+    for (const line of trace.split('\n')) {
+        const match = line.match(/(\d+\.\d+): (v4l2_qbuf|vb2_buf_done|v4l2_dqbuf): (.*)/);
+        if (!match) continue;
+        const [, stamp, name, fields] = match;
+        const time = Number(stamp);
+        const token = Number(fields.match(/timestamp = (\d+)/)?.[1]) / 1000;
+        const slot = Number(fields.match(/index = (\d+)/)?.[1]);
+        assert(Number.isSafeInteger(token) && token > 0 && Number.isInteger(slot), 'Bad event identity');
+        if (name !== 'vb2_buf_done')
+            assert.equal(fields.match(/minor = (\d+)/)?.[1], minor, 'Unexpected device');
+        if (name === 'v4l2_qbuf') {
+            assert(!current && (previous === undefined || token === previous + 1), 'Gap or overlap');
+            assert(fields.includes('type = VIDEO_OUTPUT_MPLANE') && roles.has(token), 'Unknown input');
+            current = {token, time, ...roles.get(token)};
+        } else if (name === 'vb2_buf_done') {
+            const id = fields.match(/owner = (\w+)/)?.[1];
+            assert(id && (!owner || id === owner), 'Multiple queues');
+            owner = id;
+            assert.equal(current?.token, token, 'Unmatched completion');
+            assert(fields.includes('type = 9,') && Number(fields.match(/bytesused = (\d+)/)?.[1]) === frameBytes);
+            assert(current.slot === slot && current.done === undefined && time >= current.time);
+            current.done = time;
+        } else {
+            assert.equal(current?.token, token, 'Unmatched dequeue');
+            assert(fields.includes('type = VIDEO_CAPTURE_MPLANE') && !/ERROR|LAST/.test(fields));
+            assert(current.slot === slot && time >= current.done, 'Wrong slot or missing completion');
+            (current.visible ? visible : hidden).push((current.done - current.time) * 1000);
+            delivery.push((time - current.done) * 1000);
+            previous = token;
+            current = undefined;
+        }
+    }
+    assert(!current && delivery.length, 'No complete interval');
+    return {visible: summary(visible), hidden: summary(hidden), completionToDequeue: summary(delivery)};
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    assert.equal(process.argv.length, 4, 'Expected TRACE and chronological JOURNAL paths');
+    console.log(JSON.stringify(timing(...process.argv.slice(2).map(p => readFileSync(p, 'utf8')))));
+}

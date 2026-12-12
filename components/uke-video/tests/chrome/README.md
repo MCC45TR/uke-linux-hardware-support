@@ -39,3 +39,27 @@ Hardware preference in WebCodecs cannot prove hardware encoding. Check the
 actual Chrome GPU process and encoder queue activity independently. The
 observer verifies timestamps and declared output format. Bitstream decoding
 and image fidelity require separate verification.
+
+## Iris completion timing
+
+Use Node.js on the host. Match a bounded, private trace to the chronological
+driver log from a single direct VP9 Profile 2 session. Qualify the source
+and Chrome decoder with the playback observer first. The timing report
+does not count presented or dropped frames.
+
+The trace input contains one `Iris_minor N` record, `TRACE_READY`, per-CPU
+`TRACE_LOSS 0` records, monotonic ftrace output and `TRACE_DONE`. Filter
+V4L2 QBUF to OUTPUT_MPLANE and DQBUF to CAPTURE_MPLANE on the decoder node.
+Include VB2 CAPTURE completion for the same queue. Begin and end on complete
+operations. Use the isolated unit's `iris-vaapi:` lines with driver debugging
+enabled only for this bounded diagnostic. Keep the trace and journal private.
+
+```sh
+node iris-timing.mjs capture.trace chronological.log
+node --test *.test.mjs
+```
+
+The report splits QBUF to VB2 completion by the VP9 show flag. It measures
+VB2 completion to DQBUF separately. The median averages the two middle
+observations for even counts. The 95th percentile uses nearest rank.
+An operation over the 60 fps interval can be absorbed by the player queue.
