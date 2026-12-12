@@ -21,3 +21,14 @@ surface as a failed build so the reviewed graphics deltas can be updated.
 The workflow can also be started manually from the default branch. Failed
 or canceled builds stay visible in the workflow. The manual retry option
 allocates a new release for a failed source once the recipe is ready.
+
+Fedora's `libclc22` requires `libclc22-spirv` at its own exact EVR, and the
+runtime carries Mesa's pinned SPIR-V builtins in its place. Each check also
+reads Fedora's current `libclc22`. When only its release changes, the
+workflow republishes the runtime from the same signed inputs with
+`libclc22-spirv` capabilities at that EVR; nothing is rebuilt. The bound EVR
+is recorded as `libclc22_evr`. A new `libclc22` upstream version, or a change
+to Fedora's `libclc22-spirv` file set (`scripts/libclc22-spirv.files`),
+stops the workflow for review. Inputs are fetched from COPR's Pulp storage.
+The standalone builtins RPM is taken from the last signed runtime source RPM
+when it is no longer published, and still verified against its pinned digest.
