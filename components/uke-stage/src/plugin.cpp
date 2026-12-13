@@ -125,11 +125,13 @@ public:
         }
         parked.clear();
     }
-    Q_INVOKABLE void mask(QWindow *window, int slotsCount, int pitch, int itemWidth) {
+    Q_INVOKABLE void mask(QWindow *window, int slotsCount, int pitch, int itemWidth, int footer) {
         if (!window) return;
         QRegion input;
         for (int i = 0; i < slotsCount; ++i)
             input += QRect(0, i * pitch + 3, itemWidth, pitch - 6);
+        if (footer > 0)
+            input += QRect(3, slotsCount * pitch + 4, itemWidth - 5, footer - 8);
         window->setMask(input);
     }
 

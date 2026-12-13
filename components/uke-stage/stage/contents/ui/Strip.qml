@@ -22,24 +22,27 @@ Window {
     readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
         Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
     readonly property int pitch: Math.max(74, Math.round(cardWidth * 0.94))
-    readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor(area.height / pitch)))
+    readonly property int footer: controller.groupButton && foreground.length > 1 ? 44 : 0
+    readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor((area.height - footer) / pitch)))
     readonly property int count: Math.min(capacity, groups.length)
     readonly property int start: Math.min(offset, Math.max(0, groups.length - count))
     readonly property bool covered: foreground.some(w => w && !w.deleted &&
         (w.fullScreen || (w.x < area.x + cardWidth + 8 && w.y < y + height && w.y + w.height > y)))
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
-    readonly property bool wanted: controller.running && count > 0 && !fullscreen &&
+    readonly property bool available: count > 0 || footer > 0
+    readonly property bool wanted: controller.running && available && !fullscreen &&
         (dragging || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "Uke Stage"
     color: "transparent"
     width: cardWidth + 32
-    height: Math.max(1, count * pitch)
+    height: Math.max(1, count * pitch + footer)
     x: Math.round(area.x)
     y: Math.round(area.y + (area.height - height) / 2)
     visible: wanted || shelf.opacity > 0
-    function updateMask() { stateModel.mask(strip, count, pitch, cardWidth + 5) }
+    function updateMask() { stateModel.mask(strip, count, pitch, cardWidth + 5, footer) }
+    onFooterChanged: if (stateModel) updateMask()
     onCountChanged: if (stateModel) updateMask()
     onPitchChanged: if (stateModel) updateMask()
     onCardWidthChanged: if (stateModel) updateMask()
@@ -91,7 +94,7 @@ Window {
     }
     Connections {
         target: WM.Workspace
-        enabled: strip.controller.running && strip.count > 0 && !strip.fullscreen &&
+        enabled: strip.controller.running && strip.available && !strip.fullscreen &&
             (!strip.controller.recent || strip.covered || strip.revealed)
         function onCursorPosChanged() {
             const p = WM.Workspace.cursorPos
@@ -112,6 +115,42 @@ Window {
             Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
         }
         Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
+        Rectangle {
+            id: parkGroup
+            visible: strip.footer > 0
+            x: 3
+            y: strip.count * strip.pitch + 4
+            width: strip.cardWidth
+            height: 36
+            radius: height / 2
+            color: parkHit.containsMouse || parkHit.pressed ? Kirigami.Theme.highlightColor : "#e6242931"
+            border.color: "#66ffffff"
+            Accessible.role: Accessible.Button
+            Accessible.name: parkLabel.text
+            Accessible.onPressAction: parkGroup.park()
+            function park() {
+                if (strip.foreground.length < 2) return
+                strip.revealed = false
+                strip.controller.request(strip.controller.desktop, strip.foreground[0])
+            }
+            Text {
+                id: parkLabel
+                anchors.centerIn: parent
+                horizontalAlignment: Text.AlignHCenter
+                width: parent.width - 10
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 9
+                text: Qt.locale().name.startsWith("tr") ? "Kenara al" : "Set aside"
+                color: parkHit.containsMouse || parkHit.pressed ? Kirigami.Theme.highlightedTextColor : "white"
+            }
+            MouseArea {
+                id: parkHit
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: parkGroup.park()
+            }
+        }
         Repeater {
             model: strip.visible ? strip.count : 0
             delegate: Item {

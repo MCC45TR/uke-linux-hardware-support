@@ -1,21 +1,22 @@
-# Uke Stage 1.2.0
+# Uke Stage 2.0.0
 
 Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
-a Rust window model and Qt Quick previews. The settings application is available
+a Rust window model and Qt Quick previews. The effect settings are available
 in English and Turkish. The package is optional on both x86_64 and AArch64.
 
 ## Using Uke Stage
 
-Install `uke-stage` through DNF and open **Uke Stage** from the application
-launcher. Enable it and save. You can also toggle **Uke Stage** directly in
-KDE System Settings under **Desktop Effects**. The optional **Uke Stage Motion** replaces the
-standard minimize animation. Disable it from the same dialog to restore the
-previous built-in animation settings. Leave it off when using another custom
-minimize effect.
+Install `uke-stage` through DNF. Open **Desktop Effects** in KDE System Settings,
+enable **Uke Stage** and apply. Click the gear on its row to configure it.
+Version 2 replaces the separate launcher and executable with this module.
+Existing preferences are preserved. Select **Uke Stage Motion** in the gear
+dialog to animate transitions. Clear the box to restore your previous built-in
+animation. For third-party minimize effects use Plasma's Animations page.
 
 - Press **+** on a preview to open it beside the current window. Larger groups
   use a grid. Switching away and back restores the group together. You can resize
   the windows afterwards. Applications may enforce minimum or fixed sizes.
+  **Set aside** parks the whole group even when no other previews remain.
 - Click a preview to switch groups. Right-click, Shift-click or drag it right
   to join without rearranging. Drag back to cancel. Move a window to the left
   edge to detach it.

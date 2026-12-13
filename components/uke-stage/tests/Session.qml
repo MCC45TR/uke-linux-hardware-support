@@ -78,7 +78,8 @@ Loader {
             } else if (test.step === 11) {
                 test.check(!test.third.minimized && !test.chosen.minimized &&
                            test.third.x + test.third.width <= test.chosen.x, "return-pair")
-                root.request(root.desktop, test.third)
+                test.check(strip.footer > 0, "group-button")
+                events.mouseClick(surface, 40, strip.height - 22, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 12) {
                 test.check(test.first.minimized && test.second.minimized && test.third.minimized, "desktop")
                 root.request(root.next, null)

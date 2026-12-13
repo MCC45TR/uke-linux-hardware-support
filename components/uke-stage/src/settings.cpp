@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
+#include <KCModule>
+#include <KPluginFactory>
+#include <KCoreConfigSkeleton>
+#include <KSharedConfig>
 #include <KConfig>
 #include <KConfigGroup>
 #include <QApplication>
 #include <QCheckBox>
-#include <QCommandLineParser>
-#include <QDBusInterface>
-#include <QDBusConnection>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -19,7 +18,6 @@
 #include <QTabWidget>
 #include <QPainter>
 #include <QScrollArea>
-#include <QScreen>
 // Draw a palette-aware sample without reading windows or capturing the desktop.
 class StagePreview final : public QWidget {
 public:
@@ -71,181 +69,158 @@ protected:
     }
 };
 
-int stageSettings();
-#ifndef UKE_STAGE_DIALOG_TEST
-int main(int argc, char **argv) {
-    QApplication app(argc, argv);
-    app.setApplicationName("uke-stage");
-    app.setApplicationVersion(STAGE_VERSION);
-    app.setDesktopFileName("org.uke.stage");
-    QCommandLineParser cli;
-    cli.addHelpOption();
-    cli.addVersionOption();
-    cli.process(app);
+class StageConfig final : public KCModule {
+    Q_OBJECT
+    bool single, center, desktop, recent, flat, groupButton, motion;
+    qint32 previewScale, maxGroups, transitionMs;
+    KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
+    KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
 
-    return stageSettings();
-}
-#endif
-
-int stageSettings() {
-    const bool tr = QLocale().language() == QLocale::Turkish;
-    QDialog window;
-    window.setWindowTitle(QStringLiteral("Uke Stage %1").arg(QCoreApplication::applicationVersion()));
-    window.setWindowIcon(QIcon::fromTheme("preferences-system-windows"));
-    auto *layout = new QVBoxLayout(&window);
-    layout->setContentsMargins(22, 20, 22, 18);
-    layout->setSpacing(12);
-
-    KConfig config("kwinrc", KConfig::SimpleConfig);
-    KConfig preferences("ukestagerc", KConfig::SimpleConfig);
-    auto plugins = config.group("Plugins");
-    auto options = preferences.group("Stage");
-    auto checkbox = [](QVBoxLayout *box, const char *key, const QString &label, bool checked) {
-        auto *item = new QCheckBox(label);
-        item->setObjectName(key);
-        item->setChecked(checked);
-        box->addWidget(item);
-        return item;
-    };
-    auto *enabled = checkbox(layout, "Enabled", tr ? "Uke Stage’i etkinleştir" : "Enable Uke Stage",
-                             plugins.readEntry("ukestageEnabled", false));
-    auto font = enabled->font();
-    font.setBold(true);
-    font.setPointSizeF(font.pointSizeF() + 2);
-    enabled->setFont(font);
-    auto *tabs = new QTabWidget;
-    layout->addWidget(tabs, 1);
-    auto page = [&](const QString &label) {
-        auto *scroll = new QScrollArea;
-        scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setWidgetResizable(true);
-        auto *panel = new QWidget;
-        auto *box = new QVBoxLayout(panel);
-        box->setContentsMargins(16, 16, 16, 16);
-        box->setSpacing(14);
-        scroll->setWidget(panel);
-        tabs->addTab(scroll, label);
-        return box;
-    };
-    auto explain = [](QVBoxLayout *box, const QString &text) {
-        auto *label = new QLabel(text);
-        label->setWordWrap(true);
-        box->addWidget(label);
-    };
-    auto *general = page(tr ? "Pencereler" : "Windows");
-    auto *single = checkbox(general, "Single", tr ? "Her uygulamadan tek pencere göster" : "Show one window per application",
-                            options.readEntry("Single", false));
-    auto *center = checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display",
-                            options.readEntry("Center", true));
-    auto *desktop = checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation",
-                             options.readEntry("Desktop", true));
-    auto *motion = checkbox(general, "Motion", tr ? "Uke Stage geçiş efektini kullan" : "Use Uke Stage Motion",
-                            plugins.readEntry("ukestageflowEnabled", false));
-    auto *timing = new QFormLayout;
-    general->addLayout(timing);
-    auto spin = [&](QFormLayout *form, const char *key, const QString &label, int lo, int hi,
-                    int fallback, int step, const QString &suffix) {
-        auto *field = new QSpinBox;
-        field->setObjectName(key);
-        field->setRange(lo, hi);
-        field->setSingleStep(step);
-        field->setValue(options.readEntry(key, fallback));
-        field->setSuffix(suffix);
-        form->addRow(label, field);
-        return field;
-    };
-    auto *speed = spin(timing, "TransitionMs", tr ? "Geçiş süresi" : "Transition duration", 100, 500, 285, 5, " ms");
-    speed->setEnabled(motion->isChecked());
-    QObject::connect(motion, &QCheckBox::toggled, speed, &QWidget::setEnabled);
-    explain(general, tr ?
-        "Yan yana açıp gruplamak için önizlemedeki + düğmesine basın. Yerleşimi korumak için sağ tıklayın. Ayırmak için pencereyi sol kenara taşıyın."
-        : "Press + on a preview to group windows side by side. Right-click to group without rearranging. Drag a window to the left edge to detach it.");
-    general->addStretch();
-    auto *strip = page(tr ? "Önizlemeler" : "Previews");
-    auto *preview = new StagePreview(&window);
-    preview->setAccessibleName(tr ? "Örnek pencere düzeni" : "Example window layout");
-    strip->addWidget(preview, 1);
-    auto *recent = checkbox(strip, "Recent", tr ? "Son grupları sol kenarda göster" : "Show recent groups on the left",
-                            options.readEntry("Recent", true));
-    auto *flat = checkbox(strip, "Flat", tr ? "Önizlemeleri ekran kenarına paralel göster" : "Align previews with the screen edge",
-                          options.readEntry("Flat", true));
-    auto *dimensions = new QFormLayout;
-    strip->addLayout(dimensions);
-    auto *size = spin(dimensions, "PreviewScale", tr ? "Önizleme boyutu" : "Preview size", 70, 160, 100, 5, tr ? "" : "%");
-    if (tr) size->setPrefix("%");
-    auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 6, 1, "");
-    auto redraw = [=] {
-        preview->scale = size->value();
-        preview->groups = limit->value();
-        preview->flat = flat->isChecked();
-        preview->update();
-    };
-    QObject::connect(size, &QSpinBox::valueChanged, preview, redraw);
-    QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
-    QObject::connect(flat, &QCheckBox::toggled, preview, redraw);
-    redraw();
-    explain(strip, tr ? "Gizli şeridi açmak için imleci sol kenara götürün. Diğer gruplar için şeridi kaydırın."
-                      : "Point to the left edge to reveal a hidden strip. Scroll to see more groups.");
-
-    auto *keys = page(tr ? "Kısayollar" : "Shortcuts");
-    explain(keys, tr ? "Varsayılan tuş ataması yok. Uke Stage’i etkinleştirip kaydettikten sonra KDE Kısayollar’da “Uke Stage” araması yapın."
-                     : "No keys are assigned by default. Enable and save Uke Stage, then search for “Uke Stage” in KDE Shortcuts.");
-    auto *actions = new QFormLayout;
-    keys->addLayout(actions);
-    auto action = [&](const QString &name, const QString &label) {
-        auto *value = new QLabel;
-        value->setTextFormat(Qt::PlainText);
-        value->setWordWrap(true);
-        actions->addRow(label, value);
-        auto refresh = [=] {
-            KConfig shortcuts("kglobalshortcutsrc", KConfig::SimpleConfig);
-            const auto saved = shortcuts.group("kwin").readEntry(name, QStringList{}).value(0);
-            QStringList display;
-            for (const auto &sequence : saved.split('\t', Qt::SkipEmptyParts)) {
-                if (sequence != "none")
-                    display << QKeySequence::fromString(sequence).toString(QKeySequence::NativeText);
-            }
-            value->setText(display.isEmpty() ? (tr ? "Atanmamış" : "Unassigned") : display.join(", "));
+public:
+    StageConfig(QObject *parent, const KPluginMetaData &data) : KCModule(parent, data) {
+        const bool tr = QLocale().language() == QLocale::Turkish;
+        auto &window = *widget();
+        window.setMinimumSize(390, 350);
+        auto *layout = new QVBoxLayout(&window);
+        layout->setContentsMargins(0, 0, 0, 0);
+        auto *settings = new KCoreConfigSkeleton(preferences, this);
+        settings->setCurrentGroup("Stage");
+        settings->addItemBool("Single", single, false);
+        settings->addItemBool("Center", center, true);
+        settings->addItemBool("Desktop", desktop, true);
+        settings->addItemBool("Recent", recent, true);
+        settings->addItemBool("Flat", flat, true);
+        settings->addItemBool("GroupButton", groupButton, true);
+        settings->addItemInt("PreviewScale", previewScale, 100);
+        settings->addItemInt("MaxGroups", maxGroups, 6);
+        settings->addItemInt("TransitionMs", transitionMs, 285);
+        for (auto *item : settings->items()) item->setWriteFlags(KConfigBase::Notify);
+        auto checkbox = [](QVBoxLayout *box, const char *key, const QString &label) {
+            auto *item = new QCheckBox(label);
+            item->setObjectName(QStringLiteral("kcfg_") + key);
+            box->addWidget(item);
         };
-        QObject::connect(qApp, &QGuiApplication::applicationStateChanged, value, [=](Qt::ApplicationState state) {
-            if (state == Qt::ApplicationActive) refresh();
+        auto *tabs = new QTabWidget;
+        layout->addWidget(tabs, 1);
+        auto page = [&](const QString &label) {
+            auto *scroll = new QScrollArea;
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidgetResizable(true);
+            auto *panel = new QWidget;
+            auto *box = new QVBoxLayout(panel);
+            box->setContentsMargins(16, 16, 16, 16);
+            box->setSpacing(14);
+            scroll->setWidget(panel);
+            tabs->addTab(scroll, label);
+            return box;
+        };
+        auto explain = [](QVBoxLayout *box, const QString &text) {
+            auto *label = new QLabel(text);
+            label->setWordWrap(true);
+            box->addWidget(label);
+        };
+        auto *general = page(tr ? "Pencereler" : "Windows");
+        checkbox(general, "Single", tr ? "Her uygulamadan tek pencere göster" : "Show one window per application");
+        checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display");
+        checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation");
+        checkbox(general, "GroupButton", tr ? "Grubu kenara alma düğmesini göster" : "Show a button to move the group aside");
+        auto *animation = new QWidget;
+        auto *animationLayout = new QVBoxLayout(animation);
+        animationLayout->setContentsMargins(0, 0, 0, 0);
+        checkbox(animationLayout, "Motion", tr ? "Küçültme animasyonu olarak Uke Stage Geçişleri’ni kullan" :
+                                                "Use Uke Stage Motion as the minimize animation");
+        general->addWidget(animation);
+        auto *effects = new KCoreConfigSkeleton(kwin, this);
+        effects->setCurrentGroup("Plugins");
+        effects->addItemBool("Motion", motion, false, "ukestageflowEnabled")->setWriteFlags(KConfigBase::Notify);
+        auto *timing = new QFormLayout;
+        general->addLayout(timing);
+        auto spin = [&](QFormLayout *form, const char *key, const QString &label, int lo, int hi,
+                        int step, const QString &suffix) {
+            auto *field = new QSpinBox;
+            field->setObjectName(QStringLiteral("kcfg_") + key);
+            field->setRange(lo, hi);
+            field->setSingleStep(step);
+
+            field->setSuffix(suffix);
+            form->addRow(label, field);
+            return field;
+        };
+        spin(timing, "TransitionMs", tr ? "Geçiş süresi" : "Transition duration", 100, 500, 5, " ms");
+        explain(general, tr ?
+            "Yan yana açıp gruplamak için önizlemedeki + düğmesine basın. Yerleşimi korumak için sağ tıklayın. Ayırmak için pencereyi sol kenara taşıyın."
+            : "Press + on a preview to group windows side by side. Right-click to group without rearranging. Drag a window to the left edge to detach it.");
+        general->addStretch();
+        auto *strip = page(tr ? "Önizlemeler" : "Previews");
+        auto *preview = new StagePreview(&window);
+        preview->setAccessibleName(tr ? "Örnek pencere düzeni" : "Example window layout");
+        strip->addWidget(preview, 1);
+        checkbox(strip, "Recent", tr ? "Son grupları sol kenarda göster" : "Show recent groups on the left");
+        checkbox(strip, "Flat", tr ? "Önizlemeleri ekran kenarına paralel göster" : "Align previews with the screen edge");
+        auto *dimensions = new QFormLayout;
+        strip->addLayout(dimensions);
+        auto *size = spin(dimensions, "PreviewScale", tr ? "Önizleme boyutu" : "Preview size", 70, 160, 5, tr ? "" : "%");
+        if (tr) size->setPrefix("%");
+        auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 1, "");
+        auto *flat = window.findChild<QCheckBox *>("kcfg_Flat");
+        auto redraw = [=] {
+            preview->scale = size->value();
+            preview->groups = limit->value();
+            preview->flat = flat->isChecked();
+            preview->update();
+        };
+        QObject::connect(size, &QSpinBox::valueChanged, preview, redraw);
+        QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
+        QObject::connect(flat, &QCheckBox::toggled, preview, redraw);
+        redraw();
+        explain(strip, tr ? "Gizli şeridi açmak için imleci sol kenara götürün. Diğer gruplar için şeridi kaydırın."
+                          : "Point to the left edge to reveal a hidden strip. Scroll to see more groups.");
+
+        auto *keys = page(tr ? "Kısayollar" : "Shortcuts");
+        explain(keys, tr ? "Varsayılan tuş ataması yok. Uke Stage’i etkinleştirip kaydettikten sonra KDE Kısayollar’da “Uke Stage” araması yapın."
+                         : "No keys are assigned by default. Enable and save Uke Stage, then search for “Uke Stage” in KDE Shortcuts.");
+        auto *actions = new QFormLayout;
+        keys->addLayout(actions);
+        auto action = [&](const QString &name, const QString &label) {
+            auto *value = new QLabel;
+            value->setTextFormat(Qt::PlainText);
+            value->setWordWrap(true);
+            actions->addRow(label, value);
+            auto refresh = [=] {
+                KConfig shortcuts("kglobalshortcutsrc", KConfig::SimpleConfig);
+                const auto saved = shortcuts.group("kwin").readEntry(name, QStringList{}).value(0);
+                QStringList display;
+                for (const auto &sequence : saved.split('\t', Qt::SkipEmptyParts)) {
+                    if (sequence != "none")
+                        display << QKeySequence::fromString(sequence).toString(QKeySequence::NativeText);
+                }
+                value->setText(display.isEmpty() ? (tr ? "Atanmamış" : "Unassigned") : display.join(", "));
+            };
+            QObject::connect(qApp, &QGuiApplication::applicationStateChanged, value, [=](Qt::ApplicationState state) {
+                if (state == Qt::ApplicationActive) refresh();
+            });
+            refresh();
+        };
+        action("UkeStageToggle", tr ? "Duraklat veya sürdür" : "Pause or resume");
+        action("UkeStageNext", tr ? "Önceki grup" : "Previous group");
+        action("UkeStageDetach", tr ? "Pencereyi ayır" : "Detach window");
+        auto *openKeys = new QPushButton(QIcon::fromTheme("preferences-desktop-keyboard-shortcuts"),
+                                         tr ? "KDE Kısayollar’ı aç" : "Open KDE Shortcuts");
+        keys->addWidget(openKeys, 0, Qt::AlignLeft);
+        QObject::connect(openKeys, &QPushButton::clicked, &window, [tr, &window] {
+            if (!QProcess::startDetached("kcmshell6", {"kcm_keys"}))
+                QMessageBox::warning(&window, "Uke Stage", tr ? "KDE Kısayollar açılamadı." : "Could not open KDE Shortcuts.");
         });
-        refresh();
-    };
-    action("UkeStageToggle", tr ? "Duraklat veya sürdür" : "Pause or resume");
-    action("UkeStageNext", tr ? "Önceki grup" : "Previous group");
-    action("UkeStageDetach", tr ? "Pencereyi ayır" : "Detach window");
-    auto *openKeys = new QPushButton(QIcon::fromTheme("preferences-desktop-keyboard-shortcuts"),
-                                     tr ? "KDE Kısayollar’ı aç" : "Open KDE Shortcuts");
-    keys->addWidget(openKeys, 0, Qt::AlignLeft);
-    QObject::connect(openKeys, &QPushButton::clicked, &window, [&] {
-        if (!QProcess::startDetached("kcmshell6", {"kcm_keys"}))
-            QMessageBox::warning(&window, "Uke Stage", tr ? "KDE Kısayollar açılamadı." : "Could not open KDE Shortcuts.");
-    });
-    keys->addStretch();
-    window.resize(QSize(490, 505).boundedTo(window.screen()->availableGeometry().size() - QSize(20, 48)));
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
-    layout->addWidget(buttons);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &window, &QDialog::reject);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &window, [&] {
-        QDBusInterface kwin("org.kde.KWin", "/KWin", "org.kde.KWin");
-        if (!kwin.isValid()) {
-            QMessageBox::warning(&window, "Uke Stage", tr ? "KWin oturumu bulunamadı." : "No KWin session found.");
-            return;
-        }
-        options.writeEntry("Recent", recent->isChecked(), KConfigBase::Notify);
-        options.writeEntry("Single", single->isChecked(), KConfigBase::Notify);
-        options.writeEntry("Center", center->isChecked(), KConfigBase::Notify);
-        options.writeEntry("Desktop", desktop->isChecked(), KConfigBase::Notify);
-        options.writeEntry("PreviewScale", size->value(), KConfigBase::Notify);
-        options.writeEntry("MaxGroups", limit->value(), KConfigBase::Notify);
-        options.writeEntry("Flat", flat->isChecked(), KConfigBase::Notify);
-        options.writeEntry("TransitionMs", speed->value(), KConfigBase::Notify);
-        plugins.writeEntry("ukestageEnabled", enabled->isChecked(), KConfigBase::Notify);
-        const bool animate = enabled->isChecked() && motion->isChecked();
+        keys->addStretch();
+        addConfig(settings, widget());
+        addConfig(effects, animation);
+    }
+
+    void save() override {
+        auto plugins = kwin->group("Plugins");
+        const bool animate = widget()->findChild<QCheckBox *>("kcfg_Motion")->isChecked();
         if (animate != plugins.readEntry("ukestageflowEnabled", false)) {
-            // Restore only the built-in choices changed here.
-            auto saved = preferences.group("PreviousEffects");
+            auto saved = preferences->group("PreviousEffects");
             for (const auto *key : {"squashEnabled", "magiclampEnabled"}) {
                 if (animate) {
                     saved.writeEntry(key, plugins.readEntry(key, QStringLiteral("default")));
@@ -257,16 +232,11 @@ int stageSettings() {
                     saved.deleteEntry(key);
                 }
             }
-            plugins.writeEntry("ukestageflowEnabled", animate, KConfigBase::Notify);
         }
-        if (!preferences.syncNow() || !config.syncNow() ||
-            !QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(
-                "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure"))) {
-            QMessageBox::warning(&window, "Uke Stage", tr ? "Ayarlar uygulanamadı." : "Could not apply settings.");
-            return;
-        }
-        window.accept();
-    });
-    window.exec();
-    return 0;
-}
+        KCModule::save();
+        preferences->syncNow();
+        kwin->syncNow();
+    }
+};
+K_PLUGIN_CLASS_WITH_JSON(StageConfig, "settings.json")
+#include "settings.moc"

@@ -6,10 +6,11 @@
         "Name": "Uke Stage",
         "Description": "Arrange windows in groups with live previews at the left edge",
         "Description[tr]": "Pencereleri sol kenarda canlı önizlemelerle gruplayın",
-        "Version": "1.2.0",
+        "Version": "2.0.0",
         "EnabledByDefault": false,
         "Icon": "preferences-system-windows",
         "License": "MIT"
     },
+    "X-KDE-ConfigModule": "kwin_ukestage_config",
     "X-Plasma-API": "declarativescript"
 }

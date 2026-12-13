@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        1.2.0
+Version:        2.0.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -16,7 +16,8 @@ BuildRequires:  cmake(Qt6Widgets)
 BuildRequires:  cmake(Qt6DBus)
 BuildRequires:  cmake(KF6Config) >= 6.33
 BuildRequires:  qt6-qtdeclarative-devel
-BuildRequires:  desktop-file-utils
+BuildRequires:  cmake(KF6KCMUtils) >= 6.33
+BuildRequires:  cmake(KF6CoreAddons)
 Requires:       kwin >= 6.8
 Requires:       kf6-kcmutils
 Requires:       kf6-kirigami
@@ -25,7 +26,7 @@ Requires:       qt6-qtdeclarative
 %description
 Uke Stage groups windows on each Plasma desktop and display. A KWin
 effect draws live previews, a companion effect animates switches, and
-a Qt application controls the behavior.
+a native configuration module provides settings inside Desktop Effects.
 
 %prep
 %autosetup
@@ -39,8 +40,7 @@ a Qt application controls the behavior.
 
 %check
 %ctest
-desktop-file-validate src/org.uke.stage.desktop
-QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/uke-stage --version | grep -Fx 'uke-stage %{version}'
+test -f %{buildroot}%{_libdir}/qt6/plugins/kwin/effects/configs/kwin_ukestage_config.so
 for f in stage/contents/ui/*.qml; do
     %{_libdir}/qt6/libexec/qmlcachegen -o "%{_vpath_builddir}/$(basename "$f")c" "$f"
 done
@@ -48,13 +48,16 @@ done
 %files
 %license LICENSE
 %doc README.md
-%{_bindir}/uke-stage
-%{_datadir}/applications/org.uke.stage.desktop
+%{_libdir}/qt6/plugins/kwin/effects/configs/kwin_ukestage_config.so
 %{_libdir}/qt6/qml/org/uke
 %{_datadir}/kwin/effects/ukestage
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.0.0-1
+- Replace the application launcher and executable with the Desktop Effects configuration module.
+- Add a control to set aside a whole window group.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.2.0-1
 - Present Uke Stage as a KWin desktop effect with flat or angled live previews.
 - Add a button to join and arrange windows side by side.

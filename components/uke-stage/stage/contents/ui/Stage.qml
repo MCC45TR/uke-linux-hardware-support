@@ -16,6 +16,7 @@ Item {
     property bool desktopClick: true
     property bool center: true
     property bool flat: true
+    property bool groupButton: true
     property var pending: null
     property int command: 0
     readonly property int select: 1
@@ -39,6 +40,7 @@ Item {
         }
         center = engine.setting("Center", true)
         flat = engine.setting("Flat", true)
+        groupButton = engine.setting("GroupButton", true)
         desktopClick = engine.setting("Desktop", true)
         schedule()
     }
@@ -46,7 +48,7 @@ Item {
         return w && !w.deleted && w.normalWindow && !w.transient &&
             !w.skipTaskbar && !w.skipSwitcher && w.minimizable &&
             !w.keepAbove && !w.onAllDesktops && w.desktops.length === 1 &&
-            w.desktopFileName !== "org.uke.stage" && w.resourceClass !== "org.uke.stage"
+            !w.specialWindow
     }
     function current(w, screen, desk) {
         return w.output === screen && w.desktops.includes(desk) &&
@@ -230,8 +232,7 @@ Item {
         onActivated: root.request(root.detach, root.owner(WM.Workspace.activeWindow))
     }
     Component.onCompleted: {
-        // An existing session may still have the previous native module in memory.
-        if (typeof engine.retireLegacyKeys === "function") engine.retireLegacyKeys()
+        engine.retireLegacyKeys()
         configure()
         track()
         request(select, owner(WM.Workspace.activeWindow))

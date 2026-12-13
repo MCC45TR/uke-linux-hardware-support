@@ -9,7 +9,7 @@
         "Description[tr]": "Pencereleri masaüstü ile Uke Stage önizlemeleri arasında taşıyın",
         "EnabledByDefault": false,
         "License": "MIT",
-        "Version": "1.2.0",
+        "Version": "2.0.0",
         "Icon": "preferences-system-windows-effect-squash"
     },
     "X-KDE-Ordering": 60,
