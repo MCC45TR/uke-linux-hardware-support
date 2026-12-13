@@ -21,8 +21,8 @@ printf '%s  %s\n' "$upstream_sha" "$work/SOURCES/plasma-keyboard-$upstream_versi
 node tools/patch-series.mjs --verify-base "$work/SOURCES/plasma-keyboard-$upstream_version.tar.xz"
 mapfile -t assets < <(jq -r '.assets[].path' packaging/upstream.json)
 [[ ${#assets[@]} == 5 ]]
-git archive --format=tar "HEAD:$(git rev-parse --show-prefix | sed 's,/$,,')" "${assets[@]}" | xz -T2 > "$work/SOURCES/uke-plasma-keyboard-custom-assets-$version.tar.xz"
-git archive --format=tar "HEAD:$(git rev-parse --show-prefix | sed 's,/$,,')" README.md README.upstream.md README.custom-tools.md README.upstream.ru.md .copr docs packaging | xz -T2 > "$work/SOURCES/uke-plasma-keyboard-custom-integration-$version.tar.xz"
+git archive --format=tar HEAD "${assets[@]}" | xz -T2 > "$work/SOURCES/uke-plasma-keyboard-custom-assets-$version.tar.xz"
+git archive --format=tar HEAD README.md README.upstream.md README.custom-tools.md README.upstream.ru.md .copr docs packaging | xz -T2 > "$work/SOURCES/uke-plasma-keyboard-custom-integration-$version.tar.xz"
 while IFS= read -r patch; do
  [[ $patch =~ ^[0-9]{4}-[a-z-]+\.patch$ ]]
  cp "packaging/patches/$patch" "$work/SOURCES/"
