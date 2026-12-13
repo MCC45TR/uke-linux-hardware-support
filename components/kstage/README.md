@@ -6,7 +6,7 @@ in English and Turkish. The package is optional on both x86_64 and AArch64.
 
 ## Using KStage
 
-Install `kstage` through DNF. Open **Desktop Effects** in KDE System Settings,
+Install `uke-kstage` from Uke Dev or `kstage` from MCC Support through DNF. Open **Desktop Effects** in KDE System Settings,
 enable **KStage** and apply. Click the gear on its row to configure it.
 Version 2 replaces the separate launcher and executable with this module.
 Upgrading from `uke-stage` preserves effect IDs, shortcuts and preferences.
