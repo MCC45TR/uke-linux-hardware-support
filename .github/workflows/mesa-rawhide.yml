@@ -32,12 +32,15 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+      - name: Check LLVM 22 replacement metadata
+        shell: bash
+        run: bash packaging/families/mesa-rawhide/tests/libclc22.sh
       - name: Prepare verified source RPM
         shell: bash
         env:
           RETRY_FAILED: ${{ inputs.retry_failed }}
         run: bash packaging/families/mesa-rawhide/scripts/prepare.sh
-      - name: Submit the source to the existing Uke Mesa producer
+      - name: Submit the combined Mesa source to Uke Unstable
         shell: bash
         env:
           COPR_CONFIG: ${{ secrets.COPR_MESA_CONFIG }}

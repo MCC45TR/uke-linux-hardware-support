@@ -5,6 +5,7 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 [[ $(rpm --eval '%{_host_cpu}') == aarch64 ]]
 mkdir -p .work out
+rm -f out/submission.json
 stage=$(mktemp -d "$PWD/.work/rawhide.XXXXXXXX")
 fedora=$(rpm --eval '%{fedora}')
 [[ $fedora =~ ^[0-9]+$ ]]
@@ -21,43 +22,42 @@ mapfile -t rows < "$stage/source"
 IFS='|' read -r binary epoch version fedora_release source <<< "${rows[0]}"
 [[ $binary == mesa-dri-drivers && $epoch == 0 && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ $fedora_release =~ ^[a-zA-Z0-9._+~^]+$ && $source == "mesa-$version-$fedora_release.src.rpm" ]]
+source scripts/libclc22.sh
+for package in libclc22 libclc22-spirv; do
+    query "$package" '%{name}|%{epoch}|%{version}|%{release}|%{sourcerpm}\n' > "$stage/$package"
+done
+"${repo[@]}" repoquery --arch=aarch64 --latest-limit=1 --list libclc22-spirv |
+    sort > "$stage/libclc22-files"
+LIBCLC22_EVR=$(libclc22_evr "$stage")
+export LIBCLC22_EVR
+export FEDORA_RELEASE=$fedora_release
+
+# A legacy build_id identifies split inputs, never a published runtime.
 if [[ $source == "$(jq -er .fedora_source state.json)" ]]; then
-    build=$(jq -er '.build_id|select(type=="number" and .>0)' state.json)
-    build_state=$(curl --fail --silent --show-error --proto '=https' --max-time 30 \
-        "https://copr.fedorainfracloud.org/api_3/build/$build" | jq -er '.state')
-    case "$build_state" in
-        succeeded)
-            runtime=$(jq -er '.runtime_id // 0' state.json)
-            if ((runtime > 0)); then
-                runtime_state=$(curl --fail --silent --show-error --proto '=https' --max-time 30 \
-                    "https://copr.fedorainfracloud.org/api_3/build/$runtime" | jq -er '.state')
-                case "$runtime_state" in
-                    failed|canceled)
-                        if [[ ${RETRY_FAILED:-false} != true ]]; then
-                            echo "COPR runtime build $runtime ended in $runtime_state." >&2
-                            exit 1
-                        fi
-                        ;;
-                    *)
-                        echo "Rawhide source already submitted: $source (COPR runtime $runtime, $runtime_state)"
-                        exit 0
-                        ;;
-                esac
-            fi
-            bash scripts/consolidate.sh "$build" "$version" "$stage"
-            exit 0
-            ;;
-        failed|canceled)
-            if [[ ${RETRY_FAILED:-false} != true ]]; then
-                echo "COPR build $build for $source ended in $build_state." >&2
-                exit 1
-            fi
-            ;;
-        *)
-            echo "Rawhide source already submitted: $source (COPR $build, $build_state)"
-            exit 0
-            ;;
-    esac
+    runtime=$(jq -er '.runtime_id // 0 | select(type=="number" and .>=0)' state.json)
+    if ((runtime > 0)); then
+        state=$(curl -fsS --proto '=https' --max-time 30 \
+            "https://copr.fedorainfracloud.org/api_3/build/$runtime" |
+            jq -er --arg version "$version" --argjson id "$runtime" '
+                select(.id==$id and .ownername=="mcc45tr" and .project_dirname=="uke-linux-unstable" and
+                .source_package.name=="uke-mesa" and (.source_package.version|startswith($version+"-"))) | .state')
+        case "$state" in
+            succeeded)
+                bound=$(jq -r '.libclc22_evr // "22.1.8-4.fc46"' state.json)
+                if [[ $bound == "$LIBCLC22_EVR" ]]; then
+                    echo "COPR $runtime already provides $source with libclc22 $bound."
+                    exit 0
+                fi
+                ;;
+            failed|canceled)
+                if [[ ${RETRY_FAILED:-false} != true ]]; then
+                    echo "COPR runtime $runtime ended in $state." >&2
+                    exit 1
+                fi
+                ;;
+            *) echo "COPR runtime $runtime is $state."; exit 0 ;;
+        esac
+    fi
 else
     old_evr=$(jq -er '.fedora_source|sub("^mesa-";"")|sub("\\.src\\.rpm$";"")' state.json)
     [[ $old_evr =~ ^[0-9A-Za-z._+~^-]+$ ]]
@@ -137,5 +137,9 @@ done < "$stage/tools"
 bash "$support/packaging/families/host/standalone.sh" mesa "$PWD/out"
 srpm="out/uke-mesa-$version-$release.fc$fedora.src.rpm"
 [[ -s $srpm && $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}' "$srpm") == "uke-mesa-$version-$release.fc$fedora" ]]
+bash scripts/consolidate.sh "$srpm" "$version" "$release.fc$fedora" "$stage"
+install -m644 "$stage/rpm/SRPMS/${srpm##*/}" "$srpm"
 jq -n --arg source "$source" --arg version "$version" --arg path "$srpm" --arg sha "$hash" \
-    '{fedora_source:$source,version:$version,srpm:$path,fedora_srpm_sha256:$sha,kind:"source"}' > out/submission.json
+    --arg clc "$LIBCLC22_EVR" \
+    '{fedora_source:$source,version:$version,srpm:$path,fedora_srpm_sha256:$sha,kind:"runtime",libclc22_evr:$clc}' \
+    > out/submission.json
