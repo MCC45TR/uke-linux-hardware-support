@@ -12,7 +12,7 @@ dir=$XDG_DATA_HOME/kwin/effects/ukestage
 mkdir -m700 -p "$XDG_CONFIG_HOME" "$dir" "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$XDG_DATA_HOME/kwin/effects"
 cp -r "$src/stage/." "$dir"
 ln -s "$src/effect" "$XDG_DATA_HOME/kwin/effects/ukestageflow"
-sed -i "s/Stage {}/Session {}/" "$dir/contents/ui/main.qml"
+sed -i "s/Stage { id: stageController }/property var stageController: testController.item\n    Session { id: testController; property var testScene: scene }/" "$dir/contents/ui/main.qml"
 sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"

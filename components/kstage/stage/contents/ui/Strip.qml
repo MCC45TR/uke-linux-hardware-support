@@ -139,6 +139,30 @@ Window {
             }
         }
     }
+    readonly property point filePoint: controller.fileDrag.position
+    readonly property bool fileNear: controller.fileDrag.active &&
+        filePoint.x >= area.x && filePoint.x < area.x + area.width &&
+        filePoint.y >= area.y && filePoint.y < area.y + area.height &&
+        inward(filePoint.x - x, filePoint.y - y) <= thickness + 18
+    property bool fileStageOpened: false
+    onFileNearChanged: if (!fileNear) fileStageOpened = false
+    readonly property var fileTarget: fileNear && !fileStageOpened ? cardAt(filePoint) : null
+    onFileTargetChanged: {
+        fileDwell.stop()
+        if (fileTarget) fileDwell.start()
+    }
+    Timer {
+        id: fileDwell
+        interval: 520
+        onTriggered: {
+            const target = strip.fileTarget
+            if (!target || target.deleted || !strip.stateModel.owned(target)) return
+            // Reflow puts a different card in the same slot. Require a fresh
+            // pass at the edge before opening a second Stage.
+            strip.fileStageOpened = true
+            strip.controller.request(strip.controller.select, target)
+        }
+    }
     property real pointerX: 0
     property var dragHandle: null
     readonly property var mergeTarget: {
@@ -181,7 +205,8 @@ Window {
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
     readonly property bool available: count > 0 || footer > 0
     readonly property bool wanted: controller.running && available && !fullscreen && !blocked &&
-        (movingHere || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
+        !controller.overviewScreen &&
+        (movingHere || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "KStage"
@@ -445,6 +470,7 @@ Window {
             const client = strip.menuClient
             strip.menuClient = null
             closeMenu.stop()
+            if (action === -3) return strip.controller.toggleOverview(strip.output)
             if (!client || client.deleted) return
             if (action === -1) {
                 if (client.closeable) client.closeWindow()
@@ -483,6 +509,7 @@ Window {
                         { label: menu.tr ? "Aç" : "Open", icon: "window-restore", action: strip.controller.select },
                         { label: menu.tr ? "Yan yana aç" : "Open side by side", icon: "view-split-left-right", action: strip.controller.joinAndTile },
                         { label: menu.tr ? "Gruba ekle" : "Add to group", icon: "list-add", action: strip.controller.join },
+                        { label: menu.tr ? "Tüm Stage’ler" : "All Stages", icon: "view-grid", action: -3 },
                         { label: menu.tr ? "Sırayı sıfırla" : "Reset order", icon: "edit-undo", action: -2 },
                         { label: menu.tr ? "Pencereyi kapat" : "Close window", icon: "window-close", action: -1 }
                     ]
@@ -491,9 +518,9 @@ Window {
                         width: menuRows.width
                         height: strip.tablet ? 58 : 46
                         radius: 7
-                        visible: modelData.action === -2 ? strip.customOrder :
+                        visible: modelData.action === -3 || (modelData.action === -2 ? strip.customOrder :
                             modelData.action === -1 ? !!strip.menuClient && strip.menuClient.closeable :
-                            modelData.action === strip.controller.select || strip.foreground.length > 0
+                            modelData.action === strip.controller.select || strip.foreground.length > 0)
                         color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightColor : "transparent"
                         Accessible.role: Accessible.MenuItem
                         Accessible.name: modelData.label
@@ -537,7 +564,7 @@ Window {
     function cardAt(point) {
         // Leave the physical screen border and all inter-card gaps to KWin.
         const dx = inward(point.x - x, point.y - y)
-        if (blocked || !visible || !wanted || fullscreen || scrollingRows || menuOpen || dx < 16 || dx >= thickness + 3) return null
+        if (blocked || (!visible && !fileNear) || !wanted || fullscreen || scrollingRows || menuOpen || dx < 16 || dx >= thickness + 3) return null
         for (let i = 0; i < cards.count; ++i) {
             const card = cards.itemAt(i)
             if (!card || !card.present) continue
@@ -837,8 +864,8 @@ Window {
                     const i = Math.max(0, members.indexOf(client))
                     return pile.mapToItem(shelf, strip.thumbnail(client, i, members.length, pile.spread))
                 }
-                readonly property bool highlight: (!!strip.dropTarget && members.includes(strip.dropTarget)) ||
-                                                   (present && strip.dragTo === strip.start + slot)
+                readonly property bool highlight: members.includes(strip.dropTarget) ||
+                    members.includes(strip.fileTarget) || (present && strip.dragTo === strip.start + slot)
                 function showRow(nextSlot, row) {
                     release.stop()
                     const deadline = strip.arrivals.get(row[0]) || 0

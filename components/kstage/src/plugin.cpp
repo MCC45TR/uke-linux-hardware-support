@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: MIT
 #include "configsync.h"
+#include <input_event.h>
+#include <input_event_spy.h>
+#if __has_include(<wayland/abstract_data_source.h>)
+#include <wayland/abstract_data_source.h>
+#else
+// Fedora 46 installs datasource.h without the header it includes.
+#include "kwin-compat/abstract_data_source.h"
+#endif
+#include <wayland/seat.h>
+#include <wayland_server.h>
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
@@ -21,6 +31,78 @@ void stage_add(Engine *, quint32, quint32);
 size_t stage_apply(Engine *, bool, quint32, quint32, quint32);
 quint32 stage_member(const Engine *, size_t, size_t);
 }
+
+// Observe the compositor's existing file drag. KWin continues to own the
+// grab, protocol offers, and delivery to the destination application.
+class StageFileDrag : public QObject, private KWin::InputEventSpy {
+    Q_OBJECT
+    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    Q_PROPERTY(QPointF position READ position NOTIFY positionChanged)
+
+    QPointer<KWin::SeatInterface> seat;
+    bool watching = false;
+    QPointF point;
+
+    void start() {
+        const auto *source = seat->dragSource();
+        if (!source || !source->mimeTypes().contains(QStringLiteral("text/uri-list")) ||
+            KWin::waylandServer()->isScreenLocked() || !KWin::input()) return;
+        point = seat->dragPosition();
+        watching = true;
+        KWin::input()->installInputEventSpy(this);
+        Q_EMIT positionChanged();
+        Q_EMIT activeChanged();
+    }
+
+    void stop() {
+        if (!watching) return;
+        if (KWin::input()) KWin::input()->uninstallInputEventSpy(this);
+        watching = false;
+        Q_EMIT activeChanged();
+    }
+
+    void update(const QPointF &position) {
+        if (point == position) return;
+        point = position;
+        Q_EMIT positionChanged();
+    }
+
+    void pointerMotion(KWin::PointerMotionEvent *event) override {
+        if (seat && seat->isDragPointer()) update(event->position);
+    }
+
+    void touchMotion(KWin::TouchMotionEvent *event) override {
+        if (!seat || !seat->isDragTouch()) return;
+        const auto serial = seat->dragSerial();
+        const auto *touch = serial ? seat->touchPointByImplicitGrabSerial(*serial) : nullptr;
+        if (touch && touch->id == event->id) update(event->pos);
+    }
+
+    void tabletToolAxisEvent(KWin::TabletToolAxisEvent *event) override {
+        if (seat && seat->isDragTablet()) update(event->position);
+    }
+
+public:
+    StageFileDrag() {
+        auto *server = KWin::waylandServer();
+        if (!server) return;
+        seat = server->seat();
+        if (!seat) return;
+        connect(seat, &KWin::SeatInterface::dragStarted, this, &StageFileDrag::start);
+        connect(seat, &KWin::SeatInterface::dragEnded, this, &StageFileDrag::stop);
+        connect(server, &KWin::WaylandServer::lockStateChanged, this, [this] {
+            if (KWin::waylandServer()->isScreenLocked()) stop();
+        });
+    }
+
+    ~StageFileDrag() override { stop(); }
+    bool active() const { return watching; }
+    QPointF position() const { return point; }
+
+Q_SIGNALS:
+    void activeChanged();
+    void positionChanged();
+};
 
 class CardStageModel : public QObject {
     Q_OBJECT
@@ -213,6 +295,7 @@ class StageCardsPlugin final : public QQmlExtensionPlugin {
 public:
     void registerTypes(const char *uri) override {
         qmlRegisterType<CardStageModel>(uri, 1, 0, "StageModel");
+        qmlRegisterType<StageFileDrag>(uri, 1, 0, "StageFileDrag");
     }
 };
 #include "plugin.moc"

@@ -451,6 +451,7 @@ public:
         action("UkeStageToggle", tr ? "Duraklat veya sürdür" : "Pause or resume");
         action("UkeStageNext", tr ? "Önceki grup" : "Previous group");
         action("UkeStageDetach", tr ? "Pencereyi ayır" : "Detach window");
+        action("UkeStageOverview", tr ? "Tüm Stage’ler" : "All Stages");
         auto *openKeys = new QPushButton(QIcon::fromTheme("preferences-desktop-keyboard-shortcuts"),
                                          tr ? "KDE Kısayollar’ı aç" : "Open KDE Shortcuts");
         keys->addWidget(openKeys, 0, Qt::AlignLeft);

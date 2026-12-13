@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stagerail 1.0
+import org.uke.stageworkspace 1.0
 
 Item {
     id: root
@@ -12,6 +12,10 @@ Item {
     property var movingWindow: null
     property point movePoint
     readonly property var detachedFrames: new Map()
+    readonly property alias fileDrag: fileDrag
+    property string overviewScreen: ""
+    property var overviewSections: []
+    property var overviewTransfer: null
     property var pendingSource: null
     property int edge: 0
     property bool showIcons: true
@@ -47,6 +51,7 @@ Item {
     readonly property int joinAndTile: 6
     readonly property int dropWindow: 7
 
+    StageFileDrag { id: fileDrag }
     StageModel {
         id: engine
         onSettingsChanged: root.configure()
@@ -98,6 +103,79 @@ Item {
         pendingSource = source
         schedule()
     }
+    function stripFor(output) {
+        for (let i = 0; i < strips.count; ++i) {
+            const strip = strips.objectAt(i)
+            if (strip && strip.output === output) return strip
+        }
+        return null
+    }
+    function toggleOverview(output = WM.Workspace.activeScreen) {
+        if (overviewScreen) return closeOverview()
+        if (!running || !output || movingWindow || fileDrag.active) return
+        overviewScreen = output.name
+        updateOverview()
+    }
+    function closeOverview() {
+        overviewScreen = ""
+        overviewSections = []
+    }
+    function updateOverview() {
+        if (!overviewScreen) return
+        const screens = WM.Workspace.screenOrder
+        if (!screens.length) return closeOverview()
+        if (!screens.some(output => output.name === overviewScreen)) overviewScreen = screens[0].name
+        overviewSections = screens.map(output => {
+            const managed = includesScreen(output)
+            const strip = stripFor(output)
+            const desk = WM.Workspace.currentDesktopForScreen(output)
+            const local = clients.filter(w => normal(w) && current(w, output, desk))
+            const active = managed && strip ? strip.foreground : []
+            const groups = managed && strip ? strip.groups : []
+            const rows = [active, ...groups].map(row => row.filter(w => local.includes(w))).filter(row => row.length)
+            for (const w of local)
+                if (!rows.some(row => row.includes(w))) rows.push([w])
+            return { name: output.name, managed, active: active[0], rows }
+        })
+    }
+    function activateOverview(w) {
+        closeOverview()
+        if (!normal(w)) return
+        if (w.minimized && !engine.owned(w)) w.minimized = false
+        if (includesScreen(w.output)) request(select, w)
+        else WM.Workspace.activeWindow = w
+    }
+    function transferOverview(w, target) {
+        if (!normal(w) || !normal(target) || target === w || !includesScreen(target.output)) return
+        const strip = stripFor(target.output)
+        if (!strip || [strip.foreground, ...strip.groups].some(row => row.includes(target) && row.includes(w))) return
+        closeOverview()
+        if (w.minimized && !engine.owned(w)) w.minimized = false
+        overviewTransfer = { source: w, target, output: target.output }
+        transferTimeout.restart()
+        if (w.output !== target.output) WM.Workspace.sendClientToScreen(w, target.output)
+        finishOverviewTransfer()
+    }
+    function finishOverviewTransfer() {
+        if (!overviewTransfer) return
+        const move = overviewTransfer
+        if (!normal(move.source) || !normal(move.target) || move.target.output !== move.output) {
+            overviewTransfer = null
+            transferTimeout.stop()
+            return
+        }
+        if (move.source.output !== move.output) return
+        overviewTransfer = null
+        transferTimeout.stop()
+        const desk = WM.Workspace.currentDesktopForScreen(move.output)
+        if (desk && !move.source.desktops.includes(desk)) move.source.desktops = [desk]
+        request(dropWindow, move.target, move.source)
+    }
+    Timer {
+        id: transferTimeout
+        interval: 1000
+        onTriggered: root.overviewTransfer = null
+    }
     function popup(w) {
         return w && !w.deleted && !w.desktopWindow && !w.dock &&
             (w.appletPopup || w.popupWindow || w.popupMenu || w.dropdownMenu || w.menu ||
@@ -111,14 +189,7 @@ Item {
     }
     function finishMove(w, startOutput, point, original) {
         const tracked = movingWindow === w
-        let strip = null
-        for (let i = 0; tracked && i < strips.count; ++i) {
-            const candidate = strips.objectAt(i)
-            if (candidate && candidate.output === w.output) {
-                strip = candidate
-                break
-            }
-        }
+        const strip = tracked ? stripFor(w.output) : null
         const canDrop = strip && strip.canDropWindow && normal(w) && !w.maximizeMode && !w.tile &&
             (w.output !== startOutput || w.x !== original.x || w.y !== original.y)
         // Read the current targets before hiding the drag-only surfaces.
@@ -252,9 +323,13 @@ Item {
         } finally {
             applying = false
         }
+        updateOverview()
     }
     function toggle() {
         running = !running
+        closeOverview()
+        overviewTransfer = null
+        transferTimeout.stop()
         pending = null
         pendingSource = null
         movingWindow = null
@@ -321,7 +396,11 @@ Item {
                 wasMoving = false
                 startOutput = null
             }
-            function onOutputChanged() { root.schedule() }
+            function onOutputChanged() {
+                if (root.overviewTransfer && root.overviewTransfer.source === modelData)
+                    Qt.callLater(root.finishOverviewTransfer)
+                root.schedule()
+            }
             function onDesktopsChanged() { root.schedule() }
             function onActivitiesChanged() { root.schedule() }
             function onKeepAboveChanged() { root.schedule() }
@@ -376,6 +455,12 @@ Item {
         text: "KStage — Move window to the strip"
         sequence: ""
         onActivated: root.request(root.detach, root.owner(WM.Workspace.activeWindow))
+    }
+    WM.ShortcutHandler {
+        name: "UkeStageOverview"
+        text: "KStage — All Stages"
+        sequence: ""
+        onActivated: root.toggleOverview()
     }
     Component.onCompleted: {
         engine.retireLegacyKeys()

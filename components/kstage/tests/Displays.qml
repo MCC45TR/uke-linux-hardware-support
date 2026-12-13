@@ -64,6 +64,31 @@ Loader {
                 break
             case 7:
                 test.check(other.available && root.includesScreen(first), "restore-all")
+                choose(second.name)
+                WM.Workspace.sendClientToScreen(root.clients[0], first)
+                break
+            case 8:
+                test.check(!target.available && other.available, "overview-single-strip")
+                root.toggleOverview(second)
+                break
+            case 9: {
+                const sections = root.overviewSections
+                const excluded = sections.find(section => section.name === first.name)
+                const enabled = sections.find(section => section.name === second.name)
+                const view = test.testScene.viewForScreen(second)
+                test.check(sections.length === 2 && excluded.rows.some(row => row.includes(root.clients[0])) &&
+                           !excluded.managed && enabled.managed && enabled.rows.reduce((count, row) => count + row.length, 0) === 2,
+                           "overview-includes-excluded-output")
+                test.check(view && view.rootItem.primary && test.testScene.visible, "overview-on-selected-screen")
+                const source = root.clients[0]
+                const destination = enabled.rows[0][0]
+                root.transferOverview(source, destination)
+                break
+            }
+            case 10:
+                test.check(!root.overviewScreen && root.clients[0].output === second &&
+                           other.foreground.includes(root.clients[0]) && other.foreground.length === 2,
+                           "overview-moves-window-between-outputs")
                 timer.stop()
                 console.warn("STAGE-PASS unload")
                 test.active = false

@@ -1,8 +1,8 @@
 Name:           kstage
-Version:        2.8.1
+Version:        2.9.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
-License:        MIT
+License:        MIT AND LGPL-2.1-only
 URL:            https://github.com/MCC45TR/uke-linux-hardware-support
 Source0:        %{name}-%{version}.tar.gz
 ExclusiveArch:  x86_64 aarch64
@@ -10,6 +10,7 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  cmake
 BuildRequires:  gcc-c++
 BuildRequires:  rust
+BuildRequires:  kwin-devel >= 6.8.4
 BuildRequires:  rust-std-static
 BuildRequires:  cmake(Qt6Qml)
 BuildRequires:  cmake(Qt6Widgets)
@@ -22,7 +23,7 @@ BuildRequires:  cmake(KF6CoreAddons)
 Provides:       uke-stage = %{version}-%{release}
 Provides:       uke-stage%{?_isa} = %{version}-%{release}
 Obsoletes:      uke-stage < 2.5.0
-Requires:       kwin >= 6.8
+Requires:       kwin >= 6.8.4
 Requires:       kf6-kcmutils
 Requires:       kf6-kirigami
 Requires:       qt6-qtdeclarative
@@ -50,7 +51,7 @@ for f in stage/contents/ui/*.qml; do
 done
 
 %files
-%license LICENSE
+%license LICENSE src/kwin-compat/LGPL-2.1-only.txt
 %doc README.md
 %{_libdir}/qt6/plugins/kwin/effects/configs/kwin_ukestage_config.so
 %{_libdir}/qt6/qml/org/uke
@@ -58,6 +59,10 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.9.0-1
+- Open a Stage while dragging files onto its card.
+- Show windows from every display in an overview and move them between Stages.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.8.1-1
 - Restore the saved frame when reopening a window from its new Stage.
 

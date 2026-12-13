@@ -1,4 +1,4 @@
-# KStage 2.8.1
+# KStage 2.9.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -41,6 +41,13 @@ animation. For third-party minimize effects use Plasma's Animations page.
   On a scrollable strip, hold the preview briefly before dragging by touch. The screen edge remains available for Plasma tiling.
   To detach a single window, drag it onto **Detach** after the cards or
   assign the **Detach window** shortcut.
+- Drag a file over a preview and wait for that Stage to open. Continue the drag
+  into the destination application to drop the file.
+- Open **All Stages** from a card's context menu or assign its shortcut in KDE
+  Shortcuts. This shows the current virtual desktop on every attached display
+  together, including displays outside the configured strip placement. Click a
+  window to open it, or drag it onto a different group on a KStage-managed display.
+  Press Escape or use the close button to return to the desktop.
 - Swipe along the strip or use the wheel over a preview to reach additional groups. Move the pointer
   to the selected edge to reveal a hidden strip.
 - Hold a card for a moment and drag along the strip to reorder it. Drag to either end to scroll further. Other cards move aside as you drag. The strip remembers application order per display,
@@ -69,7 +76,7 @@ animation. For third-party minimize effects use Plasma's Animations page.
 
 ## Compatibility
 
-Requires KWin 6.8, Qt 6 and KConfig 6.33 or later. OpenGL compositing supplies
+Requires KWin 6.8.4, Qt 6 and KConfig 6.33 or later. OpenGL compositing supplies
 live previews. A suspended application may show its last frame. The strip stays
 hidden for fullscreen groups. Each output, virtual desktop and activity has
 its own groups. Pinned, shared-desktop, always-on-top and transient windows
