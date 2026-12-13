@@ -1,83 +1,116 @@
 // SPDX-License-Identifier: MIT
 "use strict";
 
-// Minimize notifications are synchronous. The strip exposes its target for
-// the duration of one change, without passing window identities over IPC.
+// KWin delivers minimizedChanged inside the controller's park() call. Take
+// the live source rectangle before the card can be reused for the next row.
 function destination(w) {
     for (const item of effects.stackingOrder) {
-        const strip = item.internalWindow;
-        if (strip && strip.ukeStageFlight && item.screen === w.screen) {
-            return [strip.ukeStageX, strip.ukeStageY, strip.ukeStageWidth, strip.ukeStageHeight, strip.ukeStageDuration];
+        const rail = item.internalWindow;
+        if (rail && rail.ukeStageFlight && item.screen === w.screen) {
+            const duration = Math.max(1, animationTime(rail.ukeStageDuration));
+            rail.ukeStageMillis = duration;
+            return {x: rail.ukeStageX, y: rail.ukeStageY, width: rail.ukeStageWidth,
+                    height: rail.ukeStageHeight, duration, pulled: rail.ukeStagePulled};
         }
     }
+    // External activation, for example via the task manager, can unpark
+    // a client before the controller sees the change.
+    if (!w.minimized && w.ukeParkedAt) return w.ukeParkedAt;
     const icon = w.iconGeometry;
     if (icon.width && icon.height)
-        return [icon.x + icon.width / 2, icon.y + icon.height / 2, icon.width, icon.height];
-    return [w.x + w.width / 2, w.y + w.height, 1, 1];
+        return {x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, width: icon.width, height: icon.height};
+    return {x: w.x + w.width / 2, y: w.y + w.height, width: 1, height: 1};
 }
 
 function pair(value1, value2) { return {value1, value2}; }
 
-function fly(w, source) {
+function frame(r) {
+    return {x: r.x + r.width / 2, y: r.y + r.height / 2, width: r.width, height: r.height};
+}
+
+function travel(w, from, to, ms, out, curve) {
+    const live = w.ukeTravel;
+    // Position and Size are absolute. A Wayland configure acknowledgement
+    // may change the underlying frame while these two tracks are running.
+    // Retarget from KWin's own interpolated values instead of replaying
+    // either the old frame or the thumbnail.
+    const absolute = from.x >= 0 && from.y >= 0 && to.x >= 0 && to.y >= 0;
+    const size = pair(to.width, to.height);
+    const center = pair(to.x, to.y);
+    if (live) {
+        const previous = live.to;
+        if (absolute && live.absolute && Date.now() < live.end) {
+            const remaining = live.out === out ? Math.max(60, live.end - Date.now()) : ms;
+            if (previous.x === to.x && previous.y === to.y && previous.width === to.width &&
+                previous.height === to.height && live.out === out) return;
+            if (retarget(live.ids[0], size, remaining) && retarget(live.ids[1], center, remaining)) {
+                if (live.out !== out && live.ids.length > 2)
+                    retarget(live.ids[2], out ? 0 : 1, remaining);
+                live.to = to;
+                live.end = Date.now() + remaining;
+                live.out = out;
+                return;
+            }
+        }
+        cancel(live.ids);
+    }
+
+    // Effect.Position treats negative coordinates as an unused axis.
+    const x = absolute ? 0 : w.x + w.width / 2;
+    const y = absolute ? 0 : w.y + w.height / 2;
+    const tracks = [
+        {type: Effect.Size, from: pair(from.width, from.height), to: size},
+        {type: absolute ? Effect.Position : Effect.Translation,
+         from: pair(from.x - x, from.y - y), to: pair(to.x - x, to.y - y)}
+    ];
+    // A real Stage target supplies the underlying live image. Only fade
+    // while minimizing to the desktop's ordinary task-manager icon.
+    if (from.icon || to.icon) {
+        tracks.push({type: Effect.Opacity, from: out ? 1 : 0, to: out ? 0 : 1,
+                     curve: out ? QEasingCurve.InExpo : QEasingCurve.OutExpo});
+    }
+    const ids = animate({window: w, duration: ms, curve, keepAlive: false, animations: tracks});
+    w.ukeTravel = {ids, absolute, to, end: Date.now() + ms, out};
+}
+
+function fly(w) {
     if (w.deleted || !w.normalWindow || w.fullScreen || effects.hasActiveFullScreenEffect ||
         !w.onCurrentDesktop || !w.onCurrentActivity || !w.width || !w.height) return;
-    const target = source || destination(w);
-    const [x, y, width, height, duration] = target;
-    const factor = Math.min(width / w.width, height / w.height, 1);
     const out = w.minimized;
-    function path(type, start, end) {
-        return {type, from: out ? start : end, to: out ? end : start};
-    }
-    if (w.ukeFlight) {
-        const direction = out === w.ukeOutbound ? Effect.Forward : Effect.Backward;
-        if (!source && redirect(w.ukeFlight, direction)) return;
-        cancel(w.ukeFlight);
-    }
-    if (w.ukeLayout) cancel(w.ukeLayout);
-    w.ukeOutbound = out;
-    w.ukeSource = target;
-    w.ukeFlight = animate({
-        window: w,
-        duration: animationTime(duration || 285),
-        curve: QEasingCurve.InOutCubic,
-        keepAlive: false,
-        animations: [
-            path(Effect.Size, pair(w.width, w.height), pair(w.width * factor, w.height * factor)),
-            path(Effect.Translation, pair(0, 0), pair(x - w.x - w.width / 2, y - w.y - w.height / 2)),
-            {type: Effect.Opacity, from: out ? 1 : 0, to: out ? 0 : 1,
-             curve: out ? QEasingCurve.InQuint : QEasingCurve.OutQuint}
-        ]
-    });
+    const card = destination(w);
+    const desktop = frame(w);
+    const factor = Math.min(card.width / w.width, card.height / w.height, 1);
+    const small = {x: card.x, y: card.y, width: w.width * factor, height: w.height * factor, icon: !card.duration};
+    w.ukeParkedAt = out && card.duration ? card : null;
+    travel(w, out ? desktop : small, out ? small : desktop,
+           card.duration || Math.max(1, animationTime(285)), out,
+           card.pulled ? QEasingCurve.OutCubic : QEasingCurve.InOutSine);
 }
+
 function reflow(w, old) {
     if (!old || w.move || w.resize || !w.normalWindow || w.minimized || w.deleted || w.fullScreen ||
-        effects.hasActiveFullScreenEffect)
+        effects.hasActiveFullScreenEffect || !w.width || !w.height) return;
+    const live = w.ukeTravel;
+    if (live && !live.out && Date.now() < live.end) {
+        travel(w, frame(old), frame(w), Math.max(60, live.end - Date.now()), false, QEasingCurve.OutCubic);
         return;
+    }
     for (const item of effects.stackingOrder) {
-        const strip = item.internalWindow;
-        if (!strip || item.screen !== w.screen || !strip.ukeStageLayouts ||
-            !strip.ukeStageLayouts.includes("|" + [old.x, old.y, old.width, old.height].join(",") + "|")) continue;
-        // Wayland may commit the arranged size just after the restore started.
-        if (w.ukeFlight && !w.ukeOutbound && redirect(w.ukeFlight, Effect.Forward)) {
-            fly(w, w.ukeSource);
-            return;
-        }
-        if (w.ukeLayout) cancel(w.ukeLayout);
-        w.ukeLayout = animate({
-            window: w, duration: animationTime(strip.ukeStageDuration),
-            curve: QEasingCurve.OutCubic, keepAlive: false,
-            animations: [
-                {type: Effect.Size, from: pair(old.width, old.height), to: pair(w.width, w.height)},
-                {type: Effect.Translation, from: pair(old.x - w.x + (old.width - w.width) / 2,
-                    old.y - w.y + (old.height - w.height) / 2), to: pair(0, 0)}
-            ]
-        });
+        const rail = item.internalWindow;
+        if (!rail || item.screen !== w.screen || !rail.ukeStageLayouts ||
+            !rail.ukeStageLayouts.includes("|" + [old.x, old.y, old.width, old.height].join(",") + "|")) continue;
+        travel(w, frame(old), frame(w), Math.max(1, animationTime(rail.ukeStageDuration)), false, QEasingCurve.OutCubic);
         return;
     }
 }
 function watch(w) {
+    if (!w.normalWindow) return;
     w.minimizedChanged.connect(() => fly(w));
-    if (w.normalWindow) w.windowFrameGeometryChanged.connect(reflow);
+    w.windowFrameGeometryChanged.connect(reflow);
+    w.windowStartUserMovedResized.connect(() => {
+        if (w.ukeTravel) cancel(w.ukeTravel.ids);
+        w.ukeTravel = null;
+    });
 }
 effects.windowAdded.connect(watch);
 for (const w of effects.stackingOrder) watch(w);

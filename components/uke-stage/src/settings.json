@@ -2,7 +2,7 @@
     "KPlugin": {
         "Name": "Uke Stage",
         "Icon": "preferences-system-windows",
-        "Version": "2.3.1",
+        "Version": "2.4.0",
         "License": "MIT"
     }
 }

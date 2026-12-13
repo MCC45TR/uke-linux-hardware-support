@@ -10,6 +10,7 @@ Item {
     property var clients: []
     property var popups: []
     property var movingWindow: null
+    readonly property var detachedFrames: new Map()
     property var pendingSource: null
     property int spacing: 8
     property int tilt: 32
@@ -103,10 +104,23 @@ Item {
                 request(dropWindow, target, w)
             } else if (strip.overDetach(point) && strip.foreground.includes(w)) {
                 strip.revealed = false
-                w.frameGeometry = original
+                // Keep the real drop frame until the minimize animation has
+                // left the desktop. Restore the old placement on the way back.
+                detachedFrames.set(w, original)
                 request(detach, w)
             }
         }
+    }
+    function restoreDetached(w) {
+        if (!detachedFrames.has(w)) return
+        const original = detachedFrames.get(w)
+        detachedFrames.delete(w)
+        if (w && !w.deleted && w.moveable && !w.move && !w.resize && !w.tile && !w.maximizeMode)
+            w.frameGeometry = original
+    }
+    function restoreAll() {
+        for (const w of detachedFrames.keys()) restoreDetached(w)
+        engine.restore()
     }
     function track() {
         const list = []
@@ -130,7 +144,10 @@ Item {
             for (let i = stack.length - 1; i >= 0; --i) {
                 const w = stack[i]
                 if (!normal(w)) {
-                    if (w && engine.owned(w)) engine.park(w, false)
+                    if (w && engine.owned(w)) {
+                        restoreDetached(w)
+                        engine.park(w, false)
+                    }
                     continue
                 }
                 if (!w.minimized || engine.owned(w)) windows.push(w)
@@ -159,6 +176,7 @@ Item {
                 // KWin assigning focus to an unrelated client during the switch.
                 for (let j = front.length - 1; j >= 0; --j) {
                     const w = front[j]
+                    restoreDetached(w)
                     if (center && front.length === 1 && engine.firstPlacement(w))
                         strip.centerWindow(w)
                     if (engine.owned(w)) {
@@ -191,7 +209,7 @@ Item {
         movingWindow = null
         command = 0
         if (running) request(select, owner(WM.Workspace.activeWindow))
-        else engine.restore()
+        else restoreAll()
     }
     WM.ScreenEdgeHandler {
         id: touchEdgeHandler
@@ -266,6 +284,7 @@ Item {
             if (w.normalWindow && !w.skipSwitcher) Qt.callLater(root.track)
         }
         function onWindowRemoved(w) {
+            root.detachedFrames.delete(w)
             if (root.popups.includes(w)) Qt.callLater(root.trackPopups)
             if (root.clients.includes(w)) Qt.callLater(root.track)
             if (root.movingWindow === w) root.movingWindow = null
@@ -308,6 +327,6 @@ Item {
     }
     Component.onDestruction: {
         running = false
-        engine.restore()
+        restoreAll()
     }
 }

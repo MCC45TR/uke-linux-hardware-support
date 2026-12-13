@@ -1,4 +1,4 @@
-# Uke Stage 2.3.1
+# Uke Stage 2.4.0
 
 Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -18,15 +18,17 @@ animation. For third-party minimize effects use Plasma's Animations page.
   the windows afterwards. Applications may enforce minimum or fixed sizes.
   **Set aside** parks the whole group even when no other previews remain.
 - Click a preview to switch groups. Shift-click or drag it right
-  to join without rearranging. Drag back to cancel. Drop a window by its title
-  bar on a highlighted card to move just that window into the group and arrange
+  to join without rearranging. The preview grows under your finger as you
+  pull it out. Release to open it from that position or drag back to cancel.
+  Drop a window by its title bar on a highlighted card to move just that
+  window into the group and arrange
   them side by side. The screen edge remains available for Plasma tiling.
   To detach a single window, drag it onto **Detach** below the cards or
   assign the **Detach window** shortcut.
 - Swipe vertically or use the wheel over a preview to reach additional groups. Move the pointer
   to the left edge to reveal a hidden strip.
 - Hold a card for a moment and drag vertically to reorder it. Drag to the top or
-  bottom to scroll further. The strip remembers application order per display,
+  bottom to scroll further. Other cards move aside as you drag. The strip remembers application order per display,
   desktop and activity. Turn off **Remember card order across sessions** for
   session-only ordering. This clears previously saved positions.
 - Long press or right-click a card to open, tile, group or close its window.

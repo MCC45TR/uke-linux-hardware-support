@@ -11,6 +11,7 @@ Loader {
     property var second
     property var third
     property var chosen
+    property rect released
     QtObject {
         id: popup
         property bool appletPopup: true
@@ -25,6 +26,16 @@ Loader {
         property int height: 640
     }
     TestEvent { id: events }
+    Timer {
+        id: menuClick
+        interval: 110
+        onTriggered: {
+            const strip = test.item.testStrips.objectAt(0)
+            test.check(strip.testMenu.visible, "menu-after-layout")
+            events.mouseClick(strip.testMenu.contentItem, 80, 40 + (strip.tablet ? 58 : 46) * 2.5,
+                              Qt.LeftButton, Qt.NoModifier, 0)
+        }
+    }
     function tap(surface, x, y) {
         const touch = events.touchEvent(surface)
         touch.press(0, surface, x, y)
@@ -66,8 +77,9 @@ Loader {
                 events.mouseMove(surface, 175, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
                 events.mouseMove(surface, 40, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
                 events.mouseRelease(surface, 40, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
+                test.check(strip.lifted && !strip.handingOff, "cancel-glides-home")
             } else if (test.step === 2) {
-                test.check(test.chosen.minimized && !test.third.minimized, "cancel-drag")
+                test.check(!strip.lifted && test.chosen.minimized && !test.third.minimized, "cancel-drag")
                 for (let i = 0; i < strip.testCards.count; ++i) {
                     const card = strip.testCards.itemAt(i)
                     if (card.present && card.slot === 0)
@@ -75,8 +87,7 @@ Loader {
                 }
                 events.mouseClick(surface, 40, strip.contentTop + 45, Qt.RightButton, Qt.NoModifier, 0)
                 test.check(strip.testMenu.visible && test.chosen.minimized, "right-click-menu")
-                events.mouseClick(strip.testMenu.contentItem, 80, 40 + (strip.tablet ? 58 : 46) * 2.5,
-                                  Qt.LeftButton, Qt.NoModifier, 0)
+                menuClick.restart()
             } else if (test.step === 3) {
                 test.check(!test.chosen.minimized && !test.third.minimized, "menu-join")
                 root.request(root.detach, test.chosen)
@@ -85,9 +96,16 @@ Loader {
                 events.mousePress(surface, 35, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
                 events.mouseMove(surface, 175, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
             } else if (test.step === 5) {
+                test.released = strip.liftRect
+                test.check(strip.lifted && strip.liftReady && strip.accepting && test.released.width > strip.liftOrigin.width &&
+                           test.released.x > strip.liftOrigin.x, "drag-follows-grab")
                 events.mouseRelease(surface, 180, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 6) {
                 test.check(!test.chosen.minimized && !test.third.minimized, "drag-join")
+                test.check(!strip.lifted && strip.ukeStagePulled && strip.ukeStageMillis > 0 &&
+                           Math.abs(strip.ukeStageX - strip.x - test.released.x - test.released.width / 2) < 1 &&
+                           Math.abs(strip.ukeStageY - strip.y - test.released.y - test.released.height / 2) < 1,
+                           "drag-release-origin")
                 root.request(root.detach, test.chosen)
             } else if (test.step === 7) {
                 test.third.setMaximize(true, true)
