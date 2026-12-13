@@ -13,6 +13,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+int stageSettings();
+#ifndef UKE_STAGE_DIALOG_TEST
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("uke-stage");
@@ -23,9 +25,14 @@ int main(int argc, char **argv) {
     cli.addVersionOption();
     cli.process(app);
 
+    return stageSettings();
+}
+#endif
+
+int stageSettings() {
     const bool tr = QLocale().language() == QLocale::Turkish;
     QDialog window;
-    window.setWindowTitle(QStringLiteral("Uke Stage %1").arg(app.applicationVersion()));
+    window.setWindowTitle(QStringLiteral("Uke Stage %1").arg(QCoreApplication::applicationVersion()));
     window.setWindowIcon(QIcon::fromTheme("preferences-system-windows"));
     auto *layout = new QVBoxLayout(&window);
     layout->setContentsMargins(22, 20, 22, 18);
@@ -79,7 +86,7 @@ int main(int argc, char **argv) {
         options.writeEntry("Single", single->isChecked(), KConfigBase::Notify);
         options.writeEntry("Center", center->isChecked(), KConfigBase::Notify);
         options.writeEntry("Desktop", desktop->isChecked(), KConfigBase::Notify);
-        plugins.writeEntry("ukestageEnabled", enabled->isChecked());
+        plugins.writeEntry("ukestageEnabled", enabled->isChecked(), KConfigBase::Notify);
         const bool animate = enabled->isChecked() && motion->isChecked();
         if (animate != plugins.readEntry("ukestageflowEnabled", false)) {
             // Restore only the built-in choices changed here.
@@ -87,15 +94,15 @@ int main(int argc, char **argv) {
             for (const auto *key : {"squashEnabled", "magiclampEnabled"}) {
                 if (animate) {
                     saved.writeEntry(key, plugins.readEntry(key, QStringLiteral("default")));
-                    plugins.writeEntry(key, false);
+                    plugins.writeEntry(key, false, KConfigBase::Notify);
                 } else if (saved.hasKey(key)) {
                     const auto old = saved.readEntry(key, QString());
-                    if (old == "default") plugins.deleteEntry(key);
-                    else plugins.writeEntry(key, old);
+                    if (old == "default") plugins.deleteEntry(key, KConfigBase::Notify);
+                    else plugins.writeEntry(key, old, KConfigBase::Notify);
                     saved.deleteEntry(key);
                 }
             }
-            plugins.writeEntry("ukestageflowEnabled", animate);
+            plugins.writeEntry("ukestageflowEnabled", animate, KConfigBase::Notify);
         }
         if (!preferences.syncNow() || !config.syncNow() ||
             !QDBusConnection::sessionBus().send(QDBusMessage::createMethodCall(

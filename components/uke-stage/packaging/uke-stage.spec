@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -54,5 +54,8 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.0.1-1
+- Notify KWin when changing the active minimize effect.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.0.0-1
 - Add desktop and display window groups, previews, settings and a minimize effect.
