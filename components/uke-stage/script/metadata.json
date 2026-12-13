@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "ukestage",
+        "Name": "Uke Stage",
+        "Description": "Arrange windows in groups with live previews at the left edge",
+        "Description[tr]": "Pencereleri sol kenarda canlı önizlemelerle gruplayın",
+        "Version": "1.0.0",
+        "EnabledByDefault": false,
+        "Icon": "preferences-system-windows",
+        "License": "MIT"
+    },
+    "X-Plasma-API": "declarativescript"
+}

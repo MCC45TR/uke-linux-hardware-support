@@ -12,6 +12,8 @@ The `main` branch contains the Uke applications and hardware packages.
 The [Uke Control release feed](components/uke-control-qt/changelog/index.json)
 is shared by the Qt application and its online update view.
 
+[Uke Stage](components/uke-stage/README.md) adds optional window groups and live previews to Plasma Wayland on x86_64 and AArch64.
+
 ## Repository layout
 
 ```text
@@ -20,6 +22,7 @@ uke-linux-hardware-support/
 ├── .github/workflows/
 ├── components/
 │   ├── uke-keyboard/
+│   ├── uke-stage/
 │   ├── uke-plasma-camera/
 │   ├── uke-plasma-keyboard-custom/
 │   ├── uke-boot/

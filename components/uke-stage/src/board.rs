@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: MIT
+//! Each output, desktop and activity owns an independent MRU list.
+//! Handles are process-local integers. No titles or pointers enter the model.
+use std::collections::HashMap;
+
+type Id = u32;
+type Group = Vec<Id>;
+
+#[derive(Default)]
+struct Board {
+    groups: Vec<Group>,
+    apps: HashMap<Id, Id>,
+    desktop: bool,
+    single: bool,
+}
+
+impl Board {
+    fn position(&self, id: Id) -> Option<usize> {
+        self.groups.iter().position(|g| g.contains(&id))
+    }
+
+    fn reconcile(&mut self, entries: &[(Id, Id)], single: bool) {
+        if self.single != single {
+            self.single = single;
+            self.groups.clear();
+        }
+        self.apps = entries.iter().copied().collect();
+        for group in &mut self.groups {
+            group.retain(|id| self.apps.contains_key(id));
+        }
+        self.groups.retain(|g| !g.is_empty());
+        // Input order is topmost first. Do not undo a manual split on refresh.
+        for &(id, app) in entries {
+            if self.position(id).is_some() {
+                continue;
+            }
+            let existing = self.groups.iter_mut().find(|g| {
+                !single && app != 0 && g.iter().any(|w| self.apps.get(w) == Some(&app))
+            });
+            match existing {
+                Some(g) => g.push(id),
+                None => self.groups.push(vec![id]),
+            }
+        }
+    }
+
+    fn select(&mut self, id: Id, join: bool) {
+        let Some(i) = self.position(id) else { return };
+        let mut group = self.groups.remove(i);
+        group.retain(|&w| w != id);
+        group.insert(0, id);
+        if join && i != 0 && !self.desktop {
+            group.append(&mut self.groups.remove(0));
+        } else if self.single && !self.desktop && i != 0 && group.len() == 1
+            && self.groups[0].len() == 1 && self.apps[&id] != 0
+            && self.apps[&id] == self.apps[&self.groups[0][0]]
+        {
+            // Rotate a pile instead of alternating its two most recent windows.
+            let previous = self.groups.remove(0);
+            let end = self.groups.iter().rposition(|g| {
+                g.len() == 1 && self.apps[&g[0]] == self.apps[&id]
+            }).map_or(0, |n| n + 1);
+            self.groups.insert(end, previous);
+        }
+        self.groups.insert(0, group);
+        self.desktop = false;
+    }
+
+    fn act(&mut self, action: u32, id: Id) {
+        match action {
+            1 => self.select(id, false),
+            2 => self.select(id, true),
+            3 if self.position(id) == Some(0) && !self.desktop => {
+                if self.groups[0].len() == 1 {
+                    self.desktop = true;
+                } else {
+                    self.groups[0].retain(|&w| w != id);
+                    self.groups.insert(1, vec![id]);
+                }
+            }
+            4 => self.desktop = true,
+            5 => {
+                let i = usize::from(!self.desktop);
+                if let Some(g) = self.groups.get(i) {
+                    self.select(g[0], false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn rows(&self) -> Vec<Group> {
+        let mut rows = self.groups.clone();
+        if self.desktop || rows.is_empty() {
+            rows.insert(0, vec![]);
+        }
+        if self.single {
+            // The next window of each application stays at the front of its pile.
+            let mut piles = vec![rows.remove(0)];
+            for group in rows {
+                let app = self.apps[&group[0]];
+                if group.len() == 1 && app != 0 {
+                    if let Some(pile) = piles.iter_mut().skip(1)
+                        .find(|g| g.iter().all(|w| self.apps[w] == app)) {
+                        pile.extend(group);
+                        continue;
+                    }
+                }
+                piles.push(group);
+            }
+            rows = piles;
+        }
+        rows
+    }
+}
+
+// Qt owns each handle exclusively, calls synchronously on its GUI thread,
+// and copies the result before the next update. No callbacks cross the ABI.
+#[derive(Default)]
+pub struct Engine {
+    board: Board,
+    input: Vec<(Id, Id)>,
+    result: Vec<Group>,
+}
+
+#[no_mangle]
+pub extern "C" fn stage_new() -> *mut Engine {
+    Box::into_raw(Box::default())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn stage_free(engine: *mut Engine) {
+    drop(Box::from_raw(engine));
+}
+
+#[no_mangle]
+pub extern "C" fn stage_add(engine: &mut Engine, id: Id, app: Id) {
+    engine.input.push((id, app));
+}
+
+#[no_mangle]
+pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id: Id) -> usize {
+    engine.board.reconcile(&engine.input, single);
+    engine.input.clear();
+    engine.board.act(action, id);
+    engine.result = engine.board.rows();
+    engine.result.len()
+}
+
+#[no_mangle]
+pub extern "C" fn stage_member(engine: &Engine, row: usize, col: usize) -> Id {
+    engine.result.get(row).and_then(|g| g.get(col)).copied().unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const CLIENTS: &[(Id, Id)] = &[(1,10),(2,20),(3,10),(4,30)];
+
+    fn board() -> Board {
+        let mut b = Board::default();
+        b.reconcile(CLIENTS, false);
+        b
+    }
+
+    #[test]
+    fn app_piles_and_focus_order() {
+        let mut b = board();
+        b.act(1,3);
+        b.act(1,4);
+        assert_eq!(b.rows(), [vec![4],vec![3,1],vec![2]]);
+    }
+
+    #[test]
+    fn join_split_and_refresh() {
+        let mut b = board();
+        b.act(2,2);
+        assert_eq!(b.rows()[0], [2,1,3]);
+        b.act(3,1);
+        b.reconcile(CLIENTS,false);
+        assert_eq!(b.rows(), [vec![2,3],vec![1],vec![4]]);
+    }
+
+    #[test]
+    fn desktop_and_return() {
+        let mut b = board();
+        b.act(4,0);
+        assert!(b.rows()[0].is_empty());
+        b.act(5,0);
+        assert_eq!(b.rows()[0], [1,3]);
+        b.act(5,0);
+        b.act(3,2);
+        assert!(b.rows()[0].is_empty());
+    }
+
+    #[test]
+    fn closure_and_stale_selection() {
+        let mut b = board();
+        b.reconcile(&[(2,20)], false);
+        b.act(2,3);
+        assert_eq!(b.rows(), [vec![2]]);
+        b.reconcile(&[], false);
+        b.act(5,0);
+        assert_eq!(b.rows(), [Vec::<Id>::new()]);
+    }
+
+    #[test]
+    fn single_mode_and_manual_group() {
+        let mut b = board();
+        b.reconcile(CLIENTS,true);
+        b.act(1,2);
+        assert_eq!(b.rows(), [vec![2],vec![1,3],vec![4]]);
+        b.act(2,1);
+        assert_eq!(b.rows(), [vec![1,2],vec![3],vec![4]]);
+        b.act(1,3);
+        assert_eq!(b.rows()[0], [3]);
+    }
+
+    #[test]
+    fn cycle_all_windows_of_one_app() {
+        let mut b = Board::default();
+        b.reconcile(&[(1,5),(2,5),(3,5)],true);
+        for id in [2,3,1] {
+            assert_eq!(b.rows()[1][0],id);
+            b.act(1,id);
+            assert_eq!(b.rows()[0],[id]);
+        }
+    }
+
+    #[test]
+    fn unknown_apps_stay_separate() {
+        let mut b = Board::default();
+        b.reconcile(&[(1,0),(2,0)],false);
+        assert_eq!(b.rows().len(),2);
+    }
+
+    #[test]
+    fn every_window_appears_once() {
+        let mut b = board();
+        for n in 0..1000 {
+            b.reconcile(CLIENTS,n % 73 < 36);
+            b.act((n / 7) % 6,n % 7);
+            let mut ids: Vec<_> = b.rows().into_iter().flatten().collect();
+            ids.sort_unstable();
+            assert_eq!(ids,[1,2,3,4]);
+        }
+    }
+}

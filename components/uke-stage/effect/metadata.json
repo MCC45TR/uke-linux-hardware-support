@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Id": "ukestageflow",
+        "Category": "Appearance",
+        "Name": "Uke Stage Motion",
+        "Name[tr]": "Uke Stage Geçişleri",
+        "Description": "Move windows between the desktop and Uke Stage previews",
+        "Description[tr]": "Pencereleri masaüstü ile Uke Stage önizlemeleri arasında taşıyın",
+        "EnabledByDefault": false,
+        "License": "MIT",
+        "Version": "1.0.0",
+        "Icon": "preferences-system-windows-effect-squash"
+    },
+    "X-KDE-Ordering": 60,
+    "X-KWin-Exclusive-Category": "minimize",
+    "X-Plasma-API": "javascript"
+}
