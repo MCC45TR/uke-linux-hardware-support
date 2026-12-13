@@ -8,13 +8,13 @@ trap 'rm -rf -- "$tmp"' EXIT
 export XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data XDG_RUNTIME_DIR=$tmp/run XDG_CACHE_HOME=$tmp/cache
 export QT_FORCE_STDERR_LOGGING=1 WAYLAND_DISPLAY=uke-stage-test
 unset DISPLAY WAYLAND_SOCKET QT_QPA_PLATFORM QT_IM_MODULE
-dir=$XDG_DATA_HOME/kwin/scripts/ukestage
+dir=$XDG_DATA_HOME/kwin/effects/ukestage
 mkdir -m700 -p "$XDG_CONFIG_HOME" "$dir" "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$XDG_DATA_HOME/kwin/effects"
-cp -r "$src/script/." "$dir"
+cp -r "$src/stage/." "$dir"
 ln -s "$src/effect" "$XDG_DATA_HOME/kwin/effects/ukestageflow"
-mv "$dir/contents/ui/main.qml" "$dir/contents/ui/Stage.qml"
+sed -i "s/Stage {}/Session {}/" "$dir/contents/ui/main.qml"
 sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/ui/Stage.qml"
-cp "$src/tests/Session.qml" "$dir/contents/ui/main.qml"
+cp "$src/tests/Session.qml" "$dir/contents/ui/Session.qml"
 printf '[Stage]\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\n' >"$XDG_CONFIG_HOME/ukestagerc"
 cat >"$XDG_CONFIG_HOME/kglobalshortcutsrc" <<'KEYS'
 [kwin]
@@ -30,7 +30,7 @@ kwin_wayland --virtual --width 1280 --height 800 --no-kactivities --no-lockscree
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 for i in {1..100}; do
-    if qdbus-qt6 org.kde.KWin /Scripting isScriptLoaded ukestage 2>/dev/null | grep -qx true; then break; fi
+    if qdbus-qt6 org.kde.KWin /Effects isEffectLoaded ukestage 2>/dev/null | grep -qx true; then break; fi
     sleep 0.1
 done
 for n in 1 2 3; do
@@ -45,7 +45,7 @@ binding() {
 [[ $(binding UkeStageToggle) == "a(ai) 1 4 $((0x0c000000 + 0x01000042)) 0 0 0" ]]
 [[ $(binding 'Switch Window Left') == "a(ai) 1 4 419430418 0 0 0" ]]
 echo "STAGE-PASS shortcut-migration"
-for i in {1..65}; do
+for i in {1..105}; do
     grep -Eq 'STAGE-FAIL|STAGE-PASS unload' "$1/kwin.log" && break
     sleep 0.1
 done

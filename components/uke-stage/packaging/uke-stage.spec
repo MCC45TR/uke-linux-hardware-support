@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -24,7 +24,7 @@ Requires:       qt6-qtdeclarative
 
 %description
 Uke Stage groups windows on each Plasma desktop and display. A KWin
-script draws live previews, a companion effect animates switches, and
+effect draws live previews, a companion effect animates switches, and
 a Qt application controls the behavior.
 
 %prep
@@ -41,7 +41,7 @@ a Qt application controls the behavior.
 %ctest
 desktop-file-validate src/org.uke.stage.desktop
 QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/uke-stage --version | grep -Fx 'uke-stage %{version}'
-for f in script/contents/ui/*.qml; do
+for f in stage/contents/ui/*.qml; do
     %{_libdir}/qt6/libexec/qmlcachegen -o "%{_vpath_builddir}/$(basename "$f")c" "$f"
 done
 
@@ -51,10 +51,14 @@ done
 %{_bindir}/uke-stage
 %{_datadir}/applications/org.uke.stage.desktop
 %{_libdir}/qt6/qml/org/uke
-%{_datadir}/kwin/scripts/ukestage
+%{_datadir}/kwin/effects/ukestage
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.2.0-1
+- Present Uke Stage as a KWin desktop effect with flat or angled live previews.
+- Add a button to join and arrange windows side by side.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.1.0-1
 - Leave shortcuts unassigned and add preview sizing and group controls.
 

@@ -20,7 +20,7 @@ size_t stage_apply(Engine *, bool, quint32, quint32);
 quint32 stage_member(const Engine *, size_t, size_t);
 }
 
-class StageModel : public QObject {
+class EffectStageModel : public QObject {
     Q_OBJECT
     using Handle = std::unique_ptr<Engine, decltype(&stage_free)>;
     std::map<QString, Handle> boards;
@@ -46,10 +46,10 @@ class StageModel : public QObject {
     }
 
 public:
-    StageModel() {
-        connect(watcher.data(), &KConfigWatcher::configChanged, this, &StageModel::settingsChanged);
+    EffectStageModel() {
+        connect(watcher.data(), &KConfigWatcher::configChanged, this, &EffectStageModel::settingsChanged);
     }
-    ~StageModel() override { restore(); }
+    ~EffectStageModel() override { restore(); }
     // KWin autoloads stored shortcuts even when ShortcutHandler.sequence is empty.
     // Only retire the previous release's exact, single assignments once.
     Q_INVOKABLE void retireLegacyKeys() {
@@ -167,12 +167,12 @@ signals:
     void settingsChanged();
 };
 
-class StagePlugin final : public QQmlExtensionPlugin {
+class StageEffectPlugin final : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
     void registerTypes(const char *uri) override {
-        qmlRegisterType<StageModel>(uri, 1, 0, "StageModel");
+        qmlRegisterType<EffectStageModel>(uri, 1, 0, "StageModel");
     }
 };
 #include "plugin.moc"

@@ -1,11 +1,12 @@
 {
-    "KPackageStructure": "KWin/Script",
+    "KPackageStructure": "KWin/Effect",
     "KPlugin": {
         "Id": "ukestage",
+        "Category": "Window Management",
         "Name": "Uke Stage",
         "Description": "Arrange windows in groups with live previews at the left edge",
         "Description[tr]": "Pencereleri sol kenarda canlı önizlemelerle gruplayın",
-        "Version": "1.1.0",
+        "Version": "1.2.0",
         "EnabledByDefault": false,
         "Icon": "preferences-system-windows",
         "License": "MIT"

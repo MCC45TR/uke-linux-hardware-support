@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stage 1.0
+import org.uke.stageeffect 1.0
 
 Item {
     id: root
@@ -15,6 +15,7 @@ Item {
     property int transitionMs: 285
     property bool desktopClick: true
     property bool center: true
+    property bool flat: true
     property var pending: null
     property int command: 0
     readonly property int select: 1
@@ -22,6 +23,7 @@ Item {
     readonly property int detach: 3
     readonly property int desktop: 4
     readonly property int next: 5
+    readonly property int joinAndTile: 6
 
     StageModel {
         id: engine
@@ -36,6 +38,7 @@ Item {
             transitionMs = engine.number("TransitionMs", 285, 100, 500)
         }
         center = engine.setting("Center", true)
+        flat = engine.setting("Flat", true)
         desktopClick = engine.setting("Desktop", true)
         schedule()
     }
@@ -98,7 +101,7 @@ Item {
                 const local = windows.filter(w => current(w, screen, desk))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
-                const groups = engine.plan(scope, local, single, op, target)
+                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target)
                 const front = groups[0]
                 const cards = groups.slice(1)
                 const before = strip.groups
@@ -121,6 +124,8 @@ Item {
                     }
                 }
                 strip.ukeStageFlight = false
+                if (op === joinAndTile && front.includes(target) && front.length > 1)
+                    strip.arrange(front)
                 strip.foreground = front
                 if (op && front.length && (op !== select || owner(WM.Workspace.activeWindow) !== front[0]))
                     WM.Workspace.activeWindow = front[0]

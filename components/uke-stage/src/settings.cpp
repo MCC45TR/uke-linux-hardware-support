@@ -25,6 +25,7 @@ class StagePreview final : public QWidget {
 public:
     int scale = 100;
     int groups = 6;
+    bool flat = true;
     explicit StagePreview(QWidget *parent) : QWidget(parent) {
         setMinimumHeight(145);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -61,7 +62,7 @@ protected:
         for (int i = 0; i < count; ++i) {
             p.save();
             p.translate(3, 50 + (i - (count - 1) / 2.) * pitch);
-            p.rotate(((count - 1) / 2. - i) * 3.8);
+            if (!flat) p.rotate(((count - 1) / 2. - i) * 3.8);
             pane(QRectF(0, -card * .31, card * .89, card * .62));
             p.setBrush(accent);
             p.drawEllipse(QPointF(1, card * .28), card * .115, card * .115);
@@ -157,8 +158,8 @@ int stageSettings() {
     speed->setEnabled(motion->isChecked());
     QObject::connect(motion, &QCheckBox::toggled, speed, &QWidget::setEnabled);
     explain(general, tr ?
-        "Gruba eklemek için önizlemeye sağ tıklayın veya önizlemeyi içeri sürükleyin. Ayırmak için pencereyi sol kenara taşıyın."
-        : "Right-click a preview or drag it in to join the current group. Drag a window to the left edge to detach it.");
+        "Yan yana açıp gruplamak için önizlemedeki + düğmesine basın. Yerleşimi korumak için sağ tıklayın. Ayırmak için pencereyi sol kenara taşıyın."
+        : "Press + on a preview to group windows side by side. Right-click to group without rearranging. Drag a window to the left edge to detach it.");
     general->addStretch();
     auto *strip = page(tr ? "Önizlemeler" : "Previews");
     auto *preview = new StagePreview(&window);
@@ -166,6 +167,8 @@ int stageSettings() {
     strip->addWidget(preview, 1);
     auto *recent = checkbox(strip, "Recent", tr ? "Son grupları sol kenarda göster" : "Show recent groups on the left",
                             options.readEntry("Recent", true));
+    auto *flat = checkbox(strip, "Flat", tr ? "Önizlemeleri ekran kenarına paralel göster" : "Align previews with the screen edge",
+                          options.readEntry("Flat", true));
     auto *dimensions = new QFormLayout;
     strip->addLayout(dimensions);
     auto *size = spin(dimensions, "PreviewScale", tr ? "Önizleme boyutu" : "Preview size", 70, 160, 100, 5, tr ? "" : "%");
@@ -174,10 +177,12 @@ int stageSettings() {
     auto redraw = [=] {
         preview->scale = size->value();
         preview->groups = limit->value();
+        preview->flat = flat->isChecked();
         preview->update();
     };
     QObject::connect(size, &QSpinBox::valueChanged, preview, redraw);
     QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
+    QObject::connect(flat, &QCheckBox::toggled, preview, redraw);
     redraw();
     explain(strip, tr ? "Gizli şeridi açmak için imleci sol kenara götürün. Diğer gruplar için şeridi kaydırın."
                       : "Point to the left edge to reveal a hidden strip. Scroll to see more groups.");
@@ -234,6 +239,7 @@ int stageSettings() {
         options.writeEntry("Desktop", desktop->isChecked(), KConfigBase::Notify);
         options.writeEntry("PreviewScale", size->value(), KConfigBase::Notify);
         options.writeEntry("MaxGroups", limit->value(), KConfigBase::Notify);
+        options.writeEntry("Flat", flat->isChecked(), KConfigBase::Notify);
         options.writeEntry("TransitionMs", speed->value(), KConfigBase::Notify);
         plugins.writeEntry("ukestageEnabled", enabled->isChecked(), KConfigBase::Notify);
         const bool animate = enabled->isChecked() && motion->isChecked();

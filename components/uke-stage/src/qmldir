@@ -1,2 +1,2 @@
-module org.uke.stage
-plugin ukestage
+module org.uke.stageeffect
+plugin ukestageeffect

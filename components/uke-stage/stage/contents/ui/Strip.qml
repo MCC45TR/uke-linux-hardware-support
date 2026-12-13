@@ -61,6 +61,34 @@ Window {
         stateModel.center(w, Qt.rect(Math.round(area.x + left), Math.round(area.y + (area.height - w.height) / 2),
                                      w.width, w.height))
     }
+    function arrange(front) {
+        // Keep the previous group on the left. Only an explicit + reflows it.
+        const previous = foreground.filter(w => front.includes(w))
+        const windows = previous.concat(front.filter(w => !previous.includes(w)))
+        const columns = Math.ceil(Math.sqrt(windows.length))
+        const rows = Math.ceil(windows.length / columns)
+        const gap = 8
+        const inset = controller.recent && count && area.width > cardWidth + columns * 360
+            ? cardWidth + 10 : 0
+        const span = area.width - inset - gap
+        for (let i = 0; i < windows.length; ++i) {
+            const w = windows[i]
+            if (!w || w.deleted || w.fullScreen || w.move || w.resize) continue
+            const row = Math.floor(i / columns)
+            const col = i % columns
+            const across = Math.min(columns, windows.length - row * columns)
+            const x = area.x + inset + gap + Math.floor(col * span / across)
+            const y = area.y + gap + Math.floor(row * (area.height - gap) / rows)
+            const width = Math.max(1, Math.floor(span / across) - gap)
+            const height = Math.max(1, Math.floor((area.height - gap) / rows) - gap)
+            if (w.tile) w.tile = null
+            if (w.maximizeMode) w.setMaximize(false, false)
+            if (w.resizeable) w.frameGeometry = Qt.rect(x, y, width, height)
+            else if (w.moveable) w.frameGeometry = Qt.rect(x + Math.max(0, (width - w.width) / 2),
+                y + Math.max(0, (height - w.height) / 2), w.width, w.height)
+            stateModel.firstPlacement(w)
+        }
+    }
     Connections {
         target: WM.Workspace
         enabled: strip.controller.running && strip.count > 0 && !strip.fullscreen &&
@@ -103,32 +131,31 @@ Window {
                 readonly property bool hot: hit.containsMouse || hit.pressed
                 readonly property int depth: Math.min(3, members.length)
                 readonly property int iconSize: Math.round(Math.min(width * 0.31, (width - 8) / Math.max(1, icons.length)))
-                x: hot ? 9 : 3
+                x: 3
                 y: index * strip.pitch
                 z: hot ? 2 : 1
                 width: strip.cardWidth
                 height: strip.pitch
-                scale: hot ? 1.10 : 1
-                transformOrigin: Item.Left
-                Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
 
                 Item {
                     id: pile
                     anchors.fill: parent
+                    scale: card.hot || pair.containsMouse ? 1.10 : 1
+                    transformOrigin: Item.Left
+                    Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
                     transform: [
                         Rotation {
                             origin.x: card.width * 0.5
                             origin.y: card.height * 0.5
                             axis.y: 1
                             axis.z: 0
-                            angle: card.hot ? 0 : 28
+                            angle: strip.controller.flat || card.hot ? 0 : 28
                             Behavior on angle { NumberAnimation { duration: strip.motionTime } }
                         },
                         Rotation {
                             origin.x: card.width / 2
                             origin.y: card.height / 2
-                            angle: card.hot ? 0 : (strip.count / 2 - card.index - 0.5) * 3.8
+                            angle: strip.controller.flat || card.hot ? 0 : (strip.count / 2 - card.index - 0.5) * 3.8
                             Behavior on angle { NumberAnimation { duration: strip.motionTime } }
                         }
                     ]
@@ -163,8 +190,8 @@ Window {
                     }
                 }
                 Rectangle {
-                    visible: card.hot && card.members.length > 1
-                    anchors.right: parent.right
+                    visible: card.members.length > 1
+                    anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.topMargin: 5
                     width: countLabel.implicitWidth + 12
@@ -275,6 +302,47 @@ Window {
                     }
                     onWheel: wheel => {
                         if (wheel.angleDelta.y) strip.scrollBy(wheel.angleDelta.y > 0 ? -1 : 1)
+                    }
+                }
+                MouseArea {
+                    id: pair
+                    anchors.top: parent.top
+                    anchors.topMargin: 3
+                    anchors.right: parent.right
+                    width: Math.min(40, card.width * 0.45)
+                    height: width
+                    visible: strip.foreground.length > 0 && card.members.length > 0 && !strip.dragging
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    Accessible.role: Accessible.Button
+                    Accessible.name: Qt.locale().name.startsWith("tr") ? "Gruba ekle ve yan yana aç" :
+                                                                         "Add to group and arrange side by side"
+                    function add() {
+                        const w = card.members[0]
+                        if (!w || w.deleted) return
+                        strip.revealed = false
+                        strip.controller.request(strip.controller.joinAndTile, w)
+                    }
+                    Accessible.onPressAction: add()
+                    onClicked: add()
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.round(parent.width * (pair.pressed ? 0.62 : pair.containsMouse ? 0.82 : 0.70))
+                        height: width
+                        radius: width / 2
+                        color: pair.containsMouse ? Kirigami.Theme.highlightColor : "#e6242931"
+                        border.color: "#aaffffff"
+                        Repeater {
+                            model: 2
+                            Rectangle {
+                                required property int index
+                                anchors.centerIn: parent
+                                width: Math.round(parent.width / 2)
+                                height: 2
+                                rotation: index * 90
+                                color: pair.containsMouse ? Kirigami.Theme.highlightedTextColor : "white"
+                            }
+                        }
                     }
                 }
             }

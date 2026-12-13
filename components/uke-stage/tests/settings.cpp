@@ -19,6 +19,7 @@ int main(int argc, char **argv) {
         auto *tabs = dialog->findChild<QTabWidget *>();
         if (!tabs || tabs->count() != 3) qFatal("Missing settings pages");
         dialog->findChild<QCheckBox *>("Enabled")->setChecked(qEnvironmentVariableIsSet("UKE_STAGE_ENABLE"));
+        dialog->findChild<QCheckBox *>("Flat")->setChecked(false);
         dialog->findChild<QCheckBox *>("Motion")->setChecked(true);
         dialog->findChild<QSpinBox *>("PreviewScale")->setValue(120);
         dialog->findChild<QSpinBox *>("MaxGroups")->setValue(4);

@@ -24,7 +24,7 @@ Loader {
         id: timer
         interval: 300
         repeat: true
-        running: test.status === Loader.Ready || test.step === 12
+        running: test.status === Loader.Ready || test.step === 16
         onTriggered: {
             const root = test.item
             const strip = root ? root.testStrips.objectAt(0) : null
@@ -38,7 +38,7 @@ Loader {
                 root.request(root.select, test.third)
             } else if (test.step === 1) {
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "single")
-                test.check(root.maxGroups === 4 && root.previewScale === 120 &&
+                test.check(root.flat && root.maxGroups === 4 && root.previewScale === 120 &&
                            strip.ukeStageDuration === 210, "preferences")
                 test.chosen = strip.groups[0][0]
                 events.mousePress(surface, 35, 45, Qt.LeftButton, Qt.NoModifier, 0)
@@ -61,21 +61,38 @@ Loader {
                 test.check(!test.chosen.minimized && !test.third.minimized, "drag-join")
                 root.request(root.detach, test.chosen)
             } else if (test.step === 7) {
-                root.request(root.desktop, test.third)
+                test.third.setMaximize(true, true)
+                strip.revealed = true
             } else if (test.step === 8) {
+                test.check(test.third.maximizeMode && strip.visible, "reveal-maximized")
+                test.chosen = strip.groups[0][0]
+                events.mouseClick(surface, strip.cardWidth - 16, 20, Qt.LeftButton, Qt.NoModifier, 0)
+            } else if (test.step === 9) {
+                test.check(!test.chosen.minimized && !test.third.minimized && !test.third.maximizeMode &&
+                           test.third.x + test.third.width <= test.chosen.x &&
+                           test.chosen.x + test.chosen.width <= strip.area.x + strip.area.width, "plus-side-by-side")
+                root.request(root.select, strip.groups[0][0])
+            } else if (test.step === 10) {
+                test.check(test.third.minimized && test.chosen.minimized && strip.groups[0].length === 2, "park-pair")
+                root.request(root.select, strip.groups[0][0])
+            } else if (test.step === 11) {
+                test.check(!test.third.minimized && !test.chosen.minimized &&
+                           test.third.x + test.third.width <= test.chosen.x, "return-pair")
+                root.request(root.desktop, test.third)
+            } else if (test.step === 12) {
                 test.check(test.first.minimized && test.second.minimized && test.third.minimized, "desktop")
                 root.request(root.next, null)
-            } else if (test.step === 9) {
+            } else if (test.step === 13) {
                 test.check(!test.third.minimized, "return")
                 root.toggle()
-            } else if (test.step === 10) {
+            } else if (test.step === 14) {
                 test.check(!test.first.minimized && !test.second.minimized && !test.third.minimized, "restore")
                 test.first.minimized = true
                 root.toggle()
-            } else if (test.step === 11) {
+            } else if (test.step === 15) {
                 test.check(test.first.minimized && test.second.minimized, "resume")
                 test.active = false
-            } else if (test.step === 12) {
+            } else if (test.step === 16) {
                 test.check(test.first.minimized && !test.second.minimized && !test.third.minimized, "unload")
                 timer.stop()
             }

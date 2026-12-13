@@ -97,14 +97,15 @@ impl Board {
         if self.single {
             // The next window of each application stays at the front of its pile.
             let mut piles = vec![rows.remove(0)];
+            let mut by_app = HashMap::<Id, usize>::new();
             for group in rows {
                 let app = self.apps[&group[0]];
                 if group.len() == 1 && app != 0 {
-                    if let Some(pile) = piles.iter_mut().skip(1)
-                        .find(|g| g.iter().all(|w| self.apps[w] == app)) {
-                        pile.extend(group);
+                    if let Some(&index) = by_app.get(&app) {
+                        piles[index].extend(group);
                         continue;
                     }
+                    by_app.insert(app, piles.len());
                 }
                 piles.push(group);
             }
@@ -214,6 +215,17 @@ mod tests {
         assert_eq!(b.rows(), [vec![1,2],vec![3],vec![4]]);
         b.act(1,3);
         assert_eq!(b.rows()[0], [3]);
+    }
+
+    #[test]
+    fn manual_pair_is_separate_from_singletons_of_same_app() {
+        let mut b = Board::default();
+        b.reconcile(&[(1,5),(2,5),(3,5),(4,5)], true);
+        b.act(2,2);
+        b.act(1,3);
+        assert_eq!(b.rows(), [vec![3],vec![2,1],vec![4]]);
+        b.act(1,1);
+        assert_eq!(b.rows(), [vec![1,2],vec![3,4]]);
     }
 
     #[test]
