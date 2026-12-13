@@ -5,6 +5,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QCryptographicHash>
 #include <QQmlExtensionPlugin>
 #include <qqml.h>
 #include <QWindow>
@@ -31,6 +32,11 @@ class ShelfStageModel : public QObject {
     QHash<QObject *, Position> positions;
     quint32 serial = 0;
     KConfigWatcher::Ptr watcher = KConfigWatcher::create(KSharedConfig::openConfig("ukestagerc"));
+    QHash<QString, QStringList> sessionOrder;
+
+    static QString fingerprint(const QString &value) {
+        return QString::fromLatin1(QCryptographicHash::hash(value.toUtf8(), QCryptographicHash::Sha256).toHex());
+    }
 
     quint32 identify(QObject *window) {
         if (!ids.contains(window)) {
@@ -84,6 +90,35 @@ public:
         return watcher->config()->group("Stage").readEntry(key, fallback);
     }
     Q_INVOKABLE bool owned(QObject *window) const { return parked.contains(window); }
+    Q_INVOKABLE QString cardKey(const QVariantList &row) const {
+        QStringList apps;
+        for (const auto &entry : row) {
+            auto *w = entry.value<QObject *>();
+            if (!w) continue;
+            auto app = w->property("desktopFileName").toString();
+            if (app.isEmpty()) app = w->property("resourceClass").toString();
+            if (!app.isEmpty() && !apps.contains(app)) apps.append(app);
+        }
+        apps.sort();
+        return apps.isEmpty() ? QString() : fingerprint(apps.join(QChar(0)));
+    }
+    Q_INVOKABLE QStringList order(const QString &scope, bool remember) const {
+        if (sessionOrder.contains(scope)) return sessionOrder.value(scope);
+        if (!remember) return {};
+        return watcher->config()->group("CardOrder").readEntry(fingerprint(scope), QStringList{});
+    }
+    Q_INVOKABLE void setOrder(const QString &scope, QStringList keys, bool remember) {
+        keys.removeAll(QString());
+        keys.removeDuplicates();
+        if (!sessionOrder.contains(scope) && sessionOrder.size() >= 64) sessionOrder.clear();
+        sessionOrder.insert(scope, keys);
+        if (!remember) return;
+        auto config = watcher->config();
+        auto group = config->group("CardOrder");
+        if (keys.isEmpty()) group.deleteEntry(fingerprint(scope));
+        else group.writeEntry(fingerprint(scope), keys.mid(0, 128));
+        config->syncNow();
+    }
     Q_INVOKABLE bool firstPlacement(QObject *window) {
         if (!window || placed.contains(window)) return false;
         identify(window);

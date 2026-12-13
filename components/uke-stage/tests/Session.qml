@@ -58,7 +58,7 @@ Loader {
                 root.request(root.select, test.third)
             } else if (test.step === 1) {
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "single")
-                test.check(root.flat && root.maxGroups === 4 && root.previewScale === 120 &&
+                test.check(!root.flat && root.rememberOrder && root.maxGroups === 4 && root.previewScale === 120 &&
                            root.spacing === 18 && root.tilt === 44 &&
                            strip.ukeStageDuration === 210, "preferences")
                 test.chosen = strip.groups[0][0]
@@ -68,9 +68,17 @@ Loader {
                 events.mouseRelease(surface, 40, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 2) {
                 test.check(test.chosen.minimized && !test.third.minimized, "cancel-drag")
+                for (let i = 0; i < strip.testCards.count; ++i) {
+                    const card = strip.testCards.itemAt(i)
+                    if (card.present && card.slot === 0)
+                        test.check(card.testPile.scale > 1.05 && card.testPile.transform[0].angle < 1, "hover-parallel")
+                }
                 events.mouseClick(surface, 40, strip.contentTop + 45, Qt.RightButton, Qt.NoModifier, 0)
+                test.check(strip.testMenu.visible && test.chosen.minimized, "right-click-menu")
+                events.mouseClick(strip.testMenu.contentItem, 80, 40 + (strip.tablet ? 58 : 46) * 2.5,
+                                  Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 3) {
-                test.check(!test.chosen.minimized && !test.third.minimized, "right-click-join")
+                test.check(!test.chosen.minimized && !test.third.minimized, "menu-join")
                 root.request(root.detach, test.chosen)
             } else if (test.step === 4) {
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "detach")

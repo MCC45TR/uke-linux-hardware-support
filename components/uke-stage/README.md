@@ -1,4 +1,4 @@
-# Uke Stage 2.2.0
+# Uke Stage 2.3.0
 
 Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -17,7 +17,7 @@ animation. For third-party minimize effects use Plasma's Animations page.
   use a grid. Switching away and back restores the group together. You can resize
   the windows afterwards. Applications may enforce minimum or fixed sizes.
   **Set aside** parks the whole group even when no other previews remain.
-- Click a preview to switch groups. Right-click, Shift-click or drag it right
+- Click a preview to switch groups. Shift-click or drag it right
   to join without rearranging. Drag back to cancel. Drop a window by its title
   bar on a highlighted card to move just that window into the group and arrange
   them side by side. The screen edge remains available for Plasma tiling.
@@ -25,6 +25,13 @@ animation. For third-party minimize effects use Plasma's Animations page.
   assign the **Detach window** shortcut.
 - Swipe vertically or use the wheel over a preview to reach additional groups. Move the pointer
   to the left edge to reveal a hidden strip.
+- Hold a card for a moment and drag vertically to reorder it. Drag to the top or
+  bottom to scroll further. The strip remembers application order per display,
+  desktop and activity. Turn off **Remember card order across sessions** for
+  session-only ordering. This clears previously saved positions.
+- Long press or right-click a card to open, tile, group or close its window.
+  Select **Reset order** to return to recent groups. In tablet mode, the menu
+  and grouping controls use larger touch targets.
 - By default, windows of the same application appear together. Single-window
   mode cycles through its windows. Changing modes rebuilds groups.
 - The actions for pausing, returning to the previous group and detaching a
@@ -32,7 +39,8 @@ animation. For third-party minimize effects use Plasma's Animations page.
   and search for **Uke Stage** under KWin in KDE Shortcuts. The upgrade clears
   only the three original single assignments and preserves custom bindings.
 - Choose **Parallel** or **Fixed angle**. Set a common perspective of 5–60 degrees
-  and a card spacing of 0–64 logical pixels. Cards slide into place as groups
+  and a card spacing of 0–64 logical pixels. Hovering enlarges a preview and
+  turns it parallel to the screen. Cards slide into place as groups
   change. The strip hides behind overlapping popups and returns when clear.
   Tap or drag the ten-stop slider to choose 70–160% in
   10% steps. The strip limits the visible group count to the available height.

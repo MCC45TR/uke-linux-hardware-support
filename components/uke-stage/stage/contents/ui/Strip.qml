@@ -2,6 +2,7 @@
 import QtQuick
 import org.kde.kwin as WM
 import org.kde.kirigami as Kirigami
+import org.kde.kirigami.platform as Platform
 
 Window {
     id: strip
@@ -14,6 +15,16 @@ Window {
     property int offset: 0
     property bool revealed: false
     property bool dragging: false
+    readonly property bool tablet: Platform.Settings.tabletMode
+    property string orderScope: ""
+    property bool customOrder: false
+    property var menuClient: null
+    property real menuY: 0
+    readonly property bool menuOpen: !!menuClient && !menuClient.deleted && menuClient.minimized
+    property int dragFrom: -1
+    property int dragTo: -1
+    property real pointerY: 0
+    property real wheelRemainder: 0
     property bool ukeStageFlight: false
     property real ukeStageX: 0
     property real ukeStageY: 0
@@ -25,9 +36,9 @@ Window {
     readonly property int motionTime: Kirigami.Units.longDuration > 0 ? ukeStageDuration : 0
     readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
         Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
-    readonly property int cardHeight: Math.max(108, Math.round(cardWidth * 0.88))
+    readonly property int cardHeight: Math.max(tablet ? 128 : 108, Math.round(cardWidth * 0.88))
     readonly property int pitch: cardHeight + controller.spacing
-    readonly property int footer: controller.groupButton && foreground.length > 1 ? 56 : 0
+    readonly property int footer: controller.groupButton && foreground.length > 1 ? (tablet ? 64 : 56) : 0
     readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor((area.height - footer) / pitch)))
     readonly property int count: Math.min(capacity, groups.length)
     readonly property int start: Math.min(offset, Math.max(0, groups.length - count))
@@ -47,7 +58,7 @@ Window {
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
     readonly property bool available: count > 0 || footer > 0
     readonly property bool wanted: controller.running && available && !fullscreen && !blocked &&
-        (movingHere || dragging || revealed || (controller.recent && !covered))
+        (movingHere || dragging || menuOpen || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "Uke Stage"
@@ -74,9 +85,177 @@ Window {
     onPitchChanged: queueLayout()
     onCardWidthChanged: queueLayout()
     onVisibleChanged: queueLayout()
-    onWantedChanged: queueLayout()
-    onBlockedChanged: if (blocked) revealed = false
+    onWantedChanged: {
+        if (!wanted) menuClient = null
+        queueLayout()
+    }
+    onMenuOpenChanged: if (!menuOpen && menuClient) menuClient = null
+    Connections {
+        target: WM.Workspace
+        enabled: strip.menuOpen
+        function onWindowActivated() { strip.menuClient = null }
+    }
+    onBlockedChanged: if (blocked) { revealed = false; menuClient = null }
     Component.onCompleted: queueLayout()
+    function ordered(rows, scope) {
+        if (scope !== orderScope) {
+            orderScope = scope
+            offset = 0
+            menuClient = null
+        }
+        const keys = stateModel.order(scope, controller.rememberOrder)
+        customOrder = keys.length > 0
+        if (!customOrder) return rows
+        return rows.map((row, index) => {
+            const rank = keys.indexOf(stateModel.cardKey(row))
+            return { row, rank: rank < 0 ? keys.length + index : rank }
+        }).sort((a, b) => a.rank - b.rank).map(item => item.row)
+    }
+    function remember(rows) {
+        const keys = rows.map(row => stateModel.cardKey(row))
+        // Leave temporarily hidden groups (including the active one) in their old slots.
+        const old = stateModel.order(orderScope, controller.rememberOrder)
+        for (let i = 0; i < old.length; ++i)
+            if (!keys.includes(old[i])) keys.splice(Math.min(i, keys.length), 0, old[i])
+        stateModel.setOrder(orderScope, keys, controller.rememberOrder)
+        customOrder = true
+    }
+    function moveCard(client, to) {
+        const from = groups.findIndex(row => row.includes(client))
+        if (from < 0 || to < 0 || to >= groups.length || from === to) return
+        const rows = groups.slice()
+        rows.splice(to, 0, rows.splice(from, 1)[0])
+        groups = rows
+        remember(rows)
+    }
+    function dragIndex(y) {
+        return Math.max(start, Math.min(start + count - 1, start + Math.floor((y - contentTop) / pitch)))
+    }
+    function showActions(client, y) {
+        if (!client || client.deleted || !client.minimized) return
+        menuY = y
+        menuClient = client
+        closeMenu.restart()
+    }
+    function wheelScroll(wheel) {
+        menuClient = null
+        wheelRemainder += wheel.pixelDelta.y ? wheel.pixelDelta.y * 120 / pitch : wheel.angleDelta.y
+        const steps = Math.trunc(wheelRemainder / 120)
+        if (steps) {
+            wheelRemainder -= steps * 120
+            scrollBy(-steps)
+        }
+        wheel.accepted = true
+    }
+    Timer {
+        id: closeMenu
+        interval: 8000
+        onTriggered: strip.menuClient = null
+    }
+    Window {
+        id: menu
+        flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+        color: "transparent"
+        visible: strip.menuOpen && strip.wanted
+        width: Math.max(1, Math.min(264, strip.area.width - strip.cardWidth - 20))
+        height: menuRows.height + 12
+        x: strip.x + strip.cardWidth + 8
+        y: Math.max(strip.area.y, Math.min(strip.area.y + strip.area.height - height,
+                                          strip.y + strip.menuY - height / 2))
+        readonly property bool tr: Qt.locale().name.startsWith("tr")
+        function invoke(action) {
+            const client = strip.menuClient
+            strip.menuClient = null
+            closeMenu.stop()
+            if (!client || client.deleted) return
+            if (action === -1) {
+                if (client.closeable) client.closeWindow()
+            } else if (action === -2) {
+                strip.stateModel.setOrder(strip.orderScope, [], strip.controller.rememberOrder)
+                strip.offset = 0
+                strip.controller.schedule()
+            } else {
+                strip.revealed = false
+                strip.controller.request(action, client)
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Kirigami.Theme.backgroundColor
+            border.color: Kirigami.Theme.disabledTextColor
+            Column {
+                id: menuRows
+                x: 6
+                y: 6
+                width: parent.width - 12
+                Text {
+                    width: parent.width
+                    leftPadding: 12
+                    rightPadding: 12
+                    height: 34
+                    verticalAlignment: Text.AlignVCenter
+                    text: strip.menuClient ? strip.menuClient.caption : ""
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    color: Kirigami.Theme.disabledTextColor
+                }
+                Repeater {
+                    model: [
+                        { label: menu.tr ? "Aç" : "Open", icon: "window-restore", action: strip.controller.select },
+                        { label: menu.tr ? "Yan yana aç" : "Open side by side", icon: "view-split-left-right", action: strip.controller.joinAndTile },
+                        { label: menu.tr ? "Gruba ekle" : "Add to group", icon: "list-add", action: strip.controller.join },
+                        { label: menu.tr ? "Sırayı sıfırla" : "Reset order", icon: "edit-undo", action: -2 },
+                        { label: menu.tr ? "Pencereyi kapat" : "Close window", icon: "window-close", action: -1 }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: menuRows.width
+                        height: strip.tablet ? 58 : 46
+                        radius: 7
+                        visible: modelData.action === -2 ? strip.customOrder :
+                            modelData.action === -1 ? !!strip.menuClient && strip.menuClient.closeable :
+                            modelData.action === strip.controller.select || strip.foreground.length > 0
+                        color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightColor : "transparent"
+                        Accessible.role: Accessible.MenuItem
+                        Accessible.name: modelData.label
+                        Accessible.onPressAction: menu.invoke(modelData.action)
+                        Kirigami.Icon {
+                            source: modelData.icon
+                            x: 12
+                            width: 22
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            x: 48
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.label
+                            color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightedTextColor :
+                                modelData.action === -1 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                        }
+                        MouseArea {
+                            id: menuHit
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onEntered: closeMenu.restart()
+                            onClicked: menu.invoke(modelData.action)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 320
+        running: strip.dragFrom >= 0 && strip.groups.length > strip.count
+        repeat: true
+        onTriggered: {
+            if (strip.pointerY < strip.contentTop + 16) strip.scrollBy(-1)
+            else if (strip.pointerY > strip.contentTop + strip.count * strip.pitch - 20) strip.scrollBy(1)
+            strip.dragTo = strip.dragIndex(strip.pointerY)
+        }
+    }
     function cardAt(point) {
         // Leave the physical screen border and all inter-card gaps to KWin.
         const dx = point.x - x
@@ -111,8 +290,9 @@ Window {
             let card = matches[i]
             if (!card) {
                 const free = pool.findIndex(c => !c.members.length)
-                const retired = pool.findIndex(c => !c.present)
-                card = pool.splice(free >= 0 ? free : Math.max(0, retired), 1)[0]
+                const retired = pool.findIndex(c => !c.present && !c.held)
+                const slot = free >= 0 ? free : retired >= 0 ? retired : pool.findIndex(c => !c.held)
+                if (slot >= 0) card = pool.splice(slot, 1)[0]
             }
             if (card) card.showRow(i, rows[i])
         }
@@ -214,6 +394,27 @@ Window {
         }
         Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
         Rectangle {
+            // Keep the position indicator outside the card drop targets.
+            readonly property real span: strip.count * strip.pitch - strip.controller.spacing
+            x: 0
+            y: strip.contentTop
+            width: 3
+            height: Math.max(0, span)
+            radius: 1.5
+            color: "#66000000"
+            opacity: strip.count && strip.count < strip.groups.length ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
+            Rectangle {
+                width: parent.width
+                radius: parent.radius
+                color: "#eeffffff"
+                height: parent.height * strip.count / Math.max(1, strip.groups.length)
+                y: parent.height * strip.start / Math.max(1, strip.groups.length)
+                Behavior on y { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
+                Behavior on height { NumberAnimation { duration: strip.motionTime } }
+            }
+        }
+        Rectangle {
             id: parkGroup
             enabled: strip.footer > 0
             opacity: enabled ? 1 : 0
@@ -222,7 +423,7 @@ Window {
             y: strip.contentTop + strip.count * strip.pitch + 4
             Behavior on y { NumberAnimation { duration: strip.motionTime; easing.type: Easing.InOutCubic } }
             width: strip.cardWidth
-            height: 48
+            height: strip.tablet ? 56 : 48
             radius: height / 2
             readonly property bool hot: parkHit.containsMouse || parkHit.pressed ||
                 (strip.movingHere && strip.overDetach(WM.Workspace.cursorPos))
@@ -266,7 +467,9 @@ Window {
                 property var members: []
                 property int slot: 0
                 property bool present: false
-                readonly property bool highlight: !!strip.dropTarget && members.includes(strip.dropTarget)
+                readonly property bool held: hit.pressed
+                readonly property bool highlight: (!!strip.dropTarget && members.includes(strip.dropTarget)) ||
+                                                   (present && strip.dragTo === strip.start + slot)
                 function showRow(nextSlot, row) {
                     release.stop()
                     if (members.length !== row.length || members.some((w, i) => w !== row[i]))
@@ -284,11 +487,12 @@ Window {
                 Timer {
                     id: release
                     interval: strip.motionTime
-                    onTriggered: if (!card.present) card.members = []
+                    onTriggered: if (!card.present && !card.held) card.members = []
                 }
+                onHeldChanged: if (!held && !present) release.restart()
                 visible: members.length > 0
-                enabled: present
-                opacity: present ? 1 : 0
+                enabled: present || held
+                opacity: !present ? 0 : hit.reordering ? 0.28 : 1
                 scale: present ? 1 : 0.80
                 Behavior on opacity {
                     NumberAnimation { duration: strip.motionTime; easing.type: card.present ? Easing.InCubic : Easing.OutCubic }
@@ -304,7 +508,7 @@ Window {
                         return true
                     }).slice(0, 4)
                 }
-                readonly property bool hot: hit.containsMouse || hit.pressed
+                readonly property bool hot: hit.containsMouse || hit.pressed || pair.containsMouse
                 readonly property int depth: Math.min(3, members.length)
                 readonly property int iconSize: Math.round(Math.min(width * 0.31, (width - 8) / Math.max(1, icons.length)))
                 x: 3
@@ -331,7 +535,7 @@ Window {
                 Item {
                     id: pile
                     anchors.fill: parent
-                    scale: card.highlight ? 0.88 : card.hot || pair.containsMouse ? 1.06 : 1
+                    scale: card.highlight ? 0.88 : card.hot ? 1.10 : 1
                     transformOrigin: Item.Left
                     Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
                     transform: Rotation {
@@ -339,8 +543,8 @@ Window {
                         origin.y: card.height * 0.5
                         axis.y: 1
                         axis.z: 0
-                        angle: strip.controller.flat ? 0 : strip.controller.tilt
-                        Behavior on angle { NumberAnimation { duration: strip.motionTime } }
+                        angle: strip.controller.flat || card.hot ? 0 : strip.controller.tilt
+                        Behavior on angle { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
                     }
                     Repeater {
                         model: strip.visible ? card.depth : 0
@@ -401,6 +605,24 @@ Window {
                     property bool pulled: false
                     property bool joining: false
                     property bool scrolling: false
+                    property bool armed: false
+                    property bool reordering: false
+                    property bool showedMenu: false
+                    property int startOffset: 0
+                    Timer {
+                        id: armDrag
+                        interval: 350
+                        onTriggered: hit.armed = true
+                    }
+                    Timer {
+                        id: holdMenu
+                        interval: 650
+                        onTriggered: {
+                            if (!hit.pressed || hit.scrolling || hit.reordering || hit.pulled) return
+                            hit.showedMenu = true
+                            strip.showActions(hit.chosen, hit.originY)
+                        }
+                    }
                     function canDrop(mouse) {
                         const point = hit.mapToItem(shelf, mouse.x, mouse.y)
                         const gy = point.y + strip.y
@@ -408,6 +630,13 @@ Window {
                                gy >= strip.area.y && gy < strip.area.y + strip.area.height
                     }
                     function finish() {
+                        armDrag.stop()
+                        holdMenu.stop()
+                        armed = false
+                        showedMenu = false
+                        reordering = false
+                        strip.dragFrom = -1
+                        strip.dragTo = -1
                         pulled = false
                         scrolling = false
                         joining = false
@@ -416,21 +645,21 @@ Window {
                     }
                     Component.onDestruction: if (pressed) finish()
                     Loader {
-                        active: hit.pressed && hit.pulled && !!hit.chosen
+                        active: hit.pressed && (hit.pulled || hit.reordering) && !!hit.chosen
                         sourceComponent: Window {
                             flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint |
                                    Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
                             color: "transparent"
                             visible: true
-                            width: Math.max(165, strip.cardWidth * 1.6)
+                            width: hit.reordering ? strip.cardWidth : Math.max(165, strip.cardWidth * 1.6)
                             height: strip.pitch * 1.55 + 35
-                            x: strip.x + card.x + hit.mouseX - width / 2
-                            y: strip.y + card.y + hit.mouseY - height / 2
+                            x: hit.reordering ? strip.x + 4 : strip.x + card.x + hit.mouseX - width / 2
+                            y: strip.y + strip.pointerY - height / 2
                             WM.WindowThumbnail {
                                 anchors.fill: parent
                                 anchors.bottomMargin: 35
                                 client: hit.chosen || null
-                                opacity: hit.joining ? 0.92 : 0.55
+                                opacity: hit.joining || hit.reordering ? 0.92 : 0.55
                             }
                             Rectangle {
                                 anchors.bottom: parent.bottom
@@ -443,7 +672,8 @@ Window {
                                     id: hint
                                     anchors.centerIn: parent
                                     readonly property bool turkish: Qt.locale().name.startsWith("tr")
-                                    text: !hit.joining ? (turkish ? "İptal" : "Cancel") :
+                                    text: hit.reordering ? (strip.dragTo + 1) + " / " + strip.groups.length :
+                                        !hit.joining ? (turkish ? "İptal" : "Cancel") :
                                         strip.foreground.length ? (turkish ? "+ Gruba ekle" : "+ Add to group") :
                                                                    (turkish ? "Aç" : "Open")
                                     color: hit.joining ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
@@ -452,47 +682,72 @@ Window {
                         }
                     }
                     onPressed: mouse => {
+                        strip.menuClient = null
                         const badge = Math.floor((mouse.x - badges.x) / (card.iconSize + badges.spacing))
                         chosen = (mouse.y >= badges.y && mouse.y <= badges.y + badges.height &&
                                   badge >= 0 && badge < card.icons.length) ? card.icons[badge] : card.members[0]
                         originX = mouse.x
-                        originY = mouse.y
+                        originY = hit.mapToItem(shelf, mouse.x, mouse.y).y
+                        strip.pointerY = originY
+                        startOffset = strip.start
                         strip.dragging = true
+                        if (mouse.button === Qt.LeftButton) {
+                            armDrag.restart()
+                            holdMenu.restart()
+                        }
                     }
                     onPositionChanged: mouse => {
                         if (!pressed) return
                         const dx = mouse.x - originX
-                        const dy = mouse.y - originY
-                        if (!pulled && Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx)) scrolling = true
+                        strip.pointerY = hit.mapToItem(shelf, mouse.x, mouse.y).y
+                        const dy = strip.pointerY - originY
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                            armDrag.stop()
+                            holdMenu.stop()
+                        }
+                        if (armed && Math.abs(dy) > 10 && !reordering) {
+                            strip.menuClient = null
+                            strip.dragFrom = strip.groups.findIndex(row => row.includes(chosen))
+                            reordering = strip.dragFrom >= 0
+                        }
+                        if (reordering) {
+                            strip.dragTo = strip.dragIndex(strip.pointerY)
+                            return
+                        }
+                        if (!pulled && Math.abs(dy) > 17 && Math.abs(dy) > Math.abs(dx)) scrolling = true
+                        if (scrolling) {
+                            const delta = Math.sign(dy) * Math.ceil(Math.max(0, Math.abs(dy) - 14) / strip.pitch)
+                            strip.scrollBy(startOffset - delta - strip.start)
+                            return
+                        }
                         if (!scrolling && dx > 20) pulled = true
                         joining = pulled && canDrop(mouse)
                     }
                     onCanceled: finish()
                     onReleased: mouse => {
                         const client = chosen
-                        const scroll = scrolling
+                        const sort = reordering
+                        const to = strip.dragTo
+                        const handled = scrolling || showedMenu
+                        const point = hit.mapToItem(shelf, mouse.x, mouse.y)
                         const dragged = pulled || mouse.x - originX > 20
                         const accept = dragged ? canDrop(mouse) : hit.contains(Qt.point(mouse.x, mouse.y))
-                        const add = dragged || mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ShiftModifier)
+                        const add = dragged || (mouse.modifiers & Qt.ShiftModifier)
                         finish()
-                        if (scroll) {
-                            strip.scrollBy(mouse.y > originY ? -1 : 1)
-                            return
-                        }
-                        if (!client || client.deleted || !accept) return
+                        if (sort) return strip.moveCard(client, to)
+                        if (handled || !client || client.deleted || !accept) return
+                        if (mouse.button === Qt.RightButton) return strip.showActions(client, point.y)
                         strip.revealed = false
                         strip.controller.request(add ? strip.controller.join : strip.controller.select, client)
                     }
-                    onWheel: wheel => {
-                        if (wheel.angleDelta.y) strip.scrollBy(wheel.angleDelta.y > 0 ? -1 : 1)
-                    }
+                    onWheel: wheel => strip.wheelScroll(wheel)
                 }
                 MouseArea {
                     id: pair
                     anchors.top: parent.top
                     anchors.topMargin: 3
                     anchors.right: parent.right
-                    width: 48
+                    width: strip.tablet ? 56 : 48
                     height: width
                     visible: strip.foreground.length > 0 && card.members.length > 0 && !strip.dragging
                     hoverEnabled: true
@@ -508,6 +763,7 @@ Window {
                     }
                     Accessible.onPressAction: add()
                     onClicked: add()
+                    onWheel: wheel => strip.wheelScroll(wheel)
                     Rectangle {
                         anchors.centerIn: parent
                         width: Math.round(parent.width * (pair.pressed ? 0.62 : pair.containsMouse ? 0.82 : 0.70))

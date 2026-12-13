@@ -183,7 +183,7 @@ protected:
 
 class StageConfig final : public KCModule {
     Q_OBJECT
-    bool single, center, desktop, recent, flat, groupButton, motion, touchEdge;
+    bool single, center, desktop, recent, flat, groupButton, motion, touchEdge, rememberOrder;
     qint32 previewScale, maxGroups, transitionMs, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
@@ -204,6 +204,7 @@ public:
         settings->addItemBool("Flat", flat, true);
         settings->addItemBool("GroupButton", groupButton, true);
         settings->addItemBool("TouchEdge", touchEdge, true);
+        settings->addItemBool("RememberOrder", rememberOrder, true);
         settings->addItemInt("PreviewScale", previewScale, 100);
         settings->addItemInt("MaxGroups", maxGroups, 6);
         settings->addItemInt("TransitionMs", transitionMs, 285);
@@ -273,6 +274,7 @@ public:
         preview->setAccessibleName(tr ? "Örnek pencere düzeni" : "Example window layout");
         strip->addWidget(preview, 1);
         checkbox(strip, "Recent", tr ? "Son grupları sol kenarda göster" : "Show recent groups on the left");
+        checkbox(strip, "RememberOrder", tr ? "Kart sırasını sonraki oturumlarda hatırla" : "Remember card order across sessions");
         auto *angles = new PreviewAngle(tr);
         strip->addWidget(angles);
         auto *size = new PreviewSize(tr);
@@ -314,8 +316,8 @@ public:
         QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
         QObject::connect(angles, &PreviewAngle::angleChanged, preview, redraw);
         redraw();
-        explain(strip, tr ? "Gizli şeridi açmak için imleci sol kenara götürün. Diğer gruplar için şeridi kaydırın."
-                          : "Point to the left edge to reveal a hidden strip. Scroll to see more groups.");
+        explain(strip, tr ? "Kartları kaydırın veya fare tekerini kullanın. Sıralamak için basılı tutup sürükleyin. Menü için uzun basın ya da sağ tıklayın."
+                          : "Swipe or scroll for more cards. Hold and drag to reorder. Long press or right-click for actions.");
 
         auto *keys = page(tr ? "Kısayollar" : "Shortcuts");
         explain(keys, tr ? "Varsayılan tuş ataması yok. Uke Stage’i etkinleştirip kaydettikten sonra KDE Kısayollar’da “Uke Stage” araması yapın."
@@ -359,6 +361,9 @@ public:
     }
 
     void save() override {
+        if (!widget()->findChild<QCheckBox *>("kcfg_RememberOrder")->isChecked() &&
+            preferences->group("Stage").readEntry("RememberOrder", true))
+            preferences->deleteGroup("CardOrder", KConfigBase::Notify);
         auto plugins = kwin->group("Plugins");
         const bool animate = widget()->findChild<QCheckBox *>("kcfg_Motion")->isChecked();
         if (animate != plugins.readEntry("ukestageflowEnabled", false)) {

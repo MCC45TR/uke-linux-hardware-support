@@ -23,6 +23,7 @@ Item {
     property bool flat: true
     property bool groupButton: true
     property bool touchEdge: true
+    property bool rememberOrder: true
     property var pending: null
     property int command: 0
     readonly property int select: 1
@@ -49,6 +50,7 @@ Item {
         flat = engine.setting("Flat", true)
         groupButton = engine.setting("GroupButton", true)
         touchEdge = engine.setting("TouchEdge", true)
+        rememberOrder = engine.setting("RememberOrder", true)
         desktopClick = engine.setting("Desktop", true)
         schedule()
     }
@@ -145,12 +147,12 @@ Item {
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
                 const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source)
                 const front = groups[0]
-                const cards = groups.slice(1)
+                const cards = strip.ordered(groups.slice(1), scope)
                 const before = strip.groups
                 const oldStart = strip.start
                 const oldTop = strip.contentTop
                 strip.groups = cards
-                if (op) strip.offset = 0
+                if (op && !strip.customOrder) strip.offset = 0
                 const previous = strip.foreground
                 strip.foreground = front
                 // Restore the new group before minimizing the old one. This avoids

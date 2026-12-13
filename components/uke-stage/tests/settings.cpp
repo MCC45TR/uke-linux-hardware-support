@@ -3,6 +3,7 @@
 #include <KCMultiDialog>
 #include <KConfig>
 #include <KConfigGroup>
+#include <KSharedConfig>
 #include <KPluginFactory>
 #include <QApplication>
 #include <QCheckBox>
@@ -53,6 +54,11 @@ int main(int argc, char **argv) {
     auto *scale = panel->findChild<QSlider *>("SizeSteps");
     auto *flat = panel->findChild<QRadioButton *>("Parallel");
     auto *motion = panel->findChild<QCheckBox *>("kcfg_Motion");
+    auto *remember = panel->findChild<QCheckBox *>("kcfg_RememberOrder");
+    if (!remember || !remember->isChecked()) qFatal("Missing order preference");
+    auto prefs = KSharedConfig::openConfig("ukestagerc");
+    prefs->group("CardOrder").writeEntry("test", "key");
+    prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
     auto *gap = panel->findChild<QSlider *>("kcfg_Spacing");
     if (!gap || gap->value() != 8 || !tilt || tilt->isEnabled()) qFatal("Preview controls");
@@ -67,6 +73,7 @@ int main(int argc, char **argv) {
         if (config.group("Stage").readEntry("PreviewScale", 100) != 60 + 10 * i) qFatal("Incorrect size step");
     }
     scale->setValue(6);
+    remember->setChecked(false);
     motion->setChecked(true);
     for (auto *option : panel->findChildren<QRadioButton *>())
         if (option != flat) option->click();
@@ -82,14 +89,15 @@ int main(int argc, char **argv) {
         || plugins.hasKey("ukestageEnabled")) qFatal("Animation selection failed");
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
+    if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
     if (group.readEntry("Tilt", 0) != 44 || group.readEntry("Spacing", 0) != 24)
         qFatal("Spacing or angle was not saved");
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
         qFatal("Changes were not saved");
     kcm->defaults();
-    if (scale->value() != 4 || !flat->isChecked()) qFatal("Defaults failed");
+    if (scale->value() != 4 || !flat->isChecked() || !remember->isChecked()) qFatal("Defaults failed");
     kcm->load();
-    if (scale->value() != 6 || flat->isChecked()) qFatal("Reset failed");
+    if (scale->value() != 6 || flat->isChecked() || remember->isChecked()) qFatal("Reset failed");
     motion->setChecked(false);
     kcm->save();
     kwin.reparseConfiguration();

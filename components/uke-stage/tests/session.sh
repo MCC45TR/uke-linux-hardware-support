@@ -15,8 +15,11 @@ ln -s "$src/effect" "$XDG_DATA_HOME/kwin/effects/ukestageflow"
 sed -i "s/Stage {}/Session {}/" "$dir/contents/ui/main.qml"
 sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/contents/ui/Stage.qml"
+sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
+sed -i '/^    id: strip$/a\    property alias testCards: cards' "$dir/contents/ui/Strip.qml"
+sed -i '/^                id: card$/a\                property alias testPile: pile' "$dir/contents/ui/Strip.qml"
 cp "$src/tests/Session.qml" "$dir/contents/ui/Session.qml"
-printf '[Stage]\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
+printf '[Stage]\nFlat=false\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
 cat >"$XDG_CONFIG_HOME/kglobalshortcutsrc" <<'KEYS'
 [kwin]
 UkeStageDetach=Meta+Alt+Left,none,Detach
