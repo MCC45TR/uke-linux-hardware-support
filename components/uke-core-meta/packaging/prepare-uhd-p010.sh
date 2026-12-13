@@ -18,10 +18,11 @@ install -m644 "$video/patches/0009-p010-uhd-transfer.patch" "$video/src/p010-tra
 install -m644 "$video/patches/0010-vp9-direct-capture.patch" "$video/src/iris-direct.hpp" "$video/tests/iris-direct.cpp" .
 install -m644 "$video/patches/0011-vp9-completion.patch" "$video/tests/decode-error-contract.sh" "$video/tests/vp9-slice.cpp" .
 install -m644 "$video/patches/0012-vp9-nv12-capture.patch" .
+install -m644 "$video/patches/0013-nv12-encoder-upload.patch" "$video/tests/encoder-upload.cpp" .
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
 cd ..
-export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1797033600
+export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1797120000
 touch -d "@$SOURCE_DATE_EPOCH" SOURCES/* SPECS/*.spec
 rpmbuild -bs --target aarch64 --define "_topdir ." --define "_smp_build_ncpus 4" --define 'dist .fc46' \
     --define '_buildhost uke-copr-source' --define 'use_source_date_epoch_as_buildtime 1' \

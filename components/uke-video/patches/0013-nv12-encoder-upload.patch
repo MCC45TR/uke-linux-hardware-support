@@ -1,0 +1,41 @@
+Subject: [PATCH] Bound NV12 encoder staging to the caller and one helper
+
+Use the existing strip copier for UHD WC uploads to the encoder's private
+coherent staging buffer. Keep the fence and CPU access scopes unchanged.
+Each plane copies visible bytes using the negotiated sample width.
+
+Base: libva-v4l2 6d03c3f8 and Uke patches 0001 through 0012.
+License: MIT
+
+--- a/src/surface-copy.cpp
++++ b/src/surface-copy.cpp
+@@ -122,9 +122,17 @@
+     unsigned bytes = source.fourcc == VA_FOURCC_P010 ? 2 : 1;
+     validate(source, width, height, bytes);
+     validate(destination, width, height, bytes);
+-    // Keep explicit diagnostic overrides on their original path.
+-    if (p010 && source.fourcc == VA_FOURCC_P010 && P010Transfer::eligible(width, height) &&
+-        !std::getenv("IRIS_VAAPI_COPY"))
++    // Only the private encoder queue creates this NV12 staging pair.
++    // Split its upload with one helper. Keep decoder copies, imported
++    // images and explicit copy overrides on their original paths.
++    const bool upload = source.fourcc == VA_FOURCC_NV12 &&
++                        source.origin == MemoryOrigin::MsmWriteCombined &&
++                        destination.origin == MemoryOrigin::MsmCoherent;
++    if (!p010 || !P010Transfer::eligible(width, height) || std::getenv("IRIS_VAAPI_COPY"))
++        p010 = nullptr;
++    else if (upload)
++        p010->prepare(1);
++    else if (source.fourcc == VA_FOURCC_P010)
+         p010->prepare();
+     else
+         p010 = nullptr;
+@@ -140,7 +148,7 @@
+             const size_t dst_offset = destination.data_offset +
+                 (index ? size_t(destination.stride) * destination.storage_height : 0);
+             return P010Rows{dst + dst_offset, src + src_offset, destination.stride,
+-                            source.stride, size_t(width) * 2, rows};
++                            source.stride, size_t(width) * bytes, rows};
+         };
+         p010->copy(plane(0, height), plane(1, height / 2));
+     } else {
