@@ -13,10 +13,14 @@
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
+#include <KStatusNotifierItem>
+#include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QCryptographicHash>
+#include <QLocale>
+#include <QMenu>
 #include <QQmlExtensionPlugin>
 #include <qqml.h>
 #include <QWindow>
@@ -36,17 +40,21 @@ quint32 stage_member(const Engine *, size_t, size_t);
 // grab, protocol offers, and delivery to the destination application.
 class StageFileDrag : public QObject, private KWin::InputEventSpy {
     Q_OBJECT
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
     Q_PROPERTY(QPointF position READ position NOTIFY positionChanged)
 
     QPointer<KWin::SeatInterface> seat;
+    bool listening = true;
     bool watching = false;
     QPointF point;
 
     void start() {
+        if (!listening || watching || !seat) return;
+        const auto *server = KWin::waylandServer();
         const auto *source = seat->dragSource();
         if (!source || !source->mimeTypes().contains(QStringLiteral("text/uri-list")) ||
-            KWin::waylandServer()->isScreenLocked() || !KWin::input()) return;
+            !server || server->isScreenLocked() || !KWin::input()) return;
         point = seat->dragPosition();
         watching = true;
         KWin::input()->installInputEventSpy(this);
@@ -96,12 +104,76 @@ public:
     }
 
     ~StageFileDrag() override { stop(); }
+    bool enabled() const { return listening; }
+    void setEnabled(bool value) {
+        if (listening == value) return;
+        listening = value;
+        if (!listening) stop();
+        else if (seat && seat->isDrag()) start();
+        Q_EMIT enabledChanged();
+    }
     bool active() const { return watching; }
     QPointF position() const { return point; }
 
 Q_SIGNALS:
+    void enabledChanged();
     void activeChanged();
     void positionChanged();
+};
+
+// This object's lifetime follows the enabled KWin effect, including while
+// grouping is paused. The tray and global shortcut use the same QML action.
+class StageTray : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
+
+    KStatusNotifierItem *item = new KStatusNotifierItem(QStringLiteral("kstage"), this);
+    QAction *toggleAction = nullptr;
+    const bool turkish = QLocale().language() == QLocale::Turkish;
+    bool grouping = true;
+
+    void updatePresentation() {
+        toggleAction->setChecked(grouping);
+        item->setOverlayIconByName(grouping ? QString() : QStringLiteral("media-playback-pause"));
+        item->setToolTipSubTitle(grouping ? (turkish ? "Pencere gruplama açık" : "Window grouping is active")
+                                        : (turkish ? "Pencere gruplama duraklatıldı" : "Window grouping is paused"));
+    }
+
+    void requestToggle() {
+        const auto *server = KWin::waylandServer();
+        if (server && !server->isScreenLocked()) Q_EMIT toggleRequested();
+        updatePresentation();
+    }
+
+public:
+    StageTray() {
+        const auto icon = QStringLiteral("preferences-system-windows");
+        item->setTitle(QStringLiteral("KStage"));
+        item->setIconByName(icon);
+        item->setToolTipTitle(QStringLiteral("KStage"));
+        item->setToolTipIconByName(icon);
+        item->setStandardActionsEnabled(false);
+        auto *menu = new QMenu;
+        toggleAction = menu->addAction(turkish ? "Pencere gruplama" : "Window grouping");
+        toggleAction->setCheckable(true);
+        item->setContextMenu(menu);
+        connect(toggleAction, &QAction::triggered, this, &StageTray::requestToggle);
+        connect(item, &KStatusNotifierItem::activateRequested, this, &StageTray::requestToggle);
+        updatePresentation();
+        item->setStatus(KStatusNotifierItem::Active);
+    }
+
+    bool running() const { return grouping; }
+    void setRunning(bool value) {
+        if (grouping == value) return;
+        grouping = value;
+        updatePresentation();
+        Q_EMIT runningChanged();
+    }
+
+Q_SIGNALS:
+    void runningChanged();
+    void toggleRequested();
 };
 
 class CardStageModel : public QObject {
@@ -296,6 +368,7 @@ public:
     void registerTypes(const char *uri) override {
         qmlRegisterType<CardStageModel>(uri, 1, 0, "StageModel");
         qmlRegisterType<StageFileDrag>(uri, 1, 0, "StageFileDrag");
+        qmlRegisterType<StageTray>(uri, 1, 0, "StageTray");
     }
 };
 #include "plugin.moc"

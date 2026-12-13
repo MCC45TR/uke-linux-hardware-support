@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.10.0
+Version:        2.11.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -20,6 +20,7 @@ BuildRequires:  cmake(KF6Config) >= 6.33
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  cmake(KF6KCMUtils) >= 6.33
 BuildRequires:  cmake(KF6CoreAddons)
+BuildRequires:  cmake(KF6StatusNotifierItem)
 Provides:       uke-stage = %{version}-%{release}
 Provides:       uke-stage%{?_isa} = %{version}-%{release}
 Obsoletes:      uke-stage < 2.5.0
@@ -59,6 +60,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.11.0-1
+- Expand previews on file drag and offer a system tray switch for window grouping.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.10.0-1
 - Use a shared perspective for preview cards by default and retain individual tilt and flat modes.
 

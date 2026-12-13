@@ -1,4 +1,4 @@
-# KStage 2.10.0
+# KStage 2.11.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -8,6 +8,11 @@ in English and Turkish. The package is optional on both x86_64 and AArch64.
 
 Install `uke-kstage` from Uke Dev or `kstage` from MCC Support through DNF. Open **Desktop Effects** in KDE System Settings,
 enable **KStage** and apply. Click the gear on its row to configure it.
+While the effect is enabled, click **KStage** in the Plasma system tray or use
+its **Window grouping** checkbox to pause or resume grouping. The **KStage —
+Toggle** shortcut controls the same state. Pausing restores windows hidden by
+KStage and leaves the effect and its tray control available. Disabling the
+effect in System Settings removes the tray control.
 Version 2 replaces the separate launcher and executable with this module.
 Upgrading from `uke-stage` preserves effect IDs, shortcuts and preferences.
 Under **Windows**, drag **Animation speed** toward **Fast** for shorter transitions
@@ -42,8 +47,9 @@ animation. For third-party minimize effects use Plasma's Animations page.
   On a scrollable strip, hold the preview briefly before dragging by touch. The screen edge remains available for Plasma tiling.
   To detach a single window, drag it onto **Detach** after the cards or
   assign the **Detach window** shortcut.
-- Drag a file over a preview and wait for that Stage to open. Continue the drag
-  into the destination application to drop the file.
+- Drag files or folders over a preview. The preview expands and the Stage opens
+  after a short hover. Keep dragging into the destination window to drop the
+  items where the application accepts them.
 - Open **All Stages** from a card's context menu or assign its shortcut in KDE
   Shortcuts. This shows the current virtual desktop on every attached display
   together, including displays outside the configured strip placement. Click a

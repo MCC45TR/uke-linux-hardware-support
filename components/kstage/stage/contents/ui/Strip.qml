@@ -900,7 +900,8 @@ Window {
                     return pile.mapToItem(shelf, strip.thumbnail(client, i, members.length, pile.spread))
                 }
                 readonly property bool highlight: members.includes(strip.dropTarget) ||
-                    members.includes(strip.fileTarget) || (present && strip.dragTo === strip.start + slot)
+                    (present && strip.dragTo === strip.start + slot)
+                readonly property bool fileHovered: present && members.includes(strip.fileTarget)
                 function showRow(nextSlot, row) {
                     release.stop()
                     const deadline = strip.arrivals.get(row[0]) || 0
@@ -971,7 +972,7 @@ Window {
                     }).slice(0, 4)
                 }
                 readonly property bool hot: present && !meet.running && !inFlight &&
-                    (hit.containsMouse || hit.pressed || pair.containsMouse || members.includes(strip.dropTarget))
+                    (fileHovered || hit.containsMouse || hit.pressed || pair.containsMouse || members.includes(strip.dropTarget))
                 onHotChanged: {
                     if (hot) strip.expanded = card
                     else if (strip.expanded === card) strip.expanded = null
@@ -1003,7 +1004,7 @@ Window {
                     color: Qt.alpha(Kirigami.Theme.highlightColor, 0.26)
                     border.width: 2
                     border.color: Kirigami.Theme.highlightColor
-                    opacity: card.highlight ? 1 : 0
+                    opacity: card.highlight || card.fileHovered ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: strip.motionTime / 3 } }
                 }
 

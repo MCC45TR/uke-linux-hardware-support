@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stageworkspace 1.0
+import org.uke.stagesession 1.0
 
 Item {
     id: root
@@ -53,7 +53,14 @@ Item {
     readonly property int joinAndTile: 6
     readonly property int dropWindow: 7
 
-    StageFileDrag { id: fileDrag }
+    StageFileDrag {
+        id: fileDrag
+        enabled: root.running
+    }
+    StageTray {
+        running: root.running
+        onToggleRequested: root.toggle()
+    }
     StageModel {
         id: engine
         onSettingsChanged: root.configure()
