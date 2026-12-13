@@ -245,6 +245,22 @@ reports only object serials, an output category, the link count and
 sample timing. HDMI1 and the tablet speakers are recognized explicitly.
 Other outputs remain eligible when the system selects them.
 
+For HDMI1 and the built-in speakers, the following optional check
+also measures playback progress at the selected ALSA device.
+
+~~~sh
+bash tablet-audio.sh --pcm CHROME_AUDIO_PID
+~~~
+
+It verifies the running graph before and after two reads of the
+playback status one second apart. The hardware pointer must advance
+at the configured sample rate within two periods plus 40 ms. The
+application pointer must advance within one buffer of that change.
+A restarted stream, a changed mapping or a change in the optional
+XRUN counter invalidates the measurement. The check reads no audio
+samples and changes no settings. Pointer movement also occurs with
+silent samples. For other devices, use the graph check above.
+
 Compare stream serials across the handoff and verify that the system
 output is available on the active display configuration. The same
 serial demonstrates stream continuity across snapshots. Inspect audio
