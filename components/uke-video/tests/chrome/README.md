@@ -225,6 +225,27 @@ diagnostics with uninterrupted player counters, the media clock,
 physical display timing and audio. Browser feedback alone cannot
 establish optical presentation or zero frame loss.
 
+For a continuous test with one audio stream, add the audio clock report.
+
+~~~sh
+node frame-feedback.mjs --audio-clock TRACE.json.gz
+~~~
+
+Use one player, one audio thread and a constant audio callback size. The
+report takes the median interval between Chrome's audio delay timestamps
+as the callback period. It adds each queued delay to its timestamp, then
+compares successive changes in that sum with the observed period.
+`delayUs` and `stepErrorUs` show the minimum, lower median and maximum
+in microseconds. `largeSteps` counts deviations of at least half a 60 Hz
+frame period in either direction.
+
+`dropsWithinOneFrame` counts dropped frames reported within one 60 Hz
+period after such a change, including simultaneous events. Overlapping
+windows count a drop once. `dropsOutsideAudio` counts drops reported
+before the first or after the last audio callback. Both remain part of
+the full drop count. These observations establish timing only. Check
+audio routing, actual playback and renderer stalls independently.
+
 ## System audio during a display change
 
 Use the active desktop user on the unlocked tablet. Identify the audio

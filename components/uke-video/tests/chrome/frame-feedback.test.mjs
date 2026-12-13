@@ -160,3 +160,102 @@ test('rejects a new decode on an occupied track', () => {
     of(t, stream, 'e')[0].ts += 30000;
     assert.throws(() => frameFeedback(t));
 });
+
+const audioRender = 'AudioRendererImpl::Render';
+const videoRender = 'VideoRendererImpl::Render';
+
+function withAudio() {
+    const t = sample();
+    for (const ts of [100000,116667,133334,150001,166668]) {
+        t.traceEvents.push({name:videoRender, cat:'media', ph:'X', pid:147, tid:10, ts, dur:12, args:{id:3}});
+    }
+    for (const [i,delay] of [70,70,70,60,60,60,60,60].entries()) {
+        const ts = 90000 + 10000*i;
+        t.traceEvents.push({name:audioRender, cat:'media', ph:'X', pid:147, tid:11, ts, dur:76,
+            args:{id:3,'delay_timestamp (ms)':ts/1000, 'playout_delay (ms)':delay}});
+    }
+    return t;
+}
+
+const withClock = t => frameFeedback(t, {audioClock:true}).audioClock;
+function loss(t, ts, count = 1) {
+    t.traceEvents.push({name:dropped, ph:'I', pid:147, tid:12, ts, args:{id:3, count}});
+}
+
+test('reports audio timing only on request', () => {
+    const t = withAudio();
+    assert.deepEqual(frameFeedback(t), frameFeedback(sample()));
+    assert.throws(() => withClock(sample()));
+    const a = withClock(t);
+    assert.equal(a.callbacks,8);
+    assert.equal(a.medianPeriodUs,10000);
+    assert.deepEqual(a.delayUs,{min:60000,median:60000,max:70000});
+    assert.deepEqual(a.stepErrorUs,{min:-10000,median:0,max:0});
+    assert.equal(a.largeSteps,1);
+    assert.equal(a.dropsWithinOneFrame,0);
+    assert.equal(a.dropsOutsideAudio,0);
+});
+
+test('pairs drop counts with preceding changes on one media clock', () => {
+    const t = withAudio();
+    loss(t,119999);
+    loss(t,120000,2);
+    loss(t,136666,3);
+    loss(t,136667,4);
+    loss(t,161000,5);
+    t.traceEvents.reverse();
+    const a = withClock(t);
+    assert.equal(a.dropsWithinOneFrame,5);
+    assert.equal(a.dropsOutsideAudio,5);
+    assert.equal(frameFeedback(t).drops,15);
+});
+
+test('uses microseconds, includes delay rises and counts overlapping windows once', () => {
+    const t = withAudio();
+    const rows = of(t,audioRender);
+    for (const [i,e] of rows.entries()) {
+        e.args['playout_delay (ms)'] = [45,45,45,53.334,45,45,45,45][i];
+        e.ts += i === 2 ? 999 : 0;
+    }
+    loss(t,130010,2);
+    const a = withClock(t);
+    assert.equal(a.largeSteps,2);
+    assert.equal(a.dropsWithinOneFrame,2);
+    assert.equal(a.stepErrorUs.max,8334);
+    assert.equal(a.stepErrorUs.min,-8334);
+    rows[3].args['playout_delay (ms)'] = 53.333;
+    assert.equal(withClock(t).largeSteps,0);
+});
+
+test('ignores unrelated data and never returns audio or video identifiers', () => {
+    const t = withAudio();
+    of(t,audioRender)[1].args.url = 'private.example';
+    for(const e of t.traceEvents)if(e.args.id!==undefined)e.args.id=91584173;
+    assert.doesNotMatch(JSON.stringify(withClock(t)),/private|91584173/);
+});
+
+for (const [reason, change] of [
+    ['renderer process', (a) => { a[2].pid++; }],
+    ['audio thread', (a) => { a[2].tid++; }],
+    ['audio player', (a) => { a[2].args.id++; }],
+    ['video player', (a,v) => { v[3].args.id++; }],
+    ['video timing', (a,v) => { v[2].ts=NaN; }],
+    ['missing video renderer', (a,v) => { for(const e of v)e.name='other'; }],
+    ['missing player', (a) => { delete a[4].args.id; }],
+    ['loss from a different player', (a,v,d) => { d[0].args.id++; }],
+    ['too few samples', (a) => { for (const e of a.slice(3))e.name='other'; }],
+    ['invalid phase', (a) => { a[0].ph='B'; }],
+    ['bad clock', (a) => { a.at(-1).args['delay_timestamp (ms)']='NaN'; }],
+    ['clock reset', (a) => { a.at(-1).args['delay_timestamp (ms)']=55; }],
+    ['negative delay', (a) => { a.at(-1).args['playout_delay (ms)']=-1; }],
+    ['overflow', (a) => { a.at(-1).args['playout_delay (ms)']=Number.MAX_SAFE_INTEGER; }],
+    ['timestamp collision', (a) => { a[1].ts = a[0].ts; }],
+    ['disjoint audio', (a) => { for(const e of a)e.ts+=300000; }],
+]) {
+    test('rejects ambiguous audio timing for '+reason, () => {
+        const t=withAudio();
+        loss(t,125000);
+        change(of(t,audioRender), of(t,videoRender), of(t,dropped));
+        assert.throws(() => withClock(t));
+    });
+}
