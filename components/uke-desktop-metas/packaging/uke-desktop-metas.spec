@@ -66,13 +66,14 @@ Requires: mesa-vulkan-drivers
 Requires: nano
 Requires: okular
 Requires: pipewire-utils
-Requires: plasma-camera
+Requires: uke-plasma-camera
+Requires: uke-fidelityfx
 Requires: plasma-desktop
 Requires: plasma-discover
 Requires: plasma-discover-notifier
 Requires: plasma-discover-offline-updates
 Requires: plasma-discover-packagekit
-Requires: plasma-keyboard
+Requires: uke-plasma-keyboard-rs
 Requires: plasma-login-manager
 Requires: plasma-milou
 Requires: plasma-nm

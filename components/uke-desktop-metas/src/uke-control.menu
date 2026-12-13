@@ -1,0 +1,12 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN" "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+  <Name>Applications</Name>
+  <Menu>
+    <Name>System</Name>
+    <Exclude>
+      <Filename>uke-control-tests.desktop</Filename>
+      <Filename>org.uke.O82WhiteBalance.desktop</Filename>
+      <Filename>org.uke.SpeakerControls.desktop</Filename>
+    </Exclude>
+  </Menu>
+</Menu>

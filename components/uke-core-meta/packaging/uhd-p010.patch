@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.3.1
-+Version: 1.4.2
++Version: 1.5.0
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -16,7 +16,7 @@
  Requires: NetworkManager openssh-server sudo
  Requires: audit audit-rules strace
  Requires: uke-mesa-libOpenCL
-@@ -85,10 +86,31 @@
+@@ -85,10 +86,35 @@
  URL: https://github.com/MCC45TR/uke-linux-hardware-support/tree/main/uke-core-meta
  Source0: %{name}-1.0.7.tar.xz
  Source1: uke-plymonth-1.2.2.tar.xz
@@ -43,13 +43,17 @@
 +Source20: uke-chrome-video
 +Source21: chrome-launcher.sh
 +Source22: 0016-accept-i420-surface-requests.patch
++Source23: plasma.json
++Source24: kwinrc
++Source25: uke-control.menu
++BuildRequires: jq
 +BuildRequires: patch meson >= 0.61 ninja-build dbus-daemon
 +BuildRequires: pkgconfig(libva) >= 1.10 pkgconfig(egl) pkgconfig(gbm)
 +BuildRequires: pkgconfig(glesv2) >= 3.2 pkgconfig(libsystemd)
  BuildRequires: rpm rpm-build cpio
  BuildRequires: tar xz systemd-rpm-macros gettext systemd
  BuildRequires: gcc-c++ clang compiler-rt libasan libubsan pkgconfig(ply-splash-graphics) >= 26.134.222 pkgconfig(libdrm)
-@@ -144,9 +166,11 @@
+@@ -144,9 +170,11 @@
  the profile follows the desktop's standard user interface. Existing user KMix
  profiles take precedence. Installation does not change audio controls or boot
  selection and does not establish hardware acceptance.
@@ -58,47 +62,79 @@
  
  %package -n uke-desktop-metas
 -Version: 1.3.1
-+Version: 1.4.2
++Version: 1.5.0
  Release: 1%{?dist}
  License: MIT
  
-@@ -173,7 +197,7 @@
+@@ -173,7 +201,7 @@
  Obsoletes: uke-material-decoration <= 20261006.094154-8.fc46
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.3.1
-+Version: 1.4.2
++Version: 1.5.0
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
-@@ -275,7 +299,7 @@
+@@ -227,13 +255,14 @@
+ Requires: nano
+ Requires: okular
+ Requires: pipewire-utils
+-Requires: plasma-camera
++Requires: uke-plasma-camera
++Requires: uke-fidelityfx
+ Requires: plasma-desktop
+ Requires: plasma-discover
+ Requires: plasma-discover-notifier
+ Requires: plasma-discover-offline-updates
+ Requires: plasma-discover-packagekit
+-Requires: plasma-keyboard
++Requires: uke-plasma-keyboard-rs
+ Requires: plasma-login-manager
+ Requires: plasma-milou
+ Requires: plasma-nm
+@@ -259,11 +288,9 @@
+ 
+ 
+ %description -n uke-kde-plasma-meta
+-An optional application selection for Fedora Rawhide AArch64. All desktop
+-applications remain the original Fedora packages, including their original
+-distribution-provided helpers. The selection installs no Uke desktop fork,
+-display configuration or hardware startup service. Original Fedora Plasma Login
+-Manager and its settings module are selected without activation scriptlets.
++Fedora Plasma with the Uke camera, keyboard and FidelityFX runtime. The
++Wayland keyboard default respects per-user selections. Plasma Login Manager
++and its settings module are selected without activation scriptlets.
+ Fedora KRDP adds Remote Desktop to System Settings in a running Plasma
+ Wayland session. Users enable sharing and configure access in KDE.
+ The desktop selection leaves the RDP firewall and session settings alone.
+@@ -275,7 +302,7 @@
  
  
  %package -n uke-cutefish-meta
 -Version: 1.3.1
-+Version: 1.4.2
++Version: 1.5.0
  Release: 1%{?dist}
  License: MIT
  Summary: Optional upstream Cutefish Wayland session selection
-@@ -293,7 +317,7 @@
+@@ -293,7 +320,7 @@
  
  
  %package -n uke-plasma-controls
 -Version: 1.3.1
-+Version: 1.4.2
++Version: 1.5.0
  Release: 1%{?dist}
  License: GPL-3.0-or-later
  Summary: Removable Plasma system tray controls using uke-control
-@@ -316,7 +340,7 @@
+@@ -316,7 +343,7 @@
  
  
  %package -n uke-gnome-meta
 -Version: 1.3.1
-+Version: 1.4.2
++Version: 1.5.0
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
-@@ -338,8 +362,20 @@
+@@ -338,8 +365,20 @@
  
  printf '%s  %s\n' c60c14104210611f9ee279c1ad88fcf4f31752ad32fc7b5ad62d77fea47139e0 %{SOURCE2} 0a12b1c4e8e4b5ac59a3dfd8ba9f092569bfa297fffb3c14b002d01b9fdaa485 %{SOURCE3} | sha256sum -c --strict
  test "$(rpm -qp --qf '%{SOURCERPM}' %{SOURCE2})" = 'uke-video-integration-1.0.0-4.fc46.src.rpm'
@@ -119,7 +155,7 @@
  pushd uke-plymonth-1.2.2
  gcc %{build_cflags} -std=c11 -Wall -Wextra -Werror -fvisibility=hidden -fPIC -c src/plymouth-uke/label-bridge.c \
      $(pkg-config --cflags ply-splash-graphics) -o label-bridge.o
-@@ -349,6 +385,7 @@
+@@ -349,6 +388,7 @@
  popd
  
  %install
@@ -127,7 +163,7 @@
  install -Dm0644 src/profile.json %{buildroot}%{_datadir}/senemos/uke/core/profile.json
  install -Dm0644 speaker-controls/uke-speaker-controls.desktop %{buildroot}%{_datadir}/applications/org.uke.SpeakerControls.desktop
  install -Dm0644 speaker-controls/ALSA.POCO-Pad-X1.1.default.xml %{buildroot}%{_datadir}/kmix/profiles/ALSA.POCO-Pad-X1.1.default.xml
-@@ -377,8 +414,10 @@
+@@ -377,8 +417,10 @@
  done
  popd
  
@@ -139,10 +175,29 @@
  
  %find_lang uke-plymouth
  
-@@ -392,6 +431,31 @@
+@@ -391,7 +433,7 @@
+     rpm2cpio "$input" | (cd %{buildroot}; cpio -idm --quiet --no-absolute-filenames --no-preserve-owner)
  done
  
- %check
+-%check
++# Verify the entire signed desktop payload before replacing the profile.
+ for input in %{_builddir}/desktop-selection/rpms/*.rpm; do
+     rpm -qp --qf '[%{FILENAMES}|%{FILEDIGESTS}|%{FILELINKTOS}\n]' "$input" |
+     while IFS='|' read -r path digest link; do
+@@ -405,6 +447,42 @@
+     done
+ done
+ xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
++install -m644 %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
++install -Dm644 %{SOURCE24} %{buildroot}%{_sysconfdir}/xdg/kwinrc
++install -Dm644 %{SOURCE25} %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
++
++%check
++cmp %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
++jq -e '(.packages | contains(["uke-fidelityfx","uke-plasma-camera","uke-plasma-keyboard-rs"])) and
++    (.packages | all(. != "plasma-camera" and . != "plasma-keyboard"))' %{SOURCE23}
++grep -Fx 'InputMethod=/usr/share/applications/org.uke.PlasmaKeyboardRust.desktop' %{buildroot}%{_sysconfdir}/xdg/kwinrc
++xmllint --nonet --noout %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
 +bash -n %{buildroot}%{_bindir}/uke-chrome-video
 +bash %{SOURCE21} %{buildroot}%{_bindir}/uke-chrome-video
 +(
@@ -168,10 +223,11 @@
 +    g++ -std=c++17 -O2 -Wall -Wextra -Werror $(pkg-config --cflags libva) -Isrc src/vp9.cpp %{SOURCE14} -o vp9-slice-test
 +    ./vp9-slice-test
 +)
- for input in %{_builddir}/desktop-selection/rpms/*.rpm; do
-     rpm -qp --qf '[%{FILENAMES}|%{FILEDIGESTS}|%{FILELINKTOS}\n]' "$input" |
-     while IFS='|' read -r path digest link; do
-@@ -437,6 +501,15 @@
++xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
+ sha256sum -c --strict SOURCE-SHA256SUMS
+ cmp src/profile.json %{buildroot}%{_datadir}/senemos/uke/core/profile.json
+ cmp speaker-controls/uke-speaker-controls.desktop %{buildroot}%{_datadir}/applications/org.uke.SpeakerControls.desktop
+@@ -437,6 +515,15 @@
  rpm -qp --qf '[%{FILENAMES}|%{FILEDIGESTS}|%{FILELINKTOS}\n]' %{SOURCE2} |
  while IFS='|' read -r path digest link; do
      installed=%{buildroot}$path
@@ -187,7 +243,7 @@
      if [ -n "$link" ]; then
          test "$(readlink "$installed")" = "$link" || exit 1
      elif [ -n "$digest" ]; then
-@@ -449,7 +522,7 @@
+@@ -449,7 +536,7 @@
  for path in %{_libdir}/dri/v4l2_drv_video.so /usr/libexec/uke-video-session; do
      readelf -h "%{buildroot}$path" | grep -F AArch64
  done
@@ -196,7 +252,7 @@
  
  %post
  %systemd_user_post uke-video-session.service
-@@ -493,6 +566,7 @@
+@@ -493,6 +580,7 @@
  %systemd_user_postun_with_restart uke-video-session.service
  
  %files -f uke-plymouth.lang
@@ -204,10 +260,19 @@
  %config(noreplace) %{_sysconfdir}/profile.d/uke-vaapi.sh
  %config(noreplace) %{_sysconfdir}/xdg/plasma-workspace/env/uke-vaapi.sh
  %{_prefix}/lib/environment.d/60-uke-vaapi.conf
-@@ -564,6 +638,40 @@
+@@ -560,10 +648,49 @@
+ %files -n uke-gnome-meta -f %{_builddir}/desktop-selection/uke-gnome-meta.files
+ 
+ %files -n uke-kde-plasma-meta -f %{_builddir}/desktop-selection/uke-kde-plasma-meta.files
++%config(noreplace) %{_sysconfdir}/xdg/kwinrc
++%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
+ 
  %files -n uke-plasma-controls -f %{_builddir}/desktop-selection/uke-plasma-controls.files
  
  %changelog
++* Sun Dec 13 2026 Uke Maintainers - 1.5.0-1
++- Select Uke camera, Uke keyboard and FidelityFX on Plasma and group device tools under Uke Control.
++
 +* Sun Dec 13 2026 Uke Maintainers - 1.4.2-1
 +- Allow internal I420 uploads through VA-API while preserving native PRIME and P010 layouts.
 +
