@@ -1,0 +1,209 @@
+From 4d3e59b6d6f0214d8d4a2b9a5990bd2d87ee7c8f Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 23:56:36 +0300
+Subject: [PATCH] Use accepted PCM sample counts for video timestamps
+
+---
+ src/plasmacamera/recordingtimeline.h | 32 ++++++++++--------
+ src/plasmacameramanager.cpp          | 12 ++++---
+ tests/recordingtimeline.cpp          | 49 +++++++++++++++++++---------
+ 3 files changed, 60 insertions(+), 33 deletions(-)
+
+diff --git a/src/plasmacamera/recordingtimeline.h b/src/plasmacamera/recordingtimeline.h
+index ca852ba..5eb95b0 100644
+--- a/src/plasmacamera/recordingtimeline.h
++++ b/src/plasmacamera/recordingtimeline.h
+@@ -2,6 +2,7 @@
+ 
+ #pragma once
+ 
++#include <algorithm>
+ #include <cstdint>
+ #include <optional>
+ 
+@@ -11,40 +12,44 @@ public:
+     void startSegment(std::int64_t nowUs, bool hasAudio)
+     {
+         m_segmentStartUs = nowUs;
+-        m_waitingForAudio = hasAudio && !m_audioTimedOut;
++        m_audioObservationUs.reset();
++        m_usingAudioClock = hasAudio && !m_audioTimedOut;
+     }
+ 
+     void stopSegment(std::int64_t nowUs)
+     {
+-        if (m_segmentStartUs && !m_waitingForAudio) {
++        if (m_segmentStartUs && !m_usingAudioClock) {
+             m_positionUs += nowUs - *m_segmentStartUs;
+         }
+         m_segmentStartUs.reset();
+-        m_waitingForAudio = false;
++        m_usingAudioClock = false;
+     }
+ 
+-    void audioStarted(std::int64_t nowUs, std::int64_t submittedAudioUs)
++    void audioSubmitted(std::int64_t nowUs, std::int64_t submittedAudioUs)
+     {
+-        if (m_waitingForAudio) {
++        if (m_usingAudioClock) {
+             // Qt's encoder assigns audio time from the number of submitted samples.
+             m_positionUs = submittedAudioUs;
+-            m_segmentStartUs = nowUs;
+-            m_waitingForAudio = false;
++            m_audioObservationUs = nowUs;
+         }
+     }
+ 
+-    std::optional<std::int64_t> videoTime(std::int64_t nowUs)
++    std::optional<std::int64_t> videoTime(std::int64_t nowUs, std::int64_t frameDurationUs)
+     {
+         if (!m_segmentStartUs) {
+             return {};
+         }
+-        if (m_waitingForAudio) {
++        if (m_usingAudioClock) {
+             // A stalled audio source must not stop video recording indefinitely.
+             constexpr std::int64_t maximumAudioWaitUs = 500000;
+-            if (nowUs - *m_segmentStartUs < maximumAudioWaitUs) {
+-                return {};
++            if (nowUs - m_audioObservationUs.value_or(*m_segmentStartUs) < maximumAudioWaitUs) {
++                if (!m_audioObservationUs) {
++                    return {};
++                }
++                // Keep the video frame's end within the submitted audio interval.
++                return std::max<std::int64_t>(0, m_positionUs - frameDurationUs);
+             }
+-            m_waitingForAudio = false;
++            m_usingAudioClock = false;
+             m_audioTimedOut = true;
+             m_segmentStartUs = nowUs;
+         }
+@@ -53,7 +58,8 @@ public:
+ 
+ private:
+     std::optional<std::int64_t> m_segmentStartUs;
++    std::optional<std::int64_t> m_audioObservationUs;
+     std::int64_t m_positionUs = 0;
+-    bool m_waitingForAudio = false;
++    bool m_usingAudioClock = false;
+     bool m_audioTimedOut = false;
+ };
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index e497528..4e06f43 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -280,6 +280,7 @@ void PlasmaCameraManager::toggleVideoPause()
+         m_recorder->record();
+     } else {
+         readRecordingAudio();
++        processVideoFrame();
+         m_recorder->pause();
+     }
+ }
+@@ -424,6 +425,9 @@ void PlasmaCameraManager::stopRecordingVideo()
+         return;
+     }
+     readRecordingAudio();
++    if (!videoPaused()) {
++        processVideoFrame();
++    }
+     setIsSavingVideo(true);
+     m_recorder->stop();
+ 
+@@ -970,8 +974,8 @@ void PlasmaCameraManager::readRecordingAudio()
+     }
+     m_audioPending.remove(0, bytes);
+     m_audioFramesSent += buffer.frameCount();
+-    m_recordingTimeline.audioStarted(m_recordingClock.nsecsElapsed() / 1000,
+-                                    format.durationForFrames(m_audioFramesSent));
++    m_recordingTimeline.audioSubmitted(m_recordingClock.nsecsElapsed() / 1000,
++                                       format.durationForFrames(m_audioFramesSent));
+     const auto *raw = buffer.constData<char>();
+     const int sampleWidth = format.bytesPerSample();
+     double peak = 0;
+@@ -1028,11 +1032,11 @@ void PlasmaCameraManager::processVideoFrame()
+         || m_frameNormalFraming != m_plasmaCamera->normalFraming()) {
+         return;
+     }
+-    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000);
++    const qint64 frameLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
++    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000, frameLengthUs);
+     if (!currentUs) {
+         return;
+     }
+-    const qint64 frameLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
+     const qint64 timestamp = m_lastVideoTimestamp < 0 ? 0 : *currentUs;
+     if (m_lastVideoTimestamp >= 0 && timestamp - m_lastVideoTimestamp < frameLengthUs / 2) {
+         return;
+diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
+index 859ef15..64b946f 100644
+--- a/tests/recordingtimeline.cpp
++++ b/tests/recordingtimeline.cpp
+@@ -15,34 +15,51 @@ static void check(bool condition, const char *message)
+ 
+ int main()
+ {
++    constexpr auto frameUs = 40000;
+     RecordingTimeline withAudio;
+     withAudio.startSegment(0, true);
+-    check(!withAudio.videoTime(180000), "Video advanced during audio startup");
+-    withAudio.audioStarted(240000, 20000);
+-    check(withAudio.videoTime(260000) == 40000, "Video lost the first audio sample count");
+-    withAudio.audioStarted(280000, 40000);
+-    check(withAudio.videoTime(280000) == 60000, "A later buffer changed the segment clock");
++    check(!withAudio.videoTime(180000, frameUs), "Video advanced during audio startup");
++    withAudio.audioSubmitted(240000, 20000);
++    check(withAudio.videoTime(260000, frameUs) == 0, "Video lost the first audio sample count");
++    withAudio.audioSubmitted(280000, 60000);
++    check(withAudio.videoTime(320000, frameUs) == 20000, "Video advanced past the captured audio");
++    withAudio.audioSubmitted(1310000, 1080000);
+     withAudio.stopSegment(1320000);
+-    check(!withAudio.videoTime(3000000), "Paused time reached the output");
++    check(!withAudio.videoTime(3000000, frameUs), "Paused time reached the output");
+     withAudio.startSegment(4000000, true);
+-    check(!withAudio.videoTime(4020000), "Video advanced during audio resume");
+-    withAudio.audioStarted(4050000, 1080000);
+-    check(withAudio.videoTime(4080000) == 1110000, "Resume ignored the encoded audio sample count");
++    check(!withAudio.videoTime(4020000, frameUs), "Video advanced during audio resume");
++    withAudio.audioSubmitted(4050000, 1120000);
++    check(withAudio.videoTime(4080000, frameUs) == 1080000, "Resume ignored the encoded audio sample count");
++
++    // A second pause must leave both streams at their last recorded sample time.
++    withAudio.audioSubmitted(5000000, 2000000);
++    check(withAudio.videoTime(5000000, frameUs) == 1960000, "Video did not track the resumed audio stream");
++    withAudio.stopSegment(5010000);
++    withAudio.startSegment(8150000, true);
++    withAudio.audioSubmitted(8240000, 2040000);
++    check(withAudio.videoTime(8250000, frameUs) == 2000000, "Video included the second pause");
+ 
+     RecordingTimeline withoutAudio;
+     withoutAudio.startSegment(0, false);
+-    check(withoutAudio.videoTime(40000) == 40000, "Silent recording waited for audio");
++    check(withoutAudio.videoTime(40000, frameUs) == 40000, "Silent recording waited for audio");
+     withoutAudio.stopSegment(2000000);
+     withoutAudio.startSegment(9000000, false);
+-    check(withoutAudio.videoTime(9040000) == 2040000, "Silent recording retained paused time");
++    check(withoutAudio.videoTime(9040000, frameUs) == 2040000, "Silent recording retained paused time");
+ 
+     RecordingTimeline stalledAudio;
+     stalledAudio.startSegment(0, true);
+-    check(!stalledAudio.videoTime(499999), "Audio fallback started early");
+-    check(stalledAudio.videoTime(500000) == 0, "An unavailable microphone prevented video recording");
+-    stalledAudio.audioStarted(600000, 20000);
+-    check(stalledAudio.videoTime(660000) == 160000, "Late audio jumped the fallback video clock");
++    check(!stalledAudio.videoTime(499999, frameUs), "Audio fallback started early");
++    check(stalledAudio.videoTime(500000, frameUs) == 0, "An unavailable microphone prevented video recording");
++    stalledAudio.audioSubmitted(600000, 20000);
++    check(stalledAudio.videoTime(660000, frameUs) == 160000, "Late audio jumped the fallback video clock");
+     stalledAudio.stopSegment(1500000);
+     stalledAudio.startSegment(2400000, true);
+-    check(stalledAudio.videoTime(2440000) == 1040000, "A failed audio clock blocked video after pause");
++    check(stalledAudio.videoTime(2440000, frameUs) == 1040000, "A failed audio clock blocked video after pause");
++
++    RecordingTimeline interruptedAudio;
++    interruptedAudio.startSegment(0, true);
++    interruptedAudio.audioSubmitted(1000000, 960000);
++    check(interruptedAudio.videoTime(1499999, frameUs) == 920000, "The audio clock drifted while stalled");
++    check(interruptedAudio.videoTime(1500000, frameUs) == 960000, "A stopped microphone prevented video continuation");
++    check(interruptedAudio.videoTime(1540000, frameUs) == 1000000, "Video did not continue from the last audio position");
+ }

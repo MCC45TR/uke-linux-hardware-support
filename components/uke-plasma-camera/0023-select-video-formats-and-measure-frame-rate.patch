@@ -1,0 +1,502 @@
+From feffaf0b9b3d80d79104239c375afe1c9a1cfb4b Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:47:49 +0300
+Subject: [PATCH] Select video formats and measure frame rate
+
+---
+ org.kde.plasma.camera.appdata.xml             |   5 +
+ src/camerasettings.kcfg                       |   3 +
+ .../ui/camera/CameraExtraControls.qml         |  36 ++----
+ src/contents/ui/camera/CameraPage.qml         |  10 +-
+ src/contents/ui/camera/VideoProfileDialog.qml |  82 +++++++++++++
+ .../camera/ViewfinderVideoDurationOverlay.qml |   9 +-
+ src/plasmacameramanager.cpp                   | 113 ++++++++++++++----
+ src/plasmacameramanager.h                     |  10 ++
+ src/resources.qrc                             |   1 +
+ 9 files changed, 217 insertions(+), 52 deletions(-)
+ create mode 100644 src/contents/ui/camera/VideoProfileDialog.qml
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index aabf291..24320fe 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.11.0" date="2026-12-10">
++      <description>
++        <p>Select the recording resolution and frame rate together. Optionally show the measured rate of distinct camera frames during recording.</p>
++      </description>
++    </release>
+     <release version="1.10.1" date="2026-12-10">
+       <description>
+         <p>Correct share dialog sizing so the camera can load the latest capture view.</p>
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index ee929a7..6bb5982 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -30,6 +30,9 @@
+         <entry key="videoStabilization" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="showLiveVideoFps" type="Bool">
++            <default>false</default>
++        </entry>
+         <entry key="videoRecordingFps" type="Int">
+             <default>24</default>
+         </entry>
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index f452d3d..3070fd6 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -22,6 +22,7 @@ Rectangle {
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
+     signal showSensorModes()
++    signal showVideoProfile()
+ 
+     readonly property var proControls: camera.proControls
+     readonly property real controlSize: Kirigami.Units.gridUnit * 2
+@@ -232,34 +233,15 @@ Rectangle {
+                 QQC2.Menu {
+                     id: videoOptions
+                     y: cameraTools.height
+-                    QQC2.Menu {
+-                        id: resolutions
+-                        title: i18n("Video resolution")
+-                        Repeater {
+-                            model: root.captureSession.availableVideoResolutions
+-                            delegate: QQC2.MenuItem {
+-                                required property int modelData
+-                                readonly property var labels: [i18n("Auto"), "540p", "720p", "1080p", "1440p", "2160p"]
+-                                text: labels[modelData]
+-                                checkable: true
+-                                checked: modelData === root.captureSession.videoResolution
+-                                onTriggered: root.captureSession.videoResolution = modelData
+-                            }
+-                        }
++                    QQC2.MenuItem {
++                        text: i18n("Video format")
++                        onTriggered: root.showVideoProfile()
+                     }
+-                    QQC2.Menu {
+-                        id: frameRates
+-                        title: i18n("Frame rate")
+-                        Repeater {
+-                            model: root.captureSession.availableVideoRates
+-                            delegate: QQC2.MenuItem {
+-                                required property int modelData
+-                                text: i18nc("Frames per second", "%1 fps", modelData)
+-                                checkable: true
+-                                checked: modelData === root.captureSession.videoRecordingFps
+-                                onTriggered: root.captureSession.videoRecordingFps = modelData
+-                            }
+-                        }
++                    QQC2.MenuItem {
++                        text: i18n("Show measured camera FPS")
++                        checkable: true
++                        checked: CameraSettings.showLiveVideoFps
++                        onTriggered: CameraSettings.showLiveVideoFps = checked
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Sensor modes")
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 23994e1..9509107 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -201,6 +201,11 @@ Kirigami.Page {
+         captureSession: root.captureSession
+     }
+ 
++    VideoProfileDialog {
++        id: videoProfileDialog
++        captureSession: root.captureSession
++    }
++
+     Dialogs.FileDialog {
+         id: pdfDestination
+         title: i18n("Save scanned document")
+@@ -220,7 +225,8 @@ Kirigami.Page {
+     Viewfinder {
+         id: viewfinder
+         anchors.fill: parent
+-        enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible && !recentCaptureDialog.visible
++        enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible
++            && !recentCaptureDialog.visible && !videoProfileDialog.visible
+ 
+         camera: root.camera
+         captureSession: root.captureSession
+@@ -243,6 +249,7 @@ Kirigami.Page {
+             photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+             documentMode: root.captureMode === CameraPage.CaptureMode.Document
+             onShowSensorModes: sensorModesDialog.open()
++            onShowVideoProfile: videoProfileDialog.open()
+             captureSession: root.captureSession
+             frontFramingEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+@@ -351,6 +358,7 @@ Kirigami.Page {
+ 
+             visible: root.captureSession.isRecordingVideo
+             duration: root.captureSession.recorder.duration
++            measuredFps: CameraSettings.showLiveVideoFps && !root.captureSession.videoPaused ? root.captureSession.measuredVideoFps : 0
+         }
+     }
+ }
+diff --git a/src/contents/ui/camera/VideoProfileDialog.qml b/src/contents/ui/camera/VideoProfileDialog.qml
+new file mode 100644
+index 0000000..2464135
+--- /dev/null
++++ b/src/contents/ui/camera/VideoProfileDialog.qml
+@@ -0,0 +1,82 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
++import org.kde.kirigami as Kirigami
++import org.kde.plasmacamera
++
++Kirigami.Dialog {
++    id: root
++
++    required property PlasmaCameraManager captureSession
++    property var resolutionValues: []
++    property string problem
++
++    title: i18n("Video format")
++    preferredWidth: Kirigami.Units.gridUnit * 20
++    standardButtons: QQC2.Dialog.Cancel
++
++    function refreshRates(desiredRate) {
++        const selected = resolutionValues[resolution.currentIndex];
++        const rates = selected === undefined ? [] : captureSession.videoRatesForResolution(selected);
++        frameRate.model = rates;
++        const previous = rates.indexOf(desiredRate);
++        frameRate.currentIndex = previous >= 0 ? previous : rates.length - 1;
++    }
++
++    onAboutToShow: {
++        problem = "";
++        resolutionValues = captureSession.availableVideoResolutions;
++        const names = [i18n("Auto"), "540p", "720p", "1080p", "1440p", "2160p"];
++        resolution.model = resolutionValues.map(value => names[value]);
++        resolution.currentIndex = Math.max(0, resolutionValues.indexOf(captureSession.videoResolution));
++        refreshRates(captureSession.videoRecordingFps);
++    }
++
++    ColumnLayout {
++        implicitWidth: Kirigami.Units.gridUnit * 18
++        spacing: Kirigami.Units.smallSpacing
++
++        QQC2.Label { text: i18n("Resolution") }
++        QQC2.ComboBox {
++            id: resolution
++            Layout.fillWidth: true
++            Accessible.name: i18n("Resolution")
++            onActivated: root.refreshRates(frameRate.currentValue)
++        }
++        QQC2.Label { text: i18n("Frame rate") }
++        QQC2.ComboBox {
++            id: frameRate
++            Layout.fillWidth: true
++            Accessible.name: i18n("Frame rate")
++            delegate: QQC2.ItemDelegate {
++                required property int modelData
++                width: ListView.view.width
++                text: i18n("%1 fps", modelData)
++                highlighted: frameRate.highlightedIndex === index
++                required property int index
++            }
++            displayText: currentIndex < 0 ? "" : i18n("%1 fps", currentValue)
++        }
++        Kirigami.InlineMessage {
++            Layout.fillWidth: true
++            type: Kirigami.MessageType.Warning
++            visible: root.problem.length > 0
++            text: root.problem
++        }
++    }
++
++    customFooterActions: Kirigami.Action {
++        text: i18n("Use format")
++        icon.name: "dialog-ok-apply-symbolic"
++        enabled: resolution.currentIndex >= 0 && frameRate.currentIndex >= 0
++        onTriggered: {
++            if (root.captureSession.selectVideoProfile(root.resolutionValues[resolution.currentIndex], frameRate.currentValue)) {
++                root.close();
++            } else {
++                root.problem = i18n("This format is no longer available for the active camera.");
++                root.refreshRates(frameRate.currentValue);
++            }
++        }
++    }
++}
+diff --git a/src/contents/ui/camera/ViewfinderVideoDurationOverlay.qml b/src/contents/ui/camera/ViewfinderVideoDurationOverlay.qml
+index e24c8b6..f379b05 100644
+--- a/src/contents/ui/camera/ViewfinderVideoDurationOverlay.qml
++++ b/src/contents/ui/camera/ViewfinderVideoDurationOverlay.qml
+@@ -12,6 +12,7 @@ QQC2.Control {
+     id: root
+ 
+     property real duration
++    property real measuredFps
+ 
+     background: Rectangle {
+         color: Kirigami.Theme.negativeTextColor
+@@ -22,7 +23,7 @@ QQC2.Control {
+     bottomPadding: Kirigami.Units.smallSpacing
+     leftPadding: Kirigami.Units.largeSpacing
+     rightPadding: Kirigami.Units.largeSpacing
+-    width: timeFontMetrics.width + leftPadding + rightPadding
++    width: videoRecordingDurationLabel.implicitWidth + leftPadding + rightPadding
+     height: timeFontMetrics.height + topPadding + bottomPadding
+ 
+     contentItem: Item {
+@@ -44,7 +45,9 @@ QQC2.Control {
+                 return `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+             }
+ 
+-            text: convertMsToDuration(root.duration)
++            text: root.measuredFps > 0 ? i18n("%1 · %2 fps",
++                convertMsToDuration(root.duration), Number(root.measuredFps).toLocaleString(Qt.locale(), "f", 1))
++                : convertMsToDuration(root.duration)
+             color: 'white'
+ 
+             font.weight: Font.Bold
+@@ -57,4 +60,4 @@ QQC2.Control {
+         text: '00:00:00'
+         font.weight: Font.Bold
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 7beaeab..df4ab9d 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -25,6 +25,22 @@
+ #include <memory>
+ #include <utility>
+ 
++namespace
++{
++QSize recordingResolution(PlasmaCameraManager::Resolution resolution)
++{
++    switch (resolution) {
++    case PlasmaCameraManager::Resolution540p: return QSize(960, 540);
++    case PlasmaCameraManager::Resolution720p: return QSize(1280, 720);
++    case PlasmaCameraManager::Resolution1080p: return QSize(1920, 1080);
++    case PlasmaCameraManager::Resolution1440p: return QSize(2560, 1440);
++    case PlasmaCameraManager::Resolution2160p: return QSize(3840, 2160);
++    case PlasmaCameraManager::ResolutionAuto: return {};
++    }
++    return {};
++}
++}
++
+ PlasmaCameraManager::PlasmaCameraManager(QObject *parent)
+     : QObject(parent)
+ #ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
+@@ -315,6 +331,45 @@ QList<int> PlasmaCameraManager::availableVideoResolutions() const
+     return resolutions;
+ }
+ 
++QList<int> PlasmaCameraManager::videoRatesForResolution(int resolution) const
++{
++    if (!availableVideoResolutions().contains(resolution)) {
++        return {};
++    }
++    auto rates = availableVideoRates();
++    const QSize size = recordingResolution(static_cast<Resolution>(resolution));
++    if (size.isEmpty() || !m_plasmaCamera) {
++        return rates;
++    }
++
++    double highestAdvertisedRate = 0;
++    for (const auto &entry : m_plasmaCamera->sensorModes()) {
++        const auto mode = entry.toMap();
++        if (mode.value(QStringLiteral("maximumWidth")).toInt() < size.width()
++            || mode.value(QStringLiteral("maximumHeight")).toInt() < size.height()) {
++            continue;
++        }
++        const auto intervals = mode.value(QStringLiteral("intervals")).toList();
++        for (const auto &entry : intervals) {
++            highestAdvertisedRate = std::max(highestAdvertisedRate, entry.toMap().value(QStringLiteral("fps")).toDouble());
++        }
++    }
++    if (highestAdvertisedRate > 0) {
++        rates.removeIf([limit = qRound(highestAdvertisedRate)](int rate) { return rate > limit; });
++    }
++    return rates;
++}
++
++bool PlasmaCameraManager::selectVideoProfile(int resolution, int fps)
++{
++    if (isRecordingVideo() || isSavingVideo() || !videoRatesForResolution(resolution).contains(fps)) {
++        return false;
++    }
++    setVideoResolution(static_cast<Resolution>(resolution));
++    setVideoRecordingFps(fps);
++    return true;
++}
++
+ bool PlasmaCameraManager::isSavingVideo() const
+ {
+     return m_isSavingVideo;
+@@ -325,7 +380,12 @@ void PlasmaCameraManager::startRecordingVideo()
+     if (!m_recorder || !m_videoFrame.isValid() || isRecordingVideo() || isSavingVideo()) {
+         return;
+     }
+-    const auto rates = availableVideoRates();
++    const auto resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
++    const auto rates = videoRatesForResolution(resolution);
++    if (rates.isEmpty()) {
++        setError(0, NotSupportedFeatureError, i18n("The selected camera has no available video frame rates."));
++        return;
++    }
+     m_activeRecordingFps = std::min(m_videoRecordingFps, float(rates.last()));
+     m_videoFrameTimer.setInterval(qRound(1000.0f / m_activeRecordingFps));
+     updateRecorderSettings();
+@@ -502,6 +562,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, [this]() {
+         if (m_recorder->recorderState() == QMediaRecorder::RecordingState) {
+             m_recordingClock.start();
++            resetMeasuredVideoFps();
+             m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
+             if (m_recordingAudio) {
+                 if (!m_recordingAudioStream) {
+@@ -592,26 +653,7 @@ void PlasmaCameraManager::updateRecorderSettings()
+ 
+     // Set the resolution
+     const Resolution resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
+-    switch (resolution) {
+-    case ResolutionAuto:
+-        m_recorder->setVideoResolution(QSize());
+-        break;
+-    case Resolution540p:
+-        m_recorder->setVideoResolution(QSize(960, 540));
+-        break;
+-    case Resolution720p:
+-        m_recorder->setVideoResolution(QSize(1280, 720));
+-        break;
+-    case Resolution1080p:
+-        m_recorder->setVideoResolution(QSize(1920, 1080));
+-        break;
+-    case Resolution1440p:
+-        m_recorder->setVideoResolution(QSize(2560, 1440));
+-        break;
+-    case Resolution2160p:
+-        m_recorder->setVideoResolution(QSize(3840, 2160));
+-        break;
+-    }
++    m_recorder->setVideoResolution(recordingResolution(resolution));
+ 
+     // Set the frame rate (let recorder decide)
+     // m_recorder->setVideoFrameRate(m_videoRecordingFps);
+@@ -999,6 +1041,9 @@ void PlasmaCameraManager::processVideoFrame()
+ 
+     if (m_videoInput.sendVideoFrame(recordingFrame)) {
+         m_lastVideoTimestamp = timestamp;
++        if (!m_frameRecorded) {
++            measureVideoFrame(timestamp);
++        }
+         m_frameRecorded = true;
+     } else if (!m_droppedFrames) {
+         Q_EMIT framesDropped();
+@@ -1006,6 +1051,32 @@ void PlasmaCameraManager::processVideoFrame()
+     }
+ }
+ 
++void PlasmaCameraManager::resetMeasuredVideoFps()
++{
++    m_videoFpsSampleStart = -1;
++    m_videoFpsSampleFrames = 0;
++    if (m_measuredVideoFps != 0) {
++        m_measuredVideoFps = 0;
++        Q_EMIT measuredVideoFpsChanged();
++    }
++}
++
++void PlasmaCameraManager::measureVideoFrame(qint64 timestamp)
++{
++    if (m_videoFpsSampleStart < 0) {
++        m_videoFpsSampleStart = timestamp;
++        return;
++    }
++    ++m_videoFpsSampleFrames;
++    const qint64 elapsed = timestamp - m_videoFpsSampleStart;
++    if (elapsed >= 1000000) {
++        m_measuredVideoFps = 1000000.0 * m_videoFpsSampleFrames / elapsed;
++        m_videoFpsSampleStart = timestamp;
++        m_videoFpsSampleFrames = 0;
++        Q_EMIT measuredVideoFpsChanged();
++    }
++}
++
+ void PlasmaCameraManager::updateFromOrientationSensor()
+ {
+     QOrientationReading *reading = m_orientationSensor.reading();
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 78379f9..7cef9db 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -72,6 +72,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(double microphoneLevel READ microphoneLevel NOTIFY microphoneLevelChanged)
+     Q_PROPERTY(QList<int> availableVideoRates READ availableVideoRates NOTIFY videoCapabilitiesChanged)
+     Q_PROPERTY(QList<int> availableVideoResolutions READ availableVideoResolutions NOTIFY videoCapabilitiesChanged)
++    Q_PROPERTY(double measuredVideoFps READ measuredVideoFps NOTIFY measuredVideoFpsChanged)
+     Q_PROPERTY(bool isRecordingVideo READ isRecordingVideo NOTIFY isRecordingVideoChanged)
+     Q_PROPERTY(bool isSavingVideo READ isSavingVideo NOTIFY isSavingVideoChanged)
+ 
+@@ -185,6 +186,9 @@ public:
+     void setVideoStabilization(bool enabled);
+     QList<int> availableVideoRates() const;
+     QList<int> availableVideoResolutions() const;
++    double measuredVideoFps() const { return m_measuredVideoFps; }
++    Q_INVOKABLE QList<int> videoRatesForResolution(int resolution) const;
++    Q_INVOKABLE bool selectVideoProfile(int resolution, int fps);
+     Q_INVOKABLE void toggleVideoPause();
+     bool isSavingVideo() const;
+ 
+@@ -219,6 +223,7 @@ Q_SIGNALS:
+     void microphoneLevelChanged();
+     void videoStabilizationChanged();
+     void videoCapabilitiesChanged();
++    void measuredVideoFpsChanged();
+     void videoRecordingFpsChanged(float fps);
+     void videoResolutionChanged();
+     void videoCodecChanged();
+@@ -291,6 +296,8 @@ private:
+     void stopRecordingAudio();
+     QImage stabilizeVideoFrame(const QImage &image);
+     void rememberCapture(const QString &filename);
++    void resetMeasuredVideoFps();
++    void measureVideoFrame(qint64 timestamp);
+ 
+     /*!
+      * Writes EXIF data based on the current camera state to the given fileName.
+@@ -330,6 +337,9 @@ private:
+     QElapsedTimer m_recordingClock;
+     qint64 m_prePauseRecordingUs = 0;
+     qint64 m_lastVideoTimestamp = -1;
++    qint64 m_videoFpsSampleStart = -1;
++    int m_videoFpsSampleFrames = 0;
++    double m_measuredVideoFps = 0;
+     QSize m_framingSize;
+     QImage m_previousMotionSample;
+     QPointF m_videoShift;
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 6c7957b..18c0455 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -19,6 +19,7 @@
+         <file alias="camera/CaptureController.qml">contents/ui/camera/CaptureController.qml</file>
+         <file alias="camera/PreviewArea.qml">contents/ui/camera/PreviewArea.qml</file>
+         <file alias="camera/RecentCaptureDialog.qml">contents/ui/camera/RecentCaptureDialog.qml</file>
++        <file alias="camera/VideoProfileDialog.qml">contents/ui/camera/VideoProfileDialog.qml</file>
+         <file alias="camera/TimerSelectStrip.qml">contents/ui/camera/TimerSelectStrip.qml</file>
+         <file alias="camera/Viewfinder.qml">contents/ui/camera/Viewfinder.qml</file>
+         <file alias="camera/ViewfinderTimerOverlay.qml">contents/ui/camera/ViewfinderTimerOverlay.qml</file>
+-- 
+2.56.1
+

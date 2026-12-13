@@ -1,0 +1,1363 @@
+From 8c9b7136dcd5e4c5f74efb92ec64991ae2917746 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 19:39:36 +0300
+Subject: [PATCH] Add timed camera flash and digital zoom controls
+
+---
+ org.kde.plasma.camera.appdata.xml             |   5 +
+ po/tr/plasma-camera.po                        |  33 ++-
+ src/CMakeLists.txt                            |   5 +
+ src/contents/ui/ZoomControl.qml               | 100 ++------
+ .../ui/camera/CameraExtraControls.qml         |  57 ++++-
+ src/contents/ui/camera/CameraPage.qml         |  20 +-
+ src/contents/ui/camera/Viewfinder.qml         |  28 ++-
+ src/contents/ui/main.qml                      |   4 +-
+ src/main.cpp                                  |   5 +
+ src/plasmacamera.cpp                          |  58 +++++
+ src/plasmacamera.h                            |  15 ++
+ src/plasmacamera/cameraflash.cpp              | 213 ++++++++++++++++++
+ src/plasmacamera/cameraflash.h                |  44 ++++
+ src/plasmacamera/framing.h                    |  17 +-
+ src/plasmacamera/worker.cpp                   | 174 ++++++++++++--
+ src/plasmacamera/worker.h                     |  16 ++
+ src/plasmacameramanager.cpp                   |  16 +-
+ src/plasmacameramanager.h                     |   1 +
+ tests/focusgeometry.cpp                       |   4 +
+ tests/procontrols.cpp                         |  13 ++
+ 20 files changed, 711 insertions(+), 117 deletions(-)
+ create mode 100644 src/plasmacamera/cameraflash.cpp
+ create mode 100644 src/plasmacamera/cameraflash.h
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 6e1dbe0..3b0068f 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.5.0" date="2026-12-09">
++      <description>
++        <p>Add flash modes for compatible rear cameras and a pinch gesture and slider for digital zoom.</p>
++      </description>
++    </release>
+     <release version="1.4.0" date="2026-12-09">
+       <description>
+         <p>Add individual viewfinder toolbar controls for Pro settings and shorten the rear focus path for repeated taps on a confirmed target.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 54d6c8b..0f84b16 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -289,9 +289,6 @@ msgstr "Devin Lin"
+ #~ msgid "Self-timer"
+ #~ msgstr "Geri sayım"
+ 
+-#~ msgid "Off"
+-#~ msgstr "Kapalı"
+-
+ #~ msgid "2 s"
+ #~ msgstr "2 s"
+ 
+@@ -365,3 +362,33 @@ msgstr "Varsayılan"
+ 
+ msgid "Tap to focus"
+ msgstr "Dokunarak odakla"
++
++msgid "Flash"
++msgstr "Flaş"
++
++msgid "Off"
++msgstr "Kapalı"
++
++msgid "On when taking a photo"
++msgstr "Çekimde açık"
++
++msgid "Continuous light"
++msgstr "Sürekli ışık"
++
++msgid "Zoom"
++msgstr "Yakınlaştırma"
++
++msgid "Reset zoom"
++msgstr "Yakınlaştırmayı sıfırla"
++
++msgid "The camera light stopped."
++msgstr "Kamera ışığı söndü."
++
++msgid "The camera flash is unavailable."
++msgstr "Kamera flaşı kullanılamıyor."
++
++msgid "The camera light could not be turned on."
++msgstr "Kamera ışığı açılamadı."
++
++msgid "The camera could not capture a frame with the flash."
++msgstr "Kamera flaşlı kareyi çekemedi."
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 65f6610..ebfdf57 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -9,6 +9,7 @@ set(plasma-camera_SRCS
+     plasmacamera.cpp
+     plasmacameramanager.cpp
+     softwareviewfinder.cpp
++    plasmacamera/cameraflash.cpp
+     plasmacamera/converter.cpp
+     plasmacamera/image.cpp
+     plasmacamera/path.cpp
+@@ -56,6 +57,10 @@ if(ANDROID)
+         crosshairs-symbolic
+         view-list-details-symbolic
+         view-statistics-symbolic
++        zoom-original-symbolic
++        flash-symbolic
++        flashlight-off-symbolic
++        flashlight-on-symbolic
+         dialog-error-symbolic
+         media-playback-start
+         media-playback-stop
+diff --git a/src/contents/ui/ZoomControl.qml b/src/contents/ui/ZoomControl.qml
+index 2e6d24b..0294f89 100644
+--- a/src/contents/ui/ZoomControl.qml
++++ b/src/contents/ui/ZoomControl.qml
+@@ -2,87 +2,37 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
+ import org.kde.kirigami as Kirigami
+-import QtMultimedia
+-
+-
+-Item {
+-    id: zoomControl
+-
+-    property real currentZoom: 1
+-    property real maximumZoom: 1
+ 
++RowLayout {
++    id: root
++    required property real currentZoom
+     signal zoomTo(real value)
+ 
+-    visible: zoomControl.maximumZoom > 1
+-
+-    MouseArea {
+-        id: mouseArea
+-
+-        property real initialZoom: 0
+-        property real initialPos: 0
+-
+-        anchors.fill: parent
+-        onPressed: {
+-            initialPos = mouseY;
+-            initialZoom = zoomControl.currentZoom;
+-        }
+-        onPositionChanged: {
+-            if (pressed) {
+-                var target = initialZoom * Math.pow(5, (initialPos - mouseY) / zoomControl.height);
+-                target = Math.max(1, Math.min(target, zoomControl.maximumZoom));
+-                zoomControl.zoomTo(target);
+-            }
+-        }
++    QQC2.ToolButton {
++        icon.name: "zoom-original-symbolic"
++        text: i18n("Reset zoom")
++        display: QQC2.ToolButton.IconOnly
++        enabled: root.currentZoom > 1
++        onClicked: root.zoomTo(1)
++        QQC2.ToolTip.visible: hovered || down
++        QQC2.ToolTip.text: text
+     }
+ 
+-    Item {
+-        id: bar
+-
+-        x: 16
+-        y: parent.height / 4
+-        width: 24
+-        height: parent.height / 2
+-
+-        Rectangle {
+-            anchors.fill: parent
+-            smooth: true
+-            radius: 8
+-            border.color: "white"
+-            border.width: 2
+-            color: "black"
+-            opacity: 0.3
+-        }
+-
+-        Rectangle {
+-            id: groove
+-
+-            x: 0
+-            y: parent.height * (1 - (zoomControl.currentZoom - 1) / (zoomControl.maximumZoom - 1))
+-            width: parent.width
+-            height: parent.height - y
+-            smooth: true
+-            radius: Kirigami.Units.gridUnit * 0.5
+-            color: "white"
+-            opacity: 0.5
+-        }
+-
+-        Text {
+-            id: zoomText
+-
+-            y: Math.min(parent.height - height, Math.max(0, groove.y - height / 2))
+-            text: "x" + Math.round(zoomControl.currentZoom * 100) / 100
+-            font.bold: true
+-            color: "white"
+-            style: Text.Raised
+-            styleColor: "black"
+-            opacity: 0.85
+-            font.pixelSize: Kirigami.Units.gridUnit
++    QQC2.Slider {
++        Layout.fillWidth: true
++        Accessible.name: i18n("Zoom")
++        from: 1
++        to: 4
++        stepSize: 0.05
++        value: root.currentZoom
++        onMoved: root.zoomTo(value)
++    }
+ 
+-            anchors {
+-                right: bar.left
+-                rightMargin: Kirigami.Units.gridUnit * 1
+-            }
+-        }
++    QQC2.Label {
++        Layout.minimumWidth: Kirigami.Units.gridUnit * 3
++        text: i18nc("zoom factor", "%1×", Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 1))
+     }
+ }
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index dd938a0..e92a354 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -16,6 +16,7 @@ Rectangle {
+     required property bool audioRecordingEnabledShown
+     required property PlasmaCamera camera
+     required property bool frontFramingEnabled
++    required property bool photoMode
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
+ 
+@@ -48,7 +49,7 @@ Rectangle {
+         Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+ 
+         RowLayout {
+-            visible: root.hasFrontFraming || root.audioRecordingEnabledShown
++            visible: root.hasFrontFraming || root.audioRecordingEnabledShown || root.camera.flashAvailable
+ 
+             spacing: Kirigami.Units.largeSpacing
+             Layout.fillWidth: true
+@@ -81,6 +82,60 @@ Rectangle {
+                 }
+             }
+ 
++            QQC2.ToolButton {
++                id: flashButton
++
++                visible: root.camera.available && root.camera.flashAvailable
++                enabled: !root.camera.busy
++                text: i18n("Flash")
++                display: QQC2.ToolButton.IconOnly
++                icon.name: root.camera.flashMode === PlasmaCamera.FlashOff ? "flashlight-off-symbolic"
++                    : root.camera.flashMode === PlasmaCamera.FlashTorch ? "flashlight-on-symbolic" : "flash-symbolic"
++                icon.color: Kirigami.Theme.textColor
++                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.text: text
++                onClicked: flashMenu.open()
++
++                QQC2.Menu {
++                    id: flashMenu
++                    y: flashButton.height
++                    QQC2.ButtonGroup { id: flashModes }
++
++                    QQC2.MenuItem {
++                        text: i18n("Auto")
++                        visible: root.photoMode
++                        height: visible ? implicitHeight : 0
++                        checkable: true
++                        checked: root.camera.flashMode === PlasmaCamera.FlashAuto
++                        QQC2.ButtonGroup.group: flashModes
++                        onTriggered: root.camera.flashMode = PlasmaCamera.FlashAuto
++                    }
++                    QQC2.MenuItem {
++                        text: i18n("Off")
++                        checkable: true
++                        checked: root.camera.flashMode === PlasmaCamera.FlashOff
++                        QQC2.ButtonGroup.group: flashModes
++                        onTriggered: root.camera.flashMode = PlasmaCamera.FlashOff
++                    }
++                    QQC2.MenuItem {
++                        text: i18n("On when taking a photo")
++                        visible: root.photoMode
++                        height: visible ? implicitHeight : 0
++                        checkable: true
++                        checked: root.camera.flashMode === PlasmaCamera.FlashOn
++                        QQC2.ButtonGroup.group: flashModes
++                        onTriggered: root.camera.flashMode = PlasmaCamera.FlashOn
++                    }
++                    QQC2.MenuItem {
++                        text: i18n("Continuous light")
++                        checkable: true
++                        checked: root.camera.flashMode === PlasmaCamera.FlashTorch
++                        QQC2.ButtonGroup.group: flashModes
++                        onTriggered: root.camera.flashMode = PlasmaCamera.FlashTorch
++                    }
++                }
++            }
++
+             QQC2.ToolButton {
+                 id: audioRecordingButton
+                 icon.name: root.audioRecordingEnabled ? 'microphone-sensitivity-high-symbolic' : 'microphone-sensitivity-muted-symbolic'
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 0902d55..2514dc6 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -13,6 +13,7 @@ import QtMultimedia
+ import org.kde.kirigami as Kirigami
+ 
+ import org.kde.plasmacamera
++import ".."
+ 
+ Kirigami.Page {
+     id: root
+@@ -112,7 +113,7 @@ Kirigami.Page {
+ 
+         camera: root.camera
+         captureSession: root.captureSession
+-        bottomMargin: controlContainer.height
++        bottomMargin: controlContainer.height + zoomControls.height
+         topControlsHeight: cameraExtraControls.height
+ 
+         // Header controls
+@@ -125,12 +126,27 @@ Kirigami.Page {
+             audioRecordingEnabled: root.captureSession.audioRecordingEnabled
+             audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+             camera: root.camera
++            photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+             frontFramingEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+ 
+             onAudioEnabledChangeRequested: (enabled) => root.captureSession.audioRecordingEnabled = enabled;
+         }
+ 
++        ZoomControl {
++            id: zoomControls
++            anchors.bottom: controlContainer.top
++            anchors.horizontalCenter: parent.horizontalCenter
++            width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
++            height: visible ? implicitHeight : 0
++            visible: root.camera.available
++            enabled: !root.camera.busy && !root.captureController.captureTimerRunning
++            currentZoom: root.camera.zoom
++            onZoomTo: value => root.camera.zoom = value
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++        }
++
+         // Footer controls
+         CameraControls {
+             id: controlContainer
+@@ -169,7 +185,7 @@ Kirigami.Page {
+         ViewfinderVideoDurationOverlay {
+             anchors.horizontalCenter: parent.horizontalCenter
+             anchors.bottom: parent.bottom
+-            anchors.bottomMargin: controlContainer.height + Kirigami.Units.largeSpacing
++            anchors.bottomMargin: controlContainer.height + zoomControls.height + Kirigami.Units.largeSpacing
+ 
+             visible: root.captureSession.isRecordingVideo
+             duration: root.captureSession.recorder.duration
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index 21cbbca..f044bfc 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -57,13 +57,14 @@ Rectangle {
+ 
+     TapHandler {
+         parent: focusArea
+-        enabled: root.camera.touchFocusAvailable && root.camera.available && !root.camera.busy
++        enabled: root.camera.touchFocusAvailable && root.camera.available && !root.camera.busy && !pinchZoom.active
+         onTapped: (eventPoint) => {
+             const point = eventPoint.position;
+             if (point.x < 0 || point.y < 0 || point.x >= focusArea.width || point.y >= focusArea.height) {
+                 return;
+             }
+-            if (focusArea.mapToItem(root, point).y < root.topControlsHeight) {
++            const viewY = focusArea.mapToItem(root, point).y;
++            if (viewY < root.topControlsHeight || viewY >= root.height - root.bottomMargin) {
+                 return;
+             }
+             const normalized = Qt.point(point.x / focusArea.width, point.y / focusArea.height);
+@@ -74,6 +75,29 @@ Rectangle {
+         }
+     }
+ 
++    PinchHandler {
++        id: pinchZoom
++        parent: focusArea
++        target: null
++        enabled: root.camera.available && !root.camera.busy
++        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
++        property real initialZoom: 1
++        property bool startedOverPicture: false
++
++        onActiveChanged: {
++            if (active) {
++                initialZoom = root.camera.zoom;
++                const point = focusArea.mapToItem(root, centroid.position);
++                startedOverPicture = point.y >= root.topControlsHeight && point.y < root.height - root.bottomMargin;
++            }
++        }
++        onActiveScaleChanged: {
++            if (active && startedOverPicture) {
++                root.camera.zoom = initialZoom * activeScale;
++            }
++        }
++    }
++
+     Item {
+         id: focusArea
+ 
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 2b29017..3020a45 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -69,8 +69,8 @@ Kirigami.ApplicationWindow {
+             CameraSettings.cameraDeviceId = mainCamera.cameraDevice;
+         }
+ 
+-        onErrorOccurred: {
+-            showPassiveNotification(i18n("An error occurred: \"%1\". Please consider restarting the application if it stopped working.", mainCamera.errorString));
++        onErrorOccurred: error => {
++            showPassiveNotification(i18n("An error occurred: \"%1\". Please consider restarting the application if it stopped working.", error));
+         }
+     }
+ 
+diff --git a/src/main.cpp b/src/main.cpp
+index 12a1293..dff3c21 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -14,6 +14,7 @@
+ 
+ #include "plasmacamera.h"
+ #include "plasmacameramanager.h"
++#include "plasmacamera/cameraflash.h"
+ #include "softwareviewfinder.h"
+ #include "camerasettings.h"
+ 
+@@ -33,6 +34,10 @@ constexpr auto URI = "org.kde.plasmacamera";
+ 
+ Q_DECL_EXPORT int main(int argc, char *argv[])
+ {
++    if (argc == 3 && QByteArrayView(argv[1]) == "--uke-camera-torch-worker") {
++        return runCameraTorch(QString::fromLocal8Bit(argv[2]));
++    }
++
+     // Use ffmpeg and force software encoding by removing all hardware encoding methods
+     /*
+      * On the pixel 3a, we by default try to use hardware encoding, however, it doesn't work
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 5fb2ee1..065f3d6 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -107,6 +107,15 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+ 
+     // get errors from the camera worker
+     connect(m_cameraWorker, &Worker::errorOccurred, this, &PlasmaCamera::setError);
++    connect(m_cameraWorker, &Worker::flashError, this, [this](const QString &error, bool capture) {
++        if (capture) {
++            setBusy(false);
++        } else {
++            m_flashMode = FlashOff;
++            Q_EMIT flashStateChanged();
++        }
++        Q_EMIT errorOccurred(error);
++    });
+ 
+     connect(this, &PlasmaCamera::settingsChanged, this, &PlasmaCamera::proControlsChanged);
+ 
+@@ -441,6 +450,47 @@ void PlasmaCamera::setFrontWideAngle(bool wide)
+     Q_EMIT frontWideAngleChanged();
+ }
+ 
++double PlasmaCamera::zoom() const
++{
++    return m_zoom;
++}
++
++void PlasmaCamera::setZoom(double zoom)
++{
++    if (!isAvailable() || busy() || !std::isfinite(zoom)) {
++        return;
++    }
++    const double value = qBound(1.0, zoom, 4.0);
++    if (qFuzzyCompare(value, m_zoom)) {
++        return;
++    }
++    m_zoom = value;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setZoom, Qt::QueuedConnection, value);
++    Q_EMIT zoomChanged();
++}
++
++bool PlasmaCamera::flashAvailable() const
++{
++    return m_flashAvailable;
++}
++
++PlasmaCamera::FlashMode PlasmaCamera::flashMode() const
++{
++    return m_flashMode;
++}
++
++void PlasmaCamera::setFlashMode(FlashMode mode)
++{
++    if (mode < FlashOff || mode > FlashTorch || mode == m_flashMode
++        || (mode != FlashOff && (!isAvailable() || busy() || !m_flashAvailable))) {
++        return;
++    }
++    m_flashMode = mode;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setFlashMode, Qt::QueuedConnection,
++                              static_cast<CameraFlashMode>(mode));
++    Q_EMIT flashStateChanged();
++}
++
+ bool PlasmaCamera::busy() const
+ {
+     return m_busy;
+@@ -735,6 +785,11 @@ void PlasmaCamera::startCameraInternal()
+ 
+     resetTouchFocus();
+     m_camera = camera;
++    m_zoom = 1;
++    m_flashMode = FlashOff;
++    m_flashAvailable = !CameraFlash::deviceForCamera(m_cameraId).isEmpty();
++    Q_EMIT flashStateChanged();
++    Q_EMIT zoomChanged();
+     Q_EMIT cameraDeviceChanged(m_cameraId);
+     Q_EMIT frontCameraChanged();
+ 
+@@ -756,6 +811,9 @@ void PlasmaCamera::stopCameraInternal()
+     // Clear the current camera
+     m_cameraId.clear();
+     m_camera.reset();
++    m_flashMode = FlashOff;
++    m_flashAvailable = false;
++    Q_EMIT flashStateChanged();
+     Q_EMIT frontCameraChanged();
+ 
+     // After the camera is stopped, the worker will set this state to Ready
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 15e1754..799729a 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -55,6 +55,9 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(QString cameraDevice READ cameraDevice WRITE setCameraDevice NOTIFY cameraDeviceChanged)
+     Q_PROPERTY(bool frontCamera READ frontCamera NOTIFY frontCameraChanged)
+     Q_PROPERTY(bool frontWideAngle READ frontWideAngle WRITE setFrontWideAngle NOTIFY frontWideAngleChanged)
++    Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
++    Q_PROPERTY(bool flashAvailable READ flashAvailable NOTIFY flashStateChanged)
++    Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
+     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
+ 
+     // Focus
+@@ -139,6 +142,13 @@ public:
+     bool frontWideAngle() const;
+     bool normalFraming() const;
+     void setFrontWideAngle(bool wide);
++    double zoom() const;
++    void setZoom(double zoom);
++    enum FlashMode { FlashOff, FlashAuto, FlashOn, FlashTorch };
++    Q_ENUM(FlashMode)
++    bool flashAvailable() const;
++    FlashMode flashMode() const;
++    void setFlashMode(FlashMode mode);
+     Q_INVOKABLE void applyExposurePreset(int shutterUs);
+ 
+     /*!
+@@ -191,6 +201,8 @@ Q_SIGNALS:
+     void cameraDeviceChanged(const QString &cameraDevice);
+     void frontCameraChanged();
+     void frontWideAngleChanged();
++    void zoomChanged();
++    void flashStateChanged();
+     void cameraFormatChanged();
+     void busyChanged();
+     void touchFocusChanged();
+@@ -299,6 +311,9 @@ private:
+     QString m_errorString;
+ 
+     float m_fps = 30.0f;
++    double m_zoom = 1;
++    FlashMode m_flashMode = FlashOff;
++    bool m_flashAvailable = false;
+ 
+     // The amount of degrees to rotate captured input by.
+     int m_softwareRotationDegrees = 0;
+diff --git a/src/plasmacamera/cameraflash.cpp b/src/plasmacamera/cameraflash.cpp
+new file mode 100644
+index 0000000..ab1c7de
+--- /dev/null
++++ b/src/plasmacamera/cameraflash.cpp
+@@ -0,0 +1,213 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "cameraflash.h"
++
++#include <QDir>
++#include <QFile>
++#include <QFileInfo>
++
++#include <cstdio>
++
++#ifdef Q_OS_LINUX
++#include <cerrno>
++#include <fcntl.h>
++#include <linux/videodev2.h>
++#include <sys/file.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++
++namespace
++{
++QByteArray readAttribute(const QString &path)
++{
++    QFile file(path);
++    return file.open(QIODevice::ReadOnly) ? file.read(4096) : QByteArray{};
++}
++
++int flashIoctl(int fd, unsigned long request, void *data)
++{
++    int result;
++    do {
++        result = ioctl(fd, request, data);
++    } while (result < 0 && errno == EINTR);
++    return result;
++}
++}
++#endif
++
++QString CameraFlash::deviceForCamera(const QString &cameraId)
++{
++#ifdef Q_OS_LINUX
++    if (!cameraId.startsWith(QStringLiteral("/base/")) || QDir::cleanPath(cameraId) != cameraId
++        || !readAttribute(QStringLiteral("/proc/device-tree/compatible")).split('\0').contains("xiaomi,uke")) {
++        return {};
++    }
++    const auto flash = readAttribute(QStringLiteral("/sys/firmware/devicetree") + cameraId + QStringLiteral("/flash-leds"));
++    if (flash.size() != 4 || flash == QByteArray(4, '\0')) {
++        return {};
++    }
++    const QDir video(QStringLiteral("/sys/class/video4linux"));
++    QString match;
++    for (const auto &entry : video.entryList({QStringLiteral("v4l-subdev*")}, QDir::Dirs | QDir::NoDotAndDotDot)) {
++        const auto node = video.filePath(entry + QStringLiteral("/"));
++        if (readAttribute(node + QStringLiteral("name")).trimmed() != "uke:white:torch"
++            || readAttribute(node + QStringLiteral("device/of_node/led-0/phandle")) != flash) {
++            continue;
++        }
++        if (!match.isEmpty()) {
++            return {};
++        }
++        const QString device = QStringLiteral("/dev/") + entry;
++        if (QFileInfo(device).isWritable()) {
++            match = device;
++        }
++    }
++    return match;
++#else
++    Q_UNUSED(cameraId)
++    return {};
++#endif
++}
++
++CameraFlash::CameraFlash(int fd) : m_fd(fd) {}
++
++std::unique_ptr<CameraFlash> CameraFlash::open(const QString &device)
++{
++#ifdef Q_OS_LINUX
++    if (device.isEmpty()
++        || readAttribute(QStringLiteral("/sys/class/leds/uke:white:torch/brightness")).trimmed() != "0") {
++        return {};
++    }
++    const int fd = ::open(QFile::encodeName(device).constData(), O_RDWR | O_NOFOLLOW | O_CLOEXEC);
++    if (fd < 0) {
++        return {};
++    }
++    auto flash = std::unique_ptr<CameraFlash>(new CameraFlash(fd));
++    if (::flock(fd, LOCK_EX | LOCK_NB) != 0
++        || flash->value(V4L2_CID_FLASH_LED_MODE) != V4L2_FLASH_LED_MODE_NONE) {
++        return {};
++    }
++    return flash;
++#else
++    Q_UNUSED(device)
++    return {};
++#endif
++}
++
++CameraFlash::~CameraFlash()
++{
++#ifdef Q_OS_LINUX
++    stop();
++    ::close(m_fd);
++#endif
++}
++
++std::optional<int> CameraFlash::value(unsigned int control)
++{
++#ifdef Q_OS_LINUX
++    v4l2_control request{control, 0};
++    if (flashIoctl(m_fd, VIDIOC_G_CTRL, &request) == 0) {
++        return request.value;
++    }
++#else
++    Q_UNUSED(control)
++#endif
++    return {};
++}
++
++bool CameraFlash::set(unsigned int control, int value)
++{
++#ifdef Q_OS_LINUX
++    v4l2_control request{control, value};
++    return flashIoctl(m_fd, VIDIOC_S_CTRL, &request) == 0;
++#else
++    Q_UNUSED(control)
++    Q_UNUSED(value)
++    return false;
++#endif
++}
++
++std::optional<int> CameraFlash::strobe(int durationUs)
++{
++#ifdef Q_OS_LINUX
++    v4l2_queryctrl timeout{.id = V4L2_CID_FLASH_TIMEOUT};
++    v4l2_queryctrl intensity{.id = V4L2_CID_FLASH_INTENSITY};
++    if (flashIoctl(m_fd, VIDIOC_QUERYCTRL, &timeout) != 0 || timeout.step <= 0
++        || durationUs <= 0 || durationUs > timeout.maximum
++        || flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0 || intensity.minimum <= 0) {
++        return {};
++    }
++    const int steps = (qMax(0, durationUs - timeout.minimum) + timeout.step - 1) / timeout.step;
++    const int duration = timeout.minimum + steps * timeout.step;
++    const auto previousTimeout = value(V4L2_CID_FLASH_TIMEOUT);
++    const auto previousIntensity = value(V4L2_CID_FLASH_INTENSITY);
++    if (duration > timeout.maximum || !previousTimeout || !previousIntensity) {
++        return {};
++    }
++    m_originalTimeout = previousTimeout;
++    m_originalIntensity = previousIntensity;
++    if (set(V4L2_CID_FLASH_TIMEOUT, duration)
++        && set(V4L2_CID_FLASH_INTENSITY, intensity.minimum)
++        && set(V4L2_CID_FLASH_LED_MODE, V4L2_FLASH_LED_MODE_FLASH)
++        && set(V4L2_CID_FLASH_STROBE)) {
++        return duration;
++    }
++#else
++    Q_UNUSED(durationUs)
++#endif
++    return {};
++}
++
++bool CameraFlash::torch()
++{
++#ifdef Q_OS_LINUX
++    v4l2_queryctrl intensity{.id = V4L2_CID_FLASH_TORCH_INTENSITY};
++    if (flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0 || intensity.minimum <= 0) {
++        return false;
++    }
++    m_originalTorchIntensity = value(V4L2_CID_FLASH_TORCH_INTENSITY);
++    return m_originalTorchIntensity && set(V4L2_CID_FLASH_TORCH_INTENSITY, intensity.minimum)
++        && set(V4L2_CID_FLASH_LED_MODE, V4L2_FLASH_LED_MODE_TORCH);
++#else
++    return false;
++#endif
++}
++
++bool CameraFlash::stop()
++{
++#ifdef Q_OS_LINUX
++    if (!m_originalTimeout && !m_originalTorchIntensity) {
++        return true;
++    }
++    if (m_originalTimeout) {
++        set(V4L2_CID_FLASH_STROBE_STOP);
++    }
++    if (!set(V4L2_CID_FLASH_LED_MODE, V4L2_FLASH_LED_MODE_NONE)) {
++        return false;
++    }
++    if (m_originalTimeout) {
++        set(V4L2_CID_FLASH_TIMEOUT, *m_originalTimeout);
++        set(V4L2_CID_FLASH_INTENSITY, *m_originalIntensity);
++        m_originalTimeout.reset();
++        m_originalIntensity.reset();
++    }
++    if (m_originalTorchIntensity) {
++        set(V4L2_CID_FLASH_TORCH_INTENSITY, *m_originalTorchIntensity);
++        m_originalTorchIntensity.reset();
++    }
++#endif
++    return true;
++}
++
++int runCameraTorch(const QString &cameraId)
++{
++    auto flash = CameraFlash::open(CameraFlash::deviceForCamera(cameraId));
++    if (!flash || !flash->torch()) {
++        return 1;
++    }
++    std::fputs("ready\n", stdout);
++    std::fflush(stdout);
++    // The application owns the pipe. A normal close or process exit ends the lease.
++    std::getchar();
++    return flash->stop() ? 0 : 1;
++}
+diff --git a/src/plasmacamera/cameraflash.h b/src/plasmacamera/cameraflash.h
+new file mode 100644
+index 0000000..2f85da6
+--- /dev/null
++++ b/src/plasmacamera/cameraflash.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <QString>
++
++#include <memory>
++#include <optional>
++
++enum class CameraFlashMode { Off, Auto, On, Torch };
++
++constexpr bool cameraFrameLit(qint64 timestamp, qint64 frameUs, qint64 exposureUs,
++                              qint64 strobeStart, qint64 strobeEnd)
++{
++    return frameUs >= 10000 && frameUs <= 100000 && exposureUs > 0 && exposureUs <= frameUs
++        && timestamp >= strobeStart + (frameUs + exposureUs) * 1000 && timestamp <= strobeEnd;
++}
++
++class CameraFlash
++{
++public:
++    static QString deviceForCamera(const QString &cameraId);
++    static std::unique_ptr<CameraFlash> open(const QString &device);
++    ~CameraFlash();
++
++    CameraFlash(const CameraFlash &) = delete;
++    CameraFlash &operator=(const CameraFlash &) = delete;
++
++    std::optional<int> strobe(int durationUs);
++    bool torch();
++    bool stop();
++
++private:
++    explicit CameraFlash(int fd);
++    bool set(unsigned int control, int value = 0);
++    std::optional<int> value(unsigned int control);
++
++    int m_fd;
++    std::optional<int> m_originalTimeout;
++    std::optional<int> m_originalIntensity;
++    std::optional<int> m_originalTorchIntensity;
++};
++
++int runCameraTorch(const QString &cameraId);
+diff --git a/src/plasmacamera/framing.h b/src/plasmacamera/framing.h
+index 876c2fe..72ca737 100644
+--- a/src/plasmacamera/framing.h
++++ b/src/plasmacamera/framing.h
+@@ -4,23 +4,24 @@
+ 
+ #include <QRect>
+ 
+-inline QRect cameraFrameRect(QSize frame, bool normalFraming)
++inline QRect cameraFrameRect(QSize frame, bool normalFraming, double zoom = 1)
+ {
+-    // The Normal view is a centered crop. Even dimensions suit video encoders.
+-    if (!normalFraming || frame.width() < 8 || frame.height() < 8) {
++    // Normal starts at a centered crop. Digital zoom narrows either starting view.
++    if ((!normalFraming && zoom <= 1) || frame.width() < 8 || frame.height() < 8) {
+         return QRect(QPoint(), frame);
+     }
+-    const int width = (qint64(frame.width()) * 3 / 8) * 2;
+-    const int height = (qint64(frame.height()) * 3 / 8) * 2;
++    const double scale = (normalFraming ? 0.75 : 1.0) / qBound(1.0, zoom, 4.0);
++    const int width = qMax(2, int(frame.width() * scale / 2) * 2);
++    const int height = qMax(2, int(frame.height() * scale / 2) * 2);
+     return QRect((frame.width() - width) / 2, (frame.height() - height) / 2, width, height);
+ }
+ 
+-inline QRectF visibleCameraArea(QSize frame, bool normalFraming)
++inline QRectF visibleCameraArea(QSize frame, bool normalFraming, double zoom = 1)
+ {
+-    if (frame.isEmpty() || !normalFraming) {
++    if (frame.isEmpty()) {
+         return QRectF(0, 0, 1, 1);
+     }
+-    const QRect crop = cameraFrameRect(frame, true);
++    const QRect crop = cameraFrameRect(frame, normalFraming, zoom);
+     return QRectF(qreal(crop.x()) / frame.width(), qreal(crop.y()) / frame.height(),
+                   qreal(crop.width()) / frame.width(), qreal(crop.height()) / frame.height());
+ }
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 01e88d6..13d2892 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -4,6 +4,8 @@
+ #include "worker.h"
+ 
+ #include <QLoggingCategory>
++#include <QCoreApplication>
++#include <KLocalizedString>
+ #include "focusgeometry.h"
+ #include "framing.h"
+ #include <array>
+@@ -55,7 +57,22 @@ static FocusScene focusScene(const QImage &image, const QRect &area)
+     return scene;
+ }
+ 
++static bool needsAutomaticFlash(const QImage &image)
++{
++    if (image.isNull()) {
++        return false;
++    }
++    int total = 0;
++    for (int y = 1; y <= 8; ++y) {
++        for (int x = 1; x <= 8; ++x) {
++            total += qGray(image.pixel(x * image.width() / 9, y * image.height() / 9));
++        }
++    }
++    return total < 50 * 64;
++}
++
+ Q_LOGGING_CATEGORY(focusLog, "uke.camera.focus", QtWarningMsg)
++Q_LOGGING_CATEGORY(flashLog, "uke.camera.flash", QtWarningMsg)
+ 
+ Worker::Worker() = default;
+ 
+@@ -77,6 +94,17 @@ void Worker::init()
+         finishFocus(false);
+     });
+ 
++    m_flashTimer = new QTimer(this);
++    m_flashTimer->setSingleShot(true);
++    connect(m_flashTimer, &QTimer::timeout, this, &Worker::failFlashCapture);
++    m_torchProcess = new QProcess(this);
++    connect(m_torchProcess, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
++        if (m_flashMode == CameraFlashMode::Torch) {
++            m_flashMode = CameraFlashMode::Off;
++            Q_EMIT flashError(i18n("The camera light stopped."), false);
++        }
++    });
++
+     setState(State::Ready);
+ }
+ 
+@@ -97,6 +125,7 @@ void Worker::setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFra
+         // if state is ready then go to running
+         m_camera = camera;
+         setNormalFraming(normalFraming);
++        m_zoom = 1;
+         startViewFinder();
+ 
+         setState(State::Running);
+@@ -113,6 +142,7 @@ void Worker::setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFra
+         stopViewFinder();
+         m_camera = camera;
+         setNormalFraming(normalFraming);
++        m_zoom = 1;
+         startViewFinder();
+ 
+         setState(State::Running);
+@@ -131,6 +161,53 @@ void Worker::setNormalFraming(bool normalFraming)
+     m_normalFraming = normalFraming;
+ }
+ 
++void Worker::setZoom(double zoom)
++{
++    if (m_focusSerial) {
++        m_cancelFocus = m_pendingFocusWindow || m_focusTriggerRequest || m_focusWatching;
++        finishFocus(false);
++    }
++    m_lastLensLock.reset();
++    m_zoom = zoom;
++}
++
++void Worker::stopTorch()
++{
++    if (m_torchProcess && m_torchProcess->state() != QProcess::NotRunning) {
++        m_torchProcess->closeWriteChannel();
++        m_torchProcess->waitForFinished(400);
++    }
++}
++
++void Worker::setFlashMode(CameraFlashMode mode)
++{
++    if (m_flashMode == mode) {
++        return;
++    }
++    m_flashMode = CameraFlashMode::Off;
++    stopTorch();
++    if (mode == CameraFlashMode::Off) {
++        return;
++    }
++    if (m_flashDevice.isEmpty() || !m_camera || m_torchProcess->state() != QProcess::NotRunning) {
++        Q_EMIT flashError(i18n("The camera flash is unavailable."), false);
++        return;
++    }
++    if (mode == CameraFlashMode::Torch) {
++        m_torchProcess->start(QCoreApplication::applicationFilePath(),
++                             {QStringLiteral("--uke-camera-torch-worker"), QString::fromStdString(m_camera->id())});
++        if (!m_torchProcess->waitForStarted(300)
++            || (!m_torchProcess->canReadLine() && !m_torchProcess->waitForReadyRead(400))
++            || m_torchProcess->readLine().trimmed() != "ready") {
++            stopTorch();
++            Q_EMIT flashError(i18n("The camera light could not be turned on."), false);
++            return;
++        }
++        qCInfo(flashLog) << "Camera torch active";
++    }
++    m_flashMode = mode;
++}
++
+ void Worker::unsetCamera()
+ {
+     // we are responsible for cleaning up the camera
+@@ -147,6 +224,59 @@ void Worker::unsetCamera()
+ void Worker::capture()
+ {
+     setMode(CaptureMode::StillImage);
++    if (m_flashMode == CameraFlashMode::On || m_flashMode == CameraFlashMode::Auto) {
++        m_flashTimer->start(950);
++    }
++}
++
++void Worker::failFlashCapture()
++{
++    m_flashTimer->stop();
++    m_photoFlash.reset();
++    setMode(CaptureMode::ViewFinder);
++    Q_EMIT flashError(i18n("The camera could not capture a frame with the flash."), true);
++}
++
++void Worker::processStillFrame()
++{
++    if (!m_photoFlash && (m_flashMode == CameraFlashMode::On
++        || (m_flashMode == CameraFlashMode::Auto && needsAutomaticFlash(m_image)))) {
++        const auto exposure = m_exposureTime > 0 ? m_exposureTime : m_frameDuration;
++        if (m_captureTimestamp <= 0 || m_frameDuration < 10000 || m_frameDuration > 100000
++            || exposure > m_frameDuration) {
++            failFlashCapture();
++            return;
++        }
++        m_photoFlash = CameraFlash::open(m_flashDevice);
++        const auto before = monotonicNanoseconds();
++        const auto duration = m_photoFlash
++            ? m_photoFlash->strobe(int(2 * m_frameDuration + exposure + m_frameDuration / 2))
++            : std::nullopt;
++        if (!duration) {
++            failFlashCapture();
++            return;
++        }
++        m_strobeStart = monotonicNanoseconds();
++        m_strobeEnd = before + qint64(*duration) * 1000;
++        qCInfo(flashLog) << "Photo strobe armed for" << *duration << "microseconds";
++        m_flashTimer->start((*duration + 2 * m_frameDuration) / 1000);
++        return;
++    }
++    if (m_photoFlash) {
++        const auto exposure = m_exposureTime > 0 ? m_exposureTime : m_frameDuration;
++        if (!cameraFrameLit(m_captureTimestamp, m_frameDuration, exposure, m_strobeStart, m_strobeEnd)) {
++            return;
++        }
++        if (!m_photoFlash->stop()) {
++            failFlashCapture();
++            return;
++        }
++        m_photoFlash.reset();
++        qCInfo(flashLog) << "Saved frame fits the photo strobe interval";
++    }
++    m_flashTimer->stop();
++    setMode(CaptureMode::ViewFinder);
++    Q_EMIT stillCaptured(m_image, m_streamRotationDegrees);
+ }
+ 
+ void Worker::setSettings(const Settings& settings)
+@@ -218,7 +348,7 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+ 
+     if (m_focusCrop) {
+         m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop,
+-                                          6, visibleCameraArea(m_size, m_normalFraming));
++                                          6, visibleCameraArea(m_size, m_normalFraming, m_zoom));
+     }
+     const bool lensWasOpen = bool(m_focusLens);
+     if (!m_pendingFocusWindow && !startLensScan(position, viewRotation, viewMirrored, deadline)) {
+@@ -231,19 +361,6 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+     if (!m_lensScan || !lensWasOpen || !freshFocusFrame()) {
+         return;
+     }
+-
+-    const auto &window = m_lensScan->window;
+-    if (m_lastLensLock && m_lastLensLock->window == window
+-        && m_captureTimestamp > m_lastLensLock->timestamp
+-        && m_captureTimestamp - m_lastLensLock->timestamp <= 2'000'000'000) {
+-        const auto detail = focusContrast(m_image, window);
+-        if (detail && *detail >= m_lastLensLock->contrast * 0.96
+-            && focusSceneMatches(m_lastLensLock->scene, focusScene(m_image, window))
+-            && !deadline.hasExpired()) {
+-            finishFocus(true, true);
+-            return;
+-        }
+-    }
+     // Score the already delivered preview frame before waiting for a new one.
+     advanceLensScan();
+ }
+@@ -281,7 +398,7 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         return false;
+     }
+     // The software metric reads the image shown in the viewfinder.
+-    const auto size = cameraFrameRect(m_size, m_normalFraming).size();
++    const auto size = cameraFrameRect(m_size, m_normalFraming, m_zoom).size();
+     const libcamera::Rectangle visibleImage(0, 0, size.width(), size.height());
+     const auto window = focusWindow(position, viewRotation, viewMirrored, libcamera::Transform::Identity, visibleImage, 10);
+     if (!window) {
+@@ -328,7 +445,8 @@ bool Worker::freshFocusFrame() const
+ {
+     const auto age = monotonicNanoseconds() - m_captureTimestamp;
+     const qint64 interval = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
+-    return !m_image.isNull() && m_captureTimestamp > 0 && age >= 0 && age <= interval * 1000
++    return !m_image.isNull() && m_image.size() == cameraFrameRect(m_size, m_normalFraming, m_zoom).size()
++        && m_captureTimestamp > 0 && age >= 0 && age <= interval * 1000
+         && focusFrameSettled();
+ }
+ 
+@@ -344,6 +462,15 @@ void Worker::advanceLensScan()
+     }
+     const auto position = m_focusLens->position();
+     const auto detail = focusContrast(m_image, scan.window);
++    if (m_lastLensLock && scan.search.sampleCount() == 0 && freshFocusFrame()
++        && m_lastLensLock->window == scan.window && m_captureTimestamp > m_lastLensLock->timestamp
++        && m_captureTimestamp - m_lastLensLock->timestamp <= 2'000'000'000
++        && detail && *detail >= m_lastLensLock->contrast * 0.96
++        && focusSceneMatches(m_lastLensLock->scene, focusScene(m_image, scan.window))
++        && !scan.deadline.hasExpired()) {
++        finishFocus(true, true);
++        return;
++    }
+     qCDebug(focusLog) << "Touch focus sample" << position << detail.value_or(-1);
+     const auto next = scan.search.advance(position, detail);
+     if (!next) {
+@@ -527,8 +654,7 @@ void Worker::processRequestDataAndEmit()
+     if (settled)
+         advanceLensScan();
+     if (m_mode == CaptureMode::StillImage && !m_focusSerial && settled && focusFrameSettled()) {
+-        setMode(CaptureMode::ViewFinder);
+-        Q_EMIT stillCaptured(m_image, m_streamRotationDegrees);
++        processStillFrame();
+     }
+ 
+     Q_EMIT viewFinderFrame(m_image, m_normalFraming);
+@@ -578,13 +704,13 @@ bool Worker::processRequestData()
+     if (getNativeFormats().contains(m_format)) {
+         const QImage frame(image->data(0).data(), m_size.width(), m_size.height(),
+                            static_cast<qsizetype>(size) / m_size.height(), NATIVE_FORMATS[m_format]);
+-        m_image = m_normalFraming ? frame.copy(cameraFrameRect(frame.size(), true)) : frame.copy();
++        m_image = frame.copy(cameraFrameRect(frame.size(), m_normalFraming, m_zoom));
+     } else {
+         // Release our previous reference before writing the conversion buffer.
+         m_image = QImage();
+         m_converter.convert(image, size, &m_convertedImage);
+-        m_image = m_normalFraming
+-            ? m_convertedImage.copy(cameraFrameRect(m_convertedImage.size(), true))
++        m_image = m_normalFraming || m_zoom > 1
++            ? m_convertedImage.copy(cameraFrameRect(m_convertedImage.size(), m_normalFraming, m_zoom))
+             : m_convertedImage;
+     }
+ 
+@@ -639,6 +765,11 @@ void Worker::startViewFinder()
+ void Worker::stopViewFinder()
+ {
+     qDebug() << "stop view finder";
++    m_flashMode = CameraFlashMode::Off;
++    m_flashTimer->stop();
++    m_photoFlash.reset();
++    stopTorch();
++    m_flashDevice.clear();
+     resetFocus();
+     m_framePollTimer->stop();
+ 
+@@ -851,6 +982,7 @@ void Worker::configure()
+         return;
+     }
+     m_streamRotationDegrees = softwareRotationForFrame(m_config->orientation);
++    m_flashDevice = CameraFlash::deviceForCamera(QString::fromStdString(m_camera->id()));
+ 
+     const auto &controls = m_camera->controls();
+     const auto &properties = m_camera->properties();
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 1ced558..3fb857b 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -8,6 +8,7 @@
+ #include <QDebug>
+ #include <QImage>
+ #include <QQueue>
++#include <QProcess>
+ #include <QMutex>
+ #include <QThread>
+ #include <QMetaType>
+@@ -20,6 +21,7 @@
+ #include <libcamera/framebuffer.h>
+ 
+ #include "converter.h"
++#include "cameraflash.h"
+ #include "focussearch.h"
+ #include "image.h"
+ #include "settings.h"
+@@ -54,6 +56,7 @@ Q_SIGNALS:
+     void touchFocusFinished(quint64 serial, bool success);
+     void manualFocusAvailable(const QString &cameraId);
+     void manualFocusMoved(const QString &cameraId, double position);
++    void flashError(const QString &errorString, bool capture);
+ 
+     // Get frames
+     // TODO: https://stackoverflow.com/questions/8455887/stack-object-qt-signal-and-parameter-as-reference
+@@ -70,6 +73,8 @@ public Q_SLOTS:
+     // We need to get the shared pointer because of FrameBufferAllocator
+     void setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFraming);
+     void setNormalFraming(bool normalFraming);
++    void setZoom(double zoom);
++    void setFlashMode(CameraFlashMode mode);
+ 
+     /*!
+      * Remove the camera and cleanup.
+@@ -127,6 +132,9 @@ private:
+     void advanceLensScan();
+     void finishFocus(bool success, bool reused = false);
+     void resetFocus();
++    void stopTorch();
++    void processStillFrame();
++    void failFlashCapture();
+ 
+     static const QList<libcamera::PixelFormat> &getNativeFormats();
+     int setFormat(const QSize &size, const libcamera::PixelFormat &format, const libcamera::ColorSpace &colorSpace, unsigned int stride);
+@@ -162,6 +170,14 @@ private:
+     QImage m_image;
+     QImage m_convertedImage;
+     bool m_normalFraming = false;
++    double m_zoom = 1;
++    QString m_flashDevice;
++    CameraFlashMode m_flashMode = CameraFlashMode::Off;
++    std::unique_ptr<CameraFlash> m_photoFlash;
++    QProcess *m_torchProcess = nullptr;
++    QTimer *m_flashTimer = nullptr;
++    qint64 m_strobeStart = 0;
++    qint64 m_strobeEnd = 0;
+     Converter m_converter;
+     libcamera::PixelFormat m_format;
+ 
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 55b3ff1..e72508a 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -207,6 +207,7 @@ void PlasmaCameraManager::startRecordingVideo()
+ 
+     m_droppedFrames = false; // reset
+     m_frameRecordingCount = 0; // reset frame count for correct timestamps
++    m_recordingFrameSize = m_videoFrame.size();
+ 
+     // Set the correct rotation metadata prior to recording
+     QMediaMetaData metaData;
+@@ -703,11 +704,20 @@ void PlasmaCameraManager::processVideoFrame()
+     // This allows for frames to be dropped without impacting video speed.
+     // TODO: This causes severe frame corruption on devices that drop frames, how do we make it smoother?
+     int frameLengthMicroseconds = qRound(1000.0 * 1000.0 / m_videoRecordingFps);
+-    m_videoFrame.setStartTime(m_frameRecordingCount * frameLengthMicroseconds);
+-    m_videoFrame.setEndTime((m_frameRecordingCount + 1) * frameLengthMicroseconds - 1);
++    if (m_recordingFrameSize.isEmpty()) {
++        m_recordingFrameSize = m_videoFrame.size();
++    }
++    QVideoFrame recordingFrame = m_videoFrame;
++    if (recordingFrame.size() != m_recordingFrameSize) {
++        recordingFrame = QVideoFrame(m_currentFrame.scaled(m_recordingFrameSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
++        recordingFrame.setRotation(m_videoFrame.rotation());
++        recordingFrame.setMirrored(m_videoFrame.mirrored());
++    }
++    recordingFrame.setStartTime(m_frameRecordingCount * frameLengthMicroseconds);
++    recordingFrame.setEndTime((m_frameRecordingCount + 1) * frameLengthMicroseconds - 1);
+ 
+     // Attempt to send frame
+-    bool success = m_videoInput.sendVideoFrame(m_videoFrame);
++    bool success = m_videoInput.sendVideoFrame(recordingFrame);
+     if (success) {
+         m_frameRecorded = true;
+     } else {
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 259eda9..1fcf02b 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -288,6 +288,7 @@ private:
+ 
+     QImage m_currentFrame;
+     QVideoFrame m_videoFrame;
++    QSize m_recordingFrameSize;
+     bool m_frameNormalFraming = false;
+     QVideoSink *m_videoSink = nullptr;
+     QPointer<QWindow> m_viewfinderWindow;
+diff --git a/tests/focusgeometry.cpp b/tests/focusgeometry.cpp
+index efb5c98..8785559 100644
+--- a/tests/focusgeometry.cpp
++++ b/tests/focusgeometry.cpp
+@@ -33,9 +33,13 @@ int main()
+     const QSize frontFrame(3272, 2460);
+     expect(cameraFrameRect(frontFrame, false), QRect(0, 0, 3272, 2460));
+     expect(cameraFrameRect(frontFrame, true), QRect(409, 308, 2454, 1844));
++    expect(cameraFrameRect(frontFrame, false, 2), QRect(818, 615, 1636, 1230));
++    expect(cameraFrameRect(frontFrame, true, 2), QRect(1023, 769, 1226, 922));
+     expect(cameraFrameRect(QSize(2, 2), true), QRect(0, 0, 2, 2));
+     const auto area = visibleCameraArea(QSize(600, 1200), true);
+     expect(focusWindow({0, 0}, 0, false, Transform::Identity, crop, 6, area), Rectangle(37, 74, 100, 200));
+     expect(focusWindow({0, 0}, 90, true, Transform::Identity, crop, 6, area), Rectangle(37, 74, 100, 200));
+     expect(focusWindow({1, 1}, 0, false, Transform::Identity, crop, 6, area), Rectangle(487, 974, 100, 200));
++    const auto zoomed = visibleCameraArea(QSize(600, 1200), false, 2);
++    expect(focusWindow({0, 0}, 0, false, Transform::Identity, crop, 6, zoomed), Rectangle(112, 224, 100, 200));
+ }
+diff --git a/tests/procontrols.cpp b/tests/procontrols.cpp
+index c228421..9d20de6 100644
+--- a/tests/procontrols.cpp
++++ b/tests/procontrols.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "plasmacamera/settings.h"
++#include "plasmacamera/cameraflash.h"
+ #include "plasmacamera/v4l2focus.h"
+ 
+ #include <QTest>
+@@ -12,9 +13,21 @@ private Q_SLOTS:
+     void modesFollowTheActiveCamera();
+     void manualWhiteBalanceAndExposureReset();
+     void exposurePresetsPreserveOtherControls();
++    void flashRequiresAnEntireLitFrame();
+     void focusMetricDistinguishesBlur();
+ };
+ 
++void ProControlsTest::flashRequiresAnEntireLitFrame()
++{
++    constexpr qint64 start = 1'000'000'000;
++    constexpr qint64 end = 1'110'000'000;
++    QVERIFY(!cameraFrameLit(1'049'999'999, 33000, 17000, start, end));
++    QVERIFY(cameraFrameLit(1'050'000'000, 33000, 17000, start, end));
++    QVERIFY(cameraFrameLit(end, 33000, 17000, start, end));
++    QVERIFY(!cameraFrameLit(end + 1, 33000, 17000, start, end));
++    QVERIFY(!cameraFrameLit(end, 33000, 0, start, end));
++}
++
+ void ProControlsTest::exposurePresetsPreserveOtherControls()
+ {
+     using namespace libcamera;

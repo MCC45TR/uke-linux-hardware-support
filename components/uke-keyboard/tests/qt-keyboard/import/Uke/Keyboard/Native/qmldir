@@ -1,0 +1,3 @@
+module Uke.Keyboard.Native
+NativePanel 1.0 NativePanel.qml
+InputTarget 1.0 InputTarget.qml

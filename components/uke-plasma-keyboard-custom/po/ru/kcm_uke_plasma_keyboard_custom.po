@@ -1,0 +1,838 @@
+# Copyright (C) 2025 This file is copyright:
+# This file is distributed under the same license as the plasma-keyboard package.
+#
+# SPDX-FileCopyrightText: 2025, 2026 Alexander Yavorsky <kekcuha@gmail.com>
+msgid ""
+msgstr ""
+"Project-Id-Version: plasma-keyboard\n"
+"Report-Msgid-Bugs-To: https://bugs.kde.org\n"
+"POT-Creation-Date: 2026-03-14 00:46+0000\n"
+"PO-Revision-Date: 2026-04-03 20:00+0200\n"
+"Last-Translator: Alexander Yavorskiy <kekcuha@gmail.com>\n"
+"Language-Team: Russian <kde-russian@lists.kde.ru>\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n"
+"%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+"X-Generator: Lokalize 25.12.3\n"
+
+#: ui/LocaleChooserDialog.qml
+msgid "Filter languages…"
+msgstr "Фильтр языков…"
+
+#: ui/LocaleChooserDialog.qml
+msgid "Filter languages"
+msgstr "Фильтр языков"
+
+#: ui/LocaleSelectorListView.qml ui/LocaleSelectorSidebar.qml
+msgid ""
+"No languages selected. The default keyboard layout for the system will be "
+"used."
+msgstr ""
+"Не выбран ни один язык. Будет использована раскладка клавиатуры, заданная в "
+"системе по умолчанию."
+
+#: ui/LocaleSelectorSidebar.qml:25 ui/main_handset.qml:70
+#: ui/main_mediacenter.qml:40
+msgid "Languages"
+msgstr "Языки"
+
+#: ui/main.qml:33
+msgid "Key press feedback:"
+msgstr "Проверка нажатий:"
+
+#: ui/main.qml:34 ui/main_handset.qml:40
+msgid "Sound"
+msgstr "Звук"
+
+#: ui/main.qml:45 ui/main_handset.qml:54
+msgid "Vibration"
+msgstr "Вибрация"
+
+#: ui/main.qml:56
+msgid "General:"
+msgstr "Основное:"
+
+#: ui/main.qml:57 ui/main_handset.qml:90
+msgid "Keyboard navigation"
+msgstr "Управление с клавиатуры"
+
+#: ui/main.qml:68 ui/main_handset.qml:104 ui/main_mediacenter.qml:91
+msgid "Auto-capitalization"
+msgstr "Автоматическое использование прописных букв"
+
+#: ui/main.qml:79
+msgid "Alternate characters:"
+msgstr "Альтернативные символы:"
+
+#: ui/main.qml:80
+msgid "Show popup when holding a key"
+msgstr "Показывать всплывающее окно при удержании клавиши"
+
+#: ui/main.qml:91
+msgid "Hold delay:"
+msgstr "Задержка удержания:"
+
+#: ui/main.qml:101
+msgid "milliseconds"
+msgstr "мс"
+
+#: ui/main_handset.qml:29
+msgid "Test the virtual keyboard…"
+msgstr "Проверить виртуальную клавиатуру…"
+
+#: ui/main_handset.qml:34
+msgctxt "@title:group"
+msgid "Feedback"
+msgstr "Обратная связь"
+
+#: ui/main_handset.qml:41
+msgid "Whether to emit a sound on key press"
+msgstr "Сопровождать нажатие клавиш звуком"
+
+#: ui/main_handset.qml:55
+msgid "Whether to vibrate on key press"
+msgstr "Сопровождать нажатие клавиш вибрацией"
+
+#: ui/main_handset.qml:76
+msgid "Keyboard Languages"
+msgstr "Языки ввода"
+
+#: ui/main_handset.qml:84
+msgctxt "@title:group"
+msgid "General"
+msgstr "Общие"
+
+#: ui/main_handset.qml:91
+msgid "Whether to use the arrow keys to navigate the keyboard"
+msgstr "Использование клавиш со стрелками для управления с клавиатуры"
+
+#: ui/main_handset.qml:105
+msgid "Automatically capitalize the first letter of sentences"
+msgstr "Автоматически писать первую букву предложений с заглавной буквы"
+
+#: ui/main_mediacenter.qml:47
+msgid "Key press feedback"
+msgstr "Проверка нажатий"
+
+#: ui/main_mediacenter.qml:82
+msgid "General"
+msgstr "Общие"
+
+# Translations added by the uke-plasma-keyboard-custom fork
+
+#: main_handset.qml:180 main_mediacenter.qml:188
+msgid "Alternate characters"
+msgstr "Альтернативные символы"
+
+#: main.qml:30 main_mediacenter.qml:130
+msgid "Appearance"
+msgstr "Внешний вид"
+
+#: main.qml:230
+msgid "Arrow keys move between the keys"
+msgstr "Перемещение между клавишами стрелками"
+
+#: main_handset.qml:166 main_mediacenter.qml:175
+msgid "Automatic capitalization"
+msgstr "Автоматические заглавные"
+
+#: main.qml:159
+msgid "Automatic capitalization:"
+msgstr "Автоматические заглавные:"
+
+#: main.qml:160 main_handset.qml:167
+msgid "Capitalize the first letter of a sentence"
+msgstr "Писать первое слово предложения с заглавной буквы"
+
+#: main.qml:135 main_handset.qml:136 main_mediacenter.qml:156
+msgid "Default"
+msgstr "По умолчанию"
+
+#: main_mediacenter.qml:47
+msgid "Feedback"
+msgstr "Обратная связь"
+
+#: main_handset.qml:148 main_mediacenter.qml:139
+msgid "Function keys"
+msgstr "Функциональные клавиши"
+
+#: main.qml:145
+msgid "Function keys:"
+msgstr "Функциональные клавиши:"
+
+#: main.qml:97 main_handset.qml:104 main_mediacenter.qml:117
+msgid "Hide the panel while the keyboard is open"
+msgstr "Скрывать панель, пока клавиатура открыта"
+
+#: main.qml:50
+msgid "Hold a finger on a text field"
+msgstr "Удерживайте палец на текстовом поле"
+
+#: main.qml:295
+msgid "Gamepad:"
+msgstr "Геймпад:"
+
+#: main.qml:296
+msgid "Hold the A button to pick an alternate character"
+msgstr "Удерживайте кнопку A, чтобы выбрать альтернативный символ"
+
+#: main.qml:306
+msgid "Gamepad hold delay:"
+msgstr "Задержка удержания на геймпаде:"
+
+#: main_handset.qml:288
+msgid "Gamepad alternate characters"
+msgstr "Альтернативные символы на геймпаде"
+
+#: main_handset.qml:289
+msgid "Hold the A button on a gamepad to pick an alternate character of the highlighted key"
+msgstr "Удерживайте кнопку A на геймпаде, чтобы выбрать альтернативный символ для подсвеченной клавиши"
+
+#: main_handset.qml:300
+msgid "Gamepad hold delay"
+msgstr "Задержка удержания на геймпаде"
+
+#: main_handset.qml:301
+msgid "Time to hold the A button before the popup appears"
+msgstr "Время удержания кнопки A до появления всплывающего окна"
+
+#: main_handset.qml:59
+msgid "Hold a finger on a text field to open the keyboard"
+msgstr "Удерживайте палец на текстовом поле, чтобы открыть клавиатуру"
+
+#: main_handset.qml:193
+msgid "Hold delay"
+msgstr "Задержка удержания"
+
+#: main_handset.qml:134
+msgid "Keyboard font"
+msgstr "Шрифт клавиатуры"
+
+#: main.qml:132
+msgid "Keyboard font:"
+msgstr "Шрифт клавиатуры:"
+
+#: main_handset.qml:121
+msgid "Keyboard height (%)"
+msgstr "Высота клавиатуры (%)"
+
+#: main_handset.qml:135
+msgid "Floating keyboard width (%)"
+msgstr "Ширина плавающей клавиатуры (%)"
+
+#: main_handset.qml:136
+msgid "Percentage of the screen width"
+msgstr "Процент от ширины экрана"
+
+#: main_handset.qml:148
+msgid "Floating keyboard opacity (%)"
+msgstr "Прозрачность плавающей клавиатуры (%)"
+
+#: main_handset.qml:149
+msgid "Percentage of opacity, 100% is fully opaque"
+msgstr "Процент непрозрачности, 100 % — полностью непрозрачно"
+
+#: main.qml:110
+msgid "Keyboard height:"
+msgstr "Высота клавиатуры:"
+
+#: main.qml:145
+msgid "Floating keyboard width:"
+msgstr "Ширина плавающей клавиатуры:"
+
+#: main.qml:158
+msgid "Floating keyboard opacity:"
+msgstr "Прозрачность плавающей клавиатуры:"
+
+#: main.qml:22
+msgid "Layouts"
+msgstr "Раскладки"
+
+#: main_handset.qml:72
+msgid "Long press delay"
+msgstr "Задержка долгого нажатия"
+
+#: main.qml:61
+msgid "Long press delay:"
+msgstr "Задержка долгого нажатия:"
+
+#: main.qml:229
+msgid "Navigation:"
+msgstr "Навигация:"
+
+#: main_mediacenter.qml:19
+msgid "On-Screen Keyboard"
+msgstr "Экранная клавиатура"
+
+#: main.qml:85
+msgid "Open on focus:"
+msgstr "Открывать при фокусе:"
+
+#: main_handset.qml:58 main_mediacenter.qml:91
+msgid "Open on long press"
+msgstr "Открывать долгим нажатием"
+
+#: main.qml:49
+msgid "Open on long press:"
+msgstr "Открывать долгим нажатием:"
+
+#: main_handset.qml:90 main_mediacenter.qml:104
+msgid "Open when focused with a mouse"
+msgstr "Открывать при выборе мышью"
+
+#: main_mediacenter.qml:82
+msgid "Opening the keyboard"
+msgstr "Открытие клавиатуры"
+
+#: main_handset.qml:91
+msgid "Otherwise it only opens on touch input or via the shortcut"
+msgstr "Иначе клавиатура открывается только касанием или сочетанием клавиш"
+
+#: main_handset.qml:122
+msgid "Percentage of the screen height"
+msgstr "В процентах от высоты экрана"
+
+#: main.qml:172 main_handset.qml:181
+msgid "Show a popup when holding a key"
+msgstr "Показывать всплывающие символы при удержании клавиши"
+
+#: main.qml:146 main_handset.qml:149
+msgid "Show an F1–F12 row above the keyboard"
+msgstr "Показывать ряд F1–F12 над клавиатурой"
+
+#: main_handset.qml:105
+msgid "The keyboard reaches the bottom of the screen"
+msgstr "Клавиатура доходит до нижнего края экрана"
+
+#: main_handset.qml:73
+msgid "Time to hold a finger on the screen"
+msgstr "Сколько удерживать палец на экране"
+
+#: main_handset.qml:194
+msgid "Time to hold a key before the popup appears"
+msgstr "Сколько удерживать клавишу до появления всплывающих символов"
+
+#: main.qml:241
+msgid "Try it:"
+msgstr "Попробуйте:"
+
+#: main.qml:244
+msgid "Type here to see the keyboard"
+msgstr "Введите текст, чтобы увидеть клавиатуру"
+
+#: main.qml:34 main_mediacenter.qml:166
+msgid "Typing"
+msgstr "Ввод"
+
+#: main.qml:86
+msgid "When a text field is focused with a mouse"
+msgstr "Когда текстовое поле выбрано мышью"
+
+#: main_handset.qml:116
+msgctxt "@title:group"
+msgid "Appearance"
+msgstr "Внешний вид"
+
+#: main_handset.qml:52
+msgctxt "@title:group"
+msgid "Opening the keyboard"
+msgstr "Открытие клавиатуры"
+
+#: main.qml:26
+msgctxt "@title:tab"
+msgid "Opening"
+msgstr "Открытие"
+
+#: main.qml:191 main.qml:75 main_handset.qml:203 main_handset.qml:82
+msgctxt "duration in milliseconds"
+msgid "%1 ms"
+msgstr "%1 мс"
+
+#: main.qml:117
+msgctxt "keyboard height in percent"
+msgid "%1%"
+msgstr "%1%"
+
+msgctxt "@title:group"
+msgid "Typing"
+msgstr "Ввод"
+
+#: main_handset.qml:243
+msgid "Percentage of the maximum vibration"
+msgstr "В процентах от максимальной силы"
+
+#: main_handset.qml:242
+msgid "Vibration strength"
+msgstr "Сила вибрации"
+
+#: main.qml:229
+msgid "Vibration strength:"
+msgstr "Сила вибрации:"
+
+#: main.qml:237 main_handset.qml:252
+msgctxt "vibration strength in percent"
+msgid "%1%"
+msgstr "%1%"
+
+# Translations for the percent sliders
+
+#: main.qml
+msgid "Keyboard height"
+msgstr "Высота клавиатуры"
+
+#: main.qml
+msgid "Floating keyboard width"
+msgstr "Ширина плавающей клавиатуры"
+
+#: main.qml
+msgid "Floating keyboard opacity"
+msgstr "Прозрачность плавающей клавиатуры"
+
+#: main.qml
+msgctxt "keyboard width in percent"
+msgid "%1%"
+msgstr "%1%"
+
+#: main.qml
+msgctxt "keyboard opacity in percent"
+msgid "%1%"
+msgstr "%1%"
+
+# Translations for the settings hints
+
+#: main.qml
+msgid "Font used for the key labels"
+msgstr "Шрифт подписей клавиш"
+
+#: main.qml
+msgid "Colour scheme of the keyboard"
+msgstr "Цветовая схема клавиатуры"
+
+#: main.qml
+msgid "Import, export or remove a theme file"
+msgstr "Импорт, экспорт и удаление файла темы"
+
+#: main.qml
+msgid "Choose keyboard font"
+msgstr "Выбор шрифта клавиатуры"
+
+#: main.qml
+msgid "Reset to default"
+msgstr "Сбросить к значению по умолчанию"
+
+#: ui/FontChooserDialog.qml
+msgid "Filter fonts…"
+msgstr "Фильтр шрифтов…"
+
+#: ui/FontChooserDialog.qml
+msgid "Filter fonts"
+msgstr "Фильтр шрифтов"
+
+#: ui/LocaleSelectorListView.qml
+msgid "Start typing to check the settings"
+msgstr "Начните печатать для проверки настроек"
+
+#: ui/LocaleSelectorListView.qml
+msgid "Shortcut for showing the keyboard:"
+msgstr "Сочетание клавиш для показа клавиатуры:"
+
+# Translations for the global shortcut (also used by the keyboard process)
+
+#: plasmakeyboardkcm.cpp
+msgid "Show Virtual Keyboard"
+msgstr "Показать экранную клавиатуру"
+
+#: plasmakeyboardkcm.cpp
+msgid "Plasma Keyboard (custom)"
+msgstr "Экранная клавиатура (custom)"
+
+#: ui/main.qml:157
+msgid "Clipboard:"
+msgstr "Буфер обмена:"
+
+#: ui/main.qml:158
+msgid "Show recent clipboard entries above the keyboard"
+msgstr "Показывать недавние записи буфера обмена над клавиатурой"
+
+#: ui/main_handset.qml:162
+msgid "Clipboard"
+msgstr "Буфер обмена"
+
+#: ui/main.qml:145
+msgid "Theme:"
+msgstr "Тема:"
+
+#: ui/main_handset.qml:148
+msgid "Theme"
+msgstr "Тема"
+
+#: plasmakeyboardkcm.cpp:272
+msgid "System"
+msgstr "Системная"
+
+#: plasmakeyboardkcm.cpp:273
+msgid "Light"
+msgstr "Светлая"
+
+#: plasmakeyboardkcm.cpp:274
+msgid "Dark"
+msgstr "Тёмная"
+
+#: plasmakeyboardkcm.cpp:275
+msgid "iOS (light)"
+msgstr "iOS (светлая)"
+
+#: plasmakeyboardkcm.cpp:276
+msgid "iOS (dark)"
+msgstr "iOS (тёмная)"
+
+#: plasmakeyboardkcm.cpp:277
+msgid "Material (light)"
+msgstr "Material (светлая)"
+
+#: plasmakeyboardkcm.cpp:278
+msgid "Material (dark)"
+msgstr "Material (тёмная)"
+
+#: plasmakeyboardkcm.cpp:279
+msgid "Catppuccin Mocha"
+msgstr "Catppuccin Mocha"
+
+#: plasmakeyboardkcm.cpp:280
+msgid "Google Light"
+msgstr "Google Light"
+
+#: plasmakeyboardkcm.cpp:281
+msgid "Google Dark"
+msgstr "Google Dark"
+
+# Translations for user themes (import/export/remove)
+
+#: ui/main.qml
+msgid "Theme files:"
+msgstr "Файлы тем:"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Import theme…"
+msgstr "Импорт темы…"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Export theme…"
+msgstr "Экспорт темы…"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Remove theme"
+msgstr "Удалить тему"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Import theme"
+msgstr "Импорт темы"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Export theme"
+msgstr "Экспорт темы"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Theme files (*.json)"
+msgstr "Файлы тем (*.json)"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "All files (*)"
+msgstr "Все файлы (*)"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Remove theme?"
+msgstr "Удалить тему?"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "The theme \"%1\" will be deleted permanently."
+msgstr "Тема «%1» будет удалена без возможности восстановления."
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Could not import the theme: %1"
+msgstr "Не удалось импортировать тему: %1"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Could not export the theme: %1"
+msgstr "Не удалось экспортировать тему: %1"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Could not remove the theme: %1"
+msgstr "Не удалось удалить тему: %1"
+
+#: ui/LocaleSelectorListView.qml ui/LocaleSelectorSidebar.qml
+msgid "Open by default"
+msgstr "Открывать по умолчанию"
+
+#: ui/LocaleSelectorListView.qml ui/LocaleSelectorSidebar.qml
+msgid "Open this layout by default"
+msgstr "Открывать эту раскладку по умолчанию"
+
+# Translations for the layout picker (KCM "Layouts" tab)
+
+#: ui/LocaleSelectorListView.qml ui/LocaleSelectorSidebar.qml
+msgid "Add…"
+msgstr "Добавить…"
+
+#: ui/LocaleChooserDialog.qml
+msgid "Add Layout"
+msgstr "Добавление раскладки"
+
+#: ui/LocaleSelectorListView.qml ui/LocaleSelectorSidebar.qml
+msgid "Remove"
+msgstr "Удалить"
+
+#: ui/LocaleSelectorListView.qml ui/LocaleSelectorSidebar.qml
+msgid "Remove this layout"
+msgstr "Удалить раскладку"
+
+#: ui/main.qml
+msgid "Word suggestions:"
+msgstr "Подсказки слов:"
+
+#: ui/main.qml ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Word suggestions"
+msgstr "Подсказки слов"
+
+#: ui/main.qml ui/main_handset.qml
+msgid "Offer words that continue what is being typed"
+msgstr "Предлагать слова, продолжающие набираемое"
+
+#: ui/main.qml
+msgid "Suggestions at once:"
+msgstr "Подсказок за раз:"
+
+#: ui/main_handset.qml
+msgid "Suggestions at once"
+msgstr "Подсказок за раз"
+
+#: ui/main_handset.qml
+msgid "How many word suggestions are offered at the same time"
+msgstr "Сколько подсказок слов показывать одновременно"
+
+#: ui/main.qml
+msgid "Letters before suggesting:"
+msgstr "Букв до подсказок:"
+
+#: ui/main_handset.qml
+msgid "Letters before suggesting"
+msgstr "Букв до подсказок"
+
+#: ui/main_handset.qml
+msgid "How many letters have to be typed before word suggestions appear"
+msgstr "Сколько букв нужно набрать до появления подсказок"
+
+#: ui/main.qml
+msgid "Offer words that may follow the typed one"
+msgstr "Предлагать слова, которые могут идти за набранным"
+
+#: ui/main.qml
+msgid "Offer to correct a mistyped word"
+msgstr "Предлагать исправление опечатки"
+
+#: ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Next word"
+msgstr "Следующее слово"
+
+#: ui/main_handset.qml ui/main_mediacenter.qml
+msgid "Typo correction"
+msgstr "Исправление опечаток"
+
+#: ui/main.qml
+msgid "%1 letter"
+msgid_plural "%1 letters"
+msgstr[0] "%1 буква"
+msgstr[1] "%1 буквы"
+msgstr[2] "%1 букв"
+msgstr[3] "%1 буква"
+
+#: ui/main.qml
+msgid "Voice input"
+msgstr "Голосовой ввод"
+
+#: ui/SttSettingsPage.qml
+msgid "Parakeet v3 (default)"
+msgstr "Parakeet v3 (по умолчанию)"
+
+#: ui/SttSettingsPage.qml
+msgid "Whisper"
+msgstr "Whisper"
+
+#: ui/SttSettingsPage.qml
+msgid "GigaAM v3 (Russian)"
+msgstr "GigaAM v3 (русский)"
+
+#: ui/SttSettingsPage.qml
+msgid "Vosk"
+msgstr "Vosk"
+
+#: ui/SttSettingsPage.qml
+msgid "Automatic"
+msgstr "Автоматически"
+
+#: ui/SttSettingsPage.qml
+msgid "Russian"
+msgstr "Русский"
+
+#: ui/SttSettingsPage.qml
+msgid "English"
+msgstr "Английский"
+
+#: ui/SttSettingsPage.qml
+msgid "German"
+msgstr "Немецкий"
+
+#: ui/SttSettingsPage.qml
+msgid "French"
+msgstr "Французский"
+
+#: ui/SttSettingsPage.qml
+msgid "Spanish"
+msgstr "Испанский"
+
+#: ui/SttSettingsPage.qml
+msgid "Italian"
+msgstr "Итальянский"
+
+#: ui/SttSettingsPage.qml
+msgid "Ukrainian"
+msgstr "Украинский"
+
+#: ui/SttSettingsPage.qml
+msgid "Portuguese"
+msgstr "Португальский"
+
+#: ui/SttSettingsPage.qml
+msgid "Voice input:"
+msgstr "Голосовой ввод:"
+
+#: ui/SttSettingsPage.qml
+msgid "Recognise speech locally, without sending it anywhere. A microphone key appears next to the space bar while this is on."
+msgstr "Распознавание речи локально, без отправки куда-либо. Пока включено, рядом с пробелом появляется кнопка микрофона."
+
+#: ui/SttSettingsPage.qml
+msgid "Engine:"
+msgstr "Движок:"
+
+#: ui/SttSettingsPage.qml
+msgid "Parakeet v3 recognises the most languages and is the fastest; Whisper is the classic model; GigaAM v3 is trained for Russian; Vosk has the smallest models."
+msgstr "Parakeet v3 распознаёт больше всего языков и работает быстрее всех; Whisper — классическая модель; GigaAM v3 обучен на русском; у Vosk самые маленькие модели."
+
+#: ui/SttSettingsPage.qml
+msgid "Models"
+msgstr "Модели"
+
+#: ui/SttSettingsPage.qml
+msgid "installed"
+msgstr "установлена"
+
+#: ui/SttSettingsPage.qml
+msgid "in use"
+msgstr "используется"
+
+#: ui/SttSettingsPage.qml
+msgid "Use"
+msgstr "Использовать"
+
+#: ui/SttSettingsPage.qml
+msgid "Cancel"
+msgstr "Отмена"
+
+#: ui/SttSettingsPage.qml
+msgid "Reinstall"
+msgstr "Переустановить"
+
+#: ui/SttSettingsPage.qml
+msgid "Download"
+msgstr "Скачать"
+
+#: ui/SttSettingsPage.qml
+msgid "There are no models for this engine."
+msgstr "Для этого движка нет моделей."
+
+#: ui/SttSettingsPage.qml
+msgid "Microphone:"
+msgstr "Микрофон:"
+
+#: ui/SttSettingsPage.qml
+msgid "Which microphone the voice input records from."
+msgstr "С какого микрофона записывается голосовой ввод."
+
+#: ui/SttSettingsPage.qml
+msgid "System default"
+msgstr "Системный по умолчанию"
+
+#: ui/SttSettingsPage.qml
+msgid "Language:"
+msgstr "Язык:"
+
+#: ui/SttSettingsPage.qml
+msgid "Parakeet v3 recognises the language on its own; the other engines use this setting."
+msgstr "Parakeet v3 определяет язык сама; остальные движки используют эту настройку."
+
+#: ui/SttSettingsPage.qml
+msgid "Follow the keyboard layout"
+msgstr "Как в раскладке клавиатуры"
+
+#: ui/SttSettingsPage.qml
+msgid "Always use one language"
+msgstr "Всегда один язык"
+
+#: ui/SttSettingsPage.qml
+msgid "Recognition language:"
+msgstr "Язык распознавания:"
+
+#: ui/SttSettingsPage.qml
+msgid "Remove the model"
+msgstr "Удаление модели"
+
+#: ui/SttSettingsPage.qml
+msgid "Remove “%1” from the disk? The voice input cannot use it until it is downloaded again."
+msgstr "Удалить «%1» с диска? Голосовой ввод не сможет её использовать, пока она не будет скачана снова."
+
+#: plasmakeyboardkcm.cpp
+msgid "Unknown model."
+msgstr "Неизвестная модель."
+
+#: sttmodeldownloader.cpp
+msgid "Cannot create “%1”."
+msgstr "Не удалось создать «%1»."
+
+#: sttmodeldownloader.cpp
+msgid "Cannot write to “%1”."
+msgstr "Не удалось записать в «%1»."
+
+#: sttmodeldownloader.cpp
+msgid "The download was cancelled."
+msgstr "Скачивание отменено."
+
+#: sttmodeldownloader.cpp
+msgid "The download of “%1” is empty."
+msgstr "Скачанный файл «%1» пуст."
+
+#: sttmodeldownloader.cpp
+msgid "The download of “%1” has the wrong size (%2 instead of %3 bytes)."
+msgstr "У «%1» неверный размер (получено %2 вместо %3 байт)."
+
+#: sttmodeldownloader.cpp
+msgid "Cannot read the downloaded model “%1”."
+msgstr "Не удалось прочитать скачанную модель «%1»."
+
+#: sttmodeldownloader.cpp
+msgid "The download of “%1” is damaged (checksum mismatch)."
+msgstr "Скачанная модель «%1» повреждена (не совпала контрольная сумма)."
+
+#: sttmodeldownloader.cpp
+msgid "The downloaded archive “%1” cannot be read."
+msgstr "Не удалось прочитать скачанный архив «%1»."
+
+#: sttmodeldownloader.cpp
+msgid "Cannot unpack “%1” into “%2”."
+msgstr "Не удалось распаковать «%1» в «%2»."
+
+#: sttmodeldownloader.cpp
+msgid "Cannot move the downloaded model to “%1”."
+msgstr "Не удалось переместить скачанную модель в «%1»."

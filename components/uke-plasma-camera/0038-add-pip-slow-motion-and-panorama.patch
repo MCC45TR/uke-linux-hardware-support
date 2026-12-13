@@ -1,0 +1,1761 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 5dce3a7..f560294 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.17.0" date="2026-12-11">
++      <description>
++        <p>Record both cameras in picture-in-picture, record half-speed clips, and capture panoramas from overlapping frames. Pro controls include ISO-equivalent presets.</p>
++      </description>
++    </release>
+     <release version="1.16.0" date="2026-12-11">
+       <description>
+         <p>Choose photo and video aspect ratios, keep the self-timer preference, and recover difficult touch-focus targets with a wider lens search.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 020ceaa..e9d1715 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -696,3 +696,60 @@ msgstr "Odak (F)"
+ msgctxt "Self-timer seconds"
+ msgid "%1 s"
+ msgstr "%1 sn"
++
++msgid "The second camera is unavailable."
++msgstr "İkinci kamera kullanılamıyor."
++
++msgid "The second camera could not start."
++msgstr "İkinci kamera başlatılamadı."
++
++msgid "The second camera was disconnected."
++msgstr "İkinci kameranın bağlantısı kesildi."
++
++msgid "Record both cameras (PiP)"
++msgstr "Her iki kamerayla kaydet (PiP)"
++
++msgid "Slow motion (½×, silent)"
++msgstr "Ağır çekim (½×, sessiz)"
++
++msgid "Wait for the camera frame rate before recording slow motion."
++msgstr "Ağır çekim için kamera kare hızının ölçülmesini bekleyin."
++
++msgid "Panorama"
++msgstr "Panorama"
++
++msgid "ISO equivalent"
++msgstr "ISO eşdeğeri"
++
++msgid "Start panorama"
++msgstr "Panoramayı başlat"
++
++msgid "Finish panorama"
++msgstr "Panoramayı bitir"
++
++msgid "Cancel panorama"
++msgstr "Panoramayı iptal et"
++
++msgid "Stitching panorama…"
++msgstr "Panorama birleştiriliyor…"
++
++msgid "Move back toward the last frame"
++msgstr "Son karenin yönüne geri dönün"
++
++msgid "Sweep slowly to the left or right"
++msgstr "Kamerayı yavaşça sola ya da sağa çevirin"
++
++msgid "The panorama could not be stitched. Try a slower sweep with more overlap."
++msgstr "Panorama birleştirilemedi. Daha yavaş dönüp kareleri daha fazla örtüştürün."
++
++msgid "Sweep farther to capture enough overlapping frames."
++msgstr "Yeterli sayıda örtüşen kare için kamerayı biraz daha çevirin."
++
++msgctxt "ISO equivalent numerical label"
++msgid "ISO %1"
++msgstr "ISO %1"
++
++msgid "%1 frame"
++msgid_plural "%1 frames"
++msgstr[0] "%1 kare"
++msgstr[1] "%1 kare"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 1a7a296..f69740f 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -18,6 +18,7 @@ set(plasma-camera_SRCS
+     plasmacamera/meetingcamerasettings.cpp
+     plasmacamera/image.cpp
+     plasmacamera/path.cpp
++    plasmacamera/panoramasession.cpp
+     plasmacamera/photofusion.cpp
+     plasmacamera/settings.cpp
+     plasmacamera/v4l2focus.cpp
+@@ -26,7 +27,7 @@ set(plasma-camera_SRCS
+ )
+ 
+ find_package(Qt6 REQUIRED COMPONENTS Multimedia Concurrent)
+-find_package(OpenCV REQUIRED COMPONENTS core imgproc)
++find_package(OpenCV REQUIRED COMPONENTS core imgproc features2d stitching)
+ find_package(ZXing 2.2 CONFIG REQUIRED)
+ 
+ add_executable(plasma-camera ${plasma-camera_SRCS})
+@@ -42,6 +43,8 @@ target_link_libraries(
+         Qt6::Concurrent
+         opencv_core
+         opencv_imgproc
++        opencv_features2d
++        opencv_stitching
+         ZXing::ZXing
+         KF6::CoreAddons
+         KF6::I18n
+@@ -131,6 +134,12 @@ if(BUILD_TESTING AND NOT ANDROID)
+     target_include_directories(plasma-camera-photofusion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-photofusion-test PRIVATE Qt::Gui Qt::Test opencv_core opencv_imgproc)
+     add_test(NAME plasma-camera-photofusion COMMAND plasma-camera-photofusion-test)
++    add_executable(plasma-camera-modes-test ../tests/cameramodes.cpp plasmacamera/panoramasession.cpp)
++    target_include_directories(plasma-camera-modes-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_compile_options(plasma-camera-modes-test PRIVATE -fexceptions)
++    target_link_libraries(plasma-camera-modes-test PRIVATE Qt::Gui Qt::Test Qt6::Concurrent KF6::I18n
++        opencv_core opencv_imgproc opencv_features2d opencv_stitching)
++    add_test(NAME plasma-camera-modes COMMAND plasma-camera-modes-test)
+ 
+     add_executable(plasma-camera-document-test ../tests/document.cpp plasmacamera/documentprocessing.cpp)
+     target_include_directories(plasma-camera-document-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+diff --git a/src/contents/ui/ProControlsForm.qml b/src/contents/ui/ProControlsForm.qml
+index f383ea2..953f9cc 100644
+--- a/src/contents/ui/ProControlsForm.qml
++++ b/src/contents/ui/ProControlsForm.qml
+@@ -44,6 +44,30 @@ Kirigami.FormLayout {
+         onActivated: index => root.camera.applyExposurePreset(model[index].shutterUs)
+     }
+ 
++    QQC2.ComboBox {
++        id: sensitivityPreset
++
++        readonly property var gain: root.camera.proControls.gain
++        readonly property var choices: [0, 100, 200, 400, 800, 1600, 3200]
++
++        Kirigami.FormData.label: i18n("ISO equivalent")
++        Accessible.name: Kirigami.FormData.label
++        visible: gain !== undefined && (root.selectedGroup === "" || root.selectedGroup === "gain")
++        enabled: root.camera.available && !root.camera.busy
++        model: gain ? choices.filter(iso => iso === 0 || (iso >= gain.minimum * 100 && iso <= gain.maximum * 100)) : []
++        currentIndex: !gain || !gain.manual ? 0 : model.indexOf(Math.round(gain.current * 100))
++        displayText: currentIndex < 0 ? i18n("Manual")
++            : currentIndex === 0 ? i18n("Auto") : i18nc("ISO equivalent numerical label", "ISO %1", model[currentIndex])
++        delegate: QQC2.ItemDelegate {
++            required property int modelData
++            required property int index
++            width: sensitivityPreset.width
++            text: modelData === 0 ? i18n("Auto") : i18nc("ISO equivalent numerical label", "ISO %1", modelData)
++            highlighted: sensitivityPreset.highlightedIndex === index
++        }
++        onActivated: index => root.camera.setProControl("gain", model[index] / 100, model[index] === 0)
++    }
++
+     QQC2.Button {
+         visible: root.camera.proControls.whiteBalanceRed !== undefined
+             && (root.selectedGroup === "" || root.selectedGroup === "whiteBalance")
+@@ -80,7 +104,7 @@ Kirigami.FormLayout {
+                 id: setting
+                 Layout.fillWidth: true
+                 Accessible.name: proRow.modelData.label
+-                enabled: proRow.control?.manual ?? false
++                enabled: proRow.modelData.key === "exposureValue" || (proRow.control?.manual ?? false)
+                 from: proRow.control?.minimum ?? 0
+                 to: proRow.control?.maximum ?? 1
+                 value: proRow.control?.current ?? 0
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index b26a0a1..b80631c 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -71,6 +71,7 @@ Rectangle {
+                 id: timerButton
+                 enabled: root.timerButtonEnabled
+                 icon.name: "clock"
++                Accessible.name: i18n("Self-timer")
+                 icon.color: "white"
+ 
+                 Layout.fillWidth: true
+@@ -85,6 +86,8 @@ Rectangle {
+                 id: captureButton
+                 captureMode: root.captureMode
+                 isRecording: captureController.isRecording
++                captureLabel: root.captureController.intendedText
++                timerRunning: root.captureController.captureTimerRunning
+                 enabled: root.captureEnabled
+                 onClicked: root.captureButtonClicked()
+             }
+@@ -123,7 +126,7 @@ Rectangle {
+ 
+         Components.RadioSelector {
+             id: modeSelector
+-            enabled: !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++            enabled: !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo && !root.captureSession.panorama.stitching
+ 
+             Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
+@@ -145,6 +148,11 @@ Rectangle {
+                     icon.name: "emblem-videos-symbolic"
+                     onTriggered: root.switchCaptureModeRequested(CameraPage.CaptureMode.Video)
+                 },
++                Kirigami.Action {
++                    text: i18n("Panorama")
++                    icon.name: "view-panorama-symbolic"
++                    onTriggered: root.switchCaptureModeRequested(CameraPage.CaptureMode.Panorama)
++                },
+                 Kirigami.Action {
+                     text: i18n("Document")
+                     icon.name: "document-scan-symbolic"
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index b79da1d..b8d8c76 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -18,6 +18,7 @@ Rectangle {
+     required property PlasmaCamera camera
+     required property bool frontFramingEnabled
+     required property bool photoMode
++    required property bool panoramaMode
+     required property bool documentMode
+     required property bool selfieFillAvailable
+     required property bool selfieFillEnabled
+@@ -107,7 +108,7 @@ Rectangle {
+             QQC2.ToolButton {
+                 id: flashButton
+ 
+-                visible: !root.documentMode && root.camera.flashAvailable && root.camera.stillMode === PlasmaCamera.StandardPhoto
++                visible: !root.documentMode && !root.panoramaMode && root.camera.flashAvailable && root.camera.stillMode === PlasmaCamera.StandardPhoto
+                 enabled: !root.camera.busy
+                 text: i18n("Flash")
+                 display: QQC2.ToolButton.IconOnly
+@@ -206,7 +207,7 @@ Rectangle {
+             QQC2.ToolButton {
+                 id: aspectPicker
+ 
+-                visible: !root.documentMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++                visible: !root.documentMode && !root.panoramaMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+                 text: root.aspectChoices[CameraSettings.frameAspectPreset]?.label ?? i18n("Native")
+                 Accessible.name: i18n("Aspect ratio")
+@@ -241,7 +242,7 @@ Rectangle {
+                 display: QQC2.ToolButton.IconOnly
+                 icon.name: root.documentMode ? "document-scan-symbolic" : root.photoMode ? "camera-photo-symbolic" : "video-display-symbolic"
+                 text: root.documentMode ? i18n("Sensor modes") : root.photoMode ? i18n("Photo mode and framing") : i18n("Video options")
+-                visible: !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++                visible: !root.panoramaMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+                 QQC2.ToolTip.visible: hovered || down
+                 QQC2.ToolTip.text: text
+@@ -316,6 +317,19 @@ Rectangle {
+                         text: i18n("Sensor modes")
+                         onTriggered: root.showSensorModes()
+                     }
++                    QQC2.MenuItem {
++                        text: i18n("Slow motion (½×, silent)")
++                        checkable: true
++                        checked: root.captureSession.slowMotion
++                        onTriggered: root.captureSession.slowMotion = !root.captureSession.slowMotion
++                    }
++                    QQC2.MenuItem {
++                        text: i18n("Record both cameras (PiP)")
++                        enabled: root.camera.cameraDeviceIds.length > 1
++                        checkable: true
++                        checked: root.camera.insetEnabled
++                        onTriggered: root.camera.insetEnabled = !root.camera.insetEnabled
++                    }
+                     QQC2.MenuItem {
+                         text: i18n("Video stabilization")
+                         checkable: true
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 82d2163..4ff08b9 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -33,7 +33,8 @@ Kirigami.Page {
+     enum CaptureMode {
+         Photo,
+         Video,
+-        Document
++        Document,
++        Panorama
+     }
+ 
+     readonly property var aspectChoices: [
+@@ -48,7 +49,7 @@ Kirigami.Page {
+     Binding {
+         target: root.camera
+         property: "frameAspectRatio"
+-        value: root.captureMode === CameraPage.CaptureMode.Document ? 0
++        value: (root.captureMode === CameraPage.CaptureMode.Document || root.captureMode === CameraPage.CaptureMode.Panorama) ? 0
+             : (root.aspectChoices[CameraSettings.frameAspectPreset]?.ratio ?? 0)
+         when: !root.camera.busy && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+         restoreMode: Binding.RestoreNone
+@@ -58,12 +59,16 @@ Kirigami.Page {
+     property int captureMode: CameraPage.CaptureMode.Photo
+     onCaptureModeChanged: {
+         captureController.cancelTimer();
++        captureSession.panorama.cancel();
+         selfieFill.finish();
+         captureSession.barcodeScanner.active = false;
++        if (captureMode !== CameraPage.CaptureMode.Video) {
++            camera.insetEnabled = false;
++        }
+         if (captureMode !== CameraPage.CaptureMode.Photo) {
+             camera.stillMode = PlasmaCamera.StandardPhoto;
+         }
+-        if (captureMode === CameraPage.CaptureMode.Document) {
++        if (captureMode === CameraPage.CaptureMode.Document || captureMode === CameraPage.CaptureMode.Panorama) {
+             camera.flashMode = PlasmaCamera.FlashOff;
+             camera.zoom = 1;
+         }
+@@ -125,8 +130,11 @@ Kirigami.Page {
+     Connections {
+         target: Qt.application
+         function onStateChanged() {
+-            if (Qt.application.state !== Qt.ApplicationActive && selfieFill.inProgress)
+-                selfieFill.finish();
++            if (Qt.application.state !== Qt.ApplicationActive) {
++                root.captureSession.panorama.cancel();
++                if (selfieFill.inProgress)
++                    selfieFill.finish();
++            }
+         }
+     }
+ 
+@@ -164,8 +172,9 @@ Kirigami.Page {
+             enabled: !camera.busy
+                 && !selfieFill.inProgress
+                 && !root.captureSession.barcodeScanner.active
++                && (!root.camera.insetEnabled || root.camera.insetReady)
++                && !root.captureSession.panorama.stitching
+                 && (root.captureMode !== CameraPage.CaptureMode.Document || !root.captureSession.documentScanner.busy)
+-                && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isSavingVideo
+         },
+         Kirigami.Action {
+@@ -176,6 +185,7 @@ Kirigami.Page {
+             icon.color: "transparent"
+             icon.name: "camera-photo-symbolic"
+             enabled: !root.camera.busy && !selfieFill.inProgress && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++                && !root.captureSession.panorama.active && !root.captureSession.panorama.stitching
+                 && root.camera.cameraDeviceIds.length > 1
+ 
+             onTriggered: root.camera.switchToNextCamera();
+@@ -184,6 +194,7 @@ Kirigami.Page {
+ 
+     Connections {
+         target: root.camera
++        function onInsetFailed(message) { showPassiveNotification(message); }
+         function onPhotoModeFallback(message) { showPassiveNotification(message); }
+         function onStillCaptured() {
+             if (selfieFill.inProgress)
+@@ -191,17 +202,24 @@ Kirigami.Page {
+         }
+         function onCameraDeviceChanged() {
+             root.captureController.cancelTimer();
++            root.captureSession.panorama.cancel();
+             selfieFill.finish();
+             root.captureSession.barcodeScanner.active = false;
+         }
+         function onAvailableChanged() {
+             if (!root.camera.available) {
+                 root.captureController.cancelTimer();
++                root.captureSession.panorama.cancel();
+                 root.captureSession.barcodeScanner.active = false;
+             }
+         }
+     }
+ 
++    Connections {
++        target: root.captureSession.panorama
++        function onFailed(message) { showPassiveNotification(message); }
++    }
++
+     Connections {
+         target: root.captureSession.barcodeScanner
+         function onFound(text, link, kind) {
+@@ -362,7 +380,7 @@ Kirigami.Page {
+         captureSession: root.captureSession
+         showGrid: CameraSettings.showGrid
+         showLevel: CameraSettings.showLevel
+-        allowZoom: root.captureMode !== CameraPage.CaptureMode.Document
++        allowZoom: root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Video
+         bottomMargin: controlContainer.height + zoomControls.height + scanActions.height
+         topControlsHeight: cameraExtraControls.height
+ 
+@@ -374,11 +392,13 @@ Kirigami.Page {
+             anchors.right: parent.right
+ 
+             audioRecordingEnabled: root.captureSession.audioRecordingEnabled
+-            audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++            audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.slowMotion
++                && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+             camera: root.camera
+             aspectChoices: root.aspectChoices
+             photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+             documentMode: root.captureMode === CameraPage.CaptureMode.Document
++            panoramaMode: root.captureMode === CameraPage.CaptureMode.Panorama
+             selfieFillAvailable: root.selfieFillAvailable
+             selfieFillEnabled: !selfieFill.inProgress && !root.camera.busy
+             onReadCodeImage: codeImagePicker.open()
+@@ -417,13 +437,37 @@ Kirigami.Page {
+             }
+         }
+ 
++        QQC2.Pane {
++            anchors.horizontalCenter: parent.horizontalCenter
++            anchors.top: cameraExtraControls.bottom
++            anchors.topMargin: Kirigami.Units.smallSpacing
++            visible: root.captureMode === CameraPage.CaptureMode.Panorama
++                && (root.captureSession.panorama.active || root.captureSession.panorama.stitching)
++            contentItem: ColumnLayout {
++                QQC2.Label {
++                    text: root.captureSession.panorama.stitching ? i18n("Stitching panorama…")
++                        : root.captureSession.panorama.guidance
++                }
++                RowLayout {
++                    visible: root.captureSession.panorama.active
++                    QQC2.Label {
++                        text: i18np("%1 frame", "%1 frames", root.captureSession.panorama.frameCount)
++                    }
++                    QQC2.Button {
++                        text: i18n("Cancel panorama")
++                        onClicked: root.captureSession.panorama.cancel()
++                    }
++                }
++            }
++        }
++
+         ZoomControl {
+             id: zoomControls
+             anchors.bottom: controlContainer.top
+             anchors.horizontalCenter: parent.horizontalCenter
+             width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
+             height: visible ? implicitHeight : 0
+-            visible: root.camera.available && root.captureMode !== CameraPage.CaptureMode.Document
++            visible: root.camera.available && (root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Video)
+             enabled: !root.camera.busy && !root.captureController.captureTimerRunning
+             currentZoom: root.camera.zoom
+             onZoomTo: value => root.camera.zoom = value
+diff --git a/src/contents/ui/camera/CaptureButton.qml b/src/contents/ui/camera/CaptureButton.qml
+index 05b38c3..3e1cb1c 100644
+--- a/src/contents/ui/camera/CaptureButton.qml
++++ b/src/contents/ui/camera/CaptureButton.qml
+@@ -21,9 +21,10 @@ QQC2.ToolButton {
+     // Whether a video is currently being recorded
+     required property bool isRecording
+ 
+-    Accessible.name: root.captureMode === CameraPage.CaptureMode.Document ? i18n("Scan page")
+-        : root.captureMode === CameraPage.CaptureMode.Photo ? i18n("Capture photo")
+-        : root.isRecording ? i18n("Stop recording video") : i18n("Start recording video")
++    required property string captureLabel
++    required property bool timerRunning
++
++    Accessible.name: root.captureLabel
+ 
+     implicitWidth: Kirigami.Units.gridUnit * 4
+     implicitHeight: Kirigami.Units.gridUnit * 4
+@@ -54,13 +55,13 @@ QQC2.ToolButton {
+             anchors.centerIn: parent
+             width: Kirigami.Units.gridUnit * 2
+             height: width
+-            visible: root.captureMode === CameraPage.CaptureMode.Document
+-            source: "document-scan-symbolic"
++            visible: root.timerRunning || root.captureMode === CameraPage.CaptureMode.Document
++            source: root.timerRunning ? "dialog-cancel-symbolic" : "document-scan-symbolic"
+         }
+ 
+         // Recording indicator
+         Rectangle {
+-            opacity: (root.captureMode === CameraPage.CaptureMode.Video) ? 1 : 0
++            opacity: root.captureMode === CameraPage.CaptureMode.Video && !root.timerRunning ? 1 : 0
+             height: (root.captureMode === CameraPage.CaptureMode.Video) ? Kirigami.Units.gridUnit : 0
+             width: height
+             anchors.centerIn: parent
+diff --git a/src/contents/ui/camera/CaptureController.qml b/src/contents/ui/camera/CaptureController.qml
+index c9eb855..ede8969 100644
+--- a/src/contents/ui/camera/CaptureController.qml
++++ b/src/contents/ui/camera/CaptureController.qml
+@@ -36,6 +36,8 @@ QtObject {
+     readonly property string intendedText: {
+         if (captureTimerRunning)
+             return i18n("Cancel self-timer");
++        else if (root.captureMode === CameraPage.CaptureMode.Panorama)
++            return root.captureSession.panorama.active ? i18n("Finish panorama") : i18n("Start panorama");
+         else if (root.captureMode === CameraPage.CaptureMode.Document)
+             return i18n("Scan page");
+         else if (root.captureMode === CameraPage.CaptureMode.Photo)
+@@ -52,7 +54,7 @@ QtObject {
+             return "dialog-error-symbolic";
+         else if (root.captureMode === CameraPage.CaptureMode.Document)
+             return "document-scan-symbolic";
+-        else if (root.captureMode === CameraPage.CaptureMode.Photo)
++        else if (root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Panorama)
+             return "camera-photo-symbolic";
+         else if (root.isRecording)
+             return "media-playback-stop";
+@@ -69,7 +71,7 @@ QtObject {
+         if (captureTimer.running) {
+             // Cancel photo/video when countdown timer is running
+             captureTimer.stop();
+-        } else if ((root.captureTimerDuration === 0) || root.isRecording) {
++        } else if (root.captureTimerDuration === 0 || root.isRecording || root.captureSession.panorama.active) {
+             // If there is no countdown timer, immediately capture photo/video
+             captureTimer.triggered();
+         } else {
+@@ -90,7 +92,12 @@ QtObject {
+         onTriggered: {
+             if (!root.camera.available)
+                 return;
+-            if (root.captureMode === CameraPage.CaptureMode.Document) {
++            if (root.captureMode === CameraPage.CaptureMode.Panorama) {
++                if (root.captureSession.panorama.active)
++                    root.captureSession.panorama.finish();
++                else
++                    root.captureSession.startPanorama();
++            } else if (root.captureMode === CameraPage.CaptureMode.Document) {
+                 root.captureSession.captureDocumentPage();
+             } else if (root.captureMode === CameraPage.CaptureMode.Photo) {
+                 if (root.captureSession.readyForCapture) {
+diff --git a/src/main.cpp b/src/main.cpp
+index f169ec6..93997a6 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -137,6 +137,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     qmlRegisterUncreatableType<MeetingCameraSettings>(URI, 1, 0, "MeetingCameraSettings",
+         QStringLiteral("Owned by the camera session"));
+     qmlRegisterUncreatableType<DocumentScanner>(URI, 1, 0, "DocumentScanner", QStringLiteral("Owned by the camera session"));
++    qmlRegisterUncreatableType<PanoramaSession>(URI, 1, 0, "PanoramaSession", QStringLiteral("Owned by the camera session"));
+     qmlRegisterUncreatableType<BarcodeScanner>(URI, 1, 0, "BarcodeScanner", QStringLiteral("Owned by the camera session"));
+     qmlRegisterType<SoftwareViewfinder>(URI, 1, 0,
+         "SoftwareViewfinder");
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 62c6288..a1bd3b0 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-FileCopyrightText: 2025 Devin Lin <devin@kde.org>
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <QTimer>
++#include <utility>
+ #include <cmath>
+ #include <map>
+ #include <unistd.h>
+@@ -128,6 +130,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         m_exposureLocked = locked;
+         m_exposureCompensation = compensation;
+         Q_EMIT exposureStateChanged();
++        Q_EMIT proControlsChanged();
+     });
+     connect(m_cameraWorker, &Worker::photoModeFallback, this, &PlasmaCamera::photoModeFallback);
+ 
+@@ -406,6 +409,8 @@ QVariantMap PlasmaCamera::proControls() const
+     if (m_settings.canSetExposureValue()) {
+         controls.insert(QStringLiteral("exposureValue"), control(m_settings.minExposureValue(), m_settings.maxExposureValue(),
+             m_settings.getExposureValue(), m_settings.isSetExposureValue()));
++    } else if (m_exposureAdjustmentAvailable) {
++        controls.insert(QStringLiteral("exposureValue"), control(-2, 2, m_exposureCompensation, m_exposureCompensation != 0));
+     }
+     if (const auto &gains = m_settings.colourGains()) {
+         controls.insert(QStringLiteral("whiteBalanceRed"),
+@@ -442,7 +447,11 @@ void PlasmaCamera::setProControl(const QString &name, double value, bool useDefa
+     } else if (name == QStringLiteral("saturation")) {
+         useDefault ? resetSaturation() : setSaturation(value);
+     } else if (name == QStringLiteral("exposureValue")) {
+-        useDefault ? resetExposureValue() : setExposureValue(value);
++        if (m_settings.canSetExposureValue()) {
++            useDefault ? resetExposureValue() : setExposureValue(value);
++        } else {
++            setExposureCompensation(useDefault ? 0 : value);
++        }
+     } else if (name == QStringLiteral("whiteBalanceRed") || name == QStringLiteral("whiteBalanceBlue")) {
+         if (useDefault) {
+             m_settings.resetColourGains();
+@@ -518,6 +527,78 @@ bool PlasmaCamera::normalFraming() const
+     return frontCamera() && !frontWideAngle();
+ }
+ 
++void PlasmaCamera::setInsetEnabled(bool enabled)
++{
++    if (enabled == insetEnabled()) {
++        return;
++    }
++
++    const auto session = ++m_insetSession;
++    if (!enabled) {
++        auto *worker = std::exchange(m_insetWorker, nullptr);
++        m_insetReady = false;
++        m_insetCameraId.clear();
++        QMetaObject::invokeMethod(worker, &Worker::shutdown, Qt::BlockingQueuedConnection);
++        Q_EMIT insetStateChanged();
++        return;
++    }
++    if (!isAvailable() || busy()) {
++        return;
++    }
++
++    const auto location = frontCamera() ? rearCameraLocation : frontCameraLocation;
++    const auto cameras = m_cameraManager->cameras();
++    const auto match = std::find_if(cameras.begin(), cameras.end(), [location](const auto &candidate) {
++        return candidate->properties().get(libcamera::properties::Location) == location;
++    });
++    if (match == cameras.end() || *match == m_camera || (*match)->acquire() != 0) {
++        Q_EMIT insetFailed(i18n("The second camera is unavailable."));
++        return;
++    }
++
++    const auto camera = *match;
++    const bool mirrored = location == frontCameraLocation;
++    m_insetCameraId = QString::fromStdString(camera->id());
++    m_insetRotation = 0;
++    auto *worker = new Worker();
++    m_insetWorker = worker;
++    worker->moveToThread(m_cameraThread);
++    connect(worker, &Worker::finished, worker, &QObject::deleteLater);
++    connect(worker, &Worker::streamRotationChanged, this, [this, session](int rotation) {
++        if (m_insetSession == session) {
++            m_insetRotation = rotation;
++        }
++    });
++    connect(worker, &Worker::viewFinderFrame, this, [this, mirrored, session](const QImage &frame, bool, double) {
++        if (m_insetSession != session || frame.isNull()) {
++            return;
++        }
++        const bool firstFrame = !m_insetReady;
++        m_insetReady = true;
++        Q_EMIT insetFrame(frame, m_insetRotation, mirrored);
++        if (firstFrame) {
++            Q_EMIT insetStateChanged();
++        }
++    });
++    const auto refuse = [this, session]() {
++        if (m_insetSession == session) {
++            setInsetEnabled(false);
++            Q_EMIT insetFailed(i18n("The second camera could not start."));
++        }
++    };
++    connect(worker, &Worker::errorOccurred, this, refuse);
++    QMetaObject::invokeMethod(worker, [worker, camera]() {
++        worker->init();
++        worker->setCamera(camera, false, QSize(640, 480));
++    }, Qt::QueuedConnection);
++    QTimer::singleShot(2500, this, [this, session, refuse]() {
++        if (m_insetSession == session && !m_insetReady) {
++            refuse();
++        }
++    });
++    Q_EMIT insetStateChanged();
++}
++
+ void PlasmaCamera::setFrontWideAngle(bool wide)
+ {
+     if (!isAvailable() || busy() || !frontCamera() || m_touchFocusState == Focusing || wide == frontWideAngle()) {
+@@ -844,6 +925,10 @@ void PlasmaCamera::handleCameraRemoved(std::shared_ptr<libcamera::Camera> camera
+ {
+     Q_EMIT cameraDeviceListChanged();
+ 
++    if (camera && QString::fromStdString(camera->id()) == m_insetCameraId) {
++        setInsetEnabled(false);
++        Q_EMIT insetFailed(i18n("The second camera was disconnected."));
++    }
+     // If this is our current camera, disable it
+     if (m_camera == camera) {
+         stopCameraInternal();
+@@ -883,6 +968,7 @@ void PlasmaCamera::startCameraInternal()
+         return;
+     }
+ 
++    setInsetEnabled(false);
+     resetTouchFocus();
+     m_camera = camera;
+     m_zoom = 1;
+@@ -900,11 +986,12 @@ void PlasmaCamera::startCameraInternal()
+     }
+ 
+     qDebug() << "Setting camera to" << m_cameraId;
+-    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setCamera, Qt::QueuedConnection, m_camera, normalFraming());
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setCamera, Qt::QueuedConnection, m_camera, normalFraming(), QSize{});
+ }
+ 
+ void PlasmaCamera::stopCameraInternal()
+ {
++    setInsetEnabled(false);
+     setState(State::Stopping);
+     resetTouchFocus();
+ 
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 8bd8e08..ebd38bc 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -57,6 +57,8 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(bool frontCamera READ frontCamera NOTIFY frontCameraChanged)
+     Q_PROPERTY(bool frontWideAngle READ frontWideAngle WRITE setFrontWideAngle NOTIFY frontWideAngleChanged)
+     Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
++    Q_PROPERTY(bool insetEnabled READ insetEnabled WRITE setInsetEnabled NOTIFY insetStateChanged)
++    Q_PROPERTY(bool insetReady READ insetReady NOTIFY insetStateChanged)
+     Q_PROPERTY(double frameAspectRatio READ frameAspectRatio WRITE setFrameAspectRatio NOTIFY frameAspectRatioChanged)
+     Q_PROPERTY(bool flashAvailable READ flashAvailable NOTIFY flashStateChanged)
+     Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
+@@ -156,6 +158,9 @@ public:
+     bool frontCamera() const;
+     bool frontWideAngle() const;
+     bool normalFraming() const;
++    bool insetEnabled() const { return m_insetWorker != nullptr; }
++    bool insetReady() const { return m_insetReady; }
++    void setInsetEnabled(bool enabled);
+     void setFrontWideAngle(bool wide);
+     double zoom() const;
+     void setZoom(double zoom);
+@@ -230,6 +235,9 @@ Q_SIGNALS:
+     void frontCameraChanged();
+     void frontWideAngleChanged();
+     void zoomChanged();
++    void insetStateChanged();
++    void insetFailed(const QString &message);
++    void insetFrame(const QImage &frame, int rotation, bool mirrored);
+     void frameAspectRatioChanged();
+     void flashStateChanged();
+     void cameraFormatChanged();
+@@ -341,6 +349,12 @@ private:
+      */
+     bool acquire();
+ 
++    Worker *m_insetWorker = nullptr;
++    quint64 m_insetSession = 0;
++    QString m_insetCameraId;
++    int m_insetRotation = 0;
++    bool m_insetReady = false;
++
+     bool m_error = false;
+     QString m_errorString;
+ 
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+index e02dd93..0c60140 100644
+--- a/src/plasmacamera/focussearch.h
++++ b/src/plasmacamera/focussearch.h
+@@ -46,7 +46,7 @@ constexpr std::int64_t focusFrameDelay(std::int64_t frame, std::int64_t exposure
+ class FocusSearch
+ {
+ public:
+-    static constexpr int maximumDurationMs = 1000;
++    static constexpr int maximumDurationMs = 1450;
+     static constexpr std::size_t maximumSamples = 9;
+     static constexpr std::size_t maximumMoves = 10;
+ 
+@@ -64,7 +64,7 @@ public:
+ 
+     // Each position must be measured with a fresh frame. The final frame
+     // verifies the chosen position and does not count as a search sample.
+-    std::optional<int> advance(int position, std::optional<double> detail)
++    std::optional<int> advance(int position, std::optional<double> detail, bool reserveConfirmation = false)
+     {
+         if (detail && (!std::isfinite(*detail) || *detail < 0))
+             detail.reset();
+@@ -82,7 +82,7 @@ public:
+         }
+         if (m_recovering) {
+             m_scores.try_emplace(position, detail);
+-            return recover();
++            return recover(reserveConfirmation);
+         }
+ 
+         const auto next = advanceLocal(position, detail);
+@@ -93,7 +93,7 @@ public:
+         }
+ 
+         m_recovering = true;
+-        return recover();
++        return recover(reserveConfirmation);
+     }
+ 
+ private:
+@@ -163,17 +163,21 @@ private:
+         return {};
+     }
+ 
+-    std::optional<int> recover()
++    std::optional<int> recover(bool reserveConfirmation)
+     {
+-        if (m_scores.size() < maximumSamples) {
++        const auto [position, peak] = best();
++        const bool reliable = peak >= minimumDetail && std::any_of(m_scores.begin(), m_scores.end(), [peak](const auto &sample) {
++            return sample.second && *sample.second * minimumRise <= peak;
++        });
++        const auto [lower, upper] = neighbors(position);
++        const bool locallyMeasured = lower < position && lower >= position - m_step / 2
++            && upper > position && upper <= position + m_step / 2;
++        if (!reserveConfirmation && !(reliable && locallyMeasured) && m_scores.size() < maximumSamples) {
+             if (const auto next = widestGap()) {
+                 return next;
+             }
+         }
+-        const auto [position, peak] = best();
+-        if (peak < minimumDetail || std::none_of(m_scores.begin(), m_scores.end(), [peak](const auto &sample) {
+-                return sample.second && *sample.second * minimumRise <= peak;
+-            })) {
++        if (!reliable) {
+             return {};
+         }
+         // Confirm the best measured position. Avoid extrapolation across a
+diff --git a/src/plasmacamera/insetvideo.h b/src/plasmacamera/insetvideo.h
+new file mode 100644
+index 0000000..8734141
+--- /dev/null
++++ b/src/plasmacamera/insetvideo.h
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <QImage>
++#include <QPainter>
++#include <QTransform>
++
++inline QImage composeCameraInset(QImage frame, const QImage &inset, int rotation, bool mirrored)
++{
++    if (frame.isNull() || inset.isNull()) {
++        return frame;
++    }
++
++    QTransform presentation = QImage::trueMatrix(QTransform().rotate(rotation), frame.width(), frame.height());
++    const QRectF displayed = presentation.mapRect(QRectF(QPointF(), frame.size()));
++    if (mirrored) {
++        presentation *= QTransform(-1, 0, 0, 1, displayed.width(), 0);
++    }
++    const qreal scale = qMin(displayed.width() * 0.30 / inset.width(), displayed.height() * 0.38 / inset.height());
++    const QSizeF insetSize = QSizeF(inset.size()) * scale;
++    const qreal margin = qMax(3.0, qMin(displayed.width(), displayed.height()) * 0.025);
++    const QRectF tile(displayed.width() - margin - insetSize.width(), margin, insetSize.width(), insetSize.height());
++
++    frame.convertTo(QImage::Format_RGB32);
++    QPainter painter(&frame);
++    painter.setWorldTransform(presentation.inverted());
++    painter.setRenderHint(QPainter::SmoothPixmapTransform);
++    painter.fillRect(tile.adjusted(-2, -2, 2, 2), QColor(26, 26, 26));
++    painter.drawImage(tile, inset);
++    painter.end();
++    return frame;
++}
+diff --git a/src/plasmacamera/panoramasession.cpp b/src/plasmacamera/panoramasession.cpp
+new file mode 100644
+index 0000000..8cc20b5
+--- /dev/null
++++ b/src/plasmacamera/panoramasession.cpp
+@@ -0,0 +1,250 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "panoramasession.h"
++
++#include <KLocalizedString>
++#include <QtConcurrentRun>
++#include <QTransform>
++
++#include <opencv2/features2d.hpp>
++#include <opencv2/imgproc.hpp>
++#include <opencv2/stitching.hpp>
++#include <algorithm>
++#include <cmath>
++#include <utility>
++#include <vector>
++
++namespace
++{
++constexpr int maxFrames = 10;
++
++cv::Mat frameMat(const QImage &image)
++{
++    return cv::Mat(image.height(), image.width(), CV_8UC3, const_cast<uchar *>(image.constBits()), image.bytesPerLine());
++}
++
++cv::Rect inscribedPanorama(const cv::Mat &mask)
++{
++    // Largest rectangle of filled pixels, calculated from the histogram of each row.
++    std::vector<int> heights(mask.cols + 1);
++    std::vector<int> stack;
++    stack.reserve(heights.size());
++    cv::Rect best;
++    for (int y = 0; y < mask.rows; ++y) {
++        const auto *row = mask.ptr<uchar>(y);
++        for (int x = 0; x < mask.cols; ++x) {
++            heights[x] = row[x] ? heights[x] + 1 : 0;
++        }
++        stack.clear();
++        for (int x = 0; x <= mask.cols; ++x) {
++            while (!stack.empty() && heights[stack.back()] > heights[x]) {
++                const int height = heights[stack.back()];
++                stack.pop_back();
++                const int left = stack.empty() ? 0 : stack.back() + 1;
++                const cv::Rect candidate(left, y - height + 1, x - left, height);
++                if (candidate.area() > best.area()) {
++                    best = candidate;
++                }
++            }
++            stack.push_back(x);
++        }
++    }
++    return best;
++}
++
++QImage sampleFrame(const QImage &image)
++{
++    return (image.width() > 1400 || image.height() > 1400)
++        ? image.scaled(1400, 1400, Qt::KeepAspectRatio, Qt::SmoothTransformation)
++        : image;
++}
++
++QImage panoramaFrame(const QImage &image, int rotation, bool mirrored)
++{
++    QImage oriented = sampleFrame(image).transformed(QTransform().rotate(rotation));
++    return mirrored ? oriented.flipped(Qt::Horizontal) : oriented;
++}
++}
++
++std::optional<double> panoramaDisplacement(const QImage &previous, const QImage &next)
++{
++    if (previous.isNull() || previous.size() != next.size()) {
++        return {};
++    }
++    const auto first = previous.scaled(540, 540, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
++    const auto second = next.scaled(first.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_Grayscale8);
++    const auto describe = [](const QImage &image, auto &points, cv::Mat &descriptors) {
++        auto orb = cv::ORB::create(700);
++        const cv::Mat gray(image.height(), image.width(), CV_8U, const_cast<uchar *>(image.constBits()), image.bytesPerLine());
++        orb->detectAndCompute(gray, cv::noArray(), points, descriptors);
++    };
++
++    std::vector<cv::KeyPoint> a, b;
++    cv::Mat da, db;
++    describe(first, a, da);
++    describe(second, b, db);
++    if (da.rows < 2 || db.rows < 2) {
++        return {};
++    }
++    std::vector<std::vector<cv::DMatch>> matches;
++    cv::BFMatcher(cv::NORM_HAMMING).knnMatch(da, db, matches, 2);
++    std::vector<cv::Point2f> offsets;
++    for (const auto &pair : matches) {
++        if (pair.size() == 2 && pair[0].distance < 0.72f * pair[1].distance) {
++            offsets.push_back(a[pair[0].queryIdx].pt - b[pair[0].trainIdx].pt);
++        }
++    }
++    if (offsets.size() < 12) {
++        return {};
++    }
++    const auto middle = offsets.begin() + offsets.size() / 2;
++    std::nth_element(offsets.begin(), middle, offsets.end(), [](const auto &p, const auto &q) { return p.x < q.x; });
++    const double dx = middle->x;
++    std::nth_element(offsets.begin(), middle, offsets.end(), [](const auto &p, const auto &q) { return p.y < q.y; });
++    const double dy = middle->y;
++    const auto inliers = std::count_if(offsets.begin(), offsets.end(), [dx, dy](const auto &offset) {
++        return std::abs(offset.x - dx) < 34 && std::abs(offset.y - dy) < 48;
++    });
++    if (std::abs(dy) > 100 || std::abs(dx) > 350 || inliers < 12 || std::size_t(inliers) < offsets.size() / 2) {
++        return {};
++    }
++    return dx / first.width();
++}
++
++QImage stitchPanorama(const QList<QImage> &frames)
++{
++    if (frames.size() < 2 || frames.size() > maxFrames) {
++        return {};
++    }
++    try {
++        std::vector<cv::Mat> images;
++        for (const QImage &image : frames) {
++            if (image.isNull()) {
++                return {};
++            }
++            const QImage rgb = sampleFrame(image).convertToFormat(QImage::Format_RGB888);
++            cv::Mat bgr;
++            cv::cvtColor(frameMat(rgb), bgr, cv::COLOR_RGB2BGR);
++            images.push_back(bgr);
++        }
++        for (const auto mode : {cv::Stitcher::PANORAMA, cv::Stitcher::SCANS}) {
++            auto stitcher = cv::Stitcher::create(mode);
++            stitcher->setRegistrationResol(0.4);
++            stitcher->setPanoConfidenceThresh(0.8);
++            cv::Mat panorama;
++            if (stitcher->stitch(images, panorama) != cv::Stitcher::OK
++                || stitcher->component().size() != images.size()) {
++                continue;
++            }
++            const auto mask = stitcher->resultMask().getMat(cv::ACCESS_READ);
++            const auto crop = inscribedPanorama(mask);
++            if (crop.width < images.front().cols || crop.height < images.front().rows / 3) {
++                continue;
++            }
++            const auto view = panorama(crop);
++            return QImage(view.data, view.cols, view.rows, view.step, QImage::Format_BGR888).copy();
++        }
++    } catch (const cv::Exception &) {
++        return {};
++    }
++    return {};
++}
++
++PanoramaSession::PanoramaSession(QObject *parent)
++    : QObject(parent)
++{
++    connect(&m_match, &QFutureWatcher<Candidate>::finished, this, [this]() {
++        m_matching = false;
++        auto candidate = m_match.result();
++        if (!m_active || candidate.sequence != m_sequence) {
++            return;
++        }
++        const auto dx = candidate.displacement;
++        m_lostOverlap = !dx || (m_direction && *dx * m_direction < -0.15);
++        if (!m_lostOverlap && std::abs(*dx) >= 0.20) {
++            m_direction = std::copysign(1.0, *dx);
++            m_frames.append(std::move(candidate.image));
++            if (m_frames.size() == maxFrames) {
++                finish();
++                return;
++            }
++        }
++        Q_EMIT changed();
++    });
++    connect(&m_stitch, &QFutureWatcher<QImage>::finished, this, [this]() {
++        m_stitching = false;
++        const auto image = m_stitch.result();
++        Q_EMIT changed();
++        if (image.isNull()) {
++            Q_EMIT failed(i18n("The panorama could not be stitched. Try a slower sweep with more overlap."));
++        } else {
++            Q_EMIT imageReady(image);
++        }
++    });
++}
++
++QString PanoramaSession::guidance() const
++{
++    return m_lostOverlap ? i18n("Move back toward the last frame")
++                         : i18n("Sweep slowly to the left or right");
++}
++
++void PanoramaSession::start(const QImage &image, int rotation, bool mirrored)
++{
++    if (m_active || m_stitching || image.isNull()) {
++        return;
++    }
++    ++m_sequence;
++    m_rotation = rotation;
++    m_mirrored = mirrored;
++    m_frames = {panoramaFrame(image, rotation, mirrored)};
++    m_active = true;
++    m_lostOverlap = false;
++    m_direction = 0;
++    m_cadence.start();
++    Q_EMIT changed();
++}
++
++void PanoramaSession::submit(const QImage &image)
++{
++    if (!m_active || m_matching || m_cadence.elapsed() < 260 || image.isNull()) {
++        return;
++    }
++    m_cadence.restart();
++    m_matching = true;
++    m_match.setFuture(QtConcurrent::run([previous = m_frames.last(), image, sequence = m_sequence,
++                                        rotation = m_rotation, mirrored = m_mirrored]() {
++        auto next = panoramaFrame(image, rotation, mirrored);
++        std::optional<double> displacement;
++        try {
++            displacement = panoramaDisplacement(previous, next);
++        } catch (const cv::Exception &) {
++        }
++        return Candidate{sequence, std::move(next), displacement};
++    }));
++}
++
++void PanoramaSession::finish()
++{
++    if (!m_active) {
++        return;
++    }
++    if (m_frames.size() < 2) {
++        Q_EMIT failed(i18n("Sweep farther to capture enough overlapping frames."));
++        return;
++    }
++    m_active = false;
++    m_stitching = true;
++    const auto frames = std::exchange(m_frames, {});
++    m_stitch.setFuture(QtConcurrent::run(stitchPanorama, frames));
++    Q_EMIT changed();
++}
++
++void PanoramaSession::cancel()
++{
++    if (m_active) {
++        m_active = false;
++        m_frames.clear();
++        Q_EMIT changed();
++    }
++}
+diff --git a/src/plasmacamera/panoramasession.h b/src/plasmacamera/panoramasession.h
+new file mode 100644
+index 0000000..6c160e7
+--- /dev/null
++++ b/src/plasmacamera/panoramasession.h
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QElapsedTimer>
++#include <QFutureWatcher>
++#include <QImage>
++#include <QList>
++#include <QString>
++#include <QObject>
++
++#include <optional>
++
++std::optional<double> panoramaDisplacement(const QImage &previous, const QImage &next);
++QImage stitchPanorama(const QList<QImage> &frames);
++
++class PanoramaSession : public QObject
++{
++    Q_OBJECT
++    Q_PROPERTY(bool active READ active NOTIFY changed)
++    Q_PROPERTY(bool stitching READ stitching NOTIFY changed)
++    Q_PROPERTY(int frameCount READ frameCount NOTIFY changed)
++    Q_PROPERTY(QString guidance READ guidance NOTIFY changed)
++
++public:
++    explicit PanoramaSession(QObject *parent = nullptr);
++    bool active() const { return m_active; }
++    bool stitching() const { return m_stitching; }
++    int frameCount() const { return int(m_frames.size()); }
++    QString guidance() const;
++    void start(const QImage &image, int rotation, bool mirrored);
++    void submit(const QImage &image);
++    Q_INVOKABLE void finish();
++    Q_INVOKABLE void cancel();
++
++Q_SIGNALS:
++    void changed();
++    void imageReady(const QImage &image);
++    void failed(const QString &message);
++
++private:
++    struct Candidate {
++        quint64 sequence;
++        QImage image;
++        std::optional<double> displacement;
++    };
++
++    QList<QImage> m_frames;
++    QFutureWatcher<Candidate> m_match;
++    QFutureWatcher<QImage> m_stitch;
++    QElapsedTimer m_cadence;
++    quint64 m_sequence = 0;
++    double m_direction = 0;
++    int m_rotation = 0;
++    bool m_mirrored = false;
++    bool m_active = false;
++    bool m_matching = false;
++    bool m_stitching = false;
++    bool m_lostOverlap = false;
++};
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index af2d350..3ce067a 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -116,11 +116,13 @@ void Worker::shutdown()
+     Q_EMIT finished();
+ }
+ 
+-void Worker::setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFraming)
++void Worker::setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFraming, QSize previewSize)
+ {
++    m_previewSize = previewSize;
+     switch (m_state) {
+     case State::Ready:
+         // if state is ready then go to running
++        unsetError();
+         m_camera = camera;
+         setNormalFraming(normalFraming);
+         m_zoom = 1;
+@@ -138,6 +140,7 @@ void Worker::setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFra
+ 
+         // if state is running then switch out the camera
+         stopViewFinder();
++        unsetError();
+         m_camera = camera;
+         setNormalFraming(normalFraming);
+         m_zoom = 1;
+@@ -755,7 +758,10 @@ void Worker::advanceLensScan()
+         return;
+     }
+     qCDebug(focusLog) << "Touch focus sample" << position << detail.value_or(-1);
+-    const auto next = scan.search.advance(position, detail);
++    // Allow time for the lens to move and for a full fresh frame to confirm it.
++    const qint64 cadence = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
++    const bool reserveConfirmation = scan.deadline.remainingTime() <= (3 * cadence + 40000) / 1000;
++    const auto next = scan.search.advance(position, detail, reserveConfirmation);
+     if (!next) {
+         finishFocus(scan.search.locked() && !scan.deadline.hasExpired());
+         return;
+@@ -1083,6 +1089,13 @@ void Worker::startViewFinder()
+ 
+     configure();
+ 
++    if (m_error || !m_stream || m_requests.empty()) {
++        if (!m_error) {
++            setError(-EINVAL);
++        }
++        return;
++    }
++
+     // Connect signal for when a frame request is complete
+     m_camera->requestCompleted.connect(this, &Worker::requestComplete);
+ 
+@@ -1092,6 +1105,8 @@ void Worker::startViewFinder()
+         return;
+     }
+ 
++    m_streaming = true;
++
+     // Add all requests
+     for (std::unique_ptr<libcamera::Request> &request : m_requests) {
+         if (int ret = m_camera->queueRequest(request.get()); ret < 0) {
+@@ -1124,7 +1139,7 @@ void Worker::stopViewFinder()
+     resetFocus();
+     m_framePollTimer->stop();
+ 
+-    if (m_camera) {
++    if (m_camera && m_streaming) {
+         // All pending requests are cancelled
+         int ret = m_camera->stop();
+         if (ret < 0) {
+@@ -1132,7 +1147,9 @@ void Worker::stopViewFinder()
+             return;
+         }
+ 
+-        // Cleanup signals
++        m_streaming = false;
++    }
++    if (m_camera) {
+         m_camera->requestCompleted.disconnect(this);
+     }
+ 
+@@ -1144,7 +1161,9 @@ void Worker::stopViewFinder()
+     if (m_allocator) {
+         m_allocator->free(m_stream);
+         delete m_allocator;
++        m_allocator = nullptr;
+     }
++    m_stream = nullptr;
+ 
+     m_mappedBuffers.clear();
+     m_image = QImage();
+@@ -1292,8 +1311,9 @@ void Worker::configure()
+         }
+     }
+ 
+-    // TODO: allow user to override config
+-    //  - https://git.libcamera.org/libcamera/libcamera.git/tree/src/apps/qcam/main_window.cpp#n399
++    if (m_previewSize.isValid()) {
++        streamConfig.size = libcamera::Size(m_previewSize.width(), m_previewSize.height());
++    }
+ 
+     qDebug() << "Viewfinder configuration is: " << streamConfig.toString();
+ 
+@@ -1333,6 +1353,10 @@ void Worker::configure()
+         return;
+     }
+     m_streamRotationDegrees = softwareRotationForFrame(m_config->orientation);
++    Q_EMIT streamRotationChanged(m_streamRotationDegrees);
++    if (m_previewSize.isValid()) {
++        return; // PiP only needs the second viewfinder and its orientation.
++    }
+     m_flashDevice = CameraFlash::deviceForCamera(QString::fromStdString(m_camera->id()));
+ 
+     const auto &controls = m_camera->controls();
+@@ -1368,7 +1392,6 @@ void Worker::configure()
+             Q_EMIT manualFocusAvailable(cameraId);
+         }
+     }
+-    Q_EMIT streamRotationChanged(m_streamRotationDegrees);
+ }
+ 
+ const QList<libcamera::PixelFormat>& Worker::getNativeFormats()
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 315b93d..e38b7dc 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -76,7 +76,7 @@ public Q_SLOTS:
+     void shutdown(); // worker shutdown
+ 
+     // We need to get the shared pointer because of FrameBufferAllocator
+-    void setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFraming);
++    void setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFraming, QSize previewSize);
+     void setNormalFraming(bool normalFraming);
+     void setZoom(double zoom);
+     void setFrameAspectRatio(double ratio);
+@@ -192,6 +192,8 @@ private:
+     std::unique_ptr<libcamera::CameraConfiguration> m_config;
+ 
+     QSize m_size;
++    QSize m_previewSize;
++    bool m_streaming = false;
+     QImage m_image;
+     QImage m_convertedImage;
+     bool m_normalFraming = false;
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index cc53ae2..c70494d 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "camerasettings.h"
+ #include "plasmacamera/framing.h"
++#include "plasmacamera/insetvideo.h"
+ #include "plasmacamera/path.h"
+ #include "plasmacameramanager.h"
+ 
+@@ -61,6 +62,9 @@ PlasmaCameraManager::PlasmaCameraManager(QObject *parent)
+     setOutputPath(static_cast<OutputPath>(CameraSettings::self()->outputPath()));
+     rememberCapture(CameraSettings::self()->recentCapturePath());
+     connect(&m_documentScanner, &DocumentScanner::pdfSaved, this, &PlasmaCameraManager::rememberCapture);
++    connect(&m_panorama, &PanoramaSession::imageReady, this, [this](const QImage &image) {
++        saveStillImage(image, false);
++    });
+ 
+     // Set to default audio input
+     setAudioRecordingEnabledInternal(true);
+@@ -303,6 +307,14 @@ void PlasmaCameraManager::setVideoStabilization(bool enabled)
+     Q_EMIT videoStabilizationChanged();
+ }
+ 
++void PlasmaCameraManager::setSlowMotion(bool enabled)
++{
++    if (enabled != m_slowMotion && !isRecordingVideo() && !isSavingVideo()) {
++        m_slowMotion = enabled;
++        Q_EMIT slowMotionChanged();
++    }
++}
++
+ QList<int> PlasmaCameraManager::availableVideoRates() const
+ {
+     QList<int> rates;
+@@ -389,7 +401,8 @@ bool PlasmaCameraManager::isSavingVideo() const
+ void PlasmaCameraManager::startRecordingVideo()
+ {
+     if (!m_recorder || !m_plasmaCamera || !m_videoFrame.isValid() || isRecordingVideo() || isSavingVideo()
+-        || m_frameAspectRatio != m_plasmaCamera->frameAspectRatio()) {
++        || m_frameAspectRatio != m_plasmaCamera->frameAspectRatio()
++        || (m_plasmaCamera->insetEnabled() && !m_plasmaCamera->insetReady())) {
+         return;
+     }
+     const auto resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
+@@ -398,14 +411,28 @@ void PlasmaCameraManager::startRecordingVideo()
+         setError(0, NotSupportedFeatureError, i18n("The selected camera has no available video frame rates."));
+         return;
+     }
++    m_recordingWithInset = m_plasmaCamera->insetReady();
++    m_recordingSlowMotion = m_slowMotion;
+     m_activeRecordingFps = std::min(m_videoRecordingFps, float(rates.last()));
++    if (m_recordingSlowMotion) {
++        const double observed = m_plasmaCamera->fps();
++        const auto measured = std::find_if(rates.crbegin(), rates.crend(), [observed](int fps) {
++            return observed > 0 && fps <= observed + 1.0;
++        });
++        if (measured == rates.crend()) {
++            setError(0, NotReadyError, i18n("Wait for the camera frame rate before recording slow motion."));
++            return;
++        }
++        m_activeRecordingFps = *measured;
++    }
+     m_videoFrameTimer.setInterval(qRound(1000.0f / m_activeRecordingFps));
+     updateRecorderSettings();
+-    m_recorder->setVideoFrameRate(m_activeRecordingFps);
++    m_recorder->setVideoFrameRate(m_recordingSlowMotion ? m_activeRecordingFps / 2 : m_activeRecordingFps);
+     m_previousMotionSample = QImage{};
+     m_videoShift = QPointF{};
+     prepareRecordingAudio();
+ 
++    m_frameRecorded = false;
+     m_droppedFrames = false; // reset
+     m_recordingTimeline = {};
+     m_lastVideoTimestamp = -1;
+@@ -514,6 +541,8 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+             disconnect(m_plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+             disconnect(m_plasmaCamera, &PlasmaCamera::viewFinderFrame, this, &PlasmaCameraManager::processViewfinderFrame);
+             disconnect(m_plasmaCamera, &PlasmaCamera::stillCaptured, this, &PlasmaCameraManager::processCaptureImage);
++            disconnect(m_plasmaCamera, &PlasmaCamera::insetFrame, this, &PlasmaCameraManager::receiveInsetFrame);
++            disconnect(m_plasmaCamera, &PlasmaCamera::insetStateChanged, this, &PlasmaCameraManager::insetStateChanged);
+         }
+ 
+         m_plasmaCamera = plasmaCamera;
+@@ -524,8 +553,11 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+             connect(plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+             connect(plasmaCamera, &PlasmaCamera::viewFinderFrame, this, &PlasmaCameraManager::processViewfinderFrame);
+             connect(plasmaCamera, &PlasmaCamera::stillCaptured, this, &PlasmaCameraManager::processCaptureImage);
++            connect(plasmaCamera, &PlasmaCamera::insetFrame, this, &PlasmaCameraManager::receiveInsetFrame);
++            connect(plasmaCamera, &PlasmaCamera::insetStateChanged, this, &PlasmaCameraManager::insetStateChanged);
+         }
+ 
++        insetStateChanged();
+         Q_EMIT plasmaCameraChanged();
+     }
+ }
+@@ -592,7 +624,9 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+                 }
+             }
+             m_recordingTimeline.startSegment(m_recordingClock.nsecsElapsed() / 1000, !m_recordingAudioStream.isNull());
+-            m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
++            if (!m_recordingSlowMotion) {
++                m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
++            }
+             readRecordingAudio();
+             if (m_lastVideoTimestamp < 0) {
+                 processVideoFrame();
+@@ -805,12 +839,46 @@ void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool norma
+     }
+     m_currentFrame = image;
+     m_barcodeScanner.submit(image);
++    m_panorama.submit(image);
+     m_frameNormalFraming = normalFraming;
+     m_videoFrame = QVideoFrame(image);
+     m_videoFrame.setRotation(static_cast<QtVideo::Rotation>(m_plasmaCamera->softwareRotationDegrees()));
+     m_videoFrame.setMirrored(m_plasmaCamera->mirrorOutput());
+     m_frameRecorded = false;
+     publishViewfinderFrame();
++    if (m_recordingSlowMotion && isRecordingVideo() && !videoPaused()) {
++        processVideoFrame();
++    }
++}
++
++void PlasmaCameraManager::receiveInsetFrame(const QImage &frame, int rotation, bool mirrored)
++{
++    m_insetFrame = frame;
++    m_insetRotation = rotation;
++    m_insetMirrored = mirrored;
++    m_insetClock.start();
++}
++
++void PlasmaCameraManager::insetStateChanged()
++{
++    if (m_plasmaCamera && m_plasmaCamera->insetEnabled()) {
++        return;
++    }
++    if (m_recordingWithInset && isRecordingVideo() && !isSavingVideo()) {
++        stopRecordingVideo();
++    }
++    m_insetFrame = QImage();
++    m_insetClock.invalidate();
++}
++
++QImage PlasmaCameraManager::insetForDisplay(int displayRotation) const
++{
++    if (m_insetFrame.isNull()) {
++        return {};
++    }
++    QImage output = m_insetFrame.transformed(QTransform().rotate(
++        framePresentationRotation(m_insetRotation, displayRotation, m_insetMirrored)));
++    return m_insetMirrored ? output.flipped(Qt::Horizontal) : output;
+ }
+ 
+ void PlasmaCameraManager::publishViewfinderFrame()
+@@ -820,13 +888,20 @@ void PlasmaCameraManager::publishViewfinderFrame()
+         return;
+     }
+ 
+-    if (m_displayRotation.value_or(0) == 0) {
++    if (m_displayRotation.value_or(0) == 0 && m_insetFrame.isNull()) {
+         m_videoSink->setVideoFrame(m_videoFrame);
+         return;
+     }
+ 
++    QImage image = m_currentFrame;
++    if (m_insetClock.isValid() && m_insetClock.elapsed() < 600) {
++        if (image.width() > 1280 || image.height() > 1280) {
++            image = image.scaled(1280, 1280, Qt::KeepAspectRatio, Qt::SmoothTransformation);
++        }
++        image = composeCameraInset(image, insetForDisplay(m_displayRotation.value_or(0)), currentFrameRotation(), currentFrameMirrored());
++    }
+     // QVideoFrame copies share metadata. Keep the recording frame independent of the viewfinder rotation.
+-    QVideoFrame preview(m_currentFrame);
++    QVideoFrame preview(image);
+     preview.setRotation(static_cast<QtVideo::Rotation>(currentFrameRotation()));
+     preview.setMirrored(currentFrameMirrored());
+     m_videoSink->setVideoFrame(preview);
+@@ -868,6 +943,15 @@ void PlasmaCameraManager::captureDocumentPage()
+     }
+ }
+ 
++void PlasmaCameraManager::startPanorama()
++{
++    if (!m_plasmaCamera || !m_plasmaCamera->isAvailable() || m_plasmaCamera->busy() || isRecordingVideo()
++        || isSavingVideo() || m_frameAspectRatio != 0) {
++        return;
++    }
++    m_panorama.start(m_currentFrame, currentFrameRotation(), currentFrameMirrored());
++}
++
+ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRotation)
+ {
+     QTransform transform;
+@@ -881,6 +965,11 @@ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRot
+         m_documentScanner.preparePage(image);
+         return;
+     }
++    saveStillImage(image, true);
++}
++
++void PlasmaCameraManager::saveStillImage(const QImage &image, bool writeExif)
++{
+     QDateTime now = QDateTime::currentDateTime();
+     if ( (m_filenamePattern==1) || (m_filenamePattern==2) ) {
+         m_imageCaptureFileName = now.toString(QStringLiteral("yyyyMMddHHmmss"));
+@@ -894,8 +983,9 @@ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRot
+         return;
+     }
+ 
+-    // Write EXIF data
+-    writeExifData(fileName);
++    if (writeExif) {
++        writeExifData(fileName);
++    }
+     rememberCapture(fileName);
+ 
+     Q_EMIT imageSaved(m_imageCaptureNum, fileName);
+@@ -949,7 +1039,7 @@ void PlasmaCameraManager::writeExifData(const QString &fileName)
+ 
+ void PlasmaCameraManager::prepareRecordingAudio()
+ {
+-    if (!m_audioRecordingEnabled || !m_audioInput || m_audioInput->device().isNull()) {
++    if (m_recordingSlowMotion || !m_audioRecordingEnabled || !m_audioInput || m_audioInput->device().isNull()) {
+         return;
+     }
+     const auto device = m_audioInput->device();
+@@ -1044,23 +1134,39 @@ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+ void PlasmaCameraManager::processVideoFrame()
+ {
+     if (!m_recordingClock.isValid() || !m_plasmaCamera || !m_videoFrame.isValid()
+-        || m_frameNormalFraming != m_plasmaCamera->normalFraming()) {
++        || m_frameNormalFraming != m_plasmaCamera->normalFraming()
++        || (m_recordingSlowMotion && m_frameRecorded)) {
+         return;
+     }
+-    const qint64 frameLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
+-    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000, frameLengthUs, m_lastVideoTimestamp < 0);
++    const int timeScale = m_recordingSlowMotion ? 2 : 1;
++    const qint64 captureLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
++    const qint64 frameLengthUs = captureLengthUs * timeScale;
++    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000, captureLengthUs, m_lastVideoTimestamp < 0);
+     if (!currentUs) {
+         return;
+     }
+-    const qint64 timestamp = *currentUs;
++    const qint64 timestamp = *currentUs * timeScale;
+     if (m_lastVideoTimestamp >= 0 && timestamp - m_lastVideoTimestamp < frameLengthUs / 2) {
+         return;
+     }
+     QVideoFrame recordingFrame = m_videoFrame;
+-    if (m_videoStabilization || recordingFrame.size() != m_recordingFrameSize) {
+-        recordingFrame = QVideoFrame(m_videoStabilization
+-            ? stabilizeVideoFrame(m_currentFrame)
+-            : m_currentFrame.scaled(m_recordingFrameSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
++    if (m_videoStabilization || m_recordingWithInset || recordingFrame.size() != m_recordingFrameSize) {
++        QImage image = m_videoStabilization ? stabilizeVideoFrame(m_currentFrame)
++            : m_currentFrame.scaled(m_recordingFrameSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
++        if (m_recordingWithInset) {
++            if (!m_insetClock.isValid() || m_insetClock.elapsed() >= 600) {
++                QMetaObject::invokeMethod(this, [this]() {
++                    if (isRecordingVideo() && !isSavingVideo()) {
++                        stopRecordingVideo();
++                        Q_EMIT framesDropped();
++                    }
++                }, Qt::QueuedConnection);
++                return;
++            }
++            const auto rotation = static_cast<int>(m_videoFrame.rotation());
++            image = composeCameraInset(image, insetForDisplay(0), rotation, m_videoFrame.mirrored());
++        }
++        recordingFrame = QVideoFrame(image);
+         recordingFrame.setRotation(m_videoFrame.rotation());
+         recordingFrame.setMirrored(m_videoFrame.mirrored());
+     }
+@@ -1070,7 +1176,7 @@ void PlasmaCameraManager::processVideoFrame()
+     if (m_videoInput.sendVideoFrame(recordingFrame)) {
+         m_lastVideoTimestamp = timestamp;
+         if (!m_frameRecorded) {
+-            measureVideoFrame(timestamp);
++            measureVideoFrame(timestamp / timeScale);
+         }
+         m_frameRecorded = true;
+     } else if (!m_droppedFrames) {
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 7b61c1d..5ccdf97 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -20,6 +20,7 @@
+ #include <libcamera/version.h>
+ 
+ #include "plasmacamera.h"
++#include "plasmacamera/panoramasession.h"
+ #include "plasmacamera/barcodescanner.h"
+ #include "plasmacamera/documentscanner.h"
+ #include "plasmacamera/recordingtimeline.h"
+@@ -48,6 +49,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(Quality quality READ quality WRITE setQuality NOTIFY qualityChanged)
+ 
+     Q_PROPERTY(DocumentScanner *documentScanner READ documentScanner CONSTANT)
++    Q_PROPERTY(PanoramaSession *panorama READ panorama CONSTANT)
+     Q_PROPERTY(BarcodeScanner *barcodeScanner READ barcodeScanner CONSTANT)
+     Q_PROPERTY(QUrl recentCapture READ recentCapture NOTIFY recentCaptureChanged)
+     Q_PROPERTY(QString recentCaptureMimeType READ recentCaptureMimeType NOTIFY recentCaptureChanged)
+@@ -69,6 +71,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(VideoCodec videoCodec READ videoCodec WRITE setVideoCodec NOTIFY videoCodecChanged)
+ 
+     Q_PROPERTY(bool videoPaused READ videoPaused NOTIFY isRecordingVideoChanged)
++    Q_PROPERTY(bool slowMotion READ slowMotion WRITE setSlowMotion NOTIFY slowMotionChanged)
+     Q_PROPERTY(bool videoStabilization READ videoStabilization WRITE setVideoStabilization NOTIFY videoStabilizationChanged)
+     Q_PROPERTY(double microphoneLevel READ microphoneLevel NOTIFY microphoneLevelChanged)
+     Q_PROPERTY(QList<int> availableVideoRates READ availableVideoRates NOTIFY videoCapabilitiesChanged)
+@@ -148,6 +151,8 @@ public:
+      * Whether an image is currently being captured (for photo).
+      */
+     bool isReadyForCapture() const;
++    PanoramaSession *panorama() { return &m_panorama; }
++    Q_INVOKABLE void startPanorama();
+     DocumentScanner *documentScanner() { return &m_documentScanner; }
+     BarcodeScanner *barcodeScanner() { return &m_barcodeScanner; }
+     QUrl recentCapture() const { return m_recentCapture; }
+@@ -183,6 +188,8 @@ public:
+     bool isRecordingVideo() const;
+     bool videoPaused() const;
+     double microphoneLevel() const { return m_microphoneLevel; }
++    bool slowMotion() const { return m_slowMotion; }
++    void setSlowMotion(bool enabled);
+     bool videoStabilization() const { return m_videoStabilization; }
+     void setVideoStabilization(bool enabled);
+     QList<int> availableVideoRates() const;
+@@ -223,6 +230,7 @@ Q_SIGNALS:
+     void audioInputChanged();
+     void microphoneLevelChanged();
+     void videoStabilizationChanged();
++    void slowMotionChanged();
+     void videoCapabilitiesChanged();
+     void measuredVideoFpsChanged();
+     void videoRecordingFpsChanged(float fps);
+@@ -272,6 +280,9 @@ private Q_SLOTS:
+ 
+     // settings
+     void updateRecorderSettings();
++    void receiveInsetFrame(const QImage &frame, int rotation, bool mirrored);
++    void insetStateChanged();
++    QImage insetForDisplay(int displayRotation) const;
+     void setSettings(const Settings &settings);
+ 
+     // image processing
+@@ -297,6 +308,7 @@ private:
+     void stopRecordingAudio();
+     QImage stabilizeVideoFrame(const QImage &image);
+     void rememberCapture(const QString &filename);
++    void saveStillImage(const QImage &image, bool writeExif);
+     void resetMeasuredVideoFps();
+     void measureVideoFrame(qint64 timestamp);
+ 
+@@ -346,6 +358,13 @@ private:
+     QPointF m_videoShift;
+     float m_activeRecordingFps = 24;
+     bool m_videoStabilization = false;
++    bool m_slowMotion = false;
++    bool m_recordingSlowMotion = false;
++    QImage m_insetFrame;
++    QElapsedTimer m_insetClock;
++    int m_insetRotation = 0;
++    bool m_insetMirrored = false;
++    bool m_recordingWithInset = false;
+     bool m_frameNormalFraming = false;
+     double m_frameAspectRatio = 0;
+     QVideoSink *m_videoSink = nullptr;
+@@ -384,6 +403,7 @@ private:
+ 
+     DocumentScanner m_documentScanner;
+     BarcodeScanner m_barcodeScanner;
++    PanoramaSession m_panorama;
+     QUrl m_recentCapture;
+     bool m_captureDocument = false;
+     int m_imageCaptureNum = 0;
+diff --git a/tests/cameramodes.cpp b/tests/cameramodes.cpp
+new file mode 100644
+index 0000000..d87f87d
+--- /dev/null
++++ b/tests/cameramodes.cpp
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/insetvideo.h"
++#include "plasmacamera/panoramasession.h"
++
++#include <QRandomGenerator>
++#include <QTest>
++
++class CameraModesTest : public QObject
++{
++    Q_OBJECT
++
++private Q_SLOTS:
++    void insetUsesTheDisplayedCorner();
++    void panoramaRequiresOverlap();
++};
++
++void CameraModesTest::insetUsesTheDisplayedCorner()
++{
++    QImage original(480, 320, QImage::Format_RGB32);
++    QImage inset(160, 120, QImage::Format_RGB32);
++    original.fill(Qt::blue);
++    inset.fill(Qt::green);
++    for (int y = 0; y < inset.height(); ++y) {
++        for (int x = 0; x < inset.width() / 2; ++x) {
++            inset.setPixelColor(x, y, Qt::red);
++        }
++    }
++    for (int rotation : {0, 90, 180, 270}) {
++        for (bool mirror : {false, true}) {
++            const auto composite = composeCameraInset(original, inset, rotation, mirror);
++            auto displayed = composite.transformed(QTransform().rotate(rotation));
++            if (mirror) {
++                displayed.flip(Qt::Horizontal);
++            }
++            QCOMPARE(displayed.pixelColor(displayed.width() - 24, 30), QColor(Qt::green));
++            QCOMPARE(displayed.pixelColor(qRound(displayed.width() * 0.75), 30), QColor(Qt::red));
++            QCOMPARE(displayed.pixelColor(15, 15), QColor(Qt::blue));
++        }
++    }
++}
++
++void CameraModesTest::panoramaRequiresOverlap()
++{
++    QImage scene(1280, 420, QImage::Format_RGB32);
++    scene.fill(QColor(66, 94, 126));
++    QRandomGenerator random(258734);
++    QPainter painter(&scene);
++    for (int i = 0; i < 600; ++i) {
++        const QColor color(random.bounded(255), random.bounded(255), random.bounded(255));
++        painter.fillRect(random.bounded(1280), random.bounded(420), random.bounded(6, 35), random.bounded(6, 35), color);
++    }
++    painter.end();
++
++    const QImage first = scene.copy(0, 0, 640, 420);
++    const QImage second = scene.copy(210, 0, 640, 420);
++    const QImage third = scene.copy(420, 0, 640, 420);
++    const auto shift = panoramaDisplacement(first, second);
++    QVERIFY(shift);
++    QVERIFY(*shift > 0.27 && *shift < 0.38);
++    QImage unrelated(first.size(), first.format());
++    unrelated.fill(Qt::white);
++    QVERIFY(!panoramaDisplacement(first, unrelated));
++    const QImage combined = stitchPanorama({first, second, third});
++    QVERIFY(!combined.isNull());
++    QVERIFY(combined.width() > first.width() * 1.4);
++    QVERIFY(combined.height() > first.height() * 0.80);
++}
++
++QTEST_GUILESS_MAIN(CameraModesTest)
++
++#include "cameramodes.moc"

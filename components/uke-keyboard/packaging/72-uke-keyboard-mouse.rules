@@ -1,0 +1,10 @@
+# Some Bluetooth mice expose a second HID collection for shortcuts and
+# horizontal scrolling. Keep the buttons, but do not count it as a dock.
+ACTION=="remove", GOTO="uke_mouse_end"
+SUBSYSTEM!="input", GOTO="uke_mouse_end"
+KERNEL!="event*", GOTO="uke_mouse_end"
+ENV{ID_BUS}!="bluetooth", GOTO="uke_mouse_end"
+ENV{ID_INPUT_KEYBOARD}!="1", GOTO="uke_mouse_end"
+ENV{ID_INPUT_TOUCHPAD}=="1", GOTO="uke_mouse_end"
+ATTRS{id/bustype}=="0005", ATTRS{name}=="* [Mm][Oo][Uu][Ss][Ee] Keyboard|[Mm][Oo][Uu][Ss][Ee] Keyboard", ENV{UKE_MOUSE_AUXILIARY}="1", TAG+="kwin-ignore-tablet-mode"
+LABEL="uke_mouse_end"

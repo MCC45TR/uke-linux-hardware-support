@@ -1,0 +1,24 @@
+{
+  "id": "laptop-keyboard",
+  "sources": [
+    "uke-plasma-keyboard-custom"
+  ],
+  "producers": [],
+  "destination": "original-userspace",
+  "original_packages": [
+    "plasma-keyboard"
+  ],
+  "remaining_work": "Retain the explicitly requested independent Uke keyboard alongside original Fedora Plasma Keyboard. The user selected original Plasma Keyboard sources plus an ordered Uke patch series, preserving the custom interface and tools. Candidate45 uses the original6.8.3 archive, five feature patches and separately hashed unchanged assets; source round-trip checks pass. Its native/signed/DNF/physical qualification is pending. The remaining delta is application identity, physical sizing, configurable laptop keyboard/touchpad surface, language and toolbar policy, and same-RPM native KWin routing/refresh integration. These are application/compositor policies, not hardware protocols suitable for kernel/DT or a separate bridge RPM. Compatible fixes can return upstream; retirement requires original-package feature/settings/DNF/rollback parity. Qualified release39 remains the installed source reference:40 native tests per target, signed DNF renewal, tablet geometry and runtime pixel policy. The user reports unwanted mouse opening at39; candidate45 includes touch-only and hidden-focus corrections with actual-application regressions. Extended physical input/lock/hotplug, refresh restoration, native30-60 VRR and future-image gates remain open.",
+  "retirement_eligible": false,
+  "external_copr": {
+    "owner": "mcc45tr",
+    "project": "uke-plasma-keyboard-custom",
+    "producer_name": "uke-plasma-keyboard-custom",
+    "producer_id": 3281444,
+    "qualified_build": 11317837,
+    "qualified_source": "f3305066032d78ebcdcb8a3eb2f24a2357adc27c",
+    "qualified_version": "0.1.0-39",
+    "review_date": "2026-11-12"
+  },
+  "source_repository": "https://github.com/MCC45TR/uke-plasma-keyboard-custom"
+}

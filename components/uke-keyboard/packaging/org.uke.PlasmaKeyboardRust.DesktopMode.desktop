@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Uke PC Keyboard and Touchpad
+Name[tr]=Uke PC Klavyesi ve Dokunmatik Yüzey
+Comment=Toggle the floating PC keyboard and touchpad
+Comment[tr]=Yüzer PC klavyesini ve dokunmatik yüzeyi aç veya kapat
+Exec=uke-plasma-keyboard-rs --desktop
+Icon=input-touchpad
+NoDisplay=true
+OnlyShowIn=KDE;
+Categories=Utility;Accessibility;

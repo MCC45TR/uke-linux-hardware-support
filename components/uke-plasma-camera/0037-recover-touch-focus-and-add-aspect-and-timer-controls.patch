@@ -1,0 +1,866 @@
+From e59daaba6b1fe0735d56987c306072bd41d5aab9 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 12:09:26 +0300
+Subject: [PATCH] Recover difficult tap focus and add configurable framing and
+ self-timer
+
+---
+ org.kde.plasma.camera.appdata.xml             |  5 ++
+ po/tr/plasma-camera.po                        | 31 +++++++++
+ src/camerasettings.kcfg                       |  6 ++
+ src/contents/ui/camera/CameraControls.qml     |  1 +
+ .../ui/camera/CameraExtraControls.qml         | 44 ++++++++++--
+ src/contents/ui/camera/CameraPage.qml         | 25 ++++++-
+ src/contents/ui/camera/CaptureController.qml  |  9 ++-
+ src/contents/ui/camera/TimerSelectStrip.qml   | 60 +++++------------
+ src/plasmacamera.cpp                          | 11 +++
+ src/plasmacamera.h                            |  7 +-
+ src/plasmacamera/focussearch.h                | 67 +++++++++++++++----
+ src/plasmacamera/framing.h                    | 19 ++++--
+ src/plasmacamera/v4l2focus.cpp                |  5 +-
+ src/plasmacamera/worker.cpp                   | 27 ++++++--
+ src/plasmacamera/worker.h                     |  4 +-
+ src/plasmacameramanager.cpp                   | 27 +++++---
+ src/plasmacameramanager.h                     |  3 +-
+ tests/focusgeometry.cpp                       |  5 ++
+ tests/focussearch.cpp                         |  9 ++-
+ 19 files changed, 272 insertions(+), 93 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index aa1e285..5dce3a7 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.16.0" date="2026-12-11">
++      <description>
++        <p>Choose photo and video aspect ratios, keep the self-timer preference, and recover difficult touch-focus targets with a wider lens search.</p>
++      </description>
++    </release>
+     <release version="1.15.1" date="2026-12-11">
+       <description>
+         <p>Keep the front camera upright in both portrait orientations in the viewfinder and in saved photos.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 6822543..020ceaa 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -665,3 +665,34 @@ msgstr "HDR temel pozlamayı kaydetti. Ek ayrıntı elde edilemedi."
+ 
+ msgid "HDR saved the base exposure. Exposure metadata is unavailable."
+ msgstr "Pozlama bilgisi alınamadığı için HDR temel pozlamayı kaydetti."
++
++msgid "Native"
++msgstr "Doğal oran"
++
++msgid "21.5:9"
++msgstr "21,5:9"
++
++msgid "Screen ratio"
++msgstr "Ekran oranı"
++
++msgid "Aspect ratio"
++msgstr "En boy oranı"
++
++msgid "Shutter time (S)"
++msgstr "Pozlama süresi (S)"
++
++msgid "ISO / sensor gain"
++msgstr "ISO / sensör kazancı"
++
++msgid "Exposure compensation (EV)"
++msgstr "Pozlama telafisi (EV)"
++
++msgid "White balance (WB)"
++msgstr "Beyaz dengesi (WB)"
++
++msgid "Focus (F)"
++msgstr "Odak (F)"
++
++msgctxt "Self-timer seconds"
++msgid "%1 s"
++msgstr "%1 sn"
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 0d3d441..0f00e69 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -36,6 +36,12 @@
+         <entry key="showLiveVideoFps" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="frameAspectPreset" type="Int">
++            <default>0</default>
++        </entry>
++        <entry key="captureTimerSeconds" type="Int">
++            <default>0</default>
++        </entry>
+         <entry key="videoRecordingFps" type="Int">
+             <default>24</default>
+         </entry>
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index fd46983..b26a0a1 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -42,6 +42,7 @@ Rectangle {
+             Layout.fillWidth: true
+ 
+             shown: false // Set by timerButton
++            selectedSeconds: root.captureController.captureTimerDuration
+ 
+             onTimerDurationRequested: (duration) => {
+                 root.timerDurationRequested(duration);
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index ba3c499..b79da1d 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -12,6 +12,7 @@ import ".."
+ Rectangle {
+     id: root
+ 
++    required property var aspectChoices
+     required property bool audioRecordingEnabled
+     required property bool audioRecordingEnabledShown
+     required property PlasmaCamera camera
+@@ -202,6 +203,39 @@ Rectangle {
+                 }
+             }
+ 
++            QQC2.ToolButton {
++                id: aspectPicker
++
++                visible: !root.documentMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++                enabled: !root.camera.busy
++                text: root.aspectChoices[CameraSettings.frameAspectPreset]?.label ?? i18n("Native")
++                Accessible.name: i18n("Aspect ratio")
++                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.text: i18n("Aspect ratio")
++                onClicked: aspectMenu.open()
++
++                QQC2.Menu {
++                    id: aspectMenu
++                    y: aspectPicker.height
++
++                    Repeater {
++                        model: root.aspectChoices
++
++                        QQC2.MenuItem {
++                            required property var modelData
++                            required property int index
++                            text: modelData.label
++                            checkable: true
++                            checked: CameraSettings.frameAspectPreset === index
++                            onTriggered: {
++                                CameraSettings.frameAspectPreset = index;
++                                CameraSettings.save();
++                            }
++                        }
++                    }
++                }
++            }
++
+             QQC2.ToolButton {
+                 id: cameraTools
+                 display: QQC2.ToolButton.IconOnly
+@@ -325,11 +359,11 @@ Rectangle {
+             Repeater {
+                 model: [
+                     { group: "exposurePreset", capability: "shutter", label: i18n("Exposure preset"), icon: "view-list-details-symbolic" },
+-                    { group: "shutter", capability: "shutter", label: i18n("Shutter time"), icon: "chronometer-symbolic" },
+-                    { group: "gain", capability: "gain", label: i18n("Sensor gain"), icon: "view-statistics-symbolic" },
+-                    { group: "exposureValue", capability: "exposureValue", label: i18n("Exposure compensation"), icon: "brightness-high-symbolic" },
+-                    { group: "focus", capability: "focus", label: i18n("Lens position"), icon: "crosshairs-symbolic" },
+-                    { group: "whiteBalance", capability: "whiteBalanceRed", label: i18n("White balance"), icon: "color-picker-white-symbolic" },
++                    { group: "shutter", capability: "shutter", label: i18n("Shutter time (S)"), icon: "chronometer-symbolic" },
++                    { group: "gain", capability: "gain", label: i18n("ISO / sensor gain"), icon: "view-statistics-symbolic" },
++                    { group: "exposureValue", capability: "exposureValue", label: i18n("Exposure compensation (EV)"), icon: "brightness-high-symbolic" },
++                    { group: "focus", capability: "focus", label: i18n("Focus (F)"), icon: "crosshairs-symbolic" },
++                    { group: "whiteBalance", capability: "whiteBalanceRed", label: i18n("White balance (WB)"), icon: "color-picker-white-symbolic" },
+                     { group: "contrast", capability: "contrast", label: i18n("Contrast"), icon: "contrast-symbolic" },
+                     { group: "saturation", capability: "saturation", label: i18n("Saturation"), icon: "color-management-symbolic" }
+                 ]
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 882f6d0..82d2163 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -36,9 +36,28 @@ Kirigami.Page {
+         Document
+     }
+ 
++    readonly property var aspectChoices: [
++        { label: i18n("Native"), ratio: 0 },
++        { label: "1:1", ratio: 1 },
++        { label: "4:3", ratio: 4 / 3 },
++        { label: "16:9", ratio: 16 / 9 },
++        { label: i18n("21.5:9"), ratio: 21.5 / 9 },
++        { label: i18n("Screen ratio"), ratio: Math.max(Screen.width, Screen.height) / Math.max(1, Math.min(Screen.width, Screen.height)) }
++    ]
++
++    Binding {
++        target: root.camera
++        property: "frameAspectRatio"
++        value: root.captureMode === CameraPage.CaptureMode.Document ? 0
++            : (root.aspectChoices[CameraSettings.frameAspectPreset]?.ratio ?? 0)
++        when: !root.camera.busy && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++        restoreMode: Binding.RestoreNone
++    }
++
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+     onCaptureModeChanged: {
++        captureController.cancelTimer();
+         selfieFill.finish();
+         captureSession.barcodeScanner.active = false;
+         if (captureMode !== CameraPage.CaptureMode.Photo) {
+@@ -171,11 +190,13 @@ Kirigami.Page {
+                 selfieFill.finish();
+         }
+         function onCameraDeviceChanged() {
++            root.captureController.cancelTimer();
+             selfieFill.finish();
+             root.captureSession.barcodeScanner.active = false;
+         }
+         function onAvailableChanged() {
+             if (!root.camera.available) {
++                root.captureController.cancelTimer();
+                 root.captureSession.barcodeScanner.active = false;
+             }
+         }
+@@ -355,6 +376,7 @@ Kirigami.Page {
+             audioRecordingEnabled: root.captureSession.audioRecordingEnabled
+             audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+             camera: root.camera
++            aspectChoices: root.aspectChoices
+             photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+             documentMode: root.captureMode === CameraPage.CaptureMode.Document
+             selfieFillAvailable: root.selfieFillAvailable
+@@ -462,7 +484,8 @@ Kirigami.Page {
+             }
+             onSwitchCameraRequested: switchCameraAction.triggered()
+             onTimerDurationRequested: (duration) => {
+-                root.captureController.captureTimerDuration = duration;
++                CameraSettings.captureTimerSeconds = duration;
++                CameraSettings.save();
+             }
+             onSwitchCaptureModeRequested: (captureMode) => {
+                 root.captureMode = captureMode;
+diff --git a/src/contents/ui/camera/CaptureController.qml b/src/contents/ui/camera/CaptureController.qml
+index 5e9add7..c9eb855 100644
+--- a/src/contents/ui/camera/CaptureController.qml
++++ b/src/contents/ui/camera/CaptureController.qml
+@@ -18,8 +18,7 @@ QtObject {
+     required property int captureMode
+     signal photoRequested()
+ 
+-    // The duration that the capture timer is set for (in ms), can be changed
+-    property real captureTimerDuration: 0
++    readonly property int captureTimerDuration: Math.max(0, Math.min(20, CameraSettings.captureTimerSeconds))
+ 
+     // The remaining seconds of the countdown
+     readonly property int countdownRemainingSeconds: countdownTimer.countdownRemainingSeconds
+@@ -61,6 +60,10 @@ QtObject {
+             return "emblem-videos-symbolic";
+     }
+ 
++    function cancelTimer() {
++        captureTimer.stop();
++    }
++
+     // Call when the capture button is clicked
+     function requestCapture() {
+         if (captureTimer.running) {
+@@ -85,6 +88,8 @@ QtObject {
+         repeat: false
+ 
+         onTriggered: {
++            if (!root.camera.available)
++                return;
+             if (root.captureMode === CameraPage.CaptureMode.Document) {
+                 root.captureSession.captureDocumentPage();
+             } else if (root.captureMode === CameraPage.CaptureMode.Photo) {
+diff --git a/src/contents/ui/camera/TimerSelectStrip.qml b/src/contents/ui/camera/TimerSelectStrip.qml
+index 24490d5..d6206c2 100644
+--- a/src/contents/ui/camera/TimerSelectStrip.qml
++++ b/src/contents/ui/camera/TimerSelectStrip.qml
+@@ -13,19 +13,12 @@ import org.kde.kirigami as Kirigami
+ Item {
+     id: root
+ 
+-    // Whether the component should be shown
+     required property bool shown
+-
+-    // When a timer duration has been selected
++    required property int selectedSeconds
+     signal timerDurationRequested(duration: int)
+ 
+     clip: true
+-    implicitHeight: shown ? Kirigami.Units.gridUnit * 2 : 0
+-
+-    function formatText(count, modelData) {
+-        var data = count === 12 ? modelData + 1 : modelData;
+-        return data + " s";
+-    }
++    implicitHeight: shown ? buttons.implicitHeight : 0
+ 
+     Behavior on implicitHeight {
+         PropertyAnimation {
+@@ -34,42 +27,25 @@ Item {
+         }
+     }
+ 
+-    FontMetrics {
+-        id: fontMetrics
+-    }
+-
+-    QQC2.Tumbler {
+-        id: timerTumbler
+-
+-        anchors.centerIn: parent
+-        wrap: false
+-        implicitHeight: Kirigami.Units.gridUnit * 25
+-        model: [0, 2, 5, 10, 20]
+-
+-        onMovingChanged: {
+-            root.timerDurationRequested(model[currentIndex]);
+-        }
+-
+-        rotation: -90
+-        visibleItemCount: 7
+-
+-        delegate: delegateComponent
+-    }
++    RowLayout {
++        id: buttons
++        anchors.horizontalCenter: parent.horizontalCenter
++        enabled: root.shown
++        spacing: Kirigami.Units.smallSpacing
+ 
+-    Component {
+-        id: delegateComponent
++        QQC2.ButtonGroup { id: durations }
+ 
+-        Item {
+-            width: Kirigami.Units.gridUnit * 2
+-            opacity: 1 - Math.abs(QQC2.Tumbler.displacement) / (QQC2.Tumbler.tumbler.visibleItemCount / 2.5)
++        Repeater {
++            model: [0, 2, 3, 5, 10, 20]
+ 
+-            QQC2.Label {
+-                anchors.centerIn: parent
+-                rotation: 90
+-                color: "white"
+-                text: root.formatText(QQC2.Tumbler.tumbler.count, modelData)
+-                font.pixelSize: fontMetrics.font.pixelSize * 1.25
++            QQC2.ToolButton {
++                required property int modelData
++                text: modelData === 0 ? i18n("Off") : i18nc("Self-timer seconds", "%1 s", modelData)
++                checkable: true
++                checked: root.selectedSeconds === modelData
++                QQC2.ButtonGroup.group: durations
++                onClicked: root.timerDurationRequested(modelData)
+             }
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index c2fc6fa..62c6288 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -548,6 +548,17 @@ void PlasmaCamera::setZoom(double zoom)
+     Q_EMIT zoomChanged();
+ }
+ 
++void PlasmaCamera::setFrameAspectRatio(double ratio)
++{
++    if (busy() || !std::isfinite(ratio) || (ratio != 0 && (ratio < 1 || ratio > 4))
++        || qFuzzyCompare(ratio, m_frameAspectRatio)) {
++        return;
++    }
++    m_frameAspectRatio = ratio;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setFrameAspectRatio, Qt::QueuedConnection, ratio);
++    Q_EMIT frameAspectRatioChanged();
++}
++
+ bool PlasmaCamera::flashAvailable() const
+ {
+     return m_flashAvailable;
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index a2f765f..8bd8e08 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -57,6 +57,7 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(bool frontCamera READ frontCamera NOTIFY frontCameraChanged)
+     Q_PROPERTY(bool frontWideAngle READ frontWideAngle WRITE setFrontWideAngle NOTIFY frontWideAngleChanged)
+     Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
++    Q_PROPERTY(double frameAspectRatio READ frameAspectRatio WRITE setFrameAspectRatio NOTIFY frameAspectRatioChanged)
+     Q_PROPERTY(bool flashAvailable READ flashAvailable NOTIFY flashStateChanged)
+     Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
+     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
+@@ -158,6 +159,8 @@ public:
+     void setFrontWideAngle(bool wide);
+     double zoom() const;
+     void setZoom(double zoom);
++    void setFrameAspectRatio(double ratio);
++    double frameAspectRatio() const { return m_frameAspectRatio; }
+     enum FlashMode { FlashOff, FlashAuto, FlashOn, FlashTorch };
+     Q_ENUM(FlashMode)
+     bool flashAvailable() const;
+@@ -227,6 +230,7 @@ Q_SIGNALS:
+     void frontCameraChanged();
+     void frontWideAngleChanged();
+     void zoomChanged();
++    void frameAspectRatioChanged();
+     void flashStateChanged();
+     void cameraFormatChanged();
+     void busyChanged();
+@@ -242,7 +246,7 @@ Q_SIGNALS:
+      * While it would make the most sense to switch the libcamera config to StillCapture
+      * for higher quality capture it requires restarting the camera which is simply too slow
+      */
+-    void viewFinderFrame(const QImage &frame, bool normalFraming);
++    void viewFinderFrame(const QImage &frame, bool normalFraming, double aspect);
+     void stillCaptured(const QImage &frame, int cameraRotation);
+ 
+     // Focus
+@@ -342,6 +346,7 @@ private:
+ 
+     float m_fps = 0;
+     double m_zoom = 1;
++    double m_frameAspectRatio = 0;
+     FlashMode m_flashMode = FlashOff;
+     bool m_flashAvailable = false;
+ 
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+index a98a229..e02dd93 100644
+--- a/src/plasmacamera/focussearch.h
++++ b/src/plasmacamera/focussearch.h
+@@ -46,9 +46,9 @@ constexpr std::int64_t focusFrameDelay(std::int64_t frame, std::int64_t exposure
+ class FocusSearch
+ {
+ public:
+-    static constexpr int maximumDurationMs = 435;
+-    static constexpr std::size_t maximumSamples = 4;
+-    static constexpr std::size_t maximumMoves = 4;
++    static constexpr int maximumDurationMs = 1000;
++    static constexpr std::size_t maximumSamples = 9;
++    static constexpr std::size_t maximumMoves = 10;
+ 
+     FocusSearch(int minimum, int maximum, int initial)
+         : m_minimum(minimum)
+@@ -70,17 +70,42 @@ public:
+             detail.reset();
+ 
+         if (m_confirmation) {
++            const bool finalAttempt = m_recovering;
+             m_locked = detail && *detail >= *m_confirmation;
+-            if (!m_locked && m_scores.size() < maximumSamples) {
+-                const auto [sample, score] = best();
+-                if (sample != position)
+-                    return confirm(sample, score * 0.90);
++            m_confirmation.reset();
++            if (m_locked || finalAttempt) {
++                return {};
+             }
+-            return {};
++            // A stale or soft confirmation must not win a wider search.
++            m_scores.insert_or_assign(position, detail);
++            m_recovering = true;
++        }
++        if (m_recovering) {
++            m_scores.try_emplace(position, detail);
++            return recover();
++        }
++
++        const auto next = advanceLocal(position, detail);
++        if (next || (!detail && std::none_of(m_scores.begin(), m_scores.end(), [](const auto &sample) {
++                return sample.second.has_value();
++            }))) {
++            return next;
+         }
+ 
++        m_recovering = true;
++        return recover();
++    }
++
++private:
++    static constexpr std::size_t localSamples = 4;
++    static constexpr double minimumDetail = 0.012;
++    static constexpr double minimumRise = 1.08;
++
++    std::optional<int> advanceLocal(int position, std::optional<double> detail)
++    {
+         m_scores.emplace(position, detail);
+         if (m_scores.size() == 1) {
++            m_initialDetail = detail.value_or(0.0);
+             const int direction = (m_maximum - m_initial >= m_initial - m_minimum) ? 1 : -1;
+             return unmeasured(position + direction * m_step);
+         }
+@@ -124,7 +149,7 @@ public:
+             return unmeasured(position + direction * 2 * m_step);
+         }
+ 
+-        if (m_scores.size() < maximumSamples) {
++        if (m_scores.size() < localSamples) {
+             // Check a rising edge once. A nearby winner with comparable
+             // initial detail only needs the next neighboring position.
+             const bool nearby = std::abs(bestPosition - m_initial) <= m_step
+@@ -138,9 +163,23 @@ public:
+         return {};
+     }
+ 
+-private:
+-    static constexpr double minimumDetail = 0.012;
+-    static constexpr double minimumRise = 1.08;
++    std::optional<int> recover()
++    {
++        if (m_scores.size() < maximumSamples) {
++            if (const auto next = widestGap()) {
++                return next;
++            }
++        }
++        const auto [position, peak] = best();
++        if (peak < minimumDetail || std::none_of(m_scores.begin(), m_scores.end(), [peak](const auto &sample) {
++                return sample.second && *sample.second * minimumRise <= peak;
++            })) {
++            return {};
++        }
++        // Confirm the best measured position. Avoid extrapolation across a
++        // narrow or irregular peak that the first scan could not bracket.
++        return confirm(position, peak * 0.9);
++    }
+ 
+     std::optional<int> unmeasured(int position) const
+     {
+@@ -253,7 +292,7 @@ private:
+ 
+     int confirm(int position, double threshold)
+     {
+-        m_confirmation = std::max({minimumDetail, threshold, m_scores.at(m_initial).value_or(0.0) * 0.96});
++        m_confirmation = std::max({minimumDetail, threshold, m_initialDetail * 0.96});
+         return position;
+     }
+ 
+@@ -263,5 +302,7 @@ private:
+     int m_step;
+     std::map<int, std::optional<double>> m_scores;
+     std::optional<double> m_confirmation;
++    double m_initialDetail = 0;
+     bool m_locked = false;
++    bool m_recovering = false;
+ };
+diff --git a/src/plasmacamera/framing.h b/src/plasmacamera/framing.h
+index 72ca737..ae53927 100644
+--- a/src/plasmacamera/framing.h
++++ b/src/plasmacamera/framing.h
+@@ -4,24 +4,31 @@
+ 
+ #include <QRect>
+ 
+-inline QRect cameraFrameRect(QSize frame, bool normalFraming, double zoom = 1)
++inline QRect cameraFrameRect(QSize frame, bool normalFraming, double zoom = 1, double aspect = 0)
+ {
+     // Normal starts at a centered crop. Digital zoom narrows either starting view.
+-    if ((!normalFraming && zoom <= 1) || frame.width() < 8 || frame.height() < 8) {
++    if ((!normalFraming && zoom <= 1 && aspect <= 0) || frame.width() < 8 || frame.height() < 8) {
+         return QRect(QPoint(), frame);
+     }
+     const double scale = (normalFraming ? 0.75 : 1.0) / qBound(1.0, zoom, 4.0);
+-    const int width = qMax(2, int(frame.width() * scale / 2) * 2);
+-    const int height = qMax(2, int(frame.height() * scale / 2) * 2);
++    double widthLimit = frame.width() * scale;
++    double heightLimit = frame.height() * scale;
++    if (aspect > 0) {
++        const double orientedAspect = frame.width() < frame.height() ? 1 / aspect : aspect;
++        widthLimit = qMin(widthLimit, heightLimit * orientedAspect);
++        heightLimit = qMin(heightLimit, widthLimit / orientedAspect);
++    }
++    const int width = qMax(2, int(widthLimit / 2) * 2);
++    const int height = qMax(2, int(heightLimit / 2) * 2);
+     return QRect((frame.width() - width) / 2, (frame.height() - height) / 2, width, height);
+ }
+ 
+-inline QRectF visibleCameraArea(QSize frame, bool normalFraming, double zoom = 1)
++inline QRectF visibleCameraArea(QSize frame, bool normalFraming, double zoom = 1, double aspect = 0)
+ {
+     if (frame.isEmpty()) {
+         return QRectF(0, 0, 1, 1);
+     }
+-    const QRect crop = cameraFrameRect(frame, normalFraming, zoom);
++    const QRect crop = cameraFrameRect(frame, normalFraming, zoom, aspect);
+     return QRectF(qreal(crop.x()) / frame.width(), qreal(crop.y()) / frame.height(),
+                   qreal(crop.width()) / frame.width(), qreal(crop.height()) / frame.height());
+ }
+diff --git a/src/plasmacamera/v4l2focus.cpp b/src/plasmacamera/v4l2focus.cpp
+index 1f1aa29..f6d071c 100644
+--- a/src/plasmacamera/v4l2focus.cpp
++++ b/src/plasmacamera/v4l2focus.cpp
+@@ -140,8 +140,9 @@ std::optional<double> focusContrast(const QImage &image, const QRect &region)
+     double contrast = 0;
+     int samples = 0;
+     int usable = 0;
+-    for (int y = box.top(); y <= box.bottom(); y += dy) {
+-        for (int x = box.left(); x <= box.right(); x += dx) {
++    for (int y = box.top(), row = 0; y <= box.bottom(); y += dy, ++row) {
++        // Stagger the sampling rows to avoid missing repeating fine edges.
++        for (int x = box.left() + row % 2 * (dx / 2); x <= box.right(); x += dx) {
+             ++samples;
+             const int center = qGray(image.pixel(x, y));
+             if (center < 15 || center > 240) {
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index d92e387..af2d350 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -169,6 +169,12 @@ void Worker::setZoom(double zoom)
+     m_zoom = zoom;
+ }
+ 
++void Worker::setFrameAspectRatio(double ratio)
++{
++    setZoom(m_zoom);
++    m_frameAspectRatio = ratio;
++}
++
+ void Worker::stopTorch()
+ {
+     if (m_torchProcess && m_torchProcess->state() != QProcess::NotRunning) {
+@@ -617,7 +623,7 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+ 
+     if (m_focusCrop) {
+         m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop,
+-                                          6, visibleCameraArea(m_size, m_normalFraming, m_zoom));
++                                          6, visibleCameraArea(m_size, m_normalFraming, m_zoom, m_frameAspectRatio));
+     }
+     const bool lensWasOpen = bool(m_focusLens);
+     if (!m_pendingFocusWindow && !startLensScan(position, viewRotation, viewMirrored, deadline)) {
+@@ -667,7 +673,7 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         return false;
+     }
+     // The software metric reads the image shown in the viewfinder.
+-    const auto size = cameraFrameRect(m_size, m_normalFraming, m_zoom).size();
++    const auto size = cameraFrameRect(m_size, m_normalFraming, m_zoom, m_frameAspectRatio).size();
+     const libcamera::Rectangle visibleImage(0, 0, size.width(), size.height());
+     const auto window = focusWindow(position, viewRotation, viewMirrored, libcamera::Transform::Identity, visibleImage, 10);
+     if (!window) {
+@@ -681,6 +687,13 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         }
+     }
+ 
++    if (deadline.remainingTime() < 1) {
++        if (!m_lensFocused) {
++            m_focusLens.reset();
++        }
++        return false;
++    }
++
+     m_lensScan.emplace(QRect(window->x, window->y, window->width, window->height),
+                        FocusSearch(m_focusLens->minimum(), m_focusLens->maximum(), m_focusLens->position()), deadline);
+     return true;
+@@ -714,7 +727,7 @@ bool Worker::freshFocusFrame() const
+ {
+     const auto age = monotonicNanoseconds() - m_captureTimestamp;
+     const qint64 interval = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
+-    return !m_image.isNull() && m_image.size() == cameraFrameRect(m_size, m_normalFraming, m_zoom).size()
++    return !m_image.isNull() && m_image.size() == cameraFrameRect(m_size, m_normalFraming, m_zoom, m_frameAspectRatio).size()
+         && m_captureTimestamp > 0 && age >= 0 && age <= interval * 1000
+         && focusFrameSettled();
+ }
+@@ -950,7 +963,7 @@ void Worker::processRequestDataAndEmit()
+         processStillFrame();
+     }
+ 
+-    Q_EMIT viewFinderFrame(m_image, m_normalFraming);
++    Q_EMIT viewFinderFrame(m_image, m_normalFraming, m_frameAspectRatio);
+ }
+ 
+ bool Worker::processRequestData()
+@@ -1033,13 +1046,13 @@ bool Worker::processRequestData()
+     if (getNativeFormats().contains(m_format)) {
+         const QImage frame(image->data(0).data(), m_size.width(), m_size.height(),
+                            static_cast<qsizetype>(size) / m_size.height(), NATIVE_FORMATS[m_format]);
+-        m_image = frame.copy(cameraFrameRect(frame.size(), m_normalFraming, m_zoom));
++        m_image = frame.copy(cameraFrameRect(frame.size(), m_normalFraming, m_zoom, m_frameAspectRatio));
+     } else {
+         // Release our previous reference before writing the conversion buffer.
+         m_image = QImage();
+         m_converter.convert(image, size, &m_convertedImage);
+-        m_image = m_normalFraming || m_zoom > 1
+-            ? m_convertedImage.copy(cameraFrameRect(m_convertedImage.size(), m_normalFraming, m_zoom))
++        m_image = m_normalFraming || m_zoom > 1 || m_frameAspectRatio > 0
++            ? m_convertedImage.copy(cameraFrameRect(m_convertedImage.size(), m_normalFraming, m_zoom, m_frameAspectRatio))
+             : m_convertedImage;
+     }
+ 
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 11ad81d..315b93d 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -67,7 +67,7 @@ Q_SIGNALS:
+     // TODO: https://stackoverflow.com/questions/8455887/stack-object-qt-signal-and-parameter-as-reference
+     //		- might not work properly for QQueue unless copy constructor is done recursively
+     //		- it looks like slots with queued connection might work really nicely?
+-    void viewFinderFrame(const QImage &frame, bool normalFraming);
++    void viewFinderFrame(const QImage &frame, bool normalFraming, double aspect);
+     void stillCaptured(const QImage &frame, int cameraRotation);
+ 
+ public Q_SLOTS:
+@@ -79,6 +79,7 @@ public Q_SLOTS:
+     void setCamera(std::shared_ptr<libcamera::Camera> camera, bool normalFraming);
+     void setNormalFraming(bool normalFraming);
+     void setZoom(double zoom);
++    void setFrameAspectRatio(double ratio);
+     void setFlashMode(CameraFlashMode mode);
+ 
+     /*!
+@@ -195,6 +196,7 @@ private:
+     QImage m_convertedImage;
+     bool m_normalFraming = false;
+     double m_zoom = 1;
++    double m_frameAspectRatio = 0;
+     QString m_flashDevice;
+     CameraFlashMode m_flashMode = CameraFlashMode::Off;
+     std::unique_ptr<CameraFlash> m_photoFlash;
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 0a4f781..cc53ae2 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -14,6 +14,7 @@
+ #include <QSize>
+ 
+ #include "camerasettings.h"
++#include "plasmacamera/framing.h"
+ #include "plasmacamera/path.h"
+ #include "plasmacameramanager.h"
+ 
+@@ -332,11 +333,12 @@ QList<int> PlasmaCameraManager::availableVideoResolutions() const
+     QList<int> resolutions{ResolutionAuto};
+     const int width = std::max(m_framingSize.width(), m_framingSize.height());
+     const int height = std::min(m_framingSize.width(), m_framingSize.height());
+-    if (width >= 960 && height >= 540) { resolutions.append(Resolution540p); }
+-    if (width >= 1280 && height >= 720) { resolutions.append(Resolution720p); }
+-    if (width >= 1920 && height >= 1080) { resolutions.append(Resolution1080p); }
+-    if (width >= 2560 && height >= 1440) { resolutions.append(Resolution1440p); }
+-    if (width >= 3840 && height >= 2160) { resolutions.append(Resolution2160p); }
++    for (const auto resolution : {Resolution540p, Resolution720p, Resolution1080p, Resolution1440p, Resolution2160p}) {
++        const QSize output = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size();
++        if (width >= output.width() && height >= output.height()) {
++            resolutions.append(resolution);
++        }
++    }
+     return resolutions;
+ }
+ 
+@@ -346,7 +348,7 @@ QList<int> PlasmaCameraManager::videoRatesForResolution(int resolution) const
+         return {};
+     }
+     auto rates = availableVideoRates();
+-    const QSize size = recordingResolution(static_cast<Resolution>(resolution));
++    const QSize size = cameraFrameRect(recordingResolution(static_cast<Resolution>(resolution)), false, 1, m_frameAspectRatio).size();
+     if (size.isEmpty() || !m_plasmaCamera) {
+         return rates;
+     }
+@@ -386,7 +388,8 @@ bool PlasmaCameraManager::isSavingVideo() const
+ 
+ void PlasmaCameraManager::startRecordingVideo()
+ {
+-    if (!m_recorder || !m_videoFrame.isValid() || isRecordingVideo() || isSavingVideo()) {
++    if (!m_recorder || !m_plasmaCamera || !m_videoFrame.isValid() || isRecordingVideo() || isSavingVideo()
++        || m_frameAspectRatio != m_plasmaCamera->frameAspectRatio()) {
+         return;
+     }
+     const auto resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
+@@ -673,7 +676,7 @@ void PlasmaCameraManager::updateRecorderSettings()
+ 
+     // Set the resolution
+     const Resolution resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
+-    m_recorder->setVideoResolution(recordingResolution(resolution));
++    m_recorder->setVideoResolution(cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size());
+ 
+     // Set the frame rate (let recorder decide)
+     // m_recorder->setVideoFrameRate(m_videoRecordingFps);
+@@ -786,15 +789,17 @@ void PlasmaCameraManager::setIsSavingVideo(bool isSavingVideo)
+     Q_EMIT isRecordingVideoChanged();
+ }
+ 
+-void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool normalFraming)
++void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool normalFraming, double aspect)
+ {
+-    if (image.isNull() || normalFraming != m_plasmaCamera->normalFraming()) {
++    if (image.isNull() || normalFraming != m_plasmaCamera->normalFraming() || aspect != m_plasmaCamera->frameAspectRatio()) {
+         return;
+     }
+ 
+     const double zoom = m_plasmaCamera->zoom();
+     const QSize framingSize(2 * qRound(image.width() * zoom / 2), 2 * qRound(image.height() * zoom / 2));
+-    if (std::abs(framingSize.width() - m_framingSize.width()) > 8 || std::abs(framingSize.height() - m_framingSize.height()) > 8) {
++    if (aspect != m_frameAspectRatio || std::abs(framingSize.width() - m_framingSize.width()) > 8
++        || std::abs(framingSize.height() - m_framingSize.height()) > 8) {
++        m_frameAspectRatio = aspect;
+         m_framingSize = framingSize;
+         Q_EMIT videoCapabilitiesChanged();
+     }
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 1962ec6..7b61c1d 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -275,7 +275,7 @@ private Q_SLOTS:
+     void setSettings(const Settings &settings);
+ 
+     // image processing
+-    void processViewfinderFrame(const QImage &image, bool normalFraming);
++    void processViewfinderFrame(const QImage &image, bool normalFraming, double aspect);
+     void publishViewfinderFrame();
+     void updateViewfinderRotation();
+     void processCaptureImage(const QImage &frame, int cameraRotation);
+@@ -347,6 +347,7 @@ private:
+     float m_activeRecordingFps = 24;
+     bool m_videoStabilization = false;
+     bool m_frameNormalFraming = false;
++    double m_frameAspectRatio = 0;
+     QVideoSink *m_videoSink = nullptr;
+     QPointer<QWindow> m_viewfinderWindow;
+     QMetaObject::Connection m_screenChanged;
+diff --git a/tests/focusgeometry.cpp b/tests/focusgeometry.cpp
+index 8785559..bf4fe10 100644
+--- a/tests/focusgeometry.cpp
++++ b/tests/focusgeometry.cpp
+@@ -40,6 +40,11 @@ int main()
+     expect(focusWindow({0, 0}, 0, false, Transform::Identity, crop, 6, area), Rectangle(37, 74, 100, 200));
+     expect(focusWindow({0, 0}, 90, true, Transform::Identity, crop, 6, area), Rectangle(37, 74, 100, 200));
+     expect(focusWindow({1, 1}, 0, false, Transform::Identity, crop, 6, area), Rectangle(487, 974, 100, 200));
++    expect(cameraFrameRect(QSize(4000, 3000), false, 1, 1), QRect(500, 0, 3000, 3000));
++    expect(cameraFrameRect(QSize(3000, 4000), false, 1, 16.0 / 9), QRect(375, 0, 2250, 4000));
++    expect(cameraFrameRect(QSize(3840, 2160), false, 1, 21.5 / 9), QRect(0, 277, 3840, 1606));
++    const auto square = visibleCameraArea(QSize(600, 1200), false, 1, 1);
++    expect(focusWindow({0, 0}, 0, false, Transform::Identity, crop, 6, square), Rectangle(12, 224, 100, 200));
+     const auto zoomed = visibleCameraArea(QSize(600, 1200), false, 2);
+     expect(focusWindow({0, 0}, 0, false, Transform::Identity, crop, 6, zoomed), Rectangle(112, 224, 100, 200));
+ }
+diff --git a/tests/focussearch.cpp b/tests/focussearch.cpp
+index 608ea6e..30c5711 100644
+--- a/tests/focussearch.cpp
++++ b/tests/focussearch.cpp
+@@ -28,7 +28,7 @@ static Result measure(int start, auto detail)
+     std::set<int> measured;
+     int position = start;
+     std::size_t moves = 0;
+-    for (int i = 0; i < 7; ++i) {
++    for (std::size_t i = 0; i <= FocusSearch::maximumMoves + 2; ++i) {
+         check(position >= 261 && position <= 537, "Lens command exceeded its control range");
+         const bool repeated = !measured.insert(position).second;
+         const auto next = search.advance(position, detail(position, repeated));
+@@ -102,6 +102,13 @@ int main()
+     const auto flat = measure(399, [](int, bool) { return 0.02; });
+     check(!flat.locked, "A flat response reported successful focus");
+ 
++    const auto narrow = measure(399, [](int position, bool) {
++        const double distance = (position - 307.0) / 10;
++        return 0.02 + 0.25 * std::exp(-distance * distance);
++    });
++    check(narrow.locked && std::abs(narrow.position - 307) < 12 && narrow.samples > 4,
++          "The recovery scan did not resolve a narrow peak outside the first four positions");
++
+     const auto stale = measure(399, [&](int position, bool repeated) {
+         return repeated ? 0.012 : curve(400)(position, false).value();
+     });

@@ -1,0 +1,48 @@
+From: Shantil Khadatkar <89357370+Shantil-K@users.noreply.github.com>
+Subject: Keep the front camera upright in portrait
+
+Signed-off-by: Shantil Khadatkar <89357370+Shantil-K@users.noreply.github.com>
+
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.15.1" date="2026-12-11">
++      <description>
++        <p>Keep the front camera upright in both portrait orientations in the viewfinder and in saved photos.</p>
++      </description>
++    </release>
+     <release version="1.15.0" date="2026-12-11">
+       <description>
+         <p>Read QR codes from the camera or an image and join Wi-Fi with a tap. HDR and Night photos use verified exposures and image alignment to preserve detail.</p>
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -205,9 +205,16 @@
+     return m_currentFrame.size();
+ }
+ 
++// Qt rotates a frame before mirroring it. Turning a mirrored frame with the
++// display therefore takes the opposite direction, or quarter turns end upside down.
++static int framePresentationRotation(int cameraRotation, int displayRotation, bool mirrored)
++{
++    return (mirrored ? cameraRotation + 360 - displayRotation : cameraRotation + displayRotation) % 360;
++}
++
+ int PlasmaCameraManager::currentFrameRotation() const
+ {
+-    return (static_cast<int>(m_videoFrame.rotation()) + m_displayRotation.value_or(0)) % 360;
++    return framePresentationRotation(static_cast<int>(m_videoFrame.rotation()), m_displayRotation.value_or(0), m_videoFrame.mirrored());
+ }
+ 
+ bool PlasmaCameraManager::currentFrameMirrored() const
+@@ -863,7 +870,7 @@
+     if (m_plasmaCamera->mirrorOutput()) {
+         transform.scale(-1, 1);
+     }
+-    transform.rotate((cameraRotation + m_captureDisplayRotation) % 360);
++    transform.rotate(framePresentationRotation(cameraRotation, m_captureDisplayRotation, m_plasmaCamera->mirrorOutput()));
+     const QImage image = frame.transformed(transform);
+     if (std::exchange(m_captureDocument, false)) {
+         m_documentScanner.preparePage(image);

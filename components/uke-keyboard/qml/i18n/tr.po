@@ -1,0 +1,927 @@
+msgid ""
+msgstr ""
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Qt-Contexts: true\n"
+
+msgctxt "ActionEditor|"
+msgid "Button"
+msgstr "Düğme"
+
+#, qt-format
+msgctxt "ActionEditor|"
+msgid "Left button %1"
+msgstr "Sol düğme %1"
+
+#, qt-format
+msgctxt "ActionEditor|"
+msgid "Right button %1"
+msgstr "Sağ düğme %1"
+
+msgctxt "ActionEditor|"
+msgid "Action"
+msgstr "İşlev"
+
+msgctxt "ActionEditor|"
+msgid "Reset button assignments"
+msgstr "Düğme atamalarını sıfırla"
+
+msgctxt "ClipboardGallery|"
+msgid "Loading images…"
+msgstr "Görseller yükleniyor…"
+
+msgctxt "ClipboardGallery|"
+msgid "Image preview unavailable"
+msgstr "Görsel önizlemesi kullanılamıyor"
+
+msgctxt "ClipboardGallery|"
+msgid "Zoom out"
+msgstr "Küçült"
+
+msgctxt "ClipboardGallery|"
+msgid "Zoom in"
+msgstr "Büyüt"
+
+msgctxt "ClipboardGallery|"
+msgid "Removed"
+msgstr "Kaldırıldı"
+
+msgctxt "ClipboardKeys|"
+msgid "Space"
+msgstr "Boşluk"
+
+msgctxt "ClipboardKeys|"
+msgid "Backspace"
+msgstr "Geri sil"
+
+msgctxt "ClipboardPicker|"
+msgid "Close clipboard"
+msgstr "Panoyu kapat"
+
+msgctxt "ClipboardPicker|"
+msgid "Clipboard images"
+msgstr "Panodaki görseller"
+
+msgctxt "ClipboardPicker|"
+msgid "Search clipboard…"
+msgstr "Panoda ara…"
+
+msgctxt "ClipboardPicker|"
+msgid "Clipboard"
+msgstr "Pano"
+
+msgctxt "ClipboardPicker|"
+msgid "Clear search"
+msgstr "Aramayı temizle"
+
+msgctxt "ClipboardPicker|"
+msgid "Back"
+msgstr "Geri"
+
+msgctxt "ClipboardPicker|"
+msgid "Back to history"
+msgstr "Geçmişe dön"
+
+msgctxt "ClipboardPicker|"
+msgid "Search clipboard"
+msgstr "Panoda ara"
+
+msgctxt "ClipboardPicker|"
+msgid "Loading clipboard…"
+msgstr "Pano yükleniyor…"
+
+msgctxt "ClipboardPicker|"
+msgid "No results"
+msgstr "Sonuç bulunamadı"
+
+msgctxt "ClipboardPicker|"
+msgid "Tap the image icon to open images"
+msgstr "Görselleri açmak için resim simgesine dokun"
+
+msgctxt "ClipboardPicker|"
+msgid "Clipboard is empty"
+msgstr "Pano boş"
+
+msgctxt "ClipboardPicker|"
+msgid "Clipboard unavailable"
+msgstr "Pano kullanılamıyor"
+
+msgctxt "ClipboardPicker|"
+msgid "Unpin"
+msgstr "Sabitlemeyi kaldır"
+
+msgctxt "ClipboardPicker|"
+msgid "Dock"
+msgstr "Sabitle"
+
+msgctxt "ClipboardPicker|"
+msgid "Clear history"
+msgstr "Geçmişi temizle"
+
+msgctxt "DesktopDeck|"
+msgid "Mute"
+msgstr "Sessiz"
+
+msgctxt "DesktopDeck|"
+msgid "Volume down"
+msgstr "Sesi azalt"
+
+msgctxt "DesktopDeck|"
+msgid "Volume up"
+msgstr "Sesi artır"
+
+msgctxt "DesktopDeck|"
+msgid "Mute microphone"
+msgstr "Mikrofonu kapat"
+
+msgctxt "DesktopDeck|"
+msgid "Brightness down"
+msgstr "Parlaklığı azalt"
+
+msgctxt "DesktopDeck|"
+msgid "Brightness up"
+msgstr "Parlaklığı artır"
+
+msgctxt "DesktopDeck|"
+msgid "Previous"
+msgstr "Önceki"
+
+msgctxt "DesktopDeck|"
+msgid "Play or pause"
+msgstr "Oynat veya duraklat"
+
+msgctxt "DesktopDeck|"
+msgid "Next"
+msgstr "Sonraki"
+
+msgctxt "DesktopDeck|"
+msgid "Stop"
+msgstr "Durdur"
+
+msgctxt "DesktopDeck|"
+msgid "Screenshot"
+msgstr "Ekran görüntüsü"
+
+msgctxt "DesktopDeck|"
+msgid "Calculator"
+msgstr "Hesap makinesi"
+
+msgctxt "DesktopDeck|"
+msgid "Copy"
+msgstr "Kopyala"
+
+msgctxt "DesktopDeck|"
+msgid "Paste"
+msgstr "Yapıştır"
+
+msgctxt "DesktopDeck|"
+msgid "Clipboard"
+msgstr "Pano"
+
+msgctxt "DesktopDeck|"
+msgid "Hidden"
+msgstr "Gizli"
+
+msgctxt "DesktopDeck|"
+msgid "Select all"
+msgstr "Tümünü seç"
+
+msgctxt "DesktopDeck|"
+msgid "Cut"
+msgstr "Kes"
+
+msgctxt "DesktopDeck|"
+msgid "Undo"
+msgstr "Geri al"
+
+msgctxt "DesktopDeck|"
+msgid "Redo"
+msgstr "Yinele"
+
+msgctxt "DesktopDeck|"
+msgid "Find"
+msgstr "Bul"
+
+msgctxt "DesktopDeck|"
+msgid "Save"
+msgstr "Kaydet"
+
+msgctxt "DesktopDeck|"
+msgid "Print"
+msgstr "Yazdır"
+
+msgctxt "DesktopDeck|"
+msgid "Backspace"
+msgstr "Geri sil"
+
+msgctxt "DesktopDeck|"
+msgid "Menu"
+msgstr "Menü"
+
+msgctxt "DesktopDeck|"
+msgid "Enter"
+msgstr "Giriş"
+
+msgctxt "DesktopDeck|"
+msgid "ANSI layout"
+msgstr "ANSI düzeni"
+
+msgctxt "DesktopDeck|"
+msgid "Number pad"
+msgstr "Sayısal tuş takımı"
+
+msgctxt "DesktopDeck|"
+msgid "Function keys"
+msgstr "İşlev tuşları"
+
+msgctxt "DesktopDeck|"
+msgid "Navigation keys"
+msgstr "Gezinme tuşları"
+
+msgctxt "DesktopDeck|"
+msgid "Modifier row"
+msgstr "Değiştirici tuş satırı"
+
+msgctxt "DesktopDeck|"
+msgid "Touchpad above keyboard"
+msgstr "Dokunmatik yüzey üstte"
+
+msgctxt "DesktopDeck|"
+msgid "Side buttons"
+msgstr "Yan düğmeler"
+
+msgctxt "DesktopDeck|"
+msgid "Fit touchpad between side buttons"
+msgstr "Dokunmatik yüzeyi yan düğmeler arasına sığdır"
+
+msgctxt "DesktopDeck|"
+msgid "Drag lock"
+msgstr "Sürükleme kilidi"
+
+msgctxt "DesktopDeck|"
+msgid "Continue dragging at edges"
+msgstr "Kenarlarda sürüklemeyi sürdür"
+
+msgctxt "DesktopDeck|"
+msgid "Typing guard"
+msgstr "Yazarken yanlış dokunuşları engelle"
+
+msgctxt "DesktopDeck|"
+msgid "Natural scrolling"
+msgstr "Doğal kaydırma"
+
+msgctxt "DesktopDeck|"
+msgid "Touchpad buttons"
+msgstr "Dokunmatik yüzey düğmeleri"
+
+msgctxt "DesktopDeck|"
+msgid "Left"
+msgstr "Sol"
+
+msgctxt "DesktopDeck|"
+msgid "Middle"
+msgstr "Orta"
+
+msgctxt "DesktopDeck|"
+msgid "Right"
+msgstr "Sağ"
+
+msgctxt "DesktopDeck|"
+msgid "Pointer speed"
+msgstr "İmleç hızı"
+
+#, qt-format
+msgctxt "DesktopDeck|"
+msgid "%1×"
+msgstr "%1×"
+
+msgctxt "DesktopDeck|"
+msgid "Touchpad width"
+msgstr "Dokunmatik yüzey genişliği"
+
+#, qt-format
+msgctxt "DesktopDeck|"
+msgid "%1%"
+msgstr "%%1"
+
+msgctxt "DesktopDeck|"
+msgid "Left arrow"
+msgstr "Sol ok"
+
+msgctxt "DesktopDeck|"
+msgid "Up arrow"
+msgstr "Yukarı ok"
+
+msgctxt "DesktopDeck|"
+msgid "Down arrow"
+msgstr "Aşağı ok"
+
+msgctxt "DesktopDeck|"
+msgid "Right arrow"
+msgstr "Sağ ok"
+
+msgctxt "DesktopSettings|"
+msgid "ANSI layout"
+msgstr "ANSI düzeni"
+
+msgctxt "DesktopSettings|"
+msgid "Number pad"
+msgstr "Sayısal tuş takımı"
+
+msgctxt "DesktopSettings|"
+msgid "Function keys"
+msgstr "İşlev tuşları"
+
+msgctxt "DesktopSettings|"
+msgid "Navigation keys"
+msgstr "Gezinme tuşları"
+
+msgctxt "DesktopSettings|"
+msgid "Modifier row"
+msgstr "Değiştirici tuş satırı"
+
+msgctxt "DesktopSettings|"
+msgid "Touchpad above keyboard"
+msgstr "Dokunmatik yüzey üstte"
+
+msgctxt "DesktopSettings|"
+msgid "Side buttons"
+msgstr "Yan düğmeler"
+
+msgctxt "DesktopSettings|"
+msgid "Fit touchpad between side buttons"
+msgstr "Dokunmatik yüzeyi yan düğmeler arasına sığdır"
+
+msgctxt "DesktopSettings|"
+msgid "Touchpad width"
+msgstr "Dokunmatik yüzey genişliği"
+
+#, qt-format
+msgctxt "DesktopSettings|"
+msgid "%1%"
+msgstr "%%1"
+
+msgctxt "DesktopSettings|"
+msgid "Pointer speed"
+msgstr "İmleç hızı"
+
+#, qt-format
+msgctxt "DesktopSettings|"
+msgid "%1×"
+msgstr "%1×"
+
+msgctxt "DesktopSettings|"
+msgid "Drag lock"
+msgstr "Sürükleme kilidi"
+
+msgctxt "DesktopSettings|"
+msgid "Continue dragging at edges"
+msgstr "Kenarlarda sürüklemeyi sürdür"
+
+msgctxt "DesktopSettings|"
+msgid "Typing guard"
+msgstr "Yazarken yanlış dokunuşları engelle"
+
+msgctxt "DesktopSettings|"
+msgid "Natural scrolling"
+msgstr "Doğal kaydırma"
+
+msgctxt "DesktopSettings|"
+msgid "Touchpad buttons"
+msgstr "Dokunmatik yüzey düğmeleri"
+
+msgctxt "DesktopSettings|"
+msgid "Left"
+msgstr "Sol"
+
+msgctxt "DesktopSettings|"
+msgid "Middle"
+msgstr "Orta"
+
+msgctxt "DesktopSettings|"
+msgid "Right"
+msgstr "Sağ"
+
+msgctxt "DesktopTouchpad|"
+msgid "Touchpad"
+msgstr "Dokunmatik yüzey"
+
+msgctxt "DesktopTouchpad|"
+msgid "Left click"
+msgstr "Sol tıklama"
+
+msgctxt "DesktopTouchpad|"
+msgid "Middle click"
+msgstr "Orta tıklama"
+
+msgctxt "DesktopTouchpad|"
+msgid "Right click"
+msgstr "Sağ tıklama"
+
+msgctxt "DockSlide|"
+msgid "Drag down to hide keyboard"
+msgstr "Klavyeyi gizlemek için aşağı sürükle"
+
+msgctxt "EmojiPane|"
+msgid "Quick access"
+msgstr "Hızlı erişim"
+
+msgctxt "EmojiPane|"
+msgid "Emoji categories"
+msgstr "Emoji kategorileri"
+
+msgctxt "FloatingKeyboard|"
+msgid "Uke PC Keyboard and Touchpad"
+msgstr "Uke PC Klavyesi ve Dokunmatik Yüzey"
+
+msgctxt "FloatingKeyboard|"
+msgid "Uke Floating Keyboard"
+msgstr "Uke Yüzer Klavye"
+
+msgctxt "FloatingKeyboard|"
+msgid "Drag to move keyboard"
+msgstr "Klavyeyi taşımak için sürükle"
+
+msgctxt "FloatingKeyboard|"
+msgid "Drag to resize keyboard"
+msgstr "Klavyeyi yeniden boyutlandırmak için sürükle"
+
+msgctxt "FloatingKeyboard|"
+msgid "PC keyboard settings"
+msgstr "PC klavyesi ayarları"
+
+msgctxt "FloatingKeyboard|"
+msgid "Private typing · Keyboard options"
+msgstr "Gizli yazma · Klavye seçenekleri"
+
+msgctxt "FloatingKeyboard|"
+msgid "Keyboard options"
+msgstr "Klavye seçenekleri"
+
+msgctxt "FloatingKeyboard|"
+msgid "Dock keyboard"
+msgstr "Klavyeyi sabitle"
+
+msgctxt "KeyboardExtras|"
+msgid "Tab"
+msgstr "Sekme"
+
+msgctxt "KeyboardExtras|"
+msgid "Show as PIN pad"
+msgstr "PIN olarak göster"
+
+msgctxt "KeyboardExtras|"
+msgid "Private typing · Suggestions, clipboard and dictation are off"
+msgstr "Gizli yazma · Öneriler, klavye panosu ve dikte kapalı"
+
+msgctxt "KeyboardExtras|"
+msgid "Clipboard"
+msgstr "Pano"
+
+msgctxt "KeyboardExtras|"
+msgid "Emoji"
+msgstr "Emoji"
+
+msgctxt "KeyboardExtras|"
+msgid "Left arrow"
+msgstr "Sol ok"
+
+msgctxt "KeyboardExtras|"
+msgid "Up arrow"
+msgstr "Yukarı ok"
+
+msgctxt "KeyboardExtras|"
+msgid "Down arrow"
+msgstr "Aşağı ok"
+
+msgctxt "KeyboardExtras|"
+msgid "Right arrow"
+msgstr "Sağ ok"
+
+msgctxt "KeyboardPanel|"
+msgid "Static keyboard"
+msgstr "Statik klavye"
+
+msgctxt "KeyboardPanel|"
+msgid "Use this screen as a touchpad while your keyboard is connected?"
+msgstr "Klavye bağlıyken bu ekranı dokunmatik yüzey olarak kullanmak ister misiniz?"
+
+msgctxt "KeyboardPanel|"
+msgid "Use this screen as a keyboard and touchpad?"
+msgstr "Bu ekranı klavye ve dokunmatik yüzey olarak kullanmak ister misiniz?"
+
+msgctxt "KeyboardPanel|"
+msgid "No"
+msgstr "Hayır"
+
+msgctxt "KeyboardPanel|"
+msgid "Yes"
+msgstr "Evet"
+
+msgctxt "KeyboardPanel|"
+msgid "Show full keyboard"
+msgstr "Tam klavyeyi göster"
+
+msgctxt "KeyboardPanel|"
+msgid "Hide keyboard"
+msgstr "Klavyeyi gizle"
+
+msgctxt "KeyboardPanel|"
+msgid "Backspace"
+msgstr "Geri sil"
+
+msgctxt "KeyboardPanel|"
+msgid "Enter"
+msgstr "Giriş"
+
+msgctxt "KeyboardPanel|"
+msgid "Home"
+msgstr "Baş"
+
+msgctxt "KeyboardPanel|"
+msgid "End"
+msgstr "Son"
+
+msgctxt "KeyboardPanel|"
+msgid "Dock"
+msgstr "Sabitle"
+
+msgctxt "KeyboardPanel|"
+msgid "Float"
+msgstr "Yüzer"
+
+msgctxt "KeyboardPanel|"
+msgid "Touch"
+msgstr "Dokunmatik"
+
+msgctxt "KeyboardPanel|"
+msgid "PC"
+msgstr "PC"
+
+msgctxt "KeyboardPanel|"
+msgid "Stop"
+msgstr "Durdur"
+
+msgctxt "KeyboardPanel|"
+msgid "Voice"
+msgstr "Ses"
+
+msgctxt "KeyboardPanel|"
+msgid "Blur"
+msgstr "Bulanıklık"
+
+msgctxt "KeyboardPanel|"
+msgid "Split"
+msgstr "Böl"
+
+msgctxt "KeyboardPanel|"
+msgid "Private typing in this field"
+msgstr "Bu alanda gizli yazma"
+
+msgctxt "KeyboardPanel|"
+msgid "Keyboard settings"
+msgstr "Klavye ayarları"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Close settings"
+msgstr "Ayarları kapat"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Keyboard settings"
+msgstr "Klavye ayarları"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Display"
+msgstr "Ekran"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Keyboard share"
+msgstr "Klavye oranı"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Height"
+msgstr "Yükseklik"
+
+#, qt-format
+msgctxt "KeyboardSettingsPopup|"
+msgid "%1%"
+msgstr "%%1"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Tablet brightness"
+msgstr "Tablet parlaklığı"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Auto"
+msgstr "Otomatik"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Automatic brightness"
+msgstr "Otomatik parlaklık"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Tablet brightness control is unavailable."
+msgstr "Tablet parlaklığı ayarlanamıyor."
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Key label size"
+msgstr "Tuş yazı boyutu"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Small"
+msgstr "Küçük"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Medium"
+msgstr "Orta"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Large"
+msgstr "Büyük"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Tablet refresh rate"
+msgstr "Tablet yenileme hızı"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Follow system"
+msgstr "Sistemi izle"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Light"
+msgstr "Açık"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Dark"
+msgstr "Koyu"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Blur background"
+msgstr "Arka planı bulanıklaştır"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Screen protection"
+msgstr "Ekran koruması"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Dim and shift keys after two minutes of inactivity."
+msgstr "İki dakika dokunulmazsa ekran kararır ve klavye aralıklarla birkaç piksel kayar."
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Blur background opacity"
+msgstr "Bulanık arka planın opaklığı"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Blurred key opacity"
+msgstr "Bulanık modda tuş opaklığı"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Keyboard and touchpad"
+msgstr "Klavye ve dokunmatik yüzey"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Static keyboard"
+msgstr "Statik klavye"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Shrink touchpad when a mouse is connected"
+msgstr "Fare bağlıyken dokunmatik yüzeyi küçült"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Use full touchpad with a physical keyboard"
+msgstr "Fiziksel klavyeyle tam boy dokunmatik yüzey kullan"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "PC keyboard and touchpad"
+msgstr "PC klavyesi ve dokunmatik yüzey"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Fn and side buttons"
+msgstr "Fn ve yan düğmeler"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Indicators and media"
+msgstr "Göstergeler ve medya"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show status indicators"
+msgstr "Durum göstergelerini göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Sound"
+msgstr "Ses"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Media controls"
+msgstr "Medya denetimleri"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Track title"
+msgstr "Parça adı"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Playback buttons"
+msgstr "Oynatma düğmeleri"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Seek bar"
+msgstr "Sarma çubuğu"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Key sounds on tablet"
+msgstr "Tuş seslerini tabletten çal"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Key volume"
+msgstr "Tuş sesi"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Tablet speaker unavailable"
+msgstr "Tablet hoparlörü kullanılamıyor"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Typing"
+msgstr "Yazma"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Correct touches between keys"
+msgstr "Tuşlar arasındaki dokunuşları düzelt"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Key preview"
+msgstr "Tuş önizlemesi"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Swipe down to hide"
+msgstr "Aşağı sürükleyerek gizle"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show arrow keys"
+msgstr "Ok tuşlarını göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show Tab key in normal mode"
+msgstr "Normal modda Tab tuşunu göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show Ctrl and Alt"
+msgstr "Ctrl ve Alt tuşlarını göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show number row"
+msgstr "Sayı satırını göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show Home and End on number row"
+msgstr "Sayı satırında Home ve End tuşlarını göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Show alternate characters in key corners"
+msgstr "Tuş köşelerinde alternatif karakterleri göster"
+
+msgctxt "KeyboardSettingsPopup|"
+msgid "Replace language key with emoji"
+msgstr "Dil tuşunun yerine emoji tuşunu göster"
+
+msgctxt "LanguagePicker|"
+msgid "Turkish Q"
+msgstr "Türkçe Q"
+
+msgctxt "LanguagePicker|"
+msgid "Turkish F"
+msgstr "Türkçe F"
+
+msgctxt "MediaStrip|"
+msgid "Previous"
+msgstr "Önceki"
+
+msgctxt "MediaStrip|"
+msgid "Pause"
+msgstr "Duraklat"
+
+msgctxt "MediaStrip|"
+msgid "Play"
+msgstr "Oynat"
+
+msgctxt "MediaStrip|"
+msgid "Stop"
+msgstr "Durdur"
+
+msgctxt "MediaStrip|"
+msgid "Next"
+msgstr "Sonraki"
+
+msgctxt "MediaStrip|"
+msgid "Seek bar"
+msgstr "Sarma çubuğu"
+
+msgctxt "StaticKeyboard|"
+msgid "PC keyboard and touchpad"
+msgstr "PC klavyesi ve dokunmatik yüzey"
+
+msgctxt "StaticKeyboard|"
+msgid "Normal keyboard"
+msgstr "Normal klavye"
+
+msgctxt "StaticKeyboard|"
+msgid "PC"
+msgstr "PC"
+
+msgctxt "StaticKeyboard|"
+msgid "Touch keyboard"
+msgstr "Dokunmatik klavye"
+
+msgctxt "StaticKeyboard|"
+msgid "Settings"
+msgstr "Ayarlar"
+
+msgctxt "StaticKeyboard|"
+msgid "Private typing"
+msgstr "Gizli yazma"
+
+msgctxt "StatusAudio|"
+msgid "Sound"
+msgstr "Ses"
+
+msgctxt "StatusAudio|"
+msgid "Output"
+msgstr "Çıkış"
+
+msgctxt "StatusAudio|"
+msgid "Input"
+msgstr "Giriş"
+
+msgctxt "StatusAudio|"
+msgid "Mute"
+msgstr "Sessiz"
+
+#, qt-format
+msgctxt "StatusAudio|"
+msgid "%1%"
+msgstr "%%1"
+
+msgctxt "StatusBluetooth|"
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "StatusWifi|"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgctxt "StatusWifi|"
+msgid "Scan for networks"
+msgstr "Ağları tara"
+
+msgctxt "SuggestionBar|"
+msgid "Use tablet as touchpad"
+msgstr "Tableti dokunmatik yüzey olarak kullan"
+
+msgctxt "SuggestionBar|"
+msgid "Emoji"
+msgstr "Emoji"
+
+msgctxt "VoiceButton|"
+msgid "Opening microphone. Cancel dictation"
+msgstr "Mikrofon açılıyor. Dikteyi iptal et"
+
+msgctxt "VoiceButton|"
+msgid "Listening. Stop dictation"
+msgstr "Dinliyor. Dikteyi durdur"
+
+msgctxt "VoiceButton|"
+msgid "Recognizing speech. Cancel dictation"
+msgstr "Konuşma tanınıyor. Dikteyi iptal et"
+
+msgctxt "VoiceButton|"
+msgid "No speech recognized"
+msgstr "Konuşma algılanmadı"
+
+msgctxt "VoiceButton|"
+msgid "Dictation unavailable"
+msgstr "Dikte kullanılamıyor"
+
+msgctxt "VoiceButton|"
+msgid "Dictate"
+msgstr "Dikte et"
+
+msgctxt "VoiceButton|"
+msgid "Stop"
+msgstr "Durdur"
+
+msgctxt "VoiceButton|"
+msgid "Cancel"
+msgstr "İptal"

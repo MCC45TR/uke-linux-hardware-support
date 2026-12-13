@@ -1,0 +1,476 @@
+From 7ab940d9b5905cd4b170b45b29e201398a6bc654 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 20:22:36 +0300
+Subject: [PATCH] Synchronize paused recordings and sample neutral white
+ balance
+
+---
+ org.kde.plasma.camera.appdata.xml         |  5 ++
+ po/tr/plasma-camera.po                    |  9 ++++
+ src/contents/ui/ProControlsForm.qml       | 10 ++++
+ src/contents/ui/camera/CameraControls.qml |  1 +
+ src/contents/ui/camera/CameraPage.qml     |  8 ++-
+ src/plasmacamera.cpp                      | 14 ++++++
+ src/plasmacamera.h                        |  1 +
+ src/plasmacamera/captureprocessing.h      | 37 ++++++++++++++
+ src/plasmacamera/worker.cpp               | 19 ++++++-
+ src/plasmacamera/worker.h                 |  2 +
+ src/plasmacameramanager.cpp               | 61 +++++++++++++++--------
+ src/plasmacameramanager.h                 |  5 +-
+ tests/procontrols.cpp                     | 15 ++++++
+ 13 files changed, 162 insertions(+), 25 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 33c8e64..55df846 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.7.0" date="2026-12-09">
++      <description>
++        <p>Add white balance sampling from a neutral surface and improve audio and video synchronization after pausing.</p>
++      </description>
++    </release>
+     <release version="1.6.0" date="2026-12-09">
+       <description>
+         <p>Add viewfinder exposure controls, framing aids, Night and HDR modes, and video recording controls.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 1eb7e5b..5d3469a 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -461,3 +461,12 @@ msgstr "Tek kare kaydedildi. Kamera HDR pozlamalarını birleştiremedi."
+ 
+ msgid "The camera could not capture a frame."
+ msgstr "Kamera bir kare yakalayamadı."
++
++msgid "Sample neutral white balance"
++msgstr "Beyaz dengesi için nötr örnek al"
++
++msgid "Place a gray or white surface at the center of the viewfinder."
++msgstr "Önizlemenin ortasına gri veya beyaz bir yüzey yerleştir."
++
++msgid "Center an evenly lit neutral gray or white surface and try again."
++msgstr "Eşit aydınlatılmış nötr gri veya beyaz bir yüzeyi ortala ve yeniden dene."
+diff --git a/src/contents/ui/ProControlsForm.qml b/src/contents/ui/ProControlsForm.qml
+index 8666302..f383ea2 100644
+--- a/src/contents/ui/ProControlsForm.qml
++++ b/src/contents/ui/ProControlsForm.qml
+@@ -44,6 +44,16 @@ Kirigami.FormLayout {
+         onActivated: index => root.camera.applyExposurePreset(model[index].shutterUs)
+     }
+ 
++    QQC2.Button {
++        visible: root.camera.proControls.whiteBalanceRed !== undefined
++            && (root.selectedGroup === "" || root.selectedGroup === "whiteBalance")
++        enabled: root.camera.available && !root.camera.busy
++        text: i18n("Sample neutral white balance")
++        QQC2.ToolTip.visible: hovered || down
++        QQC2.ToolTip.text: i18n("Place a gray or white surface at the center of the viewfinder.")
++        onClicked: root.camera.sampleNeutralWhiteBalance()
++    }
++
+     Repeater {
+         model: [
+             { key: "shutter", label: i18n("Shutter time"), unit: i18nc("milliseconds", "ms"), step: 0.05, defaultLabel: i18n("Auto") },
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index 70bc658..8c995ea 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -155,6 +155,7 @@ Rectangle {
+ 
+         Components.RadioSelector {
+             id: modeSelector
++            enabled: !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+ 
+             Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index a10ec42..dbe2030 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -35,6 +35,11 @@ Kirigami.Page {
+ 
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
++    onCaptureModeChanged: {
++        if (captureMode === CameraPage.CaptureMode.Video) {
++            camera.stillMode = PlasmaCamera.StandardPhoto;
++        }
++    }
+ 
+     property PlasmaCameraManager captureSession: PlasmaCameraManager {
+         id: captureSession
+@@ -101,7 +106,8 @@ Kirigami.Page {
+             text: i18n("Switch Camera")
+             icon.color: "transparent"
+             icon.name: "camera-photo-symbolic"
+-            enabled: !root.camera.busy && root.camera.cameraDeviceIds.length > 1
++            enabled: !root.camera.busy && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++                && root.camera.cameraDeviceIds.length > 1
+ 
+             onTriggered: root.camera.switchToNextCamera();
+         }
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 21e5583..6ea0091 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -107,6 +107,13 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     });
+     connect(m_cameraWorker, &Worker::photoModeFallback, this, &PlasmaCamera::photoModeFallback);
+ 
++    connect(m_cameraWorker, &Worker::neutralWhiteBalanceMeasured, this,
++            [this](const QString &cameraId, float red, float blue) {
++        if (cameraId == m_cameraId && !busy() && m_settings.trySetColourGain(0, red) && m_settings.trySetColourGain(1, blue)) {
++            Q_EMIT settingsChanged(m_settings);
++        }
++    });
++
+     // resend frames that we received from the camera worker
+     connect(m_cameraWorker, &Worker::streamRotationChanged, this, [this](int degrees) {
+         m_softwareRotationDegrees = degrees;
+@@ -289,6 +296,13 @@ void PlasmaCamera::setStillMode(StillMode mode)
+     Q_EMIT stillModeChanged();
+ }
+ 
++void PlasmaCamera::sampleNeutralWhiteBalance()
++{
++    if (isAvailable() && !busy() && m_settings.colourGains()) {
++        QMetaObject::invokeMethod(m_cameraWorker, &Worker::sampleNeutralWhiteBalance, Qt::QueuedConnection);
++    }
++}
++
+ void PlasmaCamera::setExposureLock(bool locked)
+ {
+     if (isAvailable() && !busy()) {
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 9f9cbd5..abc4081 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -175,6 +175,7 @@ public:
+     double exposureCompensation() const { return m_exposureCompensation; }
+     void setExposureCompensation(double stops);
+     Q_INVOKABLE void setExposureLock(bool locked);
++    Q_INVOKABLE void sampleNeutralWhiteBalance();
+ 
+     // Focus
+     QSize afWindow() const;
+diff --git a/src/plasmacamera/captureprocessing.h b/src/plasmacamera/captureprocessing.h
+index c547cc8..2f9a213 100644
+--- a/src/plasmacamera/captureprocessing.h
++++ b/src/plasmacamera/captureprocessing.h
+@@ -3,6 +3,7 @@
+ 
+ #include <QImage>
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <optional>
+ 
+@@ -118,3 +119,39 @@ inline bool automaticFlashNeeded(const QImage &image)
+     }
+     return (dark >= 42 && center < 60 * 25) || (center < 38 * 25 && highlights >= 14);
+ }
++
++inline std::optional<std::array<float, 2>> neutralBalanceFactors(const QImage &image)
++{
++    if (image.isNull()) {
++        return std::nullopt;
++    }
++    std::array<int, 3> sums{};
++    int minLight = 255;
++    int maxLight = 0;
++    int samples = 0;
++    for (int y = 45; y <= 55; ++y) {
++        for (int x = 45; x <= 55; ++x) {
++            const auto pixel = image.pixel(x * image.width() / 100, y * image.height() / 100);
++            const std::array channels{qRed(pixel), qGreen(pixel), qBlue(pixel)};
++            const auto [low, high] = std::minmax_element(channels.begin(), channels.end());
++            if (*low < 30 || *high > 233 || *high > 1.6 * *low) {
++                continue;
++            }
++            ++samples;
++            minLight = std::min(minLight, qGray(pixel));
++            maxLight = std::max(maxLight, qGray(pixel));
++            for (std::size_t channel = 0; channel < sums.size(); ++channel) {
++                sums[channel] += channels[channel];
++            }
++        }
++    }
++    if (samples < 100 || maxLight - minLight > 33) {
++        return std::nullopt;
++    }
++    const auto linear = [samples](int total) {
++        return std::pow((total / (255.0 * samples) + 0.055) / 1.055, 2.4);
++    };
++    const auto green = linear(sums[1]);
++    return std::array{std::clamp(float(green / linear(sums[0])), 0.72f, 1.38f),
++                      std::clamp(float(green / linear(sums[2])), 0.72f, 1.38f)};
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 8b3f038..6ec0783 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -59,6 +59,7 @@ static FocusScene focusScene(const QImage &image, const QRect &area)
+ 
+ Q_LOGGING_CATEGORY(focusLog, "uke.camera.focus", QtWarningMsg)
+ Q_LOGGING_CATEGORY(flashLog, "uke.camera.flash", QtWarningMsg)
++Q_LOGGING_CATEGORY(burstLog, "uke.camera.burst", QtWarningMsg)
+ 
+ Worker::Worker() = default;
+ 
+@@ -253,6 +254,19 @@ void Worker::setExposureLock(bool locked)
+     publishExposureState();
+ }
+ 
++void Worker::sampleNeutralWhiteBalance()
++{
++    const auto factors = freshFocusFrame() ? neutralBalanceFactors(m_image) : std::nullopt;
++    if (!factors || !m_frameColourGains || !m_camera || !m_settings.colourGains()) {
++        Q_EMIT photoModeFallback(i18n("Center an evenly lit neutral gray or white surface and try again."));
++        return;
++    }
++    const auto &limits = *m_settings.colourGains();
++    const float red = std::clamp(m_frameColourGains->at(0) * factors->at(0), limits.minimum[0], limits.maximum[0]);
++    const float blue = std::clamp(m_frameColourGains->at(1) * factors->at(1), limits.minimum[1], limits.maximum[1]);
++    Q_EMIT neutralWhiteBalanceMeasured(QString::fromStdString(m_camera->id()), red, blue);
++}
++
+ void Worker::setExposureCompensation(double stops)
+ {
+     if (!m_exposureSample || !std::isfinite(stops)) {
+@@ -326,6 +340,7 @@ void Worker::processBurstFrame()
+     if (m_photoMode == PhotoMode::Hdr) {
+         const double ratio = double(m_exposureSample->time) * m_exposureSample->gain
+             / (double(m_burstExposure->time) * m_burstExposure->gain);
++        qCInfo(burstLog) << "HDR exposure ratio" << ratio;
+         if ((m_burstFrames == 1 && ratio < 0.8) || (m_burstFrames == 2 && ratio > 1.25)) {
+             m_burstMerged |= mergePhotoFrame(m_burstResult, m_burstReference, m_image, m_burstSample,
+                                              m_photoMode, m_burstFrames, m_burstFrames == 1);
+@@ -338,11 +353,13 @@ void Worker::processBurstFrame()
+             if (!m_burstMerged) {
+                 Q_EMIT photoModeFallback(i18n("Saved a single frame. The camera could not combine the HDR exposures."));
+             }
++            qCInfo(burstLog) << "HDR fusion produced a composite:" << m_burstMerged;
+             finishStill(m_burstResult);
+         }
+     } else {
+         mergePhotoFrame(m_burstResult, m_burstReference, m_image, m_burstSample, m_photoMode, m_burstFrames, false);
+         if (++m_burstFrames == 4) {
++            qCInfo(burstLog) << "Night capture processed four frames";
+             finishStill(m_burstResult);
+         }
+     }
+@@ -861,7 +878,7 @@ bool Worker::processRequestData()
+         publishExposureState();
+     }
+     m_frameColourGains.reset();
+-    if (m_photoMode != PhotoMode::Standard && m_settings.colourGains()) {
++    if (m_settings.colourGains()) {
+         if (const auto colour = request->metadata().get(libcamera::controls::ColourGains)) {
+             const auto &limits = *m_settings.colourGains();
+             if ((*colour)[0] >= limits.minimum[0] && (*colour)[0] <= limits.maximum[0]
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 84e909a..5d32a87 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -61,6 +61,7 @@ Q_SIGNALS:
+     void flashError(const QString &errorString, bool capture);
+     void exposureStateChanged(const QString &cameraId, bool available, bool locked, double compensation);
+     void photoModeFallback(const QString &message);
++    void neutralWhiteBalanceMeasured(const QString &cameraId, float red, float blue);
+ 
+     // Get frames
+     // TODO: https://stackoverflow.com/questions/8455887/stack-object-qt-signal-and-parameter-as-reference
+@@ -90,6 +91,7 @@ public Q_SLOTS:
+     void capture(PhotoMode mode);
+     void setExposureLock(bool locked);
+     void setExposureCompensation(double stops);
++    void sampleNeutralWhiteBalance();
+ 
+     void setSettings(const Settings &settings);
+     void focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored, QDeadlineTimer deadline);
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 7dc2cf9..51a3226 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -3,7 +3,9 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include <QSaveFile>
++#include <QColorSpace>
+ #include <QIODevice>
++#include <QPainter>
+ #include <KLocalizedString>
+ #include <QScreen>
+ #include <QSize>
+@@ -273,8 +275,15 @@ void PlasmaCameraManager::startRecordingVideo()
+     prepareRecordingAudio();
+ 
+     m_droppedFrames = false; // reset
+-    m_frameRecordingCount = 0; // reset frame count for correct timestamps
+-    m_recordingFrameSize = m_videoFrame.size();
++    m_prePauseRecordingUs = 0;
++    m_lastVideoTimestamp = -1;
++    m_recordingFrameSize = m_recorder->videoResolution();
++    if (m_recordingFrameSize.isEmpty()) {
++        m_recordingFrameSize = m_videoFrame.size();
++    } else if (m_videoFrame.size().height() > m_videoFrame.size().width()) {
++        m_recordingFrameSize.transpose();
++    }
++    m_recordingClock.invalidate();
+ 
+     // Set the correct rotation metadata prior to recording
+     QMediaMetaData metaData;
+@@ -432,6 +441,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+     m_session.setRecorder(recorder);
+     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, [this]() {
+         if (m_recorder->recorderState() == QMediaRecorder::RecordingState) {
++            m_recordingClock.start();
+             m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
+             if (m_recordingAudio) {
+                 if (!m_recordingAudioStream) {
+@@ -445,6 +455,10 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+             }
+         } else {
+             m_videoFrameTimer.stop();
++            if (m_recordingClock.isValid()) {
++                m_prePauseRecordingUs += m_recordingClock.nsecsElapsed() / 1000;
++                m_recordingClock.invalidate();
++            }
+             if (videoPaused() && m_recordingAudio) {
+                 m_recordingAudio->suspend();
+                 m_microphoneLevel = 0;
+@@ -874,21 +888,28 @@ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+     m_videoShift.setY(std::clamp(m_videoShift.y(), -0.045, 0.045));
+     const QRect crop(qRound((0.05 + m_videoShift.x()) * image.width()), qRound((0.05 + m_videoShift.y()) * image.height()),
+                      qRound(0.9 * image.width()), qRound(0.9 * image.height()));
+-    return image.copy(crop).scaled(m_recordingFrameSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
++    QImage stabilized(m_recordingFrameSize, QImage::Format_RGB32);
++    stabilized.setColorSpace(image.colorSpace());
++    QPainter painter(&stabilized);
++    painter.setRenderHint(QPainter::SmoothPixmapTransform);
++    painter.drawImage(stabilized.rect(), image, crop);
++    painter.end();
++    return stabilized;
+ }
+ 
+ void PlasmaCameraManager::processVideoFrame()
+ {
+-    if (!m_plasmaCamera || !m_videoFrame.isValid() || m_frameNormalFraming != m_plasmaCamera->normalFraming()) {
++    if (!m_recordingClock.isValid() || !m_plasmaCamera || !m_videoFrame.isValid()
++        || m_frameNormalFraming != m_plasmaCamera->normalFraming()) {
+         return;
+     }
+-
+-    // Set the time in the video that the frame should show up.
+-    // This allows for frames to be dropped without impacting video speed.
+-    // TODO: This causes severe frame corruption on devices that drop frames, how do we make it smoother?
+-    const qint64 frameLengthMicroseconds = qRound64(1000000.0 / m_activeRecordingFps);
+-    if (m_recordingFrameSize.isEmpty()) {
+-        m_recordingFrameSize = m_videoFrame.size();
++    // Both streams advance in active recording time. A late GUI callback
++    // contributes a timestamp gap instead of shortening the video track.
++    const qint64 frameLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
++    const qint64 currentUs = m_prePauseRecordingUs + m_recordingClock.nsecsElapsed() / 1000;
++    const qint64 timestamp = m_lastVideoTimestamp < 0 ? 0 : currentUs;
++    if (m_lastVideoTimestamp >= 0 && timestamp - m_lastVideoTimestamp < frameLengthUs / 2) {
++        return;
+     }
+     QVideoFrame recordingFrame = m_videoFrame;
+     if (m_videoStabilization || recordingFrame.size() != m_recordingFrameSize) {
+@@ -898,20 +919,16 @@ void PlasmaCameraManager::processVideoFrame()
+         recordingFrame.setRotation(m_videoFrame.rotation());
+         recordingFrame.setMirrored(m_videoFrame.mirrored());
+     }
+-    recordingFrame.setStartTime(m_frameRecordingCount * frameLengthMicroseconds);
+-    recordingFrame.setEndTime((m_frameRecordingCount + 1) * frameLengthMicroseconds - 1);
++    recordingFrame.setStartTime(timestamp);
++    recordingFrame.setEndTime(timestamp + frameLengthUs - 1);
+ 
+-    // Attempt to send frame
+-    bool success = m_videoInput.sendVideoFrame(recordingFrame);
+-    if (success) {
++    if (m_videoInput.sendVideoFrame(recordingFrame)) {
++        m_lastVideoTimestamp = timestamp;
+         m_frameRecorded = true;
+-    } else {
+-        if (!m_droppedFrames) {
+-            Q_EMIT framesDropped();
+-            m_droppedFrames = true;
+-        }
++    } else if (!m_droppedFrames) {
++        Q_EMIT framesDropped();
++        m_droppedFrames = true;
+     }
+-    m_frameRecordingCount++;
+ }
+ 
+ void PlasmaCameraManager::updateFromOrientationSensor()
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index f374cae..df11115 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -5,6 +5,7 @@
+ #pragma once
+ 
+ #include <KAboutData>
++#include <QElapsedTimer>
+ #include <QImage>
+ #include <QOrientationSensor>
+ #include <QPointer>
+@@ -308,6 +309,9 @@ private:
+     QImage m_currentFrame;
+     QVideoFrame m_videoFrame;
+     QSize m_recordingFrameSize;
++    QElapsedTimer m_recordingClock;
++    qint64 m_prePauseRecordingUs = 0;
++    qint64 m_lastVideoTimestamp = -1;
+     QSize m_framingSize;
+     QImage m_previousMotionSample;
+     QPointF m_videoShift;
+@@ -322,7 +326,6 @@ private:
+ #endif
+     std::optional<int> m_displayRotation;
+     int m_captureDisplayRotation = 0;
+-    int m_frameRecordingCount = 0;
+     bool m_frameRecorded = false;
+ 
+     QMediaCaptureSession m_session;
+diff --git a/tests/procontrols.cpp b/tests/procontrols.cpp
+index 246dd36..ac86808 100644
+--- a/tests/procontrols.cpp
++++ b/tests/procontrols.cpp
+@@ -17,6 +17,7 @@ private Q_SLOTS:
+     void flashRequiresAnEntireLitFrame();
+     void automaticFlashRespondsToSubjectLight();
+     void nightFusionRejectsLocalMovement();
++    void neutralBalanceNeedsAUsableReference();
+     void focusMetricDistinguishesBlur();
+ };
+ 
+@@ -49,6 +50,20 @@ void ProControlsTest::nightFusionRejectsLocalMovement()
+     QCOMPARE(qGray(result.pixel(56, 56)), 40);
+ }
+ 
++void ProControlsTest::neutralBalanceNeedsAUsableReference()
++{
++    QImage patch(72, 54, QImage::Format_RGB32);
++    patch.fill(qRgb(130, 115, 97));
++    const auto correction = neutralBalanceFactors(patch);
++    QVERIFY(correction);
++    QVERIFY(correction->at(0) < 1.0f);
++    QVERIFY(correction->at(1) > 1.0f);
++    patch.fill(qRgb(180, 50, 20));
++    QVERIFY(!neutralBalanceFactors(patch));
++    patch.fill(Qt::white);
++    QVERIFY(!neutralBalanceFactors(patch));
++}
++
+ void ProControlsTest::flashRequiresAnEntireLitFrame()
+ {
+     constexpr qint64 start = 1'000'000'000;
+-- 
+2.56.1
+

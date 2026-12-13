@@ -1,0 +1,63 @@
+Subject: [PATCH 2/2] Label built-in cameras by location
+
+Show translated Front Camera and Rear Camera labels when libcamera
+reports the corresponding location. Number cameras that share a
+location. Use the model for other devices and fall back to their ID
+when the model is missing.
+---
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -9,6 +9,20 @@
+ 
+ #include "plasmacamera.h"
+ 
++#include <KLocalizedString>
++
++namespace
++{
++#if LIBCAMERA_VERSION_MAJOR > 0 || (LIBCAMERA_VERSION_MAJOR == 0 && LIBCAMERA_VERSION_MINOR >= 8)
++constexpr int frontCameraLocation = libcamera::properties::LocationFront;
++constexpr int rearCameraLocation = libcamera::properties::LocationBack;
++#else
++constexpr int frontCameraLocation = libcamera::properties::CameraLocationFront;
++constexpr int rearCameraLocation = libcamera::properties::CameraLocationBack;
++#endif
++}
++
++
+ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+ {
+     // Initialize camera manager
+@@ -151,10 +165,29 @@
+ 
+ QList<QString> PlasmaCamera::cameraDeviceNames() const
+ {
+-    // camera names are more human-readable strings
++    const auto cameras = m_cameraManager->cameras();
++    int frontCameras = 0;
++    int rearCameras = 0;
++    for (const auto &camera : cameras) {
++        const auto location = camera->properties().get(libcamera::properties::Location);
++        frontCameras += location == frontCameraLocation;
++        rearCameras += location == rearCameraLocation;
++    }
++
+     QList<QString> devices;
+-    for (const auto &camera : m_cameraManager->cameras()) {
+-        devices.push_back(QString::fromStdString(std::string(*camera->properties().get(libcamera::properties::Model))));
++    int frontNumber = 0;
++    int rearNumber = 0;
++    for (const auto &camera : cameras) {
++        const auto &properties = camera->properties();
++        const auto location = properties.get(libcamera::properties::Location);
++        if (location == frontCameraLocation) {
++            devices.push_back(frontCameras == 1 ? i18n("Front Camera") : i18n("Front Camera %1", ++frontNumber));
++        } else if (location == rearCameraLocation) {
++            devices.push_back(rearCameras == 1 ? i18n("Rear Camera") : i18n("Rear Camera %1", ++rearNumber));
++        } else {
++            const auto model = properties.get(libcamera::properties::Model);
++            devices.push_back(QString::fromStdString(model ? std::string(*model) : camera->id()));
++        }
+     }
+ 
+     return devices;

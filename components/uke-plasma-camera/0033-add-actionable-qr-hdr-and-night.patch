@@ -1,0 +1,1727 @@
+From 9c17e2c987a04559840c24d40bdfa66fecaa54e0 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 07:56:05 +0300
+Subject: [PATCH] Add actionable QR scans and improve HDR and night photos
+
+---
+ org.kde.plasma.camera.appdata.xml             |   5 +
+ po/tr/plasma-camera.po                        | 120 +++++++
+ src/CMakeLists.txt                            |  10 +-
+ .../ui/camera/CameraExtraControls.qml         |  25 +-
+ src/contents/ui/camera/CameraPage.qml         | 103 +++++-
+ src/plasmacamera/barcodescanner.cpp           | 316 +++++++++++++++++-
+ src/plasmacamera/barcodescanner.h             |  31 +-
+ src/plasmacamera/captureprocessing.h          |  45 ---
+ src/plasmacamera/photofusion.cpp              | 202 +++++++++++
+ src/plasmacamera/photofusion.h                |   8 +
+ src/plasmacamera/worker.cpp                   | 243 ++++++++++----
+ src/plasmacamera/worker.h                     |  19 +-
+ tests/barcode.cpp                             |  82 ++++-
+ tests/photofusion.cpp                         |  89 +++++
+ 14 files changed, 1157 insertions(+), 141 deletions(-)
+ create mode 100644 src/plasmacamera/photofusion.cpp
+ create mode 100644 src/plasmacamera/photofusion.h
+ create mode 100644 tests/photofusion.cpp
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index c921989..ca892ac 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.15.0" date="2026-12-11">
++      <description>
++        <p>Read QR codes from the camera or an image and join Wi-Fi with a tap. HDR and Night photos use verified exposures and image alignment to preserve detail.</p>
++      </description>
++    </release>
+     <release version="1.14.0" date="2026-12-11">
+       <description>
+         <p>Choose whether to stabilize calls when the Uke meeting camera is available.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 932d272..6822543 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -545,3 +545,123 @@ msgstr "Selfie ışığı"
+ 
+ msgid "The selfie light timed out."
+ msgstr "Selfie ışığının süresi doldu."
++
++msgid "Scan QR or barcode"
++msgstr "QR kodu veya barkod tara"
++
++msgid "Scan with camera"
++msgstr "Kamerayla tara"
++
++msgid "Scan from image…"
++msgstr "Görüntüden tara…"
++
++msgid "Read a code from an image"
++msgstr "Görüntüden kod oku"
++
++msgid "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.avif *.heic)"
++msgstr "Görüntüler (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.avif *.heic)"
++
++msgid "Join a Wi-Fi network"
++msgstr "Wi-Fi ağına katıl"
++
++msgid "Wi-Fi code"
++msgstr "Wi-Fi kodu"
++
++msgid "Website"
++msgstr "Web sitesi"
++
++msgid "Email address"
++msgstr "E-posta adresi"
++
++msgid "Phone number"
++msgstr "Telefon numarası"
++
++msgid "Text message"
++msgstr "Kısa mesaj"
++
++msgid "Location"
++msgstr "Konum"
++
++msgid "Contact"
++msgstr "Kişi"
++
++msgid "Calendar event"
++msgstr "Takvim etkinliği"
++
++msgid "Scanned code"
++msgstr "Taranan kod"
++
++msgid "Scan again"
++msgstr "Yeniden tara"
++
++msgid "Copy"
++msgstr "Kopyala"
++
++msgid "Copied to the clipboard."
++msgstr "Panoya kopyalandı."
++
++msgid "Connect"
++msgstr "Bağlan"
++
++msgid "Connecting to Wi-Fi…"
++msgstr "Wi-Fi ağına bağlanılıyor…"
++
++msgid "Compose email"
++msgstr "E-posta yaz"
++
++msgid "Open in dialer"
++msgstr "Telefon uygulamasında aç"
++
++msgid "Compose message"
++msgstr "Mesaj yaz"
++
++msgid "Open in maps"
++msgstr "Haritada aç"
++
++msgid "Open link"
++msgstr "Bağlantıyı aç"
++
++msgid "No application could open this link."
++msgstr "Bu bağlantıyı açabilen bir uygulama bulunamadı."
++
++msgid "Point at a code · Cancel"
++msgstr "Kamerayı koda doğrultun · İptal"
++
++msgid "Keep still for the night capture"
++msgstr "Gece çekimi için kamerayı sabit tutun"
++
++msgid "Keep still for the HDR capture"
++msgstr "HDR çekimi için kamerayı sabit tutun"
++
++msgid "No readable QR code or barcode was found in this image."
++msgstr "Bu görüntüde okunabilir bir QR kodu veya barkod bulunamadı."
++
++msgid "Could not read this image. Try again."
++msgstr "Bu görüntü okunamadı. Yeniden deneyin."
++
++msgid "This Wi-Fi code is invalid or uses an unsupported network type."
++msgstr "Bu Wi-Fi kodu geçersiz veya ağ türü desteklenmiyor."
++
++msgid "NetworkManager could not find a Wi-Fi adapter."
++msgstr "NetworkManager bir Wi-Fi bağdaştırıcısı bulamadı."
++
++msgid "Turn on Wi-Fi and try scanning the network code again."
++msgstr "Wi-Fi’ı açın ve ağ kodunu yeniden tarayın."
++
++msgid "Could not join the Wi-Fi network. Check its availability and scan the code again."
++msgstr "Wi-Fi ağına katılınamadı. Ağın erişilebilirliğini kontrol edip kodu yeniden tarayın."
++
++msgid "Connected to the Wi-Fi network."
++msgstr "Wi-Fi ağına bağlanıldı."
++
++msgid "The Wi-Fi network could not connect. Check the code and try again."
++msgstr "Wi-Fi ağına bağlanılamadı. Kodu kontrol edip yeniden deneyin."
++
++msgid "Saved one frame because the night sequence could not be aligned."
++msgstr "Gece çekimindeki kareler hizalanamadığı için tek kare kaydedildi."
++
++msgid "HDR saved the base exposure. No additional detail could be recovered."
++msgstr "HDR temel pozlamayı kaydetti. Ek ayrıntı elde edilemedi."
++
++msgid "HDR saved the base exposure. Exposure metadata is unavailable."
++msgstr "Pozlama bilgisi alınamadığı için HDR temel pozlamayı kaydetti."
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index cd9b4c7..1a7a296 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -18,6 +18,7 @@ set(plasma-camera_SRCS
+     plasmacamera/meetingcamerasettings.cpp
+     plasmacamera/image.cpp
+     plasmacamera/path.cpp
++    plasmacamera/photofusion.cpp
+     plasmacamera/settings.cpp
+     plasmacamera/v4l2focus.cpp
+     plasmacamera/worker.cpp
+@@ -121,8 +122,15 @@ if(BUILD_TESTING AND NOT ANDROID)
+     add_executable(plasma-camera-barcode-test ../tests/barcode.cpp plasmacamera/barcodescanner.cpp)
+     target_include_directories(plasma-camera-barcode-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_compile_options(plasma-camera-barcode-test PRIVATE -fexceptions)
+-    target_link_libraries(plasma-camera-barcode-test PRIVATE Qt::Gui Qt::Test Qt6::Concurrent ZXing::ZXing)
++    target_link_libraries(plasma-camera-barcode-test PRIVATE Qt::Gui Qt::Test Qt6::Concurrent ZXing::ZXing KF6::I18n)
++    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++        target_link_libraries(plasma-camera-barcode-test PRIVATE Qt6::DBus)
++    endif()
+     add_test(NAME plasma-camera-barcode COMMAND plasma-camera-barcode-test)
++    add_executable(plasma-camera-photofusion-test ../tests/photofusion.cpp plasmacamera/photofusion.cpp)
++    target_include_directories(plasma-camera-photofusion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-photofusion-test PRIVATE Qt::Gui Qt::Test opencv_core opencv_imgproc)
++    add_test(NAME plasma-camera-photofusion COMMAND plasma-camera-photofusion-test)
+ 
+     add_executable(plasma-camera-document-test ../tests/document.cpp plasmacamera/documentprocessing.cpp)
+     target_include_directories(plasma-camera-document-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 6be33f4..ba3c499 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -23,6 +23,7 @@ Rectangle {
+     required property PlasmaCameraManager captureSession
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
++    signal readCodeImage()
+     signal showSensorModes()
+     signal showVideoProfile()
+ 
+@@ -175,12 +176,30 @@ Rectangle {
+                 enabled: !root.camera.busy
+                 icon.name: "view-barcode-qr-symbolic"
+                 text: i18n("Scan QR or barcode")
+-                checkable: true
+-                checked: root.captureSession.barcodeScanner.active
+                 display: QQC2.ToolButton.IconOnly
+-                onClicked: root.captureSession.barcodeScanner.active = checked
++                onClicked: {
++                    if (root.captureSession.barcodeScanner.active) {
++                        root.captureSession.barcodeScanner.active = false;
++                    } else {
++                        codeScannerMenu.open();
++                    }
++                }
+                 QQC2.ToolTip.visible: hovered || down
+                 QQC2.ToolTip.text: text
++
++                QQC2.Menu {
++                    id: codeScannerMenu
++                    y: codeScannerButton.height
++                    QQC2.MenuItem {
++                        text: i18n("Scan with camera")
++                        enabled: root.camera.available
++                        onTriggered: root.captureSession.barcodeScanner.active = true
++                    }
++                    QQC2.MenuItem {
++                        text: i18n("Scan from image…")
++                        onTriggered: root.readCodeImage()
++                    }
++                }
+             }
+ 
+             QQC2.ToolButton {
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index a60dc41..882f6d0 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -183,23 +183,54 @@ Kirigami.Page {
+ 
+     Connections {
+         target: root.captureSession.barcodeScanner
+-        function onFound(text, webLink) {
++        function onFound(text, link, kind) {
+             codeResult.resultText = text;
+-            codeResult.webLink = webLink;
++            codeResult.link = link;
++            codeResult.kind = kind;
+             codeResult.open();
+         }
++        function onNotification(message) { showPassiveNotification(message); }
++    }
++
++    Dialogs.FileDialog {
++        id: codeImagePicker
++        title: i18n("Read a code from an image")
++        fileMode: Dialogs.FileDialog.OpenFile
++        nameFilters: [i18n("Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff *.avif *.heic)")]
++        onAccepted: root.captureSession.barcodeScanner.scanImage(selectedFile)
+     }
+ 
+     Kirigami.Dialog {
+         id: codeResult
+         property string resultText
+-        property url webLink
+-        title: i18n("Scanned code")
++        property url link
++        property int kind: BarcodeScanner.Text
++        property bool scanAgain: false
++        title: {
++            switch (kind) {
++            case BarcodeScanner.Wifi: return i18n("Join a Wi-Fi network");
++            case BarcodeScanner.UnsupportedWifi: return i18n("Wi-Fi code");
++            case BarcodeScanner.WebLink: return i18n("Website");
++            case BarcodeScanner.Email: return i18n("Email address");
++            case BarcodeScanner.Phone: return i18n("Phone number");
++            case BarcodeScanner.Message: return i18n("Text message");
++            case BarcodeScanner.Location: return i18n("Location");
++            case BarcodeScanner.Contact: return i18n("Contact");
++            case BarcodeScanner.Event: return i18n("Calendar event");
++            default: return i18n("Scanned code");
++            }
++        }
+         preferredWidth: Kirigami.Units.gridUnit * 22
+         standardButtons: QQC2.Dialog.Close
+         onClosed: {
++            root.captureSession.barcodeScanner.clearResult();
+             resultText = "";
+-            webLink = "";
++            link = "";
++            kind = BarcodeScanner.Text;
++            if (scanAgain) {
++                scanAgain = false;
++                root.captureSession.barcodeScanner.active = true;
++            }
+         }
+ 
+         QQC2.TextArea {
+@@ -213,21 +244,52 @@ Kirigami.Page {
+ 
+         customFooterActions: [
+             Kirigami.Action {
+-                text: i18n("Copy code")
++                text: i18n("Scan again")
++                icon.name: "view-barcode-qr-symbolic"
++                visible: root.camera.available
++                onTriggered: {
++                    codeResult.scanAgain = true;
++                    codeResult.close();
++                }
++            },
++            Kirigami.Action {
++                text: i18n("Copy")
+                 icon.name: "edit-copy-symbolic"
++                visible: codeResult.kind !== BarcodeScanner.UnsupportedWifi
+                 onTriggered: {
+                     root.captureSession.barcodeScanner.copyText(codeResult.resultText);
+-                    codeResult.close();
+-                    showPassiveNotification(i18n("Code copied."));
++                    showPassiveNotification(i18n("Copied to the clipboard."));
+                 }
+             },
+             Kirigami.Action {
+-                text: i18n("Open link")
+-                icon.name: "internet-web-browser-symbolic"
+-                visible: codeResult.webLink.toString().length > 0
++                text: i18n("Connect")
++                icon.name: "network-wireless-symbolic"
++                visible: codeResult.kind === BarcodeScanner.Wifi
++                enabled: !root.captureSession.barcodeScanner.connecting
+                 onTriggered: {
+-                    Qt.openUrlExternally(codeResult.webLink);
++                    root.captureSession.barcodeScanner.joinWifi();
+                     codeResult.close();
++                    showPassiveNotification(i18n("Connecting to Wi-Fi…"));
++                }
++            },
++            Kirigami.Action {
++                text: {
++                    switch (codeResult.kind) {
++                    case BarcodeScanner.Email: return i18n("Compose email");
++                    case BarcodeScanner.Phone: return i18n("Open in dialer");
++                    case BarcodeScanner.Message: return i18n("Compose message");
++                    case BarcodeScanner.Location: return i18n("Open in maps");
++                    default: return i18n("Open link");
++                    }
++                }
++                icon.name: "document-open-symbolic"
++                visible: codeResult.link.toString().length > 0
++                onTriggered: {
++                    if (Qt.openUrlExternally(codeResult.link)) {
++                        codeResult.close();
++                    } else {
++                        showPassiveNotification(i18n("No application could open this link."));
++                    }
+                 }
+             }
+         ]
+@@ -297,6 +359,7 @@ Kirigami.Page {
+             documentMode: root.captureMode === CameraPage.CaptureMode.Document
+             selfieFillAvailable: root.selfieFillAvailable
+             selfieFillEnabled: !selfieFill.inProgress && !root.camera.busy
++            onReadCodeImage: codeImagePicker.open()
+             onShowSensorModes: sensorModesDialog.open()
+             onShowVideoProfile: videoProfileDialog.open()
+             captureSession: root.captureSession
+@@ -316,6 +379,22 @@ Kirigami.Page {
+             onClicked: root.captureSession.barcodeScanner.active = false
+         }
+ 
++        QQC2.Label {
++            anchors.horizontalCenter: parent.horizontalCenter
++            anchors.top: cameraExtraControls.bottom
++            anchors.topMargin: Kirigami.Units.smallSpacing
++            visible: root.captureMode === CameraPage.CaptureMode.Photo && root.camera.busy
++                && root.camera.stillMode !== PlasmaCamera.StandardPhoto
++            text: root.camera.stillMode === PlasmaCamera.NightPhoto
++                ? i18n("Keep still for the night capture") : i18n("Keep still for the HDR capture")
++            padding: Kirigami.Units.smallSpacing * 2
++            color: Kirigami.Theme.textColor
++            background: Rectangle {
++                color: Kirigami.Theme.backgroundColor
++                radius: Kirigami.Units.smallSpacing
++            }
++        }
++
+         ZoomControl {
+             id: zoomControls
+             anchors.bottom: controlContainer.top
+diff --git a/src/plasmacamera/barcodescanner.cpp b/src/plasmacamera/barcodescanner.cpp
+index 30bc38e..ebca74e 100644
+--- a/src/plasmacamera/barcodescanner.cpp
++++ b/src/plasmacamera/barcodescanner.cpp
+@@ -1,16 +1,36 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "barcodescanner.h"
+ 
++#include <KLocalizedString>
+ #include <QClipboard>
+ #include <QGuiApplication>
++#include <QImageReader>
++#include <QMap>
++#include <QRegularExpression>
+ #include <QtConcurrentRun>
+ #include <ZXing/ReadBarcode.h>
+ 
++#include <cmath>
++#include <memory>
++#include <utility>
++
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++#include <QDBusConnection>
++#include <QDBusMetaType>
++#include <QDBusPendingCallWatcher>
++#include <QDBusPendingReply>
++#include <QTimer>
++
++using ConnectionSettings = QMap<QString, QVariantMap>;
++Q_DECLARE_METATYPE(ConnectionSettings)
++#endif
++
+ namespace
+ {
++constexpr int scanSize = 960;
++
+ QString readCode(const QImage &frame)
+ {
+-    constexpr int scanSize = 960;
+     const QImage sample = frame.width() > scanSize || frame.height() > scanSize
+         ? frame.scaled(scanSize, scanSize, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+         : frame;
+@@ -24,36 +44,81 @@ QString readCode(const QImage &frame)
+                                           luminance.height(),
+                                           ZXing::ImageFormat::Lum,
+                                           int(luminance.bytesPerLine())});
+-    if (!result.isValid()) {
+-        return {};
+-    }
+-    return QString::fromStdString(result.text());
++    return result.isValid() ? QString::fromStdString(result.text()) : QString{};
+ }
+ 
+-QUrl webLink(const QString &text)
++std::pair<QUrl, BarcodeScanner::Kind> codeAction(const QString &text)
+ {
+     const QUrl url(text, QUrl::StrictMode);
+-    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+-        || (url.scheme() != QStringLiteral("https") && url.scheme() != QStringLiteral("http"))) {
+-        return {};
++    const QString scheme = url.scheme();
++    if (url.isValid() && (scheme == QStringLiteral("https") || scheme == QStringLiteral("http"))
++        && !url.host().isEmpty() && url.authority().indexOf(u'@') < 0) {
++        return {url, BarcodeScanner::WebLink};
+     }
+-    return url;
++    if (url.isValid() && url.authority().isEmpty() && !url.hasFragment()) {
++        static const QRegularExpression address(QStringLiteral(R"(^[^\s@,]+@[^\s@,]+$)"));
++        static const QRegularExpression number(QStringLiteral(R"(^\+?[0-9().-]{2,24}$)"));
++        static const QRegularExpression coordinates(QStringLiteral(R"(^(-?[0-9]+(?:\.[0-9]+)?),(-?[0-9]+(?:\.[0-9]+)?)$)"));
++        if (scheme == QStringLiteral("mailto") && address.match(url.path()).hasMatch()) {
++            return {url, BarcodeScanner::Email};
++        }
++        if (number.match(url.path()).hasMatch()) {
++            if (scheme == QStringLiteral("tel") && !url.hasQuery()) {
++                return {url, BarcodeScanner::Phone};
++            }
++            if (scheme == QStringLiteral("sms")) {
++                return {url, BarcodeScanner::Message};
++            }
++        }
++        if (scheme == QStringLiteral("geo") && !url.hasQuery()) {
++            const auto match = coordinates.match(url.path());
++            if (match.hasMatch() && std::abs(match.captured(1).toDouble()) <= 90 && std::abs(match.captured(2).toDouble()) <= 180) {
++                return {url, BarcodeScanner::Location};
++            }
++        }
++    }
++    if (text.startsWith(QLatin1StringView("BEGIN:VCARD"), Qt::CaseInsensitive)
++        || text.startsWith(QLatin1StringView("MECARD:"), Qt::CaseInsensitive)) {
++        return {{}, BarcodeScanner::Contact};
++    }
++    if (text.startsWith(QLatin1StringView("BEGIN:VEVENT"), Qt::CaseInsensitive)
++        || text.startsWith(QLatin1StringView("BEGIN:VCALENDAR"), Qt::CaseInsensitive)) {
++        return {{}, BarcodeScanner::Event};
++    }
++    return {{}, BarcodeScanner::Text};
++}
++
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++const QString nmService = QStringLiteral("org.freedesktop.NetworkManager");
++const QString nmPath = QStringLiteral("/org/freedesktop/NetworkManager");
++const QString activeInterface = QStringLiteral("org.freedesktop.NetworkManager.Connection.Active");
++
++QDBusMessage nmCall(const QString &path, const QString &interface, const QString &method, const QVariantList &args = {})
++{
++    auto message = QDBusMessage::createMethodCall(nmService, path, interface, method);
++    message.setArguments(args);
++    message.setInteractiveAuthorizationAllowed(true);
++    return message;
+ }
++#endif
+ }
+ 
+ BarcodeScanner::BarcodeScanner(QObject *parent)
+     : QObject(parent)
+ {
+     connect(&m_decode, &QFutureWatcher<QString>::finished, this, [this]() {
+-        m_decoding = false;
+-        if (!m_active || m_ignoreResult) {
++        m_pendingDecode = false;
++        if (m_ignoreResult || (!m_active && !m_fromFile)) {
+             return;
+         }
+ 
+         const QString text = m_decode.result();
++        const bool fromFile = std::exchange(m_fromFile, false);
+         if (!text.isEmpty()) {
+             setActive(false);
+-            Q_EMIT found(text, webLink(text));
++            showResult(text);
++        } else if (fromFile) {
++            Q_EMIT notification(i18n("No readable QR code or barcode was found in this image."));
+         }
+     });
+ }
+@@ -66,8 +131,10 @@ void BarcodeScanner::setActive(bool active)
+ 
+     m_active = active;
+     m_cadence.invalidate();
+-    if (!active) {
+-        m_ignoreResult = true;
++    m_ignoreResult = true;
++    m_fromFile = false;
++    if (active) {
++        clearResult();
+     }
+     Q_EMIT activeChanged();
+ }
+@@ -75,17 +142,232 @@ void BarcodeScanner::setActive(bool active)
+ void BarcodeScanner::submit(const QImage &frame)
+ {
+     constexpr int scanIntervalMs = 300;
+-    if (!m_active || m_decoding || frame.isNull() || (m_cadence.isValid() && m_cadence.elapsed() < scanIntervalMs)) {
++    if (!m_active || m_pendingDecode || frame.isNull() || (m_cadence.isValid() && m_cadence.elapsed() < scanIntervalMs)) {
+         return;
+     }
+ 
+     m_cadence.start();
+-    m_decoding = true;
++    m_pendingDecode = true;
+     m_ignoreResult = false;
+     m_decode.setFuture(QtConcurrent::run(readCode, frame));
+ }
+ 
++void BarcodeScanner::scanImage(const QUrl &file)
++{
++    if (!file.isLocalFile() || m_pendingDecode) {
++        Q_EMIT notification(i18n("Could not read this image. Try again."));
++        return;
++    }
++    setActive(false);
++    m_ignoreResult = false;
++    m_fromFile = true;
++    m_pendingDecode = true;
++    m_decode.setFuture(QtConcurrent::run([path = file.toLocalFile()]() {
++        QImageReader reader(path);
++        reader.setAutoTransform(true);
++        const auto size = reader.size();
++        if (size.isValid() && (size.width() > 2400 || size.height() > 2400)) {
++            reader.setScaledSize(size.scaled(2400, 2400, Qt::KeepAspectRatio));
++        }
++        const QImage image = reader.read();
++        const QString decoded = readCode(image);
++        if (!decoded.isEmpty() || image.isNull() || (image.width() <= scanSize && image.height() <= scanSize)) {
++            return decoded;
++        }
++        // A screenshot can contain a small code inside a much larger image.
++        const auto gray = image.convertToFormat(QImage::Format_Grayscale8);
++        const auto result = ZXing::ReadBarcode({gray.constBits(), gray.width(), gray.height(),
++                                              ZXing::ImageFormat::Lum, int(gray.bytesPerLine())});
++        return result.isValid() ? QString::fromStdString(result.text()) : QString{};
++    }));
++}
++
++std::optional<BarcodeScanner::WifiNetwork> BarcodeScanner::parseWifi(const QString &text)
++{
++    QMap<QString, QString> fields;
++    QString field;
++    bool escaped = false;
++    const auto commit = [&]() {
++        const auto separator = field.indexOf(u':');
++        if (separator <= 0 || fields.contains(field.left(separator))) {
++            return false;
++        }
++        fields.insert(field.left(separator), field.mid(separator + 1));
++        field.clear();
++        return true;
++    };
++    for (qsizetype i = 5; i < text.size(); ++i) {
++        const QChar c = text[i];
++        if (escaped) {
++            field.append(c);
++            escaped = false;
++        } else if (c == u'\\') {
++            escaped = true;
++        } else if (c == u';') {
++            if (!field.isEmpty() && !commit()) {
++                return std::nullopt;
++            }
++        } else {
++            field.append(c);
++        }
++    }
++    if (escaped || (!field.isEmpty() && !commit())) {
++        return std::nullopt;
++    }
++    const auto name = fields.value(QStringLiteral("S"));
++    const auto password = fields.value(QStringLiteral("P"));
++    const auto type = fields.value(QStringLiteral("T"), QStringLiteral("NOPASS")).toUpper();
++    const auto hidden = fields.value(QStringLiteral("H"));
++    if (name.isEmpty() || name.toUtf8().size() > 32 || name.contains(QChar::Null)
++        || password.contains(QChar::Null) || (!hidden.isEmpty() && hidden.compare(QLatin1StringView("true"), Qt::CaseInsensitive)
++                                                             && hidden.compare(QLatin1StringView("false"), Qt::CaseInsensitive))) {
++        return std::nullopt;
++    }
++
++    QString security;
++    if (type == QStringLiteral("NOPASS") && password.isEmpty()) {
++        security.clear();
++    } else if ((type == QStringLiteral("WPA") || type == QStringLiteral("WPA2") || type == QStringLiteral("WPA/WPA2")) && !password.isEmpty()) {
++        security = QStringLiteral("wpa-psk");
++    } else if ((type == QStringLiteral("SAE") || type == QStringLiteral("WPA3")) && !password.isEmpty()) {
++        security = QStringLiteral("sae");
++    } else if (type == QStringLiteral("WEP") && !password.isEmpty()) {
++        security = QStringLiteral("none");
++    } else {
++        return std::nullopt;
++    }
++    return WifiNetwork{name, security, password, hidden.compare(QLatin1StringView("true"), Qt::CaseInsensitive) == 0};
++}
++
++void BarcodeScanner::showResult(const QString &text)
++{
++    clearResult();
++    if (text.startsWith(QLatin1StringView("WIFI:"), Qt::CaseInsensitive)) {
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++        m_wifi = parseWifi(text);
++#endif
++        if (m_wifi) {
++            Q_EMIT found(m_wifi->name, {}, Wifi);
++        } else {
++            Q_EMIT found(i18n("This Wi-Fi code is invalid or uses an unsupported network type."), {}, UnsupportedWifi);
++        }
++        return;
++    }
++    const auto [link, kind] = codeAction(text);
++    Q_EMIT found(kind == WebLink ? link.toString(QUrl::FullyEncoded) : text, link, kind);
++}
++
+ void BarcodeScanner::copyText(const QString &text) const
+ {
+     QGuiApplication::clipboard()->setText(text);
+ }
++
++void BarcodeScanner::joinWifi()
++{
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    if (!m_wifi || m_connecting) {
++        return;
++    }
++    const WifiNetwork wifi = *m_wifi;
++    clearResult();
++    m_connecting = true;
++    Q_EMIT connectingChanged();
++
++    qDBusRegisterMetaType<ConnectionSettings>();
++    const auto bus = QDBusConnection::systemBus();
++    const auto properties = QStringLiteral("org.freedesktop.DBus.Properties");
++    auto *devices = new QDBusPendingCallWatcher(bus.asyncCall(nmCall(nmPath, nmService, QStringLiteral("GetDevices")), 5000), this);
++    connect(devices, &QDBusPendingCallWatcher::finished, this, [this, wifi, bus, properties](QDBusPendingCallWatcher *watcher) {
++        const QDBusPendingReply<QList<QDBusObjectPath>> reply = *watcher;
++        watcher->deleteLater();
++        if (!reply.isValid() || reply.value().isEmpty()) {
++            finishWifi(i18n("NetworkManager could not find a Wi-Fi adapter."));
++            return;
++        }
++        const auto remaining = std::make_shared<qsizetype>(reply.value().size());
++        const auto selected = std::make_shared<bool>(false);
++        for (const auto &device : reply.value()) {
++            const auto call = nmCall(device.path(), properties, QStringLiteral("GetAll"), {nmService + QStringLiteral(".Device")});
++            auto *details = new QDBusPendingCallWatcher(bus.asyncCall(call, 5000), this);
++            connect(details, &QDBusPendingCallWatcher::finished, this,
++                    [this, wifi, bus, device, remaining, selected](QDBusPendingCallWatcher *pending) {
++                const QDBusPendingReply<QVariantMap> reply = *pending;
++                pending->deleteLater();
++                --*remaining;
++                if (*selected) {
++                    return;
++                }
++                const auto info = reply.isValid() ? reply.value() : QVariantMap{};
++                // NM_DEVICE_TYPE_WIFI and NM_DEVICE_STATE_DISCONNECTED or later.
++                if (info.value(QStringLiteral("DeviceType")).toUInt() != 2
++                    || info.value(QStringLiteral("State")).toUInt() < 30
++                    || !info.value(QStringLiteral("Managed")).toBool()) {
++                    if (!*remaining) {
++                        finishWifi(i18n("Turn on Wi-Fi and try scanning the network code again."));
++                    }
++                    return;
++                }
++
++                *selected = true;
++                ConnectionSettings settings{
++                    {QStringLiteral("connection"), {{QStringLiteral("id"), wifi.name}, {QStringLiteral("autoconnect"), false}}},
++                    {QStringLiteral("802-11-wireless"), {{QStringLiteral("ssid"), wifi.name.toUtf8()},
++                                                       {QStringLiteral("mode"), QStringLiteral("infrastructure")},
++                                                       {QStringLiteral("hidden"), wifi.hidden}}},
++                };
++                if (!wifi.security.isEmpty()) {
++                    const bool wep = wifi.security == QStringLiteral("none");
++                    settings.insert(QStringLiteral("802-11-wireless-security"),
++                                    {{QStringLiteral("key-mgmt"), wifi.security},
++                                     {wep ? QStringLiteral("wep-key0") : QStringLiteral("psk"), wifi.password}});
++                }
++                const QVariantMap options{{QStringLiteral("persist"), QStringLiteral("volatile")}};
++                const auto call = nmCall(nmPath, nmService, QStringLiteral("AddAndActivateConnection2"),
++                                         {QVariant::fromValue(settings), QVariant::fromValue(device),
++                                          QVariant::fromValue(QDBusObjectPath(QStringLiteral("/"))), options});
++                auto *activate = new QDBusPendingCallWatcher(bus.asyncCall(call, 30000), this);
++                connect(activate, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *pending) {
++                    const QDBusPendingReply<QDBusObjectPath, QDBusObjectPath, QVariantMap> activation = *pending;
++                    pending->deleteLater();
++                    if (!activation.isValid()) {
++                        finishWifi(i18n("Could not join the Wi-Fi network. Check its availability and scan the code again."));
++                        return;
++                    }
++                    checkWifiActivation(activation.argumentAt<1>().path(), 45);
++                });
++            });
++        }
++    });
++#endif
++}
++
++void BarcodeScanner::checkWifiActivation(const QString &path, int attempts)
++{
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    const auto call = nmCall(path, QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"),
++                             {activeInterface, QStringLiteral("State")});
++    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 3000), this);
++    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, path, attempts](QDBusPendingCallWatcher *pending) {
++        const QDBusPendingReply<QDBusVariant> reply = *pending;
++        pending->deleteLater();
++        const auto state = reply.isValid() ? reply.value().variant().toUInt() : 0;
++        if (state == 2) { // NM_ACTIVE_CONNECTION_STATE_ACTIVATED
++            finishWifi(i18n("Connected to the Wi-Fi network."));
++        } else if (state == 1 && attempts > 1) { // NM_ACTIVE_CONNECTION_STATE_ACTIVATING
++            QTimer::singleShot(1000, this, [this, path, attempts]() { checkWifiActivation(path, attempts - 1); });
++        } else {
++            finishWifi(i18n("The Wi-Fi network could not connect. Check the code and try again."));
++        }
++    });
++#else
++    Q_UNUSED(path)
++    Q_UNUSED(attempts)
++#endif
++}
++
++void BarcodeScanner::finishWifi(const QString &message)
++{
++    m_connecting = false;
++    Q_EMIT connectingChanged();
++    Q_EMIT notification(message);
++}
+diff --git a/src/plasmacamera/barcodescanner.h b/src/plasmacamera/barcodescanner.h
+index a6879bb..b373c2d 100644
+--- a/src/plasmacamera/barcodescanner.h
++++ b/src/plasmacamera/barcodescanner.h
+@@ -7,26 +7,53 @@
+ #include <QObject>
+ #include <QUrl>
+ 
++#include <optional>
++
+ class BarcodeScanner : public QObject
+ {
+     Q_OBJECT
+     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
++    Q_PROPERTY(bool connecting READ connecting NOTIFY connectingChanged)
+ 
+ public:
++    enum Kind { Text, WebLink, Wifi, UnsupportedWifi, Email, Phone, Message, Location, Contact, Event };
++    Q_ENUM(Kind)
++
+     explicit BarcodeScanner(QObject *parent = nullptr);
+     bool active() const { return m_active; }
+     void setActive(bool active);
++    bool connecting() const { return m_connecting; }
+     void submit(const QImage &frame);
++    Q_INVOKABLE void scanImage(const QUrl &file);
+     Q_INVOKABLE void copyText(const QString &text) const;
++    Q_INVOKABLE void joinWifi();
++    Q_INVOKABLE void clearResult() { m_wifi.reset(); }
+ 
+ Q_SIGNALS:
+     void activeChanged();
+-    void found(const QString &text, const QUrl &webLink);
++    void connectingChanged();
++    void found(const QString &text, const QUrl &link, Kind kind);
++    void notification(const QString &message);
+ 
+ private:
++    struct WifiNetwork {
++        QString name;
++        QString security;
++        QString password;
++        bool hidden = false;
++    };
++
++    static std::optional<WifiNetwork> parseWifi(const QString &text);
++    void showResult(const QString &text);
++    void checkWifiActivation(const QString &path, int attempts);
++    void finishWifi(const QString &message);
++
+     QElapsedTimer m_cadence;
+     QFutureWatcher<QString> m_decode;
++    std::optional<WifiNetwork> m_wifi;
+     bool m_active = false;
+-    bool m_decoding = false;
++    bool m_fromFile = false;
++    bool m_pendingDecode = false;
+     bool m_ignoreResult = false;
++    bool m_connecting = false;
+ };
+diff --git a/src/plasmacamera/captureprocessing.h b/src/plasmacamera/captureprocessing.h
+index 2f9a213..7a0fcce 100644
+--- a/src/plasmacamera/captureprocessing.h
++++ b/src/plasmacamera/captureprocessing.h
+@@ -54,51 +54,6 @@ inline std::optional<QPoint> frameShift(const QImage &reference, const QImage &s
+     return shift;
+ }
+ 
+-inline bool mergePhotoFrame(QImage &result, const QImage &reference, const QImage &incoming,
+-                            const QImage &sample, PhotoMode mode, int count, bool shorter)
+-{
+-    const auto shift = frameShift(sample, motionSample(incoming));
+-    if (!shift) {
+-        return false;
+-    }
+-    const int dx = qRound(shift->x() * result.width() / 72.0);
+-    const int dy = qRound(shift->y() * result.height() / 54.0);
+-    const QImage frame = incoming.convertToFormat(QImage::Format_RGB32);
+-    bool merged = false;
+-    for (int y = std::max(0, -dy); y < std::min(result.height(), result.height() - dy); ++y) {
+-        auto *out = reinterpret_cast<QRgb *>(result.scanLine(y));
+-        const auto *base = reinterpret_cast<const QRgb *>(reference.constScanLine(y));
+-        const auto *in = reinterpret_cast<const QRgb *>(frame.constScanLine(y + dy));
+-        for (int x = std::max(0, -dx); x < std::min(result.width(), result.width() - dx); ++x) {
+-            const QRgb next = in[x + dx];
+-            const int oldLight = qGray(base[x]);
+-            const int newLight = qGray(next);
+-            int weight = 0;
+-            int denominator = 256;
+-            if (mode == PhotoMode::Night) {
+-                // Strong differences indicate motion. Keep the reference in that area.
+-                if (std::abs(oldLight - newLight) < 24) {
+-                    weight = 1;
+-                    denominator = count + 1;
+-                }
+-            } else if (shorter && oldLight > 190 && newLight + 10 < oldLight) {
+-                weight = std::min(184, (oldLight - 190) * 3);
+-            } else if (!shorter && oldLight < 75 && newLight > oldLight + 7 && newLight < 180) {
+-                weight = std::min(160, (75 - oldLight) * 3);
+-            }
+-            if (!weight) {
+-                continue;
+-            }
+-            const auto blend = [weight, denominator](int a, int b) {
+-                return (a * (denominator - weight) + b * weight + denominator / 2) / denominator;
+-            };
+-            merged = true;
+-            out[x] = qRgb(blend(qRed(out[x]), qRed(next)), blend(qGreen(out[x]), qGreen(next)), blend(qBlue(out[x]), qBlue(next)));
+-        }
+-    }
+-    return merged;
+-}
+-
+ inline bool automaticFlashNeeded(const QImage &image)
+ {
+     if (image.isNull()) {
+diff --git a/src/plasmacamera/photofusion.cpp b/src/plasmacamera/photofusion.cpp
+new file mode 100644
+index 0000000..feca7d3
+--- /dev/null
++++ b/src/plasmacamera/photofusion.cpp
+@@ -0,0 +1,202 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "photofusion.h"
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <optional>
++#include <utility>
++
++#include <opencv2/imgproc.hpp>
++
++namespace
++{
++constexpr int alignmentWidth = 480;
++constexpr int alignmentHeight = 360;
++
++cv::Mat alignmentSample(const QImage &image)
++{
++    const auto gray = image.scaled(alignmentWidth, alignmentHeight, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
++                          .convertToFormat(QImage::Format_Grayscale8);
++    cv::Mat sample;
++    cv::Mat(alignmentHeight, alignmentWidth, CV_8U, const_cast<uchar *>(gray.constBits()), gray.bytesPerLine())
++        .convertTo(sample, CV_32F, 1.0 / 255, 0.06);
++    cv::log(sample, sample);
++    cv::GaussianBlur(sample, sample, cv::Size(0, 0), 1.3);
++    cv::Mat low;
++    cv::GaussianBlur(sample, low, cv::Size(0, 0), 4);
++    return sample - low;
++}
++
++std::optional<QPoint> align(const QImage &reference, const QImage &incoming)
++{
++    const auto first = alignmentSample(reference);
++    const auto second = alignmentSample(incoming);
++    cv::Scalar mean;
++    cv::Scalar deviation;
++    cv::meanStdDev(first, mean, deviation);
++    if (deviation[0] < 0.014) {
++        // Uniform areas do not constrain the alignment. Pixel agreement still limits fusion.
++        return QPoint{};
++    }
++
++    // Use a window to keep cut-off edges from dominating the translation estimate.
++    static const cv::Mat window = [] {
++        cv::Mat value;
++        cv::createHanningWindow(value, cv::Size(alignmentWidth, alignmentHeight), CV_32F);
++        return value;
++    }();
++    double response = 0;
++    const auto offset = cv::phaseCorrelate(first, second, window, &response);
++    if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || response < 0.15
++        || std::abs(offset.x) > alignmentWidth * 0.045 || std::abs(offset.y) > alignmentHeight * 0.045) {
++        return std::nullopt;
++    }
++    return QPoint(qRound(offset.x * reference.width() / alignmentWidth),
++                  qRound(offset.y * reference.height() / alignmentHeight));
++}
++
++float linearValue(int value)
++{
++    static const auto table = [] {
++        std::array<float, 256> values{};
++        for (int i = 0; i < 256; ++i) {
++            const float x = i / 255.0f;
++            values[i] = x <= 0.04045f ? x / 12.92f : std::pow((x + 0.055f) / 1.055f, 2.4f);
++        }
++        return values;
++    }();
++    return table[value];
++}
++
++int displayValue(float linear)
++{
++    static const auto table = [] {
++        std::array<int, 4097> values{};
++        for (int i = 0; i <= 4096; ++i) {
++            const float x = i / 4096.0f;
++            values[i] = qRound(255 * (x <= 0.0031308f ? x * 12.92f : 1.055f * std::pow(x, 1.0f / 2.4f) - 0.055f));
++        }
++        return values;
++    }();
++    return table[qRound(std::clamp(linear, 0.0f, 1.0f) * 4096)];
++}
++
++int peakChannel(QRgb pixel)
++{
++    return std::max({qRed(pixel), qGreen(pixel), qBlue(pixel)});
++}
++
++QRgb blend(QRgb a, QRgb b, int weight)
++{
++    const auto mix = [weight](int base, int next) {
++        return (base * (256 - weight) + next * weight + 128) / 256;
++    };
++    return qRgb(mix(qRed(a), qRed(b)), mix(qGreen(a), qGreen(b)), mix(qBlue(a), qBlue(b)));
++}
++
++template <typename Merge>
++std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const QImage &incoming, Merge merge)
++{
++    if (reference.isNull() || reference.size() != incoming.size() || result.size() != reference.size()) {
++        return std::nullopt;
++    }
++    const auto offset = align(reference, incoming);
++    if (!offset) {
++        return std::nullopt;
++    }
++    const auto frame = incoming.convertToFormat(QImage::Format_RGB32);
++    const auto base = reference.convertToFormat(QImage::Format_RGB32);
++    const auto [dx, dy] = std::pair{offset->x(), offset->y()};
++    bool changed = false;
++    result.detach();
++    for (int y = std::max(0, -dy); y < std::min(result.height(), result.height() - dy); ++y) {
++        auto *out = reinterpret_cast<QRgb *>(result.scanLine(y));
++        const auto *original = reinterpret_cast<const QRgb *>(base.constScanLine(y));
++        const auto *next = reinterpret_cast<const QRgb *>(frame.constScanLine(y + dy));
++        for (int x = std::max(0, -dx); x < std::min(result.width(), result.width() - dx); ++x) {
++            const QRgb value = merge(out[x], original[x], next[x + dx]);
++            changed |= value != out[x];
++            out[x] = value;
++        }
++    }
++    return changed;
++}
++}
++
++bool mergeBracket(QImage &result, const QImage &reference, const QImage &incoming, double exposureRatio)
++{
++    if (!std::isfinite(exposureRatio) || exposureRatio <= 0 || (exposureRatio > 0.79 && exposureRatio < 1.28)) {
++        return false;
++    }
++
++    const bool shorter = exposureRatio <= 0.79;
++    std::array<float, 256> normalized{};
++    std::array<int, 256> expected{};
++    for (int i = 0; i < 256; ++i) {
++        normalized[i] = linearValue(i) / exposureRatio;
++        expected[i] = displayValue(normalized[i]);
++    }
++    return mergeAligned(result, reference, incoming, [&](QRgb out, QRgb base, QRgb next) {
++        const int oldPeak = peakChannel(base);
++        const int newPeak = peakChannel(next);
++        const int oldLight = qGray(base);
++        const int newLight = qGray(next);
++        if (shorter) {
++            if (oldPeak < 182 || newPeak < 48 || newPeak > 249
++                || std::abs(expected[newPeak] - oldPeak) > 32) {
++                return out;
++            }
++            const float radiance = normalized[newPeak];
++            // Reserve display headroom for detail beyond the reference clipping point.
++            const float excess = std::max(0.0f, radiance - 0.48f);
++            const float compressed = std::min(radiance, 0.48f + 0.52f * excess / (excess + 0.38f));
++            const float scale = compressed / radiance;
++            const QRgb recovered = qRgb(displayValue(normalized[qRed(next)] * scale),
++                                        displayValue(normalized[qGreen(next)] * scale),
++                                        displayValue(normalized[qBlue(next)] * scale));
++            return blend(out, recovered, std::min(256, (oldPeak - 182) * 4));
++        }
++        if (oldLight >= 105 || newLight < 14 || newPeak >= 205
++            || std::abs(expected[newLight] - oldLight) > 20) {
++            return out;
++        }
++        const float lift = 1.0f + 1.15f * (105 - oldLight) / 105;
++        const QRgb recovered = qRgb(displayValue(normalized[qRed(next)] * lift),
++                                    displayValue(normalized[qGreen(next)] * lift),
++                                    displayValue(normalized[qBlue(next)] * lift));
++        return blend(out, recovered, std::min(256, (105 - oldLight) * 5));
++    }).value_or(false);
++}
++
++bool stackNightFrame(QImage &result, const QImage &reference, const QImage &incoming, int acceptedFrames)
++{
++    const int weight = 256 / (std::clamp(acceptedFrames, 1, 7) + 1);
++    return mergeAligned(result, reference, incoming, [weight](QRgb out, QRgb base, QRgb next) {
++        const int delta = std::max({std::abs(qRed(base) - qRed(next)), std::abs(qGreen(base) - qGreen(next)),
++                                    std::abs(qBlue(base) - qBlue(next))});
++        // Weight down minor motion and leave moving subjects on the reference frame.
++        return blend(out, next, weight * std::clamp(28 - delta, 0, 16) / 16);
++    }).has_value();
++}
++
++void liftNightShadows(QImage &image)
++{
++    std::array<std::array<int, 256>, 121> lookup{};
++    for (int light = 0; light < int(lookup.size()); ++light) {
++        const float lift = 1.0f + 0.66f * (120 - light) / 120;
++        for (int channel = 0; channel < 256; ++channel) {
++            lookup[light][channel] = displayValue(linearValue(channel) * lift);
++        }
++    }
++    for (int y = 0; y < image.height(); ++y) {
++        auto *line = reinterpret_cast<QRgb *>(image.scanLine(y));
++        for (int x = 0; x < image.width(); ++x) {
++            const auto pixel = line[x];
++            const int peak = peakChannel(pixel);
++            if (peak < 120) {
++                line[x] = qRgb(lookup[peak][qRed(pixel)], lookup[peak][qGreen(pixel)], lookup[peak][qBlue(pixel)]);
++            }
++        }
++    }
++}
+diff --git a/src/plasmacamera/photofusion.h b/src/plasmacamera/photofusion.h
+new file mode 100644
+index 0000000..b2782be
+--- /dev/null
++++ b/src/plasmacamera/photofusion.h
+@@ -0,0 +1,8 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QImage>
++
++bool mergeBracket(QImage &result, const QImage &reference, const QImage &incoming, double exposureRatio);
++bool stackNightFrame(QImage &result, const QImage &reference, const QImage &incoming, int acceptedFrames);
++void liftNightShadows(QImage &image);
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 6ec0783..d92e387 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -8,6 +8,7 @@
+ #include <KLocalizedString>
+ #include "focusgeometry.h"
+ #include "framing.h"
++#include "photofusion.h"
+ #include <array>
+ #include <chrono>
+ #include <span>
+@@ -87,8 +88,7 @@ void Worker::init()
+         if (m_photoMode == PhotoMode::Standard) {
+             failFlashCapture();
+         } else if (!m_burstReference.isNull()) {
+-            Q_EMIT photoModeFallback(i18n("Saved a single frame. The camera could not complete the exposure sequence."));
+-            finishStill(m_burstReference);
++            finishBurst();
+         } else {
+             m_photoMode = PhotoMode::Standard;
+             setMode(CaptureMode::ViewFinder);
+@@ -224,7 +224,7 @@ void Worker::capture(PhotoMode mode)
+     m_photoMode = mode;
+     setMode(CaptureMode::StillImage);
+     if (mode != PhotoMode::Standard) {
+-        m_flashTimer->start(1600);
++        m_flashTimer->start(mode == PhotoMode::Night ? 3200 : 2200);
+     } else if (m_flashMode == CameraFlashMode::On || m_flashMode == CameraFlashMode::Auto) {
+         m_flashTimer->start(950);
+     }
+@@ -293,76 +293,207 @@ Worker::Exposure Worker::shiftedExposure(Exposure sample, double stops) const
+     return Exposure{time, gain};
+ }
+ 
+-void Worker::finishStill(QImage image)
++qint64 Worker::maxBurstFrameDuration() const
++{
++    const auto &controls = m_camera->controls();
++    const auto it = controls.find(libcamera::controls::FrameDurationLimits.id());
++    if (it == controls.end() || it->second.max().isNone()) {
++        return 0;
++    }
++    const auto &maximum = it->second.max();
++    if (!maximum.isArray()) {
++        return maximum.get<int64_t>();
++    }
++    const auto durations = maximum.get<std::span<const int64_t>>();
++    return durations.empty() ? 0 : durations.back();
++}
++
++void Worker::clearBurst()
+ {
+-    m_flashTimer->stop();
+     m_photoMode = PhotoMode::Standard;
+     m_burstTarget.reset();
+     m_burstExposure.reset();
+     m_burstColourGains.reset();
+-    m_burstMerged = false;
+     m_burstReference = QImage{};
+     m_burstResult = QImage{};
+-    m_burstSample = QImage{};
++    m_nightShortFrame = QImage{};
++    m_burstFrameLimit = 0;
++    m_burstReferenceProduct = 0;
++    m_nightShortProduct = 0;
+     m_burstFrames = 0;
+-    m_skipBurstFrames = 0;
++    m_burstWaitFrames = 0;
++    m_nightFramesSeen = 0;
++    m_burstMerged = false;
++    m_waitingForNightExposure = false;
++}
++
++void Worker::finishStill(QImage image)
++{
++    m_flashTimer->stop();
++    clearBurst();
+     setMode(CaptureMode::ViewFinder);
+     Q_EMIT stillCaptured(image, m_streamRotationDegrees);
+ }
+ 
+-void Worker::processBurstFrame()
++void Worker::finishBurst()
+ {
+-    if (m_burstFrames == 0) {
+-        m_burstReference = m_image.convertToFormat(QImage::Format_RGB32);
+-        m_burstResult = m_burstReference;
+-        m_burstSample = motionSample(m_burstReference);
+-        m_burstExposure = m_freshExposureSample ? m_exposureSample : std::nullopt;
+-        m_burstColourGains = m_frameColourGains;
+-        m_burstFrames = 1;
+-        if (m_photoMode == PhotoMode::Hdr && !m_burstExposure) {
+-            Q_EMIT photoModeFallback(i18n("Saved a single frame. Exposure bracketing is unavailable."));
+-            finishStill(m_burstReference);
+-            return;
++    if (m_photoMode == PhotoMode::Night) {
++        if (!m_nightShortFrame.isNull()) {
++            mergeBracket(m_burstResult, m_burstReference, m_nightShortFrame,
++                         m_nightShortProduct / m_burstReferenceProduct);
+         }
+-        if (m_burstExposure) {
+-            m_burstTarget = shiftedExposure(*m_burstExposure, m_photoMode == PhotoMode::Hdr ? -2.0 : 0.0);
+-            m_skipBurstFrames = 4;
++        if (m_burstFrames >= 2) {
++            liftNightShadows(m_burstResult);
++        } else {
++            Q_EMIT photoModeFallback(i18n("Saved one frame because the night sequence could not be aligned."));
+         }
+-        return;
++        qCInfo(burstLog) << "Night frames combined:" << m_burstFrames;
++    } else if (!m_burstMerged) {
++        Q_EMIT photoModeFallback(i18n("HDR saved the base exposure. No additional detail could be recovered."));
+     }
+-    if (m_skipBurstFrames > 0) {
+-        --m_skipBurstFrames;
++    finishStill(m_burstResult);
++}
++
++void Worker::setBracketTarget(double stops)
++{
++    m_burstTarget = shiftedExposure(*m_burstExposure, stops);
++    m_burstWaitFrames = 0;
++    if (stops <= 0) {
+         return;
+     }
+-    if (m_burstTarget && !m_freshExposureSample) {
++    const qint64 allowedDuration = std::min<qint64>(95000, maxBurstFrameDuration());
++    const double targetProduct = m_burstExposure->product() * std::exp2(stops);
++    const int time = std::min({m_settings.maxExposureTime(), int(allowedDuration - 1500),
++                               qRound(targetProduct / m_burstExposure->gain)});
++    if (time > m_burstTarget->time && time + 1500 > m_frameDuration) {
++        const float gain = std::clamp(float(targetProduct / time), m_settings.minGain(), m_settings.maxGain());
++        m_burstTarget = Exposure{time, gain};
++        m_burstFrameLimit = allowedDuration;
++    }
++}
++
++void Worker::startBurst()
++{
++    m_burstReference = m_image.convertToFormat(QImage::Format_RGB32);
++    m_burstResult = m_burstReference;
++    m_burstExposure = m_freshExposureSample ? m_exposureSample : std::nullopt;
++    m_burstColourGains = m_frameColourGains;
++    m_burstFrames = 1;
++    if (!m_burstExposure) {
++        if (m_photoMode == PhotoMode::Hdr) {
++            Q_EMIT photoModeFallback(i18n("HDR saved the base exposure. Exposure metadata is unavailable."));
++            finishStill(m_burstReference);
++        }
+         return;
+     }
++    m_burstReferenceProduct = m_burstExposure->product() * m_digitalGain;
+     if (m_photoMode == PhotoMode::Hdr) {
+-        const double ratio = double(m_exposureSample->time) * m_exposureSample->gain
+-            / (double(m_burstExposure->time) * m_burstExposure->gain);
+-        qCInfo(burstLog) << "HDR exposure ratio" << ratio;
+-        if ((m_burstFrames == 1 && ratio < 0.8) || (m_burstFrames == 2 && ratio > 1.25)) {
+-            m_burstMerged |= mergePhotoFrame(m_burstResult, m_burstReference, m_image, m_burstSample,
+-                                             m_photoMode, m_burstFrames, m_burstFrames == 1);
++        setBracketTarget(-2.0);
++        return;
++    }
++
++    const QImage metering = m_burstReference.scaled(24, 18, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
++                               .convertToFormat(QImage::Format_Grayscale8);
++    int total = 0;
++    for (int y = 0; y < metering.height(); ++y) {
++        const auto *row = metering.constScanLine(y);
++        for (int x = 0; x < metering.width(); ++x) {
++            total += row[x];
+         }
+-        if (m_burstFrames == 1) {
+-            ++m_burstFrames;
+-            m_burstTarget = shiftedExposure(*m_burstExposure, 2.0);
+-            m_skipBurstFrames = 4;
+-        } else {
+-            if (!m_burstMerged) {
+-                Q_EMIT photoModeFallback(i18n("Saved a single frame. The camera could not combine the HDR exposures."));
++    }
++    m_burstTarget = m_burstExposure;
++    if (total >= 115 * metering.width() * metering.height()) {
++        return;
++    }
++
++    // Bound handheld exposures and preserve the sensor's advertised limits.
++    const qint64 allowedDuration = std::min<qint64>(95000, maxBurstFrameDuration());
++    const qint64 usableDuration = allowedDuration > m_frameDuration ? allowedDuration : m_frameDuration;
++    const int exposure = std::min({qRound(m_burstExposure->time * 2.6), m_settings.maxExposureTime(),
++                                   int(std::clamp<qint64>(usableDuration - 1500, 0, 95000))});
++    if (exposure < m_burstExposure->time * 1.35) {
++        return;
++    }
++    const float gain = std::clamp(float(m_burstExposure->product() * 1.8 / exposure),
++                                  m_settings.minGain(), m_settings.maxGain());
++    m_burstTarget = Exposure{exposure, gain};
++    if (exposure + 1500 > m_frameDuration) {
++        m_burstFrameLimit = allowedDuration;
++    }
++    m_waitingForNightExposure = true;
++}
++
++void Worker::processHdrFrame()
++{
++    const bool shorter = m_burstFrames == 1;
++    const double targetRatio = m_burstTarget->product() / m_burstExposure->product();
++    const bool distinct = shorter ? targetRatio <= 0.79 : targetRatio >= 1.28;
++    if (distinct) {
++        ++m_burstWaitFrames;
++        const double actualRatio = m_freshExposureSample
++            ? m_exposureSample->product() * m_digitalGain / m_burstReferenceProduct : 1.0;
++        const double sensorRatio = m_freshExposureSample ? m_exposureSample->product() / m_burstTarget->product() : 0;
++        const bool verified = sensorRatio >= 0.73 && sensorRatio <= 1.35
++            && (shorter ? actualRatio <= 0.79 : actualRatio >= 1.28);
++        if (verified) {
++            // A settled frame lets the ISP finish switching to the new exposure.
++            if (m_burstWaitFrames < 3) {
++                return;
+             }
+-            qCInfo(burstLog) << "HDR fusion produced a composite:" << m_burstMerged;
+-            finishStill(m_burstResult);
++            qCInfo(burstLog) << "HDR verified exposure ratio" << actualRatio;
++            m_burstMerged |= mergeBracket(m_burstResult, m_burstReference, m_image, actualRatio);
++        } else if (m_burstWaitFrames < 14) {
++            return;
+         }
++    }
++    if (shorter) {
++        ++m_burstFrames;
++        setBracketTarget(2.0);
+     } else {
+-        mergePhotoFrame(m_burstResult, m_burstReference, m_image, m_burstSample, m_photoMode, m_burstFrames, false);
+-        if (++m_burstFrames == 4) {
+-            qCInfo(burstLog) << "Night capture processed four frames";
+-            finishStill(m_burstResult);
++        finishBurst();
++    }
++}
++
++void Worker::processNightFrame()
++{
++    ++m_nightFramesSeen;
++    const double product = m_freshExposureSample ? m_exposureSample->product() * m_digitalGain : 0;
++    if (m_waitingForNightExposure) {
++        if (m_freshExposureSample && m_exposureSample->time >= m_burstTarget->time * 0.83 && product >= m_burstReferenceProduct * 1.24) {
++            m_nightShortFrame = m_burstReference;
++            m_nightShortProduct = m_burstReferenceProduct;
++            m_burstReference = m_image.convertToFormat(QImage::Format_RGB32);
++            m_burstResult = m_burstReference;
++            m_burstReferenceProduct = product;
++            m_waitingForNightExposure = false;
++            qCInfo(burstLog) << "Night longer exposure" << m_exposureSample->time << "microseconds";
++        } else if (++m_burstWaitFrames >= 12) {
++            m_waitingForNightExposure = false;
++            m_burstTarget = m_burstExposure;
++            m_burstFrameLimit = 0;
++        }
++        return;
++    }
++
++    if (!m_burstTarget || (product >= m_burstReferenceProduct * 0.79 && product <= m_burstReferenceProduct * 1.26)) {
++        if (stackNightFrame(m_burstResult, m_burstReference, m_image, m_burstFrames)) {
++            ++m_burstFrames;
+         }
+     }
++    if (m_burstFrames >= 6 || m_nightFramesSeen >= 27) {
++        finishBurst();
++    }
++}
++
++void Worker::processBurstFrame()
++{
++    if (m_burstFrames == 0) {
++        startBurst();
++    } else if (m_photoMode == PhotoMode::Hdr) {
++        processHdrFrame();
++    } else {
++        processNightFrame();
++    }
+ }
+ 
+ void Worker::failFlashCapture()
+@@ -759,6 +890,10 @@ void Worker::requestNextFrame()
+     }
+ 
+     auto &controls = request->controls();
++    if (m_burstFrameLimit || m_restoreFrameDuration) {
++        const std::array<int64_t, 2> durations{0, m_burstFrameLimit};
++        controls.set(libcamera::controls::FrameDurationLimits, std::span<const int64_t, 2>(durations));
++    }
+     if (m_cancelFocus) {
+         controls.set(libcamera::controls::AfTrigger, libcamera::controls::AfTriggerCancel);
+         m_cancelFocus = false;
+@@ -777,6 +912,8 @@ void Worker::requestNextFrame()
+             finishFocus(false);
+         }
+         setError(ret);
++    } else {
++        m_restoreFrameDuration = m_burstFrameLimit > 0;
+     }
+ }
+ 
+@@ -866,6 +1003,8 @@ bool Worker::processRequestData()
+     }
+     m_exposureTime = request->metadata().get(libcamera::controls::ExposureTime).value_or(0);
+     const auto gain = request->metadata().get(libcamera::controls::AnalogueGain).value_or(0);
++    const auto digitalGain = request->metadata().get(libcamera::controls::DigitalGain).value_or(1);
++    m_digitalGain = std::isfinite(digitalGain) && digitalGain > 0 ? digitalGain : 1;
+     const bool hadExposure = m_exposureSample.has_value();
+     m_freshExposureSample = m_settings.canSetExposureTime() && m_settings.canSetGain()
+         && m_exposureTime > 0 && std::isfinite(gain) && gain > 0;
+@@ -959,16 +1098,8 @@ void Worker::stopViewFinder()
+     m_reportedFrameRate = 0;
+     m_exposureSample.reset();
+     m_exposureAnchor.reset();
+-    m_burstTarget.reset();
+-    m_burstExposure.reset();
+-    m_burstColourGains.reset();
+-    m_burstMerged = false;
+-    m_burstReference = QImage{};
+-    m_burstResult = QImage{};
+-    m_burstSample = QImage{};
+-    m_burstFrames = 0;
+-    m_skipBurstFrames = 0;
+-    m_photoMode = PhotoMode::Standard;
++    clearBurst();
++    m_restoreFrameDuration = false;
+     m_exposureLocked = false;
+     m_exposureCompensation = 0;
+     qDebug() << "stop view finder";
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 5d32a87..11ad81d 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -145,10 +145,18 @@ private:
+     void failFlashCapture();
+     void processBurstFrame();
+     void finishStill(QImage image);
++    void finishBurst();
++    void clearBurst();
++    void startBurst();
++    void processHdrFrame();
++    void processNightFrame();
++    void setBracketTarget(double stops);
++    qint64 maxBurstFrameDuration() const;
+     void publishExposureState();
+     struct Exposure {
+         int time;
+         float gain;
++        double product() const { return double(time) * gain; }
+     };
+     Exposure shiftedExposure(Exposure sample, double stops) const;
+ 
+@@ -197,7 +205,14 @@ private:
+     PhotoMode m_photoMode = PhotoMode::Standard;
+     QImage m_burstReference;
+     QImage m_burstResult;
+-    QImage m_burstSample;
++    QImage m_nightShortFrame;
++    double m_burstReferenceProduct = 0;
++    double m_nightShortProduct = 0;
++    qint64 m_burstFrameLimit = 0;
++    bool m_restoreFrameDuration = false;
++    bool m_waitingForNightExposure = false;
++    int m_burstWaitFrames = 0;
++    int m_nightFramesSeen = 0;
+     std::optional<Exposure> m_exposureSample;
+     std::optional<Exposure> m_exposureAnchor;
+     std::optional<Exposure> m_burstExposure;
+@@ -207,7 +222,7 @@ private:
+     bool m_freshExposureSample = false;
+     bool m_burstMerged = false;
+     int m_burstFrames = 0;
+-    int m_skipBurstFrames = 0;
++    float m_digitalGain = 1;
+     bool m_exposureLocked = false;
+     double m_exposureCompensation = 0;
+     Converter m_converter;
+diff --git a/tests/barcode.cpp b/tests/barcode.cpp
+index a748fad..2620de1 100644
+--- a/tests/barcode.cpp
++++ b/tests/barcode.cpp
+@@ -1,8 +1,10 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "plasmacamera/barcodescanner.h"
+ 
++#include <KLocalizedString>
+ #include <QSignalSpy>
+ #include <QTest>
++#include <QTemporaryDir>
+ #include <ZXing/BitMatrix.h>
+ #include <ZXing/MultiFormatWriter.h>
+ 
+@@ -11,9 +13,13 @@ class BarcodeTest : public QObject
+     Q_OBJECT
+ 
+ private Q_SLOTS:
++    void initTestCase() { KLocalizedString::setApplicationDomain("plasma-camera"); }
+     void scans_data();
+     void scans();
+     void ignoresCanceledFrame();
++    void scansWifi_data();
++    void scansWifi();
++    void scansFromFile();
+ };
+ 
+ static QImage barcodeImage(ZXing::BarcodeFormat format, const QString &text)
+@@ -34,9 +40,24 @@ void BarcodeTest::scans_data()
+     QTest::addColumn<int>("format");
+     QTest::addColumn<QString>("text");
+     QTest::addColumn<QUrl>("link");
+-    QTest::newRow("https") << int(ZXing::BarcodeFormat::QRCode) << QStringLiteral("https://example.org/test") << QUrl(QStringLiteral("https://example.org/test"));
+-    QTest::newRow("local scheme") << int(ZXing::BarcodeFormat::QRCode) << QStringLiteral("file:///tmp/test") << QUrl();
+-    QTest::newRow("linear") << int(ZXing::BarcodeFormat::Code128) << QStringLiteral("UKE-1234") << QUrl();
++    QTest::addColumn<int>("kind");
++    const auto add = [](const char *name, const QString &text, BarcodeScanner::Kind kind,
++                        ZXing::BarcodeFormat format = ZXing::BarcodeFormat::QRCode) {
++        const bool actionable = kind >= BarcodeScanner::Email && kind <= BarcodeScanner::Location;
++        QTest::newRow(name) << int(format) << text
++                            << (kind == BarcodeScanner::WebLink || actionable ? QUrl(text) : QUrl())
++                            << int(kind);
++    };
++    add("https", QStringLiteral("https://example.org/test"), BarcodeScanner::WebLink);
++    add("user info", QStringLiteral("https://example.com@example.org/test"), BarcodeScanner::Text);
++    add("local scheme", QStringLiteral("file:///tmp/test"), BarcodeScanner::Text);
++    add("email", QStringLiteral("mailto:meetings@example.org"), BarcodeScanner::Email);
++    add("phone", QStringLiteral("tel:+902120000000"), BarcodeScanner::Phone);
++    add("message", QStringLiteral("sms:+902120000000?body=Hi"), BarcodeScanner::Message);
++    add("location", QStringLiteral("geo:41.01,28.98"), BarcodeScanner::Location);
++    add("vcard", QStringLiteral("BEGIN:VCARD\nFN:Test User\nEND:VCARD"), BarcodeScanner::Contact);
++    add("event", QStringLiteral("BEGIN:VEVENT\nSUMMARY:Test\nEND:VEVENT"), BarcodeScanner::Event);
++    add("linear", QStringLiteral("UKE-1234"), BarcodeScanner::Text, ZXing::BarcodeFormat::Code128);
+ }
+ 
+ void BarcodeTest::scans()
+@@ -44,6 +65,7 @@ void BarcodeTest::scans()
+     QFETCH(int, format);
+     QFETCH(QString, text);
+     QFETCH(QUrl, link);
++    QFETCH(int, kind);
+     BarcodeScanner scanner;
+     QSignalSpy found(&scanner, &BarcodeScanner::found);
+     scanner.setActive(true);
+@@ -51,6 +73,7 @@ void BarcodeTest::scans()
+     QTRY_COMPARE(found.size(), 1);
+     QCOMPARE(found.at(0).at(0).toString(), text);
+     QCOMPARE(found.at(0).at(1).toUrl(), link);
++    QCOMPARE(found.at(0).at(2).toInt(), kind);
+     QVERIFY(!scanner.active());
+ }
+ 
+@@ -72,6 +95,59 @@ void BarcodeTest::ignoresCanceledFrame()
+     QCOMPARE(found.at(0).at(0).toString(), QStringLiteral("current"));
+ }
+ 
++void BarcodeTest::scansWifi_data()
++{
++    QTest::addColumn<QString>("payload");
++    QTest::addColumn<QString>("ssid");
++    QTest::newRow("escaped WPA")
++        << QStringLiteral(R"(WIFI:T:WPA;S:UKE\;lab\:east;P:private\;code\\1;H:true;;)")
++        << QStringLiteral("UKE;lab:east");
++    QTest::newRow("open") << QStringLiteral("WIFI:T:nopass;S:UKE Lab;;") << QStringLiteral("UKE Lab");
++    QTest::newRow("WPA3") << QStringLiteral("WIFI:S:UKE SAE;T:SAE;P:private-password;;") << QStringLiteral("UKE SAE");
++    QTest::newRow("missing password") << QStringLiteral("WIFI:T:WPA;S:UKE Hidden;;") << QString();
++    QTest::newRow("duplicate field") << QStringLiteral("WIFI:T:WPA;S:A;S:B;P:private-password;;") << QString();
++    QTest::newRow("unsupported") << QStringLiteral("WIFI:T:WPA2-EAP;S:Lab;P:private-password;;") << QString();
++}
++
++void BarcodeTest::scansWifi()
++{
++#if defined(Q_OS_LINUX)
++    QFETCH(QString, payload);
++    QFETCH(QString, ssid);
++    BarcodeScanner scanner;
++    QSignalSpy found(&scanner, &BarcodeScanner::found);
++    scanner.setActive(true);
++    scanner.submit(barcodeImage(ZXing::BarcodeFormat::QRCode, payload));
++    QTRY_COMPARE(found.size(), 1);
++    const auto result = found.first();
++    QVERIFY(result.at(1).toUrl().isEmpty());
++    QVERIFY(!result.at(0).toString().contains(QStringLiteral("private")));
++    QCOMPARE(result.at(2).toInt(), ssid.isEmpty() ? int(BarcodeScanner::UnsupportedWifi) : int(BarcodeScanner::Wifi));
++    if (!ssid.isEmpty()) {
++        QCOMPARE(result.at(0).toString(), ssid);
++    }
++    QVERIFY(!scanner.connecting());
++#else
++    QSKIP("Wi-Fi actions require NetworkManager on Linux");
++#endif
++}
++
++void BarcodeTest::scansFromFile()
++{
++    QTemporaryDir directory;
++    QVERIFY(directory.isValid());
++    const auto file = directory.filePath(QStringLiteral("screenshot.png"));
++    const auto text = QStringLiteral("https://example.org/image");
++    QVERIFY(barcodeImage(ZXing::BarcodeFormat::QRCode, text).save(file));
++    BarcodeScanner scanner;
++    QSignalSpy found(&scanner, &BarcodeScanner::found);
++    scanner.scanImage(QUrl::fromLocalFile(file));
++    QTRY_COMPARE(found.size(), 1);
++    QCOMPARE(found.first().first().toString(), text);
++    QCOMPARE(found.first().at(2).toInt(), int(BarcodeScanner::WebLink));
++    QVERIFY(!scanner.active());
++}
++
+ QTEST_GUILESS_MAIN(BarcodeTest)
+ 
+ #include "barcode.moc"
+diff --git a/tests/photofusion.cpp b/tests/photofusion.cpp
+new file mode 100644
+index 0000000..99adbe7
+--- /dev/null
++++ b/tests/photofusion.cpp
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/photofusion.h"
++
++#include <QTest>
++
++#include <cmath>
++
++class PhotoFusionTest : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void recoversClippedHighlights();
++    void recoversShadows();
++    void averagesAlignedFramesAndKeepsMotion();
++};
++
++static QRgb gray(int value)
++{
++    return qRgb(value, value, value);
++}
++
++void PhotoFusionTest::recoversClippedHighlights()
++{
++    QImage base(160, 120, QImage::Format_RGB32);
++    base.fill(gray(255));
++    QImage shorter(base.size(), base.format());
++    for (int y = 0; y < base.height(); ++y) {
++        for (int x = 0; x < base.width(); ++x) {
++            shorter.setPixel(x, y, gray(x < 80 ? 140 : 171));
++        }
++    }
++    auto fused = base;
++    QVERIFY(!mergeBracket(fused, base, shorter, 1.0));
++    QCOMPARE(fused, base);
++    QVERIFY(mergeBracket(fused, base, shorter, 0.25));
++    QVERIFY(qGray(fused.pixel(20, 40)) < 240);
++    QVERIFY(qGray(fused.pixel(140, 40)) > qGray(fused.pixel(20, 40)) + 5);
++}
++
++void PhotoFusionTest::recoversShadows()
++{
++    QImage base(160, 120, QImage::Format_RGB32);
++    base.fill(gray(35));
++    QImage longer(base.size(), base.format());
++    longer.fill(gray(74));
++    auto fused = base;
++    QVERIFY(mergeBracket(fused, base, longer, 3.0));
++    QVERIFY(qGray(fused.pixel(80, 60)) >= 43);
++}
++
++void PhotoFusionTest::averagesAlignedFramesAndKeepsMotion()
++{
++    QImage base(480, 360, QImage::Format_RGB32);
++    QImage shifted(base.size(), base.format());
++    base.fill(gray(0));
++    shifted.fill(gray(0));
++    const auto signal = [](int x, int y) {
++        return (x > 110 && x < 171 && y > 40 && y < 260) || (x < 390 && x > 270 && y > 260) ? 94 : 56;
++    };
++    for (int y = 0; y < base.height() - 4; ++y) {
++        for (int x = 0; x < base.width() - 6; ++x) {
++            const auto noise = ((x * 13 + y * 11) % 17) - 8;
++            base.setPixel(x, y, gray(signal(x, y) + noise));
++            const bool moving = x > 200 && x < 270 && y > 120 && y < 166;
++            shifted.setPixel(x + 6, y + 4, gray(moving ? 155 : signal(x, y) - noise));
++        }
++    }
++    auto fused = base;
++    QVERIFY(stackNightFrame(fused, base, shifted, 1));
++    QCOMPARE(fused.pixel(220, 145), base.pixel(220, 145));
++    int before = 0;
++    int after = 0;
++    for (int y = 50; y < 100; ++y) {
++        for (int x = 20; x < 350; ++x) {
++            before += std::abs(qGray(base.pixel(x, y)) - signal(x, y));
++            after += std::abs(qGray(fused.pixel(x, y)) - signal(x, y));
++        }
++    }
++    QVERIFY(after < before / 3);
++    const int shadow = qGray(fused.pixel(30, 70));
++    fused.setPixel(30, 71, gray(230));
++    liftNightShadows(fused);
++    QVERIFY(qGray(fused.pixel(30, 70)) >= shadow + 7);
++    QCOMPARE(fused.pixel(30, 71), gray(230));
++}
++
++QTEST_GUILESS_MAIN(PhotoFusionTest)
++
++#include "photofusion.moc"

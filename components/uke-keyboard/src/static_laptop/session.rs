@@ -1,0 +1,297 @@
+use std::os::fd::{AsFd, BorrowedFd};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use crate::desktop_input::DesktopInputMode;
+use crate::gamepad::ActiveSession;
+use crate::kwin_dbus::PanelUpdate;
+use crate::wayland::KWinInput;
+
+use super::{
+    LaptopAdmission, LaptopPolicy, LaptopTransition, MotionLease, boot_time_us,
+};
+
+const MOTION_RETRY: Duration = Duration::from_millis(500);
+const MOTION_ATTEMPTS: u8 = 5;
+
+pub(crate) fn fitted() -> bool {
+    std::fs::read("/sys/firmware/devicetree/base/compatible").is_ok_and(|brands| {
+        brands
+            .split(|byte| *byte == 0)
+            .any(|brand| brand == b"xiaomi,uke")
+    })
+}
+
+#[derive(Default)]
+pub(crate) struct StaticEvents {
+    pub(crate) session: bool,
+    pub(crate) motion: bool,
+}
+
+pub(crate) struct StaticSession {
+    seat: String,
+    invitation: Invitation,
+    policy: LaptopPolicy,
+    local_session: Option<ActiveSession>,
+    local_attempted: bool,
+    local_active: bool,
+    motion: Option<MotionLease>,
+    motion_attempts: u8,
+    retry_motion: Option<Instant>,
+    dedicated: bool,
+    pad_with_keyboard: bool,
+    manual_pad: bool,
+    pub(crate) available: bool,
+}
+
+impl StaticSession {
+    pub(crate) fn new(seat: &str) -> Option<Self> {
+        (!seat.is_empty() && fitted()).then(|| Self {
+            seat: seat.into(),
+            invitation: Invitation::default(),
+            policy: LaptopPolicy::default(),
+            local_session: None,
+            local_attempted: false,
+            local_active: false,
+            motion: None,
+            motion_attempts: 0,
+            retry_motion: None,
+            dedicated: false,
+            pad_with_keyboard: false,
+            manual_pad: false,
+            available: false,
+        })
+    }
+
+    pub(crate) fn configure_pad(&mut self, enabled: bool) {
+        self.pad_with_keyboard = enabled;
+        if !enabled {
+            self.manual_pad = false;
+        }
+    }
+
+    pub(crate) fn request_entry(&mut self, keyboard: Option<bool>) {
+        if self.available && !self.dedicated && keyboard.is_some() {
+            self.manual_pad = keyboard == Some(true);
+            self.policy.request_entry();
+        }
+    }
+
+    pub(crate) fn keep_pad(&self) -> bool {
+        self.dedicated && (self.pad_with_keyboard || self.manual_pad)
+    }
+
+    pub(crate) fn normal_keyboard(&mut self) {
+        self.manual_pad = false;
+        self.policy.normal_keyboard();
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        self.dedicated
+    }
+
+    pub(crate) fn answer(&mut self, id: u32, allow: bool) {
+        if self.invitation.answer(id, allow) && !allow {
+            self.normal_keyboard();
+        }
+    }
+
+    pub(crate) fn session_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.local_session.as_ref().map(AsFd::as_fd)
+    }
+
+    pub(crate) fn motion_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.motion.as_ref().map(AsFd::as_fd)
+    }
+
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        let expiry = self.policy.fresh_until_us().and_then(|expiry| {
+            let remaining = expiry.checked_sub(boot_time_us())?;
+            Some(Instant::now() + Duration::from_micros(remaining))
+        });
+        [self.retry_motion, expiry]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+
+    pub(crate) fn update(
+        &mut self,
+        input: &Mutex<KWinInput>,
+        unlocked: bool,
+        keyboard: Option<bool>,
+        floating: bool,
+        events: &StaticEvents,
+    ) -> Option<PanelUpdate> {
+        // Losing the desktop DSI is expected during a lease. Only unplugging
+        // the external display clears a dismissal for this connection.
+        let (external, tablet) = input.lock().map_or((false, false), |input| {
+            (input.active_output("DP-1"), input.active_output("DSI-1"))
+        });
+        let usable = unlocked && external && (self.dedicated || tablet) && !floating
+            && keyboard.is_some() && super::panel::enabled();
+        self.available = usable && !self.dedicated;
+        if !usable || keyboard != Some(true) {
+            self.manual_pad = false;
+        }
+        let pad = self.pad_with_keyboard || self.manual_pad;
+        let candidate = usable && !self.policy.dismissed() && (keyboard == Some(false) || pad);
+        if !candidate {
+            self.local_session = None;
+            self.local_active = false;
+            self.local_attempted = false;
+        } else if !self.local_attempted {
+            self.local_attempted = true;
+            self.local_session = ActiveSession::connect(&self.seat);
+            self.local_active = self
+                .local_session
+                .as_ref()
+                .is_some_and(ActiveSession::active);
+        } else if events.session
+            && let Some(session) = &mut self.local_session
+        {
+            session.receive();
+            self.local_active = session.active();
+            if !session.valid() {
+                self.local_session = None;
+                self.local_attempted = false;
+            }
+        }
+
+        let now = Instant::now();
+        self.update_motion(candidate && self.local_active, events.motion, now);
+        let admission = LaptopAdmission {
+            unlocked_local_session: candidate && self.local_active,
+            external_output_present: external,
+            typing_keyboard_attached: keyboard,
+            pointer_boundary_ready: true,
+        };
+        let decision = self
+            .policy
+            .transition_with_pad(admission, self.dedicated, boot_time_us(), pad);
+        if self.dedicated {
+            if decision == LaptopTransition::Restore {
+                self.dedicated = false;
+                self.manual_pad = false;
+                if let Ok(mut input) = input.lock() {
+                    input.disable_static_desktop_input();
+                }
+                return Some(PanelUpdate::StaticOutput(String::new()));
+            }
+            return None;
+        }
+        if decision != LaptopTransition::Enter {
+            return self.invitation.cancel().then_some(PanelUpdate::StaticOffer(0));
+        }
+        if self.invitation.approved {
+            self.invitation.cancel();
+            if input.lock().is_ok_and(|mut input| {
+                input.active_output("DP-1") && input.active_output("DSI-1")
+                    && input.enable_desktop_input(DesktopInputMode::Static).is_ok()
+            }) {
+                self.dedicated = true;
+                self.available = false;
+                return Some(PanelUpdate::StaticOutput("lease:DSI-1".into()));
+            }
+            self.normal_keyboard();
+            return Some(PanelUpdate::StaticOffer(0));
+        }
+        self.invitation.offer().map(PanelUpdate::StaticOffer)
+    }
+
+    fn update_motion(&mut self, eligible: bool, ready: bool, now: Instant) {
+        if !eligible {
+            self.motion = None;
+            self.motion_attempts = 0;
+            self.retry_motion = None;
+            self.policy.provider_lost();
+            return;
+        }
+        if ready
+            && let Some(motion) = &mut self.motion
+            && !motion.receive(&mut self.policy)
+        {
+            self.motion = None;
+            self.motion_attempts = 0;
+            self.retry_motion = Some(now + MOTION_RETRY);
+        }
+        if self.motion.is_none()
+            && self.motion_attempts < MOTION_ATTEMPTS
+            && self.retry_motion.is_none_or(|deadline| now >= deadline)
+        {
+            self.motion_attempts += 1;
+            match MotionLease::claim(&mut self.policy) {
+                Ok(motion) => {
+                    self.motion = Some(motion);
+                    self.retry_motion = None;
+                }
+                Err(error) if self.motion_attempts == MOTION_ATTEMPTS => {
+                    self.retry_motion = None;
+                    eprintln!("Uke static keyboard could not claim posture: {error}");
+                }
+                Err(_) => {
+                    let delay = MOTION_RETRY * 2_u32.pow(u32::from(self.motion_attempts - 1));
+                    self.retry_motion = Some(Instant::now() + delay);
+                }
+            }
+        }
+    }
+}
+
+// An answer belongs only to the current eligible display and posture interval.
+// A disconnection, lock or revoked seat invalidates even a queued Yes.
+#[derive(Default)]
+struct Invitation {
+    serial: u32,
+    pending: bool,
+    approved: bool,
+}
+
+impl Invitation {
+    fn offer(&mut self) -> Option<u32> {
+        if self.pending {
+            return None;
+        }
+        self.serial = self.serial.wrapping_add(1).max(1);
+        self.pending = true;
+        Some(self.serial)
+    }
+
+    fn answer(&mut self, id: u32, allow: bool) -> bool {
+        if !self.pending || self.approved || id != self.serial {
+            return false;
+        }
+        self.approved = allow;
+        self.pending = allow;
+        true
+    }
+
+    fn cancel(&mut self) -> bool {
+        self.approved = false;
+        std::mem::take(&mut self.pending)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_repeated_or_stale_approval() {
+        let mut dialog = Invitation::default();
+        let original = dialog.offer().unwrap();
+        assert!(!dialog.approved);
+        assert_eq!(dialog.offer(), None);
+        assert!(dialog.cancel());
+        let second = dialog.offer().unwrap();
+        assert!(!dialog.answer(original, true));
+        assert!(dialog.answer(second, false));
+        assert!(!dialog.answer(second, true));
+        assert!(!dialog.approved);
+        let current = dialog.offer().unwrap();
+        assert!(dialog.answer(current, true));
+        assert!(dialog.approved);
+        assert!(dialog.cancel());
+        assert!(!dialog.approved);
+    }
+}

@@ -1,0 +1,685 @@
+From e8484399f2c53c3cc254dcebde4ce83a1c5f1da4 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 20:24:44 +0300
+Subject: [PATCH] Focus on a point selected in the viewfinder
+
+---
+ CMakeLists.txt                        |   4 +
+ src/CMakeLists.txt                    |   7 ++
+ src/contents/ui/camera/Viewfinder.qml |  99 +++++++++++++++++
+ src/plasmacamera.cpp                  |  46 ++++++++
+ src/plasmacamera.h                    |  15 ++-
+ src/plasmacamera/focusgeometry.h      |  49 +++++++++
+ src/plasmacamera/worker.cpp           | 146 +++++++++++++++++++++++++-
+ src/plasmacamera/worker.h             |  20 ++++
+ src/plasmacameramanager.cpp           |   5 +
+ src/plasmacameramanager.h             |   2 +
+ tests/focusgeometry.cpp               |  29 +++++
+ 11 files changed, 419 insertions(+), 3 deletions(-)
+ create mode 100644 src/plasmacamera/focusgeometry.h
+ create mode 100644 tests/focusgeometry.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a396e0b..1d19586 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -10,8 +10,12 @@ set (RELEASE_SERVICE_VERSION_MAJOR "26")
+ set (RELEASE_SERVICE_VERSION_MINOR "11")
+ set (RELEASE_SERVICE_VERSION_MICRO "90")
+ set (RELEASE_SERVICE_VERSION "${RELEASE_SERVICE_VERSION_MAJOR}.${RELEASE_SERVICE_VERSION_MINOR}.${RELEASE_SERVICE_VERSION_MICRO}")
++if(UKE_PLASMA_CAMERA_VERSION)
++    set(RELEASE_SERVICE_VERSION "${UKE_PLASMA_CAMERA_VERSION}")
++endif()
+ project(plasma-camera VERSION ${RELEASE_SERVICE_VERSION})
+ 
++include(CTest)
+ include(FeatureSummary)
+ 
+ find_package(ECM ${KF_MIN_VERSION} REQUIRED NO_MODULE)
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index f9dd4a5..4a8c44b 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -76,3 +76,10 @@ target_include_directories(plasma-camera PRIVATE ${CMAKE_BINARY_DIR})
+ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ 
+ install(FILES camerasettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME plasma-camera.kcfg)
++
++if(BUILD_TESTING AND NOT ANDROID)
++    add_executable(plasma-camera-focusgeometry-test ../tests/focusgeometry.cpp)
++    target_include_directories(plasma-camera-focusgeometry-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-focusgeometry-test PRIVATE Qt::Gui PkgConfig::LIBCAMERA)
++    add_test(NAME plasma-camera-focusgeometry COMMAND plasma-camera-focusgeometry-test)
++endif()
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index 4f5f1a8..b840e4f 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -21,6 +21,23 @@ Rectangle {
+ 
+     property alias videoSink: viewfinder.videoSink
+ 
++    readonly property rect pictureRect: {
++        if (GraphicsInfo.api !== GraphicsInfo.Software) {
++            return viewfinder.contentRect;
++        }
++        const frame = captureSession.currentFrameSize;
++        if (frame.width <= 0 || frame.height <= 0) {
++            return Qt.rect(0, 0, 0, 0);
++        }
++        const quarterTurn = captureSession.currentFrameRotation % 180 !== 0;
++        const frameWidth = quarterTurn ? frame.height : frame.width;
++        const frameHeight = quarterTurn ? frame.width : frame.height;
++        const scale = Math.min(width / frameWidth, height / frameHeight);
++        return Qt.rect((width - frameWidth * scale) / 2, (height - frameHeight * scale) / 2,
++                       frameWidth * scale, frameHeight * scale);
++    }
++    property point focusPoint
++
+     color: "black"
+ 
+     Kirigami.Heading {
+@@ -37,6 +54,88 @@ Rectangle {
+         height: parent.height
+     }
+ 
++    TapHandler {
++        parent: focusArea
++        enabled: root.camera.touchFocusAvailable && root.camera.available && !root.camera.busy
++            && root.camera.touchFocusState !== PlasmaCamera.Focusing
++        onTapped: (eventPoint) => {
++            const point = eventPoint.position;
++            if (point.x < 0 || point.y < 0 || point.x >= focusArea.width || point.y >= focusArea.height) {
++                return;
++            }
++            const normalized = Qt.point(point.x / focusArea.width, point.y / focusArea.height);
++            if (root.camera.focusAt(normalized, root.captureSession.currentFrameRotation, root.captureSession.currentFrameMirrored)) {
++                root.focusPoint = focusArea.mapToItem(root, point);
++                focusIndicator.visible = true;
++            }
++        }
++    }
++
++    Item {
++        id: focusArea
++
++        x: root.pictureRect.x
++        y: root.pictureRect.y
++        width: root.pictureRect.width
++        height: root.pictureRect.height
++    }
++
++    Rectangle {
++        id: focusIndicator
++
++        visible: false
++        x: root.focusPoint.x - width / 2
++        y: root.focusPoint.y - height / 2
++        width: Kirigami.Units.gridUnit * 3
++        height: width
++        radius: Kirigami.Units.smallSpacing
++        color: "transparent"
++        border.width: 2
++        border.color: {
++            switch (root.camera.touchFocusState) {
++            case PlasmaCamera.Focused:
++                return Kirigami.Theme.positiveTextColor;
++            case PlasmaCamera.FocusFailed:
++                return Kirigami.Theme.negativeTextColor;
++            default:
++                return "white";
++            }
++        }
++        z: 1
++
++        Accessible.role: Accessible.StaticText
++        Accessible.name: {
++            switch (root.camera.touchFocusState) {
++            case PlasmaCamera.Focused:
++                return i18n("Focused");
++            case PlasmaCamera.FocusFailed:
++                return i18n("Could not focus");
++            default:
++                return i18n("Focusing");
++            }
++        }
++    }
++
++    Timer {
++        id: focusIndicatorTimer
++        interval: 900
++        onTriggered: focusIndicator.visible = false
++    }
++
++    Connections {
++        target: root.camera
++        function onTouchFocusChanged() {
++            if (root.camera.touchFocusState === PlasmaCamera.FocusIdle) {
++                focusIndicatorTimer.stop();
++                focusIndicator.visible = false;
++            } else if (root.camera.touchFocusState === PlasmaCamera.Focusing) {
++                focusIndicatorTimer.stop();
++            } else {
++                focusIndicatorTimer.restart();
++            }
++        }
++    }
++
+     Loader {
+         anchors.fill: parent
+ 
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 66a9313..b46f187 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -66,6 +66,19 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         setBusy(false);
+     });
+ 
++    connect(m_cameraWorker, &Worker::touchFocusAvailabilityChanged, this, [this](const QString &cameraId, bool available) {
++        if (cameraId == m_cameraId && m_touchFocusAvailable != available) {
++            m_touchFocusAvailable = available;
++            Q_EMIT touchFocusChanged();
++        }
++    });
++    connect(m_cameraWorker, &Worker::touchFocusFinished, this, [this](quint64 serial, bool success) {
++        if (serial == m_touchFocusSerial && m_touchFocusState == Focusing) {
++            m_touchFocusState = success ? Focused : FocusFailed;
++            Q_EMIT touchFocusChanged();
++        }
++    });
++
+     // resend frames that we received from the camera worker
+     connect(m_cameraWorker, &Worker::streamRotationChanged, this, [this](int degrees) {
+         m_softwareRotationDegrees = degrees;
+@@ -363,6 +376,37 @@ void PlasmaCamera::setCameraFormat(const QCameraFormat &cameraFormat)
+     }
+ }
+ 
++bool PlasmaCamera::touchFocusAvailable() const
++{
++    return m_touchFocusAvailable;
++}
++
++PlasmaCamera::TouchFocusState PlasmaCamera::touchFocusState() const
++{
++    return m_touchFocusState;
++}
++
++bool PlasmaCamera::focusAt(QPointF position, int viewRotation, bool viewMirrored)
++{
++    if (!isAvailable() || busy() || !m_touchFocusAvailable || m_touchFocusState == Focusing) {
++        return false;
++    }
++
++    m_touchFocusState = Focusing;
++    const auto serial = ++m_touchFocusSerial;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::focusAt, Qt::QueuedConnection, m_cameraId, serial, position, viewRotation, viewMirrored);
++    Q_EMIT touchFocusChanged();
++    return true;
++}
++
++void PlasmaCamera::resetTouchFocus()
++{
++    m_touchFocusAvailable = false;
++    m_touchFocusState = FocusIdle;
++    ++m_touchFocusSerial;
++    Q_EMIT touchFocusChanged();
++}
++
+ void PlasmaCamera::setAfWindow(const QSize &afWindow)
+ {
+     if (m_settings.canSetAfWindow() && m_settings.trySetAfWindow(afWindow)) {
+@@ -535,6 +579,7 @@ void PlasmaCamera::startCameraInternal()
+         return;
+     }
+ 
++    resetTouchFocus();
+     m_camera = camera;
+     Q_EMIT cameraDeviceChanged(m_cameraId);
+ 
+@@ -551,6 +596,7 @@ void PlasmaCamera::startCameraInternal()
+ void PlasmaCamera::stopCameraInternal()
+ {
+     setState(State::Stopping);
++    resetTouchFocus();
+ 
+     // Clear the current camera
+     m_cameraId.clear();
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 22bd1ce..26c02aa 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -56,7 +56,8 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
+ 
+     // Focus
+-    // Q_PROPERTY(QSize afWindow READ afWindow WRITE setAfWindow RESET resetAfWindow NOTIFY afWindowChanged)
++    Q_PROPERTY(bool touchFocusAvailable READ touchFocusAvailable NOTIFY touchFocusChanged)
++    Q_PROPERTY(TouchFocusState touchFocusState READ touchFocusState NOTIFY touchFocusChanged)
+ 
+     // Brightness
+     // Q_PROPERTY(int iso READ iso WRITE setIso RESET resetIso NOTIFY settingsChanged)
+@@ -145,6 +146,12 @@ public:
+     // Focus
+     QSize afWindow() const;
+ 
++    enum TouchFocusState { FocusIdle, Focusing, Focused, FocusFailed };
++    Q_ENUM(TouchFocusState)
++    bool touchFocusAvailable() const;
++    TouchFocusState touchFocusState() const;
++    Q_INVOKABLE bool focusAt(QPointF position, int viewRotation, bool viewMirrored);
++
+     // Brightness
+     int iso() const;
+     int exposureTime() const;
+@@ -174,6 +181,7 @@ Q_SIGNALS:
+     void cameraDeviceChanged(const QString &cameraDevice);
+     void cameraFormatChanged();
+     void busyChanged();
++    void touchFocusChanged();
+ 
+     // Photos
+     /*
+@@ -261,6 +269,7 @@ private:
+      * Set the internal state of the camera object.
+      */
+     void setState(State state);
++    void resetTouchFocus();
+ 
+     /*!
+      * Attempt to acquire the current camera (from libcamera), and then fetch
+@@ -281,6 +290,10 @@ private:
+     // Whether the camera output should be mirrored
+     bool m_mirrorOutput = false;
+ 
++    bool m_touchFocusAvailable = false;
++    TouchFocusState m_touchFocusState = FocusIdle;
++    quint64 m_touchFocusSerial = 0;
++
+     Settings m_settings;
+ 
+     // Whether the camera has been requested to be active (see state for the actual camera state).
+diff --git a/src/plasmacamera/focusgeometry.h b/src/plasmacamera/focusgeometry.h
+new file mode 100644
+index 0000000..9c01ced
+--- /dev/null
++++ b/src/plasmacamera/focusgeometry.h
+@@ -0,0 +1,49 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <QPointF>
++#include <QTransform>
++
++#include <algorithm>
++#include <optional>
++#include <utility>
++
++#include <libcamera/geometry.h>
++#include <libcamera/transform.h>
++
++inline std::optional<libcamera::Rectangle> focusWindow(QPointF position,
++                                                       int viewRotation,
++                                                       bool viewMirrored,
++                                                       libcamera::Transform sensorToBuffer,
++                                                       const libcamera::Rectangle &crop)
++{
++    if (!(position.x() >= 0 && position.x() <= 1 && position.y() >= 0 && position.y() <= 1)
++        || !crop.width || !crop.height || viewRotation % 90 != 0) {
++        return std::nullopt;
++    }
++
++    // Qt mirrors after rotating. libcamera transposes after applying sensor flips.
++    if (viewMirrored) {
++        position.setX(1 - position.x());
++    }
++    QTransform undoViewRotation;
++    undoViewRotation.rotate(-viewRotation);
++    const QPointF buffer = undoViewRotation.map(position - QPointF(0.5, 0.5)) + QPointF(0.5, 0.5);
++    auto [x, y] = std::pair{buffer.x(), buffer.y()};
++    if (!!(sensorToBuffer & libcamera::Transform::Transpose)) {
++        std::swap(x, y);
++    }
++    if (!!(sensorToBuffer & libcamera::Transform::HFlip)) {
++        x = 1 - x;
++    }
++    if (!!(sensorToBuffer & libcamera::Transform::VFlip)) {
++        y = 1 - y;
++    }
++
++    const unsigned int width = std::max(1u, crop.width / 6);
++    const unsigned int height = std::max(1u, crop.height / 6);
++    const int left = std::clamp(qRound(x * crop.width - width / 2.0), 0, int(crop.width - width));
++    const int top = std::clamp(qRound(y * crop.height - height / 2.0), 0, int(crop.height - height));
++    return libcamera::Rectangle(crop.x + left, crop.y + top, width, height);
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 86d549b..39e775e 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "worker.h"
++#include "focusgeometry.h"
++#include <array>
++#include <span>
+ 
+ #include <libcamera/transform.h>
+ 
+@@ -41,6 +44,14 @@ void Worker::init()
+     m_framePollTimer->setInterval(1000 / 60); // manually set 60 fps
+     connect(m_framePollTimer, &QTimer::timeout, this, &Worker::requestNextFrame);
+ 
++    m_focusTimeout = new QTimer(this);
++    m_focusTimeout->setSingleShot(true);
++    m_focusTimeout->setInterval(3000);
++    connect(m_focusTimeout, &QTimer::timeout, this, [this]() {
++        m_cancelFocus = m_focusTriggerRequest || m_focusWatching;
++        finishFocus(false);
++    });
++
+     setState(State::Ready);
+ }
+ 
+@@ -162,6 +173,88 @@ void Worker::unsetError()
+     m_errorString.clear();
+ }
+ 
++void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored)
++{
++    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId || !m_focusCrop || m_focusSerial) {
++        Q_EMIT touchFocusFinished(serial, false);
++        return;
++    }
++
++    m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop);
++    if (!m_pendingFocusWindow) {
++        Q_EMIT touchFocusFinished(serial, false);
++        return;
++    }
++
++    m_focusSerial = serial;
++    m_focusTimeout->start();
++}
++
++void Worker::finishFocus(bool success)
++{
++    m_focusTimeout->stop();
++    m_pendingFocusWindow.reset();
++    m_focusTriggerRequest = nullptr;
++    m_focusWatching = false;
++    m_focusSawScan = false;
++    const auto serial = std::exchange(m_focusSerial, 0);
++    if (serial) {
++        Q_EMIT touchFocusFinished(serial, success);
++    }
++}
++
++void Worker::resetFocus()
++{
++    const bool wasAvailable = m_focusCrop.has_value();
++    m_focusCrop.reset();
++    m_focusCropMaximum.reset();
++    m_cancelFocus = false;
++    finishFocus(false);
++    if (wasAvailable && m_camera) {
++        Q_EMIT touchFocusAvailabilityChanged(QString::fromStdString(m_camera->id()), false);
++    }
++}
++
++void Worker::updateFocusCrop(const libcamera::ControlList &metadata)
++{
++    if (!m_focusCropMaximum) {
++        return;
++    }
++
++    const auto current = metadata.get(libcamera::controls::ScalerCrop);
++    if (current) {
++        const auto crop = current->boundedTo(*m_focusCropMaximum);
++        if (crop.width && crop.height) {
++            const bool wasAvailable = m_focusCrop.has_value();
++            m_focusCrop = crop;
++            if (!wasAvailable) {
++                Q_EMIT touchFocusAvailabilityChanged(QString::fromStdString(m_camera->id()), true);
++            }
++        }
++    } else if (!m_focusCrop && !m_camera->controls().count(libcamera::controls::ScalerCrop.id())) {
++        m_focusCrop = m_focusCropMaximum;
++        Q_EMIT touchFocusAvailabilityChanged(QString::fromStdString(m_camera->id()), true);
++    }
++}
++
++void Worker::updateFocusResult(const libcamera::Request *request)
++{
++    if (request == m_focusTriggerRequest) {
++        m_focusTriggerRequest = nullptr;
++        m_focusWatching = true;
++    }
++    if (!m_focusWatching) {
++        return;
++    }
++
++    const auto state = request->metadata().get(libcamera::controls::AfState);
++    if (state == libcamera::controls::AfStateScanning) {
++        m_focusSawScan = true;
++    } else if (m_focusSawScan && (state == libcamera::controls::AfStateFocused || state == libcamera::controls::AfStateFailed)) {
++        finishFocus(state == libcamera::controls::AfStateFocused);
++    }
++}
++
+ void Worker::requestNextFrame()
+ {
+     if (!m_camera) {
+@@ -185,8 +278,26 @@ void Worker::requestNextFrame()
+     // Load our settings onto the camera request's controls
+     m_settings.set(request->controls());
+ 
+-    // Queue request in camera for frame
+-    m_camera->queueRequest(request);
++    auto &controls = request->controls();
++    if (m_cancelFocus) {
++        controls.set(libcamera::controls::AfTrigger, libcamera::controls::AfTriggerCancel);
++        m_cancelFocus = false;
++    } else if (m_pendingFocusWindow) {
++        const std::array windows{*m_pendingFocusWindow};
++        controls.set(libcamera::controls::AfMode, libcamera::controls::AfModeAuto);
++        controls.set(libcamera::controls::AfMetering, libcamera::controls::AfMeteringWindows);
++        controls.set(libcamera::controls::AfWindows, std::span<const libcamera::Rectangle>(windows));
++        controls.set(libcamera::controls::AfTrigger, libcamera::controls::AfTriggerStart);
++        m_pendingFocusWindow.reset();
++        m_focusTriggerRequest = request;
++    }
++
++    if (const int ret = m_camera->queueRequest(request); ret < 0) {
++        if (request == m_focusTriggerRequest) {
++            finishFocus(false);
++        }
++        setError(ret);
++    }
+ }
+ 
+ void Worker::requestComplete(libcamera::Request *request)
+@@ -254,6 +365,9 @@ void Worker::processRequestData()
+         return;
+     }
+ 
++    updateFocusCrop(request->metadata());
++    updateFocusResult(request);
++
+     libcamera::FrameBuffer *buffer = request->buffers().at(m_stream);
+     Image *image = m_mappedBuffers[buffer].get();
+ 
+@@ -316,6 +430,7 @@ void Worker::startViewFinder()
+ void Worker::stopViewFinder()
+ {
+     qDebug() << "stop view finder";
++    resetFocus();
+     m_framePollTimer->stop();
+ 
+     if (m_camera) {
+@@ -525,6 +640,33 @@ void Worker::configure()
+         return;
+     }
+     m_streamRotationDegrees = softwareRotationForFrame(m_config->orientation);
++
++    const auto &controls = m_camera->controls();
++    const auto &properties = m_camera->properties();
++    const auto mount = libcamera::orientationFromRotation(properties.get(libcamera::properties::Rotation).value_or(0));
++    const auto crop = properties.get(libcamera::properties::ScalerCropMaximum);
++    const auto offers = [&controls](const libcamera::Control<int32_t> &control, int32_t value) {
++        const auto info = controls.find(control.id());
++        if (info == controls.end()) {
++            return false;
++        }
++        const auto &values = info->second.values();
++        if (!values.empty()) {
++            return std::any_of(values.begin(), values.end(), [value](const auto &entry) {
++                return entry.template get<int32_t>() == value;
++            });
++        }
++        return info->second.min().get<int32_t>() <= value && value <= info->second.max().get<int32_t>();
++    };
++    if (mount && crop && crop->width && crop->height
++        && offers(libcamera::controls::AfMode, libcamera::controls::AfModeAuto)
++        && offers(libcamera::controls::AfMetering, libcamera::controls::AfMeteringWindows)
++        && offers(libcamera::controls::AfTrigger, libcamera::controls::AfTriggerStart)
++        && offers(libcamera::controls::AfTrigger, libcamera::controls::AfTriggerCancel)
++        && controls.count(libcamera::controls::AfWindows.id())) {
++        m_sensorToBuffer = m_config->orientation / *mount;
++        m_focusCropMaximum = crop;
++    }
+     Q_EMIT streamRotationChanged(m_streamRotationDegrees);
+ }
+ 
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 4d1ec94..d3de6a6 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -13,6 +13,8 @@
+ #include <QCameraFormat>
+ 
+ #include <memory>
++#include <optional>
++#include <libcamera/transform.h>
+ #include <libcamera/libcamera.h>
+ #include <libcamera/framebuffer.h>
+ 
+@@ -45,6 +47,8 @@ Q_SIGNALS:
+     void cameraFormatChanged();
+     void supportedFeaturesChanged();
+     void streamRotationChanged(int degrees);
++    void touchFocusAvailabilityChanged(const QString &cameraId, bool available);
++    void touchFocusFinished(quint64 serial, bool success);
+ 
+     // Get frames
+     // TODO: https://stackoverflow.com/questions/8455887/stack-object-qt-signal-and-parameter-as-reference
+@@ -71,6 +75,7 @@ public Q_SLOTS:
+     void capture();
+ 
+     void setSettings(const Settings &settings);
++    void focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored);
+ 
+ private Q_SLOTS:
+     void setError(int libcameraError);
+@@ -106,6 +111,10 @@ private:
+     void setMode(CaptureMode mode);
+ 
+     void configure();
++    void updateFocusCrop(const libcamera::ControlList &metadata);
++    void updateFocusResult(const libcamera::Request *request);
++    void finishFocus(bool success);
++    void resetFocus();
+ 
+     static const QList<libcamera::PixelFormat> &getNativeFormats();
+     int setFormat(const QSize &size, const libcamera::PixelFormat &format, const libcamera::ColorSpace &colorSpace, unsigned int stride);
+@@ -162,5 +171,16 @@ private:
+     QMutex m_doneMutex;
+     QMutex m_freeMutex;
+ 
++    QTimer *m_focusTimeout = nullptr;
++    std::optional<libcamera::Rectangle> m_focusCropMaximum;
++    std::optional<libcamera::Rectangle> m_focusCrop;
++    libcamera::Transform m_sensorToBuffer{};
++    std::optional<libcamera::Rectangle> m_pendingFocusWindow;
++    const libcamera::Request *m_focusTriggerRequest = nullptr;
++    quint64 m_focusSerial = 0;
++    bool m_focusWatching = false;
++    bool m_focusSawScan = false;
++    bool m_cancelFocus = false;
++
+     Settings m_settings;
+ };
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 2fd355b..91de498 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -127,6 +127,11 @@ QImage PlasmaCameraManager::currentFrame() const
+     return m_currentFrame;
+ }
+ 
++QSize PlasmaCameraManager::currentFrameSize() const
++{
++    return m_currentFrame.size();
++}
++
+ int PlasmaCameraManager::currentFrameRotation() const
+ {
+     return (static_cast<int>(m_videoFrame.rotation()) + m_displayRotation.value_or(0)) % 360;
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 566fc3c..9c97979 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -50,6 +50,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(bool audioRecordingEnabled READ audioRecordingEnabled WRITE setAudioRecordingEnabled NOTIFY audioRecordingEnabledChanged)
+     Q_PROPERTY(QAudioInput *audioInput READ audioInput WRITE setAudioInput NOTIFY audioInputChanged)
+     Q_PROPERTY(QImage currentFrame READ currentFrame NOTIFY viewfinderFrameChanged)
++    Q_PROPERTY(QSize currentFrameSize READ currentFrameSize NOTIFY viewfinderFrameChanged)
+     Q_PROPERTY(int currentFrameRotation READ currentFrameRotation NOTIFY viewfinderFrameChanged)
+     Q_PROPERTY(bool currentFrameMirrored READ currentFrameMirrored NOTIFY viewfinderFrameChanged)
+     Q_PROPERTY(float videoRecordingFps READ videoRecordingFps WRITE setVideoRecordingFps NOTIFY videoRecordingFpsChanged)
+@@ -143,6 +144,7 @@ public:
+     QMediaRecorder *recorder() const;
+     QAudioInput *audioInput() const;
+     QImage currentFrame() const;
++    QSize currentFrameSize() const;
+     int currentFrameRotation() const;
+     bool currentFrameMirrored() const;
+     float videoRecordingFps() const;
+diff --git a/tests/focusgeometry.cpp b/tests/focusgeometry.cpp
+new file mode 100644
+index 0000000..36f10fc
+--- /dev/null
++++ b/tests/focusgeometry.cpp
+@@ -0,0 +1,29 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "plasmacamera/focusgeometry.h"
++
++#include <QDebug>
++
++using libcamera::Rectangle;
++using libcamera::Transform;
++
++int main()
++{
++    const auto expect = [](const auto &actual, const auto &expected) {
++        if (actual != expected) {
++            qFatal("Incorrect focus window");
++        }
++    };
++    const Rectangle crop(12, 24, 600, 1200);
++    expect(focusWindow({0.5, 0.5}, 0, false, Transform::Identity, crop), Rectangle(262, 524, 100, 200));
++    expect(focusWindow({0, 0}, 0, false, Transform::Identity, crop), Rectangle(12, 24, 100, 200));
++    expect(focusWindow({0, 0}, 90, false, Transform::Identity, crop), Rectangle(12, 1024, 100, 200));
++    expect(focusWindow({0, 0}, 180, false, Transform::Identity, crop), Rectangle(512, 1024, 100, 200));
++    expect(focusWindow({0, 0}, 270, false, Transform::Identity, crop), Rectangle(512, 24, 100, 200));
++    expect(focusWindow({0, 0}, 90, true, Transform::Identity, crop), Rectangle(12, 24, 100, 200));
++    expect(focusWindow({0.25, 0.75}, 0, false, Transform::HVFlip, crop), Rectangle(412, 224, 100, 200));
++    expect(focusWindow({0.25, 0.75}, 0, false, Transform::Rot90, crop), Rectangle(412, 824, 100, 200));
++    expect(focusWindow({1.1, 0.5}, 0, false, Transform::Identity, crop), std::nullopt);
++    expect(focusWindow({0.5, 0.5}, 45, false, Transform::Identity, crop), std::nullopt);
++    expect(focusWindow({0.5, 0.5}, 0, false, Transform::Identity, Rectangle(0, 0, 100, 0)), std::nullopt);
++}

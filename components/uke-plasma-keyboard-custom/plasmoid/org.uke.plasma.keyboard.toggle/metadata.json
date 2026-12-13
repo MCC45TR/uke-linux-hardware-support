@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Chechulin Serhii"
+            }
+        ],
+        "Category": "Utilities",
+        "Description": "Show or hide the uke-plasma-keyboard-custom on-screen keyboard",
+        "Description[uk]": "Показати або приховати екранну клавіатуру uke-plasma-keyboard-custom",
+        "Icon": "input-keyboard-virtual",
+        "Id": "org.uke.plasma.keyboard.toggle",
+        "License": "GPL-2.0-or-later",
+        "Name": "Virtual Keyboard (custom)",
+        "Name[uk]": "Екранна клавіатура (custom)",
+        "Version": "1.0",
+        "Website": "https://github.com/mops1k/uke-plasma-keyboard-custom"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

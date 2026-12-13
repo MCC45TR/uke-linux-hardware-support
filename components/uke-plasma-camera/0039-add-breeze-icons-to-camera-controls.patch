@@ -1,0 +1,443 @@
+From 06265c8b04279db94c297e44d0a206e27a660b91 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 12:55:21 +0300
+Subject: [PATCH] Add recognizable Breeze icons to the camera controls
+
+---
+ org.kde.plasma.camera.appdata.xml             |  5 +++
+ po/tr/plasma-camera.po                        |  4 ++
+ src/CMakeLists.txt                            | 26 +++++++++++
+ src/contents/ui/SettingsDialog.qml            |  6 +--
+ src/contents/ui/camera/CameraControls.qml     | 21 ++++++---
+ .../ui/camera/CameraExtraControls.qml         | 45 +++++++++++++++++--
+ src/contents/ui/camera/CameraPage.qml         | 23 +++++++---
+ src/contents/ui/camera/CaptureButton.qml      | 12 ++++-
+ src/contents/ui/camera/DocumentReview.qml     |  1 +
+ 9 files changed, 122 insertions(+), 21 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index f560294..176e2ed 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.18.0" date="2026-12-11">
++      <description>
++        <p>Add Breeze icons to camera modes, framing, recording, the self-timer, and QR actions.</p>
++      </description>
++    </release>
+     <release version="1.17.0" date="2026-12-11">
+       <description>
+         <p>Record both cameras in picture-in-picture, record half-speed clips, and capture panoramas from overlapping frames. Pro controls include ISO-equivalent presets.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index e9d1715..007981f 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -753,3 +753,7 @@ msgid "%1 frame"
+ msgid_plural "%1 frames"
+ msgstr[0] "%1 kare"
+ msgstr[1] "%1 kare"
++
++msgctxt "camera framing control and selected ratio"
++msgid "Aspect ratio %1"
++msgstr "En boy oranı %1"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index f69740f..aa16736 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -85,6 +85,32 @@ if(ANDROID)
+         whitebalance
+         clock
+         help-about
++        align-vertical-center-symbolic
++        call-start-symbolic
++        camera-video-symbolic
++        chronometer-start-symbolic
++        circular-arrow-shape
++        dialog-cancel-symbolic
++        document-scan-symbolic
++        draw-rectangle-symbolic
++        folder-pictures-symbolic
++        grid-rectangular-symbolic
++        internet-web-browser-symbolic
++        kipi-panorama
++        mail-message-new-symbolic
++        map-symbolic
++        message-new-symbolic
++        object-locked-symbolic
++        object-unlocked-symbolic
++        photo-symbolic
++        preferences-desktop-display-randr-symbolic
++        preferences-system-symbolic
++        ratiocrop-symbolic
++        settings-configure-symbolic
++        video-symbolic
++        view-barcode-qr-symbolic
++        weather-clear-night-symbolic
++        window-restore-pip
+     )
+ 
+     ecm_add_android_apk(plasma-camera ANDROID_DIR ${CMAKE_SOURCE_DIR})
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 70fca09..a1b9340 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -43,7 +43,7 @@ Kirigami.MenuDialog {
+ 
+         Kirigami.Action {
+             text: i18n("Photo quality")
+-            icon.name: "image-x-generic-symbolic"
++            icon.name: "photo-symbolic"
+             onTriggered: {
+                 photoQualityLoader.active = true;
+                 photoQualityLoader.item.open();
+@@ -62,7 +62,7 @@ Kirigami.MenuDialog {
+ 
+         Kirigami.Action {
+             text: i18n("Video recording quality")
+-            icon.name: 'kstars_stars-symbolic' // TODO
++            icon.name: "video-symbolic"
+ 
+             onTriggered: {
+                 selectVideoRecordingQualityLoader.active = true;
+@@ -82,7 +82,7 @@ Kirigami.MenuDialog {
+ 
+         Kirigami.Action {
+             text: i18n("Video recording codec")
+-            icon.name: 'show-gpu-effects-symbolic' // TODO
++            icon.name: "preferences-system-symbolic"
+ 
+             onTriggered: {
+                 videoCodecDialogLoader.active = true;
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index b80631c..7de0c0e 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -70,9 +70,12 @@ Rectangle {
+             QQC2.ToolButton {
+                 id: timerButton
+                 enabled: root.timerButtonEnabled
+-                icon.name: "clock"
+-                Accessible.name: i18n("Self-timer")
++                icon.name: root.captureController.captureTimerDuration > 0 ? "chronometer-start-symbolic" : "chronometer-symbolic"
+                 icon.color: "white"
++                text: i18n("Self-timer")
++                display: QQC2.ToolButton.IconOnly
++                QQC2.ToolTip.visible: hovered || visualFocus
++                QQC2.ToolTip.text: text
+ 
+                 Layout.fillWidth: true
+                 Layout.maximumWidth: height
+@@ -96,6 +99,10 @@ Rectangle {
+                 id: switchCameraButton
+                 icon.name: "circular-arrow-shape"
+                 icon.color: "white"
++                text: i18n("Switch camera")
++                display: QQC2.ToolButton.IconOnly
++                QQC2.ToolTip.visible: hovered || visualFocus
++                QQC2.ToolTip.text: text
+ 
+                 Layout.fillWidth: true
+                 Layout.maximumWidth: height
+@@ -112,8 +119,12 @@ Rectangle {
+                 QQC2.ToolButton {
+                     id: settingsButton
+ 
+-                    icon.name: "settings-configure"
++                    icon.name: "settings-configure-symbolic"
+                     icon.color: "white"
++                    text: i18n("Settings")
++                    display: QQC2.ToolButton.IconOnly
++                    QQC2.ToolTip.visible: hovered || visualFocus
++                    QQC2.ToolTip.text: text
+                     anchors.centerIn: parent
+                     onClicked: applicationWindow().openSettings()
+                 }
+@@ -145,12 +156,12 @@ Rectangle {
+                 },
+                 Kirigami.Action {
+                     text: i18n("Video")
+-                    icon.name: "emblem-videos-symbolic"
++                    icon.name: "camera-video-symbolic"
+                     onTriggered: root.switchCaptureModeRequested(CameraPage.CaptureMode.Video)
+                 },
+                 Kirigami.Action {
+                     text: i18n("Panorama")
+-                    icon.name: "view-panorama-symbolic"
++                    icon.name: "kipi-panorama"
+                     onTriggered: root.switchCaptureModeRequested(CameraPage.CaptureMode.Panorama)
+                 },
+                 Kirigami.Action {
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index b8d8c76..ced9ee1 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -126,6 +126,7 @@ Rectangle {
+ 
+                     QQC2.MenuItem {
+                         text: i18n("Auto")
++                        icon.name: "flash-symbolic"
+                         visible: root.photoMode
+                         height: visible ? implicitHeight : 0
+                         checkable: true
+@@ -135,6 +136,7 @@ Rectangle {
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Off")
++                        icon.name: "flashlight-off-symbolic"
+                         checkable: true
+                         checked: root.camera.flashMode === PlasmaCamera.FlashOff
+                         QQC2.ButtonGroup.group: flashModes
+@@ -142,6 +144,7 @@ Rectangle {
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("On when taking a photo")
++                        icon.name: "flash-symbolic"
+                         visible: root.photoMode
+                         height: visible ? implicitHeight : 0
+                         checkable: true
+@@ -151,6 +154,7 @@ Rectangle {
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Continuous light")
++                        icon.name: "flashlight-on-symbolic"
+                         checkable: true
+                         checked: root.camera.flashMode === PlasmaCamera.FlashTorch
+                         QQC2.ButtonGroup.group: flashModes
+@@ -194,11 +198,13 @@ Rectangle {
+                     y: codeScannerButton.height
+                     QQC2.MenuItem {
+                         text: i18n("Scan with camera")
++                        icon.name: "view-barcode-qr-symbolic"
+                         enabled: root.camera.available
+                         onTriggered: root.captureSession.barcodeScanner.active = true
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Scan from image…")
++                        icon.name: "folder-pictures-symbolic"
+                         onTriggered: root.readCodeImage()
+                     }
+                 }
+@@ -210,9 +216,11 @@ Rectangle {
+                 visible: !root.documentMode && !root.panoramaMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+                 text: root.aspectChoices[CameraSettings.frameAspectPreset]?.label ?? i18n("Native")
+-                Accessible.name: i18n("Aspect ratio")
+-                QQC2.ToolTip.visible: hovered || down
+-                QQC2.ToolTip.text: i18n("Aspect ratio")
++                icon.name: "ratiocrop-symbolic"
++                display: root.width >= Kirigami.Units.gridUnit * 29 ? QQC2.ToolButton.TextBesideIcon : QQC2.ToolButton.IconOnly
++                Accessible.name: i18nc("camera framing control and selected ratio", "Aspect ratio %1", text)
++                QQC2.ToolTip.visible: hovered || down || visualFocus
++                QQC2.ToolTip.text: Accessible.name
+                 onClicked: aspectMenu.open()
+ 
+                 QQC2.Menu {
+@@ -226,6 +234,7 @@ Rectangle {
+                             required property var modelData
+                             required property int index
+                             text: modelData.label
++                            icon.name: modelData.icon
+                             checkable: true
+                             checked: CameraSettings.frameAspectPreset === index
+                             onTriggered: {
+@@ -240,7 +249,22 @@ Rectangle {
+             QQC2.ToolButton {
+                 id: cameraTools
+                 display: QQC2.ToolButton.IconOnly
+-                icon.name: root.documentMode ? "document-scan-symbolic" : root.photoMode ? "camera-photo-symbolic" : "video-display-symbolic"
++                icon.name: {
++                    if (root.documentMode)
++                        return "document-scan-symbolic";
++                    if (root.photoMode) {
++                        switch (root.camera.stillMode) {
++                        case PlasmaCamera.NightPhoto: return "weather-clear-night-symbolic";
++                        case PlasmaCamera.HdrPhoto: return "contrast-symbolic";
++                        default: return "camera-photo-symbolic";
++                        }
++                    }
++                    if (root.camera.insetEnabled)
++                        return "window-restore-pip";
++                    if (root.captureSession.slowMotion)
++                        return "chronometer-symbolic";
++                    return "camera-video-symbolic";
++                }
+                 text: root.documentMode ? i18n("Sensor modes") : root.photoMode ? i18n("Photo mode and framing") : i18n("Video options")
+                 visible: !root.panoramaMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+@@ -254,6 +278,7 @@ Rectangle {
+                     QQC2.ButtonGroup { id: photoModes }
+                     QQC2.MenuItem {
+                         text: i18n("Standard photo")
++                        icon.name: "camera-photo-symbolic"
+                         checkable: true
+                         checked: root.camera.stillMode === PlasmaCamera.StandardPhoto
+                         QQC2.ButtonGroup.group: photoModes
+@@ -261,6 +286,7 @@ Rectangle {
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Night")
++                        icon.name: "weather-clear-night-symbolic"
+                         checkable: true
+                         checked: root.camera.stillMode === PlasmaCamera.NightPhoto
+                         QQC2.ButtonGroup.group: photoModes
+@@ -268,6 +294,7 @@ Rectangle {
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("HDR")
++                        icon.name: "contrast-symbolic"
+                         enabled: root.camera.exposureAdjustmentAvailable
+                         checkable: true
+                         checked: root.camera.stillMode === PlasmaCamera.HdrPhoto
+@@ -277,22 +304,26 @@ Rectangle {
+                     QQC2.MenuSeparator {}
+                     QQC2.MenuItem {
+                         text: i18n("Grid")
++                        icon.name: "grid-rectangular-symbolic"
+                         checkable: true
+                         checked: CameraSettings.showGrid
+                         onTriggered: CameraSettings.showGrid = !CameraSettings.showGrid
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Level")
++                        icon.name: "align-vertical-center-symbolic"
+                         checkable: true
+                         checked: CameraSettings.showLevel
+                         onTriggered: CameraSettings.showLevel = !CameraSettings.showLevel
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Sensor modes")
++                        icon.name: "view-list-details-symbolic"
+                         onTriggered: root.showSensorModes()
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Exposure lock")
++                        icon.name: root.camera.exposureLocked ? "object-locked-symbolic" : "object-unlocked-symbolic"
+                         enabled: root.camera.exposureAdjustmentAvailable
+                         checkable: true
+                         checked: root.camera.exposureLocked
+@@ -305,26 +336,31 @@ Rectangle {
+                     y: cameraTools.height
+                     QQC2.MenuItem {
+                         text: i18n("Video format")
++                        icon.name: "camera-video-symbolic"
+                         onTriggered: root.showVideoProfile()
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Show measured camera FPS")
++                        icon.name: "view-statistics-symbolic"
+                         checkable: true
+                         checked: CameraSettings.showLiveVideoFps
+                         onTriggered: CameraSettings.showLiveVideoFps = checked
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Sensor modes")
++                        icon.name: "view-list-details-symbolic"
+                         onTriggered: root.showSensorModes()
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Slow motion (½×, silent)")
++                        icon.name: "chronometer-symbolic"
+                         checkable: true
+                         checked: root.captureSession.slowMotion
+                         onTriggered: root.captureSession.slowMotion = !root.captureSession.slowMotion
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Record both cameras (PiP)")
++                        icon.name: "window-restore-pip"
+                         enabled: root.camera.cameraDeviceIds.length > 1
+                         checkable: true
+                         checked: root.camera.insetEnabled
+@@ -332,6 +368,7 @@ Rectangle {
+                     }
+                     QQC2.MenuItem {
+                         text: i18n("Video stabilization")
++                        icon.name: "crosshairs-symbolic"
+                         checkable: true
+                         checked: root.captureSession.videoStabilization
+                         onTriggered: root.captureSession.videoStabilization = !root.captureSession.videoStabilization
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 4ff08b9..22d10c6 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -38,12 +38,12 @@ Kirigami.Page {
+     }
+ 
+     readonly property var aspectChoices: [
+-        { label: i18n("Native"), ratio: 0 },
+-        { label: "1:1", ratio: 1 },
+-        { label: "4:3", ratio: 4 / 3 },
+-        { label: "16:9", ratio: 16 / 9 },
+-        { label: i18n("21.5:9"), ratio: 21.5 / 9 },
+-        { label: i18n("Screen ratio"), ratio: Math.max(Screen.width, Screen.height) / Math.max(1, Math.min(Screen.width, Screen.height)) }
++        { label: i18n("Native"), ratio: 0, icon: "camera-photo-symbolic" },
++        { label: "1:1", ratio: 1, icon: "draw-rectangle-symbolic" },
++        { label: "4:3", ratio: 4 / 3, icon: "ratiocrop-symbolic" },
++        { label: "16:9", ratio: 16 / 9, icon: "ratiocrop-symbolic" },
++        { label: i18n("21.5:9"), ratio: 21.5 / 9, icon: "ratiocrop-symbolic" },
++        { label: i18n("Screen ratio"), ratio: Math.max(Screen.width, Screen.height) / Math.max(1, Math.min(Screen.width, Screen.height)), icon: "preferences-desktop-display-randr-symbolic" }
+     ]
+ 
+     Binding {
+@@ -321,7 +321,15 @@ Kirigami.Page {
+                     default: return i18n("Open link");
+                     }
+                 }
+-                icon.name: "document-open-symbolic"
++                icon.name: {
++                    switch (codeResult.kind) {
++                    case BarcodeScanner.Email: return "mail-message-new-symbolic";
++                    case BarcodeScanner.Phone: return "call-start-symbolic";
++                    case BarcodeScanner.Message: return "message-new-symbolic";
++                    case BarcodeScanner.Location: return "map-symbolic";
++                    default: return "internet-web-browser-symbolic";
++                    }
++                }
+                 visible: codeResult.link.toString().length > 0
+                 onTriggered: {
+                     if (Qt.openUrlExternally(codeResult.link)) {
+@@ -455,6 +463,7 @@ Kirigami.Page {
+                     }
+                     QQC2.Button {
+                         text: i18n("Cancel panorama")
++                        icon.name: "dialog-cancel-symbolic"
+                         onClicked: root.captureSession.panorama.cancel()
+                     }
+                 }
+diff --git a/src/contents/ui/camera/CaptureButton.qml b/src/contents/ui/camera/CaptureButton.qml
+index 3e1cb1c..81bfe5c 100644
+--- a/src/contents/ui/camera/CaptureButton.qml
++++ b/src/contents/ui/camera/CaptureButton.qml
+@@ -55,8 +55,16 @@ QQC2.ToolButton {
+             anchors.centerIn: parent
+             width: Kirigami.Units.gridUnit * 2
+             height: width
+-            visible: root.timerRunning || root.captureMode === CameraPage.CaptureMode.Document
+-            source: root.timerRunning ? "dialog-cancel-symbolic" : "document-scan-symbolic"
++            visible: root.timerRunning || root.captureMode !== CameraPage.CaptureMode.Video
++            source: {
++                if (root.timerRunning)
++                    return "dialog-cancel-symbolic";
++                switch (root.captureMode) {
++                case CameraPage.CaptureMode.Document: return "document-scan-symbolic";
++                case CameraPage.CaptureMode.Panorama: return "kipi-panorama";
++                default: return "camera-photo-symbolic";
++                }
++            }
+         }
+ 
+         // Recording indicator
+diff --git a/src/contents/ui/camera/DocumentReview.qml b/src/contents/ui/camera/DocumentReview.qml
+index 157f115..e848d9e 100644
+--- a/src/contents/ui/camera/DocumentReview.qml
++++ b/src/contents/ui/camera/DocumentReview.qml
+@@ -133,6 +133,7 @@ Kirigami.Dialog {
+     customFooterActions: [
+         Kirigami.Action {
+             text: i18n("Retake")
++            icon.name: "camera-photo-symbolic"
+             enabled: !root.scanner.busy
+             onTriggered: root.close()
+         },

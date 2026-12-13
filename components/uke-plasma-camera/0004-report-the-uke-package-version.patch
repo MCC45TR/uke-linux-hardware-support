@@ -1,0 +1,56 @@
+From b3886f1b462c5f1490132b8326b8c4236be6f1be Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 20:24:44 +0300
+Subject: [PATCH] Expose the packaged Uke version in the app and command line
+
+---
+ org.kde.plasma.camera.appdata.xml | 12 +-----------
+ src/main.cpp                      |  6 ++++++
+ 2 files changed, 7 insertions(+), 11 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index b058810..4ec5ec8 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,16 +228,6 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
+-    <release version="26.08.3" date="2026-11-05"/>
+-    <release version="26.08.2" date="2026-10-08"/>
+-    <release version="26.08.1" date="2026-09-10"/>
+-    <release version="26.08.0" date="2026-08-20"/>
+-    <release version="26.04.3" date="2026-07-02"/>
+-    <release version="26.04.2" date="2026-06-04"/>
+-    <release version="26.04.1" date="2026-05-07"/>
+-    <release version="26.04.0" date="2026-04-16"/>
+-    <release version="2.1.1" date="2025-12-05"/>
+-    <release version="2.1.0" date="2025-11-06"/>
+-    <release version="2.0.0" date="2025-07-07"/>
++    <release version="1.0.0" date="2026-12-07"/>
+   </releases>
+ </component>
+diff --git a/src/main.cpp b/src/main.cpp
+index e77eb0f..12a1293 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-FileCopyrightText: 2020 Jonah Brüchert <jbb@kaidan.im>
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
++#include <QCommandLineParser>
+ #include <QQmlApplicationEngine>
+ #include <QQmlContext>
+ #include <QUrl>
+@@ -95,6 +96,11 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     // set about as the information about the app
+     KAboutData::setApplicationData(about);
+ 
++    QCommandLineParser parser;
++    about.setupCommandLine(&parser);
++    parser.process(app);
++    about.processCommandLine(&parser);
++
+     // register about as a qml singleton
+     qmlRegisterSingletonType(URI, 1, 0, "About",
+         [](QQmlEngine* engine, QJSEngine *) -> QJSValue {

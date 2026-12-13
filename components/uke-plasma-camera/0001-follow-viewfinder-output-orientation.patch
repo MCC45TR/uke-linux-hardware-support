@@ -1,0 +1,671 @@
+Subject: [PATCH 1/2] Follow the screen direction in the viewfinder
+
+Apply the correction still needed after libcamera negotiates the stream
+orientation. Applying the sensor mount angle independently can rotate
+already upright frames a second time.
+
+On Wayland, follow the committed transform of the output that contains
+the viewfinder. Republish the current preview when the output changes
+and use its direction when taking a photo. Retain the separate storage
+orientation used by video recording.
+---
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index f9c7c95..f9dd4a5 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -63,6 +63,15 @@ else()
+     target_link_libraries(plasma-camera Qt::Widgets PkgConfig::LIBCAMERA)
+ endif()
+ 
++if(UNIX AND NOT ANDROID)
++    find_package(Wayland 1.20 QUIET COMPONENTS Client)
++    if(Wayland_Client_FOUND)
++        target_sources(plasma-camera PRIVATE waylandoutputorientation.cpp waylandoutputorientation.h)
++        target_link_libraries(plasma-camera Wayland::Client)
++        target_compile_definitions(plasma-camera PRIVATE HAVE_WAYLAND_OUTPUT_ORIENTATION)
++    endif()
++endif()
++
+ target_include_directories(plasma-camera PRIVATE ${CMAKE_BINARY_DIR})
+ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ 
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index bd8ae19..bfc582a 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -7,6 +7,7 @@
+ import QtQuick
+ import QtQuick.Controls as QQC2
+ import QtQuick.Layouts
++import QtQuick.Window
+ import QtMultimedia
+ 
+ import org.kde.kirigami as Kirigami
+@@ -38,6 +39,7 @@ Kirigami.Page {
+         id: captureSession
+         plasmaCamera: root.camera
+         videoSink: viewfinder.videoSink
++        viewfinderWindow: root.Window.window
+ 
+         recorder: MediaRecorder {}
+         onErrorOccurred: {
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index db11662..86d549b 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -3,6 +3,23 @@
+ 
+ #include "worker.h"
+ 
++#include <libcamera/transform.h>
++
++static int softwareRotationForFrame(libcamera::Orientation orientation)
++{
++    // The validated output orientation describes the actual buffers.
++    switch (libcamera::Orientation::Rotate0 / orientation) {
++    case libcamera::Transform::Rot90:
++        return 90;
++    case libcamera::Transform::Rot180:
++        return 180;
++    case libcamera::Transform::Rot270:
++        return 270;
++    default:
++        return 0;
++    }
++}
++
+ static const QMap<libcamera::PixelFormat, QImage::Format> NATIVE_FORMATS{
+     {libcamera::formats::ABGR8888, QImage::Format_RGBX8888},
+     {libcamera::formats::XBGR8888, QImage::Format_RGBX8888},
+@@ -208,8 +225,9 @@ void Worker::processRequestDataAndEmit()
+ 
+         // Once we reach 5 frames, emit the photo
+         if (m_stillCaptureFrames.length() == 5) {
++            const int cameraRotation = m_streamRotationDegrees;
+             setMode(CaptureMode::ViewFinder);
+-            Q_EMIT stillCaptureFrames(m_stillCaptureFrames);
++            Q_EMIT stillCaptureFrames(m_stillCaptureFrames, cameraRotation);
+         }
+     }
+ 
+@@ -506,6 +524,8 @@ void Worker::configure()
+         setError(ret);
+         return;
+     }
++    m_streamRotationDegrees = softwareRotationForFrame(m_config->orientation);
++    Q_EMIT streamRotationChanged(m_streamRotationDegrees);
+ }
+ 
+ const QList<libcamera::PixelFormat>& Worker::getNativeFormats()
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index f2e92c7..4d1ec94 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -44,13 +44,14 @@ Q_SIGNALS:
+     // Get supported features
+     void cameraFormatChanged();
+     void supportedFeaturesChanged();
++    void streamRotationChanged(int degrees);
+ 
+     // Get frames
+     // TODO: https://stackoverflow.com/questions/8455887/stack-object-qt-signal-and-parameter-as-reference
+     //		- might not work properly for QQueue unless copy constructor is done recursively
+     //		- it looks like slots with queued connection might work really nicely?
+     void viewFinderFrame(const QImage &frame); // connect to this to get new frames
+-    void stillCaptureFrames(const QQueue<QImage> &frames); // connect to this to get captures
++    void stillCaptureFrames(const QQueue<QImage> &frames, int cameraRotation); // connect to this to get captures
+ 
+ public Q_SLOTS:
+     // Camera
+@@ -129,6 +130,7 @@ private:
+     QTimer *m_framePollTimer = nullptr;
+ 
+     State m_state = State::None;
++    int m_streamRotationDegrees = 0;
+     CaptureMode m_mode = CaptureMode::None;
+ 
+     // internals
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index f19d172..3ba4ba9 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -53,6 +53,9 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     });
+ 
+     // resend frames that we received from the camera worker
++    connect(m_cameraWorker, &Worker::streamRotationChanged, this, [this](int degrees) {
++        m_softwareRotationDegrees = degrees;
++    });
+     connect(m_cameraWorker, &Worker::viewFinderFrame, this, &PlasmaCamera::viewFinderFrame);
+     connect(m_cameraWorker, &Worker::stillCaptureFrames, this, &PlasmaCamera::stillCaptureFrames);
+     connect(m_cameraWorker, &Worker::stillCaptureFrames, this, [this]() {
+@@ -607,24 +610,6 @@ bool PlasmaCamera::acquire()
+     m_settings.load(m_camera->controls());
+     Q_EMIT settingsChanged(m_settings);
+ 
+-    // Find the amount of degrees needed to rotate the camera output by and populate m_softwareRotationDegrees
+-    std::optional<int> cameraRotation = m_camera->properties().get(libcamera::properties::Rotation);
+-    qInfo() << "Camera offset orientation:" << cameraRotation.value_or(0);
+-    switch (cameraRotation.value_or(0)) {
+-    case 0:
+-        m_softwareRotationDegrees = 0;
+-        break;
+-    case 90:
+-        m_softwareRotationDegrees = 270;
+-        break;
+-    case 180:
+-        m_softwareRotationDegrees = 180;
+-        break;
+-    case 270:
+-        m_softwareRotationDegrees = 90;
+-        break;
+-    }
+-
+     // Find whether the camera output needs to be mirrored (ex. selife cam)
+     std::optional<int> location = m_camera->properties().get(libcamera::properties::Location);
+ #if LIBCAMERA_VERSION_MAJOR > 0 || (LIBCAMERA_VERSION_MAJOR == 0 && LIBCAMERA_VERSION_MINOR >= 8)
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 86af1af..22bd1ce 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -181,7 +181,7 @@ Q_SIGNALS:
+      * for higher quality capture it requires restarting the camera which is simply too slow
+      */
+     void viewFinderFrame(const QImage &frame); // connect to this to get new frames
+-    void stillCaptureFrames(const QQueue<QImage> &frames); // connect to this to get captures
++    void stillCaptureFrames(const QQueue<QImage> &frames, int cameraRotation); // connect to this to get captures
+ 
+     // Focus
+     void afWindowChanged(const QSize &newAfWindow);
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index a383832..2fd355b 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -2,18 +2,29 @@
+ // SPDX-FileCopyrightText: 2025 Devin Lin <devin@kde.org>
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <QScreen>
+ #include <QSize>
+ 
+ #include "camerasettings.h"
+ #include "plasmacamera/path.h"
+ #include "plasmacameramanager.h"
+ 
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++#include "waylandoutputorientation.h"
++#endif
++
+ #include <exiv2/exiv2.hpp>
+ #include <memory>
+ 
+ PlasmaCameraManager::PlasmaCameraManager(QObject *parent)
+     : QObject(parent)
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++    , m_waylandOrientation(new WaylandOutputOrientation(this))
++#endif
+ {
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++    connect(m_waylandOrientation, &WaylandOutputOrientation::outputsChanged, this, &PlasmaCameraManager::updateViewfinderRotation);
++#endif
+     // Read saved configuration settings from kconfig
+     setVideoRecordingFps(CameraSettings::self()->videoRecordingFps());
+     setQuality(static_cast<Quality>(CameraSettings::self()->videoRecordingQuality()));
+@@ -96,6 +107,11 @@ QVideoSink *PlasmaCameraManager::videoSink() const
+     return m_videoSink;
+ }
+ 
++QWindow *PlasmaCameraManager::viewfinderWindow() const
++{
++    return m_viewfinderWindow;
++}
++
+ QMediaRecorder *PlasmaCameraManager::recorder() const
+ {
+     return m_recorder;
+@@ -113,12 +129,12 @@ QImage PlasmaCameraManager::currentFrame() const
+ 
+ int PlasmaCameraManager::currentFrameRotation() const
+ {
+-    return m_plasmaCamera ? m_plasmaCamera->softwareRotationDegrees() : 0;
++    return (static_cast<int>(m_videoFrame.rotation()) + m_displayRotation.value_or(0)) % 360;
+ }
+ 
+ bool PlasmaCameraManager::currentFrameMirrored() const
+ {
+-    return m_plasmaCamera && m_plasmaCamera->mirrorOutput();
++    return m_videoFrame.mirrored();
+ }
+ 
+ float PlasmaCameraManager::videoRecordingFps() const
+@@ -298,6 +314,28 @@ void PlasmaCameraManager::setVideoSink(QVideoSink *videoSink)
+     }
+ }
+ 
++void PlasmaCameraManager::setViewfinderWindow(QWindow *window)
++{
++    if (m_viewfinderWindow == window) {
++        return;
++    }
++    disconnect(m_screenChanged);
++    m_viewfinderWindow = window;
++    if (window) {
++        m_screenChanged = connect(window, &QWindow::screenChanged, this, [this]() {
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++            m_waylandOrientation->start();
++#endif
++            updateViewfinderRotation();
++        });
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++        m_waylandOrientation->start();
++#endif
++    }
++    updateViewfinderRotation();
++    Q_EMIT viewfinderWindowChanged();
++}
++
+ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+ {
+     if (m_recorder == recorder) {
+@@ -518,39 +556,47 @@ void PlasmaCameraManager::processViewfinderFrame(const QImage &image)
+     }
+ 
+     m_currentFrame = image;
+-    Q_EMIT viewfinderFrameChanged();
+-
+-    QVideoFrame frame = QVideoFrame(image);
++    m_videoFrame = QVideoFrame(image);
++    m_videoFrame.setRotation(static_cast<QtVideo::Rotation>(m_plasmaCamera->softwareRotationDegrees()));
++    m_videoFrame.setMirrored(m_plasmaCamera->mirrorOutput());
++    m_frameRecorded = false;
++    publishViewfinderFrame();
++}
+ 
+-    // Do software rotation
+-    // From testing, most drivers don't seem to implement hardware orientation correctly (CameraConfiguration::orientation),
+-    // it either isn't supported or just crashes. So we will just use software rotation for best hardware compatibility.
+-    switch (m_plasmaCamera->softwareRotationDegrees()) {
+-    case 0:
+-        break;
+-    case 90:
+-        frame.setRotation(QtVideo::Rotation::Clockwise90);
+-        break;
+-    case 180:
+-        frame.setRotation(QtVideo::Rotation::Clockwise180);
+-        break;
+-    case 270:
+-        frame.setRotation(QtVideo::Rotation::Clockwise270);
+-        break;
++void PlasmaCameraManager::publishViewfinderFrame()
++{
++    Q_EMIT viewfinderFrameChanged();
++    if (!m_videoSink || m_currentFrame.isNull()) {
++        return;
+     }
+ 
+-    // Mirror output if requested
+-    frame.setMirrored(m_plasmaCamera->mirrorOutput());
++    if (m_displayRotation.value_or(0) == 0) {
++        m_videoSink->setVideoFrame(m_videoFrame);
++        return;
++    }
+ 
+-    // Add to sink
+-    m_videoSink->setVideoFrame(frame);
++    // QVideoFrame copies share metadata. Keep the recording frame independent of the viewfinder rotation.
++    QVideoFrame preview(m_currentFrame);
++    preview.setRotation(static_cast<QtVideo::Rotation>(currentFrameRotation()));
++    preview.setMirrored(currentFrameMirrored());
++    m_videoSink->setVideoFrame(preview);
++}
+ 
+-    // Set as video frame for video recording
+-    m_videoFrame = std::move(frame);
+-    m_frameRecorded = false;
++void PlasmaCameraManager::updateViewfinderRotation()
++{
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++    std::optional<int> rotation;
++    if (m_viewfinderWindow && m_viewfinderWindow->screen()) {
++        rotation = m_waylandOrientation->clockwiseDegrees(m_viewfinderWindow->screen()->name());
++    }
++    if (m_displayRotation != rotation) {
++        m_displayRotation = rotation;
++        publishViewfinderFrame();
++    }
++#endif
+ }
+ 
+-void PlasmaCameraManager::processCaptureImage(const QQueue<QImage> &frames)
++void PlasmaCameraManager::processCaptureImage(const QQueue<QImage> &frames, int cameraRotation)
+ {
+     QDateTime now = QDateTime::currentDateTime();
+     if ( (m_filenamePattern==1) || (m_filenamePattern==2) ) {
+@@ -562,16 +608,12 @@ void PlasmaCameraManager::processCaptureImage(const QQueue<QImage> &frames)
+ 
+     QImage image = frames.head();
+ 
+-    // Flip image if requested
++    QTransform transform;
++    // Match the viewfinder by mirroring around the vertical axis of the rotated frame.
+     if (m_plasmaCamera->mirrorOutput()) {
+-        image = image.mirrored(); // Deprecated, replace with image.flipped() once we are on Qt 6.9
++        transform.scale(-1, 1);
+     }
+-
+-    // Do software rotation
+-    // From testing, most drivers don't seem to implement hardware orientation correctly (CameraConfiguration::orientation),
+-    // it either isn't supported or just crashes. So we will just use software rotation for best hardware compatibility.
+-    QTransform transform;
+-    transform.rotate(outputOrientationDegrees());
++    transform.rotate((cameraRotation + m_captureDisplayRotation) % 360);
+     image = image.transformed(transform);
+ 
+     // TODO: set format and quality
+@@ -698,6 +740,7 @@ int PlasmaCameraManager::captureImageInternal()
+         return newImageCaptureId;
+     }
+ 
++    m_captureDisplayRotation = m_displayRotation.value_or(static_cast<int>(m_orientationSensorDegrees));
+     m_imageCaptureNum = newImageCaptureId;
+     m_plasmaCamera->captureImage();
+ 
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 78e061a..566fc3c 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -7,8 +7,12 @@
+ #include <KAboutData>
+ #include <QImage>
+ #include <QOrientationSensor>
++#include <QPointer>
+ #include <QQmlEngine>
+ #include <QtMultimedia>
++#include <QWindow>
++
++#include <optional>
+ 
+ #include <libcamera/libcamera.h>
+ #include <libcamera/camera_manager.h>
+@@ -16,6 +20,8 @@
+ 
+ #include "plasmacamera.h"
+ 
++class WaylandOutputOrientation;
++
+ /*!
+  * \brief Manages the libcamera camera controller (similar to QMediaCaptureSession)
+  */
+@@ -39,6 +45,7 @@ class PlasmaCameraManager : public QObject
+     // preview and video recording
+     Q_PROPERTY(PlasmaCamera *plasmaCamera READ plasmaCamera WRITE setPlasmaCamera NOTIFY plasmaCameraChanged)
+     Q_PROPERTY(QVideoSink *videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
++    Q_PROPERTY(QWindow *viewfinderWindow READ viewfinderWindow WRITE setViewfinderWindow NOTIFY viewfinderWindowChanged)
+     Q_PROPERTY(QMediaRecorder *recorder READ recorder WRITE setRecorder NOTIFY recorderChanged)
+     Q_PROPERTY(bool audioRecordingEnabled READ audioRecordingEnabled WRITE setAudioRecordingEnabled NOTIFY audioRecordingEnabledChanged)
+     Q_PROPERTY(QAudioInput *audioInput READ audioInput WRITE setAudioInput NOTIFY audioInputChanged)
+@@ -132,6 +139,7 @@ public:
+ 
+     PlasmaCamera *plasmaCamera() const;
+     QVideoSink *videoSink() const;
++    QWindow *viewfinderWindow() const;
+     QMediaRecorder *recorder() const;
+     QAudioInput *audioInput() const;
+     QImage currentFrame() const;
+@@ -171,6 +179,7 @@ Q_SIGNALS:
+ 
+     void plasmaCameraChanged();
+     void videoSinkChanged();
++    void viewfinderWindowChanged();
+     void recorderChanged();
+     void audioInputChanged();
+     void videoRecordingFpsChanged(float fps);
+@@ -204,6 +213,7 @@ public Q_SLOTS:
+     void setQuality(Quality quality);
+     void setPlasmaCamera(PlasmaCamera *plasmaCamera);
+     void setVideoSink(QVideoSink *videoSink);
++    void setViewfinderWindow(QWindow *window);
+     void setRecorder(QMediaRecorder *recorder);
+     void setAudioInput(QAudioInput *audioInput);
+     void setVideoRecordingFps(float fps);
+@@ -221,7 +231,9 @@ private Q_SLOTS:
+ 
+     // image processing
+     void processViewfinderFrame(const QImage &image);
+-    void processCaptureImage(const QQueue<QImage> &frames);
++    void publishViewfinderFrame();
++    void updateViewfinderRotation();
++    void processCaptureImage(const QQueue<QImage> &frames, int cameraRotation);
+     void processVideoFrame();
+     void updateFromOrientationSensor();
+ 
+@@ -271,6 +283,13 @@ private:
+     QImage m_currentFrame;
+     QVideoFrame m_videoFrame;
+     QVideoSink *m_videoSink = nullptr;
++    QPointer<QWindow> m_viewfinderWindow;
++    QMetaObject::Connection m_screenChanged;
++#ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
++    WaylandOutputOrientation *m_waylandOrientation;
++#endif
++    std::optional<int> m_displayRotation;
++    int m_captureDisplayRotation = 0;
+     int m_frameRecordingCount = 0;
+     bool m_frameRecorded = false;
+ 
+diff --git a/src/waylandoutputorientation.cpp b/src/waylandoutputorientation.cpp
+new file mode 100644
+index 0000000..3fc9b9a
+--- /dev/null
++++ b/src/waylandoutputorientation.cpp
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "waylandoutputorientation.h"
++
++#include <QGuiApplication>
++#include <QSocketNotifier>
++
++#include <wayland-client.h>
++
++#include <cerrno>
++#include <cstring>
++
++struct WaylandOutputOrientation::Output {
++    WaylandOutputOrientation *observer;
++    uint32_t id;
++    wl_output *handle;
++    QString name;
++    std::optional<int> degrees;
++    int pendingTransform = -1;
++};
++
++WaylandOutputOrientation::WaylandOutputOrientation(QObject *parent)
++    : QObject(parent)
++{
++}
++
++WaylandOutputOrientation::~WaylandOutputOrientation()
++{
++    close();
++}
++
++void WaylandOutputOrientation::start()
++{
++    if (m_display || !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
++        return;
++    }
++
++    // Qt owns the listeners on its wl_output objects. Keep a separate, read-only connection.
++    m_display = wl_display_connect(nullptr);
++    if (!m_display) {
++        return;
++    }
++
++    static constexpr wl_registry_listener listener = {addOutput, removeOutput};
++    m_registry = wl_display_get_registry(m_display);
++    if (!m_registry) {
++        wl_display_disconnect(m_display);
++        m_display = nullptr;
++        return;
++    }
++    wl_registry_add_listener(m_registry, &listener, this);
++
++    const int fd = wl_display_get_fd(m_display);
++    m_readNotifier = new QSocketNotifier(fd, QSocketNotifier::Read, this);
++    m_writeNotifier = new QSocketNotifier(fd, QSocketNotifier::Write, this);
++    connect(m_readNotifier, &QSocketNotifier::activated, this, [this]() {
++        if (wl_display_dispatch(m_display) < 0) {
++            close();
++            Q_EMIT outputsChanged();
++        } else {
++            flush();
++        }
++    });
++    connect(m_writeNotifier, &QSocketNotifier::activated, this, &WaylandOutputOrientation::flush);
++    flush();
++}
++
++std::optional<int> WaylandOutputOrientation::clockwiseDegrees(const QString &outputName) const
++{
++    if (!outputName.isEmpty()) {
++        for (const auto &output : m_outputs) {
++            if (output.name == outputName) {
++                return output.degrees;
++            }
++        }
++    }
++    return std::nullopt;
++}
++
++void WaylandOutputOrientation::addOutput(void *data, wl_registry *registry, uint32_t id, const char *interface, uint32_t version)
++{
++    if (std::strcmp(interface, wl_output_interface.name) != 0 || version < WL_OUTPUT_NAME_SINCE_VERSION) {
++        return;
++    }
++
++    auto *observer = static_cast<WaylandOutputOrientation *>(data);
++    auto *handle = static_cast<wl_output *>(wl_registry_bind(registry, id, &wl_output_interface, WL_OUTPUT_NAME_SINCE_VERSION));
++    if (!handle) {
++        return;
++    }
++    observer->m_outputs.push_back({observer, id, handle, {}, {}});
++    static constexpr wl_output_listener listener = {
++        [](void *data, wl_output *, int32_t, int32_t, int32_t, int32_t, int32_t, const char *, const char *, int32_t transform) {
++            static_cast<Output *>(data)->pendingTransform = transform;
++        },
++        [](void *, wl_output *, uint32_t, int32_t, int32_t, int32_t) {},
++        [](void *data, wl_output *) {
++            auto &output = *static_cast<Output *>(data);
++            const int transform = output.pendingTransform;
++            // wl_output transforms map logical display coordinates to panel coordinates.
++            // The camera needs their inverse, expressed as clockwise image degrees.
++            const std::optional<int> degrees = transform >= WL_OUTPUT_TRANSFORM_NORMAL && transform <= WL_OUTPUT_TRANSFORM_270
++                ? std::optional<int>(transform * 90)
++                : std::nullopt;
++            if (output.degrees != degrees) {
++                output.degrees = degrees;
++                Q_EMIT output.observer->outputsChanged();
++            }
++        },
++        [](void *, wl_output *, int32_t) {},
++        [](void *data, wl_output *, const char *name) {
++            static_cast<Output *>(data)->name = QString::fromUtf8(name);
++        },
++        [](void *, wl_output *, const char *) {},
++    };
++    wl_output_add_listener(handle, &listener, &observer->m_outputs.back());
++}
++
++void WaylandOutputOrientation::removeOutput(void *data, wl_registry *, uint32_t id)
++{
++    auto *observer = static_cast<WaylandOutputOrientation *>(data);
++    for (auto it = observer->m_outputs.begin(); it != observer->m_outputs.end(); ++it) {
++        if (it->id == id) {
++            wl_output_release(it->handle);
++            observer->m_outputs.erase(it);
++            Q_EMIT observer->outputsChanged();
++            return;
++        }
++    }
++}
++
++void WaylandOutputOrientation::flush()
++{
++    const int result = wl_display_flush(m_display);
++    if (result >= 0 || errno == EAGAIN) {
++        m_writeNotifier->setEnabled(result < 0);
++    } else {
++        close();
++        Q_EMIT outputsChanged();
++    }
++}
++
++void WaylandOutputOrientation::close()
++{
++    if (!m_display) {
++        return;
++    }
++
++    for (auto *notifier : {m_readNotifier, m_writeNotifier}) {
++        notifier->setEnabled(false);
++        notifier->deleteLater();
++    }
++    for (const auto &output : m_outputs) {
++        wl_output_destroy(output.handle);
++    }
++    m_outputs.clear();
++    wl_registry_destroy(m_registry);
++    wl_display_disconnect(m_display);
++    m_display = nullptr;
++}
+diff --git a/src/waylandoutputorientation.h b/src/waylandoutputorientation.h
+new file mode 100644
+index 0000000..e478f88
+--- /dev/null
++++ b/src/waylandoutputorientation.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <QObject>
++#include <QString>
++
++#include <cstdint>
++#include <list>
++#include <optional>
++
++class QSocketNotifier;
++struct wl_display;
++struct wl_output;
++struct wl_registry;
++
++class WaylandOutputOrientation : public QObject
++{
++    Q_OBJECT
++
++public:
++    explicit WaylandOutputOrientation(QObject *parent = nullptr);
++    ~WaylandOutputOrientation() override;
++
++    void start();
++    std::optional<int> clockwiseDegrees(const QString &outputName) const;
++
++Q_SIGNALS:
++    void outputsChanged();
++
++private:
++    struct Output;
++    static void addOutput(void *data, wl_registry *registry, uint32_t id, const char *interface, uint32_t version);
++    static void removeOutput(void *data, wl_registry *, uint32_t id);
++
++    void flush();
++    void close();
++
++    wl_display *m_display = nullptr;
++    wl_registry *m_registry = nullptr;
++    QSocketNotifier *m_readNotifier = nullptr;
++    QSocketNotifier *m_writeNotifier = nullptr;
++    std::list<Output> m_outputs;
++};

@@ -1,0 +1,495 @@
+From d700b96e3afe18f41737a76a5a9ef810b1214f45 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:25:40 +0300
+Subject: [PATCH] Scan QR and barcodes from the viewfinder
+
+---
+ org.kde.plasma.camera.appdata.xml             |  5 +
+ src/CMakeLists.txt                            |  9 ++
+ .../ui/camera/CameraExtraControls.qml         | 14 +++
+ src/contents/ui/camera/CameraPage.qml         | 72 ++++++++++++++-
+ src/main.cpp                                  |  1 +
+ src/plasmacamera/barcodescanner.cpp           | 91 +++++++++++++++++++
+ src/plasmacamera/barcodescanner.h             | 32 +++++++
+ src/plasmacameramanager.cpp                   |  1 +
+ src/plasmacameramanager.h                     |  4 +
+ tests/barcode.cpp                             | 77 ++++++++++++++++
+ 10 files changed, 305 insertions(+), 1 deletion(-)
+ create mode 100644 src/plasmacamera/barcodescanner.cpp
+ create mode 100644 src/plasmacamera/barcodescanner.h
+ create mode 100644 tests/barcode.cpp
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index f529b91..74c15b1 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.9.0" date="2026-12-10">
++      <description>
++        <p>Scan QR codes and barcodes with the camera, then copy the result or open a web link.</p>
++      </description>
++    </release>
+     <release version="1.8.2" date="2026-12-10">
+       <description>
+         <p>Keep page corners draggable when reviewing a scan over the camera viewfinder.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 5c9602e..2758de6 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -9,6 +9,7 @@ set(plasma-camera_SRCS
+     plasmacamera.cpp
+     plasmacameramanager.cpp
+     softwareviewfinder.cpp
++    plasmacamera/barcodescanner.cpp
+     plasmacamera/cameraflash.cpp
+     plasmacamera/converter.cpp
+     plasmacamera/documentprocessing.cpp
+@@ -24,6 +25,7 @@ set(plasma-camera_SRCS
+ 
+ find_package(Qt6 REQUIRED COMPONENTS Multimedia Concurrent)
+ find_package(OpenCV REQUIRED COMPONENTS core imgproc)
++find_package(ZXing 2.2 CONFIG REQUIRED)
+ 
+ add_executable(plasma-camera ${plasma-camera_SRCS})
+ target_compile_options(plasma-camera PUBLIC -fexceptions)
+@@ -38,6 +40,7 @@ target_link_libraries(
+         Qt6::Concurrent
+         opencv_core
+         opencv_imgproc
++        ZXing::ZXing
+         KF6::CoreAddons
+         KF6::I18n
+         KF6::ConfigGui
+@@ -99,6 +102,12 @@ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(FILES camerasettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME plasma-camera.kcfg)
+ 
+ if(BUILD_TESTING AND NOT ANDROID)
++    add_executable(plasma-camera-barcode-test ../tests/barcode.cpp plasmacamera/barcodescanner.cpp)
++    target_include_directories(plasma-camera-barcode-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_compile_options(plasma-camera-barcode-test PRIVATE -fexceptions)
++    target_link_libraries(plasma-camera-barcode-test PRIVATE Qt::Gui Qt::Test Qt6::Concurrent ZXing::ZXing)
++    add_test(NAME plasma-camera-barcode COMMAND plasma-camera-barcode-test)
++
+     add_executable(plasma-camera-document-test ../tests/document.cpp plasmacamera/documentprocessing.cpp)
+     target_include_directories(plasma-camera-document-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-document-test PRIVATE Qt::Gui Qt::Test opencv_core opencv_imgproc)
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 240d9cb..f452d3d 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -152,6 +152,20 @@ Rectangle {
+                 QQC2.ToolTip.text: text
+             }
+ 
++            QQC2.ToolButton {
++                id: codeScannerButton
++                visible: root.photoMode
++                enabled: !root.camera.busy
++                icon.name: "view-barcode-qr-symbolic"
++                text: i18n("Scan QR or barcode")
++                checkable: true
++                checked: root.captureSession.barcodeScanner.active
++                display: QQC2.ToolButton.IconOnly
++                onClicked: root.captureSession.barcodeScanner.active = checked
++                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.text: text
++            }
++
+             QQC2.ToolButton {
+                 id: cameraTools
+                 display: QQC2.ToolButton.IconOnly
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index e18989d..d6b9fe5 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -39,6 +39,7 @@ Kirigami.Page {
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+     onCaptureModeChanged: {
++        captureSession.barcodeScanner.active = false;
+         if (captureMode !== CameraPage.CaptureMode.Photo) {
+             camera.stillMode = PlasmaCamera.StandardPhoto;
+         }
+@@ -103,6 +104,7 @@ Kirigami.Page {
+             onTriggered: root.captureController.requestCapture()
+ 
+             enabled: !camera.busy
++                && !root.captureSession.barcodeScanner.active
+                 && (root.captureMode !== CameraPage.CaptureMode.Document || !root.captureSession.documentScanner.busy)
+                 && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isSavingVideo
+@@ -124,6 +126,64 @@ Kirigami.Page {
+     Connections {
+         target: root.camera
+         function onPhotoModeFallback(message) { showPassiveNotification(message); }
++        function onCameraDeviceChanged() { root.captureSession.barcodeScanner.active = false; }
++        function onAvailableChanged() {
++            if (!root.camera.available) {
++                root.captureSession.barcodeScanner.active = false;
++            }
++        }
++    }
++
++    Connections {
++        target: root.captureSession.barcodeScanner
++        function onFound(text, webLink) {
++            codeResult.resultText = text;
++            codeResult.webLink = webLink;
++            codeResult.open();
++        }
++    }
++
++    Kirigami.Dialog {
++        id: codeResult
++        property string resultText
++        property url webLink
++        title: i18n("Scanned code")
++        preferredWidth: Kirigami.Units.gridUnit * 22
++        standardButtons: QQC2.Dialog.Close
++        onClosed: {
++            resultText = "";
++            webLink = "";
++        }
++
++        QQC2.TextArea {
++            implicitWidth: Kirigami.Units.gridUnit * 20
++            text: codeResult.resultText
++            textFormat: TextEdit.PlainText
++            readOnly: true
++            selectByMouse: true
++            wrapMode: TextEdit.Wrap
++        }
++
++        customFooterActions: [
++            Kirigami.Action {
++                text: i18n("Copy code")
++                icon.name: "edit-copy-symbolic"
++                onTriggered: {
++                    root.captureSession.barcodeScanner.copyText(codeResult.resultText);
++                    codeResult.close();
++                    showPassiveNotification(i18n("Code copied."));
++                }
++            },
++            Kirigami.Action {
++                text: i18n("Open link")
++                icon.name: "internet-web-browser-symbolic"
++                visible: codeResult.webLink.toString().length > 0
++                onTriggered: {
++                    Qt.openUrlExternally(codeResult.webLink);
++                    codeResult.close();
++                }
++            }
++        ]
+     }
+ 
+     DocumentReview {
+@@ -155,7 +215,7 @@ Kirigami.Page {
+     Viewfinder {
+         id: viewfinder
+         anchors.fill: parent
+-        enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible
++        enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible
+ 
+         camera: root.camera
+         captureSession: root.captureSession
+@@ -185,6 +245,16 @@ Kirigami.Page {
+             onAudioEnabledChangeRequested: (enabled) => root.captureSession.audioRecordingEnabled = enabled;
+         }
+ 
++        QQC2.Button {
++            anchors.horizontalCenter: parent.horizontalCenter
++            anchors.top: cameraExtraControls.bottom
++            anchors.topMargin: Kirigami.Units.smallSpacing
++            visible: root.captureSession.barcodeScanner.active
++            text: i18n("Point at a code · Cancel")
++            icon.name: "dialog-cancel-symbolic"
++            onClicked: root.captureSession.barcodeScanner.active = false
++        }
++
+         ZoomControl {
+             id: zoomControls
+             anchors.bottom: controlContainer.top
+diff --git a/src/main.cpp b/src/main.cpp
+index 3606f53..20d8e14 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -135,6 +135,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     qmlRegisterType<PlasmaCameraManager>(URI, 1, 0,
+         "PlasmaCameraManager");
+     qmlRegisterUncreatableType<DocumentScanner>(URI, 1, 0, "DocumentScanner", QStringLiteral("Owned by the camera session"));
++    qmlRegisterUncreatableType<BarcodeScanner>(URI, 1, 0, "BarcodeScanner", QStringLiteral("Owned by the camera session"));
+     qmlRegisterType<SoftwareViewfinder>(URI, 1, 0,
+         "SoftwareViewfinder");
+ 
+diff --git a/src/plasmacamera/barcodescanner.cpp b/src/plasmacamera/barcodescanner.cpp
+new file mode 100644
+index 0000000..30bc38e
+--- /dev/null
++++ b/src/plasmacamera/barcodescanner.cpp
+@@ -0,0 +1,91 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "barcodescanner.h"
++
++#include <QClipboard>
++#include <QGuiApplication>
++#include <QtConcurrentRun>
++#include <ZXing/ReadBarcode.h>
++
++namespace
++{
++QString readCode(const QImage &frame)
++{
++    constexpr int scanSize = 960;
++    const QImage sample = frame.width() > scanSize || frame.height() > scanSize
++        ? frame.scaled(scanSize, scanSize, Qt::KeepAspectRatio, Qt::SmoothTransformation)
++        : frame;
++    const QImage luminance = sample.convertToFormat(QImage::Format_Grayscale8);
++    if (luminance.isNull()) {
++        return {};
++    }
++
++    const auto result = ZXing::ReadBarcode({luminance.constBits(),
++                                          luminance.width(),
++                                          luminance.height(),
++                                          ZXing::ImageFormat::Lum,
++                                          int(luminance.bytesPerLine())});
++    if (!result.isValid()) {
++        return {};
++    }
++    return QString::fromStdString(result.text());
++}
++
++QUrl webLink(const QString &text)
++{
++    const QUrl url(text, QUrl::StrictMode);
++    if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
++        || (url.scheme() != QStringLiteral("https") && url.scheme() != QStringLiteral("http"))) {
++        return {};
++    }
++    return url;
++}
++}
++
++BarcodeScanner::BarcodeScanner(QObject *parent)
++    : QObject(parent)
++{
++    connect(&m_decode, &QFutureWatcher<QString>::finished, this, [this]() {
++        m_decoding = false;
++        if (!m_active || m_ignoreResult) {
++            return;
++        }
++
++        const QString text = m_decode.result();
++        if (!text.isEmpty()) {
++            setActive(false);
++            Q_EMIT found(text, webLink(text));
++        }
++    });
++}
++
++void BarcodeScanner::setActive(bool active)
++{
++    if (active == m_active) {
++        return;
++    }
++
++    m_active = active;
++    m_cadence.invalidate();
++    if (!active) {
++        m_ignoreResult = true;
++    }
++    Q_EMIT activeChanged();
++}
++
++void BarcodeScanner::submit(const QImage &frame)
++{
++    constexpr int scanIntervalMs = 300;
++    if (!m_active || m_decoding || frame.isNull() || (m_cadence.isValid() && m_cadence.elapsed() < scanIntervalMs)) {
++        return;
++    }
++
++    m_cadence.start();
++    m_decoding = true;
++    m_ignoreResult = false;
++    m_decode.setFuture(QtConcurrent::run(readCode, frame));
++}
++
++void BarcodeScanner::copyText(const QString &text) const
++{
++    QGuiApplication::clipboard()->setText(text);
++}
+diff --git a/src/plasmacamera/barcodescanner.h b/src/plasmacamera/barcodescanner.h
+new file mode 100644
+index 0000000..a6879bb
+--- /dev/null
++++ b/src/plasmacamera/barcodescanner.h
+@@ -0,0 +1,32 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QElapsedTimer>
++#include <QFutureWatcher>
++#include <QImage>
++#include <QObject>
++#include <QUrl>
++
++class BarcodeScanner : public QObject
++{
++    Q_OBJECT
++    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
++
++public:
++    explicit BarcodeScanner(QObject *parent = nullptr);
++    bool active() const { return m_active; }
++    void setActive(bool active);
++    void submit(const QImage &frame);
++    Q_INVOKABLE void copyText(const QString &text) const;
++
++Q_SIGNALS:
++    void activeChanged();
++    void found(const QString &text, const QUrl &webLink);
++
++private:
++    QElapsedTimer m_cadence;
++    QFutureWatcher<QString> m_decode;
++    bool m_active = false;
++    bool m_decoding = false;
++    bool m_ignoreResult = false;
++};
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 1c4adc5..0050114 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -688,6 +688,7 @@ void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool norma
+         Q_EMIT videoCapabilitiesChanged();
+     }
+     m_currentFrame = image;
++    m_barcodeScanner.submit(image);
+     m_frameNormalFraming = normalFraming;
+     m_videoFrame = QVideoFrame(image);
+     m_videoFrame.setRotation(static_cast<QtVideo::Rotation>(m_plasmaCamera->softwareRotationDegrees()));
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index fcdff57..884a022 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -20,6 +20,7 @@
+ #include <libcamera/version.h>
+ 
+ #include "plasmacamera.h"
++#include "plasmacamera/barcodescanner.h"
+ #include "plasmacamera/documentscanner.h"
+ 
+ class WaylandOutputOrientation;
+@@ -46,6 +47,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(Quality quality READ quality WRITE setQuality NOTIFY qualityChanged)
+ 
+     Q_PROPERTY(DocumentScanner *documentScanner READ documentScanner CONSTANT)
++    Q_PROPERTY(BarcodeScanner *barcodeScanner READ barcodeScanner CONSTANT)
+ 
+     // preview and video recording
+     Q_PROPERTY(PlasmaCamera *plasmaCamera READ plasmaCamera WRITE setPlasmaCamera NOTIFY plasmaCameraChanged)
+@@ -142,6 +144,7 @@ public:
+      */
+     bool isReadyForCapture() const;
+     DocumentScanner *documentScanner() { return &m_documentScanner; }
++    BarcodeScanner *barcodeScanner() { return &m_barcodeScanner; }
+     Q_INVOKABLE void captureDocumentPage();
+ 
+     QList<FileFormat> supportedFileFormats() const;
+@@ -358,6 +361,7 @@ private:
+     Settings m_settings;
+ 
+     DocumentScanner m_documentScanner;
++    BarcodeScanner m_barcodeScanner;
+     bool m_captureDocument = false;
+     int m_imageCaptureNum = 0;
+     QString m_imageCaptureFileName;
+diff --git a/tests/barcode.cpp b/tests/barcode.cpp
+new file mode 100644
+index 0000000..a748fad
+--- /dev/null
++++ b/tests/barcode.cpp
+@@ -0,0 +1,77 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/barcodescanner.h"
++
++#include <QSignalSpy>
++#include <QTest>
++#include <ZXing/BitMatrix.h>
++#include <ZXing/MultiFormatWriter.h>
++
++class BarcodeTest : public QObject
++{
++    Q_OBJECT
++
++private Q_SLOTS:
++    void scans_data();
++    void scans();
++    void ignoresCanceledFrame();
++};
++
++static QImage barcodeImage(ZXing::BarcodeFormat format, const QString &text)
++{
++    const auto bits = ZXing::MultiFormatWriter(format).setMargin(16).encode(text.toStdString(), 440, 256);
++    QImage image(bits.width(), bits.height(), QImage::Format_Grayscale8);
++    for (int y = 0; y < image.height(); ++y) {
++        auto *line = image.scanLine(y);
++        for (int x = 0; x < image.width(); ++x) {
++            line[x] = bits.get(x, y) ? 0 : 255;
++        }
++    }
++    return image;
++}
++
++void BarcodeTest::scans_data()
++{
++    QTest::addColumn<int>("format");
++    QTest::addColumn<QString>("text");
++    QTest::addColumn<QUrl>("link");
++    QTest::newRow("https") << int(ZXing::BarcodeFormat::QRCode) << QStringLiteral("https://example.org/test") << QUrl(QStringLiteral("https://example.org/test"));
++    QTest::newRow("local scheme") << int(ZXing::BarcodeFormat::QRCode) << QStringLiteral("file:///tmp/test") << QUrl();
++    QTest::newRow("linear") << int(ZXing::BarcodeFormat::Code128) << QStringLiteral("UKE-1234") << QUrl();
++}
++
++void BarcodeTest::scans()
++{
++    QFETCH(int, format);
++    QFETCH(QString, text);
++    QFETCH(QUrl, link);
++    BarcodeScanner scanner;
++    QSignalSpy found(&scanner, &BarcodeScanner::found);
++    scanner.setActive(true);
++    scanner.submit(barcodeImage(ZXing::BarcodeFormat(format), text));
++    QTRY_COMPARE(found.size(), 1);
++    QCOMPARE(found.at(0).at(0).toString(), text);
++    QCOMPARE(found.at(0).at(1).toUrl(), link);
++    QVERIFY(!scanner.active());
++}
++
++void BarcodeTest::ignoresCanceledFrame()
++{
++    BarcodeScanner scanner;
++    QSignalSpy found(&scanner, &BarcodeScanner::found);
++    const auto canceled = barcodeImage(ZXing::BarcodeFormat::QRCode, QStringLiteral("canceled"));
++    const auto current = barcodeImage(ZXing::BarcodeFormat::QRCode, QStringLiteral("current"));
++    scanner.setActive(true);
++    scanner.submit(canceled);
++    scanner.setActive(false);
++    scanner.setActive(true);
++    const auto scanOnceReady = [&]() {
++        scanner.submit(current);
++        return found.size() == 1;
++    };
++    QTRY_VERIFY_WITH_TIMEOUT(scanOnceReady(), 2000);
++    QCOMPARE(found.at(0).at(0).toString(), QStringLiteral("current"));
++}
++
++QTEST_GUILESS_MAIN(BarcodeTest)
++
++#include "barcode.moc"
+-- 
+2.56.1
+

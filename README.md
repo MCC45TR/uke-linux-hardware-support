@@ -6,7 +6,7 @@ and **POCO Pad X1** (`uke`, Qualcomm SM7675).
 [Main project](https://github.com/MCC45TR/uke-linux) ·
 [Kernel](https://github.com/MCC45TR/senemos-uke-kernel-mainline) ·
 [Fedora image builder](https://github.com/MCC45TR/uke-fedora-builder) ·
-[Development COPR](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux-test/)
+[Development COPR](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux-unstable/)
 
 ## Repository layout
 
@@ -15,6 +15,9 @@ uke-linux-hardware-support/
 ├── .copr/Makefile
 ├── .github/workflows/
 ├── components/
+│   ├── uke-keyboard/
+│   ├── uke-plasma-camera/
+│   ├── uke-plasma-keyboard-custom/
 │   ├── uke-boot/
 │   ├── uke-control/
 │   ├── uke-control-gtk/
@@ -39,6 +42,7 @@ uke-linux-hardware-support/
 | Area | Source owners |
 | --- | --- |
 | Boot, updates and recovery | [Boot](components/uke-boot/), [OrangeFox](components/uke-orangefox-packaging/), [image tooling](components/uke-image-tools-packaging/) |
+| Uke applications | [Keyboard](components/uke-keyboard/), [Plasma Camera](components/uke-plasma-camera/), [Plasma Keyboard Custom](components/uke-plasma-keyboard-custom/) |
 | Device controls | [Control](components/uke-control/), [GTK](components/uke-control-gtk/), [Qt](components/uke-control-qt/) |
 | Runtime and sensors | [Platform runtime](components/uke-platform-runtime/), [sensors](components/uke-sensors/), [NFC and infrared](components/uke-nfc-ir/) |
 | Desktop | [Integration](components/uke-desktop-integration/), [packaging](components/uke-desktop-packaging/), [desktop selection](components/uke-desktop-metas/), [Plasma settings](components/plasma-uke-kcm/) |

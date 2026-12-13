@@ -1,0 +1,407 @@
+From be26fb9037e3d536d3c3c4bdf2c97d5dc16682dc Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 23:10:37 +0300
+Subject: [PATCH] Illuminate front still captures with the display
+
+---
+ org.kde.plasma.camera.appdata.xml             |  5 ++
+ po/tr/plasma-camera.po                        |  6 ++
+ src/CMakeLists.txt                            |  5 ++
+ src/camerasettings.kcfg                       |  3 +
+ .../ui/camera/CameraExtraControls.qml         | 16 ++++
+ src/contents/ui/camera/CameraPage.qml         | 53 ++++++++++++-
+ src/contents/ui/camera/CaptureController.qml  |  4 +-
+ src/contents/ui/camera/SelfieFillLight.qml    | 78 +++++++++++++++++++
+ src/resources.qrc                             |  1 +
+ tests/qml/tst_selfiefilllight.qml             | 60 ++++++++++++++
+ 10 files changed, 227 insertions(+), 4 deletions(-)
+ create mode 100644 src/contents/ui/camera/SelfieFillLight.qml
+ create mode 100644 tests/qml/tst_selfiefilllight.qml
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 3b2d96d..aeaf986 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.12.0" date="2026-12-10">
++      <description>
++        <p>Use the screen as an optional fill light when taking selfies.</p>
++      </description>
++    </release>
+     <release version="1.11.1" date="2026-12-10">
+       <description>
+         <p>Keep frame-rate options correctly sized while the video format chooser opens.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 5ab0793..932d272 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -539,3 +539,9 @@ msgstr "Etkin · %1 · %2 kare/sn"
+ msgctxt "Media bus code and advertised frame rates"
+ msgid "%1 · %2 fps"
+ msgstr "%1 · %2 kare/sn"
++
++msgid "Selfie light"
++msgstr "Selfie ışığı"
++
++msgid "The selfie light timed out."
++msgstr "Selfie ışığının süresi doldu."
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 2758de6..dbbf5be 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -102,6 +102,11 @@ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(FILES camerasettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME plasma-camera.kcfg)
+ 
+ if(BUILD_TESTING AND NOT ANDROID)
++    add_test(NAME plasma-camera-selfie-fill
++        COMMAND Qt6::qmltestrunner -input ${CMAKE_CURRENT_SOURCE_DIR}/../tests/qml)
++    set_tests_properties(plasma-camera-selfie-fill PROPERTIES
++        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
++
+     add_executable(plasma-camera-barcode-test ../tests/barcode.cpp plasmacamera/barcodescanner.cpp)
+     target_include_directories(plasma-camera-barcode-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_compile_options(plasma-camera-barcode-test PRIVATE -fexceptions)
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 6bb5982..0d3d441 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -15,6 +15,9 @@
+         <entry key="frontWideAngle" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="selfieFillLight" type="Bool">
++            <default>false</default>
++        </entry>
+         <entry key="whiteBalanceMode" type="Int"></entry> <!-- Unused -->
+         <entry key="photoJpegQuality" type="Int">
+             <default>90</default>
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 3070fd6..6be33f4 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -18,6 +18,8 @@ Rectangle {
+     required property bool frontFramingEnabled
+     required property bool photoMode
+     required property bool documentMode
++    required property bool selfieFillAvailable
++    required property bool selfieFillEnabled
+     required property PlasmaCameraManager captureSession
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
+@@ -86,6 +88,20 @@ Rectangle {
+                 }
+             }
+ 
++            QQC2.ToolButton {
++                visible: root.selfieFillAvailable
++                enabled: root.selfieFillEnabled
++                text: i18n("Selfie light")
++                checkable: true
++                checked: CameraSettings.selfieFillLight
++                display: QQC2.ToolButton.IconOnly
++                icon.name: checked ? "brightness-high-symbolic" : "flashlight-off-symbolic"
++                icon.color: Kirigami.Theme.textColor
++                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.text: text
++                onClicked: CameraSettings.selfieFillLight = checked
++            }
++
+             QQC2.ToolButton {
+                 id: flashButton
+ 
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 9509107..a60dc41 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -39,6 +39,7 @@ Kirigami.Page {
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+     onCaptureModeChanged: {
++        selfieFill.finish();
+         captureSession.barcodeScanner.active = false;
+         if (captureMode !== CameraPage.CaptureMode.Photo) {
+             camera.stillMode = PlasmaCamera.StandardPhoto;
+@@ -57,6 +58,7 @@ Kirigami.Page {
+ 
+         recorder: MediaRecorder {}
+         onErrorOccurred: {
++            selfieFill.finish();
+             showPassiveNotification(i18n("An error occurred: \"%1\". Please consider restarting the application if it stopped working.", captureSession.errorString))
+         }
+         onFramesDropped: {
+@@ -70,6 +72,43 @@ Kirigami.Page {
+         camera: root.camera
+         captureSession: root.captureSession
+         captureMode: root.captureMode
++        onPhotoRequested: {
++            if (root.selfieFillAvailable && CameraSettings.selfieFillLight && root.Window.window?.visible) {
++                selfieFill.begin();
++            } else {
++                root.captureSession.captureImageToFile("");
++            }
++        }
++    }
++
++    readonly property bool selfieFillAvailable: root.captureMode === CameraPage.CaptureMode.Photo
++        && root.camera.available && root.camera.frontCamera && root.camera.stillMode === PlasmaCamera.StandardPhoto
++
++    onSelfieFillAvailableChanged: {
++        if (!selfieFillAvailable && selfieFill.inProgress)
++            selfieFill.finish();
++    }
++
++    SelfieFillLight {
++        id: selfieFill
++        transientParent: root.Window.window
++        onCaptureRequested: {
++            if (root.selfieFillAvailable && root.captureSession.readyForCapture && !root.camera.busy
++                && root.Window.window?.visible && Qt.application.state === Qt.ApplicationActive) {
++                root.captureSession.captureImageToFile("");
++            } else {
++                selfieFill.finish();
++            }
++        }
++        onTimedOut: showPassiveNotification(i18n("The selfie light timed out."))
++    }
++
++    Connections {
++        target: Qt.application
++        function onStateChanged() {
++            if (Qt.application.state !== Qt.ApplicationActive && selfieFill.inProgress)
++                selfieFill.finish();
++        }
+     }
+ 
+     // These actions are used for functional purposes, but are not actually visible
+@@ -104,6 +143,7 @@ Kirigami.Page {
+             onTriggered: root.captureController.requestCapture()
+ 
+             enabled: !camera.busy
++                && !selfieFill.inProgress
+                 && !root.captureSession.barcodeScanner.active
+                 && (root.captureMode !== CameraPage.CaptureMode.Document || !root.captureSession.documentScanner.busy)
+                 && !root.captureController.captureTimerRunning
+@@ -116,7 +156,7 @@ Kirigami.Page {
+             text: i18n("Switch Camera")
+             icon.color: "transparent"
+             icon.name: "camera-photo-symbolic"
+-            enabled: !root.camera.busy && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++            enabled: !root.camera.busy && !selfieFill.inProgress && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 && root.camera.cameraDeviceIds.length > 1
+ 
+             onTriggered: root.camera.switchToNextCamera();
+@@ -126,7 +166,14 @@ Kirigami.Page {
+     Connections {
+         target: root.camera
+         function onPhotoModeFallback(message) { showPassiveNotification(message); }
+-        function onCameraDeviceChanged() { root.captureSession.barcodeScanner.active = false; }
++        function onStillCaptured() {
++            if (selfieFill.inProgress)
++                selfieFill.finish();
++        }
++        function onCameraDeviceChanged() {
++            selfieFill.finish();
++            root.captureSession.barcodeScanner.active = false;
++        }
+         function onAvailableChanged() {
+             if (!root.camera.available) {
+                 root.captureSession.barcodeScanner.active = false;
+@@ -248,6 +295,8 @@ Kirigami.Page {
+             camera: root.camera
+             photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+             documentMode: root.captureMode === CameraPage.CaptureMode.Document
++            selfieFillAvailable: root.selfieFillAvailable
++            selfieFillEnabled: !selfieFill.inProgress && !root.camera.busy
+             onShowSensorModes: sensorModesDialog.open()
+             onShowVideoProfile: videoProfileDialog.open()
+             captureSession: root.captureSession
+diff --git a/src/contents/ui/camera/CaptureController.qml b/src/contents/ui/camera/CaptureController.qml
+index 431a328..5e9add7 100644
+--- a/src/contents/ui/camera/CaptureController.qml
++++ b/src/contents/ui/camera/CaptureController.qml
+@@ -16,6 +16,7 @@ QtObject {
+     required property PlasmaCamera camera
+     required property PlasmaCameraManager captureSession
+     required property int captureMode
++    signal photoRequested()
+ 
+     // The duration that the capture timer is set for (in ms), can be changed
+     property real captureTimerDuration: 0
+@@ -88,8 +89,7 @@ QtObject {
+                 root.captureSession.captureDocumentPage();
+             } else if (root.captureMode === CameraPage.CaptureMode.Photo) {
+                 if (root.captureSession.readyForCapture) {
+-                    root.captureSession.captureImageToFile("");
+-                    console.log("Took a photo");
++                    root.photoRequested();
+                 } else {
+                     showPassiveNotification(i18n("Failed to take a photo"));
+                 }
+diff --git a/src/contents/ui/camera/SelfieFillLight.qml b/src/contents/ui/camera/SelfieFillLight.qml
+new file mode 100644
+index 0000000..39e4feb
+--- /dev/null
++++ b/src/contents/ui/camera/SelfieFillLight.qml
+@@ -0,0 +1,78 @@
++// SPDX-FileCopyrightText: 2026 Uke Linux contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++import QtQuick
++import QtQuick.Window
++
++Window {
++    id: root
++
++    enum Phase {
++        Idle,
++        WaitingForPresentation,
++        WaitingForExposure,
++        Capturing
++    }
++
++    property int phase: SelfieFillLight.Idle
++    readonly property bool inProgress: phase !== SelfieFillLight.Idle
++
++    signal captureRequested()
++    signal timedOut()
++
++    flags: Qt.FramelessWindowHint | Qt.Dialog
++    color: "white"
++
++    function begin(): bool {
++        if (root.inProgress)
++            return false;
++        root.phase = SelfieFillLight.WaitingForPresentation;
++        watchdog.start();
++        root.showFullScreen();
++        return true;
++    }
++
++    function finish() {
++        root.phase = SelfieFillLight.Idle;
++        settle.stop();
++        watchdog.stop();
++        root.hide();
++    }
++
++    onFrameSwapped: {
++        if (root.phase === SelfieFillLight.WaitingForPresentation && root.visible) {
++            root.phase = SelfieFillLight.WaitingForExposure;
++            settle.start();
++        }
++    }
++
++    onVisibleChanged: {
++        if (!root.visible && root.inProgress)
++            root.finish();
++    }
++
++    Shortcut {
++        sequences: [StandardKey.Cancel]
++        enabled: root.inProgress
++        onActivated: root.finish()
++    }
++
++    Timer {
++        id: settle
++        // Allow several camera frames to converge under the new lighting.
++        interval: 250
++        onTriggered: {
++            root.phase = SelfieFillLight.Capturing;
++            root.captureRequested();
++        }
++    }
++
++    Timer {
++        id: watchdog
++        interval: 2000
++        onTriggered: {
++            root.finish();
++            root.timedOut();
++        }
++    }
++}
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 18c0455..54559c9 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -17,6 +17,7 @@
+         <file alias="camera/CameraPage.qml">contents/ui/camera/CameraPage.qml</file>
+         <file alias="camera/CaptureButton.qml">contents/ui/camera/CaptureButton.qml</file>
+         <file alias="camera/CaptureController.qml">contents/ui/camera/CaptureController.qml</file>
++        <file alias="camera/SelfieFillLight.qml">contents/ui/camera/SelfieFillLight.qml</file>
+         <file alias="camera/PreviewArea.qml">contents/ui/camera/PreviewArea.qml</file>
+         <file alias="camera/RecentCaptureDialog.qml">contents/ui/camera/RecentCaptureDialog.qml</file>
+         <file alias="camera/VideoProfileDialog.qml">contents/ui/camera/VideoProfileDialog.qml</file>
+diff --git a/tests/qml/tst_selfiefilllight.qml b/tests/qml/tst_selfiefilllight.qml
+new file mode 100644
+index 0000000..de22e14
+--- /dev/null
++++ b/tests/qml/tst_selfiefilllight.qml
+@@ -0,0 +1,60 @@
++// SPDX-FileCopyrightText: 2026 Uke Linux contributors
++// SPDX-License-Identifier: BSD-3-Clause
++
++import QtQuick
++import QtTest
++import "../../src/contents/ui/camera"
++
++TestCase {
++    name: "SelfieFillLight"
++    when: windowShown
++
++    Component {
++        id: fillComponent
++        SelfieFillLight {}
++    }
++
++    SignalSpy { id: captureSpy; signalName: "captureRequested" }
++    SignalSpy { id: timeoutSpy; signalName: "timedOut" }
++
++    function test_captureAfterPresentation() {
++        const fill = createTemporaryObject(fillComponent, null);
++        verify(fill);
++        captureSpy.target = fill;
++        captureSpy.clear();
++        verify(fill.begin());
++        verify(fill.inProgress);
++        verify(!fill.begin());
++        compare(captureSpy.count, 0);
++        tryCompare(captureSpy, "count", 1, 1500);
++        verify(fill.inProgress);
++        fill.finish();
++        verify(!fill.inProgress);
++        verify(!fill.visible);
++        compare(captureSpy.count, 1);
++    }
++
++    function test_cancelBeforeShutter() {
++        const fill = createTemporaryObject(fillComponent, null);
++        verify(fill);
++        captureSpy.target = fill;
++        captureSpy.clear();
++        verify(fill.begin());
++        fill.finish();
++        verify(!fill.inProgress);
++        verify(!fill.visible);
++        wait(450);
++        compare(captureSpy.count, 0);
++    }
++
++    function test_timeoutClearsLightIfCameraDoesNotFinish() {
++        const fill = createTemporaryObject(fillComponent, null);
++        verify(fill);
++        timeoutSpy.target = fill;
++        timeoutSpy.clear();
++        verify(fill.begin());
++        tryCompare(timeoutSpy, "count", 1, 3000);
++        verify(!fill.inProgress);
++        verify(!fill.visible);
++    }
++}
+-- 
+2.56.1
+

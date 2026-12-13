@@ -1,0 +1,1286 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 4ec5ec8..0d17591 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.1.0" date="2026-12-07">
++      <description>
++        <p>Add manual shutter and sensor gain, along with contrast, saturation and photo quality controls.</p>
++      </description>
++    </release>
+     <release version="1.0.0" date="2026-12-07"/>
+   </releases>
+ </component>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 4a8c44b..a3ded71 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -13,6 +13,7 @@ set(plasma-camera_SRCS
+     plasmacamera/image.cpp
+     plasmacamera/path.cpp
+     plasmacamera/settings.cpp
++    plasmacamera/v4l2focus.cpp
+     plasmacamera/worker.cpp
+     resources.qrc
+ )
+@@ -82,4 +83,13 @@ if(BUILD_TESTING AND NOT ANDROID)
+     target_include_directories(plasma-camera-focusgeometry-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-focusgeometry-test PRIVATE Qt::Gui PkgConfig::LIBCAMERA)
+     add_test(NAME plasma-camera-focusgeometry COMMAND plasma-camera-focusgeometry-test)
++
++    add_executable(plasma-camera-procontrols-test
++        ../tests/procontrols.cpp
++        plasmacamera/settings.cpp
++        plasmacamera/v4l2focus.cpp
++    )
++    target_include_directories(plasma-camera-procontrols-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-procontrols-test PRIVATE Qt::Gui Qt::Test PkgConfig::LIBCAMERA)
++    add_test(NAME plasma-camera-procontrols COMMAND plasma-camera-procontrols-test)
+ endif()
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 1b8e84d..d473e8b 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -13,6 +13,11 @@
+         <entry key="cameraDeviceId" type="String"></entry>
+         <entry key="cameraPosition" type="Int"></entry> <!-- Unused -->
+         <entry key="whiteBalanceMode" type="Int"></entry> <!-- Unused -->
++        <entry key="photoJpegQuality" type="Int">
++            <default>90</default>
++            <min>65</min>
++            <max>100</max>
++        </entry>
+         <entry key="videoRecordingFps" type="Int">
+             <default>24</default>
+         </entry>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index eb153d0..97f5e2b 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -29,6 +29,25 @@ Kirigami.MenuDialog {
+             }
+         },
+ 
++        Kirigami.Action {
++            text: i18n("Pro controls")
++            icon.name: "configure-symbolic"
++            enabled: root.camera && root.camera.available && Object.keys(root.camera.proControls).length > 0
++            onTriggered: {
++                proControlsLoader.active = true;
++                proControlsLoader.item.open();
++            }
++        },
++
++        Kirigami.Action {
++            text: i18n("Photo quality")
++            icon.name: "image-x-generic-symbolic"
++            onTriggered: {
++                photoQualityLoader.active = true;
++                photoQualityLoader.item.open();
++            }
++        },
++
+         Kirigami.Action {
+             text: i18n("Video recording resolution")
+             icon.name: 'view-fullscreen-symbolic'
+@@ -101,6 +120,84 @@ Kirigami.MenuDialog {
+         }
+     ]
+ 
++    property Loader proControlsDialogLoader: Loader {
++        id: proControlsLoader
++        active: false
++
++        sourceComponent: Kirigami.Dialog {
++            title: i18n("Pro controls")
++            preferredWidth: Kirigami.Units.gridUnit * 22
++            standardButtons: Kirigami.Dialog.Close
++            onClosed: proControlsLoader.active = false
++
++            Kirigami.FormLayout {
++                Repeater {
++                    model: [
++                        { key: "shutter", label: i18n("Shutter time"), unit: i18nc("milliseconds", "ms"), step: 0.05, defaultLabel: i18n("Auto") },
++                        { key: "gain", label: i18n("Sensor gain"), unit: i18nc("multiplication factor", "×"), step: 0.125, defaultLabel: i18n("Auto") },
++                        { key: "contrast", label: i18n("Contrast"), unit: "", step: 0.05, defaultLabel: i18n("Default") },
++                        { key: "saturation", label: i18n("Saturation"), unit: "", step: 0.05, defaultLabel: i18n("Default") }
++                    ]
++
++                    delegate: RowLayout {
++                        id: proRow
++                        required property var modelData
++                        readonly property var control: root.camera.proControls[modelData.key]
++                        visible: control !== undefined
++                        enabled: visible && root.camera.available && !root.camera.busy
++                        Kirigami.FormData.label: modelData.label
++                        Kirigami.FormData.buddyFor: setting
++
++                        QQC2.Slider {
++                            id: setting
++                            Layout.fillWidth: true
++                            Accessible.name: proRow.modelData.label
++                            enabled: proRow.control?.manual ?? false
++                            from: proRow.control?.minimum ?? 0
++                            to: proRow.control?.maximum ?? 1
++                            value: proRow.control?.current ?? 0
++                            stepSize: proRow.modelData.step
++                            onMoved: root.camera.setProControl(proRow.modelData.key, value, false)
++                        }
++                        QQC2.Label {
++                            text: i18nc("camera control value and unit", "%1 %2",
++                                Number(setting.value).toLocaleString(Qt.locale(), "f", 2), proRow.modelData.unit).trim()
++                        }
++                        QQC2.CheckBox {
++                            text: proRow.modelData.defaultLabel
++                            Accessible.name: i18nc("automatic/default state of a camera control", "%1: %2", proRow.modelData.label, text)
++                            checked: !(proRow.control?.manual ?? false)
++                            onToggled: root.camera.setProControl(proRow.modelData.key, setting.value, checked)
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    property Loader photoQualityDialogLoader: Loader {
++        id: photoQualityLoader
++        active: false
++
++        sourceComponent: Kirigami.Dialog {
++            title: i18n("Photo quality")
++            preferredWidth: Kirigami.Units.gridUnit * 16
++            standardButtons: Kirigami.Dialog.Close
++            onClosed: photoQualityLoader.active = false
++
++            Kirigami.FormLayout {
++                QQC2.SpinBox {
++                    Kirigami.FormData.label: i18n("JPEG quality")
++                    from: 65
++                    to: 100
++                    value: root.cameraManager.photoJpegQuality
++                    editable: true
++                    onValueModified: root.cameraManager.photoJpegQuality = value
++                }
++            }
++        }
++    }
++
+     property Loader selectVideoResolutionDialogLoader: Loader {
+         id: selectVideoResolutionDialogLoader
+         active: false
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index b46f187..9bbefb8 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-FileCopyrightText: 2025 Devin Lin <devin@kde.org>
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <cmath>
+ #include <map>
+ #include <unistd.h>
+ #include <sys/mman.h>
+@@ -84,8 +85,8 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         m_softwareRotationDegrees = degrees;
+     });
+     connect(m_cameraWorker, &Worker::viewFinderFrame, this, &PlasmaCamera::viewFinderFrame);
+-    connect(m_cameraWorker, &Worker::stillCaptureFrames, this, &PlasmaCamera::stillCaptureFrames);
+-    connect(m_cameraWorker, &Worker::stillCaptureFrames, this, [this]() {
++    connect(m_cameraWorker, &Worker::stillCaptured, this, &PlasmaCamera::stillCaptured);
++    connect(m_cameraWorker, &Worker::stillCaptured, this, [this]() {
+         // Finished taking image
+         setBusy(false);
+     });
+@@ -93,6 +94,8 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     // get errors from the camera worker
+     connect(m_cameraWorker, &Worker::errorOccurred, this, &PlasmaCamera::setError);
+ 
++    connect(this, &PlasmaCamera::settingsChanged, this, &PlasmaCamera::proControlsChanged);
++
+     // send new settings to the camera worker
+     connect(this, &PlasmaCamera::settingsChanged, m_cameraWorker, &Worker::setSettings);
+ 
+@@ -261,6 +264,71 @@ float PlasmaCamera::exposureValue() const
+     return m_settings.getExposureValue();
+ }
+ 
++float PlasmaCamera::analogueGainScale() const
++{
++    // Fedora's simple IPA exposes OV13B10 register units until it has a sensor gain helper.
++    if (m_camera && m_camera->properties().get(libcamera::properties::Model).value_or("") == "ov13b10"
++        && m_settings.minGain() == 128.0f && m_settings.maxGain() == 1984.0f) {
++        return 128.0f;
++    }
++    return 1.0f;
++}
++
++QVariantMap PlasmaCamera::proControls() const
++{
++    QVariantMap controls;
++    const auto control = [](double minimum, double maximum, double current, bool manual) {
++        return QVariantMap{
++            {QStringLiteral("minimum"), minimum}, {QStringLiteral("maximum"), maximum},
++            {QStringLiteral("current"), current}, {QStringLiteral("manual"), manual},
++        };
++    };
++    if (m_settings.canSetExposureTime()) {
++        controls.insert(QStringLiteral("shutter"), control(m_settings.minExposureTime() / 1000.0,
++            m_settings.maxExposureTime() / 1000.0, m_settings.getExposureTime() / 1000.0,
++            m_settings.isSetExposureTime()));
++    }
++    if (m_settings.canSetGain()) {
++        const float scale = analogueGainScale();
++        controls.insert(QStringLiteral("gain"), control(m_settings.minGain() / scale,
++            m_settings.maxGain() / scale, m_settings.getGain() / scale, m_settings.isSetGain()));
++    }
++    if (m_settings.canSetContrast()) {
++        controls.insert(QStringLiteral("contrast"), control(m_settings.minContrast(), m_settings.maxContrast(),
++            m_settings.getContrast(), m_settings.isSetContrast()));
++    }
++    if (m_settings.canSetSaturation()) {
++        controls.insert(QStringLiteral("saturation"), control(m_settings.minSaturation(), m_settings.maxSaturation(),
++            m_settings.getSaturation(), m_settings.isSetSaturation()));
++    }
++    return controls;
++}
++
++void PlasmaCamera::setProControl(const QString &name, double value, bool useDefault)
++{
++    if (!isAvailable() || !std::isfinite(value)) {
++        return;
++    }
++    if (name == QStringLiteral("shutter")) {
++        if (useDefault) {
++            resetExposureTime();
++        } else if (const double us = value * 1000; us >= m_settings.minExposureTime() - 0.5
++            && us <= m_settings.maxExposureTime() + 0.5) {
++            setExposureTime(qRound(us));
++        }
++    } else if (name == QStringLiteral("gain")) {
++        if (useDefault) {
++            resetIso();
++        } else if (m_settings.trySetGain(value * analogueGainScale())) {
++            Q_EMIT settingsChanged(m_settings);
++        }
++    } else if (name == QStringLiteral("contrast")) {
++        useDefault ? resetContrast() : setContrast(value);
++    } else if (name == QStringLiteral("saturation")) {
++        useDefault ? resetSaturation() : setSaturation(value);
++    }
++}
++
+ int PlasmaCamera::wbTemp() const
+ {
+     return m_settings.getWbTemp();
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 26c02aa..aab5848 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -62,6 +62,7 @@ class PlasmaCamera : public QObject
+     // Brightness
+     // Q_PROPERTY(int iso READ iso WRITE setIso RESET resetIso NOTIFY settingsChanged)
+     // Q_PROPERTY(int exposureTime READ exposureTime WRITE setExposureTime RESET resetExposureTime NOTIFY settingsChanged)
++    Q_PROPERTY(QVariantMap proControls READ proControls NOTIFY proControlsChanged)
+     Q_PROPERTY(bool exposureValueAvailable READ exposureValueAvailable NOTIFY settingsChanged)
+     Q_PROPERTY(float exposureValue READ exposureValue WRITE setExposureValue RESET resetExposureValue NOTIFY settingsChanged)
+ 
+@@ -157,6 +158,8 @@ public:
+     int exposureTime() const;
+     bool exposureValueAvailable() const;
+     float exposureValue() const;
++    QVariantMap proControls() const;
++    Q_INVOKABLE void setProControl(const QString &name, double value, bool useDefault);
+ 
+     // White balance
+     // int wbMode() const;
+@@ -189,13 +192,14 @@ Q_SIGNALS:
+      * for higher quality capture it requires restarting the camera which is simply too slow
+      */
+     void viewFinderFrame(const QImage &frame); // connect to this to get new frames
+-    void stillCaptureFrames(const QQueue<QImage> &frames, int cameraRotation); // connect to this to get captures
++    void stillCaptured(const QImage &frame, int cameraRotation);
+ 
+     // Focus
+     void afWindowChanged(const QSize &newAfWindow);
+ 
+     // Settings
+     void settingsChanged(const Settings &settings);
++    void proControlsChanged();
+     void fpsChanged(float fps);
+ 
+ public Q_SLOTS:
+@@ -228,6 +232,9 @@ public Q_SLOTS:
+ 
+     void setFps(float fps);
+ 
++private:
++    float analogueGainScale() const;
++
+ private Q_SLOTS:
+ 	void setError(const QString &errorString);
+ 	void unsetError();
+diff --git a/src/plasmacamera/settings.cpp b/src/plasmacamera/settings.cpp
+index 5cdb68e..e0a49c0 100644
+--- a/src/plasmacamera/settings.cpp
++++ b/src/plasmacamera/settings.cpp
+@@ -4,13 +4,35 @@
+ 
+ #include "settings.h"
+ 
++#include <algorithm>
++#include <cmath>
++
+ Settings::Settings() {}
+ 
+ Settings::~Settings() {}
+ 
+ void Settings::load(const libcamera::ControlInfoMap &infoMap)
+ {
+-    reset();
++    *this = Settings{};
++    const auto offers = [&infoMap](const libcamera::Control<int32_t> &control, int32_t value) {
++        const auto info = infoMap.find(control.id());
++        if (info == infoMap.end()) {
++            return false;
++        }
++        const auto &values = info->second.values();
++        if (values.empty()) {
++            return !info->second.min().isNone() && !info->second.max().isNone()
++                && info->second.min().get<int32_t>() <= value && value <= info->second.max().get<int32_t>();
++        }
++        return std::any_of(values.begin(), values.end(), [value](const libcamera::ControlValue &entry) {
++            return entry.get<int32_t>() == value;
++        });
++    };
++    using namespace libcamera::controls;
++    m_exposureTimeModeAvailable = offers(ExposureTimeMode, ExposureTimeModeAuto)
++        && offers(ExposureTimeMode, ExposureTimeModeManual);
++    m_analogueGainModeAvailable = offers(AnalogueGainMode, AnalogueGainModeAuto)
++        && offers(AnalogueGainMode, AnalogueGainModeManual);
+ 
+     qDebug() << "Loading settings:";
+     for (const auto &[controlId, controlInfo] : infoMap) {
+@@ -113,17 +135,33 @@ void Settings::set(libcamera::ControlList &controlMap)
+         controlMap.set(libcamera::controls::ExposureValue, m_exposureValue);
+     }
+ 
+-    if (m_manualExposureTimeAvailable && m_manualExposureTime) {
+-        controlMap.set(libcamera::controls::ExposureTime, m_exposureTime);
++    using namespace libcamera::controls;
++    if (canSetExposureTime()) {
++        controlMap.set(ExposureTimeMode, m_manualExposureTime ? ExposureTimeModeManual : ExposureTimeModeAuto);
++        if (m_manualExposureTime) {
++            controlMap.set(ExposureTime, m_exposureTime);
++        }
++    }
++    if (canSetGain()) {
++        controlMap.set(AnalogueGainMode, m_manualAnalogueGain ? AnalogueGainModeManual : AnalogueGainModeAuto);
++        if (m_manualAnalogueGain) {
++            controlMap.set(AnalogueGain, m_analogueGain);
++        }
++    }
++    if (canSetContrast()) {
++        controlMap.set(Contrast, getContrast());
++    }
++    if (canSetSaturation()) {
++        controlMap.set(Saturation, getSaturation());
+     }
+-
+-    // TODO: implement the rest of the settings
+ }
+ 
+ void Settings::reset()
+ {
+     unSetAeEnable();
+     unSetExposureValue();
++    unSetExposureTime();
++    unSetGain();
+     unSetAfWindow();
+     unSetWb();
+     unSetContrast();
+@@ -357,20 +395,16 @@ int Settings::getWbTemp() const
+  */
+ bool Settings::canSetExposureTime() const
+ {
+-    return m_manualExposureTimeAvailable;
++    return m_manualExposureTimeAvailable && m_exposureTimeModeAvailable;
+ }
+ 
+ bool Settings::trySetExposureTime(const int exposureTime)
+ {
+-    if (!canSetExposureTime()) {
++    if (!canSetExposureTime() || exposureTime < m_exposureTimeMin || exposureTime > m_exposureTimeMax) {
+         return false;
+     }
+-
+-    if (m_exposureTime != exposureTime) {
+-        m_manualExposureTime = true;
+-        m_exposureTime = exposureTime;
+-    }
+-
++    m_manualExposureTime = true;
++    m_exposureTime = exposureTime;
+     return true;
+ }
+ 
+@@ -406,20 +440,16 @@ int Settings::maxExposureTime() const
+ 
+ bool Settings::canSetGain() const
+ {
+-    return m_manualAnalogueGainAvailable;
++    return m_manualAnalogueGainAvailable && m_analogueGainModeAvailable;
+ }
+ 
+ bool Settings::trySetGain(const float iso)
+ {
+-    if (!canSetGain()) {
++    if (!canSetGain() || !std::isfinite(iso) || iso < m_analogueGainMin || iso > m_analogueGainMax) {
+         return false;
+     }
+-
+-    if (m_analogueGain != iso) {
+-        m_manualAnalogueGain = true;
+-        m_analogueGain = iso;
+-    }
+-
++    m_manualAnalogueGain = true;
++    m_analogueGain = iso;
+     return true;
+ }
+ 
+@@ -461,16 +491,11 @@ bool Settings::canSetContrast() const
+ 
+ bool Settings::trySetContrast(const float contrastValue)
+ {
+-    if (!canSetContrast())
+-    {
++    if (!canSetContrast() || !std::isfinite(contrastValue) || contrastValue < m_contrastMin || contrastValue > m_contrastMax) {
+         return false;
+     }
+-
+-    if (m_contrast != contrastValue) {
+-        m_manualContrast = true;
+-        m_contrast = contrastValue;
+-    }
+-
++    m_manualContrast = true;
++    m_contrast = contrastValue;
+     return true;
+ }
+ 
+@@ -511,16 +536,11 @@ bool Settings::canSetSaturation() const
+ 
+ bool Settings::trySetSaturation(const float saturationValue)
+ {
+-    if (!canSetSaturation())
+-    {
++    if (!canSetSaturation() || !std::isfinite(saturationValue) || saturationValue < m_saturationMin || saturationValue > m_saturationMax) {
+         return false;
+     }
+-
+-    if (m_saturation != saturationValue) {
+-        m_manualSaturation = true;
+-        m_saturation = saturationValue;
+-    }
+-
++    m_manualSaturation = true;
++    m_saturation = saturationValue;
+     return true;
+ }
+ 
+diff --git a/src/plasmacamera/settings.h b/src/plasmacamera/settings.h
+index e09a764..914e2dd 100644
+--- a/src/plasmacamera/settings.h
++++ b/src/plasmacamera/settings.h
+@@ -149,6 +149,8 @@ private:
+     bool m_aeEnableDefault = true;
+     bool m_aeEnableUseDefault = true;
+     bool m_aeEnableAvailable = false;
++    bool m_exposureTimeModeAvailable = false;
++    bool m_analogueGainModeAvailable = false;
+ 
+     float m_exposureValue = 0.0f; // set range to [-2, 2] with 0.25 steps
+     float m_exposureValueMin = -2.0f;
+diff --git a/src/plasmacamera/v4l2focus.cpp b/src/plasmacamera/v4l2focus.cpp
+new file mode 100644
+index 0000000..3cc8a7c
+--- /dev/null
++++ b/src/plasmacamera/v4l2focus.cpp
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "v4l2focus.h"
++
++#include <QDir>
++#include <QFile>
++
++#include <algorithm>
++#include <cmath>
++
++#ifdef Q_OS_LINUX
++#include <cerrno>
++#include <fcntl.h>
++#include <linux/videodev2.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++
++namespace
++{
++QByteArray readProperty(const QString &path)
++{
++    QFile file(path);
++    return file.open(QIODevice::ReadOnly) ? file.read(4096) : QByteArray{};
++}
++
++int focusIoctl(int fd, unsigned long request, void *argument)
++{
++    int result;
++    do {
++        result = ioctl(fd, request, argument);
++    } while (result < 0 && errno == EINTR);
++    return result;
++}
++}
++#endif
++
++QString V4L2Focus::deviceForCamera(const QString &cameraId)
++{
++#ifdef Q_OS_LINUX
++    // The simple pipeline's Device Tree camera ID starts at /base.
++    if (!cameraId.startsWith(QStringLiteral("/base/")) || QDir::cleanPath(cameraId) != cameraId
++        || !readProperty(QStringLiteral("/proc/device-tree/compatible")).split('\0').contains("xiaomi,uke")) {
++        return {};
++    }
++    const auto lens = readProperty(QStringLiteral("/sys/firmware/devicetree") + cameraId + QStringLiteral("/lens-focus"));
++    if (lens.size() != 4 || lens == QByteArray(4, '\0')) {
++        return {};
++    }
++
++    const QDir video(QStringLiteral("/sys/class/video4linux"));
++    const auto nodes = video.entryList({QStringLiteral("v4l-subdev*")}, QDir::Dirs | QDir::NoDotAndDotDot);
++    QString match;
++    for (const QString &node : nodes) {
++        if (readProperty(video.filePath(node + QStringLiteral("/device/of_node/phandle"))) == lens) {
++            if (!match.isEmpty()) {
++                return {};
++            }
++            match = QStringLiteral("/dev/") + node;
++        }
++    }
++    if (open(match)) {
++        return match;
++    }
++#else
++    Q_UNUSED(cameraId)
++#endif
++    return {};
++}
++
++std::unique_ptr<V4L2Focus> V4L2Focus::open(const QString &device)
++{
++#ifdef Q_OS_LINUX
++    if (device.isEmpty()) {
++        return {};
++    }
++    const int fd = ::open(QFile::encodeName(device).constData(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
++    if (fd < 0) {
++        return {};
++    }
++    v4l2_queryctrl range{};
++    v4l2_control position{};
++    range.id = V4L2_CID_FOCUS_ABSOLUTE;
++    position.id = range.id;
++    if (focusIoctl(fd, VIDIOC_QUERYCTRL, &range) < 0 || range.type != V4L2_CTRL_TYPE_INTEGER
++        || (range.flags & (V4L2_CTRL_FLAG_DISABLED | V4L2_CTRL_FLAG_READ_ONLY | V4L2_CTRL_FLAG_INACTIVE))
++        || range.step != 1 || range.minimum < 0 || range.maximum <= range.minimum || range.maximum > 65535
++        || focusIoctl(fd, VIDIOC_G_CTRL, &position) < 0 || position.value < range.minimum || position.value > range.maximum) {
++        close(fd);
++        return {};
++    }
++    return std::unique_ptr<V4L2Focus>(new V4L2Focus(fd, range.minimum, range.maximum, position.value));
++#else
++    Q_UNUSED(device)
++    return {};
++#endif
++}
++
++V4L2Focus::V4L2Focus(int fd, int minimum, int maximum, int position)
++    : m_fd(fd), m_min(minimum), m_max(maximum), m_position(position)
++{
++}
++
++V4L2Focus::~V4L2Focus()
++{
++#ifdef Q_OS_LINUX
++    close(m_fd);
++#endif
++}
++
++bool V4L2Focus::move(int position)
++{
++#ifdef Q_OS_LINUX
++    if (position < m_min || position > m_max) {
++        return false;
++    }
++    v4l2_control control{};
++    control.id = V4L2_CID_FOCUS_ABSOLUTE;
++    control.value = position;
++    if (focusIoctl(m_fd, VIDIOC_S_CTRL, &control) < 0) {
++        return false;
++    }
++    m_position = position;
++    return true;
++#else
++    Q_UNUSED(position)
++    return false;
++#endif
++}
++
++std::optional<double> focusContrast(const QImage &image, const QRect &region)
++{
++    const QRect box = region.intersected(image.rect().adjusted(2, 2, -2, -2));
++    if (box.width() < 8 || box.height() < 8) {
++        return std::nullopt;
++    }
++    // Sample a small fixed grid in the selected area. Normalize brightness
++    // changes between samples and ignore clipped or near-black pixels.
++    const int dx = std::max(1, box.width() / 32);
++    const int dy = std::max(1, box.height() / 32);
++    double contrast = 0;
++    int samples = 0;
++    int usable = 0;
++    for (int y = box.top(); y <= box.bottom(); y += dy) {
++        for (int x = box.left(); x <= box.right(); x += dx) {
++            ++samples;
++            const int center = qGray(image.pixel(x, y));
++            if (center < 15 || center > 240) {
++                continue;
++            }
++            ++usable;
++            const int horizontal = qGray(image.pixel(x - 2, y)) - qGray(image.pixel(x + 2, y));
++            const int vertical = qGray(image.pixel(x, y - 2)) - qGray(image.pixel(x, y + 2));
++            contrast += std::hypot(horizontal, vertical) / (32 + center);
++        }
++    }
++    if (usable < samples / 4) {
++        return std::nullopt;
++    }
++    return contrast / usable;
++}
+diff --git a/src/plasmacamera/v4l2focus.h b/src/plasmacamera/v4l2focus.h
+new file mode 100644
+index 0000000..7efbf8c
+--- /dev/null
++++ b/src/plasmacamera/v4l2focus.h
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <QImage>
++#include <QRect>
++#include <QString>
++
++#include <memory>
++#include <optional>
++
++class V4L2Focus
++{
++public:
++    static QString deviceForCamera(const QString &cameraId);
++    static std::unique_ptr<V4L2Focus> open(const QString &device);
++    ~V4L2Focus();
++
++    V4L2Focus(const V4L2Focus &) = delete;
++    V4L2Focus &operator=(const V4L2Focus &) = delete;
++
++    bool move(int position);
++    int minimum() const { return m_min; }
++    int maximum() const { return m_max; }
++    int position() const { return m_position; }
++
++private:
++    V4L2Focus(int fd, int minimum, int maximum, int position);
++
++    int m_fd;
++    int m_min;
++    int m_max;
++    int m_position;
++};
++
++std::optional<double> focusContrast(const QImage &image, const QRect &region);
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 39e775e..7c47abf 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -114,7 +114,6 @@ void Worker::unsetCamera()
+ 
+ void Worker::capture()
+ {
+-    m_stillCaptureFrames.clear();
+     setMode(CaptureMode::StillImage);
+ }
+ 
+@@ -175,13 +174,15 @@ void Worker::unsetError()
+ 
+ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored)
+ {
+-    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId || !m_focusCrop || m_focusSerial) {
++    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId || m_focusSerial) {
+         Q_EMIT touchFocusFinished(serial, false);
+         return;
+     }
+ 
+-    m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop);
+-    if (!m_pendingFocusWindow) {
++    if (m_focusCrop) {
++        m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop);
++    }
++    if (!m_pendingFocusWindow && !startLensScan(position, viewRotation, viewMirrored)) {
+         Q_EMIT touchFocusFinished(serial, false);
+         return;
+     }
+@@ -190,9 +191,118 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+     m_focusTimeout->start();
+ }
+ 
++bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored)
++{
++    if (m_focusLensDevice.isEmpty()) {
++        return false;
++    }
++    const libcamera::Rectangle imageSize(0, 0, m_size.width(), m_size.height());
++    const auto window = focusWindow(position, viewRotation, viewMirrored, libcamera::Transform::Identity, imageSize);
++    if (!window) {
++        return false;
++    }
++
++    if (!m_focusLens) {
++        m_focusLens = V4L2Focus::open(m_focusLensDevice);
++        if (!m_focusLens) {
++            return false;
++        }
++    }
++
++    const int first = m_focusLens->minimum();
++    const int span = m_focusLens->maximum() - first;
++    LensScan scan{
++        QRect(window->x, window->y, window->width, window->height), {},
++        m_focusLens->position(), m_focusLens->position(),
++    };
++    for (int point = 0; point <= 8; ++point) {
++        const int sample = first + span * point / 8;
++        if (scan.pendingPositions.empty() || sample != scan.pendingPositions.back()) {
++            scan.pendingPositions.push_back(sample);
++        }
++    }
++    if (!m_focusLens->move(scan.pendingPositions.front())) {
++        if (!m_lensFocused) {
++            m_focusLens.reset();
++        }
++        return false;
++    }
++    scan.pendingPositions.pop_front();
++    scan.framesToSkip = 3;
++    m_lensScan = std::move(scan);
++    return true;
++}
++
++void Worker::advanceLensScan()
++{
++    if (!m_lensScan) {
++        return;
++    }
++    auto &scan = *m_lensScan;
++    if (scan.framesToSkip > 0) {
++        --scan.framesToSkip;
++        return;
++    }
++    if (scan.settling) {
++        finishFocus(true);
++        return;
++    }
++
++    if (const auto contrast = focusContrast(m_image, scan.window)) {
++        ++scan.usableSamples;
++        scan.lowestContrast = std::min(scan.lowestContrast, *contrast);
++        if (*contrast > scan.peakContrast) {
++            scan.peakContrast = *contrast;
++            scan.bestPosition = m_focusLens->position();
++        }
++    }
++
++    if (scan.pendingPositions.empty()) {
++        if (scan.usableSamples < 3 || scan.peakContrast < 0.012 || scan.peakContrast < scan.lowestContrast * 1.08) {
++            finishFocus(false);
++            return;
++        }
++
++        if (!scan.finePass) {
++            scan.finePass = true;
++            const int step = std::max(1, (m_focusLens->maximum() - m_focusLens->minimum()) / 32);
++            for (int offset : {-3, -2, -1, 1, 2, 3}) {
++                const int sample = scan.bestPosition + offset * step;
++                if (sample >= m_focusLens->minimum() && sample <= m_focusLens->maximum()) {
++                    scan.pendingPositions.push_back(sample);
++                }
++            }
++        }
++    }
++
++    scan.settling = scan.pendingPositions.empty();
++    const int nextPosition = scan.settling ? scan.bestPosition : scan.pendingPositions.front();
++    if (!m_focusLens->move(nextPosition)) {
++        finishFocus(false);
++        return;
++    }
++    if (!scan.settling) {
++        scan.pendingPositions.pop_front();
++    }
++    // Exclude requests already in flight when the lens moved.
++    scan.framesToSkip = 3;
++}
++
+ void Worker::finishFocus(bool success)
+ {
+     m_focusTimeout->stop();
++    if (m_lensScan) {
++        if (success) {
++            m_lensFocused = true;
++        } else {
++            const bool recovered = m_focusLens->move(m_lensScan->initialPosition);
++            if (!m_lensFocused || !recovered) {
++                m_focusLens.reset();
++                m_lensFocused = false;
++            }
++        }
++        m_lensScan.reset();
++    }
+     m_pendingFocusWindow.reset();
+     m_focusTriggerRequest = nullptr;
+     m_focusWatching = false;
+@@ -205,11 +315,14 @@ void Worker::finishFocus(bool success)
+ 
+ void Worker::resetFocus()
+ {
+-    const bool wasAvailable = m_focusCrop.has_value();
++    const bool wasAvailable = m_focusCrop.has_value() || !m_focusLensDevice.isEmpty();
+     m_focusCrop.reset();
+     m_focusCropMaximum.reset();
+     m_cancelFocus = false;
+     finishFocus(false);
++    m_focusLensDevice.clear();
++    m_focusLens.reset();
++    m_lensFocused = false;
+     if (wasAvailable && m_camera) {
+         Q_EMIT touchFocusAvailabilityChanged(QString::fromStdString(m_camera->id()), false);
+     }
+@@ -320,55 +433,47 @@ void Worker::requestComplete(libcamera::Request *request)
+ 
+ void Worker::processRequestDataAndEmit()
+ {
+-    // Populates m_image
+-    processRequestData();
+-
+-    // Implement photo capture
+-    if (m_mode == CaptureMode::StillImage) {
+-        const QMutexLocker lock(&m_stillCaptureFramesMutex);
+-
+-        if (m_stillCaptureFrames.length() >= 5) {
+-            return;
+-        }
+-
+-        // Add image to frames used for shot
+-        m_stillCaptureFrames.enqueue(m_image.copy());
++    if (!processRequestData()) {
++        return;
++    }
+ 
+-        // Once we reach 5 frames, emit the photo
+-        if (m_stillCaptureFrames.length() == 5) {
+-            const int cameraRotation = m_streamRotationDegrees;
+-            setMode(CaptureMode::ViewFinder);
+-            Q_EMIT stillCaptureFrames(m_stillCaptureFrames, cameraRotation);
+-        }
++    advanceLensScan();
++    if (m_mode == CaptureMode::StillImage && !m_focusSerial) {
++        setMode(CaptureMode::ViewFinder);
++        Q_EMIT stillCaptured(m_image, m_streamRotationDegrees);
+     }
+ 
+     // Emit view finder frame, m_image is moved for performance
+     Q_EMIT viewFinderFrame(std::move(m_image));
+ }
+ 
+-void Worker::processRequestData()
++bool Worker::processRequestData()
+ {
+     libcamera::Request *request;
+     {
+         // Obtain a finished request from the queue
+         const QMutexLocker lock(&m_doneMutex);
+         if (m_doneQueue.isEmpty()) {
+-            return;
++            return false;
+         }
+         request = m_doneQueue.dequeue();
+     }
+ 
+-    if (!request->buffers().count(m_stream)) {
++    const auto streamBuffer = request->buffers().find(m_stream);
++    if (streamBuffer == request->buffers().end()
++        || streamBuffer->second->metadata().status != libcamera::FrameMetadata::FrameSuccess
++        || streamBuffer->second->metadata().planes().empty()
++        || streamBuffer->second->metadata().planes().front().bytesused == 0) {
+         // Return request to the free queue for new requests
+         const QMutexLocker lock(&m_freeMutex);
+         m_freeQueue.enqueue(request);
+-        return;
++        return false;
+     }
+ 
+     updateFocusCrop(request->metadata());
+     updateFocusResult(request);
+ 
+-    libcamera::FrameBuffer *buffer = request->buffers().at(m_stream);
++    libcamera::FrameBuffer *buffer = streamBuffer->second;
+     Image *image = m_mappedBuffers[buffer].get();
+ 
+     // Load frame into m_image
+@@ -385,6 +490,7 @@ void Worker::processRequestData()
+         const QMutexLocker lock(&m_freeMutex);
+         m_freeQueue.enqueue(request);
+     }
++    return !m_image.isNull();
+ }
+ 
+ void Worker::startViewFinder()
+@@ -666,6 +772,12 @@ void Worker::configure()
+         && controls.count(libcamera::controls::AfWindows.id())) {
+         m_sensorToBuffer = m_config->orientation / *mount;
+         m_focusCropMaximum = crop;
++    } else {
++        const auto cameraId = QString::fromStdString(m_camera->id());
++        m_focusLensDevice = V4L2Focus::deviceForCamera(cameraId);
++        if (!m_focusLensDevice.isEmpty()) {
++            Q_EMIT touchFocusAvailabilityChanged(cameraId, true);
++        }
+     }
+     Q_EMIT streamRotationChanged(m_streamRotationDegrees);
+ }
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index d3de6a6..1a9265f 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -12,6 +12,8 @@
+ #include <QMetaType>
+ #include <QCameraFormat>
+ 
++#include <deque>
++#include <limits>
+ #include <memory>
+ #include <optional>
+ #include <libcamera/transform.h>
+@@ -21,6 +23,7 @@
+ #include "converter.h"
+ #include "image.h"
+ #include "settings.h"
++#include "v4l2focus.h"
+ 
+ // needed to pass shared_ptr via signals
+ Q_DECLARE_METATYPE(const std::shared_ptr<libcamera::Camera>)
+@@ -55,7 +58,7 @@ Q_SIGNALS:
+     //		- might not work properly for QQueue unless copy constructor is done recursively
+     //		- it looks like slots with queued connection might work really nicely?
+     void viewFinderFrame(const QImage &frame); // connect to this to get new frames
+-    void stillCaptureFrames(const QQueue<QImage> &frames, int cameraRotation); // connect to this to get captures
++    void stillCaptured(const QImage &frame, int cameraRotation);
+ 
+ public Q_SLOTS:
+     // Camera
+@@ -113,6 +116,8 @@ private:
+     void configure();
+     void updateFocusCrop(const libcamera::ControlList &metadata);
+     void updateFocusResult(const libcamera::Request *request);
++    bool startLensScan(QPointF position, int viewRotation, bool viewMirrored);
++    void advanceLensScan();
+     void finishFocus(bool success);
+     void resetFocus();
+ 
+@@ -130,7 +135,7 @@ private:
+     int createRequests();
+ 
+     void requestComplete(libcamera::Request *request);
+-    void processRequestData(); // convert buffers to QImage stored at m_image
++    bool processRequestData(); // convert a completed buffer to m_image
+ 
+     bool m_error = false;
+     QString m_errorString;
+@@ -151,10 +156,6 @@ private:
+     Converter m_converter;
+     libcamera::PixelFormat m_format;
+ 
+-    // Queue of images for capturing a photo
+-    QMutex m_stillCaptureFramesMutex;
+-    QQueue<QImage> m_stillCaptureFrames;
+-
+     libcamera::Stream *m_stream{};
+     libcamera::FrameBufferAllocator *m_allocator{};
+     std::map<libcamera::FrameBuffer *, std::unique_ptr<Image>> m_mappedBuffers;
+@@ -171,6 +172,23 @@ private:
+     QMutex m_doneMutex;
+     QMutex m_freeMutex;
+ 
++    struct LensScan {
++        QRect window;
++        std::deque<int> pendingPositions;
++        int initialPosition;
++        int bestPosition;
++        double peakContrast = 0.0;
++        double lowestContrast = std::numeric_limits<double>::infinity();
++        int usableSamples = 0;
++        int framesToSkip = 0;
++        bool finePass = false;
++        bool settling = false;
++    };
++    QString m_focusLensDevice;
++    std::unique_ptr<V4L2Focus> m_focusLens;
++    std::optional<LensScan> m_lensScan;
++    bool m_lensFocused = false;
++
+     QTimer *m_focusTimeout = nullptr;
+     std::optional<libcamera::Rectangle> m_focusCropMaximum;
+     std::optional<libcamera::Rectangle> m_focusCrop;
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 91de498..9665a2b 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-FileCopyrightText: 2025 Devin Lin <devin@kde.org>
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <QSaveFile>
+ #include <QScreen>
+ #include <QSize>
+ 
+@@ -295,7 +296,7 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+             disconnect(plasmaCamera, &PlasmaCamera::availableChanged, this, &PlasmaCameraManager::setReadyForCapture);
+             disconnect(plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+             disconnect(plasmaCamera, &PlasmaCamera::viewFinderFrame, this, &PlasmaCameraManager::processViewfinderFrame);
+-            disconnect(plasmaCamera, &PlasmaCamera::stillCaptureFrames, this, &PlasmaCameraManager::processCaptureImage);
++            disconnect(plasmaCamera, &PlasmaCamera::stillCaptured, this, &PlasmaCameraManager::processCaptureImage);
+         }
+ 
+         m_plasmaCamera = plasmaCamera;
+@@ -304,7 +305,7 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+             connect(plasmaCamera, &PlasmaCamera::availableChanged, this, &PlasmaCameraManager::setReadyForCapture);
+             connect(plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+             connect(plasmaCamera, &PlasmaCamera::viewFinderFrame, this, &PlasmaCameraManager::processViewfinderFrame);
+-            connect(plasmaCamera, &PlasmaCamera::stillCaptureFrames, this, &PlasmaCameraManager::processCaptureImage);
++            connect(plasmaCamera, &PlasmaCamera::stillCaptured, this, &PlasmaCameraManager::processCaptureImage);
+         }
+ 
+         Q_EMIT plasmaCameraChanged();
+@@ -601,7 +602,22 @@ void PlasmaCameraManager::updateViewfinderRotation()
+ #endif
+ }
+ 
+-void PlasmaCameraManager::processCaptureImage(const QQueue<QImage> &frames, int cameraRotation)
++int PlasmaCameraManager::photoJpegQuality() const
++{
++    return CameraSettings::self()->photoJpegQuality();
++}
++
++void PlasmaCameraManager::setPhotoJpegQuality(int quality)
++{
++    if (quality < 65 || quality > 100 || quality == photoJpegQuality()) {
++        return;
++    }
++    CameraSettings::self()->setPhotoJpegQuality(quality);
++    CameraSettings::self()->save();
++    Q_EMIT photoJpegQualityChanged();
++}
++
++void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRotation)
+ {
+     QDateTime now = QDateTime::currentDateTime();
+     if ( (m_filenamePattern==1) || (m_filenamePattern==2) ) {
+@@ -609,9 +625,7 @@ void PlasmaCameraManager::processCaptureImage(const QQueue<QImage> &frames, int
+     }
+     const QString fileName = PlasmaLibcameraUtils::generateFileName(
+         m_imageCaptureFileName, QLatin1String("jpg"), m_filenamePattern, m_outputPath);
+-    QFile file(fileName);
+-
+-    QImage image = frames.head();
++    QSaveFile file(fileName);
+ 
+     QTransform transform;
+     // Match the viewfinder by mirroring around the vertical axis of the rotated frame.
+@@ -619,13 +633,11 @@ void PlasmaCameraManager::processCaptureImage(const QQueue<QImage> &frames, int
+         transform.scale(-1, 1);
+     }
+     transform.rotate((cameraRotation + m_captureDisplayRotation) % 360);
+-    image = image.transformed(transform);
++    const QImage image = frame.transformed(transform);
+ 
+-    // TODO: set format and quality
+-    qDebug() << "saving image to " << fileName;
+-    const bool res = image.save(&file, "JPEG", 50);
+-    if (!res) {
+-        setError(0, ResourceError, QStringLiteral("Could not save to file: %1").arg(fileName));
++    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "JPEG", photoJpegQuality()) || !file.commit()) {
++        setError(m_imageCaptureNum, ResourceError, QStringLiteral("Could not save to file: %1").arg(fileName));
++        return;
+     }
+ 
+     // Write EXIF data
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 9c97979..c80c345 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -40,6 +40,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(FileFormat fileFormat READ fileFormat WRITE setFileFormat NOTIFY fileFormatChanged)
+     Q_PROPERTY(FilenamePattern filenamePattern READ filenamePattern WRITE setFilenamePattern NOTIFY filenamePatternChanged)
+     Q_PROPERTY(OutputPath outputPath READ outputPath WRITE setOutputPath NOTIFY outputPathChanged)
++    Q_PROPERTY(int photoJpegQuality READ photoJpegQuality WRITE setPhotoJpegQuality NOTIFY photoJpegQualityChanged)
+     Q_PROPERTY(Quality quality READ quality WRITE setQuality NOTIFY qualityChanged)
+ 
+     // preview and video recording
+@@ -136,6 +137,7 @@ public:
+     FileFormat fileFormat() const;
+     FilenamePattern filenamePattern() const;
+     OutputPath outputPath() const;
++    int photoJpegQuality() const;
+     Quality quality() const;
+ 
+     PlasmaCamera *plasmaCamera() const;
+@@ -177,6 +179,7 @@ Q_SIGNALS:
+     void fileFormatChanged();
+     void filenamePatternChanged();
+     void outputPathChanged();
++    void photoJpegQualityChanged();
+     void qualityChanged();
+ 
+     void plasmaCameraChanged();
+@@ -212,6 +215,7 @@ public Q_SLOTS:
+     void setFileFormat(FileFormat fileFormat);
+     void setFilenamePattern(FilenamePattern filenamePattern);
+     void setOutputPath(OutputPath outputPath);
++    void setPhotoJpegQuality(int quality);
+     void setQuality(Quality quality);
+     void setPlasmaCamera(PlasmaCamera *plasmaCamera);
+     void setVideoSink(QVideoSink *videoSink);
+@@ -235,7 +239,7 @@ private Q_SLOTS:
+     void processViewfinderFrame(const QImage &image);
+     void publishViewfinderFrame();
+     void updateViewfinderRotation();
+-    void processCaptureImage(const QQueue<QImage> &frames, int cameraRotation);
++    void processCaptureImage(const QImage &frame, int cameraRotation);
+     void processVideoFrame();
+     void updateFromOrientationSensor();
+ 
+diff --git a/tests/procontrols.cpp b/tests/procontrols.cpp
+new file mode 100644
+index 0000000..74eebd7
+--- /dev/null
++++ b/tests/procontrols.cpp
+@@ -0,0 +1,96 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "plasmacamera/settings.h"
++#include "plasmacamera/v4l2focus.h"
++
++#include <QTest>
++
++class ProControlsTest : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void modesFollowTheActiveCamera();
++    void focusMetricDistinguishesBlur();
++};
++
++void ProControlsTest::modesFollowTheActiveCamera()
++{
++    using namespace libcamera;
++    using namespace libcamera::controls;
++    const ControlInfoMap sensor({
++        {&ExposureTime, ControlInfo(ControlValue(40), ControlValue(33'500), ControlValue(8000))},
++        {&ExposureTimeMode, ControlInfo(ControlValue(ExposureTimeModeAuto), ControlValue(ExposureTimeModeManual))},
++        {&AnalogueGain, ControlInfo(ControlValue(1.0f), ControlValue(15.0f), ControlValue(2.0f))},
++        {&AnalogueGainMode, ControlInfo(ControlValue(AnalogueGainModeAuto), ControlValue(AnalogueGainModeManual))},
++        {&Contrast, ControlInfo(ControlValue(0.0f), ControlValue(2.0f), ControlValue(1.0f))},
++        {&Saturation, ControlInfo(ControlValue(0.0f), ControlValue(2.0f), ControlValue(1.0f))},
++    }, controls::controls);
++
++    Settings settings;
++    settings.load(sensor);
++    QVERIFY(settings.canSetExposureTime());
++    QVERIFY(settings.canSetGain());
++    QVERIFY(settings.trySetExposureTime(8000)); // Selecting the default value still switches to manual.
++    QVERIFY(settings.trySetGain(4.0f));
++    QVERIFY(settings.trySetContrast(0.7f));
++    QVERIFY(settings.trySetSaturation(1.2f));
++    QVERIFY(!settings.trySetExposureTime(36'000));
++    QVERIFY(!settings.trySetGain(16.0f));
++
++    ControlList manual(sensor);
++    settings.set(manual);
++    QCOMPARE(manual.get(ExposureTimeMode).value(), ExposureTimeModeManual);
++    QCOMPARE(manual.get(ExposureTime).value(), 8000);
++    QCOMPARE(manual.get(AnalogueGainMode).value(), AnalogueGainModeManual);
++    QCOMPARE(manual.get(AnalogueGain).value(), 4.0f);
++    QCOMPARE(manual.get(Contrast).value(), 0.7f);
++    QCOMPARE(manual.get(Saturation).value(), 1.2f);
++
++    settings.unSetExposureTime();
++    settings.unSetGain();
++    settings.unSetContrast();
++    settings.unSetSaturation();
++    ControlList automatic(sensor);
++    settings.set(automatic);
++    QCOMPARE(automatic.get(ExposureTimeMode).value(), ExposureTimeModeAuto);
++    QCOMPARE(automatic.get(AnalogueGainMode).value(), AnalogueGainModeAuto);
++    QVERIFY(!automatic.get(ExposureTime));
++    QVERIFY(!automatic.get(AnalogueGain));
++    QCOMPARE(automatic.get(Contrast).value(), 1.0f);
++    QCOMPARE(automatic.get(Saturation).value(), 1.0f);
++
++    const ControlInfoMap fixed({
++        {&ExposureTime, ControlInfo(ControlValue(150), ControlValue(20'000), ControlValue(3000))},
++    }, controls::controls);
++    settings.load(fixed);
++    QVERIFY(!settings.canSetExposureTime());
++    QVERIFY(!settings.canSetGain());
++    QVERIFY(!settings.canSetContrast());
++    QVERIFY(!settings.canSetSaturation());
++    ControlList other(fixed);
++    settings.set(other);
++    QVERIFY(other.empty());
++}
++
++void ProControlsTest::focusMetricDistinguishesBlur()
++{
++    QImage sharp(192, 192, QImage::Format_RGB32);
++    QImage soft(192, 192, QImage::Format_RGB32);
++    QImage dark(192, 192, QImage::Format_RGB32);
++    dark.fill(Qt::black);
++    for (int y = 0; y < sharp.height(); ++y) {
++        for (int x = 0; x < sharp.width(); ++x) {
++            const int tone = ((x / 5 + y / 5) % 2) ? 200 : 40;
++            const int blurred = 120 + (tone - 120) / 8;
++            sharp.setPixel(x, y, qRgb(tone, tone, tone));
++            soft.setPixel(x, y, qRgb(blurred, blurred, blurred));
++        }
++    }
++    const QRect target(29, 31, 103, 105);
++    QVERIFY(focusContrast(sharp, target).value() > 4 * focusContrast(soft, target).value());
++    QVERIFY(!focusContrast(dark, target));
++    QVERIFY(!focusContrast(sharp, QRect(-80, -30, 20, 20)));
++}
++
++QTEST_GUILESS_MAIN(ProControlsTest)
++#include "procontrols.moc"

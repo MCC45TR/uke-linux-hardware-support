@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+scratch=$(mktemp -d)
+trap 'find "$scratch" -depth -delete' EXIT
+export XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache" XDG_DATA_HOME="$scratch/data"
+export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_IM_MODULE=qtvirtualkeyboard
+export QT_VIRTUALKEYBOARD_LAYOUT_PATH=/usr/share/plasma/keyboard/layouts
+export QML_IMPORT_PATH="$PWD/import:$PWD/../../qml/plasma-style" LC_ALL=tr_TR.UTF-8
+timeout 40 "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input "$PWD" -platform offscreen

@@ -1,0 +1,283 @@
+From 57f94a6f6583e75ff1b4dfb3a00e08129abc4719 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 23:47:08 +0300
+Subject: [PATCH] Align recorded video with the audio clock after starts and
+ pauses
+
+---
+ src/CMakeLists.txt                   |  4 ++
+ src/plasmacamera/recordingtimeline.h | 59 ++++++++++++++++++++++++++++
+ src/plasmacameramanager.cpp          | 31 +++++++++------
+ src/plasmacameramanager.h            |  3 +-
+ tests/recordingtimeline.cpp          | 48 ++++++++++++++++++++++
+ 5 files changed, 133 insertions(+), 12 deletions(-)
+ create mode 100644 src/plasmacamera/recordingtimeline.h
+ create mode 100644 tests/recordingtimeline.cpp
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index dbbf5be..d33f73d 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -107,6 +107,10 @@ if(BUILD_TESTING AND NOT ANDROID)
+     set_tests_properties(plasma-camera-selfie-fill PROPERTIES
+         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+ 
++    add_executable(plasma-camera-recordingtimeline-test ../tests/recordingtimeline.cpp)
++    target_include_directories(plasma-camera-recordingtimeline-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    add_test(NAME plasma-camera-recordingtimeline COMMAND plasma-camera-recordingtimeline-test)
++
+     add_executable(plasma-camera-barcode-test ../tests/barcode.cpp plasmacamera/barcodescanner.cpp)
+     target_include_directories(plasma-camera-barcode-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_compile_options(plasma-camera-barcode-test PRIVATE -fexceptions)
+diff --git a/src/plasmacamera/recordingtimeline.h b/src/plasmacamera/recordingtimeline.h
+new file mode 100644
+index 0000000..ca852ba
+--- /dev/null
++++ b/src/plasmacamera/recordingtimeline.h
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <cstdint>
++#include <optional>
++
++class RecordingTimeline
++{
++public:
++    void startSegment(std::int64_t nowUs, bool hasAudio)
++    {
++        m_segmentStartUs = nowUs;
++        m_waitingForAudio = hasAudio && !m_audioTimedOut;
++    }
++
++    void stopSegment(std::int64_t nowUs)
++    {
++        if (m_segmentStartUs && !m_waitingForAudio) {
++            m_positionUs += nowUs - *m_segmentStartUs;
++        }
++        m_segmentStartUs.reset();
++        m_waitingForAudio = false;
++    }
++
++    void audioStarted(std::int64_t nowUs, std::int64_t submittedAudioUs)
++    {
++        if (m_waitingForAudio) {
++            // Qt's encoder assigns audio time from the number of submitted samples.
++            m_positionUs = submittedAudioUs;
++            m_segmentStartUs = nowUs;
++            m_waitingForAudio = false;
++        }
++    }
++
++    std::optional<std::int64_t> videoTime(std::int64_t nowUs)
++    {
++        if (!m_segmentStartUs) {
++            return {};
++        }
++        if (m_waitingForAudio) {
++            // A stalled audio source must not stop video recording indefinitely.
++            constexpr std::int64_t maximumAudioWaitUs = 500000;
++            if (nowUs - *m_segmentStartUs < maximumAudioWaitUs) {
++                return {};
++            }
++            m_waitingForAudio = false;
++            m_audioTimedOut = true;
++            m_segmentStartUs = nowUs;
++        }
++        return m_positionUs + nowUs - *m_segmentStartUs;
++    }
++
++private:
++    std::optional<std::int64_t> m_segmentStartUs;
++    std::int64_t m_positionUs = 0;
++    bool m_waitingForAudio = false;
++    bool m_audioTimedOut = false;
++};
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index df4ab9d..e497528 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -279,6 +279,7 @@ void PlasmaCameraManager::toggleVideoPause()
+     if (videoPaused()) {
+         m_recorder->record();
+     } else {
++        readRecordingAudio();
+         m_recorder->pause();
+     }
+ }
+@@ -395,7 +396,7 @@ void PlasmaCameraManager::startRecordingVideo()
+     prepareRecordingAudio();
+ 
+     m_droppedFrames = false; // reset
+-    m_prePauseRecordingUs = 0;
++    m_recordingTimeline = {};
+     m_lastVideoTimestamp = -1;
+     m_recordingFrameSize = m_recorder->videoResolution();
+     if (m_recordingFrameSize.isEmpty()) {
+@@ -403,7 +404,7 @@ void PlasmaCameraManager::startRecordingVideo()
+     } else if (m_videoFrame.size().height() > m_videoFrame.size().width()) {
+         m_recordingFrameSize.transpose();
+     }
+-    m_recordingClock.invalidate();
++    m_recordingClock.start();
+ 
+     // Set the correct rotation metadata prior to recording
+     QMediaMetaData metaData;
+@@ -422,6 +423,7 @@ void PlasmaCameraManager::stopRecordingVideo()
+     if (!isRecordingVideo()) {
+         return;
+     }
++    readRecordingAudio();
+     setIsSavingVideo(true);
+     m_recorder->stop();
+ 
+@@ -561,9 +563,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+     m_session.setRecorder(recorder);
+     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, [this]() {
+         if (m_recorder->recorderState() == QMediaRecorder::RecordingState) {
+-            m_recordingClock.start();
+             resetMeasuredVideoFps();
+-            m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
+             if (m_recordingAudio) {
+                 if (!m_recordingAudioStream) {
+                     m_recordingAudioStream = m_recordingAudio->start();
+@@ -571,20 +571,26 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+                         connect(m_recordingAudioStream, &QIODevice::readyRead, this, &PlasmaCameraManager::readRecordingAudio);
+                     }
+                 } else {
++                    // Discard samples queued while the recorder was paused.
++                    m_audioPending.clear();
++                    m_recordingAudioStream->skip(m_recordingAudioStream->bytesAvailable());
+                     m_recordingAudio->resume();
+                 }
+             }
++            m_recordingTimeline.startSegment(m_recordingClock.nsecsElapsed() / 1000, !m_recordingAudioStream.isNull());
++            m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
++            readRecordingAudio();
+         } else {
+             m_videoFrameTimer.stop();
+             if (m_recordingClock.isValid()) {
+-                m_prePauseRecordingUs += m_recordingClock.nsecsElapsed() / 1000;
+-                m_recordingClock.invalidate();
++                m_recordingTimeline.stopSegment(m_recordingClock.nsecsElapsed() / 1000);
+             }
+             if (videoPaused() && m_recordingAudio) {
+                 m_recordingAudio->suspend();
+                 m_microphoneLevel = 0;
+                 Q_EMIT microphoneLevelChanged();
+             } else {
++                m_recordingClock.invalidate();
+                 stopRecordingAudio();
+             }
+         }
+@@ -943,7 +949,7 @@ void PlasmaCameraManager::prepareRecordingAudio()
+ 
+ void PlasmaCameraManager::readRecordingAudio()
+ {
+-    if (!m_recordingAudioInput || !m_recordingAudioStream || !isRecordingVideo() || videoPaused()) {
++    if (!m_recordingClock.isValid() || !m_recordingAudioInput || !m_recordingAudioStream || !isRecordingVideo() || videoPaused()) {
+         return;
+     }
+     const auto format = m_recordingAudioInput->format();
+@@ -964,6 +970,8 @@ void PlasmaCameraManager::readRecordingAudio()
+     }
+     m_audioPending.remove(0, bytes);
+     m_audioFramesSent += buffer.frameCount();
++    m_recordingTimeline.audioStarted(m_recordingClock.nsecsElapsed() / 1000,
++                                    format.durationForFrames(m_audioFramesSent));
+     const auto *raw = buffer.constData<char>();
+     const int sampleWidth = format.bytesPerSample();
+     double peak = 0;
+@@ -1020,11 +1028,12 @@ void PlasmaCameraManager::processVideoFrame()
+         || m_frameNormalFraming != m_plasmaCamera->normalFraming()) {
+         return;
+     }
+-    // Both streams advance in active recording time. A late GUI callback
+-    // contributes a timestamp gap instead of shortening the video track.
++    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000);
++    if (!currentUs) {
++        return;
++    }
+     const qint64 frameLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
+-    const qint64 currentUs = m_prePauseRecordingUs + m_recordingClock.nsecsElapsed() / 1000;
+-    const qint64 timestamp = m_lastVideoTimestamp < 0 ? 0 : currentUs;
++    const qint64 timestamp = m_lastVideoTimestamp < 0 ? 0 : *currentUs;
+     if (m_lastVideoTimestamp >= 0 && timestamp - m_lastVideoTimestamp < frameLengthUs / 2) {
+         return;
+     }
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 7cef9db..1962ec6 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -22,6 +22,7 @@
+ #include "plasmacamera.h"
+ #include "plasmacamera/barcodescanner.h"
+ #include "plasmacamera/documentscanner.h"
++#include "plasmacamera/recordingtimeline.h"
+ 
+ class WaylandOutputOrientation;
+ 
+@@ -335,7 +336,7 @@ private:
+     QVideoFrame m_videoFrame;
+     QSize m_recordingFrameSize;
+     QElapsedTimer m_recordingClock;
+-    qint64 m_prePauseRecordingUs = 0;
++    RecordingTimeline m_recordingTimeline;
+     qint64 m_lastVideoTimestamp = -1;
+     qint64 m_videoFpsSampleStart = -1;
+     int m_videoFpsSampleFrames = 0;
+diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
+new file mode 100644
+index 0000000..859ef15
+--- /dev/null
++++ b/tests/recordingtimeline.cpp
+@@ -0,0 +1,48 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "plasmacamera/recordingtimeline.h"
++
++#include <cstdio>
++#include <cstdlib>
++
++static void check(bool condition, const char *message)
++{
++    if (!condition) {
++        std::fprintf(stderr, "%s\n", message);
++        std::exit(1);
++    }
++}
++
++int main()
++{
++    RecordingTimeline withAudio;
++    withAudio.startSegment(0, true);
++    check(!withAudio.videoTime(180000), "Video advanced during audio startup");
++    withAudio.audioStarted(240000, 20000);
++    check(withAudio.videoTime(260000) == 40000, "Video lost the first audio sample count");
++    withAudio.audioStarted(280000, 40000);
++    check(withAudio.videoTime(280000) == 60000, "A later buffer changed the segment clock");
++    withAudio.stopSegment(1320000);
++    check(!withAudio.videoTime(3000000), "Paused time reached the output");
++    withAudio.startSegment(4000000, true);
++    check(!withAudio.videoTime(4020000), "Video advanced during audio resume");
++    withAudio.audioStarted(4050000, 1080000);
++    check(withAudio.videoTime(4080000) == 1110000, "Resume ignored the encoded audio sample count");
++
++    RecordingTimeline withoutAudio;
++    withoutAudio.startSegment(0, false);
++    check(withoutAudio.videoTime(40000) == 40000, "Silent recording waited for audio");
++    withoutAudio.stopSegment(2000000);
++    withoutAudio.startSegment(9000000, false);
++    check(withoutAudio.videoTime(9040000) == 2040000, "Silent recording retained paused time");
++
++    RecordingTimeline stalledAudio;
++    stalledAudio.startSegment(0, true);
++    check(!stalledAudio.videoTime(499999), "Audio fallback started early");
++    check(stalledAudio.videoTime(500000) == 0, "An unavailable microphone prevented video recording");
++    stalledAudio.audioStarted(600000, 20000);
++    check(stalledAudio.videoTime(660000) == 160000, "Late audio jumped the fallback video clock");
++    stalledAudio.stopSegment(1500000);
++    stalledAudio.startSegment(2400000, true);
++    check(stalledAudio.videoTime(2440000) == 1040000, "A failed audio clock blocked video after pause");
++}

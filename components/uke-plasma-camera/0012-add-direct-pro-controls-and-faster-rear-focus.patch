@@ -1,0 +1,788 @@
+From c40461becb7efd0a2d2a111d127de6539f182680 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 19:10:05 +0300
+Subject: [PATCH] Expose Pro adjustments and reduce rear tap focus latency
+
+---
+ org.kde.plasma.camera.appdata.xml             |   5 +
+ po/tr/plasma-camera.po                        |  39 ++++++-
+ src/CMakeLists.txt                            |   8 ++
+ src/contents/ui/ProControlsForm.qml           |  93 +++++++++++++++
+ src/contents/ui/SettingsDialog.qml            |  79 +------------
+ .../ui/camera/CameraExtraControls.qml         | 106 ++++++++++++------
+ src/contents/ui/camera/CameraPage.qml         |   6 +-
+ src/contents/ui/camera/Viewfinder.qml         |   4 +
+ src/contents/ui/main.qml                      |   1 -
+ src/plasmacamera/focussearch.h                |  26 +++++
+ src/plasmacamera/worker.cpp                   |  63 ++++++++++-
+ src/plasmacamera/worker.h                     |  11 +-
+ src/resources.qrc                             |   1 +
+ tests/focussearch.cpp                         |  13 +++
+ 14 files changed, 332 insertions(+), 123 deletions(-)
+ create mode 100644 src/contents/ui/ProControlsForm.qml
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index ea44581..6e1dbe0 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.4.0" date="2026-12-09">
++      <description>
++        <p>Add individual viewfinder toolbar controls for Pro settings and shorten the rear focus path for repeated taps on a confirmed target.</p>
++      </description>
++    </release>
+     <release version="1.3.0" date="2026-12-09">
+       <description>
+         <p>Add normal and wide-angle front camera framing and shutter presets for motion, indoor lighting, and low light.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index a5b950f..54d6c8b 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -274,9 +274,6 @@ msgstr "Devin Lin"
+ #~ msgid "Resolution"
+ #~ msgstr "Çözünürlük"
+ 
+-#~ msgid "White balance"
+-#~ msgstr "Beyaz dengesi"
+-
+ #~ msgid "Sunlight"
+ #~ msgstr "Güneş ışığı"
+ 
+@@ -332,3 +329,39 @@ msgstr "Düşük ışık (30 ms)"
+ 
+ msgid "Manual"
+ msgstr "Elle"
++
++msgid "Pro mode"
++msgstr "Pro modu"
++
++msgid "Shutter time"
++msgstr "Enstantane"
++
++msgid "Sensor gain"
++msgstr "Sensör kazancı"
++
++msgid "Exposure compensation"
++msgstr "Pozlama telafisi"
++
++msgid "Lens position"
++msgstr "Mercek konumu"
++
++msgid "White balance"
++msgstr "Beyaz dengesi"
++
++msgid "White balance (red gain)"
++msgstr "Beyaz dengesi (kırmızı kazancı)"
++
++msgid "White balance (blue gain)"
++msgstr "Beyaz dengesi (mavi kazancı)"
++
++msgid "Contrast"
++msgstr "Kontrast"
++
++msgid "Saturation"
++msgstr "Doygunluk"
++
++msgid "Default"
++msgstr "Varsayılan"
++
++msgid "Tap to focus"
++msgstr "Dokunarak odakla"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 45d203d..65f6610 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -48,6 +48,14 @@ if(ANDROID)
+     kirigami_package_breeze_icons(ICONS
+         emblem-videos-symbolic
+         camera-photo-symbolic
++        brightness-high-symbolic
++        chronometer-symbolic
++        color-management-symbolic
++        color-picker-white-symbolic
++        contrast-symbolic
++        crosshairs-symbolic
++        view-list-details-symbolic
++        view-statistics-symbolic
+         dialog-error-symbolic
+         media-playback-start
+         media-playback-stop
+diff --git a/src/contents/ui/ProControlsForm.qml b/src/contents/ui/ProControlsForm.qml
+new file mode 100644
+index 0000000..8666302
+--- /dev/null
++++ b/src/contents/ui/ProControlsForm.qml
+@@ -0,0 +1,93 @@
++// SPDX-FileCopyrightText: 2025 Devin Lin <devin@kde.org>
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++import QtQuick
++import QtQuick.Layouts
++import QtQuick.Controls as QQC2
++import org.kde.kirigami as Kirigami
++import org.kde.plasmacamera
++
++Kirigami.FormLayout {
++    id: root
++
++    required property PlasmaCamera camera
++    property string selectedGroup: ""
++
++    QQC2.ComboBox {
++        id: exposurePreset
++
++        readonly property var controls: root.camera.proControls
++        readonly property var shutter: controls.shutter
++        readonly property var exposureOptions: [
++            { label: i18n("Auto"), shutterUs: 0 },
++            { label: i18n("Motion (1/250 s)"), shutterUs: 4000 },
++            { label: i18n("Indoor 50 Hz (1/100 s)"), shutterUs: 10000 },
++            { label: i18n("Indoor 60 Hz (1/120 s)"), shutterUs: 8333 },
++            { label: i18n("Low light (30 ms)"), shutterUs: 30000 }
++        ]
++
++        Kirigami.FormData.label: i18n("Exposure preset")
++        Accessible.name: Kirigami.FormData.label
++        visible: shutter !== undefined && (root.selectedGroup === "" || root.selectedGroup === "exposurePreset")
++        enabled: visible && root.camera.available && !root.camera.busy
++        textRole: "label"
++        model: shutter ? exposureOptions.filter(option => option.shutterUs === 0
++            || (shutter.minimum * 1000 - 0.5 <= option.shutterUs
++                && option.shutterUs <= shutter.maximum * 1000 + 0.5)) : []
++        currentIndex: {
++            if (!shutter || controls.gain?.manual || controls.exposureValue?.manual)
++                return -1;
++            const shutterUs = shutter.manual ? Math.round(shutter.current * 1000) : 0;
++            return model.findIndex(option => option.shutterUs === shutterUs);
++        }
++        displayText: currentIndex >= 0 ? currentText : i18n("Manual")
++        onActivated: index => root.camera.applyExposurePreset(model[index].shutterUs)
++    }
++
++    Repeater {
++        model: [
++            { key: "shutter", label: i18n("Shutter time"), unit: i18nc("milliseconds", "ms"), step: 0.05, defaultLabel: i18n("Auto") },
++            { key: "gain", label: i18n("Sensor gain"), unit: i18nc("multiplication factor", "×"), step: 0.125, defaultLabel: i18n("Auto") },
++            { key: "exposureValue", label: i18n("Exposure compensation"), unit: i18nc("exposure value", "EV"), step: 0.25, defaultLabel: i18n("Default") },
++            { key: "focus", label: i18n("Lens position"), unit: "%", step: 1, defaultLabel: i18n("Tap to focus") },
++            { key: "whiteBalanceRed", label: i18n("White balance (red gain)"), unit: i18nc("multiplication factor", "×"), step: 0.01, defaultLabel: i18n("Auto") },
++            { key: "whiteBalanceBlue", label: i18n("White balance (blue gain)"), unit: i18nc("multiplication factor", "×"), step: 0.01, defaultLabel: "" },
++            { key: "contrast", label: i18n("Contrast"), unit: "", step: 0.05, defaultLabel: i18n("Default") },
++            { key: "saturation", label: i18n("Saturation"), unit: "", step: 0.05, defaultLabel: i18n("Default") }
++        ]
++
++        delegate: RowLayout {
++            id: proRow
++            required property var modelData
++            readonly property var control: root.camera.proControls[modelData.key]
++            visible: control !== undefined && (root.selectedGroup === "" || root.selectedGroup === modelData.key
++                || (root.selectedGroup === "whiteBalance" && modelData.key.startsWith("whiteBalance")))
++            enabled: visible && root.camera.available && !root.camera.busy
++            Kirigami.FormData.label: modelData.label
++            Kirigami.FormData.buddyFor: setting
++
++            QQC2.Slider {
++                id: setting
++                Layout.fillWidth: true
++                Accessible.name: proRow.modelData.label
++                enabled: proRow.control?.manual ?? false
++                from: proRow.control?.minimum ?? 0
++                to: proRow.control?.maximum ?? 1
++                value: proRow.control?.current ?? 0
++                stepSize: proRow.modelData.step
++                onMoved: root.camera.setProControl(proRow.modelData.key, value, false)
++            }
++            QQC2.Label {
++                text: i18nc("camera control value and unit", "%1 %2",
++                    Number(setting.value).toLocaleString(Qt.locale(), "f", 2), proRow.modelData.unit).trim()
++            }
++            QQC2.CheckBox {
++                visible: text.length > 0
++                text: proRow.modelData.defaultLabel
++                Accessible.name: i18nc("automatic/default state of a camera control", "%1: %2", proRow.modelData.label, text)
++                checked: !(proRow.control?.manual ?? false)
++                onToggled: root.camera.setProControl(proRow.modelData.key, setting.value, checked)
++            }
++        }
++    }
++}
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index bc65ad4..e601d24 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -133,83 +133,8 @@ Kirigami.MenuDialog {
+             standardButtons: Kirigami.Dialog.Close
+             onClosed: proControlsLoader.active = false
+ 
+-            Kirigami.FormLayout {
+-                QQC2.ComboBox {
+-                    id: exposurePreset
+-
+-                    readonly property var controls: root.camera.proControls
+-                    readonly property var shutter: controls.shutter
+-                    readonly property var exposureOptions: [
+-                        { label: i18n("Auto"), shutterUs: 0 },
+-                        { label: i18n("Motion (1/250 s)"), shutterUs: 4000 },
+-                        { label: i18n("Indoor 50 Hz (1/100 s)"), shutterUs: 10000 },
+-                        { label: i18n("Indoor 60 Hz (1/120 s)"), shutterUs: 8333 },
+-                        { label: i18n("Low light (30 ms)"), shutterUs: 30000 }
+-                    ]
+-
+-                    Kirigami.FormData.label: i18n("Exposure preset")
+-                    Accessible.name: Kirigami.FormData.label
+-                    visible: shutter !== undefined
+-                    enabled: visible && root.camera.available && !root.camera.busy
+-                    textRole: "label"
+-                    model: shutter ? exposureOptions.filter(option => option.shutterUs === 0
+-                        || (shutter.minimum * 1000 - 0.5 <= option.shutterUs
+-                            && option.shutterUs <= shutter.maximum * 1000 + 0.5)) : []
+-                    currentIndex: {
+-                        if (!shutter || controls.gain?.manual || controls.exposureValue?.manual)
+-                            return -1;
+-                        const shutterUs = shutter.manual ? Math.round(shutter.current * 1000) : 0;
+-                        return model.findIndex(option => option.shutterUs === shutterUs);
+-                    }
+-                    displayText: currentIndex >= 0 ? currentText : i18n("Manual")
+-                    onActivated: index => root.camera.applyExposurePreset(model[index].shutterUs)
+-                }
+-
+-                Repeater {
+-                    model: [
+-                        { key: "shutter", label: i18n("Shutter time"), unit: i18nc("milliseconds", "ms"), step: 0.05, defaultLabel: i18n("Auto") },
+-                        { key: "gain", label: i18n("Sensor gain"), unit: i18nc("multiplication factor", "×"), step: 0.125, defaultLabel: i18n("Auto") },
+-                        { key: "exposureValue", label: i18n("Exposure compensation"), unit: i18nc("exposure value", "EV"), step: 0.25, defaultLabel: i18n("Default") },
+-                        { key: "focus", label: i18n("Lens position"), unit: "%", step: 1, defaultLabel: i18n("Tap to focus") },
+-                        { key: "whiteBalanceRed", label: i18n("White balance (red gain)"), unit: i18nc("multiplication factor", "×"), step: 0.01, defaultLabel: i18n("Auto") },
+-                        { key: "whiteBalanceBlue", label: i18n("White balance (blue gain)"), unit: i18nc("multiplication factor", "×"), step: 0.01, defaultLabel: "" },
+-                        { key: "contrast", label: i18n("Contrast"), unit: "", step: 0.05, defaultLabel: i18n("Default") },
+-                        { key: "saturation", label: i18n("Saturation"), unit: "", step: 0.05, defaultLabel: i18n("Default") }
+-                    ]
+-
+-                    delegate: RowLayout {
+-                        id: proRow
+-                        required property var modelData
+-                        readonly property var control: root.camera.proControls[modelData.key]
+-                        visible: control !== undefined
+-                        enabled: visible && root.camera.available && !root.camera.busy
+-                        Kirigami.FormData.label: modelData.label
+-                        Kirigami.FormData.buddyFor: setting
+-
+-                        QQC2.Slider {
+-                            id: setting
+-                            Layout.fillWidth: true
+-                            Accessible.name: proRow.modelData.label
+-                            enabled: proRow.control?.manual ?? false
+-                            from: proRow.control?.minimum ?? 0
+-                            to: proRow.control?.maximum ?? 1
+-                            value: proRow.control?.current ?? 0
+-                            stepSize: proRow.modelData.step
+-                            onMoved: root.camera.setProControl(proRow.modelData.key, value, false)
+-                        }
+-                        QQC2.Label {
+-                            text: i18nc("camera control value and unit", "%1 %2",
+-                                Number(setting.value).toLocaleString(Qt.locale(), "f", 2), proRow.modelData.unit).trim()
+-                        }
+-                        QQC2.CheckBox {
+-                            visible: text.length > 0
+-                            text: proRow.modelData.defaultLabel
+-                            Accessible.name: i18nc("automatic/default state of a camera control", "%1: %2", proRow.modelData.label, text)
+-                            checked: !(proRow.control?.manual ?? false)
+-                            onToggled: root.camera.setProControl(proRow.modelData.key, setting.value, checked)
+-                        }
+-                    }
+-                }
++            ProControlsForm {
++                camera: root.camera
+             }
+         }
+     }
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 7ce08dc..dd938a0 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -4,25 +4,35 @@
+ import QtQuick
+ import QtQuick.Controls as QQC2
+ import QtQuick.Layouts
+-import QtMultimedia
+ 
+ import org.kde.kirigami as Kirigami
+ import org.kde.plasmacamera
+-import org.kde.kirigamiaddons.components as Components
++import ".."
+ 
+ Rectangle {
+     id: root
+ 
+     required property bool audioRecordingEnabled
+     required property bool audioRecordingEnabledShown
+-    required property bool exposureValueEnabled
+-    required property bool proModeEnabled
+     required property PlasmaCamera camera
+     required property bool frontFramingEnabled
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
+-    signal exposureValueRequested(value: real)
+-    signal proModeRequested()
++
++    readonly property var proControls: camera.proControls
++    readonly property real controlSize: Kirigami.Units.gridUnit * 2
++    property string selectedGroup: ""
++    readonly property bool hasFrontFraming: camera.available && camera.frontCamera
++
++    Connections {
++        target: root.camera
++        function onCameraDeviceChanged() { root.selectedGroup = ""; }
++        function onAvailableChanged() {
++            if (!root.camera.available) {
++                root.selectedGroup = "";
++            }
++        }
++    }
+ 
+     height: controlsLayout.implicitHeight
+     color: Qt.rgba(0, 0, 0, 0.3)
+@@ -38,7 +48,7 @@ Rectangle {
+         Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+ 
+         RowLayout {
+-            id: controlsRow
++            visible: root.hasFrontFraming || root.audioRecordingEnabledShown
+ 
+             spacing: Kirigami.Units.largeSpacing
+             Layout.fillWidth: true
+@@ -48,7 +58,7 @@ Rectangle {
+             Item { Layout.fillWidth: true }
+ 
+             RowLayout {
+-                visible: root.camera.available && root.camera.frontCamera
++                visible: root.hasFrontFraming
+                 enabled: root.frontFramingEnabled && root.camera.touchFocusState !== PlasmaCamera.Focusing
+                 spacing: Kirigami.Units.smallSpacing
+ 
+@@ -71,13 +81,6 @@ Rectangle {
+                 }
+             }
+ 
+-            QQC2.ToolButton {
+-                visible: root.proModeEnabled
+-                text: i18n("Pro")
+-                Accessible.name: i18n("Open Pro mode")
+-                onClicked: root.proModeRequested()
+-            }
+-
+             QQC2.ToolButton {
+                 id: audioRecordingButton
+                 icon.name: root.audioRecordingEnabled ? 'microphone-sensitivity-high-symbolic' : 'microphone-sensitivity-muted-symbolic'
+@@ -91,29 +94,66 @@ Rectangle {
+                 QQC2.ToolTip.text: text
+             }
+ 
+-            QQC2.ToolButton {
+-                id: exposureControlsButton
+-                icon.name: 'lighttable' // TODO: find better icon
+-                icon.color: "white"
+-                text: i18n("Exposure")
+-                display: QQC2.ToolButton.IconOnly
+-                visible: root.exposureValueEnabled
+-                onClicked: exposureSelectStrip.shown = !exposureSelectStrip.shown
+-
+-                QQC2.ToolTip.visible: down
+-                QQC2.ToolTip.text: text
+-            }
+-
+             Item { Layout.fillWidth: true }
+         }
+ 
+-        ExposureSelectStrip {
+-            id: exposureSelectStrip
+-            visible: root.exposureValueEnabled
+-            shown: false // Set by exposureControlsButton
++        GridLayout {
++            id: proToolbar
++            Layout.alignment: Qt.AlignHCenter
++            Layout.topMargin: Kirigami.Units.smallSpacing
++            Layout.bottomMargin: Kirigami.Units.smallSpacing
++            columnSpacing: Kirigami.Units.smallSpacing
++            rowSpacing: Kirigami.Units.smallSpacing
++            columns: Math.max(1, Math.floor((root.width - Kirigami.Units.smallSpacing)
++                / (root.controlSize + columnSpacing)))
++            visible: root.camera.available && Object.keys(root.proControls).length > 0
++
++            Repeater {
++                model: [
++                    { group: "exposurePreset", capability: "shutter", label: i18n("Exposure preset"), icon: "view-list-details-symbolic" },
++                    { group: "shutter", capability: "shutter", label: i18n("Shutter time"), icon: "chronometer-symbolic" },
++                    { group: "gain", capability: "gain", label: i18n("Sensor gain"), icon: "view-statistics-symbolic" },
++                    { group: "exposureValue", capability: "exposureValue", label: i18n("Exposure compensation"), icon: "brightness-high-symbolic" },
++                    { group: "focus", capability: "focus", label: i18n("Lens position"), icon: "crosshairs-symbolic" },
++                    { group: "whiteBalance", capability: "whiteBalanceRed", label: i18n("White balance"), icon: "color-picker-white-symbolic" },
++                    { group: "contrast", capability: "contrast", label: i18n("Contrast"), icon: "contrast-symbolic" },
++                    { group: "saturation", capability: "saturation", label: i18n("Saturation"), icon: "color-management-symbolic" }
++                ]
++
++                delegate: QQC2.ToolButton {
++                    required property var modelData
++                    visible: root.proControls[modelData.capability] !== undefined
++                    enabled: !root.camera.busy && (modelData.group !== "focus" || root.camera.touchFocusState !== PlasmaCamera.Focusing)
++                    Layout.preferredWidth: root.controlSize
++                    Layout.preferredHeight: root.controlSize
++                    text: modelData.label
++                    display: QQC2.ToolButton.IconOnly
++                    icon.name: modelData.icon
++                    icon.color: Kirigami.Theme.textColor
++                    checkable: true
++                    checked: root.selectedGroup === modelData.group
++                    onClicked: root.selectedGroup = checked ? modelData.group : ""
++                    QQC2.ToolTip.visible: hovered || down
++                    QQC2.ToolTip.text: text
++                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
++                }
++            }
++        }
+ 
+-            onExposureValueRequested: (value) => root.exposureValueRequested(value)
++        Loader {
++            Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
++            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
++            Layout.leftMargin: Kirigami.Units.mediumSpacing
++            Layout.rightMargin: Kirigami.Units.mediumSpacing
++            Layout.bottomMargin: Kirigami.Units.smallSpacing
++            active: root.selectedGroup !== "" && root.camera.available
++            visible: active
++
++            sourceComponent: ProControlsForm {
++                camera: root.camera
++                selectedGroup: root.selectedGroup
++            }
+         }
+     }
+ }
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index a914666..0902d55 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -26,7 +26,6 @@ Kirigami.Page {
+     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+ 
+     required property PlasmaCamera camera
+-    signal proModeRequested()
+ 
+     enum CaptureMode {
+         Photo,
+@@ -114,6 +113,7 @@ Kirigami.Page {
+         camera: root.camera
+         captureSession: root.captureSession
+         bottomMargin: controlContainer.height
++        topControlsHeight: cameraExtraControls.height
+ 
+         // Header controls
+         CameraExtraControls {
+@@ -124,14 +124,10 @@ Kirigami.Page {
+ 
+             audioRecordingEnabled: root.captureSession.audioRecordingEnabled
+             audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+-            exposureValueEnabled: root.camera.exposureValueAvailable
+-            proModeEnabled: root.camera.available && !root.camera.busy && Object.keys(root.camera.proControls).length > 0
+             camera: root.camera
+             frontFramingEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+ 
+-            onExposureValueRequested: (value) => root.camera.exposureValue = value;
+-            onProModeRequested: root.proModeRequested()
+             onAudioEnabledChangeRequested: (enabled) => root.captureSession.audioRecordingEnabled = enabled;
+         }
+ 
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index d94d649..21cbbca 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -18,6 +18,7 @@ Rectangle {
+     required property PlasmaCamera camera
+     required property PlasmaCameraManager captureSession
+     property real bottomMargin: 0
++    property real topControlsHeight: 0
+ 
+     property alias videoSink: viewfinder.videoSink
+ 
+@@ -62,6 +63,9 @@ Rectangle {
+             if (point.x < 0 || point.y < 0 || point.x >= focusArea.width || point.y >= focusArea.height) {
+                 return;
+             }
++            if (focusArea.mapToItem(root, point).y < root.topControlsHeight) {
++                return;
++            }
+             const normalized = Qt.point(point.x / focusArea.width, point.y / focusArea.height);
+             if (root.camera.focusAt(normalized, root.captureSession.currentFrameRotation, root.captureSession.currentFrameMirrored)) {
+                 root.focusPoint = focusArea.mapToItem(root, point);
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 1d100e4..2b29017 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -24,7 +24,6 @@ Kirigami.ApplicationWindow {
+     pageStack.initialPage: CameraPage {
+         id: cameraPage
+         camera: mainCamera
+-        onProModeRequested: settingsDialog.openProMode()
+     }
+ 
+     function openSettings() {
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+index f75b339..a98a229 100644
+--- a/src/plasmacamera/focussearch.h
++++ b/src/plasmacamera/focussearch.h
+@@ -3,12 +3,38 @@
+ #pragma once
+ 
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <cstdint>
+ #include <map>
+ #include <optional>
+ #include <utility>
+ 
++constexpr std::int64_t focusObservedInterval(std::int64_t previous, std::int64_t current)
++{
++    const auto interval = std::max(previous, current);
++    if (std::min(previous, current) < 10000 || interval > 100000
++        || interval - std::min(previous, current) > interval / 5) {
++        return 0;
++    }
++    return interval;
++}
++
++using FocusScene = std::array<int, 64>;
++
++inline bool focusSceneMatches(const FocusScene &reference, const FocusScene &current)
++{
++    int total = 0;
++    for (std::size_t i = 0; i < reference.size(); ++i) {
++        const int difference = std::abs(reference[i] - current[i]);
++        if (difference > 12) {
++            return false;
++        }
++        total += difference;
++    }
++    return total <= 4 * int(reference.size());
++}
++
+ constexpr std::int64_t focusFrameDelay(std::int64_t frame, std::int64_t exposure)
+ {
+     if (frame < 10000 || frame > 100000)
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index e16d658..01e88d6 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -43,6 +43,18 @@ static qint64 monotonicNanoseconds()
+         std::chrono::steady_clock::now().time_since_epoch()).count();
+ }
+ 
++static FocusScene focusScene(const QImage &image, const QRect &area)
++{
++    FocusScene scene{};
++    const QImage sample = image.copy(area).scaled(8, 8, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
++    for (int y = 0; y < sample.height(); ++y) {
++        for (int x = 0; x < sample.width(); ++x) {
++            scene[y * 8 + x] = qGray(sample.pixel(x, y));
++        }
++    }
++    return scene;
++}
++
+ Q_LOGGING_CATEGORY(focusLog, "uke.camera.focus", QtWarningMsg)
+ 
+ Worker::Worker() = default;
+@@ -208,6 +220,7 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+         m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop,
+                                           6, visibleCameraArea(m_size, m_normalFraming));
+     }
++    const bool lensWasOpen = bool(m_focusLens);
+     if (!m_pendingFocusWindow && !startLensScan(position, viewRotation, viewMirrored, deadline)) {
+         Q_EMIT touchFocusFinished(serial, false);
+         return;
+@@ -215,6 +228,24 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+ 
+     m_focusSerial = serial;
+     m_focusTimeout->start(m_lensScan ? int(deadline.remainingTime()) : 3000);
++    if (!m_lensScan || !lensWasOpen || !freshFocusFrame()) {
++        return;
++    }
++
++    const auto &window = m_lensScan->window;
++    if (m_lastLensLock && m_lastLensLock->window == window
++        && m_captureTimestamp > m_lastLensLock->timestamp
++        && m_captureTimestamp - m_lastLensLock->timestamp <= 2'000'000'000) {
++        const auto detail = focusContrast(m_image, window);
++        if (detail && *detail >= m_lastLensLock->contrast * 0.96
++            && focusSceneMatches(m_lastLensLock->scene, focusScene(m_image, window))
++            && !deadline.hasExpired()) {
++            finishFocus(true, true);
++            return;
++        }
++    }
++    // Score the already delivered preview frame before waiting for a new one.
++    advanceLensScan();
+ }
+ 
+ void Worker::setManualFocus(const QString &cameraId, double position, bool useCurrent)
+@@ -233,6 +264,7 @@ void Worker::setManualFocus(const QString &cameraId, double position, bool useCu
+     const int minimum = m_focusLens->minimum();
+     const int span = m_focusLens->maximum() - minimum;
+     const int target = useCurrent ? m_focusLens->position() : minimum + qRound(position * span);
++    m_lastLensLock.reset();
+     if (!moveFocusLens(target)) {
+         if (!m_lensFocused) {
+             m_focusLens.reset();
+@@ -275,6 +307,7 @@ bool Worker::moveFocusLens(int position)
+     if (!m_focusLens->move(position))
+         return false;
+ 
++    m_lastLensLock.reset();
+     m_lensMovedAt = monotonicNanoseconds();
+     m_lensFramesToSkip = 3;
+     return true;
+@@ -291,6 +324,14 @@ bool Worker::focusFrameSettled() const
+         ? m_captureTimestamp - m_lensMovedAt >= delay * 1000 : m_lensFramesToSkip == 0;
+ }
+ 
++bool Worker::freshFocusFrame() const
++{
++    const auto age = monotonicNanoseconds() - m_captureTimestamp;
++    const qint64 interval = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
++    return !m_image.isNull() && m_captureTimestamp > 0 && age >= 0 && age <= interval * 1000
++        && focusFrameSettled();
++}
++
+ void Worker::advanceLensScan()
+ {
+     if (!m_lensScan)
+@@ -313,17 +354,24 @@ void Worker::advanceLensScan()
+         finishFocus(false);
+ }
+ 
+-void Worker::finishFocus(bool success)
++void Worker::finishFocus(bool success, bool reused)
+ {
+     m_focusTimeout->stop();
+     if (m_lensScan) {
+         const auto elapsed = FocusSearch::maximumDurationMs + QDeadlineTimer::current(Qt::PreciseTimer).deadline()
+             - m_lensScan->deadline.deadline();
+-        qCInfo(focusLog) << "Rear touch focus" << (success ? "locked" : "did not lock") << "in" << elapsed
++        qCInfo(focusLog) << "Rear touch focus" << (reused ? "reused lock" : success ? "locked" : "did not lock") << "in" << elapsed
+                          << "ms after" << m_lensScan->search.sampleCount() << "positions";
+         if (success) {
+             m_lensFocused = true;
++            if (!reused) {
++                if (const auto contrast = focusContrast(m_image, m_lensScan->window)) {
++                    m_lastLensLock = LensLock{m_lensScan->window, focusScene(m_image, m_lensScan->window),
++                                              *contrast, m_captureTimestamp};
++                }
++            }
+         } else {
++            m_lastLensLock.reset();
+             const bool recovered = moveFocusLens(m_lensScan->search.initialPosition());
+             if (!m_lensFocused || !recovered) {
+                 m_focusLens.reset();
+@@ -352,6 +400,8 @@ void Worker::resetFocus()
+     m_focusLensDevice.clear();
+     m_captureTimestamp = 0;
+     m_frameDuration = 0;
++    m_previousFrameInterval = 0;
++    m_lastLensLock.reset();
+     m_exposureTime = 0;
+     m_lensMovedAt = 0;
+     m_lensFramesToSkip = 0;
+@@ -511,8 +561,15 @@ bool Worker::processRequestData()
+     updateFocusResult(request);
+ 
+     libcamera::FrameBuffer *buffer = streamBuffer->second;
+-    m_captureTimestamp = request->metadata().get(libcamera::controls::SensorTimestamp).value_or(0);
++    const auto timestamp = request->metadata().get(libcamera::controls::SensorTimestamp).value_or(0);
++    const auto interval = timestamp > m_captureTimestamp && m_captureTimestamp > 0
++        ? (timestamp - m_captureTimestamp) / 1000 : 0;
++    m_captureTimestamp = timestamp;
+     m_frameDuration = request->metadata().get(libcamera::controls::FrameDuration).value_or(0);
++    if (!m_frameDuration) {
++        m_frameDuration = focusObservedInterval(m_previousFrameInterval, interval);
++    }
++    m_previousFrameInterval = interval;
+     m_exposureTime = request->metadata().get(libcamera::controls::ExposureTime).value_or(0);
+     Image *image = m_mappedBuffers[buffer].get();
+ 
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 9d1c12a..1ced558 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -123,8 +123,9 @@ private:
+     bool startLensScan(QPointF position, int viewRotation, bool viewMirrored, QDeadlineTimer deadline);
+     bool moveFocusLens(int position);
+     bool focusFrameSettled() const;
++    bool freshFocusFrame() const;
+     void advanceLensScan();
+-    void finishFocus(bool success);
++    void finishFocus(bool success, bool reused = false);
+     void resetFocus();
+ 
+     static const QList<libcamera::PixelFormat> &getNativeFormats();
+@@ -185,12 +186,20 @@ private:
+         FocusSearch search;
+         QDeadlineTimer deadline;
+     };
++    struct LensLock {
++        QRect window;
++        FocusScene scene;
++        double contrast;
++        qint64 timestamp;
++    };
+     QString m_focusLensDevice;
+     std::unique_ptr<V4L2Focus> m_focusLens;
+     std::optional<LensScan> m_lensScan;
++    std::optional<LensLock> m_lastLensLock;
+     bool m_lensFocused = false;
+     qint64 m_captureTimestamp = 0;
+     qint64 m_frameDuration = 0;
++    qint64 m_previousFrameInterval = 0;
+     qint64 m_exposureTime = 0;
+     qint64 m_lensMovedAt = 0;
+     int m_lensFramesToSkip = 0;
+diff --git a/src/resources.qrc b/src/resources.qrc
+index e1a8176..cff6b13 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -7,6 +7,7 @@
+     <qresource prefix="/">
+         <file alias="main.qml">contents/ui/main.qml</file>
+         <file alias="SettingsDialog.qml">contents/ui/SettingsDialog.qml</file>
++        <file alias="ProControlsForm.qml">contents/ui/ProControlsForm.qml</file>
+         <file alias="ZoomControl.qml">contents/ui/ZoomControl.qml</file>
+ 
+         <file alias="camera/CameraControls.qml">contents/ui/camera/CameraControls.qml</file>
+diff --git a/tests/focussearch.cpp b/tests/focussearch.cpp
+index 8cd53bd..608ea6e 100644
+--- a/tests/focussearch.cpp
++++ b/tests/focussearch.cpp
+@@ -51,6 +51,19 @@ int main()
+     check(focusFrameDelay(33000, 34000) == 66000, "Long exposure lost its full-frame guard");
+     check(focusFrameDelay(33000, 0) == 66000 && focusFrameDelay(0, 10000) == 0,
+           "Missing metadata lost the conservative settling fallback");
++    check(focusObservedInterval(33000, 33750) == 33750, "Stable cadence did not use the longer interval");
++    check(focusObservedInterval(33000, 66000) == 0 && focusObservedInterval(0, 33000) == 0,
++          "A gap or missing timestamp was treated as stable cadence");
++
++    FocusScene reference{};
++    reference.fill(90);
++    FocusScene same{};
++    same.fill(93);
++    check(focusSceneMatches(reference, same), "Small luma changes invalidated the same scene");
++    same[10] = 120;
++    check(!focusSceneMatches(reference, same), "A local scene change retained a cached lock");
++    same.fill(96);
++    check(!focusSceneMatches(reference, same), "A global scene change retained a cached lock");
+ 
+     const auto curve = [](int target) {
+         return [target](int position, bool) -> std::optional<double> {

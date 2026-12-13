@@ -1,0 +1,563 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index ad5c212..d9a9ed1 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.2.0" date="2026-12-08">
++      <description>
++        <p>Open Pro mode from the viewfinder and adjust supported white balance, exposure and rear lens controls.</p>
++      </description>
++    </release>
+     <release version="1.1.1" date="2026-12-07">
+       <description>
+         <p>Keep the Pro and photo quality dialogs open when the settings menu closes.</p>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index af4a681..e02d70e 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -18,6 +18,11 @@ Kirigami.MenuDialog {
+     property PlasmaCamera camera
+     property PlasmaCameraManager cameraManager
+ 
++    function openProMode() {
++        proControlsLoader.active = true;
++        proControlsLoader.item.open();
++    }
++
+     actions: [
+         Kirigami.Action {
+             text: i18n("Select camera")
+@@ -30,13 +35,10 @@ Kirigami.MenuDialog {
+         },
+ 
+         Kirigami.Action {
+-            text: i18n("Pro controls")
++            text: i18n("Pro mode")
+             icon.name: "configure-symbolic"
+             enabled: root.camera && root.camera.available && Object.keys(root.camera.proControls).length > 0
+-            onTriggered: {
+-                proControlsLoader.active = true;
+-                proControlsLoader.item.open();
+-            }
++            onTriggered: root.openProMode()
+         },
+ 
+         Kirigami.Action {
+@@ -125,7 +127,7 @@ Kirigami.MenuDialog {
+         active: false
+ 
+         sourceComponent: Kirigami.Dialog {
+-            title: i18n("Pro controls")
++            title: i18n("Pro mode")
+             parent: root.parent
+             preferredWidth: Kirigami.Units.gridUnit * 22
+             standardButtons: Kirigami.Dialog.Close
+@@ -136,6 +138,10 @@ Kirigami.MenuDialog {
+                     model: [
+                         { key: "shutter", label: i18n("Shutter time"), unit: i18nc("milliseconds", "ms"), step: 0.05, defaultLabel: i18n("Auto") },
+                         { key: "gain", label: i18n("Sensor gain"), unit: i18nc("multiplication factor", "×"), step: 0.125, defaultLabel: i18n("Auto") },
++                        { key: "exposureValue", label: i18n("Exposure compensation"), unit: i18nc("exposure value", "EV"), step: 0.25, defaultLabel: i18n("Default") },
++                        { key: "focus", label: i18n("Lens position"), unit: "%", step: 1, defaultLabel: i18n("Tap to focus") },
++                        { key: "whiteBalanceRed", label: i18n("White balance (red gain)"), unit: i18nc("multiplication factor", "×"), step: 0.01, defaultLabel: i18n("Auto") },
++                        { key: "whiteBalanceBlue", label: i18n("White balance (blue gain)"), unit: i18nc("multiplication factor", "×"), step: 0.01, defaultLabel: "" },
+                         { key: "contrast", label: i18n("Contrast"), unit: "", step: 0.05, defaultLabel: i18n("Default") },
+                         { key: "saturation", label: i18n("Saturation"), unit: "", step: 0.05, defaultLabel: i18n("Default") }
+                     ]
+@@ -165,6 +171,7 @@ Kirigami.MenuDialog {
+                                 Number(setting.value).toLocaleString(Qt.locale(), "f", 2), proRow.modelData.unit).trim()
+                         }
+                         QQC2.CheckBox {
++                            visible: text.length > 0
+                             text: proRow.modelData.defaultLabel
+                             Accessible.name: i18nc("automatic/default state of a camera control", "%1: %2", proRow.modelData.label, text)
+                             checked: !(proRow.control?.manual ?? false)
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 697e782..66c6a0c 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -16,9 +16,11 @@ Rectangle {
+     required property bool audioRecordingEnabled
+     required property bool audioRecordingEnabledShown
+     required property bool exposureValueEnabled
++    required property bool proModeEnabled
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
+     signal exposureValueRequested(value: real)
++    signal proModeRequested()
+ 
+     height: controlsLayout.implicitHeight
+     color: Qt.rgba(0, 0, 0, 0.3)
+@@ -43,6 +45,13 @@ Rectangle {
+ 
+             Item { Layout.fillWidth: true }
+ 
++            QQC2.ToolButton {
++                visible: root.proModeEnabled
++                text: i18n("Pro")
++                Accessible.name: i18n("Open Pro mode")
++                onClicked: root.proModeRequested()
++            }
++
+             QQC2.ToolButton {
+                 id: audioRecordingButton
+                 icon.name: root.audioRecordingEnabled ? 'microphone-sensitivity-high-symbolic' : 'microphone-sensitivity-muted-symbolic'
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index bfc582a..1d6ab57 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -26,6 +26,7 @@ Kirigami.Page {
+     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+ 
+     required property PlasmaCamera camera
++    signal proModeRequested()
+ 
+     enum CaptureMode {
+         Photo,
+@@ -124,8 +125,10 @@ Kirigami.Page {
+             audioRecordingEnabled: root.captureSession.audioRecordingEnabled
+             audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+             exposureValueEnabled: root.camera.exposureValueAvailable
++            proModeEnabled: root.camera.available && !root.camera.busy && Object.keys(root.camera.proControls).length > 0
+ 
+             onExposureValueRequested: (value) => root.camera.exposureValue = value;
++            onProModeRequested: root.proModeRequested()
+             onAudioEnabledChangeRequested: (enabled) => root.captureSession.audioRecordingEnabled = enabled;
+         }
+ 
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 2b29017..1d100e4 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -24,6 +24,7 @@ Kirigami.ApplicationWindow {
+     pageStack.initialPage: CameraPage {
+         id: cameraPage
+         camera: mainCamera
++        onProModeRequested: settingsDialog.openProMode()
+     }
+ 
+     function openSettings() {
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 9bbefb8..857a2cb 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -79,6 +79,19 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+             Q_EMIT touchFocusChanged();
+         }
+     });
++    connect(m_cameraWorker, &Worker::manualFocusAvailable, this, [this](const QString &cameraId) {
++        if (cameraId == m_cameraId) {
++            m_manualFocusAvailable = true;
++            Q_EMIT proControlsChanged();
++        }
++    });
++    connect(m_cameraWorker, &Worker::manualFocusMoved, this, [this](const QString &cameraId, double position) {
++        if (cameraId == m_cameraId && m_touchFocusState != Focusing) {
++            m_manualFocus = true;
++            m_manualFocusPosition = position;
++            Q_EMIT proControlsChanged();
++        }
++    });
+ 
+     // resend frames that we received from the camera worker
+     connect(m_cameraWorker, &Worker::streamRotationChanged, this, [this](int degrees) {
+@@ -301,6 +314,19 @@ QVariantMap PlasmaCamera::proControls() const
+         controls.insert(QStringLiteral("saturation"), control(m_settings.minSaturation(), m_settings.maxSaturation(),
+             m_settings.getSaturation(), m_settings.isSetSaturation()));
+     }
++    if (m_settings.canSetExposureValue()) {
++        controls.insert(QStringLiteral("exposureValue"), control(m_settings.minExposureValue(), m_settings.maxExposureValue(),
++            m_settings.getExposureValue(), m_settings.isSetExposureValue()));
++    }
++    if (const auto &gains = m_settings.colourGains()) {
++        controls.insert(QStringLiteral("whiteBalanceRed"),
++            control(gains->minimum[0], gains->maximum[0], gains->value[0], gains->manual));
++        controls.insert(QStringLiteral("whiteBalanceBlue"),
++            control(gains->minimum[1], gains->maximum[1], gains->value[1], gains->manual));
++    }
++    if (m_manualFocusAvailable) {
++        controls.insert(QStringLiteral("focus"), control(0, 100, m_manualFocusPosition * 100, m_manualFocus));
++    }
+     return controls;
+ }
+ 
+@@ -326,6 +352,23 @@ void PlasmaCamera::setProControl(const QString &name, double value, bool useDefa
+         useDefault ? resetContrast() : setContrast(value);
+     } else if (name == QStringLiteral("saturation")) {
+         useDefault ? resetSaturation() : setSaturation(value);
++    } else if (name == QStringLiteral("exposureValue")) {
++        useDefault ? resetExposureValue() : setExposureValue(value);
++    } else if (name == QStringLiteral("whiteBalanceRed") || name == QStringLiteral("whiteBalanceBlue")) {
++        if (useDefault) {
++            m_settings.resetColourGains();
++            Q_EMIT settingsChanged(m_settings);
++        } else if (m_settings.trySetColourGain(name == QStringLiteral("whiteBalanceRed") ? 0 : 1, value)) {
++            Q_EMIT settingsChanged(m_settings);
++        }
++    } else if (name == QStringLiteral("focus") && m_manualFocusAvailable && !busy() && m_touchFocusState != Focusing) {
++        if (useDefault) {
++            m_manualFocus = false;
++            Q_EMIT proControlsChanged();
++        } else if (value >= 0 && value <= 100) {
++            QMetaObject::invokeMethod(m_cameraWorker, &Worker::setManualFocus, Qt::QueuedConnection, m_cameraId,
++                value / 100, !m_manualFocus);
++        }
+     }
+ }
+ 
+@@ -461,6 +504,10 @@ bool PlasmaCamera::focusAt(QPointF position, int viewRotation, bool viewMirrored
+     }
+ 
+     m_touchFocusState = Focusing;
++    if (m_manualFocus) {
++        m_manualFocus = false;
++        Q_EMIT proControlsChanged();
++    }
+     const auto serial = ++m_touchFocusSerial;
+     QMetaObject::invokeMethod(m_cameraWorker, &Worker::focusAt, Qt::QueuedConnection, m_cameraId, serial, position, viewRotation, viewMirrored);
+     Q_EMIT touchFocusChanged();
+@@ -470,6 +517,10 @@ bool PlasmaCamera::focusAt(QPointF position, int viewRotation, bool viewMirrored
+ void PlasmaCamera::resetTouchFocus()
+ {
+     m_touchFocusAvailable = false;
++    m_manualFocusAvailable = false;
++    m_manualFocus = false;
++    m_manualFocusPosition = 0;
++    Q_EMIT proControlsChanged();
+     m_touchFocusState = FocusIdle;
+     ++m_touchFocusSerial;
+     Q_EMIT touchFocusChanged();
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index aab5848..51cc6d5 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -298,6 +298,9 @@ private:
+     bool m_mirrorOutput = false;
+ 
+     bool m_touchFocusAvailable = false;
++    bool m_manualFocusAvailable = false;
++    bool m_manualFocus = false;
++    double m_manualFocusPosition = 0;
+     TouchFocusState m_touchFocusState = FocusIdle;
+     quint64 m_touchFocusSerial = 0;
+ 
+diff --git a/src/plasmacamera/settings.cpp b/src/plasmacamera/settings.cpp
+index e0a49c0..5593443 100644
+--- a/src/plasmacamera/settings.cpp
++++ b/src/plasmacamera/settings.cpp
+@@ -34,6 +34,40 @@ void Settings::load(const libcamera::ControlInfoMap &infoMap)
+     m_analogueGainModeAvailable = offers(AnalogueGainMode, AnalogueGainModeAuto)
+         && offers(AnalogueGainMode, AnalogueGainModeManual);
+ 
++    const auto gains = infoMap.find(libcamera::controls::ColourGains.id());
++    const auto awb = infoMap.find(AwbEnable.id());
++    if (gains != infoMap.end() && awb != infoMap.end()
++        && !awb->second.min().isNone() && !awb->second.max().isNone()
++        && !awb->second.min().get<bool>() && awb->second.max().get<bool>()) {
++        const auto pair = [](const libcamera::ControlValue &value) -> std::optional<std::array<float, 2>> {
++            if (value.isNone()) {
++                return std::nullopt;
++            }
++            if (!value.isArray()) {
++                const float gain = value.get<float>();
++                return std::array{gain, gain};
++            }
++            const auto channels = value.get<std::span<const float>>();
++            if (channels.size() != 2) {
++                return std::nullopt;
++            }
++            return std::array{channels[0], channels[1]};
++        };
++        const auto minimum = pair(gains->second.min());
++        const auto maximum = pair(gains->second.max());
++        if (minimum && maximum
++            && (*minimum)[0] > 0 && (*minimum)[0] < (*maximum)[0] && std::isfinite((*maximum)[0])
++            && (*minimum)[1] > 0 && (*minimum)[1] < (*maximum)[1] && std::isfinite((*maximum)[1])) {
++            auto value = pair(gains->second.def()).value_or(std::array{1.0f, 1.0f});
++            for (std::size_t channel = 0; channel < value.size(); ++channel) {
++                value[channel] = std::clamp(std::isfinite(value[channel]) ? value[channel] : 1.0f,
++                    (*minimum)[channel], (*maximum)[channel]);
++            }
++            m_colourGains = ColourGains{*minimum, *maximum, value, false,
++                awb->second.def().isNone() || awb->second.def().get<bool>()};
++        }
++    }
++
+     qDebug() << "Loading settings:";
+     for (const auto &[controlId, controlInfo] : infoMap) {
+         qDebug()
+@@ -71,6 +105,10 @@ void Settings::load(const libcamera::ControlInfoMap &infoMap)
+             m_wbMode = m_wbModeDefault;
+             break;
+ 
++        case libcamera::controls::COLOUR_GAINS:
++        case libcamera::controls::AWB_ENABLE:
++            break;
++
+         case libcamera::controls::COLOUR_TEMPERATURE:
+             // TODO: colour temperature min and max?
+             m_wbTempAvailable = true;
+@@ -131,8 +169,8 @@ void Settings::set(libcamera::ControlList &controlMap)
+         controlMap.set(libcamera::controls::AeEnable, m_aeEnable);
+     }
+ 
+-    if (m_manualExposureValueAvailable && m_manualExposureValue) {
+-        controlMap.set(libcamera::controls::ExposureValue, m_exposureValue);
++    if (canSetExposureValue()) {
++        controlMap.set(libcamera::controls::ExposureValue, getExposureValue());
+     }
+ 
+     using namespace libcamera::controls;
+@@ -154,6 +192,30 @@ void Settings::set(libcamera::ControlList &controlMap)
+     if (canSetSaturation()) {
+         controlMap.set(Saturation, getSaturation());
+     }
++    if (m_colourGains) {
++        controlMap.set(AwbEnable, !m_colourGains->manual && m_colourGains->automatic);
++        if (m_colourGains->manual) {
++            controlMap.set(libcamera::controls::ColourGains, m_colourGains->value);
++        }
++    }
++}
++
++bool Settings::trySetColourGain(std::size_t channel, float gain)
++{
++    if (!m_colourGains || channel >= m_colourGains->value.size() || !std::isfinite(gain)
++        || gain < m_colourGains->minimum[channel] || gain > m_colourGains->maximum[channel]) {
++        return false;
++    }
++    m_colourGains->value[channel] = gain;
++    m_colourGains->manual = true;
++    return true;
++}
++
++void Settings::resetColourGains()
++{
++    if (m_colourGains) {
++        m_colourGains->manual = false;
++    }
+ }
+ 
+ void Settings::reset()
+@@ -164,6 +226,7 @@ void Settings::reset()
+     unSetGain();
+     unSetAfWindow();
+     unSetWb();
++    resetColourGains();
+     unSetContrast();
+     unSetSaturation();
+ }
+diff --git a/src/plasmacamera/settings.h b/src/plasmacamera/settings.h
+index 914e2dd..30fd23b 100644
+--- a/src/plasmacamera/settings.h
++++ b/src/plasmacamera/settings.h
+@@ -6,6 +6,9 @@
+ #include <QImage>
+ #include <QDebug>
+ 
++#include <array>
++#include <optional>
++
+ #include <libcamera/libcamera.h>
+ 
+ 
+@@ -56,6 +59,17 @@ public:
+     float minExposureValue() const;
+     float maxExposureValue() const;
+ 
++    struct ColourGains {
++        std::array<float, 2> minimum;
++        std::array<float, 2> maximum;
++        std::array<float, 2> value;
++        bool manual = false;
++        bool automatic = true;
++    };
++    const std::optional<ColourGains> &colourGains() const { return m_colourGains; }
++    bool trySetColourGain(std::size_t channel, float gain);
++    void resetColourGains();
++
+ 
+     // Auto Focus (AF) Settings
+     bool canSetAfWindow() const;
+@@ -199,6 +213,7 @@ private:
+     int m_wbMode = 0;
+     int m_wbModeDefault = 0;
+     bool m_wbModeAvailable = false;
++    std::optional<ColourGains> m_colourGains;
+ 
+     int m_wbTemp = 5000;
+     int m_wbTempDefault = 5000;
+diff --git a/src/plasmacamera/v4l2focus.cpp b/src/plasmacamera/v4l2focus.cpp
+index 3cc8a7c..1f1aa29 100644
+--- a/src/plasmacamera/v4l2focus.cpp
++++ b/src/plasmacamera/v4l2focus.cpp
+@@ -148,9 +148,14 @@ std::optional<double> focusContrast(const QImage &image, const QRect &region)
+                 continue;
+             }
+             ++usable;
+-            const int horizontal = qGray(image.pixel(x - 2, y)) - qGray(image.pixel(x + 2, y));
+-            const int vertical = qGray(image.pixel(x, y - 2)) - qGray(image.pixel(x, y + 2));
+-            contrast += std::hypot(horizontal, vertical) / (32 + center);
++            // Average across the edge to suppress isolated Bayer and read noise.
++            int horizontal = 0;
++            int vertical = 0;
++            for (int offset = -1; offset <= 1; ++offset) {
++                horizontal += qGray(image.pixel(x - 2, y + offset)) - qGray(image.pixel(x + 2, y + offset));
++                vertical += qGray(image.pixel(x + offset, y - 2)) - qGray(image.pixel(x + offset, y + 2));
++            }
++            contrast += std::hypot(horizontal, vertical) / (3 * (32 + center));
+         }
+     }
+     if (usable < samples / 4) {
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 0e8676a..bc16416 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -191,6 +191,32 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+     m_focusTimeout->start(m_lensScan ? 4500 : 3000);
+ }
+ 
++void Worker::setManualFocus(const QString &cameraId, double position, bool useCurrent)
++{
++    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId
++        || m_focusSerial || m_focusLensDevice.isEmpty() || !(position >= 0 && position <= 1)) {
++        return;
++    }
++    if (!m_focusLens) {
++        m_focusLens = V4L2Focus::open(m_focusLensDevice);
++    }
++    if (!m_focusLens) {
++        return;
++    }
++
++    const int minimum = m_focusLens->minimum();
++    const int span = m_focusLens->maximum() - minimum;
++    const int target = useCurrent ? m_focusLens->position() : minimum + qRound(position * span);
++    if (target != m_focusLens->position() && !m_focusLens->move(target)) {
++        if (!m_lensFocused) {
++            m_focusLens.reset();
++        }
++        return;
++    }
++    m_lensFocused = true;
++    Q_EMIT manualFocusMoved(cameraId, span == 0 ? 0.0 : double(m_focusLens->position() - minimum) / span);
++}
++
+ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored)
+ {
+     if (m_focusLensDevice.isEmpty()) {
+@@ -215,6 +241,7 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         QRect(window->x, window->y, window->width, window->height), {},
+         m_focusLens->position(), m_focusLens->position(),
+     };
++    scan.initialContrast = focusContrast(m_image, scan.window).value_or(0.0);
+     for (int point = 0; point <= 8; ++point) {
+         const int sample = first + span * point / 8;
+         if (scan.pendingPositions.empty() || sample != scan.pendingPositions.back()) {
+@@ -243,12 +270,14 @@ void Worker::advanceLensScan()
+         --scan.framesToSkip;
+         return;
+     }
++    const auto contrast = focusContrast(m_image, scan.window);
+     if (scan.settling) {
+-        finishFocus(true);
++        const double confirmation = std::max({0.012, scan.initialContrast * 0.92, scan.peakContrast * 0.75});
++        finishFocus(contrast && *contrast >= confirmation);
+         return;
+     }
+ 
+-    if (const auto contrast = focusContrast(m_image, scan.window)) {
++    if (contrast) {
+         ++scan.usableSamples;
+         scan.lowestContrast = std::min(scan.lowestContrast, *contrast);
+         if (*contrast > scan.peakContrast) {
+@@ -778,6 +807,7 @@ void Worker::configure()
+         m_focusLensDevice = V4L2Focus::deviceForCamera(cameraId);
+         if (!m_focusLensDevice.isEmpty()) {
+             Q_EMIT touchFocusAvailabilityChanged(cameraId, true);
++            Q_EMIT manualFocusAvailable(cameraId);
+         }
+     }
+     Q_EMIT streamRotationChanged(m_streamRotationDegrees);
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 1a9265f..e3a3911 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -52,6 +52,8 @@ Q_SIGNALS:
+     void streamRotationChanged(int degrees);
+     void touchFocusAvailabilityChanged(const QString &cameraId, bool available);
+     void touchFocusFinished(quint64 serial, bool success);
++    void manualFocusAvailable(const QString &cameraId);
++    void manualFocusMoved(const QString &cameraId, double position);
+ 
+     // Get frames
+     // TODO: https://stackoverflow.com/questions/8455887/stack-object-qt-signal-and-parameter-as-reference
+@@ -79,6 +81,7 @@ public Q_SLOTS:
+ 
+     void setSettings(const Settings &settings);
+     void focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored);
++    void setManualFocus(const QString &cameraId, double position, bool useCurrent);
+ 
+ private Q_SLOTS:
+     void setError(int libcameraError);
+@@ -177,6 +180,7 @@ private:
+         std::deque<int> pendingPositions;
+         int initialPosition;
+         int bestPosition;
++        double initialContrast = 0.0;
+         double peakContrast = 0.0;
+         double lowestContrast = std::numeric_limits<double>::infinity();
+         int usableSamples = 0;
+diff --git a/tests/procontrols.cpp b/tests/procontrols.cpp
+index 74eebd7..670aeae 100644
+--- a/tests/procontrols.cpp
++++ b/tests/procontrols.cpp
+@@ -10,9 +10,46 @@ class ProControlsTest : public QObject
+     Q_OBJECT
+ private Q_SLOTS:
+     void modesFollowTheActiveCamera();
++    void manualWhiteBalanceAndExposureReset();
+     void focusMetricDistinguishesBlur();
+ };
+ 
++void ProControlsTest::manualWhiteBalanceAndExposureReset()
++{
++    using namespace libcamera;
++    using namespace libcamera::controls;
++    const ControlInfoMap sensor({
++        {&AwbEnable, ControlInfo(ControlValue(false), ControlValue(true), ControlValue(true))},
++        {&ColourGains, ControlInfo(ControlValue(1.0f), ControlValue(3.99609375f))},
++        {&ExposureValue, ControlInfo(ControlValue(-8.0f), ControlValue(8.0f), ControlValue(0.0f))},
++    }, controls::controls);
++
++    Settings settings;
++    settings.load(sensor);
++    QVERIFY(settings.colourGains());
++    QVERIFY(settings.trySetColourGain(0, 1.5f));
++    QVERIFY(settings.trySetColourGain(1, 2.0f));
++    QVERIFY(!settings.trySetColourGain(2, 2.0f));
++    QVERIFY(!settings.trySetColourGain(0, 4.0f));
++    QVERIFY(settings.trySetExposureValue(-1.0f));
++
++    ControlList manual(sensor);
++    settings.set(manual);
++    QVERIFY(!manual.get(AwbEnable).value());
++    const auto applied = manual.get(ColourGains).value();
++    QCOMPARE(applied[0], 1.5f);
++    QCOMPARE(applied[1], 2.0f);
++    QCOMPARE(manual.get(ExposureValue).value(), -1.0f);
++
++    settings.resetColourGains();
++    settings.unSetExposureValue();
++    ControlList automatic(sensor);
++    settings.set(automatic);
++    QVERIFY(automatic.get(AwbEnable).value());
++    QVERIFY(!automatic.get(ColourGains));
++    QCOMPARE(automatic.get(ExposureValue).value(), 0.0f);
++}
++
+ void ProControlsTest::modesFollowTheActiveCamera()
+ {
+     using namespace libcamera;

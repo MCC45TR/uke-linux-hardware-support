@@ -1,0 +1,699 @@
+From 71250dabfe59154305c8abda19ab6baf3c291e42 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 21:30:58 +0300
+Subject: [PATCH] Lock rear focus quickly at the latest tap
+
+---
+ org.kde.plasma.camera.appdata.xml     |   5 +
+ src/CMakeLists.txt                    |   4 +
+ src/contents/ui/camera/Viewfinder.qml |   1 -
+ src/plasmacamera.cpp                  |   2 +-
+ src/plasmacamera/focusgeometry.h      |   9 +-
+ src/plasmacamera/focussearch.h        | 195 ++++++++++++++++++++++++++
+ src/plasmacamera/worker.cpp           | 139 ++++++++----------
+ src/plasmacamera/worker.h             |  22 ++-
+ tests/focusgeometry.cpp               |   2 +
+ tests/focussearch.cpp                 |  77 ++++++++++
+ 10 files changed, 361 insertions(+), 95 deletions(-)
+ create mode 100644 src/plasmacamera/focussearch.h
+ create mode 100644 tests/focussearch.cpp
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index d9a9ed1..79da8e4 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.2.1" date="2026-12-08">
++      <description>
++        <p>Lock rear focus more quickly at the tapped point and let a new tap change the target.</p>
++      </description>
++    </release>
+     <release version="1.2.0" date="2026-12-08">
+       <description>
+         <p>Open Pro mode from the viewfinder and adjust supported white balance, exposure and rear lens controls.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index a3ded71..45d203d 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -84,6 +84,10 @@ if(BUILD_TESTING AND NOT ANDROID)
+     target_link_libraries(plasma-camera-focusgeometry-test PRIVATE Qt::Gui PkgConfig::LIBCAMERA)
+     add_test(NAME plasma-camera-focusgeometry COMMAND plasma-camera-focusgeometry-test)
+ 
++    add_executable(plasma-camera-focussearch-test ../tests/focussearch.cpp)
++    target_include_directories(plasma-camera-focussearch-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    add_test(NAME plasma-camera-focussearch COMMAND plasma-camera-focussearch-test)
++
+     add_executable(plasma-camera-procontrols-test
+         ../tests/procontrols.cpp
+         plasmacamera/settings.cpp
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index b840e4f..d94d649 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -57,7 +57,6 @@ Rectangle {
+     TapHandler {
+         parent: focusArea
+         enabled: root.camera.touchFocusAvailable && root.camera.available && !root.camera.busy
+-            && root.camera.touchFocusState !== PlasmaCamera.Focusing
+         onTapped: (eventPoint) => {
+             const point = eventPoint.position;
+             if (point.x < 0 || point.y < 0 || point.x >= focusArea.width || point.y >= focusArea.height) {
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 857a2cb..a64f7a5 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -499,7 +499,7 @@ PlasmaCamera::TouchFocusState PlasmaCamera::touchFocusState() const
+ 
+ bool PlasmaCamera::focusAt(QPointF position, int viewRotation, bool viewMirrored)
+ {
+-    if (!isAvailable() || busy() || !m_touchFocusAvailable || m_touchFocusState == Focusing) {
++    if (!isAvailable() || busy() || !m_touchFocusAvailable) {
+         return false;
+     }
+ 
+diff --git a/src/plasmacamera/focusgeometry.h b/src/plasmacamera/focusgeometry.h
+index 9c01ced..5ae4401 100644
+--- a/src/plasmacamera/focusgeometry.h
++++ b/src/plasmacamera/focusgeometry.h
+@@ -16,10 +16,11 @@ inline std::optional<libcamera::Rectangle> focusWindow(QPointF position,
+                                                        int viewRotation,
+                                                        bool viewMirrored,
+                                                        libcamera::Transform sensorToBuffer,
+-                                                       const libcamera::Rectangle &crop)
++                                                       const libcamera::Rectangle &crop,
++                                                       unsigned int divisions = 6)
+ {
+     if (!(position.x() >= 0 && position.x() <= 1 && position.y() >= 0 && position.y() <= 1)
+-        || !crop.width || !crop.height || viewRotation % 90 != 0) {
++        || !crop.width || !crop.height || !divisions || viewRotation % 90 != 0) {
+         return std::nullopt;
+     }
+ 
+@@ -41,8 +42,8 @@ inline std::optional<libcamera::Rectangle> focusWindow(QPointF position,
+         y = 1 - y;
+     }
+ 
+-    const unsigned int width = std::max(1u, crop.width / 6);
+-    const unsigned int height = std::max(1u, crop.height / 6);
++    const unsigned int width = std::max(1u, crop.width / divisions);
++    const unsigned int height = std::max(1u, crop.height / divisions);
+     const int left = std::clamp(qRound(x * crop.width - width / 2.0), 0, int(crop.width - width));
+     const int top = std::clamp(qRound(y * crop.height - height / 2.0), 0, int(crop.height - height));
+     return libcamera::Rectangle(crop.x + left, crop.y + top, width, height);
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+new file mode 100644
+index 0000000..7540952
+--- /dev/null
++++ b/src/plasmacamera/focussearch.h
+@@ -0,0 +1,195 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <deque>
++#include <map>
++#include <optional>
++#include <utility>
++
++class FocusSearch
++{
++public:
++    FocusSearch(int minimum, int maximum, int initial)
++        : m_minimum(minimum)
++        , m_maximum(maximum)
++        , m_initial(initial)
++        , m_step(std::max(1, (maximum - minimum) / 8))
++    {
++    }
++
++    int initialPosition() const { return m_initial; }
++    bool locked() const { return m_locked; }
++    std::size_t sampleCount() const { return m_scores.size(); }
++
++    // Measure the current position first. Each returned position must be
++    // measured with a fresh frame before the search is advanced again.
++    std::optional<int> advance(int position, std::optional<double> detail)
++    {
++        if (detail && (!std::isfinite(*detail) || *detail < 0))
++            detail.reset();
++
++        if (m_phase == Phase::Confirm) {
++            const double initial = m_scores.at(m_initial).value_or(0.0);
++            const double peak = best().second;
++            m_locked = detail && *detail >= std::max({minimumDetail, initial * 0.96, peak * 0.85});
++            return {};
++        }
++
++        m_scores.emplace(position, detail);
++        if (!m_pending.empty())
++            return takeNext();
++
++        switch (m_phase) {
++        case Phase::Start:
++            m_phase = Phase::Nearby;
++            queue(m_initial - m_step);
++            queue(m_initial + m_step);
++            if (m_pending.size() == 1)
++                queue(m_initial + (m_initial == m_minimum ? 2 * m_step : -2 * m_step));
++            break;
++        case Phase::Nearby: {
++            if (std::none_of(m_scores.begin(), m_scores.end(), [](const auto &sample) { return sample.second.has_value(); }))
++                return {};
++            const auto [winner, score] = best();
++            if (reliable() && bracketed(winner)) {
++                if (winner == m_initial)
++                    return confirm(winner);
++                refine(winner);
++            } else if (winner != m_initial && score >= minimumDetail
++                       && score >= m_scores.at(m_initial).value_or(0.0) * 1.08) {
++                m_phase = Phase::Direction;
++                queue(winner + (winner > m_initial ? m_step : -m_step));
++            } else {
++                coarse(position);
++            }
++            break;
++        }
++        case Phase::Direction:
++            if (reliable() && bracketed(best().first))
++                refine(best().first);
++            else
++                coarse(position);
++            break;
++        case Phase::Coarse:
++            if (!reliable())
++                return {};
++            refine(best().first);
++            break;
++        case Phase::Refine:
++            return reliable() ? confirm(best().first) : std::nullopt;
++        case Phase::Confirm:
++            return {};
++        }
++
++        if (!m_pending.empty())
++            return takeNext();
++        if (m_phase == Phase::Direction) {
++            coarse(position);
++            if (!m_pending.empty())
++                return takeNext();
++        }
++        return reliable() ? confirm(best().first) : std::nullopt;
++    }
++
++private:
++    enum class Phase { Start, Nearby, Direction, Coarse, Refine, Confirm };
++    static constexpr double minimumDetail = 0.012;
++
++    void queue(int position)
++    {
++        position = std::clamp(position, m_minimum, m_maximum);
++        if (!m_scores.contains(position) && std::find(m_pending.begin(), m_pending.end(), position) == m_pending.end())
++            m_pending.push_back(position);
++    }
++
++    int takeNext()
++    {
++        const int position = m_pending.front();
++        m_pending.pop_front();
++        return position;
++    }
++
++    std::pair<int, double> best() const
++    {
++        std::pair<int, double> result{m_initial, m_scores.at(m_initial).value_or(0.0)};
++        for (const auto &[position, detail] : m_scores) {
++            if (detail && *detail > result.second)
++                result = {position, *detail};
++        }
++        return result;
++    }
++
++    bool reliable() const
++    {
++        double low = best().second;
++        int count = 0;
++        for (const auto &[unused, detail] : m_scores) {
++            if (detail) {
++                low = std::min(low, *detail);
++                ++count;
++            }
++        }
++        const double peak = best().second;
++        return count >= 3 && peak >= minimumDetail && peak >= low * 1.08;
++    }
++
++    std::pair<int, int> neighbors(int position) const
++    {
++        int lower = position;
++        int upper = position;
++        for (const auto &[sample, detail] : m_scores) {
++            if (!detail)
++                continue;
++            if (sample < position)
++                lower = sample;
++            if (sample > position) {
++                upper = sample;
++                break;
++            }
++        }
++        return {lower, upper};
++    }
++
++    bool bracketed(int position) const
++    {
++        const auto [lower, upper] = neighbors(position);
++        return (lower < position || position == m_minimum) && (upper > position || position == m_maximum);
++    }
++
++    void coarse(int position)
++    {
++        m_phase = Phase::Coarse;
++        const int span = m_maximum - m_minimum;
++        const bool descending = position - m_minimum > span / 2;
++        for (int step = 0; step <= 4; ++step)
++            queue(m_minimum + span * (descending ? 4 - step : step) / 4);
++    }
++
++    void refine(int position)
++    {
++        m_phase = Phase::Refine;
++        const auto [lower, upper] = neighbors(position);
++        if (position - lower > 2)
++            queue((position + lower) / 2);
++        if (upper - position > 2)
++            queue((position + upper) / 2);
++    }
++
++    std::optional<int> confirm(int position)
++    {
++        m_phase = Phase::Confirm;
++        return position;
++    }
++
++    int m_minimum;
++    int m_maximum;
++    int m_initial;
++    int m_step;
++    Phase m_phase = Phase::Start;
++    std::deque<int> m_pending;
++    std::map<int, std::optional<double>> m_scores;
++    bool m_locked = false;
++};
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index bc16416..01f30fc 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -4,6 +4,7 @@
+ #include "worker.h"
+ #include "focusgeometry.h"
+ #include <array>
++#include <chrono>
+ #include <span>
+ 
+ #include <libcamera/transform.h>
+@@ -33,6 +34,12 @@ static const QMap<libcamera::PixelFormat, QImage::Format> NATIVE_FORMATS{
+     {libcamera::formats::RGB565, QImage::Format_RGB16},
+ };
+ 
++static qint64 monotonicNanoseconds()
++{
++    return std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
+ Worker::Worker() = default;
+ 
+ Worker::~Worker() = default;
+@@ -174,11 +181,16 @@ void Worker::unsetError()
+ 
+ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored)
+ {
+-    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId || m_focusSerial) {
++    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId) {
+         Q_EMIT touchFocusFinished(serial, false);
+         return;
+     }
+ 
++    if (m_focusSerial) {
++        m_cancelFocus = m_cancelFocus || m_focusTriggerRequest || m_focusWatching;
++        finishFocus(false);
++    }
++
+     if (m_focusCrop) {
+         m_pendingFocusWindow = focusWindow(position, viewRotation, viewMirrored, m_sensorToBuffer, *m_focusCrop);
+     }
+@@ -188,7 +200,7 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+     }
+ 
+     m_focusSerial = serial;
+-    m_focusTimeout->start(m_lensScan ? 4500 : 3000);
++    m_focusTimeout->start(m_lensScan ? 2500 : 3000);
+ }
+ 
+ void Worker::setManualFocus(const QString &cameraId, double position, bool useCurrent)
+@@ -207,7 +219,7 @@ void Worker::setManualFocus(const QString &cameraId, double position, bool useCu
+     const int minimum = m_focusLens->minimum();
+     const int span = m_focusLens->maximum() - minimum;
+     const int target = useCurrent ? m_focusLens->position() : minimum + qRound(position * span);
+-    if (target != m_focusLens->position() && !m_focusLens->move(target)) {
++    if (!moveFocusLens(target)) {
+         if (!m_lensFocused) {
+             m_focusLens.reset();
+         }
+@@ -223,7 +235,7 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         return false;
+     }
+     const libcamera::Rectangle imageSize(0, 0, m_size.width(), m_size.height());
+-    const auto window = focusWindow(position, viewRotation, viewMirrored, libcamera::Transform::Identity, imageSize);
++    const auto window = focusWindow(position, viewRotation, viewMirrored, libcamera::Transform::Identity, imageSize, 10);
+     if (!window) {
+         return false;
+     }
+@@ -235,97 +247,60 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         }
+     }
+ 
+-    const int first = m_focusLens->minimum();
+-    const int span = m_focusLens->maximum() - first;
+-    LensScan scan{
+-        QRect(window->x, window->y, window->width, window->height), {},
+-        m_focusLens->position(), m_focusLens->position(),
+-    };
+-    scan.initialContrast = focusContrast(m_image, scan.window).value_or(0.0);
+-    for (int point = 0; point <= 8; ++point) {
+-        const int sample = first + span * point / 8;
+-        if (scan.pendingPositions.empty() || sample != scan.pendingPositions.back()) {
+-            scan.pendingPositions.push_back(sample);
+-        }
+-    }
+-    if (!m_focusLens->move(scan.pendingPositions.front())) {
+-        if (!m_lensFocused) {
+-            m_focusLens.reset();
+-        }
++    m_lensScan.emplace(QRect(window->x, window->y, window->width, window->height),
++                       FocusSearch(m_focusLens->minimum(), m_focusLens->maximum(), m_focusLens->position()));
++    m_focusElapsed.start();
++    return true;
++}
++
++bool Worker::moveFocusLens(int position)
++{
++    if (position == m_focusLens->position())
++        return true;
++    if (!m_focusLens->move(position))
+         return false;
+-    }
+-    scan.pendingPositions.pop_front();
+-    scan.framesToSkip = 3;
+-    m_lensScan = std::move(scan);
++
++    // Simple libcamera forwards the Uke V4L2 capture-completion timestamp.
++    // Allow two frame periods after the write before using the ROI again.
++    const bool knownCadence = m_frameDuration >= 10000 && m_frameDuration <= 100000;
++    m_lensValidAfter = knownCadence ? monotonicNanoseconds() + 2000 * m_frameDuration : 0;
++    m_lensFramesToSkip = 3;
+     return true;
+ }
+ 
++bool Worker::focusFrameSettled() const
++{
++    const auto age = monotonicNanoseconds() - m_captureTimestamp;
++    const bool timestampInRange = m_captureTimestamp > 0 && age >= 0 && age <= 500000000;
++    return m_lensValidAfter && timestampInRange
++        ? m_captureTimestamp >= m_lensValidAfter : m_lensFramesToSkip == 0;
++}
++
+ void Worker::advanceLensScan()
+ {
+-    if (!m_lensScan) {
++    if (!m_lensScan)
+         return;
+-    }
++
+     auto &scan = *m_lensScan;
+-    if (scan.framesToSkip > 0) {
+-        --scan.framesToSkip;
+-        return;
+-    }
+-    const auto contrast = focusContrast(m_image, scan.window);
+-    if (scan.settling) {
+-        const double confirmation = std::max({0.012, scan.initialContrast * 0.92, scan.peakContrast * 0.75});
+-        finishFocus(contrast && *contrast >= confirmation);
++    const auto next = scan.search.advance(m_focusLens->position(), focusContrast(m_image, scan.window));
++    if (!next) {
++        finishFocus(scan.search.locked());
+         return;
+     }
+-
+-    if (contrast) {
+-        ++scan.usableSamples;
+-        scan.lowestContrast = std::min(scan.lowestContrast, *contrast);
+-        if (*contrast > scan.peakContrast) {
+-            scan.peakContrast = *contrast;
+-            scan.bestPosition = m_focusLens->position();
+-        }
+-    }
+-
+-    if (scan.pendingPositions.empty()) {
+-        if (scan.usableSamples < 3 || scan.peakContrast < 0.012 || scan.peakContrast < scan.lowestContrast * 1.08) {
+-            finishFocus(false);
+-            return;
+-        }
+-
+-        if (!scan.finePass) {
+-            scan.finePass = true;
+-            const int step = std::max(1, (m_focusLens->maximum() - m_focusLens->minimum()) / 32);
+-            for (int offset : {-3, -2, -1, 1, 2, 3}) {
+-                const int sample = scan.bestPosition + offset * step;
+-                if (sample >= m_focusLens->minimum() && sample <= m_focusLens->maximum()) {
+-                    scan.pendingPositions.push_back(sample);
+-                }
+-            }
+-        }
+-    }
+-
+-    scan.settling = scan.pendingPositions.empty();
+-    const int nextPosition = scan.settling ? scan.bestPosition : scan.pendingPositions.front();
+-    if (!m_focusLens->move(nextPosition)) {
++    if (!moveFocusLens(*next))
+         finishFocus(false);
+-        return;
+-    }
+-    if (!scan.settling) {
+-        scan.pendingPositions.pop_front();
+-    }
+-    // Exclude requests already in flight when the lens moved.
+-    scan.framesToSkip = 3;
+ }
+ 
+ void Worker::finishFocus(bool success)
+ {
+     m_focusTimeout->stop();
+     if (m_lensScan) {
+-        qDebug("Rear touch focus %s", success ? "locked" : "did not lock");
++        qDebug() << "Rear touch focus" << (success ? "locked" : "did not lock")
++                 << "in" << m_focusElapsed.elapsed() << "ms after" << m_lensScan->search.sampleCount() << "positions";
+         if (success) {
+             m_lensFocused = true;
+         } else {
+-            const bool recovered = m_focusLens->move(m_lensScan->initialPosition);
++            const bool recovered = moveFocusLens(m_lensScan->search.initialPosition());
+             if (!m_lensFocused || !recovered) {
+                 m_focusLens.reset();
+                 m_lensFocused = false;
+@@ -351,6 +326,10 @@ void Worker::resetFocus()
+     m_cancelFocus = false;
+     finishFocus(false);
+     m_focusLensDevice.clear();
++    m_captureTimestamp = 0;
++    m_frameDuration = 0;
++    m_lensValidAfter = 0;
++    m_lensFramesToSkip = 0;
+     m_focusLens.reset();
+     m_lensFocused = false;
+     if (wasAvailable && m_camera) {
+@@ -467,8 +446,12 @@ void Worker::processRequestDataAndEmit()
+         return;
+     }
+ 
+-    advanceLensScan();
+-    if (m_mode == CaptureMode::StillImage && !m_focusSerial) {
++    const bool settled = focusFrameSettled();
++    if (m_lensFramesToSkip > 0)
++        --m_lensFramesToSkip;
++    if (settled)
++        advanceLensScan();
++    if (m_mode == CaptureMode::StillImage && !m_focusSerial && settled && focusFrameSettled()) {
+         setMode(CaptureMode::ViewFinder);
+         Q_EMIT stillCaptured(m_image, m_streamRotationDegrees);
+     }
+@@ -504,6 +487,8 @@ bool Worker::processRequestData()
+     updateFocusResult(request);
+ 
+     libcamera::FrameBuffer *buffer = streamBuffer->second;
++    m_captureTimestamp = request->metadata().get(libcamera::controls::SensorTimestamp).value_or(0);
++    m_frameDuration = request->metadata().get(libcamera::controls::FrameDuration).value_or(0);
+     Image *image = m_mappedBuffers[buffer].get();
+ 
+     // Load frame into m_image
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index e3a3911..bb92662 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -11,9 +11,8 @@
+ #include <QThread>
+ #include <QMetaType>
+ #include <QCameraFormat>
++#include <QElapsedTimer>
+ 
+-#include <deque>
+-#include <limits>
+ #include <memory>
+ #include <optional>
+ #include <libcamera/transform.h>
+@@ -21,6 +20,7 @@
+ #include <libcamera/framebuffer.h>
+ 
+ #include "converter.h"
++#include "focussearch.h"
+ #include "image.h"
+ #include "settings.h"
+ #include "v4l2focus.h"
+@@ -120,6 +120,8 @@ private:
+     void updateFocusCrop(const libcamera::ControlList &metadata);
+     void updateFocusResult(const libcamera::Request *request);
+     bool startLensScan(QPointF position, int viewRotation, bool viewMirrored);
++    bool moveFocusLens(int position);
++    bool focusFrameSettled() const;
+     void advanceLensScan();
+     void finishFocus(bool success);
+     void resetFocus();
+@@ -177,21 +179,17 @@ private:
+ 
+     struct LensScan {
+         QRect window;
+-        std::deque<int> pendingPositions;
+-        int initialPosition;
+-        int bestPosition;
+-        double initialContrast = 0.0;
+-        double peakContrast = 0.0;
+-        double lowestContrast = std::numeric_limits<double>::infinity();
+-        int usableSamples = 0;
+-        int framesToSkip = 0;
+-        bool finePass = false;
+-        bool settling = false;
++        FocusSearch search;
+     };
+     QString m_focusLensDevice;
+     std::unique_ptr<V4L2Focus> m_focusLens;
+     std::optional<LensScan> m_lensScan;
+     bool m_lensFocused = false;
++    qint64 m_captureTimestamp = 0;
++    qint64 m_frameDuration = 0;
++    qint64 m_lensValidAfter = 0;
++    int m_lensFramesToSkip = 0;
++    QElapsedTimer m_focusElapsed;
+ 
+     QTimer *m_focusTimeout = nullptr;
+     std::optional<libcamera::Rectangle> m_focusCropMaximum;
+diff --git a/tests/focusgeometry.cpp b/tests/focusgeometry.cpp
+index 36f10fc..747b428 100644
+--- a/tests/focusgeometry.cpp
++++ b/tests/focusgeometry.cpp
+@@ -23,6 +23,8 @@ int main()
+     expect(focusWindow({0, 0}, 90, true, Transform::Identity, crop), Rectangle(12, 24, 100, 200));
+     expect(focusWindow({0.25, 0.75}, 0, false, Transform::HVFlip, crop), Rectangle(412, 224, 100, 200));
+     expect(focusWindow({0.25, 0.75}, 0, false, Transform::Rot90, crop), Rectangle(412, 824, 100, 200));
++    expect(focusWindow({0.3, 0.7}, 90, false, Transform::Identity, crop, 10), Rectangle(402, 804, 60, 120));
++    expect(focusWindow({1, 1}, 0, false, Transform::Identity, crop, 10), Rectangle(552, 1104, 60, 120));
+     expect(focusWindow({1.1, 0.5}, 0, false, Transform::Identity, crop), std::nullopt);
+     expect(focusWindow({0.5, 0.5}, 45, false, Transform::Identity, crop), std::nullopt);
+     expect(focusWindow({0.5, 0.5}, 0, false, Transform::Identity, Rectangle(0, 0, 100, 0)), std::nullopt);
+diff --git a/tests/focussearch.cpp b/tests/focussearch.cpp
+new file mode 100644
+index 0000000..89b8e7c
+--- /dev/null
++++ b/tests/focussearch.cpp
+@@ -0,0 +1,77 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "plasmacamera/focussearch.h"
++
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <set>
++
++static void check(bool condition, const char *message)
++{
++    if (!condition) {
++        std::fprintf(stderr, "%s\n", message);
++        std::exit(1);
++    }
++}
++
++struct Result {
++    bool locked;
++    int position;
++    std::size_t samples;
++};
++
++static Result measure(int start, auto detail)
++{
++    FocusSearch search(261, 537, start);
++    std::set<int> measured;
++    int position = start;
++    for (int i = 0; i < 12; ++i) {
++        check(position >= 261 && position <= 537, "Lens command exceeded its control range");
++        const bool repeated = !measured.insert(position).second;
++        const auto next = search.advance(position, detail(position, repeated));
++        if (!next)
++            return {search.locked(), position, search.sampleCount()};
++        check(!repeated, "Repeated position did not end confirmation");
++        position = *next;
++    }
++    check(false, "A tap did not finish within its probe budget");
++    return {};
++}
++
++int main()
++{
++    const auto curve = [](int target) {
++        return [target](int position, bool) -> std::optional<double> {
++            return 0.025 + 0.20 * std::exp(-std::pow((position - target) / 48.0, 2));
++        };
++    };
++    const auto unchanged = measure(399, curve(400));
++    check(unchanged.locked && unchanged.position == 399 && unchanged.samples == 3,
++          "A sharp point did not lock after a local check");
++
++    const auto nearby = measure(399, curve(432));
++    check(nearby.locked && std::abs(nearby.position - 432) <= 9 && nearby.samples <= 6,
++          "A nearby focus peak was not found by a short directional search");
++
++    const auto distant = measure(265, curve(497));
++    check(distant.locked && std::abs(distant.position - 497) <= 8 && distant.samples <= 11,
++          "A distant focus peak was lost after the local probes");
++
++    const auto nearLimit = measure(505, curve(537));
++    check(nearLimit.locked && nearLimit.position == 537, "The near limit could not be selected");
++    const auto farLimit = measure(261, curve(261));
++    check(farLimit.locked && farLimit.position == 261 && farLimit.samples == 3,
++          "A sharp scene at the far limit started a full sweep");
++
++    const auto dark = measure(399, [](int, bool) -> std::optional<double> { return {}; });
++    check(!dark.locked && dark.samples == 3, "An unreadable point started a full sweep");
++
++    const auto flat = measure(399, [](int, bool) { return 0.02; });
++    check(!flat.locked, "A flat response reported successful focus");
++
++    const auto stale = measure(399, [&](int position, bool repeated) {
++        return repeated ? 0.012 : curve(400)(position, false).value();
++    });
++    check(!stale.locked, "A final frame softer than the initial view confirmed focus");
++}

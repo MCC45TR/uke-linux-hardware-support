@@ -21,3 +21,9 @@ and checksums. The repository moves apply to the current checkout.
 and import commits. Checkout directory names are independent of RPM and
 service names. The `third-party-repos/` component retains its published
 RPM name `thirparty-repos`.
+
+## Application sources
+
+Maintain Uke applications under `components/`. Each application keeps its source, packaging, licenses and checks together. Use [Uke Keyboard](../../components/uke-keyboard/) for the Rust panel. The [earlier C++ keyboard](../../components/uke-plasma-keyboard-custom/) keeps its original source and patch series. [Plasma Camera](../../components/uke-plasma-camera/) owns the camera application package. The separate [camera component](../../components/uke-camera/) owns camera integration.
+
+The [Mesa family](../../packaging/families/mesa-rawhide/) maintains the graphics package and signed LLVM inputs in this repository.

@@ -1,0 +1,180 @@
+From 4287d0bb1ba667434623d107f8fa6d335bfb2fff Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 00:20:59 +0300
+Subject: [PATCH] Improve document corner detection under uneven lighting
+
+---
+ src/plasmacamera/documentprocessing.cpp | 73 +++++++++++++++++++------
+ tests/document.cpp                      | 52 ++++++++++++++++++
+ 2 files changed, 109 insertions(+), 16 deletions(-)
+
+diff --git a/src/plasmacamera/documentprocessing.cpp b/src/plasmacamera/documentprocessing.cpp
+index 649d845..d7c632d 100644
+--- a/src/plasmacamera/documentprocessing.cpp
++++ b/src/plasmacamera/documentprocessing.cpp
+@@ -33,6 +33,39 @@ QPolygonF orderedCorners(const std::vector<cv::Point> &vertices, QSize size)
+     std::rotate(result.begin(), topLeft, result.end());
+     return result;
+ }
++
++double boundaryContrast(const cv::Mat &gray, const std::vector<cv::Point> &corners)
++{
++    constexpr int samplesPerEdge = 17;
++    const double distance = std::clamp(std::min(gray.cols, gray.rows) / 100.0, 2.0, 5.0);
++    std::array<int, 4> edgeContrast{};
++    const auto inFrame = [&gray](cv::Point pixel) {
++        return pixel.x >= 0 && pixel.x < gray.cols && pixel.y >= 0 && pixel.y < gray.rows;
++    };
++    for (int i = 0; i < 4; ++i) {
++        const cv::Point2d start(corners[i]);
++        const cv::Point2d edge = cv::Point2d(corners[(i + 1) % 4]) - start;
++        const cv::Point2d normal = cv::Point2d(-edge.y, edge.x) * (distance / cv::norm(edge));
++        std::array<int, samplesPerEdge> contrast{};
++        int count = 0;
++        for (int j = 1; j <= samplesPerEdge; ++j) {
++            const cv::Point2d center = start + edge * (j / double(samplesPerEdge + 1));
++            const cv::Point first(center + normal);
++            const cv::Point second(center - normal);
++            if (inFrame(first) && inFrame(second)) {
++                contrast[count++] = int(gray.at<uchar>(first)) - int(gray.at<uchar>(second));
++            }
++        }
++        if (count > samplesPerEdge / 2) {
++            const auto median = contrast.begin() + count / 2;
++            std::nth_element(contrast.begin(), median, contrast.begin() + count);
++            edgeContrast[i] = *median;
++        }
++    }
++    std::sort(edgeContrast.begin(), edgeContrast.end());
++    // Three sides must agree on the direction of the brightness step.
++    return std::clamp(std::max(edgeContrast[1], -edgeContrast[2]), 0, 96);
++}
+ }
+ 
+ QPolygonF defaultDocumentCorners()
+@@ -53,25 +86,33 @@ QPolygonF findDocumentCorners(const QImage &image)
+     cv::Mat view(gray.height(), gray.width(), CV_8UC1, const_cast<uchar *>(gray.constBits()), gray.bytesPerLine());
+     cv::Mat blurred, edges;
+     cv::GaussianBlur(view, blurred, cv::Size(5, 5), 0.0);
+-    cv::Canny(blurred, edges, 35, 95);
+-    cv::morphologyEx(edges, edges, cv::MORPH_CLOSE, cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5)));
+-    std::vector<std::vector<cv::Point>> contours;
+-    cv::findContours(edges, contours, cv::RETR_LIST, cv::CHAIN_APPROX_SIMPLE);
++    const auto closeKernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5));
++    constexpr std::array<std::array<int, 2>, 2> thresholds{{{35, 95}, {8, 18}}};
+     const double frameArea = double(gray.width()) * gray.height();
+-    double bestArea = frameArea * 0.15;
++    double bestScore = 0;
+     QPolygonF bounds;
+-    for (const auto &contour : contours) {
+-        std::vector<cv::Point> corners;
+-        cv::approxPolyDP(contour, corners, cv::arcLength(contour, true) * 0.025, true);
+-        if (corners.size() != 4 || !cv::isContourConvex(corners)) {
+-            continue;
+-        }
+-        const double area = std::abs(cv::contourArea(corners));
+-        if (area <= bestArea || area >= frameArea * 0.97) {
+-            continue;
++    for (const auto &[low, high] : thresholds) {
++        cv::Canny(blurred, edges, low, high);
++        cv::morphologyEx(edges, edges, cv::MORPH_CLOSE, closeKernel);
++        std::vector<std::vector<cv::Point>> contours;
++        cv::findContours(edges, contours, cv::RETR_LIST, cv::CHAIN_APPROX_SIMPLE);
++        for (const auto &contour : contours) {
++            std::vector<cv::Point> corners;
++            cv::approxPolyDP(contour, corners, cv::arcLength(contour, true) * 0.025, true);
++            if (corners.size() != 4 || !cv::isContourConvex(corners)) {
++                continue;
++            }
++            const double area = std::abs(cv::contourArea(corners));
++            if (area <= frameArea * 0.15 || area >= frameArea * 0.97) {
++                continue;
++            }
++            const double contrast = boundaryContrast(blurred, corners);
++            const double score = contrast * std::sqrt(area);
++            if (contrast >= 4 && score > bestScore) {
++                bestScore = score;
++                bounds = orderedCorners(corners, gray.size());
++            }
+         }
+-        bestArea = area;
+-        bounds = orderedCorners(corners, gray.size());
+     }
+     return bounds.isEmpty() ? defaultDocumentCorners() : bounds;
+ }
+diff --git a/tests/document.cpp b/tests/document.cpp
+index 49225e1..ca9b11a 100644
+--- a/tests/document.cpp
++++ b/tests/document.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include <QBuffer>
+ #include <QFile>
++#include <QLineF>
++#include <QLinearGradient>
+ #include <QPainter>
+ #include <QTemporaryDir>
+ #include <QTest>
+@@ -13,9 +15,59 @@ class DocumentTest : public QObject
+     Q_OBJECT
+ private Q_SLOTS:
+     void findsAndFlattensPage();
++    void findsPageWithUnevenLight();
++    void prefersPageToClipboard();
+     void savesTwoPages();
+ };
+ 
++static void compareCorners(const QImage &image, const QPolygonF &page)
++{
++    const auto found = findDocumentCorners(image);
++    QCOMPARE(found.size(), 4);
++    for (int i = 0; i < 4; ++i) {
++        const QPointF actual(found[i].x() * (image.width() - 1), found[i].y() * (image.height() - 1));
++        QVERIFY2(QLineF(actual, page[i]).length() < 14,
++                 qPrintable(QStringLiteral("Corner %1 was (%2, %3)").arg(i).arg(actual.x()).arg(actual.y())));
++    }
++}
++
++void DocumentTest::findsPageWithUnevenLight()
++{
++    QImage image(900, 720, QImage::Format_RGB32);
++    const QPolygonF page(QList<QPointF>{{158, 100}, {715, 129}, {751, 631}, {128, 600}});
++    QLinearGradient background(0, 0, 900, 0), paper(0, 0, 900, 0);
++    background.setColorAt(0, QColor(47, 47, 47));
++    background.setColorAt(1, QColor(93, 93, 93));
++    paper.setColorAt(0, QColor(58, 58, 58));
++    paper.setColorAt(1, QColor(104, 104, 104));
++    {
++        QPainter painter(&image);
++        painter.fillRect(image.rect(), background);
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(paper);
++        painter.drawPolygon(page);
++        painter.fillRect(QRect(240, 260, 380, 11), Qt::black);
++        painter.fillRect(QRect(240, 285, 275, 10), Qt::black);
++    }
++    compareCorners(image, page);
++}
++
++void DocumentTest::prefersPageToClipboard()
++{
++    QImage image(900, 720, QImage::Format_RGB32);
++    image.fill(QColor(30, 30, 30));
++    const QPolygonF page(QList<QPointF>{{192, 131}, {691, 107}, {725, 611}, {170, 634}});
++    {
++        QPainter painter(&image);
++        painter.fillRect(QRect(52, 37, 796, 650), QColor(77, 77, 77));
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(Qt::white);
++        painter.drawPolygon(page);
++        painter.fillRect(QRect(238, 255, 390, 11), Qt::black);
++    }
++    compareCorners(image, page);
++}
++
+ void DocumentTest::findsAndFlattensPage()
+ {
+     QImage image(900, 720, QImage::Format_RGB32);
+-- 
+2.56.1
+

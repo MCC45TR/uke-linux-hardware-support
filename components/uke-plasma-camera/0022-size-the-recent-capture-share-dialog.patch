@@ -1,0 +1,70 @@
+From b5bba1c1dd3c904eeb2430b345cbb7db367590a6 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:35:05 +0300
+Subject: [PATCH] Size the recent capture share dialog
+
+---
+ org.kde.plasma.camera.appdata.xml             |  5 ++++
+ .../ui/camera/RecentCaptureDialog.qml         | 27 ++++++++++---------
+ 2 files changed, 20 insertions(+), 12 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 49ec83f..aabf291 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.10.1" date="2026-12-10">
++      <description>
++        <p>Correct share dialog sizing so the camera can load the latest capture view.</p>
++      </description>
++    </release>
+     <release version="1.10.0" date="2026-12-10">
+       <description>
+         <p>Review the latest photo, video, or PDF from the shutter bar. Open it, share it, or move it to Trash.</p>
+diff --git a/src/contents/ui/camera/RecentCaptureDialog.qml b/src/contents/ui/camera/RecentCaptureDialog.qml
+index 7065b8e..4033b26 100644
+--- a/src/contents/ui/camera/RecentCaptureDialog.qml
++++ b/src/contents/ui/camera/RecentCaptureDialog.qml
+@@ -110,21 +110,24 @@ Kirigami.Dialog {
+         standardButtons: QQC2.Dialog.Close
+         preferredWidth: Kirigami.Units.gridUnit * 23
+ 
+-        Loader {
+-            active: shareDialog.visible
++        Item {
+             implicitWidth: Kirigami.Units.gridUnit * 20
+             implicitHeight: Kirigami.Units.gridUnit * 12
+-            sourceComponent: Purpose.AlternativesView {
+-                pluginType: "Export"
+-                inputData: ({
+-                    urls: [root.captureSession.recentCapture.toString()],
+-                    mimeType: root.captureSession.recentCaptureMimeType
+-                })
+-                onFinished: (output, error, message) => {
+-                    if (error) {
+-                        applicationWindow().showPassiveNotification(message);
++            Loader {
++                active: shareDialog.visible
++                anchors.fill: parent
++                sourceComponent: Purpose.AlternativesView {
++                    pluginType: "Export"
++                    inputData: ({
++                        urls: [root.captureSession.recentCapture.toString()],
++                        mimeType: root.captureSession.recentCaptureMimeType
++                    })
++                    onFinished: (output, error, message) => {
++                        if (error) {
++                            applicationWindow().showPassiveNotification(message);
++                        }
++                        shareDialog.close();
+                     }
+-                    shareDialog.close();
+                 }
+             }
+         }
+-- 
+2.56.1
+

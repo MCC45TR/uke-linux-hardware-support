@@ -1,0 +1,57 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 0d17591..ad5c212 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.1.1" date="2026-12-07">
++      <description>
++        <p>Keep the Pro and photo quality dialogs open when the settings menu closes.</p>
++      </description>
++    </release>
+     <release version="1.1.0" date="2026-12-07">
+       <description>
+         <p>Add manual shutter and sensor gain, along with contrast, saturation and photo quality controls.</p>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 97f5e2b..af4a681 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -126,6 +126,7 @@ Kirigami.MenuDialog {
+ 
+         sourceComponent: Kirigami.Dialog {
+             title: i18n("Pro controls")
++            parent: root.parent
+             preferredWidth: Kirigami.Units.gridUnit * 22
+             standardButtons: Kirigami.Dialog.Close
+             onClosed: proControlsLoader.active = false
+@@ -181,6 +182,7 @@ Kirigami.MenuDialog {
+ 
+         sourceComponent: Kirigami.Dialog {
+             title: i18n("Photo quality")
++            parent: root.parent
+             preferredWidth: Kirigami.Units.gridUnit * 16
+             standardButtons: Kirigami.Dialog.Close
+             onClosed: photoQualityLoader.active = false
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 7c47abf..0e8676a 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -188,7 +188,7 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+     }
+ 
+     m_focusSerial = serial;
+-    m_focusTimeout->start();
++    m_focusTimeout->start(m_lensScan ? 4500 : 3000);
+ }
+ 
+ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored)
+@@ -292,6 +292,7 @@ void Worker::finishFocus(bool success)
+ {
+     m_focusTimeout->stop();
+     if (m_lensScan) {
++        qDebug("Rear touch focus %s", success ? "locked" : "did not lock");
+         if (success) {
+             m_lensFocused = true;
+         } else {

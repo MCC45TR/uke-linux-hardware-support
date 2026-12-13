@@ -1,0 +1,251 @@
+From ff06af73970508904fc4a2a77195bd558c4ee90e Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 06:52:30 +0300
+Subject: [PATCH] Reduce rear autofocus settling and refine the contrast peak
+ once
+
+---
+ org.kde.plasma.camera.appdata.xml |  5 ++
+ src/plasmacamera/focussearch.h    | 77 ++++++++++++++++++++++++++++---
+ src/plasmacamera/worker.cpp       | 16 ++++---
+ src/plasmacamera/worker.h         |  3 +-
+ tests/focussearch.cpp             | 15 +++++-
+ 5 files changed, 100 insertions(+), 16 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 79da8e4..7e72e20 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.2.2" date="2026-12-09">
++      <description>
++        <p>Shorten rear tap-to-focus using frame exposure and fewer lens moves.</p>
++      </description>
++    </release>
+     <release version="1.2.1" date="2026-12-08">
+       <description>
+         <p>Lock rear focus more quickly at the tapped point and let a new tap change the target.</p>
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+index 7540952..c7898d7 100644
+--- a/src/plasmacamera/focussearch.h
++++ b/src/plasmacamera/focussearch.h
+@@ -4,11 +4,22 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdint>
+ #include <deque>
+ #include <map>
+ #include <optional>
+ #include <utility>
+ 
++constexpr std::int64_t focusFrameDelay(std::int64_t frame, std::int64_t exposure)
++{
++    if (frame < 10000 || frame > 100000)
++        return 0;
++    // FrameDuration covers rolling readout. Allow the reported exposure too,
++    // with a half-frame minimum after the lens write. Missing exposure uses
++    // the original two frame periods.
++    return frame + (exposure > 0 ? std::clamp(exposure, frame / 2, frame) : frame);
++}
++
+ class FocusSearch
+ {
+ public:
+@@ -39,17 +50,28 @@ public:
+         }
+ 
+         m_scores.emplace(position, detail);
+-        if (!m_pending.empty())
+-            return takeNext();
++        if (!m_pending.empty()) {
++            if (m_phase != Phase::Coarse || !clearPeak())
++                return takeNext();
++            m_pending.clear();
++        }
+ 
+         switch (m_phase) {
+-        case Phase::Start:
++        case Phase::Start: {
+             m_phase = Phase::Nearby;
+-            queue(m_initial - m_step);
+-            queue(m_initial + m_step);
+-            if (m_pending.size() == 1)
+-                queue(m_initial + (m_initial == m_minimum ? 2 * m_step : -2 * m_step));
++            const int quarter = (m_maximum - m_minimum) / 4;
++            if (m_initial - m_minimum <= m_step / 2) {
++                queue(m_initial + m_step);
++                queue(m_minimum + quarter);
++            } else if (m_maximum - m_initial <= m_step / 2) {
++                queue(m_initial - m_step);
++                queue(m_maximum - quarter);
++            } else {
++                queue(m_initial - m_step);
++                queue(m_initial + m_step);
++            }
+             break;
++        }
+         case Phase::Nearby: {
+             if (std::none_of(m_scores.begin(), m_scores.end(), [](const auto &sample) { return sample.second.has_value(); }))
+                 return {};
+@@ -159,6 +181,15 @@ private:
+         return (lower < position || position == m_minimum) && (upper > position || position == m_maximum);
+     }
+ 
++    bool clearPeak() const
++    {
++        const auto [position, peak] = best();
++        const auto [lower, upper] = neighbors(position);
++        return lower < position && upper > position && peak >= minimumDetail
++            && peak > m_scores.at(m_initial).value_or(0.0) * 1.10
++            && *m_scores.at(lower) <= peak * 0.90 && *m_scores.at(upper) <= peak * 0.90;
++    }
++
+     void coarse(int position)
+     {
+         m_phase = Phase::Coarse;
+@@ -172,12 +203,44 @@ private:
+     {
+         m_phase = Phase::Refine;
+         const auto [lower, upper] = neighbors(position);
++        if (const auto fitted = interpolatedPeak(lower, position, upper)) {
++            if (std::abs(*fitted - position) > 2)
++                queue(*fitted);
++            return;
++        }
+         if (position - lower > 2)
+             queue((position + lower) / 2);
+         if (upper - position > 2)
+             queue((position + upper) / 2);
+     }
+ 
++    std::optional<int> interpolatedPeak(int lower, int center, int upper) const
++    {
++        // At a calibrated lens limit the two closest measured points can
++        // both be on the same side. Fit those points and keep the result
++        // within the measured range.
++        if (center == m_minimum && lower == center && upper > center) {
++            center = upper;
++            upper = neighbors(center).second;
++        } else if (center == m_maximum && upper == center && lower < center) {
++            center = lower;
++            lower = neighbors(center).first;
++        }
++        if (lower >= center || upper <= center)
++            return {};
++        const double peak = *m_scores.at(center);
++        const double rise = (peak - *m_scores.at(lower)) / (center - lower);
++        const double fall = (*m_scores.at(upper) - peak) / (upper - center);
++        if (rise <= fall)
++            return {};
++        const double curvature = (fall - rise) / (upper - lower);
++        const double slope = rise + curvature * (center - lower);
++        const double apex = center - slope / (2 * curvature);
++        if (!std::isfinite(apex))
++            return {};
++        return int(std::lround(std::clamp(apex, double(lower), double(upper))));
++    }
++
+     std::optional<int> confirm(int position)
+     {
+         m_phase = Phase::Confirm;
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 01f30fc..efac620 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -260,10 +260,7 @@ bool Worker::moveFocusLens(int position)
+     if (!m_focusLens->move(position))
+         return false;
+ 
+-    // Simple libcamera forwards the Uke V4L2 capture-completion timestamp.
+-    // Allow two frame periods after the write before using the ROI again.
+-    const bool knownCadence = m_frameDuration >= 10000 && m_frameDuration <= 100000;
+-    m_lensValidAfter = knownCadence ? monotonicNanoseconds() + 2000 * m_frameDuration : 0;
++    m_lensMovedAt = monotonicNanoseconds();
+     m_lensFramesToSkip = 3;
+     return true;
+ }
+@@ -272,8 +269,11 @@ bool Worker::focusFrameSettled() const
+ {
+     const auto age = monotonicNanoseconds() - m_captureTimestamp;
+     const bool timestampInRange = m_captureTimestamp > 0 && age >= 0 && age <= 500000000;
+-    return m_lensValidAfter && timestampInRange
+-        ? m_captureTimestamp >= m_lensValidAfter : m_lensFramesToSkip == 0;
++    // Simple libcamera forwards the monotonic V4L2 capture-completion time.
++    // Use the cadence and exposure of the frame being checked.
++    const auto delay = focusFrameDelay(m_frameDuration, m_exposureTime);
++    return m_lensMovedAt && timestampInRange && delay
++        ? m_captureTimestamp - m_lensMovedAt >= delay * 1000 : m_lensFramesToSkip == 0;
+ }
+ 
+ void Worker::advanceLensScan()
+@@ -328,7 +328,8 @@ void Worker::resetFocus()
+     m_focusLensDevice.clear();
+     m_captureTimestamp = 0;
+     m_frameDuration = 0;
+-    m_lensValidAfter = 0;
++    m_exposureTime = 0;
++    m_lensMovedAt = 0;
+     m_lensFramesToSkip = 0;
+     m_focusLens.reset();
+     m_lensFocused = false;
+@@ -489,6 +490,7 @@ bool Worker::processRequestData()
+     libcamera::FrameBuffer *buffer = streamBuffer->second;
+     m_captureTimestamp = request->metadata().get(libcamera::controls::SensorTimestamp).value_or(0);
+     m_frameDuration = request->metadata().get(libcamera::controls::FrameDuration).value_or(0);
++    m_exposureTime = request->metadata().get(libcamera::controls::ExposureTime).value_or(0);
+     Image *image = m_mappedBuffers[buffer].get();
+ 
+     // Load frame into m_image
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index bb92662..f9fef65 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -187,7 +187,8 @@ private:
+     bool m_lensFocused = false;
+     qint64 m_captureTimestamp = 0;
+     qint64 m_frameDuration = 0;
+-    qint64 m_lensValidAfter = 0;
++    qint64 m_exposureTime = 0;
++    qint64 m_lensMovedAt = 0;
+     int m_lensFramesToSkip = 0;
+     QElapsedTimer m_focusElapsed;
+ 
+diff --git a/tests/focussearch.cpp b/tests/focussearch.cpp
+index 89b8e7c..a04e462 100644
+--- a/tests/focussearch.cpp
++++ b/tests/focussearch.cpp
+@@ -41,6 +41,12 @@ static Result measure(int start, auto detail)
+ 
+ int main()
+ {
++    check(focusFrameDelay(33000, 5000) == 49500, "Bright-scene delay lost the settling floor");
++    check(focusFrameDelay(33000, 25000) == 58000, "Exposure was excluded from the settling delay");
++    check(focusFrameDelay(33000, 34000) == 66000, "Long exposure lost its full-frame guard");
++    check(focusFrameDelay(33000, 0) == 66000 && focusFrameDelay(0, 10000) == 0,
++          "Missing metadata lost the conservative settling fallback");
++
+     const auto curve = [](int target) {
+         return [target](int position, bool) -> std::optional<double> {
+             return 0.025 + 0.20 * std::exp(-std::pow((position - target) / 48.0, 2));
+@@ -53,9 +59,16 @@ int main()
+     const auto nearby = measure(399, curve(432));
+     check(nearby.locked && std::abs(nearby.position - 432) <= 9 && nearby.samples <= 6,
+           "A nearby focus peak was not found by a short directional search");
++    const auto fitted = measure(399, [](int position, bool) {
++        const double distance = position - 425;
++        return std::max(0.017, 0.24 - distance * distance * 0.000035);
++    });
++    check(fitted.locked && fitted.position == 425 && fitted.samples <= 5,
++          "Unequally spaced lens positions did not predict the contrast peak");
+ 
+     const auto distant = measure(265, curve(497));
+-    check(distant.locked && std::abs(distant.position - 497) <= 8 && distant.samples <= 11,
++    check(distant.locked && curve(497)(distant.position, false) >= 0.95 * curve(497)(497, false).value()
++              && distant.samples <= 9,
+           "A distant focus peak was lost after the local probes");
+ 
+     const auto nearLimit = measure(505, curve(537));

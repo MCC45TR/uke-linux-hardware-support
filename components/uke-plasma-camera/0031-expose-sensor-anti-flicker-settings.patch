@@ -1,0 +1,458 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 16840a2..2b3ca6b 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.13.0" date="2026-12-11">
++      <description>
++        <p>Choose an anti-flicker setting in Sensor modes when the camera driver provides one.</p>
++      </description>
++    </release>
+     <release version="1.12.1" date="2026-12-10">
+       <description>
+         <p>Size the selfie light to the display before taking the photo.</p>
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index 0b6efb4..81a1c29 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -8,23 +8,80 @@ import org.kde.plasmacamera
+ Kirigami.Dialog {
+     id: root
+     required property PlasmaCamera camera
++    property var frequency: ({})
++    property bool frequencyError: false
++
+     title: i18n("Sensor modes")
+     preferredWidth: Kirigami.Units.gridUnit * 22
+     preferredHeight: Kirigami.Units.gridUnit * 18
+     standardButtons: QQC2.Dialog.Close
+ 
++    onAboutToShow: {
++        root.frequencyError = false;
++        root.camera.setPowerLineFrequencyMonitoring(true);
++        root.frequency = root.camera.powerLineFrequency();
++    }
++    onAboutToHide: root.camera.setPowerLineFrequencyMonitoring(false)
++
++    Connections {
++        target: root.camera
++        enabled: root.visible
++        function onSensorModesChanged() {
++            root.frequency = root.camera.powerLineFrequency();
++        }
++        function onPowerLineFrequencyChanged() {
++            root.frequency = root.camera.powerLineFrequency();
++        }
++    }
++
+     ListView {
+         id: modeList
+         implicitWidth: Kirigami.Units.gridUnit * 22
+         implicitHeight: Kirigami.Units.gridUnit * 15
+         model: root.camera.sensorModes
+ 
+-        header: QQC2.Label {
++        header: ColumnLayout {
+             width: modeList.width
+-            text: i18n("This camera does not report sensor modes through V4L2.")
+-            wrapMode: Text.WordWrap
+-            visible: modeList.count === 0
+-            height: visible ? implicitHeight : 0
++            height: implicitHeight
++
++            RowLayout {
++                visible: flickerModes.count > 0
++                QQC2.Label {
++                    text: i18n("Anti-flicker")
++                }
++                QQC2.ComboBox {
++                    id: flickerModes
++                    Accessible.name: i18n("Anti-flicker")
++                    model: root.frequency.modes || []
++                    textRole: "label"
++                    valueRole: "value"
++                    currentIndex: indexOfValue(root.frequency.current)
++                    enabled: !!root.frequency.writable
++                    onActivated: {
++                        root.frequencyError = !root.camera.setPowerLineFrequency(currentValue);
++                        root.frequency = root.camera.powerLineFrequency();
++                        currentIndex = Qt.binding(() => indexOfValue(root.frequency.current));
++                    }
++                }
++            }
++            QQC2.Label {
++                visible: !!root.frequency.inactive
++                text: i18n("Anti-flicker is unavailable in this sensor mode.")
++                Layout.fillWidth: true
++                wrapMode: Text.WordWrap
++            }
++            Kirigami.InlineMessage {
++                visible: root.frequencyError
++                type: Kirigami.MessageType.Error
++                text: i18n("Could not change the camera’s anti-flicker setting.")
++                Layout.fillWidth: true
++            }
++            QQC2.Label {
++                text: i18n("This camera does not report sensor modes through V4L2.")
++                wrapMode: Text.WordWrap
++                visible: modeList.count === 0
++                Layout.fillWidth: true
++            }
+         }
+ 
+         delegate: QQC2.ItemDelegate {
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 0a42f8a..c2fc6fa 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -26,6 +26,26 @@ constexpr int rearCameraLocation = libcamera::properties::CameraLocationBack;
+ }
+ 
+ 
++QVariantMap PlasmaCamera::powerLineFrequency() const
++{
++    return kernelPowerLineFrequency(m_cameraId);
++}
++
++bool PlasmaCamera::setPowerLineFrequency(int mode)
++{
++    return setKernelPowerLineFrequency(m_cameraId, mode);
++}
++
++void PlasmaCamera::setPowerLineFrequencyMonitoring(bool enabled)
++{
++    m_powerLineFrequencyMonitoring = enabled;
++    if (!enabled || !m_camera) {
++        m_powerLineFrequencyMonitor.reset();
++    } else if (!m_powerLineFrequencyMonitor) {
++        m_powerLineFrequencyMonitor = monitorKernelPowerLineFrequency(m_cameraId, [this] { Q_EMIT powerLineFrequencyChanged(); });
++    }
++}
++
+ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+ {
+     // Initialize camera manager
+@@ -66,6 +86,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     });
+     connect(m_cameraWorker, &Worker::running, this, [this]() {
+         m_sensorModes = kernelSensorModes(m_cameraId);
++        setPowerLineFrequencyMonitoring(m_powerLineFrequencyMonitoring);
+         Q_EMIT sensorModesChanged();
+         setState(State::Running);
+         setBusy(false);
+@@ -661,6 +682,7 @@ void PlasmaCamera::resetTouchFocus()
+ {
+     setFps(0);
+     m_sensorModes.clear();
++    m_powerLineFrequencyMonitor.reset();
+     Q_EMIT sensorModesChanged();
+     m_stillMode = StandardPhoto;
+     m_exposureAdjustmentAvailable = false;
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 9060781..5a1b7f5 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -90,6 +90,10 @@ public:
+     explicit PlasmaCamera(QObject *parent = nullptr);
+     ~PlasmaCamera() override;
+ 
++    Q_INVOKABLE QVariantMap powerLineFrequency() const;
++    Q_INVOKABLE bool setPowerLineFrequency(int mode);
++    Q_INVOKABLE void setPowerLineFrequencyMonitoring(bool enabled);
++
+     /*!
+      * Returns whether there is a reported error from the camera backend.
+      */
+@@ -227,6 +231,7 @@ Q_SIGNALS:
+     void exposureStateChanged();
+     void stillModeChanged();
+     void sensorModesChanged();
++    void powerLineFrequencyChanged();
+     void photoModeFallback(const QString &message);
+ 
+     // Photos
+@@ -344,6 +349,8 @@ private:
+     bool m_mirrorOutput = false;
+ 
+     QVariantList m_sensorModes;
++    std::unique_ptr<QObject> m_powerLineFrequencyMonitor;
++    bool m_powerLineFrequencyMonitoring = false;
+     StillMode m_stillMode = StandardPhoto;
+     bool m_exposureAdjustmentAvailable = false;
+     bool m_exposureLocked = false;
+diff --git a/src/plasmacamera/sensormodes.cpp b/src/plasmacamera/sensormodes.cpp
+index 4e7beb9..e003a88 100644
+--- a/src/plasmacamera/sensormodes.cpp
++++ b/src/plasmacamera/sensormodes.cpp
+@@ -8,7 +8,9 @@
+ #include <QStringList>
+ 
+ #include <cstdio>
++#include <initializer_list>
+ #include <libcamera/libcamera.h>
++#include <utility>
+ 
+ #ifdef Q_OS_LINUX
+ #include <cerrno>
+@@ -18,6 +20,9 @@
+ #include <unistd.h>
+ 
+ #include <QScopeGuard>
++#include <QPair>
++#include <QSocketNotifier>
++#include <KLocalizedString>
+ 
+ namespace
+ {
+@@ -44,7 +49,7 @@ QString sensorDevice(const QString &cameraId)
+     return device;
+ }
+ 
+-bool readIoctl(int fd, unsigned long operation, void *request)
++bool sensorIoctl(int fd, unsigned long operation, void *request)
+ {
+     int result;
+     do {
+@@ -53,6 +58,54 @@ bool readIoctl(int fd, unsigned long operation, void *request)
+     return result == 0;
+ }
+ 
++bool queryPowerLineFrequency(int fd, v4l2_query_ext_ctrl &control)
++{
++    control.id = V4L2_CID_POWER_LINE_FREQUENCY;
++    return sensorIoctl(fd, VIDIOC_QUERY_EXT_CTRL, &control)
++        && control.type == V4L2_CTRL_TYPE_MENU
++        && !(control.flags & V4L2_CTRL_FLAG_DISABLED);
++}
++
++bool writablePowerLineFrequency(const v4l2_query_ext_ctrl &control)
++{
++    return !(control.flags & (V4L2_CTRL_FLAG_INACTIVE | V4L2_CTRL_FLAG_GRABBED | V4L2_CTRL_FLAG_READ_ONLY));
++}
++
++bool queryPowerLineFrequencyMode(int fd, int mode)
++{
++    v4l2_querymenu item{};
++    item.id = V4L2_CID_POWER_LINE_FREQUENCY;
++    item.index = mode;
++    return sensorIoctl(fd, VIDIOC_QUERYMENU, &item);
++}
++
++class PowerLineFrequencyNotifier final : public QSocketNotifier
++{
++public:
++    PowerLineFrequencyNotifier(int fd, std::function<void()> changed)
++        : QSocketNotifier(fd, QSocketNotifier::Exception)
++    {
++        connect(this, &QSocketNotifier::activated, this, [this, changed = std::move(changed)] {
++            v4l2_event event{};
++            if (!sensorIoctl(socket(), VIDIOC_DQEVENT, &event)) {
++                if (errno != EAGAIN && errno != ENOENT) {
++                    setEnabled(false);
++                }
++                return;
++            }
++            if (event.type == V4L2_EVENT_CTRL && event.id == V4L2_CID_POWER_LINE_FREQUENCY) {
++                changed();
++            }
++        });
++    }
++
++    ~PowerLineFrequencyNotifier() override
++    {
++        setEnabled(false);
++        close(socket());
++    }
++};
++
+ QVariantMap exactInterval(v4l2_fract interval)
+ {
+     return {{QStringLiteral("numerator"), interval.numerator},
+@@ -64,7 +117,7 @@ QVariantMap activeTiming(int fd, const v4l2_subdev_format &format)
+ {
+     v4l2_subdev_frame_interval interval{};
+     interval.which = V4L2_SUBDEV_FORMAT_ACTIVE;
+-    if (readIoctl(fd, VIDIOC_SUBDEV_G_FRAME_INTERVAL, &interval) && interval.interval.numerator && interval.interval.denominator) {
++    if (sensorIoctl(fd, VIDIOC_SUBDEV_G_FRAME_INTERVAL, &interval) && interval.interval.numerator && interval.interval.denominator) {
+         auto result = exactInterval(interval.interval);
+         result.insert(QStringLiteral("source"), QStringLiteral("VIDIOC_SUBDEV_G_FRAME_INTERVAL"));
+         return result;
+@@ -78,7 +131,7 @@ QVariantMap activeTiming(int fd, const v4l2_subdev_format &format)
+     values.which = V4L2_CTRL_WHICH_CUR_VAL;
+     values.count = 3;
+     values.controls = controls;
+-    if (!readIoctl(fd, VIDIOC_G_EXT_CTRLS, &values) || controls[0].value64 <= 0
++    if (!sensorIoctl(fd, VIDIOC_G_EXT_CTRLS, &values) || controls[0].value64 <= 0
+         || controls[1].value < 0 || controls[2].value < 0) {
+         return {};
+     }
+@@ -88,7 +141,7 @@ QVariantMap activeTiming(int fd, const v4l2_subdev_format &format)
+                        {QStringLiteral("source"), QStringLiteral("V4L2 pixel rate and blanking")}};
+     v4l2_query_ext_ctrl blanking{};
+     blanking.id = V4L2_CID_VBLANK;
+-    if (readIoctl(fd, VIDIOC_QUERY_EXT_CTRL, &blanking) && blanking.minimum >= 0) {
++    if (sensorIoctl(fd, VIDIOC_QUERY_EXT_CTRL, &blanking) && blanking.minimum >= 0) {
+         const quint64 shortest = quint64(format.format.height) + blanking.minimum;
+         result.insert(QStringLiteral("maximumFps"), double(controls[0].value64) / double(lineLength * shortest));
+     }
+@@ -112,12 +165,12 @@ QVariantList kernelSensorModes(const QString &cameraId)
+     const auto closeDevice = qScopeGuard([fd] { close(fd); });
+     v4l2_subdev_format current{};
+     current.which = V4L2_SUBDEV_FORMAT_ACTIVE;
+-    const bool haveCurrent = readIoctl(fd, VIDIOC_SUBDEV_G_FMT, &current);
++    const bool haveCurrent = sensorIoctl(fd, VIDIOC_SUBDEV_G_FMT, &current);
+     for (unsigned int index = 0; index < 64; ++index) {
+         v4l2_subdev_mbus_code_enum code{};
+         code.which = V4L2_SUBDEV_FORMAT_ACTIVE;
+         code.index = index;
+-        if (!readIoctl(fd, VIDIOC_SUBDEV_ENUM_MBUS_CODE, &code)) {
++        if (!sensorIoctl(fd, VIDIOC_SUBDEV_ENUM_MBUS_CODE, &code)) {
+             break;
+         }
+         for (unsigned int entry = 0; entry < 128; ++entry) {
+@@ -125,7 +178,7 @@ QVariantList kernelSensorModes(const QString &cameraId)
+             size.which = V4L2_SUBDEV_FORMAT_ACTIVE;
+             size.code = code.code;
+             size.index = entry;
+-            if (!readIoctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_SIZE, &size)) {
++            if (!sensorIoctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_SIZE, &size)) {
+                 break;
+             }
+             const bool discrete = size.min_width == size.max_width && size.min_height == size.max_height;
+@@ -138,7 +191,7 @@ QVariantList kernelSensorModes(const QString &cameraId)
+                     interval.width = size.min_width;
+                     interval.height = size.min_height;
+                     interval.index = i;
+-                    if (!readIoctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_INTERVAL, &interval)) {
++                    if (!sensorIoctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_INTERVAL, &interval)) {
+                         break;
+                     }
+                     if (interval.interval.numerator && interval.interval.denominator) {
+@@ -167,6 +220,103 @@ QVariantList kernelSensorModes(const QString &cameraId)
+     return modes;
+ }
+ 
++QVariantMap kernelPowerLineFrequency(const QString &cameraId)
++{
++#ifdef Q_OS_LINUX
++    const auto device = sensorDevice(cameraId);
++    if (device.isEmpty()) {
++        return {};
++    }
++    const QByteArray filename = QFile::encodeName(device);
++    constexpr int flags = O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC;
++    int fd = open(filename.constData(), O_RDWR | flags);
++    const bool openForWrite = fd >= 0;
++    if (!openForWrite) {
++        fd = open(filename.constData(), O_RDONLY | flags);
++    }
++    if (fd < 0) {
++        return {};
++    }
++    const auto closeDevice = qScopeGuard([fd] { close(fd); });
++    v4l2_query_ext_ctrl control{};
++    v4l2_control current{V4L2_CID_POWER_LINE_FREQUENCY, 0};
++    if (!queryPowerLineFrequency(fd, control) || !sensorIoctl(fd, VIDIOC_G_CTRL, &current)) {
++        return {};
++    }
++    const auto labels = std::initializer_list<QPair<int, QString>>{
++        {V4L2_CID_POWER_LINE_FREQUENCY_DISABLED, i18n("Off")},
++        {V4L2_CID_POWER_LINE_FREQUENCY_50HZ, i18n("50 Hz")},
++        {V4L2_CID_POWER_LINE_FREQUENCY_60HZ, i18n("60 Hz")},
++        {V4L2_CID_POWER_LINE_FREQUENCY_AUTO, i18n("Automatic")},
++    };
++    QVariantList modes;
++    for (const auto &[mode, label] : labels) {
++        if (queryPowerLineFrequencyMode(fd, mode)) {
++            modes.append(QVariantMap{{QStringLiteral("value"), mode}, {QStringLiteral("label"), label}});
++        }
++    }
++    return {{QStringLiteral("modes"), modes},
++            {QStringLiteral("current"), current.value},
++            {QStringLiteral("writable"), openForWrite && writablePowerLineFrequency(control)},
++            {QStringLiteral("inactive"), bool(control.flags & V4L2_CTRL_FLAG_INACTIVE)}};
++#else
++    Q_UNUSED(cameraId)
++    return {};
++#endif
++}
++
++bool setKernelPowerLineFrequency(const QString &cameraId, int mode)
++{
++#ifdef Q_OS_LINUX
++    const auto device = sensorDevice(cameraId);
++    if (device.isEmpty() || mode < V4L2_CID_POWER_LINE_FREQUENCY_DISABLED || mode > V4L2_CID_POWER_LINE_FREQUENCY_AUTO) {
++        return false;
++    }
++    const int fd = open(QFile::encodeName(device).constData(), O_RDWR | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
++    if (fd < 0) {
++        return false;
++    }
++    const auto closeDevice = qScopeGuard([fd] { close(fd); });
++    v4l2_query_ext_ctrl control{};
++    v4l2_control value{V4L2_CID_POWER_LINE_FREQUENCY, mode};
++    return queryPowerLineFrequency(fd, control) && writablePowerLineFrequency(control)
++        && queryPowerLineFrequencyMode(fd, mode) && sensorIoctl(fd, VIDIOC_S_CTRL, &value)
++        && value.value == mode;
++#else
++    Q_UNUSED(cameraId)
++    Q_UNUSED(mode)
++    return false;
++#endif
++}
++
++std::unique_ptr<QObject> monitorKernelPowerLineFrequency(const QString &cameraId, std::function<void()> changed)
++{
++#ifdef Q_OS_LINUX
++    const auto device = sensorDevice(cameraId);
++    if (device.isEmpty()) {
++        return {};
++    }
++    const int fd = open(QFile::encodeName(device).constData(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
++    if (fd < 0) {
++        return {};
++    }
++    auto closeDevice = qScopeGuard([fd] { close(fd); });
++    v4l2_event_subscription event{};
++    event.type = V4L2_EVENT_CTRL;
++    event.id = V4L2_CID_POWER_LINE_FREQUENCY;
++    if (!sensorIoctl(fd, VIDIOC_SUBSCRIBE_EVENT, &event)) {
++        return {};
++    }
++    auto monitor = std::make_unique<PowerLineFrequencyNotifier>(fd, std::move(changed));
++    closeDevice.dismiss();
++    return monitor;
++#else
++    Q_UNUSED(cameraId)
++    Q_UNUSED(changed)
++    return {};
++#endif
++}
++
+ int printKernelSensorModes(const QStringList &cameraIds)
+ {
+     libcamera::CameraManager manager;
+diff --git a/src/plasmacamera/sensormodes.h b/src/plasmacamera/sensormodes.h
+index 3efd18d..cb8cb59 100644
+--- a/src/plasmacamera/sensormodes.h
++++ b/src/plasmacamera/sensormodes.h
+@@ -1,8 +1,16 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #pragma once
+ 
++#include <functional>
++#include <memory>
++
++#include <QObject>
+ #include <QString>
+ #include <QVariantList>
++#include <QVariantMap>
+ 
+ QVariantList kernelSensorModes(const QString &cameraId);
++QVariantMap kernelPowerLineFrequency(const QString &cameraId);
++bool setKernelPowerLineFrequency(const QString &cameraId, int mode);
++std::unique_ptr<QObject> monitorKernelPowerLineFrequency(const QString &cameraId, std::function<void()> changed);
+ int printKernelSensorModes(const QStringList &cameraIds);

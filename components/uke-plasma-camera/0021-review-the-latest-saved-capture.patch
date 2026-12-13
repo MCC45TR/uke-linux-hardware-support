@@ -1,0 +1,719 @@
+From 10bec206ed45894611d90700450209aa2a192c99 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 18:33:43 +0300
+Subject: [PATCH] Review the latest saved capture
+
+---
+ org.kde.plasma.camera.appdata.xml             |   5 +
+ src/camerasettings.kcfg                       |   1 +
+ src/contents/ui/camera/CameraControls.qml     |  49 +----
+ src/contents/ui/camera/CameraPage.qml         |  14 +-
+ src/contents/ui/camera/CaptureController.qml  |  10 +-
+ src/contents/ui/camera/PreviewArea.qml        | 195 ++----------------
+ .../ui/camera/RecentCaptureDialog.qml         | 148 +++++++++++++
+ src/plasmacameramanager.cpp                   |  50 +++++
+ src/plasmacameramanager.h                     |  11 +
+ src/resources.qrc                             |   1 +
+ 10 files changed, 258 insertions(+), 226 deletions(-)
+ create mode 100644 src/contents/ui/camera/RecentCaptureDialog.qml
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 74c15b1..49ec83f 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.10.0" date="2026-12-10">
++      <description>
++        <p>Review the latest photo, video, or PDF from the shutter bar. Open it, share it, or move it to Trash.</p>
++      </description>
++    </release>
+     <release version="1.9.0" date="2026-12-10">
+       <description>
+         <p>Scan QR codes and barcodes with the camera, then copy the result or open a web link.</p>
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 7287b47..ee929a7 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -48,5 +48,6 @@
+         <entry key="outputPath" type="Int">
+             <default>0</default> <!-- PlasmaCameraManager::outputPathDefault -->
+         </entry>
++        <entry key="recentCapturePath" type="String"/>
+     </group>
+ </kcfg>
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index 1a0d16e..fd46983 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -24,6 +24,7 @@ Rectangle {
+     required property bool timerButtonEnabled
+ 
+     signal captureButtonClicked()
++    signal reviewRecentRequested()
+     signal switchCameraRequested()
+     signal timerDurationRequested(duration: int)
+     signal switchCaptureModeRequested(captureMode: int)
+@@ -57,46 +58,12 @@ Rectangle {
+                 Layout.fillWidth: true
+             }
+ 
+-            // Captured photo/video preview
+-            Item {
+-                id: capturedPreview
+-                implicitWidth: 40
+-                implicitHeight: 40
+-
+-                PreviewArea {
+-                    id: previewArea
+-                    anchors.fill: parent
+-
+-                    videoRecorder: root.captureSession.recorder
+-                    isSavingVideo: root.captureSession.isSavingVideo
+-
+-                    Component.onCompleted: {
+-                        root.captureSession.imageSaved.connect(updatePreview)
+-                    }
+-                    function updatePreview(_, fileName: string) {
+-                        previewArea.imageUrl = "file://" + fileName;
+-                    }
+-
+-                    // Listen for photo capture and video capture events
+-                    Connections {
+-                        target: root.captureController
+-
+-                        function onPhotoCaptured() {
+-                            previewArea.setPhotoPreview();
+-                        }
+-                        function onVideoCaptured() {
+-                            previewArea.setVideoPreview();
+-                        }
+-                    }
+-                }
+-
+-                Kirigami.Icon {
+-                    visible: !previewArea.visible
+-                    anchors.centerIn: parent
+-                    source: "photo"
+-                    color: "white"
+-                    height: Kirigami.Units.gridUnit * 1.3
+-                }
++            PreviewArea {
++                Layout.preferredWidth: 40
++                Layout.preferredHeight: 40
++                capture: root.captureSession.recentCapture
++                mimeType: root.captureSession.recentCaptureMimeType
++                onClicked: root.reviewRecentRequested()
+             }
+ 
+             QQC2.ToolButton {
+@@ -185,4 +152,4 @@ Rectangle {
+             ]
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index d6b9fe5..23994e1 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -196,6 +196,11 @@ Kirigami.Page {
+         camera: root.camera
+     }
+ 
++    RecentCaptureDialog {
++        id: recentCaptureDialog
++        captureSession: root.captureSession
++    }
++
+     Dialogs.FileDialog {
+         id: pdfDestination
+         title: i18n("Save scanned document")
+@@ -215,7 +220,7 @@ Kirigami.Page {
+     Viewfinder {
+         id: viewfinder
+         anchors.fill: parent
+-        enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible
++        enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible && !recentCaptureDialog.visible
+ 
+         camera: root.camera
+         captureSession: root.captureSession
+@@ -313,6 +318,13 @@ Kirigami.Page {
+             timerButtonEnabled: !root.camera.busy
+ 
+             onCaptureButtonClicked: captureAction.triggered()
++            onReviewRecentRequested: {
++                if (root.captureSession.refreshRecentCapture()) {
++                    recentCaptureDialog.open();
++                } else {
++                    showPassiveNotification(i18n("The latest capture is no longer available."));
++                }
++            }
+             onSwitchCameraRequested: switchCameraAction.triggered()
+             onTimerDurationRequested: (duration) => {
+                 root.captureController.captureTimerDuration = duration;
+diff --git a/src/contents/ui/camera/CaptureController.qml b/src/contents/ui/camera/CaptureController.qml
+index 274c013..431a328 100644
+--- a/src/contents/ui/camera/CaptureController.qml
++++ b/src/contents/ui/camera/CaptureController.qml
+@@ -76,12 +76,6 @@ QtObject {
+         }
+     }
+ 
+-    // Emitted when a photo was captured
+-    signal photoCaptured()
+-
+-    // Emitted when a video was captured
+-    signal videoCaptured()
+-
+     property Timer captureTimer: Timer {
+         id: captureTimer
+ 
+@@ -96,7 +90,6 @@ QtObject {
+                 if (root.captureSession.readyForCapture) {
+                     root.captureSession.captureImageToFile("");
+                     console.log("Took a photo");
+-                    root.photoCaptured();
+                 } else {
+                     showPassiveNotification(i18n("Failed to take a photo"));
+                 }
+@@ -104,7 +97,6 @@ QtObject {
+             } else if (root.isRecording) {
+                 root.captureSession.stopRecordingVideo();
+                 console.log("Stopped recording");
+-                root.videoCaptured();
+ 
+             } else if (root.captureMode === CameraPage.CaptureMode.Video) {
+                 root.captureSession.startRecordingVideo();
+@@ -135,4 +127,4 @@ QtObject {
+             countdownTimer.countdownRemainingSeconds--;
+         }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/src/contents/ui/camera/PreviewArea.qml b/src/contents/ui/camera/PreviewArea.qml
+index 3ee2cd8..d62acf2 100644
+--- a/src/contents/ui/camera/PreviewArea.qml
++++ b/src/contents/ui/camera/PreviewArea.qml
+@@ -4,189 +4,34 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
+ import QtQuick
+-import QtMultimedia
+-import QtQuick.Controls as Controls
+-import QtQuick.Effects
+-
++import QtQuick.Controls as QQC2
+ import org.kde.kirigami as Kirigami
+ 
+-Rectangle {
++QQC2.ToolButton {
+     id: preview
+ 
+-    required property MediaRecorder videoRecorder
+-    required property bool isSavingVideo
+-
+-    property bool showVideoPreview: false // when set to true, the preview for the videoRecorder is shown, if false for the imageCapture
+-    property bool videoThumbnailRequested: false
+-    property string imageUrl  // TODO: set default image url to some placeholder? (the last picture you took)
+-
+-    function setPhotoPreview() {
+-        showVideoPreview = false;
+-    }
+-
+-    function setVideoPreview() {
+-        videoThumbnailRequested = true;
+-        showVideoPreview = true;
+-    }
++    required property url capture
++    required property string mimeType
+ 
+-    function createVideoThumbnail() {
+-        if (videoThumbnailRequested && !preview.isSavingVideo) {
+-            video.source = videoRecorder.actualLocation;
+-            video.play();
+-            video.pause();
+-            videoThumbnailRequested = false;
+-        }
+-    }
++    text: i18n("Review latest capture")
++    display: QQC2.ToolButton.IconOnly
++    enabled: capture.toString().length > 0
++    icon.name: mimeType === "application/pdf" ? "application-pdf"
++        : mimeType.startsWith("video/") ? "video-x-generic" : "image-x-generic"
++    icon.color: "white"
+ 
+-    visible: true
+-    width: Kirigami.Units.gridUnit * 6
+-    height: width
+-
+-    Component.onCompleted: {
+-        videoRecorder.recorderStateChanged.connect(createVideoThumbnail);
+-    }
+-
+-    MouseArea {
+-        id: mouseArea
+-        anchors.fill: parent
+-        onClicked: {
+-            if (showVideoPreview)
+-                Qt.openUrlExternally(videoRecorder.actualLocation);
+-            else
+-                Qt.openUrlExternally(preview.imageUrl);
+-        }
+-    }
+-
+-    Kirigami.Theme.inherit: false
+-    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+-    color: Kirigami.Theme.backgroundColor
+-    radius: Kirigami.Units.cornerRadius
+-
+-    border.color: Qt.lighter(preview.color, 1.3)
+-    border.width: 1
+-
+-    Rectangle {
+-        id: mask
+-        anchors.fill: parent
+-        visible: false
+-        color: "black"
+-        radius: Kirigami.Units.cornerRadius
+-        layer.enabled: true
+-    }
++    QQC2.ToolTip.visible: hovered || down
++    QQC2.ToolTip.text: text
+ 
+     Image {
+-        id: imagePreview
+-        fillMode: Image.PreserveAspectCrop
+-        anchors.fill: parent
+-        source: preview.imageUrl
+-        visible: status == Image.Ready
+-
+-        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+-        layer.effect: MultiEffect {
+-            maskEnabled: true
+-            maskSource: mask
+-        }
+-
+-        onSourceChanged: {
+-            if (status === Image.Ready) {
+-                squishAnim.restart();
+-            }
+-        }
+-
+-        transform: Scale {
+-            id: scaleTransform
+-            origin.x: imagePreview.width / 2
+-            origin.y: imagePreview.height / 2
+-            xScale: 1
+-            yScale: 1
+-        }
+-
+-        SequentialAnimation {
+-            id: squishAnim
+-            running: false
+-
+-            ParallelAnimation {
+-                PropertyAnimation {
+-                    target: scaleTransform
+-                    property: "xScale"
+-                    to: 0.7
+-                    duration: 100
+-                    easing.type: Easing.InExpo
+-                }
+-                PropertyAnimation {
+-                    target: scaleTransform
+-                    property: "yScale"
+-                    to: 0.7
+-                    duration: 100
+-                    easing.type: Easing.InExpo
+-                }
+-            }
+-
+-            ParallelAnimation {
+-                PropertyAnimation {
+-                    target: scaleTransform
+-                    property: "xScale"
+-                    to: 1
+-                    duration: 200
+-                    easing.type: Easing.OutExpo
+-                }
+-                PropertyAnimation {
+-                    target: scaleTransform
+-                    property: "yScale"
+-                    to: 1
+-                    duration: 200
+-                    easing.type: Easing.OutExpo
+-                }
+-            }
+-        }
+-    }
+-
+-    Rectangle {
+-        visible: showVideoPreview
+         anchors.fill: parent
+-        color: "grey"
+-
+-        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+-        layer.effect: MultiEffect {
+-            maskEnabled: true
+-            maskSource: mask
+-        }
+-
+-        Video {
+-            id: video
+-
+-            anchors.fill: parent
+-            muted: true
+-            fillMode: VideoOutput.PreserveAspectCrop
+-        }
+-
+-        Controls.BusyIndicator {
+-            id: thumbnailBusyIdicator
+-
+-            visible: preview.isSavingVideo
+-            Kirigami.Theme.textColor: "white"
+-            anchors.fill: parent
+-            layer.enabled: thumbnailBusyIdicator.enabled
+-        }
+-
+-        Kirigami.Icon {
+-            id: playbackIcon
+-
+-            visible: !thumbnailBusyIdicator.visible
+-            source: "media-playback-start"
+-            color: "white"
+-            width: parent.width * 0.75
+-            height: width
+-            anchors.centerIn: parent
+-            layer.enabled: playbackIcon.enabled
+-        }
+-    }
+-
+-    Rectangle {
+-        id: pressFeedback
+-        anchors.fill: parent
+-        visible: mouseArea.pressed
+-        color: Qt.rgba(0, 0, 0, 0.3)
+-        radius: Kirigami.Units.cornerRadius
++        anchors.margins: Kirigami.Units.smallSpacing
++        source: preview.mimeType.startsWith("image/") ? preview.capture : ""
++        sourceSize.width: Math.ceil(width * 2)
++        sourceSize.height: Math.ceil(height * 2)
++        fillMode: Image.PreserveAspectCrop
++        asynchronous: true
++        cache: false
++        visible: status === Image.Ready
+     }
+ }
+diff --git a/src/contents/ui/camera/RecentCaptureDialog.qml b/src/contents/ui/camera/RecentCaptureDialog.qml
+new file mode 100644
+index 0000000..7065b8e
+--- /dev/null
++++ b/src/contents/ui/camera/RecentCaptureDialog.qml
+@@ -0,0 +1,148 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
++import QtMultimedia
++import org.kde.kirigami as Kirigami
++import org.kde.purpose as Purpose
++import org.kde.plasmacamera
++
++Kirigami.Dialog {
++    id: root
++
++    required property PlasmaCameraManager captureSession
++
++    readonly property bool isPhoto: captureSession.recentCaptureMimeType.startsWith("image/")
++    readonly property bool isVideo: captureSession.recentCaptureMimeType.startsWith("video/")
++
++    title: i18n("Latest capture")
++    preferredWidth: Kirigami.Units.gridUnit * 26
++    standardButtons: QQC2.Dialog.Close
++    onClosed: player.stop()
++
++    ColumnLayout {
++        implicitWidth: Kirigami.Units.gridUnit * 22
++        spacing: Kirigami.Units.smallSpacing
++
++        Image {
++            Layout.fillWidth: true
++            Layout.preferredHeight: Kirigami.Units.gridUnit * 13
++            source: root.visible && root.isPhoto ? root.captureSession.recentCapture : ""
++            sourceSize.width: Math.ceil(width * 2)
++            sourceSize.height: Math.ceil(height * 2)
++            fillMode: Image.PreserveAspectFit
++            asynchronous: true
++            cache: false
++            visible: root.isPhoto
++        }
++
++        Video {
++            id: player
++            Layout.fillWidth: true
++            Layout.preferredHeight: Kirigami.Units.gridUnit * 13
++            visible: root.isVideo
++            source: root.visible && root.isVideo ? root.captureSession.recentCapture : ""
++            fillMode: VideoOutput.PreserveAspectFit
++
++            QQC2.ToolButton {
++                anchors.centerIn: parent
++                icon.name: player.playbackState === MediaPlayer.PlayingState ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"
++                text: player.playbackState === MediaPlayer.PlayingState ? i18n("Pause video") : i18n("Play video")
++                display: QQC2.ToolButton.IconOnly
++                onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play()
++            }
++        }
++
++        Kirigami.Icon {
++            Layout.alignment: Qt.AlignHCenter
++            Layout.preferredWidth: Kirigami.Units.iconSizes.huge
++            Layout.preferredHeight: Layout.preferredWidth
++            source: "application-pdf"
++            visible: root.captureSession.recentCaptureMimeType === "application/pdf"
++        }
++
++        QQC2.Label {
++            Layout.fillWidth: true
++            horizontalAlignment: Text.AlignHCenter
++            elide: Text.ElideMiddle
++            textFormat: Text.PlainText
++            text: root.captureSession.recentCaptureFileName
++        }
++    }
++
++    customFooterActions: [
++        Kirigami.Action {
++            text: i18n("Open")
++            icon.name: "document-open-symbolic"
++            onTriggered: {
++                if (root.captureSession.refreshRecentCapture()) {
++                    Qt.openUrlExternally(root.captureSession.recentCapture);
++                } else {
++                    root.close();
++                }
++            }
++        },
++        Kirigami.Action {
++            text: i18n("Share")
++            icon.name: "document-share-symbolic"
++            onTriggered: {
++                if (root.captureSession.refreshRecentCapture()) {
++                    player.pause();
++                    shareDialog.open();
++                } else {
++                    root.close();
++                }
++            }
++        },
++        Kirigami.Action {
++            text: i18n("Move to Trash")
++            icon.name: "user-trash-symbolic"
++            onTriggered: {
++                confirmTrash.capture = root.captureSession.recentCapture;
++                confirmTrash.open();
++            }
++        }
++    ]
++
++    Kirigami.Dialog {
++        id: shareDialog
++        title: i18n("Share capture")
++        standardButtons: QQC2.Dialog.Close
++        preferredWidth: Kirigami.Units.gridUnit * 23
++
++        Loader {
++            active: shareDialog.visible
++            implicitWidth: Kirigami.Units.gridUnit * 20
++            implicitHeight: Kirigami.Units.gridUnit * 12
++            sourceComponent: Purpose.AlternativesView {
++                pluginType: "Export"
++                inputData: ({
++                    urls: [root.captureSession.recentCapture.toString()],
++                    mimeType: root.captureSession.recentCaptureMimeType
++                })
++                onFinished: (output, error, message) => {
++                    if (error) {
++                        applicationWindow().showPassiveNotification(message);
++                    }
++                    shareDialog.close();
++                }
++            }
++        }
++    }
++
++    Kirigami.PromptDialog {
++        id: confirmTrash
++        property url capture
++        title: i18n("Move capture to Trash?")
++        subtitle: root.captureSession.recentCaptureFileName
++        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
++        onAccepted: {
++            player.stop();
++            if (root.captureSession.trashRecentCapture(capture)) {
++                root.close();
++            } else {
++                applicationWindow().showPassiveNotification(i18n("Could not move the capture to Trash."));
++            }
++        }
++    }
++}
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 0050114..7beaeab 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -5,6 +5,9 @@
+ #include <QSaveFile>
+ #include <QColorSpace>
+ #include <QIODevice>
++#include <QFile>
++#include <QFileInfo>
++#include <QMimeDatabase>
+ #include <QPainter>
+ #include <KLocalizedString>
+ #include <QScreen>
+@@ -39,6 +42,8 @@ PlasmaCameraManager::PlasmaCameraManager(QObject *parent)
+     setVideoCodec(static_cast<VideoCodec>(CameraSettings::self()->videoCodec()));
+     setFilenamePattern(static_cast<FilenamePattern>(CameraSettings::self()->filenamePattern()));
+     setOutputPath(static_cast<OutputPath>(CameraSettings::self()->outputPath()));
++    rememberCapture(CameraSettings::self()->recentCapturePath());
++    connect(&m_documentScanner, &DocumentScanner::pdfSaved, this, &PlasmaCameraManager::rememberCapture);
+ 
+     // Set to default audio input
+     setAudioRecordingEnabledInternal(true);
+@@ -68,6 +73,47 @@ PlasmaCameraManager::~PlasmaCameraManager()
+     stopRecordingAudio();
+ }
+ 
++QString PlasmaCameraManager::recentCaptureMimeType() const
++{
++    return m_recentCapture.isEmpty() ? QString{} : QMimeDatabase().mimeTypeForFile(m_recentCapture.toLocalFile(), QMimeDatabase::MatchExtension).name();
++}
++
++QString PlasmaCameraManager::recentCaptureFileName() const
++{
++    return m_recentCapture.fileName();
++}
++
++void PlasmaCameraManager::rememberCapture(const QString &filename)
++{
++    const QFileInfo file(filename);
++    const QString path = file.isFile() && file.isReadable() ? file.absoluteFilePath() : QString{};
++    const QUrl capture = path.isEmpty() ? QUrl{} : QUrl::fromLocalFile(path);
++    if (CameraSettings::self()->recentCapturePath() != path) {
++        CameraSettings::self()->setRecentCapturePath(path);
++        CameraSettings::self()->save();
++    }
++    if (capture != m_recentCapture) {
++        m_recentCapture = capture;
++        Q_EMIT recentCaptureChanged();
++    }
++}
++
++bool PlasmaCameraManager::refreshRecentCapture()
++{
++    rememberCapture(m_recentCapture.toLocalFile());
++    return !m_recentCapture.isEmpty();
++}
++
++bool PlasmaCameraManager::trashRecentCapture(const QUrl &capture)
++{
++    if (capture.isEmpty() || capture != m_recentCapture || !refreshRecentCapture()
++        || !QFile::moveToTrash(capture.toLocalFile())) {
++        return false;
++    }
++    rememberCapture({});
++    return true;
++}
++
+ PlasmaCameraManager::Error PlasmaCameraManager::error() const
+ {
+     return m_error;
+@@ -484,6 +530,9 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+ 
+         // Once the recorder changes to any state, it no longer is saving video
+         // - Saving video happens in the gap between calling m_recorder->stop() and stopping state
++        if (isSavingVideo() && m_recorder->recorderState() == QMediaRecorder::StoppedState && m_recorder->error() == QMediaRecorder::NoError) {
++            rememberCapture(m_recorder->actualLocation().toLocalFile());
++        }
+         setIsSavingVideo(false);
+ 
+         Q_EMIT isRecordingVideoChanged();
+@@ -780,6 +829,7 @@ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRot
+ 
+     // Write EXIF data
+     writeExifData(fileName);
++    rememberCapture(fileName);
+ 
+     Q_EMIT imageSaved(m_imageCaptureNum, fileName);
+ }
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 884a022..78379f9 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -48,6 +48,9 @@ class PlasmaCameraManager : public QObject
+ 
+     Q_PROPERTY(DocumentScanner *documentScanner READ documentScanner CONSTANT)
+     Q_PROPERTY(BarcodeScanner *barcodeScanner READ barcodeScanner CONSTANT)
++    Q_PROPERTY(QUrl recentCapture READ recentCapture NOTIFY recentCaptureChanged)
++    Q_PROPERTY(QString recentCaptureMimeType READ recentCaptureMimeType NOTIFY recentCaptureChanged)
++    Q_PROPERTY(QString recentCaptureFileName READ recentCaptureFileName NOTIFY recentCaptureChanged)
+ 
+     // preview and video recording
+     Q_PROPERTY(PlasmaCamera *plasmaCamera READ plasmaCamera WRITE setPlasmaCamera NOTIFY plasmaCameraChanged)
+@@ -145,6 +148,11 @@ public:
+     bool isReadyForCapture() const;
+     DocumentScanner *documentScanner() { return &m_documentScanner; }
+     BarcodeScanner *barcodeScanner() { return &m_barcodeScanner; }
++    QUrl recentCapture() const { return m_recentCapture; }
++    QString recentCaptureMimeType() const;
++    QString recentCaptureFileName() const;
++    Q_INVOKABLE bool refreshRecentCapture();
++    Q_INVOKABLE bool trashRecentCapture(const QUrl &capture);
+     Q_INVOKABLE void captureDocumentPage();
+ 
+     QList<FileFormat> supportedFileFormats() const;
+@@ -215,6 +223,7 @@ Q_SIGNALS:
+     void videoResolutionChanged();
+     void videoCodecChanged();
+     void imageSaved(int id, const QString &fileName);
++    void recentCaptureChanged();
+ 
+     void audioRecordingEnabledChanged();
+     void viewfinderFrameChanged();
+@@ -281,6 +290,7 @@ private:
+     void readRecordingAudio();
+     void stopRecordingAudio();
+     QImage stabilizeVideoFrame(const QImage &image);
++    void rememberCapture(const QString &filename);
+ 
+     /*!
+      * Writes EXIF data based on the current camera state to the given fileName.
+@@ -362,6 +372,7 @@ private:
+ 
+     DocumentScanner m_documentScanner;
+     BarcodeScanner m_barcodeScanner;
++    QUrl m_recentCapture;
+     bool m_captureDocument = false;
+     int m_imageCaptureNum = 0;
+     QString m_imageCaptureFileName;
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 1aa6843..6c7957b 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -18,6 +18,7 @@
+         <file alias="camera/CaptureButton.qml">contents/ui/camera/CaptureButton.qml</file>
+         <file alias="camera/CaptureController.qml">contents/ui/camera/CaptureController.qml</file>
+         <file alias="camera/PreviewArea.qml">contents/ui/camera/PreviewArea.qml</file>
++        <file alias="camera/RecentCaptureDialog.qml">contents/ui/camera/RecentCaptureDialog.qml</file>
+         <file alias="camera/TimerSelectStrip.qml">contents/ui/camera/TimerSelectStrip.qml</file>
+         <file alias="camera/Viewfinder.qml">contents/ui/camera/Viewfinder.qml</file>
+         <file alias="camera/ViewfinderTimerOverlay.qml">contents/ui/camera/ViewfinderTimerOverlay.qml</file>
+-- 
+2.56.1
+

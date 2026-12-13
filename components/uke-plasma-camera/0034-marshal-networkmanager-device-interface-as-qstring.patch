@@ -1,0 +1,22 @@
+From b8551db1701e1c69f98195a44e8b546ffd93da38 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 08:04:27 +0300
+Subject: [PATCH] Marshal the NetworkManager device interface as a QString
+
+---
+ src/plasmacamera/barcodescanner.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/plasmacamera/barcodescanner.cpp b/src/plasmacamera/barcodescanner.cpp
+index ebca74e..d383f5f 100644
+--- a/src/plasmacamera/barcodescanner.cpp
++++ b/src/plasmacamera/barcodescanner.cpp
+@@ -287,7 +287,7 @@ void BarcodeScanner::joinWifi()
+         const auto remaining = std::make_shared<qsizetype>(reply.value().size());
+         const auto selected = std::make_shared<bool>(false);
+         for (const auto &device : reply.value()) {
+-            const auto call = nmCall(device.path(), properties, QStringLiteral("GetAll"), {nmService + QStringLiteral(".Device")});
++            const auto call = nmCall(device.path(), properties, QStringLiteral("GetAll"), {QStringLiteral("org.freedesktop.NetworkManager.Device")});
+             auto *details = new QDBusPendingCallWatcher(bus.asyncCall(call, 5000), this);
+             connect(details, &QDBusPendingCallWatcher::finished, this,
+                     [this, wifi, bus, device, remaining, selected](QDBusPendingCallWatcher *pending) {

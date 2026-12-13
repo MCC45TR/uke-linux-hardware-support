@@ -1,0 +1,81 @@
+From c550732ed33e4c8e1ad4bb60ac67841dc96f82a2 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 00:06:34 +0300
+Subject: [PATCH] Initialize recording with a video frame before waiting for
+ audio
+
+---
+ src/plasmacamera/recordingtimeline.h | 6 +++++-
+ src/plasmacameramanager.cpp          | 7 +++++--
+ tests/recordingtimeline.cpp          | 2 ++
+ 3 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/src/plasmacamera/recordingtimeline.h b/src/plasmacamera/recordingtimeline.h
+index 5eb95b0..313e5be 100644
+--- a/src/plasmacamera/recordingtimeline.h
++++ b/src/plasmacamera/recordingtimeline.h
+@@ -34,11 +34,15 @@ public:
+         }
+     }
+ 
+-    std::optional<std::int64_t> videoTime(std::int64_t nowUs, std::int64_t frameDurationUs)
++    std::optional<std::int64_t> videoTime(std::int64_t nowUs, std::int64_t frameDurationUs, bool firstFrame = false)
+     {
+         if (!m_segmentStartUs) {
+             return {};
+         }
++        if (firstFrame) {
++            // Qt needs the first video frame to initialize the encoder and accept audio.
++            return 0;
++        }
+         if (m_usingAudioClock) {
+             // A stalled audio source must not stop video recording indefinitely.
+             constexpr std::int64_t maximumAudioWaitUs = 500000;
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 4e06f43..01d5371 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -584,6 +584,9 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+             m_recordingTimeline.startSegment(m_recordingClock.nsecsElapsed() / 1000, !m_recordingAudioStream.isNull());
+             m_videoFrameTimer.start(qRound(1000.0f / m_activeRecordingFps));
+             readRecordingAudio();
++            if (m_lastVideoTimestamp < 0) {
++                processVideoFrame();
++            }
+         } else {
+             m_videoFrameTimer.stop();
+             if (m_recordingClock.isValid()) {
+@@ -1033,11 +1036,11 @@ void PlasmaCameraManager::processVideoFrame()
+         return;
+     }
+     const qint64 frameLengthUs = qRound64(1000000.0 / m_activeRecordingFps);
+-    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000, frameLengthUs);
++    const auto currentUs = m_recordingTimeline.videoTime(m_recordingClock.nsecsElapsed() / 1000, frameLengthUs, m_lastVideoTimestamp < 0);
+     if (!currentUs) {
+         return;
+     }
+-    const qint64 timestamp = m_lastVideoTimestamp < 0 ? 0 : *currentUs;
++    const qint64 timestamp = *currentUs;
+     if (m_lastVideoTimestamp >= 0 && timestamp - m_lastVideoTimestamp < frameLengthUs / 2) {
+         return;
+     }
+diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
+index 64b946f..a20d9bd 100644
+--- a/tests/recordingtimeline.cpp
++++ b/tests/recordingtimeline.cpp
+@@ -18,6 +18,7 @@ int main()
+     constexpr auto frameUs = 40000;
+     RecordingTimeline withAudio;
+     withAudio.startSegment(0, true);
++    check(withAudio.videoTime(0, frameUs, true) == 0, "The encoder could not receive its first video frame");
+     check(!withAudio.videoTime(180000, frameUs), "Video advanced during audio startup");
+     withAudio.audioSubmitted(240000, 20000);
+     check(withAudio.videoTime(260000, frameUs) == 0, "Video lost the first audio sample count");
+@@ -26,6 +27,7 @@ int main()
+     withAudio.audioSubmitted(1310000, 1080000);
+     withAudio.stopSegment(1320000);
+     check(!withAudio.videoTime(3000000, frameUs), "Paused time reached the output");
++    check(!withAudio.videoTime(3000000, frameUs, true), "An encoder seed was sent while paused");
+     withAudio.startSegment(4000000, true);
+     check(!withAudio.videoTime(4020000, frameUs), "Video advanced during audio resume");
+     withAudio.audioSubmitted(4050000, 1120000);

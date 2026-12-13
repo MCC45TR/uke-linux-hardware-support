@@ -1,0 +1,1674 @@
+From d0d9d3c25d901850f0a302f599208a76391d2cf9 Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 21:07:22 +0300
+Subject: [PATCH] Scan pages to PDF and expose V4L2 sensor modes
+
+---
+ org.kde.plasma.camera.appdata.xml             |   5 +
+ po/tr/plasma-camera.po                        |  69 +++++++
+ src/CMakeLists.txt                            |  15 +-
+ src/contents/ui/camera/CameraControls.qml     |   7 +-
+ .../ui/camera/CameraExtraControls.qml         |  18 +-
+ src/contents/ui/camera/CameraPage.qml         |  72 ++++++-
+ src/contents/ui/camera/CaptureButton.qml      |  14 +-
+ src/contents/ui/camera/CaptureController.qml  |   8 +-
+ src/contents/ui/camera/DocumentReview.qml     | 139 +++++++++++++
+ src/contents/ui/camera/SensorModesDialog.qml  |  60 ++++++
+ src/contents/ui/camera/Viewfinder.qml         |   3 +-
+ src/main.cpp                                  |   8 +
+ src/plasmacamera.cpp                          |   5 +
+ src/plasmacamera.h                            |   4 +
+ src/plasmacamera/documentprocessing.cpp       | 159 +++++++++++++++
+ src/plasmacamera/documentprocessing.h         |  12 ++
+ src/plasmacamera/documentscanner.cpp          | 160 +++++++++++++++
+ src/plasmacamera/documentscanner.h            |  59 ++++++
+ src/plasmacamera/sensormodes.cpp              | 185 ++++++++++++++++++
+ src/plasmacamera/sensormodes.h                |   8 +
+ src/plasmacameramanager.cpp                   |  51 +++--
+ src/plasmacameramanager.h                     |   9 +-
+ src/resources.qrc                             |   2 +
+ tests/document.cpp                            |  71 +++++++
+ 24 files changed, 1117 insertions(+), 26 deletions(-)
+ create mode 100644 src/contents/ui/camera/DocumentReview.qml
+ create mode 100644 src/contents/ui/camera/SensorModesDialog.qml
+ create mode 100644 src/plasmacamera/documentprocessing.cpp
+ create mode 100644 src/plasmacamera/documentprocessing.h
+ create mode 100644 src/plasmacamera/documentscanner.cpp
+ create mode 100644 src/plasmacamera/documentscanner.h
+ create mode 100644 src/plasmacamera/sensormodes.cpp
+ create mode 100644 src/plasmacamera/sensormodes.h
+ create mode 100644 tests/document.cpp
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 55df846..7ee04ca 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.8.0" date="2026-12-09">
++      <description>
++        <p>Scan documents with adjustable page corners and export multiple pages as one PDF. Inspect sensor modes reported by V4L2.</p>
++      </description>
++    </release>
+     <release version="1.7.0" date="2026-12-09">
+       <description>
+         <p>Add white balance sampling from a neutral surface and improve audio and video synchronization after pausing.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 5d3469a..5ab0793 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -470,3 +470,72 @@ msgstr "Önizlemenin ortasına gri veya beyaz bir yüzey yerleştir."
+ 
+ msgid "Center an evenly lit neutral gray or white surface and try again."
+ msgstr "Eşit aydınlatılmış nötr gri veya beyaz bir yüzeyi ortala ve yeniden dene."
++
++msgid "Document"
++msgstr "Belge"
++
++msgid "Scan page"
++msgstr "Sayfayı tara"
++
++msgid "Adjust the page corners"
++msgstr "Sayfanın köşelerini düzelt"
++
++msgid "Page corner %1"
++msgstr "Sayfa köşesi %1"
++
++msgid "Retake"
++msgstr "Yeniden çek"
++
++msgid "Add page"
++msgstr "Sayfa ekle"
++
++msgid "Save scanned document"
++msgstr "Taranan belgeyi kaydet"
++
++msgid "PDF documents (*.pdf)"
++msgstr "PDF belgeleri (*.pdf)"
++
++msgid "Document saved."
++msgstr "Belge kaydedildi."
++
++msgid "%1 page"
++msgid_plural "%1 pages"
++msgstr[0] "%1 sayfa"
++msgstr[1] "%1 sayfa"
++
++msgid "Remove last page"
++msgstr "Son sayfayı kaldır"
++
++msgid "Save PDF"
++msgstr "PDF kaydet"
++
++msgid "Could not add this page. Check the four corners or save the current scan first."
++msgstr "Bu sayfa eklenemedi. Dört köşeyi denetle veya önce mevcut taramayı kaydet."
++
++msgid "Could not save the document PDF."
++msgstr "Belge PDF olarak kaydedilemedi."
++
++msgid "Save the current scan before starting another page."
++msgstr "Yeni bir sayfa taramadan önce mevcut taramayı kaydet."
++
++msgid "Sensor modes"
++msgstr "Sensör modları"
++
++msgid "This camera does not report sensor modes through V4L2."
++msgstr "Bu kamera sensör modlarını V4L2 üzerinden bildirmiyor."
++
++msgctxt "Sensor dimensions"
++msgid "%1 × %2"
++msgstr "%1 × %2"
++
++msgctxt "Sensor dimensions range"
++msgid "%1 × %2 to %3 × %4"
++msgstr "%1 × %2 ile %3 × %4 arası"
++
++msgctxt "Current sensor mode and frame rate"
++msgid "Active · %1 · %2 fps"
++msgstr "Etkin · %1 · %2 kare/sn"
++
++msgctxt "Media bus code and advertised frame rates"
++msgid "%1 · %2 fps"
++msgstr "%1 · %2 kare/sn"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index ebfdf57..5c9602e 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -11,6 +11,9 @@ set(plasma-camera_SRCS
+     softwareviewfinder.cpp
+     plasmacamera/cameraflash.cpp
+     plasmacamera/converter.cpp
++    plasmacamera/documentprocessing.cpp
++    plasmacamera/documentscanner.cpp
++    plasmacamera/sensormodes.cpp
+     plasmacamera/image.cpp
+     plasmacamera/path.cpp
+     plasmacamera/settings.cpp
+@@ -19,7 +22,8 @@ set(plasma-camera_SRCS
+     resources.qrc
+ )
+ 
+-find_package(Qt6 REQUIRED COMPONENTS Multimedia)
++find_package(Qt6 REQUIRED COMPONENTS Multimedia Concurrent)
++find_package(OpenCV REQUIRED COMPONENTS core imgproc)
+ 
+ add_executable(plasma-camera ${plasma-camera_SRCS})
+ target_compile_options(plasma-camera PUBLIC -fexceptions)
+@@ -31,6 +35,9 @@ target_link_libraries(
+         Qt::Svg
+         Qt::Sensors
+         Qt6::Multimedia
++        Qt6::Concurrent
++        opencv_core
++        opencv_imgproc
+         KF6::CoreAddons
+         KF6::I18n
+         KF6::ConfigGui
+@@ -92,6 +99,12 @@ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(FILES camerasettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME plasma-camera.kcfg)
+ 
+ if(BUILD_TESTING AND NOT ANDROID)
++    add_executable(plasma-camera-document-test ../tests/document.cpp plasmacamera/documentprocessing.cpp)
++    target_include_directories(plasma-camera-document-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-document-test PRIVATE Qt::Gui Qt::Test opencv_core opencv_imgproc)
++    add_test(NAME plasma-camera-document COMMAND plasma-camera-document-test)
++    set_tests_properties(plasma-camera-document PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
++
+     add_executable(plasma-camera-focusgeometry-test ../tests/focusgeometry.cpp)
+     target_include_directories(plasma-camera-focusgeometry-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-focusgeometry-test PRIVATE Qt::Gui PkgConfig::LIBCAMERA)
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index 8c995ea..1a0d16e 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -160,7 +160,7 @@ Rectangle {
+             Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
+             Layout.margins: Kirigami.Units.largeSpacing * 3
+-            Layout.maximumWidth: Kirigami.Units.gridUnit * 10
++            Layout.maximumWidth: Kirigami.Units.gridUnit * 18
+             consistentWidth: true
+ 
+             Kirigami.Theme.inherit: false
+@@ -176,6 +176,11 @@ Rectangle {
+                     text: i18n("Video")
+                     icon.name: "emblem-videos-symbolic"
+                     onTriggered: root.switchCaptureModeRequested(CameraPage.CaptureMode.Video)
++                },
++                Kirigami.Action {
++                    text: i18n("Document")
++                    icon.name: "document-scan-symbolic"
++                    onTriggered: root.switchCaptureModeRequested(CameraPage.CaptureMode.Document)
+                 }
+             ]
+         }
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 7da2548..240d9cb 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -17,9 +17,11 @@ Rectangle {
+     required property PlasmaCamera camera
+     required property bool frontFramingEnabled
+     required property bool photoMode
++    required property bool documentMode
+     required property PlasmaCameraManager captureSession
+ 
+     signal audioEnabledChangeRequested(enabled: bool)
++    signal showSensorModes()
+ 
+     readonly property var proControls: camera.proControls
+     readonly property real controlSize: Kirigami.Units.gridUnit * 2
+@@ -86,7 +88,7 @@ Rectangle {
+             QQC2.ToolButton {
+                 id: flashButton
+ 
+-                visible: root.camera.flashAvailable && root.camera.stillMode === PlasmaCamera.StandardPhoto
++                visible: !root.documentMode && root.camera.flashAvailable && root.camera.stillMode === PlasmaCamera.StandardPhoto
+                 enabled: !root.camera.busy
+                 text: i18n("Flash")
+                 display: QQC2.ToolButton.IconOnly
+@@ -153,13 +155,13 @@ Rectangle {
+             QQC2.ToolButton {
+                 id: cameraTools
+                 display: QQC2.ToolButton.IconOnly
+-                icon.name: root.photoMode ? "camera-photo-symbolic" : "video-display-symbolic"
+-                text: root.photoMode ? i18n("Photo mode and framing") : i18n("Video options")
++                icon.name: root.documentMode ? "document-scan-symbolic" : root.photoMode ? "camera-photo-symbolic" : "video-display-symbolic"
++                text: root.documentMode ? i18n("Sensor modes") : root.photoMode ? i18n("Photo mode and framing") : i18n("Video options")
+                 visible: !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+                 QQC2.ToolTip.visible: hovered || down
+                 QQC2.ToolTip.text: text
+-                onClicked: root.photoMode ? photoOptions.open() : videoOptions.open()
++                onClicked: root.documentMode ? root.showSensorModes() : root.photoMode ? photoOptions.open() : videoOptions.open()
+ 
+                 QQC2.Menu {
+                     id: photoOptions
+@@ -200,6 +202,10 @@ Rectangle {
+                         checked: CameraSettings.showLevel
+                         onTriggered: CameraSettings.showLevel = !CameraSettings.showLevel
+                     }
++                    QQC2.MenuItem {
++                        text: i18n("Sensor modes")
++                        onTriggered: root.showSensorModes()
++                    }
+                     QQC2.MenuItem {
+                         text: i18n("Exposure lock")
+                         enabled: root.camera.exposureAdjustmentAvailable
+@@ -241,6 +247,10 @@ Rectangle {
+                             }
+                         }
+                     }
++                    QQC2.MenuItem {
++                        text: i18n("Sensor modes")
++                        onTriggered: root.showSensorModes()
++                    }
+                     QQC2.MenuItem {
+                         text: i18n("Video stabilization")
+                         checkable: true
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index dbe2030..b102227 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -9,6 +9,8 @@ import QtQuick.Controls as QQC2
+ import QtQuick.Layouts
+ import QtQuick.Window
+ import QtMultimedia
++import QtQuick.Dialogs as Dialogs
++import QtCore
+ 
+ import org.kde.kirigami as Kirigami
+ 
+@@ -30,15 +32,20 @@ Kirigami.Page {
+ 
+     enum CaptureMode {
+         Photo,
+-        Video
++        Video,
++        Document
+     }
+ 
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+     onCaptureModeChanged: {
+-        if (captureMode === CameraPage.CaptureMode.Video) {
++        if (captureMode !== CameraPage.CaptureMode.Photo) {
+             camera.stillMode = PlasmaCamera.StandardPhoto;
+         }
++        if (captureMode === CameraPage.CaptureMode.Document) {
++            camera.flashMode = PlasmaCamera.FlashOff;
++            camera.zoom = 1;
++        }
+     }
+ 
+     property PlasmaCameraManager captureSession: PlasmaCameraManager {
+@@ -96,6 +103,7 @@ Kirigami.Page {
+             onTriggered: root.captureController.requestCapture()
+ 
+             enabled: !camera.busy
++                && (root.captureMode !== CameraPage.CaptureMode.Document || !root.captureSession.documentScanner.busy)
+                 && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isSavingVideo
+         },
+@@ -118,6 +126,31 @@ Kirigami.Page {
+         function onPhotoModeFallback(message) { showPassiveNotification(message); }
+     }
+ 
++    DocumentReview {
++        scanner: root.captureSession.documentScanner
++    }
++
++    SensorModesDialog {
++        id: sensorModesDialog
++        camera: root.camera
++    }
++
++    Dialogs.FileDialog {
++        id: pdfDestination
++        title: i18n("Save scanned document")
++        fileMode: Dialogs.FileDialog.SaveFile
++        defaultSuffix: "pdf"
++        nameFilters: [i18n("PDF documents (*.pdf)")]
++        currentFolder: StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
++        onAccepted: root.captureSession.documentScanner.savePdf(selectedFile)
++    }
++
++    Connections {
++        target: root.captureSession.documentScanner
++        function onScanError(message) { showPassiveNotification(message); }
++        function onPdfSaved(filename) { showPassiveNotification(i18n("Document saved.")); }
++    }
++
+     Viewfinder {
+         id: viewfinder
+         anchors.fill: parent
+@@ -126,7 +159,8 @@ Kirigami.Page {
+         captureSession: root.captureSession
+         showGrid: CameraSettings.showGrid
+         showLevel: CameraSettings.showLevel
+-        bottomMargin: controlContainer.height + zoomControls.height
++        allowZoom: root.captureMode !== CameraPage.CaptureMode.Document
++        bottomMargin: controlContainer.height + zoomControls.height + scanActions.height
+         topControlsHeight: cameraExtraControls.height
+ 
+         // Header controls
+@@ -140,6 +174,8 @@ Kirigami.Page {
+             audioRecordingEnabledShown: root.captureMode === CameraPage.CaptureMode.Video && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+             camera: root.camera
+             photoMode: root.captureMode === CameraPage.CaptureMode.Photo
++            documentMode: root.captureMode === CameraPage.CaptureMode.Document
++            onShowSensorModes: sensorModesDialog.open()
+             captureSession: root.captureSession
+             frontFramingEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+                 && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+@@ -153,7 +189,7 @@ Kirigami.Page {
+             anchors.horizontalCenter: parent.horizontalCenter
+             width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
+             height: visible ? implicitHeight : 0
+-            visible: root.camera.available
++            visible: root.camera.available && root.captureMode !== CameraPage.CaptureMode.Document
+             enabled: !root.camera.busy && !root.captureController.captureTimerRunning
+             currentZoom: root.camera.zoom
+             onZoomTo: value => root.camera.zoom = value
+@@ -161,6 +197,34 @@ Kirigami.Page {
+             Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+         }
+ 
++        RowLayout {
++            id: scanActions
++            visible: root.captureMode === CameraPage.CaptureMode.Document
++            height: visible ? implicitHeight : 0
++            anchors.bottom: controlContainer.top
++            anchors.horizontalCenter: parent.horizontalCenter
++            enabled: !root.captureSession.documentScanner.busy && !root.camera.busy
++
++            QQC2.Label {
++                text: i18np("%1 page", "%1 pages", root.captureSession.documentScanner.pageCount)
++            }
++            QQC2.ToolButton {
++                icon.name: "edit-undo-symbolic"
++                text: i18n("Remove last page")
++                display: QQC2.ToolButton.IconOnly
++                enabled: root.captureSession.documentScanner.pageCount > 0
++                onClicked: root.captureSession.documentScanner.removeLastPage()
++                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.text: text
++            }
++            QQC2.Button {
++                icon.name: "document-save-symbolic"
++                text: i18n("Save PDF")
++                enabled: root.captureSession.documentScanner.pageCount > 0
++                onClicked: pdfDestination.open()
++            }
++        }
++
+         // Footer controls
+         CameraControls {
+             id: controlContainer
+diff --git a/src/contents/ui/camera/CaptureButton.qml b/src/contents/ui/camera/CaptureButton.qml
+index 61f0291..05b38c3 100644
+--- a/src/contents/ui/camera/CaptureButton.qml
++++ b/src/contents/ui/camera/CaptureButton.qml
+@@ -21,6 +21,10 @@ QQC2.ToolButton {
+     // Whether a video is currently being recorded
+     required property bool isRecording
+ 
++    Accessible.name: root.captureMode === CameraPage.CaptureMode.Document ? i18n("Scan page")
++        : root.captureMode === CameraPage.CaptureMode.Photo ? i18n("Capture photo")
++        : root.isRecording ? i18n("Stop recording video") : i18n("Start recording video")
++
+     implicitWidth: Kirigami.Units.gridUnit * 4
+     implicitHeight: Kirigami.Units.gridUnit * 4
+ 
+@@ -40,12 +44,20 @@ QQC2.ToolButton {
+         }
+ 
+         color: {
+-            if (root.captureMode === CameraPage.CaptureMode.Photo) {
++            if (root.captureMode !== CameraPage.CaptureMode.Video) {
+                 return Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.hoverColor, "transparent", 0.6);
+             }
+             return Kirigami.Theme.negativeTextColor;
+         }
+ 
++        Kirigami.Icon {
++            anchors.centerIn: parent
++            width: Kirigami.Units.gridUnit * 2
++            height: width
++            visible: root.captureMode === CameraPage.CaptureMode.Document
++            source: "document-scan-symbolic"
++        }
++
+         // Recording indicator
+         Rectangle {
+             opacity: (root.captureMode === CameraPage.CaptureMode.Video) ? 1 : 0
+diff --git a/src/contents/ui/camera/CaptureController.qml b/src/contents/ui/camera/CaptureController.qml
+index 79509ce..274c013 100644
+--- a/src/contents/ui/camera/CaptureController.qml
++++ b/src/contents/ui/camera/CaptureController.qml
+@@ -36,6 +36,8 @@ QtObject {
+     readonly property string intendedText: {
+         if (captureTimerRunning)
+             return i18n("Cancel self-timer");
++        else if (root.captureMode === CameraPage.CaptureMode.Document)
++            return i18n("Scan page");
+         else if (root.captureMode === CameraPage.CaptureMode.Photo)
+             return i18n("Capture photo");
+         else if (root.isRecording)
+@@ -48,6 +50,8 @@ QtObject {
+     readonly property string intendedIcon: {
+         if (captureTimerRunning)
+             return "dialog-error-symbolic";
++        else if (root.captureMode === CameraPage.CaptureMode.Document)
++            return "document-scan-symbolic";
+         else if (root.captureMode === CameraPage.CaptureMode.Photo)
+             return "camera-photo-symbolic";
+         else if (root.isRecording)
+@@ -86,7 +90,9 @@ QtObject {
+         repeat: false
+ 
+         onTriggered: {
+-            if (root.captureMode === CameraPage.CaptureMode.Photo) {
++            if (root.captureMode === CameraPage.CaptureMode.Document) {
++                root.captureSession.captureDocumentPage();
++            } else if (root.captureMode === CameraPage.CaptureMode.Photo) {
+                 if (root.captureSession.readyForCapture) {
+                     root.captureSession.captureImageToFile("");
+                     console.log("Took a photo");
+diff --git a/src/contents/ui/camera/DocumentReview.qml b/src/contents/ui/camera/DocumentReview.qml
+new file mode 100644
+index 0000000..e33e5ec
+--- /dev/null
++++ b/src/contents/ui/camera/DocumentReview.qml
+@@ -0,0 +1,139 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
++import org.kde.kirigami as Kirigami
++import org.kde.plasmacamera
++
++Kirigami.Dialog {
++    id: root
++    required property DocumentScanner scanner
++    preferredWidth: Kirigami.Units.gridUnit * 32
++    preferredHeight: Kirigami.Units.gridUnit * 25
++    title: i18n("Adjust the page corners")
++    closePolicy: scanner.busy ? QQC2.Popup.NoAutoClose : QQC2.Popup.CloseOnEscape
++    onClosed: scanner.discardPage()
++
++    Connections {
++        target: root.scanner
++        function onPageChanged() {
++            if (root.scanner.hasPage && !root.visible) {
++                root.open();
++            } else if (!root.scanner.hasPage && root.visible) {
++                root.close();
++            }
++        }
++    }
++
++    contentItem: Item {
++        id: viewport
++        readonly property size imageSize: root.scanner.previewSize
++        readonly property real fit: imageSize.width > 0 && imageSize.height > 0
++            ? Math.min(width / imageSize.width, height / imageSize.height) : 0
++
++        Item {
++            id: picture
++            anchors.centerIn: parent
++            width: viewport.imageSize.width * viewport.fit
++            height: viewport.imageSize.height * viewport.fit
++
++            SoftwareViewfinder {
++                anchors.fill: parent
++                image: root.scanner.preview
++            }
++
++            Canvas {
++                id: outline
++                anchors.fill: parent
++                onWidthChanged: requestPaint()
++                onHeightChanged: requestPaint()
++                Connections {
++                    target: root.scanner
++                    function onCornersChanged() { outline.requestPaint(); }
++                }
++                onPaint: {
++                    const ctx = getContext("2d");
++                    ctx.clearRect(0, 0, width, height);
++                    const corners = root.scanner.corners;
++                    if (corners.length !== 4) {
++                        return;
++                    }
++                    ctx.beginPath();
++                    ctx.moveTo(corners[0].x * width, corners[0].y * height);
++                    for (let i = 1; i < 4; ++i) {
++                        ctx.lineTo(corners[i].x * width, corners[i].y * height);
++                    }
++                    ctx.closePath();
++                    ctx.lineWidth = 3;
++                    ctx.strokeStyle = Kirigami.Theme.highlightColor;
++                    ctx.stroke();
++                }
++            }
++
++            Repeater {
++                model: 4
++                delegate: QQC2.ToolButton {
++                    id: handle
++                    required property int index
++                    width: Kirigami.Units.gridUnit * 2
++                    height: width
++                    readonly property point corner: root.scanner.corners[index] || Qt.point(0, 0)
++                    visible: picture.width > 0 && root.scanner.corners.length === 4
++                    enabled: !root.scanner.busy
++                    x: corner.x * picture.width - width / 2
++                    y: corner.y * picture.height - height / 2
++                    Accessible.name: i18n("Page corner %1", index + 1)
++                    background: Rectangle {
++                        anchors.centerIn: parent
++                        width: Kirigami.Units.gridUnit
++                        height: width
++                        radius: width / 2
++                        color: Kirigami.Theme.highlightColor
++                        border.color: Kirigami.Theme.highlightedTextColor
++                        border.width: handle.visualFocus ? 3 : 1
++                    }
++
++                    function moveBy(dx, dy) {
++                        root.scanner.setCorner(index, Qt.point(corner.x + dx, corner.y + dy));
++                    }
++
++                    Keys.onLeftPressed: moveBy(-0.01, 0)
++                    Keys.onRightPressed: moveBy(0.01, 0)
++                    Keys.onUpPressed: moveBy(0, -0.01)
++                    Keys.onDownPressed: moveBy(0, 0.01)
++
++                    DragHandler {
++                        target: null
++                        property point start
++                        onActiveChanged: {
++                            if (active) {
++                                start = handle.corner;
++                            }
++                        }
++                        onActiveTranslationChanged: {
++                            if (active && picture.width > 0 && picture.height > 0) {
++                                root.scanner.setCorner(handle.index, Qt.point(
++                                    start.x + activeTranslation.x / picture.width,
++                                    start.y + activeTranslation.y / picture.height));
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    customFooterActions: [
++        Kirigami.Action {
++            text: i18n("Retake")
++            enabled: !root.scanner.busy
++            onTriggered: root.close()
++        },
++        Kirigami.Action {
++            text: i18n("Add page")
++            icon.name: "list-add-symbolic"
++            enabled: !root.scanner.busy
++            onTriggered: root.scanner.acceptPage()
++        }
++    ]
++}
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+new file mode 100644
+index 0000000..f020c4d
+--- /dev/null
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -0,0 +1,60 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
++import org.kde.kirigami as Kirigami
++import org.kde.plasmacamera
++
++Kirigami.Dialog {
++    id: root
++    required property PlasmaCamera camera
++    title: i18n("Sensor modes")
++    preferredWidth: Kirigami.Units.gridUnit * 22
++    preferredHeight: Kirigami.Units.gridUnit * 18
++    standardButtons: QQC2.Dialog.Close
++
++    contentItem: QQC2.ScrollView {
++        contentWidth: availableWidth
++        ColumnLayout {
++            width: parent.width
++
++            QQC2.Label {
++                Layout.fillWidth: true
++                text: i18n("This camera does not report sensor modes through V4L2.")
++                wrapMode: Text.WordWrap
++                visible: root.camera.sensorModes.length === 0
++            }
++
++            Repeater {
++                model: root.camera.sensorModes
++                delegate: QQC2.ItemDelegate {
++                    required property var modelData
++                    Layout.fillWidth: true
++                    highlighted: modelData.active
++                    contentItem: ColumnLayout {
++                        QQC2.Label {
++                            text: modelData.width === modelData.maximumWidth && modelData.height === modelData.maximumHeight
++                                ? i18nc("Sensor dimensions", "%1 × %2", modelData.width, modelData.height)
++                                : i18nc("Sensor dimensions range", "%1 × %2 to %3 × %4", modelData.width, modelData.height,
++                                        modelData.maximumWidth, modelData.maximumHeight)
++                        }
++                        QQC2.Label {
++                            text: {
++                                const timing = modelData.activeInterval;
++                                if (modelData.active && timing.fps) {
++                                    return i18nc("Current sensor mode and frame rate", "Active · %1 · %2 fps",
++                                                 modelData.mediaBusCode, Number(timing.fps).toLocaleString(Qt.locale(), "f", 2));
++                                }
++                                if (modelData.intervals.length > 0) {
++                                    const rates = modelData.intervals.map(interval => Number(interval.fps).toLocaleString(Qt.locale(), "f", 2));
++                                    return i18nc("Media bus code and advertised frame rates", "%1 · %2 fps", modelData.mediaBusCode, rates.join(", "));
++                                }
++                                return modelData.mediaBusCode;
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index 251ab94..01876c9 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -38,6 +38,7 @@ Rectangle {
+         return Qt.rect((width - frameWidth * scale) / 2, (height - frameHeight * scale) / 2,
+                        frameWidth * scale, frameHeight * scale);
+     }
++    property bool allowZoom: true
+     property bool showGrid: false
+     property bool showLevel: false
+     property point focusPoint
+@@ -122,7 +123,7 @@ Rectangle {
+         id: pinchZoom
+         parent: focusArea
+         target: null
+-        enabled: root.camera.available && !root.camera.busy
++        enabled: root.allowZoom && root.camera.available && !root.camera.busy
+         acceptedDevices: PointerDevice.TouchScreen | PointerDevice.TouchPad
+         property real initialZoom: 1
+         property bool startedOverPicture: false
+diff --git a/src/main.cpp b/src/main.cpp
+index dff3c21..3606f53 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -15,6 +15,8 @@
+ #include "plasmacamera.h"
+ #include "plasmacameramanager.h"
+ #include "plasmacamera/cameraflash.h"
++#include "plasmacamera/documentscanner.h"
++#include "plasmacamera/sensormodes.h"
+ #include "softwareviewfinder.h"
+ #include "camerasettings.h"
+ 
+@@ -38,6 +40,11 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+         return runCameraTorch(QString::fromLocal8Bit(argv[2]));
+     }
+ 
++    if (argc >= 2 && QByteArrayView(argv[1]) == "--camera-modes") {
++        QCoreApplication app(argc, argv);
++        return printKernelSensorModes(app.arguments().mid(2));
++    }
++
+     // Use ffmpeg and force software encoding by removing all hardware encoding methods
+     /*
+      * On the pixel 3a, we by default try to use hardware encoding, however, it doesn't work
+@@ -127,6 +134,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+         "PlasmaCamera");
+     qmlRegisterType<PlasmaCameraManager>(URI, 1, 0,
+         "PlasmaCameraManager");
++    qmlRegisterUncreatableType<DocumentScanner>(URI, 1, 0, "DocumentScanner", QStringLiteral("Owned by the camera session"));
+     qmlRegisterType<SoftwareViewfinder>(URI, 1, 0,
+         "SoftwareViewfinder");
+ 
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 6ea0091..0a42f8a 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -9,6 +9,7 @@
+ #include <plasmacameramanager.h>
+ 
+ #include "plasmacamera.h"
++#include "plasmacamera/sensormodes.h"
+ #include "camerasettings.h"
+ 
+ #include <KLocalizedString>
+@@ -64,6 +65,8 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         setBusy(false);
+     });
+     connect(m_cameraWorker, &Worker::running, this, [this]() {
++        m_sensorModes = kernelSensorModes(m_cameraId);
++        Q_EMIT sensorModesChanged();
+         setState(State::Running);
+         setBusy(false);
+     });
+@@ -657,6 +660,8 @@ bool PlasmaCamera::focusAt(QPointF position, int viewRotation, bool viewMirrored
+ void PlasmaCamera::resetTouchFocus()
+ {
+     setFps(0);
++    m_sensorModes.clear();
++    Q_EMIT sensorModesChanged();
+     m_stillMode = StandardPhoto;
+     m_exposureAdjustmentAvailable = false;
+     m_exposureLocked = false;
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index abc4081..9060781 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -60,6 +60,7 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
+     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
+ 
++    Q_PROPERTY(QVariantList sensorModes READ sensorModes NOTIFY sensorModesChanged)
+     Q_PROPERTY(float observedFps READ fps NOTIFY fpsChanged)
+     Q_PROPERTY(bool exposureAdjustmentAvailable READ exposureAdjustmentAvailable NOTIFY exposureStateChanged)
+     Q_PROPERTY(bool exposureLocked READ exposureLocked NOTIFY exposureStateChanged)
+@@ -166,6 +167,7 @@ public:
+      * Capture an image with the current camera.
+      */
+     bool captureImage();
++    QVariantList sensorModes() const { return m_sensorModes; }
+     enum StillMode { StandardPhoto, NightPhoto, HdrPhoto };
+     Q_ENUM(StillMode)
+     StillMode stillMode() const { return m_stillMode; }
+@@ -224,6 +226,7 @@ Q_SIGNALS:
+     void touchFocusChanged();
+     void exposureStateChanged();
+     void stillModeChanged();
++    void sensorModesChanged();
+     void photoModeFallback(const QString &message);
+ 
+     // Photos
+@@ -340,6 +343,7 @@ private:
+     // Whether the camera output should be mirrored
+     bool m_mirrorOutput = false;
+ 
++    QVariantList m_sensorModes;
+     StillMode m_stillMode = StandardPhoto;
+     bool m_exposureAdjustmentAvailable = false;
+     bool m_exposureLocked = false;
+diff --git a/src/plasmacamera/documentprocessing.cpp b/src/plasmacamera/documentprocessing.cpp
+new file mode 100644
+index 0000000..649d845
+--- /dev/null
++++ b/src/plasmacamera/documentprocessing.cpp
+@@ -0,0 +1,159 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "documentprocessing.h"
++
++#include <QColorSpace>
++#include <QLineF>
++#include <QPageLayout>
++#include <QPainter>
++#include <QPdfWriter>
++#include <QSaveFile>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <opencv2/imgproc.hpp>
++
++namespace
++{
++QPolygonF orderedCorners(const std::vector<cv::Point> &vertices, QSize size)
++{
++    QPolygonF result;
++    QPointF center;
++    for (const auto &vertex : vertices) {
++        const QPointF normalized(double(vertex.x) / (size.width() - 1), double(vertex.y) / (size.height() - 1));
++        result << normalized;
++        center += normalized / 4;
++    }
++    std::sort(result.begin(), result.end(), [center](QPointF a, QPointF b) {
++        return std::atan2(a.y() - center.y(), a.x() - center.x()) < std::atan2(b.y() - center.y(), b.x() - center.x());
++    });
++    const auto topLeft = std::min_element(result.begin(), result.end(), [](QPointF a, QPointF b) {
++        return a.x() + a.y() < b.x() + b.y();
++    });
++    std::rotate(result.begin(), topLeft, result.end());
++    return result;
++}
++}
++
++QPolygonF defaultDocumentCorners()
++{
++    return QPolygonF(QList<QPointF>{{0.04, 0.04}, {0.96, 0.04}, {0.96, 0.96}, {0.04, 0.96}});
++}
++
++QPolygonF findDocumentCorners(const QImage &image)
++{
++    if (image.width() < 32 || image.height() < 32) {
++        return defaultDocumentCorners();
++    }
++    const QImage gray = image.scaled(QSize(800, 800), Qt::KeepAspectRatio, Qt::FastTransformation)
++                            .convertToFormat(QImage::Format_Grayscale8);
++    if (gray.width() < 24 || gray.height() < 24) {
++        return defaultDocumentCorners();
++    }
++    cv::Mat view(gray.height(), gray.width(), CV_8UC1, const_cast<uchar *>(gray.constBits()), gray.bytesPerLine());
++    cv::Mat blurred, edges;
++    cv::GaussianBlur(view, blurred, cv::Size(5, 5), 0.0);
++    cv::Canny(blurred, edges, 35, 95);
++    cv::morphologyEx(edges, edges, cv::MORPH_CLOSE, cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5)));
++    std::vector<std::vector<cv::Point>> contours;
++    cv::findContours(edges, contours, cv::RETR_LIST, cv::CHAIN_APPROX_SIMPLE);
++    const double frameArea = double(gray.width()) * gray.height();
++    double bestArea = frameArea * 0.15;
++    QPolygonF bounds;
++    for (const auto &contour : contours) {
++        std::vector<cv::Point> corners;
++        cv::approxPolyDP(contour, corners, cv::arcLength(contour, true) * 0.025, true);
++        if (corners.size() != 4 || !cv::isContourConvex(corners)) {
++            continue;
++        }
++        const double area = std::abs(cv::contourArea(corners));
++        if (area <= bestArea || area >= frameArea * 0.97) {
++            continue;
++        }
++        bestArea = area;
++        bounds = orderedCorners(corners, gray.size());
++    }
++    return bounds.isEmpty() ? defaultDocumentCorners() : bounds;
++}
++
++QImage rectifyDocument(const QImage &image, const QPolygonF &normalizedCorners)
++{
++    if (image.isNull() || normalizedCorners.size() != 4) {
++        return {};
++    }
++    QPolygonF pixels;
++    for (const auto &corner : normalizedCorners) {
++        if (!std::isfinite(corner.x()) || !std::isfinite(corner.y())
++            || corner.x() < 0 || corner.x() > 1 || corner.y() < 0 || corner.y() > 1) {
++            return {};
++        }
++        pixels << QPointF(corner.x() * (image.width() - 1), corner.y() * (image.height() - 1));
++    }
++    for (int i = 0; i < 4; ++i) {
++        const auto edge = pixels.at((i + 1) % 4) - pixels.at(i);
++        const auto next = pixels.at((i + 2) % 4) - pixels.at((i + 1) % 4);
++        if (edge.x() * next.y() - edge.y() * next.x() < 2.0
++            || QLineF(QPointF{}, edge).length() < 32) {
++            return {};
++        }
++    }
++    const int width = qRound(std::max(QLineF(pixels[0], pixels[1]).length(), QLineF(pixels[3], pixels[2]).length()));
++    const int height = qRound(std::max(QLineF(pixels[0], pixels[3]).length(), QLineF(pixels[1], pixels[2]).length()));
++    QSize target(width, height);
++    if (std::max(width, height) > 3200) {
++        target.scale(QSize(3200, 3200), Qt::KeepAspectRatio);
++    }
++    std::array<cv::Point2f, 4> source;
++    for (int i = 0; i < 4; ++i) {
++        source[i] = cv::Point2f(float(pixels[i].x()), float(pixels[i].y()));
++    }
++    const std::array<cv::Point2f, 4> destination{cv::Point2f(0, 0), cv::Point2f(target.width() - 1, 0),
++                                              cv::Point2f(target.width() - 1, target.height() - 1), cv::Point2f(0, target.height() - 1)};
++    const QImage rgb = image.convertToFormat(QImage::Format_RGB888);
++    QImage straight(target, QImage::Format_RGB888);
++    if (rgb.isNull() || straight.isNull()) {
++        return {};
++    }
++    cv::Mat input(rgb.height(), rgb.width(), CV_8UC3, const_cast<uchar *>(rgb.constBits()), rgb.bytesPerLine());
++    cv::Mat output(straight.height(), straight.width(), CV_8UC3, straight.bits(), straight.bytesPerLine());
++    cv::warpPerspective(input, output, cv::getPerspectiveTransform(source.data(), destination.data()),
++                        cv::Size(target.width(), target.height()), cv::INTER_LINEAR, cv::BORDER_REPLICATE);
++    straight.setColorSpace(image.colorSpace());
++    return straight;
++}
++
++bool writeDocumentPdf(const QList<QByteArray> &pages, const QString &destination)
++{
++    if (pages.isEmpty()) {
++        return false;
++    }
++    QSaveFile output(destination);
++    if (!output.open(QIODevice::WriteOnly)) {
++        return false;
++    }
++    {
++        QPdfWriter pdf(&output);
++        pdf.setResolution(300);
++        QPainter painter;
++        for (int i = 0; i < pages.size(); ++i) {
++            const QImage page = QImage::fromData(pages.at(i), "JPEG");
++            if (page.isNull()) {
++                return false;
++            }
++            const QPageLayout layout(QPageSize(QPageSize::A4),
++                                     page.width() > page.height() ? QPageLayout::Landscape : QPageLayout::Portrait,
++                                     QMarginsF(5, 5, 5, 5), QPageLayout::Millimeter);
++            if (!pdf.setPageLayout(layout) || !(i == 0 ? painter.begin(&pdf) : pdf.newPage())) {
++                return false;
++            }
++            const QSize fitted = page.size().scaled(QSize(pdf.width(), pdf.height()), Qt::KeepAspectRatio);
++            const QRect target((pdf.width() - fitted.width()) / 2, (pdf.height() - fitted.height()) / 2,
++                               fitted.width(), fitted.height());
++            painter.drawImage(target, page);
++        }
++        if (!painter.end()) {
++            return false;
++        }
++    }
++    return output.commit();
++}
+diff --git a/src/plasmacamera/documentprocessing.h b/src/plasmacamera/documentprocessing.h
+new file mode 100644
+index 0000000..4370617
+--- /dev/null
++++ b/src/plasmacamera/documentprocessing.h
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QImage>
++#include <QPolygonF>
++#include <QByteArray>
++#include <QString>
++
++QPolygonF defaultDocumentCorners();
++QPolygonF findDocumentCorners(const QImage &image);
++QImage rectifyDocument(const QImage &image, const QPolygonF &normalizedCorners);
++bool writeDocumentPdf(const QList<QByteArray> &pages, const QString &destination);
+diff --git a/src/plasmacamera/documentscanner.cpp b/src/plasmacamera/documentscanner.cpp
+new file mode 100644
+index 0000000..968d961
+--- /dev/null
++++ b/src/plasmacamera/documentscanner.cpp
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "documentscanner.h"
++#include "documentprocessing.h"
++
++#include <KLocalizedString>
++#include <QBuffer>
++#include <QtConcurrentRun>
++
++#include <cmath>
++#include <exception>
++#include <utility>
++
++namespace
++{
++constexpr qsizetype scanLimit = 48 * 1024 * 1024;
++}
++
++DocumentScanner::DocumentScanner(QObject *parent)
++    : QObject(parent)
++{
++    connect(&m_detect, &QFutureWatcher<QPolygonF>::finished, this, [this]() {
++        m_corners = m_detect.result();
++        setBusy(false);
++        Q_EMIT cornersChanged();
++        Q_EMIT pageChanged();
++    });
++    connect(&m_correct, &QFutureWatcher<QByteArray>::finished, this, [this]() {
++        const auto page = m_correct.result();
++        setBusy(false);
++        if (page.isEmpty() || page.size() > scanLimit - m_pageBytes) {
++            Q_EMIT scanError(i18n("Could not add this page. Check the four corners or save the current scan first."));
++            return;
++        }
++        m_pageBytes += page.size();
++        m_pages.append(page);
++        clearPreview();
++        Q_EMIT pagesChanged();
++    });
++    connect(&m_write, &QFutureWatcher<bool>::finished, this, [this]() {
++        const bool success = m_write.result();
++        const auto filename = std::exchange(m_pendingFilename, QString{});
++        setBusy(false);
++        if (!success) {
++            Q_EMIT scanError(i18n("Could not save the document PDF."));
++            return;
++        }
++        m_pages.clear();
++        m_pageBytes = 0;
++        Q_EMIT pagesChanged();
++        Q_EMIT pdfSaved(filename);
++    });
++}
++
++DocumentScanner::~DocumentScanner()
++{
++    m_detect.waitForFinished();
++    m_correct.waitForFinished();
++    m_write.waitForFinished();
++}
++
++QVariantList DocumentScanner::corners() const
++{
++    QVariantList result;
++    for (const auto &corner : m_corners) {
++        result.append(corner);
++    }
++    return result;
++}
++
++void DocumentScanner::setBusy(bool busy)
++{
++    if (m_busy != busy) {
++        m_busy = busy;
++        Q_EMIT busyChanged();
++    }
++}
++
++bool DocumentScanner::preparePage(const QImage &image)
++{
++    if (busy() || hasPage() || image.isNull() || m_pages.size() >= 32 || m_pageBytes >= scanLimit) {
++        Q_EMIT scanError(i18n("Save the current scan before starting another page."));
++        return false;
++    }
++    m_image = image;
++    m_preview = image.scaled(1200, 1200, Qt::KeepAspectRatio, Qt::FastTransformation);
++    setBusy(true);
++    m_detect.setFuture(QtConcurrent::run([image]() {
++        try {
++            return findDocumentCorners(image);
++        } catch (const std::exception &) {
++            return defaultDocumentCorners();
++        }
++    }));
++    return true;
++}
++
++void DocumentScanner::setCorner(int index, QPointF point)
++{
++    if (busy() || index < 0 || index >= m_corners.size() || !std::isfinite(point.x()) || !std::isfinite(point.y())) {
++        return;
++    }
++    m_corners[index] = QPointF(qBound(0.0, point.x(), 1.0), qBound(0.0, point.y(), 1.0));
++    Q_EMIT cornersChanged();
++}
++
++void DocumentScanner::acceptPage()
++{
++    if (busy() || !hasPage()) {
++        return;
++    }
++    setBusy(true);
++    m_correct.setFuture(QtConcurrent::run([image = m_image, corners = m_corners]() -> QByteArray {
++        try {
++            const auto page = rectifyDocument(image, corners);
++            QBuffer buffer;
++            if (!page.isNull() && buffer.open(QIODevice::WriteOnly) && page.save(&buffer, "JPEG", 94)) {
++                return buffer.data();
++            }
++            return {};
++        } catch (const std::exception &) {
++            return {};
++        }
++    }));
++}
++
++void DocumentScanner::clearPreview()
++{
++    m_image = QImage{};
++    m_preview = QImage{};
++    m_corners.clear();
++    Q_EMIT cornersChanged();
++    Q_EMIT pageChanged();
++}
++
++void DocumentScanner::discardPage()
++{
++    if (!busy() && hasPage()) {
++        clearPreview();
++    }
++}
++
++void DocumentScanner::removeLastPage()
++{
++    if (!busy() && !m_pages.isEmpty()) {
++        m_pageBytes -= m_pages.takeLast().size();
++        Q_EMIT pagesChanged();
++    }
++}
++
++void DocumentScanner::savePdf(const QUrl &destination)
++{
++    if (busy() || m_pages.isEmpty() || !destination.isLocalFile()) {
++        return;
++    }
++    m_pendingFilename = destination.toLocalFile();
++    setBusy(true);
++    m_write.setFuture(QtConcurrent::run([pages = m_pages, filename = m_pendingFilename]() {
++        return writeDocumentPdf(pages, filename);
++    }));
++}
+diff --git a/src/plasmacamera/documentscanner.h b/src/plasmacamera/documentscanner.h
+new file mode 100644
+index 0000000..c19d20f
+--- /dev/null
++++ b/src/plasmacamera/documentscanner.h
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QFutureWatcher>
++#include <QImage>
++#include <QPolygonF>
++#include <QUrl>
++#include <QVariantList>
++
++class DocumentScanner : public QObject
++{
++    Q_OBJECT
++    Q_PROPERTY(QImage preview READ preview NOTIFY pageChanged)
++    Q_PROPERTY(QSize previewSize READ previewSize NOTIFY pageChanged)
++    Q_PROPERTY(bool hasPage READ hasPage NOTIFY pageChanged)
++    Q_PROPERTY(QVariantList corners READ corners NOTIFY cornersChanged)
++    Q_PROPERTY(int pageCount READ pageCount NOTIFY pagesChanged)
++    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
++
++public:
++    explicit DocumentScanner(QObject *parent = nullptr);
++    ~DocumentScanner() override;
++    QImage preview() const { return m_preview; }
++    QSize previewSize() const { return m_preview.size(); }
++    bool hasPage() const { return !m_image.isNull(); }
++    QVariantList corners() const;
++    int pageCount() const { return m_pages.size(); }
++    bool busy() const { return m_busy; }
++    bool preparePage(const QImage &image);
++
++    Q_INVOKABLE void setCorner(int index, QPointF point);
++    Q_INVOKABLE void acceptPage();
++    Q_INVOKABLE void discardPage();
++    Q_INVOKABLE void removeLastPage();
++    Q_INVOKABLE void savePdf(const QUrl &destination);
++
++Q_SIGNALS:
++    void pageChanged();
++    void cornersChanged();
++    void pagesChanged();
++    void busyChanged();
++    void scanError(const QString &message);
++    void pdfSaved(const QString &filename);
++
++private:
++    void setBusy(bool busy);
++    void clearPreview();
++
++    QFutureWatcher<QPolygonF> m_detect;
++    QFutureWatcher<QByteArray> m_correct;
++    QFutureWatcher<bool> m_write;
++    QList<QByteArray> m_pages;
++    qsizetype m_pageBytes = 0;
++    QString m_pendingFilename;
++    QImage m_image;
++    QImage m_preview;
++    QPolygonF m_corners;
++    bool m_busy = false;
++};
+diff --git a/src/plasmacamera/sensormodes.cpp b/src/plasmacamera/sensormodes.cpp
+new file mode 100644
+index 0000000..4e7beb9
+--- /dev/null
++++ b/src/plasmacamera/sensormodes.cpp
+@@ -0,0 +1,185 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "sensormodes.h"
++
++#include <QDir>
++#include <QFile>
++#include <QFileInfo>
++#include <QJsonDocument>
++#include <QStringList>
++
++#include <cstdio>
++#include <libcamera/libcamera.h>
++
++#ifdef Q_OS_LINUX
++#include <cerrno>
++#include <fcntl.h>
++#include <linux/v4l2-subdev.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++
++#include <QScopeGuard>
++
++namespace
++{
++QString sensorDevice(const QString &cameraId)
++{
++    const QString root = QStringLiteral("/sys/firmware/devicetree");
++    if (!cameraId.startsWith(QStringLiteral("/base/")) || QDir::cleanPath(cameraId) != cameraId) {
++        return {};
++    }
++    const auto sensorPath = QFileInfo(root + cameraId).canonicalFilePath();
++    if (sensorPath.isEmpty()) {
++        return {};
++    }
++    const QDir video(QStringLiteral("/sys/class/video4linux"));
++    QString device;
++    for (const auto &entry : video.entryList({QStringLiteral("v4l-subdev*")}, QDir::Dirs | QDir::NoDotAndDotDot)) {
++        if (QFileInfo(video.filePath(entry + QStringLiteral("/device/of_node"))).canonicalFilePath() == sensorPath) {
++            if (!device.isEmpty()) {
++                return {};
++            }
++            device = QStringLiteral("/dev/") + entry;
++        }
++    }
++    return device;
++}
++
++bool readIoctl(int fd, unsigned long operation, void *request)
++{
++    int result;
++    do {
++        result = ioctl(fd, operation, request);
++    } while (result < 0 && errno == EINTR);
++    return result == 0;
++}
++
++QVariantMap exactInterval(v4l2_fract interval)
++{
++    return {{QStringLiteral("numerator"), interval.numerator},
++            {QStringLiteral("denominator"), interval.denominator},
++            {QStringLiteral("fps"), double(interval.denominator) / interval.numerator}};
++}
++
++QVariantMap activeTiming(int fd, const v4l2_subdev_format &format)
++{
++    v4l2_subdev_frame_interval interval{};
++    interval.which = V4L2_SUBDEV_FORMAT_ACTIVE;
++    if (readIoctl(fd, VIDIOC_SUBDEV_G_FRAME_INTERVAL, &interval) && interval.interval.numerator && interval.interval.denominator) {
++        auto result = exactInterval(interval.interval);
++        result.insert(QStringLiteral("source"), QStringLiteral("VIDIOC_SUBDEV_G_FRAME_INTERVAL"));
++        return result;
++    }
++
++    v4l2_ext_control controls[3]{};
++    controls[0].id = V4L2_CID_PIXEL_RATE;
++    controls[1].id = V4L2_CID_HBLANK;
++    controls[2].id = V4L2_CID_VBLANK;
++    v4l2_ext_controls values{};
++    values.which = V4L2_CTRL_WHICH_CUR_VAL;
++    values.count = 3;
++    values.controls = controls;
++    if (!readIoctl(fd, VIDIOC_G_EXT_CTRLS, &values) || controls[0].value64 <= 0
++        || controls[1].value < 0 || controls[2].value < 0) {
++        return {};
++    }
++    const quint64 lineLength = quint64(format.format.width) + controls[1].value;
++    const quint64 frameLength = quint64(format.format.height) + controls[2].value;
++    QVariantMap result{{QStringLiteral("fps"), double(controls[0].value64) / double(lineLength * frameLength)},
++                       {QStringLiteral("source"), QStringLiteral("V4L2 pixel rate and blanking")}};
++    v4l2_query_ext_ctrl blanking{};
++    blanking.id = V4L2_CID_VBLANK;
++    if (readIoctl(fd, VIDIOC_QUERY_EXT_CTRL, &blanking) && blanking.minimum >= 0) {
++        const quint64 shortest = quint64(format.format.height) + blanking.minimum;
++        result.insert(QStringLiteral("maximumFps"), double(controls[0].value64) / double(lineLength * shortest));
++    }
++    return result;
++}
++}
++#endif
++
++QVariantList kernelSensorModes(const QString &cameraId)
++{
++    QVariantList modes;
++#ifdef Q_OS_LINUX
++    const auto device = sensorDevice(cameraId);
++    if (device.isEmpty()) {
++        return modes;
++    }
++    const int fd = open(QFile::encodeName(device).constData(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
++    if (fd < 0) {
++        return modes;
++    }
++    const auto closeDevice = qScopeGuard([fd] { close(fd); });
++    v4l2_subdev_format current{};
++    current.which = V4L2_SUBDEV_FORMAT_ACTIVE;
++    const bool haveCurrent = readIoctl(fd, VIDIOC_SUBDEV_G_FMT, &current);
++    for (unsigned int index = 0; index < 64; ++index) {
++        v4l2_subdev_mbus_code_enum code{};
++        code.which = V4L2_SUBDEV_FORMAT_ACTIVE;
++        code.index = index;
++        if (!readIoctl(fd, VIDIOC_SUBDEV_ENUM_MBUS_CODE, &code)) {
++            break;
++        }
++        for (unsigned int entry = 0; entry < 128; ++entry) {
++            v4l2_subdev_frame_size_enum size{};
++            size.which = V4L2_SUBDEV_FORMAT_ACTIVE;
++            size.code = code.code;
++            size.index = entry;
++            if (!readIoctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_SIZE, &size)) {
++                break;
++            }
++            const bool discrete = size.min_width == size.max_width && size.min_height == size.max_height;
++            QVariantList intervals;
++            if (discrete) {
++                for (unsigned int i = 0; i < 1000; ++i) {
++                    v4l2_subdev_frame_interval_enum interval{};
++                    interval.which = V4L2_SUBDEV_FORMAT_ACTIVE;
++                    interval.code = size.code;
++                    interval.width = size.min_width;
++                    interval.height = size.min_height;
++                    interval.index = i;
++                    if (!readIoctl(fd, VIDIOC_SUBDEV_ENUM_FRAME_INTERVAL, &interval)) {
++                        break;
++                    }
++                    if (interval.interval.numerator && interval.interval.denominator) {
++                        intervals.append(exactInterval(interval.interval));
++                    }
++                }
++            }
++            const bool active = haveCurrent && size.code == current.format.code
++                && current.format.width >= size.min_width && current.format.width <= size.max_width
++                && current.format.height >= size.min_height && current.format.height <= size.max_height;
++            modes.append(QVariantMap{
++                {QStringLiteral("mediaBusCode"), QString::number(size.code, 16).prepend(QStringLiteral("0x"))},
++                {QStringLiteral("width"), size.min_width},
++                {QStringLiteral("height"), size.min_height},
++                {QStringLiteral("maximumWidth"), size.max_width},
++                {QStringLiteral("maximumHeight"), size.max_height},
++                {QStringLiteral("active"), active},
++                {QStringLiteral("intervals"), intervals},
++                {QStringLiteral("activeInterval"), active ? activeTiming(fd, current) : QVariantMap{}}
++            });
++        }
++    }
++#else
++    Q_UNUSED(cameraId)
++#endif
++    return modes;
++}
++
++int printKernelSensorModes(const QStringList &cameraIds)
++{
++    libcamera::CameraManager manager;
++    if (manager.start() != 0) {
++        return 1;
++    }
++    QVariantList found;
++    for (const auto &camera : manager.cameras()) {
++        const auto id = QString::fromStdString(camera->id());
++        if (cameraIds.isEmpty() || cameraIds.contains(id)) {
++            found.append(QVariantMap{{QStringLiteral("camera"), id}, {QStringLiteral("modes"), kernelSensorModes(id)}});
++        }
++    }
++    const auto json = QJsonDocument::fromVariant(found).toJson();
++    return std::fwrite(json.constData(), 1, size_t(json.size()), stdout) == size_t(json.size()) && !found.isEmpty() ? 0 : 1;
++}
+diff --git a/src/plasmacamera/sensormodes.h b/src/plasmacamera/sensormodes.h
+new file mode 100644
+index 0000000..3efd18d
+--- /dev/null
++++ b/src/plasmacamera/sensormodes.h
+@@ -0,0 +1,8 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QString>
++#include <QVariantList>
++
++QVariantList kernelSensorModes(const QString &cameraId);
++int printKernelSensorModes(const QStringList &cameraIds);
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 51a3226..1c4adc5 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -20,6 +20,7 @@
+ 
+ #include <exiv2/exiv2.hpp>
+ #include <memory>
++#include <utility>
+ 
+ PlasmaCameraManager::PlasmaCameraManager(QObject *parent)
+     : QObject(parent)
+@@ -233,9 +234,22 @@ void PlasmaCameraManager::setVideoStabilization(bool enabled)
+ QList<int> PlasmaCameraManager::availableVideoRates() const
+ {
+     QList<int> rates;
+-    const float observed = m_plasmaCamera ? m_plasmaCamera->fps() : 0;
++    float ceiling = m_plasmaCamera ? m_plasmaCamera->fps() : 0;
++    if (m_plasmaCamera) {
++        for (const auto &entry : m_plasmaCamera->sensorModes()) {
++            const auto mode = entry.toMap();
++            if (!mode.value(QStringLiteral("active")).toBool()) {
++                continue;
++            }
++            const auto timing = mode.value(QStringLiteral("activeInterval")).toMap();
++            const float hardwareLimit = timing.value(QStringLiteral("maximumFps")).toFloat();
++            if (ceiling > 0 && hardwareLimit > 0) {
++                ceiling = std::min(ceiling, hardwareLimit);
++            }
++        }
++    }
+     for (int rate : {15, 24, 25, 30, 50, 60}) {
+-        if (rate <= std::max(15.0f, observed + 1.0f)) {
++        if (rate <= std::max(15.0f, ceiling + 1.0f)) {
+             rates.append(rate);
+         }
+     }
+@@ -730,16 +744,15 @@ void PlasmaCameraManager::setPhotoJpegQuality(int quality)
+     Q_EMIT photoJpegQualityChanged();
+ }
+ 
+-void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRotation)
++void PlasmaCameraManager::captureDocumentPage()
+ {
+-    QDateTime now = QDateTime::currentDateTime();
+-    if ( (m_filenamePattern==1) || (m_filenamePattern==2) ) {
+-        m_imageCaptureFileName = now.toString(QStringLiteral("yyyyMMddHHmmss"));
++    if (!m_documentScanner.busy() && !m_documentScanner.hasPage()) {
++        captureImageInternal(true);
+     }
+-    const QString fileName = PlasmaLibcameraUtils::generateFileName(
+-        m_imageCaptureFileName, QLatin1String("jpg"), m_filenamePattern, m_outputPath);
+-    QSaveFile file(fileName);
++}
+ 
++void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRotation)
++{
+     QTransform transform;
+     // Match the viewfinder by mirroring around the vertical axis of the rotated frame.
+     if (m_plasmaCamera->mirrorOutput()) {
+@@ -747,6 +760,17 @@ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRot
+     }
+     transform.rotate((cameraRotation + m_captureDisplayRotation) % 360);
+     const QImage image = frame.transformed(transform);
++    if (std::exchange(m_captureDocument, false)) {
++        m_documentScanner.preparePage(image);
++        return;
++    }
++    QDateTime now = QDateTime::currentDateTime();
++    if ( (m_filenamePattern==1) || (m_filenamePattern==2) ) {
++        m_imageCaptureFileName = now.toString(QStringLiteral("yyyyMMddHHmmss"));
++    }
++    const QString fileName = PlasmaLibcameraUtils::generateFileName(
++        m_imageCaptureFileName, QLatin1String("jpg"), m_filenamePattern, m_outputPath);
++    QSaveFile file(fileName);
+ 
+     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "JPEG", photoJpegQuality()) || !file.commit()) {
+         setError(m_imageCaptureNum, ResourceError, QStringLiteral("Could not save to file: %1").arg(fileName));
+@@ -962,11 +986,11 @@ void PlasmaCameraManager::updateFromOrientationSensor()
+     }
+ }
+ 
+-int PlasmaCameraManager::captureImageInternal()
++int PlasmaCameraManager::captureImageInternal(bool document)
+ {
+     const int newImageCaptureId = m_imageCaptureNum + 1;
+ 
+-    if (!isReadyForCapture()) {
++    if (!isReadyForCapture() || !m_plasmaCamera || m_plasmaCamera->busy()) {
+         setError(
+             newImageCaptureId,
+             NotReadyError,
+@@ -976,7 +1000,10 @@ int PlasmaCameraManager::captureImageInternal()
+ 
+     m_captureDisplayRotation = m_displayRotation.value_or(static_cast<int>(m_orientationSensorDegrees));
+     m_imageCaptureNum = newImageCaptureId;
+-    m_plasmaCamera->captureImage();
++    m_captureDocument = document;
++    if (!m_plasmaCamera->captureImage()) {
++        m_captureDocument = false;
++    }
+ 
+     return newImageCaptureId;
+ }
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index df11115..fcdff57 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -20,6 +20,7 @@
+ #include <libcamera/version.h>
+ 
+ #include "plasmacamera.h"
++#include "plasmacamera/documentscanner.h"
+ 
+ class WaylandOutputOrientation;
+ 
+@@ -44,6 +45,8 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(int photoJpegQuality READ photoJpegQuality WRITE setPhotoJpegQuality NOTIFY photoJpegQualityChanged)
+     Q_PROPERTY(Quality quality READ quality WRITE setQuality NOTIFY qualityChanged)
+ 
++    Q_PROPERTY(DocumentScanner *documentScanner READ documentScanner CONSTANT)
++
+     // preview and video recording
+     Q_PROPERTY(PlasmaCamera *plasmaCamera READ plasmaCamera WRITE setPlasmaCamera NOTIFY plasmaCameraChanged)
+     Q_PROPERTY(QVideoSink *videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
+@@ -138,6 +141,8 @@ public:
+      * Whether an image is currently being captured (for photo).
+      */
+     bool isReadyForCapture() const;
++    DocumentScanner *documentScanner() { return &m_documentScanner; }
++    Q_INVOKABLE void captureDocumentPage();
+ 
+     QList<FileFormat> supportedFileFormats() const;
+     FileFormat fileFormat() const;
+@@ -281,7 +286,7 @@ private:
+ 
+     void setAudioRecordingEnabledInternal(bool enabled);
+ 
+-    int captureImageInternal();
++    int captureImageInternal(bool document = false);
+ 
+     /*!
+      * The amount of degrees to rotate the final output frame by.
+@@ -352,6 +357,8 @@ private:
+     // internal
+     Settings m_settings;
+ 
++    DocumentScanner m_documentScanner;
++    bool m_captureDocument = false;
+     int m_imageCaptureNum = 0;
+     QString m_imageCaptureFileName;
+ 
+diff --git a/src/resources.qrc b/src/resources.qrc
+index cff6b13..1aa6843 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -12,6 +12,8 @@
+ 
+         <file alias="camera/CameraControls.qml">contents/ui/camera/CameraControls.qml</file>
+         <file alias="camera/CameraExtraControls.qml">contents/ui/camera/CameraExtraControls.qml</file>
++        <file alias="camera/DocumentReview.qml">contents/ui/camera/DocumentReview.qml</file>
++        <file alias="camera/SensorModesDialog.qml">contents/ui/camera/SensorModesDialog.qml</file>
+         <file alias="camera/CameraPage.qml">contents/ui/camera/CameraPage.qml</file>
+         <file alias="camera/CaptureButton.qml">contents/ui/camera/CaptureButton.qml</file>
+         <file alias="camera/CaptureController.qml">contents/ui/camera/CaptureController.qml</file>
+diff --git a/tests/document.cpp b/tests/document.cpp
+new file mode 100644
+index 0000000..49225e1
+--- /dev/null
++++ b/tests/document.cpp
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/documentprocessing.h"
++
++#include <QBuffer>
++#include <QFile>
++#include <QPainter>
++#include <QTemporaryDir>
++#include <QTest>
++#include <cmath>
++
++class DocumentTest : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void findsAndFlattensPage();
++    void savesTwoPages();
++};
++
++void DocumentTest::findsAndFlattensPage()
++{
++    QImage image(900, 720, QImage::Format_RGB32);
++    image.fill(QColor("#34404b"));
++    const QPolygonF page(QList<QPointF>{{143, 110}, {711, 78}, {749, 608}, {172, 647}});
++    {
++        QPainter painter(&image);
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(Qt::white);
++        painter.drawPolygon(page);
++        painter.fillRect(QRect(250, 240, 390, 12), Qt::black);
++        painter.fillRect(QRect(250, 270, 340, 12), Qt::black);
++    }
++    const auto found = findDocumentCorners(image);
++    QCOMPARE(found.size(), 4);
++    for (int i = 0; i < 4; ++i) {
++        QVERIFY(std::abs(found[i].x() * (image.width() - 1) - page[i].x()) < 18);
++        QVERIFY(std::abs(found[i].y() * (image.height() - 1) - page[i].y()) < 18);
++    }
++    const auto rectified = rectifyDocument(image, found);
++    QVERIFY(!rectified.isNull());
++    QVERIFY(rectified.width() >= 540 && rectified.height() >= 500);
++    QVERIFY(qGray(rectified.pixel(22, 22)) > 240);
++    auto crossed = found;
++    crossed.swapItemsAt(1, 2);
++    QVERIFY(rectifyDocument(image, crossed).isNull());
++}
++
++void DocumentTest::savesTwoPages()
++{
++    QTemporaryDir temporary;
++    QVERIFY(temporary.isValid());
++    QImage first(170, 230, QImage::Format_RGB32);
++    first.fill(Qt::white);
++    QImage second(230, 170, QImage::Format_RGB32);
++    second.fill(Qt::lightGray);
++    const auto output = temporary.filePath(QStringLiteral("scan.pdf"));
++    QBuffer one, two;
++    QVERIFY(one.open(QIODevice::WriteOnly));
++    QVERIFY(two.open(QIODevice::WriteOnly));
++    QVERIFY(first.save(&one, "JPEG"));
++    QVERIFY(second.save(&two, "JPEG"));
++    QVERIFY(writeDocumentPdf({one.data(), two.data()}, output));
++    QFile pdf(output);
++    QVERIFY(pdf.open(QIODevice::ReadOnly));
++    const auto data = pdf.readAll();
++    QVERIFY(data.startsWith("%PDF"));
++    QVERIFY(data.contains("/Count 2"));
++    QVERIFY(data.contains("%%EOF"));
++}
++
++QTEST_MAIN(DocumentTest)
++#include "document.moc"
+-- 
+2.56.1
+

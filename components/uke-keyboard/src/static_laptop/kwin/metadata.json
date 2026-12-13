@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Name": "Uke Static Pointer",
+        "Description": "Pointer confinement for the Uke static laptop keyboard",
+        "EnabledByDefault": false,
+        "License": "GPL-2.0-or-later"
+    }
+}

@@ -1,0 +1,186 @@
+From 90cf5a20f3cadec6a76c14f6b65b8d21aa37db7f Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 17:10:31 +0300
+Subject: [PATCH] Keep document review and sensor modes visible
+
+---
+ org.kde.plasma.camera.appdata.xml            |  5 ++
+ src/contents/ui/camera/DocumentReview.qml    | 24 ++++---
+ src/contents/ui/camera/SensorModesDialog.qml | 68 ++++++++++----------
+ 3 files changed, 53 insertions(+), 44 deletions(-)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 7ee04ca..956b4c6 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.8.1" date="2026-12-10">
++      <description>
++        <p>Show the document preview and restore draggable page corners. Keep the sensor mode list scrollable.</p>
++      </description>
++    </release>
+     <release version="1.8.0" date="2026-12-09">
+       <description>
+         <p>Scan documents with adjustable page corners and export multiple pages as one PDF. Inspect sensor modes reported by V4L2.</p>
+diff --git a/src/contents/ui/camera/DocumentReview.qml b/src/contents/ui/camera/DocumentReview.qml
+index e33e5ec..2676621 100644
+--- a/src/contents/ui/camera/DocumentReview.qml
++++ b/src/contents/ui/camera/DocumentReview.qml
+@@ -1,7 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ import QtQuick
+ import QtQuick.Controls as QQC2
+-import QtQuick.Layouts
+ import org.kde.kirigami as Kirigami
+ import org.kde.plasmacamera
+ 
+@@ -9,7 +8,6 @@ Kirigami.Dialog {
+     id: root
+     required property DocumentScanner scanner
+     preferredWidth: Kirigami.Units.gridUnit * 32
+-    preferredHeight: Kirigami.Units.gridUnit * 25
+     title: i18n("Adjust the page corners")
+     closePolicy: scanner.busy ? QQC2.Popup.NoAutoClose : QQC2.Popup.CloseOnEscape
+     onClosed: scanner.discardPage()
+@@ -25,11 +23,16 @@ Kirigami.Dialog {
+         }
+     }
+ 
+-    contentItem: Item {
++    Item {
+         id: viewport
++        readonly property real handleSize: Kirigami.Units.gridUnit * 2
+         readonly property size imageSize: root.scanner.previewSize
++        implicitHeight: Math.max(0, Math.min(Kirigami.Units.gridUnit * 22,
++            root.absoluteMaximumHeight - root.header.implicitHeight - root.footer.implicitHeight
++            - 2 * Kirigami.Units.largeSpacing))
+         readonly property real fit: imageSize.width > 0 && imageSize.height > 0
+-            ? Math.min(width / imageSize.width, height / imageSize.height) : 0
++            ? Math.max(0, Math.min((width - handleSize) / imageSize.width, (height - handleSize) / imageSize.height))
++            : 0
+ 
+         Item {
+             id: picture
+@@ -75,7 +78,8 @@ Kirigami.Dialog {
+                 delegate: QQC2.ToolButton {
+                     id: handle
+                     required property int index
+-                    width: Kirigami.Units.gridUnit * 2
++                    width: viewport.handleSize
++                    focusPolicy: Qt.StrongFocus
+                     height: width
+                     readonly property point corner: root.scanner.corners[index] || Qt.point(0, 0)
+                     visible: picture.width > 0 && root.scanner.corners.length === 4
+@@ -104,17 +108,19 @@ Kirigami.Dialog {
+ 
+                     DragHandler {
+                         target: null
+-                        property point start
+                         onActiveChanged: {
+                             if (active) {
+-                                start = handle.corner;
++                                initialCorner = handle.corner;
++                                initialPointer = centroid.scenePosition;
+                             }
+                         }
++                        property point initialCorner
++                        property point initialPointer
+                         onActiveTranslationChanged: {
+                             if (active && picture.width > 0 && picture.height > 0) {
+                                 root.scanner.setCorner(handle.index, Qt.point(
+-                                    start.x + activeTranslation.x / picture.width,
+-                                    start.y + activeTranslation.y / picture.height));
++                                    initialCorner.x + (centroid.scenePosition.x - initialPointer.x) / picture.width,
++                                    initialCorner.y + (centroid.scenePosition.y - initialPointer.y) / picture.height));
+                             }
+                         }
+                     }
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index f020c4d..0b6efb4 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -13,45 +13,43 @@ Kirigami.Dialog {
+     preferredHeight: Kirigami.Units.gridUnit * 18
+     standardButtons: QQC2.Dialog.Close
+ 
+-    contentItem: QQC2.ScrollView {
+-        contentWidth: availableWidth
+-        ColumnLayout {
+-            width: parent.width
++    ListView {
++        id: modeList
++        implicitWidth: Kirigami.Units.gridUnit * 22
++        implicitHeight: Kirigami.Units.gridUnit * 15
++        model: root.camera.sensorModes
+ 
+-            QQC2.Label {
+-                Layout.fillWidth: true
+-                text: i18n("This camera does not report sensor modes through V4L2.")
+-                wrapMode: Text.WordWrap
+-                visible: root.camera.sensorModes.length === 0
+-            }
++        header: QQC2.Label {
++            width: modeList.width
++            text: i18n("This camera does not report sensor modes through V4L2.")
++            wrapMode: Text.WordWrap
++            visible: modeList.count === 0
++            height: visible ? implicitHeight : 0
++        }
+ 
+-            Repeater {
+-                model: root.camera.sensorModes
+-                delegate: QQC2.ItemDelegate {
+-                    required property var modelData
+-                    Layout.fillWidth: true
+-                    highlighted: modelData.active
+-                    contentItem: ColumnLayout {
+-                        QQC2.Label {
+-                            text: modelData.width === modelData.maximumWidth && modelData.height === modelData.maximumHeight
+-                                ? i18nc("Sensor dimensions", "%1 × %2", modelData.width, modelData.height)
+-                                : i18nc("Sensor dimensions range", "%1 × %2 to %3 × %4", modelData.width, modelData.height,
+-                                        modelData.maximumWidth, modelData.maximumHeight)
++        delegate: QQC2.ItemDelegate {
++            required property var modelData
++            width: modeList.width
++            highlighted: modelData.active
++            contentItem: ColumnLayout {
++                QQC2.Label {
++                    text: modelData.width === modelData.maximumWidth && modelData.height === modelData.maximumHeight
++                        ? i18nc("Sensor dimensions", "%1 × %2", modelData.width, modelData.height)
++                        : i18nc("Sensor dimensions range", "%1 × %2 to %3 × %4", modelData.width, modelData.height,
++                                modelData.maximumWidth, modelData.maximumHeight)
++                }
++                QQC2.Label {
++                    text: {
++                        const timing = modelData.activeInterval;
++                        if (modelData.active && timing.fps) {
++                            return i18nc("Current sensor mode and frame rate", "Active · %1 · %2 fps",
++                                         modelData.mediaBusCode, Number(timing.fps).toLocaleString(Qt.locale(), "f", 2));
+                         }
+-                        QQC2.Label {
+-                            text: {
+-                                const timing = modelData.activeInterval;
+-                                if (modelData.active && timing.fps) {
+-                                    return i18nc("Current sensor mode and frame rate", "Active · %1 · %2 fps",
+-                                                 modelData.mediaBusCode, Number(timing.fps).toLocaleString(Qt.locale(), "f", 2));
+-                                }
+-                                if (modelData.intervals.length > 0) {
+-                                    const rates = modelData.intervals.map(interval => Number(interval.fps).toLocaleString(Qt.locale(), "f", 2));
+-                                    return i18nc("Media bus code and advertised frame rates", "%1 · %2 fps", modelData.mediaBusCode, rates.join(", "));
+-                                }
+-                                return modelData.mediaBusCode;
+-                            }
++                        if (modelData.intervals.length > 0) {
++                            const rates = modelData.intervals.map(interval => Number(interval.fps).toLocaleString(Qt.locale(), "f", 2));
++                            return i18nc("Media bus code and advertised frame rates", "%1 · %2 fps", modelData.mediaBusCode, rates.join(", "));
+                         }
++                        return modelData.mediaBusCode;
+                     }
+                 }
+             }
+-- 
+2.56.1
+

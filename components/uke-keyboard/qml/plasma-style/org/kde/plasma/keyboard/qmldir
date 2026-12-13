@@ -1,0 +1,3 @@
+module org.kde.plasma.keyboard
+singleton PlasmaKeyboardSettings 1.0 PlasmaKeyboardSettings.qml
+singleton Vibration 1.0 Vibration.qml

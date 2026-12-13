@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Id": "uke_effect_keyboard",
+        "Name": "Uke keyboard in workspace effects",
+        "EnabledByDefault": false
+    }
+}

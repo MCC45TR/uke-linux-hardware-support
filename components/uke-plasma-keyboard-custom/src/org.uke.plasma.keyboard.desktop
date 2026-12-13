@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2024 Aleix Pol <aleixpol@kde.org>
+# SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+
+[Desktop Entry]
+Name=Uke Plasma Keyboard Custom
+Name[tr]=Uke Plasma Özel Klavye
+Exec=uke-plasma-keyboard-custom
+Type=Application
+X-KDE-Wayland-VirtualKeyboard=true
+X-KDE-Wayland-Interfaces=kde_lockscreen_overlay_v1
+Icon=input-keyboard-virtual
+NoDisplay=true

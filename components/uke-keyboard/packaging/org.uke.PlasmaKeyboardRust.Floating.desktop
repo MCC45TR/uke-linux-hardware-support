@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Uke Floating Keyboard
+Name[tr]=Uke Yüzer Klavye
+Comment=Toggle the floating keyboard
+Comment[tr]=Yüzer klavyeyi aç veya kapat
+Exec=uke-plasma-keyboard-rs --float
+Icon=input-keyboard-virtual
+NoDisplay=true
+OnlyShowIn=KDE;
+Categories=Utility;Accessibility;

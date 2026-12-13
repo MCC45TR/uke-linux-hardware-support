@@ -1,0 +1,57 @@
+From 970bed21378156e807ebaff71d654dd2deb3de2b Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 23:20:53 +0300
+Subject: [PATCH] Size the selfie light to the active screen
+
+---
+ org.kde.plasma.camera.appdata.xml          | 5 +++++
+ src/contents/ui/camera/SelfieFillLight.qml | 3 +++
+ tests/qml/tst_selfiefilllight.qml          | 2 ++
+ 3 files changed, 10 insertions(+)
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index aeaf986..16840a2 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.12.1" date="2026-12-10">
++      <description>
++        <p>Size the selfie light to the display before taking the photo.</p>
++      </description>
++    </release>
+     <release version="1.12.0" date="2026-12-10">
+       <description>
+         <p>Use the screen as an optional fill light when taking selfies.</p>
+diff --git a/src/contents/ui/camera/SelfieFillLight.qml b/src/contents/ui/camera/SelfieFillLight.qml
+index 39e4feb..ed1167e 100644
+--- a/src/contents/ui/camera/SelfieFillLight.qml
++++ b/src/contents/ui/camera/SelfieFillLight.qml
+@@ -21,6 +21,9 @@ Window {
+     signal timedOut()
+ 
+     flags: Qt.FramelessWindowHint | Qt.Dialog
++    screen: transientParent ? transientParent.screen : Qt.application.screens[0]
++    width: screen.width
++    height: screen.height
+     color: "white"
+ 
+     function begin(): bool {
+diff --git a/tests/qml/tst_selfiefilllight.qml b/tests/qml/tst_selfiefilllight.qml
+index de22e14..0b2dcc6 100644
+--- a/tests/qml/tst_selfiefilllight.qml
++++ b/tests/qml/tst_selfiefilllight.qml
+@@ -27,6 +27,8 @@ TestCase {
+         verify(!fill.begin());
+         compare(captureSpy.count, 0);
+         tryCompare(captureSpy, "count", 1, 1500);
++        compare(fill.width, fill.screen.width);
++        compare(fill.height, fill.screen.height);
+         verify(fill.inProgress);
+         fill.finish();
+         verify(!fill.inProgress);
+-- 
+2.56.1
+

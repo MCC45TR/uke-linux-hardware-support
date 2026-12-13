@@ -1,0 +1,414 @@
+Name:           uke-plasma-keyboard-rs
+Version:        6.28.0
+Release:        1%{?dist}
+Summary:        Uke virtual keyboard provider for Plasma Wayland
+License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
+Source0:        %{name}-%{version}.tar.gz
+Source1:        %{name}-%{version}-vendor.tar.gz
+Source2:        %{name}-dictation-model.tar.gz
+
+BuildRequires:  cargo
+BuildRequires:  rust
+BuildRequires:  gcc-c++
+BuildRequires:  libepoxy-devel
+BuildRequires:  libdrm-devel
+BuildRequires:  pkgconfig(egl)
+BuildRequires:  lld
+BuildRequires:  qt6-linguist
+BuildRequires:  diffutils
+BuildRequires:  qt6-qtbase-private-devel
+BuildRequires:  qt6-qtdeclarative-devel
+BuildRequires:  kwin-devel = 6.8.4
+BuildRequires:  kf6-kconfig-devel
+BuildRequires:  kf6-kcoreaddons-devel
+BuildRequires:  kf6-kwindowsystem-devel
+BuildRequires:  pkgconfig(Qt6Quick)
+BuildRequires:  pkgconfig(Qt6Test)
+BuildRequires:  pkgconfig(Qt6Sql)
+BuildRequires:  pkgconfig(dbus-1)
+BuildRequires:  pkgconfig(libudev)
+BuildRequires:  pkgconfig(wayland-client)
+BuildRequires:  pkgconfig(xkbcommon)
+BuildRequires:  pkgconfig(libpulse-simple)
+BuildRequires:  desktop-file-utils
+BuildRequires:  plasma-keyboard
+BuildRequires:  sox
+
+Requires:       kwin >= 6.8
+Requires:       layer-shell-qt
+Requires:       kf6-kirigami
+Requires:       plasma-nm
+Requires:       plasma-pa
+Requires:       plasma-workspace
+Requires:       kf6-bluez-qt
+Requires:       /usr/bin/kreadconfig6
+Requires:       plasma-keyboard
+Requires:       qt6-qtvirtualkeyboard
+Requires:       %{_libdir}/qt6/plugins/sqldrivers/libqsqlite.so
+Requires:       qt6-qtwayland
+Requires:       qt6-qtmultimedia
+Requires:       qt6-qtsvg
+Recommends:     hunspell-tr
+Recommends:     hunspell-en-US
+Recommends:     hunspell-ru
+Recommends:     %{name}-dictation = %{version}-%{release}
+
+%description
+A Rust and Qt Quick on-screen keyboard provider for Plasma Wayland.
+The provider can be selected in Plasma's Virtual Keyboard settings.
+
+%package dictation
+Summary:        Offline dictation for the Uke virtual keyboard
+License:        MIT AND Apache-2.0 AND Unicode-3.0 AND Zlib
+Requires:       %{name} = %{version}-%{release}
+%description dictation
+Local microphone dictation with a multilingual model. The recognizer starts
+on demand and processes speech on the device.
+
+%prep
+%setup -q -n %{name}-%{version}
+test "$(cat VERSION)" = "%{version}"
+test "$(cat packaging/KWIN_VERSION)" = "6.8.4"
+tar -xzf %{SOURCE1}
+tar -xzf %{SOURCE2}
+mkdir -p .cargo
+cat >.cargo/config.toml <<'CARGO'
+[source.crates-io]
+replace-with = "vendor"
+
+[source.vendor]
+directory = "vendor"
+CARGO
+
+%build
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-Clink-arg=-fuse-ld=lld"
+cargo build --release --frozen --features qt-panel --bin %{name}
+bash packaging/build-kwin-static-pointer.sh target/kwin-extension
+cargo build -j2 --release --frozen --features dictation --bin uke-keyboard-dictation
+
+%install
+bash packaging/build-translations.sh "%{buildroot}%{_datadir}/%{name}/i18n"
+install -Dpm0644 packaging/72-uke-keyboard-mouse.rules %{buildroot}%{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
+install -Dpm0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
+install -Dpm0755 target/kwin-extension/uke_static_pointer.so \
+    %{buildroot}%{_qt6_plugindir}/kwin/plugins/uke_static_pointer.so
+install -Dpm0755 target/kwin-extension/uke_effect_keyboard.so \
+    %{buildroot}%{_qt6_plugindir}/kwin/plugins/uke_effect_keyboard.so
+install -Dpm0755 target/release/uke-keyboard-dictation %{buildroot}%{_libexecdir}/uke-keyboard-dictation
+for model in config.json tokenizer.json model.gguf model-tr.gguf melfilters.bytes; do
+    install -Dpm0644 "dictation/$model" "%{buildroot}%{_datadir}/%{name}/dictation/$model"
+done
+install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
+install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
+install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey}.qml %{buildroot}%{_datadir}/%{name}/
+install -Dpm0644 qml/EffectKeyboardSurface.qml %{buildroot}%{_datadir}/%{name}/EffectKeyboardSurface.qml
+install -Dpm0644 qml/BackgroundBlur.qml %{buildroot}%{_datadir}/%{name}/BackgroundBlur.qml
+install -Dpm0644 qml/FloatingKeyboard.qml %{buildroot}%{_datadir}/%{name}/FloatingKeyboard.qml
+install -pm0644 qml/Status{Group,Wifi,Bluetooth,Audio}.qml %{buildroot}%{_datadir}/%{name}/
+install -Dpm0644 qml/StaticKeyboard.qml %{buildroot}%{_datadir}/%{name}/StaticKeyboard.qml
+install -Dpm0644 qml/DesktopLocks.qml %{buildroot}%{_datadir}/%{name}/DesktopLocks.qml
+install -Dpm0644 qml/DesktopDeck.qml %{buildroot}%{_datadir}/%{name}/DesktopDeck.qml
+install -Dpm0644 qml/DesktopTouchpad.qml %{buildroot}%{_datadir}/%{name}/DesktopTouchpad.qml
+install -Dpm0644 qml/DesktopKey.qml %{buildroot}%{_datadir}/%{name}/DesktopKey.qml
+install -Dpm0644 qml/LanguagePicker.qml %{buildroot}%{_datadir}/%{name}/LanguagePicker.qml
+install -Dpm0644 qml/ClipboardKeys.qml %{buildroot}%{_datadir}/%{name}/ClipboardKeys.qml
+install -Dpm0644 qml/ClipboardGallery.qml %{buildroot}%{_datadir}/%{name}/ClipboardGallery.qml
+install -Dpm0644 qml/ClipboardPicker.qml %{buildroot}%{_datadir}/%{name}/ClipboardPicker.qml
+install -Dpm0644 qml/GamepadNavigation.qml %{buildroot}%{_datadir}/%{name}/GamepadNavigation.qml
+install -Dpm0644 qml/PlasmaPreferences.qml %{buildroot}%{_datadir}/%{name}/PlasmaPreferences.qml
+install -Dpm0644 qml/KeyFeedback.qml %{buildroot}%{_datadir}/%{name}/KeyFeedback.qml
+cp -r qml/plasma-style %{buildroot}%{_datadir}/%{name}/
+install -d %{buildroot}%{_datadir}/%{name}/icons
+install -pm0644 qml/icons/*.svg %{buildroot}%{_datadir}/%{name}/icons/
+sox -D -n -c 1 -r 16000 -b 16 %{buildroot}%{_datadir}/%{name}/key-feedback.wav \
+    synth 0.024 sine 930 fade 0.002 0.024 0.019 vol 0.09
+install -Dpm0644 qml/GlideGesture.qml %{buildroot}%{_datadir}/%{name}/GlideGesture.qml
+install -Dpm0644 qml/GlideChoices.qml %{buildroot}%{_datadir}/%{name}/GlideChoices.qml
+install -Dpm0644 qml/VoiceButton.qml %{buildroot}%{_datadir}/%{name}/VoiceButton.qml
+install -Dpm0644 qml/SuggestionBar.qml %{buildroot}%{_datadir}/%{name}/SuggestionBar.qml
+install -pm0644 qml/EmojiView.qml qml/EmojiPane.qml qml/EmojiLayout.qml qml/EmojiCatalog.qml %{buildroot}%{_datadir}/%{name}/
+bash packaging/install-layouts.sh %{buildroot}%{_datadir}/%{name}/layouts
+install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.desktop \
+    %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
+install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.Floating.desktop \
+    %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
+install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
+    %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
+
+%check
+qt_gui="$(pkg-config --variable=includedir Qt6Gui)/QtGui/$(pkg-config --modversion Qt6Gui)/QtGui"
+g++ -fPIC -std=c++20 -Isrc -I"$qt_gui" tests/key-contacts.cpp -o target/test-key-contacts $(pkg-config --cflags --libs Qt6Quick Qt6Test)
+for scale in 1 1.5 2.5; do
+    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" target/test-key-contacts
+done
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-Clink-arg=-fuse-ld=lld"
+cargo test --release --frozen --features qt-panel --all-targets
+cargo test -j2 --release --frozen --features dictation --bin uke-keyboard-dictation
+bash packaging/verify-dictation.sh target/release/uke-keyboard-dictation dictation
+test "$(target/release/%{name} --version)" = "%{name} %{version}"
+desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
+layouts=%{buildroot}%{_datadir}/%{name}/layouts
+test "$(readlink "$layouts/tr_TR")" = /usr/share/plasma/keyboard/layouts/tr_TR
+test -r "$layouts/tr_TR@f/main.qml"
+test -r "$layouts/tr_TR@f/symbols.fallback"
+for component in EmojiView EmojiPane EmojiLayout EmojiCatalog; do
+    test -s "%{buildroot}%{_datadir}/%{name}/$component.qml"
+done
+test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
+
+%files
+%{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
+%license LICENSE dictation/LICENSE-Apache-2.0 protocols/COPYING.LGPL-2.1 protocols/COPYING.MIT-CMU src/static_laptop/kwin/COPYING qml/icons/TUX-LICENSE
+%{_bindir}/%{name}
+%{_qt6_plugindir}/kwin/plugins/uke_static_pointer.so
+%{_qt6_plugindir}/kwin/plugins/uke_effect_keyboard.so
+%dir %{_datadir}/%{name}
+%{_datadir}/%{name}/*.qml
+%{_datadir}/%{name}/i18n/
+%{_datadir}/%{name}/LockGeometry.js
+%{_datadir}/%{name}/icons/
+%{_datadir}/%{name}/plasma-style/
+%{_datadir}/%{name}/key-feedback.wav
+%{_datadir}/%{name}/layouts/
+%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
+%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
+%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
+
+%files dictation
+%license dictation/LICENSE dictation/LICENSE-Apache-2.0 dictation/NOTICE
+%{_libexecdir}/uke-keyboard-dictation
+%{_datadir}/%{name}/dictation/
+
+%changelog
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.28.0-1
+- Resolve ambiguous key boundaries from initial contact motion and keep adjacent taps distinct.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.27.1-1
+- Keep brief touch dropouts within one key press and sound.
+- Remove duplicate digits on the symbol page and detach stale key bindings.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.27.0-1
+- Adapt the static touchpad to mice and typing keyboards and remember manual exit until unplug.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.26.0-1
+- Integrate static input, theme, feedback, panel protection and media settings.
+- Hide the static dismiss key and remove the unused candidate background.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.25.0-1
+- Select supported static refresh rates and customize Fn and side buttons.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.24.0-1
+- Keep a single pointer grab during tap-and-drag and stabilize border resizing.
+- Move Fn, fit the touchpad beside shortcuts and add adjustable key labels.
+- Use a native static prompt, right-side settings drawer and Qt PO catalogs.
+- Add optional network, Bluetooth and audio indicators with on-demand controls.
+- Scope panel brightness and 120 Hz drawer transitions to the DSI lease.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.23.0-1
+- Render the dedicated keyboard into shared display buffers on compatible GPUs.
+- Add an offscreen DMA-BUF diagnostic and retain the readback fallback.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.22.0-1
+- Use a compact dictionary for completions and glide typing.
+- Release inactive dictionaries on language changes, lock and memory pressure.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.21.0-1
+- Indicate private fields and allow private typing for the current text input.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.20.3-1
+- Respect the Plasma touch-only setting during lock screen recovery.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.20.2-1
+- Protect login fields and keep the password prompt visible on compact greeter screens.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.20.1-1
+- Restore keyboard tools when the desktop confirms an unlocked session after a delay.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.20.0-1
+- Preview images on demand in clipboard history and tap to enlarge.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.19.0-1
+- Search clipboard history with touch keys and preview HEX and RGB colors.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.18.1-1
+- Load auxiliary menus and the hardware keyboard bar only when needed.
+- Align emoji placeholders, preserve hints on reconnect and handle drags during entry.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.18.0-1
+- Load Plasma emoji categories on demand in both the keyboard and the suggestion bar.
+- Keep quick access available on minimal desktops and release the picker on close.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.17.1-1
+- Keep the keyboard available while the display returns after leaving static mode.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.17.0-1
+- Expand the key preview into a character picker on hold.
+- Keep the hinted character close to the pressed key and support sliding to select.
+- Align the number row, Tab, Ctrl and Alt with the standard layout.
+- Remember the optional numeric keypad on the lock screen.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.16.0-1
+- Animate Breeze key previews and keep the top row inside the panel
+- Offer a drag handle with animated opening and dismissal
+- Preserve the second tap on overlapping two-thumb presses
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.15.1-1
+- Remap the hardware keyboard suggestion bar after a collapsed panel
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.15.0-1
+- Keep combined mouse controls out of physical keyboard detection
+- Add ISO and ANSI PC layouts, optional number pad and lock indicators
+- Show editing and desktop shortcut hints while holding Ctrl or Super
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.14.0-1
+- Power down the leased panel with the external output
+- Cache a blurred Plasma wallpaper and align touch layout rows
+- Support stationary hold to drag and scale multi-finger swipes on shallow pads
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.13.0-1
+- Keep tablet mode with Bluetooth mouse shortcuts and respect manual dismissal
+- Ask before dedicating the touch display and wait for a stable tilt on exit
+- Add Fn media actions, Tux and a wider keyboard height range
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.12.0-1
+- Swipe left from Backspace to preview words for deletion and slide back to cancel.
+- Drag from Shift to type one uppercase letter on the touch layout.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.11.4-1
+- Restore lock screen geometry after leaving the static or floating keyboard.
+- Respect manual dismissal when the greeter renews its input context.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.11.3-1
+- Wait for compositor panel removal before returning the tablet to the desktop.
+- Preserve touchpad motion between frames and apply the panel policy to a running keyboard.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.11.2-1
+- Keep the Plasma keyboard palette and logical dimensions on the dedicated display.
+- Size the hidden Qt scene before rendering and ignore withdrawn display entries.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.11.1-1
+- Fit the locked keyboard below the password field and reuse a mapped panel after focus returns.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.11.0-1
+- Add reversible keyboard and touchpad placement, side controls and a draggable divider.
+- Preserve fractional motion, add drag lock and edge motion, and fix ISO Enter spacing.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.10.0-1
+- Support an opt-in DSI lease for the static keyboard on Senemos.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.9.1-1
+- Persist keyboard switches toggled with assistive technology.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.9.0-1
+- Add an optional Tab key next to Space on the normal keyboard.
+- Keep the KWin ABI check separate from the keyboard version.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.8.4.32-1
+- Share one touch layout across dock, floating and tablet hosts.
+- Add split typing, adjustable sizes, a clipboard drawer and sliding key choices.
+- Respect panel work areas, fix single Shift and improve pointer dragging.
+
+* Sat Dec 12 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.8.4.30-1
+- Present the dock inside Overview and Present Windows and route its input to the active search field.
+
+* Sat Dec 12 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.29-1
+- Add optional arrows, modifiers, numbers, Home, End, and alternate hints.
+- Move dock actions to the Hide key and add opacity controls for blur.
+- Add Space cursor dragging and highlight the glide path above the keys.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.28-1
+- Add touchpad pointer acceleration and three-finger middle click.
+- Put keyboard mode choices on the Hide key and compact the PC arrow cluster.
+- Renew the dock and input context when entering the lock screen.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.25-1
+- Recover an unmapped lock screen keyboard on the next input context update.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.24-1
+- Restore the tablet layout when an external display disconnects in static mode.
+- Preserve display properties changed while static mode was active.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.23-1
+- Add an optional translucent keyboard backdrop with KWin background blur.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.22-1
+- Add a tablet keyboard and touchpad mode for an external display.
+- Restore the prior display and window layout when leaving the mode.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.21-1
+- Shorten the padded audio context and allow up to four inference threads.
+- Make the dictation attribution notice readable after installation.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.20-1
+- Add optional offline dictation to the docked and floating keyboards.
+- End microphone capture when the active editor or local session changes.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.19-1
+- Fit the compact keyboard on every possible lock-screen output.
+- Keep floating and PC keyboard controls hidden on the lock screen.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.18-1
+- Recognize words from touch paths on the docked and floating keyboards.
+- Show alternative words and bind correction to the active text field.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.17-1
+- Fit the dock to KWin's destination output when screen sizes differ.
+- Support gamepad navigation during an active local keyboard session.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.15-1
+- Pin and unpin clipboard text across restarts and clear recent Plasma history.
+- Keep the startup surface small until the keyboard state is ready.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.14-1
+- Open recent Plasma clipboard text from the docked and floating keyboards.
+- Bind clipboard selection to the active ordinary editor and close it on lock or focus changes.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.13-1
+- Preserve editor state queries and input delivery during brief contention with the panel worker.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.12-1
+- Keep the touchpad buttons at their intended height so the pad retains a usable touch area.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.11-1
+- Add mouse activation and a touchpad when using a single mirrored desktop without a physical keyboard.
+- Preserve the Plasma input preference and release the touchpad when mirroring ends.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.10-1
+- Use the Uke Control touchpad service for native pinch, rotation and multi-finger swipes when available.
+- Keep the PC touchpad's basic pointer controls available while the gesture connection recovers.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.9-1
+- Add the floating PC keyboard and touchpad with separately saved placement.
+- Follow the active Plasma keymap and send native modifier chords, pointer motion, buttons and two-finger scrolling.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.8-1
+- Add a manually opened floating keyboard with move and resize controls.
+- Restore the docked panel without changing the focused text client.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.7-1
+- Unmap the physical keyboard tools as soon as a sensitive editor takes focus.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.6-1
+- Show a compact dictionary completion and emoji bar with a physical keyboard.
+- Keep the tools out of sensitive editors and follow keyboard hotplug.
+
+* Fri Dec 11 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.5-1
+- Synchronize keyboard language choices with matching Plasma keyboard layouts.
+- Distinguish Turkish Q and F using the configured XKB variants.
+
+* Thu Dec 10 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.4-1
+- Open the panel on first focus when KWin allows the triggering input.
+- Send late activation requests from an idle Rust D-Bus worker.
+
+* Thu Dec 10 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.3-1
+- Add Turkish F and label both Turkish layouts in the keyboard language menu.
+
+* Thu Dec 10 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.2-1
+- Use LLVM lld for the Fedora ARM64 CXX-Qt link.
+
+* Thu Dec 10 2026 MCC45TR <mcc45tr@users.noreply.github.com> - 6.8.4.1-1
+- Package the first Rust and Qt Quick provider for device testing.

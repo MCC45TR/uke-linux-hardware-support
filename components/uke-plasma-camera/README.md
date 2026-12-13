@@ -1,0 +1,66 @@
+# Uke Plasma Camera
+
+Fedora RPM packaging for Uke's Plasma Camera patches. The build starts from the
+Plasma Camera 26.11.90 archive used by Fedora Rawhide
+(`0b4b8cad855001b781a5a47717182bc7020cb526`) and verifies its SHA-512 before
+applying patches in RPM order. The original Fedora libcamera, Qt and KDE
+libraries are runtime dependencies.
+
+The patches follow the screen direction in the viewfinder and still captures,
+label built-in cameras by location, and support tapping a point on the
+viewfinder to focus it. The POCO Pad X1 rear camera also supports
+tap-to-focus with Fedora's simple libcamera pipeline. The app measures
+contrast near the point using the kernel's V4L2 lens control. It locks the
+lens after determining focus. Tap another point to change the target,
+including while the camera is still focusing. The front camera has fixed focus.
+
+The front camera defaults to **Normal**, a centered crop retaining about
+75% of the width and height. **Wide angle** uses the full view. The selection
+applies to preview, photos and video and is saved between sessions.
+
+Enable **Selfie light** in front-camera Photo mode to show a momentary white
+screen during the shot. The option uses the current display brightness.
+
+The viewfinder toolbar gives each supported Pro adjustment its own icon.
+The Settings menu also opens the complete set of Pro controls.
+**Pro mode** offers automatic exposure and shutter presets for motion, 50 Hz
+and 60 Hz indoor lighting, and low light. The available presets depend on
+the camera's shutter range. The timed presets keep gain automatic. Manual
+shutter, sensor gain, contrast and saturation are available on cameras
+that support them. **Photo quality** sets the JPEG quality and defaults to 90.
+
+On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
+a photo, and Continuous light. Timed shots use the V4L2 flash controller and
+save a frame whose capture interval fits within the strobe. Pinch on the
+viewfinder or use the lower slider for 1× to 4× digital zoom. Saved photos
+use the selected crop, and video keeps the resolution selected at start.
+
+Use **Document** to scan pages. The app detects the page, lets you adjust
+each corner, and corrects perspective before adding the page. **Save PDF**
+writes the accumulated pages into one file.
+
+Use **Scan QR or barcode** in Photo mode. The camera reads the code locally
+and shows its contents. Copy the result or open an HTTP or HTTPS link.
+
+The thumbnail beside the shutter opens the most recently saved photo,
+video, or scanned PDF. From there, open it, share it, or move it to Trash.
+
+In Video mode, use **Video format** to choose a resolution and frame rate
+together. The available rates reflect the active stream and sensor modes.
+**Show measured camera FPS** displays the rate of distinct camera frames
+submitted to the encoder during recording.
+
+**Sensor modes** shows the media bus formats and dimensions reported by
+the camera's V4L2 subdevice. Run `plasma-camera --camera-modes` to read the
+same data as JSON. Pass a libcamera camera ID to select a single sensor.
+Frame intervals appear where the driver provides them. The active mode
+can also show timing derived from its V4L2 pixel rate and blanking controls.
+When the selected sensor provides a power-line frequency control, use
+**Anti-flicker** in the same dialog to choose one of the modes it reports.
+
+The package shares the Plasma Camera launcher, settings and application ID.
+Switch packages with `sudo dnf swap plasma-camera uke-plasma-camera` and return
+to Fedora's version with `sudo dnf swap uke-plasma-camera plasma-camera`.
+The Uke package uses its own three-part application version.
+
+Run `make -f .copr/Makefile srpm outdir=/path/to/output` in this directory to prepare a source RPM. The camera patches use the upstream order in the spec file.
