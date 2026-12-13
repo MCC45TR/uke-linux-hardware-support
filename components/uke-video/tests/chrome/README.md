@@ -31,6 +31,14 @@ at that instant. The separate WebCodecs test accepts 60 to 240 seconds.
 A nonzero exit rejects the observation. Inspect the first sample and the
 failure reason. The cumulative drop counter includes any losses before
 sampling. An incomplete set of compositor callbacks cannot certify cadence.
+Use `frames.unobservedSubmissions` to count submissions between callbacks.
+For gaps of at most two seconds, the observer compares the submission counter
+with the media timestamps at 59.94 and 60 fps. Both rates must yield the same
+interval count and at least one must fit within 2 ms. The report records
+`missingIntervals`, `extraSubmissions`, the first mismatch and the number of
+intervals it could not classify. Keep these estimates separate from Chrome's
+drop count. A submission alone cannot prove that a panel displayed the frame.
+
 The browser's HDR capability and the stream tags alone cannot verify the
 physical display. Check the active compositor output and KMS signaling
 independently.

@@ -28,6 +28,12 @@ async function simulate(inject = '', codec = '', sdr = false, seconds = 60) {
     const document = Object.assign(new EventTarget(), {hidden: false, querySelector: () => host,
         fullscreenElement: {contains: el => el === v}});
     const hdr = Object.assign(new EventTarget(), {matches: !sdr});
+    const [mediaShift, submissionShift] = {
+        hole: [0, 1], sparse: [4, 4], missing: [2, 0], mixed: [6, 3],
+        duplicate: [-1, 0], long: [600, 599], reverse: [-2, 0],
+        uneven: [0.5, 0], reset: [0, -1]
+    }[inject] ?? [0, 0];
+    const rate = inject === 'mixed' ? 60000 / 1001 : 60;
     const env = {document, matchMedia: () => hdr, performance: {now: () => now},
         clearTimeout() {},
         setTimeout(done, ms) {
@@ -39,10 +45,11 @@ async function simulate(inject = '', codec = '', sdr = false, seconds = 60) {
                 next = undefined;
                 if (frame === 3541 && inject === 'minute') v.dispatchEvent(new Event('waiting'));
                 if (frame === 30 && inject === 'wait') v.dispatchEvent(new Event('waiting'));
-                cb(now, {width: 3840, height: 2160, mediaTime: frame / 60,
-                    expectedDisplayTime: frame * 1000 / 60,
+                cb(now, {width: 3840, height: 2160,
+                    mediaTime: inject === 'no-pts' ? NaN : (frame + (frame >= 33 ? mediaShift : 0)) / rate,
+                    expectedDisplayTime: inject === 'no-time' ? undefined : frame * 1000 / rate,
                     processingDuration: inject === 'timing' ? (frame % 100) / 1000 : 0.012,
-                    presentedFrames: frame + (frame >= 33 && inject === 'hole' ? 1 : 0)});
+                    presentedFrames: inject === 'zero' ? 0 : frame + (frame >= 33 ? submissionShift : 0)});
             }
             now += ms;
             v.currentTime = now / 1000;
@@ -99,6 +106,45 @@ test('separate callback holes from browser-reported loss', async () => {
     assert.equal(r.frames.holes, 1);
     assert.equal(r.samples.at(-1).dropped, 0);
 });
+test('count submissions without callbacks independently of missing source intervals', async () => {
+    const {frames, samples} = await simulate('sparse');
+    assert.equal(frames.holes, 1);
+    assert.equal(frames.unobservedSubmissions, 4);
+    assert.equal(frames.missingIntervals, 0);
+    assert.equal(frames.extraSubmissions, 0);
+    assert.equal(frames.firstMismatch, null);
+    assert.equal(samples.at(-1).dropped, 0);
+});
+for (const [name, missing, unseen, extra] of [
+    ['missing', 2, 0, 0], ['mixed', 3, 3, 0], ['duplicate', 0, 0, 1], ['hole', 0, 1, 1]
+]) {
+    test('report a media clock mismatch with ' + name + ' submissions', async () => {
+        const {frames, samples} = await simulate(name);
+        assert.equal(frames.missingIntervals, missing);
+        assert.equal(frames.unobservedSubmissions, unseen);
+        assert.equal(frames.extraSubmissions, extra);
+        assert.equal(frames.firstMismatch.submissions, unseen + 1);
+        assert.equal(frames.firstMismatch.intervals, unseen + 1 + missing - extra);
+        assert.ok(frames.firstMismatch.mediaTime >= 0.53);
+        assert.equal(samples.at(-1).dropped, 0);
+    });
+}
+for (const name of ['long', 'reverse', 'uneven']) {
+    test('leave ambiguous timestamps unclassified for ' + name, async () => {
+        const {frames} = await simulate(name);
+        assert.equal(frames.unknownIntervals, 1);
+        assert.equal(frames.missingIntervals, 0);
+        assert.equal(frames.extraSubmissions, 0);
+        assert.equal(frames.firstMismatch, null);
+        assert.ok(frames.discontinuities > 0);
+    });
+}
+for (const name of ['reset', 'zero', 'no-pts', 'no-time']) {
+    test('stop on invalid submission metadata for ' + name, async () => {
+        const {faults} = await simulate(name);
+        assert.match(faults[0], /submission/);
+    });
+}
 for (const codec of ['vp09.02.51.10', 'hvc1.2.4.L153.B0'])
     test('count encoded timestamps for ' + codec, async () => {
         const r = await simulate('', codec);
@@ -134,6 +180,11 @@ test('measure 9000 seconds with one continuous callback sequence', async () => {
     assert.equal(run.faults.length, 0);
     assert.equal(run.frames.count, 540000);
     assert.equal(run.frames.holes, 0);
+    assert.equal(run.frames.unobservedSubmissions, 0);
+    assert.equal(run.frames.missingIntervals, 0);
+    assert.equal(run.frames.extraSubmissions, 0);
+    assert.equal(run.frames.unknownIntervals, 0);
+    assert.equal(run.frames.firstMismatch, null);
     assert.equal(run.frames.discontinuities, 0);
     assert.equal(run.frames.p95ProcessingMs, 12);
     assert.equal(run.samples.length, 9001);
