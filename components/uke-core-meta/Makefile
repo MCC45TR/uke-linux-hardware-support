@@ -6,6 +6,7 @@ version := 1.0.7
 package := $(notdir $(CURDIR))
 outdir ?= $(CURDIR)/build/srpm
 validate:
+	bash -n packaging/prepare-uhd-p010.sh
 	jq -e '.schema_version == 1 and .device == "uke" and .soc == "SM7675" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '.device == "uke" and .hardware_tested == false and .boot_tested == false' src/profile.json >/dev/null
 	! grep -Eq '^(Requires|Recommends):.*(python|pypy|libpython|nabu)' packaging/*.spec
@@ -17,3 +18,11 @@ srpm: validate
 	rpmbuild -bs --nodeps --target aarch64 --define "_topdir $$top" "$$top/SPECS/$(package).spec"
 	mkdir -p "$(outdir)"
 	install -m644 "$$top/SRPMS/"*.src.rpm "$(outdir)/"
+
+# Rebuild the cumulative Fedora video package from a verified source RPM.
+# The historical console target above remains available for source replay.
+.PHONY: uhd-srpm
+uhd-srpm: validate
+	@test -n "$(BASE_SRPM)" || { echo 'Set BASE_SRPM to the signed Core Meta 1.3.1 source RPM.' >&2; exit 2; }
+	mkdir -p -- "$(outdir)"
+	bash packaging/prepare-uhd-p010.sh "$(BASE_SRPM)" "$(outdir)/uhd"

@@ -1,5 +1,11 @@
 # Uke core package selection
 
+The [current Fedora video recipe](packaging/README.md) assembles the
+cumulative source RPM. Core Meta includes the VA driver, the existing
+video session integration and an [optional Chrome SDR launcher](../uke-video/README.md).
+
+## Earlier package selections
+
 1 November 2026. Core `1.0.7-12` uses the compatible Control manager for three
 original Fedora desktop package returns. Native builds and dependency plans
 passed; tablet installation and rollback remain untested. The console GNU

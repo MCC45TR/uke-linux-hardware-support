@@ -19,6 +19,7 @@ install -m644 "$video/patches/0010-vp9-direct-capture.patch" "$video/src/iris-di
 install -m644 "$video/patches/0011-vp9-completion.patch" "$video/tests/decode-error-contract.sh" "$video/tests/vp9-slice.cpp" .
 install -m644 "$video/patches/0012-vp9-nv12-capture.patch" .
 install -m644 "$video/patches/0015-uhd-private-input.patch" "$video/tests/encoder-upload.cpp" "$video/src/encoder-input.hpp" "$video/tests/encoder-input.cpp" .
+install -m644 "$video/src/uke-chrome-video" "$video/tests/chrome-launcher.sh" .
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
 cd ..

@@ -1,0 +1,162 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Run as the build user in an isolated XDG directory. No browser or bus.
+set -Eeuo pipefail
+umask 077
+program=$(realpath "${1:?pass the installed launcher helper}")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+export HOME="$PWD/home with spaces"
+export XDG_DATA_HOME="$HOME/.local/share"
+vendor="$PWD/vendor.desktop"
+launcher="$XDG_DATA_HOME/applications/google-chrome.desktop"
+mkdir -m700 "$HOME"
+# Change only the read-only vendor location for this fixture.
+test "$(grep -cFx 'vendor=/usr/share/applications/google-chrome.desktop' "$program")" = 1
+sed 's|^vendor=/usr/share/applications/google-chrome.desktop$|vendor=$PWD/vendor.desktop|' "$program" >fixture
+cli() { bash fixture "$@"; }
+refuse() { if cli "$@" >response 2>&1; then echo "unexpected success: $*" >&2; exit 1; fi; }
+cat >"$vendor" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Google Chrome
+Name[tr]=Google Chrome
+Comment=Browse the web
+Comment[tr]=Web'e göz atın
+Icon=google-chrome
+Exec=/usr/bin/google-chrome-stable %U
+Actions=new-window;new-private-window;
+MimeType=text/html;x-scheme-handler/https;
+
+[Desktop Action new-window]
+Name=New window
+Exec=/usr/bin/google-chrome-stable
+
+[Desktop Action new-private-window]
+Name=Incognito
+Exec=/usr/bin/google-chrome-stable --incognito
+DESKTOP
+cp "$vendor" stock
+test "$(cli status)" = system
+test ! -e "$XDG_DATA_HOME"
+refuse enable now
+refuse invalid
+cli enable
+test "$(cli status)" = sdr
+test "$(stat -c %a "$launcher")" = 644
+desktop-file-validate "$launcher"
+flags='--force-color-profile=srgb --enable-features=AllowUndamagedNonrootRenderPassToSkip --disable-features=HdrVideoMetadataPassthrough'
+sed "s|^Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable $flags|" stock >expected
+tail -n +2 "$launcher" | cmp - expected
+cmp "$vendor" stock
+id=$(stat -c %i "$launcher")
+cli enable
+test "$(stat -c %i "$launcher")" = "$id"
+cp "$launcher" managed
+echo '# user change' >>"$launcher"
+cp "$launcher" custom
+refuse enable
+refuse disable
+refuse status
+cmp "$launcher" custom
+cp managed "$launcher"
+sed -i 's/Name=New window/Name=Open window/' "$vendor"
+test "$(cli status)" = refresh
+cli enable
+grep -Fxq 'Name=Open window' "$launcher"
+test "$(cli status)" = sdr
+cp stock "$vendor"
+cli disable
+cli disable
+test ! -e "$launcher"
+# A pre-existing custom override, symlink or hard link must survive.
+cp stock "$launcher"
+refuse enable
+refuse disable
+cmp "$launcher" stock
+rm "$launcher"
+ln -s "$vendor" "$launcher"
+refuse enable
+refuse disable
+test -L "$launcher"
+rm "$launcher"
+cp managed "$launcher"
+ln "$launcher" hardlink
+refuse enable
+refuse disable
+cmp hardlink managed
+rm hardlink "$launcher"
+# Simulate the Uke capacity group. Never change a real CPU mask, run a
+# browser or touch an active user session during this check.
+sed -i -e 's|^board=.*|board=$PWD/board|' \
+    -e 's|^cluster=.*|cluster=$PWD/cluster|' \
+    -e 's|^allowed=.*|allowed=$PWD/status|' \
+    -e 's|^taskset=.*|taskset=$PWD/choose|' \
+    -e 's|^    exec "\$binary" |    exec ./capture |' fixture
+grep -q '^    exec ./capture ' fixture
+grep -Fxq 'taskset=$PWD/choose' fixture
+cat >choose <<'SH'
+#!/usr/bin/bash
+[[ $# == 4 && $1 == --pid && $2 == --cpu-list && $3 == 3-6 && $4 == "$PPID" ]] || exit 2
+touch called
+test ! -e refused
+SH
+cat >capture <<'SH'
+#!/usr/bin/bash
+printf '%s\0' "$@" >args
+SH
+chmod +x choose capture
+printf 'xiaomi,uke\0qcom,sm7675\0' >board
+echo '3 4 5 6' >cluster
+printf 'Cpus_allowed_list:\t0-7\n' >status
+cli efficient
+test "$(cli status)" = efficient
+desktop-file-validate "$launcher"
+sed 's|^Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/uke-chrome-video --start-efficient|' stock >expected
+tail -n +2 "$launcher" | cmp - expected
+url='https://example.org/video?id=1&autoplay=1'
+cli --start-efficient --incognito "$url"
+test -f called
+read -r -a base <<<"$flags"
+read -r -a tuned <<<"$flags,OnBeginFrameThrottleVideo"
+printf '%s\0' "${tuned[@]}" --incognito "$url" | cmp - args
+touch refused
+cli --start-efficient "$url"
+printf '%s\0' "${base[@]}" "$url" | cmp - args
+rm called refused
+printf 'Cpus_allowed_list:\t1-7\n' >status
+cli --start-efficient "$url"
+test ! -e called
+printf '%s\0' "${base[@]}" "$url" | cmp - args
+printf 'Cpus_allowed_list:\t0-7\n' >status
+echo '3 4 5' >cluster
+cli --start-efficient --incognito
+test ! -e called
+printf '%s\0' "${base[@]}" --incognito | cmp - args
+echo '3 4 5 6' >cluster
+printf 'another,board\0qcom,sm7675\0' >board
+refuse efficient
+cli --start-efficient
+test ! -e called
+printf '%s\0' "${base[@]}" | cmp - args
+cli enable
+test "$(cli status)" = sdr
+cli disable
+test ! -e "$launcher"
+# Validate all action groups before changing anything.
+for change in '/^Exec=.*%U/d' 's/ --incognito/ --flag/' '/^Icon=/a DBusActivatable=true' \
+              's/^Exec=\/usr\/bin/Exec=\/tmp/' '/^Exec=.*%U/p' 's/^Exec=/Exec =/'; do
+    sed "$change" stock >"$vendor"
+    refuse enable
+    test ! -e "$launcher"
+done
+cp stock "$vendor"
+unset XDG_DATA_HOME
+cli enable
+test -f "$launcher"
+mv "$vendor" absent
+cli disable
+test ! -e "$launcher"
+cmp stock absent
+echo 'Chrome launcher checks passed'

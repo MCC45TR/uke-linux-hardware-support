@@ -1,0 +1,139 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Per-user desktop entry for Chrome stable. Leave the vendor RPM and
+# browser settings alone. Configuration never stops or launches Chrome.
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 2
+set -Eeuo pipefail
+vendor=/usr/share/applications/google-chrome.desktop
+binary=/usr/bin/google-chrome-stable
+flags='--force-color-profile=srgb --enable-features=AllowUndamagedNonrootRenderPassToSkip --disable-features=HdrVideoMetadataPassthrough'
+board=/proc/device-tree/compatible
+cluster=/sys/devices/system/cpu/cpufreq/policy3/related_cpus
+allowed=/proc/self/status
+taskset=/usr/bin/taskset
+
+# Restrict only an explicitly opted-in, new browser instance on the fitted
+# topology. Keep an inherited affinity or cpuset restriction intact.
+supports_efficient() {
+    local cpus
+    [[ -x $taskset && -r $board && -r $cluster && -r $allowed ]] &&
+        grep -zFxq xiaomi,uke "$board" && grep -zFxq qcom,sm7675 "$board" &&
+        read -r cpus <"$cluster" && [[ $cpus == '3 4 5 6' ]] &&
+        grep -Eq '^Cpus_allowed_list:[[:space:]]+0-7$' "$allowed"
+}
+if [[ ${1:-} == --start-efficient ]]; then
+    (( EUID != 0 )) || exit 1
+    shift
+    if supports_efficient && "$taskset" --pid --cpu-list 3-6 "$$" >/dev/null 2>&1; then
+        flags+=,OnBeginFrameThrottleVideo
+    fi
+    read -r -a options <<<"$flags"
+    exec "$binary" "${options[@]}" "$@"
+fi
+
+umask 077
+export LC_ALL=C
+# Exact unmarked entry from the first SDR deployment, including translations.
+legacy=377372414e1d38b9da8848d1c008e82e2338d0f1839c610133d5643cd2e421bd
+fail() { echo "uke-chrome-video: $*" >&2; exit 1; }
+usage() {
+    echo 'Usage: uke-chrome-video status|enable|efficient|disable'
+    echo 'Enable the sRGB video profile for future Chrome desktop launches.'
+    echo 'Efficient also places the whole new Chrome instance on Uke CPUs 3-6.'
+    echo 'Disable removes only the Uke entry and restores the system launcher.'
+}
+(( $# == 1 )) || { usage >&2; exit 2; }
+case $1 in
+    --help|-h) usage; exit ;;
+    status|enable|efficient|disable) action=$1 ;;
+    *) usage >&2; exit 2 ;;
+esac
+(( EUID != 0 )) || fail 'Run this as the desktop user.'
+if [[ $action == efficient ]]; then
+    supports_efficient || fail 'Expected the Uke CPU topology and an unrestricted launcher.'
+fi
+data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+[[ $data == /* ]] || fail 'Expected an absolute XDG data directory.'
+apps=$data/applications
+entry=$apps/google-chrome.desktop
+digest() { sha256sum | cut -d' ' -f1; }
+
+# Require each stock action exactly once. Preserve the URL placeholder,
+# translations, MIME handlers, icon and private-window argument verbatim.
+render() {
+    local line section='' main=0 normal=0 private=0 prefix="$binary $flags"
+    if [[ $1 == efficient ]]; then prefix='/usr/bin/uke-chrome-video --start-efficient'; fi
+    while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $line == '['* ]]; then
+            section=$line
+        elif [[ $line =~ ^[[:space:]]*Exec[[:space:]]*= ]]; then
+            case "$section:$line" in
+                "[Desktop Entry]:Exec=$binary %U") main=$((main+1)) ;;
+                "[Desktop Action new-window]:Exec=$binary") normal=$((normal+1)) ;;
+                "[Desktop Action new-private-window]:Exec=$binary --incognito") private=$((private+1)) ;;
+                *) return 1 ;;
+            esac
+            line="Exec=$prefix${line#Exec="$binary"}"
+        elif [[ $line =~ ^[[:space:]]*DBusActivatable[[:space:]]*=[[:space:]]*true ]]; then
+            return 1
+        fi
+        printf '%s\n' "$line"
+    done <"$vendor"
+    ((main == 1 && normal == 1 && private == 1))
+}
+
+# A local edit invalidates the content stamp. Never replace an unrelated
+# desktop entry, even when refreshing after a Chrome package upgrade.
+current() {
+    local stamp hash
+    if [[ -L $entry ]]; then return 1; fi
+    if [[ ! -e $entry ]]; then echo system; return; fi
+    [[ -f $entry && -O $entry && $(stat -c '%a:%h' -- "$entry") == 644:1 ]] || return 1
+    hash=$(digest <"$entry") || return 1
+    if [[ $hash == "$legacy" ]]; then echo "$legacy"; return; fi
+    IFS= read -r stamp <"$entry" || return 1
+    [[ $stamp =~ ^#\ uke-chrome-video\ ([a-f0-9]{64})$ ]] || return 1
+    hash=$(tail -n +2 -- "$entry" | digest) || return 1
+    [[ $hash == "${BASH_REMATCH[1]}" ]] || return 1
+    echo "$hash"
+}
+
+if [[ $action =~ ^(enable|efficient)$ && ! -e $apps && ! -L $apps ]]; then mkdir -p -- "$apps"; fi
+if [[ -e $apps || -L $apps ]]; then
+    [[ -d $apps && ! -L $apps && -O $apps ]] || fail 'Unsafe applications directory.'
+    exec 9<"$apps"
+    flock -w 4 9 || fail 'Another update is in progress.'
+fi
+old=$(current) || fail 'Preserving a custom or modified Chrome entry.'
+if [[ $action == disable ]]; then
+    if [[ $old != system ]]; then rm -- "$entry"; fi
+    echo system
+    exit
+fi
+if [[ $action == status && $old == system ]]; then echo system; exit; fi
+[[ -f $vendor && -r $vendor ]] || fail 'Google Chrome stable is unavailable.'
+profile=sdr
+if [[ $action == efficient ]]; then profile=efficient; fi
+wanted=$(render "$profile" | digest) || fail 'Unsupported Chrome desktop actions.'
+if [[ $action == status ]]; then
+    if [[ $old == "$wanted" ]]; then echo sdr
+    elif [[ $old == "$(render efficient | digest)" ]]; then echo efficient
+    else echo refresh
+    fi
+    exit
+fi
+if [[ $old == "$wanted" && $old != "$legacy" ]]; then echo "$profile"; exit; fi
+tmp=$(mktemp -d -- "$apps/.uke-chrome.XXXXXXXX")
+file=$tmp/google-chrome.desktop
+trap 'rm -f -- "$file"; rmdir -- "$tmp"' EXIT
+{ echo "# uke-chrome-video $wanted"; render "$profile"; } >"$file"
+[[ $(tail -n +2 -- "$file" | digest) == "$wanted" ]] || fail 'Chrome changed during setup.'
+desktop-file-validate "$file"
+chmod 0644 "$file"
+[[ $(current) == "$old" ]] || fail 'The desktop entry changed during setup.'
+if [[ $old == system ]]; then
+    ln -T -- "$file" "$entry"
+else
+    mv -T -- "$file" "$entry"
+fi
+echo "$profile"

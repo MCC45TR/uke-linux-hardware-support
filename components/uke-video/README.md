@@ -1,10 +1,50 @@
 # Uke stateful video integration
 
-COPR publication belongs to the existing `uke-additional` source family.
-The backend remains the separately installable `uke-vaapi-v4l2` child RPM.
-Its local source RPM is an intermediate family input; do not register a
-separate backend source package or create another custom COPR directory.
-No standalone Chromium build is part of this delivery path.
+## Fedora on POCO Pad X1
+
+The [Core Meta recipe](../uke-core-meta/packaging/README.md) builds the
+stateful VA driver and ships the video session files. The UHD path reuses
+eligible VP9 NV12 and P010 surfaces. Encoder uploads can reuse a private
+surface only while its layout and ownership permit it. Other inputs retain
+the copy path.
+
+### Google Chrome stable
+
+Core Meta 1.4.0 includes an optional desktop launcher for SDR playback.
+Run these commands as the desktop user. No login service is required.
+
+```sh
+uke-chrome-video status
+uke-chrome-video enable
+```
+
+After closing Chrome normally, launch it from the desktop. The profile uses
+sRGB throughout that browser instance, skips unchanged non-root render
+passes where supported and disables HDR video metadata passthrough. It keeps
+the system audio output, power profile, CPU scheduling and browser sandbox.
+For wide-gamut or HDR work, return to the system launcher with
+`uke-chrome-video disable` and start a new Chrome instance.
+
+For sustained 4K60 playback on the POCO Pad X1, `uke-chrome-video efficient`
+selects the SDR options, disables Chrome's video-specific BeginFrame
+throttling and places the new browser process and its children on CPUs
+3–6. This affects all tabs in that instance and may slow other applications
+inside Chrome. It leaves the system power profile unchanged. If the CPU
+layout, inherited CPU set or scheduling permissions are unsuitable, the
+launcher falls back to ordinary SDR. Run `uke-chrome-video enable` to
+return to unrestricted SDR.
+
+`status` reports `system`, `sdr`, `efficient` or `refresh`. If a Chrome
+update changes the desktop file, repeat the chosen command to refresh it.
+All three desktop actions keep their original arguments. Custom or edited
+overrides are preserved. The commands leave browser profiles and direct
+command-line launches unchanged.
+
+Run `make check-chrome` as an unprivileged build user with Node.js 22 or
+later and desktop-file-utils. See the [browser checks](tests/chrome/README.md)
+for playback measurements and limits.
+
+## Historical packaging
 
 Date: 26 October 2026. Target: POCO Pad X1 / Xiaomi Pad 7, SM7675.
 
