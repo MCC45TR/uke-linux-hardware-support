@@ -90,7 +90,8 @@ current() {
     if [[ ! -e $entry ]]; then echo system; return; fi
     [[ -f $entry && -O $entry && $(stat -c '%a:%h' -- "$entry") == 644:1 ]] || return 1
     hash=$(digest <"$entry") || return 1
-    if [[ $hash == "$legacy" ]]; then echo "$legacy"; return; fi
+    # Distinguish the unmarked file from a stamped copy of the same body.
+    if [[ $hash == "$legacy" ]]; then echo legacy; return; fi
     IFS= read -r stamp <"$entry" || return 1
     [[ $stamp =~ ^#\ uke-chrome-video\ ([a-f0-9]{64})$ ]] || return 1
     hash=$(tail -n +2 -- "$entry" | digest) || return 1
@@ -116,13 +117,14 @@ profile=sdr
 if [[ $action == efficient ]]; then profile=efficient; fi
 wanted=$(render "$profile" | digest) || fail 'Unsupported Chrome desktop actions.'
 if [[ $action == status ]]; then
+    if [[ $old == legacy ]]; then old=$legacy; fi
     if [[ $old == "$wanted" ]]; then echo sdr
     elif [[ $old == "$(render efficient | digest)" ]]; then echo efficient
     else echo refresh
     fi
     exit
 fi
-if [[ $old == "$wanted" && $old != "$legacy" ]]; then echo "$profile"; exit; fi
+if [[ $old == "$wanted" ]]; then echo "$profile"; exit; fi
 tmp=$(mktemp -d -- "$apps/.uke-chrome.XXXXXXXX")
 file=$tmp/google-chrome.desktop
 trap 'rm -f -- "$file"; rmdir -- "$tmp"' EXIT

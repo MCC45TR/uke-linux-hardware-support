@@ -10,7 +10,7 @@ the copy path.
 
 ### Google Chrome stable
 
-Core Meta 1.4.0 includes an optional desktop launcher for SDR playback.
+Core Meta includes an optional desktop launcher for SDR playback since 1.4.0.
 Run these commands as the desktop user. No login service is required.
 
 ```sh
@@ -36,6 +36,8 @@ return to unrestricted SDR.
 
 `status` reports `system`, `sdr`, `efficient` or `refresh`. If a Chrome
 update changes the desktop file, repeat the chosen command to refresh it.
+Starting with 1.4.1, repeating the current setting leaves an up-to-date
+managed file untouched.
 All three desktop actions keep their original arguments. Custom or edited
 overrides are preserved. The commands leave browser profiles and direct
 command-line launches unchanged.

@@ -12,7 +12,7 @@ export XDG_DATA_HOME="$HOME/.local/share"
 vendor="$PWD/vendor.desktop"
 launcher="$XDG_DATA_HOME/applications/google-chrome.desktop"
 mkdir -m700 "$HOME"
-# Change only the read-only vendor location for this fixture.
+# Use a vendor fixture. Derive its legacy hash below.
 test "$(grep -cFx 'vendor=/usr/share/applications/google-chrome.desktop' "$program")" = 1
 sed 's|^vendor=/usr/share/applications/google-chrome.desktop$|vendor=$PWD/vendor.desktop|' "$program" >fixture
 cli() { bash fixture "$@"; }
@@ -50,6 +50,15 @@ flags='--force-color-profile=srgb --enable-features=AllowUndamagedNonrootRenderP
 sed "s|^Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/google-chrome-stable $flags|" stock >expected
 tail -n +2 "$launcher" | cmp - expected
 cmp "$vendor" stock
+# Migration adds the stamp once, even when the current vendor's rendered
+# body is identical to the unmarked launcher's entire contents.
+legacy=$(sha256sum <expected | cut -d' ' -f1)
+sed -i "s/^legacy=.*/legacy=$legacy/" fixture
+cp expected "$launcher"
+test "$(cli status)" = sdr
+cli enable
+grep -Fxq "# uke-chrome-video $legacy" "$launcher"
+tail -n +2 "$launcher" | cmp - expected
 id=$(stat -c %i "$launcher")
 cli enable
 test "$(stat -c %i "$launcher")" = "$id"
@@ -112,6 +121,9 @@ echo '3 4 5 6' >cluster
 printf 'Cpus_allowed_list:\t0-7\n' >status
 cli efficient
 test "$(cli status)" = efficient
+id=$(stat -c %i "$launcher")
+cli efficient
+test "$(stat -c %i "$launcher")" = "$id"
 desktop-file-validate "$launcher"
 sed 's|^Exec=/usr/bin/google-chrome-stable|Exec=/usr/bin/uke-chrome-video --start-efficient|' stock >expected
 tail -n +2 "$launcher" | cmp - expected
