@@ -7,10 +7,13 @@
 namespace irisva {
 
 inline bool matching_upload(const Memory &a, const Memory &b) {
+    if (a.fourcc != VA_FOURCC_NV12 && a.fourcc != VA_FOURCC_P010)
+        return false;
+    const unsigned pitch = a.fourcc == VA_FOURCC_P010 ? 7680 : 3840;
     return a.fd >= 0 && b.fd >= 0 && a.fd != b.fd &&
-           a.fourcc == VA_FOURCC_NV12 && b.fourcc == a.fourcc &&
+           b.fourcc == a.fourcc &&
            a.width == 3840 && a.height == 2160 && b.width == a.width && b.height == a.height &&
-           a.stride == 3840 && b.stride == a.stride &&
+           a.stride == pitch && b.stride == a.stride &&
            a.storage_height == 2176 && b.storage_height == a.storage_height &&
            !a.data_offset && !b.data_offset &&
            a.size == size_t(a.stride) * a.storage_height * 3 / 2 && b.size == a.size &&

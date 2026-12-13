@@ -1,4 +1,4 @@
-Subject: [PATCH] Keep a private NV12 input allocation after its second submission
+Subject: [PATCH] Keep a private NV12 or P010 input allocation after its second submission
 
 A repeated CPU upload can use the encoder's coherent input directly.
 Transfer the slot after successful queueing and retain job ownership through
@@ -60,10 +60,11 @@ License: MIT
 +#include "encoder-input.hpp"
  #include <linux/videodev2.h>
  #include <sys/ioctl.h>
-@@ -931,4 +932,6 @@
+@@ -931,4 +932,7 @@
          output.coded = {};
          checked(e.fd, VIDIOC_QBUF, &q.buffer, "encoder QBUF OUTPUT");
 +        if (e.import && !direct && retain_encoder_input(*input, e.staging[index]))
-+            trace("encoder retained private NV12 surface index=%u", index);
++            trace("encoder retained private %s surface index=%u",
++                  e.fourcc == VA_FOURCC_P010 ? "P010" : "NV12", index);
          e.token = token;
          e.last_reference = p.reconstruction(s.hevc);

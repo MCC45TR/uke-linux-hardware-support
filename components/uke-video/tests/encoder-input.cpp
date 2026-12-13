@@ -57,18 +57,19 @@ extern "C" int __wrap_ioctl(int fd, unsigned long request, ...) {
     return 0;
 }
 
-static std::shared_ptr<Memory> storage(O origin) {
-    auto m = allocate_surface(12, 3840, 2160, VA_FOURCC_NV12);
+static std::shared_ptr<Memory> storage(O origin, unsigned fourcc) {
+    auto m = allocate_surface(12, 3840, 2160, fourcc);
     m->origin = origin;
     return m;
 }
 
-static void eligibility() {
+static void eligibility(unsigned fourcc) {
     Surface s{};
     s.width = 3840;
     s.height = 2160;
-    s.memory = storage(O::MsmWriteCombined);
-    auto slot = storage(O::MsmCoherent);
+    s.fourcc = fourcc;
+    s.memory = storage(O::MsmWriteCombined, fourcc);
+    auto slot = storage(O::MsmCoherent, fourcc);
     const auto old = s.memory.get(), candidate = slot.get();
     auto reject = [&] {
         assert(!retain_encoder_input(s, slot));
@@ -116,9 +117,20 @@ static void eligibility() {
     slot->data_offset = 256;
     reject();
     slot->data_offset = 0;
-    s.fourcc = s.memory->fourcc = slot->fourcc = VA_FOURCC_P010;
+    const unsigned other = fourcc == VA_FOURCC_NV12 ? VA_FOURCC_P010 : VA_FOURCC_NV12;
+    slot->fourcc = other;
     reject();
-    s.fourcc = s.memory->fourcc = slot->fourcc = VA_FOURCC_NV12;
+    s.fourcc = s.memory->fourcc = other;
+    reject();
+    s.fourcc = s.memory->fourcc = slot->fourcc = VA_FOURCC_YUY2;
+    reject();
+    s.fourcc = s.memory->fourcc = slot->fourcc = fourcc;
+    slot->storage_height -= 16;
+    reject();
+    slot->storage_height += 16;
+    s.memory->queued = true;
+    reject();
+    s.memory->queued = false;
     s.memory->fastcv_registration = std::make_shared<int>(42);
     reject();
     s.memory->fastcv_registration.reset();
@@ -127,30 +139,33 @@ static void eligibility() {
     assert(unsetenv("IRIS_VAAPI_COPY") == 0);
     auto job = slot;
     assert(retain_encoder_input(s, slot) && !slot && s.memory == job);
-    slot = storage(O::MsmCoherent);
+    slot = storage(O::MsmCoherent, fourcc);
     assert(slot != s.memory);
     s.memory.reset();
     assert(job->fd >= 0 && job->map() != nullptr);
 }
 
-static void migration() {
+static void migration(unsigned fourcc) {
     Surface s{};
     s.width = 3840;
     s.height = 2160;
-    s.memory = storage(O::MsmCoherent);
+    s.fourcc = fourcc;
+    s.memory = storage(O::MsmCoherent, fourcc);
     s.derived_images = 1;
     auto alias = s.memory;
     auto fd = alias->fd;
     auto ptr = alias->map();
+    const unsigned bytes = fourcc == VA_FOURCC_P010 ? 7680 : 3840;
+    assert(alias->stride == bytes && alias->storage_height == 2176);
     const size_t uv = alias->stride * alias->storage_height;
     std::vector<uint8_t> reference(alias->size, 0);
     for (unsigned row = 0; row < 2160 + 1080; ++row) {
-        const size_t start = row < 2160 ? row * 3840 : uv + (row - 2160) * 3840;
-        for (unsigned col = 0; col < 3840; ++col)
+        const size_t start = row < 2160 ? row * bytes : uv + (row - 2160) * bytes;
+        for (unsigned col = 0; col < bytes; ++col)
             reference[start + col] = uint8_t(row * 17 + col * 29 + 11);
     }
     std::memcpy(ptr, reference.data(), reference.size());
-    std::memset(ptr + 3840 * 2160, 0x5a, uv - 3840 * 2160);
+    std::memset(ptr + bytes * 2160, 0x5a, uv - bytes * 2160);
     auto fail = [&](VAStatus status) {
         try {
             share_encoder_input(s, 12);
@@ -187,7 +202,9 @@ static void migration() {
 
 int main() {
     assert(unsetenv("IRIS_VAAPI_COPY") == 0);
-    eligibility();
-    migration();
+    for (auto fourcc : {VA_FOURCC_NV12, VA_FOURCC_P010}) {
+        eligibility(fourcc);
+        migration(fourcc);
+    }
     assert(allocated == retired);
 }
