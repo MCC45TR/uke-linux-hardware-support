@@ -13,13 +13,20 @@ mkdir -m700 -p "$XDG_CONFIG_HOME" "$dir" "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$
 cp -r "$src/script/." "$dir"
 ln -s "$src/effect" "$XDG_DATA_HOME/kwin/effects/ukestageflow"
 mv "$dir/contents/ui/main.qml" "$dir/contents/ui/Stage.qml"
+sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/ui/Stage.qml"
 cp "$src/tests/Session.qml" "$dir/contents/ui/main.qml"
-printf '[Stage]\nSingle=true\n' >"$XDG_CONFIG_HOME/ukestagerc"
+printf '[Stage]\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\n' >"$XDG_CONFIG_HOME/ukestagerc"
+cat >"$XDG_CONFIG_HOME/kglobalshortcutsrc" <<'KEYS'
+[kwin]
+UkeStageDetach=Meta+Alt+Left,none,Detach
+UkeStageNext=Meta+Alt+Tab,none,Previous
+UkeStageToggle=Ctrl+Alt+F19,none,Toggle
+KEYS
 printf '[Plugins]\nukestageEnabled=true\nukestageflowEnabled=true\nsquashEnabled=false\n' >"$XDG_CONFIG_HOME/kwinrc"
 timeout 20 dbus-run-session -- bash -eu -s -- "$tmp" <<'SESSION'
 ulimit -c 0
 kwin_wayland --virtual --width 1280 --height 800 --no-kactivities --no-lockscreen \
-    --no-global-shortcuts --socket "$WAYLAND_DISPLAY" >"$1/kwin.log" 2>&1 &
+    --socket "$WAYLAND_DISPLAY" >"$1/kwin.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 for i in {1..100}; do
@@ -30,6 +37,14 @@ for n in 1 2 3; do
     konsole --separate --builtin-profile -e /usr/bin/sleep 18 >"$1/client-$n.log" 2>&1 &
     sleep 0.35
 done
+binding() {
+    busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel shortcutKeys as 4 kwin "$1" "" ""
+}
+[[ $(binding UkeStageDetach) == "a(ai) 0" ]]
+[[ $(binding UkeStageNext) == "a(ai) 0" ]]
+[[ $(binding UkeStageToggle) == "a(ai) 1 4 $((0x0c000000 + 0x01000042)) 0 0 0" ]]
+[[ $(binding 'Switch Window Left') == "a(ai) 1 4 419430418 0 0 0" ]]
+echo "STAGE-PASS shortcut-migration"
 for i in {1..65}; do
     grep -Eq 'STAGE-FAIL|STAGE-PASS unload' "$1/kwin.log" && break
     sleep 0.1

@@ -8,7 +8,7 @@ function destination(w) {
         const strip = item.internalWindow;
         if (strip && strip.ukeStageFlight && item.screen === w.screen) {
             const width = strip.width - 32;
-            return [strip.ukeStageX, strip.ukeStageY, width * 0.9, width * 0.67];
+            return [strip.ukeStageX, strip.ukeStageY, width * 0.9, width * 0.67, strip.ukeStageDuration];
         }
     }
     const icon = w.iconGeometry;
@@ -20,7 +20,7 @@ function destination(w) {
 function fly(w) {
     if (w.deleted || !w.normalWindow || w.fullScreen || effects.hasActiveFullScreenEffect ||
         !w.onCurrentDesktop || !w.onCurrentActivity || !w.width || !w.height) return;
-    const [x, y, width, height] = destination(w);
+    const [x, y, width, height, duration] = destination(w);
     const factor = Math.min(width / w.width, height / w.height, 1);
     const out = w.minimized;
     function path(type, start, end) {
@@ -30,7 +30,7 @@ function fly(w) {
     if (w.ukeFlight) cancel(w.ukeFlight);
     w.ukeFlight = animate({
         window: w,
-        duration: animationTime(285),
+        duration: animationTime(duration || 285),
         curve: out ? QEasingCurve.InOutCubic : QEasingCurve.OutCubic,
         keepAlive: false,
         animations: [

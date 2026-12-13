@@ -10,6 +10,9 @@ Item {
     property var clients: []
     property bool single: false
     property bool recent: true
+    property int previewScale: 100
+    property int maxGroups: 6
+    property int transitionMs: 285
     property bool desktopClick: true
     property bool center: true
     property var pending: null
@@ -27,6 +30,11 @@ Item {
     function configure() {
         single = engine.setting("Single", false)
         recent = engine.setting("Recent", true)
+        if (typeof engine.number === "function") {
+            previewScale = engine.number("PreviewScale", 100, 70, 160)
+            maxGroups = engine.number("MaxGroups", 6, 2, 8)
+            transitionMs = engine.number("TransitionMs", 285, 100, 500)
+        }
         center = engine.setting("Center", true)
         desktopClick = engine.setting("Desktop", true)
         schedule()
@@ -94,13 +102,14 @@ Item {
                 const front = groups[0]
                 const cards = groups.slice(1)
                 const before = strip.groups
+                const oldStart = strip.start
                 strip.groups = cards
                 if (op) strip.offset = 0
                 // Restore the new group before minimizing the old one. This avoids
                 // KWin assigning focus to an unrelated client during the switch.
                 for (let j = front.length - 1; j >= 0; --j) {
                     const w = front[j]
-                    strip.setDestination(before, w)
+                    strip.setDestination(before, w, oldStart)
                     engine.park(w, false)
                     if (center && front.length === 1 && engine.firstPlacement(w))
                         strip.centerWindow(w)
@@ -143,6 +152,8 @@ Item {
         delegate: Connections {
             required property var modelData
             property bool wasMoving: false
+            property rect original
+            property var startOutput
             target: modelData
             function onMinimizedChanged() {
                 if (!modelData || root.applying) return
@@ -150,14 +161,26 @@ Item {
                     root.request(root.select, modelData)
                 else root.schedule()
             }
-            function onInteractiveMoveResizeStarted() { wasMoving = modelData.move }
+            function onInteractiveMoveResizeStarted() {
+                wasMoving = root.running && modelData.move
+                if (!wasMoving) return
+                startOutput = modelData.output
+                original = Qt.rect(modelData.x, modelData.y, modelData.width, modelData.height)
+            }
             function onInteractiveMoveResizeFinished() {
-                if (wasMoving && root.normal(modelData)) {
-                    const g = modelData.output.geometry
-                    if (WM.Workspace.cursorPos.x < g.x + Math.min(128, g.width * 0.08))
+                if (wasMoving && root.running && root.normal(modelData) && startOutput &&
+                    startOutput === modelData.output && !modelData.tile && !modelData.maximizeMode) {
+                    const g = startOutput.geometry
+                    const p = WM.Workspace.cursorPos
+                    if (p.x >= g.x && p.x < g.x + Math.min(156, g.width * 0.075 * root.previewScale / 100) &&
+                        p.y >= g.y && p.y < g.y + g.height &&
+                        (modelData.x !== original.x || modelData.y !== original.y)) {
+                        modelData.frameGeometry = original
                         root.request(root.detach, modelData)
+                    }
                 }
                 wasMoving = false
+                startOutput = null
             }
             function onOutputChanged() { root.schedule() }
             function onDesktopsChanged() { root.schedule() }
@@ -186,22 +209,24 @@ Item {
     WM.ShortcutHandler {
         name: "UkeStageToggle"
         text: "Uke Stage — Toggle"
-        sequence: "Meta+Alt+S"
+        sequence: ""
         onActivated: root.toggle()
     }
     WM.ShortcutHandler {
         name: "UkeStageNext"
         text: "Uke Stage — Previous group"
-        sequence: "Meta+Alt+Tab"
+        sequence: ""
         onActivated: root.request(root.next, null)
     }
     WM.ShortcutHandler {
         name: "UkeStageDetach"
         text: "Uke Stage — Move window to the strip"
-        sequence: "Meta+Alt+Left"
+        sequence: ""
         onActivated: root.request(root.detach, root.owner(WM.Workspace.activeWindow))
     }
     Component.onCompleted: {
+        // An existing session may still have the previous native module in memory.
+        if (typeof engine.retireLegacyKeys === "function") engine.retireLegacyKeys()
         configure()
         track()
         request(select, owner(WM.Workspace.activeWindow))

@@ -2,6 +2,9 @@
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusMetaType>
 #include <QQmlExtensionPlugin>
 #include <qqml.h>
 #include <QWindow>
@@ -47,6 +50,35 @@ public:
         connect(watcher.data(), &KConfigWatcher::configChanged, this, &StageModel::settingsChanged);
     }
     ~StageModel() override { restore(); }
+    // KWin autoloads stored shortcuts even when ShortcutHandler.sequence is empty.
+    // Only retire the previous release's exact, single assignments once.
+    Q_INVOKABLE void retireLegacyKeys() {
+        auto compat = watcher->config()->group("Compatibility");
+        if (compat.readEntry("UnboundShortcuts", false)) return;
+        KConfig keys("kglobalshortcutsrc", KConfig::SimpleConfig);
+        const auto group = keys.group("kwin");
+        const auto bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected()) return;
+        qDBusRegisterMetaType<QList<int>>();
+        const QMap<QString, QString> old = {
+            {"UkeStageToggle", "Meta+Alt+S"},
+            {"UkeStageNext", "Meta+Alt+Tab"},
+            {"UkeStageDetach", "Meta+Alt+Left"}
+        };
+        for (auto it = old.cbegin(); it != old.cend(); ++it) {
+            const auto entry = group.readEntry(it.key(), QStringList{});
+            if (entry.value(0) != it.value()) continue;
+            auto message = QDBusMessage::createMethodCall("org.kde.kglobalaccel", "/kglobalaccel",
+                                                         "org.kde.KGlobalAccel", "setForeignShortcut");
+            message << QStringList{"kwin", it.key(), {}, {}} << QVariant::fromValue(QList<int>{});
+            if (!bus.send(message)) return;
+        }
+        compat.writeEntry("UnboundShortcuts", true);
+        watcher->config()->syncNow();
+    }
+    Q_INVOKABLE int number(const QString &key, int fallback, int low, int high) const {
+        return qBound(low, watcher->config()->group("Stage").readEntry(key, fallback), high);
+    }
 
     Q_INVOKABLE bool setting(const QString &key, bool fallback) const {
         return watcher->config()->group("Stage").readEntry(key, fallback);

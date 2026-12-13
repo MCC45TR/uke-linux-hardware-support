@@ -1,4 +1,4 @@
-# Uke Stage 1.0.1
+# Uke Stage 1.1.0
 
 Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The settings application is available
@@ -12,15 +12,18 @@ standard minimize animation. Disable it from the same dialog to restore the
 previous built-in animation settings. Leave it off when using another custom
 minimize effect.
 
-- Click a preview to switch groups. Shift-click or drag it right to join the
-  current group. Drag a window to the left edge to remove it from the group.
-- Use the wheel over a preview to reach additional groups. Move the pointer
+- Click a preview to switch groups. Right-click, Shift-click or drag it right to join the
+  current group. Drag back to cancel. Move a window to the left edge to detach it.
+- Swipe vertically or use the wheel over a preview to reach additional groups. Move the pointer
   to the left edge to reveal a hidden strip.
 - By default, windows of the same application appear together. Single-window
   mode cycles through its windows. Changing modes rebuilds groups.
-- **Meta+Alt+S** pauses or resumes grouping. **Meta+Alt+Tab** returns to the
-  previous group. **Meta+Alt+Left** sends a window to the strip. Shortcuts
-  can be reassigned in System Settings under KWin.
+- The actions for pausing, returning to the previous group and detaching a
+  window start unassigned. After enabling Uke Stage, open the Shortcuts tab
+  and search for **Uke Stage** under KWin in KDE Shortcuts. The upgrade clears
+  only the three original single assignments and preserves custom bindings.
+- Adjust preview size, the visible group limit and transition duration in
+  Uke Stage. The strip also limits the count to the available screen height.
 - Groups last for the current session. Disabling grouping restores windows
   hidden by Uke Stage. Windows minimized manually stay minimized.
 

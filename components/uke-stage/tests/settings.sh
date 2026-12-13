@@ -33,6 +33,9 @@ check() {
 check false true
 UKE_STAGE_ENABLE=1 "$1"
 check true false
+for value in PreviewScale=120 MaxGroups=4 TransitionMs=210; do
+    grep -Fxq "$value" "$XDG_CONFIG_HOME/ukestagerc"
+done
 unset UKE_STAGE_ENABLE
 "$1"
 check false true

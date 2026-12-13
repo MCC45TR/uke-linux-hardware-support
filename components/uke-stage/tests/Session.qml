@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtTest
 import org.kde.kwin as WM
 
 Loader {
@@ -9,6 +10,8 @@ Loader {
     property var first
     property var second
     property var third
+    property var chosen
+    TestEvent { id: events }
     function check(condition, label) {
         if (!condition) {
             timer.stop()
@@ -19,11 +22,13 @@ Loader {
     }
     Timer {
         id: timer
-        interval: 210
+        interval: 300
         repeat: true
-        running: test.status === Loader.Ready || test.step === 8
+        running: test.status === Loader.Ready || test.step === 12
         onTriggered: {
             const root = test.item
+            const strip = root ? root.testStrips.objectAt(0) : null
+            const surface = strip ? strip.contentItem : null
             if (test.step === 0) {
                 if (root.clients.length !== 3) return
                 const windows = root.clients.slice()
@@ -33,27 +38,44 @@ Loader {
                 root.request(root.select, test.third)
             } else if (test.step === 1) {
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "single")
-                root.request(root.join, test.first)
+                test.check(root.maxGroups === 4 && root.previewScale === 120 &&
+                           strip.ukeStageDuration === 210, "preferences")
+                test.chosen = strip.groups[0][0]
+                events.mousePress(surface, 35, 45, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, 175, 45, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mouseMove(surface, 40, 45, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mouseRelease(surface, 40, 45, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 2) {
-                test.check(!test.first.minimized && test.second.minimized && !test.third.minimized, "join")
-                root.request(root.detach, test.first)
+                test.check(test.chosen.minimized && !test.third.minimized, "cancel-drag")
+                events.mouseClick(surface, 40, 45, Qt.RightButton, Qt.NoModifier, 0)
             } else if (test.step === 3) {
-                test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "detach")
-                root.request(root.desktop, test.third)
+                test.check(!test.chosen.minimized && !test.third.minimized, "right-click-join")
+                root.request(root.detach, test.chosen)
             } else if (test.step === 4) {
+                test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "detach")
+                events.mousePress(surface, 35, 45, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, 175, 45, 5, Qt.LeftButton, Qt.NoModifier)
+            } else if (test.step === 5) {
+                events.mouseRelease(surface, 180, 45, Qt.LeftButton, Qt.NoModifier, 0)
+            } else if (test.step === 6) {
+                test.check(!test.chosen.minimized && !test.third.minimized, "drag-join")
+                root.request(root.detach, test.chosen)
+            } else if (test.step === 7) {
+                root.request(root.desktop, test.third)
+            } else if (test.step === 8) {
                 test.check(test.first.minimized && test.second.minimized && test.third.minimized, "desktop")
                 root.request(root.next, null)
-            } else if (test.step === 5) {
+            } else if (test.step === 9) {
                 test.check(!test.third.minimized, "return")
                 root.toggle()
-            } else if (test.step === 6) {
+            } else if (test.step === 10) {
                 test.check(!test.first.minimized && !test.second.minimized && !test.third.minimized, "restore")
                 test.first.minimized = true
                 root.toggle()
-            } else if (test.step === 7) {
+            } else if (test.step === 11) {
                 test.check(test.first.minimized && test.second.minimized, "resume")
                 test.active = false
-            } else if (test.step === 8) {
+            } else if (test.step === 12) {
                 test.check(test.first.minimized && !test.second.minimized && !test.third.minimized, "unload")
                 timer.stop()
             }

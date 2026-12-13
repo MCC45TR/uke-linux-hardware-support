@@ -4,6 +4,8 @@
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QPushButton>
+#include <QSpinBox>
+#include <QTabWidget>
 #include <QTimer>
 
 int stageSettings();
@@ -14,10 +16,13 @@ int main(int argc, char **argv) {
     QTimer::singleShot(150, [] {
         auto *dialog = QApplication::activeModalWidget();
         if (!dialog) qFatal("Missing settings dialog");
-        const auto choices = dialog->findChildren<QCheckBox *>();
-        if (choices.size() != 6) qFatal("Unexpected settings list");
-        choices.first()->setChecked(qEnvironmentVariableIsSet("UKE_STAGE_ENABLE"));
-        choices.last()->setChecked(true);
+        auto *tabs = dialog->findChild<QTabWidget *>();
+        if (!tabs || tabs->count() != 3) qFatal("Missing settings pages");
+        dialog->findChild<QCheckBox *>("Enabled")->setChecked(qEnvironmentVariableIsSet("UKE_STAGE_ENABLE"));
+        dialog->findChild<QCheckBox *>("Motion")->setChecked(true);
+        dialog->findChild<QSpinBox *>("PreviewScale")->setValue(120);
+        dialog->findChild<QSpinBox *>("MaxGroups")->setValue(4);
+        dialog->findChild<QSpinBox *>("TransitionMs")->setValue(210);
         dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
     });
     return stageSettings();

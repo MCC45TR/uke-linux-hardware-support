@@ -17,9 +17,12 @@ Window {
     property bool ukeStageFlight: false
     property real ukeStageX: x + cardWidth / 2
     property real ukeStageY: 0
-    readonly property int cardWidth: Math.max(86, Math.min(164, Math.round(area.width * 0.075)))
+    readonly property int ukeStageDuration: controller.transitionMs
+    readonly property int motionTime: Math.round(Math.min(ukeStageDuration * 0.55, Kirigami.Units.longDuration))
+    readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
+        Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
     readonly property int pitch: Math.max(74, Math.round(cardWidth * 0.94))
-    readonly property int capacity: Math.max(1, Math.min(6, Math.floor(area.height / pitch)))
+    readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor(area.height / pitch)))
     readonly property int count: Math.min(capacity, groups.length)
     readonly property int start: Math.min(offset, Math.max(0, groups.length - count))
     readonly property bool covered: foreground.some(w => w && !w.deleted &&
@@ -37,13 +40,17 @@ Window {
     y: Math.round(area.y + (area.height - height) / 2)
     visible: wanted || shelf.opacity > 0
     function updateMask() { stateModel.mask(strip, count, pitch, cardWidth + 5) }
-    onCountChanged: updateMask()
-    onPitchChanged: updateMask()
+    onCountChanged: if (stateModel) updateMask()
+    onPitchChanged: if (stateModel) updateMask()
+    onCardWidthChanged: if (stateModel) updateMask()
     onVisibleChanged: if (visible) updateMask()
-    function setDestination(rows, w) {
+    function scrollBy(amount) {
+        offset = Math.max(0, Math.min(groups.length - count, start + amount))
+    }
+    function setDestination(rows, w, previousStart = start) {
         const index = rows.findIndex(row => row.includes(w))
         ukeStageY = area.y + area.height / 2 +
-            (Math.max(0, Math.min(capacity - 1, index - start)) + 0.5 - Math.min(capacity, rows.length) / 2) * pitch
+            (Math.max(0, Math.min(capacity - 1, index - previousStart)) + 0.5 - Math.min(capacity, rows.length) / 2) * pitch
         ukeStageFlight = true
     }
     function centerWindow(w) {
@@ -74,9 +81,9 @@ Window {
         enabled: strip.wanted
         transform: Translate {
             x: strip.wanted ? 0 : -strip.width
-            Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
         }
-        Behavior on opacity { NumberAnimation { duration: 155 } }
+        Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
         Repeater {
             model: strip.visible ? strip.count : 0
             delegate: Item {
@@ -103,8 +110,8 @@ Window {
                 height: strip.pitch
                 scale: hot ? 1.10 : 1
                 transformOrigin: Item.Left
-                Behavior on scale { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
-                Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
 
                 Item {
                     id: pile
@@ -116,13 +123,13 @@ Window {
                             axis.y: 1
                             axis.z: 0
                             angle: card.hot ? 0 : 28
-                            Behavior on angle { NumberAnimation { duration: 165 } }
+                            Behavior on angle { NumberAnimation { duration: strip.motionTime } }
                         },
                         Rotation {
                             origin.x: card.width / 2
                             origin.y: card.height / 2
                             angle: card.hot ? 0 : (strip.count / 2 - card.index - 0.5) * 3.8
-                            Behavior on angle { NumberAnimation { duration: 165 } }
+                            Behavior on angle { NumberAnimation { duration: strip.motionTime } }
                         }
                     ]
                     Repeater {
@@ -141,6 +148,7 @@ Window {
                     }
                 }
                 Row {
+                    id: badges
                     x: 3
                     y: card.height - height - 6
                     spacing: 2
@@ -154,14 +162,49 @@ Window {
                         }
                     }
                 }
+                Rectangle {
+                    visible: card.hot && card.members.length > 1
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.topMargin: 5
+                    width: countLabel.implicitWidth + 12
+                    height: countLabel.implicitHeight + 4
+                    radius: height / 2
+                    color: Kirigami.Theme.highlightColor
+                    Text {
+                        id: countLabel
+                        anchors.centerIn: parent
+                        text: card.members.length
+                        color: Kirigami.Theme.highlightedTextColor
+                        font: Kirigami.Theme.smallFont
+                    }
+                }
                 MouseArea {
                     id: hit
                     anchors.fill: parent
                     hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                     property real originX
+                    property real originY
                     property var chosen
                     property bool pulled: false
+                    property bool joining: false
+                    property bool scrolling: false
+                    function canDrop(mouse) {
+                        const point = hit.mapToItem(shelf, mouse.x, mouse.y)
+                        const gy = point.y + strip.y
+                        return point.x > strip.cardWidth + 5 && point.x < strip.area.width &&
+                               gy >= strip.area.y && gy < strip.area.y + strip.area.height
+                    }
+                    function finish() {
+                        pulled = false
+                        scrolling = false
+                        joining = false
+                        chosen = null
+                        strip.dragging = false
+                    }
+                    Component.onDestruction: if (pressed) finish()
                     Loader {
                         active: hit.pressed && hit.pulled && !!hit.chosen
                         sourceComponent: Window {
@@ -169,38 +212,69 @@ Window {
                                    Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
                             color: "transparent"
                             visible: true
-                            width: strip.cardWidth * 1.6
-                            height: strip.pitch * 1.55
+                            width: Math.max(165, strip.cardWidth * 1.6)
+                            height: strip.pitch * 1.55 + 35
                             x: WM.Workspace.cursorPos.x - width / 2
                             y: WM.Workspace.cursorPos.y - height / 2
                             WM.WindowThumbnail {
                                 anchors.fill: parent
+                                anchors.bottomMargin: 35
                                 client: hit.chosen || null
-                                opacity: 0.85
+                                opacity: hit.joining ? 0.92 : 0.55
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: hint.implicitWidth + 22
+                                height: hint.implicitHeight + 10
+                                radius: height / 2
+                                color: hit.joining ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
+                                Text {
+                                    id: hint
+                                    anchors.centerIn: parent
+                                    readonly property bool turkish: Qt.locale().name.startsWith("tr")
+                                    text: !hit.joining ? (turkish ? "İptal" : "Cancel") :
+                                        strip.foreground.length ? (turkish ? "+ Gruba ekle" : "+ Add to group") :
+                                                                   (turkish ? "Aç" : "Open")
+                                    color: hit.joining ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                }
                             }
                         }
                     }
                     onPressed: mouse => {
-                        pulled = false
-                        chosen = card.members[0]
+                        const badge = Math.floor((mouse.x - badges.x) / (card.iconSize + badges.spacing))
+                        chosen = (mouse.y >= badges.y && mouse.y <= badges.y + badges.height &&
+                                  badge >= 0 && badge < card.icons.length) ? card.icons[badge] : card.members[0]
                         originX = mouse.x
+                        originY = mouse.y
                         strip.dragging = true
                     }
                     onPositionChanged: mouse => {
-                        if (pressed) pulled = mouse.x - originX > 30
+                        if (!pressed) return
+                        const dx = mouse.x - originX
+                        const dy = mouse.y - originY
+                        if (!pulled && Math.abs(dy) > 22 && Math.abs(dy) > Math.abs(dx)) scrolling = true
+                        if (!scrolling && dx > 20) pulled = true
+                        joining = pulled && canDrop(mouse)
                     }
-                    onCanceled: strip.dragging = false
+                    onCanceled: finish()
                     onReleased: mouse => {
-                        strip.dragging = false
-                        if (!chosen || chosen.deleted) return
-                        const add = (mouse.modifiers & Qt.ShiftModifier) || mouse.x - originX > 30
-                        if (!add && !containsMouse) return
+                        const client = chosen
+                        const scroll = scrolling
+                        const dragged = pulled || mouse.x - originX > 20
+                        const accept = dragged ? canDrop(mouse) : containsMouse
+                        const add = dragged || mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ShiftModifier)
+                        finish()
+                        if (scroll) {
+                            strip.scrollBy(mouse.y > originY ? -1 : 1)
+                            return
+                        }
+                        if (!client || client.deleted || !accept) return
                         strip.revealed = false
-                        strip.controller.request(add ? strip.controller.join : strip.controller.select, chosen)
+                        strip.controller.request(add ? strip.controller.join : strip.controller.select, client)
                     }
                     onWheel: wheel => {
-                        strip.offset = Math.max(0, Math.min(strip.groups.length - strip.count,
-                            strip.start + (wheel.angleDelta.y > 0 ? -1 : 1)))
+                        if (wheel.angleDelta.y) strip.scrollBy(wheel.angleDelta.y > 0 ? -1 : 1)
                     }
                 }
             }

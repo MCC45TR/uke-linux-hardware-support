@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        1.0.1
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -18,6 +18,7 @@ BuildRequires:  cmake(KF6Config) >= 6.33
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  desktop-file-utils
 Requires:       kwin >= 6.8
+Requires:       kf6-kcmutils
 Requires:       kf6-kirigami
 Requires:       qt6-qtdeclarative
 
@@ -54,6 +55,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.1.0-1
+- Leave shortcuts unassigned and add preview sizing and group controls.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 1.0.1-1
 - Notify KWin when changing the active minimize effect.
 
