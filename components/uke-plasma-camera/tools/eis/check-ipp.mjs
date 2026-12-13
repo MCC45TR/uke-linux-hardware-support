@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import assert from 'node:assert/strict';
+import {readFileSync} from "node:fs";
+const recorded = process.argv[2] ? readFileSync(process.argv[2], "utf8").trim().split("\n").map(line => JSON.parse(line)) : null;
+if (recorded) assert.equal(recorded.length, 4);
 import {decodePair} from './ipp-pair.mjs';
 const log = ['layout=le:s64/64:xyz+timestamp scale=0.000001 clock=boottime acquisition=1',
     ...Array.from({length: 416}, (_, i) => {
@@ -22,6 +25,11 @@ for (const [csid, sensor] of ['ov08d10', 'ov13b10'].entries()) {
         return {sequence: i + 10, index: i, timestampUs: String(mono / 1000n),
             eventHex: data.toString('hex'), path: i + '.pgm'};
     });
+    if (recorded) for (let i = 0; i < frames.length; i++) {
+        const {path, ...expected} = frames[i];
+        assert.deepEqual(recorded[csid * 2 + i], expected);
+        frames[i] = {...recorded[csid * 2 + i], path};
+    }
     const capture = {geometry: {sensor}, csid, frames, anchors, gyroLog: 'gyro.txt',
         kernelRelease: 'fixture', bootId: '00000000-0000-0000-0000-000000000000',
         requestedFrequencyHz: 416, readbackFrequencyHz: 416};

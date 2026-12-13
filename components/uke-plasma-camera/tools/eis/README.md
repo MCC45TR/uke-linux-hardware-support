@@ -105,3 +105,29 @@ node check-ipp.mjs
 c++ -std=c++20 -I"$MOTION" check-delay.cpp "$MOTION/motion.cpp" -o "$OUTPUT/check-delay"
 "$OUTPUT/check-delay"
 ```
+
+### Recording the timing fields
+
+Include `ipp-capture.h` from the private calibration client. Build against
+the exported UAPI headers of the matching Uke kernel. Configure a dedicated
+nonblocking multi-plane PIX file descriptor and call `ipp_subscription(fd, 1)`
+before starting its stream. For every dequeued frame call
+`ipp_record_frame(fd, &buffer, csid, &record)` before returning the buffer
+to the queue. Supply the receiver index from the active route. Use only
+the matching sensor and geometry for the whole stream.
+
+On success store sequence, index, timestamp_us as the decimal string
+timestampUs and event_hex as eventHex alongside the frame path. Negative
+results leave the output untouched. Discard the frame for ENODATA during
+receiver startup. Restart the measurement on other errors, including a
+missing event, a different receiver or a stale sequence. Return buffers
+on every path. After stream stop call `ipp_subscription(fd, 0)` and close
+the descriptor. The helper never configures or starts a camera.
+
+Check the encoder and decoder together on the build host.
+
+```sh
+cc -std=gnu11 -I"$EXPORTED_HEADERS/include" check-ipp-capture.c -o "$OUTPUT/check-ipp"
+"$OUTPUT/check-ipp" > "$OUTPUT/records.ndjson"
+node check-ipp.mjs "$OUTPUT/records.ndjson"
+```
