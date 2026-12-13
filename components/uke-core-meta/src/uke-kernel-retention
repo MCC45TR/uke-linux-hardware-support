@@ -1,0 +1,151 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Remove only superseded main/core pairs after an accepted userdata boot.
+set -euo pipefail
+export LC_ALL=C PATH=/usr/sbin:/usr/bin
+umask 077
+family=senemos-uke-linux-kernel-mainline-unstable
+state=/var/lib/senemos/kernel-update
+super=/dev/disk/by-partlabel/super
+release_re='^[0-9]+[.][0-9]+[.][0-9]+-[1-9][0-9]*-unstable$'
+
+skip() { echo "Keeping all kernel packages ($*)" >&2; exit 0; }
+fail() { echo "Kernel retention refused ($*)" >&2; exit 1; }
+
+accepted() {
+    jq -e --arg running "$1" '
+        .kernel_approval as $k | .complete == true and .issues == [] and .running_kernel == $running
+        and .pending_slot_switch == false and .current_slot == .next_boot_slot
+        and .current_slot == .gpt_selected_slot
+        and $k.state == "accepted" and $k.phase == "stable"
+        and $k.running_kernel_approved == true and $k.accepted_kernel_verified == true
+        and $k.candidate_kernel == null and $k.accepted_kernel == $running
+        and $k.accepted_slot == .current_slot
+        and ([.slots[].slot] | sort) == ["a","b"]
+        and all(.slots[]; .bootable == true and .boot_successful == true
+            and .kernel_source == "boot_image_linux_banner")
+        and any(.slots[]; .slot == $k.accepted_slot and .kernel_release == $running)
+    ' >/dev/null
+}
+
+# Only accept a single linear FAT extent agreed by all three LP records.
+esp_sector() {
+    awk '
+        $1=="Name:" { esp=($2=="fedora_esp"); n+=esp }
+        esp && $1=="Extents:" { in_extent=1; next }
+        in_extent && /^---/ {in_extent=0}
+        in_extent {
+            if ($1!="0" || $2!=".." || $3!~/^[0-9]+$/ || $4!="linear" ||
+                $5!="super" || $6!~/^[1-9][0-9]{0,10}$/ || NF!=6) exit 1
+            sector=$6; entries++
+        }
+        END {if(n!=1 || entries!=1) exit 1; print sector}
+    '
+}
+
+efi_release() {
+    local i offset= sector directory cfg kernel= candidate
+    for i in 0 1 2; do
+        sector=$(lpdump --slot="$i" "$super" | esp_sector) || return 1
+        [[ -z $offset || $offset == "$sector" ]] || return 1
+        offset=$sector
+    done
+    for directory in BOOT fedora; do
+        cfg=$(mtype -i "$super@@$((offset * 512))" "::/EFI/$directory/grub.cfg" | head -c 4097) || return 1
+        (( ${#cfg} < 4097 )) || return 1
+        candidate=$(awk '$1=="if" && $2=="linux" && $3~/^\/vmlinuz-/ {print substr($3,10)}' <<<"$cfg")
+        [[ $candidate =~ $release_re && ( -z $kernel || $kernel == "$candidate" ) ]] || return 1
+        # Reject unfamiliar includes, additional menu entries or changed loaders.
+        [[ $(printf '%s\n' "${cfg//vmlinuz-$candidate/vmlinuz-RELEASE}" | sha256sum | cut -d' ' -f1) == 3b7e7bcc1e4165a837f1bb99da554b6f6c13ba756d489aef5bc58b98237aa6f7 ]] || return 1
+        kernel=$candidate
+    done
+    printf '%s\n' "$kernel"
+}
+
+exact_plan() {
+    jq -e --rawfile wanted "$1" '
+        keys == ["rpms","version"] and (.rpms|length) > 0
+        and all(.rpms[]; .action == "Remove" and .repo_id == "@System")
+        and ([.rpms[].nevra] | sort) == ($wanted | split("\n") | map(select(length>0)) | sort)
+    ' "$2" >/dev/null
+}
+
+# Caller supplies the paired RPM inventory and an empty removal array.
+select_pairs() {
+    local release evr seen=false
+    printf '%s\n' "${!main_pkg[@]}" | sort -V >"$work/releases" || return 1
+    while read -r release; do
+        evr=${main_pkg[$release]}
+        [[ ${core_pkg[$release]:-} == "$evr" ]] || return 1
+        # An installed future candidate need not be staged yet.
+        if [[ $release == "$running" ]]; then seen=true; fi
+        if [[ $seen == true || ${keep[$release]+x} ]]; then continue; fi
+        remove+=("$family-$evr.aarch64" "$family-core-$evr.aarch64")
+    done <"$work/releases"
+    [[ $seen == true ]]
+}
+
+main() {
+    [[ $# == 1 && ( $1 == --preview || $1 == --apply ) && $EUID == 0 ]] || fail 'use --preview or --apply as root'
+    grep -azFxq xiaomi,uke /proc/device-tree/compatible || skip platform
+    grep -azFxq qcom,sm7675 /proc/device-tree/compatible || skip platform
+    grep -qw 'root=PARTLABEL=userdata' /proc/cmdline || skip root
+    [[ ! -L $state/lock && $(stat -c '%a %u %h' "$state/lock") == '600 0 1' ]] || skip lock
+    exec 9<"$state/lock"
+    flock -sn 9 || skip busy
+    local running before efi slot release name evr arch src epoch backup hooks
+    running=$(uname -r)
+    [[ $running =~ $release_re ]] || skip channel
+    before=$(ukectl update status --json)
+    accepted "$running" <<<"$before" || skip 'pending or unverified slots'
+    [[ $(readlink /usr/lib/senemos/default-boot.img) == "kernel-updates/$running/userdata.img" ]] || skip default
+    efi=$(efi_release) || skip 'unknown EFI fallback'
+    declare -A keep=() main_pkg=() core_pkg=()
+    for slot in a b; do
+        release=$(jq -er --arg s "$slot" '.slots[]|select(.slot==$s)|.kernel_release' <<<"$before")
+        [[ $release =~ $release_re ]] || skip slot
+        keep[$release]=1
+        [[ -s /usr/lib/senemos/kernel-updates/$release/userdata.img ]] || skip payload
+    done
+    for backup in userdata runtime-rollback; do
+        release=$(sed -n 's/^good_release=//p' "$state/$backup.state")
+        [[ $release =~ $release_re && -n ${keep[$release]:-} ]] || skip rollback
+    done
+    keep[$efi]=1
+    work=$(mktemp -d /var/tmp/uke-kernel-retention.XXXXXXXX)
+    trap 'rm -rf -- "$work"' EXIT
+    rpm -q "$family" "$family-core" --qf '%{NAME} %{EPOCHNUM} %{VERSION}-%{RELEASE} %{ARCH} %{SOURCERPM} %{PREUN}%{POSTUN}%{PREUNTRANS}%{POSTUNTRANS}[%{TRIGGERSCRIPTS}][%{FILETRIGGERSCRIPTS}][%{TRANSFILETRIGGERSCRIPTS}]\n' >"$work/installed"
+    while read -r name epoch evr arch src hooks; do
+        [[ $hooks == "(none)(none)(none)(none)" ]] || skip scriptlets
+        [[ $epoch == 0 && $arch == aarch64 && $evr =~ ^([0-9]+[.][0-9]+[.][0-9]+-[1-9][0-9]*)[.]fc[0-9]+$ ]] || skip cohort
+        release=${BASH_REMATCH[1]}-unstable
+        [[ $src == "$family-$evr.src.rpm" ]] || skip source
+        case $name in
+            "$family") [[ ! ${main_pkg[$release]+x} ]] || skip duplicate; main_pkg[$release]=$evr ;;
+            "$family-core") [[ ! ${core_pkg[$release]+x} ]] || skip duplicate; core_pkg[$release]=$evr ;;
+            *) skip package ;;
+        esac
+    done <"$work/installed"
+    (( ${#main_pkg[@]} == ${#core_pkg[@]} )) || skip incomplete
+    for release in "${!keep[@]}"; do
+        [[ -n ${core_pkg[$release]:-} && -s /usr/lib/modules/$release/vmlinuz ]] || skip protected
+        [[ $(rpm -qf "/usr/lib/modules/$release/vmlinuz") == "$family-core-${core_pkg[$release]}.aarch64" ]] || skip owner
+    done
+    local -a remove=()
+    select_pairs || skip "incomplete kernel cohort"
+    echo "Protected kernel releases: ${!keep[*]}"
+    (( ${#remove[@]} )) || { echo 'No superseded pairs'; return 0; }
+    printf '%s\n' "${remove[@]}" >"$work/wanted"
+    local -a dnf=(dnf5 --cacheonly --disablerepo='*' --assumeyes)
+    "${dnf[@]}" remove --store="$work/plan" --no-autoremove "${remove[@]}"
+    exact_plan "$work/wanted" "$work/plan/transaction.json" || fail 'unexpected DNF action'
+    echo "Verified removal plan for ${#remove[@]} packages"
+    [[ $1 == --apply ]] || return 0
+    [[ $(ukectl update status --json) == "$before" && $(efi_release) == "$efi" ]] || skip 'changed boot state'
+    "${dnf[@]}" replay "$work/plan"
+    [[ $(ukectl update status --json) == "$before" ]] || fail 'changed boot state after replay'
+    for release in "${!keep[@]}"; do
+        rpm -q "$family-${core_pkg[$release]}.aarch64" "$family-core-${core_pkg[$release]}.aarch64"
+    done
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

@@ -22,6 +22,7 @@ install -m644 "$video/patches/0015-uhd-private-input.patch" "$video/tests/encode
 install -m644 "$video/src/uke-chrome-video" "$video/tests/chrome-launcher.sh" .
 install -m644 "$video/patches/0016-accept-i420-surface-requests.patch" .
 install -m644 "$here"/../../uke-desktop-metas/src/{plasma.json,kwinrc,uke-control.menu} .
+install -m644 "$here"/../src/{uke-kernel-retention,uke-kernel-retention.service,60-uke-retention.conf} "$here"/../tests/kernel-retention.sh .
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
 cd ..

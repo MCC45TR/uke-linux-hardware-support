@@ -20,3 +20,17 @@ The ARM64 build uses the retained video integration source, rebuilds the
 driver and checks the other signed video paths. The packaged launcher is
 opt-in. Its checks use a temporary desktop tree with no browser session.
 Keep the existing Core Meta package family and the original Google browser.
+
+## Kernel package retention
+
+Core Meta 1.5.1 registers a one-shot cleanup after the userdata staging
+service finishes successfully. It handles the Dev main/core RPM pairs
+only on an accepted Uke userdata boot. It protects both slots, the
+separate GRUB fallback and newer installed candidates. If slot ownership,
+rollback state, EFI configuration or DNF actions cannot be verified,
+it leaves the installed packages in place. There is no cleanup during
+package installation.
+
+Use `sudo /usr/libexec/uke-kernel-retention --preview` to inspect the
+transaction without applying it. Check the result of the automatic run
+with `journalctl -u uke-kernel-retention.service`.

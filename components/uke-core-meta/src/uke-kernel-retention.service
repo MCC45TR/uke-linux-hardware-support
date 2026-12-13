@@ -1,0 +1,16 @@
+[Unit]
+Description=Remove superseded Uke kernel packages after successful staging checks
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+ConditionKernelCommandLine=root=PARTLABEL=userdata
+Requisite=uke-userdata-accept.service
+After=uke-userdata-accept.service uke-userdata-stage.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/uke-kernel-retention --apply
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=infinity
