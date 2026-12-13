@@ -1,4 +1,4 @@
-# KStage 2.9.0
+# KStage 2.9.1
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -20,7 +20,8 @@ animation. For third-party minimize effects use Plasma's Animations page.
   displays, the current Plasma primary display or a named connector. Selecting
   a single display restores windows KStage hid on the others. A disconnected
   connector stays selected until it returns. Clear **Show window icons** to
-  hide application badges.
+  hide application badges. The strip follows panel offsets and reduces its
+  preview size or visible group count when the available edge is short.
 - Previews keep their aspect ratios and share an eight-pixel inset from the
   chosen work-area edge. Hover a group to see its windows side by side.
   Moving away stacks them again without changing the desktop layout.

@@ -55,7 +55,7 @@ Loader {
         id: timer
         interval: 300
         repeat: true
-        running: test.status === Loader.Ready || test.step === 22
+        running: test.status === Loader.Ready || test.step === 23
         onTriggered: {
             const root = test.item
             const strip = root ? root.testStrips.objectAt(0) : null
@@ -185,9 +185,37 @@ Loader {
                 const box = strip.cell(22, strip.contentTop + 35, 1, 1)
                 const pt = Qt.point(strip.x + box.x, strip.y + box.y)
                 test.check(!!strip.cardAt(pt), "edge-hit-" + e)
-                if (test.step === 21) test.active = false
-                else root.edge = (e + 1) % 4
+                if (test.step === 21) {
+                    root.edge = 2
+                    root.request(root.select, test.second)
+                } else root.edge = (e + 1) % 4
             } else if (test.step === 22) {
+                const screen = strip.output
+                const rect = screen.geometry
+                const topPanel = { output: screen, frameGeometry: Qt.rect(rect.x + 30, rect.y + 9, 300, 34) }
+                const sidePanel = { output: screen, frameGeometry: Qt.rect(rect.x + 10, rect.y + 70, 40, 260) }
+                const area = root.railArea(screen, Qt.rect(rect.x, rect.y, rect.width, rect.height), [topPanel, sidePanel])
+                test.check(area.x === rect.x + 50 && area.y === rect.y + 43 &&
+                           area.width === rect.width - 50 && area.height === rect.height - 43,
+                           "rail-respects-floating-panel-offsets")
+                topPanel.frameGeometry = Qt.rect(rect.x + 30, rect.y + 9, 300, 48)
+                sidePanel.hidden = true
+                const afterMove = root.railArea(screen, Qt.rect(rect.x, rect.y, rect.width, rect.height),
+                                                [topPanel, sidePanel])
+                test.check(afterMove.x === rect.x && afterMove.y === rect.y + 57,
+                           "rail-tracks-resized-and-hidden-panels")
+                test.check(strip.footer > 0 && strip.testParkLabel.rotation === 0 &&
+                           strip.testPark.x > strip.contentTop + strip.count * strip.pitch,
+                           "top-edge-footer-reads-left-to-right")
+                strip.groups = [[test.second]]
+                strip.area = Qt.rect(area.x, area.y, 148, 90)
+                root.spacing = 64
+                test.check(strip.x >= area.x && strip.y >= area.y &&
+                           strip.width <= 148 && strip.height <= 90 &&
+                           strip.count > 0 && strip.contentHeight <= strip.surfaceLength,
+                           "rail-fits-short-work-area")
+                test.active = false
+            } else if (test.step === 23) {
                 test.check(test.first.minimized && !test.second.minimized && !test.third.minimized, "unload")
                 timer.stop()
             }

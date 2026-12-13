@@ -9,6 +9,7 @@ Item {
     property bool applying: false
     property var clients: []
     property var popups: []
+    property var panels: []
     property var movingWindow: null
     property point movePoint
     readonly property var detachedFrames: new Map()
@@ -187,6 +188,37 @@ Item {
             if (popup(w)) list.push(w)
         popups = list
     }
+    function trackPanels() {
+        panels = WM.Workspace.windows.filter(w => w && w.dock && !w.deleted)
+        schedule()
+    }
+    function railArea(screen, workArea, panels) {
+        const bounds = screen.geometry
+        let left = workArea.x
+        let top = workArea.y
+        let right = left + workArea.width
+        let bottom = top + workArea.height
+        for (const panel of panels) {
+            if (panel.deleted || panel.hidden || panel.minimized || panel.output !== screen) continue
+            const rect = panel.frameGeometry
+            if (rect.width < 1 || rect.height < 1) continue
+            // MaximizeArea includes reserved panels. Floating visible panels may
+            // have no strut, so include their actual edge inset as well.
+            const horizontal = rect.width >= rect.height
+            const near = horizontal ? rect.y - bounds.y : rect.x - bounds.x
+            const far = horizontal ? bounds.y + bounds.height - rect.y - rect.height :
+                bounds.x + bounds.width - rect.x - rect.width
+            if (Math.min(near, far) > Math.min(32, Math.max(12, horizontal ? rect.height : rect.width))) continue
+            if (horizontal) {
+                if (near <= far) top = Math.max(top, rect.y + rect.height)
+                else bottom = Math.min(bottom, rect.y)
+            } else {
+                if (near <= far) left = Math.max(left, rect.x + rect.width)
+                else right = Math.min(right, rect.x)
+            }
+        }
+        return Qt.rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top))
+    }
     function finishMove(w, startOutput, point, original) {
         const tracked = movingWindow === w
         const strip = tracked ? stripFor(w.output) : null
@@ -262,7 +294,7 @@ Item {
                 }
                 const desk = WM.Workspace.currentDesktopForScreen(screen)
                 if (!desk) continue
-                strip.area = WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk)
+                strip.area = railArea(screen, WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk), panels)
                 const local = windows.filter(w => current(w, screen, desk))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
@@ -409,6 +441,17 @@ Item {
             function onFullScreenChanged() { root.schedule() }
         }
     }
+    Instantiator {
+        model: root.panels
+        delegate: Connections {
+            required property var modelData
+            target: modelData
+            function onFrameGeometryChanged() { root.schedule() }
+            function onOutputChanged() { root.schedule() }
+            function onHiddenChanged() { root.schedule() }
+            function onMinimizedChanged() { root.schedule() }
+        }
+    }
     Connections {
         target: WM.Workspace
         enabled: !!root.movingWindow
@@ -417,11 +460,13 @@ Item {
     Connections {
         target: WM.Workspace
         function onWindowAdded(w) {
+            if (w.dock) Qt.callLater(root.trackPanels)
             if (root.popup(w)) Qt.callLater(root.trackPopups)
             if (w.normalWindow && !w.skipSwitcher) Qt.callLater(root.track)
         }
         function onWindowRemoved(w) {
             root.detachedFrames.delete(w)
+            if (root.panels.includes(w)) Qt.callLater(root.trackPanels)
             if (root.popups.includes(w)) Qt.callLater(root.trackPopups)
             if (root.clients.includes(w)) Qt.callLater(root.track)
             if (root.movingWindow === w) root.movingWindow = null
@@ -466,6 +511,7 @@ Item {
         engine.retireLegacyKeys()
         configure()
         trackPopups()
+        trackPanels()
         track()
         request(select, owner(WM.Workspace.activeWindow))
     }

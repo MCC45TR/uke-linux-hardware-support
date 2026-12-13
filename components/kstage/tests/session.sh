@@ -16,7 +16,7 @@ sed -i "s/Stage { id: stageController }/property var stageController: testContro
 sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
-sed -i '/^    id: strip$/a\    property alias testCards: cards' "$dir/contents/ui/Strip.qml"
+sed -i '/^    id: strip$/a\    property alias testCards: cards\n    property alias testPark: parkGroup\n    property alias testParkLabel: parkLabel' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testPile: pile' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
 fixture=Session

@@ -37,23 +37,33 @@ Window {
     readonly property int ukeStageEasing: controller.motionCurve
     readonly property int motionTime: Kirigami.Units.longDuration > 0 ? (ukeStageMillis || ukeStageDuration) : 0
     onUkeStageDurationChanged: ukeStageMillis = 0
-    readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
-        Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
-    readonly property int cardHeight: Math.max(tablet ? 128 : 108, Math.round(cardWidth * 0.88))
     readonly property int edge: controller.edge
     readonly property bool horizontal: edge >= 2
     readonly property bool farSide: edge === 1 || edge === 3
-    readonly property int length: horizontal ? area.width : area.height
+    readonly property int length: Math.floor(horizontal ? area.width : area.height)
+    readonly property int crossRoom: Math.floor(horizontal ? area.height : area.width)
+    readonly property int preferredCardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
+        Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
+    readonly property int preferredCardHeight: Math.max(tablet ? 128 : 108, Math.round(preferredCardWidth * 0.88))
+    readonly property int footer: controller.groupButton && foreground.length > 1 ?
+        Math.min(horizontal ? (tablet ? 116 : 96) : (tablet ? 64 : 56),
+                 groups.length ? Math.floor(length / 3) : length) : 0
+    readonly property int spacing: Math.min(controller.spacing, Math.max(0, Math.floor((length - footer) / 6)))
+    readonly property real fit: Math.max(0, Math.min(1,
+        (length - footer - spacing) / (horizontal ? preferredCardWidth : preferredCardHeight),
+        (crossRoom - 6) / (horizontal ? preferredCardHeight : preferredCardWidth)))
+    readonly property int cardWidth: Math.max(1, Math.floor(preferredCardWidth * fit))
+    readonly property int cardHeight: Math.max(1, Math.floor(preferredCardHeight * fit))
     readonly property int thickness: horizontal ? cardHeight : cardWidth
     // Reserve space only for groups in the viewport, never a screen-sized overlay.
-    readonly property int extra: horizontal ? 0 : Math.min(Math.max(0, Math.floor(area.width * 0.6) - cardWidth),
+    readonly property int extra: horizontal ? 0 : Math.min(Math.max(0, Math.floor(crossRoom * 0.6) - cardWidth),
         cardWidth * (Math.min(3, Math.max(1, ...groups.slice(start, start + count).map(row => row.length))) - 1))
-    readonly property int crossSize: thickness + extra + 32
+    readonly property int crossSize: Math.max(1, Math.min(crossRoom, thickness + extra + 32))
     function fanWidth(total) { return cardWidth + Math.min(extra, cardWidth * (total - 1)) }
     property var expanded: null
     onExpandedChanged: Qt.callLater(strip.updateMask)
     onCrossSizeChanged: Qt.callLater(strip.updateMask)
-    readonly property int pitch: (horizontal ? cardWidth : cardHeight) + controller.spacing
+    readonly property int pitch: (horizontal ? cardWidth : cardHeight) + spacing
     readonly property int crossStart: farSide ? crossSize - thickness - 3 : 3
     function along(px, py) { return horizontal ? px : py }
     function inward(px, py) {
@@ -69,8 +79,7 @@ Window {
         return w.x < x + box.x + box.width && w.x + w.width > x + box.x &&
                w.y < y + box.y + box.height && w.y + w.height > y + box.y
     }
-    readonly property int footer: controller.groupButton && foreground.length > 1 ? (tablet ? 64 : 56) : 0
-    readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor((length - footer) / pitch)))
+    readonly property int capacity: fit > 0 ? Math.min(controller.maxGroups, Math.floor((length - footer) / pitch)) : 0
     readonly property int count: Math.min(capacity, groups.length)
     readonly property int start: Math.min(offset, Math.max(0, groups.length - count))
     property bool panning: false
@@ -171,7 +180,7 @@ Window {
             pointerX < 16 || pointerX >= thickness + 3 || dragTo >= groups.length) return null
         // Use the original slot, not a neighbour animated aside for sorting.
         const local = pointerY - contentTop - (dragTo - start) * pitch
-        if (local < 4 || local >= pitch - controller.spacing - 4) return null
+        if (local < 4 || local >= pitch - spacing - 4) return null
         const row = groups[dragTo]
         return row.includes(lifted) ? null : row[0]
     }
@@ -211,7 +220,7 @@ Window {
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "KStage"
     color: "transparent"
-    readonly property int surfaceLength: Math.max(1, Math.min(length, controller.maxGroups * pitch + 64))
+    readonly property int surfaceLength: Math.max(1, Math.min(length, controller.maxGroups * pitch + Math.max(64, footer)))
     width: horizontal ? surfaceLength : crossSize
     height: horizontal ? crossSize : surfaceLength
     x: Math.round(area.x + (horizontal ? (area.width - width) / 2 : farSide ? area.width - width : 0))
@@ -221,7 +230,7 @@ Window {
         const rects = []
         if (wanted) {
             for (let i = 0; i < count; ++i)
-                rects.push(cell(0, contentTop + i * pitch + 3, thickness + 5, pitch - controller.spacing - 6))
+                rects.push(cell(0, contentTop + i * pitch + 3, thickness + 5, pitch - spacing - 6))
             if (expanded && expanded.present && expanded.members.length > 1 && !horizontal)
                 rects.push(cell(0, expanded.y + 3, fanWidth(expanded.members.length) + 5, cardHeight - 6))
             if (footer) rects.push(cell(3, contentTop + count * pitch + 4, thickness, footer - 8))
@@ -569,7 +578,7 @@ Window {
             const card = cards.itemAt(i)
             if (!card || !card.present) continue
             const dy = along(point.x - x - card.x, point.y - y - card.y)
-            if (dy >= 4 && dy < pitch - controller.spacing - 4) return card.members[0]
+            if (dy >= 4 && dy < pitch - spacing - 4) return card.members[0]
         }
         return null
     }
@@ -635,7 +644,7 @@ Window {
     function slotBounds(rows, w, index, previousStart, top) {
         const row = rows[index] || []
         const slot = Math.max(0, Math.min(capacity - 1, index - previousStart))
-        const origin = cell(3, top + slot * pitch, thickness, pitch - controller.spacing)
+        const origin = cell(3, top + slot * pitch, thickness, pitch - spacing)
         const rect = thumbnail(w, Math.max(0, row.indexOf(w)), row.length, 0)
         return Qt.rect(origin.x + rect.x, origin.y + rect.y, rect.width, rect.height)
     }
@@ -766,7 +775,7 @@ Window {
         Behavior on opacity { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
         Rectangle {
             // Keep the position indicator outside the card drop targets.
-            readonly property real span: strip.count * strip.pitch - strip.controller.spacing
+            readonly property real span: strip.count * strip.pitch - strip.spacing
             readonly property rect bar: strip.cell(0, strip.contentTop, 3, Math.max(0, span))
             x: bar.x
             y: bar.y
@@ -793,7 +802,7 @@ Window {
             opacity: enabled ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
             readonly property rect box: strip.cell(3, strip.contentTop + strip.count * strip.pitch + 4,
-                                                      strip.thickness, strip.tablet ? 56 : 48)
+                                                      strip.thickness, Math.max(0, strip.footer - 8))
             x: box.x
             y: box.y
             width: box.width
@@ -816,8 +825,7 @@ Window {
                 id: parkLabel
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
-                rotation: strip.horizontal ? -90 : 0
-                width: (strip.horizontal ? parent.height : parent.width) - 10
+                width: Math.max(1, parent.width - 10)
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 9
                 readonly property bool turkish: Qt.locale().name.startsWith("tr")
