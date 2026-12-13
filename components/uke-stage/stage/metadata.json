@@ -6,7 +6,7 @@
         "Name": "Uke Stage",
         "Description": "Arrange windows in groups with live previews at the left edge",
         "Description[tr]": "Pencereleri sol kenarda canlı önizlemelerle gruplayın",
-        "Version": "2.3.0",
+        "Version": "2.3.1",
         "EnabledByDefault": false,
         "Icon": "preferences-system-windows",
         "License": "MIT"

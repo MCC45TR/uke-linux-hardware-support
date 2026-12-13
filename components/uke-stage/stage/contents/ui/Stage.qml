@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stageshelf 1.0
+import org.uke.stagecards 1.0
 
 Item {
     id: root

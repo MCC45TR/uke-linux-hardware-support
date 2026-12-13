@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        2.3.0
+Version:        2.3.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -55,6 +55,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.3.1-1
+- Load the card ordering interface separately from cached older KWin models.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.3.0-1
 - Add touch scrolling, manual card order, hover alignment and window actions.
 

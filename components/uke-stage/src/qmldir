@@ -1,2 +1,2 @@
-module org.uke.stageshelf
-plugin ukestageshelf
+module org.uke.stagecards
+plugin ukestagecards
