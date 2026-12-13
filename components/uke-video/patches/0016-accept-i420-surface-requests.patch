@@ -1,0 +1,67 @@
+--- a/src/backend.cpp
++++ b/src/backend.cpp
+@@ -477,6 +477,27 @@
+     m->origin = MemoryOrigin::Imported;
+     return m;
+ }
++
++// FFmpeg can choose I420 from vaQueryImageFormats before it has a config.
++// Only internal VA surfaces can interleave those uploads into NV12. PRIME
++// descriptors describe actual storage and must match the native format.
++static constexpr bool surface_format_allowed(unsigned rt, unsigned pixel, unsigned memory) {
++    if (rt == VA_RT_FORMAT_YUV420_10)
++        return pixel == VA_FOURCC_P010;
++    return rt == VA_RT_FORMAT_YUV420 &&
++           (pixel == VA_FOURCC_NV12 ||
++            (pixel == VA_FOURCC_I420 && memory == VA_SURFACE_ATTRIB_MEM_TYPE_VA));
++}
++
++static_assert(surface_format_allowed(VA_RT_FORMAT_YUV420, VA_FOURCC_I420, VA_SURFACE_ATTRIB_MEM_TYPE_VA));
++static_assert(!surface_format_allowed(VA_RT_FORMAT_YUV420, VA_FOURCC_I420, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME));
++static_assert(!surface_format_allowed(VA_RT_FORMAT_YUV420, VA_FOURCC_I420, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2));
++static_assert(surface_format_allowed(VA_RT_FORMAT_YUV420, VA_FOURCC_NV12, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME));
++static_assert(!surface_format_allowed(VA_RT_FORMAT_YUV420, VA_FOURCC_P010, VA_SURFACE_ATTRIB_MEM_TYPE_VA));
++static_assert(!surface_format_allowed(VA_RT_FORMAT_YUV420_10, VA_FOURCC_I420, VA_SURFACE_ATTRIB_MEM_TYPE_VA));
++static_assert(!surface_format_allowed(VA_RT_FORMAT_YUV420_10, VA_FOURCC_NV12, VA_SURFACE_ATTRIB_MEM_TYPE_VA));
++static_assert(surface_format_allowed(VA_RT_FORMAT_YUV420_10, VA_FOURCC_P010, VA_SURFACE_ATTRIB_MEM_TYPE_VA));
++
+ API(
+     create_surfaces,
+     (VADriverContextP ctx, unsigned format, unsigned w, unsigned h, VASurfaceID *ids,
+@@ -486,6 +507,7 @@
+     check(w && h && w <= 8192 && h <= 8192 && ids && count <= 256, "invalid surfaces",
+           VA_STATUS_ERROR_INVALID_PARAMETER);
+     check(!nattrs || attrs, "null surface attributes", VA_STATUS_ERROR_INVALID_PARAMETER);
++    unsigned requested_pixel = 0; bool have_pixel = false;
+     unsigned memory_type = VA_SURFACE_ATTRIB_MEM_TYPE_VA; const void *external = nullptr;
+     bool explicit_modifier = false; for (unsigned i = 0; i < nattrs; ++i) {
+         if (!(attrs[i].flags & VA_SURFACE_ATTRIB_SETTABLE))
+@@ -513,12 +535,13 @@
+         }
+         check(attrs[i].value.type == VAGenericValueTypeInteger, "unsupported surface attribute",
+               VA_STATUS_ERROR_ATTR_NOT_SUPPORTED);
+-        if (attrs[i].type == VASurfaceAttribPixelFormat)
+-            check(unsigned(attrs[i].value.value.i) ==
+-                      (format == VA_RT_FORMAT_YUV420_10 ? VA_FOURCC_P010 : VA_FOURCC_NV12),
+-                  "surface pixel format does not match RT format",
+-                  VA_STATUS_ERROR_UNSUPPORTED_RT_FORMAT);
+-        else if (attrs[i].type == VASurfaceAttribMemoryType)
++        if (attrs[i].type == VASurfaceAttribPixelFormat) {
++            const auto pixel = unsigned(attrs[i].value.value.i);
++            check(!have_pixel || requested_pixel == pixel, "conflicting surface pixel formats",
++                  VA_STATUS_ERROR_INVALID_PARAMETER);
++            requested_pixel = pixel;
++            have_pixel = true;
++        } else if (attrs[i].type == VASurfaceAttribMemoryType)
+             memory_type = attrs[i].value.value.i;
+         else if (attrs[i].type != VASurfaceAttribUsageHint)
+             throw Error(VA_STATUS_ERROR_ATTR_NOT_SUPPORTED, "unsupported surface attribute");
+@@ -526,6 +549,8 @@
+                 memory_type == VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME ||
+                 memory_type == VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
+             "unsupported surface memory type", VA_STATUS_ERROR_UNSUPPORTED_MEMORY_TYPE);
++    check(!have_pixel || surface_format_allowed(format, requested_pixel, memory_type),
++          "surface pixel format does not match RT format", VA_STATUS_ERROR_UNSUPPORTED_RT_FORMAT);
+     std::shared_ptr<Memory> imported; if (memory_type != VA_SURFACE_ATTRIB_MEM_TYPE_VA) {
+         check(external && !explicit_modifier && count == 1,
+               "PRIME import requires one descriptor/surface", VA_STATUS_ERROR_INVALID_PARAMETER);

@@ -20,6 +20,7 @@ install -m644 "$video/patches/0011-vp9-completion.patch" "$video/tests/decode-er
 install -m644 "$video/patches/0012-vp9-nv12-capture.patch" .
 install -m644 "$video/patches/0015-uhd-private-input.patch" "$video/tests/encoder-upload.cpp" "$video/src/encoder-input.hpp" "$video/tests/encoder-input.cpp" .
 install -m644 "$video/src/uke-chrome-video" "$video/tests/chrome-launcher.sh" .
+install -m644 "$video/patches/0016-accept-i420-surface-requests.patch" .
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/uhd-p010.patch"
 cd ..
