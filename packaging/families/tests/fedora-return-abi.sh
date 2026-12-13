@@ -18,6 +18,27 @@ assert_superset() { LC_ALL=C comm -23 "$1" "$2" > "$stage/missing"; [[ ! -s $sta
 printf 'kept\nlost\n' > "$stage/control-old"
 printf 'kept\n' > "$stage/control-new"
 if assert_superset "$stage/control-old" "$stage/control-new"; then echo 'Missing-symbol negative control accepted' >&2; exit 1; fi
+# Koji can retire a signed copy while retaining the original build and
+# its signed header. Recover the exact file for the existing SHA-256 and
+# RPM signature checks. No downloaded header is installed or executed.
+recover_koji_rpm() {
+    local url=$1 file=$2 entries length offset
+    local base=${url%/data/signed/91211fce/*} rpm=${url##*/data/signed/91211fce/}
+    [[ $base == https://kojipkgs.fedoraproject.org/packages/* && $rpm == */*.rpm ]]
+    local -a fetch=(curl --proto '=https' --fail --location --silent --show-error --max-time 180 --max-filesize 16777216)
+    "${fetch[@]}" "$base/$rpm" -o "$stage/build.rpm"
+    "${fetch[@]}" "$base/data/sigcache/91211fce/$rpm.sig" -o "$stage/header.sig"
+    # A 96-byte RPM lead precedes the padded signature header. Read its
+    # index count and store size from the original, in network byte order.
+    read -r entries length < <(od -An -j104 -N8 -tu4 --endian=big "$stage/build.rpm")
+    offset=$((96 + 16 + entries * 16 + (length + 7) / 8 * 8))
+    ((offset > 112 && offset < $(stat -c %s "$stage/build.rpm")))
+    {
+        head -c 96 "$stage/build.rpm"
+        cat "$stage/header.sig"
+        tail -c "+$((offset + 1))" "$stage/build.rpm"
+    } >"$file"
+}
 while IFS= read -r pair; do
     name=$(jq -er .original_name <<<"$pair")
     arch=$(jq -er .arch <<<"$pair")
@@ -33,13 +54,14 @@ while IFS= read -r pair; do
         if [[ ! -s $file ]]; then
             if ! curl --fail --location --silent --show-error --max-time 180 "$url" -o "$file.part"; then
                 rm -f -- "$file.part"
-                [[ $side == fork ]] || { echo 'Original Fedora input is unavailable' >&2; exit 1; }
-                # COPR may prune completed builds. The existing source archive
-                # retains these exact signed bytes; hashes and all trust/ABI
-                # assertions below are unchanged. Never substitute a newer RPM.
-                archive=https://github.com/MCC45TR/uke-linux-hardware-support/releases/download/copr-consolidation-archive-20261101
-                printf 'Pinned COPR input unavailable; reading archived bytes: %s\n' "${url##*/}" >&2
-                curl --fail --location --silent --show-error --max-time 180 "$archive/${url##*/}" -o "$file.part"
+                if [[ $side == original ]]; then
+                    recover_koji_rpm "$url" "$file.part"
+                else
+                    # Only the exact signed COPR input is eligible for replay.
+                    archive=https://github.com/MCC45TR/uke-linux-hardware-support/releases/download/copr-consolidation-archive-20261101
+                    printf 'Reading archived COPR input %s\n' "${url##*/}" >&2
+                    curl --fail --location --silent --show-error --max-time 180 "$archive/${url##*/}" -o "$file.part"
+                fi
             fi
             printf '%s  %s\n' "$hash" "$file.part" | sha256sum -c - >/dev/null
             mv "$file.part" "$file"
