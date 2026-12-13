@@ -78,3 +78,14 @@ requested frequency. Older profiles retain 104 Hz. The broker acquires the
 sensor only during an active, authorized stream with EIS selected, and
 restores its previous settings on release. The profile check cannot measure
 physical alignment, sample timing or image quality.
+
+## Automatic still photos
+
+With automatic exposure, unlocked brightness and the flash off, both built-in
+cameras allow a short interval for exposure and available white balance
+readings to settle. The camera skips up to five frames and stops waiting at
+the first frame after 250 ms. It reduces noise in flat areas and limits
+sharpening at edges when saving stills. HDR considers colour changes during
+motion detection. Night mode discards frames when the scene changes.
+
+The [colour profile tools](tools/quality/README.md) run on the development PC.
