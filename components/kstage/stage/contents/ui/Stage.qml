@@ -119,7 +119,7 @@ Item {
                 break
             }
         }
-        const canDrop = strip && strip.canDropWindow && !w.maximizeMode && !w.tile &&
+        const canDrop = strip && strip.canDropWindow && normal(w) && !w.maximizeMode && !w.tile &&
             (w.output !== startOutput || w.x !== original.x || w.y !== original.y)
         // Read the current targets before hiding the drag-only surfaces.
         const target = canDrop && strip.cardAt(point)
@@ -142,7 +142,7 @@ Item {
         const original = detachedFrames.get(w)
         detachedFrames.delete(w)
         if (w && !w.deleted && w.moveable && !w.move && !w.resize && !w.tile && !w.maximizeMode)
-            w.frameGeometry = original
+            w.frameGeometry = Qt.rect(original.x, original.y, original.width, original.height)
     }
     function restoreAll() {
         for (const w of detachedFrames.keys()) restoreDetached(w)

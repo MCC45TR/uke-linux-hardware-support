@@ -93,7 +93,7 @@ Window {
         (!w.activities.length || w.activities.includes(WM.Workspace.currentActivity)) &&
         intersects(w))
     readonly property bool canDropWindow: controller.running && controller.includesScreen(output) &&
-        controller.normal(controller.movingWindow) && !controller.movingWindow.fullScreen &&
+        !!controller.movingWindow && !controller.movingWindow.fullScreen &&
         controller.movingWindow.output === output && !blocked && !fullscreen
     readonly property bool movingHere: canDropWindow &&
         inward(controller.movePoint.x - x, controller.movePoint.y - y) >= 0 &&

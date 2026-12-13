@@ -9,6 +9,7 @@ Loader {
     property var destination
     property var current
     property var touch
+    property rect originalGeometry
     property rect parkedGeometry
     property rect activeGeometry
     property var activeWindow
@@ -112,7 +113,9 @@ Loader {
             case 23:
                 test.check(!strip.overNewStage(root.movePoint) && !test.current.minimized, "canceled-drop")
                 root.movingWindow = test.current
-                root.finishMove(test.current, strip.output, root.movePoint, Qt.rect(-1, -1, 1, 1))
+                const current = test.geometry(test.current)
+                test.originalGeometry = Qt.rect(current.x + 20, current.y + 20, current.width, current.height)
+                root.finishMove(test.current, strip.output, root.movePoint, test.originalGeometry)
                 break
             case 24:
                 test.check(test.current.minimized && strip.foreground.length === 1 &&
@@ -144,6 +147,8 @@ Loader {
             case 29:
                 test.check(strip.foreground.length === 3 && test.geometry(test.sourceWindow) === test.parkedGeometry &&
                            test.geometry(test.activeWindow) === test.activeGeometry, "plus-preserves-window-geometry")
+                test.check(!root.detachedFrames.has(test.current) && !test.current.minimized,
+                           "new-stage-window-reopens")
                 timer.stop()
                 test.active = false
                 test.check(true, "unload")

@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.8.0
+Version:        2.8.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -58,6 +58,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.8.1-1
+- Restore the saved frame when reopening a window from its new Stage.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.8.0-1
 - Drop desktop windows into a new Stage or onto an existing group.
 - Offer selectable easing curves, compact idle badges and optional tiling with +.
