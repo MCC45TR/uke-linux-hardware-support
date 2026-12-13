@@ -17,6 +17,7 @@ Item {
     property bool center: true
     property bool flat: true
     property bool groupButton: true
+    property bool touchEdge: true
     property var pending: null
     property int command: 0
     readonly property int select: 1
@@ -33,14 +34,13 @@ Item {
     function configure() {
         single = engine.setting("Single", false)
         recent = engine.setting("Recent", true)
-        if (typeof engine.number === "function") {
-            previewScale = engine.number("PreviewScale", 100, 70, 160)
-            maxGroups = engine.number("MaxGroups", 6, 2, 8)
-            transitionMs = engine.number("TransitionMs", 285, 100, 500)
-        }
+        previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
+        maxGroups = engine.number("MaxGroups", 6, 2, 8)
+        transitionMs = engine.number("TransitionMs", 285, 100, 500)
         center = engine.setting("Center", true)
         flat = engine.setting("Flat", true)
         groupButton = engine.setting("GroupButton", true)
+        touchEdge = engine.setting("TouchEdge", true)
         desktopClick = engine.setting("Desktop", true)
         schedule()
     }
@@ -142,6 +142,26 @@ Item {
         command = 0
         if (running) request(select, owner(WM.Workspace.activeWindow))
         else engine.restore()
+    }
+    WM.ScreenEdgeHandler {
+        id: touchEdgeHandler
+        edge: WM.ScreenEdgeHandler.LeftEdge
+        mode: WM.ScreenEdgeHandler.Touch
+        enabled: {
+            if (!root.running || !root.touchEdge) return false
+            for (let i = 0; i < strips.count; ++i) {
+                const strip = strips.objectAt(i)
+                if (strip && strip.available && !strip.fullscreen && !strip.wanted) return true
+            }
+            return false
+        }
+        onActivated: {
+            for (let i = 0; i < strips.count; ++i) {
+                const strip = strips.objectAt(i)
+                if (strip && strip.output === WM.Workspace.activeScreen && strip.available && !strip.fullscreen)
+                    Qt.callLater(strip.revealByTouch)
+            }
+        }
     }
     Instantiator {
         id: strips

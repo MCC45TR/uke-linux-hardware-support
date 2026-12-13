@@ -15,9 +15,115 @@
 #include <QKeySequence>
 #include <QProcess>
 #include <QSpinBox>
+#include <QSlider>
+#include <QRadioButton>
+#include <QMouseEvent>
+#include <QStyleOptionSlider>
 #include <QTabWidget>
 #include <QPainter>
 #include <QScrollArea>
+// A tap on the groove selects the closest stop, just like dragging the thumb.
+class StepSlider final : public QSlider {
+public:
+    StepSlider() : QSlider(Qt::Horizontal) {
+        setRange(1, 10);
+        setPageStep(1);
+        setTickInterval(1);
+        setTickPosition(QSlider::TicksBelow);
+        setMinimumHeight(44);
+    }
+protected:
+    void seek(QMouseEvent *event) {
+        QStyleOptionSlider option;
+        initStyleOption(&option);
+        const int handle = style()->pixelMetric(QStyle::PM_SliderLength, &option, this);
+        setValue(QStyle::sliderValueFromPosition(minimum(), maximum(),
+            qRound(event->position().x()) - handle / 2, qMax(1, width() - handle), option.upsideDown));
+        event->accept();
+    }
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton) return event->ignore();
+        setSliderDown(true);
+        seek(event);
+    }
+    void mouseMoveEvent(QMouseEvent *event) override {
+        if (isSliderDown()) seek(event);
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if (isSliderDown() && event->button() == Qt::LeftButton) {
+            seek(event);
+            setSliderDown(false);
+        }
+    }
+};
+
+// Preserve the percentage key used by existing installations.
+class PreviewSize final : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(int percent READ percent WRITE setPercent NOTIFY percentChanged USER true)
+    StepSlider *slider = new StepSlider;
+public:
+    explicit PreviewSize(bool turkish) {
+        setObjectName("kcfg_PreviewScale");
+        auto *row = new QHBoxLayout(this);
+        row->setContentsMargins(0, 0, 0, 0);
+        auto *less = new QPushButton(QStringLiteral("−"));
+        auto *more = new QPushButton(QStringLiteral("+"));
+        auto *value = new QLabel;
+        value->setMinimumWidth(value->fontMetrics().horizontalAdvance("10 / 10  ·  %160"));
+        less->setAccessibleName(turkish ? "Küçült" : "Smaller");
+        more->setAccessibleName(turkish ? "Büyüt" : "Larger");
+        for (auto *button : {less, more}) button->setFixedSize(44, 44);
+        slider->setAccessibleName(turkish ? "Önizleme boyutu" : "Preview size");
+        slider->setObjectName("SizeSteps");
+        row->addWidget(less);
+        row->addWidget(slider, 1);
+        row->addWidget(more);
+        row->addWidget(value);
+        setFocusProxy(slider);
+        connect(less, &QPushButton::clicked, slider, [this] { slider->triggerAction(QSlider::SliderSingleStepSub); });
+        connect(more, &QPushButton::clicked, slider, [this] { slider->triggerAction(QSlider::SliderSingleStepAdd); });
+        connect(slider, &QSlider::valueChanged, this, [=, this](int step) {
+            less->setEnabled(step > 1);
+            more->setEnabled(step < 10);
+            const auto number = QString::number(percent());
+            value->setText(QString::number(step) + " / 10  ·  " + (turkish ? "%" + number : number + "%"));
+            Q_EMIT percentChanged();
+        });
+        setPercent(100);
+    }
+    int percent() const { return 60 + 10 * slider->value(); }
+    void setPercent(int value) { slider->setValue(qRound(qBound(70, value, 160) / 10.0) - 6); }
+Q_SIGNALS:
+    void percentChanged();
+};
+
+class PreviewAngle final : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(bool flat READ flat WRITE setFlat NOTIFY angleChanged USER true)
+    QRadioButton *parallel = new QRadioButton;
+    QRadioButton *tilted = new QRadioButton;
+public:
+    explicit PreviewAngle(bool turkish) {
+        setObjectName("kcfg_Flat");
+        parallel->setObjectName("Parallel");
+        parallel->setText(turkish ? "Paralel" : "Parallel");
+        tilted->setText(turkish ? "Sabit açılı" : "Fixed angle");
+        auto *row = new QHBoxLayout(this);
+        row->setContentsMargins(0, 0, 0, 0);
+        for (auto *radio : {parallel, tilted}) {
+            radio->setMinimumHeight(44);
+            row->addWidget(radio);
+        }
+        setFlat(true);
+        connect(parallel, &QRadioButton::toggled, this, &PreviewAngle::angleChanged);
+    }
+    bool flat() const { return parallel->isChecked(); }
+    void setFlat(bool value) { (value ? parallel : tilted)->setChecked(true); }
+Q_SIGNALS:
+    void angleChanged();
+};
+
 // Draw a palette-aware sample without reading windows or capturing the desktop.
 class StagePreview final : public QWidget {
 public:
@@ -60,7 +166,11 @@ protected:
         for (int i = 0; i < count; ++i) {
             p.save();
             p.translate(3, 50 + (i - (count - 1) / 2.) * pitch);
-            if (!flat) p.rotate(((count - 1) / 2. - i) * 3.8);
+            if (!flat) {
+                QTransform tilt;
+                tilt.rotate(32, Qt::YAxis, card * 4);
+                p.setTransform(tilt, true);
+            }
             pane(QRectF(0, -card * .31, card * .89, card * .62));
             p.setBrush(accent);
             p.drawEllipse(QPointF(1, card * .28), card * .115, card * .115);
@@ -71,7 +181,7 @@ protected:
 
 class StageConfig final : public KCModule {
     Q_OBJECT
-    bool single, center, desktop, recent, flat, groupButton, motion;
+    bool single, center, desktop, recent, flat, groupButton, motion, touchEdge;
     qint32 previewScale, maxGroups, transitionMs;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
@@ -91,6 +201,7 @@ public:
         settings->addItemBool("Recent", recent, true);
         settings->addItemBool("Flat", flat, true);
         settings->addItemBool("GroupButton", groupButton, true);
+        settings->addItemBool("TouchEdge", touchEdge, true);
         settings->addItemInt("PreviewScale", previewScale, 100);
         settings->addItemInt("MaxGroups", maxGroups, 6);
         settings->addItemInt("TransitionMs", transitionMs, 285);
@@ -124,11 +235,13 @@ public:
         checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display");
         checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation");
         checkbox(general, "GroupButton", tr ? "Grubu kenara alma düğmesini göster" : "Show a button to move the group aside");
+        checkbox(general, "TouchEdge", tr ? "Sol kenardan içeri kaydırınca şeridi aç" : "Swipe from the left edge to reveal the strip");
         auto *animation = new QWidget;
         auto *animationLayout = new QVBoxLayout(animation);
         animationLayout->setContentsMargins(0, 0, 0, 0);
-        checkbox(animationLayout, "Motion", tr ? "Küçültme animasyonu olarak Uke Stage Geçişleri’ni kullan" :
-                                                "Use Uke Stage Motion as the minimize animation");
+        auto *motionBox = new QCheckBox(tr ? "Küçültme animasyonu olarak Uke Stage Geçişleri’ni kullan" :
+                                            "Use Uke Stage Motion as the minimize animation");
+        animationLayout->addWidget(motionBox);
         general->addWidget(animation);
         auto *effects = new KCoreConfigSkeleton(kwin, this);
         effects->setCurrentGroup("Plugins");
@@ -156,22 +269,22 @@ public:
         preview->setAccessibleName(tr ? "Örnek pencere düzeni" : "Example window layout");
         strip->addWidget(preview, 1);
         checkbox(strip, "Recent", tr ? "Son grupları sol kenarda göster" : "Show recent groups on the left");
-        checkbox(strip, "Flat", tr ? "Önizlemeleri ekran kenarına paralel göster" : "Align previews with the screen edge");
+        auto *angles = new PreviewAngle(tr);
+        strip->addWidget(angles);
+        auto *size = new PreviewSize(tr);
+        strip->addWidget(size);
         auto *dimensions = new QFormLayout;
         strip->addLayout(dimensions);
-        auto *size = spin(dimensions, "PreviewScale", tr ? "Önizleme boyutu" : "Preview size", 70, 160, 5, tr ? "" : "%");
-        if (tr) size->setPrefix("%");
         auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 1, "");
-        auto *flat = window.findChild<QCheckBox *>("kcfg_Flat");
         auto redraw = [=] {
-            preview->scale = size->value();
+            preview->scale = size->percent();
             preview->groups = limit->value();
-            preview->flat = flat->isChecked();
+            preview->flat = angles->flat();
             preview->update();
         };
-        QObject::connect(size, &QSpinBox::valueChanged, preview, redraw);
+        QObject::connect(size, &PreviewSize::percentChanged, preview, redraw);
         QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
-        QObject::connect(flat, &QCheckBox::toggled, preview, redraw);
+        QObject::connect(angles, &PreviewAngle::angleChanged, preview, redraw);
         redraw();
         explain(strip, tr ? "Gizli şeridi açmak için imleci sol kenara götürün. Diğer gruplar için şeridi kaydırın."
                           : "Point to the left edge to reveal a hidden strip. Scroll to see more groups.");
@@ -213,6 +326,7 @@ public:
         });
         keys->addStretch();
         addConfig(settings, widget());
+        motionBox->setObjectName("kcfg_Motion");
         addConfig(effects, animation);
     }
 

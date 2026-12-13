@@ -21,8 +21,8 @@ Window {
     readonly property int motionTime: Math.round(Math.min(ukeStageDuration * 0.55, Kirigami.Units.longDuration))
     readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
         Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
-    readonly property int pitch: Math.max(74, Math.round(cardWidth * 0.94))
-    readonly property int footer: controller.groupButton && foreground.length > 1 ? 44 : 0
+    readonly property int pitch: Math.max(108, Math.round(cardWidth * 0.94))
+    readonly property int footer: controller.groupButton && foreground.length > 1 ? 56 : 0
     readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor((area.height - footer) / pitch)))
     readonly property int count: Math.min(capacity, groups.length)
     readonly property int start: Math.min(offset, Math.max(0, groups.length - count))
@@ -49,6 +49,7 @@ Window {
     onVisibleChanged: if (visible) updateMask()
     function scrollBy(amount) {
         offset = Math.max(0, Math.min(groups.length - count, start + amount))
+        if (touchTimeout.running) touchTimeout.restart()
     }
     function setDestination(rows, w, previousStart = start) {
         const index = rows.findIndex(row => row.includes(w))
@@ -92,11 +93,25 @@ Window {
             stateModel.firstPlacement(w)
         }
     }
+    function revealByTouch() {
+        revealed = true
+        touchTimeout.restart()
+    }
+    Timer {
+        id: touchTimeout
+        interval: 5000
+        onTriggered: {
+            if (strip.dragging) restart()
+            else strip.revealed = false
+        }
+    }
+    onRevealedChanged: if (!revealed) touchTimeout.stop()
     Connections {
         target: WM.Workspace
         enabled: strip.controller.running && strip.available && !strip.fullscreen &&
             (!strip.controller.recent || strip.covered || strip.revealed)
         function onCursorPosChanged() {
+            if (touchTimeout.running) return
             const p = WM.Workspace.cursorPos
             if (p.y >= strip.area.y && p.y < strip.area.y + strip.area.height &&
                 p.x >= strip.x && p.x <= strip.x + 2) strip.revealed = true
@@ -121,7 +136,7 @@ Window {
             x: 3
             y: strip.count * strip.pitch + 4
             width: strip.cardWidth
-            height: 36
+            height: 48
             radius: height / 2
             color: parkHit.containsMouse || parkHit.pressed ? Kirigami.Theme.highlightColor : "#e6242931"
             border.color: "#66ffffff"
@@ -182,22 +197,14 @@ Window {
                     scale: card.hot || pair.containsMouse ? 1.10 : 1
                     transformOrigin: Item.Left
                     Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
-                    transform: [
-                        Rotation {
-                            origin.x: card.width * 0.5
-                            origin.y: card.height * 0.5
-                            axis.y: 1
-                            axis.z: 0
-                            angle: strip.controller.flat || card.hot ? 0 : 28
-                            Behavior on angle { NumberAnimation { duration: strip.motionTime } }
-                        },
-                        Rotation {
-                            origin.x: card.width / 2
-                            origin.y: card.height / 2
-                            angle: strip.controller.flat || card.hot ? 0 : (strip.count / 2 - card.index - 0.5) * 3.8
-                            Behavior on angle { NumberAnimation { duration: strip.motionTime } }
-                        }
-                    ]
+                    transform: Rotation {
+                        origin.x: card.width * 0.5
+                        origin.y: card.height * 0.5
+                        axis.y: 1
+                        axis.z: 0
+                        angle: strip.controller.flat ? 0 : 32
+                        Behavior on angle { NumberAnimation { duration: strip.motionTime } }
+                    }
                     Repeater {
                         model: card.depth
                         delegate: WM.WindowThumbnail {
@@ -280,8 +287,8 @@ Window {
                             visible: true
                             width: Math.max(165, strip.cardWidth * 1.6)
                             height: strip.pitch * 1.55 + 35
-                            x: WM.Workspace.cursorPos.x - width / 2
-                            y: WM.Workspace.cursorPos.y - height / 2
+                            x: strip.x + card.x + hit.mouseX - width / 2
+                            y: strip.y + card.y + hit.mouseY - height / 2
                             WM.WindowThumbnail {
                                 anchors.fill: parent
                                 anchors.bottomMargin: 35
@@ -328,7 +335,7 @@ Window {
                         const client = chosen
                         const scroll = scrolling
                         const dragged = pulled || mouse.x - originX > 20
-                        const accept = dragged ? canDrop(mouse) : containsMouse
+                        const accept = dragged ? canDrop(mouse) : hit.contains(Qt.point(mouse.x, mouse.y))
                         const add = dragged || mouse.button === Qt.RightButton || (mouse.modifiers & Qt.ShiftModifier)
                         finish()
                         if (scroll) {
@@ -348,7 +355,7 @@ Window {
                     anchors.top: parent.top
                     anchors.topMargin: 3
                     anchors.right: parent.right
-                    width: Math.min(40, card.width * 0.45)
+                    width: 48
                     height: width
                     visible: strip.foreground.length > 0 && card.members.length > 0 && !strip.dragging
                     hoverEnabled: true

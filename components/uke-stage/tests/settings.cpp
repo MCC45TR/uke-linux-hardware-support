@@ -6,9 +6,11 @@
 #include <KPluginFactory>
 #include <QApplication>
 #include <QCheckBox>
-#include <QSpinBox>
+#include <QSlider>
+#include <QRadioButton>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QTest>
 
 int main(int argc, char **argv) {
     QTemporaryDir config;
@@ -24,6 +26,20 @@ int main(int argc, char **argv) {
         dialog.open();
         app.processEvents();
         if (dialog.hasError() || !dialog.findChild<QCheckBox *>("kcfg_GroupButton")) return 4;
+        auto *tabs = dialog.findChild<QTabWidget *>();
+        auto *slider = dialog.findChild<QSlider *>("SizeSteps");
+        if (!tabs || !slider) return 5;
+        tabs->setCurrentIndex(1);
+        app.processEvents();
+        auto *device = QTest::createTouchDevice();
+        for (int step = 1; step <= 10; ++step) {
+            const int x = 9 + qRound((slider->width() - 18) * (step - 1) / 9.0);
+            const QPoint point(x, slider->height() / 2);
+            QTest::touchEvent(slider, device).press(0, point, slider);
+            QTest::touchEvent(slider, device).release(0, point, slider);
+            app.processEvents();
+            if (slider->value() != step) return 6;
+        }
         return 0;
     }
     QWidget host;
@@ -34,14 +50,23 @@ int main(int argc, char **argv) {
     kcm->load();
     auto *panel = kcm->widget();
     auto *tabs = panel->findChild<QTabWidget *>();
-    auto *scale = panel->findChild<QSpinBox *>("kcfg_PreviewScale");
-    auto *flat = panel->findChild<QCheckBox *>("kcfg_Flat");
+    auto *scale = panel->findChild<QSlider *>("SizeSteps");
+    auto *flat = panel->findChild<QRadioButton *>("Parallel");
     auto *motion = panel->findChild<QCheckBox *>("kcfg_Motion");
-    if (!tabs || tabs->count() != 3 || !scale || scale->value() != 100 || !flat || !flat->isChecked())
+    if (!tabs || tabs->count() != 3 || !scale || scale->value() != 4 || !flat || !flat->isChecked())
         qFatal("Incorrect effect settings");
-    scale->setValue(120);
+    if (scale->minimum() != 1 || scale->maximum() != 10) qFatal("Expected exactly ten stops");
+    for (int i = 1; i <= 10; ++i) {
+        scale->setValue(i);
+        app.processEvents();
+        kcm->save();
+        KConfig config("ukestagerc", KConfig::SimpleConfig);
+        if (config.group("Stage").readEntry("PreviewScale", 100) != 60 + 10 * i) qFatal("Incorrect size step");
+    }
+    scale->setValue(6);
     motion->setChecked(true);
-    flat->setChecked(false);
+    for (auto *option : panel->findChildren<QRadioButton *>())
+        if (option != flat) option->click();
     app.processEvents();
     if (!kcm->needsSave()) qFatal("Edit did not enable Apply");
     kcm->save();
@@ -54,9 +79,9 @@ int main(int argc, char **argv) {
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
         qFatal("Changes were not saved");
     kcm->defaults();
-    if (scale->value() != 100 || !flat->isChecked()) qFatal("Defaults failed");
+    if (scale->value() != 4 || !flat->isChecked()) qFatal("Defaults failed");
     kcm->load();
-    if (scale->value() != 120 || flat->isChecked()) qFatal("Reset failed");
+    if (scale->value() != 6 || flat->isChecked()) qFatal("Reset failed");
     motion->setChecked(false);
     kcm->save();
     kwin.reparseConfiguration();

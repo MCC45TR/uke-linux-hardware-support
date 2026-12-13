@@ -12,6 +12,13 @@ Loader {
     property var third
     property var chosen
     TestEvent { id: events }
+    function tap(surface, x, y) {
+        const touch = events.touchEvent(surface)
+        touch.press(0, surface, x, y)
+        touch.commit()
+        touch.release(0, surface, x, y)
+        touch.commit()
+    }
     function check(condition, label) {
         if (!condition) {
             timer.stop()
@@ -62,15 +69,15 @@ Loader {
                 root.request(root.detach, test.chosen)
             } else if (test.step === 7) {
                 test.third.setMaximize(true, true)
-                strip.revealed = true
+                reveal.start()
             } else if (test.step === 8) {
                 test.check(test.third.maximizeMode && strip.visible, "reveal-maximized")
                 test.chosen = strip.groups[0][0]
-                events.mouseClick(surface, strip.cardWidth - 16, 20, Qt.LeftButton, Qt.NoModifier, 0)
+                test.tap(surface, strip.cardWidth - 16, 20)
             } else if (test.step === 9) {
                 test.check(!test.chosen.minimized && !test.third.minimized && !test.third.maximizeMode &&
                            test.third.x + test.third.width <= test.chosen.x &&
-                           test.chosen.x + test.chosen.width <= strip.area.x + strip.area.width, "plus-side-by-side")
+                           test.chosen.x + test.chosen.width <= strip.area.x + strip.area.width, "touch-plus-side-by-side")
                 root.request(root.select, strip.groups[0][0])
             } else if (test.step === 10) {
                 test.check(test.third.minimized && test.chosen.minimized && strip.groups[0].length === 2, "park-pair")
@@ -79,7 +86,7 @@ Loader {
                 test.check(!test.third.minimized && !test.chosen.minimized &&
                            test.third.x + test.third.width <= test.chosen.x, "return-pair")
                 test.check(strip.footer > 0, "group-button")
-                events.mouseClick(surface, 40, strip.height - 22, Qt.LeftButton, Qt.NoModifier, 0)
+                test.tap(surface, 40, strip.height - 22)
             } else if (test.step === 12) {
                 test.check(test.first.minimized && test.second.minimized && test.third.minimized, "desktop")
                 root.request(root.next, null)
@@ -106,6 +113,14 @@ Loader {
                 timer.stop()
             }
             ++test.step
+        }
+    }
+    Timer {
+        id: reveal
+        interval: 110
+        onTriggered: {
+            test.check(test.item.testEdge.enabled, "touch-edge-enabled")
+            test.item.testEdge.activated()
         }
     }
 }

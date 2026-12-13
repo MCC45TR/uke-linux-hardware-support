@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        2.0.1
+Version:        2.1.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -13,6 +13,7 @@ BuildRequires:  rust
 BuildRequires:  rust-std-static
 BuildRequires:  cmake(Qt6Qml)
 BuildRequires:  cmake(Qt6Widgets)
+BuildRequires:  cmake(Qt6Test)
 BuildRequires:  cmake(Qt6DBus)
 BuildRequires:  cmake(KF6Config) >= 6.33
 BuildRequires:  qt6-qtdeclarative-devel
@@ -54,6 +55,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.1.0-1
+- Add a ten-step preview slider, fixed perspective and touch controls.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.0.1-1
 - Keep Set aside visible after joining the last two windows.
 
