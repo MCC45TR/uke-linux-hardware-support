@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.5.0
+Version:        2.5.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -58,6 +58,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.5.1-1
+- Keep the effect loadable across KConfig upgrades in a running Plasma session.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.5.0-1
 - Rename Uke Stage to KStage and add an animation speed slider.
 

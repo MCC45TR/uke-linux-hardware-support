@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "configsync.h"
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
@@ -80,7 +81,7 @@ public:
             if (!bus.send(message)) return;
         }
         compat.writeEntry("UnboundShortcuts", true);
-        watcher->config()->syncNow();
+        syncStageConfig(*watcher->config());
     }
     Q_INVOKABLE int number(const QString &key, int fallback, int low, int high) const {
         return qBound(low, watcher->config()->group("Stage").readEntry(key, fallback), high);
@@ -117,7 +118,7 @@ public:
         auto group = config->group("CardOrder");
         if (keys.isEmpty()) group.deleteEntry(fingerprint(scope));
         else group.writeEntry(fingerprint(scope), keys.mid(0, 128));
-        config->syncNow();
+        syncStageConfig(*config);
     }
     Q_INVOKABLE bool firstPlacement(QObject *window) {
         if (!window || placed.contains(window)) return false;

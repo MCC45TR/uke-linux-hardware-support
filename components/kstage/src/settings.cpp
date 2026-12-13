@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include "configsync.h"
 #include <KCModule>
 #include <KPluginFactory>
 #include <KCoreConfigSkeleton>
@@ -405,8 +406,8 @@ public:
             }
         }
         KCModule::save();
-        preferences->syncNow();
-        kwin->syncNow();
+        syncStageConfig(*preferences);
+        syncStageConfig(*kwin);
     }
 };
 K_PLUGIN_CLASS_WITH_JSON(StageConfig, "settings.json")
