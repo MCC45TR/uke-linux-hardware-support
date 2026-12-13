@@ -9,6 +9,11 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusVariant>
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QLabel>
@@ -132,6 +137,7 @@ Q_SIGNALS:
 class StagePreview final : public QWidget {
 public:
     int edge = 0;
+    int alignment = 1;
     bool icons = true;
     int scale = 100;
     int groups = 6;
@@ -174,9 +180,12 @@ protected:
         const int count = qMin(groups, int((edge < 2 ? 100 : 170) / (edge < 2 ? pitch : pitch + card * .2)));
         QTransform tilt;
         tilt.rotate((edge == 1 || edge == 2) ? -angle : angle, edge < 2 ? Qt::YAxis : Qt::XAxis, card * 8);
+        const qreal step = edge < 2 ? pitch : pitch + card * .2;
+        const qreal room = edge < 2 ? 100 : 178;
+        const qreal middle = (room - count * step) * alignment / 2. + count * step / 2.;
         if (!flat && sharedTilt) {
-            const QPointF pivot(edge < 2 ? (edge == 0 ? 0 : 178) : 89,
-                                edge < 2 ? 50 : (edge == 2 ? 0 : 100));
+            const QPointF pivot(edge < 2 ? (edge == 0 ? 0 : 178) : middle,
+                                edge < 2 ? middle : (edge == 2 ? 0 : 100));
             p.translate(pivot);
             p.setTransform(tilt, true);
             p.translate(-pivot);
@@ -184,8 +193,8 @@ protected:
         for (int i = 0; i < count; ++i) {
             p.save();
             const auto delta = i - (count - 1) / 2.;
-            if (edge < 2) p.translate(edge == 0 ? 3 : 175 - card * .89, 50 + delta * pitch);
-            else p.translate(89 - card * .445 + delta * (pitch + card * .2), edge == 2 ? 9 : 91);
+            if (edge < 2) p.translate(edge == 0 ? 3 : 175 - card * .89, middle + delta * step);
+            else p.translate(middle - card * .445 + delta * step, edge == 2 ? 9 : 91);
             if (!flat && !sharedTilt) p.setTransform(tilt, true);
             pane(QRectF(0, -card * .31, card * .89, card * .62));
             p.setBrush(accent);
@@ -240,9 +249,43 @@ class StageConfig final : public KCModule {
     Q_OBJECT
     QString display;
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
-    qint32 edge, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
+    bool centerAddButton;
+    qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
+
+    void showVersion(QLabel *label, bool tr) {
+        const auto installed = QStringLiteral(KSTAGE_VERSION);
+        const auto heading = (tr ? QStringLiteral("Kurulu KStage %1") : QStringLiteral("Installed KStage %1")).arg(installed);
+        label->setText(heading);
+        const auto bus = QDBusConnection::sessionBus();
+        auto effect = QDBusMessage::createMethodCall("org.kde.KWin", "/Effects", "org.kde.kwin.Effects", "isEffectLoaded");
+        effect << QStringLiteral("ukestage");
+        auto *check = new QDBusPendingCallWatcher(bus.asyncCall(effect, 1200), label);
+        connect(check, &QDBusPendingCallWatcher::finished, label,
+                [label, heading, installed, tr, bus](QDBusPendingCallWatcher *result) {
+            const QDBusPendingReply<bool> loaded = *result;
+            result->deleteLater();
+            if (loaded.isError()) return;
+            if (!loaded.value()) {
+                label->setText(heading + (tr ? " · Efekt kapalı" : " · Effect disabled"));
+                return;
+            }
+            auto version = QDBusMessage::createMethodCall("org.kde.KWin", "/KStage", "org.freedesktop.DBus.Properties", "Get");
+            version << QStringLiteral("org.uke.KStage1") << QStringLiteral("LoadedVersion");
+            auto *query = new QDBusPendingCallWatcher(bus.asyncCall(version, 1200), label);
+            connect(query, &QDBusPendingCallWatcher::finished, label,
+                    [label, heading, installed, tr](QDBusPendingCallWatcher *result) {
+                const QDBusPendingReply<QDBusVariant> reply = *result;
+                result->deleteLater();
+                const auto loaded = reply.isError() ? QString() : reply.value().variant().toString();
+                const auto session = loaded.isEmpty() ? (tr ? QStringLiteral(" · Eski KStage oturumu") : QStringLiteral(" · Older KStage session"))
+                    : (tr ? QStringLiteral(" · Oturumda %1") : QStringLiteral(" · Session %1")).arg(loaded);
+                label->setText(heading + session + (loaded == installed ? QString() :
+                    (tr ? "\nYeni sürüm için Plasma oturumunu yeniden açın." : "\nStart a new Plasma session to load the installed version.")));
+            });
+        });
+    }
 
 public:
     StageConfig(QObject *parent, const KPluginMetaData &data) : KCModule(parent, data) {
@@ -255,6 +298,7 @@ public:
         settings->setCurrentGroup("Stage");
         settings->addItemBool("ShowIcons", showIcons, true);
         settings->addItemInt("Edge", edge, 0);
+        settings->addItemInt("EdgeAlignment", edgeAlignment, 1);
         settings->addItemString("Display", display, "all");
         settings->addItemBool("Single", single, false);
         settings->addItemBool("Center", center, true);
@@ -264,6 +308,7 @@ public:
         settings->addItemBool("SharedTilt", sharedTilt, true);
         settings->addItemBool("GroupButton", groupButton, true);
         settings->addItemBool("TileOnAdd", tileOnAdd, true);
+        settings->addItemBool("CenterAddButton", centerAddButton, false);
         settings->addItemBool("TouchEdge", touchEdge, true);
         settings->addItemBool("RememberOrder", rememberOrder, true);
         settings->addItemInt("PreviewScale", previewScale, 100);
@@ -368,6 +413,12 @@ public:
         preview->setAccessibleName(tr ? "Örnek pencere düzeni" : "Example window layout");
         strip->addWidget(preview, 1);
         auto *location = page(tr ? "Konum" : "Placement");
+        auto *version = new QLabel;
+        version->setObjectName("KStageVersionStatus");
+        version->setTextFormat(Qt::PlainText);
+        version->setWordWrap(true);
+        location->addWidget(version);
+        showVersion(version, tr);
         auto *placement = new QFormLayout;
         placement->setRowWrapPolicy(QFormLayout::WrapLongRows);
         location->addLayout(placement);
@@ -375,6 +426,19 @@ public:
         edgeBox->setObjectName("kcfg_Edge");
         edgeBox->addItems(tr ? QStringList{"Sol", "Sağ", "Üst", "Alt"} : QStringList{"Left", "Right", "Top", "Bottom"});
         placement->addRow(tr ? "Kenar" : "Edge", edgeBox);
+        auto *alignmentBox = new QComboBox;
+        alignmentBox->setObjectName("kcfg_EdgeAlignment");
+        alignmentBox->addItems(QStringList(3, QString()));
+        auto updateAlignmentLabels = [=] {
+            const bool vertical = edgeBox->currentIndex() < 2;
+            alignmentBox->setItemText(0, vertical ? (tr ? "Üst" : "Top") : (tr ? "Sol" : "Left"));
+            alignmentBox->setItemText(1, tr ? "Orta" : "Center");
+            alignmentBox->setItemText(2, vertical ? (tr ? "Alt" : "Bottom") : (tr ? "Sağ" : "Right"));
+        };
+        connect(edgeBox, &QComboBox::currentIndexChanged, alignmentBox, updateAlignmentLabels);
+        updateAlignmentLabels();
+        placement->addRow(tr ? "Kenar hizası" : "Alignment along edge", alignmentBox);
+        checkbox(location, "CenterAddButton", tr ? "+ düğmesini sağ ortaya yerleştir" : "Center the + button on the right");
         placement->addRow(tr ? "Ekran" : "Display", new DisplayChoice(tr));
         checkbox(location, "ShowIcons", tr ? "Pencere simgelerini göster" : "Show window icons");
         checkbox(location, "Recent", tr ? "Son grupları seçilen kenarda göster" : "Show recent groups at the selected edge");
@@ -412,6 +476,7 @@ public:
         auto *iconBox = window.findChild<QCheckBox *>("kcfg_ShowIcons");
         auto redraw = [=] {
             preview->edge = edgeBox->currentIndex();
+            preview->alignment = alignmentBox->currentIndex();
             preview->icons = iconBox->isChecked();
             preview->scale = size->percent();
             preview->groups = limit->value();
@@ -424,6 +489,7 @@ public:
             preview->update();
         };
         QObject::connect(edgeBox, &QComboBox::currentIndexChanged, preview, redraw);
+        QObject::connect(alignmentBox, &QComboBox::currentIndexChanged, preview, redraw);
         QObject::connect(iconBox, &QCheckBox::toggled, preview, redraw);
         QObject::connect(size, &PreviewSize::percentChanged, preview, redraw);
         QObject::connect(gap, &QSlider::valueChanged, preview, redraw);

@@ -9,6 +9,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QSlider>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QRadioButton>
 #include <QTabWidget>
@@ -36,6 +37,16 @@ int main(int argc, char **argv) {
         auto *speed = dialog.findChild<QSlider *>("AnimationSpeed");
         auto *duration = dialog.findChild<QSpinBox *>("kcfg_TransitionMs");
         if (!speed || !duration || !speed->isVisible()) return 7;
+        auto reveal = [&](QWidget *target) {
+            for (auto *parent = target->parentWidget(); parent; parent = parent->parentWidget()) {
+                if (auto *scroll = qobject_cast<QScrollArea *>(parent)) {
+                    scroll->ensureWidgetVisible(target);
+                    app.processEvents();
+                    return;
+                }
+            }
+        };
+        reveal(speed);
         for (int x : {0, speed->width() - 1}) {
             const QPoint point(x, speed->height() / 2);
             QTest::touchEvent(speed, device).press(0, point, speed);
@@ -45,6 +56,7 @@ int main(int argc, char **argv) {
         }
         tabs->setCurrentIndex(1);
         app.processEvents();
+        reveal(slider);
         for (int step = 1; step <= 10; ++step) {
             const int x = 9 + qRound((slider->width() - 18) * (step - 1) / 9.0);
             const QPoint point(x, slider->height() / 2);
@@ -82,8 +94,11 @@ int main(int argc, char **argv) {
     if (!curve || curve->count() != 4 || curve->currentIndex() != 0) qFatal("Animation curve defaults");
     curve->setCurrentIndex(1);
     auto *tile = panel->findChild<QCheckBox *>("kcfg_TileOnAdd");
+    auto *centerAdd = panel->findChild<QCheckBox *>("kcfg_CenterAddButton");
     if (!tile || !tile->isChecked()) qFatal("Automatic tiling default");
+    if (!centerAdd || centerAdd->isChecked()) qFatal("Add button default");
     tile->setChecked(false);
+    centerAdd->setChecked(true);
     prefs->group("CardOrder").writeEntry("test", "key");
     prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
@@ -102,10 +117,12 @@ int main(int argc, char **argv) {
         if (config.group("Stage").readEntry("PreviewScale", 100) != 60 + 10 * i) qFatal("Incorrect size step");
     }
     auto *edge = panel->findChild<QComboBox *>("kcfg_Edge");
+    auto *alignment = panel->findChild<QComboBox *>("kcfg_EdgeAlignment");
     auto *display = panel->findChild<QComboBox *>("DisplayChoice");
     auto *icons = panel->findChild<QCheckBox *>("kcfg_ShowIcons");
     if (!edge || !display || !icons || edge->count() != 4 || edge->currentIndex() ||
         display->currentData() != "all" || !icons->isChecked()) qFatal("Missing placement defaults");
+    if (!alignment || alignment->count() != 3 || alignment->currentIndex() != 1) qFatal("Edge alignment default");
     display->setCurrentIndex(1);
     app.processEvents();
     if (!kcm->needsSave()) qFatal("Primary display did not enable Apply");
@@ -114,6 +131,7 @@ int main(int argc, char **argv) {
     display->addItem("Test display", "DP-42");
     display->setCurrentIndex(display->count() - 1);
     edge->setCurrentIndex(3);
+    alignment->setCurrentIndex(2);
     icons->setChecked(false);
     scale->setValue(6);
     remember->setChecked(false);
@@ -138,6 +156,8 @@ int main(int argc, char **argv) {
     if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
     if (group.readEntry("MotionCurve", -1) != 1) qFatal("Animation curve persistence");
     if (group.readEntry("TileOnAdd", true)) qFatal("Automatic tiling preference persistence");
+    if (!group.readEntry("CenterAddButton", false) || group.readEntry("EdgeAlignment", 1) != 2)
+        qFatal("Add button or edge alignment did not save");
     if (group.readEntry("Edge", 0) != 3 || group.readEntry("ShowIcons", true) ||
         group.readEntry("Display", QString()) != "DP-42") qFatal("Placement not saved");
     if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
@@ -148,6 +168,7 @@ int main(int argc, char **argv) {
         qFatal("Changes were not saved");
     kcm->defaults();
     if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");
+    if (centerAdd->isChecked() || alignment->currentIndex() != 1) qFatal("Position defaults");
     if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");
     if (speed->value() != 215 || scale->value() != 4 || flat->isChecked() || !shared->isChecked() ||
         !remember->isChecked()) qFatal("Defaults failed");
@@ -157,6 +178,7 @@ int main(int argc, char **argv) {
     if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || shared->isChecked() ||
         remember->isChecked()) qFatal("Reset failed");
     if (curve->currentIndex() != 1 || tile->isChecked()) qFatal("Animation and tiling preferences load");
+    if (!centerAdd->isChecked() || alignment->currentIndex() != 2) qFatal("Position preferences load");
     flat->click();
     motion->setChecked(false);
     kcm->save();

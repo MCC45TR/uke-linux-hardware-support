@@ -55,7 +55,7 @@ Loader {
         id: timer
         interval: 300
         repeat: true
-        running: test.status === Loader.Ready || test.step === 23
+        running: test.status === Loader.Ready || test.step === 35
         onTriggered: {
             const root = test.item
             const strip = root ? root.testStrips.objectAt(0) : null
@@ -122,9 +122,12 @@ Loader {
                 test.check(test.third.maximizeMode && strip.visible, "reveal-maximized")
                 test.chosen = strip.groups[0][0]
                 const pair = strip.findCard(test.chosen).testPair
+                root.centerAddButton = true
+                test.check(Math.abs(pair.y + pair.height / 2 - pair.parent.height / 2) < 1, "centered-add-button")
                 const point = pair.mapToItem(surface, pair.width / 2, pair.height / 2)
                 test.tap(surface, point.x, point.y)
             } else if (test.step === 9) {
+                root.centerAddButton = false
                 test.check(!test.chosen.minimized && !test.third.minimized && !test.third.maximizeMode &&
                            test.third.x + test.third.width <= test.chosen.x &&
                            test.chosen.x + test.chosen.width <= strip.area.x + strip.area.width, "touch-plus-side-by-side")
@@ -216,8 +219,27 @@ Loader {
                            strip.width <= 148 && strip.height <= 90 &&
                            strip.count > 0 && strip.contentHeight <= strip.surfaceLength,
                            "rail-fits-short-work-area")
-                test.active = false
+                root.edge = 0
+                root.edgeAlignment = 0
+                root.schedule()
             } else if (test.step === 23) {
+                const start = strip.horizontal ? strip.x : strip.y
+                const base = strip.horizontal ? strip.area.x : strip.area.y
+                test.check(Math.abs(start + strip.contentTop - base -
+                           (strip.length - strip.contentHeight) * root.edgeAlignment / 2) <= 1,
+                           "edge-alignment-" + root.edge + "-" + root.edgeAlignment)
+                if (root.edgeAlignment < 2) {
+                    ++root.edgeAlignment
+                    --test.step
+                } else if (root.edge < 3) {
+                    root.edgeAlignment = 0
+                    ++root.edge
+                    --test.step
+                } else {
+                    test.step = 34
+                    test.active = false
+                }
+            } else if (test.step === 35) {
                 test.check(test.first.minimized && !test.second.minimized && !test.third.minimized, "unload")
                 timer.stop()
             }

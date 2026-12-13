@@ -38,6 +38,7 @@ Window {
     readonly property int motionTime: Kirigami.Units.longDuration > 0 ? (ukeStageMillis || ukeStageDuration) : 0
     onUkeStageDurationChanged: ukeStageMillis = 0
     readonly property int edge: controller.edge
+    readonly property real alignment: controller.edgeAlignment / 2
     readonly property bool horizontal: edge >= 2
     readonly property bool farSide: edge === 1 || edge === 3
     readonly property int tiltDirection: edge === 1 || edge === 2 ? -1 : 1
@@ -97,12 +98,12 @@ Window {
     onLastRowChanged: queueLayout()
     onScrollingRowsChanged: queueLayout()
     readonly property int contentHeight: count * pitch + footer
-    readonly property int contentTop: Math.round((surfaceLength - contentHeight) / 2)
+    readonly property int contentTop: Math.round(Math.max(0, surfaceLength - contentHeight) * alignment)
     readonly property bool blocked: controller.popups.some(w => w && !w.deleted && !w.hidden && !w.minimized &&
         (w.onAllDesktops || !w.desktops.length || w.desktops.includes(WM.Workspace.currentDesktopForScreen(output))) &&
         (!w.activities.length || w.activities.includes(WM.Workspace.currentActivity)) &&
         intersects(w))
-    readonly property bool canDropWindow: controller.running && controller.includesScreen(output) &&
+    readonly property bool canDropWindow: controller.running && !controller.locked && controller.includesScreen(output) &&
         !!controller.movingWindow && !controller.movingWindow.fullScreen &&
         controller.movingWindow.output === output && !blocked && !fullscreen
     readonly property bool movingHere: canDropWindow &&
@@ -214,7 +215,7 @@ Window {
     readonly property bool covered: foreground.some(w => w && !w.deleted && (w.fullScreen || intersects(w)))
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
     readonly property bool available: count > 0 || footer > 0
-    readonly property bool wanted: controller.running && available && !fullscreen && !blocked &&
+    readonly property bool wanted: controller.running && !controller.locked && available && !fullscreen && !blocked &&
         !controller.overviewScreen &&
         (movingHere || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
 
@@ -224,8 +225,8 @@ Window {
     readonly property int surfaceLength: Math.max(1, Math.min(length, controller.maxGroups * pitch + Math.max(64, footer)))
     width: horizontal ? surfaceLength : crossSize
     height: horizontal ? crossSize : surfaceLength
-    x: Math.round(area.x + (horizontal ? (area.width - width) / 2 : farSide ? area.width - width : 0))
-    y: Math.round(area.y + (!horizontal ? (area.height - height) / 2 : farSide ? area.height - height : 0))
+    x: Math.round(area.x + (horizontal ? (area.width - width) * alignment : farSide ? area.width - width : 0))
+    y: Math.round(area.y + (!horizontal ? (area.height - height) * alignment : farSide ? area.height - height : 0))
     visible: wanted || shelf.opacity > 0
     function updateMask() {
         const rects = []
@@ -252,8 +253,8 @@ Window {
         queueLayout()
     }
     function queueLayout() {
-        Qt.callLater(strip.updateMask)
         Qt.callLater(strip.syncCards)
+        Qt.callLater(strip.updateMask)
     }
     onGroupsChanged: queueLayout()
     onStartChanged: queueLayout()
@@ -290,6 +291,14 @@ Window {
         landing = 0
         handingOff = false
         sorting = false
+    }
+    function cancelInteraction() {
+        if (dragHandle) dragHandle.finish()
+        clearLift()
+        menuClient = null
+        revealed = false
+        panning = false
+        dragging = false
     }
     function follow(client, card, origin, dx, dy, reorder, accept) {
         if (!client || client.deleted) return
@@ -594,10 +603,13 @@ Window {
         return visible && !blocked && !fullscreen && footer > 0 && d >= 16 &&
                d < thickness + 3 && parkGroup.contains(Qt.point(point.x - x - parkGroup.x, point.y - y - parkGroup.y))
     }
+    function sameRow(a, b) {
+        return a.length === b.length && a.every((window, index) => window === b[index])
+    }
     function syncCards() {
         // Keep each surviving thumbnail attached to its window across row changes.
-        if (!controller || !controller.running || !cards) return
-        const rows = visible ? groups.slice(firstRow, lastRow) : []
+        if (!controller || !cards) return
+        const rows = controller.running && visible ? groups.slice(firstRow, lastRow) : []
         const pool = []
         for (let i = 0; i < cards.count; ++i) {
             const card = cards.itemAt(i)
@@ -675,6 +687,12 @@ Window {
             arrivals.set(w, Date.now() + motionTime)
     }
     property bool flightAccepted: false
+    function acceptFlight(duration) {
+        if (duration > 0) {
+            ukeStageMillis = duration
+            flightAccepted = true
+        }
+    }
     function setDestination(rows, w, previousStart = start, top = contentTop, origin = null) {
         const index = rows.findIndex(row => row.includes(w))
         let rect = slotBounds(rows, w, index, previousStart, top)
@@ -694,6 +712,9 @@ Window {
         ukeStageY = y + rect.y + rect.height / 2
         flightAccepted = false
         ukeStageFlight = index >= 0
+        if (ukeStageFlight)
+            stateModel.prepareFlight(w, Qt.rect(x + rect.x, y + rect.y, rect.width, rect.height),
+                                     ukeStageDuration, ukeStageEasing)
     }
     function centerWindow(w) {
         if (!w.moveable || w.move || w.resize || w.fullScreen || w.maximizeMode || w.tile ||
@@ -754,18 +775,13 @@ Window {
         }
     }
     onRevealedChanged: if (!revealed) touchTimeout.stop()
-    Connections {
-        target: WM.Workspace
-        enabled: strip.controller.running && strip.available && !strip.fullscreen &&
-            (!strip.controller.recent || strip.covered || strip.revealed)
-        function onCursorPosChanged() {
-            if (touchTimeout.running) return
-            const p = WM.Workspace.cursorPos
-            const cross = strip.inward(p.x - strip.x, p.y - strip.y)
-            const pos = strip.along(p.x - strip.area.x, p.y - strip.area.y)
-            if (pos >= 0 && pos < strip.length && cross >= 0 && cross <= 2) strip.revealed = true
-            if (cross < 0 || cross > strip.crossSize || pos < 0 || pos >= strip.length) strip.revealed = false
-        }
+    readonly property bool trackCursor: available && !fullscreen && !touchTimeout.running &&
+        (!controller.recent || covered || revealed)
+    function revealForPointer(point) {
+        const cross = inward(point.x - x, point.y - y)
+        const pos = along(point.x - area.x, point.y - area.y)
+        if (pos >= 0 && pos < length && cross >= 0 && cross <= 2) revealed = true
+        if (cross < 0 || cross > crossSize || pos < 0 || pos >= length) revealed = false
     }
 
     Item {
@@ -917,8 +933,7 @@ Window {
                         lean.stop()
                         perspective = 1
                     }
-                    if (members.length !== row.length || members.some((w, i) => w !== row[i]))
-                        members = row
+                    if (!strip.sameRow(members, row)) members = row
                     slot = nextSlot
                     present = true
                 }
@@ -996,6 +1011,9 @@ Window {
                 z: hot ? 2 : 1
                 width: strip.cardWidth
                 height: strip.cardHeight
+                readonly property bool rendersPreviews: strip.visible && (card.visible || (card.present && meet.running)) && card.opacity > 0 &&
+                    (!strip.scrollingRows || (position < strip.contentTop + strip.count * strip.pitch &&
+                     position + strip.pitch - strip.spacing > strip.contentTop))
 
                 Rectangle {
                     anchors.fill: parent
@@ -1037,7 +1055,7 @@ Window {
                         angle: strip.tiltDirection * pile.tilt * card.perspective
                     }
                     Repeater {
-                        model: strip.visible ? (pile.spread > 0 ? card.members.length : card.depth) : 0
+                        model: card.rendersPreviews ? (pile.spread > 0 ? card.members.length : card.depth) : 0
                         delegate: WM.WindowThumbnail {
                             required property int index
                             readonly property var sourceWindow: card.members[index]
@@ -1161,6 +1179,7 @@ Window {
                         originY = strip.along(grab.x, grab.y)
                         strip.pointerY = originY
                         startOffset = strip.start
+                        strip.dragHandle = hit
                         strip.dragging = true
                         if (mouse.button === Qt.LeftButton) {
                             armDrag.restart()
@@ -1235,10 +1254,9 @@ Window {
                 }
                 MouseArea {
                     id: pair
-                    anchors.top: parent.top
-                    anchors.topMargin: 3
                     anchors.right: parent.right
-                    width: strip.tablet ? 56 : 48
+                    y: strip.controller.centerAddButton ? (parent.height - height) / 2 : Math.min(3, parent.height - height)
+                    width: Math.min(strip.tablet ? 56 : 48, parent.width, parent.height)
                     height: width
                     visible: strip.foreground.length > 0 && card.members.length > 0 && !strip.dragging
                     hoverEnabled: true

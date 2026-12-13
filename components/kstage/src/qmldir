@@ -1,2 +1,2 @@
-module org.uke.stagesession
-plugin ukestagesession
+module org.uke.stagedesktop
+plugin ukestagedesktop

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "configsync.h"
+#include <effect/effectwindow.h>
 #include <input_event.h>
 #include <input_event_spy.h>
 #if __has_include(<wayland/abstract_data_source.h>)
@@ -10,6 +11,7 @@
 #endif
 #include <wayland/seat.h>
 #include <wayland_server.h>
+#include <window.h>
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
@@ -19,6 +21,11 @@
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QMenu>
 #include <QQmlExtensionPlugin>
@@ -26,6 +33,9 @@
 #include <QWindow>
 #include <memory>
 #include <map>
+
+// Private EffectWindow data role shared with the Motion script.
+constexpr int stageFlightRole = 0x554b45;
 
 extern "C" {
 struct Engine;
@@ -42,12 +52,25 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    Q_PROPERTY(bool locked READ locked NOTIFY lockedChanged)
+    Q_PROPERTY(bool watchEscape READ watchEscape WRITE setWatchEscape NOTIFY watchEscapeChanged)
     Q_PROPERTY(QPointF position READ position NOTIFY positionChanged)
 
     QPointer<KWin::SeatInterface> seat;
     bool listening = true;
     bool watching = false;
+    bool escape = false;
+    bool registered = false;
     QPointF point;
+
+    void syncSpy() {
+        const bool wanted = watching || escape;
+        auto *input = KWin::input();
+        if (wanted == registered || !input) return;
+        registered = wanted;
+        if (wanted) input->installInputEventSpy(this);
+        else input->uninstallInputEventSpy(this);
+    }
 
     void start() {
         if (!listening || watching || !seat) return;
@@ -57,15 +80,15 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
             !server || server->isScreenLocked() || !KWin::input()) return;
         point = seat->dragPosition();
         watching = true;
-        KWin::input()->installInputEventSpy(this);
+        syncSpy();
         Q_EMIT positionChanged();
         Q_EMIT activeChanged();
     }
 
     void stop() {
         if (!watching) return;
-        if (KWin::input()) KWin::input()->uninstallInputEventSpy(this);
         watching = false;
+        syncSpy();
         Q_EMIT activeChanged();
     }
 
@@ -76,18 +99,23 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
     }
 
     void pointerMotion(KWin::PointerMotionEvent *event) override {
-        if (seat && seat->isDragPointer()) update(event->position);
+        if (watching && seat && seat->isDragPointer()) update(event->position);
     }
 
     void touchMotion(KWin::TouchMotionEvent *event) override {
-        if (!seat || !seat->isDragTouch()) return;
+        if (!watching || !seat || !seat->isDragTouch()) return;
         const auto serial = seat->dragSerial();
         const auto *touch = serial ? seat->touchPointByImplicitGrabSerial(*serial) : nullptr;
         if (touch && touch->id == event->id) update(event->pos);
     }
 
     void tabletToolAxisEvent(KWin::TabletToolAxisEvent *event) override {
-        if (seat && seat->isDragTablet()) update(event->position);
+        if (watching && seat && seat->isDragTablet()) update(event->position);
+    }
+
+    void keyboardKey(KWin::KeyboardKeyEvent *event) override {
+        if (escape && event->key == Qt::Key_Escape && event->state == KWin::KeyboardKeyState::Pressed)
+            Q_EMIT escapePressed();
     }
 
 public:
@@ -95,15 +123,20 @@ public:
         auto *server = KWin::waylandServer();
         if (!server) return;
         seat = server->seat();
+        connect(server, &KWin::WaylandServer::lockStateChanged, this, [this] {
+            if (locked()) stop();
+            Q_EMIT lockedChanged();
+        });
         if (!seat) return;
         connect(seat, &KWin::SeatInterface::dragStarted, this, &StageFileDrag::start);
         connect(seat, &KWin::SeatInterface::dragEnded, this, &StageFileDrag::stop);
-        connect(server, &KWin::WaylandServer::lockStateChanged, this, [this] {
-            if (KWin::waylandServer()->isScreenLocked()) stop();
-        });
     }
 
-    ~StageFileDrag() override { stop(); }
+    ~StageFileDrag() override {
+        watching = false;
+        escape = false;
+        syncSpy();
+    }
     bool enabled() const { return listening; }
     void setEnabled(bool value) {
         if (listening == value) return;
@@ -113,11 +146,26 @@ public:
         Q_EMIT enabledChanged();
     }
     bool active() const { return watching; }
+    bool locked() const {
+        const auto *server = KWin::waylandServer();
+        return server && server->isScreenLocked();
+    }
+    bool watchEscape() const { return escape; }
+    void setWatchEscape(bool value) {
+        if (escape == value) return;
+        escape = value;
+        syncSpy();
+        Q_EMIT watchEscapeChanged();
+    }
+    Q_INVOKABLE void cancelDrag() { stop(); }
     QPointF position() const { return point; }
 
 Q_SIGNALS:
     void enabledChanged();
     void activeChanged();
+    void lockedChanged();
+    void watchEscapeChanged();
+    void escapePressed();
     void positionChanged();
 };
 
@@ -125,18 +173,38 @@ Q_SIGNALS:
 // grouping is paused. The tray and global shortcut use the same QML action.
 class StageTray : public QObject {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.uke.KStage1")
+    Q_PROPERTY(QString LoadedVersion READ loadedVersion CONSTANT SCRIPTABLE true)
     Q_PROPERTY(bool running READ running WRITE setRunning NOTIFY runningChanged)
 
     KStatusNotifierItem *item = new KStatusNotifierItem(QStringLiteral("kstage"), this);
     QAction *toggleAction = nullptr;
     const bool turkish = QLocale().language() == QLocale::Turkish;
     bool grouping = true;
+    bool exported = false;
+    QFileSystemWatcher packageFiles;
+    const QString metadata = QStringLiteral(KSTAGE_METADATA);
+
+    void checkInstalledVersion() {
+        if (!packageFiles.files().contains(metadata) && QFileInfo::exists(metadata)) packageFiles.addPath(metadata);
+        QFile file(metadata);
+        QString installed;
+        if (file.open(QIODevice::ReadOnly))
+            installed = QJsonDocument::fromJson(file.read(32768)).object().value("KPlugin").toObject().value("Version").toString();
+        installedVersion = installed;
+        updatePresentation();
+    }
+    QString installedVersion;
 
     void updatePresentation() {
         toggleAction->setChecked(grouping);
         item->setOverlayIconByName(grouping ? QString() : QStringLiteral("media-playback-pause"));
-        item->setToolTipSubTitle(grouping ? (turkish ? "Pencere gruplama açık" : "Window grouping is active")
-                                        : (turkish ? "Pencere gruplama duraklatıldı" : "Window grouping is paused"));
+        QString message = grouping ? (turkish ? "Pencere gruplama açık" : "Window grouping is active")
+                                   : (turkish ? "Pencere gruplama duraklatıldı" : "Window grouping is paused");
+        if (!installedVersion.isEmpty() && installedVersion != loadedVersion())
+            message += QStringLiteral("\n") + (turkish ? QStringLiteral("Kurulu sürüm %1. Yeni bir Plasma oturumu gerekiyor.")
+                                                        : QStringLiteral("Version %1 is installed. A new Plasma session is needed.")).arg(installedVersion);
+        item->setToolTipSubTitle(message);
     }
 
     void requestToggle() {
@@ -150,7 +218,7 @@ public:
         const auto icon = QStringLiteral("preferences-system-windows");
         item->setTitle(QStringLiteral("KStage"));
         item->setIconByName(icon);
-        item->setToolTipTitle(QStringLiteral("KStage"));
+        item->setToolTipTitle(QStringLiteral("KStage %1").arg(loadedVersion()));
         item->setToolTipIconByName(icon);
         item->setStandardActionsEnabled(false);
         auto *menu = new QMenu;
@@ -159,9 +227,20 @@ public:
         item->setContextMenu(menu);
         connect(toggleAction, &QAction::triggered, this, &StageTray::requestToggle);
         connect(item, &KStatusNotifierItem::activateRequested, this, &StageTray::requestToggle);
-        updatePresentation();
+        connect(&packageFiles, &QFileSystemWatcher::fileChanged, this, &StageTray::checkInstalledVersion);
+        connect(&packageFiles, &QFileSystemWatcher::directoryChanged, this, &StageTray::checkInstalledVersion);
+        packageFiles.addPath(QFileInfo(metadata).absolutePath());
+        checkInstalledVersion();
+        exported = QDBusConnection::sessionBus().registerObject(QStringLiteral("/KStage"), this,
+            QDBusConnection::ExportScriptableProperties);
         item->setStatus(KStatusNotifierItem::Active);
     }
+
+    ~StageTray() override {
+        if (exported) QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/KStage"));
+    }
+
+    QString loadedVersion() const { return QStringLiteral(KSTAGE_VERSION); }
 
     bool running() const { return grouping; }
     void setRunning(bool value) {
@@ -289,17 +368,30 @@ public:
         if (window->setProperty("frameGeometry", geometry))
             positions.insert(window, {original, geometry});
     }
-    Q_INVOKABLE void park(QObject *window, bool hide) {
-        if (!window || window->property("deleted").toBool()) return;
+    Q_INVOKABLE void prepareFlight(KWin::Window *window, const QRectF &rect, int duration, int curve) {
+        if (window && window->effectWindow() && rect.isValid())
+            window->effectWindow()->setData(stageFlightRole,
+                QVariantList{rect.center().x(), rect.center().y(), rect.width(), rect.height(), duration, curve});
+    }
+
+    Q_INVOKABLE int park(QObject *window, bool hide) {
+        if (!window || window->property("deleted").toBool()) return 0;
         if (hide) {
-            if (window->property("minimized").toBool()) return;
-            identify(window);
-            parked.insert(window);
-            window->setProperty("minimized", true);
-            if (!window->property("minimized").toBool()) parked.remove(window);
+            if (!window->property("minimized").toBool()) {
+                identify(window);
+                parked.insert(window);
+                window->setProperty("minimized", true);
+                if (!window->property("minimized").toBool()) parked.remove(window);
+            }
         } else if (parked.remove(window)) {
             window->setProperty("minimized", false);
         }
+        auto *client = qobject_cast<KWin::Window *>(window);
+        auto *effectWindow = client ? client->effectWindow() : nullptr;
+        if (!effectWindow || !effectWindow->data(stageFlightRole).isValid()) return 0;
+        const int duration = effectWindow->data(stageFlightRole).toInt();
+        effectWindow->setData(stageFlightRole, QVariant());
+        return duration;
     }
     Q_INVOKABLE void restore() {
         for (auto it = positions.cbegin(); it != positions.cend(); ++it) {

@@ -1,4 +1,4 @@
-# KStage 2.11.0
+# KStage 2.12.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -8,6 +8,8 @@ in English and Turkish. The package is optional on both x86_64 and AArch64.
 
 Install `uke-kstage` from Uke Dev or `kstage` from MCC Support through DNF. Open **Desktop Effects** in KDE System Settings,
 enable **KStage** and apply. Click the gear on its row to configure it.
+The settings show the installed and loaded versions. Apply a pending update by
+starting a new Plasma session when KWin still has the previous version loaded.
 While the effect is enabled, click **KStage** in the Plasma system tray or use
 its **Window grouping** checkbox to pause or resume grouping. The **KStage —
 Toggle** shortcut controls the same state. Pausing restores windows hidden by
@@ -21,7 +23,9 @@ or **Slow** for longer ones. You can also type a duration between 100 and 500 ms
 Select **KStage Motion** in the gear dialog to animate transitions. Clear the box to restore your previous built-in
 animation. For third-party minimize effects use Plasma's Animations page.
 
-- Under **Placement**, select the left, right, top or bottom edge. Choose all
+- Under **Placement**, select the left, right, top or bottom edge and align
+  the strip along it. Enable **Center the + button on the right** to move
+  it from the upper corner. Choose all
   displays, the current Plasma primary display or a named connector. Selecting
   a single display restores windows KStage hid on the others. A disconnected
   connector stays selected until it returns. Clear **Show window icons** to

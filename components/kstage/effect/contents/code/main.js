@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: MIT
 "use strict";
 
+// Shared with the native Stage model. The minimizedChanged signal can precede
+// mapping the strip, so the moving window carries its own destination.
+const stageFlightRole = 0x554b45;
+
 // KWin delivers minimizedChanged inside the controller's park() call. Take
 // the live source rectangle before the card can be reused for the next row.
 function destination(w) {
+    const stage = w.data(stageFlightRole);
+    if (stage && stage.length === 6) {
+        const duration = Math.max(1, animationTime(stage[4]));
+        w.setData(stageFlightRole, duration);
+        return {x: stage[0], y: stage[1], width: stage[2], height: stage[3], duration, curve: stage[5]};
+    }
     let durationMs = 285;
     let curve = QEasingCurve.InOutSine;
     for (const item of effects.stackingOrder) {

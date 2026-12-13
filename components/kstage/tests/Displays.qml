@@ -69,6 +69,11 @@ Loader {
                 break
             case 8:
                 test.check(!target.available && other.available, "overview-single-strip")
+                root.movingWindow = root.clients[0]
+                other.revealByTouch()
+                root.outputChanged()
+                test.check(!root.movingWindow && !root.overviewTransfer && !other.revealed,
+                           "output-change-cancels-drag")
                 root.toggleOverview(second)
                 break
             case 9: {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stagesession 1.0
+import org.uke.stagedesktop 1.0
 
 Item {
     id: root
@@ -14,11 +14,14 @@ Item {
     property point movePoint
     readonly property var detachedFrames: new Map()
     readonly property alias fileDrag: fileDrag
+    readonly property bool locked: fileDrag.locked
     property string overviewScreen: ""
     property var overviewSections: []
     property var overviewTransfer: null
     property var pendingSource: null
     property int edge: 0
+    property int edgeAlignment: 1
+    property bool centerAddButton: false
     property bool showIcons: true
     property string display: "all"
     // KWin's output order tracks the primary display independently of focus.
@@ -55,7 +58,14 @@ Item {
 
     StageFileDrag {
         id: fileDrag
-        enabled: root.running
+        enabled: root.running && !locked
+        watchEscape: root.running && !locked && (!!root.movingWindow || !!root.overviewScreen || active ||
+            root.anyStrip(strip => strip.dragging))
+        onEscapePressed: Qt.callLater(root.cancelInteractions)
+        onLockedChanged: {
+            if (locked) root.cancelInteractions()
+            else root.schedule()
+        }
     }
     StageTray {
         running: root.running
@@ -67,6 +77,8 @@ Item {
     }
     function configure() {
         edge = engine.number("Edge", 0, 0, 3)
+        edgeAlignment = engine.number("EdgeAlignment", 1, 0, 2)
+        centerAddButton = engine.setting("CenterAddButton", false)
         showIcons = engine.setting("ShowIcons", true)
         display = engine.display()
         single = engine.setting("Single", false)
@@ -104,10 +116,10 @@ Item {
         return w
     }
     function schedule() {
-        if (running && !applying) Qt.callLater(root.refresh)
+        if (running && !locked && !applying) Qt.callLater(root.refresh)
     }
     function request(action, w, source = null) {
-        if (!running || applying) return
+        if (!running || locked || applying) return
         command = action
         pending = w
         pendingSource = source
@@ -120,9 +132,31 @@ Item {
         }
         return null
     }
+    function anyStrip(predicate) {
+        for (let i = 0; i < strips.count; ++i) {
+            const strip = strips.objectAt(i)
+            if (strip && predicate(strip)) return true
+        }
+        return false
+    }
+    function cancelInteractions() {
+        movingWindow = null
+        command = 0
+        pending = null
+        pendingSource = null
+        overviewTransfer = null
+        transferTimeout.stop()
+        closeOverview()
+        fileDrag.cancelDrag()
+        for (let i = 0; i < strips.count; ++i) strips.objectAt(i)?.cancelInteraction()
+    }
+    function outputChanged() {
+        cancelInteractions()
+        schedule()
+    }
     function toggleOverview(output = WM.Workspace.activeScreen) {
         if (overviewScreen) return closeOverview()
-        if (!running || !output || movingWindow || fileDrag.active) return
+        if (!running || locked || !output || movingWindow || fileDrag.active) return
         overviewScreen = output.name
         updateOverview()
     }
@@ -242,7 +276,7 @@ Item {
             strip.revealed = false
             // Use the drop frame for the animation. On the same output,
             // restore the pre-drag placement when the window reopens.
-            if (w.output === startOutput) detachedFrames.set(w, original)
+            if (w.output === startOutput) detachedFrames.set(w, { screen: startOutput, rect: original })
             request(detach, w, w)
         } else if (target && target !== w && normal(target) && engine.owned(target)) {
             strip.revealed = false
@@ -251,10 +285,16 @@ Item {
     }
     function restoreDetached(w) {
         if (!detachedFrames.has(w)) return
-        const original = detachedFrames.get(w)
+        const saved = detachedFrames.get(w)
         detachedFrames.delete(w)
-        if (w && !w.deleted && w.moveable && !w.move && !w.resize && !w.tile && !w.maximizeMode)
-            w.frameGeometry = Qt.rect(original.x, original.y, original.width, original.height)
+        if (!w || w.deleted || w.output !== saved.screen || !w.output || !w.moveable || w.move || w.resize || w.tile || w.maximizeMode)
+            return
+        const original = saved.rect
+        const area = WM.Workspace.clientArea(WM.Workspace.MaximizeArea, w.output, WM.Workspace.currentDesktopForScreen(w.output))
+        if (original.width > area.width || original.height > area.height) return
+        w.frameGeometry = Qt.rect(Math.max(area.x, Math.min(original.x, area.x + area.width - original.width)),
+                                  Math.max(area.y, Math.min(original.y, area.y + area.height - original.height)),
+                                  original.width, original.height)
     }
     function restoreAll() {
         for (const w of detachedFrames.keys()) restoreDetached(w)
@@ -268,7 +308,7 @@ Item {
         schedule()
     }
     function refresh() {
-        if (!running || applying) return
+        if (!running || locked || applying) return
         applying = true
         try {
             const action = command
@@ -329,10 +369,11 @@ Item {
                         origins.set(w, Qt.rect(strip.x + box.x, strip.y + box.y, box.width, box.height))
                     }
                 }
-                strip.groups = cards
+                if (before.length !== cards.length || cards.some((row, index) => !strip.sameRow(row, before[index])))
+                    strip.groups = cards
                 if (op && !strip.customOrder) strip.offset = 0
                 const previous = strip.foreground
-                strip.foreground = front
+                if (!strip.sameRow(front, previous)) strip.foreground = front
                 // Restore the new group before minimizing the old one. This avoids
                 // KWin assigning focus to an unrelated client during the switch.
                 for (let j = front.length - 1; j >= 0; --j) {
@@ -342,7 +383,7 @@ Item {
                         strip.centerWindow(w)
                     if (engine.owned(w)) {
                         strip.setDestination(before, w, oldStart, oldTop, origins.get(w))
-                        engine.park(w, false)
+                        strip.acceptFlight(engine.park(w, false))
                         strip.depart(w)
                     }
                 }
@@ -350,7 +391,7 @@ Item {
                     for (const w of group) {
                         if (w.minimized) continue
                         strip.setDestination(cards, w)
-                        engine.park(w, true)
+                        strip.acceptFlight(engine.park(w, true))
                         strip.arrive(w)
                     }
                 }
@@ -367,14 +408,9 @@ Item {
         updateOverview()
     }
     function toggle() {
+        if (locked) return
         running = !running
-        closeOverview()
-        overviewTransfer = null
-        transferTimeout.stop()
-        pending = null
-        pendingSource = null
-        movingWindow = null
-        command = 0
+        cancelInteractions()
         if (running) request(select, owner(WM.Workspace.activeWindow))
         else restoreAll()
     }
@@ -384,7 +420,7 @@ Item {
                WM.ScreenEdgeHandler.TopEdge, WM.ScreenEdgeHandler.BottomEdge][root.edge]
         mode: WM.ScreenEdgeHandler.Touch
         enabled: {
-            if (!root.running || !root.touchEdge) return false
+            if (!root.running || root.locked || !root.touchEdge) return false
             for (let i = 0; i < strips.count; ++i) {
                 const strip = strips.objectAt(i)
                 if (strip && strip.available && !strip.fullscreen && !strip.wanted) return true
@@ -411,6 +447,14 @@ Item {
         onObjectAdded: root.schedule()
     }
     Instantiator {
+        model: WM.Workspace.screens
+        delegate: Connections {
+            required property var modelData
+            target: modelData
+            function onGeometryChanged() { Qt.callLater(root.outputChanged) }
+        }
+    }
+    Instantiator {
         model: root.clients
         delegate: Connections {
             required property var modelData
@@ -425,7 +469,7 @@ Item {
                 else root.schedule()
             }
             function onInteractiveMoveResizeStarted() {
-                wasMoving = root.running && modelData.move && root.normal(modelData) && !modelData.fullScreen
+                wasMoving = root.running && !root.locked && modelData.move && root.normal(modelData) && !modelData.fullScreen
                 if (!wasMoving) return
                 startOutput = modelData.output
                 root.movePoint = WM.Workspace.cursorPos
@@ -463,8 +507,15 @@ Item {
     }
     Connections {
         target: WM.Workspace
-        enabled: !!root.movingWindow
-        function onCursorPosChanged() { root.movePoint = WM.Workspace.cursorPos }
+        enabled: root.running && !root.locked && (!!root.movingWindow || root.anyStrip(strip => strip.trackCursor))
+        function onCursorPosChanged() {
+            const point = WM.Workspace.cursorPos
+            if (root.movingWindow) root.movePoint = point
+            for (let i = 0; i < strips.count; ++i) {
+                const strip = strips.objectAt(i)
+                if (strip?.trackCursor) strip.revealForPointer(point)
+            }
+        }
     }
     Connections {
         target: WM.Workspace
@@ -477,8 +528,11 @@ Item {
             root.detachedFrames.delete(w)
             if (root.panels.includes(w)) Qt.callLater(root.trackPanels)
             if (root.popups.includes(w)) Qt.callLater(root.trackPopups)
-            if (root.clients.includes(w)) Qt.callLater(root.track)
-            if (root.movingWindow === w) root.movingWindow = null
+            if (root.clients.includes(w)) {
+                if (root.movingWindow === w || root.overviewTransfer?.source === w || root.overviewTransfer?.target === w ||
+                    root.anyStrip(strip => strip.dragging || strip.fileTarget === w)) root.cancelInteractions()
+                Qt.callLater(root.track)
+            }
         }
         function onWindowActivated(w) {
             if (root.applying || !root.running || !w) return
@@ -488,9 +542,9 @@ Item {
         }
         function onCurrentDesktopChanged() { root.request(root.select, root.owner(WM.Workspace.activeWindow)) }
         function onCurrentActivityChanged() { root.request(root.select, root.owner(WM.Workspace.activeWindow)) }
-        function onScreenOrderChanged() { root.schedule() }
-        function onScreensChanged() { root.schedule() }
-        function onVirtualScreenGeometryChanged() { root.schedule() }
+        function onScreenOrderChanged() { Qt.callLater(root.outputChanged) }
+        function onScreensChanged() { Qt.callLater(root.outputChanged) }
+        function onVirtualScreenGeometryChanged() { Qt.callLater(root.outputChanged) }
     }
     WM.ShortcutHandler {
         name: "UkeStageToggle"

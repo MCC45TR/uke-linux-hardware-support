@@ -69,6 +69,8 @@ checked() {
 }
 await_state checked 1
 echo 'TRAY-PASS registered-with-grouping-on'
+busctl --user get-property org.kde.KWin /KStage org.uke.KStage1 LoadedVersion | grep -Eq '^s "[0-9]+\.[0-9]+\.[0-9]+"$'
+echo 'TRAY-PASS loaded-version-exposed'
 for name in first second; do
     konsole --separate --builtin-profile --desktopfile "kstage-tray-$name" -e /usr/bin/sleep 15 >"$1/$name.log" 2>&1 &
     sleep .3
@@ -88,5 +90,6 @@ echo 'TRAY-PASS icon-resumes-grouping'
 effects unloadEffect ukestage
 no_tray() { [[ -z $(tray_item) ]]; }
 await_state no_tray
+! busctl --user get-property org.kde.KWin /KStage org.uke.KStage1 LoadedVersion >/dev/null 2>&1
 echo 'TRAY-PASS removed-on-effect-unload'
 SESSION

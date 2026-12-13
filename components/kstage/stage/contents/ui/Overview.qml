@@ -32,7 +32,15 @@ FocusScope {
         }
     }
 
-    Keys.onEscapePressed: controller.closeOverview()
+    function finishDrag(source, commit) {
+        if (heldWindow !== source) return
+        const target = commit && destination ? destination.windows[0] : null
+        heldWindow = null
+        destination = null
+        if (target) controller.transferOverview(source, target)
+    }
+
+    Keys.onEscapePressed: controller.cancelInteractions()
 
     Rectangle {
         anchors.fill: parent
@@ -149,14 +157,20 @@ FocusScope {
                                                     radius: card.gap
                                                 }
 
-                                                WM.WindowThumbnail {
+                                                Loader {
                                                     anchors.left: parent.left
                                                     anchors.right: parent.right
                                                     anchors.top: parent.top
                                                     anchors.bottom: title.top
                                                     anchors.margins: card.gap
-                                                    client: preview.live ? preview.modelData : null
                                                     opacity: drag.active ? 0.4 : 1
+                                                    active: {
+                                                        const top = section.y + card.parent.y + card.y + previews.y + preview.y
+                                                        const offset = scroll.contentItem.contentY
+                                                        return overview.primary && preview.live && top < offset + scroll.availableHeight &&
+                                                            top + preview.height > offset
+                                                    }
+                                                    sourceComponent: WM.WindowThumbnail { client: preview.modelData }
                                                 }
 
                                                 Controls.Label {
@@ -181,17 +195,13 @@ FocusScope {
                                                         if (active) {
                                                             overview.heldWindow = preview.modelData
                                                             overview.move(centroid.scenePosition, preview.modelData)
-                                                        } else if (overview.heldWindow === preview.modelData) {
-                                                            const destination = overview.destination
-                                                            overview.heldWindow = null
-                                                            overview.destination = null
-                                                            if (destination)
-                                                                overview.controller.transferOverview(preview.modelData, destination.windows[0])
                                                         }
                                                     }
-                                                    onCanceled: {
-                                                        overview.heldWindow = null
-                                                        overview.destination = null
+                                                    onGrabChanged: transition => {
+                                                        if (transition === PointerDevice.UngrabExclusive)
+                                                            overview.finishDrag(preview.modelData, true)
+                                                        else if (transition === PointerDevice.CancelGrabExclusive)
+                                                            overview.finishDrag(preview.modelData, false)
                                                     }
                                                 }
                                             }
