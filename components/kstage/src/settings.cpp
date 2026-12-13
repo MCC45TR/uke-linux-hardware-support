@@ -233,8 +233,8 @@ Q_SIGNALS:
 class StageConfig final : public KCModule {
     Q_OBJECT
     QString display;
-    bool showIcons, single, center, desktop, recent, flat, groupButton, motion, touchEdge, rememberOrder;
-    qint32 edge, previewScale, maxGroups, transitionMs, spacing, tilt;
+    bool showIcons, single, center, desktop, recent, flat, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
+    qint32 edge, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
 
@@ -256,11 +256,13 @@ public:
         settings->addItemBool("Recent", recent, true);
         settings->addItemBool("Flat", flat, true);
         settings->addItemBool("GroupButton", groupButton, true);
+        settings->addItemBool("TileOnAdd", tileOnAdd, true);
         settings->addItemBool("TouchEdge", touchEdge, true);
         settings->addItemBool("RememberOrder", rememberOrder, true);
         settings->addItemInt("PreviewScale", previewScale, 100);
         settings->addItemInt("MaxGroups", maxGroups, 6);
         settings->addItemInt("TransitionMs", transitionMs, 285);
+        settings->addItemInt("MotionCurve", motionCurve, 0);
         settings->addItemInt("Spacing", spacing, 8);
         settings->addItemInt("Tilt", tilt, 32);
         for (auto *item : settings->items()) item->setWriteFlags(KConfigBase::Notify);
@@ -293,6 +295,8 @@ public:
         checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display");
         checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation");
         checkbox(general, "GroupButton", tr ? "Grubu kenara alma düğmesini göster" : "Show a button to move the group aside");
+        checkbox(general, "TileOnAdd", tr ? "+ ile eklerken pencereleri otomatik döşe" :
+                                             "Tile windows automatically when adding with +");
         checkbox(general, "TouchEdge", tr ? "Seçilen kenardan içeri kaydırınca şeridi aç" : "Swipe from the selected edge to reveal the strip");
         auto *animation = new QWidget;
         auto *animationLayout = new QVBoxLayout(animation);
@@ -342,6 +346,11 @@ public:
             duration->setValue(duration->maximum() - value);
         });
         syncSpeed(duration->value());
+        auto *curve = new QComboBox;
+        curve->setObjectName("kcfg_MotionCurve");
+        curve->addItems(tr ? QStringList{"Yumuşak (Sinüs)", "Yumuşak (Kübik)", "Yumuşak (Kuadratik)", "Hızlı başlayıp yavaşla"}
+                           : QStringList{"Ease in-out (Sine)", "Ease in-out (Cubic)", "Ease in-out (Quadratic)", "Ease out (Cubic)"});
+        timing->addRow(tr ? "Animasyon eğrisi" : "Animation curve", curve);
         explain(general, tr ?
             "Yan yana açmak için + düğmesine basın veya pencereyi ya da önizlemesini başka bir kartın üzerinde kısa süre tutun. Gruptan çıkarmak için Ayır’a bırakın. Ekran kenarı Plasma’nın yaslama işlevini korur."
             : "Press + or hold a window or preview over another card to group side by side. Drop onto Detach to remove one window. The screen edge still tiles windows.");

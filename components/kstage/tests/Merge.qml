@@ -9,8 +9,12 @@ Loader {
     property var destination
     property var current
     property var touch
+    property rect parkedGeometry
+    property rect activeGeometry
+    property var activeWindow
     property int step: 0
     TestEvent { id: events }
+    function geometry(w) { return Qt.rect(w.x, w.y, w.width, w.height) }
     function check(ok, name) {
         if (!ok) {
             timer.stop()
@@ -82,23 +86,64 @@ Loader {
                 root.edge = 0
                 break
             case 16:
-                // Feed the same coordinates as an interactive title-bar move.
-                root.moveOutput = strip.output
+                // Feed the drop controller from the same positions a title-bar move uses.
                 root.movePoint = Qt.point(strip.x + 42, strip.y + y)
                 root.movingWindow = test.current
                 break
             case 17:
-                test.check(strip.mergeTarget === test.sourceWindow, "title-bar-hover")
+                test.check(strip.dropTarget === test.sourceWindow, "title-bar-hover")
                 break
             case 20:
-                test.check(root.mergedWindow === test.current && strip.foreground.length === 2 &&
-                           strip.foreground.includes(test.sourceWindow) && test.destination.minimized,
-                           "title-bar-moves-only-one")
+                test.check(!test.current.minimized && test.sourceWindow.minimized, "hover-keeps-desktop-grab")
                 root.finishMove(test.current, strip.output, root.movePoint, Qt.rect(-1, -1, 1, 1))
                 break
             case 21:
-                test.check(!root.mergedWindow && !root.movingWindow &&
-                           test.current.x + test.current.width <= test.sourceWindow.x, "move-finish-tiles")
+                test.check(!root.movingWindow && strip.foreground.length === 2 &&
+                           strip.foreground.includes(test.sourceWindow) && test.destination.minimized &&
+                           test.current.x + test.current.width <= test.sourceWindow.x, "title-bar-drop-moves-only-one")
+                root.movePoint = Qt.point(strip.area.x + strip.area.width / 2, strip.area.y + 35)
+                root.movingWindow = test.current
+                break
+            case 22:
+                test.check(strip.overNewStage(root.movePoint), "new-stage-target")
+                // KWin restores the pre-move coordinates when Escape cancels a move.
+                root.finishMove(test.current, strip.output, root.movePoint, test.current.frameGeometry)
+                break
+            case 23:
+                test.check(!strip.overNewStage(root.movePoint) && !test.current.minimized, "canceled-drop")
+                root.movingWindow = test.current
+                root.finishMove(test.current, strip.output, root.movePoint, Qt.rect(-1, -1, 1, 1))
+                break
+            case 24:
+                test.check(test.current.minimized && strip.foreground.length === 1 &&
+                           strip.foreground[0] === test.sourceWindow &&
+                           strip.groups.some(row => row.length === 1 && row[0] === test.current), "new-stage-is-separate")
+                break
+            case 25:
+                strip.revealByTouch()
+                break
+            case 26:
+                events.mousePress(surface, 42, y, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, 42, next, 5, Qt.LeftButton, Qt.NoModifier)
+                test.check(!!strip.mergeTarget, "preview-drag-target")
+                events.mouseRelease(surface, 42, next, Qt.LeftButton, Qt.NoModifier, 0)
+                break
+            case 27:
+                test.check(strip.foreground.length === 2 && test.sourceWindow.minimized, "preview-quick-drop")
+                root.tileOnAdd = false
+                strip.revealByTouch()
+                break
+            case 28: {
+                const card = strip.findCard(test.sourceWindow)
+                test.activeWindow = strip.foreground[0]
+                test.activeGeometry = test.geometry(test.activeWindow)
+                test.parkedGeometry = test.geometry(test.sourceWindow)
+                events.mouseClick(surface, card.x + card.width - 22, card.y + 20, Qt.LeftButton, Qt.NoModifier, 0)
+                break
+            }
+            case 29:
+                test.check(strip.foreground.length === 3 && test.geometry(test.sourceWindow) === test.parkedGeometry &&
+                           test.geometry(test.activeWindow) === test.activeGeometry, "plus-preserves-window-geometry")
                 timer.stop()
                 test.active = false
                 test.check(true, "unload")

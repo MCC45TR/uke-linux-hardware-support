@@ -110,7 +110,7 @@ Loader {
                 events.mouseRelease(surface, 180, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 6) {
                 test.check(!test.chosen.minimized && !test.third.minimized, "drag-join")
-                test.check(!strip.lifted && strip.ukeStagePulled && strip.ukeStageMillis > 0 &&
+                test.check(!strip.lifted && strip.ukeStageMillis > 0 &&
                            Math.abs(strip.ukeStageX - strip.x - test.released.x - test.released.width / 2) < 1 &&
                            Math.abs(strip.ukeStageY - strip.y - test.released.y - test.released.height / 2) < 1,
                            "drag-release-origin")
@@ -155,9 +155,13 @@ Loader {
                 root.popups = []
                 const y = strip.y + strip.contentTop + 40
                 const old = Qt.rect(-1,-1,1,1)
+                root.movePoint = Qt.point(strip.x + 1, y)
+                root.movingWindow = test.third
                 root.finishMove(test.third, strip.output, Qt.point(strip.x + 1, y), old)
                 test.check(!root.command && !strip.cardAt(Qt.point(strip.x + 50,
                     strip.y + strip.contentTop + strip.cardHeight + 1)), "edge-and-gap-pass-through")
+                root.movePoint = Qt.point(strip.x + 45, y)
+                root.movingWindow = test.third
                 root.finishMove(test.third, strip.output, Qt.point(strip.x + 45, y), old)
                 test.check(root.command === root.dropWindow && root.pending === test.second, "window-to-card")
             } else if (test.step === 16) {

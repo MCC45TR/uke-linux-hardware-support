@@ -10,9 +10,7 @@ Item {
     property var clients: []
     property var popups: []
     property var movingWindow: null
-    property var moveOutput: null
     property point movePoint
-    property var mergedWindow: null
     readonly property var detachedFrames: new Map()
     property var pendingSource: null
     property int edge: 0
@@ -31,10 +29,12 @@ Item {
     property int previewScale: 100
     property int maxGroups: 6
     property int transitionMs: 285
+    property int motionCurve: Easing.InOutSine
     property bool desktopClick: true
     property bool center: true
     property bool flat: true
     property bool groupButton: true
+    property bool tileOnAdd: true
     property bool touchEdge: true
     property bool rememberOrder: true
     property var pending: null
@@ -60,11 +60,14 @@ Item {
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
         maxGroups = engine.number("MaxGroups", 6, 2, 8)
         transitionMs = engine.number("TransitionMs", 285, 100, 500)
+        motionCurve = [Easing.InOutSine, Easing.InOutCubic, Easing.InOutQuad, Easing.OutCubic]
+            [engine.number("MotionCurve", 0, 0, 3)]
         spacing = engine.number("Spacing", 8, 0, 64)
         tilt = engine.number("Tilt", 32, 5, 60)
         center = engine.setting("Center", true)
         flat = engine.setting("Flat", true)
         groupButton = engine.setting("GroupButton", true)
+        tileOnAdd = engine.setting("TileOnAdd", true)
         touchEdge = engine.setting("TouchEdge", true)
         rememberOrder = engine.setting("RememberOrder", true)
         desktopClick = engine.setting("Desktop", true)
@@ -107,32 +110,31 @@ Item {
         popups = list
     }
     function finishMove(w, startOutput, point, original) {
-        const merged = mergedWindow === w
-        mergedWindow = null
+        const tracked = movingWindow === w
+        let strip = null
+        for (let i = 0; tracked && i < strips.count; ++i) {
+            const candidate = strips.objectAt(i)
+            if (candidate && candidate.output === w.output) {
+                strip = candidate
+                break
+            }
+        }
+        const canDrop = strip && strip.canDropWindow && !w.maximizeMode && !w.tile &&
+            (w.output !== startOutput || w.x !== original.x || w.y !== original.y)
+        // Read the current targets before hiding the drag-only surfaces.
+        const target = canDrop && strip.cardAt(point)
+        const aside = canDrop && (strip.overNewStage(point) || strip.overDetach(point))
         movingWindow = null
-        moveOutput = null
-        if (!running || !normal(w) || w.output !== startOutput || w.maximizeMode || w.tile ||
-            (w.x === original.x && w.y === original.y)) return
-        for (let i = 0; i < strips.count; ++i) {
-            const strip = strips.objectAt(i)
-            if (!strip || strip.output !== startOutput) continue
-            if (merged) {
-                // KWin owns the grabbed frame until the interactive move ends.
-                if (strip.foreground.includes(w) && strip.foreground.length > 1)
-                    strip.arrange(strip.foreground, [w])
-                return
-            }
-            const target = strip.cardAt(point)
-            if (target && !target.deleted && engine.owned(target)) {
-                strip.revealed = false
-                request(dropWindow, target, w)
-            } else if (strip.overDetach(point) && strip.foreground.includes(w)) {
-                strip.revealed = false
-                // Keep the real drop frame until the minimize animation has
-                // left the desktop. Restore the old placement on the way back.
-                detachedFrames.set(w, original)
-                request(detach, w)
-            }
+        if (!canDrop) return
+        if (aside) {
+            strip.revealed = false
+            // Use the drop frame for the animation. On the same output,
+            // restore the pre-drag placement when the window reopens.
+            if (w.output === startOutput) detachedFrames.set(w, original)
+            request(detach, w, w)
+        } else if (target && target !== w && normal(target) && engine.owned(target)) {
+            strip.revealed = false
+            request(dropWindow, target, w)
         }
     }
     function restoreDetached(w) {
@@ -195,7 +197,10 @@ Item {
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
                 // Select a parked source in the model only. A single visual
                 // refresh then moves just that member to the destination.
-                if (op === dropWindow && engine.owned(source) && local.includes(source) && local.includes(target))
+                if (op === dropWindow && local.includes(source) && local.includes(target) &&
+                    !strip.foreground.includes(source))
+                    engine.plan(scope, local, single, select, source)
+                if (op === detach && source === target && local.includes(source) && !strip.foreground.includes(source))
                     engine.plan(scope, local, single, select, source)
                 const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source)
                 const front = groups[0]
@@ -253,8 +258,6 @@ Item {
         pending = null
         pendingSource = null
         movingWindow = null
-        moveOutput = null
-        mergedWindow = null
         command = 0
         if (running) request(select, owner(WM.Workspace.activeWindow))
         else restoreAll()
@@ -306,18 +309,12 @@ Item {
                 else root.schedule()
             }
             function onInteractiveMoveResizeStarted() {
-                wasMoving = root.running && modelData.move
+                wasMoving = root.running && modelData.move && root.normal(modelData) && !modelData.fullScreen
                 if (!wasMoving) return
                 startOutput = modelData.output
-                root.moveOutput = startOutput
-                root.movePoint = Qt.point(-1, -1)
-                root.mergedWindow = null
+                root.movePoint = WM.Workspace.cursorPos
                 root.movingWindow = modelData
                 original = Qt.rect(modelData.x, modelData.y, modelData.width, modelData.height)
-            }
-            function onFrameGeometryChanged() {
-                if (wasMoving && root.movingWindow === modelData)
-                    root.movePoint = WM.Workspace.cursorPos
             }
             function onInteractiveMoveResizeFinished() {
                 if (wasMoving) root.finishMove(modelData, startOutput, WM.Workspace.cursorPos, original)
@@ -332,6 +329,11 @@ Item {
             function onSkipSwitcherChanged() { root.schedule() }
             function onFullScreenChanged() { root.schedule() }
         }
+    }
+    Connections {
+        target: WM.Workspace
+        enabled: !!root.movingWindow
+        function onCursorPosChanged() { root.movePoint = WM.Workspace.cursorPos }
     }
     Connections {
         target: WM.Workspace

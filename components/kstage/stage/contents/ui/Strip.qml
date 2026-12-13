@@ -26,7 +26,6 @@ Window {
     property real pointerY: 0
     property real wheelRemainder: 0
     property bool ukeStageFlight: false
-    property bool ukeStagePulled: false
     property int ukeStageMillis: 0
     property real ukeStageX: 0
     property real ukeStageY: 0
@@ -35,6 +34,7 @@ Window {
     // The two effects run in separate JS engines. Only pass primitive values.
     property string ukeStageLayouts: ""
     readonly property int ukeStageDuration: controller.transitionMs
+    readonly property int ukeStageEasing: controller.motionCurve
     readonly property int motionTime: Kirigami.Units.longDuration > 0 ? (ukeStageMillis || ukeStageDuration) : 0
     onUkeStageDurationChanged: ukeStageMillis = 0
     readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
@@ -78,7 +78,7 @@ Window {
     property real viewRow: panning ? fingerRow : start
     Behavior on viewRow {
         enabled: !strip.panning
-        NumberAnimation { id: coast; duration: strip.motionTime * 0.68; easing.type: Easing.OutCubic }
+        NumberAnimation { id: coast; duration: strip.motionTime * 0.68; easing.type: strip.ukeStageEasing }
     }
     readonly property bool scrollingRows: panning || coast.running
     readonly property int firstRow: Math.floor(viewRow)
@@ -92,16 +92,57 @@ Window {
         (w.onAllDesktops || !w.desktops.length || w.desktops.includes(WM.Workspace.currentDesktopForScreen(output))) &&
         (!w.activities.length || w.activities.includes(WM.Workspace.currentActivity)) &&
         intersects(w))
-    readonly property bool movingHere: !!controller.movingWindow && !controller.mergedWindow &&
-        controller.moveOutput === output && controller.movingWindow.output === output &&
+    readonly property bool canDropWindow: controller.running && controller.includesScreen(output) &&
+        controller.normal(controller.movingWindow) && !controller.movingWindow.fullScreen &&
+        controller.movingWindow.output === output && !blocked && !fullscreen
+    readonly property bool movingHere: canDropWindow &&
         inward(controller.movePoint.x - x, controller.movePoint.y - y) >= 0 &&
         inward(controller.movePoint.x - x, controller.movePoint.y - y) <= thickness + 60
-    readonly property var dropTarget: movingHere ? cardAt(controller.movePoint) : null
+    readonly property var dropTarget: movingHere && !overNewStage(controller.movePoint) ?
+        cardAt(controller.movePoint) : null
+    function overNewStage(point) {
+        return newStage.visible && point.x >= newStage.x && point.x < newStage.x + newStage.width &&
+            point.y >= newStage.y && point.y < newStage.y + newStage.height
+    }
+    Window {
+        id: newStage
+        transientParent: null
+        title: "KStage"
+        flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint |
+               Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+        color: "transparent"
+        visible: strip.canDropWindow && strip.area.width > 0 && strip.area.height > 0
+        width: Math.max(1, Math.min(232, strip.area.width - 32))
+        height: strip.tablet ? 56 : 46
+        x: Math.round(strip.area.x + (strip.area.width - width) / 2)
+        // Keep a top-mounted strip's cards reachable and leave KWin's edge free.
+        y: strip.area.y + 16 + (strip.edge === 2 && strip.available ? strip.thickness : 0)
+        Rectangle {
+            anchors.fill: parent
+            readonly property bool hot: strip.overNewStage(strip.controller.movePoint)
+            radius: 12
+            color: hot ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
+            border.width: hot ? 2 : 1
+            border.color: Kirigami.Theme.highlightColor
+            Behavior on color {
+                ColorAnimation { duration: strip.motionTime / 2; easing.type: strip.ukeStageEasing }
+            }
+            Text {
+                anchors.fill: parent
+                anchors.margins: 8
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                text: Qt.locale().name.startsWith("tr") ? "+ Yeni Stage'e ekle" : "+ Add to new Stage"
+                color: parent.hot ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                font: Kirigami.Theme.defaultFont
+            }
+        }
+    }
     property real pointerX: 0
     property var dragHandle: null
     readonly property var mergeTarget: {
         if (!wanted || !visible || scrollingRows || menuOpen) return null
-        if (dropTarget && foreground.includes(controller.movingWindow)) return dropTarget
         if (!dragHandle || !dragHandle.pressed || !lifted || dragTo < 0 || dragTo === dragFrom ||
             pointerX < 16 || pointerX >= thickness + 3 || dragTo >= groups.length) return null
         // Use the original slot, not a neighbour animated aside for sorting.
@@ -124,22 +165,17 @@ Window {
         to: 1
         duration: 600
         onFinished: {
-            const target = strip.mergeTarget
-            const source = strip.dragHandle ? strip.lifted : strip.controller.movingWindow
-            if (!target || target.deleted || !source || source.deleted || !strip.stateModel.owned(target) ||
-                !strip.groups.some(row => row.includes(target))) return
-            if (strip.dragHandle) {
-                if (!strip.stateModel.owned(source) || !strip.groups.some(row => row.includes(source))) return
-                strip.dropLift(true, -1)
-                strip.dragHandle.finish()
-            } else {
-                if (source.tile || source.maximizeMode || !strip.foreground.includes(source)) return
-                if (source.move && strip.cardAt(WM.Workspace.cursorPos) !== target) return
-                strip.controller.mergedWindow = source
-            }
-            strip.revealed = false
-            strip.controller.request(strip.controller.dropWindow, target, source)
+            if (strip.mergePreview(strip.lifted, strip.mergeTarget)) strip.dragHandle.finish()
         }
+    }
+    function mergePreview(source, target) {
+        if (!source || source.deleted || !target || target.deleted ||
+            !stateModel.owned(source) || !stateModel.owned(target) ||
+            !groups.some(row => row.includes(source)) || !groups.some(row => row.includes(target))) return false
+        dropLift(true, -1)
+        revealed = false
+        controller.request(controller.dropWindow, target, source)
+        return true
     }
     readonly property bool covered: foreground.some(w => w && !w.deleted && (w.fullScreen || intersects(w)))
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
@@ -253,7 +289,7 @@ Window {
         from: 0
         to: 1
         duration: Math.round(strip.motionTime * 0.76)
-        easing.type: Easing.OutCubic
+        easing.type: strip.ukeStageEasing
         onFinished: strip.clearLift()
     }
     Timer {
@@ -501,7 +537,7 @@ Window {
     function cardAt(point) {
         // Leave the physical screen border and all inter-card gaps to KWin.
         const dx = inward(point.x - x, point.y - y)
-        if (blocked || !visible || fullscreen || dx < 16 || dx >= thickness + 3) return null
+        if (blocked || !visible || !wanted || fullscreen || scrollingRows || menuOpen || dx < 16 || dx >= thickness + 3) return null
         for (let i = 0; i < cards.count; ++i) {
             const card = cards.itemAt(i)
             if (!card || !card.present) continue
@@ -599,8 +635,7 @@ Window {
     function setDestination(rows, w, previousStart = start, top = contentTop, origin = null) {
         const index = rows.findIndex(row => row.includes(w))
         let rect = slotBounds(rows, w, index, previousStart, top)
-        ukeStagePulled = w.minimized && handingOff && liftRow.includes(w)
-        if (ukeStagePulled) {
+        if (w.minimized && handingOff && liftRow.includes(w)) {
             const layer = Math.max(0, Math.min(2, liftRow.indexOf(w)))
             rect = Qt.rect(liftRect.x + liftRect.width * layer * 0.092,
                 liftRect.y - liftRect.height * layer * 0.057, liftRect.width, liftRect.height)
@@ -698,10 +733,10 @@ Window {
         transform: Translate {
             x: strip.wanted || strip.horizontal ? 0 : strip.farSide ? strip.width : -strip.width
             y: strip.wanted || !strip.horizontal ? 0 : strip.farSide ? strip.height : -strip.height
-            Behavior on y { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
-            Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
+            Behavior on y { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
+            Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
         }
-        Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
+        Behavior on opacity { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
         Rectangle {
             // Keep the position indicator outside the card drop targets.
             readonly property real span: strip.count * strip.pitch - strip.controller.spacing
@@ -713,7 +748,7 @@ Window {
             radius: 1.5
             color: "#66000000"
             opacity: strip.count && strip.count < strip.groups.length ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
+            Behavior on opacity { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
             Rectangle {
                 readonly property real portion: strip.count / Math.max(1, strip.groups.length)
                 readonly property real progress: strip.viewRow / Math.max(1, strip.groups.length)
@@ -729,7 +764,7 @@ Window {
             id: parkGroup
             enabled: strip.footer > 0
             opacity: enabled ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
+            Behavior on opacity { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
             readonly property rect box: strip.cell(3, strip.contentTop + strip.count * strip.pitch + 4,
                                                       strip.thickness, strip.tablet ? 56 : 48)
             x: box.x
@@ -835,7 +870,7 @@ Window {
                         property: "perspective"
                         to: 1
                         duration: strip.motionTime * 0.48
-                        easing.type: Easing.InOutSine
+                        easing.type: strip.ukeStageEasing
                     }
                 }
                 function retire() {
@@ -857,11 +892,11 @@ Window {
                 scale: present ? 1 : 0.96
                 Behavior on opacity {
                     enabled: !card.inFlight && !card.liftedAway && !strip.scrollingRows
-                    NumberAnimation { duration: strip.motionTime; easing.type: card.present ? Easing.InExpo : Easing.OutExpo }
+                    NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing }
                 }
                 Behavior on scale {
                     enabled: !strip.scrollingRows
-                    NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing }
                 }
                 readonly property var icons: {
                     const seen = new Set()
@@ -873,14 +908,14 @@ Window {
                         return true
                     }).slice(0, 4)
                 }
-                readonly property bool hot: present && !meet.running && !inFlight && (hit.containsMouse || hit.pressed || pair.containsMouse)
+                readonly property bool hot: present && !meet.running && !inFlight &&
+                    (hit.containsMouse || hit.pressed || pair.containsMouse || members.includes(strip.dropTarget))
                 onHotChanged: {
                     if (hot) strip.expanded = card
                     else if (strip.expanded === card) strip.expanded = null
                 }
                 onPositionChanged: if (strip.expanded === card) Qt.callLater(strip.updateMask)
                 readonly property int depth: Math.min(3, members.length)
-                readonly property int iconSize: Math.round(Math.min(width * 0.31, (width - 8) / Math.max(1, icons.length)))
                 readonly property int shifted: {
                     if (strip.mergeTarget || strip.dragFrom < 0 || strip.dragTo < 0 || held) return slot
                     const position = slot + strip.start
@@ -893,7 +928,7 @@ Window {
                 y: strip.horizontal ? strip.crossStart : position
                 Behavior on position {
                     enabled: card.present && !strip.scrollingRows
-                    NumberAnimation { duration: strip.motionTime * (strip.dragging ? 0.58 : 1); easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: strip.motionTime * (strip.dragging ? 0.58 : 1); easing.type: strip.ukeStageEasing }
                 }
                 z: hot ? 2 : 1
                 width: strip.cardWidth
@@ -924,12 +959,12 @@ Window {
                     id: pile
                     anchors.fill: parent
                     property real tilt: strip.controller.flat || card.hot ? 0 : strip.controller.tilt
-                    Behavior on tilt { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
+                    Behavior on tilt { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
                     scale: card.highlight ? 0.88 : card.hot ? 1.10 : 1
                     transformOrigin: [Item.Left, Item.Right, Item.Top, Item.Bottom][strip.edge]
                     property real spread: card.hot && card.members.length > 1 ? 1 : 0
-                    Behavior on spread { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
+                    Behavior on spread { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
+                    Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
                     transform: Rotation {
                         origin.x: strip.horizontal ? card.width / 2 : strip.farSide ? card.width - 5 : 5
                         origin.y: !strip.horizontal ? card.height / 2 : strip.farSide ? card.height - 5 : 5
@@ -959,12 +994,14 @@ Window {
                     visible: strip.controller.showIcons
                     x: strip.edge === 1 ? card.width - width - 3 : 3
                     y: strip.edge === 3 ? 6 : card.height - height - 6
-                    spacing: 2
+                    spacing: card.hot ? 4 : 1
+                    readonly property int iconSize: Math.floor(Math.min(card.width * (card.hot ? 0.31 : 0.23),
+                        (card.width - 8 - Math.max(0, card.icons.length - 1) * spacing) / Math.max(1, card.icons.length)))
                     Repeater {
                         model: badges.visible ? card.icons : []
                         delegate: Kirigami.Icon {
                             required property var modelData
-                            width: card.iconSize
+                            width: badges.iconSize
                             height: width
                             source: modelData ? modelData.icon : "application-x-executable"
                         }
@@ -1046,7 +1083,7 @@ Window {
                     onPressed: mouse => {
                         strip.menuClient = null
                         strip.clearLift()
-                        const badge = Math.floor((hit.x + mouse.x - badges.x) / (card.iconSize + badges.spacing))
+                        const badge = Math.floor((hit.x + mouse.x - badges.x) / (badges.iconSize + badges.spacing))
                         chosen = (badges.visible && mouse.y >= badges.y && mouse.y <= badges.y + badges.height &&
                                   badge >= 0 && badge < card.icons.length) ? card.icons[badge] : card.members[0]
                         if (pile.spread > 0.9 && chosen === card.members[0] &&
@@ -1118,6 +1155,10 @@ Window {
                         const accept = dragged ? canDrop(mouse) : hit.contains(Qt.point(mouse.x, mouse.y))
                         const add = dragged || (mouse.modifiers & Qt.ShiftModifier)
                         const lift = !!client && strip.lifted === client
+                        if (sort && mouse.button === Qt.LeftButton && strip.mergePreview(client, strip.mergeTarget)) {
+                            finish()
+                            return
+                        }
                         if (sort && client && !client.deleted) strip.moveCard(client, to)
                         if (lift) strip.dropLift(!sort && !handled && accept && mouse.button === Qt.LeftButton, sort ? to : -1)
                         finish()
@@ -1140,13 +1181,16 @@ Window {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     Accessible.role: Accessible.Button
-                    Accessible.name: Qt.locale().name.startsWith("tr") ? "Gruba ekle ve yan yana aç" :
-                                                                         "Add to group and arrange side by side"
+                    readonly property bool turkish: Qt.locale().name.startsWith("tr")
+                    Accessible.name: strip.controller.tileOnAdd ?
+                        (turkish ? "Gruba ekle ve yan yana aç" : "Add to group and arrange side by side") :
+                        (turkish ? "Gruba ekle" : "Add to group")
                     function add() {
                         const w = card.members[0]
                         if (!w || w.deleted) return
                         strip.revealed = false
-                        strip.controller.request(strip.controller.joinAndTile, w)
+                        strip.controller.request(strip.controller.tileOnAdd ?
+                            strip.controller.joinAndTile : strip.controller.join, w)
                     }
                     Accessible.onPressAction: add()
                     onClicked: add()

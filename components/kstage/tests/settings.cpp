@@ -78,6 +78,12 @@ int main(int argc, char **argv) {
     QTest::keyClick(speed, Qt::Key_Right);
     app.processEvents();
     if (duration->value() != 312 || !kcm->needsSave()) qFatal("Speed adjustment");
+    auto *curve = panel->findChild<QComboBox *>("kcfg_MotionCurve");
+    if (!curve || curve->count() != 4 || curve->currentIndex() != 0) qFatal("Animation curve defaults");
+    curve->setCurrentIndex(1);
+    auto *tile = panel->findChild<QCheckBox *>("kcfg_TileOnAdd");
+    if (!tile || !tile->isChecked()) qFatal("Automatic tiling default");
+    tile->setChecked(false);
     prefs->group("CardOrder").writeEntry("test", "key");
     prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
@@ -125,6 +131,8 @@ int main(int argc, char **argv) {
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
     if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
+    if (group.readEntry("MotionCurve", -1) != 1) qFatal("Animation curve persistence");
+    if (group.readEntry("TileOnAdd", true)) qFatal("Automatic tiling preference persistence");
     if (group.readEntry("Edge", 0) != 3 || group.readEntry("ShowIcons", true) ||
         group.readEntry("Display", QString()) != "DP-42") qFatal("Placement not saved");
     if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
@@ -133,12 +141,14 @@ int main(int argc, char **argv) {
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
         qFatal("Changes were not saved");
     kcm->defaults();
+    if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");
     if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");
     if (speed->value() != 215 || scale->value() != 4 || !flat->isChecked() || !remember->isChecked()) qFatal("Defaults failed");
     kcm->load();
     if (edge->currentIndex() != 3 || icons->isChecked() || display->currentData() != "DP-42")
         qFatal("Disconnected display was lost");
     if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || remember->isChecked()) qFatal("Reset failed");
+    if (curve->currentIndex() != 1 || tile->isChecked()) qFatal("Animation and tiling preferences load");
     motion->setChecked(false);
     kcm->save();
     kwin.reparseConfiguration();

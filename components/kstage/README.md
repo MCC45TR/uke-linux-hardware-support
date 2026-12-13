@@ -1,4 +1,4 @@
-# KStage 2.7.0
+# KStage 2.8.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -12,7 +12,7 @@ Version 2 replaces the separate launcher and executable with this module.
 Upgrading from `uke-stage` preserves effect IDs, shortcuts and preferences.
 Under **Windows**, drag **Animation speed** toward **Fast** for shorter transitions
 or **Slow** for longer ones. You can also type a duration between 100 and 500 ms
-(default 285 ms). Apply the setting to update the strip and window transitions.
+(default 285 ms). Choose an **Animation curve** for both the strip and window transitions.
 Select **KStage Motion** in the gear dialog to animate transitions. Clear the box to restore your previous built-in
 animation. For third-party minimize effects use Plasma's Animations page.
 
@@ -24,17 +24,20 @@ animation. For third-party minimize effects use Plasma's Animations page.
 - Previews keep their aspect ratios and share an eight-pixel inset from the
   chosen work-area edge. Hover a group to see its windows side by side.
   Moving away stacks them again without changing the desktop layout.
-- Press **+** on a preview to open it beside the current window. Larger groups
-  use a grid. Switching away and back restores the group together. You can resize
+- Press **+** on a preview to add it to the current Stage. Turn off
+  **Tile windows automatically when adding with +** under **Windows** to keep
+  the windows' positions and sizes. With tiling enabled, larger groups use a grid. Switching away and back restores the group together. You can resize
   the windows afterwards. Applications may enforce minimum or fixed sizes.
   **Set aside** parks the whole group even when no other previews remain.
 - Click a preview to switch groups. Shift-click or drag it inward
   to join without rearranging. The preview grows under your finger as you
   pull it out. Release to open it from that position or drag back to cancel.
-  Drag a window by its title bar or drag a preview over another card.
-  Hold it there for 600 ms to open the group, then release to finish tiling.
-  Only the dragged window joins the target group. Moving off the target
-  before the bar fills cancels the wait. A quick title-bar drop still works.
+  When you drag a window by its title bar, **Add to new Stage** appears near the
+  top of the work area. Drop there to set the window aside in its own Stage.
+  Drop on an existing preview to join that group and arrange its windows.
+  You can also hold a dragged preview over another card for 600 ms to merge,
+  or release the preview onto that card. Only the dragged window joins the group.
+  Moving away before the progress bar fills cancels the wait.
   On a scrollable strip, hold the preview briefly before dragging by touch. The screen edge remains available for Plasma tiling.
   To detach a single window, drag it onto **Detach** after the cards or
   assign the **Detach window** shortcut.
@@ -60,7 +63,7 @@ animation. For third-party minimize effects use Plasma's Animations page.
   10% steps. The strip limits the visible group count to the available space.
 - Swipe inward from the selected touchscreen edge to reveal a hidden strip for
   five seconds. Disable this gesture under **Windows** if another action uses it.
-  Tap **+** to arrange a pair or **Set aside** to move the whole group away.
+  Tap **+** to add a window or **Set aside** to move the whole group away.
 - Groups last for the current session. Disabling grouping restores windows
   hidden by KStage. Windows minimized manually stay minimized.
 

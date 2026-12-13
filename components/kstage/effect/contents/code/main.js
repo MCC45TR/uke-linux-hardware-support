@@ -5,16 +5,18 @@
 // the live source rectangle before the card can be reused for the next row.
 function destination(w) {
     let durationMs = 285;
+    let curve = QEasingCurve.InOutSine;
     for (const item of effects.stackingOrder) {
         const rail = item.internalWindow;
         if (!rail || !rail.ukeStageDuration || item.screen !== w.screen) continue;
         durationMs = rail.ukeStageDuration;
+        curve = rail.ukeStageEasing ?? curve;
         if (rail.ukeStageFlight) {
             const duration = Math.max(1, animationTime(rail.ukeStageDuration));
             rail.ukeStageMillis = duration;
             rail.flightAccepted = true;
             return {x: rail.ukeStageX, y: rail.ukeStageY, width: rail.ukeStageWidth,
-                    height: rail.ukeStageHeight, duration, pulled: rail.ukeStagePulled};
+                    height: rail.ukeStageHeight, duration, curve};
         }
     }
     // External activation, for example via the task manager, can unpark
@@ -22,12 +24,13 @@ function destination(w) {
     const duration = Math.max(1, animationTime(durationMs));
     if (!w.minimized && w.ukeParkedAt) {
         w.ukeParkedAt.duration = duration;
+        w.ukeParkedAt.curve = curve;
         return w.ukeParkedAt;
     }
     const icon = w.iconGeometry;
     if (icon.width && icon.height)
-        return {x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, width: icon.width, height: icon.height, duration, icon: true};
-    return {x: w.x + w.width / 2, y: w.y + w.height, width: 1, height: 1, duration, icon: true};
+        return {x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, width: icon.width, height: icon.height, duration, curve, icon: true};
+    return {x: w.x + w.width / 2, y: w.y + w.height, width: 1, height: 1, duration, curve, icon: true};
 }
 
 function pair(value1, value2) { return {value1, value2}; }
@@ -74,11 +77,10 @@ function travel(w, from, to, ms, out, curve) {
     // A real Stage target supplies the underlying live image. Only fade
     // while minimizing to the desktop's ordinary task-manager icon.
     if (from.icon || to.icon) {
-        tracks.push({type: Effect.Opacity, from: out ? 1 : 0, to: out ? 0 : 1,
-                     curve: out ? QEasingCurve.InExpo : QEasingCurve.OutExpo});
+        tracks.push({type: Effect.Opacity, from: out ? 1 : 0, to: out ? 0 : 1});
     }
     const ids = animate({window: w, duration: ms, curve, keepAlive: false, animations: tracks});
-    w.ukeTravel = {ids, absolute, to, end: Date.now() + ms, out};
+    w.ukeTravel = {ids, absolute, to, end: Date.now() + ms, out, curve};
 }
 
 function fly(w) {
@@ -91,8 +93,7 @@ function fly(w) {
     const small = {x: card.x, y: card.y, width: w.width * factor, height: w.height * factor, icon: card.icon};
     w.ukeParkedAt = out && !card.icon ? card : null;
     travel(w, out ? desktop : small, out ? small : desktop,
-           card.duration, out,
-           card.pulled ? QEasingCurve.OutCubic : QEasingCurve.InOutSine);
+           card.duration, out, card.curve);
 }
 
 function reflow(w, old) {
@@ -100,14 +101,15 @@ function reflow(w, old) {
         effects.hasActiveFullScreenEffect || !w.width || !w.height) return;
     const live = w.ukeTravel;
     if (live && !live.out && Date.now() < live.end) {
-        travel(w, frame(old), frame(w), Math.max(60, live.end - Date.now()), false, QEasingCurve.OutCubic);
+        travel(w, frame(old), frame(w), Math.max(60, live.end - Date.now()), false, live.curve);
         return;
     }
     for (const item of effects.stackingOrder) {
         const rail = item.internalWindow;
         if (!rail || item.screen !== w.screen || !rail.ukeStageLayouts ||
             !rail.ukeStageLayouts.includes("|" + [old.x, old.y, old.width, old.height].join(",") + "|")) continue;
-        travel(w, frame(old), frame(w), Math.max(1, animationTime(rail.ukeStageDuration)), false, QEasingCurve.OutCubic);
+        travel(w, frame(old), frame(w), Math.max(1, animationTime(rail.ukeStageDuration)), false,
+               rail.ukeStageEasing ?? QEasingCurve.OutCubic);
         return;
     }
 }
