@@ -36,8 +36,7 @@ struct P010Rows {
 // Share bounded strips so a slower CPU cannot hold half the picture.
 class P010Transfer {
     static constexpr std::size_t strip = 32;
-    static constexpr std::size_t max_workers = 3;
-    std::array<std::thread, max_workers> workers_;
+    std::array<std::thread, 3> workers_;
     std::mutex lock_;
     std::condition_variable work_, idle_;
     std::size_t generation_ = 0, active_ = 0, started_ = 0;
@@ -88,13 +87,11 @@ class P010Transfer {
     }
 
     // Keep any workers already created if resource limits prevent the rest.
-    void prepare(std::size_t helpers = max_workers) {
+    void prepare() {
         if (tried_)
             return;
         tried_ = true;
         for (auto &worker : workers_) {
-            if (started_ >= helpers)
-                break;
             try {
                 worker = std::thread(&P010Transfer::run, this);
                 ++started_;

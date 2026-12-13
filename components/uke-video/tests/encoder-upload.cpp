@@ -109,8 +109,8 @@ int main() {
     assert(reader >= 0 && writer >= 0);
     using O = MemoryOrigin;
     assert(unsetenv("IRIS_VAAPI_COPY") == 0);
-    verify(O::MsmWriteCombined, O::MsmCoherent, true, 60, 3840, 3840);
-    verify(O::MsmWriteCombined, O::MsmCoherent, true, 60, 4096, 3968);
+    verify(O::MsmWriteCombined, O::MsmCoherent, false, 60, 3840, 3840);
+    verify(O::MsmWriteCombined, O::MsmCoherent, false, 60, 4096, 3968);
     verify(O::Iris, O::MsmWriteCombined, false, 2, 3840, 3840);
     verify(O::Imported, O::MsmCoherent, false, 2, 3840, 3840);
     verify(O::MsmWriteCombined, O::Iris, false, 2, 3840, 3840);

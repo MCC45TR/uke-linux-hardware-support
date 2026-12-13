@@ -1,0 +1,69 @@
+Subject: [PATCH] Keep a private NV12 input allocation after its second submission
+
+A repeated CPU upload can use the encoder's coherent input directly.
+Transfer the slot after successful queueing and retain job ownership through
+both dequeues. A later PRIME export or VPP transfer first moves the visible
+image back to shareable WC storage without invalidating its image handles.
+
+Base: libva-v4l2 6d03c3f8 with Uke patches 0001 to 0012.
+License: MIT
+
+--- a/src/backend.cpp
++++ b/src/backend.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: MIT
+ #include "internal.hpp"
++#include "encoder-input.hpp"
+ #include <drm_fourcc.h>
+ #include <linux/dma-buf.h>
+@@ -239,4 +240,9 @@
+ }
+ 
++static void prepare_external_input(VADriverContextP ctx, const std::shared_ptr<Surface> &s) {
++    const int fd = ctx->drm_state ? static_cast<drm_state *>(ctx->drm_state)->fd : -1;
++    share_encoder_input(*s, fd);
++}
++
+ static std::shared_ptr<Memory> allocate_undecoded_surface(VADriverContextP ctx, const Surface &s) {
+     // mpv probes GPU import before creating a decoder context. Use an actual
+@@ -769,4 +775,6 @@
+               "VPP surface is in use", VA_STATUS_ERROR_SURFACE_BUSY);
+         try {
++            prepare_external_input(ctx, picture.source);
++            prepare_external_input(ctx, target);
+             c->vpp->scale(picture, target);
+         } catch (const Error &e) {
+@@ -925,4 +933,7 @@
+     synchronize(d, b->parent); check(!b->parent->acquired_handles && !b->parent->mapped_images,
+                                      "image is mapped or acquired", VA_STATUS_ERROR_SURFACE_BUSY);
++    prepare_external_input(ctx, b->parent);
++    check(b->memory->origin != MemoryOrigin::MsmCoherent, "private image buffer",
++          VA_STATUS_ERROR_INVALID_SURFACE);
+     b->acquired_fd = fcntl(b->memory->fd, F_DUPFD_CLOEXEC, 0);
+     check(b->acquired_fd >= 0, "duplicate image DMA-BUF fd"); ++b->parent->acquired_handles;
+@@ -987,9 +998,9 @@
+           VA_STATUS_ERROR_UNSUPPORTED_MEMORY_TYPE);
+     auto s = surface(d, id); synchronize(d, s);
++    prepare_external_input(ctx, s);
+     // GPU producers such as Sunshine render into exported encoder input.
+     // Independent storage is writable: Iris CAPTURE allocations
+     // may still be decoder references and have cached CPU aliases.
+     check(!(flags & VA_EXPORT_SURFACE_WRITE_ONLY) || !s->memory ||
+-              s->memory->origin == MemoryOrigin::MsmCoherent ||
+               s->memory->origin == MemoryOrigin::MsmWriteCombined ||
+               s->memory->origin == MemoryOrigin::DmaHeap ||
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: MIT
+ #include "internal.hpp"
++#include "encoder-input.hpp"
+ #include <linux/videodev2.h>
+ #include <sys/ioctl.h>
+@@ -931,4 +932,6 @@
+         output.coded = {};
+         checked(e.fd, VIDIOC_QBUF, &q.buffer, "encoder QBUF OUTPUT");
++        if (e.import && !direct && retain_encoder_input(*input, e.staging[index]))
++            trace("encoder retained private NV12 surface index=%u", index);
+         e.token = token;
+         e.last_reference = p.reconstruction(s.hevc);
