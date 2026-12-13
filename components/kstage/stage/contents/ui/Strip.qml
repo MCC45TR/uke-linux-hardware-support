@@ -92,10 +92,55 @@ Window {
         (w.onAllDesktops || !w.desktops.length || w.desktops.includes(WM.Workspace.currentDesktopForScreen(output))) &&
         (!w.activities.length || w.activities.includes(WM.Workspace.currentActivity)) &&
         intersects(w))
-    readonly property bool movingHere: !!controller.movingWindow && controller.movingWindow.output === output &&
-        inward(WM.Workspace.cursorPos.x - x, WM.Workspace.cursorPos.y - y) >= 0 &&
-        inward(WM.Workspace.cursorPos.x - x, WM.Workspace.cursorPos.y - y) <= thickness + 60
-    readonly property var dropTarget: movingHere ? cardAt(WM.Workspace.cursorPos) : null
+    readonly property bool movingHere: !!controller.movingWindow && !controller.mergedWindow &&
+        controller.moveOutput === output && controller.movingWindow.output === output &&
+        inward(controller.movePoint.x - x, controller.movePoint.y - y) >= 0 &&
+        inward(controller.movePoint.x - x, controller.movePoint.y - y) <= thickness + 60
+    readonly property var dropTarget: movingHere ? cardAt(controller.movePoint) : null
+    property real pointerX: 0
+    property var dragHandle: null
+    readonly property var mergeTarget: {
+        if (!wanted || !visible || scrollingRows || menuOpen) return null
+        if (dropTarget && foreground.includes(controller.movingWindow)) return dropTarget
+        if (!dragHandle || !dragHandle.pressed || !lifted || dragTo < 0 || dragTo === dragFrom ||
+            pointerX < 16 || pointerX >= thickness + 3 || dragTo >= groups.length) return null
+        // Use the original slot, not a neighbour animated aside for sorting.
+        const local = pointerY - contentTop - (dragTo - start) * pitch
+        if (local < 4 || local >= pitch - controller.spacing - 4) return null
+        const row = groups[dragTo]
+        return row.includes(lifted) ? null : row[0]
+    }
+    property real mergeProgress: 0
+    onMergeTargetChanged: {
+        dwell.stop()
+        mergeProgress = 0
+        if (mergeTarget) dwell.start()
+    }
+    NumberAnimation {
+        id: dwell
+        target: strip
+        property: "mergeProgress"
+        from: 0
+        to: 1
+        duration: 600
+        onFinished: {
+            const target = strip.mergeTarget
+            const source = strip.dragHandle ? strip.lifted : strip.controller.movingWindow
+            if (!target || target.deleted || !source || source.deleted || !strip.stateModel.owned(target) ||
+                !strip.groups.some(row => row.includes(target))) return
+            if (strip.dragHandle) {
+                if (!strip.stateModel.owned(source) || !strip.groups.some(row => row.includes(source))) return
+                strip.dropLift(true, -1)
+                strip.dragHandle.finish()
+            } else {
+                if (source.tile || source.maximizeMode || !strip.foreground.includes(source)) return
+                if (source.move && strip.cardAt(WM.Workspace.cursorPos) !== target) return
+                strip.controller.mergedWindow = source
+            }
+            strip.revealed = false
+            strip.controller.request(strip.controller.dropWindow, target, source)
+        }
+    }
     readonly property bool covered: foreground.some(w => w && !w.deleted && (w.fullScreen || intersects(w)))
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
     readonly property bool available: count > 0 || footer > 0
@@ -270,7 +315,8 @@ Window {
                 id: hint
                 anchors.centerIn: parent
                 readonly property bool turkish: Qt.locale().name.startsWith("tr")
-                text: strip.sorting ? (strip.dragTo + 1) + " / " + strip.groups.length :
+                text: strip.mergeTarget ? (turkish ? "+ Birleştir" : "+ Group") :
+                    strip.sorting ? (strip.dragTo + 1) + " / " + strip.groups.length :
                     !strip.accepting ? (turkish ? "İptal" : "Cancel") :
                     strip.foreground.length ? (turkish ? "+ Gruba ekle" : "+ Add to group") :
                                                (turkish ? "Aç" : "Open")
@@ -836,7 +882,7 @@ Window {
                 readonly property int depth: Math.min(3, members.length)
                 readonly property int iconSize: Math.round(Math.min(width * 0.31, (width - 8) / Math.max(1, icons.length)))
                 readonly property int shifted: {
-                    if (strip.dragFrom < 0 || strip.dragTo < 0 || held) return slot
+                    if (strip.mergeTarget || strip.dragFrom < 0 || strip.dragTo < 0 || held) return slot
                     const position = slot + strip.start
                     if (position > strip.dragFrom && position <= strip.dragTo) return slot - 1
                     if (position < strip.dragFrom && position >= strip.dragTo) return slot + 1
@@ -864,6 +910,16 @@ Window {
                     Behavior on opacity { NumberAnimation { duration: strip.motionTime / 3 } }
                 }
 
+                Rectangle {
+                    visible: card.present && !!strip.mergeTarget && card.members.includes(strip.mergeTarget)
+                    z: 3
+                    x: 4
+                    y: card.height - 7
+                    height: 4
+                    radius: 2
+                    width: (card.width - 8) * strip.mergeProgress
+                    color: Kirigami.Theme.highlightColor
+                }
                 Item {
                     id: pile
                     anchors.fill: parent
@@ -976,6 +1032,7 @@ Window {
                         armed = false
                         showedMenu = false
                         reordering = false
+                        strip.dragHandle = null
                         strip.dragFrom = -1
                         strip.dragTo = -1
                         pulled = false
@@ -1011,7 +1068,7 @@ Window {
                         }
                     }
                     onPositionChanged: mouse => {
-                        if (!pressed) return
+                        if (!pressed || !chosen || !(mouse.buttons & Qt.LeftButton)) return
                         const point = hit.mapToItem(shelf, mouse.x, mouse.y)
                         const dx = strip.inward(point.x, point.y) - originX
                         strip.pointerY = strip.along(point.x, point.y)
@@ -1020,14 +1077,18 @@ Window {
                             armDrag.stop()
                             holdMenu.stop()
                         }
-                        if (armed && Math.abs(dy) > 10 && !reordering) {
+                        const direct = mouse.source === Qt.MouseEventNotSynthesized || strip.count === strip.groups.length
+                        if (!scrolling && !reordering && Math.abs(dy) > 10 &&
+                            (armed || (direct && Math.abs(dy) > Math.abs(dx) && !canDrop(mouse)))) {
                             strip.menuClient = null
                             strip.dragFrom = strip.groups.findIndex(row => row.includes(chosen))
                             reordering = strip.dragFrom >= 0
                         }
                         if (reordering) {
+                            strip.pointerX = strip.inward(point.x, point.y)
                             strip.dragTo = strip.dragIndex(strip.pointerY)
-                            strip.follow(chosen, card, grab, 0, dy, true, true)
+                            strip.dragHandle = hit
+                            strip.follow(chosen, card, grab, dx, dy, true, true)
                             return
                         }
                         if (!pulled && Math.abs(dy) > 17 && Math.abs(dy) > Math.abs(dx)) scrolling = true
@@ -1047,6 +1108,7 @@ Window {
                         finish()
                     }
                     onReleased: mouse => {
+                        if (!chosen) return
                         const client = chosen
                         const sort = reordering
                         const to = strip.dragTo

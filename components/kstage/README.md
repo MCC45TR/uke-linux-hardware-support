@@ -1,4 +1,4 @@
-# KStage 2.6.0
+# KStage 2.7.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -31,9 +31,11 @@ animation. For third-party minimize effects use Plasma's Animations page.
 - Click a preview to switch groups. Shift-click or drag it inward
   to join without rearranging. The preview grows under your finger as you
   pull it out. Release to open it from that position or drag back to cancel.
-  Drop a window by its title bar on a highlighted card to move just that
-  window into the group and arrange
-  them side by side. The screen edge remains available for Plasma tiling.
+  Drag a window by its title bar or drag a preview over another card.
+  Hold it there for 600 ms to open the group, then release to finish tiling.
+  Only the dragged window joins the target group. Moving off the target
+  before the bar fills cancels the wait. A quick title-bar drop still works.
+  On a scrollable strip, hold the preview briefly before dragging by touch. The screen edge remains available for Plasma tiling.
   To detach a single window, drag it onto **Detach** after the cards or
   assign the **Detach window** shortcut.
 - Swipe along the strip or use the wheel over a preview to reach additional groups. Move the pointer

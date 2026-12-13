@@ -343,8 +343,8 @@ public:
         });
         syncSpeed(duration->value());
         explain(general, tr ?
-            "Yan yana açmak için + düğmesine basın veya pencereyi bir karta bırakın. Gruptan çıkarmak için Ayır’a bırakın. Ekran kenarı Plasma’nın yaslama işlevini korur."
-            : "Press + or drop a window onto a card to group side by side. Drop onto Detach to remove one window. The screen edge still tiles windows.");
+            "Yan yana açmak için + düğmesine basın veya pencereyi ya da önizlemesini başka bir kartın üzerinde kısa süre tutun. Gruptan çıkarmak için Ayır’a bırakın. Ekran kenarı Plasma’nın yaslama işlevini korur."
+            : "Press + or hold a window or preview over another card to group side by side. Drop onto Detach to remove one window. The screen edge still tiles windows.");
         general->addStretch();
         auto *strip = page(tr ? "Önizlemeler" : "Previews");
         auto *preview = new StagePreview(&window);

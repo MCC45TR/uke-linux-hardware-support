@@ -20,6 +20,8 @@ sed -i '/^    id: strip$/a\    property alias testCards: cards' "$dir/contents/u
 sed -i '/^                id: card$/a\                property alias testPile: pile' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
 fixture=Session
+export KSTAGE_DISTINCT=0
+if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 export KSTAGE_OUTPUTS=1
 if [[ ${1:-} == --two-displays ]]; then fixture=Displays; export KSTAGE_OUTPUTS=2; fi
 cp "$src/tests/$fixture.qml" "$dir/contents/ui/Session.qml"
@@ -42,7 +44,9 @@ for i in {1..100}; do
     sleep 0.1
 done
 for n in 1 2 3; do
-    konsole --separate --builtin-profile -e /usr/bin/sleep 18 >"$1/client-$n.log" 2>&1 &
+    args=()
+    if [[ $KSTAGE_DISTINCT == 1 ]]; then args=(--desktopfile "kstage-test-$n"); fi
+    konsole --separate --builtin-profile "${args[@]}" -e /usr/bin/sleep 18 >"$1/client-$n.log" 2>&1 &
     sleep 0.35
 done
 binding() {

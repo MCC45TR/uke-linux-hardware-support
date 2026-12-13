@@ -10,6 +10,9 @@ Item {
     property var clients: []
     property var popups: []
     property var movingWindow: null
+    property var moveOutput: null
+    property point movePoint
+    property var mergedWindow: null
     readonly property var detachedFrames: new Map()
     property var pendingSource: null
     property int edge: 0
@@ -104,12 +107,21 @@ Item {
         popups = list
     }
     function finishMove(w, startOutput, point, original) {
+        const merged = mergedWindow === w
+        mergedWindow = null
         movingWindow = null
+        moveOutput = null
         if (!running || !normal(w) || w.output !== startOutput || w.maximizeMode || w.tile ||
             (w.x === original.x && w.y === original.y)) return
         for (let i = 0; i < strips.count; ++i) {
             const strip = strips.objectAt(i)
             if (!strip || strip.output !== startOutput) continue
+            if (merged) {
+                // KWin owns the grabbed frame until the interactive move ends.
+                if (strip.foreground.includes(w) && strip.foreground.length > 1)
+                    strip.arrange(strip.foreground, [w])
+                return
+            }
             const target = strip.cardAt(point)
             if (target && !target.deleted && engine.owned(target)) {
                 strip.revealed = false
@@ -181,6 +193,10 @@ Item {
                 const local = windows.filter(w => current(w, screen, desk))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
+                // Select a parked source in the model only. A single visual
+                // refresh then moves just that member to the destination.
+                if (op === dropWindow && engine.owned(source) && local.includes(source) && local.includes(target))
+                    engine.plan(scope, local, single, select, source)
                 const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source)
                 const front = groups[0]
                 const cards = strip.ordered(groups.slice(1), scope)
@@ -237,6 +253,8 @@ Item {
         pending = null
         pendingSource = null
         movingWindow = null
+        moveOutput = null
+        mergedWindow = null
         command = 0
         if (running) request(select, owner(WM.Workspace.activeWindow))
         else restoreAll()
@@ -290,9 +308,16 @@ Item {
             function onInteractiveMoveResizeStarted() {
                 wasMoving = root.running && modelData.move
                 if (!wasMoving) return
-                root.movingWindow = modelData
                 startOutput = modelData.output
+                root.moveOutput = startOutput
+                root.movePoint = Qt.point(-1, -1)
+                root.mergedWindow = null
+                root.movingWindow = modelData
                 original = Qt.rect(modelData.x, modelData.y, modelData.width, modelData.height)
+            }
+            function onFrameGeometryChanged() {
+                if (wasMoving && root.movingWindow === modelData)
+                    root.movePoint = WM.Workspace.cursorPos
             }
             function onInteractiveMoveResizeFinished() {
                 if (wasMoving) root.finishMove(modelData, startOutput, WM.Workspace.cursorPos, original)

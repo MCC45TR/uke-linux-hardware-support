@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.6.0
+Version:        2.7.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -58,6 +58,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.7.0-1
+- Group a window or a preview by holding it over another preview.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.6.0-1
 - Add display and edge selection, aligned live previews, hover layouts and optional icons.
 
