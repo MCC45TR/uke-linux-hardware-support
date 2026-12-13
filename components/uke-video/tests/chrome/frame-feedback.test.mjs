@@ -259,3 +259,63 @@ for (const [reason, change] of [
         assert.throws(() => withClock(t));
     });
 }
+
+const update = 'VideoFrameCompositor::UpdateCurrentFrame';
+function deadlines() {
+    const t = withAudio();
+    for (const [i, width] of [16667, 16666, 16750, 16750, 16750].entries()) {
+        const start = 110000 + Math.round(i * 1e6 / 60);
+        t.traceEvents.push({name:update, ph:'X', pid:147, tid:7, ts:start - 12000, dur:125,
+            args:{deadline_min:start, deadline_max:start + width}});
+    }
+    return t;
+}
+const deadlineClock = t => frameFeedback(t, {deadlines:true}).deadlines;
+
+test('separates video deadline widths from the actual step in their start times', () => {
+    const t = deadlines();
+    const d = deadlineClock(t);
+    assert.deepEqual(frameFeedback(t), frameFeedback(sample()));
+    assert.equal(d.width.count, 5);
+    assert.equal(d.width.minUs, 16666);
+    assert.equal(d.width.medianUs, 16750);
+    assert.equal(d.step.count, 4);
+    assert.equal(d.step.medianUs, 16667);
+    assert.equal(d.medianDifferenceUs, 83);
+    assert.equal(d.outsideRounding, 3);
+    assert.deepEqual(frameFeedback(t, {deadlines:true, audioClock:true}).audioClock, withClock(t));
+    assert.deepEqual(deadlineClock({...t, traceEvents:t.traceEvents.toReversed()}), d);
+});
+
+test('keeps a missed deadline visible with unchanged widths', () => {
+    const t = deadlines();
+    const rows = of(t,update);
+    for (const e of rows) e.args.deadline_max = e.args.deadline_min + 16666;
+    rows.at(-1).args.deadline_min += 16666;
+    rows.at(-1).args.deadline_max += 16666;
+    const d = deadlineClock(t);
+    assert.equal(d.outsideRounding, 0);
+    assert.equal(d.step.atLeast25ms, 1);
+    assert.equal(d.step.maxUs, 33333);
+});
+
+for (const [reason, change] of [
+    ['no updates', rows => { for (const e of rows) e.name='other'; }],
+    ['insufficient coverage', rows => { for (const e of rows.slice(2)) e.name='other'; }],
+    ['wrong process', rows => { rows[1].pid++; }],
+    ['wrong thread', rows => { rows[0].tid++; }],
+    ['invalid phase', rows => { rows[1].ph='I'; }],
+    ['overlap', rows => { rows[0].dur=50000; }],
+    ['disjoint interval', rows => { for (const e of rows) e.ts+=500000; }],
+    ['unsafe timestamp', rows => { rows[1].ts=Number.MAX_SAFE_INTEGER; }],
+    ['missing deadline', rows => { delete rows[2].args.deadline_min; }],
+    ['wrong units', rows => { rows[0].args.deadline_max=16750.1; }],
+    ['backwards window', rows => { rows[1].args.deadline_max=1; }],
+    ['clock reset', rows => { rows[2].args.deadline_min=1000; }],
+]) {
+    test('rejects a deadline trace with '+reason, () => {
+        const t = deadlines();
+        change(of(t,update));
+        assert.throws(() => deadlineClock(t));
+    });
+}

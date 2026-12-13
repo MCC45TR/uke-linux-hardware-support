@@ -155,7 +155,38 @@ function playbackClock(trace, owner, video, events) {
     };
 }
 
-export function frameFeedback(trace, {audioClock = false} = {}) {
+// The width requested by the renderer can differ from the observed
+// cadence even when the compositor advances regularly. Keep both clocks.
+function deadlineTiming(trace, owner, video) {
+    const updates = trace.traceEvents.filter(e => e.name === 'VideoFrameCompositor::UpdateCurrentFrame')
+        .sort((a,b) => a.ts - b.ts);
+    check(updates.length >= 3, 'Insufficient video deadline updates');
+    const widths = [], steps = [];
+    let previous, until = 0;
+    for (const e of updates) {
+        const lo = e.args?.deadline_min, hi = e.args?.deadline_max;
+        check(e.pid === owner.pid && e.tid === owner.tid && e.ph === 'X' &&
+            integer(e.ts) && integer(e.dur) && e.dur > 0 && integer(e.ts + e.dur) &&
+            e.ts >= until, 'Ambiguous video deadline update');
+        check(integer(lo) && integer(hi) && hi > lo, 'Invalid deadline window');
+        if (previous !== undefined) {
+            check(lo > previous, 'Video deadline clock reset');
+            steps.push(lo - previous);
+        }
+        widths.push(hi - lo);
+        previous = lo;
+        until = e.ts + e.dur;
+    }
+    check(updates[0].ts <= video.at(-1).start && until >= video[0].start,
+        'Disjoint video deadline clock');
+    const width = distribution(widths), step = distribution(steps);
+    return {
+        width, step, medianDifferenceUs: width.medianUs - step.medianUs,
+        outsideRounding: widths.filter(w => Math.abs(w - step.medianUs) > 1).length,
+    };
+}
+
+export function frameFeedback(trace, {audioClock = false, deadlines = false} = {}) {
     const stats = trace?.metadata?.trace_processor_stats;
     check(stats && Object.hasOwn(stats, 'traced_chunks_discarded') &&
         Object.entries(stats).every(([k,v]) => !/lost|overwr|drop|discard|evict|loss/i.test(k) || v === 0),
@@ -205,6 +236,7 @@ export function frameFeedback(trace, {audioClock = false} = {}) {
     const all = intervals(paired);
     check(all.adjacent.count >= 2, 'Insufficient adjacent 60 fps pictures');
     return {
+        ...(deadlines ? {deadlines:deadlineTiming(trace, owner, submissions)} : {}),
         ...(audioClock ? {audioClock:playbackClock(trace, owner, submissions, events)} : {}),
         format, drops, submissions: submissions.length, noQuad, repeatedWithoutQuad, submittedMediaHoles,
         paired: paired.length, inFlight, ...all, afterFirst: intervals(paired.slice(1)),
@@ -214,16 +246,18 @@ export function frameFeedback(trace, {audioClock = false} = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     try {
         const args = process.argv.slice(2);
-        const audioClock = args[0] === '--audio-clock';
-        if (audioClock) args.shift();
-        check(args.length === 1 && !args[0].startsWith('--'), 'Expected one trace');
-        const path = args[0], stat = statSync(path);
+        const path = args.pop(), options = new Set(args);
+        check(path && !path.startsWith('--') && options.size === args.length &&
+            args.every(a => a === '--audio-clock' || a === '--deadlines'), 'Expected one trace');
+        const stat = statSync(path);
         const limit = 96 * 1024 * 1024;
         check(stat.isFile() && stat.size > 0 && stat.size <= limit, 'Invalid trace file');
         const data = readFileSync(path);
         const raw = data[0] === 0x1f && data[1] === 0x8b ?
             gunzipSync(data, {maxOutputLength: limit}) : data;
-        console.log(JSON.stringify(frameFeedback(JSON.parse(raw.toString('utf8')), {audioClock})));
+        console.log(JSON.stringify(frameFeedback(JSON.parse(raw.toString('utf8')), {
+            audioClock: options.has('--audio-clock'), deadlines: options.has('--deadlines'),
+        })));
     } catch {
         // Keep arguments, private page metadata and JSON parse context out of logs.
         console.error('Cannot verify the single-stream 4K60 presentation trace.');

@@ -225,6 +225,13 @@ diagnostics with uninterrupted player counters, the media clock,
 physical display timing and audio. Browser feedback alone cannot
 establish optical presentation or zero frame loss.
 
+For a single compositor thread, add `--deadlines` to compare the requested
+video window with the interval between successive window starts. Both
+distributions are in microseconds. `outsideRounding` counts windows whose
+width differs from the median start interval by more than one microsecond.
+Use this with drop and feedback counters. A mismatch alone cannot identify
+the cause of a missed picture.
+
 For a continuous test with one audio stream, add the audio clock report.
 
 ~~~sh
