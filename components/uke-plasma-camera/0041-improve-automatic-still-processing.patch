@@ -1,0 +1,552 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 7e3935e..f42ec08 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.20.0" date="2026-12-13">
++      <description>
++        <p>Allow automatic exposure and white balance to settle before a photo. Reduce noise in smooth areas, preserve edges and reject motion during HDR and Night capture.</p>
++      </description>
++    </release>
+     <release version="1.19.0" date="2026-12-13">
+       <description>
+         <p>Check front camera stabilization profiles offline and support calibrated 416 Hz gyroscope capture during meetings.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index aa16736..109d514 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -20,6 +20,7 @@ set(plasma-camera_SRCS
+     plasmacamera/path.cpp
+     plasmacamera/panoramasession.cpp
+     plasmacamera/photofusion.cpp
++    plasmacamera/photoquality.cpp
+     plasmacamera/settings.cpp
+     plasmacamera/v4l2focus.cpp
+     plasmacamera/worker.cpp
+@@ -156,6 +157,11 @@ if(BUILD_TESTING AND NOT ANDROID)
+         target_link_libraries(plasma-camera-barcode-test PRIVATE Qt6::DBus)
+     endif()
+     add_test(NAME plasma-camera-barcode COMMAND plasma-camera-barcode-test)
++    add_executable(plasma-camera-photoquality-test ../tests/photoquality.cpp plasmacamera/photoquality.cpp)
++    target_include_directories(plasma-camera-photoquality-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-photoquality-test PRIVATE Qt::Gui Qt::Test)
++    add_test(NAME plasma-camera-photoquality COMMAND plasma-camera-photoquality-test)
++
+     add_executable(plasma-camera-photofusion-test ../tests/photofusion.cpp plasmacamera/photofusion.cpp)
+     target_include_directories(plasma-camera-photofusion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-photofusion-test PRIVATE Qt::Gui Qt::Test opencv_core opencv_imgproc)
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index a1bd3b0..1567c03 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include "plasmacamera.h"
+ #include "plasmacamera/sensormodes.h"
++#include "plasmacamera/photoquality.h"
+ #include "camerasettings.h"
+ 
+ #include <KLocalizedString>
+@@ -371,12 +372,9 @@ float PlasmaCamera::exposureValue() const
+ 
+ float PlasmaCamera::analogueGainScale() const
+ {
+-    // Fedora's simple IPA exposes OV13B10 register units until it has a sensor gain helper.
+-    if (m_camera && m_camera->properties().get(libcamera::properties::Model).value_or("") == "ov13b10"
+-        && m_settings.minGain() == 128.0f && m_settings.maxGain() == 1984.0f) {
+-        return 128.0f;
+-    }
+-    return 1.0f;
++    if (!m_camera) return 1.0f;
++    const auto model = m_camera->properties().get(libcamera::properties::Model).value_or("");
++    return photo::gainScale(photo::sensor(model), m_settings.minGain(), m_settings.maxGain());
+ }
+ 
+ QVariantMap PlasmaCamera::proControls() const
+diff --git a/src/plasmacamera/photofusion.cpp b/src/plasmacamera/photofusion.cpp
+index feca7d3..39ab4c5 100644
+--- a/src/plasmacamera/photofusion.cpp
++++ b/src/plasmacamera/photofusion.cpp
+@@ -95,8 +95,14 @@ QRgb blend(QRgb a, QRgb b, int weight)
+     return qRgb(mix(qRed(a), qRed(b)), mix(qGreen(a), qGreen(b)), mix(qBlue(a), qBlue(b)));
+ }
+ 
++int channelDistance(QRgb a, QRgb b)
++{
++    return std::max({std::abs(qRed(a) - qRed(b)), std::abs(qGreen(a) - qGreen(b)),
++                     std::abs(qBlue(a) - qBlue(b))});
++}
++
+ template <typename Merge>
+-std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const QImage &incoming, Merge merge)
++std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const QImage &incoming, Merge merge, bool sameExposure = false)
+ {
+     if (reference.isNull() || reference.size() != incoming.size() || result.size() != reference.size()) {
+         return std::nullopt;
+@@ -108,6 +114,22 @@ std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const
+     const auto frame = incoming.convertToFormat(QImage::Format_RGB32);
+     const auto base = reference.convertToFormat(QImage::Format_RGB32);
+     const auto [dx, dy] = std::pair{offset->x(), offset->y()};
++    if (frame.isNull() || base.isNull()) return std::nullopt;
++    if (sameExposure) {
++        // Test the aligned overlap before detaching the output. Uniform
++        // images may have no translation estimate at a scene change.
++        const int step = std::max(1, std::max(base.width(), base.height()) / 128);
++        int agreeing = 0, tested = 0;
++        for (int y = std::max(0, -dy); y < std::min(base.height(), base.height() - dy); y += step) {
++            const auto *a = reinterpret_cast<const QRgb *>(base.constScanLine(y));
++            const auto *b = reinterpret_cast<const QRgb *>(frame.constScanLine(y + dy));
++            for (int x = std::max(0, -dx); x < std::min(base.width(), base.width() - dx); x += step) {
++                ++tested;
++                if (channelDistance(a[x], b[x + dx]) < 28) ++agreeing;
++            }
++        }
++        if (!agreeing || agreeing * 2 < tested) return std::nullopt;
++    }
+     bool changed = false;
+     result.detach();
+     for (int y = std::max(0, -dy); y < std::min(result.height(), result.height() - dy); ++y) {
+@@ -142,6 +164,12 @@ bool mergeBracket(QImage &result, const QImage &reference, const QImage &incomin
+         const int newPeak = peakChannel(next);
+         const int oldLight = qGray(base);
+         const int newLight = qGray(next);
++        // Matching brightness alone cannot distinguish a moving coloured
++        // object. Compare each channel in the reference exposure domain.
++        const int delta = std::max({std::abs(expected[qRed(next)] - qRed(base)),
++                                    std::abs(expected[qGreen(next)] - qGreen(base)),
++                                    std::abs(expected[qBlue(next)] - qBlue(base))});
++        if (delta > (shorter ? 32 : 20)) return out;
+         if (shorter) {
+             if (oldPeak < 182 || newPeak < 48 || newPeak > 249
+                 || std::abs(expected[newPeak] - oldPeak) > 32) {
+@@ -173,11 +201,9 @@ bool stackNightFrame(QImage &result, const QImage &reference, const QImage &inco
+ {
+     const int weight = 256 / (std::clamp(acceptedFrames, 1, 7) + 1);
+     return mergeAligned(result, reference, incoming, [weight](QRgb out, QRgb base, QRgb next) {
+-        const int delta = std::max({std::abs(qRed(base) - qRed(next)), std::abs(qGreen(base) - qGreen(next)),
+-                                    std::abs(qBlue(base) - qBlue(next))});
+-        // Weight down minor motion and leave moving subjects on the reference frame.
++        const int delta = channelDistance(base, next);
+         return blend(out, next, weight * std::clamp(28 - delta, 0, 16) / 16);
+-    }).has_value();
++    }, true).has_value();
+ }
+ 
+ void liftNightShadows(QImage &image)
+diff --git a/src/plasmacamera/photoquality.cpp b/src/plasmacamera/photoquality.cpp
+new file mode 100644
+index 0000000..acbbaeb
+--- /dev/null
++++ b/src/plasmacamera/photoquality.cpp
+@@ -0,0 +1,136 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "photoquality.h"
++
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace photo
++{
++Sensor sensor(std::string_view model)
++{
++    if (model == "ov08d10") return Sensor::Front;
++    if (model == "ov13b10") return Sensor::Rear;
++    return Sensor::Other;
++}
++
++float gainScale(Sensor input, float minimum, float maximum)
++{
++    // The OV13B10 driver exposes Q7 controls. A libcamera sensor helper
++    // already converts them to a multiplier, so only scale the raw range.
++    return input == Sensor::Rear && minimum == 128 && maximum == 1984 ? 128.0f : 1.0f;
++}
++
++void Settling::observe(Sample sample)
++{
++    const auto close = [](double a, double b) {
++        // Within one eighth of an exposure stop, in either direction.
++        return std::isfinite(a) && std::isfinite(b) && std::min(a, b) > 0 &&
++               std::max(a, b) <= std::min(a, b) * 1.0905077326652577;
++    };
++    bool stable = close(sample.exposureProduct, previous.exposureProduct) &&
++                  sample.whiteBalance.has_value() == previous.whiteBalance.has_value();
++    if (stable && sample.whiteBalance) {
++        for (int i = 0; i < 2; ++i)
++            stable &= close((*sample.whiteBalance)[i], (*previous.whiteBalance)[i]);
++    }
++    matches = stable ? std::min(matches + 1, 2u) : 0;
++    previous = sample;
++}
++
++void Settling::arm(qint64 nowNs)
++{
++    started = nowNs;
++    skipped = 0;
++}
++
++bool Settling::wait(qint64 nowNs)
++{
++    // Missing metadata, a timeout or a low frame rate must never block capture.
++    if (started <= 0 || nowNs < started || nowNs - started >= 250000000 ||
++        matches >= 2 || skipped >= 5 || !std::isfinite(previous.exposureProduct) ||
++        previous.exposureProduct <= 0) {
++        started = 0;
++        return false;
++    }
++    ++skipped;
++    return true;
++}
++
++namespace
++{
++// Estimate the local high-frequency floor on sparsely sampled, unclipped
++// 2x2 cells. Diagonal differences cancel a linear brightness ramp.
++int noiseFloor(const QImage &image)
++{
++    std::array<unsigned int, 256> histogram{};
++    unsigned int total = 0;
++    const int step = std::max(2, std::max(image.width(), image.height()) / 160);
++    for (int y = 0; y < image.height() - 1; y += step) {
++        const auto *a = reinterpret_cast<const QRgb *>(image.constScanLine(y));
++        const auto *b = reinterpret_cast<const QRgb *>(image.constScanLine(y + 1));
++        for (int x = 0; x < image.width() - 1; x += step) {
++            const int v = qGray(a[x]), w = qGray(b[x + 1]);
++            const int s = qGray(a[x + 1]), t = qGray(b[x]);
++            if (std::min({v,w,s,t}) == 0 || std::max({v,w,s,t}) == 255) continue;
++            ++histogram[std::abs(v + w - s - t) / 2];
++            ++total;
++        }
++    }
++    if (total < 64) return 0;
++    unsigned int cumulative = 0;
++    for (int i = 0; i < 256; ++i) {
++        cumulative += histogram[i];
++        if (cumulative * 2 >= total) return std::min(i, 8);
++    }
++    return 0;
++}
++}
++
++QImage finish(const QImage &frame, Sensor input)
++{
++    if (input == Sensor::Other || frame.width() < 16 || frame.height() < 16) return frame;
++    QImage out = frame.convertToFormat(QImage::Format_RGB32);
++    if (out.isNull() || !out.bits()) return frame;
++    const int floor = noiseFloor(out);
++    std::vector<QRgb> top(out.width()), row(out.width());
++    std::copy_n(reinterpret_cast<const QRgb *>(out.constScanLine(0)), out.width(), top.begin());
++    for (int y = 1; y < out.height() - 1; ++y) {
++        const auto *bottom = reinterpret_cast<const QRgb *>(out.constScanLine(y + 1));
++        auto *dest = reinterpret_cast<QRgb *>(out.scanLine(y));
++        std::copy_n(dest, out.width(), row.begin());
++        for (int x = 1; x < out.width() - 1; ++x) {
++            const QRgb pixel = row[x];
++            const int l = qGray(row[x - 1]), r = qGray(row[x + 1]);
++            const int t = qGray(top[x]), b = qGray(bottom[x]);
++            const int center = qGray(pixel);
++            const int low = std::min({l, r, t, b}), high = std::max({l, r, t, b});
++            const int detail = center - (l + r + t + b + 2) / 4;
++            // Smooth only a flat, low-contrast neighborhood in all channels.
++            if (floor && std::max(center, high) - std::min(center, low) <= 5 * floor) {
++                auto smooth = [&](int shift) {
++                    auto value = [shift](QRgb p) { return int((p >> shift) & 255); };
++                    const int c = value(pixel);
++                    const int left = value(row[x - 1]), right = value(row[x + 1]);
++                    const int up = value(top[x]), down = value(bottom[x]);
++                    if (std::max({left,right,up,down,c}) - std::min({left,right,up,down,c}) > 6 * floor)
++                        return -1;
++                    return (4 * c + left + right + up + down + 4) / 8;
++                };
++                const int red = smooth(16), green = smooth(8), blue = smooth(0);
++                if (std::min({red, green, blue}) >= 0) dest[x] = qRgb(red, green, blue);
++                continue;
++            }
++            // Sharpen intermediate edge samples without creating extrema,
++            // clipping channels or altering the channel differences.
++            if (center <= low || center >= high || std::abs(detail) <= 2 * floor) continue;
++            const int red = qRed(pixel), green = qGreen(pixel), blue = qBlue(pixel);
++            const int delta = std::clamp(detail / 3, std::max({-6, low - center, -std::min({red, green, blue})}),
++                                         std::min({6, high - center, 255 - std::max({red, green, blue})}));
++            dest[x] = qRgb(red + delta, green + delta, blue + delta);
++        }
++        top.swap(row);
++    }
++    return out;
++}
++}
+diff --git a/src/plasmacamera/photoquality.h b/src/plasmacamera/photoquality.h
+new file mode 100644
+index 0000000..7bdc4de
+--- /dev/null
++++ b/src/plasmacamera/photoquality.h
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QImage>
++#include <array>
++#include <optional>
++#include <string_view>
++
++namespace photo
++{
++enum class Sensor { Other, Front, Rear };
++Sensor sensor(std::string_view model);
++float gainScale(Sensor input, float minimum, float maximum);
++
++struct Sample {
++    double exposureProduct;
++    std::optional<std::array<float, 2>> whiteBalance;
++};
++
++// Observe existing automatic controls. No sensor writes or delayed requests.
++class Settling {
++public:
++    void observe(Sample sample);
++    void arm(qint64 nowNs);
++    bool wait(qint64 nowNs);
++
++private:
++    Sample previous{};
++    unsigned int matches = 0;
++    unsigned int skipped = 0;
++    qint64 started = 0;
++};
++
++// Only for an individual processed still, before JPEG compression.
++QImage finish(const QImage &frame, Sensor input);
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 3ce067a..e133935 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -230,6 +230,10 @@ void Worker::unsetCamera()
+ 
+ void Worker::capture(PhotoMode mode)
+ {
++    m_automaticStill = m_sensor != photo::Sensor::Other && !m_settings.isSetGain()
++        && !m_settings.isSetExposureTime() && !m_exposureLocked && !m_exposureAnchor
++        && m_flashMode == CameraFlashMode::Off;
++    m_settling.arm(m_automaticStill ? monotonicNanoseconds() : 0);
+     m_photoMode = mode;
+     setMode(CaptureMode::StillImage);
+     if (mode != PhotoMode::Standard) {
+@@ -341,6 +345,9 @@ void Worker::finishStill(QImage image)
+     m_flashTimer->stop();
+     clearBurst();
+     setMode(CaptureMode::ViewFinder);
++    if (m_automaticStill)
++        image = photo::finish(image, m_sensor);
++    m_automaticStill = false;
+     Q_EMIT stillCaptured(image, m_streamRotationDegrees);
+ }
+ 
+@@ -515,6 +522,8 @@ void Worker::failFlashCapture()
+ 
+ void Worker::processStillFrame()
+ {
++    if (m_automaticStill && !m_burstFrames && m_settling.wait(monotonicNanoseconds()))
++        return;
+     if (m_photoMode != PhotoMode::Standard) {
+         processBurstFrame();
+         return;
+@@ -1045,6 +1054,11 @@ bool Worker::processRequestData()
+             }
+         }
+     }
++    if (m_sensor != photo::Sensor::Other) {
++        const float scale = photo::gainScale(m_sensor, m_settings.minGain(), m_settings.maxGain());
++        const double product = m_freshExposureSample ? m_exposureSample->product() * m_digitalGain / scale : 0;
++        m_settling.observe({product, m_frameColourGains});
++    }
+     Image *image = m_mappedBuffers[buffer].get();
+ 
+     // Load frame into m_image
+@@ -1076,6 +1090,9 @@ void Worker::startViewFinder()
+         return;
+     }
+ 
++    m_sensor = photo::sensor(m_camera->properties().get(libcamera::properties::Model).value_or(""));
++    m_settling = {};
++    m_automaticStill = false;
+     qDebug() << "Starting view finder in worker";
+ 
+     /*
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index e38b7dc..431f8c2 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -26,6 +26,7 @@
+ #include "focussearch.h"
+ #include "image.h"
+ #include "settings.h"
++#include "photoquality.h"
+ #include "v4l2focus.h"
+ 
+ // needed to pass shared_ptr via signals
+@@ -195,6 +196,9 @@ private:
+     QSize m_previewSize;
+     bool m_streaming = false;
+     QImage m_image;
++    photo::Sensor m_sensor = photo::Sensor::Other;
++    photo::Settling m_settling;
++    bool m_automaticStill = false;
+     QImage m_convertedImage;
+     bool m_normalFraming = false;
+     double m_zoom = 1;
+diff --git a/tests/photofusion.cpp b/tests/photofusion.cpp
+index a1b185a..fd2a52c 100644
+--- a/tests/photofusion.cpp
++++ b/tests/photofusion.cpp
+@@ -12,6 +12,8 @@ private Q_SLOTS:
+     void recoversClippedHighlights();
+     void recoversShadows();
+     void rejectsLocalMovement();
++    void rejectsChangedScene();
++    void rejectsMovingColour();
+     void averagesAlignedFramesAndKeepsMotion();
+ };
+ 
+@@ -49,6 +51,29 @@ void PhotoFusionTest::recoversShadows()
+     QVERIFY(qGray(fused.pixel(80, 60)) >= 43);
+ }
+ 
++void PhotoFusionTest::rejectsChangedScene()
++{
++    QImage base(160,120,QImage::Format_RGB32);
++    base.fill(gray(30));
++    QImage next(base.size(),base.format());
++    next.fill(gray(190));
++    next.setPixel(1,1,gray(34));
++    auto output = base;
++    QVERIFY(!stackNightFrame(output,base,next,1));
++    QCOMPARE(output,base);
++}
++
++void PhotoFusionTest::rejectsMovingColour()
++{
++    QImage base(160,120,QImage::Format_RGB32);
++    base.fill(qRgb(248,55,55));
++    QImage next(base.size(),base.format());
++    next.fill(qRgb(26,132,26));
++    auto output = base;
++    QVERIFY(!mergeBracket(output,base,next,0.25));
++    QCOMPARE(output,base);
++}
++
+ void PhotoFusionTest::rejectsLocalMovement()
+ {
+     QImage reference(144, 108, QImage::Format_RGB32);
+diff --git a/tests/photoquality.cpp b/tests/photoquality.cpp
+new file mode 100644
+index 0000000..5ef515f
+--- /dev/null
++++ b/tests/photoquality.cpp
+@@ -0,0 +1,103 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/photoquality.h"
++#include <QTest>
++#include <limits>
++
++using namespace photo;
++
++class PhotoQualityTest : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void respectsReportedGainUnits()
++    {
++        QCOMPARE(gainScale(sensor("ov13b10"), 128, 1984), 128.0f);
++        QCOMPARE(gainScale(sensor("ov13b10"), 1, 15.5), 1.0f);
++        QCOMPARE(gainScale(sensor("ov08d10"), 1, 15), 1.0f);
++        QCOMPARE(gainScale(sensor("unknown"), 128, 1984), 1.0f);
++    }
++    void followsExposureAndWhiteBalance()
++    {
++        Settling gate;
++        gate.observe({1.0, std::array{1.0f,1.0f}});
++        gate.arm(100);
++        gate.observe({2.0, std::array{1.0f,1.0f}});
++        QVERIFY(gate.wait(101));
++        gate.observe({2.0, std::array{1.5f,1.0f}});
++        QVERIFY(gate.wait(102));
++        gate.observe({2.0, std::array{1.5f,1.0f}});
++        QVERIFY(gate.wait(103));
++        gate.observe({2.0, std::array{1.5f,1.0f}});
++        QVERIFY(!gate.wait(104));
++        gate.arm(110);
++        QVERIFY(!gate.wait(111));
++    }
++    void boundsCaptureDelay()
++    {
++        Settling gate;
++        gate.arm(100);
++        QVERIFY(!gate.wait(110));
++        gate.arm(100);
++        for (int i = 0; i < 6; ++i) {
++            gate.observe({i % 2 ? 1.0 : 2.0, {}});
++            QCOMPARE(gate.wait(100 + i), i < 5);
++        }
++        gate.arm(100);
++        QVERIFY(!gate.wait(250000100));
++        gate.arm(0);
++        QVERIFY(!gate.wait(110));
++        gate.arm(100);
++        gate.observe({std::numeric_limits<double>::quiet_NaN(), {}});
++        QVERIFY(!gate.wait(150));
++    }
++    void reducesFlatNoiseWithoutBleedingEdges()
++    {
++        QImage frame(241, 161, QImage::Format_RGB32);
++        unsigned int random = 23;
++        for (int y = 0; y < frame.height(); ++y) {
++            for (int x = 0; x < frame.width(); ++x) {
++                random = 1664525u * random + 1013904223u;
++                const int base = x < 120 ? 65 : 180;
++                const int v = base + int((random >> 16) % 13) - 6;
++                frame.setPixel(x,y,qRgb(v,v,v));
++            }
++        }
++        const auto saved = frame.copy();
++        for (const auto input : {Sensor::Front, Sensor::Rear}) {
++            const auto processed = finish(frame, input);
++            QCOMPARE(frame, saved);
++            int old = 0, next = 0;
++            for (int y = 0; y < frame.height(); ++y) {
++                for (int x = 0; x < frame.width(); ++x) {
++                    const int base = x < 120 ? 65 : 180;
++                    const int error = std::abs(qGray(processed.pixel(x,y)) - base);
++                    QVERIFY(error <= 6);
++                    old += std::abs(qGray(frame.pixel(x,y)) - base);
++                    next += error;
++                }
++            }
++            QVERIFY(next * 10 < old * 9);
++        }
++        QCOMPARE(finish(frame, Sensor::Other), frame);
++    }
++    void preservesColourAndExtrema()
++    {
++        QImage frame(40, 23, QImage::Format_RGB888);
++        for (int y = 0; y < frame.height(); ++y) {
++            for (int x = 0; x < frame.width(); ++x) {
++                const int v = x < 18 ? 40 : x == 18 ? 60 : x == 19 ? 160 : 180;
++                frame.setPixel(x,y,qRgb(v+10,v,v-10));
++            }
++        }
++        const auto out = finish(frame, Sensor::Front);
++        QVERIFY(qGreen(out.pixel(18,10)) < 60 && qGreen(out.pixel(19,10)) > 160);
++        for (int x = 0; x < 40; ++x) {
++            const auto c = out.pixel(x,10);
++            QVERIFY(qGreen(c) >= 40 && qGreen(c) <= 180);
++            QCOMPARE(qRed(c) - qBlue(c), 20);
++        }
++        QVERIFY(finish({}, Sensor::Rear).isNull());
++    }
++};
++QTEST_GUILESS_MAIN(PhotoQualityTest)
++#include "photoquality.moc"
