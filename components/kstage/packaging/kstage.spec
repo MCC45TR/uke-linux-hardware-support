@@ -1,5 +1,5 @@
-Name:           uke-stage
-Version:        2.4.0
+Name:           kstage
+Version:        2.5.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -19,13 +19,16 @@ BuildRequires:  cmake(KF6Config) >= 6.33
 BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  cmake(KF6KCMUtils) >= 6.33
 BuildRequires:  cmake(KF6CoreAddons)
+Provides:       uke-stage = %{version}-%{release}
+Provides:       uke-stage%{?_isa} = %{version}-%{release}
+Obsoletes:      uke-stage < 2.5.0
 Requires:       kwin >= 6.8
 Requires:       kf6-kcmutils
 Requires:       kf6-kirigami
 Requires:       qt6-qtdeclarative
 
 %description
-Uke Stage groups windows on each Plasma desktop and display. A KWin
+KStage groups windows on each Plasma desktop and display. A KWin
 effect draws live previews, a companion effect animates switches, and
 a native configuration module provides settings inside Desktop Effects.
 
@@ -55,6 +58,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.5.0-1
+- Rename Uke Stage to KStage and add an animation speed slider.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.4.0-1
 - Link live card drags, scrolling, window motion and layout changes.
 

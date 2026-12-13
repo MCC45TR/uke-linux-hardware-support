@@ -1,8 +1,8 @@
 {
     "KPlugin": {
-        "Name": "Uke Stage",
+        "Name": "KStage",
         "Icon": "preferences-system-windows",
-        "Version": "2.4.0",
+        "Version": "2.5.0",
         "License": "MIT"
     }
 }

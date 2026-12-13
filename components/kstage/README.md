@@ -1,15 +1,19 @@
-# Uke Stage 2.4.0
+# KStage 2.5.0
 
-Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
+KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
 in English and Turkish. The package is optional on both x86_64 and AArch64.
 
-## Using Uke Stage
+## Using KStage
 
-Install `uke-stage` through DNF. Open **Desktop Effects** in KDE System Settings,
-enable **Uke Stage** and apply. Click the gear on its row to configure it.
+Install `kstage` through DNF. Open **Desktop Effects** in KDE System Settings,
+enable **KStage** and apply. Click the gear on its row to configure it.
 Version 2 replaces the separate launcher and executable with this module.
-Existing preferences are preserved. Select **Uke Stage Motion** in the gear
+Upgrading from `uke-stage` preserves effect IDs, shortcuts and preferences.
+Under **Windows**, drag **Animation speed** toward **Fast** for shorter transitions
+or **Slow** for longer ones. You can also type a duration between 100 and 500 ms
+(default 285 ms). Apply the setting to update the strip and window transitions.
+Select **KStage Motion** in the gear
 dialog to animate transitions. Clear the box to restore your previous built-in
 animation. For third-party minimize effects use Plasma's Animations page.
 
@@ -37,8 +41,8 @@ animation. For third-party minimize effects use Plasma's Animations page.
 - By default, windows of the same application appear together. Single-window
   mode cycles through its windows. Changing modes rebuilds groups.
 - The actions for pausing, returning to the previous group and detaching a
-  window start unassigned. After enabling Uke Stage, open the Shortcuts tab
-  and search for **Uke Stage** under KWin in KDE Shortcuts. The upgrade clears
+  window start unassigned. After enabling KStage, open the Shortcuts tab
+  and search for **KStage** under KWin in KDE Shortcuts. The upgrade clears
   only the three original single assignments and preserves custom bindings.
 - Choose **Parallel** or **Fixed angle**. Set a common perspective of 5–60 degrees
   and a card spacing of 0–64 logical pixels. Hovering enlarges a preview and
@@ -50,7 +54,7 @@ animation. For third-party minimize effects use Plasma's Animations page.
   five seconds. Disable this gesture under **Windows** if another action uses it.
   Tap **+** to arrange a pair or **Set aside** to move the whole group away.
 - Groups last for the current session. Disabling grouping restores windows
-  hidden by Uke Stage. Windows minimized manually stay minimized.
+  hidden by KStage. Windows minimized manually stay minimized.
 
 ## Compatibility
 

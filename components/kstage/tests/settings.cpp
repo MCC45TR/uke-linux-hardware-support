@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QSlider>
+#include <QSpinBox>
 #include <QRadioButton>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -30,9 +31,19 @@ int main(int argc, char **argv) {
         auto *tabs = dialog.findChild<QTabWidget *>();
         auto *slider = dialog.findChild<QSlider *>("SizeSteps");
         if (!tabs || !slider) return 5;
+        auto *device = QTest::createTouchDevice();
+        auto *speed = dialog.findChild<QSlider *>("AnimationSpeed");
+        auto *duration = dialog.findChild<QSpinBox *>("kcfg_TransitionMs");
+        if (!speed || !duration || !speed->isVisible()) return 7;
+        for (int x : {0, speed->width() - 1}) {
+            const QPoint point(x, speed->height() / 2);
+            QTest::touchEvent(speed, device).press(0, point, speed);
+            QTest::touchEvent(speed, device).release(0, point, speed);
+            app.processEvents();
+            if (duration->value() != (x ? 100 : 500)) return 8;
+        }
         tabs->setCurrentIndex(1);
         app.processEvents();
-        auto *device = QTest::createTouchDevice();
         for (int step = 1; step <= 10; ++step) {
             const int x = 9 + qRound((slider->width() - 18) * (step - 1) / 9.0);
             const QPoint point(x, slider->height() / 2);
@@ -57,6 +68,15 @@ int main(int argc, char **argv) {
     auto *remember = panel->findChild<QCheckBox *>("kcfg_RememberOrder");
     if (!remember || !remember->isChecked()) qFatal("Missing order preference");
     auto prefs = KSharedConfig::openConfig("ukestagerc");
+    auto *speed = panel->findChild<QSlider *>("AnimationSpeed");
+    auto *duration = panel->findChild<QSpinBox *>("kcfg_TransitionMs");
+    if (!speed || !duration || duration->value() != 285 || speed->value() != 215)
+        qFatal("Default speed");
+    duration->setValue(317);
+    if (speed->value() != 183) qFatal("Exact duration");
+    QTest::keyClick(speed, Qt::Key_Right);
+    app.processEvents();
+    if (duration->value() != 312 || !kcm->needsSave()) qFatal("Speed adjustment");
     prefs->group("CardOrder").writeEntry("test", "key");
     prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
@@ -89,15 +109,16 @@ int main(int argc, char **argv) {
         || plugins.hasKey("ukestageEnabled")) qFatal("Animation selection failed");
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
+    if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
     if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
     if (group.readEntry("Tilt", 0) != 44 || group.readEntry("Spacing", 0) != 24)
         qFatal("Spacing or angle was not saved");
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
         qFatal("Changes were not saved");
     kcm->defaults();
-    if (scale->value() != 4 || !flat->isChecked() || !remember->isChecked()) qFatal("Defaults failed");
+    if (speed->value() != 215 || scale->value() != 4 || !flat->isChecked() || !remember->isChecked()) qFatal("Defaults failed");
     kcm->load();
-    if (scale->value() != 6 || flat->isChecked() || remember->isChecked()) qFatal("Reset failed");
+    if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || remember->isChecked()) qFatal("Reset failed");
     motion->setChecked(false);
     kcm->save();
     kwin.reparseConfiguration();

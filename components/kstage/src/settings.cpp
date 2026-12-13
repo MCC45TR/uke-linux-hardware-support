@@ -244,8 +244,8 @@ public:
         auto *animation = new QWidget;
         auto *animationLayout = new QVBoxLayout(animation);
         animationLayout->setContentsMargins(0, 0, 0, 0);
-        auto *motionBox = new QCheckBox(tr ? "Küçültme animasyonu olarak Uke Stage Geçişleri’ni kullan" :
-                                            "Use Uke Stage Motion as the minimize animation");
+        auto *motionBox = new QCheckBox(tr ? "Küçültme animasyonu olarak KStage Geçişleri’ni kullan" :
+                                            "Use KStage Motion as the minimize animation");
         animationLayout->addWidget(motionBox);
         general->addWidget(animation);
         auto *effects = new KCoreConfigSkeleton(kwin, this);
@@ -264,7 +264,31 @@ public:
             form->addRow(label, field);
             return field;
         };
-        spin(timing, "TransitionMs", tr ? "Geçiş süresi" : "Transition duration", 100, 500, 5, " ms");
+        const auto speedLabel = tr ? "Animasyon hızı" : "Animation speed";
+        auto *speed = new StepSlider;
+        speed->setObjectName("AnimationSpeed");
+        speed->setAccessibleName(speedLabel);
+        speed->setTickPosition(QSlider::NoTicks);
+        speed->setRange(0, 400);
+        speed->setSingleStep(5);
+        speed->setPageStep(25);
+        auto *speedRow = new QHBoxLayout;
+        speedRow->addWidget(new QLabel(tr ? "Yavaş" : "Slow"));
+        speedRow->addWidget(speed, 1);
+        speedRow->addWidget(new QLabel(tr ? "Hızlı" : "Fast"));
+        timing->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        timing->addRow(speedLabel, speedRow);
+        auto *duration = spin(timing, "TransitionMs", tr ? "Geçiş süresi" : "Transition duration", 100, 500, 5, " ms");
+        // Preserve exact durations from earlier versions with a single stored value.
+        auto syncSpeed = [=](int ms) {
+            speed->setValue(duration->maximum() - ms);
+            speed->setAccessibleDescription(duration->text());
+        };
+        connect(duration, &QSpinBox::valueChanged, speed, syncSpeed);
+        connect(speed, &QSlider::valueChanged, duration, [=](int value) {
+            duration->setValue(duration->maximum() - value);
+        });
+        syncSpeed(duration->value());
         explain(general, tr ?
             "Yan yana açmak için + düğmesine basın veya pencereyi bir karta bırakın. Gruptan çıkarmak için Ayır’a bırakın. Ekran kenarı Plasma’nın yaslama işlevini korur."
             : "Press + or drop a window onto a card to group side by side. Drop onto Detach to remove one window. The screen edge still tiles windows.");
@@ -320,8 +344,8 @@ public:
                           : "Swipe or scroll for more cards. Hold and drag to reorder. Long press or right-click for actions.");
 
         auto *keys = page(tr ? "Kısayollar" : "Shortcuts");
-        explain(keys, tr ? "Varsayılan tuş ataması yok. Uke Stage’i etkinleştirip kaydettikten sonra KDE Kısayollar’da “Uke Stage” araması yapın."
-                         : "No keys are assigned by default. Enable and save Uke Stage, then search for “Uke Stage” in KDE Shortcuts.");
+        explain(keys, tr ? "Varsayılan tuş ataması yok. KStage’i etkinleştirip kaydettikten sonra KDE Kısayollar’da “KStage” araması yapın."
+                         : "No keys are assigned by default. Enable and save KStage, then search for “KStage” in KDE Shortcuts.");
         auto *actions = new QFormLayout;
         keys->addLayout(actions);
         auto action = [&](const QString &name, const QString &label) {
@@ -352,7 +376,7 @@ public:
         keys->addWidget(openKeys, 0, Qt::AlignLeft);
         QObject::connect(openKeys, &QPushButton::clicked, &window, [tr, &window] {
             if (!QProcess::startDetached("kcmshell6", {"kcm_keys"}))
-                QMessageBox::warning(&window, "Uke Stage", tr ? "KDE Kısayollar açılamadı." : "Could not open KDE Shortcuts.");
+                QMessageBox::warning(&window, "KStage", tr ? "KDE Kısayollar açılamadı." : "Could not open KDE Shortcuts.");
         });
         keys->addStretch();
         addConfig(settings, widget());

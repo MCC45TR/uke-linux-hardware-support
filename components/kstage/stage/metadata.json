@@ -3,10 +3,10 @@
     "KPlugin": {
         "Id": "ukestage",
         "Category": "Window Management",
-        "Name": "Uke Stage",
+        "Name": "KStage",
         "Description": "Arrange windows in groups with live previews at the left edge",
         "Description[tr]": "Pencereleri sol kenarda canlı önizlemelerle gruplayın",
-        "Version": "2.4.0",
+        "Version": "2.5.0",
         "EnabledByDefault": false,
         "Icon": "preferences-system-windows",
         "License": "MIT"

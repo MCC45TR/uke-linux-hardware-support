@@ -302,19 +302,19 @@ Item {
     }
     WM.ShortcutHandler {
         name: "UkeStageToggle"
-        text: "Uke Stage — Toggle"
+        text: "KStage — Toggle"
         sequence: ""
         onActivated: root.toggle()
     }
     WM.ShortcutHandler {
         name: "UkeStageNext"
-        text: "Uke Stage — Previous group"
+        text: "KStage — Previous group"
         sequence: ""
         onActivated: root.request(root.next, null)
     }
     WM.ShortcutHandler {
         name: "UkeStageDetach"
-        text: "Uke Stage — Move window to the strip"
+        text: "KStage — Move window to the strip"
         sequence: ""
         onActivated: root.request(root.detach, root.owner(WM.Workspace.activeWindow))
     }

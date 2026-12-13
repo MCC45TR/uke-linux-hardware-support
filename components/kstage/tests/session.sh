@@ -6,7 +6,7 @@ src=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data XDG_RUNTIME_DIR=$tmp/run XDG_CACHE_HOME=$tmp/cache
-export QT_FORCE_STDERR_LOGGING=1 WAYLAND_DISPLAY=uke-stage-test
+export QT_FORCE_STDERR_LOGGING=1 WAYLAND_DISPLAY=kstage-test
 unset DISPLAY WAYLAND_SOCKET QT_QPA_PLATFORM QT_IM_MODULE
 dir=$XDG_DATA_HOME/kwin/effects/ukestage
 mkdir -m700 -p "$XDG_CONFIG_HOME" "$dir" "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME" "$XDG_DATA_HOME/kwin/effects"

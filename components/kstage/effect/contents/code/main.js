@@ -4,9 +4,12 @@
 // KWin delivers minimizedChanged inside the controller's park() call. Take
 // the live source rectangle before the card can be reused for the next row.
 function destination(w) {
+    let durationMs = 285;
     for (const item of effects.stackingOrder) {
         const rail = item.internalWindow;
-        if (rail && rail.ukeStageFlight && item.screen === w.screen) {
+        if (!rail || !rail.ukeStageDuration || item.screen !== w.screen) continue;
+        durationMs = rail.ukeStageDuration;
+        if (rail.ukeStageFlight) {
             const duration = Math.max(1, animationTime(rail.ukeStageDuration));
             rail.ukeStageMillis = duration;
             return {x: rail.ukeStageX, y: rail.ukeStageY, width: rail.ukeStageWidth,
@@ -15,11 +18,15 @@ function destination(w) {
     }
     // External activation, for example via the task manager, can unpark
     // a client before the controller sees the change.
-    if (!w.minimized && w.ukeParkedAt) return w.ukeParkedAt;
+    const duration = Math.max(1, animationTime(durationMs));
+    if (!w.minimized && w.ukeParkedAt) {
+        w.ukeParkedAt.duration = duration;
+        return w.ukeParkedAt;
+    }
     const icon = w.iconGeometry;
     if (icon.width && icon.height)
-        return {x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, width: icon.width, height: icon.height};
-    return {x: w.x + w.width / 2, y: w.y + w.height, width: 1, height: 1};
+        return {x: icon.x + icon.width / 2, y: icon.y + icon.height / 2, width: icon.width, height: icon.height, duration, icon: true};
+    return {x: w.x + w.width / 2, y: w.y + w.height, width: 1, height: 1, duration, icon: true};
 }
 
 function pair(value1, value2) { return {value1, value2}; }
@@ -80,10 +87,10 @@ function fly(w) {
     const card = destination(w);
     const desktop = frame(w);
     const factor = Math.min(card.width / w.width, card.height / w.height, 1);
-    const small = {x: card.x, y: card.y, width: w.width * factor, height: w.height * factor, icon: !card.duration};
-    w.ukeParkedAt = out && card.duration ? card : null;
+    const small = {x: card.x, y: card.y, width: w.width * factor, height: w.height * factor, icon: card.icon};
+    w.ukeParkedAt = out && !card.icon ? card : null;
     travel(w, out ? desktop : small, out ? small : desktop,
-           card.duration || Math.max(1, animationTime(285)), out,
+           card.duration, out,
            card.pulled ? QEasingCurve.OutCubic : QEasingCurve.InOutSine);
 }
 

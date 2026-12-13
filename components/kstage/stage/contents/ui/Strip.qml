@@ -77,7 +77,7 @@ Window {
         (movingHere || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
-    title: "Uke Stage"
+    title: "KStage"
     color: "transparent"
     width: cardWidth + 32
     // A stable surface lets remaining cards cross the old strip bounds during reflow.
