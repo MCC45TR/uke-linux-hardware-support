@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.18.0
+Version:       1.19.0
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -51,6 +51,7 @@ Patch36:       0036-turn-mirrored-frames-against-the-display-rotation.patch
 Patch37:       0037-recover-touch-focus-and-add-aspect-and-timer-controls.patch
 Patch38:       0038-add-pip-slow-motion-and-panorama.patch
 Patch39:       0039-add-breeze-icons-to-camera-controls.patch
+Patch40:       0040-support-calibrated-front-gyro-rate.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -108,6 +109,7 @@ printf '%%s  %%s\n' '%{upstream_sha512}' '%{SOURCE0}' | sha512sum --check --stri
 
 %check
 %ctest
+bash tests/meeting-eis-profile.sh %{buildroot}%{_libexecdir}/uke-meeting-camera
 desktop-file-validate %{buildroot}%{_kf6_datadir}/applications/org.kde.plasma.camera.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/org.kde.plasma.camera.appdata.xml
 QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep -Fx 'plasma-camera %{version}'
@@ -129,6 +131,9 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Sun Dec 13 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.19.0-1
+- Validate meeting profiles offline and support the calibrated front 416 Hz gyro request.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.18.0-1
 - Add Breeze icons to camera modes, framing, QR and recording actions.
 

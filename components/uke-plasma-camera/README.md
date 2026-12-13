@@ -64,3 +64,17 @@ to Fedora's version with `sudo dnf swap uke-plasma-camera plasma-camera`.
 The Uke package uses its own three-part application version.
 
 Run `make -f .copr/Makefile srpm outdir=/path/to/output` in this directory to prepare a source RPM. The camera patches use the upstream order in the spec file.
+
+### Meeting camera stabilization
+
+Use `/usr/libexec/uke-meeting-camera --check-eis-profile FILE` to validate a
+private managed profile without opening the camera or the motion sensor.
+The installed user service reads `senemos/uke-meeting-camera-profile.json`
+under the user's configuration directory. The package ships no calibration.
+
+For OV08D10 at 3264×1836 with a 1920×1080 crop at (672,378), a calibrated
+416 Hz profile must match the O82 front EIS tuning record, gyro fit and
+requested frequency. Older profiles retain 104 Hz. The broker acquires the
+sensor only during an active, authorized stream with EIS selected, and
+restores its previous settings on release. The profile check cannot measure
+physical alignment, sample timing or image quality.
