@@ -12,6 +12,7 @@ function destination(w) {
         if (rail.ukeStageFlight) {
             const duration = Math.max(1, animationTime(rail.ukeStageDuration));
             rail.ukeStageMillis = duration;
+            rail.flightAccepted = true;
             return {x: rail.ukeStageX, y: rail.ukeStageY, width: rail.ukeStageWidth,
                     height: rail.ukeStageHeight, duration, pulled: rail.ukeStagePulled};
         }

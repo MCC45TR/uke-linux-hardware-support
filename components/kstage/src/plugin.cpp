@@ -83,6 +83,9 @@ public:
         compat.writeEntry("UnboundShortcuts", true);
         syncStageConfig(*watcher->config());
     }
+    Q_INVOKABLE QString display() const {
+        return watcher->config()->group("Stage").readEntry("Display", QStringLiteral("all"));
+    }
     Q_INVOKABLE int number(const QString &key, int fallback, int low, int high) const {
         return qBound(low, watcher->config()->group("Stage").readEntry(key, fallback), high);
     }
@@ -161,14 +164,10 @@ public:
         }
         parked.clear();
     }
-    Q_INVOKABLE void mask(QWindow *window, int slotsCount, int pitch, int itemWidth, int footer,
-                          int top, int gap) {
+    Q_INVOKABLE void mask(QWindow *window, const QVariantList &rectangles) {
         if (!window) return;
         QRegion input;
-        for (int i = 0; i < slotsCount; ++i)
-            input += QRect(0, top + i * pitch + 3, itemWidth, pitch - gap - 6);
-        if (footer > 0)
-            input += QRect(3, top + slotsCount * pitch + 4, itemWidth - 5, footer - 8);
+        for (const auto &rect : rectangles) input += rect.toRectF().toAlignedRect();
         // An empty mask would make the whole transparent window interactive.
         if (input.isEmpty()) input += QRect(-2, -2, 1, 1);
         window->setMask(input);

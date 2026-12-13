@@ -8,6 +8,9 @@
 #include <KConfigGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QScreen>
+#include <QSignalBlocker>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
@@ -128,6 +131,8 @@ Q_SIGNALS:
 // Draw a palette-aware sample without reading windows or capturing the desktop.
 class StagePreview final : public QWidget {
 public:
+    int edge = 0;
+    bool icons = true;
     int scale = 100;
     int groups = 6;
     int spacing = 8;
@@ -165,27 +170,71 @@ protected:
         pane(QRectF(44, 15, 103, 70));
         const qreal card = 13.35 * scale / 100.;
         const qreal pitch = qMax(9., card * .88) + spacing / 10.;
-        const int count = qMin(groups, int(100 / pitch));
+        const int count = qMin(groups, int((edge < 2 ? 100 : 170) / (edge < 2 ? pitch : pitch + card * .2)));
         for (int i = 0; i < count; ++i) {
             p.save();
-            p.translate(3, 50 + (i - (count - 1) / 2.) * pitch);
+            const auto delta = i - (count - 1) / 2.;
+            if (edge < 2) p.translate(edge == 0 ? 3 : 175 - card * .89, 50 + delta * pitch);
+            else p.translate(89 - card * .445 + delta * (pitch + card * .2), edge == 2 ? 9 : 91);
             if (!flat) {
                 QTransform tilt;
-                tilt.rotate(angle, Qt::YAxis, card * 4);
+                tilt.rotate((edge == 1 || edge == 2) ? -angle : angle, edge < 2 ? Qt::YAxis : Qt::XAxis, card * 4);
                 p.setTransform(tilt, true);
             }
             pane(QRectF(0, -card * .31, card * .89, card * .62));
             p.setBrush(accent);
-            p.drawEllipse(QPointF(1, card * .28), card * .115, card * .115);
+            if (icons) p.drawEllipse(QPointF(1, card * .28), card * .115, card * .115);
             p.restore();
         }
     }
 };
 
+// Persist connector names, never the transient index in the screen list.
+class DisplayChoice final : public QWidget {
+    Q_OBJECT
+    Q_PROPERTY(QString selection READ selection WRITE setSelection NOTIFY selectionChanged USER true)
+    QComboBox *box = new QComboBox;
+    bool isTurkish;
+public:
+    explicit DisplayChoice(bool turkish) : isTurkish(turkish) {
+        setObjectName("kcfg_Display");
+        auto *layout = new QHBoxLayout(this);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(box);
+        setFocusProxy(box);
+        box->setObjectName("DisplayChoice");
+        box->setAccessibleName(isTurkish ? "Ekran" : "Display");
+        box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        box->setMinimumContentsLength(15);
+        setSelection("all");
+        connect(box, &QComboBox::currentIndexChanged, this, &DisplayChoice::selectionChanged);
+        auto refresh = [this] { setSelection(selection()); };
+        connect(qApp, &QGuiApplication::screenAdded, this, refresh);
+        connect(qApp, &QGuiApplication::screenRemoved, this, refresh);
+    }
+    QString selection() const { return box->currentData().toString(); }
+    void setSelection(const QString &value) {
+        QSignalBlocker block(box);
+        box->clear();
+        box->addItem(isTurkish ? "Tüm ekranlar" : "All displays", "all");
+        box->addItem(isTurkish ? "Birincil ekran (dinamik)" : "Primary display (dynamic)", "primary");
+        for (auto *screen : QGuiApplication::screens()) {
+            const auto name = screen->name();
+            if (!name.isEmpty()) box->addItem(name + (screen->model().isEmpty() ? "" : " · " + screen->model()), name);
+        }
+        if (!value.isEmpty() && box->findData(value) < 0)
+            box->addItem(value + (isTurkish ? " (bağlı değil)" : " (disconnected)"), value);
+        box->setCurrentIndex(qMax(0, box->findData(value)));
+    }
+Q_SIGNALS:
+    void selectionChanged();
+};
+
 class StageConfig final : public KCModule {
     Q_OBJECT
-    bool single, center, desktop, recent, flat, groupButton, motion, touchEdge, rememberOrder;
-    qint32 previewScale, maxGroups, transitionMs, spacing, tilt;
+    QString display;
+    bool showIcons, single, center, desktop, recent, flat, groupButton, motion, touchEdge, rememberOrder;
+    qint32 edge, previewScale, maxGroups, transitionMs, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
 
@@ -198,6 +247,9 @@ public:
         layout->setContentsMargins(0, 0, 0, 0);
         auto *settings = new KCoreConfigSkeleton(preferences, this);
         settings->setCurrentGroup("Stage");
+        settings->addItemBool("ShowIcons", showIcons, true);
+        settings->addItemInt("Edge", edge, 0);
+        settings->addItemString("Display", display, "all");
         settings->addItemBool("Single", single, false);
         settings->addItemBool("Center", center, true);
         settings->addItemBool("Desktop", desktop, true);
@@ -241,7 +293,7 @@ public:
         checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display");
         checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation");
         checkbox(general, "GroupButton", tr ? "Grubu kenara alma düğmesini göster" : "Show a button to move the group aside");
-        checkbox(general, "TouchEdge", tr ? "Sol kenardan içeri kaydırınca şeridi aç" : "Swipe from the left edge to reveal the strip");
+        checkbox(general, "TouchEdge", tr ? "Seçilen kenardan içeri kaydırınca şeridi aç" : "Swipe from the selected edge to reveal the strip");
         auto *animation = new QWidget;
         auto *animationLayout = new QVBoxLayout(animation);
         animationLayout->setContentsMargins(0, 0, 0, 0);
@@ -298,7 +350,20 @@ public:
         auto *preview = new StagePreview(&window);
         preview->setAccessibleName(tr ? "Örnek pencere düzeni" : "Example window layout");
         strip->addWidget(preview, 1);
-        checkbox(strip, "Recent", tr ? "Son grupları sol kenarda göster" : "Show recent groups on the left");
+        auto *location = page(tr ? "Konum" : "Placement");
+        auto *placement = new QFormLayout;
+        placement->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        location->addLayout(placement);
+        auto *edgeBox = new QComboBox;
+        edgeBox->setObjectName("kcfg_Edge");
+        edgeBox->addItems(tr ? QStringList{"Sol", "Sağ", "Üst", "Alt"} : QStringList{"Left", "Right", "Top", "Bottom"});
+        placement->addRow(tr ? "Kenar" : "Edge", edgeBox);
+        placement->addRow(tr ? "Ekran" : "Display", new DisplayChoice(tr));
+        checkbox(location, "ShowIcons", tr ? "Pencere simgelerini göster" : "Show window icons");
+        checkbox(location, "Recent", tr ? "Son grupları seçilen kenarda göster" : "Show recent groups at the selected edge");
+        explain(location, tr ? "Birincil ekran seçimi Plasma ayarlarını izler. Seçtiğiniz ekran bağlı değilse şerit gizlenir. Diğer ekranlardaki pencereler olduğu gibi kalır."
+                             : "Primary display follows Plasma settings. If the selected display is disconnected, the strip stays hidden. Windows on other displays are left alone.");
+        location->addStretch();
         checkbox(strip, "RememberOrder", tr ? "Kart sırasını sonraki oturumlarda hatırla" : "Remember card order across sessions");
         auto *angles = new PreviewAngle(tr);
         strip->addWidget(angles);
@@ -326,7 +391,10 @@ public:
         auto *gap = slider("Spacing", tr ? "Kart aralığı" : "Card spacing", 0, 64, " px");
         auto *angle = slider("Tilt", tr ? "Yatay açı" : "Horizontal angle", 5, 60, "°");
         auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 1, "");
+        auto *iconBox = window.findChild<QCheckBox *>("kcfg_ShowIcons");
         auto redraw = [=] {
+            preview->edge = edgeBox->currentIndex();
+            preview->icons = iconBox->isChecked();
             preview->scale = size->percent();
             preview->groups = limit->value();
             preview->flat = angles->flat();
@@ -335,6 +403,8 @@ public:
             angle->setEnabled(!angles->flat());
             preview->update();
         };
+        QObject::connect(edgeBox, &QComboBox::currentIndexChanged, preview, redraw);
+        QObject::connect(iconBox, &QCheckBox::toggled, preview, redraw);
         QObject::connect(size, &PreviewSize::percentChanged, preview, redraw);
         QObject::connect(gap, &QSlider::valueChanged, preview, redraw);
         QObject::connect(angle, &QSlider::valueChanged, preview, redraw);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stagecards 1.0
+import org.uke.stagerail 1.0
 
 Item {
     id: root
@@ -12,6 +12,15 @@ Item {
     property var movingWindow: null
     readonly property var detachedFrames: new Map()
     property var pendingSource: null
+    property int edge: 0
+    property bool showIcons: true
+    property string display: "all"
+    // KWin's output order tracks the primary display independently of focus.
+    function includesScreen(screen) {
+        if (display === "all") return true
+        if (display === "primary") return screen === (WM.Workspace.screenOrder[0] || WM.Workspace.screens[0])
+        return display === screen.name
+    }
     property int spacing: 8
     property int tilt: 32
     property bool single: false
@@ -40,6 +49,9 @@ Item {
         onSettingsChanged: root.configure()
     }
     function configure() {
+        edge = engine.number("Edge", 0, 0, 3)
+        showIcons = engine.setting("ShowIcons", true)
+        display = engine.display()
         single = engine.setting("Single", false)
         recent = engine.setting("Recent", true)
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
@@ -143,7 +155,7 @@ Item {
             const windows = []
             for (let i = stack.length - 1; i >= 0; --i) {
                 const w = stack[i]
-                if (!normal(w)) {
+                if (!normal(w) || !includesScreen(w.output)) {
                     if (w && engine.owned(w)) {
                         restoreDetached(w)
                         engine.park(w, false)
@@ -156,6 +168,13 @@ Item {
                 const strip = strips.objectAt(i)
                 if (!strip || !strip.output) continue
                 const screen = strip.output
+                if (!includesScreen(screen)) {
+                    strip.groups = []
+                    strip.foreground = []
+                    strip.revealed = false
+                    strip.clearLift()
+                    continue
+                }
                 const desk = WM.Workspace.currentDesktopForScreen(screen)
                 if (!desk) continue
                 strip.area = WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk)
@@ -168,6 +187,15 @@ Item {
                 const before = strip.groups
                 const oldStart = strip.start
                 const oldTop = strip.contentTop
+                // Save the rendered source before count, footer or row reflow changes it.
+                const origins = new Map()
+                for (const w of front) {
+                    const card = strip.findCard(w)
+                    if (card && engine.owned(w)) {
+                        const box = card.bounds(w)
+                        origins.set(w, Qt.rect(strip.x + box.x, strip.y + box.y, box.width, box.height))
+                    }
+                }
                 strip.groups = cards
                 if (op && !strip.customOrder) strip.offset = 0
                 const previous = strip.foreground
@@ -180,8 +208,9 @@ Item {
                     if (center && front.length === 1 && engine.firstPlacement(w))
                         strip.centerWindow(w)
                     if (engine.owned(w)) {
-                        strip.setDestination(before, w, oldStart, oldTop)
+                        strip.setDestination(before, w, oldStart, oldTop, origins.get(w))
                         engine.park(w, false)
+                        strip.depart(w)
                     }
                 }
                 for (const group of cards) {
@@ -189,6 +218,7 @@ Item {
                         if (w.minimized) continue
                         strip.setDestination(cards, w)
                         engine.park(w, true)
+                        strip.arrive(w)
                     }
                 }
                 strip.ukeStageFlight = false
@@ -213,7 +243,8 @@ Item {
     }
     WM.ScreenEdgeHandler {
         id: touchEdgeHandler
-        edge: WM.ScreenEdgeHandler.LeftEdge
+        edge: [WM.ScreenEdgeHandler.LeftEdge, WM.ScreenEdgeHandler.RightEdge,
+               WM.ScreenEdgeHandler.TopEdge, WM.ScreenEdgeHandler.BottomEdge][root.edge]
         mode: WM.ScreenEdgeHandler.Touch
         enabled: {
             if (!root.running || !root.touchEdge) return false
@@ -297,6 +328,7 @@ Item {
         }
         function onCurrentDesktopChanged() { root.request(root.select, root.owner(WM.Workspace.activeWindow)) }
         function onCurrentActivityChanged() { root.request(root.select, root.owner(WM.Workspace.activeWindow)) }
+        function onScreenOrderChanged() { root.schedule() }
         function onScreensChanged() { root.schedule() }
         function onVirtualScreenGeometryChanged() { root.schedule() }
     }

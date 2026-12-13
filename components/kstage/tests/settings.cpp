@@ -7,6 +7,7 @@
 #include <KPluginFactory>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QSlider>
 #include <QSpinBox>
 #include <QRadioButton>
@@ -82,7 +83,7 @@ int main(int argc, char **argv) {
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
     auto *gap = panel->findChild<QSlider *>("kcfg_Spacing");
     if (!gap || gap->value() != 8 || !tilt || tilt->isEnabled()) qFatal("Preview controls");
-    if (!tabs || tabs->count() != 3 || !scale || scale->value() != 4 || !flat || !flat->isChecked())
+    if (!tabs || tabs->count() != 4 || !scale || scale->value() != 4 || !flat || !flat->isChecked())
         qFatal("Incorrect effect settings");
     if (scale->minimum() != 1 || scale->maximum() != 10) qFatal("Expected exactly ten stops");
     for (int i = 1; i <= 10; ++i) {
@@ -92,6 +93,20 @@ int main(int argc, char **argv) {
         KConfig config("ukestagerc", KConfig::SimpleConfig);
         if (config.group("Stage").readEntry("PreviewScale", 100) != 60 + 10 * i) qFatal("Incorrect size step");
     }
+    auto *edge = panel->findChild<QComboBox *>("kcfg_Edge");
+    auto *display = panel->findChild<QComboBox *>("DisplayChoice");
+    auto *icons = panel->findChild<QCheckBox *>("kcfg_ShowIcons");
+    if (!edge || !display || !icons || edge->count() != 4 || edge->currentIndex() ||
+        display->currentData() != "all" || !icons->isChecked()) qFatal("Missing placement defaults");
+    display->setCurrentIndex(1);
+    app.processEvents();
+    if (!kcm->needsSave()) qFatal("Primary display did not enable Apply");
+    kcm->save();
+    if (prefs->group("Stage").readEntry("Display", QString()) != "primary") qFatal("Primary mode");
+    display->addItem("Test display", "DP-42");
+    display->setCurrentIndex(display->count() - 1);
+    edge->setCurrentIndex(3);
+    icons->setChecked(false);
     scale->setValue(6);
     remember->setChecked(false);
     motion->setChecked(true);
@@ -110,14 +125,19 @@ int main(int argc, char **argv) {
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
     if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
+    if (group.readEntry("Edge", 0) != 3 || group.readEntry("ShowIcons", true) ||
+        group.readEntry("Display", QString()) != "DP-42") qFatal("Placement not saved");
     if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
     if (group.readEntry("Tilt", 0) != 44 || group.readEntry("Spacing", 0) != 24)
         qFatal("Spacing or angle was not saved");
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
         qFatal("Changes were not saved");
     kcm->defaults();
+    if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");
     if (speed->value() != 215 || scale->value() != 4 || !flat->isChecked() || !remember->isChecked()) qFatal("Defaults failed");
     kcm->load();
+    if (edge->currentIndex() != 3 || icons->isChecked() || display->currentData() != "DP-42")
+        qFatal("Disconnected display was lost");
     if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || remember->isChecked()) qFatal("Reset failed");
     motion->setChecked(false);
     kcm->save();

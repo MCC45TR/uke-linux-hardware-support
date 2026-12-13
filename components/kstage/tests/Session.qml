@@ -55,7 +55,7 @@ Loader {
         id: timer
         interval: 300
         repeat: true
-        running: test.status === Loader.Ready || test.step === 18
+        running: test.status === Loader.Ready || test.step === 22
         onTriggered: {
             const root = test.item
             const strip = root ? root.testStrips.objectAt(0) : null
@@ -85,6 +85,14 @@ Loader {
                     if (card.present && card.slot === 0)
                         test.check(card.testPile.scale > 1.05 && card.testPile.transform[0].angle < 1, "hover-parallel")
                 }
+                const expanded = strip.findCard(test.chosen)
+                const left = expanded.bounds(expanded.members[0])
+                const right = expanded.bounds(expanded.members[1])
+                test.check(expanded.testPile.spread > 0.99 && left.x + left.width < right.x, "hover-side-by-side")
+                root.showIcons = false
+                test.check(!expanded.testBadges.visible, "icons-off")
+                root.showIcons = true
+                test.check(expanded.testBadges.visible, "icons-on")
                 events.mouseClick(surface, 40, strip.contentTop + 45, Qt.RightButton, Qt.NoModifier, 0)
                 test.check(strip.testMenu.visible && test.chosen.minimized, "right-click-menu")
                 menuClick.restart()
@@ -159,8 +167,23 @@ Loader {
             } else if (test.step === 17) {
                 test.check(strip.count === 1 && strip.groups[0].length === 2 &&
                            test.second.minimized && test.third.minimized, "park-last-pair")
-                test.active = false
-            } else if (test.step === 18) {
+                root.edge = 1
+            } else if (test.step >= 18 && test.step <= 21) {
+                const e = root.edge
+                const portrait = strip.thumbnail({width:300, height:900}, 0, 1, 0)
+                const wide = strip.thumbnail({width:900, height:300}, 0, 1, 0)
+                function gap(r) {
+                    return [r.x, strip.cardWidth - r.x - r.width, r.y,
+                            strip.cardHeight - r.y - r.height][e]
+                }
+                test.check(Math.abs(gap(portrait) - 5) < 0.01 && Math.abs(gap(wide) - 5) < 0.01,
+                           "edge-gap-" + e)
+                const box = strip.cell(22, strip.contentTop + 35, 1, 1)
+                const pt = Qt.point(strip.x + box.x, strip.y + box.y)
+                test.check(!!strip.cardAt(pt), "edge-hit-" + e)
+                if (test.step === 21) test.active = false
+                else root.edge = (e + 1) % 4
+            } else if (test.step === 22) {
                 test.check(test.first.minimized && !test.second.minimized && !test.third.minimized, "unload")
                 timer.stop()
             }

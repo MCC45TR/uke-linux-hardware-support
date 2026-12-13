@@ -4,7 +4,7 @@
 set -euo pipefail
 src=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
+trap 'sleep 0.6; rm -rf --one-file-system -- "$tmp"' EXIT
 export XDG_CONFIG_HOME=$tmp/config XDG_DATA_HOME=$tmp/data XDG_RUNTIME_DIR=$tmp/run XDG_CACHE_HOME=$tmp/cache
 export QT_FORCE_STDERR_LOGGING=1 WAYLAND_DISPLAY=kstage-test
 unset DISPLAY WAYLAND_SOCKET QT_QPA_PLATFORM QT_IM_MODULE
@@ -18,7 +18,11 @@ sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/c
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testCards: cards' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testPile: pile' "$dir/contents/ui/Strip.qml"
-cp "$src/tests/Session.qml" "$dir/contents/ui/Session.qml"
+sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
+fixture=Session
+export KSTAGE_OUTPUTS=1
+if [[ ${1:-} == --two-displays ]]; then fixture=Displays; export KSTAGE_OUTPUTS=2; fi
+cp "$src/tests/$fixture.qml" "$dir/contents/ui/Session.qml"
 printf '[Stage]\nFlat=false\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
 cat >"$XDG_CONFIG_HOME/kglobalshortcutsrc" <<'KEYS'
 [kwin]
@@ -29,7 +33,7 @@ KEYS
 printf '[Plugins]\nukestageEnabled=true\nukestageflowEnabled=true\nsquashEnabled=false\n' >"$XDG_CONFIG_HOME/kwinrc"
 timeout 20 dbus-run-session -- bash -eu -s -- "$tmp" <<'SESSION'
 ulimit -c 0
-kwin_wayland --virtual --width 1280 --height 800 --no-kactivities --no-lockscreen \
+kwin_wayland --virtual --output-count "$KSTAGE_OUTPUTS" --width 1280 --height 800 --no-kactivities --no-lockscreen \
     --socket "$WAYLAND_DISPLAY" >"$1/kwin.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
