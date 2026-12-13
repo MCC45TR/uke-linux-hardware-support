@@ -1,4 +1,4 @@
-# Uke Stage 2.0.0
+# Uke Stage 2.0.1
 
 Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available

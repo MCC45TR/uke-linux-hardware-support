@@ -24,7 +24,7 @@ Loader {
         id: timer
         interval: 300
         repeat: true
-        running: test.status === Loader.Ready || test.step === 16
+        running: test.status === Loader.Ready || test.step === 18
         onTriggered: {
             const root = test.item
             const strip = root ? root.testStrips.objectAt(0) : null
@@ -92,8 +92,16 @@ Loader {
                 root.toggle()
             } else if (test.step === 15) {
                 test.check(test.first.minimized && test.second.minimized, "resume")
-                test.active = false
+                events.mouseClick(surface, strip.cardWidth - 16, 20, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 16) {
+                test.check(strip.count === 0 && strip.foreground.length === 2 && strip.footer > 0 &&
+                           strip.wanted && !strip.covered, "last-pair-button")
+                events.mouseClick(surface, 40, strip.height - 22, Qt.LeftButton, Qt.NoModifier, 0)
+            } else if (test.step === 17) {
+                test.check(strip.count === 1 && strip.groups[0].length === 2 &&
+                           test.second.minimized && test.third.minimized, "park-last-pair")
+                test.active = false
+            } else if (test.step === 18) {
                 test.check(test.first.minimized && !test.second.minimized && !test.third.minimized, "unload")
                 timer.stop()
             }

@@ -71,7 +71,7 @@ Window {
         const columns = Math.ceil(Math.sqrt(windows.length))
         const rows = Math.ceil(windows.length / columns)
         const gap = 8
-        const inset = controller.recent && count && area.width > cardWidth + columns * 360
+        const inset = controller.recent && (count || controller.groupButton) && area.width > cardWidth + columns * 360
             ? cardWidth + 10 : 0
         const span = area.width - inset - gap
         for (let i = 0; i < windows.length; ++i) {

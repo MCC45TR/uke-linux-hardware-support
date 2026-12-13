@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        2.0.0
+Version:        2.0.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -54,6 +54,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.0.1-1
+- Keep Set aside visible after joining the last two windows.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.0.0-1
 - Replace the application launcher and executable with the Desktop Effects configuration module.
 - Add a control to set aside a whole window group.
