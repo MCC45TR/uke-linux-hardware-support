@@ -48,7 +48,8 @@ for child in dri-drivers filesystem libEGL libGL libOpenCL libTeflon libgbm vulk
     fetch "$name" "$build_dir/$name"
 done
 builtins=uke-mesa-libclc22-spirv-0.2.0-7.fc46.aarch64.rpm
-fetch "$builtins" "https://packages.redhat.com/api/pulp-content/public-copr/mcc45tr/$runtime_project/fedora-rawhide-aarch64/Packages/u/$builtins"
+# Retain the signed builtins shipped in the reviewed combined source.
+install -m644 "references/$builtins" "$input/$builtins"
 printf '%s  %s\n' 8f9e1287f4cca65d0abfc75c076698937ae019f1234de747fd36d732551a4abc "$input/$builtins" |
     sha256sum --check
 

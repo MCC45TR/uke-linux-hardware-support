@@ -21,3 +21,7 @@ surface as a failed build so the reviewed graphics deltas can be updated.
 The workflow can also be started manually from the default branch. Failed
 or canceled builds stay visible in the workflow. The manual retry option
 allocates a new release for a failed source once the recipe is ready.
+
+## LLVM 22 built-ins
+
+The combined package uses the signed AArch64 SPIR-V RPM kept with its source RPM in [references](references/). The packaging scripts check the exact binary digest and verify the project signature before assembly.
