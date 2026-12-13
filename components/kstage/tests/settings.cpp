@@ -87,9 +87,11 @@ int main(int argc, char **argv) {
     prefs->group("CardOrder").writeEntry("test", "key");
     prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
+    auto *shared = panel->findChild<QCheckBox *>("kcfg_SharedTilt");
     auto *gap = panel->findChild<QSlider *>("kcfg_Spacing");
-    if (!gap || gap->value() != 8 || !tilt || tilt->isEnabled()) qFatal("Preview controls");
-    if (!tabs || tabs->count() != 4 || !scale || scale->value() != 4 || !flat || !flat->isChecked())
+    if (!gap || gap->value() != 8 || !tilt || !tilt->isEnabled() || !shared || !shared->isChecked() ||
+        !shared->isEnabled()) qFatal("Preview controls");
+    if (!tabs || tabs->count() != 4 || !scale || scale->value() != 4 || !flat || flat->isChecked())
         qFatal("Incorrect effect settings");
     if (scale->minimum() != 1 || scale->maximum() != 10) qFatal("Expected exactly ten stops");
     for (int i = 1; i <= 10; ++i) {
@@ -116,9 +118,12 @@ int main(int argc, char **argv) {
     scale->setValue(6);
     remember->setChecked(false);
     motion->setChecked(true);
+    flat->click();
+    if (tilt->isEnabled() || shared->isEnabled() || !shared->isChecked()) qFatal("Parallel controls");
     for (auto *option : panel->findChildren<QRadioButton *>())
         if (option != flat) option->click();
-    if (!tilt->isEnabled()) qFatal("Angle must be adjustable");
+    if (!tilt->isEnabled() || !shared->isEnabled()) qFatal("Angle must be adjustable");
+    shared->setChecked(false);
     tilt->setValue(44);
     gap->setValue(24);
     app.processEvents();
@@ -138,19 +143,26 @@ int main(int argc, char **argv) {
     if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
     if (group.readEntry("Tilt", 0) != 44 || group.readEntry("Spacing", 0) != 24)
         qFatal("Spacing or angle was not saved");
-    if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
+    if (group.readEntry("SharedTilt", true)) qFatal("Individual tilt did not save");
+    if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", false))
         qFatal("Changes were not saved");
     kcm->defaults();
     if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");
     if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");
-    if (speed->value() != 215 || scale->value() != 4 || !flat->isChecked() || !remember->isChecked()) qFatal("Defaults failed");
+    if (speed->value() != 215 || scale->value() != 4 || flat->isChecked() || !shared->isChecked() ||
+        !remember->isChecked()) qFatal("Defaults failed");
     kcm->load();
     if (edge->currentIndex() != 3 || icons->isChecked() || display->currentData() != "DP-42")
         qFatal("Disconnected display was lost");
-    if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || remember->isChecked()) qFatal("Reset failed");
+    if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || shared->isChecked() ||
+        remember->isChecked()) qFatal("Reset failed");
     if (curve->currentIndex() != 1 || tile->isChecked()) qFatal("Animation and tiling preferences load");
+    flat->click();
     motion->setChecked(false);
     kcm->save();
+    saved.reparseConfiguration();
+    if (!group.readEntry("Flat", false) || group.readEntry("SharedTilt", true))
+        qFatal("Parallel must preserve the individual tilt preference");
     kwin.reparseConfiguration();
     if (plugins.hasKey("squashEnabled") || plugins.readEntry("ukestageflowEnabled", false))
         qFatal("Animation restore failed");

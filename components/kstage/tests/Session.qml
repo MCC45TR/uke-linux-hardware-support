@@ -121,7 +121,9 @@ Loader {
             } else if (test.step === 8) {
                 test.check(test.third.maximizeMode && strip.visible, "reveal-maximized")
                 test.chosen = strip.groups[0][0]
-                test.tap(surface, strip.cardWidth - 16, strip.contentTop + 20)
+                const pair = strip.findCard(test.chosen).testPair
+                const point = pair.mapToItem(surface, pair.width / 2, pair.height / 2)
+                test.tap(surface, point.x, point.y)
             } else if (test.step === 9) {
                 test.check(!test.chosen.minimized && !test.third.minimized && !test.third.maximizeMode &&
                            test.third.x + test.third.width <= test.chosen.x &&

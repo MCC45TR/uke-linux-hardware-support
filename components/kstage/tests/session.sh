@@ -17,7 +17,8 @@ sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/
 sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testCards: cards\n    property alias testPark: parkGroup\n    property alias testParkLabel: parkLabel' "$dir/contents/ui/Strip.qml"
-sed -i '/^                id: card$/a\                property alias testPile: pile' "$dir/contents/ui/Strip.qml"
+sed -i '/^    id: strip$/a\    property alias testViewport: viewport' "$dir/contents/ui/Strip.qml"
+sed -i '/^                id: card$/a\                property alias testPile: pile\n                property alias testPair: pair' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
 fixture=Session
 export KSTAGE_DISTINCT=0
@@ -25,7 +26,7 @@ if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 export KSTAGE_OUTPUTS=1
 if [[ ${1:-} == --two-displays ]]; then fixture=Displays; export KSTAGE_OUTPUTS=2; fi
 cp "$src/tests/$fixture.qml" "$dir/contents/ui/Session.qml"
-printf '[Stage]\nFlat=false\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
+printf '[Stage]\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
 cat >"$XDG_CONFIG_HOME/kglobalshortcutsrc" <<'KEYS'
 [kwin]
 UkeStageDetach=Meta+Alt+Left,none,Detach

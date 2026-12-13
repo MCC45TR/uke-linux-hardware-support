@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.9.1
+Version:        2.10.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -59,6 +59,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.10.0-1
+- Use a shared perspective for preview cards by default and retain individual tilt and flat modes.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.9.1-1
 - Fit the strip inside the work area and follow visible panel geometry.
 - Keep the horizontal Set aside control upright and after the previews.

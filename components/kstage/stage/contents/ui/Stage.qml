@@ -37,7 +37,8 @@ Item {
     property int motionCurve: Easing.InOutSine
     property bool desktopClick: true
     property bool center: true
-    property bool flat: true
+    property bool flat: false
+    property bool sharedTilt: true
     property bool groupButton: true
     property bool tileOnAdd: true
     property bool touchEdge: true
@@ -71,7 +72,8 @@ Item {
         spacing = engine.number("Spacing", 8, 0, 64)
         tilt = engine.number("Tilt", 32, 5, 60)
         center = engine.setting("Center", true)
-        flat = engine.setting("Flat", true)
+        flat = engine.setting("Flat", false)
+        sharedTilt = engine.setting("SharedTilt", true)
         groupButton = engine.setting("GroupButton", true)
         tileOnAdd = engine.setting("TileOnAdd", true)
         touchEdge = engine.setting("TouchEdge", true)

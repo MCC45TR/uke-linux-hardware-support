@@ -1,4 +1,4 @@
-# KStage 2.9.1
+# KStage 2.10.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -63,9 +63,11 @@ animation. For third-party minimize effects use Plasma's Animations page.
   window start unassigned. After enabling KStage, open the Shortcuts tab
   and search for **KStage** under KWin in KDE Shortcuts. The upgrade clears
   only the three original single assignments and preserves custom bindings.
-- Choose **Parallel** or **Fixed angle**. Set a common perspective of 5–60 degrees
-  and a card spacing of 0–64 logical pixels. Hovering enlarges a preview and
-  turns it parallel to the screen. Cards slide into place as groups
+- By default, **Fixed angle** and **Tilt cards together** give all cards on an
+  edge one perspective. Hovering enlarges the selected preview and flattens the
+  row for selection. Clear **Tilt cards together** for individual perspective
+  or select **Parallel** for flat cards. Set the angle to 5–60 degrees and card
+  spacing to 0–64 logical pixels. Cards slide into place as groups
   change. The strip hides behind overlapping popups and returns when clear.
   Tap or drag the ten-stop slider to choose 70–160% in
   10% steps. The strip limits the visible group count to the available space.

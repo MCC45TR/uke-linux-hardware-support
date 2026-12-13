@@ -13,7 +13,7 @@ Loader {
     property rect parkedGeometry
     property rect activeGeometry
     property var activeWindow
-    property int step: 0
+    property int step: -5
     TestEvent { id: events }
     function geometry(w) { return Qt.rect(w.x, w.y, w.width, w.height) }
     function check(ok, name) {
@@ -37,18 +37,49 @@ Loader {
             const y = strip.contentTop + 45
             const next = y + strip.pitch
             switch (test.step++) {
+            case -5:
+                strip.revealByTouch()
+                break
+            case -4:
+                root.sharedTilt = false
+                break
+            case -3:
+                test.check(strip.testViewport.transform[0].angle === 0 &&
+                           strip.findCard(strip.groups[0][0]).testPile.transform[0].angle === 44 &&
+                           strip.findCard(strip.groups[1][0]).testPile.transform[0].angle === 44,
+                           "individual-perspective")
+                root.flat = true
+                break
+            case -2:
+                test.check(strip.testViewport.transform[0].angle === 0 &&
+                           strip.findCard(strip.groups[0][0]).testPile.transform[0].angle === 0,
+                           "parallel-perspective")
+                root.flat = false
+                root.sharedTilt = true
+                break
             case 0:
                 strip.revealByTouch()
                 break
-            case 1:
+            case 1: {
                 test.check(strip.groups.length === 2 && strip.visible, "two-drag-targets")
                 test.sourceWindow = strip.groups[0][0]
                 test.destination = strip.groups[1][0]
                 test.current = strip.foreground[0]
+                const first = strip.findCard(test.sourceWindow)
+                const second = strip.findCard(test.destination)
+                const plane = strip.testViewport
+                const top = first.mapToItem(surface, first.width, first.height / 2)
+                const bottom = second.mapToItem(surface, second.width, second.height / 2)
+                test.check(root.sharedTilt && !root.flat && first.parent === plane && second.parent === plane &&
+                           plane.transform[0].angle === 44 && Math.abs(first.testPile.transform[0].angle) < 0.1 &&
+                           Math.abs(second.testPile.transform[0].angle) < 0.1 && bottom.y - top.y < strip.pitch - 2,
+                           "cards-share-perspective")
                 events.mousePress(surface, 42, y, Qt.LeftButton, Qt.NoModifier, 0)
                 events.mouseMove(surface, 42, next, 5, Qt.LeftButton, Qt.NoModifier)
                 break
+            }
             case 2:
+                test.check(Math.abs(strip.testViewport.transform[0].angle) < 1, "plane-flattens-during-drag")
                 test.check(strip.mergeTarget === test.destination && strip.mergeProgress > 0 &&
                            test.destination.minimized, "hover-progress")
                 events.mouseMove(surface, 42, y, 5, Qt.LeftButton, Qt.NoModifier)
@@ -141,7 +172,9 @@ Loader {
                 test.activeWindow = strip.foreground[0]
                 test.activeGeometry = test.geometry(test.activeWindow)
                 test.parkedGeometry = test.geometry(test.sourceWindow)
-                events.mouseClick(surface, card.x + card.width - 22, card.y + 20, Qt.LeftButton, Qt.NoModifier, 0)
+                const pair = card.testPair
+                const point = pair.mapToItem(surface, pair.width / 2, pair.height / 2)
+                events.mouseClick(surface, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0)
                 break
             }
             case 29:

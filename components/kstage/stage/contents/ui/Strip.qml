@@ -40,6 +40,7 @@ Window {
     readonly property int edge: controller.edge
     readonly property bool horizontal: edge >= 2
     readonly property bool farSide: edge === 1 || edge === 3
+    readonly property int tiltDirection: edge === 1 || edge === 2 ? -1 : 1
     readonly property int length: Math.floor(horizontal ? area.width : area.height)
     readonly property int crossRoom: Math.floor(horizontal ? area.height : area.width)
     readonly property int preferredCardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
@@ -229,8 +230,14 @@ Window {
     function updateMask() {
         const rects = []
         if (wanted) {
-            for (let i = 0; i < count; ++i)
-                rects.push(cell(0, contentTop + i * pitch + 3, thickness + 5, pitch - spacing - 6))
+            for (let i = 0; i < count; ++i) {
+                const slot = cell(0, contentTop + i * pitch + 3, thickness + 5, pitch - spacing - 6)
+                const projected = viewport.mapToItem(shelf, slot)
+                const left = Math.min(slot.x, projected.x)
+                const top = Math.min(slot.y, projected.y)
+                rects.push(Qt.rect(left, top, Math.max(slot.x + slot.width, projected.x + projected.width) - left,
+                                  Math.max(slot.y + slot.height, projected.y + projected.height) - top))
+            }
             if (expanded && expanded.present && expanded.members.length > 1 && !horizontal)
                 rects.push(cell(0, expanded.y + 3, fanWidth(expanded.members.length) + 5, cardHeight - 6))
             if (footer) rects.push(cell(3, contentTop + count * pitch + 4, thickness, footer - 8))
@@ -852,6 +859,26 @@ Window {
                 x: -parent.x
                 y: -parent.y
                 id: viewport
+                // All cards share the same projection around the screen edge.
+                // The footer and the scroll indicator stay in screen space.
+                transform: Rotation {
+                    origin.x: strip.horizontal ? strip.width / 2 : strip.farSide ? strip.width : 0
+                    origin.y: !strip.horizontal ? strip.height / 2 : strip.farSide ? strip.height : 0
+                    axis.x: strip.horizontal ? 1 : 0
+                    axis.y: strip.horizontal ? 0 : 1
+                    axis.z: 0
+                    angle: strip.controller.flat || !strip.controller.sharedTilt || strip.expanded || strip.dragging ||
+                        strip.movingHere || strip.fileNear ?
+                        0 : strip.tiltDirection * strip.controller.tilt
+                    onAngleChanged: if (!strip.motionTime) Qt.callLater(strip.updateMask)
+                    Behavior on angle {
+                        NumberAnimation {
+                            duration: strip.motionTime
+                            easing.type: strip.ukeStageEasing
+                            onRunningChanged: if (!running) Qt.callLater(strip.updateMask)
+                        }
+                    }
+                }
             }
         }
         Repeater {
@@ -882,7 +909,7 @@ Window {
                         meet.restart()
                     } else if (!present) meet.stop()
                     inFlight = false
-                    if (!present && !strip.scrollingRows && strip.motionTime > 0) {
+                    if (!present && !strip.controller.sharedTilt && !strip.scrollingRows && strip.motionTime > 0) {
                         // Meet the flat compositor frame first, then lean into the strip.
                         lean.restart()
                     } else if (strip.scrollingRows) {
@@ -993,7 +1020,7 @@ Window {
                 Item {
                     id: pile
                     anchors.fill: parent
-                    property real tilt: strip.controller.flat || card.hot ? 0 : strip.controller.tilt
+                    property real tilt: strip.controller.flat || strip.controller.sharedTilt || card.hot ? 0 : strip.controller.tilt
                     Behavior on tilt { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
                     scale: card.highlight ? 0.88 : card.hot ? 1.10 : 1
                     transformOrigin: [Item.Left, Item.Right, Item.Top, Item.Bottom][strip.edge]
@@ -1006,7 +1033,7 @@ Window {
                         axis.x: strip.horizontal ? 1 : 0
                         axis.y: strip.horizontal ? 0 : 1
                         axis.z: 0
-                        angle: (strip.edge === 1 || strip.edge === 2 ? -1 : 1) * pile.tilt * card.perspective
+                        angle: strip.tiltDirection * pile.tilt * card.perspective
                     }
                     Repeater {
                         model: strip.visible ? (pile.spread > 0 ? card.members.length : card.depth) : 0

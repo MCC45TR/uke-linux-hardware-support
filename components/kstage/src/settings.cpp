@@ -119,7 +119,7 @@ public:
             radio->setMinimumHeight(44);
             row->addWidget(radio);
         }
-        setFlat(true);
+        setFlat(false);
         connect(parallel, &QRadioButton::toggled, this, &PreviewAngle::angleChanged);
     }
     bool flat() const { return parallel->isChecked(); }
@@ -137,7 +137,8 @@ public:
     int groups = 6;
     int spacing = 8;
     int angle = 32;
-    bool flat = true;
+    bool flat = false;
+    bool sharedTilt = true;
     explicit StagePreview(QWidget *parent) : QWidget(parent) {
         setMinimumHeight(145);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -171,16 +172,21 @@ protected:
         const qreal card = 13.35 * scale / 100.;
         const qreal pitch = qMax(9., card * .88) + spacing / 10.;
         const int count = qMin(groups, int((edge < 2 ? 100 : 170) / (edge < 2 ? pitch : pitch + card * .2)));
+        QTransform tilt;
+        tilt.rotate((edge == 1 || edge == 2) ? -angle : angle, edge < 2 ? Qt::YAxis : Qt::XAxis, card * 8);
+        if (!flat && sharedTilt) {
+            const QPointF pivot(edge < 2 ? (edge == 0 ? 0 : 178) : 89,
+                                edge < 2 ? 50 : (edge == 2 ? 0 : 100));
+            p.translate(pivot);
+            p.setTransform(tilt, true);
+            p.translate(-pivot);
+        }
         for (int i = 0; i < count; ++i) {
             p.save();
             const auto delta = i - (count - 1) / 2.;
             if (edge < 2) p.translate(edge == 0 ? 3 : 175 - card * .89, 50 + delta * pitch);
             else p.translate(89 - card * .445 + delta * (pitch + card * .2), edge == 2 ? 9 : 91);
-            if (!flat) {
-                QTransform tilt;
-                tilt.rotate((edge == 1 || edge == 2) ? -angle : angle, edge < 2 ? Qt::YAxis : Qt::XAxis, card * 4);
-                p.setTransform(tilt, true);
-            }
+            if (!flat && !sharedTilt) p.setTransform(tilt, true);
             pane(QRectF(0, -card * .31, card * .89, card * .62));
             p.setBrush(accent);
             if (icons) p.drawEllipse(QPointF(1, card * .28), card * .115, card * .115);
@@ -233,7 +239,7 @@ Q_SIGNALS:
 class StageConfig final : public KCModule {
     Q_OBJECT
     QString display;
-    bool showIcons, single, center, desktop, recent, flat, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
+    bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
     qint32 edge, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
@@ -254,7 +260,8 @@ public:
         settings->addItemBool("Center", center, true);
         settings->addItemBool("Desktop", desktop, true);
         settings->addItemBool("Recent", recent, true);
-        settings->addItemBool("Flat", flat, true);
+        settings->addItemBool("Flat", flat, false);
+        settings->addItemBool("SharedTilt", sharedTilt, true);
         settings->addItemBool("GroupButton", groupButton, true);
         settings->addItemBool("TileOnAdd", tileOnAdd, true);
         settings->addItemBool("TouchEdge", touchEdge, true);
@@ -270,6 +277,7 @@ public:
             auto *item = new QCheckBox(label);
             item->setObjectName(QStringLiteral("kcfg_") + key);
             box->addWidget(item);
+            return item;
         };
         auto *tabs = new QTabWidget;
         layout->addWidget(tabs, 1);
@@ -376,6 +384,7 @@ public:
         checkbox(strip, "RememberOrder", tr ? "Kart sırasını sonraki oturumlarda hatırla" : "Remember card order across sessions");
         auto *angles = new PreviewAngle(tr);
         strip->addWidget(angles);
+        auto *shared = checkbox(strip, "SharedTilt", tr ? "Kartları birlikte eğ" : "Tilt cards together");
         auto *size = new PreviewSize(tr);
         strip->addWidget(size);
         auto *dimensions = new QFormLayout;
@@ -398,7 +407,7 @@ public:
             return field;
         };
         auto *gap = slider("Spacing", tr ? "Kart aralığı" : "Card spacing", 0, 64, " px");
-        auto *angle = slider("Tilt", tr ? "Yatay açı" : "Horizontal angle", 5, 60, "°");
+        auto *angle = slider("Tilt", tr ? "Eğim açısı" : "Tilt angle", 5, 60, "°");
         auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 1, "");
         auto *iconBox = window.findChild<QCheckBox *>("kcfg_ShowIcons");
         auto redraw = [=] {
@@ -407,9 +416,11 @@ public:
             preview->scale = size->percent();
             preview->groups = limit->value();
             preview->flat = angles->flat();
+            preview->sharedTilt = shared->isChecked();
             preview->spacing = gap->value();
             preview->angle = angle->value();
             angle->setEnabled(!angles->flat());
+            shared->setEnabled(!angles->flat());
             preview->update();
         };
         QObject::connect(edgeBox, &QComboBox::currentIndexChanged, preview, redraw);
@@ -419,6 +430,7 @@ public:
         QObject::connect(angle, &QSlider::valueChanged, preview, redraw);
         QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
         QObject::connect(angles, &PreviewAngle::angleChanged, preview, redraw);
+        QObject::connect(shared, &QCheckBox::toggled, preview, redraw);
         redraw();
         explain(strip, tr ? "Kartları kaydırın veya fare tekerini kullanın. Sıralamak için basılı tutup sürükleyin. Menü için uzun basın ya da sağ tıklayın."
                           : "Swipe or scroll for more cards. Hold and drag to reorder. Long press or right-click for actions.");
