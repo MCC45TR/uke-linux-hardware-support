@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "recognition.hpp"
 #include "liveness.hpp"
+#include "lowlight.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -169,8 +170,10 @@ cv::Mat shadowCurve(const cv::Mat &image, const cv::Mat &face)
         return mean[0] * 0.114 + mean[1] * 0.587 + mean[2] * 0.299;
     };
     const double level = luminance(image(region));
-    if (level >= 100 || level < 12 || (level >= 70 && luminance(image) < level + 12))
+    if (level >= 100 || level < 10 || (level >= 70 && luminance(image) < level + 12))
         return {};
+    if (level < 55)
+        return dimCurve(level);
     const auto lift = std::min(0.85, (100 - level) / (level * (1 - level / 255)));
     cv::Mat table(1, 256, CV_8U);
     for (int i = 0; i < 256; ++i)
@@ -472,6 +475,30 @@ void checkModels(const std::filesystem::path &models)
     vision.detector->detect(frame, faces);
     if (!faces.empty())
         throw std::runtime_error("Face detector accepted a blank fixture");
+    {
+        FaceExposure exposure;
+        const Clock::time_point t{};
+        cv::Mat dim(frame.size(), frame.type(), cv::Scalar::all(16));
+        dim.colRange(width / 2, width).setTo(cv::Scalar::all(34));
+        const auto light = LightMeter::read(dim);
+        const auto raised = localizeLight(dim, light);
+        if (light.median != 16 || light.spread != 18 || light.highlights ||
+            raised.at<cv::Vec3b>(0, 0)[0] <= 16 || dim.at<cv::Vec3b>(0, 0)[0] != 16 ||
+            localizeLight(frame, LightMeter::read(frame)).data != frame.data ||
+            exposure.meter(light, t) || exposure.meter(light, t + 70ms) ||
+            exposure.meter(light, t + 80ms) != 1 || exposure.meter(light, t + 400ms) != 1 ||
+            exposure.meter(light, t + 430ms) != 2 || exposure.meter(light, t + 1s) != 2 ||
+            exposure.meter({30, 22, 10}, t + 1010ms) || exposure.meter(light, t + 1200ms) ||
+            exposure.meter({80, 50, 0}, t + 1600ms))
+            throw std::runtime_error("Invalid dim-scene metering or exposure hysteresis");
+        const auto lut = dimCurve(10);
+        if (lut.at<uchar>(0) || lut.at<uchar>(255) != 255 ||
+            !std::is_sorted(lut.ptr<uchar>(), lut.ptr<uchar>() + 256))
+            throw std::runtime_error("Invalid dim-scene tone curve");
+        dim.setTo(cv::Scalar::all(118));
+        if (localizeLight(dim, LightMeter::read(dim)).data != dim.data)
+            throw std::runtime_error("Daylight localization changed");
+    }
     cv::Mat features;
     vision.recognizer->feature(cv::Mat(112, 112, CV_8UC3, cv::Scalar{}), features);
     if (features.type() != CV_32F || features.total() != Embedding{}.size() || !cv::checkRange(features))
@@ -655,7 +682,8 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     gst_init(nullptr, nullptr);
     // Request the fitted front camera and keep only its latest frame.
     // Keep native RGBx until after each crop to avoid full-frame color conversion.
-    const std::string description = std::string("libcamerasrc camera-name=") + camera
+    FaceExposure exposure; // Outlives the pipeline and its streaming callback.
+    const std::string description = std::string("libcamerasrc name=face_sensor camera-name=") + camera
         + " ! video/x-raw,format=RGBx,width=" + std::to_string(streamWidth) + ",height=" + std::to_string(streamHeight)
         + ",framerate=30/1 ! appsink name=capture max-buffers=1 drop=true sync=false enable-last-sample=false";
     GError *failure = nullptr;
@@ -666,6 +694,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     }
     if (!pipeline || !GST_IS_BIN(pipeline.get()))
         return Result::unavailable;
+    exposure.attach(pipeline.get());
     std::unique_ptr<GstElement, decltype(&gst_object_unref)> sink(
         gst_bin_get_by_name(GST_BIN(pipeline.get()), "capture"), gst_object_unref);
     if (!sink || gst_element_set_state(pipeline.get(), GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
@@ -724,9 +753,12 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         cv::resize(captured, reduced, {captureWidth / 4, captureHeight / 4}, 0, 0, cv::INTER_AREA);
         cv::resize(reduced, frame, {width, height});
         cv::cvtColor(frame, frame, cv::COLOR_RGBA2BGR);
+        const auto meter = LightMeter::read(frame);
+        exposure.meter(meter, Clock::now());
+        const auto visible = localizeLight(frame, meter);
         if (Clock::now() < next) {
             if (guided)
-                preview(connection, frame, previewRotation, lastFraming, progress, quality);
+                preview(connection, visible, previewRotation, lastFraming, progress, quality);
             continue;
         }
         cv::Mat upright;
@@ -737,7 +769,23 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         // During a blink, run localization more frequently at half size.
         const bool checkingBlink = motion && !motion->finished() && motion->prompt() == Framing::blink;
         const auto measurementStart = Clock::now();
-        const auto faces = vision.locate(image, checkingBlink || (aligned && close));
+        // Only localization and preview use the scene correction. Compute the
+        // single classifier curve below from the original face pixels.
+        cv::Mat located;
+        if (visible.data == frame.data)
+            located = image;
+        else if (rotation >= 0)
+            cv::rotate(visible, located, rotation);
+        else
+            located = visible;
+        const bool fast = checkingBlink || (aligned && close);
+        auto faces = vision.locate(located, fast);
+        if (visible.data != frame.data && faces.rows == 1) {
+            // Never suppress a competing detection in the unmodified scene.
+            auto original = vision.locate(image, fast);
+            if (original.rows > 1)
+                faces = original;
+        }
         auto state = framing(image, faces);
         const auto head = checkPose && state == Framing::checking ? pose(faces.row(0)) : std::nullopt;
         const auto curve = state == Framing::checking ? shadowCurve(image, faces) : cv::Mat{};
@@ -751,7 +799,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             const bool changed = eyes != Eyes::unknown && eyes != lastMatchedEyes;
             if (!changed && Clock::now() - lastMatched < blinkIdentitySpacing) {
                 if (guided)
-                    preview(connection, frame, rotation, lastFraming, progress, quality);
+                    preview(connection, visible, rotation, lastFraming, progress, quality);
                 continue;
             }
         }
@@ -855,7 +903,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             const auto movements = motion ? std::min(motion->completed(), 1U) : 0U;
             lastFraming = enrollment.update(state, now);
             progress = accepted + movements;
-            preview(connection, frame, previewRotation, lastFraming, progress, quality);
+            preview(connection, visible, previewRotation, lastFraming, progress, quality);
         }
         if (operation == Operation::verifyGuided && !motion && hints.due(state, now)
             && !showPrompt(connection, state))

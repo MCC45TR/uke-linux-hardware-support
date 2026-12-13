@@ -9,6 +9,14 @@ invalidates the previous enrollment.
 The software uses the fitted POCO Pad X1 front camera through Fedora libcamera.
 The service selects CPU debayering for its own camera stream. Other applications
 retain their normal image processing settings.
+
+In low light the service meters the centre of the image before face detection.
+It can request up to one stop of extra exposure in half-stop increments and
+brighten shadows in the localization image and preview. Face matching and
+presentation checks use the original camera crops with a single bounded tone
+adjustment. No frame blending is used. Exposure compensation ends with the
+face capture. In very dark rooms, add a light in front of your face.
+
 Camera capture starts on enrollment or an explicit lock-screen request and stops
 when the request finishes. Only face embeddings are stored, in a root-only
 directory. Camera frames are processed in memory. The fitted RGB camera and
