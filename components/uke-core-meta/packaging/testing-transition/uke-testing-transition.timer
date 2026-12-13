@@ -1,0 +1,9 @@
+[Unit]
+Description=Finish the Uke Testing migration after the RPM transaction
+
+[Timer]
+OnActiveSec=1min
+Unit=uke-testing-transition.service
+
+[Install]
+WantedBy=timers.target

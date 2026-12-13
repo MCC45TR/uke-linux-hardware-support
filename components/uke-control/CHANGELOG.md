@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.78.0 — 2026-12-12
+
+Add an optional notification light for GNOME and Plasma. Choose the colour,
+brightness, duration and pattern. The RGB service sleeps between events.
+
 ## 3.0.2 — 2026-11-30
 
 Order fitted speaker discovery after protected speaker provisioning. Use a

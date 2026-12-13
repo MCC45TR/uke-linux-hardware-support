@@ -76,10 +76,10 @@ int main() {
         {
             libdnf5::Base base;base.get_config().get_installroot_option().set((root/"root").string());
             base.get_config().get_cachedir_option().set((root/"cache").string());base.get_config().get_plugins_option().set(false);base.setup();
-            auto repo=base.get_repo_sack()->create_repo(prefix+project("unstable"));
+            auto repo=base.get_repo_sack()->create_repo(prefix+project("dev"));
             repo->get_config().get_excludepkgs_option().set(std::vector<std::string>{"custom-block",prerelease_excludes[0]});
-            const auto configured=configure(base,"unstable");
-            assert(infer_channel(enabled_managed_repos(base))=="unstable");
+            const auto configured=configure(base,"dev");
+            assert(infer_channel(enabled_managed_repos(base))=="dev");
             const auto& exclusions=repo->get_config().get_excludepkgs_option().get_value();
             assert(std::find(exclusions.begin(),exclusions.end(),"custom-block")!=exclusions.end());
             assert(std::find(exclusions.begin(),exclusions.end(),prerelease_excludes[0])==exclusions.end());
@@ -87,19 +87,60 @@ int main() {
             libdnf5::OptionStringAppendList persisted(std::vector<std::string>{"custom-block",prerelease_excludes[0]});
             std::istringstream text(configured.overrides);std::string line;bool selected=false,checked=false;
             while(std::getline(text,line)) {
-                if(line.starts_with('['))selected=line=='['+prefix+project("unstable")+']';
+                if(line.starts_with('['))selected=line=='['+prefix+project("dev")+']';
                 if(selected&&line.starts_with("excludepkgs=")){persisted.set(priority,line.substr(12));checked=true;}
             }
             assert(checked&&persisted.get_value()==std::vector<std::string>{"custom-block"});
         }
         fs::remove_all(root);
     } else std::cerr<<"Skipping optional Rawhide repository fixture: host is not an admitted Rawhide target.\n";
-    assert(options({"brunch","stable"}).selected=="stable");assert(options({"branch","test","--dry-run"}).dry);
-    assert(options({"brunch","unstable","--yes"}).yes);assert(options({"brunch","sync"}).sync);
+    assert(options({"brunch","stable"}).selected=="stable");assert(options({"branch","stable","--dry-run"}).dry);
+    assert(options({"brunch","dev","--yes"}).yes);assert(options({"brunch","sync"}).sync);
     assert(options({"update"}).update);assert(options({"update","--check"}).dry);
     assert(options({"update","status"}).boot_status);
     assert(!options({"update","status"}).update);
     assert(options({"update","status","--json"}).json);
+    assert(options({"update","prune"}).prune && options({"update","prune"}).dry);
+    assert(options({"update","prune","--yes"}).yes && !options({"update","prune","--yes"}).dry);
+    {
+        Json::Value state;
+        state["complete"]=true;
+        state["pending_slot_switch"]=false;
+        state["issues"]=Json::Value(Json::arrayValue);
+        state["current_slot"]="a";
+        state["next_boot_slot"]="a";
+        state["running_kernel"]="7.3.5-46";
+        state["kernel_approval"]["phase"]="stable";
+        state["kernel_approval"]["state"]="accepted";
+        state["kernel_approval"]["accepted_slot"]="a";
+        state["kernel_approval"]["accepted_kernel"]="7.3.5-46";
+        state["kernel_approval"]["accepted_kernel_verified"]=true;
+        state["kernel_approval"]["running_kernel_approved"]=true;
+        for(unsigned i=0;i<2;++i) {
+            auto& slot=state["slots"][i];
+            slot["slot"]=i?"b":"a";
+            slot["kernel_release"]=i?"7.3.5-45":"7.3.5-46";
+            slot["kernel_source"]="boot_image_linux_banner";
+            slot["bootable"]=true;
+            slot["boot_successful"]=true;
+        }
+        assert((slot_releases(state)==std::set<std::string>{"7.3.5-45","7.3.5-46"}));
+        auto trial=state;
+        trial["pending_slot_switch"]=true;
+        assert(slot_releases(trial).empty());
+        auto unavailable=state;
+        unavailable["slots"][1]["kernel_release"]=Json::Value();
+        assert(slot_releases(unavailable).empty());
+        auto unproven=state;
+        unproven["slots"][1]["boot_successful"]=false;
+        assert(slot_releases(unproven).empty());
+        auto duplicate=state;
+        duplicate["slots"][1]["slot"]="a";
+        assert(slot_releases(duplicate).empty());
+        auto rollback=state;
+        rollback["slots"][1]["kernel_release"]="7.3.5-46";
+        assert((slot_releases(rollback)==std::set<std::string>{"7.3.5-46"}));
+    }
     for(const auto *target:{"a","b","next"}) {
         assert(options({"update","select-slot",target}).boot_target==target);
         assert(options({"update","select-slot",target,"--dry-run"}).dry);
@@ -112,7 +153,7 @@ int main() {
     }
     assert(options({"channel","set","stable","--json","--yes"}).json);
     assert(options({"channel","status","--json"}).status);
-    assert(options({"channel","set","test","--dry-run","--json"}).dry);
+    assert(options({"channel","set","stable","--dry-run","--json"}).dry);
     assert(options({"update","--check","--json"}).json);
     for(auto input:{std::initializer_list<const char*>{"channel","set"},{"channel","set","bad"},{"channel","set","stable","--json"},{"channel","sync","--json"},{"update","--json"},{"channel","status","--json","--json"}}) {
         bool rejected=false;try{options(input);}catch(const uke::cli::UsageError&){rejected=true;}assert(rejected);
@@ -120,9 +161,9 @@ int main() {
     for(auto args:{std::initializer_list<const char*>{"brunch"},{"brunch","bad"},{"brunch","stable","--nodeps"},{"brunch","sync","--yes","--yes"},{"brunch","status","--yes"},{"update","--allowerasing"}}) {
         bool rejected=false;try{options(args);}catch(const std::exception&){rejected=true;}assert(rejected);
     }
-    assert(project("unstable")=="uke-linux-unstable"&&project("stable")=="uke-linux"&&project("test")=="uke-linux-test");
-    assert(signing_key(project("unstable"))=="2204A661EA630A5303500085538797E72A3E4ECA");
-    assert(signing_key(project("unstable"))!=signing_key(project("test")));
+    assert(project("dev")=="uke-linux-unstable"&&project("stable")=="uke-linux"&&!channel("test")&&!channel("unstable"));
+    assert(signing_key(project("dev"))=="2204A661EA630A5303500085538797E72A3E4ECA");
+    assert(signing_key(project("dev"))!=signing_key(project("stable")));
     bool unknown_key=false;try{signing_key("unrelated");}catch(const std::exception&){unknown_key=true;}assert(unknown_key);
     assert(private_package("uke-local-touch-data"));
     assert(private_package("uke-video-firmware-local"));
@@ -131,9 +172,9 @@ int main() {
     assert(kernel_userspace("kernel-headers")&&kernel_userspace("kernel-tools"));
     assert(!kernel_userspace("kernel-core")&&!kernel_userspace("kernel-modules"));
     assert(managed_repo(prefix+"uke-linux-test:custom:experiment"));assert(!managed_repo(prefix+"unrelated"));
-    assert(infer_channel({prefix+"uke-linux-test"})=="test");
+    assert(infer_channel({prefix+"uke-linux-test"}).empty());
     assert(infer_channel({"uke-linux"})=="stable");
-    assert(infer_channel({prefix+"uke-linux-unstable"})=="unstable");
+    assert(infer_channel({prefix+"uke-linux-unstable"})=="dev");
     assert(infer_channel({prefix+"uke-linux-test",prefix+"uke-linux-unstable"}).empty());
     assert(managed_repo(prefix+"uke-linux-unstable:custom:experiment"));
     assert(managed_source("unstable-alias",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-aarch64/"}));
@@ -143,7 +184,7 @@ int main() {
     assert(infer_channel({prefix+"uke-linux-test:custom:experiment"}).empty());
     assert(infer_channel({"uke-linux",prefix+"uke-linux"}).empty());
     assert(managed_source("legacy-candidate",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-test/custom/"}));
-    assert(source_channel("uke-selected",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-$basearch/"})=="unstable");
+    assert(source_channel("uke-selected",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-$basearch/"})=="dev");
     assert(source_channel("alias",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-test/custom/"}).empty());
     assert(source_channel("alias",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-test-fake/fedora-rawhide-aarch64/"}).empty());
     assert(source_channel("alias",{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-test/fedora-rawhide-aarch64/","https://example.invalid/"}).empty());
@@ -155,10 +196,10 @@ int main() {
             repo->get_config().get_baseurl_option().set(std::vector<std::string>{"https://download.copr.fedorainfracloud.org/results/mcc45tr/"+project(selection)+"/fedora-rawhide-aarch64/"});
             return repo;
         };
-        add("uke-selected","unstable");add("uke-policy","unstable");
-        assert(infer_channel(base)=="unstable");
-        auto other=add("different-channel","test");assert(infer_channel(base).empty());
-        other->get_config().get_enabled_option().set(false);assert(infer_channel(base)=="unstable");
+        add("uke-selected","dev");add("uke-policy","dev");
+        assert(infer_channel(base)=="dev");
+        auto other=add("different-channel","stable");assert(infer_channel(base).empty());
+        other->get_config().get_enabled_option().set(false);assert(infer_channel(base)=="dev");
         auto custom=base.get_repo_sack()->create_repo("custom");
         custom->get_config().get_baseurl_option().set(std::vector<std::string>{"https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-test/custom/"});
         assert(infer_channel(base).empty());
@@ -195,7 +236,7 @@ int main() {
         atomic_write(root/"channel","stable\n");assert(saved(root/"channel")=="stable");
         fs::create_symlink(root/"channel",root/"symlink");rejected([&]{atomic_write(root/"symlink","bad");});rejected([&]{saved(root/"symlink");});
         fs::create_hard_link(root/"channel",root/"hardlink");rejected([&]{atomic_write(root/"channel","bad");});rejected([&]{saved(root/"channel");});fs::remove(root/"hardlink");
-        atomic_write(root/"pending","unstable\n",0600);assert(saved(root/"pending")=="unstable");
+        atomic_write(root/"pending","unstable\n",0600);assert(saved(root/"pending")=="dev");
         std::ofstream(root/"channel.new")<<"interrupted";rejected([&]{atomic_write(root/"channel","bad");});
         std::ofstream(root/"invalid")<<"stable\nunstable\n";rejected([&]{saved(root/"invalid");});
         std::ofstream(root/"empty");rejected([&]{saved(root/"empty");});

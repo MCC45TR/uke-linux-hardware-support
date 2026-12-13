@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The retained seed4 swap-mapper workflow using a pinned block descriptor.
+// Logical swap mapping through a pinned physical Super descriptor.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, Read};
@@ -12,10 +12,13 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use crate::{block, process, signals};
+use crate::install_profile::inspect_root;
 
+use super::fedora;
 use super::inspect::open_block;
 use super::physical::{notation, physical, Physical};
-use super::{BootRole, Layout, Phase, SlotSelection, early_role, read_topology};
+use super::topology::{SwapExtent, check_prefix, read_prefix, verify_prefix};
+use super::{BootRole, Layout, Phase, SlotSelection, early_role};
 
 const MAPPER: &str = "/dev/mapper/linux_swap";
 const NAME: &str = "linux_swap";
@@ -106,8 +109,8 @@ impl Drop for Owned<'_> {
     }
 }
 
-fn table(layout: Layout, device: libc::dev_t) -> String {
-    format!("0 {} linear {} {}", layout.swap / 512, notation(device), layout.swap_start())
+fn table(extent: SwapExtent, device: libc::dev_t) -> String {
+    format!("0 {} linear {} {}", extent.sectors, notation(device), extent.start_sector)
 }
 
 fn signature_ok(output: &[u8], device: &str) -> bool {
@@ -122,6 +125,21 @@ fn capacity_ok(header: &[u8; 12], capacity: u64) -> bool {
     field(0) == 1 && field(4) != 0 && field(8) == 0 && (u64::from(field(4)) + 1) * PAGE == capacity
 }
 
+fn verify_swap(file: &File, offset: u64, capacity: u64) -> io::Result<()> {
+    let descriptor = format!("/proc/{}/fd/{}", std::process::id(), file.as_raw_fd());
+    let mut signature = command("/usr/bin/blkid");
+    signature.args(["-p", "-s", "TYPE", "-s", "LABEL", "-o", "export"]);
+    if offset != 0 {
+        signature.args(["-O", &offset.to_string(), "-S", &capacity.to_string()]);
+    }
+    signature.args(["--", &descriptor]);
+    let (status, output) = process::capture(&mut signature, Duration::from_secs(5), 512)?;
+    require(status.success() && signature_ok(&output, &descriptor), "swap payload lacks the provisioned Linux swap signature and label")?;
+    let mut header = [0; 12];
+    file.read_exact_at(&mut header, offset + 1024)?;
+    require(capacity_ok(&header, capacity), "swap signature does not cover its logical allocation")
+}
+
 fn not_stopped() -> io::Result<()> {
     require(!signals::stopped(), "swap mapping interrupted")
 }
@@ -133,16 +151,35 @@ enum Intent {
     Automatic,
 }
 
-fn mapping(source: Physical, intent: Intent, candidate: Option<&Path>) -> io::Result<Value> {
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum SourceLayout {
+    Seed4,
+    Fedora,
+}
+
+fn mapping(source: Physical, layout: SourceLayout, intent: Intent, candidate: Option<&Path>) -> io::Result<Option<Value>> {
     let _signals = signals::RestoreSignals::install("cannot protect swap mapping from interrupts").map_err(io::Error::other)?;
     let _lock = lock()?;
-    let layout = Layout::new(source.capacity, Phase::Ready)?;
-    let topology = read_topology(&source.file, layout, SlotSelection::All)?;
-    let table = table(layout, source.device);
-    let uuid = format!("UKE-SWAP-v1-{}", notation(source.device).replace(':', "-"));
+    let prefix = read_prefix(&source.file)?;
+    let (extent, uuid_prefix) = match layout {
+        SourceLayout::Seed4 => {
+            let legacy = Layout::new(source.capacity, Phase::Ready)?;
+            check_prefix(&prefix, legacy, SlotSelection::All)?;
+            (SwapExtent { start_sector: legacy.swap_start(), sectors: legacy.swap / 512 }, "UKE-SWAP-v1")
+        }
+        SourceLayout::Fedora => {
+            let Some(extent) = fedora::swap_extent(&prefix, source.capacity)? else {
+                require(!dm(&["info", NAME])?.0.success(), "swap mapping name is occupied without an admitted Fedora layout")?;
+                return Ok(None);
+            };
+            (extent, "UKE-SWAP-FEDORA-v1")
+        }
+    };
+    let table = table(extent, source.device);
+    let uuid = format!("{uuid_prefix}-{}", notation(source.device).replace(':', "-"));
     let unchanged = || -> io::Result<()> {
         require(block::capacity(&source.file, source.device)? == source.capacity, "super topology changed while mapping")?;
-        topology.verify_unchanged(&source.file)
+        verify_prefix(&source.file, &prefix)
     };
     let exists = dm(&["info", NAME])?.0.success();
     let verify = match (intent, exists) {
@@ -152,6 +189,10 @@ fn mapping(source: Physical, intent: Intent, candidate: Option<&Path>) -> io::Re
         (Intent::Verify, false) => return Err(io::Error::other("swap mapping is unavailable for verification")),
         (Intent::Create, true) => return Err(io::Error::other("swap mapping name is already occupied")),
     };
+    require(unsafe { libc::sysconf(libc::_SC_PAGESIZE) } == PAGE as i64, "this swap contract requires 4096-byte pages")?;
+    if layout == SourceLayout::Fedora && !verify {
+        verify_swap(&source.file, extent.start_sector * 512, extent.bytes())?;
+    }
     unchanged()?;
     not_stopped()?;
 
@@ -165,23 +206,15 @@ fn mapping(source: Physical, intent: Intent, candidate: Option<&Path>) -> io::Re
     let expected = registered_device(&uuid, &identity).filter(|_| status.success())
         .ok_or_else(|| io::Error::other("swap mapping ownership differs"))?;
     let (mapped, device, capacity) = open_block(Path::new(MAPPER))?;
-    require(device == expected && capacity == layout.swap, "mapped identity or capacity differs")?;
+    require(device == expected && capacity == extent.bytes(), "mapped identity or capacity differs")?;
     let mut readonly = 1;
     let writable = unsafe { libc::ioctl(mapped.as_raw_fd(), BLKROGET, &mut readonly) } == 0 && readonly == 0;
     require(writable, "swap mapping is not writable")?;
     let actual = dm_ok(&["table", NAME], "cannot read active mapper table")?;
     require(actual == format!("{table}\n").as_bytes(), "active mapper table differs")?;
-    require(unsafe { libc::sysconf(libc::_SC_PAGESIZE) } == PAGE as i64, "this swap contract requires 4096-byte pages")?;
     not_stopped()?;
 
-    let descriptor = format!("/proc/{}/fd/{}", std::process::id(), mapped.as_raw_fd());
-    let mut signature = command("/usr/bin/blkid");
-    signature.args(["-p", "-s", "TYPE", "-s", "LABEL", "-o", "export", "--", &descriptor]);
-    let (status, output) = process::capture(&mut signature, Duration::from_secs(5), 512)?;
-    require(status.success() && signature_ok(&output, &descriptor), "swap payload lacks the provisioned Linux swap signature and label")?;
-    let mut header = [0; 12];
-    mapped.read_exact_at(&mut header, 1024)?;
-    require(capacity_ok(&header, capacity), "swap signature does not cover its logical allocation")?;
+    verify_swap(&mapped, 0, capacity)?;
     if let Some(candidate) = candidate {
         let canonical = candidate.canonicalize()?;
         let metadata = canonical.metadata()?;
@@ -194,14 +227,14 @@ fn mapping(source: Physical, intent: Intent, candidate: Option<&Path>) -> io::Re
     require(status.success() && registered_device(&uuid, &identity) == Some(expected), "swap mapping changed during verification")?;
     not_stopped()?;
     owned.armed = false;
-    Ok(json!({
+    Ok(Some(json!({
         "schema_version": 1, "swap_device": MAPPER, "dm_uuid": uuid, "swap_bytes": capacity,
         "existing_mapping_verified": verify, "writable_linear_mapping": true,
         "three_slot_topology_verified": true, "swap_label_and_full_capacity_verified": true,
-        "partition_write_executed": false, "physical_ufs_selection_verified": false,
+        "partition_write_executed": false, "physical_ufs_selection_verified": layout == SourceLayout::Fedora,
         "metadata_authenticity_verified": false, "swap_activated": false,
         "encrypted_swap_verified": false, "hibernate_verified": false
-    }))
+    })))
 }
 
 pub fn map(path: &Path, verify: bool) -> io::Result<Value> {
@@ -211,7 +244,8 @@ pub fn map(path: &Path, verify: bool) -> io::Result<Value> {
     let sys = Path::new("/sys/dev/block").join(&name).join("dev");
     require(fs::read_to_string(sys).is_ok_and(|actual| actual.trim_end_matches('\n') == name), "opened device has no matching sysfs identity")?;
     let source = Physical { file, device, capacity };
-    mapping(source, if verify { Intent::Verify } else { Intent::Create }, None)
+    mapping(source, SourceLayout::Seed4, if verify { Intent::Verify } else { Intent::Create }, None)?
+        .ok_or_else(|| io::Error::other("seed4 topology is unavailable"))
 }
 
 pub fn prepare(verify: Option<&Path>) -> io::Result<Option<Value>> {
@@ -220,12 +254,23 @@ pub fn prepare(verify: Option<&Path>) -> io::Result<Option<Value>> {
     File::open("/proc/cmdline")?.take(8194).read_to_string(&mut command_line)?;
     let line = command_line.trim_end_matches('\n');
     let role = early_role(line).map_err(|_| io::Error::other("invalid running boot profile"))?;
-    if role == BootRole::Ordinary && verify.is_none() {
-        return Ok(None);
-    }
-    require(role == BootRole::Userdata, "logical swap requires the explicit normal seed4 profile")?;
     let intent = if verify.is_some() { Intent::Verify } else { Intent::Automatic };
-    mapping(physical()?, intent, verify).map(Some)
+    match role {
+        BootRole::Userdata => mapping(physical()?, SourceLayout::Seed4, intent, verify),
+        BootRole::Ordinary if ordinary_fedora_root(line) => {
+            let result = mapping(physical()?, SourceLayout::Fedora, intent, verify)?;
+            require(result.is_some() || verify.is_none(), "Fedora Super did not establish a logical swap owner")?;
+            Ok(result)
+        }
+        BootRole::Ordinary if verify.is_none() => Ok(None),
+        _ => Err(io::Error::other("logical swap requires an admitted normal Fedora root")),
+    }
+}
+
+fn ordinary_fedora_root(line: &str) -> bool {
+    !line.split_ascii_whitespace().any(|token| token == "resume" || token.starts_with("resume=") || token.starts_with("resume_offset="))
+        && inspect_root().is_ok_and(|(mount, _)| mount.writable)
+        && fs::read_to_string("/sys/power/resume").is_ok_and(|value| value == "0:0\n")
 }
 
 #[cfg(test)]
@@ -253,5 +298,16 @@ mod tests {
         assert!(!capacity_ok(&valid, 513 * PAGE));
         valid[8] = 1;
         assert!(!capacity_ok(&valid, 512 * PAGE));
+    }
+
+    #[test]
+    fn fedora_mapper_table_excludes_boot_esp_and_rescue() {
+        let extent = SwapExtent { start_sector: 2048, sectors: 16_777_216 };
+        assert_eq!(table(extent, libc::makedev(8, 31)), "0 16777216 linear 8:31 2048");
+        let mut header = [0; 12];
+        header[..4].copy_from_slice(&1u32.to_le_bytes());
+        header[4..8].copy_from_slice(&2_097_151u32.to_le_bytes());
+        assert!(capacity_ok(&header, extent.bytes()));
+        assert!(!capacity_ok(&header, extent.bytes() + PAGE));
     }
 }

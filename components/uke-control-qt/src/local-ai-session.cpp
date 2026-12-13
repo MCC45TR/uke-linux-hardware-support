@@ -2,6 +2,8 @@
 #include "local-ai-session.hpp"
 
 #include <KLocalizedString>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QProcessEnvironment>
@@ -14,6 +16,10 @@
 namespace uq {
 namespace {
 constexpr auto launcher = "/usr/bin/uke-local-ai";
+
+QVariantList modelTimingKey(const QFileInfo &file) {
+  return {file.canonicalFilePath(), file.size(), file.lastModified(), file.metadataChangeTime()};
+}
 
 void signalSession(QProcess &process, int signal) {
   const auto pid = static_cast<pid_t>(process.processId());
@@ -59,6 +65,7 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
   connect(&client_, &QProcess::started, this, [this] {
     if (phase_ != Phase::generating)
       return;
+    phaseClock_.start();
     const auto written = client_.write(prompt_);
     const auto size = prompt_.size();
     prompt_.clear();
@@ -72,9 +79,12 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
       finishIfStopped();
     } else if (phase_ == Phase::generating) {
       readAnswer();
-      if (phase_ == Phase::generating)
-        stop(code == 0 && status == QProcess::NormalExit && !answer_.trimmed().isEmpty()
-                 ? QString() : i18n("No complete answer. Try a shorter prompt or a different model."));
+      if (phase_ == Phase::generating) {
+        const bool complete = code == 0 && status == QProcess::NormalExit && !answer_.trimmed().isEmpty();
+        if (complete)
+          recordTiming();
+        stop(complete ? QString() : i18n("No complete answer. Try a shorter prompt or a different model."));
+      }
     }
   });
 
@@ -175,11 +185,24 @@ void LocalAiSession::run(const QUrl &model, const QString &prompt, bool vulkan,
   environment.insert(QStringLiteral("XDG_RUNTIME_DIR"), runtime_->path());
   server_.setProcessEnvironment(environment);
   client_.setProcessEnvironment(environment);
+  const auto modelKey = modelTimingKey(file);
+  const QVariantList requestKey{
+      QCryptographicHash::hash(encoded, QCryptographicHash::Sha256), contextTokens, cacheFormat};
+  if (timingModelKey_ != modelKey || timingRequestKey_ != requestKey) {
+    timings_.clear();
+    timingModelKey_ = modelKey;
+    timingRequestKey_ = requestKey;
+  }
+  timingModelPath_ = file.absoluteFilePath();
+  timingBackend_ = vulkan ? QStringLiteral("vulkan") : QStringLiteral("cpu");
+  timingLayers_ = gpuLayers;
+  firstResponseMs_ = -1;
   decoder_ = QStringDecoder(QStringDecoder::Utf8);
   prompt_ = encoded;
   phase_ = Phase::loading;
   message_ = i18n("Loading model…");
   deadline_.start(60000);
+  phaseClock_.start();
   server_.start(QString::fromLatin1(launcher), arguments);
   emit changed();
 }
@@ -217,6 +240,8 @@ void LocalAiSession::checkHealth() {
   if (!status.startsWith("HTTP/1.1 200 ") && !status.startsWith("HTTP/1.0 200 "))
     return;
   probe_.stop();
+  loadMs_ = phaseClock_.elapsed();
+  phaseClock_.invalidate();
   phase_ = Phase::generating;
   message_ = i18n("Generating answer…");
   deadline_.start(125000);
@@ -228,11 +253,24 @@ void LocalAiSession::readAnswer() {
   const auto data = client_.readAllStandardOutput();
   if (phase_ != Phase::generating || data.isEmpty())
     return;
-  answer_ += decoder_(data);
+  const QString text = decoder_(data);
+  if (firstResponseMs_ < 0 && phaseClock_.isValid() && !text.trimmed().isEmpty())
+    firstResponseMs_ = phaseClock_.elapsed();
+  answer_ += text;
   if (answer_.size() > 262144)
     stop(i18n("The local model exceeded the response limit."));
   else
     emit changed();
+}
+
+void LocalAiSession::recordTiming() {
+  if (firstResponseMs_ < 0 || modelTimingKey(QFileInfo(timingModelPath_)) != timingModelKey_)
+    return;
+  timings_.insert(timingBackend_, QVariantMap{
+      {QStringLiteral("loadMs"), loadMs_},
+      {QStringLiteral("firstResponseMs"), firstResponseMs_},
+      {QStringLiteral("responseMs"), phaseClock_.elapsed()},
+      {QStringLiteral("layers"), timingLayers_}});
 }
 
 void LocalAiSession::cancel() {
@@ -242,6 +280,9 @@ void LocalAiSession::cancel() {
 
 void LocalAiSession::reset() {
   answer_.clear();
+  timings_.clear();
+  timingModelKey_.clear();
+  timingRequestKey_.clear();
   if (busy())
     stop({});
   else {

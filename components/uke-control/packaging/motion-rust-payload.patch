@@ -1,0 +1,31 @@
+--- a/packaging/check-motion-integration.sh
++++ b/packaging/check-motion-integration.sh
+@@ -3,10 +3,12 @@
+ # Native COPR payload checks, never execute the installed service on the tablet.
+ set -Eeuo pipefail
+ export LC_ALL=C
+-[[ $# == 3 && ! -e /etc/senemos/kernel-update.conf ]]
++[[ $# == 4 && ! -e /etc/senemos/kernel-update.conf ]]
+ source=$(realpath -e -- "$1")
+ payload=$(realpath -e -- "$2")
+ spec=$(realpath -e -- "$3")
++executable=$(realpath -e -- "$4")
++[[ -x $executable ]]
+ work=$(mktemp -d)
+ trap 'rm -rf -- "$work"' EXIT
+ for entry in \
+@@ -24,7 +26,7 @@
+ # Replay those exact tools on a private copy, retaining a byte-for-byte check
+ # of the resulting executable instead of comparing the unstripped ELF header.
+ mkdir "$work/expected"
+-cp -- "$source/build/motion/motion" "$work/expected/motion"
++cp -- "$executable" "$work/expected/motion"
+ RPM_BUILD_ROOT="$work/expected" /usr/lib/rpm/brp-strip /usr/bin/strip
+ RPM_BUILD_ROOT="$work/expected" /usr/lib/rpm/brp-strip-comment-note /usr/bin/strip /usr/bin/objdump
+ RPM_BUILD_ROOT="$work/expected" /usr/lib/rpm/redhat/brp-strip-lto /usr/bin/strip
+@@ -54,4 +56,4 @@
+ for old_package in uke-control-tui uke-control-client-devel; do
+     grep -Fxq "$old_package < $version" "$work/obsoletes"
+ done
+-printf 'Motion payload: native service, exact integration and erase helper, and one Uke Control package.\n'
++printf 'Motion payload: native Rust service, exact integration and erase helper, and one Uke Control package.\n'

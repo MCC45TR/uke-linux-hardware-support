@@ -12,6 +12,7 @@ SettingsSection {
     required property bool readOnly
     readonly property var enrollment: settings.faceUnlock
     readonly property bool capturing: !!enrollment.guided && !!enrollment.busy
+    readonly property int steps: enrollment.requireMotion === false ? 3 : 5
     readonly property int accepted: enrollment.accepted || 0
     heading: i18n("Face unlock")
 
@@ -20,7 +21,7 @@ SettingsSection {
 
     SettingsNote {
         visible: !panel.capturing
-        text: i18n("Unlock Plasma with the front camera. Follow the prompts to blink and turn your head. Your face template stays on this device.")
+        text: i18n("Unlock Plasma with the front camera. Your face template stays on this device.")
     }
     SettingsNote {
         visible: !panel.capturing
@@ -34,6 +35,20 @@ SettingsSection {
             : panel.enrollment.enrolled ? i18n("Face enrolled") : i18n("Off")
     }
 
+    FormCard.FormSwitchDelegate {
+        objectName: "faceRequireMotion"
+        visible: !panel.capturing
+        text: i18n("Require movement")
+        description: i18n("Blink and turn your head during setup. Blink to unlock. Turning this off makes it easier to fool the camera with a photo or video.")
+        enabled: !panel.readOnly && panel.enrollment.available === true && !panel.enrollment.busy
+        checked: panel.enrollment.requireMotion !== false
+        onToggled: panel.settings.runFaceUnlock(checked ? "require-motion" : "face-only")
+    }
+    SettingsNote {
+        visible: !panel.capturing && panel.steps === 3
+        text: i18n("Look directly at the camera. Three matching captures are required. No blink or head turn is needed.")
+    }
+
     FormCard.AbstractFormDelegate {
         visible: panel.capturing
         background: null
@@ -42,57 +57,95 @@ SettingsSection {
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.mediumSpacing
 
-            Rectangle {
-                id: preview
-                objectName: "faceEnrollmentPreview"
-                readonly property bool hasFrame: !!panel.enrollment.preview
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Math.min(parent.width, Kirigami.Units.gridUnit * 25)
-                Layout.preferredHeight: Math.min(width * 0.75, Kirigami.Units.gridUnit * 16)
-                Layout.fillWidth: false
-                color: "#141414"
-                radius: Kirigami.Units.smallSpacing
+            GridLayout {
+                id: guide
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 0
+                Layout.fillWidth: true
+                readonly property bool wide: width >= Kirigami.Units.gridUnit * 29
+                columns: wide ? 2 : 1
+                columnSpacing: Kirigami.Units.largeSpacing
+                rowSpacing: Kirigami.Units.mediumSpacing
 
-                FaceEnrollmentPreview {
-                    id: image
-                    readonly property real aspect: panel.enrollment.previewAspect || (4 / 3)
-                    width: Math.min(parent.width, parent.height * aspect)
-                    height: width / aspect
-                    anchors.centerIn: parent
-                    visible: preview.hasFrame
-                    frame: panel.enrollment.preview || null
+                Rectangle {
+                    id: preview
+                    objectName: "faceEnrollmentPreview"
+                    readonly property bool hasFrame: !!panel.enrollment.preview
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(guide.width * (guide.wide ? 0.60 : 1), Kirigami.Units.gridUnit * 25)
+                    Layout.preferredHeight: Math.min(width * 0.75, Kirigami.Units.gridUnit * 16)
+                    Layout.fillWidth: false
+                    color: "#141414"
+                    radius: Kirigami.Units.smallSpacing
 
-                    Rectangle {
+                    FaceEnrollmentPreview {
+                        id: image
+                        readonly property real aspect: panel.enrollment.previewAspect || (4 / 3)
+                        width: Math.min(parent.width, parent.height * aspect)
+                        height: width / aspect
                         anchors.centerIn: parent
-                        width: parent.width * 0.56
-                        height: parent.height * 0.76
-                        radius: Kirigami.Units.largeSpacing
-                        color: "transparent"
-                        border.width: 2
-                        border.color: panel.enrollment.insideGuide ? Kirigami.Theme.positiveTextColor : "white"
+                        visible: preview.hasFrame
+                        frame: panel.enrollment.preview || null
+
+                        Rectangle {
+                            objectName: "faceFrameBorder"
+                            anchors.fill: parent
+                            radius: Kirigami.Units.largeSpacing
+                            color: "transparent"
+                            border.width: 2
+                            border.color: panel.enrollment.insideGuide ? Kirigami.Theme.positiveTextColor : "white"
+                        }
+                    }
+
+                    Controls.BusyIndicator {
+                        anchors.centerIn: parent
+                        running: preview.visible && !preview.hasFrame
+                        visible: running
                     }
                 }
 
-                Controls.BusyIndicator {
-                    anchors.centerIn: parent
-                    running: preview.visible && !preview.hasFrame
-                    visible: running
-                }
-            }
+                GridLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    columns: guide.wide ? 1 : 2
+                    columnSpacing: Kirigami.Units.largeSpacing
+                    rowSpacing: Kirigami.Units.mediumSpacing
 
-            Controls.Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                Accessible.role: Accessible.StatusBar
-                text: panel.enrollment.instructions || ""
+                    Image {
+                        id: figure
+                        objectName: "faceInstructionFigure"
+                        readonly property string pose: panel.enrollment.figure || "front"
+                        readonly property int side: Kirigami.Units.gridUnit * (guide.wide ? 7 : 4)
+                        Layout.preferredWidth: side
+                        Layout.preferredHeight: side
+                        Layout.alignment: Qt.AlignCenter
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize: Qt.size(side * Screen.devicePixelRatio, side * Screen.devicePixelRatio)
+                        source: panel.capturing ? Qt.resolvedUrl("face/" + pose + ".svg") : ""
+                        // The instruction follows the user's mirrored view in every locale.
+                        mirror: pose === "turn" && panel.enrollment.turnRight === true
+                        Accessible.ignored: true
+                    }
+                    Controls.Label {
+                        objectName: "faceInstructionText"
+                        font.weight: Font.DemiBold
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        horizontalAlignment: guide.wide ? Text.AlignHCenter : Text.AlignLeft
+                        wrapMode: Text.WordWrap
+                        Accessible.role: Accessible.StatusBar
+                        text: panel.enrollment.instructions || ""
+                    }
+                }
             }
             Controls.ProgressBar {
                 id: progress
                 objectName: "faceEnrollmentProgress"
                 Layout.fillWidth: true
                 from: 0
-                to: 5
+                to: panel.steps
                 value: panel.accepted
                 indeterminate: panel.capturing && !preview.hasFrame
                 Accessible.name: i18n("Face enrollment progress")
@@ -118,7 +171,7 @@ SettingsSection {
             Controls.Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: i18n("%1 of %2 steps complete", panel.accepted, 5)
+                text: i18n("%1 of %2 steps complete", panel.accepted, panel.steps)
             }
             Controls.Button {
                 Layout.alignment: Qt.AlignHCenter
@@ -138,10 +191,11 @@ SettingsSection {
         text: panel.enrollment.message || ""
     }
     FormCard.FormButtonDelegate {
+        objectName: "faceEnrollmentButton"
         text: panel.enrollment.outcome === "error" ? i18n("Try again")
             : panel.enrollment.enrolled ? i18n("Enroll again") : i18n("Enroll face")
         visible: !panel.capturing
-        enabled: !panel.readOnly && panel.enrollment.available && !panel.enrollment.busy
+        enabled: !panel.readOnly && panel.enrollment.available === true && !panel.enrollment.busy
         onClicked: panel.settings.runFaceUnlock("enroll")
     }
     FormCard.FormButtonDelegate {

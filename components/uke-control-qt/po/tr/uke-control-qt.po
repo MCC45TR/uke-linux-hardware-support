@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.6.0\n"
+"Project-Id-Version: uke-control-qt 1.78.1\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -3075,9 +3075,6 @@ msgstr "Mevcut ekran sürücüsü kayıtlı alt sınırı bir sonraki açılış
 msgid "The desktop could not apply this preference."
 msgstr "Masaüstü bu ayarı uygulayamadı."
 
-msgid "The desktop has no notification light rule for this device."
-msgstr "Masaüstünde bu cihaz için bildirim ışığı kuralı bulunmuyor."
-
 msgid "The notification light did not confirm the change."
 msgstr "Bildirim ışığının rengi doğrulanamadı."
 
@@ -3347,6 +3344,21 @@ msgstr "Katman karıştırıcı %1"
 
 msgid "Ambient colour profiles"
 msgstr "Ortam rengi profilleri"
+
+msgid "Reduce red"
+msgstr "Kırmızıyı azalt"
+
+msgid "Reduce blue"
+msgstr "Maviyi azalt"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Beyaz dengesini ortam ışığına göre ayarla"
+
+msgid "Ambient adjustment strength"
+msgstr "Ortama göre ayar gücü"
+
+msgid "Apply white balance"
+msgstr "Beyaz dengesini uygula"
 
 msgid "Factory P3 · D65"
 msgstr "Fabrika P3 · D65"
@@ -4094,8 +4106,8 @@ msgstr "Kamerada yalnızca yüzünüz görünsün."
 msgid "Move a little closer."
 msgstr "Biraz yaklaşın."
 
-msgid "Fit your face inside the guide. Move back if it is too close."
-msgstr "Yüzünüzü çerçevenin içine alın. Çok yakınsanız biraz geri çekilin."
+msgid "Keep both eyes, your nose and your mouth in view."
+msgstr "İki gözünüz, burnunuz ve ağzınız görüntüde kalsın."
 
 msgid "Face in view. Look straight at the camera in even light."
 msgstr "Yüzünüz çerçevenin içinde. Eşit aydınlatmada doğrudan kameraya bakın."
@@ -4121,8 +4133,8 @@ msgstr "Kaydı iptal et"
 msgid "Try again"
 msgstr "Tekrar dene"
 
-msgid "Unlock Plasma with the front camera. Follow the prompts to blink and turn your head. Your face template stays on this device."
-msgstr "Plasma kilidini ön kamerayla açın. Göz kırpmak ve başınızı çevirmek için ekrandaki yönergeleri izleyin. Yüz şablonunuz bu cihazda kalır."
+msgid "Unlock Plasma with the front camera. Your face template stays on this device."
+msgstr "Plasma kilidini ön kamerayla açın. Yüz şablonunuz bu cihazda kalır."
 
 msgid "Close both eyes briefly, then open them."
 msgstr "İki gözünüzü kısa süre kapatıp açın."
@@ -4163,8 +4175,8 @@ msgstr "Kayıt zaman aşımına uğradı. Yüzünüzü çerçevede tutup ekranda
 msgid "Light your face from the front."
 msgstr "Yüzünüzü önden aydınlatın."
 
-msgid "Your face could not be verified. Hold the tablet steady and move it a little farther away."
-msgstr "Yüzünüz doğrulanamadı. Tableti sabit tutup biraz uzaklaştırın."
+msgid "Face detected. Keep looking at the camera while verification continues."
+msgstr "Yüzünüz algılandı. Doğrulama sürerken kameraya bakmaya devam edin."
 
 msgid "Look straight into the camera with both eyes visible."
 msgstr "İki gözünüz görünecek şekilde doğrudan kameraya bakın."
@@ -4237,3 +4249,414 @@ msgstr "Bu profili yapılandırmadan önce Donanım katmanlarını kapat profili
 
 msgid "The hardware overlay fallback requires an updated Uke Control Core."
 msgstr "Donanım katmanı uyumluluk profili daha yeni bir Uke Control Core gerektiriyor."
+
+msgid "CPU boost at launch"
+msgstr "Başlangıçta CPU ipucu"
+
+msgid "Choose a foreground window"
+msgstr "Bir ön plan penceresi seç"
+
+msgid "Select a window to monitor. Press Escape to cancel."
+msgstr "İzlenecek pencereyi seçin. İptal etmek için Esc tuşuna basın."
+
+msgid "Window selection canceled."
+msgstr "Pencere seçimi iptal edildi."
+
+msgid "Plasma could not select a window. You can enter a process ID."
+msgstr "Plasma bir pencere seçemedi. İşlem numarasını girebilirsiniz."
+
+msgid "Choose a window from an application running as your user."
+msgstr "Kendi kullanıcı hesabınızla çalışan bir uygulamanın penceresini seçin."
+
+msgid "The selected application has closed. Select its window again."
+msgstr "Seçilen uygulama kapandı. Penceresini yeniden seçin."
+
+msgid "%1 · Ready in %2 ms · First output in %3 ms · Response took %4 ms"
+msgstr "%1 · %2 ms’de hazır · İlk çıktı %3 ms · Yanıt süresi %4 ms"
+
+msgid "Completed runs with matching model, prompt, context and cache settings"
+msgstr "Aynı model, istem, bağlam ve önbellek ayarlarıyla tamamlanan çalıştırmalar"
+
+msgid "Adreno Vulkan (automatic layers)"
+msgstr "Adreno Vulkan (otomatik katman)"
+
+msgid "Adreno Vulkan (all layers)"
+msgstr "Adreno Vulkan (tüm katmanlar)"
+
+msgid "Adreno Vulkan (layer limit %1)"
+msgstr "Adreno Vulkan (katman sınırı %1)"
+
+msgid "The shortcut applies a brief scheduling hint when the application starts. Close any running instance before using it."
+msgstr "Kısayol, uygulama açılırken zamanlayıcıya kısa süreli bir ipucu verir. Kısayolu kullanmadan önce uygulamanın açık örneklerini kapatın."
+
+msgid "Minimum CPU hint (%)"
+msgstr "Asgari CPU ipucu (%)"
+
+msgid "CPU boost duration (ms)"
+msgstr "CPU ipucu süresi (ms)"
+
+msgid "Create CPU boost shortcut"
+msgstr "CPU ipucu kısayolu oluştur"
+
+msgid "Remove CPU boost shortcut"
+msgstr "CPU ipucu kısayolunu kaldır"
+
+msgid "Choose a CPU hint from 5 to 40 percent and a duration from 100 to 5000 milliseconds."
+msgstr "Yüzde 5 ile 40 arasında bir CPU ipucu ve 100 ile 5000 milisaniye arasında bir süre seçin."
+
+msgid "Keyboard"
+msgstr "Klavye"
+
+msgid "Plasma settings"
+msgstr "Plasma ayarları"
+
+msgid "Could not apply the keyboard setting."
+msgstr "Klavye ayarı uygulanamadı."
+
+msgid "Choose the virtual keyboard"
+msgstr "Sanal klavyeyi seç"
+
+msgid "Choose on-screen keyboard languages"
+msgstr "Ekran üzeri klavye dillerini seç"
+
+msgid "Show the virtual keyboard"
+msgstr "Sanal klavyeyi göster"
+
+msgid "Touch and tablet"
+msgstr "Dokunmatik ve tablet ile"
+
+msgid "Touch, tablet and mouse"
+msgstr "Dokunmatik, tablet ve fare ile"
+
+msgid "Key sound"
+msgstr "Tuş sesi"
+
+msgid "Key vibration"
+msgstr "Tuş titreşimi"
+
+msgid "Keyboard navigation"
+msgstr "Klavye dolaşımı"
+
+msgid "Automatic capitalization"
+msgstr "Kendiliğinden büyük harf"
+
+msgid "Show alternatives on hold"
+msgstr "Basılı tutunca alternatif karakterleri göster"
+
+msgid "Hold delay (ms)"
+msgstr "Basım gecikmesi (ms)"
+
+msgid "Uke keyboard"
+msgstr "Uke klavyesi"
+
+msgid "Translucent blurred background"
+msgstr "Yarı saydam bulanık arka plan"
+
+msgid "Toggle floating keyboard"
+msgstr "Yüzer klavyeyi aç veya kapat"
+
+msgid "Toggle PC keyboard and touchpad"
+msgstr "PC klavyesini ve dokunmatik yüzeyi aç veya kapat"
+
+msgid "Show Tab key in normal mode"
+msgstr "Normal modda Tab tuşunu göster"
+
+msgid "Layout and sizes"
+msgstr "Düzen ve boyutlar"
+
+msgid "Appearance"
+msgstr "Görünüm"
+
+msgid "Static mode"
+msgstr "Statik mod"
+
+msgid "Touchpad"
+msgstr "Dokunmatik yüzey"
+
+msgid "PC keyboard"
+msgstr "PC klavyesi"
+
+msgid "Advanced keyboard settings"
+msgstr "Gelişmiş klavye ayarları"
+
+msgid "Allow up to 2.5 seconds to lift and reposition your finger. Tap to release."
+msgstr "Parmağınızı kaldırıp yeniden koymak için 2,5 saniyeye kadar bekler. Bırakmak için dokunun."
+
+msgid "Show arrow keys"
+msgstr "Yön tuşlarını göster"
+
+msgid "Show Ctrl and Alt"
+msgstr "Ctrl ve Alt tuşlarını göster"
+
+msgid "Show number row"
+msgstr "Sayı satırını göster"
+
+msgid "Add Home and End to the number row"
+msgstr "Sayı satırına Home ve End ekle"
+
+msgid "Show alternate characters in key corners"
+msgstr "Tuş köşelerinde alternatif karakterleri göster"
+
+msgid "Replace language key with emoji"
+msgstr "Dil tuşunun yerine emoji tuşunu koy"
+
+msgid "Split the keyboard in tablet mode"
+msgstr "Tablet modunda klavyeyi ikiye böl"
+
+msgid "Use the touch layout in static mode"
+msgstr "Statik modda dokunmatik düzeni kullan"
+
+msgid "Touchpad above keyboard"
+msgstr "Dokunmatik yüzeyi klavyenin üstüne al"
+
+msgid "Side buttons below 90% width"
+msgstr "Genişlik %90’ın altındayken yan düğmeleri göster"
+
+msgid "Ignore touches while typing"
+msgstr "Yazarken dokunuşları yok say"
+
+msgid "Natural scrolling"
+msgstr "Doğal kaydırma"
+
+msgid "Drag lock"
+msgstr "Sürükleme kilidi"
+
+msgid "Continue dragging at edges"
+msgstr "Kenarlarda sürüklemeyi sürdür"
+
+msgid "Left click button"
+msgstr "Sol tıklama düğmesi"
+
+msgid "Middle click button"
+msgstr "Orta tıklama düğmesi"
+
+msgid "Right click button"
+msgstr "Sağ tıklama düğmesi"
+
+msgid "Function keys"
+msgstr "İşlev tuşları"
+
+msgid "Navigation keys"
+msgstr "Gezinme tuşları"
+
+msgid "Modifier row"
+msgstr "Değiştirici tuş satırı"
+
+msgid "Docked keyboard height"
+msgstr "Sabit klavye yüksekliği"
+
+msgid "Floating keyboard height"
+msgstr "Yüzer klavye yüksekliği"
+
+msgid "Background opacity with blur"
+msgstr "Bulanık arka planın opaklığı"
+
+msgid "Key opacity with blur"
+msgstr "Bulanık modda tuş opaklığı"
+
+msgid "Keyboard share"
+msgstr "Klavyenin kapladığı alan"
+
+msgid "Touchpad width"
+msgstr "Dokunmatik yüzey genişliği"
+
+msgid "Pointer speed"
+msgstr "İmleç hızı"
+
+msgid "Require movement"
+msgstr "Hareket doğrulaması iste"
+
+msgid "Blink and turn your head during setup. Blink to unlock. Turning this off makes it easier to fool the camera with a photo or video."
+msgstr "Kayıt sırasında göz kırpıp başınızı çevirmeniz, kilidi açarken göz kırpmanız gerekir. Bu ayarı kapatırsanız kamerayı fotoğraf veya videoyla kandırmak kolaylaşır."
+
+msgid "Look directly at the camera. Three matching captures are required. No blink or head turn is needed."
+msgstr "Kameraya doğrudan bakın. Üç karede yüzünüzün eşleşmesi yeterli. Göz kırpmanız veya başınızı çevirmeniz gerekmez."
+
+msgid "Face unlock setting saved."
+msgstr "Yüzle kilit açma ayarı kaydedildi."
+
+msgid "Could not change the movement setting. Authenticate and try again."
+msgstr "Hareket ayarı değiştirilemedi. Kimliğinizi doğrulayıp yeniden deneyin."
+
+msgid "Enrollment timed out. Keep your face in view."
+msgstr "Kayıt süresi doldu. Yüzünüz görüntüde kalsın."
+
+msgid "Dolby Vision and Dolby Atmos"
+msgstr "Dolby Vision ve Dolby Atmos"
+
+msgid "Check and play local media"
+msgstr "Yerel dosyaları denetle ve oynat"
+
+msgid "Choose a readable local media file."
+msgstr "Okunabilir bir yerel ortam dosyası seçin."
+
+msgid "Checking video frames and audio objects…"
+msgstr "Görüntü kareleri ve ses nesneleri denetleniyor…"
+
+msgid "Playing in mpv."
+msgstr "mpv ile oynatılıyor."
+
+msgid "Media session stopped."
+msgstr "Oynatma oturumu durduruldu."
+
+msgid "Playback finished."
+msgstr "Oynatma tamamlandı."
+
+msgid "Playback failed. Check the codecs and audio output."
+msgstr "Oynatılamadı. Kod çözücüleri ve ses çıkışını denetleyin."
+
+msgid "Dolby Vision and E-AC-3 JOC detected."
+msgstr "Dolby Vision ve E-AC-3 JOC algılandı."
+
+msgid "Dolby Vision detected. No supported Atmos track found."
+msgstr "Dolby Vision algılandı. Desteklenen Atmos ses izi bulunamadı."
+
+msgid "Dolby Atmos (E-AC-3 JOC) detected. No decoded Vision metadata found."
+msgstr "Dolby Atmos (E-AC-3 JOC) algılandı. Çözümlenmiş Vision üst verisi bulunamadı."
+
+msgid "No decoded Vision metadata. This file needs a compatible HEVC decoder."
+msgstr "Vision üst verisi çözümlenemedi. Bu dosya için uyumlu bir HEVC kod çözücü gerekiyor."
+
+msgid "No supported Dolby Vision or E-AC-3 JOC data found in the sample."
+msgstr "Örnekte desteklenen Dolby Vision veya E-AC-3 JOC verisi bulunamadı."
+
+msgid "Could not inspect this file. Check its format and the installed codecs."
+msgstr "Dosya incelenemedi. Biçimini ve kurulu kod çözücüleri denetleyin."
+
+msgid "Open a local file to check Dolby Vision frames and Dolby Atmos audio. Choices apply to this playback only."
+msgstr "Dolby Vision karelerini ve Dolby Atmos sesini denetlemek için yerel bir dosya açın. Seçimler yalnızca bu oynatma için geçerlidir."
+
+msgid "Choose local media"
+msgstr "Yerel dosya seç"
+
+msgid "Dolby Vision output"
+msgstr "Dolby Vision çıkışı"
+
+msgid "Automatic display output"
+msgstr "Otomatik ekran çıkışı"
+
+msgid "Convert to SDR (BT.709)"
+msgstr "SDR’ye dönüştür (BT.709)"
+
+msgid "Dolby Atmos rendering"
+msgstr "Dolby Atmos ses işleme"
+
+msgid "Stereo speakers"
+msgstr "Stereo hoparlörler"
+
+msgid "Binaural headphones"
+msgstr "Kulaklık için üç boyutlu ses"
+
+msgid "JOC audio plays through the current output without seeking. Connect headphones before choosing binaural audio."
+msgstr "JOC sesi geçerli çıkıştan oynatılır. İleri veya geri sarma desteklenmez. Üç boyutlu sesi seçmeden önce kulaklığınızı bağlayın."
+
+msgid "Play in mpv"
+msgstr "mpv ile oynat"
+
+msgid "Stop media session"
+msgstr "Oynatma oturumunu durdur"
+
+msgid "Local video and spatial audio playback"
+msgstr "Yerel video ve uzamsal ses oynatma"
+
+msgid "Check a local file for Dolby Vision metadata and Dolby Atmos audio in E-AC-3 JOC."
+msgstr "Dosyanızda Dolby Vision üst verisi ve E-AC-3 JOC biçiminde Dolby Atmos sesi olup olmadığını denetleyin."
+
+msgid "Choose automatic display output or SDR, and stereo speakers or binaural headphones for supported tracks."
+msgstr "Desteklenen dosyalarda otomatik ekran çıkışını veya SDR’yi, stereo hoparlörleri veya kulaklık için üç boyutlu sesi seçin."
+
+msgid "Slide down to hide the docked keyboard"
+msgstr "Sabit klavyeyi aşağı sürükleyerek gizle"
+
+msgid "Preview keys as you type"
+msgstr "Yazarken tuşları önizle"
+
+msgid "Use the ANSI layout instead of ISO"
+msgstr "ISO yerine ANSI düzenini kullan"
+
+msgid "Show numeric keypad"
+msgstr "Sayısal tuş takımını göster"
+
+msgid "Keyboard layout and gestures"
+msgstr "Klavye düzeni ve hareketleri"
+
+msgid "Choose key previews and a drag handle to hide the docked keyboard."
+msgstr "Tuş önizlemesini ve sabit klavyeyi aşağı sürükleyerek gizleme çubuğunu açıp kapatın."
+
+msgid "Switch between ISO and ANSI layouts and show a numeric keypad."
+msgstr "ISO ve ANSI düzenleri arasında geçiş yapın ve sayısal tuş takımını gösterin."
+
+msgid "Set the keyboard height in static mode from 40% to 70%."
+msgstr "Statik modda klavye yüksekliğini %40 ile %70 arasında ayarlayın."
+
+msgid "Desktop notifications"
+msgstr "Masaüstü bildirimleri"
+
+msgid "Light up for GNOME and Plasma notifications, even when banners are hidden."
+msgstr "GNOME ve Plasma bildirimleri geldiğinde, bildirim şeritleri gizli olsa bile ışığı yak."
+
+msgid "Light pattern"
+msgstr "Yanma biçimi"
+
+msgid "Steady"
+msgstr "Sabit"
+
+msgid "Blink"
+msgstr "Yanıp sönme"
+
+msgid "Breathe"
+msgstr "Yavaşça parlayıp sönme"
+
+msgid "Light colour"
+msgstr "Işık rengi"
+
+msgid "Desktop accent"
+msgstr "Masaüstü vurgu rengi"
+
+msgid "Blue"
+msgstr "Mavi"
+
+msgid "Green"
+msgstr "Yeşil"
+
+msgid "Amber"
+msgstr "Kehribar"
+
+msgid "Purple"
+msgstr "Mor"
+
+msgid "Red"
+msgstr "Kırmızı"
+
+msgid "White"
+msgstr "Beyaz"
+
+msgid "Duration (seconds)"
+msgstr "Süre (saniye)"
+
+msgid "Preview notification light"
+msgstr "Bildirim ışığını dene"
+
+msgid "Use this colour for notifications"
+msgstr "Bildirimlerde bu rengi kullan"
+
+msgid "The light is busy or unavailable."
+msgstr "Işık kullanımda veya kullanılamıyor."
+
+msgid "Could not load or apply the notification light settings."
+msgstr "Bildirim ışığı ayarları okunamadı veya uygulanamadı."
+
+msgid "Desktop notification light"
+msgstr "Masaüstü bildirim ışığı"
+
+msgid "Turn on the notification light for GNOME and Plasma."
+msgstr "GNOME ve Plasma için bildirim ışığını açın."
+
+msgid "Choose a desktop accent or custom colour and preview the light pattern, brightness and duration."
+msgstr "Masaüstü vurgu rengini veya özel bir rengi seçin. Yanma biçimini, parlaklığı ve süreyi deneyin."
+
+msgid "Notification light accessibility"
+msgstr "Bildirim ışığı erişilebilirliği"
+
+msgid "Save the notification light setting when an accessibility tool changes the switch."
+msgstr "Erişilebilirlik aracı anahtarı değiştirdiğinde bildirim ışığı ayarı kaydedilir."

@@ -58,6 +58,8 @@ pub mod cvt;
 #[cfg(feature = "backend")]
 pub mod desktop;
 #[cfg(feature = "backend")]
+pub mod touchpad;
+#[cfg(feature = "backend")]
 pub mod diagnostic;
 #[cfg(feature = "backend")]
 mod diagnostic_events;
@@ -103,6 +105,10 @@ pub mod iris_record;
 pub mod layout;
 #[cfg(feature = "backend")]
 pub mod led_broker;
+#[cfg(feature = "backend")]
+mod led_pattern;
+#[cfg(feature = "backend")]
+pub mod led_notifications;
 #[cfg(feature = "backend")]
 pub mod lights;
 #[cfg(feature = "backend")]

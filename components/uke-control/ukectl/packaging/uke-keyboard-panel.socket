@@ -1,0 +1,14 @@
+[Unit]
+Description=Uke Control local keyboard panel socket
+
+[Socket]
+ListenSequentialPacket=/run/uke-keyboard-panel.sock
+Accept=yes
+MaxConnections=1
+SocketMode=0666
+ReceiveBuffer=32768
+SendBuffer=32768
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,53 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.55.1
++%global uke_control_version 3.55.2
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -578,6 +578,7 @@
+ BuildRequires: umockdev
+ Source9911: uke-control-face-unlock.tar.xz
+ Source9912: uke-control-ddc-cci.patch
++Source9913: 70-uke-bluetooth-shutdown-order.conf
+ BuildRequires: pkgconfig(gstreamer-app-1.0) pkgconfig(gstreamer-video-1.0)
+ BuildRequires: pkgconfig(opencv4) pkgconfig(pam)
+ Requires: libcamera-gstreamer
+@@ -1942,6 +1943,7 @@
+ install -Dm644 %{_builddir}/ukectl/packaging/uke-background.slice %{buildroot}%{_unitdir}/uke-background.slice
+ install -Dm644 %{_builddir}/ukectl/packaging/uke-background.slice %{buildroot}%{_userunitdir}/uke-background.slice
+ install -Dm644 %{_builddir}/ukectl/packaging/60-uke-background-io.conf %{buildroot}%{_unitdir}/user@.service.d/60-uke-background-io.conf
++install -Dm644 %{SOURCE9913} %{buildroot}%{_unitdir}/user@.service.d/70-uke-bluetooth-shutdown-order.conf
+ 
+ install -Dm644 packaging/50-uke-display-handoff.conf \
+     %{buildroot}%{_unitdir}/plymouth-quit.service.d/50-uke-display-handoff.conf
+@@ -2513,6 +2515,7 @@
+ trap 'rm -r -- "$runtime"' EXIT
+ XDG_RUNTIME_DIR="$runtime" systemd-analyze --user --recursive-errors=yes --man=no verify %{buildroot}%{_userunitdir}/uke-background.slice
+ grep -Fx Delegate=io %{buildroot}%{_unitdir}/user@.service.d/60-uke-background-io.conf
++cmp "%{SOURCE9913}" %{buildroot}%{_unitdir}/user@.service.d/70-uke-bluetooth-shutdown-order.conf
+ )
+ # UKE_UKECTL29_CHECK_END
+ # UKE_ROOT_CAPACITY54_CHECK_BEGIN
+@@ -5230,6 +5233,7 @@
+ %{_unitdir}/uke-background.slice
+ %{_userunitdir}/uke-background.slice
+ %{_unitdir}/user@.service.d/60-uke-background-io.conf
++%{_unitdir}/user@.service.d/70-uke-bluetooth-shutdown-order.conf
+ /usr/bin/uke-control-tui
+ /usr/share/bash-completion/completions/uke-control
+ /usr/libexec/uke-control/rgb-led
+@@ -5371,6 +5375,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Thu Dec 10 2026 Uke Linux Maintainers - 3.55.2-1
++- Keep BlueZ available until desktop sessions save the Bluetooth adapter power state.
++
+ * Wed Dec 09 2026 Uke Linux Maintainers - 3.55.1-1
+ - Exclude the Qualcomm camera CCI bus from monitor brightness discovery.
+ 

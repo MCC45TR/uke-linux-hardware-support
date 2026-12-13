@@ -1,0 +1,291 @@
+diff --git a/src/bin/offline-target-generator.rs b/src/bin/offline-target-generator.rs
+index fc9c199c..952c4910 100644
+--- a/src/bin/offline-target-generator.rs
++++ b/src/bin/offline-target-generator.rs
+@@ -269,4 +269,76 @@ mod tests {
+         fixture.write("run/uke-offline-charge", HANDOFF, 0o600);
+         assert_eq!(fixture.generate(), Ok(false));
+     }
++
++    #[test]
++    fn cold_usb_is_initrd_only_and_never_reuses_an_older_trigger() {
++        let fixture = Fixture::new();
++        fixture.write("etc/initrd-release", b"ID=fedora\n", 0o644);
++        fixture.write("proc/self/mountinfo", b"1 0 0:1 / / rw - rootfs rootfs rw\n", 0o644);
++        for (path, executable) in INITRD_PAYLOADS {
++            fixture.write(path, b"embedded fixture\n", if *executable { 0o755 } else { 0o644 });
++        }
++        fixture.write("proc/cmdline", b"rdinit=/usr/lib/systemd/systemd", 0o644);
++        fixture.write("proc/bootconfig", b"androidboot.hardware = \"qcom\"\n", 0o644);
++        let dt = "sys/firmware/devicetree/base";
++        fixture.write(&format!("{dt}/chosen/bootargs"), b"bootconfig\0", 0o644);
++        let log = format!("{dt}/soc/pmic-pon-log");
++        fixture.write(&format!("{log}/compatible"), b"qcom,pmic-pon-log\0", 0o444);
++        fixture.write(&format!("{log}/nvmem-names"), b"pon_log0\0pon_log1\0", 0o444);
++        fixture.write(&format!("{log}/nvmem"), &[0,0,0,1, 0,0,0,2], 0o644);
++        let mut banks = [[0u8; 192]; 2];
++        let events = [
++            [4,6,0,0x84], [4,7,0,4], [5,3,0,1], [5,5,0,2], [5,1,0x71,0xc2],
++            [1,13,0,0], [1,5,0,2], [1,15,0,3], [1,8,0,0], [3,14,0,0],
++        ];
++        for (i, byte) in events.into_iter().flatten().enumerate() {
++            banks[(100+i)/117][75+(100+i)%117] = byte;
++        }
++        banks[0][69..72].copy_from_slice(&[1,98,1]);
++        let paths = ["sys/bus/nvmem/devices/spmi_sdam9", "sys/bus/nvmem/devices/spmi_sdam4"];
++        for (i, path) in paths.iter().enumerate() {
++            let node = format!("{dt}/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@7{}00", i+4);
++            fixture.write(&format!("{node}/phandle"), &[0,0,0,i as u8+1], 0o444);
++            fixture.write(&format!("{path}/nvmem"), &banks[i], 0o600);
++            symlink(fixture.root.join(node), fixture.root.join(path).join("of_node")).unwrap();
++        }
++        let header = format!("{}/nvmem", paths[0]);
++        let tail = format!("{}/nvmem", paths[1]);
++        assert_eq!(offline_boot::mode(&fixture.root), Ok(Mode::Normal));
++        for arg in ["androidboot.mode=normal", "androidboot.mode=recovery", "rd.break", "systemd.unit=rescue.target"] {
++            fixture.write("proc/cmdline", arg.as_bytes(), 0o644);
++            assert_eq!(fixture.generate(), Ok(false));
++        }
++        fixture.write("proc/cmdline", b"rdinit=/usr/lib/systemd/systemd", 0o644);
++        assert_eq!(fixture.generate(), Ok(true));
++        assert_eq!(fs::read_link(fixture.early.join("sysroot.mount")).unwrap(), Path::new("/dev/null"));
++        assert_eq!(fs::read_link(fixture.early.join("initrd.target")).unwrap(), Path::new(OsStr::from_bytes(INITRD_TARGET.to_bytes())));
++        let admitted = || offline_boot::admit_initrd_charger(&fixture.root, fixture.owner).unwrap();
++        assert!(admitted());
++        fixture.write("proc/bootconfig", b"androidboot.mode = \"normal\"\n", 0o644);
++        assert!(!admitted());
++        fixture.write("proc/bootconfig", b"androidboot.hardware = \"qcom\"\n", 0o644);
++        fixture.write(&format!("{log}/nvmem"), &[0,0,0,2, 0,0,0,1], 0o644);
++        assert!(!admitted());
++        fixture.write(&format!("{log}/nvmem"), &[0,0,0,1, 0,0,0,2], 0o644);
++        for (offset, byte) in [(77, 0x87), (92, 1), (95, 7)] {
++            let mut other = banks[1];
++            other[offset] = byte;
++            fixture.write(&tail, &other, 0o600);
++            assert!(!admitted());
++        }
++        fixture.write(&tail, &banks[1], 0o600);
++        for cursor in [[1,102,1], [1,74,0], [1,192,1], [1,98,2], [0,98,1]] {
++            let mut other = banks[0];
++            other[69..72].copy_from_slice(&cursor);
++            fixture.write(&header, &other, 0o600);
++            assert!(!admitted());
++        }
++        fixture.write(&header, &banks[0], 0o600);
++        fixture.write(offline_boot::INITRD_CONTINUE, b"format=1\naction=normal-boot\n", 0o600);
++        assert!(!admitted());
++        fs::remove_file(fixture.root.join(offline_boot::INITRD_CONTINUE)).unwrap();
++        fs::remove_file(fixture.root.join("etc/initrd-release")).unwrap();
++        assert_eq!(fixture.generate(), Ok(false));
++    }
+ }
+diff --git a/src/offline_boot.rs b/src/offline_boot.rs
+index 38d51baa..ecc5f799 100644
+--- a/src/offline_boot.rs
++++ b/src/offline_boot.rs
+@@ -12,6 +12,8 @@ pub enum Mode {
+     Invalid,
+ }
+ 
++mod pon;
++
+ const DEVICE_TREE: &str = "sys/firmware/devicetree/base";
+ pub const INITRD_CONTINUE: &str = "run/uke-early-charge-continue";
+ const CONTINUE_CONTENTS: &[u8] = b"format=1\naction=normal-boot\n";
+@@ -44,9 +46,7 @@ pub(crate) fn mark_initrd_continue(root: &Path) -> io::Result<()> {
+ }
+ 
+ pub fn admit_initrd_charger(root: &Path, owner: u32) -> Result<bool, &'static str> {
+-    if !root.join("etc/initrd-release").is_file() || trusted_continue(root, owner)
+-        || mode(root)? != Mode::Charger
+-    {
++    if !root.join("etc/initrd-release").is_file() || trusted_continue(root, owner) {
+         return Ok(false);
+     }
+ 
+@@ -79,11 +79,12 @@ pub fn admit_initrd_charger(root: &Path, owner: u32) -> Result<bool, &'static st
+     if mounts.is_empty() {
+         return Err("initrd_mount_table_unavailable");
+     }
+-    Ok(!mounts.split(|byte| *byte == b'\n').any(|line| {
++    if mounts.split(|byte| *byte == b'\n').any(|line| {
+         line.split(|byte| *byte == b' ').nth(4).is_some_and(|mount| {
+             mount == b"/sysroot" || mount.starts_with(b"/sysroot/")
+         })
+-    }))
++    }) { return Ok(false); }
++    Ok(detect_mode(root, true)? == Mode::Charger)
+ }
+ 
+ fn explicit_initrd_override(name: &[u8], value: &[u8]) -> bool {
+@@ -212,6 +213,10 @@ impl<'a> BootSignal<'a> {
+ }
+ 
+ pub fn mode(root: &Path) -> Result<Mode, &'static str> {
++    detect_mode(root, false)
++}
++
++fn detect_mode(root: &Path, allow_pon: bool) -> Result<Mode, &'static str> {
+     let dt = root.join(DEVICE_TREE);
+     let compatible = read_source(&dt.join("compatible"))?;
+     let names = || compatible.split(|byte| *byte == 0);
+@@ -225,6 +230,11 @@ pub fn mode(root: &Path) -> Result<Mode, &'static str> {
+     signal.command_line(&cmdline);
+     signal.command_line(&bootargs);
+     signal.bootconfig(&bootconfig);
++    if allow_pon && !signal.invalid && signal.value.is_none() && !cmdline.is_empty()
++        && !bootargs.is_empty() && !bootconfig.is_empty() && pon::usb_start(root) == Some(true)
++    {
++        return Ok(Mode::Charger);
++    }
+     Ok(signal.mode())
+ }
+ 
+diff --git a/src/offline_boot/pon.rs b/src/offline_boot/pon.rs
+new file mode 100644
+index 00000000..ea1407c5
+--- /dev/null
++++ b/src/offline_boot/pon.rs
+@@ -0,0 +1,115 @@
++// SPDX-License-Identifier: MIT
++//! Read the fitted PMK8550 power-on log through the existing NVMEM ABI.
++//! Format and event IDs: MiCode uke-v-oss 5712080a, drivers/soc/qcom/pmic-pon-log.c.
++use std::fs::{self, File};
++use std::os::unix::fs::FileExt;
++use std::path::Path;
++
++const START: usize = 0x4b;
++const BANK: usize = 0xc0 - START;
++const CAPACITY: usize = 2 * BANK;
++const TAIL: usize = 10 * 4;
++
++fn cold_usb(events: &[u8; TAIL]) -> bool {
++    // Only the newest complete cold start after PS_HOLD shutdown. Never
++    // scan past a reset, failed boot, key press or a partial newest record.
++    matches!(events, [
++        4, 6, 0, 0x84, 4, 7, 0, 4,                   // PS_HOLD, SHUTDOWN
++        5, 3, _, _, 5, 5, _, _,                     // trim, PMIC check
++        5, 1, 0x71, 0xc2, 1, 13, 0, 0,             // USB_CHARGER, start
++        1, 5, _, _, 1, 15, _, _,                    // PMIC check, PS_HOLD
++        1, 8, 0, 0, 3, 14, 0, 0,                   // no warm reset, success
++    ])
++}
++
++fn snapshot(banks: [&File; 2]) -> Option<[u8; TAIL]> {
++    let header = || {
++        let mut data = [0; 3];
++        banks[0].read_exact_at(&mut data, 0x45).ok()?;
++        Some(data)
++    };
++    let before @ [1, address @ 0x4b..=0xbf, bank @ 0..=1] = header()? else { return None };
++    let cursor = bank as usize * BANK + address as usize - START;
++    let mut offset = (cursor + CAPACITY - TAIL) % CAPACITY;
++    let mut events = [0; TAIL];
++    let mut remaining = &mut events[..];
++    while !remaining.is_empty() {
++        let index = offset % BANK;
++        let count = remaining.len().min(BANK - index);
++        banks[offset / BANK].read_exact_at(&mut remaining[..count], (START + index) as u64).ok()?;
++        remaining = &mut remaining[count..];
++        offset = (offset + count) % CAPACITY;
++    }
++    (header()? == before).then_some(events)
++}
++
++pub(super) fn usb_start(root: &Path) -> Option<bool> {
++    let dt = root.join(super::DEVICE_TREE).join("soc");
++    let log = dt.join("pmic-pon-log");
++    let pmic = dt.join("qcom,spmi@c42d000/qcom,pmk8550@0");
++    let nodes = [pmic.join("sdam@7400"), pmic.join("sdam@7500")];
++    let handles = fs::read(log.join("nvmem")).ok()?;
++    if fs::read(log.join("compatible")).ok()? != b"qcom,pmic-pon-log\0"
++        || fs::read(log.join("nvmem-names")).ok()? != b"pon_log0\0pon_log1\0"
++        || handles.len() != 8 || handles[..4] == handles[4..]
++    {
++        return None;
++    }
++    for (node, handle) in nodes.iter().zip(handles.chunks_exact(4)) {
++        if handle == [0; 4] || handle == [0xff; 4] || fs::read(node.join("phandle")).ok()? != handle {
++            return None;
++        }
++    }
++
++    // Generators precede udev coldplug. Load just the signed SDAM provider
++    // already present in the initramfs, without any install hooks or polling.
++    if root == Path::new("/") && !Path::new("/sys/module/nvmem_qcom_spmi_sdam").exists() {
++        if !std::process::Command::new("/usr/bin/modprobe")
++            .args(["--ignore-install", "nvmem_qcom_spmi_sdam"]).status().ok()?.success()
++        {
++            return None;
++        }
++    }
++    let mut banks = [None, None];
++    for entry in fs::read_dir(root.join("sys/bus/nvmem/devices")).ok()? {
++        let entry = entry.ok()?;
++        if !entry.file_name().as_encoded_bytes().starts_with(b"spmi_sdam") { continue; }
++        let Ok(node) = entry.path().join("of_node").canonicalize() else { continue };
++        let Some(i) = nodes.iter().position(|n| *n == node) else { continue };
++        let file = File::open(entry.path().join("nvmem")).ok()?;
++        if file.metadata().ok()?.len() != 0xc0 || banks[i].replace(file).is_some() {
++            return None;
++        }
++    }
++    let [Some(first), Some(second)] = banks else { return None };
++    Some(cold_usb(&snapshot([&first, &second])?))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::os::fd::FromRawFd;
++
++    #[test]
++    fn reads_across_both_bank_boundaries_and_rejects_short_banks() {
++        let banks = [0, 1].map(|_| {
++            let fd = unsafe { libc::memfd_create(c"pon".as_ptr(), libc::MFD_CLOEXEC) };
++            assert!(fd >= 0);
++            // The successful syscall transfers a unique descriptor to File.
++            unsafe { File::from_raw_fd(fd) }
++        });
++        let files = [&banks[0], &banks[1]];
++        for (index, file) in files.iter().enumerate() {
++            let data: [u8; BANK] = std::array::from_fn(|i| (index * BANK + i) as u8);
++            file.write_all_at(&data, START as u64).unwrap();
++        }
++        for cursor in 0..CAPACITY {
++            let header = [1, (START + cursor % BANK) as u8, (cursor / BANK) as u8];
++            banks[0].write_all_at(&header, 0x45).unwrap();
++            let expected = std::array::from_fn(|i| ((cursor + CAPACITY - TAIL + i) % CAPACITY) as u8);
++            assert_eq!(snapshot(files), Some(expected));
++        }
++        banks[1].set_len(START as u64).unwrap();
++        assert!(snapshot(files).is_none());
++    }
++}
+diff --git a/src/offline_charge/entry.rs b/src/offline_charge/entry.rs
+index 82980333..dd77c4ef 100644
+--- a/src/offline_charge/entry.rs
++++ b/src/offline_charge/entry.rs
+@@ -248,19 +248,20 @@ fn run_session(
+ }
+ 
+ fn execute(request: Request) -> io::Result<()> {
+-    let mode = offline_boot::mode(Path::new("/")).map_err(io::Error::other)?;
+     if request == Request::Status {
++        let mode = offline_boot::mode(Path::new("/")).map_err(io::Error::other)?;
+         let mut output = io::stdout().lock();
+         return writeln!(output, "{{\"schema_version\":1,\"kind\":\"uke_offline_charge_boot\",\"charger_boot\":{},\"conflicting_signal\":{},\"firmware_set_performed\":false,\"physical_offline_charging_qualified\":false}}",
+             mode == Mode::Charger, mode == Mode::Invalid);
+     }
+-    if unsafe { libc::geteuid() } != 0 || mode != Mode::Charger {
++    if unsafe { libc::geteuid() } != 0 {
+         return Err(io::Error::other("charger_boot_required"));
+     }
+     let root = Path::new("/");
+     let phase = match request {
+         Request::RunInitrd if offline_boot::admit_initrd_charger(root, 0).map_err(io::Error::other)? => BootPhase::Initrd,
+         Request::Run if !root.join("etc/initrd-release").exists()
++            && offline_boot::mode(root).map_err(io::Error::other)? == Mode::Charger
+             && !offline_boot::trusted_continue(root, 0) && root.join("run/uke-offline-charge").exists() => BootPhase::FedoraRoot,
+         _ => return Err(io::Error::other("charger_boot_required")),
+     };

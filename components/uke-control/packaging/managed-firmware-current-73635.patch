@@ -1,0 +1,38 @@
+--- a/uke-cdsp-pogo-firmware/src/managed.hpp
++++ b/uke-cdsp-pogo-firmware/src/managed.hpp
+@@ -77,7 +77,8 @@ static inline bool qualified_idle_source(const ManagedProfile &profile) {
+         {"7.3.4-3-unstable","44be649381405be367cfbc47af92447545b11a1d"},
+         {"7.3.4-4-unstable","4a424e96c528920d59541fa9cc2aa426a90f296e"},
+         {"7.3.5-38","717f7d6c8fd26d3c066f936101b8c2011391cbf2"},
+-        {"7.3.5-40","717f7d6c8fd26d3c066f936101b8c2011391cbf2"}
++        {"7.3.5-40","717f7d6c8fd26d3c066f936101b8c2011391cbf2"},
++        {"7.3.6-35-unstable","717f7d6c8fd26d3c066f936101b8c2011391cbf2"}
+     };
+     const auto found=sources.find(profile.release);
+     return found!=sources.end()&&found->second==profile.source;
+--- a/uke-cdsp-pogo-firmware/tests/managed.cpp
++++ b/uke-cdsp-pogo-firmware/tests/managed.cpp
+@@ -50,6 +50,23 @@ int main() {
+     families[0]={"cdsp",{{"cdsp.mdt",{1,2,3}},{"cdsp.b00",{4,5}}}};
+     families[1]={"nanosic",{{"MCU_Upgrade.bin",{6,7}}}};
+     families[2]={"pogo-auth",{{"devauth.mbn",{8,9}}}};
++    const ManagedProfile fresh_fedora{"7.3.6-35-unstable", "717f7d6c8fd26d3c066f936101b8c2011391cbf2", 35};
++    const auto fresh_root = root / "fresh-fedora";
++    auto different_source = fresh_fedora;
++    different_source.source = source;
++    rejected([&]{prepare_managed(different_source, fresh_fedora.release, fresh_root, families, []{});});
++    auto different_release = fresh_fedora;
++    different_release.release = "7.3.6-36-unstable";
++    rejected([&]{prepare_managed(different_release, different_release.release, fresh_root, families, []{});});
++    assert(!fs::exists(fresh_root));
++    rejected([&]{prepare_managed(fresh_fedora, fresh_fedora.release, fresh_root, families,
++        []{throw std::runtime_error("active synthetic consumer");});});
++    assert(!fs::exists(fresh_root));
++    unsigned fresh_idle_checks = 0;
++    assert(prepare_managed(fresh_fedora, fresh_fedora.release, fresh_root, families,
++        [&]{++fresh_idle_checks;}));
++    assert(fresh_idle_checks == 4);
++    assert(!prepare_managed(fresh_fedora, fresh_fedora.release, fresh_root, families, []{}, true));
+     unsigned idle_checks=0;const auto idle=[&]{idle_checks++;};
+     rejected([&]{prepare_managed(profile,current,firmware,families,idle,true);});assert(!fs::exists(firmware)&&idle_checks==0);
+     const auto active=[] {throw std::runtime_error("active synthetic consumer");};

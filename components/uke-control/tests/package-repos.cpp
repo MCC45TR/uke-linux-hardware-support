@@ -16,16 +16,26 @@ static void session(const fs::path& root,const fs::path& repo,const std::string&
     if(with_fedora) {
         auto original=base.get_repo_sack()->create_repo("rawhide");original->get_config().get_baseurl_option().set(std::vector<std::string>{"file://"+(repo.parent_path()/"fedora").string()});original->get_config().get_pkg_gpgcheck_option().set(true);
     }
-    if(selected=="test")r->get_config().get_excludepkgs_option().set(std::vector<std::string>(prerelease_excludes.begin(),prerelease_excludes.end()));
+    if(selected=="stable")r->get_config().get_excludepkgs_option().set(std::vector<std::string>(prerelease_excludes.begin(),prerelease_excludes.end()));
     base.lock_system_repo(libdnf5::utils::LockAccess::WRITE,libdnf5::utils::LockBlocking::NON_BLOCKING);
     base.get_repo_sack()->load_repos();fn(base);
 }
 int main(int argc,char** argv) {
     assert(argc==5);const fs::path root=argv[1],stable=argv[2],test=argv[3];const std::string phase=argv[4];
-    const auto selected=phase=="test-preference"?"test":phase=="upgrade"||phase=="rc"||phase=="fallback"?"unstable":"stable";
-    const fs::path repo=std::string(selected)=="stable"?stable:test;
+    const auto selected=phase=="upgrade"||phase=="rc"||phase=="fallback"?"dev":"stable";
+    const fs::path repo=std::string(selected)=="stable"&&phase!="test-preference"?stable:test;
     session(root,repo,selected,[&](libdnf5::Base& base) {
         const std::set<std::string> ids{prefix+"uke-linux",prefix+"uke-linux-test",prefix+"uke-linux-unstable"};
+        if(phase=="retention"||phase=="retention-preview") {
+            const std::set<std::string> slots{"7.2.10-fixture","7.2.11-fixture"};
+            const auto removals=orphaned_kernel_packages(base,slots,"7.2.11-fixture","noarch");
+            assert(removals.size()==2);
+            for(const auto& pkg:removals) assert(pkg.ends_with("-7.2.9-1.noarch"));
+            auto tx=resolve_kernel_cleanup(base,removals);
+            if(phase=="retention")
+                assert(tx.run()==libdnf5::base::Transaction::TransactionRunResult::SUCCESS);
+            return;
+        }
         if(phase=="foreign-release") {
             bool refused=false;try{plan(base,selected,ids,".fc44");}catch(const std::exception&){refused=true;}assert(refused);return;
         }

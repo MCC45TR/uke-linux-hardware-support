@@ -21,5 +21,8 @@ RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 SystemCallArchitectures=native
 LimitCORE=0
+LimitMEMLOCK=1M
 ReadWritePaths=/var/lib/uke-face-unlock /run/uke-face-unlock
 Environment=GST_REGISTRY=/run/uke-face-unlock/gst-registry.bin
+# Use the CPU debayer only for the short-lived face capture worker.
+Environment=LIBCAMERA_SOFTISP_MODE=cpu

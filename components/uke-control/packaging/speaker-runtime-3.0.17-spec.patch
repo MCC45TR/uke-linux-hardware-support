@@ -1,0 +1,123 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.16
++%global uke_control_version 3.0.17
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -489,6 +489,9 @@
+ # UKE_USB_RECOVERY31_HEADER_END
+ # UKE_JOURNAL_BOOT_ORDER
+ Source9000: uke-control-journal-boot-order.tar.xz
++# UKE_SPEAKER_DISCOVERY
++Source9001: uke-control-speaker-discovery.tar.xz
++BuildRequires: umockdev
+ %description
+ Native Uke device control, terminal and client interfaces, with the retained
+ installation classifier and automatic alternating kernel delivery in one runtime
+@@ -498,7 +501,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 0947dfdd5e25b9c09dfb4c32579200db46878ff62aeee954af0dea4c58fa24ab "%{SOURCE144}" | sha256sum -c --strict
++echo 580ff670738a29a8dbd8a0089e2e0a7460359cdac71f4920513d0556cd30c20c "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1408,6 +1411,7 @@
+ %{_builddir}/ukectl/led-broker-abi
+ cd %{_builddir}/ukectl
+ cargo build --offline --release --target-dir target
++cargo build --offline --release --target-dir target/speaker-runtime --manifest-path tools/speaker-runtime/Cargo.toml
+ install -m755 target/release/uke-ssc-cache %{_builddir}/uke-control-fastrpc-provider/uke-ssc-cache
+ )
+ install -m755 %{_builddir}/ukectl/target/release/ukectl build/ukectl
+@@ -1458,7 +1462,6 @@
+ 
+ 
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
+-%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{_builddir}/uke-control-speaker/src/audio/uke-speaker-runtime.cpp %{build_ldflags} -lasound -lcrypto -o %{_builddir}/uke-control-speaker/uke-speaker-runtime
+ %install
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+ cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1867,7 +1870,8 @@
+ install -Dm644 %{_builddir}/uke-control-brightness/docs/BRIGHTNESS-CURVE.md %{buildroot}%{_docdir}/uke-control/BRIGHTNESS-CURVE.md
+ test -x %{buildroot}/usr/libexec/uke-control/brightness-curve
+ sh -n %{buildroot}/etc/xdg/plasma-workspace/env/30-uke-brightness-curve.sh
+-install -Dm755 %{_builddir}/uke-control-speaker/uke-speaker-runtime %{buildroot}/usr/bin/uke-speaker-runtime
++install -Dm755 %{_builddir}/ukectl/target/speaker-runtime/release/uke-speaker-runtime %{buildroot}/usr/bin/uke-speaker-runtime
++cmp %{_builddir}/ukectl/target/speaker-runtime/release/uke-speaker-runtime %{buildroot}/usr/bin/uke-speaker-runtime
+ install -Dm755 %{_builddir}/uke-control-speaker/src/audio/speaker-gain-preflight.sh %{buildroot}/usr/bin/uke-speaker-gain-preflight
+ install -Dm755 %{_builddir}/uke-control-speaker/src/audio/prepare-generic-speaker-data.sh %{buildroot}/usr/libexec/uke-speaker-prepare-data
+ install -Dm644 %{_builddir}/uke-control-speaker/src/audio/systemd/uke-speaker-provision@.service %{buildroot}/usr/lib/systemd/system/uke-speaker-provision@.service
+@@ -1888,7 +1892,12 @@
+ mkdir -p "$journal_order"
+ tar -xJf %{SOURCE9000} -C "$journal_order"
+ bash "$journal_order/install.sh" %{buildroot}
++speaker_discovery=%{_builddir}/uke-control-speaker-discovery
++mkdir -p "$speaker_discovery"
++tar -xJf %{SOURCE9001} -C "$speaker_discovery"
++bash "$speaker_discovery/install.sh" %{buildroot}
+ %check
++bash %{_builddir}/uke-control-speaker-discovery/check.sh %{buildroot}
+ test "$(readlink %{buildroot}/usr/lib/systemd/system/sysinit.target.wants/uke-clock-restore.service)" = ../uke-clock-restore.service
+ cmp %{_builddir}/uke-control-journal-boot-order/uke-clock-restore.service %{buildroot}/usr/lib/systemd/system/uke-clock-restore.service
+ bash %{_builddir}/uke-control-startup-fixes/check-audio-reprobe.sh %{_builddir}/uke-control-startup-fixes/uke-control-audio-reprobe
+@@ -2381,6 +2390,22 @@
+ )
+ (
+ cd %{_builddir}/ukectl
++speaker=tools/speaker-runtime
++speaker_reference=%{_builddir}/uke-control-speaker
++cargo test --offline --target-dir target/speaker-runtime --manifest-path "$speaker/Cargo.toml" --lib -- --nocapture
++%{__cc} %{build_cflags} -std=gnu11 -Wall -Wextra -Werror $(pkg-config --cflags alsa) -fsyntax-only "$speaker/tests/asound-abi.c"
++%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror "$speaker_reference/src/audio/uke-speaker-runtime.cpp" \
++    %{build_ldflags} $(pkg-config --cflags --libs alsa libcrypto) -o speaker-cli-reference
++%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror -fPIC -shared "$speaker_reference/tests/audio-speaker-control-mock.cpp" \
++    $(pkg-config --cflags --libs alsa) -o speaker-alsa-fixture.so
++binary=%{buildroot}/usr/bin/uke-speaker-runtime
++readelf -h "$binary" | grep -E 'Machine:.*AArch64'
++readelf -d "$binary" > speaker-runtime-linkage.txt
++if grep -Fq 'libstdc++.so' speaker-runtime-linkage.txt; then exit 1; fi
++bash "$speaker/tests/command-parity.sh" ./speaker-cli-reference "$binary" "$PWD/speaker-alsa-fixture.so"
++)
++(
++cd %{_builddir}/ukectl
+ charge_reference=%{_builddir}/uke-control-charge/runtime
+ make -C %{_builddir}/uke-control-charge/runtime CXX="%{__cxx}" CXXFLAGS="%{build_cxxflags}" LDFLAGS="%{build_ldflags}" %{_builddir}/uke-control-charge/runtime/build/uke-charge-control
+ readelf -h %{_builddir}/uke-control-charge/runtime/build/uke-charge-control | grep -F AArch64
+@@ -5228,6 +5253,9 @@
+ /usr/bin/uke-speaker-runtime
+ /usr/bin/uke-speaker-gain-preflight
+ /usr/libexec/uke-speaker-prepare-data
++/usr/lib/udev/rules.d/99-uke-speaker-discovery.rules
++/usr/lib/systemd/system/uke-speaker-discovery@.service
++/usr/libexec/uke-control/uke-speaker-discovery
+ /usr/lib/systemd/system/uke-speaker-provision@.service
+ /usr/lib/udev/rules.d/70-uke-speaker-provision.rules
+ %{_docdir}/uke-control/SPEAKER-RUNTIME-CONSOLIDATION.md
+@@ -5396,6 +5424,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.17-1
++- Use Rust for protected speaker provisioning, status and the existing gain ceiling.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.16-1
+ - Use the Rust charge controller for verified charging settings, firmware metadata and protection observations.
+ 
+@@ -5443,6 +5474,10 @@
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1
+ - Use Rust for the trusted offline charger target generator.
+ 
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1
++- Publish the fitted sound card after the speaker provisioning job completes.
++- Keep KScreen subprocesses in a UTF-8 locale.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.1-1
+ - Restore known UTC before calendar timers and order OOMD after swap.
+ 

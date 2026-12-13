@@ -1,0 +1,14 @@
+[Unit]
+Description=Uke Control local touchpad socket
+
+[Socket]
+ListenSequentialPacket=/run/uke-touchpad.sock
+Accept=yes
+MaxConnections=1
+SocketMode=0666
+ReceiveBuffer=4096
+SendBuffer=4096
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

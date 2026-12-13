@@ -31,7 +31,10 @@ FormCard.FormCardPage {
         const choices = page.topicActions
         if (choices.length === 1 && !editing) edit(choices[0].id)
     }
-    Component.onCompleted: Qt.callLater(showSinglePreference)
+    Component.onCompleted: {
+        if (topicId === "kernel") settings.bootSelector.refresh()
+        Qt.callLater(showSinglePreference)
+    }
     Connections { target: page.settings; function onChanged() { page.showSinglePreference() } }
     component PagePanel: Loader {
         Layout.fillWidth: true
@@ -158,6 +161,12 @@ FormCard.FormCardPage {
         }
     }
     PagePanel {
+        active: page.topicId === "immersive-media"
+        sourceComponent: Component {
+            ImmersiveMediaPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
         active: page.topicId === "hdr-conversion"
         sourceComponent: Component {
             HdrConversionPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
@@ -173,6 +182,12 @@ FormCard.FormCardPage {
         active: page.topicId === "profiles"
         sourceComponent: Component {
             ShaderShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "profiles"
+        sourceComponent: Component {
+            CpuBoostShortcutPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
         }
     }
     PagePanel {
@@ -202,6 +217,12 @@ FormCard.FormCardPage {
     PagePanel {
         active: page.topicId === "kernel" && Object.keys(settings.bootReport).length > 0
         sourceComponent: Component { BootSelection { settings: page.settings } }
+    }
+    PagePanel {
+        active: page.topicId === "kernel" && Object.keys(page.settings.bootSelector.preferences).length > 0
+        sourceComponent: Component {
+            BootSelectorPanel { controller: page.settings.bootSelector; readOnly: backend.readOnly }
+        }
     }
     PagePanel {
         active: page.topicId === "updates"
@@ -301,7 +322,7 @@ FormCard.FormCardPage {
     }
     PagePanel {
         active: page.topicId === "led"
-        sourceComponent: Component { NotificationLedPanel { settings: page.settings } }
+        sourceComponent: Component { NotificationLedPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation } }
     }
     PagePanel {
         active: page.topicId === "display"

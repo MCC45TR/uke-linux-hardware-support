@@ -13,14 +13,15 @@ const CENTER: i32 = 360;
 
 pub(super) struct Screen {
     pub(super) pixels: Vec<u32>,
+    language: Option<&'static str>,
 }
 
 impl Screen {
     pub(super) const WIDTH: i32 = 720;
     pub(super) const HEIGHT: i32 = 480;
 
-    pub(super) fn new() -> Self {
-        Self { pixels: vec![BACKGROUND; (Self::WIDTH * Self::HEIGHT) as usize] }
+    pub(super) fn new(language: Option<&'static str>) -> Self {
+        Self { pixels: vec![BACKGROUND; (Self::WIDTH * Self::HEIGHT) as usize], language }
     }
 
     fn rect(&mut self, x: i32, y: i32, width: i32, height: i32, color: u32) {
@@ -41,7 +42,7 @@ impl Screen {
             let fill = 132 * snapshot.percent / 100;
             self.rect(311, 191 - fill, 98, fill, color);
         }
-        let Some(mut text) = Text::new(&mut self.pixels, Self::WIDTH, Self::HEIGHT) else { return; };
+        let Some(mut text) = Text::new(&mut self.pixels, Self::WIDTH, Self::HEIGHT, self.language) else { return; };
         text.line("Uke", 10, 21, DIM, CENTER, 670);
         let percent = if snapshot.valid { format!("{}%", snapshot.percent) } else { "—%".into() };
         text.line(&percent, 206, 55, WHITE, CENTER, 670);
@@ -156,8 +157,8 @@ mod tests {
 
     #[test]
     fn shapes_unicode_into_the_existing_drm_pixel_format() {
-        let mut screen = Screen::new();
-        let mut text = Text::new(&mut screen.pixels, Screen::WIDTH, Screen::HEIGHT).unwrap();
+        let mut screen = Screen::new(None);
+        let mut text = Text::new(&mut screen.pixels, Screen::WIDTH, Screen::HEIGHT, Some("tr")).unwrap();
         text.line("Şarj oluyor", 20, 26, WHITE, CENTER, 670);
         drop(text);
         assert!(screen.pixels.iter().any(|pixel| pixel & 0xffffff != BACKGROUND));

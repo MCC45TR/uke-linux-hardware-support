@@ -1,0 +1,63 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.5
++%global uke_control_version 3.0.6
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -519,7 +519,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 0a1ae4ffb37cb9c5e9f10b810e21f4e9ea2509bf886c941b862059653c1b8928 "%{SOURCE144}" | sha256sum -c --strict
++echo f489f41209d29f266b4fb68b61f7686a4e93d49eaba45d339653924fbf918763 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1465,7 +1465,6 @@
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/reboot.cpp -o uke-reboot $(pkg-config --cflags --libs libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/kernel-update.cpp -o uke-kernel-update $(pkg-config --cflags --libs fdisk zlib openssl libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/install-profile.cpp -o uke-install-profile -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+-g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/native-profile-ready.cpp -o uke-native-power-profile-ready $(pkg-config --cflags --libs libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/touch-launcher.cpp -o uke-touchscreen -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -Wno-unused-function -ffile-prefix-map=$PWD=. touch-runtime/legacy/src/touch-thp.cpp touch-runtime/legacy/src/upstream/nt36532-thp/nvt_touch_core.cpp -lcrypto -lsystemd -o uke-touch-thp -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ 
+@@ -1783,7 +1782,8 @@
+ install -Dm644 src/units/30-uke-power-profiles-home.conf %{buildroot}%{_unitdir}/power-profiles-daemon.service.d/30-uke-state-home.conf
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-boot-status %{buildroot}/usr/bin/uke-boot-status
+ cmp %{_builddir}/ukectl/target/release/uke-boot-status %{buildroot}%{_bindir}/uke-boot-status
+-install -Dm755 uke-native-power-profile-ready %{buildroot}/usr/libexec/senemos-uke/uke-native-power-profile-ready
++install -Dm755 %{_builddir}/ukectl/target/release/uke-native-power-profile-ready %{buildroot}/usr/libexec/senemos-uke/uke-native-power-profile-ready
++cmp %{_builddir}/ukectl/target/release/uke-native-power-profile-ready %{buildroot}/usr/libexec/senemos-uke/uke-native-power-profile-ready
+ install -Dm644 src/units/uke-native-power-profile-ready.service %{buildroot}/usr/lib/systemd/system/uke-native-power-profile-ready.service
+ install -Dm644 src/profiles/72-uke-native-power-profile.rules %{buildroot}/usr/lib/udev/rules.d/72-uke-native-power-profile.rules
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-usb-port %{buildroot}/usr/bin/uke-usb-port
+@@ -2344,6 +2344,14 @@
+ bash tests/automatic-policy-rpm.sh "$PWD/kernel-update-contract"
+ g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread tests/native-profile-ready.cpp -o native-profile-ready-contract $(pkg-config --cflags --libs libsystemd)
+ bash tests/native-profile-ready.sh ./native-profile-ready-contract
++(
++cd %{_builddir}/ukectl
++%{__cc} %{build_cflags} -std=gnu17 -UNDEBUG -Wall -Wextra -Werror tests/power-profile-ready-fixture.c %{build_ldflags} $(pkg-config --cflags --libs libsystemd) -o profile-fixture
++UKE_PROFILE_FIXTURE="$PWD/profile-fixture" timeout 25s dbus-run-session -- cargo test --offline --target-dir target --lib profile_refresh_preserves_unit_admission_and_error_semantics -- --ignored --nocapture
++readelf -h %{buildroot}/usr/libexec/senemos-uke/uke-native-power-profile-ready | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}/usr/libexec/senemos-uke/uke-native-power-profile-ready > power-profile-linkage.txt
++if grep -F 'libstdc++' power-profile-linkage.txt; then exit 1; fi
++)
+ g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/native-profile-udev.cpp -o native-profile-udev-contract $(pkg-config --cflags --libs umockdev-1.0)
+ timeout --signal=KILL 25 umockdev-wrapper ./native-profile-udev-contract "$PWD/tests/native-profile-udev.sh"
+ g++ -std=c++20 -O2 -Wall -Wextra -Werror tests/touch-launcher.cpp -o touch-launcher-contract
+@@ -5233,6 +5241,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.6-1
++- Use Rust for the native power-profile daemon readiness handoff.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.5-1
+ - Use Rust for the atomic FastRPC sensor cache and preserve existing generations.
+ 

@@ -1,0 +1,14 @@
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <circle fill="#E0F3FF" cx="64" cy="64" r="62"/>
+  <path fill="#137F89" d="M18 115Q21 93 44 90L56 87H72L84 90Q107 93 110 115Q66 133 18 115Z"/>
+  <path fill="#075264" d="M44 90Q64 121 84 90L73 87H55Z"/>
+  <path fill="#F09A70" d="M54 72V90Q64 103 74 90V72Z"/>
+  <path fill="#FFBE8B" d="M50 40Q50 17 76 20Q103 24 99 54L91 71L78 83L61 84Q53 83 53 74L51 65L43 62Q41 61 44 57L50 49Z"/>
+  <path fill="#243452" d="M49 38Q38 32 48 19Q56 11 69 15Q94 9 103 32Q109 50 95 67L88 76L82 60V46Q72 41 70 31Q60 39 49 38Z"/>
+  <ellipse fill="#F49B70" cx="85" cy="57" rx="7" ry="9"/>
+  <path fill="none" stroke="#243452" stroke-width="3" stroke-linecap="round" d="M53 46Q58 43 63 46"/>
+  <ellipse fill="#243452" cx="57" cy="53" rx="3" ry="4"/>
+  <path fill="none" stroke="#A64942" stroke-width="2.8" stroke-linecap="round" d="M53 70Q59 72 62 68"/>
+  <path fill="none" stroke="#1465B5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M33 57H10M21 45L9 57L21 69"/>
+</svg>

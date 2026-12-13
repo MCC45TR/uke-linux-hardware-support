@@ -3,6 +3,7 @@
 
 #include "protocol.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -10,10 +11,49 @@ namespace uke::face {
 
 enum class Eyes { unknown, open, closed };
 
+struct Aperture {
+    float left{}, right{};
+};
+
+// Per-attempt measurements only. A single verified bilateral closure can be
+// shorter than two camera frames, but must be bracketed by two open eyes.
+class BlinkReference {
+public:
+    Eyes classify(Aperture eyes) const
+    {
+        if (!usable(eyes.left) || !usable(eyes.right))
+            return Eyes::unknown;
+        if (eyes.left >= std::max(0.16F, baseline_.left * 0.74F)
+            && eyes.right >= std::max(0.16F, baseline_.right * 0.74F))
+            return Eyes::open;
+        if (baseline_.left > 0 && eyes.left <= std::min(0.14F, baseline_.left * 0.56F)
+            && eyes.right <= std::min(0.14F, baseline_.right * 0.56F))
+            return Eyes::closed;
+        return Eyes::unknown;
+    }
+
+    void remember(Aperture eyes)
+    {
+        if (classify(eyes) != Eyes::open)
+            return;
+        if (!baseline_.left)
+            baseline_ = eyes;
+        else {
+            baseline_.left += (eyes.left - baseline_.left) * 0.25F;
+            baseline_.right += (eyes.right - baseline_.right) * 0.25F;
+        }
+    }
+
+private:
+    static bool usable(float ratio) { return ratio > 0 && ratio < 0.65F; }
+    Aperture baseline_{};
+};
+
 class Motion {
 public:
     using Clock = std::chrono::steady_clock;
 
+    Motion() = default;
     explicit Motion(bool left) : turn_(left ? Framing::turnLeft : Framing::turnRight) {}
 
     Framing prompt() const { return prompt_; }
@@ -38,8 +78,12 @@ public:
                 closed_ = now;
             if (eyes == Eyes::open) {
                 if (closed_) {
-                    ++steps_;
-                    prompt_ = turn_;
+                    if (turn_) {
+                        ++steps_;
+                        prompt_ = *turn_;
+                    } else {
+                        steps_ = 2;
+                    }
                 } else {
                     openYaw_ = yaw;
                 }
@@ -50,8 +94,8 @@ public:
         // A turn moves the nose horizontally relative to the other landmarks.
         // Compare with the same person's forward pose, independent of distance.
         const float movement = yaw - *openYaw_;
-        if (prompt_ == turn_) {
-            const float signedMovement = turn_ == Framing::turnLeft ? movement : -movement;
+        if (prompt_ == *turn_) {
+            const float signedMovement = *turn_ == Framing::turnLeft ? movement : -movement;
             const bool turned = signedMovement >= 0.20F;
             if (turned && held_) {
                 held_ = false;
@@ -68,7 +112,7 @@ public:
     }
 
 private:
-    Framing turn_;
+    std::optional<Framing> turn_;
     Framing prompt_ = Framing::blink;
     std::optional<float> openYaw_;
     std::optional<Clock::time_point> closed_;

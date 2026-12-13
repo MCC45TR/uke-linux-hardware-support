@@ -8,7 +8,8 @@ version := $(shell awk '/^Version:/ {print $$2; exit}' packaging/$(package).spec
 outdir ?= $(CURDIR)/build/srpm
 TARGET_ARCH ?= aarch64
 control_source_override := $(filter-out undefined,$(origin CONTROL_SOURCE) $(origin CONTROL_VERSION))
-signed_sources := $(CURDIR)/references/$(version)
+# The client SDK and white-balance archives are pinned independently of the UI.
+signed_sources := $(CURDIR)/references/1.50.0
 CONTROL_SOURCE ?= $(CURDIR)/../uke-control
 CONTROL_VERSION ?= $(shell awk -F '"' '/^version = / {print $$2; exit}' '$(CONTROL_SOURCE)/ukectl/Cargo.toml')
 SOURCE_DATE_EPOCH ?= 1793577600

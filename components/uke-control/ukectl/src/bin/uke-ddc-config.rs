@@ -31,7 +31,9 @@ fn load_options(sysfs: &Path) -> String {
         if !number.bytes().all(|byte| byte.is_ascii_digit()) || number.parse::<u8>().is_err() { continue; }
         let Ok(device) = fs::canonicalize(entry.path().join("device")) else { continue; };
         if device.ancestors().any(|parent| {
-            fs::canonicalize(parent.join("driver")).is_ok_and(|driver| driver.file_name() == Some(OsStr::new("geni_i2c")))
+            fs::canonicalize(parent.join("driver")).is_ok_and(|driver| {
+                matches!(driver.file_name().and_then(OsStr::to_str), Some("geni_i2c" | "i2c-qcom-cci"))
+            })
         }) {
             options.push_str(" --ignore-bus ");
             options.push_str(number);
@@ -145,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn emits_only_bounded_internal_geni_bus_exclusions_in_discovery_order() {
+    fn excludes_internal_geni_and_camera_cci_buses_but_keeps_display_aux() {
         let fixture = Fixture::new();
         let sys = fixture.0.join("sys");
         let board = sys.join("firmware/devicetree/base");
@@ -156,10 +158,11 @@ mod tests {
         fs::write(board.join("compatible"), b"xiaomi,uke\0qcom,sm7675\0").unwrap();
         assert!(is_uke(&sys));
         for (bus, driver) in [("2", "geni_i2c"), ("19", "geni_i2c"), ("7", "i2c_external"),
-            ("256", "geni_i2c"), ("0bad", "geni_i2c"), ("255", "geni_i2c")] {
+            ("8", "i2c-qcom-cci"), ("9", "msm-dp-display"), ("256", "geni_i2c"),
+            ("0bad", "geni_i2c"), ("255", "geni_i2c")] {
             fixture_bus(&sys, bus, driver);
         }
-        assert_eq!(load_options(&sys), " --disable-early-permission-checks --ignore-bus 19 --ignore-bus 2 --ignore-bus 255");
+        assert_eq!(load_options(&sys), " --disable-early-permission-checks --ignore-bus 19 --ignore-bus 2 --ignore-bus 255 --ignore-bus 8");
     }
 
     #[test]

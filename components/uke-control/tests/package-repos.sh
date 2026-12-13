@@ -77,6 +77,22 @@ root() {
     rpm --root "$target" -i "$fixture/test/uke-fixture-2-1.noarch.rpm" "$fixture/test/uke-same-1-1.noarch.rpm" "$fixture/test/uke-control-2-1.noarch.rpm" "$fixture/test/senemos-uke-linux-kernel-"*.rpm
     rpm --root "$target" -i "$fixture/private/uke-local-touch-data-1-1.noarch.rpm"
 }
+mkdir "$fixture/retention-rpms"
+for version in 7.2.9 7.2.13; do
+    build senemos-uke-linux-kernel-mainline "$version" retention-rpms
+    build senemos-uke-linux-kernel-mainline-core "$version" retention-rpms "Provides: kernel-uname-r($version-fixture)"
+done
+root retention
+rpm --root "$fixture/retention" -i "$fixture/stable"/senemos-*.rpm "$fixture/retention-rpms"/senemos-*.rpm
+build/test-package-repos "$fixture/retention" "$fixture/stable" "$fixture/test" retention
+for name in senemos-uke-linux-kernel-mainline{,-core}; do
+    if rpm --root "$fixture/retention" -q "$name-7.2.9-1.noarch"; then
+        exit 1
+    fi
+    for version in 7.2.10 7.2.11 7.2.13; do
+        rpm --root "$fixture/retention" -q "$name-$version-1.noarch"
+    done
+done
 root normal
 build/test-package-repos "$fixture/normal" "$fixture/stable" "$fixture/test" downgrade
 rpm --root "$fixture/normal" -q uke-fixture | grep -Fx uke-fixture-1-1.noarch

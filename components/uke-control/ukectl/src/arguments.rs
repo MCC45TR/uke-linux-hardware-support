@@ -52,7 +52,7 @@ impl Arguments {
             }
             _ => {}
         }
-        if matches!(self.words.as_slice(), [command, channel, ..] if command == "channel" && matches!(channel.to_str(), Some("stable" | "test" | "unstable"))) {
+        if matches!(self.words.as_slice(), [command, channel, ..] if command == "channel" && matches!(channel.to_str(), Some("stable" | "dev"))) {
             self.words.insert(1, "set".into());
         }
     }
@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn uses_existing_aliases_and_operands() {
         for (original, expected) in [
-            (&["branch", "unstable", "--yes"][..], &["channel", "set", "unstable", "--yes"][..]),
+            (&["branch", "dev", "--yes"][..], &["channel", "set", "dev", "--yes"][..]),
             (&["brunch", "status"], &["channel", "status"]),
             (&["diagnostic", "storage"], &["diagnostics", "storage"]),
             (&["set", "cdc", "off"], &["cdc", "off"]),

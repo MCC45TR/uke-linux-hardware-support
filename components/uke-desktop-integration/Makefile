@@ -29,7 +29,7 @@ displayport-audio-srpm:
 	top="$$(realpath -m '$(outdir)/rpmbuild')"
 	mkdir -p "$$top"/{SOURCES,SPECS,SRPMS}
 	bash tests/audio-policy.sh
-	tar --sort=name --mtime=@1793059200 --owner=0 --group=0 --numeric-owner --transform='s,^,uke-displayport-audio-0.1.0/,' -cf - LICENSE src/ucm2 src/wireplumber tests/audio-policy.sh tests/audio-policy.cpp | gzip -n > "$$top/SOURCES/uke-displayport-audio-0.1.0.tar.gz"
+	tar --sort=name --mtime=@1793059200 --owner=0 --group=0 --numeric-owner --transform='s,^,uke-displayport-audio-0.1.0/,' -cf - LICENSE src/ucm2 src/wireplumber src/audio/microphone-layout.json tests/audio-policy.sh tests/audio-policy.cpp | gzip -n > "$$top/SOURCES/uke-displayport-audio-0.1.0.tar.gz"
 	cp packaging/uke-displayport-audio.spec "$$top/SPECS/"
 	rpmbuild -bs --nodeps --define "_topdir $$top" "$$top/SPECS/uke-displayport-audio.spec"
 	install -m644 "$$top/SRPMS/"*.src.rpm '$(outdir)/'
@@ -80,7 +80,7 @@ test-speaker-orientation:
 test-native: test-speaker-orientation
 
 # Explicit diagnostics; their SDK dependencies are outside default packaging.
-.PHONY: vulkan-probe gles-probe opencl-probe mesa-libclc-srpm
+.PHONY: vulkan-probe gles-probe opencl-probe adreno-vrs-probe mesa-libclc-srpm
 vulkan-probe:
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -Wall -Wextra -Werror src/vulkan-probe.cpp $(LDFLAGS) -lvulkan -o $(BUILD_DIR)/uke-vulkan-probe
@@ -90,6 +90,10 @@ gles-probe:
 opencl-probe:
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -Wall -Wextra -Werror src/opencl-probe.cpp $(LDFLAGS) -lOpenCL -o $(BUILD_DIR)/uke-opencl-probe
+adreno-vrs-probe:
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror src/adreno-vrs-probe.cpp $(LDFLAGS) -lvulkan -o $(BUILD_DIR)/uke-adreno-vrs-probe
+	compiler=$$(command -v glslang || command -v glslangValidator) && "$$compiler" --target-env vulkan1.3 -V tests/adreno-vrs.vert -o $(BUILD_DIR)/adreno-vrs.vert.spv && "$$compiler" --target-env vulkan1.3 -V tests/adreno-vrs.frag -o $(BUILD_DIR)/adreno-vrs.frag.spv
 mesa-libclc-srpm:
 	@test "$$(sha256sum references/mesa-libclc-20261024/mesa-libclc-87f66007242ff10e9e84bf32be84f9057f6abc75.tar.gz | cut -d ' ' -f1)" = 85ed6be5a3be9ae8928bb6c19b67cd9646779fe7e6dc25e66794d43d9635280a
 	mkdir -p "$(BUILD_DIR)/mesa-libclc-rpm/SOURCES" "$(BUILD_DIR)/mesa-libclc-rpm/SPECS"

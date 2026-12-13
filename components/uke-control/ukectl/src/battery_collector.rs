@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-mod report;
 mod entry;
+mod fuel_gauge;
+mod report;
 mod service;
 mod sysfs;
 
 pub use entry::run;
+
 use self::sysfs::Reading;
 use crate::battery_model::profile::{resolve_profile, IdentityContext};
 use crate::battery_provider::verified_provider;
@@ -15,6 +17,13 @@ use serde_json::{json, Value};
 use std::ffi::CStr;
 use std::io;
 use std::path::Path;
+
+pub fn read_fuel_gauge() -> io::Result<Value> {
+    if unsafe { libc::geteuid() } != 0 {
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "battery gauge requires root"));
+    }
+    fuel_gauge::snapshot(Path::new("/sys"))
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct Field {

@@ -53,6 +53,8 @@ pub(crate) fn watchdog_is_bounded() -> bool {
 pub(crate) struct SignalMask(libc::sigset_t);
 
 impl SignalMask {
+    pub(crate) fn previous(&self) -> &libc::sigset_t { &self.0 }
+
     pub(crate) fn block_termination() -> io::Result<Self> {
         let mut mask = MaybeUninit::<libc::sigset_t>::uninit();
         let mut previous = MaybeUninit::<libc::sigset_t>::uninit();

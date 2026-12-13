@@ -4,18 +4,40 @@
 use super::boot_image::inspect;
 use super::transaction::{require, Slot};
 
+const BOOT_SLOT: &str = "androidboot.slot_suffix";
 const SUFFIX: &str = "androidboot.slot_suffix=";
+
+fn parse_suffix(value: &str) -> Result<Slot, &'static str> {
+    match value {
+        "_a" => Ok(Slot::A),
+        "_b" => Ok(Slot::B),
+        _ => Err("Malformed current boot slot"),
+    }
+}
 
 pub(crate) fn current(cmdline: &str) -> Result<Slot, &'static str> {
     let mut slots = cmdline.split_ascii_whitespace().filter_map(|token| token.strip_prefix(SUFFIX));
-    let slot = match slots.next() {
-        Some("_a") => Slot::A,
-        Some("_b") => Slot::B,
-        Some(_) => return Err("Malformed current boot slot"),
-        None => return Err("Bootloader-provided current slot required; active is not necessarily current"),
-    };
+    let slot = parse_suffix(slots.next().ok_or("Bootloader-provided current slot required; active is not necessarily current")?)?;
     require(slots.next().is_none(), "Duplicate current boot slot")?;
     Ok(slot)
+}
+
+pub(super) fn shared_current(cmdline: &str, bootconfig: &str) -> Result<Slot, &'static str> {
+    let cmdline_slot = cmdline.split_ascii_whitespace().any(|token| token.starts_with(SUFFIX))
+        .then(|| current(cmdline)).transpose()?;
+    let mut config_slot = None;
+    for line in bootconfig.lines() {
+        let Some((key, value)) = line.split_once('=') else { continue };
+        if key.trim_ascii() != BOOT_SLOT { continue; }
+        require(config_slot.is_none(), "Duplicate current boot slot in bootconfig")?;
+        let value = value.trim_ascii();
+        let value = value.strip_prefix('"').and_then(|value| value.strip_suffix('"')).unwrap_or(value);
+        config_slot = Some(parse_suffix(value)?);
+    }
+    if let (Some(command), Some(config)) = (cmdline_slot, config_slot) {
+        require(command == config, "Bootloader slot differs between cmdline and bootconfig")?;
+    }
+    cmdline_slot.or(config_slot).ok_or("Current shared slot requires an Android bootloader observation")
 }
 
 fn choose(cmdline: &str, matching: [bool; 2]) -> Result<Slot, &'static str> {
@@ -86,6 +108,16 @@ mod tests {
         assert!(choose("androidboot.slot_suffix=_b", [true, false]).is_err());
         assert!(choose("androidboot.slot_suffix=_b androidboot.slot_suffix=_b", [true, true]).is_err());
         assert!(choose("fallback-androidboot.slot_suffix=_b", [false, true]).is_err());
+    }
+
+    #[test]
+    fn shared_slot_requires_consistent_firmware_observations() {
+        assert_eq!(shared_current("", "androidboot.slot_suffix = \"_b\"\n"), Ok(Slot::B));
+        assert_eq!(shared_current("androidboot.slot_suffix=_a rw", "androidboot.slot_suffix=_a\n"), Ok(Slot::A));
+        assert!(shared_current("androidboot.slot_suffix=_a", "androidboot.slot_suffix = \"_b\"").is_err());
+        assert!(shared_current("", "androidboot.slot_suffix=_a\nandroidboot.slot_suffix = \"_a\"").is_err());
+        assert!(shared_current("androidboot.slot_suffix=_c", "androidboot.slot_suffix=_a").is_err());
+        assert!(shared_current("", "other.androidboot.slot_suffix=_b").is_err());
     }
 
     #[test]

@@ -3,13 +3,16 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::mem::MaybeUninit;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::ops::Range;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const TRACEFS_MAGIC: libc::c_long = 0x7472_6163;
 const INSTANCE: &str = "uke_shutdown";
+const COPY_BYTES: usize = 8192;
+const READY: &[u8] = b"Uke shutdown trace ready: isolated buffer, three probes, at most 96 stack traces; no USB control writes\n";
 
 struct Probe {
     event: &'static str,
@@ -172,15 +175,49 @@ fn termination_fd() -> io::Result<OwnedFd> {
     }
 }
 
-fn print_trace(mut trace: File, termination: &OwnedFd, mut output: impl Write) -> io::Result<()> {
-    let mut watchers = [
-        libc::pollfd { fd: termination.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-        libc::pollfd { fd: trace.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-    ];
-    let mut bytes = [0; 8192];
-    output.write_all(b"Uke shutdown trace ready: isolated buffer, three probes, at most 96 stack traces; no USB control writes\n")?;
-    output.flush()?;
+fn send_output(output: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<usize> {
+    // systemd connects the unit's journal streams to Unix sockets. Avoid
+    // changing the flags on the inherited open file descriptions.
+    let written = unsafe {
+        libc::send(
+            output.as_raw_fd(),
+            bytes.as_ptr().cast(),
+            bytes.len(),
+            libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL,
+        )
+    };
+    if written < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(written as usize)
+}
+
+fn send_pending(output: BorrowedFd<'_>, bytes: &[u8], pending: &mut Range<usize>) -> io::Result<()> {
+    match send_output(output, &bytes[pending.clone()]) {
+        Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+        Ok(written) => pending.start += written,
+        Err(error) if matches!(error.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) => (),
+        Err(error) => return Err(error),
+    }
+    Ok(())
+}
+
+fn print_trace(trace: &mut File, termination: &OwnedFd, output: BorrowedFd<'_>) -> io::Result<()> {
+    let mut bytes = [0; COPY_BYTES];
+    bytes[..READY.len()].copy_from_slice(READY);
+    let mut pending = 0..READY.len();
+    send_pending(output, &bytes, &mut pending)?;
     loop {
+        let (trace_fd, output_fd) = if pending.is_empty() {
+            (trace.as_raw_fd(), -1)
+        } else {
+            (-1, output.as_raw_fd())
+        };
+        let mut watchers = [
+            libc::pollfd { fd: termination.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd: trace_fd, events: libc::POLLIN, revents: 0 },
+            libc::pollfd { fd: output_fd, events: libc::POLLOUT, revents: 0 },
+        ];
         let ready = unsafe { libc::poll(watchers.as_mut_ptr(), watchers.len() as libc::nfds_t, -1) };
         if ready < 0 {
             let error = io::Error::last_os_error();
@@ -190,19 +227,33 @@ fn print_trace(mut trace: File, termination: &OwnedFd, mut output: impl Write) -
             return Err(error);
         }
         if watchers[0].revents & libc::POLLIN != 0 {
+            // Preserve one pending or already-readable block, without
+            // waiting on tracefs, waiting for the journal, or retrying.
+            if pending.is_empty() && watchers[1].revents & libc::POLLIN != 0 {
+                if let Ok(length) = trace.read(&mut bytes) {
+                    pending = 0..length;
+                }
+            }
+            if !pending.is_empty() {
+                let _ = send_output(output, &bytes[pending]);
+            }
             return Ok(());
         }
-        if watchers.iter().any(|fd| fd.revents & (libc::POLLERR | libc::POLLNVAL) != 0) {
-            return Err(io::Error::other("Trace pipe or termination descriptor failed"));
+        if watchers.iter().any(|fd| fd.revents & (libc::POLLERR | libc::POLLNVAL) != 0)
+            || watchers[0].revents & libc::POLLHUP != 0
+        {
+            return Err(io::Error::other("Trace, termination, or journal descriptor failed"));
         }
-        match trace.read(&mut bytes) {
-            Ok(0) => return Ok(()),
-            Ok(length) => {
-                output.write_all(&bytes[..length])?;
-                output.flush()?;
+        if watchers[2].revents & (libc::POLLOUT | libc::POLLHUP) != 0 {
+            send_pending(output, &bytes, &mut pending)?;
+        }
+        if watchers[1].revents & (libc::POLLIN | libc::POLLHUP) != 0 {
+            match trace.read(&mut bytes) {
+                Ok(0) => return Ok(()),
+                Ok(length) => pending = 0..length,
+                Err(error) if matches!(error.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) => (),
+                Err(error) => return Err(error),
             }
-            Err(error) if matches!(error.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) => (),
-            Err(error) => return Err(error),
         }
     }
 }
@@ -222,7 +273,7 @@ fn run() -> io::Result<()> {
     }
     let termination = termination_fd()?;
     let mut session = Session::create(Path::new("/sys/kernel/tracing"))?;
-    let result = session.setup().and_then(|trace| print_trace(trace, &termination, io::stdout().lock()));
+    let result = session.setup().and_then(|mut trace| print_trace(&mut trace, &termination, io::stdout().as_fd()));
     let cleanup = session.cleanup();
     result.and(cleanup)
 }
@@ -231,7 +282,14 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            let message = format!("{error}\n");
+            if let Err(output_error) = send_output(io::stderr().as_fd(), message.as_bytes()) {
+                // Preserve diagnostics for manual argument and admission
+                // errors when stderr is redirected away from the journal.
+                if output_error.raw_os_error() == Some(libc::ENOTSOCK) {
+                    let _ = io::stderr().write_all(message.as_bytes());
+                }
+            }
             ExitCode::FAILURE
         }
     }
@@ -240,6 +298,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::net::UnixStream;
 
     const FUNCTIONS: &[u8] = b"usb_role_switch_set_role\ndwc3_set_mode [dwc3]\ndwc3_host_exit [dwc3]\n";
 
@@ -304,20 +363,112 @@ mod tests {
         }
     }
 
+    fn stop_event(ready: bool) -> OwnedFd {
+        let initial = if ready { 1 } else { 0 };
+        let raw = unsafe { libc::eventfd(initial, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
+        assert!(raw >= 0);
+        unsafe { OwnedFd::from_raw_fd(raw) }
+    }
+
+    fn trace_pipe() -> (File, File) {
+        let mut fds = [-1; 2];
+        assert_eq!(unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) }, 0);
+        unsafe { (File::from_raw_fd(fds[0]), File::from_raw_fd(fds[1])) }
+    }
+
+    fn journal_bytes(sender: UnixStream, mut receiver: UnixStream) -> Vec<u8> {
+        drop(sender);
+        let mut bytes = Vec::new();
+        receiver.read_to_end(&mut bytes).unwrap();
+        bytes
+    }
+
     #[test]
-    fn copies_a_finite_trace_and_prefers_a_ready_stop_descriptor() {
+    fn copies_a_finite_trace_before_eof() {
         let root = Temp::new();
-        let trace = root.0.join("trace_pipe");
-        fs::write(&trace, b"synthetic trace event\n").unwrap();
-        for initial in [0, 1] {
-            let raw = unsafe { libc::eventfd(initial, libc::EFD_NONBLOCK | libc::EFD_CLOEXEC) };
-            assert!(raw >= 0);
-            let stop = unsafe { OwnedFd::from_raw_fd(raw) };
-            let mut output = Vec::new();
-            print_trace(File::open(&trace).unwrap(), &stop, &mut output).unwrap();
-            let output = String::from_utf8(output).unwrap();
-            assert!(output.starts_with("Uke shutdown trace ready"));
-            assert_eq!(output.contains("synthetic trace event"), initial == 0);
-        }
+        let path = root.0.join("trace_pipe");
+        let sample = b"synthetic trace event\n";
+        fs::write(&path, sample).unwrap();
+        let (sender, receiver) = UnixStream::pair().unwrap();
+        print_trace(&mut File::open(&path).unwrap(), &stop_event(false), sender.as_fd()).unwrap();
+        assert_eq!(journal_bytes(sender, receiver), [READY, sample].concat());
+    }
+
+    #[test]
+    fn preserves_a_trace_event_when_sigterm_is_also_ready() {
+        let (mut trace, mut producer) = trace_pipe();
+        let sample = b"trace event immediately before stop\n";
+        producer.write_all(sample).unwrap();
+        let (sender, receiver) = UnixStream::pair().unwrap();
+        let observer = std::thread::spawn(move || {
+            let stop = termination_fd().unwrap();
+            // Queue a blocked signal on this fixture thread only.
+            assert_eq!(unsafe { libc::pthread_kill(libc::pthread_self(), libc::SIGTERM) }, 0);
+            print_trace(&mut trace, &stop, sender.as_fd()).unwrap();
+            sender
+        });
+        let sender = observer.join().unwrap();
+        assert_eq!(journal_bytes(sender, receiver), [READY, sample].concat());
+    }
+
+    #[test]
+    fn stops_with_an_empty_trace_and_open_producer() {
+        let (mut trace, _producer) = trace_pipe();
+        let (sender, receiver) = UnixStream::pair().unwrap();
+        print_trace(&mut trace, &stop_event(true), sender.as_fd()).unwrap();
+        assert_eq!(journal_bytes(sender, receiver), READY);
+    }
+
+    #[test]
+    fn stops_after_at_most_one_ready_block() {
+        let (trace, mut producer) = UnixStream::pair().unwrap();
+        trace.set_nonblocking(true).unwrap();
+        let mut trace = File::from(OwnedFd::from(trace));
+        let sample = [b'X'; COPY_BYTES * 2];
+        producer.write_all(&sample).unwrap();
+        let (sender, receiver) = UnixStream::pair().unwrap();
+        print_trace(&mut trace, &stop_event(true), sender.as_fd()).unwrap();
+        assert_eq!(journal_bytes(sender, receiver), [READY, &sample[..COPY_BYTES]].concat());
+        let mut remaining = [0; COPY_BYTES];
+        trace.read_exact(&mut remaining).unwrap();
+        assert_eq!(remaining.as_slice(), &sample[COPY_BYTES..]);
+    }
+
+    #[test]
+    fn a_full_journal_does_not_block_stop() {
+        use std::sync::mpsc::{channel, RecvTimeoutError};
+        use std::time::Duration;
+
+        let (sender, _receiver) = UnixStream::pair().unwrap();
+        let initial_flags = unsafe { libc::fcntl(sender.as_raw_fd(), libc::F_GETFL) };
+        assert_eq!(initial_flags & libc::O_NONBLOCK, 0);
+        let payload = [0; COPY_BYTES];
+        let filled = (0..128).any(|_| match send_output(sender.as_fd(), &payload) {
+            Ok(_) => false,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => true,
+            Err(error) => panic!("unexpected socket fill error: {error}"),
+        });
+        assert!(filled, "journal fixture must make the socket unwritable");
+        let (mut trace, mut producer) = trace_pipe();
+        let sample = b"trace waiting during journal backpressure\n";
+        producer.write_all(sample).unwrap();
+        let stop = stop_event(false);
+        let mut trigger = File::from(stop.try_clone().unwrap());
+        let (complete, completion) = channel();
+        let observer = std::thread::spawn(move || {
+            let result = print_trace(&mut trace, &stop, sender.as_fd());
+            complete.send((result, trace, sender)).unwrap();
+        });
+        assert!(matches!(completion.recv_timeout(Duration::from_millis(25)), Err(RecvTimeoutError::Timeout)));
+        trigger.write_all(&1u64.to_ne_bytes()).unwrap();
+        let (result, mut trace, sender) = completion.recv_timeout(Duration::from_secs(2)).unwrap();
+        observer.join().unwrap();
+        result.unwrap();
+        let final_flags = unsafe { libc::fcntl(sender.as_raw_fd(), libc::F_GETFL) };
+        assert_eq!(initial_flags, final_flags);
+        assert_eq!(send_output(sender.as_fd(), b"still full").unwrap_err().kind(), io::ErrorKind::WouldBlock);
+        let mut remaining = [0; COPY_BYTES];
+        assert_eq!(trace.read(&mut remaining).unwrap(), sample.len());
+        assert_eq!(&remaining[..sample.len()], sample);
     }
 }

@@ -7,6 +7,8 @@ enrollment deletes the local template immediately. Resetting the password
 invalidates the previous enrollment.
 
 The software uses the fitted POCO Pad X1 front camera through Fedora libcamera.
+The service selects CPU debayering for its own camera stream. Other applications
+retain their normal image processing settings.
 Camera capture starts on enrollment or an explicit lock-screen request and stops
 when the request finishes. Only face embeddings are stored, in a root-only
 directory. Camera frames are processed in memory. The fitted RGB camera and
@@ -14,25 +16,67 @@ software presentation checks provide limited resistance to photos and videos.
 
 The production core package carries YuNet (MIT) and SFace (Apache-2.0) from
 OpenCV Zoo, the Apache-2.0 ONNX conversion of MiniFASNet-V2 from garciafido,
-based on minivision-ai's Silent-Face-Anti-Spoofing, and Intel's Apache-2.0
-[open-closed-eye-0001] model. The source manifest pins the model inputs and
+based on minivision-ai's Silent-Face-Anti-Spoofing, and the Apache-2.0
+[Face Mesh] ONNX export by Yakhyo of Google's MediaPipe face landmarks
+via PINTO0309. The source manifest pins the model inputs and
 the RPM build checks each model with Fedora OpenCV.
 
-Guided enrollment shows a mirrored preview, a placement guide and progress
+**Require movement** is on by default, including for previous enrollments.
+Turn it off in Face unlock to use just your face during enrollment and unlock.
+For an existing enrollment, authenticate to apply the change without replacing
+your template. Without movement prompts the camera may be easier to fool with
+a photo or video. Keep movement on for additional protection.
+
+Both modes require three separate, consistent face captures with passive
+presentation checks. Each unlock capture must also match at least two stored
+samples. With movement enabled, guided enrollment shows a mirrored preview, a placement guide and progress
 through three face captures and two movements. Briefly close both eyes and
 open them again. Turn your head a little to the requested side, then look back
-at the camera. The side is selected independently for each attempt. The camera
-must keep tracking the same face through the movements. Face verification also
-checks the stored template and passive presentation model. Existing templates
-work with the movement prompts.
+at the camera. The side is selected independently for each enrollment attempt.
+On the Plasma lock screen, look at the camera, then briefly close both eyes
+and reopen them when prompted. Verification checks the stored template and
+passive presentation model before and after the blink. Existing templates
+work with this unlock flow.
 
 The authorized enrollment connection receives reduced-size previews from the
 same acquisition used for detection. Uke Control Qt keeps one preview in memory
 and clears it on cancel or completion. Plasma displays the movement instructions
 through PAM messages. The lock-screen connection carries instructions and the
-result. The enrollment preview uses the fitted front camera's 960 × 720,
-30 fps stream and gives guidance for dim light and an unverified face. It
-can display a new preview while waiting for the next face measurement.
-The package exposes this protocol as `uke-control(face-unlock-quality-v1)`.
+result. Enrollment and verification use the front camera's 3280 × 2460
+sensor mode and the full 3272 × 2460 RGBx image available from the software
+ISP. A 640 × 480 copy locates the face. Identity and presentation checks use
+the original pixels. Keep both eyes, your nose and your mouth in view.
+During setup, brief interruptions preserve completed captures within the same
+attempt. Each new capture must match every previous one. Multiple faces reset
+the sequence. Lock-screen checks still require fresh, consecutive matches.
+Face-only mode checks visible landmarks without requiring a blink baseline.
+The package exposes the movement preference as `uke-control(face-unlock-options-v1)`.
 
-[open-closed-eye-0001]: https://github.com/openvinotoolkit/open_model_zoo/tree/2023.3.0/models/public/open-closed-eye-0001
+A second detection scale covers faces close to the camera. For backlit
+faces, the service lifts shadows in the model inputs. Movement mode measures
+both eyelids relative to their initial opening. Blink naturally and reopen
+both eyes. A wink does not satisfy the movement check. Face-only mode skips
+the landmark model. No eyelid measurements are stored.
+
+[Face Mesh]: https://github.com/yakhyo/mediapipe-face-mesh-onnx
+
+## Encrypted enrollments
+
+The Uke face service requires a kernel with `/dev/uke-face-vault`. The kernel
+derives an AES-256-GCM key from a fresh UFS hardware-wrapped key for each
+write. It authenticates the format, account ID, wrapped key and nonce.
+The encrypted record contains the face samples, movement preference and
+password binding. A hardware or authentication failure leaves password login
+available. Removing an enrollment also works without the vault.
+
+An administrator can run `/usr/libexec/uke-control/face-unlock check-vault`
+to exercise the hardware with synthetic data. To import a trusted existing
+enrollment, run `/usr/libexec/uke-control/face-unlock migrate-vault UID`
+as root, substituting the account's numeric UID. The service authenticates
+and compares the replacement before renaming it. If the previous file may
+have been modified, remove it and enroll again through Uke Control. Normal
+unlock never accepts an unencrypted file.
+
+Protection covers a copied record. Matching still runs in Linux memory.
+Privileged code on the same tablet can use the vault. This interface provides
+no boot-state binding, rollback counter or erasure guarantee for old copies.

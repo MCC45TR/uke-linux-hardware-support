@@ -54,8 +54,8 @@ const std::string kernel="senemos-uke-linux-kernel-mainline";
 const std::array<std::string,3> prerelease_excludes{"senemos-uke-linux-kernel-*-*rc[0-9]*.*",
     "senemos-uke-linux-kernel-*-*alpha*.*","senemos-uke-linux-kernel-*-*beta*.*"};
 void need(bool ok,const std::string& why){if(!ok)throw std::runtime_error(why);}
-bool channel(const std::string& s){return s=="stable"||s=="test"||s=="unstable";}
-std::string project(const std::string& s){need(channel(s),"Unknown channel: "+s);return s=="stable"?"uke-linux":s=="test"?"uke-linux-test":"uke-linux-unstable";}
+bool channel(const std::string& s){return s=="stable"||s=="dev";}
+std::string project(const std::string& s){need(channel(s),"Unknown channel: "+s);return s=="stable"?"uke-linux":"uke-linux-unstable";}
 bool managed_repo(const std::string& id) {
     for(const auto& p:{std::string("uke-linux"),std::string("uke-linux-test"),std::string("uke-linux-unstable")})
         if(id==p||id==prefix+p||id.starts_with(prefix+p+":custom:"))return true;
@@ -76,7 +76,7 @@ std::set<std::string> enabled_managed_repos(libdnf5::Base& base) {
 }
 std::string infer_channel(const std::set<std::string>& enabled) {
     if(enabled.size()!=1)return {};
-    for(const auto& selection:{"stable","test","unstable"})
+    for(const auto& selection:{"stable","dev"})
         if(*enabled.begin()==project(selection)||*enabled.begin()==prefix+project(selection))return selection;
     return {};
 }
@@ -86,7 +86,7 @@ std::string source_channel(const std::string& id,const std::vector<std::string>&
     std::set<std::string> found;
     for(const auto& url:urls) {
         bool recognized=false;
-        for(const auto* selection:{"stable","test","unstable"}) {
+        for(const auto* selection:{"stable","dev"}) {
             const auto root="https://download.copr.fedorainfracloud.org/results/mcc45tr/"+project(selection)+"/";
             if(!url.starts_with(root))continue;
             auto path=url.substr(root.size());if(path.ends_with('/'))path.pop_back();
@@ -232,6 +232,7 @@ std::string saved(const fs::path& path) {
         s.append(bytes.data(),size_t(n));
     }
     if(s.ends_with('\n'))s.pop_back();
+    if(s=="unstable")s="dev";
     need(channel(s),"Invalid channel record: "+path.string());return s;
 }
 std::optional<operation::Record> saved_operation(const fs::path& path) {
@@ -282,7 +283,7 @@ Options parse(int argc,char** argv) {
         usage(argc>=2,"Usage: uke-control channel status|set CHANNEL|sync [--dry-run] [--yes]");
         const std::string action=argv[i++];
         if(action=="sync")o.sync=true;else if(action=="status")o.status=true;
-        else if(action=="set"){if(i>=argc || !channel(argv[i]))throw cli::UsageError("channel set requires stable, test or unstable");o.selected=argv[i++];}
+        else if(action=="set"){if(i>=argc || !channel(argv[i]))throw cli::UsageError("channel set requires stable or dev");o.selected=argv[i++];}
         else {usage(channel(action),"Unknown channel: "+action);o.selected=action;}
     }
     for(;i<argc;i++) {
@@ -334,7 +335,7 @@ void unique_repository_ids(libdnf5::Base& base) {
 }
 Repositories configure(libdnf5::Base& base,const std::string& selected) {
     const auto release=fedora_target(read_file("/etc/os-release"));
-    need(selected!="unstable"||release=="rawhide","The unstable channel is available only on Fedora Rawhide");
+    need(selected!="dev"||release=="rawhide","The Dev channel is available only on Fedora Rawhide");
     const auto chroot="fedora-"+release+"-$basearch/";
     auto sack=base.get_repo_sack();
     Repositories result;
@@ -343,7 +344,7 @@ Repositories configure(libdnf5::Base& base,const std::string& selected) {
         if(ours){result.ids.insert(repo->get_id());repo->get_config().get_enabled_option().set(priority,false);}
         repo->get_config().get_pkg_gpgcheck_option().set(priority,true);
     }
-    for(const auto& p:{std::string("uke-linux"),std::string("uke-linux-test"),std::string("uke-linux-unstable")}) {
+    for(const auto& p:{std::string("uke-linux"),std::string("uke-linux-unstable")}) {
         const auto id=prefix+p;
         libdnf5::repo::RepoQuery found(base);found.filter_id(id);
         const bool missing=found.empty();auto repo=missing?sack->create_repo(id):*found.begin();
@@ -364,12 +365,12 @@ Repositories configure(libdnf5::Base& base,const std::string& selected) {
         result.ids.insert(id);
         std::ostringstream stanza;
         stanza<<'['<<id<<"]\nenabled="<<enabled<<"\nbaseurl="<<url<<chroot<<"\nmetalink=\nmirrorlist=\ngpgkey="<<url<<"pubkey.gpg\ngpgcheck=1\npkg_gpgcheck=1\nsslverify=1\npriority=1\nskip_if_unavailable=0\n";
-        if(selected!="unstable")excludes.insert(excludes.end(),prerelease_excludes.begin(),prerelease_excludes.end());
+        if(selected!="dev")excludes.insert(excludes.end(),prerelease_excludes.begin(),prerelease_excludes.end());
         stanza<<"excludepkgs=,";for(const auto& e:excludes)stanza<<e<<' ';stanza<<"\n\n";
         result.overrides+=stanza.str();
         if(missing)result.definitions+='['+id+"]\nname=Uke "+p+"\nbaseurl="+url+chroot+"\nenabled=0\ngpgcheck=1\n\n";
     }
-    for(const auto& id:result.ids)if(id!=prefix+"uke-linux"&&id!=prefix+"uke-linux-test"&&id!=prefix+"uke-linux-unstable")result.overrides+='['+id+"]\nenabled=0\n\n";
+    for(const auto& id:result.ids)if(id!=prefix+"uke-linux"&&id!=prefix+"uke-linux-unstable")result.overrides+='['+id+"]\nenabled=0\n\n";
     return result;
 }
 void verify_repositories(const std::set<std::string>& ids,const std::string& selected) {
@@ -425,7 +426,7 @@ Plan plan(libdnf5::Base& base,const std::string& selected,const std::set<std::st
     const auto retain=[&](const Package& pkg,const std::string& reason){p.retained.emplace(pkg.get_nevra(),reason);p.retained_keys.insert(key(pkg));};
     libdnf5::rpm::PackageQuery installed(base);installed.filter_installed();
     libdnf5::rpm::PackageQuery available(base);available.filter_available();available.filter_repo_id(repo);
-    for(const auto& pkg:available)if(selected=="unstable"&&pkg.get_name()=="uke-core-meta")
+    for(const auto& pkg:available)if(selected=="dev"&&pkg.get_name()=="uke-core-meta")
         for(const auto& dep:pkg.get_provides())if(std::string_view(dep.get_version())=="1") {
             if(std::string_view(dep.get_name())=="uke-core-meta(fedora-returns-v1)")p.originals=true;
             if(std::string_view(dep.get_name())=="uke-core-meta(fedora-cxx-runtime-v1)")p.cxx=true;
@@ -504,8 +505,8 @@ Plan plan(libdnf5::Base& base,const std::string& selected,const std::set<std::st
             const auto latest=*std::max_element(stable.begin(),stable.end(),older);
             std::erase_if(rc,[&](const Package& candidate){return !older(latest,candidate);});
         }
-        p.fallback=selected=="unstable"&&rc.empty();
-        const auto& choices=selected=="unstable"&&!rc.empty()?rc:stable;
+        p.fallback=selected=="dev"&&rc.empty();
+        const auto& choices=selected=="dev"&&!rc.empty()?rc:stable;
         if(!synchronize) {
             // A channel change is not consent to downgrade a kernel or bypass
             // a version lock. Only a genuinely newer admitted tuple reaches
@@ -686,7 +687,7 @@ void run(Options o) {
     base.get_config().get_skip_unavailable_option().set(priority,false);
     base.setup();unique_repository_ids(base);base.get_repo_sack()->create_repos_from_system_configuration();
     if(o.selected.empty())o.selected=infer_channel(base);
-    need(channel(o.selected),"No unambiguous saved or enabled main COPR channel; choose brunch stable|test|unstable explicitly");
+    need(channel(o.selected),"No unambiguous saved or enabled main COPR channel; choose brunch stable|dev explicitly");
     const auto dist=fedora_dist(release,base.get_vars()->get_value("releasever"));
     auto repos=configure(base,o.selected);
     need(base.lock_system_repo(libdnf5::utils::LockAccess::WRITE,libdnf5::utils::LockBlocking::NON_BLOCKING),"Another package manager holds the system repository lock");

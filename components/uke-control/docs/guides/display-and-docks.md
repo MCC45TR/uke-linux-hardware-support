@@ -1,5 +1,28 @@
 # Display controls and raw front-color data
 
+## Dual external displays
+
+On Uke in a Plasma or GNOME Wayland session, Uke Control offers a
+cover-close transition when two DisplayPort monitors advertise a layout
+that exceeds the display pipeline budget with the tablet screen active.
+The notification allows skipping the automatic switch for that attachment.
+After a physical close, Uke requests both external modes in one compositor
+transaction and chooses an external primary display. It keeps a working
+layout when the connection rejects the requested modes.
+
+Opening the cover restores the previous layout if the Uke-managed layout
+is still active and the same displays are attached. The compositor
+continues to handle sleep, locking and ordinary hotplug.
+
+## CVT-RB3 external display timings
+
+`uke-control display cvt-rb3 3840 2160 119.88` calculates a progressive timing
+using Fedora's libdisplay-info. Extra arguments allow a longer vertical blanking
+period in microseconds and up to 120 extra horizontal blanking pixels in
+increments of eight. Add `--json` for exact mode coordinates and the pixel
+clock in kHz. Validate the resulting timing with the external display and the
+trained link before a modeset. The built-in O82 panel uses its fitted timings.
+
 ## DisplayPort compression policy, 30 October 2026
 
 `uke-control display compression` reports the driver interface version, policy,
@@ -92,6 +115,15 @@ control appears. Requests therefore return `DP_ALTMODE_CONTROL_UNAVAILABLE`.
 The existing firmware-negotiated display/USB path is retained. This failure
 does not establish that automatic four-lane negotiation with a direct DP cable
 is impossible. No forced PHY/mux setting or raw firmware command is used.
+
+On 20 November 2026, POCO Pad X1 running 7.4.5-senemos and one Samsung Smart
+Monitor M70F on JH925 trained a two-lane HBR2 link at 2560×1440 and 59.95 Hz
+with 24 bits per pixel. The dock's extended receiver capabilities
+advertised HBR3, two lanes, and DSC decompression. The MST capability bit
+was clear. The tablet retains the OEM HBR2 source limit in both the DRM
+driver and PHY. Plasma exposed HDMI UHD modes through 30 Hz. The Samsung
+EDID also contained a UHD60 YCbCr 4:2:0 mode. See the
+[JH925 hardware verification](../docs/lessons/2026-11-20-jh925-link-capabilities.md).
 
 26 October 2026: the 7.3.0-16 source candidate adds MST stream management.
 `display profiles` reports `mst.state_available`, `driver_available`,
@@ -217,3 +249,21 @@ Older kernels without `output_bits` snapshots require an update; debugfs access
 normally requires root. This read-only status does not qualify HDR or optical
 panel output. Host fixtures cover inactive/stale data, malformed values and
 path containment; tablet verification uses the matching kernel package.
+
+## Follow video playback on the internal panel
+
+Start Fedora mpv with a socket in the active user's private runtime directory,
+then attach content refresh from that same Wayland session.
+
+```sh
+mpv --input-ipc-server="$XDG_RUNTIME_DIR/mpv-refresh.sock" film.mkv
+uke-control display content-refresh follow "$XDG_RUNTIME_DIR/mpv-refresh.sock"
+```
+
+The policy observes playback state, cadence, video output and display name.
+Fullscreen video on the built-in output can select an advertised fixed refresh
+rate that matches the cadence. Pausing or leaving fullscreen ends the video
+request. The existing idle policy remains active while following, and closing
+the follower or the player releases the refresh session. The follower leaves
+mpv running when detached. Original modes are recovered unless the user has
+changed the display setting outside the session.

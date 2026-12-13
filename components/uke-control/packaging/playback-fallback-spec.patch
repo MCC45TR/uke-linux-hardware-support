@@ -1,0 +1,38 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -471,6 +471,10 @@
+ Source161: kwin-fallback.sh
+ Source162: uke-fex-vulkan
+ Source163: fex-native-vulkan.json
+ Source164: fex-vulkan.md
++Source165: uke-playback-fallback.lua
++Source166: 97-uke-playback-fallback.conf
++Source167: playback-fallback.sh
++Source168: audio-fallback.md
+ Requires: /usr/bin/busctl /usr/bin/cmp
+ BuildRequires: pkgconfig(wireplumber-0.5) pkgconfig(gobject-2.0)
+@@ -1510,6 +1514,9 @@
+ install -Dpm755 %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
+ install -Dpm755 %{SOURCE162} %{buildroot}%{_bindir}/uke-fex-vulkan
+ install -Dpm644 %{SOURCE163} %{buildroot}%{_datadir}/uke-control/compat/fex-native-vulkan.json
+ install -Dpm644 %{SOURCE164} %{buildroot}%{_docdir}/uke-control/fex-vulkan.md
++install -Dpm644 %{SOURCE165} %{buildroot}%{_datadir}/wireplumber/scripts/uke-playback-fallback.lua
++install -Dpm644 %{SOURCE166} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
++install -Dpm644 %{SOURCE168} %{buildroot}%{_docdir}/uke-control/audio-fallback.md
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+ cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1957,4 +1964,5 @@
+ %check
++bash %{SOURCE167} %{buildroot}%{_datadir}/wireplumber/scripts/uke-playback-fallback.lua %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
+ cmp %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
+ bash %{SOURCE161} %{buildroot}%{_bindir}/uke-kwin-fallback
+ bash -n %{buildroot}%{_bindir}/uke-fex-vulkan
+@@ -4542,5 +4550,8 @@
+ %dir %{_datadir}/uke-control/compat
+ %{_datadir}/uke-control/compat/fex-native-vulkan.json
+ %doc %{_docdir}/uke-control/fex-vulkan.md
++%{_datadir}/wireplumber/scripts/uke-playback-fallback.lua
++%{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
++%doc %{_docdir}/uke-control/audio-fallback.md
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record

@@ -9,6 +9,13 @@ KDE journal collection requires exactly one active graphical nonroot UID;
 ambiguous or unavailable sessions are skipped with a private receipt.
 These limits are separate from the focused diagnostic log limits below.
 
+The general `uke-control report` also writes `graphics-stack.json` for the
+active local Wayland user on the primary seat. It records numeric versions
+reported by the running KWin, Mesa and OpenGL stack, the compositing mode and
+the recognized driver category. An unavailable session or an unknown field is
+explicit. The report stores only the normalized fields from this query. This
+file stays in the private bundle and is excluded from the GitHub summary.
+
 27 October 2026: version 1.15.1 adds independent logind/UPower lid queries and
 the invoking session's screensaver state to `sleep` reports. `display` reports
 include actual active-stream depth and cached DSC policy/activation. These are

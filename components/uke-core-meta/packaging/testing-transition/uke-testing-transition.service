@@ -1,0 +1,13 @@
+[Unit]
+Description=Move the Uke Testing repository to Stable
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/uke-control/channel
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/uke-testing-transition
+TimeoutStartSec=5min
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes

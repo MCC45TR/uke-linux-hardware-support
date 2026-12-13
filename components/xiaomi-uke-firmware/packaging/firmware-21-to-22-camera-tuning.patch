@@ -1,0 +1,60 @@
+--- a/uke-firmware.spec
++++ b/uke-firmware.spec
+@@ -7,8 +7,8 @@
+ Obsoletes: uke-fastfetch-config <= 1.0.1-4.fc46
+ Name: uke-firmware
+ Version: 3.0.304.0
+-Release: 21%{?dist}
+-License: LicenseRef-Proprietary AND Apache-2.0 AND MIT
++Release: 22%{?dist}
++License: LicenseRef-Proprietary AND Apache-2.0 AND MIT AND CC0-1.0
+ Summary: Consolidated Xiaomi Pad 7 and POCO Pad X1 firmware
+ AutoProv: no
+ # Retain the config capability required by automatic config dependencies.
+@@ -78,6 +78,7 @@
+ Source13: uke-firmware-profiles-runtime.tar.xz
+ Source14: uke-oem-resources-1.0.0.tar.xz
+ Source15: uke-cdsp-pogo-runtime.tar.xz
++Source16: uke-camera-softisp.yaml
+ BuildRequires: bash coreutils diffutils findutils gawk jq sed util-linux-core
+ BuildRequires: cargo-rpm-macros crate(libc/default) crate(serde_json/default) crate(serde_json/float_roundtrip) crate(serde_json/preserve_order) openssl-devel
+ Requires: bash coreutils >= 9.5
+@@ -161,6 +162,9 @@
+ )
+ mv "%{buildroot}/usr/lib/firmware" "%{_builddir}/uke-firmware-3.0.304.0/firmware-unprocessed"
+ install -Dm644 %{SOURCE12} %{buildroot}/usr/lib/tmpfiles.d/uke-iris-firmware-compat.conf
++for sensor in ov08d10 ov13b10; do
++    install -Dm644 "%{SOURCE16}" "%{buildroot}%{_datadir}/libcamera/ipa/softisp/$sensor.yaml"
++done
+ 
+ (
+ profiles=%{_builddir}/uke-firmware-profiles-runtime
+@@ -190,6 +194,9 @@
+ )
+ 
+ %check
++for sensor in ov08d10 ov13b10; do
++    cmp "%{SOURCE16}" "%{buildroot}%{_datadir}/libcamera/ipa/softisp/$sensor.yaml"
++done
+ mv "%{_builddir}/uke-firmware-3.0.304.0/firmware-unprocessed" "%{buildroot}/usr/lib/firmware"
+ (
+ cd "%{_builddir}/uke-firmware-3.0.304.0/work/uke-firmware/uke-firmware-3.0.304.0"
+@@ -286,6 +293,8 @@
+ )
+ 
+ %files -n uke-firmware
++%{_datadir}/libcamera/ipa/softisp/ov08d10.yaml
++%{_datadir}/libcamera/ipa/softisp/ov13b10.yaml
+ %{_bindir}/uke-firmware-profile
+ %{_datadir}/uke-firmware-profiles/
+ %{_prefix}/lib/systemd/system/uke-firmware-auto.service
+@@ -400,6 +409,9 @@
+ fi
+ 
+ %changelog
++* Fri Dec 04 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 3.0.304.0-22
++- Enable manual saturation and colour-correction matrix controls for both fitted Uke cameras.
++
+ * Wed Dec 02 2026 Uke contributors - 3.0.304.0-20
+ - Consolidate existing device-local firmware helpers and preserve legacy capabilities.
+ 

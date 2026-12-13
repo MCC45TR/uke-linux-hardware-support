@@ -31,6 +31,12 @@ Kirigami.ApplicationWindow {
         }
     }
     pageStack.onPageRemoved: page => page.destroy()
+    function pushPage(component, properties = {}) {
+        // Keep the page in the window scene while PageRow inserts it.
+        const page = component.createObject(root.pageStack, properties)
+        if (page)
+            root.pageStack.push(page)
+    }
     function showArea(index) {
         changingPage = true
         try {
@@ -39,11 +45,11 @@ Kirigami.ApplicationWindow {
             backend.waydroid.close()
             backend.selectArea(index)
             pageStack.clear()
-            pageStack.push(areaPage, {areaIndex: 0})
+            pushPage(areaPage, {areaIndex: 0})
             if (index === 1) {
-                if (backend.settings.open("charging")) pageStack.push(topicPage, {topicId: "charging"})
+                if (backend.settings.open("charging")) pushPage(topicPage, {topicId: "charging"})
             } else if (index > 0) {
-                pageStack.push(areaPage, {areaIndex: index})
+                pushPage(areaPage, {areaIndex: index})
             }
             if (globalDrawer.modal) globalDrawer.close()
         } finally { changingPage = false }
@@ -57,7 +63,7 @@ Kirigami.ApplicationWindow {
             if (pageStack.currentItem && pageStack.currentItem.objectName === "guidePage") pageStack.pop()
             browsingCatalog = true
             if (pageStack.currentItem && pageStack.currentItem.objectName === "catalogPage") pageStack.currentItem.focusSearch()
-            else pageStack.push(catalogPage, {initialArea: area})
+            else pushPage(catalogPage, {initialArea: area})
             if (globalDrawer.modal) globalDrawer.close()
         } finally { changingPage = false }
     }
@@ -68,7 +74,7 @@ Kirigami.ApplicationWindow {
             backend.waydroid.close()
             if (pageStack.currentItem && pageStack.currentItem.objectName === "guidePage") pageStack.pop()
             if (!backend.openAction(id)) return false
-            pageStack.push(guidePage)
+            pushPage(guidePage)
             return true
         } finally { changingPage = false }
     }
@@ -77,7 +83,7 @@ Kirigami.ApplicationWindow {
         try {
             backend.leaveGuide()
             backend.waydroid.close()
-            if (backend.settings.open(id)) pageStack.push(topicPage, {topicId: backend.settings.topic.id})
+            if (backend.settings.open(id)) pushPage(topicPage, {topicId: backend.settings.topic.id})
         } finally { changingPage = false }
     }
     function openSearch() {
@@ -91,7 +97,7 @@ Kirigami.ApplicationWindow {
             backend.leaveGuide()
             backend.settings.stop()
             backend.waydroid.close()
-            pageStack.push(searchPage)
+            pushPage(searchPage)
             if (globalDrawer.modal) globalDrawer.close()
         }
         finally { changingPage = false }
@@ -101,7 +107,7 @@ Kirigami.ApplicationWindow {
         try {
             backend.leaveGuide()
             backend.settings.stop()
-            if (!pageStack.currentItem || pageStack.currentItem.objectName !== "waydroidPage") pageStack.push(waydroidPage)
+            if (!pageStack.currentItem || pageStack.currentItem.objectName !== "waydroidPage") pushPage(waydroidPage)
         } finally { changingPage = false }
     }
     Component {
@@ -114,6 +120,21 @@ Kirigami.ApplicationWindow {
             checkable: true
             checked: !root.browsingCatalog && backend.section === areaIndex
             onTriggered: root.showArea(areaIndex)
+        }
+    }
+    Kirigami.Action {
+        id: keyboardAction
+        text: i18n("Keyboard")
+        icon.name: "input-keyboard-virtual"
+        checked: pageStack.currentItem && pageStack.currentItem.objectName === "keyboardPage"
+        onTriggered: {
+            if (!checked) {
+                backend.leaveGuide()
+                backend.settings.stop()
+                pushPage(keyboardPage)
+            }
+            if (globalDrawer.modal)
+                globalDrawer.close()
         }
     }
     Kirigami.Action { id: catalogSeparator; separator: true }
@@ -138,13 +159,13 @@ Kirigami.ApplicationWindow {
         drawerOpen: !modal
         actions: root.navigationActions
     }
-    pageStack.initialPage: areaPage
-    Component { id: areaPage; AreaPage { parent: root.pageStack; appWindow: root } }
-    Component { id: catalogPage; CatalogPage { parent: root.pageStack; appWindow: root } }
-    Component { id: guidePage; GuidePage { parent: root.pageStack; appWindow: root } }
-    Component { id: topicPage; TopicPage { parent: root.pageStack; appWindow: root } }
-    Component { id: searchPage; SettingsSearchPage { parent: root.pageStack; appWindow: root } }
-    Component { id: waydroidPage; WaydroidPage { parent: root.pageStack; appWindow: root } }
+    Component { id: areaPage; AreaPage { appWindow: root } }
+    Component { id: catalogPage; CatalogPage { appWindow: root } }
+    Component { id: guidePage; GuidePage { appWindow: root } }
+    Component { id: topicPage; TopicPage { appWindow: root } }
+    Component { id: searchPage; SettingsSearchPage { appWindow: root } }
+    Component { id: waydroidPage; WaydroidPage { appWindow: root } }
+    Component { id: keyboardPage; KeyboardPage {} }
     ReviewSheet { id: reviewSheet }
     Connections {
         target: backend
@@ -184,9 +205,10 @@ Kirigami.ApplicationWindow {
     Component.onCompleted: {
         let items = []
         for (let area of backend.areas) items.push(navigationAction.createObject(root, {areaIndex: area.index}))
-        items.push(catalogSeparator, catalogAction)
+        items.push(keyboardAction, catalogSeparator, catalogAction)
         navigationActions = items
-        if (backend.guide.id !== undefined) pageStack.push(guidePage)
+        pushPage(areaPage, {areaIndex: 0})
+        if (backend.guide.id !== undefined) pushPage(guidePage)
         initialized = true
     }
 }

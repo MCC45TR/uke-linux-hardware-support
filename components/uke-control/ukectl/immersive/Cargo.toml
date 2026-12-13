@@ -1,0 +1,9 @@
+[package]
+name = "uke-immersive"
+version = "3.78.0"
+edition = "2021"
+publish = false
+license = "MIT"
+[dependencies]
+serde_json = { version = "1", features=["preserve_order"] }
+openjoc-api="=0.21.1"

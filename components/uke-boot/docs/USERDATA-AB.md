@@ -283,3 +283,38 @@ non-atomic under power loss. Host tests do not qualify physical recovery.
 
 Private lessons retain the comparison details and failed trials. No device
 identifiers, raw GPT backups, credentials or calibration are public payloads.
+## Android and Fedora shared installations
+
+The Rust updater detects the registered 4 MiB `uke_boot_state` partition
+before opening the Fedora-only slot writer. A shared update requires the
+current boot's verified selector publication and the writable ext4 Fedora
+root on the same storage LUN. A signed RPM providing
+`uke-shared-kernel-backend(cohort-v1) = 1` must own the executable below.
+
+```text
+/usr/libexec/uke-shared-kernel-backend check|stage STATE_UUID BOOT_ID RELEASE_OR_INSTALLED
+/usr/libexec/uke-shared-kernel-backend confirm-fedora|fallback STATE_UUID BOOT_ID
+```
+
+`check` is read-only. `stage` selects an installed signed cohort. Before
+delegating any shared slot action, the Fedora updater compares the
+bootloader slot observations and reads the Virtual A/B record twice
+from the physical `misc` on the registered UFS LUN. Active or unknown
+snapshot state, a pending special boot, snapshot mappers and mismatched
+slot observations prevent delegation. Automatic DNF staging defers
+with the reason. See the [AOSP misc record format](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/bootloader_message/include/bootloader_message/bootloader_message.h).
+
+The platform writer acquires the common Android and Fedora update exclusion
+before any write, verifies snapshot and slot state, verifies the signed
+cohort and keeps the accepted slot bootable. It checks the inactive slot
+readback, records the trial through the selector journal and then changes
+the next boot slot. A retry reconciles the journal with measured hardware.
+The backend supplies the shared profile health and fallback services. They
+verify the current trial and boot identity before submitting observations
+or returning to the accepted slot.
+
+Fedora and Android each report their own verified boot. A full shared
+update requires both health records for the same candidate in two distinct
+boots and a verified platform acceptance. Until the platform writer is
+installed and admitted, DNF defers shared activation and leaves the
+existing slot selection in place.

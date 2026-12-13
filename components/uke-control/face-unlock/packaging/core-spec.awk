@@ -16,10 +16,14 @@ function once(key) {
     print
     print "Provides: uke-control(face-unlock-motion-v1) = 1"
     print "Provides: uke-control(face-unlock-quality-v1) = 1"
+    print "Provides: uke-control(face-unlock-options-v1) = 1"
+    print "Provides: uke-control(face-unlock-vault-v1) = 1"
     next
 }
 /^Provides: uke-control\(face-unlock-motion-v1\) = 1$/ { next }
 /^Provides: uke-control\(face-unlock-quality-v1\) = 1$/ { next }
+/^Provides: uke-control\(face-unlock-options-v1\) = 1$/ { next }
+/^Provides: uke-control\(face-unlock-vault-v1\) = 1$/ { next }
 /^printf .*'%\{SOURCE9911\}' \| sha256sum -c --strict$/ {
     once("hash")
     sub(/[[:xdigit:]]{64}/, source_sha)
@@ -30,7 +34,7 @@ function once(key) {
     once("changelog")
     print
     print "* " date " Uke Linux Maintainers - " version "-1"
-    print "- Correct face liveness input and improve the front-camera enrollment preview.\n"
+    print "- Protect face records with device-bound AES-GCM and verify each write.\n"
     next
 }
 { print }

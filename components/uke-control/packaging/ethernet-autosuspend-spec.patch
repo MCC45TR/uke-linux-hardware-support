@@ -1,0 +1,35 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -486,6 +486,7 @@
+ Source182: psi-background-test.cpp
+ Source183: psi-background.md
+ Source184: uke-local-ai
+ Source185: local-ai.md
++Source186: ethernet-autosuspend.md
+ Requires: /usr/bin/busctl /usr/bin/cmp
+ BuildRequires: pkgconfig(wireplumber-0.5) pkgconfig(gobject-2.0)
+@@ -1537,6 +1538,7 @@
+ install -Dpm755 %{_builddir}/uke-psi-background %{buildroot}%{_bindir}/uke-psi-background
+ install -Dpm644 %{SOURCE183} %{buildroot}%{_docdir}/uke-control/psi-background.md
+ install -Dpm755 %{SOURCE184} %{buildroot}%{_bindir}/uke-local-ai
+ install -Dpm644 %{SOURCE185} %{buildroot}%{_docdir}/uke-control/local-ai.md
++install -Dpm644 %{SOURCE186} %{buildroot}%{_docdir}/uke-control/ethernet-autosuspend.md
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+ cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -2282,6 +2284,8 @@
+ cargo test --offline --target-dir target --lib hardware::ufs:: -- --nocapture
+ cargo test --offline --target-dir target --lib report:: -- --nocapture
+ cargo test --offline --target-dir target --lib offline_charge:: -- --nocapture
+ cargo test --offline --target-dir target --lib display:: -- --nocapture
++cargo test --offline --target-dir target --lib link::runtime_pm:: -- --nocapture
++LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/uke-control ethernet --help | grep -F "ethernet autosuspend"
+ LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/uke-control hardware --help | grep -F "hardware ufs-health"
+ cargo test --offline --target-dir target --lib usb_gadget:: -- --nocapture
+@@ -4590,6 +4594,7 @@
+ %{_bindir}/uke-psi-background
+ %doc %{_docdir}/uke-control/psi-background.md
+ %{_bindir}/uke-local-ai
+ %doc %{_docdir}/uke-control/local-ai.md
++%doc %{_docdir}/uke-control/ethernet-autosuspend.md
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record

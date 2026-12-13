@@ -9,9 +9,10 @@ namespace uke::face {
 
 enum class Operation : std::uint32_t {
     status = 1, verify, enroll, remove, enrollGuided, enrollChallenge, verifyChallenge, enrollQuality,
+    settings, requireMotion, faceOnly, enrollFaceOnly, verifyGuided,
 };
 enum class Result : std::uint32_t {
-    off = 0, enrolled, verified, removed, denied, unavailable, busy, noFace, rateLimited,
+    off = 0, enrolled, verified, removed, denied, unavailable, busy, noFace, rateLimited, passive, motionSaved,
 };
 
 struct Request {
@@ -42,6 +43,22 @@ static_assert(sizeof(Preview) == 20);
 constexpr char socketPath[] = "/run/uke-face-unlock.sock";
 constexpr char workerPath[] = "/usr/libexec/kscreenlocker_worker";
 static_assert(sizeof(Request) == 12 && sizeof(Result) == 4);
+
+constexpr bool qualityPreview(Operation op)
+{
+    return op == Operation::enrollQuality || op == Operation::enrollFaceOnly;
+}
+
+constexpr bool verification(Operation op)
+{
+    return op == Operation::verifyChallenge || op == Operation::verifyGuided;
+}
+
+constexpr bool placementPrompt(Framing state)
+{
+    return state == Framing::closer || state == Framing::multiple || state == Framing::center
+        || state == Framing::dark || state == Framing::lookStraight || state == Framing::unclear;
+}
 
 using ShowPrompt = bool (*)(Framing, void *);
 Result request(Operation operation, uid_t uid = 0, ShowPrompt show = nullptr, void *context = nullptr);

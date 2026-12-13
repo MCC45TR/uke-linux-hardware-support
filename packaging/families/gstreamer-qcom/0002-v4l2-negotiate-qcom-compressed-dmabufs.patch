@@ -1,0 +1,360 @@
+diff --git a/sys/v4l2/gstv4l2bufferpool.c b/sys/v4l2/gstv4l2bufferpool.c
+index 9b65db3..1d610bb 100644
+--- a/sys/v4l2/gstv4l2bufferpool.c
++++ b/sys/v4l2/gstv4l2bufferpool.c
+@@ -501,7 +501,24 @@ gst_v4l2_buffer_pool_alloc_buffer (GstBufferPool * bpool, GstBuffer ** buffer,
+   }
+ 
+   /* add metadata to raw video buffers */
+-  if (pool->add_videometa) {
++  if (obj->qcom_compressed) {
++    const struct v4l2_pix_format_mplane *pix = &obj->format.fmt.pix_mp;
++
++    /* A single V4L2 allocation contains two DRM planes. The viewport
++     * uses the visible rectangle while the importer sees the coded size. */
++    gst_buffer_add_video_meta_full (newbuf, GST_VIDEO_FRAME_FLAG_NONE,
++        GST_VIDEO_FORMAT_DMA_DRM, pix->width, pix->height, 2,
++        info->offset, info->stride);
++    if (pix->width != info->width || pix->height != info->height ||
++        obj->align.padding_left || obj->align.padding_top) {
++      GstVideoCropMeta *crop = gst_buffer_add_video_crop_meta (newbuf);
++
++      crop->x = obj->align.padding_left;
++      crop->y = obj->align.padding_top;
++      crop->width = info->width;
++      crop->height = info->height;
++    }
++  } else if (pool->add_videometa) {
+     GstVideoMeta *videometa =
+         gst_buffer_add_video_meta_full (newbuf, GST_VIDEO_FRAME_FLAG_NONE,
+         GST_VIDEO_INFO_FORMAT (info), GST_VIDEO_INFO_WIDTH (info),
+diff --git a/sys/v4l2/gstv4l2object.c b/sys/v4l2/gstv4l2object.c
+index 5e71db5..ac5ec52 100644
+--- a/sys/v4l2/gstv4l2object.c
++++ b/sys/v4l2/gstv4l2object.c
+@@ -37,6 +37,7 @@
+ #include "ext/videodev2.h"
+ #include "ext/drm_fourcc.h"
+ #include "gstv4l2object.h"
++#include "gstv4l2qcomlayout.h"
+ #include "gstv4l2tuner.h"
+ #include "gstv4l2colorbalance.h"
+ 
+@@ -3616,15 +3617,45 @@ gst_v4l2_object_extrapolate_info (GstV4l2Object * v4l2object,
+     info->size = offs;
+ }
+ 
+-static void
++static gboolean
+ gst_v4l2_object_save_format (GstV4l2Object * v4l2object,
+     struct v4l2_fmtdesc *fmtdesc, struct v4l2_format *format,
+     GstVideoInfoDmaDrm * info, GstVideoAlignment * align)
+ {
+   const GstVideoFormatInfo *finfo = info->vinfo.finfo;
+   gboolean standard_stride = TRUE;
++  gboolean qcom_compressed = info->drm_modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED
++      && (fmtdesc->pixelformat == V4L2_PIX_FMT_QC08C
++      || fmtdesc->pixelformat == V4L2_PIX_FMT_QC10C);
+   gint stride, pstride, padded_width, padded_height, i;
+ 
++  if (qcom_compressed) {
++    const struct v4l2_pix_format_mplane *pix = &format->fmt.pix_mp;
++    guint32 chroma_offset;
++
++    if (!V4L2_TYPE_IS_MULTIPLANAR (format->type) || pix->num_planes != 1 ||
++        info->vinfo.interlace_mode != GST_VIDEO_INTERLACE_MODE_PROGRESSIVE ||
++        (guint64) align->padding_left + info->vinfo.width > pix->width ||
++        (guint64) align->padding_top + info->vinfo.height > pix->height ||
++        !gst_v4l2_qcom_layout (fmtdesc->pixelformat == V4L2_PIX_FMT_QC10C,
++            pix->width, pix->height, pix->plane_fmt[0].bytesperline,
++            pix->plane_fmt[0].sizeimage, &chroma_offset)) {
++      GST_WARNING_OBJECT (v4l2object->dbg_obj, "Invalid Qualcomm compressed buffer layout");
++      return FALSE;
++    }
++
++    v4l2object->n_v4l2_planes = 1;
++    info->vinfo.offset[0] = 0;
++    info->vinfo.offset[1] = chroma_offset;
++    info->vinfo.stride[0] = pix->plane_fmt[0].bytesperline;
++    info->vinfo.stride[1] = info->vinfo.stride[0];
++    info->vinfo.size = pix->plane_fmt[0].sizeimage;
++    align->padding_right = pix->width - info->vinfo.width - align->padding_left;
++    align->padding_bottom = pix->height - info->vinfo.height - align->padding_top;
++    memset (v4l2object->plane_size, 0, sizeof (v4l2object->plane_size));
++    goto store_info;
++  }
++
+   if (GST_VIDEO_INFO_FORMAT (&info->vinfo) == GST_VIDEO_FORMAT_ENCODED) {
+     v4l2object->n_v4l2_planes = 1;
+     info->vinfo.size = format->fmt.pix.sizeimage;
+@@ -3725,6 +3756,7 @@ gst_v4l2_object_save_format (GstV4l2Object * v4l2object,
+   }
+ 
+ store_info:
++  v4l2object->qcom_compressed = qcom_compressed;
+   GST_DEBUG_OBJECT (v4l2object->dbg_obj, "Got sizeimage %" G_GSIZE_FORMAT,
+       info->vinfo.size);
+ 
+@@ -3734,7 +3766,7 @@ store_info:
+           align->padding_bottom) != 0);
+ 
+   /* ... or if stride is non "standard" */
+-  if (!standard_stride)
++  if (!standard_stride || qcom_compressed)
+     v4l2object->need_video_meta = TRUE;
+ 
+   /* ... or also video meta if we use multiple, non-contiguous, planes */
+@@ -3756,6 +3788,7 @@ store_info:
+   } else {
+     v4l2object->duration = GST_CLOCK_TIME_NONE;
+   }
++  return TRUE;
+ }
+ 
+ static enum v4l2_field
+@@ -4643,8 +4676,8 @@ gst_v4l2_object_set_format_full (GstV4l2Object * v4l2object, GstCaps * caps,
+   }
+ 
+ done:
+-  /* add boolean return, so we can fail on drivers bugs */
+-  gst_v4l2_object_save_format (v4l2object, fmtdesc, &format, &info, &align);
++  if (!gst_v4l2_object_save_format (v4l2object, fmtdesc, &format, &info, &align))
++    return FALSE;
+ 
+   /* reset composition region to match the S_FMT size */
+   gst_v4l2_object_reset_compose_region (v4l2object);
+@@ -4925,11 +4958,7 @@ gst_v4l2_object_acquire_format (GstV4l2Object * v4l2object,
+         info->vinfo.fps_n, info->vinfo.fps_d);
+   }
+ 
+-  gst_v4l2_object_save_format (v4l2object, fmtdesc, &fmt, info, &align);
+-
+-  /* Shall we setup the pool ? */
+-
+-  return TRUE;
++  return gst_v4l2_object_save_format (v4l2object, fmtdesc, &fmt, info, &align);
+ 
+ get_fmt_failed:
+   {
+@@ -5687,8 +5716,9 @@ gst_v4l2_object_match_buffer_layout (GstV4l2Object * obj, guint n_planes,
+           format.fmt.pix.bytesperline, format.fmt.pix.sizeimage);
+     }
+ 
+-    gst_v4l2_object_save_format (obj, obj->fmtdesc, &format, &obj->info,
+-        &obj->align);
++    if (!gst_v4l2_object_save_format (obj, obj->fmtdesc, &format, &obj->info,
++            &obj->align))
++      return FALSE;
+ 
+     if (V4L2_TYPE_IS_MULTIPLANAR (obj->type)) {
+       guint i;
+@@ -5859,13 +5889,21 @@ gst_v4l2_object_decide_allocation (GstV4l2Object * obj, GstQuery * query)
+     }
+   }
+ 
+-  can_share_own_pool = (has_video_meta || !obj->need_video_meta);
++  can_share_own_pool = (has_video_meta || !obj->need_video_meta ||
++      obj->qcom_compressed);
+ 
+   gst_v4l2_get_driver_min_buffers (obj);
+   /* We can't share our own pool, if it exceed V4L2 capacity */
+   if (min + obj->min_buffers + 1 > VIDEO_MAX_FRAME)
+     can_share_own_pool = FALSE;
+ 
++  if (obj->qcom_compressed && V4L2_TYPE_IS_CAPTURE (obj->type) &&
++      (obj->mode != GST_V4L2_IO_DMABUF || !can_share_own_pool)) {
++    GST_ERROR_OBJECT (obj->dbg_obj,
++        "Qualcomm compressed capture requires an exportable V4L2 pool");
++    goto cleanup;
++  }
++
+   /* select a pool */
+   switch (obj->mode) {
+     case GST_V4L2_IO_RW:
+diff --git a/sys/v4l2/gstv4l2object.h b/sys/v4l2/gstv4l2object.h
+index 9e9adb6..2b67438 100644
+--- a/sys/v4l2/gstv4l2object.h
++++ b/sys/v4l2/gstv4l2object.h
+@@ -156,6 +156,7 @@ struct _GstV4l2Object {
+ 
+   /* Features */
+   gboolean need_video_meta;
++  gboolean qcom_compressed;
+   gboolean has_alpha_component;
+ 
+   /* only used if the device supports MPLANE
+diff --git a/sys/v4l2/gstv4l2qcomlayout.h b/sys/v4l2/gstv4l2qcomlayout.h
+new file mode 100644
+index 0000000..fe28248
+--- /dev/null
++++ b/sys/v4l2/gstv4l2qcomlayout.h
+@@ -0,0 +1,50 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++#ifndef GST_V4L2_QCOM_LAYOUT_H
++#define GST_V4L2_QCOM_LAYOUT_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++static inline uint64_t
++gst_v4l2_qcom_align (uint64_t value, uint64_t alignment)
++{
++  return ((value + alignment - 1) / alignment) * alignment;
++}
++
++/* Linux V4L2 QC08C/QC10C each store metadata and data for both DRM
++ * planes in one allocation. Use the coded dimensions from G/S_FMT. */
++static inline bool
++gst_v4l2_qcom_layout (bool tp10, uint32_t width, uint32_t height,
++    uint32_t pitch, uint32_t size, uint32_t * chroma_offset)
++{
++  if (!width || !height || width > 32768 || height > 32768)
++    return false;
++
++  const uint64_t pitch_samples = tp10 ? 192 : 128;
++  const uint64_t pitch_bytes = tp10 ? 256 : 128;
++  const uint64_t data_lines = tp10 ? 16 : 32;
++  const uint64_t tile_width = tp10 ? 48 : 32;
++  const uint64_t tile_height = tp10 ? 4 : 8;
++  const uint64_t chroma_height = ((uint64_t) height + 1) / 2;
++  const uint64_t expected_pitch =
++      gst_v4l2_qcom_align (width, pitch_samples) / pitch_samples * pitch_bytes;
++  const uint64_t meta_pitch = gst_v4l2_qcom_align (
++      gst_v4l2_qcom_align (width, tile_width) / tile_width, 64);
++  const uint64_t luma_meta = gst_v4l2_qcom_align (meta_pitch *
++      (gst_v4l2_qcom_align (height, tile_height * 16) / tile_height), 4096);
++  const uint64_t luma_data = gst_v4l2_qcom_align (expected_pitch *
++      gst_v4l2_qcom_align (height, data_lines), 4096);
++  const uint64_t chroma_meta = gst_v4l2_qcom_align (meta_pitch *
++      (gst_v4l2_qcom_align (chroma_height, tile_height * 16) / tile_height), 4096);
++  const uint64_t chroma_data = gst_v4l2_qcom_align (expected_pitch *
++      gst_v4l2_qcom_align (chroma_height, data_lines), 4096);
++
++  if (pitch != expected_pitch || luma_meta + luma_data + chroma_meta +
++      chroma_data > size)
++    return false;
++
++  *chroma_offset = luma_meta + luma_data;
++  return true;
++}
++
++#endif
+diff --git a/sys/v4l2/gstv4l2videodec.c b/sys/v4l2/gstv4l2videodec.c
+index 1b3b0cd..707cd76 100644
+--- a/sys/v4l2/gstv4l2videodec.c
++++ b/sys/v4l2/gstv4l2videodec.c
+@@ -32,6 +32,7 @@
+ #include "gstv4l2object.h"
+ #include "gstv4l2videodec.h"
+ #include "ext/drm_fourcc.h"
++#include <gst/allocators/gstdmabuf.h>
+ 
+ #include "gstv4l2h264codec.h"
+ #include "gstv4l2h265codec.h"
+@@ -409,6 +410,61 @@ gst_v4l2_video_remove_padding (GstCapsFeatures * features,
+   return TRUE;
+ }
+ 
++static GstCaps *
++gst_v4l2_video_dec_qcom_caps (GstVideoDecoder * decoder, guint32 native_fourcc,
++    GstCaps * native_caps, GstCaps * possible)
++{
++  guint32 fourcc;
++  gchar *format;
++  GstCaps *wanted, *peer, *matched = NULL;
++
++  switch (native_fourcc) {
++    case DRM_FORMAT_NV12:
++      fourcc = DRM_FORMAT_NV12;
++      break;
++    case DRM_FORMAT_P010:
++    case DRM_FORMAT_P030:
++      fourcc = DRM_FORMAT_P030;
++      break;
++    default:
++      return NULL;
++  }
++
++  format = gst_video_dma_drm_fourcc_to_string (fourcc,
++      DRM_FORMAT_MOD_QCOM_COMPRESSED);
++  /* Keep the decoder's native colorimetry, including HDR transfer and
++   * range, when selecting a different memory layout. */
++  wanted = gst_caps_copy (native_caps);
++  gst_caps_set_simple (wanted, "drm-format", G_TYPE_STRING, format, NULL);
++  g_free (format);
++
++  if (gst_caps_can_intersect (wanted, possible)) {
++    /* An unfiltered query distinguishes an advertised modifier from ANY. */
++    peer = gst_pad_peer_query_caps (decoder->srcpad, NULL);
++    for (guint i = 0; i < gst_caps_get_size (peer); i++) {
++      const GstStructure *structure = gst_caps_get_structure (peer, i);
++      const GstCapsFeatures *features = gst_caps_get_features (peer, i);
++
++      if (gst_structure_has_field (structure, "drm-format") &&
++          !gst_caps_features_is_any (features) &&
++          gst_caps_features_contains (features, GST_CAPS_FEATURE_MEMORY_DMABUF)) {
++        GstCaps *entry = gst_caps_copy_nth (peer, i);
++        gboolean supported = gst_caps_can_intersect (wanted, entry);
++
++        gst_caps_unref (entry);
++        if (supported) {
++          matched = gst_caps_fixate (gst_caps_intersect_full (possible, wanted,
++                  GST_CAPS_INTERSECT_FIRST));
++          break;
++        }
++      }
++    }
++    gst_caps_unref (peer);
++  }
++  gst_caps_unref (wanted);
++  return matched;
++}
++
+ static gboolean
+ gst_v4l2_video_dec_negotiate (GstVideoDecoder * decoder)
+ {
+@@ -417,7 +473,7 @@ gst_v4l2_video_dec_negotiate (GstVideoDecoder * decoder)
+   GstVideoInfoDmaDrm info;
+   GstVideoCodecState *output_state;
+   GstCaps *acquired_caps, *acquired_drm_caps;
+-  GstCaps *fixation_caps, *available_caps, *caps, *filter;
++  GstCaps *fixation_caps, *available_caps, *caps, *filter, *compressed;
+   gboolean active;
+   GstBufferPool *cpool;
+   gboolean ret;
+@@ -498,6 +554,35 @@ gst_v4l2_video_dec_negotiate (GstVideoDecoder * decoder)
+     goto not_negotiated;
+   }
+ 
++  compressed = NULL;
++  if (acquired_drm_caps && info.drm_modifier != DRM_FORMAT_MOD_QCOM_COMPRESSED)
++    compressed = gst_v4l2_video_dec_qcom_caps (decoder, info.drm_fourcc,
++        acquired_drm_caps, caps);
++  if (compressed) {
++    if (gst_v4l2_object_set_format (self->v4l2capture, compressed, &error)) {
++      gst_caps_take (&acquired_caps, compressed);
++      gst_clear_caps (&acquired_drm_caps);
++      info = self->v4l2capture->info;
++      goto use_acquired_caps;
++    }
++
++    gst_caps_unref (compressed);
++    gst_v4l2_clear_error (&error);
++    /* S_FMT can succeed before pool setup fails. Restore the native format
++     * before using the ordinary negotiation and fallback path. */
++    if (!gst_caps_is_subset (acquired_drm_caps, caps) ||
++        !gst_v4l2_object_set_format (self->v4l2capture, acquired_drm_caps, &error)) {
++      gst_caps_unref (caps);
++      gst_clear_caps (&acquired_drm_caps);
++      gst_clear_caps (&acquired_caps);
++      goto not_negotiated;
++    }
++    gst_caps_take (&acquired_caps, acquired_drm_caps);
++    acquired_drm_caps = NULL;
++    info = self->v4l2capture->info;
++    goto use_acquired_caps;
++  }
++
+   /* Prefer the acquired caps over anything suggested downstream, this ensure
+    * that we preserves the bit depth, as we don't have any fancy fixation
+    * process */

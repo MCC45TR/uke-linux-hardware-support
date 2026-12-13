@@ -4,7 +4,7 @@
 use super::boot_profile::Profile;
 
 pub const BOOT_CAPACITY: usize = 96 * 1024 * 1024;
-const HEADER_PAGE: usize = 4096;
+pub(super) const HEADER_PAGE: usize = 4096;
 const COMMAND_LINE: usize = 44;
 const V4_SIGNATURE_SIZE: usize = 1580;
 
@@ -33,7 +33,8 @@ pub(super) fn inspect(image: &[u8]) -> Result<(&[u8], Profile), &'static str> {
     validate_payload(image)
 }
 
-fn validate_payload(image: &[u8]) -> Result<(&[u8], Profile), &'static str> {
+fn header_profile(image: &[u8]) -> Result<Profile, &'static str> {
+    require(image.len() >= HEADER_PAGE && image.starts_with(b"ANDROID!"), "Missing Android boot header")?;
     require(word(image, 40) == 4 && word(image, 20) == 1584 && word(image, 12) == 0 && word(image, V4_SIGNATURE_SIZE) == 0,
         "Only kernel-only boot v4 is supported")?;
     require(zeroes(&image[24..40]), "Reserved boot fields changed")?;
@@ -41,7 +42,11 @@ fn validate_payload(image: &[u8]) -> Result<(&[u8], Profile), &'static str> {
     let length = command.iter().position(|&byte| byte == 0).ok_or("Unterminated boot command line")?;
     let profile = Profile::parse(&command[..length])?;
     require(zeroes(&image[COMMAND_LINE + length..HEADER_PAGE]), "Unexpected boot header data")?;
+    Ok(profile)
+}
 
+fn validate_payload(image: &[u8]) -> Result<(&[u8], Profile), &'static str> {
+    let profile = header_profile(image)?;
     let length = word(image, 8) as usize;
     require((64..=image.len() - HEADER_PAGE).contains(&length), "Invalid kernel length")?;
     let (kernel, padding) = image[HEADER_PAGE..].split_at(length);
@@ -65,7 +70,7 @@ pub(crate) fn annotate_slot(image: &mut [u8], slot: super::transaction::Slot) ->
 
     let (payload, mut profile) = inspect(image)?;
     require(profile.userdata(), "Slot annotation requires a userdata boot profile")?;
-    profile.annotate(slot == Slot::B);
+    profile.annotate(slot == Slot::B)?;
     profile.admit(payload)?;
     let length = payload.len();
     // Changing only this header sub-slice leaves the embedded Image untouched.
@@ -141,6 +146,45 @@ pub(super) fn verify_userdata_wrapper(
 }
 
 #[cfg(feature = "backend")]
+pub(super) fn ordinary_header_after_trial(
+    signed: &[u8],
+    installed: &[u8],
+    filesystem: crate::install_profile::Filesystem,
+    root_selector: Option<&str>,
+    target: super::transaction::Slot,
+    cmdline: &str,
+) -> Result<Option<[u8; HEADER_PAGE]>, &'static str> {
+    use super::transaction::Slot;
+
+    let mut profile = header_profile(installed)?;
+    profile.slot_matches(target == Slot::B)?;
+    let mut tokens = cmdline.split_ascii_whitespace()
+        .filter_map(|token| token.strip_prefix("gunyah_wdt.boot_trial="));
+    let token = tokens.next();
+    let Some(trial) = profile.take_trial() else {
+        require(token.is_none(), "Running watchdog arguments do not match the ordinary boot image")?;
+        return Ok(None);
+    };
+    inspect(installed)?;
+    let slot = if target == Slot::A { "a" } else { "b" };
+    let running_trial = token.and_then(|token| token.split_once('/'));
+    require(running_trial == Some((slot, trial.as_str())) && tokens.next().is_none(),
+        "Running watchdog trial identity differs from the installed boot header")?;
+    require(super::slot::current(cmdline)? == target
+        && super::slot::super_requested(cmdline)? == profile.super_root(),
+        "Running slot or root policy differs from the installed trial")?;
+    let expected = userdata_profile(signed, filesystem, root_selector, profile.vrr(), profile.super_root(), Some(target))?;
+    require(profile == expected && signed[..COMMAND_LINE] == installed[..COMMAND_LINE]
+        && signed[V4_SIGNATURE_SIZE..] == installed[V4_SIGNATURE_SIZE..],
+        "Trial boot wrapper does not match the installed signed userdata bundle")?;
+
+    let mut header = [0; HEADER_PAGE];
+    header.copy_from_slice(&installed[..HEADER_PAGE]);
+    set_command(&mut header, &expected);
+    Ok(Some(header))
+}
+
+#[cfg(feature = "backend")]
 fn userdata_profile(
     image: &[u8],
     filesystem: crate::install_profile::Filesystem,
@@ -204,9 +248,8 @@ mod tests {
     }
 
     #[cfg(feature = "backend")]
-    #[test]
-    fn annotation_changes_only_the_command_line_and_refuses_wrong_slot() {
-        use crate::{install_profile::Filesystem::F2fs, kernel_update::{boot_profile::capability_note, transaction::Slot}};
+    fn userdata_image(trial_capable: bool) -> Vec<u8> {
+        use super::super::boot_profile::{capability_note, test_trial_note};
 
         let mut image = vec![0; BOOT_CAPACITY];
         image[..8].copy_from_slice(b"ANDROID!");
@@ -224,7 +267,20 @@ mod tests {
         sample[68..70].copy_from_slice(&[0x64, 0xaa]);
         let note = capability_note();
         sample[96..96 + note.len()].copy_from_slice(&note);
-        let original = sample.to_vec();
+        if trial_capable {
+            let trial = test_trial_note();
+            sample[192..192 + trial.len()].copy_from_slice(&trial);
+        }
+        image
+    }
+
+    #[cfg(feature = "backend")]
+    #[test]
+    fn annotation_changes_only_the_command_line_and_refuses_wrong_slot() {
+        use crate::{install_profile::Filesystem::F2fs, kernel_update::transaction::Slot};
+
+        let mut image = userdata_image(false);
+        let original = kernel(&image).unwrap().to_vec();
         let mut installed = image.clone();
         prepare_userdata(&mut installed, F2fs, None, false, false, Some(Slot::B)).unwrap();
         verify_userdata_wrapper(&image, &installed, F2fs, None, false, Slot::B).unwrap();
@@ -239,5 +295,47 @@ mod tests {
         assert!(profile.slot_matches(false).is_err());
         assert!(profile.slot_matches(true).is_ok());
         assert!(profile.format().ends_with(" androidboot.slot_suffix=_b"));
+    }
+
+    #[cfg(feature = "backend")]
+    #[test]
+    fn reconstructs_the_signed_ordinary_header_in_both_trial_slots() {
+        use crate::{install_profile::Filesystem::F2fs, kernel_update::transaction::Slot};
+
+        const ID: &str = "25fe6520-5c76-4ee4-8695-aed198b8fa99";
+        let signed = userdata_image(true);
+        let mut installed = signed.clone();
+        for (slot, suffix) in [(Slot::A, "a"), (Slot::B, "b")] {
+            installed[..HEADER_PAGE].copy_from_slice(&signed[..HEADER_PAGE]);
+            prepare_userdata(&mut installed, F2fs, None, false, false, Some(slot)).unwrap();
+            let expected = installed[..HEADER_PAGE].to_vec();
+            let cmdline = format!("root=PARTLABEL=userdata rw androidboot.slot_suffix=_{suffix}");
+            assert_eq!(ordinary_header_after_trial(&signed, &installed, F2fs, None, slot, &cmdline), Ok(None));
+            let wrapper = format!("senemos.root=userdata androidboot.slot_suffix=_{suffix} senemos.boot_trial={ID}");
+            set_command(&mut installed, &Profile::parse(wrapper.as_bytes()).unwrap());
+            let trial = format!("{cmdline} gunyah_wdt.boot_trial={suffix}/{ID}");
+            let check = |argument: &str| ordinary_header_after_trial(&signed, &installed, F2fs, None, slot, argument);
+            assert_eq!(check(&trial).unwrap().unwrap().as_slice(), expected.as_slice());
+            assert!(check(&cmdline).is_err());
+            assert!(check(&format!("{trial} gunyah_wdt.boot_trial={suffix}/{ID}")).is_err());
+            assert!(check(&trial.replace(ID, "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")).is_err());
+            let wrong_slot = if slot == Slot::A { "b" } else { "a" };
+            assert!(check(&format!("{cmdline} gunyah_wdt.boot_trial={wrong_slot}/{ID}")).is_err());
+            assert!(annotate_slot(&mut installed, slot.opposite()).is_err());
+            installed[16] ^= 1;
+            assert!(ordinary_header_after_trial(&signed, &installed, F2fs, None, slot, &trial).is_err());
+            installed[16] ^= 1;
+            installed[HEADER_PAGE + 319] ^= 1;
+            assert!(ordinary_header_after_trial(&signed, &installed, F2fs, None, slot, &trial).is_err());
+            installed[HEADER_PAGE + 319] ^= 1;
+        }
+        drop(installed);
+        drop(signed);
+
+        let mut unsupported = userdata_image(false);
+        let wrapper = format!("senemos.root=userdata androidboot.slot_suffix=_a senemos.boot_trial={ID}");
+        set_command(&mut unsupported, &Profile::parse(wrapper.as_bytes()).unwrap());
+        assert!(kernel(&unsupported).is_err());
+        assert!(Profile::parse(format!("senemos.root=userdata senemos.boot_trial={ID}").as_bytes()).is_err());
     }
 }

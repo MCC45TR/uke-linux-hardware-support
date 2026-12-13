@@ -1,0 +1,19 @@
+[Unit]
+Description=Show the Uke offline update screen
+DefaultDependencies=no
+Wants=plymouth-start.service system-update-pre.target
+After=plymouth-start.service
+Before=system-update-pre.target shutdown.target
+Conflicts=shutdown.target
+ConditionKernelCommandLine=!plymouth.enable=0
+ConditionVirtualization=!container
+ConditionPathIsSymbolicLink=|/system-update
+ConditionPathIsSymbolicLink=|/etc/system-update
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=uke-plymouth-offline
+ExecStart=-/usr/bin/plymouth change-mode --updates
+ExecStart=-/usr/bin/plymouth show-splash
+TimeoutStartSec=3s

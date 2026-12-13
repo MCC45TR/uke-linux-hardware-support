@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: MIT
 #include "pressure-task.hpp"
 #include <KLocalizedString>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <csignal>
+#include <limits>
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -78,9 +84,71 @@ PressureTask::~PressureTask() {
 bool PressureTask::available() const { return QFileInfo(pressureLauncher).isExecutable(); }
 bool PressureTask::ioBudgetAvailable() const { return QFileInfo(ioLauncher).isExecutable(); }
 
+bool PressureTask::windowPickingAvailable() const {
+    return QGuiApplication::platformName().startsWith(QStringLiteral("wayland")) &&
+        QDBusConnection::sessionBus().isConnected();
+}
+
+void PressureTask::pickForegroundWindow() {
+    if (busy_ || pickingWindow_ || !available() || !windowPickingAvailable()) return;
+
+    auto call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                                               QStringLiteral("org.kde.KWin"), QStringLiteral("queryWindowInfo"));
+    call.setAutoStartService(false);
+    // KWin completes the request when the user selects a window or presses Escape.
+    const auto pending = QDBusConnection::sessionBus().asyncCall(call, std::numeric_limits<int>::max());
+    auto *watcher = new QDBusPendingCallWatcher(pending, this);
+    pickingWindow_ = true;
+    windowSelectionStatus_ = i18n("Select a window to monitor. Press Escape to cancel.");
+    emit windowSelectionChanged();
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        const QDBusPendingReply<QVariantMap> reply = *watcher;
+        watcher->deleteLater();
+        pickingWindow_ = false;
+        if (reply.isError()) {
+            windowSelectionStatus_ = reply.error().name() == QStringLiteral("org.kde.KWin.Error.UserCancel")
+                ? i18n("Window selection canceled.")
+                : i18n("Plasma could not select a window. You can enter a process ID.");
+            emit windowSelectionChanged();
+            return;
+        }
+
+        const auto window = reply.value();
+        bool validPid = false;
+        const int pid = window.value(QStringLiteral("pid")).toInt(&validPid);
+        const auto process = QStringLiteral("/proc/%1").arg(pid);
+        if (!window.value(QStringLiteral("localhost")).toBool() || !validPid || pid <= 0 ||
+            QFileInfo(process).ownerId() != getuid()) {
+            windowSelectionStatus_ = i18n("Choose a window from an application running as your user.");
+            emit windowSelectionChanged();
+            return;
+        }
+
+        // An open proc file retains the selected process identity across PID reuse.
+        const auto statPath = process + QStringLiteral("/stat");
+        auto processStatus = std::make_unique<QFile>(statPath);
+        if (!processStatus->open(QIODevice::ReadOnly | QIODevice::Unbuffered) || processStatus->read(1).isEmpty()) {
+            windowSelectionStatus_ = i18n("The selected application has closed. Select its window again.");
+            emit windowSelectionChanged();
+            return;
+        }
+        selectedProcess_ = std::move(processStatus);
+        selectedPid_ = QString::number(pid);
+        windowSelectionStatus_.clear();
+        emit foregroundWindowPicked(selectedPid_);
+        emit windowSelectionChanged();
+    });
+}
+
+void PressureTask::forgetForegroundWindowUnless(const QString &pid) {
+    if (pid == selectedPid_) return;
+    selectedPid_.clear();
+    selectedProcess_.reset();
+}
+
 void PressureTask::start(const QString &program, const QString &argumentLines, const QString &directory,
                          const QString &foregroundPid, bool cpuPressure) {
-    if (busy_) return;
+    if (busy_ || pickingWindow_) return;
     output_.clear();
     if (!available()) {
         finish(i18n("Install Uke Control’s pressure monitor to run a background command."));
@@ -96,6 +164,11 @@ void PressureTask::start(const QString &program, const QString &argumentLines, c
         finish(i18n("Enter a positive process ID to monitor a foreground application."));
         return;
     }
+    if (!selectedPid_.isEmpty() && foregroundPid == selectedPid_ &&
+        (!selectedProcess_->seek(0) || selectedProcess_->read(1).isEmpty())) {
+        finish(i18n("The selected application has closed. Select its window again."));
+        return;
+    }
     QStringList arguments;
     if (validPid) arguments << QStringLiteral("--foreground-pid") << QString::number(pid);
     if (cpuPressure) arguments << QStringLiteral("--cpu-pressure");
@@ -104,7 +177,7 @@ void PressureTask::start(const QString &program, const QString &argumentLines, c
 
 void PressureTask::startIoBudget(const QString &program, const QString &argumentLines, const QString &directory,
                                  const QString &budgetDirectory, int level) {
-    if (busy_) return;
+    if (busy_ || pickingWindow_) return;
     output_.clear();
     if (!ioBudgetAvailable()) {
         finish(i18n("The installed Uke Control package does not provide storage I/O limits."));

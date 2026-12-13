@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use crate::{block, boot, output, process, state};
+use crate::{block, boot, install_profile, output, process, state};
 use std::collections::BTreeSet;
 use std::ffi::{c_char, c_int, CString};
 use std::fmt::Write as _;
@@ -185,7 +185,55 @@ fn partition() -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
+fn physical_swap_partition(disk: &Path) -> Result<Option<PathBuf>, String> {
+    let mut selected = None;
+    for entry in fs::read_dir(disk).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+        if !entry.file_type().map_err(|error| error.to_string())?.is_dir()
+            || !path.join("partition").try_exists().map_err(|error| error.to_string())?
+        {
+            continue;
+        }
+        let uevent = read_text(&path.join("uevent"), 8193, "Cannot read the Uke partition name")?;
+        if uevent.len() > 8192 {
+            return Err("Oversized Uke partition identity".into());
+        }
+        let mut names = uevent.lines().filter_map(|line| line.strip_prefix("PARTNAME="));
+        let name = names.next();
+        if names.next().is_some() {
+            return Err("Duplicate Uke partition name field".into());
+        }
+        if name == Some("linux_swap") && selected.replace(path).is_some() {
+            return Err("Multiple linux_swap partitions on the Fedora UFS disk".into());
+        }
+    }
+    Ok(selected)
+}
+
+fn physical_swap(root_device: (u32, u32)) -> Result<Option<PathBuf>, String> {
+    let (major, minor) = root_device;
+    let root = fs::canonicalize(format!("/sys/dev/block/{major}:{minor}")).map_err(|error| error.to_string())?;
+    let disk = root.parent().ok_or("Cannot identify the Fedora UFS disk")?;
+    let Some(partition) = physical_swap_partition(disk)? else {
+        return Ok(None);
+    };
+    let device = Path::new("/dev").join(partition.file_name().ok_or("Invalid swap partition name")?);
+    let attrs = fs::symlink_metadata(&device).map_err(|error| error.to_string())?;
+    let number = attrs.rdev();
+    let observed = format!("/sys/dev/block/{}:{}", libc::major(number), libc::minor(number));
+    if !attrs.file_type().is_block_device() || fs::canonicalize(observed).ok().as_ref() != Some(&partition) {
+        return Err("Swap device does not match the Uke GPT partition".into());
+    }
+    swap_signature(&device, "linux_swap exists without a valid Linux swap signature; no partition will be formatted")?;
+    Ok(Some(device))
+}
+
 fn prepared_partition() -> Result<Option<PathBuf>, String> {
+    let (root, profile) = install_profile::inspect_root()?;
+    if profile == install_profile::Profile::Linux {
+        return physical_swap(root.device);
+    }
     if let Ok(mapper) = fs::canonicalize(LOGICAL_SWAP) {
         if mapper.parent() == Some(Path::new("/dev")) && sysfs_block(&mapper)?.join("dm").is_dir() {
             let target = partition()?;
@@ -549,7 +597,9 @@ pub fn ready() -> Result<(), String> {
     let _lock = state::lock(directory, true)?;
     boot::require_board()?;
     let selected = policy(directory)?;
-    if logical_ready(&directory.join("swap"), &selected).unwrap_or(false) {
+    if matches!(install_profile::inspect_root(), Ok((_, install_profile::Profile::Userdata)))
+        && logical_ready(&directory.join("swap"), &selected).unwrap_or(false)
+    {
         return Ok(());
     }
     apply_locked(directory, &selected)
@@ -647,6 +697,29 @@ mod tests {
             "{\"schema\":\"org.uke.control.swap.v1\",\"policy\":\"half\",\"active\":[{\"path\":\"/dev/dm-2\",\"size_bytes\":8192,\"used_bytes\":4096}]}\n",
         );
         assert_eq!(render_status("half", &[], false), "Policy: half\nActive:\n  None\n");
+    }
+
+    #[test]
+    fn separate_fedora_root_uses_only_an_unambiguous_swap_partition_on_its_disk() {
+        let fixture = crate::install_profile::stored::tests::Scratch::new();
+        let fedora = fixture.0.join("fedora-disk");
+        let other = fixture.0.join("other-disk");
+        fs::create_dir(&fedora).unwrap();
+        fs::create_dir(&other).unwrap();
+        let add_partition = |disk: &Path, node: &str, label: &str| {
+            let partition = disk.join(node);
+            fs::create_dir(&partition).unwrap();
+            fs::write(partition.join("partition"), "1\n").unwrap();
+            fs::write(partition.join("uevent"), format!("PARTNAME={label}\n")).unwrap();
+            partition
+        };
+        add_partition(&fedora, "sda5", "super");
+        add_partition(&other, "sdb1", "linux_swap");
+        assert_eq!(physical_swap_partition(&fedora), Ok(None));
+        let swap = add_partition(&fedora, "sda8", "linux_swap");
+        assert_eq!(physical_swap_partition(&fedora), Ok(Some(swap)));
+        add_partition(&fedora, "sda9", "linux_swap");
+        assert!(physical_swap_partition(&fedora).is_err());
     }
 
     #[test]

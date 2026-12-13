@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use std::fs::File;
-use std::io::Read;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,7 +12,120 @@ pub enum Mode {
     Invalid,
 }
 
+mod pon;
+
 const DEVICE_TREE: &str = "sys/firmware/devicetree/base";
+pub const INITRD_CONTINUE: &str = "run/uke-early-charge-continue";
+const CONTINUE_CONTENTS: &[u8] = b"format=1\naction=normal-boot\n";
+
+pub fn trusted_continue(root: &Path, owner: u32) -> bool {
+    let file = OpenOptions::new().read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(root.join(INITRD_CONTINUE));
+    let Ok(file) = file else { return false; };
+    if !file.metadata().is_ok_and(|stat| {
+        stat.is_file() && stat.uid() == owner && stat.mode() & 0o777 == 0o600
+            && stat.len() == CONTINUE_CONTENTS.len() as u64
+    }) {
+        return false;
+    }
+    let mut contents = Vec::new();
+    file.take(CONTINUE_CONTENTS.len() as u64).read_to_end(&mut contents).is_ok()
+        && contents == CONTINUE_CONTENTS
+}
+
+pub(crate) fn mark_initrd_continue(root: &Path) -> io::Result<()> {
+    let path = root.join(INITRD_CONTINUE);
+    let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW).open(&path)?;
+    if let Err(error) = file.write_all(CONTINUE_CONTENTS) {
+        let _ = std::fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
+}
+
+pub fn admit_initrd_charger(root: &Path, owner: u32) -> Result<bool, &'static str> {
+    if !root.join("etc/initrd-release").is_file() || trusted_continue(root, owner) {
+        return Ok(false);
+    }
+
+    for path in ["proc/cmdline", "sys/firmware/devicetree/base/chosen/bootargs"] {
+        let boot = read_source(&root.join(path))?;
+        for token in boot.split(|byte| byte.is_ascii_whitespace() || *byte == 0) {
+            if token == b"--" {
+                break;
+            }
+            let mut argument = token.splitn(2, |byte| *byte == b'=');
+            if explicit_initrd_override(argument.next().unwrap_or_default(), argument.next().unwrap_or_default()) {
+                return Ok(false);
+            }
+        }
+    }
+    let bootconfig = read_source(&root.join("proc/bootconfig"))?;
+    for line in bootconfig.split(|byte| *byte == b'\n') {
+        let mut argument = line.splitn(2, |byte| *byte == b'=');
+        let name = trim_ascii_space(argument.next().unwrap_or_default());
+        let value = trim_ascii_space(argument.next().unwrap_or_default());
+        let value = value.strip_prefix(b"\"").and_then(|value| value.strip_suffix(b"\"")).unwrap_or(value);
+        if explicit_initrd_override(name, value) {
+            return Ok(false);
+        }
+    }
+
+    // The selector and the service both require a real mount table and an
+    // untouched root. Mountinfo uses a plain path for the fixed /sysroot name.
+    let mounts = read_source(&root.join("proc/self/mountinfo"))?;
+    if mounts.is_empty() {
+        return Err("initrd_mount_table_unavailable");
+    }
+    if mounts.split(|byte| *byte == b'\n').any(|line| {
+        line.split(|byte| *byte == b' ').nth(4).is_some_and(|mount| {
+            mount == b"/sysroot" || mount.starts_with(b"/sysroot/")
+        })
+    }) { return Ok(false); }
+    Ok(detect_mode(root, true)? == Mode::Charger)
+}
+
+fn explicit_initrd_override(name: &[u8], value: &[u8]) -> bool {
+    match name {
+        b"rdinit" => value != b"/usr/lib/systemd/systemd",
+        b"rd.break" | b"init" | b"rd.systemd.unit" | b"systemd.unit"
+        | b"single" | b"rescue" | b"emergency" => true,
+        _ => false,
+    }
+}
+
+pub(crate) fn initrd_language(root: &Path) -> &'static str {
+    const LANGUAGES: &[&str] = &[
+        "ar", "bn", "cs", "de", "el", "en", "es", "fa", "fi", "fr", "he", "hi", "id", "it",
+        "ja", "ko", "nl", "pl", "pt", "pt_BR", "ru", "sv", "th", "tr", "uk", "vi", "zh_CN", "zh_TW",
+    ];
+    let mut selected: Option<&str> = None;
+    for path in ["proc/cmdline", "sys/firmware/devicetree/base/chosen/bootargs"] {
+        let Ok(boot) = read_source(&root.join(path)) else { return "en"; };
+        for token in boot.split(|byte| byte.is_ascii_whitespace() || *byte == 0) {
+            if token == b"--" { break; }
+            let Some(value) = token.strip_prefix(b"uke.charger_locale=") else { continue; };
+            let requested = value.split(|byte| *byte == b'.').next().unwrap_or_default();
+            let normalized: &[u8] = match requested {
+                b"zh" | b"zh_SG" => b"zh_CN",
+                b"zh_HK" | b"zh_MO" => b"zh_TW",
+                other => other,
+            };
+            let Some(language) = LANGUAGES.iter().copied().find(|lang| lang.as_bytes() == normalized)
+                .or_else(|| {
+                    let base = normalized.split(|byte| *byte == b'_').next()?;
+                    LANGUAGES.iter().copied().find(|lang| lang.as_bytes() == base)
+                }) else { return "en"; };
+            if selected.is_some_and(|previous| previous != language) {
+                return "en";
+            }
+            selected = Some(language);
+        }
+    }
+    selected.unwrap_or("en")
+}
 
 fn read_source(path: &Path) -> Result<Vec<u8>, &'static str> {
     const LIMIT: u64 = 65536;
@@ -99,6 +213,10 @@ impl<'a> BootSignal<'a> {
 }
 
 pub fn mode(root: &Path) -> Result<Mode, &'static str> {
+    detect_mode(root, false)
+}
+
+fn detect_mode(root: &Path, allow_pon: bool) -> Result<Mode, &'static str> {
     let dt = root.join(DEVICE_TREE);
     let compatible = read_source(&dt.join("compatible"))?;
     let names = || compatible.split(|byte| *byte == 0);
@@ -112,6 +230,11 @@ pub fn mode(root: &Path) -> Result<Mode, &'static str> {
     signal.command_line(&cmdline);
     signal.command_line(&bootargs);
     signal.bootconfig(&bootconfig);
+    if allow_pon && !signal.invalid && signal.value.is_none() && !cmdline.is_empty()
+        && !bootargs.is_empty() && !bootconfig.is_empty() && pon::usb_start(root) == Some(true)
+    {
+        return Ok(Mode::Charger);
+    }
     Ok(signal.mode())
 }
 

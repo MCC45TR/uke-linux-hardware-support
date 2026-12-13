@@ -48,8 +48,58 @@ QVariantMap Settings::notificationLed() const {
   const auto document = QJsonDocument(data_.value("led.status")).toJson(QJsonDocument::Compact);
   const auto view = uke_qt_led_view(document.constData(), errors_.contains("led.status"));
   return {{"available", view.available}, {"testing", led_.testing},
+          {"rule", ledRule_}, {"ruleBusy", ledRuleBusy_}, {"ruleError", ledRuleError_},
           {"settling", led_.pending || led_.queued.kind != UkeQtLedIdle},
           {"camera", view.camera}, {"battery", view.battery}, {"error", ledError_}};
+}
+void Settings::loadLedRule() {
+  runLedRule({"status"});
+}
+
+void Settings::saveLedRule(bool enabled, const QString &pattern, const QString &color, int level, int seconds) {
+  if (restricted_ || ledRule_.isEmpty() || (enabled && !notificationLed().value("available").toBool()))
+    return;
+  runLedRule({"set", enabled ? "on" : "off", pattern, color, QString::number(level), QString::number(seconds)});
+}
+
+void Settings::previewLedRule() {
+  if (!restricted_ && notificationLed().value("available").toBool() && !led_.testing)
+    runLedRule({"preview"});
+}
+
+void Settings::runLedRule(const QStringList &arguments) {
+  if (fixture_.enabled || ledRuleBusy_ || !topic_ || topic_->id != "led")
+    return;
+  ledRuleBusy_ = true;
+  ledRuleError_.clear();
+  // Let an in-flight save finish even if the user changes the settings page.
+  auto *job = new QProcess(QCoreApplication::instance());
+  job->setStandardInputFile(QProcess::nullDevice());
+  job->setStandardErrorFile(QProcess::nullDevice());
+  const auto finish = [this, job, preview = arguments.first() == "preview"](bool success) {
+    const auto rule = QJsonDocument::fromJson(job->readAllStandardOutput()).toVariant().toMap();
+    if (success && rule.contains("enabled") && rule.contains("pattern") && rule.contains("color")
+        && rule.contains("level") && rule.contains("seconds")) {
+      ledRule_ = rule;
+    } else {
+      ledRuleError_ = preview ? i18n("The light is busy or unavailable.")
+                              : i18n("Could not load or apply the notification light settings.");
+    }
+    ledRuleBusy_ = false;
+    emit changed();
+  };
+  connect(job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+    finish(code == 0 && status == QProcess::NormalExit);
+  });
+  connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) finish(false);
+  });
+  connect(job, &QProcess::finished, job, &QObject::deleteLater);
+  connect(job, &QProcess::errorOccurred, job, [job](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) job->deleteLater();
+  });
+  job->start("/usr/bin/ukectl", QStringList{"led", "notifications"} + arguments);
+  emit changed();
 }
 void Settings::previewLed(const QColor &color,int percent) {
   if (fixture_.enabled || restricted_ || !topic_ || topic_->id!="led" || !color.isValid() ||
@@ -189,6 +239,7 @@ QVariantMap Settings::desktopDisplay() const {
   const auto connector = data.value("output").toString().toUtf8();
   const auto offered = wayland ? uke_qt_display_profiles(
       reinterpret_cast<const std::uint8_t *>(connector.constData()), connector.size()) : 0;
+  const auto balance = offered ? uke_qt_display_white_balance() : -1;
   QVariantList profiles;
   if (offered & UkeQtHasEdid)
     profiles<<QVariantMap{{"id","edid"},{"title",i18n("Built-in display profile (EDID)")}};
@@ -206,6 +257,9 @@ QVariantMap Settings::desktopDisplay() const {
                        data.value("output").isString() && !errors_.contains("desktop.plasma")},
           {"overlayAvailable",overlayView_.available},{"overlayActive",overlayView_.active},{"overlayPending",overlayView_.pending},
           {"ambientProfiles",profiles},{"ambientProfile",displayProfile_},{"ambientReading",displayProfileProbe_!=nullptr},
+          {"whiteBalanceAvailable",balance >= 0},{"whiteBalanceRed",balance & 255},
+          {"whiteBalanceBlue",(balance >> 8) & 255},{"whiteBalanceStrength",(balance >> 16) & 255},
+          {"whiteBalanceAutomatic",balance >= 0 && (balance & (1 << 24)) != 0},
           {"wetTouchAvailable",wetTouch>=0},{"wetTouchEnabled",wetTouch==1},
           {"liveVrr",!fixture_.enabled && uke_qt_display_live_vrr()},
           {"busy",displayJob_!=nullptr},{"message",displayMessage_},{"error",displayFailed_}};
@@ -260,6 +314,7 @@ void Settings::finishDisplayProfile(UkeQtDisplayProfileResult result, const QStr
 void Settings::setDisplayPreference(const QString &id, const QString &value) {
   const bool wetTouch = id == "touch.wet-filter";
   const bool colour = id == "display.ambient-color";
+  const bool whiteBalance = id == "display.white-balance";
   if (fixture_.enabled || restricted_ || displayJob_ || !topic_ || topic_->id != "display")
     return;
   UkeQtSettingLaunch launch{};
@@ -267,6 +322,12 @@ void Settings::setDisplayPreference(const QString &id, const QString &value) {
     if ((value != "0" && value != "1") || uke_qt_wet_touch_filter_value() < 0)
       return;
     launch = uke_qt_display_wet_touch_start(value == "1");
+  } else if (whiteBalance) {
+    if (!desktopDisplay().value("whiteBalanceAvailable").toBool())
+      return;
+    const auto setting = value.toUtf8();
+    launch = uke_qt_display_white_balance_start(
+        reinterpret_cast<const std::uint8_t *>(setting.constData()), setting.size());
   } else if (colour) {
     if (displayProfileProbe_ || !QGuiApplication::platformName().startsWith("wayland"))
       return;

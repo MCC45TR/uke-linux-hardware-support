@@ -18,7 +18,7 @@ rpmkeys --dbpath "$trust" --checksig --verbose "$parent" |
     awk -v key="$key" 'index($0, key ": OK") {++ok} END {exit ok < 2}'
 [[ $(rpm -qp --dbpath "$trust" --qf '%{NAME}:%{SOURCEPACKAGE}' "$parent") == uke-control:1 ]]
 start_version=$(rpm -qp --dbpath "$trust" --qf '%{VERSION}' "$parent")
-IFS=. read -r major minor patch <<< "$start_version"
+IFS=. read -r major minor _ <<< "$start_version"
 [[ $version == "$major.$((minor + 1)).0" ]]
 [[ -z $(find "$output" -mindepth 1 -maxdepth 1 -print -quit) ]]
 

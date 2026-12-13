@@ -4,6 +4,8 @@ Upstream: iio-sensor-proxy 3.9. The exact-board udev property opts Uke into
 front/rear acquisition. Wait for both valid measurements, then use the brighter
 calibrated lux channel as in the OEM main/assist selection rule. Keep original
 KDE brightness policy and filtering. Other devices retain the existing backend.
+Allow the front light close call to fail without providing a GError, as can
+happen when the SSC transport has disappeared.
 
 --- a/src/drv-ssc-light.c
 +++ b/src/drv-ssc-light.c
@@ -66,7 +68,7 @@ KDE brightness policy and filtering. Other devices retain the existing backend.
  	if (!drv_data->sensor)
  		g_warning ("Creating SSC light sensor failed: %s", error->message);
  	else
-@@ -85,20 +112,43 @@
+@@ -85,25 +112,48 @@
  	if (state) {
  		if (drv_data->measurement_id)
  			return;
@@ -111,6 +113,12 @@ KDE brightness policy and filtering. Other devices retain the existing backend.
  
  		/* Disable sensor */
  		if (!ssc_sensor_light_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC light sensor failed: %s", error->message);
++			g_warning ("Closing SSC light sensor failed: %s", error ? error->message : "UNKNOWN");
+ 	}
+ }
+
+ static void
 @@ -113,6 +163,7 @@
  	DrvData *drv_data = (DrvData *) sensor_device->priv;
  

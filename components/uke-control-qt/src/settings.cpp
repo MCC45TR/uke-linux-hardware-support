@@ -832,10 +832,25 @@ void Settings::startPressureTask(const QString &program, const QString &argument
     pressureTask_.start(program, argumentLines, directory, foregroundPid, cpuPressure);
 }
 
+void Settings::pickPressureForegroundWindow() {
+  if (topic_ && topic_->id == "profiles" && !fixture_.enabled && !restricted_)
+    pressureTask_.pickForegroundWindow();
+}
+
 void Settings::startIoBudgetTask(const QString &program, const QString &argumentLines, const QString &directory,
                                 const QString &budgetDirectory, int level) {
   if (topic_ && topic_->id == "profiles" && !fixture_.enabled && !restricted_)
     pressureTask_.startIoBudget(program, argumentLines, directory, budgetDirectory, level);
+}
+
+void Settings::inspectMedia(const QUrl &source) {
+  if (topic_ && topic_->id == "immersive-media" && !fixture_.enabled && !restricted_)
+    immersiveMedia_.inspect(source);
+}
+
+void Settings::playMedia(bool sdr, bool headphones) {
+  if (topic_ && topic_->id == "immersive-media" && !fixture_.enabled && !restricted_)
+    immersiveMedia_.play(sdr, headphones);
 }
 
 void Settings::convertHdrVideo(const QUrl &source, const QUrl &destination, const QString &extension, int bitrate) {

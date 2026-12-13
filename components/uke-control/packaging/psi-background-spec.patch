@@ -1,0 +1,43 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -481,6 +481,9 @@
+ Source177: zram-recompression.md
+ Source178: uke-damon-cold
+ Source179: damon-cold.sh
+ Source180: damon-cold.md
++Source181: uke-psi-background.cpp
++Source182: psi-background-test.cpp
++Source183: psi-background.md
+ Requires: /usr/bin/busctl /usr/bin/cmp
+ BuildRequires: pkgconfig(wireplumber-0.5) pkgconfig(gobject-2.0)
+@@ -1204,4 +1207,5 @@
+ )
+ %build
++%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE181} %{build_ldflags} -o %{_builddir}/uke-psi-background
+ echo 9f0f1e39ef164ac62c88a788d0aad6c850cd90dc7dc50ceeead6e8d398c201a0 "%{SOURCE155}" | sha256sum -c --strict
+ echo 86094cb500b74e4fabbbc4ce45d6982cac6c265e02346d033f82634d11801c68 "%{SOURCE156}" | sha256sum -c --strict
+@@ -1527,5 +1531,7 @@
+ install -Dpm755 %{SOURCE175} %{buildroot}%{_bindir}/uke-zram-recompress
+ install -Dpm644 %{SOURCE177} %{buildroot}%{_docdir}/uke-control/zram-recompression.md
+ install -Dpm755 %{SOURCE178} %{buildroot}%{_bindir}/uke-damon-cold
+ install -Dpm644 %{SOURCE180} %{buildroot}%{_docdir}/uke-control/damon-cold.md
++install -Dpm755 %{_builddir}/uke-psi-background %{buildroot}%{_bindir}/uke-psi-background
++install -Dpm644 %{SOURCE183} %{buildroot}%{_docdir}/uke-control/psi-background.md
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1974,4 +1980,7 @@
+ %check
++%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE182} %{build_ldflags} -o %{_builddir}/uke-psi-background-test
++%{_builddir}/uke-psi-background-test
++%{buildroot}%{_bindir}/uke-psi-background --help | grep -F 'Usage: uke-psi-background'
+ cmp %{SOURCE178} %{buildroot}%{_bindir}/uke-damon-cold
+ bash %{SOURCE179} %{buildroot}%{_bindir}/uke-damon-cold
+ cmp %{SOURCE175} %{buildroot}%{_bindir}/uke-zram-recompress
+@@ -4570,6 +4579,8 @@
+ %{_bindir}/uke-zram-recompress
+ %doc %{_docdir}/uke-control/zram-recompression.md
+ %{_bindir}/uke-damon-cold
+ %doc %{_docdir}/uke-control/damon-cold.md
++%{_bindir}/uke-psi-background
++%doc %{_docdir}/uke-control/psi-background.md
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record

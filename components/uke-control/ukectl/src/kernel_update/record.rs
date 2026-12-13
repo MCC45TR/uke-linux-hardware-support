@@ -187,6 +187,19 @@ impl Record {
         Ok(true)
     }
 
+    pub(super) fn ordinary_trial(&self, current: Observation<'_>, image: &str) -> Result<Self, &'static str> {
+        require(self.approved && self.booted_trial(current)?,
+            "Ordinary continuation requires the protected alternating trial")?;
+        require(digest(image) && image != current.image && image != self.good_image,
+            "Ordinary continuation image differs from the expected trial transition")?;
+        let mut pending = self.clone();
+        pending.candidate_image = Some(image.to_owned());
+        // The ordinary image must boot in a new session before normal acceptance.
+        pending.staged_boot = Some(current.boot.to_owned());
+        pending.validate()?;
+        Ok(pending)
+    }
+
     pub(crate) fn current_trial(&self, current: Observation<'_>, next_release: &str, next_image: &str) -> Result<Self, &'static str> {
         require(digest(current.image) && digest(next_image) && current.image != next_image && current.image == self.good_image,
             "Current boot bytes differ from the accepted baseline")?;
@@ -454,6 +467,36 @@ mod tests {
         unapproved.approved = false;
         assert_eq!(Record::after_health(Some(&unapproved), good).unwrap(), unapproved);
         assert!(Record::after_health(Some(&saved), Observation { image: GOOD_IMAGE, ..trial }).is_err());
+    }
+
+    #[test]
+    fn ordinary_continuation_preserves_fallback_until_the_new_image_actually_boots() {
+        const ORDINARY_BOOT: &str = "cccccccc-cccc-cccc-cccc-cccccccccccc";
+        let normal = "c".repeat(64);
+        for good in [Slot::A, Slot::B] {
+            let mut saved = alternating();
+            saved.policy.good = good;
+            let trial = Observation { slot: good.opposite(), release: NEXT, image: NEXT_IMAGE, boot: NEW_BOOT };
+            assert!(saved.ordinary_trial(Observation { boot: OLD_BOOT, ..trial }, &normal).is_err());
+            assert!(saved.ordinary_trial(trial, NEXT_IMAGE).is_err());
+            assert!(saved.ordinary_trial(trial, GOOD_IMAGE).is_err());
+            let pending = saved.ordinary_trial(trial, &normal).unwrap();
+            assert_eq!(pending.policy, saved.policy);
+            assert_eq!(pending.good_image, GOOD_IMAGE);
+            assert_eq!(pending.candidate_image.as_deref(), Some(normal.as_str()));
+            assert!(Record::after_health(Some(&pending), trial).is_err());
+            let rewritten = Observation { image: &normal, ..trial };
+            assert!(Record::after_health(Some(&pending), rewritten).is_err());
+            let rebooted = Observation { boot: ORDINARY_BOOT, ..rewritten };
+            let accepted = Record::after_health(Some(&pending), rebooted).unwrap();
+            assert_eq!(accepted.policy.good, trial.slot);
+            assert_eq!(accepted.good_image, normal);
+            let fallback = Observation { slot: good, release: GOOD, image: GOOD_IMAGE, boot: ORDINARY_BOOT };
+            let returned = Record::after_health(Some(&pending), fallback).unwrap();
+            assert_eq!(returned.policy.good, good);
+            assert_eq!(returned.good_image, GOOD_IMAGE);
+            assert_eq!(returned.policy.failed.as_deref(), Some(NEXT));
+        }
     }
 
     #[test]

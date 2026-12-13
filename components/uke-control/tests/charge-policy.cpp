@@ -57,21 +57,25 @@ int main() {
     assert(!planner.evaluate({}, {}, {}, {}).eligible);
     assert(planner.evaluate({}, {}, {}, {}).state == "firmware_managed");
     assert(!preset("80; reboot") && preset("hold80-90"));
-    {
+    for (const auto ceiling : {70u, 80u, 90u, 100u}) {
         Planner daily;
         auto observed = s; observed.suspended = false; observed.fault = false;
         auto admitted = c; admitted.qualified = admitted.start_threshold = admitted.end_threshold = true;
         admitted.epoch = observed.epoch;
+        const auto request = preset("hold" + std::to_string(ceiling - 10) + "-" + std::to_string(ceiling));
+        assert(request);
         const auto tick = [&](double soc) {
             observed.soc = soc; observed.receipt_ns = ++observed.boottime_ns;
-            return daily.evaluate(*preset("hold70-80"), observed, e, admitted);
+            return daily.evaluate(*request, observed, e, admitted);
         };
-        auto band = tick(75); assert(band.eligible && band.start_percent == 70 && band.end_percent == 80);
+        const double midpoint = ceiling - 5;
+        auto band = tick(midpoint);
+        assert(band.eligible && band.start_percent == ceiling - 10 && band.end_percent == ceiling);
         assert(band.soc_demand == "firmware_hysteresis");
-        assert(tick(80).soc_demand == "hold" && tick(75).soc_demand == "hold");
-        assert(tick(70).soc_demand == "charge" && tick(75).soc_demand == "charge");
-        observed.fault = true; assert(!tick(75).eligible);
-        observed.fault = false; assert(tick(75).soc_demand == "firmware_hysteresis");
+        assert(tick(ceiling).soc_demand == "hold" && tick(ceiling - 9).soc_demand == "hold");
+        assert(tick(ceiling - 10).soc_demand == "charge" && tick(midpoint).soc_demand == "charge");
+        observed.fault = true; assert(!tick(midpoint).eligible);
+        observed.fault = false; assert(tick(midpoint).soc_demand == "firmware_hysteresis");
     }
     {
         Planner timed;

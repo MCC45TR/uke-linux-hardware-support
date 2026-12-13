@@ -536,3 +536,35 @@ impl Message {
         (code > 0).then_some(value)
     }
 }
+
+// A dedicated session connection becomes receive-only. Always return messages
+// to the caller so sd-bus never generates replies on behalf of the desktop.
+impl Bus {
+    pub(crate) fn monitor_notifications(&self) -> Option<()> {
+        let mut request = self.request(c"org.freedesktop.DBus", c"/org/freedesktop/DBus",
+            c"org.freedesktop.DBus.Monitoring", c"BecomeMonitor")?;
+        request.open(b'a', c"s")?;
+        request.append_string(c"type='method_call',interface='org.freedesktop.Notifications',member='Notify',path='/org/freedesktop/Notifications'")?;
+        request.append_string(c"type='method_call',interface='org.gtk.Notifications',member='AddNotification',path='/org/gtk/Notifications'")?;
+        request.close()?;
+        request.append_u32(0)?;
+        self.send(&request, Duration::from_secs(3))?;
+        Some(())
+    }
+
+    pub(crate) fn next_notification(&self) -> io::Result<bool> {
+        loop {
+            let mut raw = ptr::null_mut();
+            let result = bus_status(unsafe { sd_bus_process(self.raw(), &mut raw) })?;
+            if result == 0 {
+                bus_status(unsafe { sd_bus_wait(self.raw(), u64::MAX) })?;
+                continue;
+            }
+            // sd_bus_process transfers one reference. Inspect headers only.
+            if let Some(message) = unsafe { Message::owned(raw) } {
+                return Ok((message.path() == Some(NOTIFICATION_PATH) && message.signature_is(c"susssasa{sv}i"))
+                    || (message.path() == Some(c"/org/gtk/Notifications") && message.signature_is(c"ssa{sv}")));
+            }
+        }
+    }
+}

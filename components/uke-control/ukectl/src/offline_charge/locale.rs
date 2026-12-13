@@ -10,12 +10,17 @@ extern "C" {
     fn dgettext(domain: *const libc::c_char, message: *const libc::c_char) -> *mut libc::c_char;
 }
 
-pub(super) fn initialize() {
+pub(super) fn initialize(language: Option<&str>) {
     // The system service inherits the system language from locale.conf.
-    // Select messages and the matching Unicode font language before the sampler starts.
+    // The initrd carries a single UTF-8 base locale. GNU gettext selects the
+    // requested catalogue through LANGUAGE without loading every glibc locale.
+    if let Some(language) = language {
+        std::env::set_var("LANGUAGE", language);
+    }
+    let locale = if language.is_some() { c"en_US.UTF-8" } else { c"" };
     unsafe {
-        libc::setlocale(libc::LC_MESSAGES, c"".as_ptr());
-        libc::setlocale(libc::LC_CTYPE, c"".as_ptr());
+        libc::setlocale(libc::LC_MESSAGES, locale.as_ptr());
+        libc::setlocale(libc::LC_CTYPE, locale.as_ptr());
         bindtextdomain(DOMAIN.as_ptr(), c"/usr/share/locale".as_ptr());
         bind_textdomain_codeset(DOMAIN.as_ptr(), c"UTF-8".as_ptr());
     }

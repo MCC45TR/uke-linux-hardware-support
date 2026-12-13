@@ -1,0 +1,35 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -475,6 +475,9 @@
+ Source165: uke-playback-fallback.lua
+ Source166: 97-uke-playback-fallback.conf
+ Source167: playback-fallback.sh
+ Source168: audio-fallback.md
++Source175: uke-zram-recompress
++Source176: zram-recompression.sh
++Source177: zram-recompression.md
+ Requires: /usr/bin/busctl /usr/bin/cmp
+ BuildRequires: pkgconfig(wireplumber-0.5) pkgconfig(gobject-2.0)
+@@ -1518,5 +1521,7 @@
+ install -Dpm644 %{SOURCE165} %{buildroot}%{_datadir}/wireplumber/scripts/uke-playback-fallback.lua
+ install -Dpm644 %{SOURCE166} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
+ install -Dpm644 %{SOURCE168} %{buildroot}%{_docdir}/uke-control/audio-fallback.md
++install -Dpm755 %{SOURCE175} %{buildroot}%{_bindir}/uke-zram-recompress
++install -Dpm644 %{SOURCE177} %{buildroot}%{_docdir}/uke-control/zram-recompression.md
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+ cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1964,4 +1969,6 @@
+ %check
++cmp %{SOURCE175} %{buildroot}%{_bindir}/uke-zram-recompress
++bash %{SOURCE176} %{buildroot}%{_bindir}/uke-zram-recompress
+ bash %{SOURCE167} %{buildroot}%{_datadir}/wireplumber/scripts/uke-playback-fallback.lua %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
+ cmp %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
+ bash %{SOURCE161} %{buildroot}%{_bindir}/uke-kwin-fallback
+@@ -4553,5 +4560,7 @@
+ %{_datadir}/wireplumber/scripts/uke-playback-fallback.lua
+ %{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
+ %doc %{_docdir}/uke-control/audio-fallback.md
++%{_bindir}/uke-zram-recompress
++%doc %{_docdir}/uke-control/zram-recompression.md
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record

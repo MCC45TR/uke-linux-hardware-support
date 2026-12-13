@@ -2,6 +2,7 @@
 #include "../src/face-enrollment-preview.hpp"
 #include "../src/face-preview-wire.hpp"
 #include "../src/bridge.hpp"
+#include "../src/cpu-boost-shortcut.hpp"
 #include "../src/theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
 #include <KIconTheme>
@@ -16,6 +17,7 @@
 #include <QDesktopServices>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QLocale>
 #include <QMimeData>
@@ -62,6 +64,43 @@ public:
   Q_INVOKABLE void captureNfcUrl(const QUrl &url) { openedNfcUrls.append(url); }
 
 private slots:
+  void cpuBoostShortcutPreservesExistingEntriesAndRemovesOnlyItsOwnFile() {
+    QTemporaryDir work;
+    QVERIFY(work.isValid());
+    const auto menu = work.filePath("applications");
+    const auto path = work.filePath("My App");
+    QFile executable(path);
+    QVERIFY(executable.open(QIODevice::WriteOnly));
+    QCOMPARE(executable.write("#!/usr/bin/sh\n"), 14);
+    QVERIFY(executable.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    executable.close();
+    QVERIFY(!cpuBoostShortcut::update(menu, "relative-app", 20, 1500, false).value("done").toBool());
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 41, 1500, false).value("done").toBool());
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 20, 99, false).value("done").toBool());
+    QVERIFY(!QFileInfo::exists(menu));
+    QVERIFY(cpuBoostShortcut::update(menu, path, 25, 2300, false).value("done").toBool());
+    const QDir directory(menu);
+    const auto entries = directory.entryList({"org.uke.CpuBoost.*.desktop"}, QDir::Files);
+    QCOMPARE(entries.size(), 1);
+    QFile shortcut(directory.filePath(entries.first()));
+    QVERIFY(shortcut.open(QIODevice::ReadOnly));
+    const auto contents = shortcut.readAll();
+    shortcut.close();
+    QVERIFY(contents.contains("Name=My\\sApp (CPU boost)\n"));
+    QVERIFY(contents.contains(QStringLiteral("Exec=/usr/bin/ukectl cpu-boost run 25 2300 -- \"%1\"\n").arg(path).toUtf8()));
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 20, 1000, false).value("done").toBool());
+    QVERIFY(shortcut.open(QIODevice::ReadOnly));
+    QCOMPARE(shortcut.readAll(), contents);
+    shortcut.close();
+    QVERIFY(cpuBoostShortcut::update(menu, path, 20, 1000, true).value("done").toBool());
+    QVERIFY(!shortcut.exists());
+    QVERIFY(shortcut.open(QIODevice::WriteOnly));
+    QVERIFY(shortcut.write(contents + "Comment=Edited\n") > 0);
+    shortcut.close();
+    QVERIFY(!cpuBoostShortcut::update(menu, path, 20, 1000, true).value("done").toBool());
+    QVERIFY(shortcut.exists());
+  }
+
   void initTestCase() {
     fixture = Fixture::load(qEnvironmentVariable("UKE_QT_TEST_FIXTURE", FIXTURE_PATH));
     const auto boot = QJsonDocument::fromJson(R"({
@@ -75,6 +114,21 @@ private slots:
         "phase":"stable","candidate_kernel":null,"last_failed_kernel":null},"issues":[]
     })").object();
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
+  }
+  void keyboardPreferencesAreReadOnlyInSimulation() {
+    Bridge bridge(fixture, false);
+    QVERIFY(bridge.simulation());
+    const auto values = bridge.keyboardPreferences();
+    for (const auto *name : {"showTab", "keyPreview", "slideToHide", "ansi", "numberPad"}) {
+      const auto key = QString::fromLatin1(name);
+      const auto current = values.value(key);
+      QCOMPARE(current.metaType().id(), int(QMetaType::Bool));
+      QVERIFY(!bridge.setKeyboardPreference(key, !current.toBool()));
+      QCOMPARE(bridge.keyboardPreferences().value(key), current);
+    }
+    const auto height = QStringLiteral("staticPercent");
+    QVERIFY(!bridge.setKeyboardPreference(height, 70));
+    QCOMPARE(bridge.keyboardPreferences().value(height), values.value(height));
   }
   void facePreviewRejectsInvalidGeometryAndProgress() {
     std::array<std::uint32_t, 5> header{0x554b4650, 360, 270, FacePreviewFrame::HoldStill, 2};
@@ -737,7 +791,7 @@ private slots:
     Settings freshChoice(sample);
     QVERIFY(freshChoice.open("updates"));
     QTRY_VERIFY(!freshChoice.busy());
-    QCOMPARE(freshChoice.updateChannel().value("active").toString(),QString("unstable"));
+    QCOMPARE(freshChoice.updateChannel().value("active").toString(),QString("dev"));
     QVERIFY(freshChoice.updateChannel().value("ready").toBool());
 
     sample.results["channel.status"]=channelReport(QJsonValue::Null,{
@@ -1015,10 +1069,7 @@ private slots:
     QVERIFY(!manager->launch());
     snapshot(window, "waydroid-installer");
     QCOMPARE(page->window(), window);
-    // Qt6.12 also emits this transient reparenting warning for the retained
-    // AreaPage. Require actual scene attachment and reject every other warning.
-    for (const auto &warning : warnings)
-      QVERIFY2(warning.endsWith("Created graphical object was not placed in the graphics scene."), qPrintable(warning));
+    QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
   }
   void qmlSettingsTopics() {
     auto rich=fixture;
@@ -1301,7 +1352,6 @@ private slots:
     QQuickItem *search=nullptr;QTRY_VERIFY((search=visualItem(window->contentItem(),"topicSearch")));
     search->setProperty("text","kernel");snapshot(window,"settings-search");
     window->close();
-    warnings.removeIf([](const QString &w){return w.contains("Main.qml:")&&w.endsWith("Created graphical object was not placed in the graphics scene.");});
     QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
   }
   void responsiveTilesAndSteppedInput() {
@@ -1409,7 +1459,7 @@ private slots:
       if(QString(id)=="memory")QVERIFY(manager->plot("memory/used").value("points").toInt()>=2);
       snapshot(window,"resource-device-"+QString(id));qInfo("Read-only resource scene completed: %s",id);
     }
-    window->close();warnings.removeIf([](const QString &w){return w.contains("Main.qml:")&&w.endsWith("Created graphical object was not placed in the graphics scene.");});
+    window->close();
     QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
   }
   void optionalDeviceReads() {
@@ -1476,7 +1526,6 @@ private slots:
       qInfo("Installed kernel information page completed: %s",topic);
     }
     window->close();
-    warnings.removeIf([](const QString &w){return w.contains("Main.qml:")&&w.endsWith("Created graphical object was not placed in the graphics scene.");});
     QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
   }
   void typedReadsAndCancellation() {
@@ -1753,19 +1802,6 @@ private slots:
     snapshot(window, "overview-wide");
     window->close();
     bridge.cancelRead();
-    // PageRow creates a page under its nonvisual pagesLogic object before
-    // inserting it into ColumnView (upstream PageRow::initPage). Qt may warn
-    // about that temporary parent. The topic and each guide must enter this
-    // window's scene; all other QML warnings remain failures.
-    warnings.removeIf([](const QString &warning) {
-      return warning.contains("Main.qml:") &&
-             (warning.contains("QML GuidePage:") ||
-              warning.contains("QML AreaPage:") ||
-              warning.contains("QML TopicPage:") ||
-              warning.contains("QML CatalogPage:")) &&
-             warning.endsWith("Created graphical object was not placed in the "
-                              "graphics scene.");
-    });
     QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
   }
 };

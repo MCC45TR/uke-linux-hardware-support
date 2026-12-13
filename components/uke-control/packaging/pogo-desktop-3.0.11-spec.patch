@@ -1,0 +1,122 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.10
++%global uke_control_version 3.0.11
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -286,30 +286,7 @@
+ Requires: (ksystemstats >= 6.8.0 if plasma-workspace)
+ Requires: (libksysguard >= 6.8.0 if ksystemstats)
+ # Only the optional project plugin; all its ELF requirements are explicit below.
+-%global __requires_exclude_from ^(%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so|%{_libexecdir}/uke-pogo-desktop)$
+-Requires: (ld-linux-aarch64.so.1()(64bit) if powerdevil)
+-Requires: (ld-linux-aarch64.so.1(GLIBC_2.17)(64bit) if powerdevil)
+-Requires: (libQt6Core.so.6()(64bit) if powerdevil)
+-Requires: (libQt6Core.so.6(Qt_6)(64bit) if powerdevil)
+-Requires: (libQt6Core.so.6(Qt_6.12)(64bit) if powerdevil)
+-Requires: (libQt6DBus.so.6()(64bit) if powerdevil)
+-Requires: (libQt6DBus.so.6(Qt_6)(64bit) if powerdevil)
+-Requires: (libc.so.6()(64bit) if powerdevil)
+-Requires: (libc.so.6(GLIBC_2.17)(64bit) if powerdevil)
+-Requires: (libc.so.6(GLIBC_2.34)(64bit) if powerdevil)
+-Requires: (libc.so.6(GLIBC_ABI_DT_RELR)(64bit) if powerdevil)
+-Requires: (libgcc_s.so.1()(64bit) if powerdevil)
+-Requires: (libgcc_s.so.1(GCC_3.0)(64bit) if powerdevil)
+-Requires: (libgcc_s.so.1(GCC_3.3.1)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6()(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(CXXABI_1.3)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(CXXABI_1.3.9)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(GLIBCXX_3.4)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(GLIBCXX_3.4.21)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(GLIBCXX_3.4.26)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(GLIBCXX_3.4.32)(64bit) if powerdevil)
+-Requires: (libstdc++.so.6(GLIBCXX_3.4.9)(64bit) if powerdevil)
+-Requires: (rtld(GNU_HASH) if powerdevil)
++%global __requires_exclude_from ^%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so$
+ Requires: (ld-linux-aarch64.so.1()(64bit) if ksystemstats)
+ Requires: (ld-linux-aarch64.so.1(GLIBC_2.17)(64bit) if ksystemstats)
+ Requires: (libKF6CoreAddons.so.6()(64bit) if ksystemstats)
+@@ -486,6 +463,7 @@
+ Source143: uke-control-startup-2.17.5.tar.xz
+ Source144: ukectl-rust-startup.tar.xz
+ Source145: motion-rust-payload.patch
++Source146: pogo-desktop-rust-payload.patch
+ BuildRequires: cmake
+ BuildRequires: pkgconfig(gstreamer-1.0)
+ Recommends: (mpv if plasma-workspace)
+@@ -520,7 +498,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 1344f746728546b8aafa150a7be20fdd58ea0ccedb3b253a030ec02738794907 "%{SOURCE144}" | sha256sum -c --strict
++echo 70a658ca8f08c7a4b2d01f995c4c6220457ae6aa041ce1a27cacfd5b981432c7 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -597,6 +575,14 @@
+ mkdir "$pogo_overlay"
+ tar -xJf %{SOURCE61} -C "$pogo_overlay"
+ (cd "$pogo_overlay";sha256sum -c --strict --quiet SHA256SUMS)
++(
++cd "$pogo_overlay"
++printf '%%s  %%s\n' de0ced7e3768a980949ea85b31a9ba6b67b2f37616af0b5876aa73e92e37a8a5 packaging/check-pogo-integration.sh | sha256sum -c --strict --quiet -
++printf '%%s  %%s\n' 3303f8f9e5b5220b9ef86eb038528e80978d21466f043b36a834073f1982057e %{SOURCE146} | sha256sum -c --strict --quiet -
++git apply --check --whitespace=error %{SOURCE146}
++git apply --whitespace=error %{SOURCE146}
++printf '%%s  %%s\n' c23fb4503398a6c9b1d08fea62c30e9bf6997e9779b741a1bd71005b8a390a8d packaging/check-pogo-integration.sh | sha256sum -c --strict --quiet -
++)
+ mkdir -p "$pogo_overlay/auth/upstream/minkipc" "$pogo_overlay/auth/upstream/quic-teec" "$pogo_overlay/auth/upstream/qcbor"
+ for library in minkipc quic-teec qcbor;do
+  tar -xzf "$pogo_overlay/upstreams/$library.tar.gz" --strip-components=1 -C "$pogo_overlay/auth/upstream/$library"
+@@ -1336,8 +1322,6 @@
+ PKG_CONFIG_PATH="$qcomtee/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" bash ../packaging/build-pogo-auth.sh
+ readelf -d build/uke-pogo-auth | grep -F 'Shared library: [libqcomtee.so.1]'
+ ! readelf -d build/uke-pogo-auth | grep -Eq '\((RPATH|RUNPATH)\)'
+-cd "$pogo_overlay/desktop"
+-bash packaging/build.sh "$PWD/build"
+ )
+ 
+ (
+@@ -1530,7 +1514,8 @@
+ install -Dm644 "$motion/docs/MOTION1.md" %{buildroot}%{_docdir}/uke-control/MOTION1.md
+ pogo_overlay=%{_builddir}/uke-control-pogo-integration
+ install -Dm755 "$pogo_overlay/auth/build/uke-pogo-auth" %{buildroot}/usr/libexec/uke-pogo-auth
+-install -Dm755 "$pogo_overlay/desktop/build/uke-pogo-desktop" %{buildroot}/usr/libexec/uke-pogo-desktop
++install -Dm755 %{_builddir}/ukectl/target/release/uke-pogo-desktop %{buildroot}/usr/libexec/uke-pogo-desktop
++cmp %{_builddir}/ukectl/target/release/uke-pogo-desktop %{buildroot}/usr/libexec/uke-pogo-desktop
+ install -Dm644 "$pogo_overlay/auth/uke-pogo-auth/packaging/uke-pogo-auth.service" %{buildroot}/usr/lib/systemd/system/uke-pogo-auth.service
+ install -Dm644 "$pogo_overlay/desktop/packaging/pogo-attachment.conf" %{buildroot}/usr/lib/systemd/system/uke-pogo-auth.service.d/pogo-attachment.conf
+ install -Dm644 "$pogo_overlay/desktop/packaging/uke-pogo-desktop.service" %{buildroot}/usr/lib/systemd/user/uke-pogo-desktop.service
+@@ -2194,7 +2179,16 @@
+ qcomtee=%{_builddir}/uke-qcomtee-fedora-sdk
+ export PKG_CONFIG_PATH="$qcomtee/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+ export LD_LIBRARY_PATH="$qcomtee%{_libdir}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+-bash %{_builddir}/uke-control-pogo-integration/packaging/check-pogo-integration.sh %{_builddir}/uke-control-pogo-integration %{buildroot}
++bash %{_builddir}/uke-control-pogo-integration/packaging/check-pogo-integration.sh %{_builddir}/uke-control-pogo-integration %{buildroot} %{_builddir}/ukectl/target/release/uke-pogo-desktop
++)
++(
++cd %{_builddir}/ukectl
++%{__cc} %{build_cflags} -std=gnu17 -UNDEBUG -Wall -Wextra -Werror \
++    tests/pogo-desktop-bus-fixture.c %{build_ldflags} $(pkg-config --cflags --libs libsystemd) -o pogo-desktop-fixture
++cargo test --offline --target-dir target --lib pogo_desktop:: -- --nocapture
++UKE_POGO_DESKTOP_FIXTURE="$PWD/pogo-desktop-fixture" timeout 25s dbus-run-session -- \
++    cargo test --offline --target-dir target --lib private_bus_checks_native_paths_and_restarts_only_the_existing_unit -- --ignored --nocapture
++printf 'Rust pogo desktop fixtures and installed linkage passed\n'
+ )
+ 
+ bash %{_builddir}/uke-control-fastrpc-provider/tests/ssc-cache-postun.sh %{_specdir}/uke-control.spec
+@@ -5306,6 +5300,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.11-1
++- Use Rust for the pogo keyboard backlight monitor and preserve PowerDevil hotplug refresh.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.10-1
+ - Use Rust for the Motion1 service, IIO frame handling and recovery.
+ 

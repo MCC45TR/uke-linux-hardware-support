@@ -1,0 +1,50 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -27 +27 @@
+-%global uke_control_version 3.0.2
++%global uke_control_version 3.0.3
+@@ -521 +521 @@
+-echo d9d892dac516604ed774d6f0b823e04d0f35aed324ec26d64681ce3e6e16a89c "%{SOURCE144}" | sha256sum -c --strict
++echo 3e4f42057e5892b56303210204b907fd4dd876aff713cf5b1584d113138993f3 "%{SOURCE144}" | sha256sum -c --strict
+@@ -1182,4 +1181,0 @@
+-(
+-cd %{_builddir}/uke-control-boot-notify
+-%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags libsystemd) src/boot-notify.cpp %{build_ldflags} $(pkg-config --libs libsystemd) -o boot-notify
+-)
+@@ -1469 +1464,0 @@
+-g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -ffile-prefix-map=$PWD=. src/boot-status.cpp -o uke-boot-status -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+@@ -1502,0 +1498 @@
++cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1517 +1513,2 @@
+-install -Dm755 "$notice/boot-notify" %{buildroot}%{_libexecdir}/uke-control/boot-notify
++install -Dm755 %{_builddir}/ukectl/target/release/boot-notify %{buildroot}%{_libexecdir}/uke-control/boot-notify
++cmp %{_builddir}/ukectl/target/release/boot-notify %{buildroot}%{_libexecdir}/uke-control/boot-notify
+@@ -1790 +1787,2 @@
+-install -Dm755 uke-boot-status %{buildroot}/usr/bin/uke-boot-status
++install -Dm755 %{_builddir}/ukectl/target/release/uke-boot-status %{buildroot}/usr/bin/uke-boot-status
++cmp %{_builddir}/ukectl/target/release/uke-boot-status %{buildroot}%{_bindir}/uke-boot-status
+@@ -1917 +1914,0 @@
+- cmp "$generator" %{_builddir}/ukectl/target/release/offline-target-generator
+@@ -2101,0 +2099,18 @@
++(
++boot=%{_builddir}/uke-boot-integration-1.8.102/work/uke-boot-integration/uke-boot-integration-1.8.102
++proof=%{_builddir}/uke-boot-legacy-rust
++mkdir -p "$proof/tests"
++sed '/^c++ /c\install -m755 "$UKE_BOOT_STATUS" build/tests/uke-boot-status' "$boot/tests/boot-status.sh" > "$proof/tests/boot-status.sh"
++UKE_BOOT_STATUS=%{buildroot}%{_bindir}/uke-boot-status bash "$proof/tests/boot-status.sh"
++)
++(
++cd %{_builddir}/ukectl
++%{__cc} %{build_cflags} -std=gnu17 -Wall -Wextra -Werror -UNDEBUG $(pkg-config --cflags libsystemd) tests/boot-notify-fixture.c %{build_ldflags} $(pkg-config --libs libsystemd) -o notify-fixture
++cargo test --offline --target-dir target --lib boot_notice_native_bus --no-run
++UKE_BOOT_NOTIFY_FIXTURE="$PWD/notify-fixture" timeout 24s dbus-run-session -- cargo test --offline --target-dir target --lib boot_notice_native_bus -- --ignored --nocapture
++for file in %{buildroot}%{_libexecdir}/uke-control/boot-notify %{buildroot}%{_bindir}/uke-boot-status; do
++    readelf -h "$file" | grep -E 'Machine:.*AArch64'
++    readelf -d "$file" > boot-rust-linkage.txt
++    if grep -F 'libstdc++' boot-rust-linkage.txt; then exit 1; fi
++done
++)
+@@ -5199,0 +5215,3 @@
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.3-1
++- Use Rust for boot notifications and read-only boot prerequisite inspection.
++

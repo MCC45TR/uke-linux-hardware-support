@@ -17,6 +17,7 @@ use super::{acceptance, boot_image, bundle, development, device, fallback, firmw
 use super::acceptance::Error;
 use super::policy::{Rollback, SeamlessStage};
 use super::record::Record;
+use super::shared;
 use super::transaction::{release_token, require, Phase, Slot};
 
 type Result<T> = std::result::Result<T, Error>;
@@ -101,6 +102,22 @@ fn reviewed_release(path: &Path) -> std::result::Result<&str, &'static str> {
     let release = path.file_name().and_then(OsStr::to_str).filter(|release| release_token(release)).ok_or(INVALID)?;
     require(path.as_os_str() == Path::new(BUNDLES).join(release).as_os_str(), INVALID)?;
     Ok(release)
+}
+
+fn shared_operation<'a>(command: Command<'a>, notified: Option<&'a str>) -> Result<Option<shared::Operation<'a>>> {
+    use shared::Operation::{Confirm, Return, Stage};
+    Ok(Some(match command {
+        Command::Auto { preview, transaction } => Stage {
+            release: transaction.map(reviewed_release).transpose()?, preview, automatic: true,
+        },
+        Command::BootStage => Stage { release: None, preview: false, automatic: true },
+        Command::Update(Update::Default, path, apply) =>
+            Stage { release: Some(reviewed_release(path)?), preview: !apply, automatic: false },
+        Command::Accept(_) => Confirm { boot: notified },
+        Command::Fallback(Fallback::Watch) | Command::Boot(_) | Command::Migrate(_) => return Ok(None),
+        Command::Fallback(_) => Return { boot: notified },
+        _ => return Err("Use the shared cohort updater for slot changes on this installation".into()),
+    }))
 }
 
 fn lock(state: &Directory, wait: bool) -> Result<File> {
@@ -344,6 +361,23 @@ fn execute(command: Command<'_>) -> Result<()> {
     }
     let cmdline = device::text(Path::new("/proc/cmdline"), 8192)?;
     let profile = device::root_profile(&cmdline)?;
+    if let Some(shared_state) = shared::state_partition()? {
+        if profile != Profile::Linux {
+            return Err("Shared boot storage is present but Fedora is not using its registered Linux root".into());
+        }
+        if mode == Rollback::Off && matches!(command, Command::Accept(_)) {
+            return Ok(());
+        }
+        let Some(operation) = shared_operation(command, notified)? else { return Ok(()) };
+        if operation.automatic() {
+            let state = Directory::open(Path::new(STATE), true)?;
+            if !policy_store::automatic(&config, &state, profile)? {
+                println!("Automatic boot activation is disabled by the selected profile policies.");
+                return Ok(());
+            }
+        }
+        return shared::perform(operation, &shared_state);
+    }
     if let Command::Select(slot, release, apply) = command {
         require(profile == Profile::Userdata, "Manual A/B selection requires the proven userdata profile")?;
         return Ok(manual::select_existing(slot.to_str().unwrap_or_default(), release.to_str().unwrap_or_default(), apply)?);
@@ -487,6 +521,22 @@ pub fn run() -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_route_skips_legacy_watches_and_refuses_legacy_slot_writes() {
+        let release = "7.3.8-32-unstable";
+        let path = Path::new("/usr/lib/senemos/kernel-updates").join(release);
+        assert_eq!(
+            shared_operation(Command::Auto { preview: false, transaction: Some(&path) }, None).unwrap(),
+            Some(shared::Operation::Stage { release: Some(release), preview: false, automatic: true })
+        );
+        assert_eq!(shared_operation(Command::Fallback(Fallback::Watch), None).unwrap(), None);
+        assert_eq!(shared_operation(Command::Boot(true), None).unwrap(), None);
+        for kind in [Update::Current, Update::Restore, Update::Development] {
+            assert!(shared_operation(Command::Update(kind, &path, true), None).is_err());
+        }
+        assert!(shared_operation(Command::Select(OsStr::new("b"), OsStr::new(release), true), None).is_err());
+    }
 
     #[test]
     fn parses_retained_systemd_dnf_and_operator_commands() {

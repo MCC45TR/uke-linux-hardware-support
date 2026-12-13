@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=O82 White Balance
+Name[tr]=O82 Beyaz Ayarı
+Comment=Match the display white to a reference card
+Comment[tr]=Ekranın beyazını referans kartla eşle
+Exec=uke-o82-white-balance
+Icon=preferences-desktop-color
+Categories=Settings;HardwareSettings;Qt;
+Terminal=false
+Actions=Ambient;
+
+[Desktop Action Ambient]
+Name=Adapt to room light
+Name[tr]=Ortam ışığına uyarla
+Exec=uke-o82-white-balance --ambient

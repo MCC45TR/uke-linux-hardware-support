@@ -1,0 +1,73 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+usage() {
+    printf '%s\n' 'Usage: uke-local-ai --vulkan|--cpu MODEL.gguf' \
+        'Serve a local GGUF model through a private Unix socket.'
+}
+
+if [[ ${1-} == --help && $# == 1 ]]; then
+    usage
+    exit 0
+fi
+if (($# != 2)) || [[ $1 != --vulkan && $1 != --cpu ]]; then
+    usage >&2
+    exit 64
+fi
+
+if [[ ! -x /usr/bin/llama-server ]]; then
+    printf '%s\n' 'Install Fedora llama-cpp to run the local model server.' >&2
+    exit 69
+fi
+if [[ ! -f $2 || ! -r $2 ]]; then
+    printf '%s\n' 'Select a readable local GGUF model.' >&2
+    exit 66
+fi
+model=$(realpath -e -- "$2")
+
+device=none
+layers=0
+if [[ $1 == --vulkan ]]; then
+    export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json
+    if [[ ! -r $VK_DRIVER_FILES ]]; then
+        printf '%s\n' 'The native Turnip Vulkan driver is unavailable.' >&2
+        exit 69
+    fi
+    unset VK_ICD_FILENAMES GGML_VK_VISIBLE_DEVICES
+    export VK_LOADER_LAYERS_DISABLE='~all~'
+    device=Vulkan0
+    layers=all
+fi
+
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+if [[ $runtime != /* || $runtime == *,* || ! -d $runtime || ! -O $runtime || ! -w $runtime ]]; then
+    printf '%s\n' 'A writable user runtime directory is required for the socket.' >&2
+    exit 69
+fi
+umask 077
+run_dir=$(mktemp -d -- "$runtime/uke-ai.XXXXXXXX")
+socket=$run_dir/api.sock
+server_pid=
+cleanup() {
+    if [[ -n $server_pid ]]; then
+        kill -TERM "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
+    fi
+    rm -f -- "$socket"
+    rmdir -- "$run_dir"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+printf '%s\n' "$socket"
+/usr/bin/llama-server --offline --no-ui --host "$socket" --model "$model" \
+    --ctx-size 1024 --parallel 1 --threads 4 --threads-batch 4 \
+    --device "$device" --gpu-layers "$layers" >&2 &
+server_pid=$!
+status=0
+wait "$server_pid" || status=$?
+server_pid=
+exit "$status"

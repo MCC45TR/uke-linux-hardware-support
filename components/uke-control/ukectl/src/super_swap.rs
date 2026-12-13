@@ -2,6 +2,7 @@
 
 mod policy;
 mod topology;
+mod fedora;
 pub mod inspect;
 mod physical;
 mod mapper;

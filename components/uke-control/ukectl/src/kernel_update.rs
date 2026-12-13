@@ -53,6 +53,8 @@ pub(crate) mod slot;
 #[cfg(feature = "backend")]
 mod staging;
 #[cfg(feature = "backend")]
+mod shared;
+#[cfg(feature = "backend")]
 pub(crate) mod transaction;
 #[cfg(feature = "backend")]
 pub(crate) mod ufs_lun;

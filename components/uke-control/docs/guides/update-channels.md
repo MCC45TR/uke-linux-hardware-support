@@ -1,5 +1,16 @@
 # Package channels
 
+On Fedora userdata A/B installations, kernel package cleanup runs after
+boot acceptance and automatic staging. It preserves the packages for both
+verified boot slots and waits while a new trial is pending. Cleanup removes
+older Senemos mainline package pairs through DNF only if the transaction
+contains exactly those pairs.
+
+```sh
+sudo uke-control update prune --dry-run
+sudo uke-control update prune --yes
+```
+
 4 November 2026, 2.8.1-11: `channel set`, `branch`/`brunch` and `update`
 use conservative upgrades. They retain newer installed versions and installed
 extras absent from the destination, listing each package and retention reason

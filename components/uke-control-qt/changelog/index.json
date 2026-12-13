@@ -7,6 +7,7 @@
       "summary": "Smoother native 144 Hz scanout and less GPU deadline work",
       "changes": [
         "Reuse up to four native framebuffer mappings to reduce scanout stalls on POCO Pad X1.",
+        "Reduce the time it takes to allocate large video buffers on POCO Pad X1.",
         "Skip extra GPU deadline work in Power Saver when frame boosting is disabled.",
         "Read camera frame rates and adjust them through standard V4L2 controls on both built-in cameras of POCO Pad X1.",
         "Change the number of HEVC temporal layers during an active hierarchical-P VBR stream on POCO Pad X1.",
@@ -14,7 +15,8 @@
         "Play hardware-decoded video on both displays through KWin using DMA-BUF. With compatible modes and the efficiency colour profile, both displays can scan out NV12 directly.",
         "Use shared AudioReach PCM rings and direct PipeWire access to native ALSA sample windows for compatible speaker, DisplayPort and built-in microphone streams on POCO Pad X1.",
         "Keep Iris memory bandwidth steady between 4K VP9 frames on POCO Pad X1.",
-        "Decode MP3 on the protected ALSA speaker route using the AudioReach DSP."
+        "Decode MP3 on the protected ALSA speaker route using the AudioReach DSP.",
+        "Return the USB-C port to device mode after disconnecting a 4K display while keeping the tablet screen active."
       ]
     },
     {
@@ -67,6 +69,152 @@
     }
   ],
   "entries": [
+    {
+      "version": "Uke Control Qt 1.78.1",
+      "date": "2026-12-13",
+      "summary": "Notification light accessibility",
+      "changes": [
+        "Save the notification light setting when an accessibility tool changes the switch."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.78.0",
+      "date": "2026-12-12",
+      "summary": "Desktop notification light",
+      "changes": [
+        "Turn on the notification light for GNOME and Plasma.",
+        "Choose a desktop accent or custom colour and preview the light pattern, brightness and duration."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.77.0",
+      "date": "2026-12-12",
+      "summary": "Keyboard layout and gestures",
+      "changes": [
+        "Choose key previews and a drag handle to hide the docked keyboard.",
+        "Switch between ISO and ANSI layouts and show a numeric keypad.",
+        "Set the keyboard height in static mode from 40% to 70%."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.76.0",
+      "date": "2026-12-12",
+      "summary": "Illustrated face enrollment",
+      "changes": [
+        "Follow the face and arrows beside the instructions to blink, turn or adjust your position.",
+        "Use the front camera at closer range and follow the lighting prompt when your face is in shadow."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.75.0",
+      "date": "2026-12-12",
+      "summary": "Local video and spatial audio playback",
+      "changes": [
+        "Check a local file for Dolby Vision metadata and Dolby Atmos audio in E-AC-3 JOC.",
+        "Choose automatic display output or SDR, and stereo speakers or binaural headphones for supported tracks."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.74.1",
+      "date": "2026-12-12",
+      "summary": "Clearer face enrollment",
+      "changes": [
+        "Use the whole front camera frame during setup. Keep your movement preference when you return to setup.",
+        "Show when verification is still running without asking you to move farther away."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.74.0",
+      "date": "2026-12-12",
+      "summary": "Optional movement checks for face unlock",
+      "changes": [
+        "Turn off Require movement to enroll and unlock with three matching face captures. You can keep your existing enrollment.",
+        "Use a wider placement guide. Movement checks remain on by default for added protection against photos and videos."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.73.0",
+      "date": "2026-12-12",
+      "summary": "Keyboard layout and touchpad settings",
+      "changes": [
+        "Choose keyboard rows, split layout, height and background opacity from Keyboard.",
+        "Move the touchpad above the keyboard and adjust its width, speed, scrolling, drag lock and side buttons with Uke Plasma Keyboard 6.11."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.72.0",
+      "date": "2026-12-12",
+      "summary": "Android and Fedora startup settings",
+      "changes": [
+        "When Android and Fedora share the Senemos boot menu, choose the default system, wait time and whether to remember the last successful boot.",
+        "Use the magnetic cover to choose a system on compatible dual-boot installations."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.71.1",
+      "date": "2026-12-12",
+      "summary": "Keyboard accessibility fix",
+      "changes": [
+        "Save keyboard switch changes made with assistive technology, including the Tab key setting."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.71.0",
+      "date": "2026-12-12",
+      "summary": "Optional Tab key for the on-screen keyboard",
+      "changes": [
+        "Open Keyboard and enable Show Tab key in normal mode to place Tab beside the space bar."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.70.1",
+      "date": "2026-12-12",
+      "summary": "Face enrollment and page navigation fixes",
+      "changes": [
+        "Keep the enrollment button disabled until the face service reports availability.",
+        "Attach settings pages to the window as soon as they open."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.70.0",
+      "date": "2026-12-11",
+      "summary": "Manage the on-screen keyboard in Uke Control",
+      "changes": [
+        "Open Keyboard to change Plasma keyboard preferences and launch the Uke floating keyboard or PC keyboard with touchpad."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.69.0",
+      "date": "2026-12-11",
+      "summary": "Compare local AI response times",
+      "changes": [
+        "Local AI shows model readiness, first output and total response time for matching CPU and Adreno Vulkan runs."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.68.0",
+      "date": "2026-12-11",
+      "summary": "Choose which foreground application to protect",
+      "changes": [
+        "Select a Plasma window to use its application’s pressure when running a background command."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.67.0",
+      "date": "2026-12-11",
+      "summary": "Start applications with a short CPU boost",
+      "changes": [
+        "Create a Plasma application shortcut with a preferred CPU hint and duration from Application Profiles."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.66.0",
+      "date": "2026-12-11",
+      "summary": "Adjust the built-in display’s white balance",
+      "changes": [
+        "Set independent red and blue reductions and choose the strength of automatic adjustment to room light on supported Uke kernels."
+      ]
+    },
     {
       "version": "Uke Control Qt 1.65.0",
       "date": "2026-12-11",

@@ -152,6 +152,23 @@ pub(crate) fn fallback(parts: &Parts, running: Slot) -> Result<Changes, String> 
     Ok(changes)
 }
 
+pub(super) fn quarantine_trial(parts: &Parts, running: Slot) -> Result<Changes, String> {
+    require_selected(parts, running)?;
+    let good = running.opposite();
+    match (parts.get(boot(good)), parts.get(boot(running))) {
+        (Some(accepted), Some(trial)) => {
+            require(accepted.attrs & SUCCESS != 0 && accepted.attrs & PRIORITY != 0
+                && accepted.attrs & UNBOOTABLE == 0, "Ordinary handoff requires a bootable approved fallback")?;
+            // ABL may consume the final retry before handing off to Linux.
+            require(trial.attrs & PRIORITY != 0 && trial.attrs & (SUCCESS | UNBOOTABLE) == 0,
+                "Ordinary handoff requires the selected unaccepted trial")?;
+        }
+        (None, None) => (),
+        _ => return Err("Unpaired ordinary handoff boot partitions".into()),
+    }
+    fallback(parts, running)
+}
+
 pub(crate) fn require_fallback(parts: &Parts, good: Slot) -> Result<(), &'static str> {
     require_selected(parts, good)?;
     match (parts.get(boot(good)), parts.get(boot(good.opposite()))) {
@@ -226,5 +243,38 @@ mod tests {
         assert_eq!(rearm["boot_a"].attrs, TRIAL);
         parts.remove("firmware_b");
         assert!(prepare(&parts, Slot::A, false).is_err());
+    }
+
+    #[test]
+    fn ordinary_handoff_quarantine_requires_a_bootable_fallback_and_unaccepted_trial() {
+        for running in [Slot::A, Slot::B] {
+            let good = running.opposite();
+            let mut disk = parts(&[
+                (boot(running), ACTIVE | PRIORITY), (boot(good), SUCCESS | (2 << 48)),
+                ("firmware_a", if running == Slot::A { ACTIVE } else { 0 }),
+                ("firmware_b", if running == Slot::B { ACTIVE } else { 0 }),
+            ]);
+            let original = disk.clone();
+            let changes = quarantine_trial(&disk, running).unwrap();
+            apply(&mut disk, changes);
+            require_fallback(&disk, good).unwrap();
+            assert_eq!(disk[boot(good)].attrs & SUCCESS, SUCCESS);
+            assert_eq!(disk[boot(running)].attrs & (UNBOOTABLE | ACTIVE | RETRIES | SUCCESS), UNBOOTABLE);
+
+            for (slot, attrs) in [
+                (good, SUCCESS),
+                (good, SUCCESS | PRIORITY | UNBOOTABLE),
+                (good, PRIORITY),
+                (running, ACTIVE | PRIORITY | SUCCESS),
+                (running, ACTIVE | PRIORITY | UNBOOTABLE),
+            ] {
+                let mut invalid = original.clone();
+                invalid.get_mut(boot(slot)).unwrap().attrs = attrs;
+                assert!(quarantine_trial(&invalid, running).is_err());
+            }
+            let mut unpaired = original;
+            unpaired.remove(boot(good));
+            assert!(quarantine_trial(&unpaired, running).is_err());
+        }
     }
 }

@@ -1,0 +1,15 @@
+[Unit]
+Description=Uke notification light
+PartOf=graphical-session.target
+After=dbus.service
+ConditionPathExists=%E/uke-control/notification-light.json
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/ukectl led notifications watch
+TimeoutStartSec=7
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0

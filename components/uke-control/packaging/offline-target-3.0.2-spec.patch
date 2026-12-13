@@ -1,0 +1,30 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -27 +27 @@
+-%global uke_control_version 3.0.1
++%global uke_control_version 3.0.2
+@@ -521 +521 @@
+-echo c2a187b9de508d76c63a1742615b5a53cbbd07f11cb0fa1fec2a980bf9027199 "%{SOURCE144}" | sha256sum -c --strict
++echo d9d892dac516604ed774d6f0b823e04d0f35aed324ec26d64681ce3e6e16a89c "%{SOURCE144}" | sha256sum -c --strict
+@@ -1175,5 +1174,0 @@
+-cd %{_builddir}/uke-offline-target-v1
+-%{__cxx} %{build_cxxflags} -std=c++17 -Wall -Wextra -Werror src/boot/offline-target-generator.cpp %{build_ldflags} -o uke-offline-target-generator
+-readelf -h uke-offline-target-generator | grep -E 'Machine:.*AArch64'
+-)
+-(
+@@ -1507 +1502 @@
+-install -Dm755 %{_builddir}/uke-offline-target-v1/uke-offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
++install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1920 +1915,7 @@
+-test -x %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
++generator=%{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
++ test -x "$generator"
++ cmp "$generator" %{_builddir}/ukectl/target/release/offline-target-generator
++ readelf -h "$generator" | grep -E 'Machine:.*AArch64'
++ readelf -d "$generator" > offline-generator-linkage.txt
++ if grep -F 'libstdc++' offline-generator-linkage.txt; then exit 1; fi
++ if "$generator"; then exit 1; else test "$?" = 2; fi
+@@ -5198,0 +5200,3 @@
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.2-1
++- Use Rust for the trusted offline charger target generator.
++

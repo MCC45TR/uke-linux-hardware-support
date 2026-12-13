@@ -1,0 +1,124 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.19
++%global uke_control_version 3.0.20
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -501,7 +501,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 883376076b6f3229ec1eb925103f1d6553340e495c751fd567b5202f490c0af2 "%{SOURCE144}" | sha256sum -c --strict
++echo a4d1e14c3dbddf758971c81ec837d65dd2a943841e5ab8aafca1865bd26589da "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1333,17 +1333,12 @@
+ (
+ cd %{_builddir}/uke-control-ssc-overlay/qualified
+ %set_build_flags
+-g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror -fPIC -shared \
+- -fno-exceptions -fno-rtti -fvisibility=hidden fastrpc-notify.cpp \
+- $(pkg-config --cflags --libs libsystemd) -ldl -o libuke-fastrpc-notify.so
+ g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror \
+  -I%{_builddir}/uke-fastrpc-fedora-reference/root%{_includedir} -Wl,--export-dynamic fastrpc-notify-test.cpp -ldl -o fixture
+ 
+ g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror \
+  -Ifiles/upstream -I%{_builddir}/uke-fastrpc-fedora-reference/root%{_includedir}/fastrpc files/fastrpc-files.cpp -ldl -o files-fixture
+ 
+-g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror \
+- session/fastrpc-session.cpp -ldl -o session-worker
+ g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror -fPIC -shared \
+  -I%{_builddir}/uke-fastrpc-fedora-reference/root%{_includedir} session/fastrpc-session-mocks.cpp -o session-mocks.so
+ g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror \
+@@ -1419,6 +1414,10 @@
+ grep -F 'Shared library: [libqcomtee.so.1]' pogo-auth-rust-linkage.txt
+ ! grep -Eq '\((RPATH|RUNPATH)\)|libstdc\+\+' pogo-auth-rust-linkage.txt
+ cargo build --offline --release --target-dir target/speaker-runtime --manifest-path tools/speaker-runtime/Cargo.toml
++cargo build --offline --release --target-dir target/fastrpc-integration --manifest-path tools/fastrpc-integration/Cargo.toml
++ssc=%{_builddir}/uke-control-ssc-overlay/qualified
++install -m755 target/fastrpc-integration/release/uke-fastrpc-session "$ssc/session-worker"
++install -m755 target/fastrpc-integration/release/libuke_fastrpc_notify.so "$ssc/libuke-fastrpc-notify.so"
+ install -m755 target/release/uke-ssc-cache %{_builddir}/uke-control-fastrpc-provider/uke-ssc-cache
+ )
+ install -m755 %{_builddir}/ukectl/target/release/ukectl build/ukectl
+@@ -1544,6 +1543,8 @@
+ install -Dm644 "$ssc/legacy/COPYING" %{buildroot}/usr/share/licenses/uke-ssc-fileservice/COPYING
+ install -Dm755 "$ssc/qualified/session-worker" %{buildroot}/usr/libexec/uke-control/fastrpc-session
+ install -Dm755 "$ssc/qualified/libuke-fastrpc-notify.so" %{buildroot}/usr/lib64/uke-control/libuke-fastrpc-notify.so
++cmp "$ssc/qualified/session-worker" %{buildroot}/usr/libexec/uke-control/fastrpc-session
++cmp "$ssc/qualified/libuke-fastrpc-notify.so" %{buildroot}/usr/lib64/uke-control/libuke-fastrpc-notify.so
+ adaptive=%{_builddir}/uke-control-adaptive/runtime
+ DESTDIR=%{buildroot} cmake --install "$adaptive/redhat-linux-build"
+ for item in adreno.page;do install -Dm644 "$adaptive/packaging/$item" %{buildroot}/usr/share/plasma-systemmonitor/$item;done
+@@ -1879,8 +1880,8 @@
+ sh -n %{buildroot}/etc/xdg/plasma-workspace/env/30-uke-brightness-curve.sh
+ install -Dm755 %{_builddir}/ukectl/target/speaker-runtime/release/uke-speaker-runtime %{buildroot}/usr/bin/uke-speaker-runtime
+ cmp %{_builddir}/ukectl/target/speaker-runtime/release/uke-speaker-runtime %{buildroot}/usr/bin/uke-speaker-runtime
+-install -Dm755 %{_builddir}/uke-control-speaker/src/audio/speaker-gain-preflight.sh %{buildroot}/usr/bin/uke-speaker-gain-preflight
+-install -Dm755 %{_builddir}/uke-control-speaker/src/audio/prepare-generic-speaker-data.sh %{buildroot}/usr/libexec/uke-speaker-prepare-data
++install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-gain-preflight %{buildroot}/usr/bin/uke-speaker-gain-preflight
++install -Dm755 %{_builddir}/ukectl/target/speaker-runtime/release/uke-speaker-prepare-data %{buildroot}/usr/libexec/uke-speaker-prepare-data
+ install -Dm644 %{_builddir}/uke-control-speaker/src/audio/systemd/uke-speaker-provision@.service %{buildroot}/usr/lib/systemd/system/uke-speaker-provision@.service
+ install -Dm644 %{_builddir}/uke-control-speaker/src/audio/udev/70-uke-speaker-provision.rules %{buildroot}/usr/lib/udev/rules.d/70-uke-speaker-provision.rules
+ install -Dm644 %{_builddir}/uke-control-speaker-overlay/docs/SPEAKER-RUNTIME-CONSOLIDATION.md %{buildroot}%{_docdir}/uke-control/SPEAKER-RUNTIME-CONSOLIDATION.md
+@@ -1910,9 +1911,11 @@
+ witness=$(mktemp -d)
+ trap 'find "$witness" -depth -delete' EXIT
+ rule=usr/lib/udev/rules.d/99-uke-speaker-discovery.rules
++provision=usr/lib/udev/rules.d/70-uke-speaker-provision.rules
+ helper=usr/libexec/uke-control/uke-speaker-discovery
+ cmp "$speaker_discovery/${rule##*/}" "%{buildroot}/$rule"
+ install -Dm644 "%{buildroot}/$rule" "$witness/$rule"
++install -Dm644 "%{buildroot}/$provision" "$witness/$provision"
+ install -Dm755 "$speaker_discovery/${helper##*/}" "$witness/$helper"
+ bash "$speaker_discovery/check.sh" "$witness"
+ cd %{_builddir}/ukectl
+@@ -2308,6 +2311,15 @@
+ test ! -e files-fixture-root
+ ./session-abi
+ bash session/fastrpc-session-test.sh "$PWD/session-fixture" "$PWD/session-worker" "$PWD/libuke-fastrpc-notify.so" "$PWD/session-mocks.so"
++for binary in %{buildroot}/usr/libexec/uke-control/fastrpc-session %{buildroot}/usr/lib64/uke-control/libuke-fastrpc-notify.so; do
++    readelf -h "$binary" | grep -F AArch64
++    readelf -d "$binary" > runtime-fastrpc-linkage.txt
++    ! grep -F 'libstdc++' runtime-fastrpc-linkage.txt
++done
++nm -D --defined-only %{buildroot}/usr/lib64/uke-control/libuke-fastrpc-notify.so | awk '{print $3}' | LC_ALL=C sort > fastrpc-adapter-exports
++printf '%%s\n' adsp_default_listener1_register adsp_default_listener_register > fastrpc-expected-exports
++cmp fastrpc-adapter-exports fastrpc-expected-exports
++printf 'Native FastRPC session and notification use the exact original listener ABI on ARM64\n'
+ (cd "$reference/root"; sha256sum -c --strict --quiet "$reference/extracted.sha256")
+ )
+ adaptive=%{_builddir}/uke-control-adaptive/runtime
+@@ -2449,6 +2461,16 @@
+ readelf -d "$binary" > speaker-runtime-linkage.txt
+ if grep -Fq 'libstdc++.so' speaker-runtime-linkage.txt; then exit 1; fi
+ bash "$speaker/tests/command-parity.sh" ./speaker-cli-reference "$binary" "$PWD/speaker-alsa-fixture.so"
++cargo test --offline --target-dir target --lib speaker_preflight:: -- --nocapture
++%{buildroot}/usr/bin/uke-speaker-gain-preflight --help > speaker-preflight-native.help
++bash "$speaker_reference/src/audio/speaker-gain-preflight.sh" --help > speaker-preflight-reference.help
++cmp speaker-preflight-native.help speaker-preflight-reference.help
++for binary in %{buildroot}/usr/bin/uke-speaker-gain-preflight %{buildroot}/usr/libexec/uke-speaker-prepare-data; do
++    readelf -h "$binary" | grep -F AArch64
++    readelf -d "$binary" > speaker-helper-linkage.txt
++    ! grep -F 'libstdc++' speaker-helper-linkage.txt
++done
++printf 'Native speaker preflight and generic data cache fixtures passed on ARM64\n'
+ )
+ (
+ cd %{_builddir}/ukectl
+@@ -5470,6 +5492,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.20-1
++- Run the speaker preflight, generic data cache and FastRPC service adapters in Rust.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.19-1
+ - Run speaker discovery and Pogo authentication through their native Rust helpers.
+ 

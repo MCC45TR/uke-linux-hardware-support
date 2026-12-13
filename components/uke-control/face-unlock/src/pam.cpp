@@ -11,10 +11,16 @@ using namespace uke::face;
 
 namespace {
 
-bool showMovement(Framing prompt, void *context)
+bool showInstruction(Framing prompt, void *context)
 {
     const char *instruction = nullptr;
     switch (prompt) {
+    case Framing::multiple: instruction = "Make sure only your face is in view."; break;
+    case Framing::closer: instruction = "Move a little closer."; break;
+    case Framing::dark: instruction = "Light your face from the front."; break;
+    case Framing::center:
+    case Framing::lookStraight: instruction = "Look straight into the camera with both eyes visible."; break;
+    case Framing::unclear: instruction = "Face in view. Look straight at the camera in even light."; break;
     case Framing::blink: instruction = "1. Close both eyes briefly, then open them."; break;
     case Framing::turnLeft: instruction = "2. Turn your head a little to your left."; break;
     case Framing::turnRight: instruction = "2. Turn your head a little to your right."; break;
@@ -39,8 +45,10 @@ extern "C" int pam_sm_authenticate(pam_handle_t *handle, int, int, const char **
     const auto uid = eligibleUid(name);
     if (!uid || *uid != getuid())
         return PAM_AUTHINFO_UNAVAIL;
+    if (pam_info(handle, "%s", dgettext("uke-control-qt", "Look directly at the front camera.")) != PAM_SUCCESS)
+        return PAM_AUTHINFO_UNAVAIL;
 
-    const Result result = request(Operation::verifyChallenge, 0, showMovement, handle);
+    const Result result = request(Operation::verifyGuided, 0, showInstruction, handle);
     if (result == Result::verified)
         return PAM_SUCCESS;
     if (result == Result::denied || result == Result::noFace) {

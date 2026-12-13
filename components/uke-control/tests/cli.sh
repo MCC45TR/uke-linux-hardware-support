@@ -16,6 +16,14 @@ version=$(awk -F '"' '/application_version=/ {print $2}' src/version.hpp)
 grep -Fx "uke-control $version" "$stage/version"
 "$app" --version --json | jq -e --arg version "$version" '.program=="uke-control" and .version==$version' >/dev/null
 "$app" complete dis | grep -Fx display
+"$app" display cvt-rb3 3840 2160 60 --json | jq -e '
+    .standard == "CVT-RB3" and .horizontal.active == 3840 and .vertical.active == 2160 and
+    .horizontal.total == 3920 and .clock_khz == 522615 and .refresh_hz >= 60
+' >/dev/null
+"$app" display cvt-rb3 1366 768 59.94 520 16 --json | jq -e '
+    .requested_width == 1366 and .horizontal.active == 1360 and .horizontal.total == 1456 and
+    .refresh_hz >= 59.94 and .refresh_hz < 59.95
+' >/dev/null
 "$app" complete --j --json | jq -e '.schema=="org.uke.control.completions.v1" and .candidates==["--json"]' >/dev/null
 "$app" capabilities --json | jq -er '.commands[]' | while read -r command; do "$app" "$command" --help >/dev/null; done
 for alias in channel branch brunch; do "$app" "$alias" --help > "$stage/help"; grep -q 'channel set' "$stage/help"; done
@@ -33,14 +41,21 @@ grep -q 'Charging modes' "$stage/modes"
     .qualification_checked==false and
     ([.modes[].id] as $ids |
      ($ids|length)==($ids|unique|length) and
-     (["firmware","charge80","hold70-80","hold80-90","temporary-full","slow","automatic"] - $ids | length)==0) and
+     (["firmware","charge80","hold60-70","hold70-80","hold80-90","hold90-100","temporary-full","slow","automatic"] - $ids | length)==0) and
     any(.modes[]; .id=="temporary-full" and .apply_implemented==false)
 ' >/dev/null
+for ceiling in 70 80 90 100; do
+    start=$((ceiling - 10))
+    "$app" charge plan "hold$start-$ceiling" --json | jq -e --argjson start "$start" --argjson stop "$ceiling" '
+        .requested_start_percent==$start and .requested_end_percent==$stop and
+        .applied==false and .hardware_write==false and .persisted==false
+    ' >/dev/null
+done
 "$app" charge plan temporary-full 30 --json | jq -e '
     .duration_minutes==30 and .armed==false and .applied==false and
     .hardware_write==false and .persisted==false and .effective==null
 ' >/dev/null
-for args in 'unknown-command' 'usb typo' 'flashlight status --json --json' 'resize system --json' 'sensors -- --json' 'channel status -- --json' 'test -- --help' 'singleboot status -- --json' 'multiboot -- --help'; do
+for args in 'unknown-command' 'usb typo' 'flashlight status --json --json' 'resize system --json' 'sensors -- --json' 'channel status -- --json' 'test -- --help' 'singleboot status -- --json' 'multiboot -- --help' 'display cvt-rb3 1920 1080 nan' 'display cvt-rb3 1920 1080 60 460 7' 'display cvt-rb3 65535 65535 60'; do
     read -r -a words <<< "$args"
     set +e
     "$app" "${words[@]}" > "$stage/out" 2> "$stage/error"

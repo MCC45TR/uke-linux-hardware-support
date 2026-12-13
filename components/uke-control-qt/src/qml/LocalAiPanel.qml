@@ -19,11 +19,17 @@ SettingsSection {
     readonly property bool limitedGpu: vulkan && placementIndex === 2
     readonly property bool validContext: !customContext || (contextValue.acceptableInput && Number(contextValue.text) <= 2147483647)
     readonly property bool validGpu: !limitedGpu || (gpuLimit.acceptableInput && Number(gpuLimit.text) <= 2147483647)
+    readonly property var timings: session.timings
     property url modelFile
     property int processorIndex: 0
     property int contextIndex: 1
     property int cacheIndex: 0
     property int placementIndex: 0
+
+    function timingText(processor, timing) {
+        return i18n("%1 · Ready in %2 ms · First output in %3 ms · Response took %4 ms",
+                    processor, timing.loadMs, timing.firstResponseMs, timing.responseMs)
+    }
 
     FileDialog {
         id: chooser
@@ -143,6 +149,28 @@ SettingsSection {
     SettingsNote {
         visible: text.length > 0
         text: panel.session.message
+    }
+    SettingsNote {
+        visible: panel.timings.cpu !== undefined || panel.timings.vulkan !== undefined
+        text: i18n("Completed runs with matching model, prompt, context and cache settings")
+    }
+    SettingsNote {
+        objectName: "localAiCpuTiming"
+        text: panel.timings.cpu ? panel.timingText(i18n("CPU"), panel.timings.cpu) : ""
+        visible: text.length > 0
+    }
+    SettingsNote {
+        objectName: "localAiVulkanTiming"
+        text: {
+            const timing = panel.timings.vulkan
+            if (!timing)
+                return ""
+            const processor = timing.layers === "auto" ? i18n("Adreno Vulkan (automatic layers)")
+                : timing.layers === "" || timing.layers === "all" ? i18n("Adreno Vulkan (all layers)")
+                : i18n("Adreno Vulkan (layer limit %1)", timing.layers)
+            return panel.timingText(processor, timing)
+        }
+        visible: text.length > 0
     }
     Controls.TextArea {
         objectName: "localAiAnswer"

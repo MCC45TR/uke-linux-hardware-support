@@ -1,0 +1,7 @@
+[package]
+name="uke-media-vectors"
+version="3.76.0"
+publish=false
+edition="2021"
+[dependencies]
+dolby_vision="=3.4.0"

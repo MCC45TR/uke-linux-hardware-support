@@ -37,6 +37,14 @@ separate from successful installation. Original Fedora Waydroid retains its
 upstream Python helpers under the existing distribution-package exception; no
 project Python or on-device SDK/compiler is added.
 
+## Updates and installation
+
+The update panel offers Stable and Dev. Existing unstable preferences map to
+Dev without changing the running kernel name. The installed image name comes
+from its profile when present. It describes the original installation and
+does not authorize a partition change. Keep the staging and rollback settings
+appropriate for the installed kernel.
+
 ## Everyday settings
 
 Home contains six category tiles: Battery and charging, Display and lights,

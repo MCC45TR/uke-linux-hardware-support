@@ -74,6 +74,9 @@ public:
   Q_INVOKABLE void cancelReview();
   Q_INVOKABLE bool confirmReview(bool consent, const QString &token);
   Q_INVOKABLE void clearMessage();
+  Q_INVOKABLE QVariantMap keyboardPreferences() const;
+  Q_INVOKABLE bool setKeyboardPreference(const QString &key, const QVariant &value);
+  Q_INVOKABLE bool keyboardAction(const QString &action) const;
 signals:
   void sectionChanged();
   void guideChanged();

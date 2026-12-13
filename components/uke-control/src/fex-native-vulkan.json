@@ -1,0 +1,10 @@
+{
+  "Config": {
+    "Env": "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.x86_64.json"
+  },
+  "ThunksDB": {
+    "Vulkan": 0,
+    "WaylandClient": 0,
+    "drm": 0
+  }
+}

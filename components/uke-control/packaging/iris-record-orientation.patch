@@ -1,0 +1,230 @@
+diff --git a/ukectl/Cargo.toml b/ukectl/Cargo.toml
+index 85b51ad..404cadb 100644
+--- a/ukectl/Cargo.toml
++++ b/ukectl/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "ukectl"
+-version = "3.0.2"
++version = "3.1.0"
+ edition = "2021"
+ publish = false
+ license = "MIT AND Apache-2.0"
+diff --git a/ukectl/src/help.rs b/ukectl/src/help.rs
+index 6698d1d..a3650c7 100644
+--- a/ukectl/src/help.rs
++++ b/ukectl/src/help.rs
+@@ -29,7 +29,7 @@ const GROUPS: &[(&str, &str, &str)] = &[
+     ("cdc","Manual USB serial export", "cdc on|off [--persistent]"),
+     ("ethernet","Ethernet capabilities and link profiles", "ethernet status IFACE\nethernet profile IFACE auto|1000-full|100-full|10-full"),
+     ("display","Display stream, lane profiles and VRR minimum", "display cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay sensor\ndisplay content-refresh idle|restore\ndisplay content-refresh play FILE...\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
+-    ("video","Iris recording", "video iris-record NEW_FILE.mkv\n\nChoose an output or window when the desktop portal requests permission. Ctrl-C finishes the local SDR recording."),
++    ("video","Iris recording", "video iris-record NEW_FILE.mkv [--rotate 0|90|180|270] [--mirror horizontal|vertical|both]\n\nChoose an output or window when the desktop portal requests permission. Ctrl-C finishes the local SDR recording. Rotation and mirroring apply to the saved recording."),
+     ("desktop","Original desktop interfaces and KDE policies", "desktop status\ndesktop plasma\ndesktop rotation on|off\ndesktop brightness on|off\ndesktop brightness-curve status|queue-oss|queue-restore|cancel\n\nCurve requests apply before the next fresh Plasma session. Existing layout and other output preferences are preserved."),
+     ("hardware","Cached chipset, audio, media and input paths", "hardware status"),
+     ("firmware","Remote processor and SCMI diagnostics", "firmware status\nfirmware cdsp-probe\n\ncdsp-probe queries the running Uke CDSP through FastRPC and requires root."),
+diff --git a/ukectl/src/iris_record.rs b/ukectl/src/iris_record.rs
+index 98efa8b..afb11c3 100644
+--- a/ukectl/src/iris_record.rs
++++ b/ukectl/src/iris_record.rs
+@@ -21,6 +21,95 @@ const PIPELINE: &str = "pipewiresrc name=capture ! queue max-size-buffers=4 max-
+     ! v4l2h264enc name=encoder output-io-mode=mmap capture-io-mode=mmap \
+     ! video/x-h264,profile=baseline,level=(string)4 ! h264parse ! matroskamux ! fdsink name=record sync=false";
+ 
++const USAGE: &str =
++    "Usage: ukectl video iris-record NEW_FILE.mkv [--rotate 0|90|180|270] [--mirror horizontal|vertical|both]";
++
++// Linux videodev2.h and v4l2-controls.h, shared by the supported Linux architectures.
++const VIDIOC_G_CTRL: libc::c_ulong = 0xc008_561b;
++const V4L2_CID_BASE: u32 = 0x0098_0900;
++const V4L2_CID_HFLIP: u32 = V4L2_CID_BASE + 20;
++const V4L2_CID_VFLIP: u32 = V4L2_CID_BASE + 21;
++const V4L2_CID_ROTATE: u32 = V4L2_CID_BASE + 34;
++
++#[repr(C)]
++struct V4l2Control {
++    id: u32,
++    value: i32,
++}
++
++#[derive(Clone, Copy, Default)]
++struct Orientation {
++    rotation: Option<i32>,
++    mirror: Option<(bool, bool)>,
++}
++
++impl Orientation {
++    fn parse(args: &[OsString]) -> Result<Self, &'static str> {
++        let mut orientation = Self::default();
++        let pairs = args.chunks_exact(2);
++        if !pairs.remainder().is_empty() {
++            return Err(USAGE);
++        }
++        for pair in pairs {
++            match (pair[0].to_str(), pair[1].to_str()) {
++                (Some("--rotate"), value) if orientation.rotation.is_none() => {
++                    orientation.rotation = Some(match value {
++                        Some("0") => 0,
++                        Some("90") => 90,
++                        Some("180") => 180,
++                        Some("270") => 270,
++                        _ => return Err("Iris rotation must be 0, 90, 180 or 270 degrees"),
++                    });
++                }
++                (Some("--mirror"), value) if orientation.mirror.is_none() => {
++                    orientation.mirror = Some(match value {
++                        Some("horizontal") => (true, false),
++                        Some("vertical") => (false, true),
++                        Some("both") => (true, true),
++                        _ => return Err("Iris mirror must be horizontal, vertical or both"),
++                    });
++                }
++                _ => return Err(USAGE),
++            }
++        }
++        Ok(orientation)
++    }
++
++    fn controls(self) -> Option<gst::Structure> {
++        if self.rotation.is_none() && self.mirror.is_none() {
++            return None;
++        }
++        let mut controls = gst::Structure::new_empty("controls");
++        if let Some(rotation) = self.rotation {
++            controls.set("rotate", rotation);
++        }
++        if let Some((horizontal, vertical)) = self.mirror {
++            controls.set("horizontal_flip", horizontal);
++            controls.set("vertical_flip", vertical);
++        }
++        Some(controls)
++    }
++
++    fn verify(self, fd: RawFd) -> Result<(), String> {
++        let (horizontal, vertical) = self.mirror.unzip();
++        for (id, expected, name) in [
++            (V4L2_CID_ROTATE, self.rotation, "rotation"),
++            (V4L2_CID_HFLIP, horizontal.map(i32::from), "horizontal mirroring"),
++            (V4L2_CID_VFLIP, vertical.map(i32::from), "vertical mirroring"),
++        ] {
++            if let Some(expected) = expected {
++                let mut control = V4l2Control { id, value: 0 };
++                // GStreamer owns this open descriptor while the pipeline is in READY.
++                let result = unsafe { libc::ioctl(fd, VIDIOC_G_CTRL, &mut control) };
++                if result != 0 || control.value != expected {
++                    return Err(format!("The Iris encoder did not accept {name}"));
++                }
++            }
++        }
++        Ok(())
++    }
++}
++
+ struct Recording { temporary: PathBuf, destination: PathBuf, file: File }
+ 
+ impl Recording {
+@@ -84,7 +173,8 @@ fn check_encoder(encoder: &gst::Element) -> Result<(), String> {
+ struct Pipeline(gst::Pipeline);
+ impl Drop for Pipeline { fn drop(&mut self) { let _ = self.0.set_state(gst::State::Null); } }
+ 
+-async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, remote: RawFd, node: u32, file: RawFd) -> Result<(), String> {
++async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, remote: RawFd, node: u32, file: RawFd,
++    orientation: Orientation) -> Result<(), String> {
+     let element = gst::parse::launch(PIPELINE).map_err(|error| format!("GStreamer recording initialization failed: {error}"))?;
+     let pipeline = Pipeline(element.downcast::<gst::Pipeline>().map_err(|_| "The recording did not create a GStreamer pipeline")?);
+     let get = |name| pipeline.0.by_name(name).ok_or("The required GStreamer element is unavailable");
+@@ -95,6 +185,14 @@ async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, remote: R
+     source.set_property("fd", remote);
+     source.set_property("path", node.to_string());
+     sink.set_property("fd", file);
++    if let Some(controls) = orientation.controls() {
++        if encoder.find_property("extra-controls").is_none() || encoder.find_property("device-fd").is_none() {
++            return Err("The Iris encoder does not expose orientation controls".into());
++        }
++        encoder.set_property("extra-controls", controls);
++        pipeline.0.set_state(gst::State::Ready).map_err(|_| "Cannot open the Iris encoder")?;
++        orientation.verify(encoder.property::<i32>("device-fd"))?;
++    }
+     let bus = pipeline.0.bus().ok_or("The capture pipeline has no status bus")?;
+     let poll = bus.pollfd();
+     if poll < 0 { return Err("Cannot observe GStreamer recording".into()); }
+@@ -146,7 +244,7 @@ async fn request<T, E: std::fmt::Display>(signal: &AsyncFd<BorrowedFd<'_>>, stop
+     }
+ }
+ 
+-async fn session(recording: &Recording, stopped: &Signals) -> Result<(), String> {
++async fn session(recording: &Recording, stopped: &Signals, orientation: Orientation) -> Result<(), String> {
+     // The signal guard retains its descriptor for the entire session.
+     let signal = unsafe { AsyncFd::register_with_interest(stopped.fd.as_fd(), Interest::READABLE) }
+         .map_err(|_| "Cannot observe recording interruption")?;
+@@ -164,14 +262,15 @@ async fn session(recording: &Recording, stopped: &Signals) -> Result<(), String>
+         let node = stream.pipe_wire_node_id();
+         if node == 0 { return Err("The portal did not return a valid PipeWire stream".into()); }
+         let remote = request(&signal, stopped, method, portal.open_pipe_wire_remote(&session, OpenPipeWireRemoteOptions::default())).await?;
+-        capture(&signal, stopped, remote.as_raw_fd(), node, recording.file.as_raw_fd()).await
++        capture(&signal, stopped, remote.as_raw_fd(), node, recording.file.as_raw_fd(), orientation).await
+     }.await;
+     let _ = tokio::time::timeout(method, session.close()).await;
+     outcome
+ }
+ 
+ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
+-    let [destination] = args else { return Err(("Usage: ukectl video iris-record NEW_FILE.mkv".into(), 64)); };
++    let Some((destination, options)) = args.split_first() else { return Err((USAGE.into(), 64)); };
++    let orientation = Orientation::parse(options).map_err(|error| (error.into(), 64))?;
+     if unsafe { libc::getuid() } == 0 { return Err(("Run Iris recording as the active desktop user".into(), 64)); }
+     let record = || -> Result<(), String> {
+         let signals = Signals::new()?;
+@@ -179,7 +278,7 @@ pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
+         gst::init().map_err(|error| format!("GStreamer is unavailable: {error}"))?;
+         let runtime = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build()
+             .map_err(|error| format!("Cannot launch the screen capture session: {error}"))?;
+-        runtime.block_on(session(&recording, &signals))?;
++        runtime.block_on(session(&recording, &signals, orientation))?;
+         recording.publish()
+     };
+     record().map(|()| 0).map_err(|error| (error, 1))
+@@ -199,4 +298,27 @@ mod tests {
+         assert!(PIPELINE.contains("width=1920,height=1080,framerate=30/1,colorimetry=bt709"));
+         assert!(PIPELINE.contains("profile=baseline,level=(string)4"));
+     }
++
++    #[test]
++    fn sends_requested_orientation_to_v4l2() {
++        gst::init().unwrap();
++        assert!(Orientation::parse(&[]).unwrap().controls().is_none());
++        let options = ["--mirror", "horizontal", "--rotate", "270"].map(OsString::from);
++        let controls = Orientation::parse(&options).unwrap().controls().unwrap();
++        assert_eq!(controls.get::<i32>("rotate").unwrap(), 270);
++        assert!(controls.get::<bool>("horizontal_flip").unwrap());
++        assert!(!controls.get::<bool>("vertical_flip").unwrap());
++
++        for args in [
++            &["--rotate", "45"][..],
++            &["--mirror", "off"],
++            &["--rotate", "90", "--rotate", "270"],
++            &["--mirror", "both", "--mirror", "vertical"],
++            &["--mirror"],
++            &["--unknown", "90"],
++        ] {
++            let options: Vec<_> = args.iter().copied().map(OsString::from).collect();
++            assert!(Orientation::parse(&options).is_err());
++        }
++    }
+ }
+diff --git a/ukectl/tests/check-installed-cli.sh b/ukectl/tests/check-installed-cli.sh
+index 79731b0..2451cc3 100644
+--- a/ukectl/tests/check-installed-cli.sh
++++ b/ukectl/tests/check-installed-cli.sh
+@@ -38,6 +38,11 @@ if [[ $# == 4 ]]; then
+     [[ $("$terminal" --version) == "uke-control $version" ]]
+     cmp <("$native" --json --version) <("$entry" --json --version)
+     "$entry" tui --help | grep -F -- '--fixture FILE'
++    "$native" video iris-record --help | grep -F -- '--rotate 0|90|180|270'
++    rc=0
++    "$native" video iris-record "$work/invalid.mkv" --rotate 45 2>"$work/iris-error" || rc=$?
++    [[ $rc == 64 && ! -e $work/invalid.mkv ]]
++    grep -F 'Iris rotation must be 0, 90, 180 or 270 degrees' "$work/iris-error"
+     printf 'PASS: the native CLI and terminal aliases share the Uke Control executable\n'
+     if [[ $version == 3.* ]]; then
+         for name in packages tests ssc-discovery ssc-sample uke-content-refresh uke-iris-record; do

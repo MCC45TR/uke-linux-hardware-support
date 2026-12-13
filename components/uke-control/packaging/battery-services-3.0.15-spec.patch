@@ -1,0 +1,101 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -12,7 +12,7 @@
+ BuildRequires: pkgconfig(libspa-0.2) pipewire pipewire-libs pipewire-utils wireplumber dbus-daemon
+ ExclusiveArch: aarch64
+ SourceLicense: MIT AND Apache-2.0 AND GPL-3.0-or-later AND GPL-2.0-only AND (GPL-2.0-only WITH Linux-syscall-note) AND BSD-2-Clause AND BSD-3-Clause AND GPL-2.0-or-later
+-BuildRequires: dbus-daemon jq lua
++BuildRequires: dbus-daemon jq lua systemd-tools
+ BuildRequires: /usr/bin/busctl
+ BuildRequires: e2fsprogs dosfstools f2fs-tools
+ BuildRequires: gcc-c++ make pkgconfig(libdrm) pkgconfig(libsystemd) >= 257
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.14
++%global uke_control_version 3.0.15
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -498,7 +498,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo fff7ec1f0a793b749cca8fed1b2c5df04ce7ff1eabcb3952e60372c07e5386c9 "%{SOURCE144}" | sha256sum -c --strict
++echo 2e0b1db3f8d2c95f703da406ab1d9586f0f6bac16dc8139d1d8676af3098fdc2 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1366,9 +1366,6 @@
+  "$PWD/redhat-linux-build/libuke_adreno.so" %{_builddir}/uke-control-adaptive-overlay/adaptive-services.json \
+  %{_builddir}/uke-control-adaptive/plugin-elf.requires
+ )
+-battery_runtime=%{_builddir}/uke-control-battery/runtime
+-make -C "$battery_runtime" CXX="%{__cxx}" CXXFLAGS="%{build_cxxflags}" LDFLAGS="%{build_ldflags}" "$battery_runtime/build/uke-battery" "$battery_runtime/build/uke-offline-charge"
+-for binary in uke-battery uke-offline-charge;do readelf -h "$battery_runtime/build/$binary" | grep -F AArch64;done
+ boot_charge=%{_builddir}/uke-control-boot-charge58
+ printf '%%s  %%s\n' 355e11cb2de0be4af16711236c1ab3c4c9a9b063014c415a1a7fcf9db6ad6f76 %{SOURCE118} | sha256sum -c --strict --quiet -
+ mkdir "$boot_charge"
+@@ -1557,8 +1554,10 @@
+ done
+ install -Dm644 "$adaptive/LICENSE" %{buildroot}/usr/share/licenses/uke-adaptive-display/LICENSE
+ battery_runtime=%{_builddir}/uke-control-battery/runtime
+-install -Dm755 "$battery_runtime/build/uke-battery" %{buildroot}%{_bindir}/uke-battery
+-install -Dm755 "$battery_runtime/build/uke-offline-charge" %{buildroot}%{_libexecdir}/uke-offline-charge
++install -Dm755 %{_builddir}/ukectl/target/release/uke-battery %{buildroot}%{_bindir}/uke-battery
++cmp %{_builddir}/ukectl/target/release/uke-battery %{buildroot}%{_bindir}/uke-battery
++install -Dm755 %{_builddir}/ukectl/target/release/uke-offline-charge %{buildroot}%{_libexecdir}/uke-offline-charge
++cmp %{_builddir}/ukectl/target/release/uke-offline-charge %{buildroot}%{_libexecdir}/uke-offline-charge
+ for unit in uke-battery.service uke-offline-charge.service uke-offline-charge.target;do
+  install -Dm644 "$battery_runtime/packaging/systemd/$unit" %{buildroot}%{_unitdir}/$unit
+ done
+@@ -2350,6 +2349,37 @@
+ grep -Fx 'uke-install-profile: Usage: uke-install-profile initialize|reconcile|status|check|grow|clock-save|clock-save-required|clock-restore|clock-counter-check|rtc-sync|rtc-check' install-profile-usage.txt
+ printf 'Rust install profile guards and installed linkage passed\n'
+ )
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --lib battery_collector:: -- --nocapture
++cargo test --offline --target-dir target --lib battery_model:: -- --nocapture
++binary=%{buildroot}%{_bindir}/uke-battery
++readelf -h "$binary" | grep -E 'Machine:.*AArch64'
++readelf -d "$binary" > battery-observer-linkage.txt
++if grep -Fq 'libstdc++.so' battery-observer-linkage.txt; then exit 1; fi
++fixture=%{_builddir}/uke-control-battery/runtime/tests/battery-collector.sh
++test "$(grep -c '^make .*uke-battery"$' "$fixture")" -eq 1
++sed '/^make .*uke-battery"$/c mkdir -p "$work/build"\nln -s -- "$UKE_BATTERY_FIXTURE_BINARY" "$work/build/uke-battery"' \
++    "$fixture" > "${fixture%.sh}-rust.sh"
++UKE_BATTERY_FIXTURE_BINARY="$binary" bash "${fixture%.sh}-rust.sh"
++timeout --kill-after=2s 30s dbus-run-session -- bash tests/battery-observer-private-bus.sh "$binary"
++printf 'Rust battery observer fixtures and installed linkage passed\n'
++)
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --lib offline_ -- --nocapture
++cargo test --offline --target-dir target --lib drm::offline:: -- --nocapture
++cargo test --offline --target-dir target --bin offline-target-generator -- --nocapture
++%{__cc} %{build_cflags} -std=gnu17 -Wall -Wextra -Werror $(pkg-config --cflags libdrm) tests/offline-charge-abi.c %{build_ldflags} -o offline-charge-abi
++./offline-charge-abi
++binary=%{buildroot}%{_libexecdir}/uke-offline-charge
++readelf -h "$binary" | grep -E 'Machine:.*AArch64'
++readelf -d "$binary" > offline-charge-linkage.txt
++grep -F libdrm.so offline-charge-linkage.txt
++if grep -Fq 'libstdc++.so' offline-charge-linkage.txt; then exit 1; fi
++"$binary" --status | jq -e '.kind == "uke_offline_charge_boot" and (.firmware_set_performed | not)'
++printf 'Rust offline charge fixtures and installed linkage passed\n'
++)
+ mapfile -t rollback_sources < <(find %{_builddir}/uke-control-2.8.1/work -type f -path '*/tests/rollback.cpp')
+ test ${#rollback_sources[@]} = 1
+ g++ -std=c++20 -O2 -UNDEBUG -Wall -Wextra -Werror "${rollback_sources[0]}" -o %{_builddir}/rollback-cli-contract
+@@ -5351,6 +5381,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.15-1
++- Use the Rust observer for battery snapshots, model output and the on-demand Battery1 service.
++- Use Rust for the offline charging screen, sampled status and guarded power actions.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.14-1
+ - Maintain installation profiles, filesystem reconciliation and guarded clock services with the Rust helper.
+ 

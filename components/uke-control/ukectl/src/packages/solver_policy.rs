@@ -242,7 +242,7 @@ pub(super) fn plan<'a>(installed: &'a [Package<'a>], available: &'a [Package<'a>
     repository: &str, selected: &str, dist: &str, synchronize: bool) -> Result<Plan<'a>, String> {
     let source: Vec<_> = available.iter().filter(|package| package.repository == repository).collect();
     let mut plan = Plan::default();
-    if selected == "unstable" {
+    if selected == "dev" {
         let meta = source.iter().filter(|item| item.name == "uke-core-meta");
         plan.fedora_returns = meta.clone().any(|item| item.provides("uke-core-meta(fedora-returns-v1)", Some("1")));
         plan.cxx_return = plan.fedora_returns && meta.clone().any(|item| item.provides("uke-core-meta(fedora-cxx-runtime-v1)", Some("1")));
@@ -307,7 +307,7 @@ pub(super) fn plan<'a>(installed: &'a [Package<'a>], available: &'a [Package<'a>
     }
     if !missing.is_empty() { return Err(format!("Target channel {selected} is incomplete. Missing replacements:\n{}", missing.into_iter().collect::<Vec<_>>().join("\n"))); }
     if installed.iter().any(|package| package.name == KERNEL || package.name == format!("{KERNEL}-core")) {
-        plan.select_kernel(installed, &source, selected == "unstable", synchronize)?;
+        plan.select_kernel(installed, &source, selected == "dev", synchronize)?;
     }
     Ok(plan)
 }
@@ -330,9 +330,9 @@ mod tests {
         let available = record(KERNEL, "7.3.6", "40.fc46", "uke-linux-unstable", "");
         let available = Package::parse(&available).unwrap();
         let repos = BTreeSet::from(["uke-linux-unstable".into()]);
-        let fixed = plan(&installed, &available, &repos, "uke-linux-unstable", "unstable", ".fc46", false).unwrap();
+        let fixed = plan(&installed, &available, &repos, "uke-linux-unstable", "dev", ".fc46", false).unwrap();
         assert_eq!(fixed.kernel_retention_reason, Some("installed_kernel_current_or_newer"));
         assert_eq!(fixed.selected_release, Some("7.3.6-41-unstable"));
-        assert!(plan(&installed, &available, &repos, "uke-linux-unstable", "unstable", ".fc46", true).is_err());
+        assert!(plan(&installed, &available, &repos, "uke-linux-unstable", "dev", ".fc46", true).is_err());
     }
 }

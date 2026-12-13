@@ -140,6 +140,10 @@ fn require_full_capacity(capacity: u64, geometry: &Geometry) -> Result<u64, Stri
     Ok(filesystem)
 }
 
+fn physical_uke_profile(output: &[u8]) -> bool {
+    matches!(output, b"userdata\n" | b"linux\n")
+}
+
 pub fn verify() -> Result<String, String> {
     const ROOT_REQUIRED: &str = "Mounted ext4 root required";
     const IDENTITY_REQUIRED: &str = "Cannot verify the mounted root partition identity and capacity";
@@ -162,8 +166,8 @@ pub fn verify() -> Result<String, String> {
         Duration::from_secs(5),
         256,
     );
-    if !matches!(profile, Ok((status, output)) if status.success() && output == b"userdata\n") {
-        return Err("Verified physical Uke userdata root required".into());
+    if !matches!(profile, Ok((status, output)) if status.success() && physical_uke_profile(&output)) {
+        return Err("Verified physical Uke root required".into());
     }
     let number = mounted.dev();
     let path = format!("/dev/block/{}:{}", libc::major(number), libc::minor(number));
@@ -191,6 +195,15 @@ pub fn verify() -> Result<String, String> {
 mod tests {
     use super::*;
     use std::io::{Seek, SeekFrom, Write};
+
+    #[test]
+    fn accepts_the_two_physical_fedora_root_profiles() {
+        assert!(physical_uke_profile(b"userdata\n"));
+        assert!(physical_uke_profile(b"linux\n"));
+        assert!(!physical_uke_profile(b"linux\nuserdata\n"));
+        assert!(!physical_uke_profile(b"linux"));
+        assert!(!physical_uke_profile(b"android\n"));
+    }
 
     #[test]
     fn validates_mount_type_and_device_identity() {

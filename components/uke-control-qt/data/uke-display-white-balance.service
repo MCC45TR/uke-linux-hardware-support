@@ -1,0 +1,10 @@
+[Unit]
+Description=Restore the Uke display white balance
+After=systemd-modules-load.service
+ConditionPathExists=/var/lib/uke-control/display-white-balance
+ConditionPathExists=/sys/module/panel_xiaomi_o82/parameters/white_balance
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/uke-control-qt/display-white-balance restore
+TimeoutStartSec=5s

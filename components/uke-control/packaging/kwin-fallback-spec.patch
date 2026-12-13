@@ -1,0 +1,29 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -466,7 +466,10 @@
+ Source156: uke-microphone.lua
+ Source157: 96-uke-microphone-policy.conf
+ Source158: wireplumber-microphone.sh
+ Source159: uke-userdata-stage.service
++Source160: uke-kwin-fallback
++Source161: kwin-fallback.sh
++Requires: /usr/bin/busctl /usr/bin/cmp
+ BuildRequires: pkgconfig(wireplumber-0.5) pkgconfig(gobject-2.0)
+ # The module is loaded by the optional original WirePlumber process.
+ %global __requires_exclude ^libwireplumber-0[.]5[.]so[.]0.*$
+@@ -1503,3 +1506,4 @@
+ %install
++install -Dpm755 %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+ cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1947,3 +1951,5 @@
+ %check
++cmp %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
++bash %{SOURCE161} %{buildroot}%{_bindir}/uke-kwin-fallback
+ rustc --edition=2021 --test %{SOURCE155} -o %{_builddir}/wireplumber-microphone-test
+ %{_builddir}/wireplumber-microphone-test
+@@ -4523,3 +4529,4 @@
+ %files
++%{_bindir}/uke-kwin-fallback
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record

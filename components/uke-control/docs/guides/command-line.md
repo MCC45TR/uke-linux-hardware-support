@@ -1,13 +1,14 @@
 # Command-line interface
 
-30 October 2026, Control 2.5.1: an interactive `uke-control` invocation without
-operands opens the TUI. Redirection retains help output; `--json` requires a
-command. `uke-control --help` always shows the command reference.
+The Uke Control 3.0.0 package includes the Rust command line and guided terminal
+interface. Run `uke-control tui` or enter `uke-control` without operands in an
+interactive terminal. Redirected invocations show help, and `--json` requires a
+command. `uke-control --help` shows the command reference. Existing `ukectl`
+invocations use the same executable.
 
-30 October 2026, Control 2.5: `uke-control tui` opens the optional guided C++
-terminal interface. `actions [describe ID|plan ID KEY=VALUE...] --json` exposes
-the same versioned bilingual catalog and validated plans without device access
-or execution. See [the terminal and frontend API guide](terminal-interface.md).
+`actions [describe ID|plan ID KEY=VALUE...] --json` exposes the versioned
+bilingual catalog and validated plans. See the
+[terminal and frontend API guide](terminal-interface.md).
 
 25 October 2026. Control 2.0 defaults to readable terminal output, including when
 stdout is redirected or piped. Structured output requires an explicit `--json`.
@@ -93,6 +94,7 @@ Completion metadata and help share one command registry. Bash completion reads
 that metadata and never runs an actuator. `usb transition status` reports the
 current-boot inhibit receipt; root-only `usb transition recover` clears a receipt
 only after stable, verified disconnected state. It does not change a USB role.
+
 The existing module-loader hook requests and strictly validates the one-field
 JSON minimum-frequency response; it adds no general parser or Python dependency.
 
@@ -119,6 +121,17 @@ policy. Neither command installs an operating system.
 | `sudo uke-control wake set double-tap on` | Save supported wake permission; use `off` to disable it. |
 | `uke-control nfc status` | Linux NFC controllers, rfkill state and configured FM19511 tag interfaces. |
 | `sudo uke-control nfc on` / `off` | Unblock/block one uniquely identified NFC radio. No polling or tag-memory writing. |
+| `ukectl thp status --json` | Read the kernel policy for each supported anonymous large-page size. |
+| `sudo ukectl thp set-size 64 madvise` | Make 64 KiB pages available to applications that advise them when the kernel supports that size. Use `sudo ukectl thp set-size 64 never` to revert a previously disabled size. The setting lasts until reboot. |
+| `ukectl thp run advised -- COMMAND` / `ukectl thp run off -- COMMAND` | Restrict THP to explicitly advised memory or disable THP for a newly launched application and its children. Linux chooses the allocated page size according to the application hints and the enabled kernel sizes. |
+| `ukectl cpu-boost run 20 1500 -- COMMAND` | Give a newly launched foreground application a 20% utilization hint for its first 1.5 seconds. The temporary user service inherits the desktop connection and applies the hint to newly created threads. |
+| `sudo ukectl pm-qos hold PID 100 2000` | Request a 100 µs CPU idle latency target for up to two seconds while the invoking user's process exists. Use `sudo ukectl pm-qos status --json` to read the current aggregate. |
+
+The CPU boost supports 5–40% for 100–5000 ms. It requires a systemd user
+manager, cgroup v2 and kernel utilization clamping. After the interval,
+the application's cgroup is frozen briefly while inherited hints are removed.
+The selected application continues under its normal CPU policy. It should
+remain a foreground process and run without elevated privileges.
 
 Readable default output and explicit `--json` are retained. Missing individual-cell
 telemetry produces an unavailable result; pack health and equal-share estimates
@@ -141,3 +154,28 @@ Double-tap requires the bound `nt36532-uke-thp` driver, its explicit
 `gesture_wake_armed` interface and a valid wake permission. Saved permission and
 currently armed state are separate. The client adds no panel power policy,
 gesture packets or firmware commands. Actual suspend/wake requires tablet testing.
+
+## Desktop notification light
+
+On a supported tablet, use Uke Control’s notification light page or run
+these commands as the signed-in desktop user.
+
+```sh
+ukectl led notifications status
+ukectl led notifications set on blink accent 4 3
+ukectl led notifications preview
+ukectl led notifications set on breathe '#a05aff' 6 5
+ukectl led notifications off
+```
+
+Choose `steady`, `blink` or `breathe`, followed by `accent` or a non-black
+RGB colour, brightness from 1 to 8, and duration from 1 to 10 seconds.
+The accent follows the desktop settings portal and falls back to blue.
+Use `on` to resume with the saved settings.
+
+This per-user feature starts disabled. When enabled, it observes standard
+desktop Notify and GTK AddNotification requests on the session bus, even
+when a desktop suppresses banners. It uses only message headers and does
+not store notification text. The session must allow filtered monitoring.
+Notifications during an active pattern are grouped. A manual light, colour
+test or kernel warning takes priority. Preview uses the same limits.

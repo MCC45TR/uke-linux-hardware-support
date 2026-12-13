@@ -19,7 +19,13 @@ use super::screen::Screen;
 use super::Snapshot;
 
 #[derive(Debug, Eq, PartialEq)]
-enum Request { Status, Run }
+enum Request { Status, Run, RunInitrd }
+
+#[derive(Clone, Copy)]
+enum BootPhase { FedoraRoot, Initrd }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PowerAction { Start, PowerOff }
 
 fn parse(mut arguments: impl Iterator<Item = OsString>) -> Option<Request> {
     let argument = arguments.next()?;
@@ -27,15 +33,40 @@ fn parse(mut arguments: impl Iterator<Item = OsString>) -> Option<Request> {
     match argument.to_str()? {
         "--status" => Some(Request::Status),
         "--run" => Some(Request::Run),
+        "--run-initrd" => Some(Request::RunInitrd),
         _ => None,
     }
 }
 
-fn power_action(action: &'static str, failure: &'static str) -> io::Result<()> {
-    let changed = Command::new("/usr/bin/systemctl").arg0("systemctl").args(["--no-block", action])
+fn power_action(action: PowerAction, phase: BootPhase) -> io::Result<()> {
+    let resume = matches!((action, phase), (PowerAction::Start, BootPhase::Initrd));
+    let cancel_resume = || {
+        let _ = std::fs::remove_file(Path::new("/").join(offline_boot::INITRD_CONTINUE));
+    };
+    let args: &[&str] = match (action, phase) {
+        (PowerAction::Start, BootPhase::Initrd) => {
+            offline_boot::mark_initrd_continue(Path::new("/"))?;
+            // Regeneration lifts the charger-only root-mount mask after the
+            // explicit request. PID 1 then runs the existing initrd path.
+            if !Command::new("/usr/bin/systemctl").arg("daemon-reload")
+                .status().is_ok_and(|status| status.success())
+            {
+                cancel_resume();
+                return Err(io::Error::other("offline_charge_generator_reload_failed"));
+            }
+            &["--no-block", "isolate", "initrd.target"]
+        }
+        (PowerAction::Start, BootPhase::FedoraRoot) => &["--no-block", "reboot"],
+        (PowerAction::PowerOff, _) => &["--no-block", "poweroff"],
+    };
+    let changed = Command::new("/usr/bin/systemctl").arg0("systemctl").args(args)
         .status().is_ok_and(|status| status.success());
     if !changed {
-        return Err(io::Error::other(failure));
+        if resume {
+            cancel_resume();
+            let _ = Command::new("/usr/bin/systemctl").arg("daemon-reload").status();
+        }
+        return Err(io::Error::other("offline_charge_power_request_failed"));
     }
     Ok(())
 }
@@ -49,8 +80,13 @@ fn wait(waiters: &mut [libc::pollfd], timeout: libc::c_int) -> io::Result<()> {
     Ok(())
 }
 
-fn charge_screen() -> io::Result<()> {
-    super::locale::initialize();
+fn charge_screen(phase: BootPhase) -> io::Result<()> {
+    let language = if matches!(phase, BootPhase::Initrd) {
+        Some(offline_boot::initrd_language(Path::new("/")))
+    } else {
+        None
+    };
+    super::locale::initialize(language);
     let _mask = SignalMask::block_termination()?;
     let termination = Termination::open()?;
     if Path::new("/run/plymouth/pid").exists() {
@@ -58,14 +94,18 @@ fn charge_screen() -> io::Result<()> {
         quit.args(["quit", "--retain-splash"]);
         process::report(&mut quit, Duration::from_secs(2), 4096);
     }
-    run_session(Path::new("/"), &termination, power_action)
+    // Release the DRM client and close input descriptors before activating the root path.
+    match run_session(Path::new("/"), &termination, language)? {
+        Some(action) => power_action(action, phase),
+        None => Ok(()),
+    }
 }
 
 fn run_session(
     root: &Path,
     termination: &Termination,
-    mut power: impl FnMut(&'static str, &'static str) -> io::Result<()>,
-) -> io::Result<()> {
+    language: Option<&'static str>,
+) -> io::Result<Option<PowerAction>> {
     let dimensions = (Screen::WIDTH as usize, Screen::HEIGHT as usize);
     let sys = root.join("sys");
     let dri = root.join("dev/dri");
@@ -106,11 +146,11 @@ fn run_session(
         }
         if session.boot_requested(now) {
             if let Some((display, _)) = &display { display.blank(false); }
-            return power("reboot", "normal_boot_request_failed");
+            return Ok(Some(PowerAction::Start));
         }
         if let Some(sample) = sampler.update(now, || sampler::sample(&sys)) {
             if session.poweroff_requested(&sample, now) {
-                return power("poweroff", "poweroff_request_failed");
+                return Ok(Some(PowerAction::PowerOff));
             }
             let capacity = if sample.valid { sample.percent.to_string() } else { "unknown".into() };
             let state = format!("{capacity}/{}/{}", String::from_utf8_lossy(&sample.status), String::from_utf8_lossy(&sample.health));
@@ -151,7 +191,7 @@ fn run_session(
             } else {
                 next_display_probe = Some(now + Duration::from_millis(250));
                 if let Ok(Some(mut panel)) = OfflineDisplay::open(&dri, dimensions) {
-                    let mut screen = Screen::new();
+                    let mut screen = Screen::new(language);
                     screen.render(&snapshot);
                     if panel.show(&screen.pixels, dimensions.0, dimensions.1).is_ok() {
                         rendered = snapshot.clone();
@@ -204,25 +244,33 @@ fn run_session(
         }
     }
     if let Some((display, _)) = &display { display.blank(false); }
-    Ok(())
+    Ok(None)
 }
 
 fn execute(request: Request) -> io::Result<()> {
-    let mode = offline_boot::mode(Path::new("/")).map_err(io::Error::other)?;
     if request == Request::Status {
+        let mode = offline_boot::mode(Path::new("/")).map_err(io::Error::other)?;
         let mut output = io::stdout().lock();
         return writeln!(output, "{{\"schema_version\":1,\"kind\":\"uke_offline_charge_boot\",\"charger_boot\":{},\"conflicting_signal\":{},\"firmware_set_performed\":false,\"physical_offline_charging_qualified\":false}}",
             mode == Mode::Charger, mode == Mode::Invalid);
     }
-    if unsafe { libc::geteuid() } != 0 || mode != Mode::Charger || !Path::new("/run/uke-offline-charge").exists() {
+    if unsafe { libc::geteuid() } != 0 {
         return Err(io::Error::other("charger_boot_required"));
     }
-    charge_screen()
+    let root = Path::new("/");
+    let phase = match request {
+        Request::RunInitrd if offline_boot::admit_initrd_charger(root, 0).map_err(io::Error::other)? => BootPhase::Initrd,
+        Request::Run if !root.join("etc/initrd-release").exists()
+            && offline_boot::mode(root).map_err(io::Error::other)? == Mode::Charger
+            && !offline_boot::trusted_continue(root, 0) && root.join("run/uke-offline-charge").exists() => BootPhase::FedoraRoot,
+        _ => return Err(io::Error::other("charger_boot_required")),
+    };
+    charge_screen(phase)
 }
 
 pub fn run() -> u8 {
     let Some(request) = parse(std::env::args_os().skip(1)) else {
-        eprintln!("Usage: uke-offline-charge --status | --run");
+        eprintln!("Usage: uke-offline-charge --status | --run | --run-initrd");
         return 2;
     };
     if let Err(error) = execute(request) {
@@ -259,9 +307,7 @@ mod tests {
         let _mask = SignalMask::block_termination().unwrap();
         let termination = Termination::open().unwrap();
         let began = Instant::now();
-        let mut actions = Vec::new();
-        run_session(&scratch.0, &termination, |action, _| { actions.push(action); Ok(()) }).unwrap();
-        assert_eq!(actions, ["poweroff"]);
+        assert_eq!(run_session(&scratch.0, &termination, None).unwrap(), Some(PowerAction::PowerOff));
         assert!(began.elapsed() >= Duration::from_secs(3));
         assert!(began.elapsed() < Duration::from_secs(15));
     }
@@ -271,6 +317,7 @@ mod tests {
         let parse = |arguments: &[&str]| parse(arguments.iter().copied().map(OsString::from));
         assert_eq!(parse(&["--status"]), Some(Request::Status));
         assert_eq!(parse(&["--run"]), Some(Request::Run));
+        assert_eq!(parse(&["--run-initrd"]), Some(Request::RunInitrd));
         assert_eq!(parse(&[]), None);
         assert_eq!(parse(&["--run", "--status"]), None);
         assert_eq!(parse(&["--reboot"]), None);

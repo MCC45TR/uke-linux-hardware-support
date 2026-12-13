@@ -1,0 +1,57 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.7
++%global uke_control_version 3.0.8
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -519,7 +519,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo fa3cf24c0cb3ab3d607a5ee5cc7382d0fd14a6f982f8aa10965bc04d55c0356c "%{SOURCE144}" | sha256sum -c --strict
++echo 563bd855f8ff6712c270fd600c3fcca46647f025a573045d47acf3feab74883a "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1610,7 +1610,8 @@
+ udevadm verify --no-summary "$startup/80-uke-charge-protection.rules"
+ install -Dm644 "$startup/80-uke-charge-protection.rules" %{buildroot}%{_udevrulesdir}/80-uke-charge-protection.rules
+ install -Dm644 "$startup/uke-charge-protection.service" %{buildroot}%{_unitdir}/uke-charge-protection.service
+-install -Dm755 "$startup/uke-control-audio-reprobe" %{buildroot}%{_libexecdir}/uke-control-audio-reprobe
++install -Dm755 %{_builddir}/ukectl/target/release/uke-control-audio-reprobe %{buildroot}%{_libexecdir}/uke-control-audio-reprobe
++cmp %{_builddir}/ukectl/target/release/uke-control-audio-reprobe %{buildroot}%{_libexecdir}/uke-control-audio-reprobe
+ install -Dm644 "$startup/uke-control-audio-reprobe.service" %{buildroot}%{_userunitdir}/uke-control-audio-reprobe.service
+ install -Dm644 "$startup/uke-control-audio-reprobe.timer" %{buildroot}%{_userunitdir}/uke-control-audio-reprobe.timer
+ ln -s ../uke-control-audio-reprobe.timer %{buildroot}%{_userunitdir}/graphical-session.target.wants/uke-control-audio-reprobe.timer
+@@ -1905,7 +1906,15 @@
+ %check
+ test "$(readlink %{buildroot}/usr/lib/systemd/system/sysinit.target.wants/uke-clock-restore.service)" = ../uke-clock-restore.service
+ cmp %{_builddir}/uke-control-journal-boot-order/uke-clock-restore.service %{buildroot}/usr/lib/systemd/system/uke-clock-restore.service
+-bash %{_builddir}/uke-control-startup-fixes/check-audio-reprobe.sh %{buildroot}%{_libexecdir}/uke-control-audio-reprobe
++bash %{_builddir}/uke-control-startup-fixes/check-audio-reprobe.sh %{_builddir}/uke-control-startup-fixes/uke-control-audio-reprobe
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-control-audio-reprobe -- --nocapture
++readelf -h %{buildroot}%{_libexecdir}/uke-control-audio-reprobe | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}%{_libexecdir}/uke-control-audio-reprobe > audio-reprobe-linkage.txt
++if grep -F 'libstdc++' audio-reprobe-linkage.txt; then exit 1; fi
++printf 'Rust audio reprobe fixtures and installed linkage passed\n'
++)
+ test "$(readlink %{buildroot}%{_userunitdir}/graphical-session.target.wants/uke-control-audio-reprobe.timer)" = ../uke-control-audio-reprobe.timer
+ grep -Fx 'BindsTo=sys-subsystem-power_supply-devices-qcom\x2dbattmgr\x2dbat.device sys-subsystem-power_supply-devices-qcom\x2dbattmgr\x2dusb.device' %{buildroot}%{_unitdir}/uke-charge-protection.service
+ generator=%{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -5251,6 +5260,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.8-1
++- Recover incomplete internal audio profiles through the Rust session helper.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.7-1
+ - Use Rust for Bluetooth and WLAN factory address admission and provisioning.
+ 

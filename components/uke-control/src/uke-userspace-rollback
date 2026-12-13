@@ -1,0 +1,380 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Retain and stage an approved Fedora userspace cohort.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+usage() {
+    cat >&2 <<'USAGE'
+Usage:
+  uke-userspace-rollback inventory APPROVED_ROOT ARCH PACKAGE [PACKAGE...]
+  uke-userspace-rollback capture APPROVED_ROOT ARCH RPM_DIR BUNDLE MAX_BYTES PACKAGE [PACKAGE...]
+  uke-userspace-rollback preview CURRENT_ROOT BUNDLE MANIFEST_SHA256
+  uke-userspace-rollback stage OFFLINE_ROOT BUNDLE MANIFEST_SHA256 OUTPUT MAX_BYTES
+  uke-userspace-rollback verify OFFLINE_ROOT BUNDLE MANIFEST_SHA256
+
+Use offline Fedora RPM database snapshots for APPROVED_ROOT and CURRENT_ROOT.
+Stage requires a complete offline root and applies the rollback to a new copy.
+Verify checks the installed cohort and its signed RPM payload in an offline root.
+USAGE
+    exit 64
+}
+
+readonly dbpath=/usr/lib/sysimage/rpm
+readonly query=$'%{name}\t%{epoch}\t%{version}\t%{release}\t%{arch}\n'
+readonly rpm_query=$'%{NAME}\t%{EPOCHNUM}\t%{VERSION}\t%{RELEASE}\t%{ARCH}\n'
+readonly max_packages=4096
+scratch=
+staging=
+packages=()
+trap 'if [[ -n $scratch ]]; then rm -rf --one-file-system -- "$scratch"; fi
+      if [[ -n $staging ]]; then rm -rf --one-file-system -- "$staging"; fi' EXIT
+
+valid_arch() { [[ $1 == aarch64 || $1 == x86_64 ]]; }
+
+# Load only the snapshot's RPM database and trust material. Use an empty DNF
+# repo directory and disable plugins, including automatic boot integration.
+clone_database() {
+    local root db special
+    root=$(realpath -e -- "$1")
+    [[ $root != / ]] || die 'A live host root is not an offline RPM database snapshot.'
+    db=$root$dbpath
+    [[ $(realpath -e -- "$db") == "$db" && -f $db/rpmdb.sqlite && ! -L $db/rpmdb.sqlite ]] ||
+        die 'Expected a Fedora sqlite RPM database in the snapshot.'
+    special=$(find "$db" -mindepth 1 ! -type d ! -type f -print -quit)
+    [[ -z $special ]] ||
+        die 'Only regular RPM database files are supported.'
+    scratch=$(mktemp -d)
+    mkdir -p "$scratch/root/usr/lib/sysimage" "$scratch/repos"
+    cp -R --reflink=auto -- "$db" "$scratch/root$dbpath"
+}
+
+dnf_local() {
+    dnf5 -C --no-plugins --setopt=reposdir="$scratch/repos" \
+        --installroot="$scratch/root" --releasever=rawhide --forcearch="$arch" "$@"
+}
+
+row_id() {
+    local name=$1 epoch=$2 version=$3 release=$4 platform=$5
+    [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ &&
+       $epoch =~ ^[0-9]+$ &&
+       $version =~ ^[A-Za-z0-9._+~^]+$ &&
+       $release =~ ^[A-Za-z0-9._+~^]+$ &&
+       ( $platform == "$arch" || $platform == noarch ) ]] || return 1
+    case "$name" in
+        gpg-pubkey|kernel|kernel-*|senemos-uke-linux-kernel-*|grub*|shim*|dracut*|systemd-boot*|uke-verified-rescue*|uke-boot*)
+            return 1
+            ;;
+    esac
+    printf '%s-%s:%s-%s.%s\n' "$name" "$epoch" "$version" "$release" "$platform"
+}
+
+package_rows() {
+    local seed
+    for seed; do
+        [[ $seed =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || die "Invalid package name: $seed"
+        dnf_local -q repoquery --installed --qf "$query" "$seed" > "$scratch/seed"
+        awk -F '\t' -v name="$seed" '$1==name {found=1} END {exit !found}' "$scratch/seed" ||
+            die "Package is absent from the approved snapshot: $seed"
+        awk -F '\t' -v name="$seed" '$1==name' "$scratch/seed"
+    done
+    dnf_local -q repoquery --installed --providers-of=requires --recursive --qf "$query" "$@"
+}
+
+rpm_id() {
+    local row name epoch version release platform
+    row=$(rpm --root "$scratch/root" -qp --qf "$rpm_query" -- "$1") || return 1
+    IFS=$'\t' read -r name epoch version release platform <<< "$row"
+    row_id "$name" "$epoch" "$version" "$release" "$platform"
+}
+
+signed() {
+    local report
+    report=$(rpmkeys --root "$scratch/root" --checksig --verbose "$1") &&
+        grep -qiE '[[:space:]]signature.*: OK$' <<< "$report"
+}
+
+build_inventory() {
+    local name epoch version release platform extra identity key
+    local -A seen_names=()
+    package_rows "$@" > "$scratch/rows"
+    sort -u "$scratch/rows" > "$scratch/sorted"
+    [[ -s $scratch/sorted && $(wc -l < "$scratch/sorted") -le $max_packages ]] ||
+        die 'Empty or oversized dependency closure.'
+    while IFS=$'\t' read -r name epoch version release platform extra; do
+        [[ -z $extra ]]
+        identity=$(row_id "$name" "$epoch" "$version" "$release" "$platform") ||
+            die "Package outside the userspace rollback scope: $name.$platform"
+        key=$name.$platform
+        [[ ! -v 'seen_names[$key]' ]] || die "Multiple installed versions of $key"
+        seen_names[$key]=1
+        printf '%s\n' "$identity"
+    done < "$scratch/sorted" > "$scratch/wanted"
+}
+
+capture_bundle() {
+    local input output max_bytes file identity size digest remaining_blocks package_count total_bytes=0
+    declare -A available=()
+    input=$(realpath -e -- "$1")
+    output=$(realpath -m -s -- "$2")
+    max_bytes=$3
+    shift 3
+    [[ -d $input && ! -e $output && ! -L $output && $max_bytes =~ ^[1-9][0-9]{0,14}$ ]] ||
+        die 'Expected a package directory, a new bundle path, and a positive byte limit.'
+    build_inventory "$@"
+    find "$input" -maxdepth 1 -type f -name '*.rpm' -print0 > "$scratch/files"
+    package_count=$(tr -cd '\000' < "$scratch/files" | wc -c)
+    (( package_count <= max_packages )) || die 'Supplied RPM directory exceeds the file limit.'
+    while IFS= read -r -d '' file; do
+        identity=$(rpm_id "$file") || continue
+        if grep -Fxq -- "$identity" "$scratch/wanted"; then
+            [[ ! -v 'available[$identity]' ]] || die "Ambiguous RPM input for $identity"
+            available[$identity]=$file
+        fi
+    done < "$scratch/files"
+    printf 'Architecture\t%s\n' "$arch" > "$scratch/manifest"
+    while IFS= read -r identity; do
+        [[ -v 'available[$identity]' ]] || die "Signed payload missing: $identity"
+        file=${available[$identity]}
+        size=$(stat -c '%s' -- "$file")
+        total_bytes=$((total_bytes + size))
+        (( total_bytes <= max_bytes )) || die 'Dependency closure exceeds the supplied byte limit.'
+    done < "$scratch/wanted"
+    staging=$(mktemp -d -- "$(dirname "$output")/.userspace-rollback.XXXXXXXX")
+    remaining_blocks=$(df -P -- "$staging" | awk 'NR==2 {print $4}')
+    [[ $remaining_blocks =~ ^[0-9]+$ ]] ||
+        die 'Cannot determine free space for the rollback bundle.'
+    (( remaining_blocks * 1024 >= total_bytes )) || die 'Insufficient space for the selected payloads.'
+    while IFS= read -r identity; do
+        file=$staging/$identity.rpm
+        cp --reflink=auto -- "${available[$identity]}" "$file"
+        [[ $(rpm_id "$file") == "$identity" ]] && signed "$file" ||
+            die "Untrusted or inconsistent RPM: $identity"
+        digest=$(sha256sum < "$file")
+        printf '%s\t%s\n' "${digest%% *}" "$identity" >> "$scratch/manifest"
+    done < "$scratch/wanted"
+    cp -- "$scratch/manifest" "$staging/manifest.tsv"
+    mv -T --no-clobber -- "$staging" "$output"
+    [[ ! -e $staging ]] || die 'The bundle destination became occupied.'
+    staging=
+    digest=$(sha256sum < "$output/manifest.tsv")
+    printf '%s\n' "${digest%% *}"
+}
+
+load_bundle() {
+    local bundle expected=$2 copy_to=${3:-} header digest identity actual file extra
+    packages=()
+    local -A seen=()
+    bundle=$(realpath -e -- "$1")
+    [[ -f $bundle/manifest.tsv && ! -L $bundle/manifest.tsv &&
+       $expected =~ ^[0-9a-f]{64}$ && $(stat -c %s -- "$bundle/manifest.tsv") -le 1048576 ]] ||
+        die 'Expected a bounded manifest and its saved SHA-256 digest.'
+    cp -- "$bundle/manifest.tsv" "$scratch/manifest"
+    digest=$(sha256sum < "$scratch/manifest")
+    [[ ${digest%% *} == "$expected" ]] || die 'Bundle manifest differs from the approved digest.'
+    read -r header arch extra < "$scratch/manifest"
+    [[ $header == Architecture && -z $extra ]] && valid_arch "$arch" ||
+        die 'Unsupported bundle architecture.'
+    while IFS=$'\t' read -r digest identity extra; do
+        [[ $digest =~ ^[0-9a-f]{64}$ && $identity =~ ^[A-Za-z0-9._+~^:-]+$ &&
+           -z $extra && ! -v 'seen[$identity]' && ${#packages[@]} -lt $max_packages ]] ||
+            die 'Invalid bundle manifest row.'
+        seen[$identity]=1
+        file=$bundle/$identity.rpm
+        [[ -f $file && ! -L $file ]] || die "Missing bundle payload: $identity"
+        if [[ -n $copy_to ]]; then
+            cp --reflink=auto -- "$file" "$copy_to/$identity.rpm"
+            file=$copy_to/$identity.rpm
+        fi
+        [[ $(rpm_id "$file") == "$identity" ]] || die "Unexpected RPM identity: $identity"
+        actual=$(sha256sum < "$file")
+        [[ ${actual%% *} == "$digest" ]] && signed "$file" || die "Could not authenticate $identity"
+        packages+=("$file")
+    done < <(tail -n +2 "$scratch/manifest")
+    (( ${#packages[@]} > 0 )) || die 'The bundle has no RPMs.'
+}
+
+preview_bundle() {
+    load_bundle "$@"
+    rpm --root "$scratch/root" -qa --qf "$rpm_query" | sort > "$scratch/before"
+    dnf_local -y --setopt=localpkg_gpgcheck=1 --setopt=install_weak_deps=0 \
+        --setopt=tsflags=test,noscripts,notriggers,noplugins install -- "${packages[@]}"
+    rpm --root "$scratch/root" -qa --qf "$rpm_query" | sort > "$scratch/after"
+    cmp "$scratch/before" "$scratch/after" || die 'The test transaction changed the private RPM inventory.'
+}
+
+verify_bundle() {
+    local root bundle digest=$3
+    [[ $EUID == 0 ]] || die 'Verification requires root in a disposable Fedora environment.'
+    root=$(realpath -e -- "$1")
+    bundle=$(realpath -e -- "$2")
+    [[ ! / -ef $root ]] || die 'A live host root is not an offline RPM database snapshot.'
+    clone_database "$root"
+    load_bundle "$bundle" "$digest"
+
+    rpm --root "$scratch/root" -qp --qf "$rpm_query" -- "${packages[@]}" > "$scratch/admitted"
+    rpm --root "$scratch/root" -qa --qf "$rpm_query" > "$scratch/installed"
+    awk -F '\t' '
+        FNR == NR {
+            key = $1 "." $5
+            if (key in expected) {
+                print "Multiple approved versions for " key > "/dev/stderr"
+                failed = 1
+            }
+            expected[key] = $0
+            next
+        }
+        ($1 "." $5) in expected {
+            key = $1 "." $5
+            instances[key]++
+            if ($0 == expected[key]) matched[key] = 1
+        }
+        END {
+            for (key in expected) {
+                if (instances[key] != 1 || !matched[key]) {
+                    split(expected[key], row, FS)
+                    printf "Expected exactly one installed %s-%s:%s-%s.%s\n", row[1], row[2], row[3], row[4], row[5] > "/dev/stderr"
+                    failed = 1
+                }
+            }
+            exit failed
+        }
+    ' "$scratch/admitted" "$scratch/installed" || die 'The offline RPM inventory differs from the approved cohort.'
+
+    mkdir "$scratch/verify-root" "$scratch/root$dbpath/uke-verify-input"
+    unshare --mount --pid --net --ipc --fork --kill-child=SIGKILL --propagation private -- \
+        /usr/bin/bash -euo pipefail -c '
+        root=$1 view=$2 db=$3 bundle=$4 dbpath=$5 manifest=$6
+        payload=$dbpath/uke-verify-input
+        mount --bind -- "$root" "$view"
+        mount -o remount,bind,ro -- "$view"
+        mount --bind -- "$db" "$view$dbpath"
+        mount --bind -- "$bundle" "$view$payload"
+        mount -o remount,bind,ro -- "$view$payload"
+
+        # RPM opens the signed RPM arguments from inside its alternate root.
+        # The cloned RPM database supplies trust without opening the original database.
+        files=()
+        while read -r checksum identity; do
+            files+=("$payload/$identity.rpm")
+        done < <(tail -n +2 "$manifest")
+        exec rpm --root "$view" --noplugins --verify --noscripts --nodeps \
+            --noconfig --noghost --package -- "${files[@]}"
+    ' uke-userspace-rollback "$root" "$scratch/verify-root" "$scratch/root$dbpath" \
+        "$bundle" "$dbpath" "$scratch/manifest" || die 'Signed RPM payload verification failed.'
+    printf 'Verified %s installed packages and their signed RPM payloads.\n' "${#packages[@]}"
+}
+
+
+protected_paths() {
+    local root=$1 path
+    local -a paths=()
+    for path in boot efi usr/lib/modules usr/lib/senemos; do
+        if [[ -e $root/$path || -L $root/$path ]]; then paths+=("$path"); fi
+    done
+    tar --directory="$root" --sort=name --numeric-owner --xattrs --acls \
+        --format=pax --pax-option=delete=atime,delete=ctime,exthdr.name=%d/PaxHeaders/%f \
+        --one-file-system -cf - --files-from=/dev/null -- "${paths[@]}" | sha256sum
+}
+
+stage_bundle() {
+    local root=$1 bundle=$2 digest=$3 output=$4 max_bytes=$5 parent mounted special
+    local stage_root source_bytes source_nodes package archive_bytes installed_bytes package_nodes
+    local required available inodes
+    local payload_bytes=0 payload_nodes=0
+    [[ $EUID == 0 ]] || die 'Staging requires root in a disposable Fedora environment.'
+    root=$(realpath -e -- "$root")
+    bundle=$(realpath -e -- "$bundle")
+    parent=$(realpath -e -- "$(dirname -- "$output")")
+    output=$parent/$(basename -- "$output")
+    [[ ! / -ef $root && -d $parent && ! -e $output && ! -L $output &&
+        $output != "$root"/* && $output != "$bundle"/* &&
+        $max_bytes =~ ^[1-9][0-9]{0,14}$ ]] || die 'Expected an offline root, a new external destination and a positive byte limit.'
+    findmnt -rn -o TARGET --raw > "$scratch/mounts"
+    while IFS= read -r mounted; do
+        mounted=$(printf '%b' "$mounted")
+        [[ $mounted != "$root"/* ]] || die "Unmount nested filesystem: $mounted"
+    done < "$scratch/mounts"
+    special=$(find "$root" -xdev ! -type d ! -type f ! -type l -print -quit)
+    [[ -z $special ]] || die "Unsupported special file in the offline root: $special"
+
+    load_bundle "$bundle" "$digest"
+    [[ $arch == "$(uname -m)" ]] || die 'The stage environment must match the bundle architecture for RPM scripts.'
+    for package in "${packages[@]}"; do
+        archive_bytes=$(stat -c '%s' -- "$package")
+        installed_bytes=$(rpm --root "$scratch/root" -qp --qf '%{SIZE}' -- "$package")
+        package_nodes=$(rpm --root "$scratch/root" -qpl -- "$package" | wc -l)
+        payload_nodes=$((payload_nodes + package_nodes + 1))
+        payload_bytes=$((payload_bytes + archive_bytes + installed_bytes + 4096 * (package_nodes + 1)))
+    done
+    source_bytes=$(du -sx --apparent-size -B1 -- "$root" | cut -f1)
+    source_nodes=$(find "$root" -xdev -printf . | wc -c)
+    required=$((source_bytes + payload_bytes + 4096 * source_nodes + 67108864))
+    read -r available inodes < <(df -B1 --output=avail,iavail -- "$parent" | tail -n 1)
+    [[ $available =~ ^[0-9]+$ && $inodes =~ ^[0-9]+$ ]] || die 'Cannot measure space and inode reserves.'
+    (( required <= max_bytes && required <= available && source_nodes + payload_nodes + 128 <= inodes )) ||
+        die 'The offline root and transaction exceed the storage or inode budget.'
+
+    staging=$(mktemp -d -- "$parent/.userspace-rollback.XXXXXXXX")
+    stage_root=$staging/root
+    mkdir -p "$stage_root" "$staging/packages"
+    load_bundle "$bundle" "$digest" "$staging/packages"
+    rpm --root "$scratch/root" -qa --qf "$rpm_query" > "$scratch/before"
+    rpm --root "$scratch/root" -qp --qf "$rpm_query" -- "${packages[@]}" > "$scratch/admitted"
+    awk -F '\t' 'FNR == NR {key=$1 FS $5; if (key in seen) exit 1; seen[key]=1; print; next}
+        !(($1 FS $5) in seen)' "$scratch/admitted" "$scratch/before" | sort > "$scratch/expected"
+    cp -a --reflink=auto --one-file-system -- "$root/." "$stage_root/"
+    rpm --root "$stage_root" -qa --qf "$rpm_query" | sort > "$scratch/copied"
+    sort "$scratch/before" | cmp - "$scratch/copied"
+    protected_paths "$stage_root" > "$scratch/protected-before"
+    printf '[main]\n' > "$scratch/dnf.conf"
+    unshare --mount --pid --net --ipc --fork --kill-child=SIGKILL --propagation private -- \
+        dnf5 -C --no-plugins --config="$scratch/dnf.conf" --setopt=reposdir="$scratch/repos" \
+        --installroot="$stage_root" --releasever=rawhide --forcearch="$arch" --setopt=localpkg_gpgcheck=1 \
+        --setopt=install_weak_deps=0 --setopt=tsflags=noplugins -y install -- "${packages[@]}"
+    rpm --root "$stage_root" -qa --qf "$rpm_query" | sort > "$scratch/after"
+    cmp "$scratch/expected" "$scratch/after" || die 'Transaction changed RPMs outside the approved cohort.'
+    protected_paths "$stage_root" | cmp "$scratch/protected-before" - || die 'Transaction changed protected boot content.'
+    rm -- "${packages[@]}"
+    rmdir -- "$staging/packages"
+    install -m600 "$scratch/manifest" "$staging/manifest.tsv"
+    mv -T --no-clobber -- "$staging" "$output"
+    [[ ! -e $staging ]] || die 'The stage destination became occupied.'
+    staging=
+    printf '%s\n' "$output/root"
+}
+
+case ${1:-} in
+    inventory)
+        (( $# >= 4 )) || usage
+        arch=$3
+        valid_arch "$arch" || usage
+        clone_database "$2"
+        build_inventory "${@:4}"
+        cat "$scratch/wanted"
+        ;;
+    capture)
+        (( $# >= 7 )) || usage
+        arch=$3
+        valid_arch "$arch" || usage
+        clone_database "$2"
+        capture_bundle "${@:4}"
+        ;;
+    preview)
+        (( $# == 4 )) || usage
+        clone_database "$2"
+        preview_bundle "$3" "$4"
+        ;;
+    stage)
+        (( $# == 6 )) || usage
+        clone_database "$2"
+        stage_bundle "${@:2}"
+        ;;
+    verify)
+        (( $# == 4 )) || usage
+        verify_bundle "${@:2}"
+        ;;
+    *) usage ;;
+esac

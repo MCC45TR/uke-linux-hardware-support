@@ -14,10 +14,11 @@ const TYPE2: u32 = 1;
 const MEMORY_READ: u32 = 1 << 1;
 const RF_EVENTS: u32 = 1 << 2;
 const WAKEUP: u32 = 1 << 3;
-const USAGE: &str = "Usage: uke-nfc-tag info|events|read ADDRESS LENGTH|wait [SECONDS]|--help";
-const HELP: &str = "Usage: uke-nfc-tag info|events|read ADDRESS LENGTH|wait [SECONDS]\n\
+const USAGE: &str = "Usage: uke-nfc-tag info|events|read ADDRESS LENGTH|ndef ADDRESS LENGTH|wait [SECONDS]|--help";
+const HELP: &str = "Usage: uke-nfc-tag info|events|read ADDRESS LENGTH|ndef ADDRESS LENGTH|wait [SECONDS]\n\
     Read-only FM19511 Type 2 tag client; no reader, memory writer or card emulation.\n\
     Read: unsigned decimal/hex address and 1..256 bytes, without address wrap.\n\
+    NDEF: parse Type 2 TLVs from an explicit, bounded memory range. URI records are reported as JSON.\n\
     Wait: 1..60 seconds, default 10; exit 3 on timeout. Events are raw notifications.\n\
     Requires the matching kernel ABI and local-session access to /dev/fm-ntag.";
 
@@ -59,7 +60,7 @@ impl fmt::Display for Error {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Command { Help, Info, Events, Read(u16, u16), Wait(i32) }
+enum Command { Help, Info, Events, Read(u16, u16), Ndef(u16, u16), Wait(i32) }
 
 fn number(value: &OsStr, maximum: u32) -> Result<u32, Error> {
     const INVALID: Error = Error::Usage("Expected a bounded unsigned decimal or hexadecimal number");
@@ -92,11 +93,12 @@ fn parse(args: &[OsString]) -> Result<Command, Error> {
             if seconds == 0 { return Err(Error::Usage("Wait duration must be 1..60 seconds")); }
             Ok(Command::Wait(seconds as i32 * 1000))
         }
-        [word, address, length] if word == "read" => {
+        [word, address, length] if word == "read" || word == "ndef" => {
             let address = number(address, u16::MAX.into())?;
             let length = number(length, MAX_TRANSFER as u32)?;
             check_read(address, length, MAX_TRANSFER as u32)?;
-            Ok(Command::Read(address as u16, length as u16))
+            if word == "ndef" { Ok(Command::Ndef(address as u16, length as u16)) }
+            else { Ok(Command::Read(address as u16, length as u16)) }
         }
         _ => Err(Error::Usage(USAGE)),
     }
@@ -228,6 +230,85 @@ fn hex(bytes: &[u8]) -> String {
     output
 }
 
+
+fn ndef_records(memory: &[u8]) -> Result<Vec<Value>, Error> {
+    let invalid = || Error::Failure("Invalid or unsupported Type 2 NDEF data");
+    let mut tlv = memory;
+    let message = loop {
+        let (&tag, rest) = tlv.split_first().ok_or_else(invalid)?;
+        tlv = rest;
+        if tag == 0 { continue; }
+        if tag == 0xfe { return Err(Error::Failure("No NDEF message in the selected range")); }
+        let (&first, rest) = tlv.split_first().ok_or_else(invalid)?;
+        let (length, rest) = if first == 0xff {
+            let length = rest.get(..2).ok_or_else(invalid)?;
+            (usize::from(u16::from_be_bytes([length[0], length[1]])), &rest[2..])
+        } else {
+            (usize::from(first), rest)
+        };
+        let (value, rest) = rest.split_at_checked(length).ok_or_else(invalid)?;
+        if tag == 0x03 { break value; }
+        tlv = rest;
+    };
+    let mut records = Vec::new();
+    let mut cursor = message;
+    loop {
+        let (&flags, rest) = cursor.split_first().ok_or_else(invalid)?;
+        cursor = rest;
+        let first = flags & 0x80 != 0;
+        let last = flags & 0x40 != 0;
+        // Accept complete, non-chunked NFC Forum well-known records only.
+        if first != records.is_empty() || flags & 0x28 != 0 || flags & 7 != 1 {
+            return Err(invalid());
+        }
+        let (&type_len, rest) = cursor.split_first().ok_or_else(invalid)?;
+        cursor = rest;
+        let payload_len = if flags & 0x10 != 0 {
+            let (&length, rest) = cursor.split_first().ok_or_else(invalid)?;
+            cursor = rest;
+            usize::from(length)
+        } else {
+            let (length, rest) = cursor.split_at_checked(4).ok_or_else(invalid)?;
+            cursor = rest;
+            u32::from_be_bytes(length.try_into().map_err(|_| invalid())?) as usize
+        };
+        let (kind, rest) = cursor.split_at_checked(usize::from(type_len)).ok_or_else(invalid)?;
+        let (payload, rest) = rest.split_at_checked(payload_len).ok_or_else(invalid)?;
+        cursor = rest;
+        let text = |bytes: &[u8]| -> Result<String, Error> {
+            let value = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+            if value.chars().any(|character| {
+                character.is_control() || matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            }) {
+                return Err(invalid());
+            }
+            Ok(value.to_owned())
+        };
+        let (&prefix, payload) = payload.split_first().ok_or_else(invalid)?;
+        let record = match kind {
+            b"T" if prefix & 0xc0 == 0 => {
+                let (language, value) = payload.split_at_checked(usize::from(prefix)).ok_or_else(invalid)?;
+                if !language.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-') {
+                    return Err(invalid());
+                }
+                json!({"type":"text","language":text(language)?,"text":text(value)?})
+            }
+            b"U" => {
+                let scheme = match prefix {
+                    0 => "", 1 => "http://www.", 2 => "https://www.", 3 => "http://", 4 => "https://",
+                    5 => "tel:", 6 => "mailto:", _ => return Err(invalid()),
+                };
+                json!({"type":"uri","uri":format!("{scheme}{}",text(payload)?)})
+            }
+            _ => return Err(invalid()),
+        };
+        records.push(record);
+        if last {
+            return if cursor.is_empty() { Ok(records) } else { Err(invalid()) };
+        }
+        if records.len() >= 16 { return Err(invalid()); }
+    }
+}
 fn event_report(events: Events) -> (Value, u8) {
     (json!({
         "irq_sequence": events.irq_sequence, "status_sequence": events.status_sequence,
@@ -251,6 +332,11 @@ fn report<D: Device>(tag: &mut Tag<D>, command: Command) -> Result<(Value, u8), 
             let memory = tag.read(address, length)?;
             Ok((json!({ "address": memory.address, "length": memory.length,
                 "data_hex": hex(&memory.data[..usize::from(length)]) }), 0))
+        }
+        Command::Ndef(address, length) => {
+            let memory = tag.read(address, length)?;
+            let records = ndef_records(&memory.data[..usize::from(length)])?;
+            Ok((json!({"records":records}), 0))
         }
         Command::Events => tag.events().map(event_report),
         Command::Wait(timeout) => Ok(tag.wait(timeout)?.map_or((json!({ "timeout": true }), 3), event_report)),
@@ -282,6 +368,18 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn parses_bounded_type2_ndef_without_opening_uris() {
+        let text = [0x03, 9, 0xd1, 1, 5, b'T', 2, b't', b'r', b'o', b'k', 0xfe];
+        assert_eq!(ndef_records(&text).unwrap()[0], json!({"type":"text","language":"tr","text":"ok"}));
+        let uri = [0x03, 8, 0xd1, 1, 4, b'U', 4, b'u', b'k', b'e'];
+        assert_eq!(ndef_records(&uri).unwrap()[0], json!({"type":"uri","uri":"https://uke"}));
+        assert!(ndef_records(&uri[..uri.len()-1]).is_err());
+        assert!(ndef_records(&[0xfe]).is_err());
+        let mut chunk = uri;
+        chunk[2] |= 0x20;
+        assert!(ndef_records(&chunk).is_err());
+    }
 
     struct Fake {
         info: Info,

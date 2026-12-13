@@ -1,0 +1,77 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.12
++%global uke_control_version 3.0.13
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -498,7 +498,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo fcfe5116792f37a24a5560e584ccf87876c58ad34f1f8c8f15751c101fe021eb "%{SOURCE144}" | sha256sum -c --strict
++echo 0a3e20ddfd89ac45768d6956b6fb856b6d5ecf22277bdeb1c4c40382a7e83073 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1463,10 +1463,6 @@
+ )
+ 
+ 
+-(
+-cd %{_builddir}/uke-control-session
+-%{__cxx} %{build_cxxflags} -std=c++17 -Wall -Wextra -Werror $(pkg-config --cflags alsa wayland-client libsystemd) src/session/speaker-orientation.cpp %{build_ldflags} $(pkg-config --libs alsa wayland-client libsystemd) -o uke-speaker-orientation
+-)
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{_builddir}/uke-control-speaker/src/audio/uke-speaker-runtime.cpp %{build_ldflags} -lasound -lcrypto -o %{_builddir}/uke-control-speaker/uke-speaker-runtime
+ %install
+@@ -1862,7 +1858,8 @@
+ if test -d '%{buildroot}/usr/local/sbin/reboot' && ! test -L '%{buildroot}/usr/local/sbin/reboot'; then find '%{buildroot}/usr/local/sbin/reboot' -depth -delete; else rm -f -- '%{buildroot}/usr/local/sbin/reboot'; fi
+ install -Dm644 %{SOURCE10} %{buildroot}/usr/share/dnf5/libdnf.conf.d/60-uke-filelists.conf
+ 
+-install -Dm755 %{_builddir}/uke-control-session/uke-speaker-orientation %{buildroot}/usr/libexec/uke-speaker-orientation
++install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-orientation %{buildroot}/usr/libexec/uke-speaker-orientation
++cmp %{_builddir}/ukectl/target/release/uke-speaker-orientation %{buildroot}/usr/libexec/uke-speaker-orientation
+ install -Dm644 %{_builddir}/uke-control-session/packaging/uke-speaker-orientation.desktop %{buildroot}/etc/xdg/autostart/uke-speaker-orientation.desktop
+ install -Dm644 %{_builddir}/uke-control-session/docs/SPEAKER-ORIENTATION.md %{buildroot}%{_docdir}/uke-control/SPEAKER-ORIENTATION.md
+ install -Dm644 %{_builddir}/uke-control-boot-health/BOOT-HEALTH-OBSERVATION.md %{buildroot}%{_docdir}/uke-control/BOOT-HEALTH-OBSERVATION.md
+@@ -2317,6 +2314,25 @@
+ bash %{_builddir}/uke-control-speaker-overlay/tests/speaker-state.sh %{_specdir}/uke-control.spec
+ bash %{_builddir}/uke-control-session/tests/session/speaker-orientation.sh
+ test -x %{buildroot}/usr/libexec/uke-speaker-orientation
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --lib speaker_orientation:: -- --nocapture
++cargo test --offline --target-dir target --lib uses_pid_then_explicit_session_before_discovering_a_unique_session -- --nocapture
++readelf -h %{buildroot}%{_libexecdir}/uke-speaker-orientation | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}%{_libexecdir}/uke-speaker-orientation > speaker-orientation-linkage.txt
++grep -F 'libasound.so.2' speaker-orientation-linkage.txt
++if grep -E 'libstdc\+\+|libQt6' speaker-orientation-linkage.txt; then exit 1; fi
++cmp %{_builddir}/uke-control-session/packaging/uke-speaker-orientation.desktop %{buildroot}/etc/xdg/autostart/uke-speaker-orientation.desktop
++if test -e /dev/snd || test -e /etc/uke-speaker-orientation-zero; then exit 1; fi
++%{__cc} %{build_cflags} -std=gnu17 -UNDEBUG -Wall -Wextra -Werror -fPIC -shared \
++    tests/speaker-orientation-abi-fixture.c %{build_ldflags} $(pkg-config --cflags --libs alsa libsystemd) -o speaker-abi-fixture.so
++%{__cc} %{build_cflags} -std=gnu17 -UNDEBUG -Wall -Wextra -Werror \
++    tests/speaker-orientation-wayland-fixture.c %{build_ldflags} $(pkg-config --cflags --libs wayland-server) -o speaker-wayland-fixture
++runtime=$(mktemp -d /tmp/uke-spk.XXXXXXXX)
++XDG_RUNTIME_DIR="$runtime" timeout --kill-after=2s 15s ./speaker-wayland-fixture \
++    %{buildroot}%{_libexecdir}/uke-speaker-orientation "$PWD/speaker-abi-fixture.so" "$runtime/active" "$runtime/trace"
++printf 'Rust speaker orientation fixtures and installed linkage passed\n'
++)
+ mapfile -t rollback_sources < <(find %{_builddir}/uke-control-2.8.1/work -type f -path '*/tests/rollback.cpp')
+ test ${#rollback_sources[@]} = 1
+ g++ -std=c++20 -O2 -UNDEBUG -Wall -Wextra -Werror "${rollback_sources[0]}" -o %{_builddir}/rollback-cli-contract
+@@ -5318,6 +5334,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.13-1
++- Use Rust to follow the internal speaker routing from committed Wayland output rotation.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.12-1
+ - Use Rust to select, apply and restore dual external display layouts on Plasma and GNOME.
+ - Use Rust to select the touchscreen client for the running kernel.

@@ -105,7 +105,8 @@ pub(super) fn lock_dnf(main: &str) -> Result<File, String> {
 pub(super) struct Plan { pub ids: BTreeSet<String>, pub definitions: String, pub overrides: String }
 
 pub(super) fn plan(existing: &[Repository<'_>], selected: &str, release: &str) -> Result<Plan, String> {
-    require(selected != "unstable" || release == "rawhide", "The unstable channel is available only on Fedora Rawhide")?;
+    require(CHANNELS.iter().any(|(name, _)| *name == selected), "Unknown channel")?;
+    require(selected != "dev" || release == "rawhide", "The Dev channel is available only on Fedora Rawhide")?;
     let mut plan = Plan { ids: BTreeSet::new(), definitions: String::new(), overrides: String::new() };
     for (channel, project) in CHANNELS {
         let id = format!("{REPOSITORY_PREFIX}{project}");
@@ -122,7 +123,7 @@ pub(super) fn plan(existing: &[Repository<'_>], selected: &str, release: &str) -
             require(!exclude.bytes().any(|byte| byte.is_ascii_control()), "Invalid DNF package exclusion")?;
             let _ = write!(plan.overrides, "{exclude} ");
         }
-        if selected != "unstable" {
+        if selected != "dev" {
             for exclude in PRERELEASE { let _ = write!(plan.overrides, "{exclude} "); }
         }
         plan.overrides.push_str("\n\n");
@@ -172,9 +173,9 @@ pub(super) fn publish(plan: &Plan, selected: &str, project: &str) -> Result<(), 
 
 pub fn select(arguments: &[OsString], as_json: bool) -> Result<String, (String, u8)> {
     let usage = |text: &str| (text.into(), 2);
-    let [target, flags @ ..] = arguments else { return Err(usage("Channel selection requires stable, test or unstable")) };
+    let [target, flags @ ..] = arguments else { return Err(usage("Channel selection requires stable or dev")) };
     let (selected, project) = CHANNELS.iter().find(|(channel, _)| target == *channel).copied()
-        .ok_or_else(|| usage("Channel selection requires stable, test or unstable"))?;
+        .ok_or_else(|| usage("Channel selection requires stable or dev"))?;
     let (mut dry, mut yes) = (false, false);
     for flag in flags {
         match flag.to_str() {
@@ -251,17 +252,18 @@ mod tests {
         assert_eq!(fedora_target(rawhide).unwrap(), "rawhide");
         let repo = Repository { id: "uke-selected", enabled: true, baseurl: "",
             excludes: "", gpgcheck: true, sslverify: true };
-        let options = plan(&[repo], "test", "rawhide").unwrap();
+        assert!(plan(&[], "test", "rawhide").is_err());
+        let options = plan(&[repo], "stable", "rawhide").unwrap();
         assert!(options.overrides.contains("[uke-selected]\nenabled=0"));
-        assert!(options.definitions.contains("[copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-test]"));
+        assert!(!options.definitions.contains("uke-linux-test"));
         assert!(options.overrides.contains("fedora-rawhide-$basearch/"));
         assert!(options.overrides.contains(PRERELEASE[0]));
         assert_eq!(options.overrides.matches("enabled=1").count(), 1);
         let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable", enabled: true,
             baseurl: "", excludes: "local-package,senemos-uke-linux-kernel-*-*rc[0-9]*.*", gpgcheck: true, sslverify: true };
-        let options = plan(&[repo], "unstable", "rawhide").unwrap();
+        let options = plan(&[repo], "dev", "rawhide").unwrap();
         assert!(options.overrides.contains("local-package"));
         assert!(!options.overrides.contains(PRERELEASE[0]));
-        assert!(plan(&[], "unstable", "45").is_err());
+        assert!(plan(&[], "dev", "45").is_err());
     }
 }

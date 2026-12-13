@@ -123,7 +123,12 @@ void observations() {
 }
 void forms() {
     Pty p(fixture("charge.mode"),80,24);p.expect("Request charging policy");p.send("\n");p.expect("Charging policy");
-    p.send("\n");p.expect("Daily 70");p.send("j\n");p.expect("Value:");p.send("\n");p.expect("Parameters");
+    p.send("\n");
+    p.expect("70% limit · 60% restart");
+    p.expect("80% limit · 70% restart");
+    p.expect("90% limit · 80% restart");
+    p.expect("100% limit · 90% restart");
+    p.send("j\n");p.expect("Value:");p.send("\n");p.expect("Parameters");
     p.send("\033[19~");p.expect("Review the request");p.tap("Run [Enter]");p.expect("Changes are disabled");
     p.tap("Preview [F7]");p.expect("Preview charging policy");p.send("\n");p.expect("Parameters");p.send("\033[19~\n");p.expect("requested mode");
     p.send("\033\033\033\033");p.expect("Review the request");p.send("q");assert(p.finish()==0);

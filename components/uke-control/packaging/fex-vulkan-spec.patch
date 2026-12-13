@@ -1,0 +1,36 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -470,4 +470,7 @@
+ Source160: uke-kwin-fallback
+ Source161: kwin-fallback.sh
++Source162: uke-fex-vulkan
++Source163: fex-native-vulkan.json
++Source164: fex-vulkan.md
+ Requires: /usr/bin/busctl /usr/bin/cmp
+ BuildRequires: pkgconfig(wireplumber-0.5) pkgconfig(gobject-2.0)
+@@ -1506,4 +1509,7 @@
+ %install
+ install -Dpm755 %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
++install -Dpm755 %{SOURCE162} %{buildroot}%{_bindir}/uke-fex-vulkan
++install -Dpm644 %{SOURCE163} %{buildroot}%{_datadir}/uke-control/compat/fex-native-vulkan.json
++install -Dpm644 %{SOURCE164} %{buildroot}%{_docdir}/uke-control/fex-vulkan.md
+ install -Dm755 %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+ cmp %{_builddir}/ukectl/target/release/offline-target-generator %{buildroot}%{_prefix}/lib/systemd/system-generators/uke-offline-target-generator
+@@ -1952,4 +1958,8 @@
+ cmp %{SOURCE160} %{buildroot}%{_bindir}/uke-kwin-fallback
+ bash %{SOURCE161} %{buildroot}%{_bindir}/uke-kwin-fallback
++bash -n %{buildroot}%{_bindir}/uke-fex-vulkan
++%{buildroot}%{_bindir}/uke-fex-vulkan --help | grep -F "x86-64 Wayland"
++cmp %{SOURCE163} %{buildroot}%{_datadir}/uke-control/compat/fex-native-vulkan.json
++jq -e '.Config.Env == "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.x86_64.json" and .ThunksDB == {Vulkan:0, WaylandClient:0, drm:0}' %{SOURCE163}
+ rustc --edition=2021 --test %{SOURCE155} -o %{_builddir}/wireplumber-microphone-test
+ %{_builddir}/wireplumber-microphone-test
+@@ -4529,4 +4539,8 @@
+ %files
+ %{_bindir}/uke-kwin-fallback
++%{_bindir}/uke-fex-vulkan
++%dir %{_datadir}/uke-control/compat
++%{_datadir}/uke-control/compat/fex-native-vulkan.json
++%doc %{_docdir}/uke-control/fex-vulkan.md
+ %{_libexecdir}/uke-control/uke-content-refresh
+ %{_libexecdir}/uke-control/uke-iris-record

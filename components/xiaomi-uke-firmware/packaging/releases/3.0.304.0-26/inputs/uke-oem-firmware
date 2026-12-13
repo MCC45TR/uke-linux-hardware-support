@@ -1,0 +1,123 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Full, offline Uke OEM image set. Keep RPM transactions independent of UFS.
+set -Eeuo pipefail
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
+umask 077
+store=/var/lib/uke-oem-firmware
+release=OS4.0.4.0.XOZCNXM
+names='abl aop aop_config bluetooth cpucp cpucp_dtb devcfg dsp featenabler hyp imagefv keymaster modem multiimgqti qupfw shrm tz uefi uefisecapp xbl xbl_config xbl_ramdump'
+usage() {
+    echo 'sudo uke-oem-firmware stage < firmware.zip'
+    echo 'sudo uke-oem-firmware verify'
+    echo 'sudo uke-oem-firmware audit'
+    echo 'Stages all 22 images offline. No boot or partition changes.'
+}
+inventory() {
+    check_identity "$manifest" "$(stat -c %s "$manifest")" 8e0502617ea56f077586d16560e0765e2c321783b17295bdf8ed26f644f38d01
+    rows=$(jq -er --arg names "$names" --arg target "$release" '
+      select(.device=="uke" and .soc=="SM7675" and .release==$target and
+       (.images|map(.name)|sort|join(" "))==$names) |
+       .images[] | [.name,.bytes,.sha256] | @tsv' "$manifest")
+}
+verify_set() {
+    local dir=$1 name bytes digest count
+    [[ -d $dir && ! -L $dir ]] || die 'Missing staged directory'
+    count=$(find "$dir" -mindepth 1 -maxdepth 1 -printf x)
+    [[ ${#count} == 22 ]] || die 'Unexpected image count'
+    while read -r name bytes digest; do
+        check_identity "$dir/$name.img" "$bytes" "$digest"
+    done <<< "$rows"
+}
+extract_set() {
+    local archive=$1 dest=$2 name bytes digest
+    mkdir -m700 -- "$dest"
+    while read -r name bytes digest; do
+        unzip -p "$archive" "firmware-update/$name.img" > "$dest/$name.img"
+        check_identity "$dest/$name.img" "$bytes" "$digest"
+    done <<< "$rows"
+    verify_set "$dest"
+}
+stage() (
+    local work bytes digest
+    read -r bytes digest < <(jq -er '.archive|[.bytes,.sha256]|@tsv' "$manifest")
+    check_space "$store" $((1024*1024*1024))
+    work=$(mktemp -d -- "$store/.import.XXXXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    head -c "$((bytes+1))" > "$work/input.zip"
+    check_identity "$work/input.zip" "$bytes" "$digest"
+    if [[ -e $store/$release || -L $store/$release ]]; then
+        verify_set "$store/$release"
+        return
+    fi
+    extract_set "$work/input.zip" "$work/set"
+    sync -f "$work/set"
+    mv -T --no-copy --update=none-fail -- "$work/set" "$store/$release"
+    sync -f "$store"
+    verify_set "$store/$release"
+)
+boot_state() {
+    uke-control update status --json | jq -ceS '
+      select(.complete and (.pending_slot_switch==false) and
+        .kernel_approval.running_kernel_approved and .kernel_approval.accepted_kernel_verified
+        and .current_slot==.next_boot_slot and .current_slot==.gpt_selected_slot
+        and .kernel_approval.accepted_slot==.current_slot
+        and .kernel_approval.accepted_kernel==.running_kernel
+        and ([.slots[].slot]|sort)==["a","b"]) |
+      {current_slot,running_kernel,slots}'
+}
+audit() {
+    local state name bytes digest part slot path actual sectors id result matches=0 kernel
+    local -A seen=()
+    state=$(boot_state)
+    [[ $(jq -r .current_slot <<< "$state") == "${stock_slot#_}" &&
+       $(jq -r .running_kernel <<< "$state") == "$(uname -r)" ]] || die 'Unexpected boot state'
+    while read -r name bytes digest; do
+        for slot in a b; do
+            part=${name}_$slot
+            path=$(stock_device "$part")
+            id=$(stat -c '%t:%T' "$path")
+            [[ ! -v seen[$id] ]] || die "Duplicate device for $part"
+            seen[$id]=1
+            sectors=$(<"/sys/class/block/${path##*/}/size")
+            [[ $sectors =~ ^[0-9]+$ ]] && ((sectors*512 >= bytes)) || die "Invalid size for $part"
+            actual=$(dd if="$path" bs=1M count="${bytes}B" iflag=fullblock status=none | sha256sum)
+            result=different
+            if [[ ${actual%% *} == "$digest" ]]; then result=match; ((++matches)); fi
+            printf '%s %s\n' "$part" "$result"
+        done
+    done <<< "$rows"
+    [[ $(boot_state) == "$state" ]] || die 'Boot state changed during inventory'
+    printf 'Matching image prefixes %d/44\n' "$matches"
+    for slot in a b; do
+        jq -r --arg s "$slot" '.slots[]|select(.slot==$s)|"Slot \(.slot) bootable=\(.bootable)"' <<< "$state"
+        path=$(stock_device "recovery_$slot")
+        kernel=$(od -An -N4 -j8 -tu4 "$path" | tr -d ' ')
+        [[ $kernel =~ ^[0-9]+$ ]] || die 'Cannot inspect recovery header'
+        if [[ $kernel == 0 ]]; then echo "Recovery $slot has no embedded kernel"; fi
+    done
+    echo 'Read-only audit. No independent rescue or rollback qualification is implied.'
+    if (( matches != 44 )); then return 3; fi
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+    [[ $# == 1 ]] || { usage >&2; exit 64; }
+    case $1 in
+        --help|-h) usage; exit 0 ;;
+        --version) echo 1.0.0; exit 0 ;;
+        audit|verify|stage) ;;
+        *) usage >&2; exit 64 ;;
+    esac
+    source /usr/bin/uke-firmware-profile
+    inventory
+    stock_context
+    exec 8>/run/lock/uke-oem-firmware.lock
+    flock -n 8 || die 'Another OEM firmware operation is active'
+    if [[ $1 == stage && ! -e $store ]]; then mkdir -m700 -- "$store"; fi
+    [[ ! -L $store && $(stat -c '%u:%a:%F' "$store") == 0:700:directory ]] || die 'Invalid store'
+    case $1 in
+        stage) stage; echo "Verified $release offline. No firmware flashed." ;;
+        verify) verify_set "$store/$release"; echo 'Verified 22 staged images' ;;
+        audit) verify_set "$store/$release"; audit ;;
+    esac
+fi

@@ -1,0 +1,72 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.15
++%global uke_control_version 3.0.16
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -498,7 +498,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 2e0b1db3f8d2c95f703da406ab1d9586f0f6bac16dc8139d1d8676af3098fdc2 "%{SOURCE144}" | sha256sum -c --strict
++echo 0947dfdd5e25b9c09dfb4c32579200db46878ff62aeee954af0dea4c58fa24ab "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1381,8 +1381,6 @@
+ "$boot_charge/test-charge-control"
+ )
+ bash "$boot_charge/vrr/tests/vrr-load.sh"
+-make -C %{_builddir}/uke-control-charge/runtime CXX="%{__cxx}" CXXFLAGS="%{build_cxxflags}" LDFLAGS="%{build_ldflags}" %{_builddir}/uke-control-charge/runtime/build/uke-charge-control
+-readelf -h %{_builddir}/uke-control-charge/runtime/build/uke-charge-control | grep -F AArch64
+ bash %{_builddir}/uke-control-speaker-overlay/tests/speaker-ensure-loaded.sh %{_builddir}/uke-control-speaker
+ bash %{_builddir}/uke-control-speaker-overlay/tests/speaker-provider.sh %{_builddir}/uke-control-speaker/src/audio/speaker-gain-preflight.sh
+ bash %{_builddir}/uke-control-brightness/tests/brightness-curve.sh
+@@ -1573,7 +1571,8 @@
+ install -Dm644 "$battery_runtime/docs/OFFLINE-CHARGING.md" %{buildroot}%{_docdir}/uke-offline-charge/OFFLINE-CHARGING.md
+ for package in uke-battery-observer uke-offline-charge;do install -Dm644 "$battery_runtime/LICENSE" %{buildroot}%{_licensedir}/$package/LICENSE;done
+ charge_runtime=%{_builddir}/uke-control-charge/runtime
+-install -Dm755 "$charge_runtime/build/uke-charge-control" %{buildroot}%{_libexecdir}/uke-charge-control
++install -Dm755 %{_builddir}/ukectl/target/release/uke-charge-control %{buildroot}%{_libexecdir}/uke-charge-control
++cmp %{_builddir}/ukectl/target/release/uke-charge-control %{buildroot}%{_libexecdir}/uke-charge-control
+ install -Dm644 "$charge_runtime/manifests/protection-readiness.json" %{buildroot}%{_datadir}/uke-battery/protection-readiness.json
+ for unit in control automatic protection;do
+  install -Dm644 "$charge_runtime/packaging/systemd/uke-charge-$unit.service" %{buildroot}%{_unitdir}/uke-charge-$unit.service
+@@ -2380,6 +2379,22 @@
+ "$binary" --status | jq -e '.kind == "uke_offline_charge_boot" and (.firmware_set_performed | not)'
+ printf 'Rust offline charge fixtures and installed linkage passed\n'
+ )
++(
++cd %{_builddir}/ukectl
++charge_reference=%{_builddir}/uke-control-charge/runtime
++make -C %{_builddir}/uke-control-charge/runtime CXX="%{__cxx}" CXXFLAGS="%{build_cxxflags}" LDFLAGS="%{build_ldflags}" %{_builddir}/uke-control-charge/runtime/build/uke-charge-control
++readelf -h %{_builddir}/uke-control-charge/runtime/build/uke-charge-control | grep -F AArch64
++%{__cxx} %{build_cxxflags} -std=c++20 -UNDEBUG -Wall -Wextra -Werror -I"$charge_reference/src/battery" \
++    tests/charge-profile-reference.cpp "$charge_reference/src/battery/control-profile.cpp" "$charge_reference/src/battery/record.cpp" \
++    %{build_ldflags} $(pkg-config --cflags --libs libsystemd libcrypto) -o charge-profile-reference
++UKE_CHARGE_PROFILE_REFERENCE="$PWD/charge-profile-reference" cargo test --offline --target-dir target --lib charge_backend:: -- --nocapture
++cargo test --offline --target-dir target --lib battery_pd_contract:: -- --nocapture
++binary=%{buildroot}%{_libexecdir}/uke-charge-control
++readelf -h "$binary" | grep -E 'Machine:.*AArch64'
++readelf -d "$binary" > charge-control-linkage.txt
++if grep -Fq 'libstdc++.so' charge-control-linkage.txt; then exit 1; fi
++bash tests/charge-control-command-parity.sh "$charge_reference/build/uke-charge-control" "$binary"
++)
+ mapfile -t rollback_sources < <(find %{_builddir}/uke-control-2.8.1/work -type f -path '*/tests/rollback.cpp')
+ test ${#rollback_sources[@]} = 1
+ g++ -std=c++20 -O2 -UNDEBUG -Wall -Wextra -Werror "${rollback_sources[0]}" -o %{_builddir}/rollback-cli-contract
+@@ -5381,6 +5396,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.16-1
++- Use the Rust charge controller for verified charging settings, firmware metadata and protection observations.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.15-1
+ - Use the Rust observer for battery snapshots, model output and the on-demand Battery1 service.
+ - Use Rust for the offline charging screen, sampled status and guarded power actions.

@@ -19,8 +19,7 @@ impl Task {
             ("check", None) => Some(Self::Check),
             ("update", None) => Some(Self::Update),
             ("channel", Some("stable")) => Some(Self::Channel("stable")),
-            ("channel", Some("test")) => Some(Self::Channel("test")),
-            ("channel", Some("unstable")) => Some(Self::Channel("unstable")),
+            ("channel", Some("dev")) => Some(Self::Channel("dev")),
             _ => None,
         }
     }
@@ -63,14 +62,26 @@ fn string<'a>(document: &'a Value, key: &str) -> &'a str {
     document[key].as_str().unwrap_or_default()
 }
 
+fn installation(profile: &Value) -> &'static str {
+    match string(profile, "boot") {
+        "singb" => "LinuxOnly",
+        "multib" => "Linux+Android",
+        "sbab" => "LinuxOnlyAB",
+        _ => "",
+    }
+}
+
 fn channel(report: &Value, has_error: bool) -> Value {
+    let profile = std::fs::read("/usr/lib/uke-control/image-profile.json").ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).unwrap_or(Value::Null);
     let repositories = report["repositories"].as_array();
     let known = !has_error && repositories.is_some() && report["schema"] == "org.uke.control.channel.v1";
     let enabled = repositories.into_iter().flatten().filter(|repository| repository["enabled"] == true).count();
     let selected = string(report, "selected");
-    let active = if known && enabled > 0 && matches!(selected, "stable" | "test" | "unstable") { selected } else { "" };
+    let selected = if selected == "unstable" { "dev" } else { selected };
+    let active = if known && enabled > 0 && matches!(selected, "stable" | "dev") { selected } else { "" };
     json!({
-        "active": active, "known": known, "multiple": known && enabled > 1 && active.is_empty(),
+        "installation": installation(&profile), "active": active, "known": known, "multiple": known && enabled > 1 && active.is_empty(),
         "ready": !active.is_empty(), "kernel": string(report, "running_kernel"),
     })
 }
@@ -106,9 +117,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reports_only_canonical_image_layouts() {
+        for (boot, name) in [("singb", "LinuxOnly"), ("multib", "Linux+Android"), ("sbab", "LinuxOnlyAB"), ("", "")] {
+            assert_eq!(installation(&json!({"boot":boot})), name);
+        }
+        assert_eq!(installation(&Value::Null), "");
+    }
+
+    #[test]
     fn admits_only_a_known_enabled_update_channel() {
         let mut report = json!({"schema":"org.uke.control.channel.v1","repositories":[{"enabled":true},{"enabled":false}],"selected":"unstable"});
-        assert_eq!(channel(&report, false)["active"], "unstable");
+        assert_eq!(channel(&report, false)["active"], "dev");
         assert_eq!(channel(&report, true)["ready"], false);
         report["repositories"][1]["enabled"] = json!(true);
         report["selected"] = json!("unknown");
@@ -119,13 +138,13 @@ mod tests {
 
     #[test]
     fn update_and_channel_requests_keep_the_catalog_and_readiness_guards() {
-        let report = json!({"schema":"org.uke.control.channel.v1","repositories":[{"enabled":true}],"selected":"unstable"});
+        let report = json!({"schema":"org.uke.control.channel.v1","repositories":[{"enabled":true}],"selected":"dev"});
         assert!(Task::Check.admitted(&report, false, false));
         assert!(!Task::Update.admitted(&report, true, false));
-        assert!(!Task::Channel("unstable").admitted(&report, false, true));
+        assert!(!Task::Channel("dev").admitted(&report, false, true));
         assert!(!Task::Channel("stable").admitted(&report, false, false));
         assert!(Task::Channel("stable").admitted(&report, false, true));
-        assert!(Task::Channel("unstable").admitted(&report, true, true));
+        assert!(Task::Channel("dev").admitted(&report, true, true));
         assert_eq!(Task::parse("check", Some("stable")), None);
         assert_eq!(Task::parse("channel", Some("stable\0extra")), None);
     }

@@ -82,7 +82,7 @@ impl Record {
             ("1", 6) => "sync", ("2", 7) => get("mode")?,
             _ => return Err("Unsupported package operation record".into()),
         };
-        let (id, channel, kernel, boot) = (get("id")?, get("channel")?, get("kernel")?, get("boot_required")?);
+        let (id, channel, kernel, boot) = (get("id")?, super::stored_name(get("channel")?), get("kernel")?, get("boot_required")?);
         if !matches!(boot, "0" | "1") || id.len() != 32
             || !id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
             || !CHANNELS.iter().any(|(name, _)| *name == channel)
@@ -255,7 +255,7 @@ mod tests {
             calls.push(match step {
                 Finalize::Checkpoint(record) => record.phase.name(),
                 Finalize::Boot("7.3.6-41-unstable") => "boot",
-                Finalize::Select("unstable") => "select",
+                Finalize::Select("dev") => "select",
                 Finalize::Clear => "clear",
                 _ => panic!("wrong recorded identity"),
             });

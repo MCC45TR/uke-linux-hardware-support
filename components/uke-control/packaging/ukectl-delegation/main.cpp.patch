@@ -1,0 +1,31 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ #include "backend.hpp"
++#include "ukectl-delegation.hpp"
+ #include "plymouth-handoff.hpp"
+ #include "setup-cdc.hpp"
+ #include "overview.hpp"
+@@ -247,10 +248,8 @@
+ }
+ int main(int argc,char** argv) {
+     try {
+-        if (argc == 2 && std::string_view(argv[1]) == "plymouth-handoff")
+-            return uke::plymouth::handoff();
+-        if (argc == 2 && std::string_view(argv[1]) == "plymouth-handoff-recover")
+-            return uke::plymouth::recover_handoff();
++        if (uke::delegate::raw_command(argc, argv))
++            uke::delegate::execute(argv);
+         auto args=uke::cli::arguments(argc,argv);
+         if(args.version){
+             if(args.json)uke::cli::print(std::string("{\"program\":\"uke-control\",\"version\":\"")+uke::cli::version+"\",\"license\":\"MIT\"}",true);
+@@ -264,6 +263,8 @@
+             args.words.push_back("tui");
+         }
+         const auto& command=args.words[1];
++        if (uke::delegate::command(command))
++            uke::delegate::execute(argv);
+         if(command=="channel" || command=="update" || command=="sensors" || command=="test" || command=="singleboot" || command=="multiboot") {
+             for(size_t i=2;i<args.words.size();++i)
+                 if(args.words[i]=="--json" || args.words[i]=="--help" || args.words[i]=="-h" || args.words[i]=="--version")

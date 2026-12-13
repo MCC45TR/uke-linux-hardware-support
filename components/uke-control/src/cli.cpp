@@ -26,7 +26,7 @@ Arguments arguments(int argc,char** argv) {
     auto& w=result.words;
     if(w.size()<2)return result;
     if(w[1]=="branch" || w[1]=="brunch")w[1]="channel";
-    if(w[1]=="channel" && w.size()>2 && (w[2]=="stable" || w[2]=="test" || w[2]=="unstable"))w.insert(w.begin()+2,"set");
+    if(w[1]=="channel" && w.size()>2 && (w[2]=="stable" || w[2]=="dev"))w.insert(w.begin()+2,"set");
     if(w[1]=="diagnostic")w[1]="diagnostics";
     if(w.size()>2 && w[1]=="set" && w[2]=="cdc"){w.erase(w.begin()+1);}
     if(w.size()>3 && w[1]=="usb" && w[2]=="request" && w[3]=="data"){w[2]="role";w.erase(w.begin()+3);}
@@ -49,7 +49,7 @@ constexpr Group groups[]={
     {"roots","Read-only root candidate discovery and mounted-root inspection", "roots list\nroots inspect PARTUUID\n\nDoes not mount, repair or execute a target. Inspection requires one verified current mount."},
     {"battery","Battery readings, pack health, cells and charging protocol", "battery status\nbattery health\nbattery cells\nbattery protocol\n\nReuses uke-battery and uke-charge-control. Reports unavailable values explicitly.\nPack health, vendor SOH and calculated retention are separate observations.\nIndividual cell health requires individual cell measurements; it is not inferred.\nA reported USB class is not a negotiated PD revision or a verified QC/MI session."},
     {"nfc","Linux NFC controller and radio permission", "nfc status\nnfc on|off\n\nOn/off changes only a unique NFC controller's rfkill permission and requires root.\nIt does not start tag polling or provide card emulation.\nA passive tap-to-share feature does not establish a controllable Linux reader."},
-    {"channel","COPR channel selection and explicit version synchronization", "channel status\nchannel set stable|test|unstable [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."},
+    {"channel","COPR channel selection and explicit version synchronization", "channel status\nchannel set stable|dev [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."},
     {"update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate status [--json]\n\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval. It never applies an update or selects a slot.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."},
     {"swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"},
     {"inventory","Partition and filesystem inventory", "inventory [--refresh]"},

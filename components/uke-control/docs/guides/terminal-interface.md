@@ -1,8 +1,7 @@
-# Uke Control terminal interface and shared client
+# Uke Control terminal interface
 
-Date: 2026-11-01. Software: Uke Control 2.8.0 source, native C++20 with ncursesw.
-
-Install the optional `uke-control-tui` package and run as a normal session user:
+Uke Control 3.0.0 ships the Rust terminal interface and command line in the same
+`uke-control` package. Run it as a normal session user.
 
 ```sh
 uke-control
@@ -21,9 +20,9 @@ rows. `--no-color` preserves selection through text attributes.
 ## Categories and navigation
 
 The interface uses one task list, a small command bar and separate action guides.
-The layout is inspired by [bluetuith's menus](https://github.com/bluetuith-org/bluetuith);
-no Go code, BlueZ client or other application is embedded. The C++ client retains
-all existing action IDs and API v1. UI menus are independent of API categories.
+The layout is inspired by [bluetuith's menus](https://github.com/bluetuith-org/bluetuith).
+The Rust backend preserves the existing action IDs and API v1. UI menus are
+independent of API categories.
 
 | Category | Contents |
 | --- | --- |
@@ -142,12 +141,10 @@ command's exit status do not establish physical hardware support.
 
 ## Simulation and verification
 
-From the component source directory:
+Run the installed terminal interface from the component source directory.
 
 ```sh
-make -j4
-LD_LIBRARY_PATH=build ./build/uke-control-tui --fixture tests/fixtures/tui.json
-make check-client check-tui
+uke-control tui --fixture tests/fixtures/tui.json
 ```
 
 Fixture schema: `org.uke.control.tui-fixture.v1`. `results` maps known action IDs
@@ -156,7 +153,7 @@ Fixture mode disables every command, sudo, device query, mutation and receipt
 save. Missing results are unavailable. A fixture must be a bounded regular file;
 it cannot supply executable callbacks.
 
-Native PTY/libvterm checks cover all 126 action placements, daily/advanced
+Native PTY/libvterm checks cover all 134 action placements, daily/advanced
 separation, direct daily reads, repeated refresh/back, empty/error results,
 maintenance confirmation refusal, keyboard navigation, SGR taps,
 dragging, resize invalidation, forms, numeric bounds, typed confirmation, Unicode,
@@ -164,42 +161,11 @@ search, history, cancellation and terminal restoration. Xvfb/xterm screenshots a
 synthetic visual evidence. Neither establishes physical finger-touch acceptance,
 backend control success or hardware qualification on POCO Pad X1.
 
-## Shared API for GTK and Qt
+## Command protocol for GTK and Qt
 
-`libuke-control-client.so.1` and `<uke-control/client.hpp>` contain no ncurses,
-GTK, Qt, privileged backend or desktop dependency. Link C++20 clients using
-`pkg-config --cflags --libs uke-control-client`. The catalog owns bilingual labels,
-parameter types/choices/ranges, access, effects and inspection/preview references.
-
-```cpp
-#include <uke-control/client.hpp>
-auto catalog = uke::client::catalog_json();
-auto request = uke::client::plan("charge.mode", {{"mode", "firmware"}});
-// Planning never executes or authorizes this request.
-uke::client::Query query("battery.status");
-// Poll from the frontend event loop; present query.result(); cancel on closure.
-```
-
-Query is single-owner; call poll/cancel/result on its event-loop thread. It accepts
-only captured read actions, closes inherited descriptors, drains nonblocking
-bounded pipes, and retains the process-group leader until completion. Integrators
-must not independently reap its child. Destruction attempts bounded cleanup and
-leaves a reaper for a killed uninterruptible child. Foreground `run_terminal`
-requires a real terminal and explicit approval for mutations. The native
-[GTK](../../../uke-control-gtk/README.md) and [Qt](../../../uke-control-qt/README.md) applications
-reuse the header-only `<uke-control/frontend.hpp>` adapter after native review.
-It revalidates action ID/values and opens an original distribution terminal with
-the fixed ordinary-user `frontend-request` companion. The companion revalidates
-the request again and uses the existing `run_terminal` authentication path, which
-adds `sudo --` only for root backend actions. It keeps the actual command exit
-status visible until Enter closes the terminal. No shell, new D-Bus
-method or privilege policy is added. Its `launched` result means only that the
-terminal process started; the backend operation may still fail or remain pending.
-The applications ask users to inspect that terminal and current state afterward.
-They do not automatically replay requests or kill foreground work when closing.
-Build consumers with thread support. Do not run foreground writers on GUI threads.
-
-For clients that do not link C++ directly:
+The [GTK](../../../uke-control-gtk/README.md) and [Qt](../../../uke-control-qt/README.md)
+applications use the versioned command protocol. It exposes bilingual labels,
+parameter types and ranges, access requirements, effects and related observations.
 
 ```sh
 uke-control actions --json
@@ -207,14 +173,13 @@ uke-control actions describe charge.mode --json
 uke-control actions plan charge.mode mode=firmware --json
 ```
 
-Schemas: `org.uke.control.actions.v1`, `org.uke.control.action.v1`,
-`org.uke.control.action-plan.v1`, `org.uke.control.client-receipt.v1`.
-Metadata and plans do not access devices. Plans are revalidated from action ID and
-typed values; caller-supplied argv is not trusted. There is no generic command
-executor or automatic apply endpoint. Backend `libuke-control.so.0` ABI is unchanged.
-Exported C++ layout changes require a client SONAME change; additive catalog entries
-retain schema v1 and stable IDs. Consumers must handle unknown IDs/fields and
-unavailable data.
+The schemas are `org.uke.control.actions.v1`, `org.uke.control.action.v1`,
+`org.uke.control.action-plan.v1` and `org.uke.control.client-receipt.v1`.
+Metadata and plans do not access devices. A GUI opens a distribution terminal
+with the ordinary-user `frontend-request` companion for a confirmed foreground
+operation. The companion revalidates the action ID and typed values and shows
+the backend's exit status. Root backend actions use the existing `sudo --`
+authentication path. The C++ client SDK was retired in 3.0.0.
 
 Terminal lifecycle and wide input follow the official
 [ncurses reference](https://invisible-island.net/ncurses/man/ncurses.3x.html) and

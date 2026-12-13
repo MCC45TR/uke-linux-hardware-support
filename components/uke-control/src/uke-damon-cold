@@ -1,0 +1,170 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -Eeuo pipefail
+export LC_ALL=C
+umask 077
+
+damon=/sys/kernel/mm/damon/admin/kdamonds
+instance=$damon/0
+ownership=
+worker=
+schema=org.uke.control.damon-cold.v1
+
+error() { printf '%s\n' "$*" >&2; exit 1; }
+write_value() { printf '%s\n' "$1" > "$2"; }
+instance_id() { stat -Lc '%d:%i' -- "$instance" 2>/dev/null; }
+lock_damon() {
+    exec 9>/run/lock/uke-damon-reclaim-test.lock
+    flock -n 9 || error 'A Uke DAMON operation already holds this lock.'
+}
+
+target_start() {
+    local line name= real= effective= saved= fs=
+    local -a fields
+    while read -r name real effective saved fs; do
+        if [[ $name == Uid: ]]; then break; fi
+    done < "/proc/$pid/status" || return 1
+    [[ $name == Uid: && $real == "$caller" && $effective == "$caller" &&
+        $saved == "$caller" && $fs == "$caller" ]] || return 1
+    line=$(< "/proc/$pid/stat")
+    read -ra fields <<< "${line##*) }"
+    [[ ${fields[19]:-} =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "${fields[19]}"
+}
+
+target_range() {
+    local range permissions offset device inode path major minor match=
+    while read -r range permissions offset device inode path; do
+        [[ $permissions == r--p && $inode == "$file_inode" && $device =~ ^([0-9a-f]{1,8}):([0-9a-f]{1,8})$ ]] ||
+            continue
+        major=$((16#${BASH_REMATCH[1]}))
+        minor=$((16#${BASH_REMATCH[2]}))
+        [[ $major == "$file_major" && $minor == "$file_minor" ]] || continue
+        [[ -z $match ]] || return 1
+        match=$range
+    done < "/proc/$pid/maps"
+    [[ $match =~ ^([0-9a-f]{1,15})-([0-9a-f]{1,15})$ ]] || return 1
+    local start=$((16#${BASH_REMATCH[1]})) end=$((16#${BASH_REMATCH[2]}))
+    (( end > start && end - start <= 8388608 )) || return 1
+    printf '%s %s\n' "$start" "$end"
+}
+
+same_target() {
+    [[ $(target_start) == "$started" && $(target_range) == "$region" ]]
+}
+
+cleanup() {
+    [[ -n $ownership ]] || return 0
+    if [[ $(< "$damon/nr_kdamonds") != 1 || $(instance_id) != "$ownership" ]]; then
+        printf '%s\n' 'DAMON ownership changed during the session.' >&2
+        return 1
+    fi
+    if [[ $(< "$instance/state") == on ]]; then
+        [[ -n $worker && $(< "$instance/pid") == "$worker" ]] || return 1
+        write_value off "$instance/state" || return 1
+    fi
+    [[ $(< "$instance/state") == off && $(instance_id) == "$ownership" ]] || return 1
+    write_value 0 "$damon/nr_kdamonds" || return 1
+    [[ $(< "$damon/nr_kdamonds") == 0 ]] || return 1
+    ownership=
+}
+
+on_exit() {
+    local code=$?
+    trap - EXIT
+    cleanup || { printf '%s\n' 'Could not verify DAMON cleanup.' >&2; exit 1; }
+    exit "$code"
+}
+
+configure() {
+    local context=$instance/contexts/0 key value
+    write_value 1 "$instance/contexts/nr_contexts" || return 1
+    while IFS='=' read -r key value; do
+        write_value "$value" "$context/$key" || return 1
+        [[ $(< "$context/$key") == "$value" ]] || return 1
+    done <<CONF
+operations=fvaddr
+monitoring_attrs/intervals/sample_us=10000
+monitoring_attrs/intervals/aggr_us=100000
+monitoring_attrs/intervals/update_us=1000000
+monitoring_attrs/nr_regions/min=3
+monitoring_attrs/nr_regions/max=32
+targets/nr_targets=1
+targets/0/pid_target=$pid
+targets/0/regions/nr_regions=1
+targets/0/regions/0/start=$start
+targets/0/regions/0/end=$end
+schemes/nr_schemes=1
+schemes/0/action=cold
+schemes/0/apply_interval_us=250000
+schemes/0/access_pattern/sz/min=$page_size
+schemes/0/access_pattern/sz/max=$((end - start))
+schemes/0/access_pattern/nr_accesses/min=0
+schemes/0/access_pattern/nr_accesses/max=0
+schemes/0/access_pattern/age/min=6
+schemes/0/access_pattern/age/max=1000
+schemes/0/quotas/ms=2
+schemes/0/quotas/bytes=524288
+schemes/0/quotas/reset_interval_ms=1000
+schemes/0/watermarks/metric=none
+schemes/0/stats/max_nr_snapshots=16
+CONF
+}
+
+require_root() { (( EUID == 0 )) || error 'DAMON configuration requires root.'; }
+check_interface() {
+    [[ $(stat -f -c %t -- "$damon" 2>/dev/null) == 62656572 ]] || error 'DAMON sysfs is unavailable.'
+}
+usage() { printf '%s\n' 'Usage: uke-damon-cold PID ABSOLUTE_FILE'; }
+
+main() {
+    if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then usage; return; fi
+    [[ $# == 2 ]] || { usage >&2; return 64; }
+    local pid=$1 file=$2 caller=${SUDO_UID:-$EUID}
+    local identity file_major file_minor file_inode started region start end page_size
+    local round stats tried advised snapshots
+    [[ $pid =~ ^[1-9][0-9]{0,8}$ ]] && (( pid > 1 )) || error 'Choose a process PID.'
+    [[ $file == /* && -f $file ]] || error 'Choose an absolute regular-file path.'
+    require_root
+    identity=$(stat -Lc '%Hd %Ld %i' -- "$file") || error 'Cannot read the backing file identity.'
+    read -r file_major file_minor file_inode <<< "$identity"
+    started=$(target_start) || error 'The process must belong to the invoking account.'
+    region=$(target_range) || error 'The file must have one private read-only mapping up to 8 MiB.'
+    same_target || error 'The process mapping changed.'
+    read -r start end <<< "$region"
+    page_size=$(getconf PAGE_SIZE)
+    (( end - start >= 3 * page_size && start % page_size == 0 && end % page_size == 0 )) ||
+        error 'Choose a mapping of at least three complete pages.'
+    check_interface
+    lock_damon
+    [[ $(< "$damon/nr_kdamonds") == 0 ]] || error 'An existing DAMON instance owns the configuration.'
+    trap on_exit EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    write_value 1 "$damon/nr_kdamonds"
+    ownership=$(instance_id)
+    configure || error 'The kernel did not accept the fixed-range cold profile.'
+    same_target || error 'The process mapping changed before activation.'
+    trap '' INT HUP TERM
+    write_value on "$instance/state"
+    worker=$(< "$instance/pid")
+    trap 'exit 130' INT
+    trap 'exit 143' HUP TERM
+    [[ $worker =~ ^[1-9][0-9]*$ ]] || error 'The kernel did not report a DAMON worker.'
+    for round in {1..8}; do
+        sleep 0.5
+        same_target || error 'The process or its mapping changed during monitoring.'
+    done
+    write_value update_schemes_stats "$instance/state"
+    stats=$instance/contexts/0/schemes/0/stats
+    tried=$(< "$stats/sz_tried")
+    advised=$(< "$stats/sz_applied")
+    snapshots=$(< "$stats/nr_snapshots")
+    [[ $tried =~ ^[0-9]+$ && $advised =~ ^[0-9]+$ && $snapshots =~ ^[0-9]+$ ]] ||
+        error 'The kernel reported malformed DAMON statistics.'
+    cleanup || error 'Could not verify DAMON cleanup.'
+    printf '{"schema":"%s","pid":%s,"mapping_bytes":%s,"attempted_bytes":%s,"advised_bytes":%s,"snapshots":%s}\n' \
+        "$schema" "$pid" "$((end - start))" "$tried" "$advised" "$snapshots"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

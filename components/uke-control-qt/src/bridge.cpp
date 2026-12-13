@@ -3,6 +3,14 @@
 #include "navigation.hpp"
 #include <stdexcept>
 #include <KLocalizedString>
+#include <KConfigGroup>
+#include <KSharedConfig>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QFileInfo>
+#include <QProcess>
+#include <QSettings>
 namespace uq {
 static QString q(const std::string &s) { return QString::fromStdString(s); }
 static QString localized(const Text &t) { return q(QLocale().language()==QLocale::Turkish?t.tr:t.en); }
@@ -29,6 +37,166 @@ Bridge::Bridge(Fixture fixture, bool readOnly, QObject *parent)
   });
 }
 Bridge::~Bridge() { cancelRead(); }
+
+namespace {
+struct KeyboardFlag { const char *key; bool pc; bool fallback; };
+constexpr KeyboardFlag keyboardFlags[] = {
+    {"blurBackground", false, false}, {"showTab", false, false},
+    {"keyPreview", false, true},
+    {"slideToHide", false, false},
+    {"showArrows", false, false},
+    {"showModifiers", false, false},
+    {"showNumbers", false, false},
+    {"showHomeEnd", false, false},
+    {"showAlternativeHints", false, true},
+    {"emojiKey", false, false},
+    {"tabletLayout", false, false},
+    {"staticTouch", false, true},
+    {"padAbove", true, false},
+    {"sideControls", true, true},
+    {"typingGuard", true, true},
+    {"naturalScrolling", true, false},
+    {"dragLock", true, false},
+    {"edgeMotion", true, true},
+    {"leftButton", true, true},
+    {"middleButton", true, false},
+    {"rightButton", true, true},
+    {"ansi", true, false},
+    {"numberPad", true, false},
+    {"functionRow", true, true},
+    {"navigation", true, true},
+    {"modifiers", true, true},
+};
+struct KeyboardRange { const char *key; bool pc; int fallback, minimum, maximum, step; };
+constexpr KeyboardRange keyboardRanges[] = {
+    {"dockPercent", false, 30, 20, 50, 1},
+    {"floatPercent", false, 40, 30, 65, 1},
+    {"backgroundOpacity", false, 70, 10, 100, 10},
+    {"keyOpacity", false, 20, 10, 100, 10},
+    {"staticPercent", false, 55, 40, 70, 1},
+    {"touchpadWidth", true, 56, 40, 100, 1},
+    {"pointerSpeed", true, 100, 40, 300, 10},
+};
+QString preferencePath(bool pc, const QString &key) {
+  return (pc ? QStringLiteral("PCKeyboard/") : QStringLiteral("Appearance/")) + key;
+}
+}
+
+QVariantMap Bridge::keyboardPreferences() const {
+  const auto config = KSharedConfig::openConfig(QStringLiteral("plasmakeyboardrc"), KConfig::NoGlobals);
+  config->reparseConfiguration();
+  const KConfigGroup group(config, "General");
+  QSettings uke(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("Uke"),
+                QStringLiteral("Uke Plasma Keyboard"));
+  const auto kwinConfig = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
+  kwinConfig->reparseConfiguration();
+  const KConfigGroup wayland(kwinConfig, "Wayland");
+  QVariantMap values{
+      {QStringLiteral("mode"), wayland.readEntry("VirtualKeyboardMode", 1)},
+      {QStringLiteral("soundEnabled"), group.readEntry("soundEnabled", false)},
+      {QStringLiteral("vibrationEnabled"), group.readEntry("vibrationEnabled", true)},
+      {QStringLiteral("keyboardNavigationEnabled"), group.readEntry("keyboardNavigationEnabled", false)},
+      {QStringLiteral("autoCapitalizationEnabled"), group.readEntry("autoCapitalizationEnabled", true)},
+      {QStringLiteral("diacriticsPopupEnabled"), group.readEntry("diacriticsPopupEnabled", true)},
+      {QStringLiteral("diacriticsHoldThresholdMs"), group.readEntry("diacriticsHoldThresholdMs", 600)},
+      {QStringLiteral("ukeSelected"), QFileInfo(wayland.readEntry("InputMethod", QString())).fileName() == QStringLiteral("org.uke.PlasmaKeyboardRust.desktop")},
+  };
+  for (const auto &flag : keyboardFlags) {
+    const auto key = QString::fromLatin1(flag.key);
+    values.insert(key, uke.value(preferencePath(flag.pc, key), flag.fallback).toBool());
+  }
+  for (const auto &range : keyboardRanges) {
+    const auto key = QString::fromLatin1(range.key);
+    bool ok = false;
+    const double raw = uke.value(preferencePath(range.pc, key)).toDouble(&ok);
+    const double percent = range.pc ? raw * 100.0 : raw;
+    values.insert(key, ok && percent >= range.minimum && percent <= range.maximum
+                            ? qRound(percent) : range.fallback);
+  }
+  return values;
+}
+
+bool Bridge::setKeyboardPreference(const QString &key, const QVariant &value) {
+  if (readOnly_ || simulation())
+    return false;
+  if (key == QStringLiteral("mode")) {
+    bool valid = false;
+    const int mode = value.toInt(&valid);
+    if (!valid || mode < 0 || mode > 2)
+      return false;
+    QDBusInterface keyboard(QStringLiteral("org.kde.KWin"), QStringLiteral("/VirtualKeyboard"),
+                            QStringLiteral("org.kde.kwin.VirtualKeyboard"));
+    keyboard.setTimeout(500);
+    return keyboard.isValid() && keyboard.setProperty("mode", mode);
+  }
+  QString path;
+  QVariant encoded;
+  for (const auto &flag : keyboardFlags) {
+    if (key != QLatin1String(flag.key))
+      continue;
+    if (value.metaType().id() != QMetaType::Bool)
+      return false;
+    path = preferencePath(flag.pc, key);
+    encoded = value;
+    break;
+  }
+  for (const auto &range : keyboardRanges) {
+    if (key != QLatin1String(range.key))
+      continue;
+    if (value.metaType().id() != QMetaType::Int && value.metaType().id() != QMetaType::Double)
+      return false;
+    const auto number = value.toDouble();
+    if (!(number >= range.minimum && number <= range.maximum) ||
+        number != qRound(number) || (qRound(number) - range.minimum) % range.step != 0)
+      return false;
+    path = preferencePath(range.pc, key);
+    encoded = range.pc ? QVariant(number / 100.0) : QVariant(qRound(number));
+    break;
+  }
+  if (!path.isEmpty()) {
+    QSettings uke(QSettings::NativeFormat, QSettings::UserScope, QStringLiteral("Uke"),
+                  QStringLiteral("Uke Plasma Keyboard"));
+    uke.setValue(path, encoded);
+    uke.sync();
+    if (uke.status() != QSettings::NoError)
+      return false;
+    auto reload = QDBusMessage::createMethodCall(QStringLiteral("org.uke.PlasmaKeyboardRust"),
+        QStringLiteral("/org/uke/PlasmaKeyboardRust"), QStringLiteral("org.uke.PlasmaKeyboardRust"),
+        QStringLiteral("ReloadPreferences"));
+    reload.setAutoStartService(false);
+    QDBusConnection::sessionBus().call(reload, QDBus::NoBlock);
+    return true;
+  }
+  const auto config = KSharedConfig::openConfig(QStringLiteral("plasmakeyboardrc"), KConfig::NoGlobals);
+  KConfigGroup group(config, "General");
+  if (key == QStringLiteral("diacriticsHoldThresholdMs")) {
+    bool valid = false;
+    const int interval = value.toInt(&valid);
+    if (!valid || interval < 100 || interval > 1500)
+      return false;
+    group.writeEntry(key, interval, KConfig::Notify);
+  } else if (value.metaType().id() == QMetaType::Bool &&
+             (key == QStringLiteral("soundEnabled") || key == QStringLiteral("vibrationEnabled") ||
+              key == QStringLiteral("keyboardNavigationEnabled") || key == QStringLiteral("autoCapitalizationEnabled") ||
+              key == QStringLiteral("diacriticsPopupEnabled"))) {
+    group.writeEntry(key, value.toBool(), KConfig::Notify);
+  } else {
+    return false;
+  }
+  return group.sync();
+}
+
+bool Bridge::keyboardAction(const QString &action) const {
+  if (readOnly_ || simulation())
+    return false;
+  if (action == QStringLiteral("provider"))
+    return QProcess::startDetached(QStringLiteral("systemsettings"), {QStringLiteral("kcm_virtualkeyboard")});
+  if (action == QStringLiteral("languages"))
+    return QProcess::startDetached(QStringLiteral("systemsettings"), {QStringLiteral("kcm_plasmakeyboard")});
+  if (action == QStringLiteral("float") || action == QStringLiteral("desktop"))
+    return QProcess::startDetached(QStringLiteral("uke-plasma-keyboard-rs"), {QStringLiteral("--") + action});
+  return false;
+}
 void Bridge::clearMessage() {
   message_.clear();
   messageError_ = false;

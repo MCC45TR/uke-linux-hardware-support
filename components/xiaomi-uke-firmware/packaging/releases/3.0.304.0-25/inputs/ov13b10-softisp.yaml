@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: CC0-1.0
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+  - Ccm:
+      ccms:
+        - ct: 6500
+          ccm: [1.105150, -0.088050, -0.017100, -0.044850, 1.061950, -0.017100, -0.044850, -0.088050, 1.132900]
+  - Adjust:
+  - Agc:
+...

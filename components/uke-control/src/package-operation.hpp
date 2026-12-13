@@ -29,7 +29,7 @@ inline const char* next(const std::string& phase) {
 }
 inline void validate(const Record& record) {
     if(record.id.size()!=32||record.id.find_first_not_of("0123456789abcdef")!=std::string::npos||
-       (record.channel!="stable"&&record.channel!="test"&&record.channel!="unstable")||
+       (record.channel!="stable"&&record.channel!="dev")||
        record.kernel.size()>256||record.kernel.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+~-")!=std::string::npos||
        (record.boot_required&&record.kernel.empty())||(record.mode!="sync"&&record.mode!="set"&&record.mode!="update"))throw std::runtime_error("Invalid package operation identity");
     bool phase=false;for(const auto* known:{"prepared","repositories","rpm_started","rpm_complete","boot_started","boot_complete","selected","complete"})phase|=record.phase==known;
@@ -48,7 +48,9 @@ inline Record decode(const std::string& text) {
     const bool legacy=fields.at("format")=="1"&&fields.size()==6;
     const bool versioned=fields.at("format")=="2"&&fields.size()==7;
     if((!legacy&&!versioned)||(fields.at("boot_required")!="0"&&fields.at("boot_required")!="1"))throw std::runtime_error("Unsupported package operation record");
-    Record record{fields.at("id"),fields.at("channel"),fields.at("phase"),fields.at("kernel"),fields.at("boot_required")=="1",legacy?"sync":fields.at("mode")};validate(record);return record;
+    Record record{fields.at("id"),fields.at("channel"),fields.at("phase"),fields.at("kernel"),fields.at("boot_required")=="1",legacy?"sync":fields.at("mode")};
+    if(record.channel=="unstable")record.channel="dev";
+    validate(record);return record;
 }
 struct Actions {
     std::function<void(const Record&)> checkpoint;

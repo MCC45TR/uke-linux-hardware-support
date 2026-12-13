@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <QElapsedTimer>
 #include <QLocalSocket>
 #include <QProcess>
 #include <QStringConverter>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantMap>
 #include <memory>
 
 namespace uq {
@@ -18,6 +20,7 @@ class LocalAiSession : public QObject {
   Q_PROPERTY(bool busy READ busy NOTIFY changed)
   Q_PROPERTY(QString message READ message NOTIFY changed)
   Q_PROPERTY(QString answer READ answer NOTIFY changed)
+  Q_PROPERTY(QVariantMap timings READ timings NOTIFY changed)
 
 public:
   explicit LocalAiSession(QObject *parent = nullptr);
@@ -28,6 +31,7 @@ public:
   bool busy() const;
   QString message() const { return message_; }
   QString answer() const { return answer_; }
+  QVariantMap timings() const { return timings_; }
   void run(const QUrl &model, const QString &prompt, bool vulkan,
            int contextTokens, const QString &cacheFormat, const QString &gpuLayers);
   Q_INVOKABLE void cancel();
@@ -51,10 +55,20 @@ private:
   QStringDecoder decoder_{QStringDecoder::Utf8};
   QString message_;
   QString answer_;
+  QElapsedTimer phaseClock_;
+  QVariantList timingModelKey_;
+  QVariantList timingRequestKey_;
+  QVariantMap timings_;
+  QString timingModelPath_;
+  QString timingBackend_;
+  QString timingLayers_;
+  qint64 loadMs_ = 0;
+  qint64 firstResponseMs_ = -1;
 
   void readLocation();
   void checkHealth();
   void readAnswer();
+  void recordTiming();
   void stop(QString message);
   void finishIfStopped();
 };

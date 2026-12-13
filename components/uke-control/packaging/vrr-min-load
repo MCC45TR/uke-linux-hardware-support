@@ -6,14 +6,26 @@ case "$snapshot" in
     '{"configured_minimum_hz":'[0-9]*'}') minimum=${snapshot#'{"configured_minimum_hz":'}; minimum=${minimum%'}'};;
     *) minimum=unset;;
 esac
-case "$minimum" in [3-9][0-9]|1[0-3][0-9]|14[0-3]) ;; *) minimum=unset;; esac
+case "$minimum" in
+    [3-9][0-9]|1[0-3][0-9]|14[0-3]) ;;
+    *) minimum=unset ;;
+esac
+sharing=$(/usr/libexec/uke-control/hardware-policy dsc-loader) || sharing=
+if [ "$minimum" = unset ] && [ -z "$sharing" ]; then
+    exec /usr/sbin/modprobe --ignore-install msm "$@"
+fi
 supported=false
 api=false
+sharing_supported=false
 for parameter in $(/usr/sbin/modinfo -F parmtype msm 2>/dev/null); do
     [ "$parameter" != o82_vrr_test_min_hz:uint ] || supported=true
     [ "$parameter" != o82_vrr_floor_api:uint ] || api=true
+    [ "$parameter" != uke_dsi_dsc_sharing:bool ] || sharing_supported=true
 done
 if [ "$minimum" != unset ] && [ "$supported" = true ] && [ "$api" = true ]; then
-    exec /usr/sbin/modprobe --ignore-install msm "$@" "o82_vrr_test_min_hz=$minimum"
+    set -- "$@" "o82_vrr_test_min_hz=$minimum"
+fi
+if [ -n "$sharing" ] && [ "$sharing_supported" = true ]; then
+    set -- "$@" "uke_dsi_dsc_sharing=$sharing"
 fi
 exec /usr/sbin/modprobe --ignore-install msm "$@"

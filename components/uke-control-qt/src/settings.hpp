@@ -15,9 +15,11 @@
 #include "kernel-manager.hpp"
 #include "local-ai-session.hpp"
 #include "hdr-conversion.hpp"
+#include "immersive-media.hpp"
 #include "pressure-task.hpp"
 #include "fex-shortcut.hpp"
 #include "miracast-discovery.hpp"
+#include "boot-selector-settings.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -39,11 +41,13 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantList information READ information NOTIFY changed)
   Q_PROPERTY(QVariantMap history READ history NOTIFY historyChanged)
   Q_PROPERTY(QVariantMap bootReport READ bootReport NOTIFY changed)
+  Q_PROPERTY(QObject* bootSelector READ bootSelector CONSTANT)
   Q_PROPERTY(QObject* chargeTelemetry READ chargeTelemetry CONSTANT)
   Q_PROPERTY(QObject* audioOutputs READ audioOutputs CONSTANT)
   Q_PROPERTY(QObject* audioPriorities READ audioPriorities CONSTANT)
   Q_PROPERTY(QObject* localAi READ localAi CONSTANT)
   Q_PROPERTY(QObject* hdrConversion READ hdrConversion CONSTANT)
+  Q_PROPERTY(QObject* immersiveMedia READ immersiveMedia CONSTANT)
   Q_PROPERTY(QObject* pressureTask READ pressureTask CONSTANT)
   Q_PROPERTY(bool chargeMiFc2Unavailable READ chargeMiFc2Unavailable NOTIFY changed)
   Q_PROPERTY(QStringList supportedChargeProtocols READ supportedChargeProtocols NOTIFY changed)
@@ -75,6 +79,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap shaderFlatpaks READ shaderFlatpaks NOTIFY shaderFlatpaksChanged)
   Q_PROPERTY(QVariantMap flatpakColdLaunch READ flatpakColdLaunch NOTIFY flatpakColdLaunchChanged)
   Q_PROPERTY(QVariantMap thpShortcut READ thpShortcut NOTIFY thpShortcutChanged)
+  Q_PROPERTY(QVariantMap cpuBoostShortcut READ cpuBoostShortcut NOTIFY cpuBoostShortcutChanged)
   Q_PROPERTY(QVariantMap fexShortcut READ fexShortcut NOTIFY fexShortcutChanged)
   Q_PROPERTY(bool fexAvailable READ hasFex CONSTANT)
   Q_PROPERTY(bool fexVulkanAvailable READ hasFexVulkan CONSTANT)
@@ -92,6 +97,7 @@ class Settings : public QObject {
   Q_PROPERTY(QObject* manager READ manager CONSTANT)
   Fixture fixture_;
   bool restricted_ = false;
+  BootSelectorSettings bootSelector_{fixture_.enabled, restricted_};
   const Topic *topic_ = nullptr;
   QMap<QString, QJsonObject> data_;
   QVariantList storagePartitions_;
@@ -128,6 +134,7 @@ class Settings : public QObject {
   AudioPriorities audioPriorities_;
   LocalAiSession localAi_;
   HdrConversion hdrConversion_;
+  ImmersiveMedia immersiveMedia_;
   PressureTask pressureTask_;
   NfcReader nfc_;
   ChargeTelemetry chargeTelemetry_;
@@ -148,6 +155,10 @@ class Settings : public QObject {
   std::unique_ptr<UkeQtLedJob, decltype(&uke_qt_led_drop)> ledJob_{nullptr, uke_qt_led_drop};
   std::unique_ptr<QSocketNotifier> ledNotifier_;
   QString ledError_;
+  QVariantMap ledRule_;
+  bool ledRuleBusy_ = false;
+  QString ledRuleError_;
+  void runLedRule(const QStringList &arguments);
   void sendLed();
   void finishLed(const char *report);
   using SettingJob = std::unique_ptr<UkeQtSettingJob, decltype(&uke_qt_setting_action_drop)>;
@@ -208,6 +219,8 @@ class Settings : public QObject {
                            int mib, bool automatic);
   QFutureWatcher<QVariantMap> thpShortcutJob_;
   QVariantMap thpShortcut_;
+  QFutureWatcher<QVariantMap> cpuBoostShortcutJob_;
+  QVariantMap cpuBoostShortcut_;
   QFutureWatcher<QVariantMap> fexShortcutJob_;
   QVariantMap fexShortcut_;
   QFutureWatcher<QVariantMap> shaderRetentionJob_;
@@ -237,6 +250,7 @@ class Settings : public QObject {
   void finish(const Result &result);
   void stopHistoryRead();
 public:
+  QObject *bootSelector() { return &bootSelector_; }
   explicit Settings(Fixture fixture, QObject *parent = nullptr, bool restricted = false);
   ~Settings() override;
   QVariantMap topic() const;
@@ -248,7 +262,11 @@ public:
   QObject *audioPriorities() { return &audioPriorities_; }
   QObject *localAi() { return &localAi_; }
   QObject *hdrConversion() { return &hdrConversion_; }
+  QObject *immersiveMedia() { return &immersiveMedia_; }
+  Q_INVOKABLE void inspectMedia(const QUrl &source);
+  Q_INVOKABLE void playMedia(bool sdr, bool headphones);
   QObject *pressureTask() { return &pressureTask_; }
+  Q_INVOKABLE void pickPressureForegroundWindow();
   Q_INVOKABLE void startPressureTask(const QString &program, const QString &argumentLines, const QString &directory,
                                     const QString &foregroundPid, bool cpuPressure);
   Q_INVOKABLE void startIoBudgetTask(const QString &program, const QString &argumentLines, const QString &directory,
@@ -304,6 +322,7 @@ public:
   QVariantMap shaderFlatpaks() const { return shaderFlatpaks_; }
   QVariantMap flatpakColdLaunch() const { return flatpakColdLaunch_; }
   QVariantMap thpShortcut() const { return thpShortcut_; }
+  QVariantMap cpuBoostShortcut() const { return cpuBoostShortcut_; }
   QVariantMap fexShortcut() const { return fexShortcut_; }
   bool hasFex() const { return uq::fexAvailable(); }
   bool hasFexVulkan() const { return uq::fexVulkanAvailable(); }
@@ -311,6 +330,7 @@ public:
                                   const QString &argumentLines, const QString &directory,
                                   bool vulkan, bool terminal);
   Q_INVOKABLE void updateThpShortcut(const QString &executable, const QString &mode, bool remove);
+  Q_INVOKABLE void updateCpuBoostShortcut(const QString &executable, int minimum, int duration, bool remove);
   QVariantMap shaderRetention() const { return shaderRetention_; }
   Q_INVOKABLE void requestShaderRetention(const QString &profile, const QString &branch, int keep, bool apply);
   Q_INVOKABLE void createShaderShortcut(const QString &executable, const QString &profile, int mib, bool automatic);
@@ -352,6 +372,9 @@ public:
   Q_INVOKABLE void setFlashlightBrightness(int percent);
   Q_INVOKABLE void previewLed(const QColor &color,int percent);
   Q_INVOKABLE void stopLedPreview();
+  Q_INVOKABLE void loadLedRule();
+  Q_INVOKABLE void saveLedRule(bool enabled, const QString &pattern, const QString &color, int level, int seconds);
+  Q_INVOKABLE void previewLedRule();
   Q_INVOKABLE void sendInfrared(const QString &code);
   Q_INVOKABLE void setDisplayPreference(const QString &id,const QString &value);
   Q_INVOKABLE void setScreenBrightness(int percent);
@@ -372,6 +395,7 @@ signals:
   void shaderFlatpaksChanged();
   void flatpakColdLaunchChanged();
   void thpShortcutChanged();
+  void cpuBoostShortcutChanged();
   void fexShortcutChanged();
   void shaderRetentionChanged();
   void kwinFallbackChanged();

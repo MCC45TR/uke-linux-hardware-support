@@ -1,5 +1,61 @@
 # DisplayPort audio package
 
+## One microphone array, 31 October 2026
+
+Policy0.1.0-13 is the qualification candidate for one four-channel input.
+It replaces the four mono views with a direct48kHz capture PCM. Original
+WirePlumber rules identify the tested model as POCO Pad X1 Mikrofon and retain
+AUX0-3 channel identities. The layout JSON keeps all four physical positions;
+these transport labels do not define measured geometry or speaker positions.
+
+The ADC6/TX96 gain candidate is retained. Source/package checks, device gain
+acceptance and thirty sequential hardware capture cycles remain distinct.
+After gain and array acceptance, the requested delivery integrates hardware
+defaults and desktop policy with the kernel package. That migration and the
+retirement of this separate qualification package remain pending.
+
+## Physical microphone labels, 31 October 2026
+
+Release 0.1.0-11 labels Microphone1 as top right, Microphone2 as left edge,
+Microphone3 as camera side and Microphone4 as top left. The reference view is
+landscape, screen facing the user, USB-C at right. These qualitative locations
+were reported after identification in KDE. Raw channels0-3 independently match
+AMIC1/3/4/5 on POCO Pad X1 with Linux7.3.1-102, using per-decimator attenuation.
+
+The installed `senemos/uke/audio/microphone-layout.json` records stable IDs,
+transport indices and these positions for audio applications. Metric spacing,
+orientation vectors and front/rear camera association remain unknown. No stock
+response curve, calibration, DSP processing or Android geometry is installed.
+
+## Raw capture channel gate, 31 October 2026
+
+Release 0.1.0-10 requires `mic:uke-4ch-v3`. Release101's corrected close still
+uses a quad-speaker map in the frontend converter: individual attenuation
+shows one input mixed into the first pair, another moved to the third output
+and a silent fourth output. The new kernel candidate preserves raw codec-DMA
+IDs through the frontend. Desktop configuration must require that correction;
+four selectable sources alone do not establish four independent microphones.
+
+## Four microphone sources, 31 October 2026
+
+Release 0.1.0-9 defines Microphone 1 through Microphone 4 as separate mono
+capture devices. PipeWire's native UCM split metadata shares one four-channel,
+48 kHz capture PCM and selects indices 0 through 3. Closing one logical source
+does not disable the shared hardware routes. Gains and mute remain independent
+software controls. Source data requires `mic:uke-4ch-v2` from the corrected
+native capture driver; earlier cards retain the existing playback profile.
+
+The proposed stream order is AMIC1, AMIC3, AMIC4, AMIC5. Physical aperture
+associations remain unknown until independently checked on POCO Pad X1.
+No speaker-position labels or Android geometry/calibration are assigned.
+Four speaker channels and stereo DisplayPort remain separate output devices.
+COPR parser/sample checks and installed tablet acceptance are distinct results.
+
+Native UCM split fields follow PipeWire source
+`4cfc471123a0e041fcd6fec5887c40dbddd40325`,
+`spa/plugins/alsa/acp/alsa-ucm.c`. The conditional card capability follows
+ALSA-lib `f44e0abd5382f519cc6fa69850c34e6e9c09d5f5` UCM conditions.
+
 ## Separate four-channel speakers and stereo DisplayPort, 27 October 2026
 
 Release 0.1.0-7 exposes four channels on the existing MultiMedia2 internal

@@ -255,6 +255,8 @@ enum UkeQtDisplayProfileResult : std::uint32_t {
 };
 struct UkeQtDisplayProbe;
 extern "C" std::uint32_t uke_qt_display_profiles(const std::uint8_t *name, std::size_t nameLength);
+extern "C" std::int32_t uke_qt_display_white_balance();
+extern "C" UkeQtSettingLaunch uke_qt_display_white_balance_start(const std::uint8_t *value, std::size_t size);
 extern "C" bool uke_qt_display_live_vrr();
 extern "C" UkeQtSettingLaunch uke_qt_display_apply_profile(const std::uint8_t *name, std::size_t nameLength,
                                                           const std::uint8_t *profile, std::size_t profileLength,

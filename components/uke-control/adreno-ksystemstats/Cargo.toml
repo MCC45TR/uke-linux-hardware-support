@@ -1,0 +1,9 @@
+[package]
+name = "uke-adreno-runtime"
+version = "1.0.16"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+crate-type = ["staticlib"]

@@ -2,6 +2,8 @@
 
 use crate::{lights, signals::{self, RestoreSignals}, torch};
 use crate::bus::{server::Vtable, BusError};
+use crate::led_pattern::{Pattern, Pulse};
+use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
@@ -40,7 +42,7 @@ struct KernelStatus {
 
 impl KernelStatus {
     fn report(&self) -> Result<Value, String> {
-        const MODES: &[&str] = &["off", "manual", "low-battery", "critical-battery", "front-camera", "test"];
+        const MODES: &[&str] = &["off", "manual", "low-battery", "critical-battery", "front-camera", "test", "charge-complete"];
         const INVALID: &str = "Kernel RGB status failed ABI validation";
         let mode = MODES.get(self.mode as usize).ok_or(INVALID)?;
         if self.abi != RGB_ABI || self.rgb > 0xff_ffff || self.brightness_limit != RGB_LIMIT
@@ -63,7 +65,26 @@ impl KernelStatus {
 struct KernelColor { abi: u32, rgb: u32, brightness_percent: u32, reserved: u32 }
 const _: () = assert!(std::mem::size_of::<KernelStatus>() == 56 && std::mem::size_of::<KernelColor>() == 16);
 
-enum State { Rgb(File), Torch(torch::Actuator) }
+enum State { Rgb(File, Option<(Pulse, Instant)>), Torch(torch::Actuator) }
+
+fn kernel_status(file: &File) -> Result<KernelStatus, String> {
+    let mut value = KernelStatus::default();
+    // The versioned UAPI writes exactly one KernelStatus.
+    if unsafe { libc::ioctl(file.as_raw_fd(), STATUS as _, &mut value) } != 0 {
+        return Err("Kernel RGB status unavailable".into());
+    }
+    Ok(value)
+}
+
+fn frame(file: &File, rgb: u32, brightness_percent: u32) -> Result<(), String> {
+    // SET at zero releases only the manual layer. AUTOMATIC would also cancel
+    // a hardware colour test. Closing the broker fd releases the layer on error.
+    let value = KernelColor { abi: RGB_ABI, rgb, brightness_percent, reserved: 0 };
+    if unsafe { libc::ioctl(file.as_raw_fd(), SET as _, &value) } < 0 {
+        return Err("Kernel refused notification light".into());
+    }
+    Ok(())
+}
 
 impl State {
     fn rgb() -> Result<Self, String> {
@@ -76,20 +97,29 @@ impl State {
         {
             return Err(INVALID.into());
         }
-        Ok(Self::Rgb(file))
+        Ok(Self::Rgb(file, None))
+    }
+
+    fn advance(&mut self) -> Result<Option<Duration>, String> {
+        let Self::Rgb(file, active) = self else { return Ok(None) };
+        let Some((pulse, next)) = active else { return Ok(None) };
+        let now = Instant::now();
+        if now < *next { return Ok(Some(*next - now)); }
+        if let Some((level, delay)) = pulse.frame(now) {
+            frame(file, pulse.rgb, level)?;
+            *next = now + delay;
+            Ok(Some(delay))
+        } else {
+            frame(file, 0, 0)?;
+            *active = None;
+            Ok(None)
+        }
     }
 
     fn status(&self) -> Result<Value, String> {
         match self {
             Self::Torch(torch) => torch.status(),
-            Self::Rgb(file) => {
-                let mut value = KernelStatus::default();
-                // The versioned UAPI writes exactly one KernelStatus.
-                if unsafe { libc::ioctl(file.as_raw_fd(), STATUS as _, &mut value) } != 0 {
-                    return Err("Kernel RGB status unavailable".into());
-                }
-                value.report()
-            }
+            Self::Rgb(file, _) => kernel_status(file)?.report(),
         }
     }
 
@@ -109,7 +139,38 @@ impl State {
                 if signals::stopped() { return Err(Failure("LED broker is stopping".into())); }
                 if set_brightness { torch.set(value)?; } else { torch.enable(value != 0)?; }
             }
-            Self::Rgb(file) => {
+            Self::Rgb(file, active) => {
+                if !message.authorized(c"org.senemos.uke.rgb.control") {
+                    return Err(Denied(c"Only an active local user may request RGB changes"));
+                }
+                if signals::stopped() { return Err(Failure("LED broker is stopping".into())); }
+                if method == c"CancelNotification" {
+                    if active.is_some() {
+                        frame(file, 0, 0)?;
+                        *active = None;
+                    }
+                    return Ok(());
+                }
+                if method == c"Notify" {
+                    const INVALID: &str = "Invalid notification light request";
+                    let [r,g,b] = lights::hex(std::ffi::OsStr::new(message.string().ok_or(INVALID)?))?;
+                    let pattern = Pattern::parse(message.string().ok_or(INVALID)?).ok_or(INVALID)?;
+                    let level = message.percent(INVALID)?;
+                    let seconds = message.percent(INVALID)?;
+                    let now = Instant::now();
+                    let pulse = Pulse::new(u32::from_be_bytes([0,r,g,b]), pattern, level, seconds, now)
+                        .ok_or(INVALID)?;
+                    // Do not displace a manual setting, a test or a kernel indication.
+                    let status = kernel_status(file)?;
+                    status.report()?;
+                    if active.is_some() || status.mode != 0 || status.last_io_error != 0 {
+                        return Err(Failure("Notification light is busy".into()));
+                    }
+                    let (percent, delay) = pulse.frame(now).ok_or(INVALID)?;
+                    frame(file, pulse.rgb, percent)?;
+                    *active = Some((pulse, now + delay));
+                    return Ok(());
+                }
                 let mut value = None;
                 let command = match method.to_bytes() {
                     b"SetColor" => {
@@ -124,14 +185,15 @@ impl State {
                     b"Automatic" => AUTOMATIC,
                     _ => return Err(Failure("Unknown RGB method".into())),
                 };
-                if !message.authorized(c"org.senemos.uke.rgb.control") {
-                    return Err(Denied(c"Only an active local user may request RGB changes"));
+                if command == TEST_COLORS && active.is_some() {
+                    frame(file, 0, 0)?;
+                    *active = None;
                 }
-                if signals::stopped() { return Err(Failure("LED broker is stopping".into())); }
                 let argument = value.as_ref().map_or(ptr::null(), |value| value as *const KernelColor);
                 if unsafe { libc::ioctl(file.as_raw_fd(), command as _, argument) } < 0 {
                     return Err(Failure(format!("Kernel RGB request refused: {}", io::Error::last_os_error())));
                 }
+                *active = None;
             }
         }
         Ok(())
@@ -151,7 +213,8 @@ extern "C" {
         vtable: *const Vtable, userdata: Handle) -> c_int;
     fn sd_bus_request_name(bus: Handle, name: *const c_char, flags: u64) -> c_int;
     fn sd_bus_process(bus: Handle, message: *mut Handle) -> c_int;
-    fn sd_bus_wait(bus: Handle, usec: u64) -> c_int;
+    fn sd_bus_get_fd(bus: Handle) -> c_int;
+    fn sd_bus_get_events(bus: Handle) -> c_int;
     fn sd_bus_message_get_member(message: Handle) -> *const c_char;
     fn sd_bus_message_get_sender(message: Handle) -> *const c_char;
     fn sd_bus_message_get_bus(message: Handle) -> Handle;
@@ -250,6 +313,29 @@ unsafe extern "C" fn request(message: Handle, data: Handle, error: *mut BusError
 struct Bus(NonNull<c_void>);
 impl Drop for Bus { fn drop(&mut self) { unsafe { sd_bus_unref(self.0.as_ptr()); } } }
 
+// The broker has no outstanding asynchronous calls. Its only deadline is a
+// change of brightness. Block termination across the check and release it
+// atomically in ppoll so shutdown cannot be lost just before an idle wait.
+fn wait_for_request(raw: Handle, delay: Option<Duration>) -> Result<(), String> {
+    let fd = unsafe { sd_bus_get_fd(raw) };
+    let events = unsafe { sd_bus_get_events(raw) };
+    if fd < 0 || events < 0 { return Err("LED bus disconnected".into()); }
+    let mut poll = libc::pollfd { fd, events: events as i16, revents: 0 };
+    let timeout = delay.map(|d| libc::timespec {
+        tv_sec: d.as_secs() as _, tv_nsec: d.subsec_nanos().into(),
+    });
+    let timeout = timeout.as_ref().map_or(ptr::null(), ptr::from_ref);
+    let mask = crate::service_event::SignalMask::block_termination()
+        .map_err(|_| "Cannot block termination during LED wait")?;
+    if signals::stopped() { return Ok(()); }
+    // poll, timeout and the original signal mask live for the entire wait.
+    let result = unsafe { libc::ppoll(&mut poll, 1, timeout, mask.previous()) };
+    if result < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+        return Err("Cannot wait for LED requests".into());
+    }
+    Ok(())
+}
+
 pub fn run(mode: Option<&std::ffi::OsStr>) -> Result<(), String> {
     let (torch_mode, off) = match mode {
         None => (false, false),
@@ -267,7 +353,9 @@ pub fn run(mode: Option<&std::ffi::OsStr>) -> Result<(), String> {
         table.extend([Vtable::method(c"SetEnabled", c"b", request), Vtable::method(c"SetBrightness", c"u", request)]);
         (c"org.senemos.Uke.Torch", c"/org/senemos/Uke/Torch", c"org.senemos.Uke.Torch1")
     } else {
-        table.extend([Vtable::method(c"SetColor", c"su", request), Vtable::method(c"TestColors", c"", request), Vtable::method(c"Automatic", c"", request)]);
+        table.extend([Vtable::method(c"SetColor", c"su", request), Vtable::method(c"TestColors", c"", request),
+            Vtable::method(c"Notify", c"ssuu", request), Vtable::method(c"CancelNotification", c"", request),
+            Vtable::method(c"Automatic", c"", request)]);
         (c"org.senemos.Uke.Rgb", c"/org/senemos/Uke/Rgb", c"org.senemos.Uke.Rgb1")
     };
     table.push(Vtable::end());
@@ -281,17 +369,18 @@ pub fn run(mode: Option<&std::ffi::OsStr>) -> Result<(), String> {
         (&mut state as *mut RefCell<State>).cast()) } < 0 { return Err("Cannot register LED interface".into()); }
     if unsafe { sd_bus_request_name(raw, name.as_ptr(), 0) } < 0 { return Err("Another LED broker owns the interface".into()); }
     while !signals::stopped() {
+        let mut drained = false;
         for _ in 0..32 {
             if signals::stopped() { break; }
             match unsafe { sd_bus_process(raw, ptr::null_mut()) } {
                 result if result < 0 => return Err("RGB bus disconnected".into()),
-                0 => break,
+                0 => { drained = true; break; }
                 _ => (),
             }
         }
         if signals::stopped() { break; }
-        let waiting = unsafe { sd_bus_wait(raw, 1_000_000) };
-        if waiting < 0 && waiting != -libc::EINTR { return Err("Cannot wait for RGB requests".into()); }
+        let delay = state.borrow_mut().advance()?;
+        if drained { wait_for_request(raw, delay)?; }
     }
     Ok(())
 }

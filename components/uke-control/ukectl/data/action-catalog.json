@@ -4335,28 +4335,17 @@
               },
               {
                 "description": {
-                  "en": "Use the managed test family and its explicit kernel fallback policy.",
-                  "tr": "Yönetilen test ailesini ve açık kernel yedek seçimi politikasını kullanır."
+                  "en": "Use signed development packages from the Dev repository.",
+                  "tr": "Dev deposundaki imzalı geliştirme paketlerini kullanır."
                 },
                 "title": {
-                  "en": "Test",
-                  "tr": "Test"
+                  "en": "Dev",
+                  "tr": "Dev"
                 },
-                "value": "test"
-              },
-              {
-                "description": {
-                  "en": "Use the test repository's eligible RC candidate; the backend handles absence explicitly.",
-                  "tr": "Test deposundaki uygun RC adayını kullanır; aday yokluğunu backend açıkça ele alır."
-                },
-                "title": {
-                  "en": "Unstable / RC",
-                  "tr": "Kararsız / RC"
-                },
-                "value": "unstable"
+                "value": "dev"
               }
             ],
-            "default": "test",
+            "default": "stable",
             "description": {
               "en": "Preview signed package and boot selection changes first. Switching channels is not a userspace rollback.",
               "tr": "Önce imzalı paket ve boot seçimi değişikliklerini önizleyin. Kanal değiştirmek kullanıcı alanını geri alma işlemi değildir."
@@ -4413,28 +4402,17 @@
               },
               {
                 "description": {
-                  "en": "Use the managed test family and its explicit kernel fallback policy.",
-                  "tr": "Yönetilen test ailesini ve açık kernel yedek seçimi politikasını kullanır."
+                  "en": "Use signed development packages from the Dev repository.",
+                  "tr": "Dev deposundaki imzalı geliştirme paketlerini kullanır."
                 },
                 "title": {
-                  "en": "Test",
-                  "tr": "Test"
+                  "en": "Dev",
+                  "tr": "Dev"
                 },
-                "value": "test"
-              },
-              {
-                "description": {
-                  "en": "Use the test repository's eligible RC candidate; the backend handles absence explicitly.",
-                  "tr": "Test deposundaki uygun RC adayını kullanır; aday yokluğunu backend açıkça ele alır."
-                },
-                "title": {
-                  "en": "Unstable / RC",
-                  "tr": "Kararsız / RC"
-                },
-                "value": "unstable"
+                "value": "dev"
               }
             ],
-            "default": "test",
+            "default": "stable",
             "description": {
               "en": "Preview signed package and boot selection changes first. Switching channels is not a userspace rollback.",
               "tr": "Önce imzalı paket ve boot seçimi değişikliklerini önizleyin. Kanal değiştirmek kullanıcı alanını geri alma işlemi değildir."

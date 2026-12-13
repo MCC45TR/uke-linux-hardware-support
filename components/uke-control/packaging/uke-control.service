@@ -6,7 +6,7 @@ ConditionPathExists=/sys/firmware/devicetree/base/compatible
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/uke-control boot
+ExecStart=/usr/libexec/uke-control/ukectl
 RemainAfterExit=yes
 UMask=0077
 TimeoutStartSec=180

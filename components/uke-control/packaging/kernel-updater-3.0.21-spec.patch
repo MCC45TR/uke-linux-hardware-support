@@ -1,0 +1,78 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.20
++%global uke_control_version 3.0.21
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -501,7 +501,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo a4d1e14c3dbddf758971c81ec837d65dd2a943841e5ab8aafca1865bd26589da "%{SOURCE144}" | sha256sum -c --strict
++echo @UPDATER_RUST_SOURCE_SHA256@ "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1451,7 +1451,6 @@
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -ffile-prefix-map=$PWD=. src/esp32-cdc.cpp -o uke-esp32-cdc -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/boot-guard.cpp -o uke-boot-guard $(pkg-config --cflags --libs libsystemd wayland-client) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/reboot.cpp -o uke-reboot $(pkg-config --cflags --libs libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+-g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/kernel-update.cpp -o uke-kernel-update $(pkg-config --cflags --libs fdisk zlib openssl libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -Wno-unused-function -ffile-prefix-map=$PWD=. touch-runtime/legacy/src/touch-thp.cpp touch-runtime/legacy/src/upstream/nt36532-thp/nvt_touch_core.cpp -lcrypto -lsystemd -o uke-touch-thp -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ 
+ )
+@@ -1815,7 +1814,8 @@
+ install -Dm755 uke-esp32-cdc %{buildroot}/usr/libexec/senemos-uke/uke-esp32-cdc
+ install -Dm644 src/units/uke-esp32-cdc-log.service %{buildroot}/usr/lib/systemd/system/uke-esp32-cdc-log.service
+ install -Dm755 uke-reboot %{buildroot}/usr/bin/uke-reboot
+-install -Dm755 uke-kernel-update %{buildroot}/usr/bin/uke-kernel-update
++install -Dm755 %{_builddir}/ukectl/target/release/uke-kernel-update %{buildroot}/usr/bin/uke-kernel-update
++cmp %{_builddir}/ukectl/target/release/uke-kernel-update %{buildroot}/usr/bin/uke-kernel-update
+ install -Dm644 src/profiles/rollback.conf %{buildroot}/etc/senemos/rollback.conf
+ install -Dm644 src/profiles/kernel-update.conf %{buildroot}/etc/senemos/kernel-update.conf
+ install -Dm644 src/profiles/userdata-update.conf %{buildroot}/etc/senemos/userdata-update.conf
+@@ -2146,6 +2146,29 @@
+ cmp %{_builddir}/uke-control-super-boot/native-results.txt %{buildroot}%{_docdir}/uke-control/super-boot-native-results.txt
+ )
+ # UKE_SUPER_BOOT24_CHECK_END
++# UKE_NATIVE_KERNEL_UPDATER21_CHECK_BEGIN
++(
++helper=%{buildroot}/usr/bin/uke-kernel-update
++readelf -h "$helper" | grep -F AArch64
++readelf -d "$helper" > native-kernel-updater.linkage
++grep -F '[libfdisk.so.1]' native-kernel-updater.linkage
++grep -F '[libsystemd.so.0]' native-kernel-updater.linkage
++! grep -F 'libstdc++' native-kernel-updater.linkage
++for action in boot-watch fallback-watch fallback auto check-auto enable-seamless-policy migrate-automatic-policy; do
++    status=0
++    output=$("$helper" "$action" 2>&1) || status=$?
++    test "$status" -eq 1
++    test "$output" = 'uke-kernel-update: Root privileges are required'
++done
++test ! -e /etc/senemos/rollback.conf
++"$helper" rollback-policy status | grep -Fx '{"schema_version":1,"rollback_mode":"enforced","automatic_fallback":true,"critical_fallback":true,"ordinary_failure_fallback":true,"health_observation":true,"automatic_acceptance":true,"default_mode":"enforced"}'
++grep -Fx 'ExecStart=/usr/bin/uke-kernel-update boot-watch' %{buildroot}%{_unitdir}/uke-userdata-accept.service
++grep -Fx 'ExecStart=/usr/bin/uke-kernel-update fallback-watch' %{buildroot}%{_unitdir}/uke-userdata-fallback.service.d/50-uke-boot-notify.conf
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --lib kernel_update:: -- --nocapture
++echo 'Native updater CLI, signed unit arguments and AArch64 linkage verified'
++)
++# UKE_NATIVE_KERNEL_UPDATER21_CHECK_END
+ # UKE_SETUP_CDC23_CHECK_BEGIN
+ (
+ test "$(id -u)" != 0
+@@ -5492,6 +5515,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.21-1
++- Build the guarded kernel updater with Rust under the existing command and service paths.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.20-1
+ - Run the speaker preflight, generic data cache and FastRPC service adapters in Rust.
+ 

@@ -1,0 +1,103 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.18
++%global uke_control_version 3.0.19
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -501,7 +501,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 50cc8849c43510ceaf7f39550d448b002f290f918df4f5f163d9d386f8b91d9b "%{SOURCE144}" | sha256sum -c --strict
++echo 883376076b6f3229ec1eb925103f1d6553340e495c751fd567b5202f490c0af2 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1318,9 +1318,8 @@
+ pogo_overlay=%{_builddir}/uke-control-pogo-integration
+ cd "$pogo_overlay/auth"
+ qcomtee=%{_builddir}/uke-qcomtee-fedora-sdk
+-PKG_CONFIG_PATH="$qcomtee/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" bash ../packaging/build-pogo-auth.sh
+-readelf -d build/uke-pogo-auth | grep -F 'Shared library: [libqcomtee.so.1]'
+-! readelf -d build/uke-pogo-auth | grep -Eq '\((RPATH|RUNPATH)\)'
++export PKG_CONFIG_PATH="$qcomtee/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
++bash %{_builddir}/ukectl/build-pogo-auth-mink.sh upstream/minkipc
+ )
+ 
+ (
+@@ -1411,6 +1410,14 @@
+ %{_builddir}/ukectl/led-broker-abi
+ cd %{_builddir}/ukectl
+ cargo build --offline --release --target-dir target
++pogo_auth=%{_builddir}/uke-control-pogo-integration/auth/build
++qcomtee=%{_builddir}/uke-qcomtee-fedora-sdk
++UKE_POGO_MINK_DIR="$pogo_auth/mink" UKE_POGO_QCOMTEE_LIBDIR="$qcomtee%{_libdir}" \
++    cargo build --offline --release --target-dir target --features pogo-auth-runtime --bin uke-pogo-auth
++install -m755 target/release/uke-pogo-auth "$pogo_auth/uke-pogo-auth"
++readelf -d "$pogo_auth/uke-pogo-auth" > pogo-auth-rust-linkage.txt
++grep -F 'Shared library: [libqcomtee.so.1]' pogo-auth-rust-linkage.txt
++! grep -Eq '\((RPATH|RUNPATH)\)|libstdc\+\+' pogo-auth-rust-linkage.txt
+ cargo build --offline --release --target-dir target/speaker-runtime --manifest-path tools/speaker-runtime/Cargo.toml
+ install -m755 target/release/uke-ssc-cache %{_builddir}/uke-control-fastrpc-provider/uke-ssc-cache
+ )
+@@ -1896,8 +1903,28 @@
+ mkdir -p "$speaker_discovery"
+ tar -xJf %{SOURCE9001} -C "$speaker_discovery"
+ bash "$speaker_discovery/install.sh" %{buildroot}
++install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
+ %check
+-bash %{_builddir}/uke-control-speaker-discovery/check.sh %{buildroot}
++(
++speaker_discovery=%{_builddir}/uke-control-speaker-discovery
++witness=$(mktemp -d)
++trap 'find "$witness" -depth -delete' EXIT
++rule=usr/lib/udev/rules.d/99-uke-speaker-discovery.rules
++helper=usr/libexec/uke-control/uke-speaker-discovery
++cmp "$speaker_discovery/${rule##*/}" "%{buildroot}/$rule"
++install -Dm644 "%{buildroot}/$rule" "$witness/$rule"
++install -Dm755 "$speaker_discovery/${helper##*/}" "$witness/$helper"
++bash "$speaker_discovery/check.sh" "$witness"
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-speaker-discovery -- --nocapture
++status=0
++"%{buildroot}/$helper" controlC7/uevent || status=$?
++test "$status" -eq 64
++readelf -h "%{buildroot}/$helper" | grep -E 'Machine:.*AArch64'
++readelf -d "%{buildroot}/$helper" > speaker-discovery-linkage.txt
++! grep -F 'libstdc++' speaker-discovery-linkage.txt
++printf 'Rust speaker discovery and original Fedora udev lifecycle fixtures passed\n'
++)
+ test "$(readlink %{buildroot}/usr/lib/systemd/system/sysinit.target.wants/uke-clock-restore.service)" = ../uke-clock-restore.service
+ cmp %{_builddir}/uke-control-journal-boot-order/uke-clock-restore.service %{buildroot}/usr/lib/systemd/system/uke-clock-restore.service
+ bash %{_builddir}/uke-control-startup-fixes/check-audio-reprobe.sh %{_builddir}/uke-control-startup-fixes/uke-control-audio-reprobe
+@@ -2204,6 +2231,15 @@
+ export PKG_CONFIG_PATH="$qcomtee/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+ export LD_LIBRARY_PATH="$qcomtee%{_libdir}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ bash %{_builddir}/uke-control-pogo-integration/packaging/check-pogo-integration.sh %{_builddir}/uke-control-pogo-integration %{buildroot} %{_builddir}/ukectl/target/release/uke-pogo-desktop
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --lib pogo_auth:: -- --nocapture
++status=0
++%{buildroot}/usr/libexec/uke-pogo-auth > pogo-auth-usage.txt 2>&1 || status=$?
++test "$status" -eq 1
++grep -Fx 'uke-pogo-auth: Usage: uke-pogo-auth --check [KERNEL_RELEASE] | --serve | --once | --bridge-attached' pogo-auth-usage.txt
++readelf -d %{buildroot}/usr/libexec/uke-pogo-auth > installed-pogo-auth-linkage.txt
++! grep -Eq '\((RPATH|RUNPATH)\)|libstdc\+\+' installed-pogo-auth-linkage.txt
++printf 'Rust Pogo authentication fixtures, admission and exact Fedora linkage passed\n'
+ )
+ (
+ cd %{_builddir}/ukectl
+@@ -5434,6 +5470,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.19-1
++- Run speaker discovery and Pogo authentication through their native Rust helpers.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.18-1
+ - Use the Rust helper for verified device-local CDSP firmware and additive per-kernel preparation.
+ 

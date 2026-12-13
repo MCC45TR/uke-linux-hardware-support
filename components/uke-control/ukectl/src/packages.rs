@@ -21,11 +21,16 @@ use std::time::Duration;
 
 const REPOSITORY_PREFIX: &str = "copr:copr.fedorainfracloud.org:mcc45tr:";
 const DOWNLOAD_ROOT: &str = "https://download.copr.fedorainfracloud.org/results/mcc45tr/";
-const CHANNELS: [(&str, &str); 3] = [
-    ("stable", "uke-linux"), ("test", "uke-linux-test"), ("unstable", "uke-linux-unstable"),
+const CHANNELS: [(&str, &str); 2] = [
+    ("stable", "uke-linux"), ("dev", "uke-linux-unstable"),
 ];
 
+fn stored_name(value: &str) -> &str {
+    if value == "unstable" { "dev" } else { value }
+}
+
 fn managed_repository_id(id: &str) -> bool {
+    if id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(id) == "uke-linux-test" { return true; }
     if let Some(id) = id.strip_prefix(REPOSITORY_PREFIX) {
         CHANNELS.iter().any(|(_, project)| id == *project || id.strip_prefix(project).is_some_and(|part| part.starts_with(":custom:")))
     } else {
@@ -102,9 +107,10 @@ impl Repository<'_> {
         }) {
             return false;
         }
-        self.identified_channel().is_some() || entries(self.baseurl).any(|url| {
+        self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id) == "uke-linux-test"
+            || self.identified_channel().is_some() || entries(self.baseurl).any(|url| {
             url.strip_prefix(DOWNLOAD_ROOT).and_then(|path| path.split_once('/'))
-                .is_some_and(|(project, _)| CHANNELS.iter().any(|(_, expected)| project == *expected))
+                .is_some_and(|(project, _)| project == "uke-linux-test" || CHANNELS.iter().any(|(_, expected)| project == *expected))
         })
     }
 
@@ -182,6 +188,7 @@ fn saved_channel(path: &Path) -> Result<Option<String>, String> {
         return Err("Unreadable or oversized channel record".into());
     }
     if value.ends_with('\n') { value.pop(); }
+    let value = stored_name(&value).to_owned();
     if !CHANNELS.iter().any(|(name, _)| *name == value) {
         return Err("Invalid channel record".into());
     }
@@ -233,7 +240,7 @@ mod tests {
             baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-$basearch/",
             excludes: "", gpgcheck: true, sslverify: true };
         assert!(current.managed());
-        assert_eq!(current.channel(), Some("unstable"));
+        assert_eq!(current.channel(), Some("dev"));
         let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable:custom:fixture/fedora-rawhide-aarch64/", ..current };
         assert!(!custom.managed());
         assert_eq!(custom.channel(), None);
@@ -249,14 +256,16 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].id, "uke-selected");
         assert!(result[0].enabled);
-        assert_eq!(result[0].channel(), Some("unstable"));
+        assert_eq!(result[0].channel(), Some("dev"));
         assert!(repositories(&input.replace("enabled = 1", "enabled = maybe")).is_err());
     }
 
     #[test]
     fn reads_legacy_package_receipts_and_refuses_automatic_replay() {
         let text = "format=1\nid=0123456789abcdef0123456789abcdef\nchannel=unstable\nphase=rpm_started\nkernel=7.3.6-35-unstable\nboot_required=1\n";
-        let record = journal::Record::decode(text).unwrap().report();
+        let decoded = journal::Record::decode(text).unwrap();
+        assert_eq!(decoded.channel(), "dev");
+        let record = decoded.report();
         assert_eq!(record["mode"], "sync");
         assert_eq!(record["phase"], "rpm_started");
         assert_eq!(record["needs_recovery"], true);

@@ -1,0 +1,40 @@
+--- a/sys/v4l2/gstv4l2bufferpool.c
++++ b/sys/v4l2/gstv4l2bufferpool.c
+@@ -42,7 +42,9 @@
+ 
+ #include <gstv4l2bufferpool.h>
+ 
++#include "ext/drm_fourcc.h"
+ #include "gstv4l2object.h"
++#include "gstv4l2qcomlayout.h"
+ #include <glib/gi18n-lib.h>
+ #include <gst/glib-compat-private.h>
+ 
+@@ -504,12 +506,23 @@
+   if (obj->qcom_compressed) {
+     const struct v4l2_pix_format_mplane *pix = &obj->format.fmt.pix_mp;
+ 
+-    /* A single V4L2 allocation contains two DRM planes. The viewport
+-     * uses the visible rectangle while the importer sees the coded size. */
++    guint import_width = pix->width;
++    guint32 chroma_offset;
++
++    /* TP10 sampling must clamp chroma at the visible edge. Preserve the
++     * allocation layout and keep the coded width when the crop or plane
++     * geometry cannot be represented by changing only the import width. */
++    if (obj->info.drm_fourcc == DRM_FORMAT_P030 && !obj->align.padding_left &&
++        !(info->width & 1) &&
++        gst_v4l2_qcom_layout (true, info->width, pix->height,
++            pix->plane_fmt[0].bytesperline, pix->plane_fmt[0].sizeimage,
++            &chroma_offset) && chroma_offset == info->offset[1])
++      import_width = info->width;
++
+     gst_buffer_add_video_meta_full (newbuf, GST_VIDEO_FRAME_FLAG_NONE,
+-        GST_VIDEO_FORMAT_DMA_DRM, pix->width, pix->height, 2,
++        GST_VIDEO_FORMAT_DMA_DRM, import_width, pix->height, 2,
+         info->offset, info->stride);
+-    if (pix->width != info->width || pix->height != info->height ||
++    if (import_width != info->width || pix->height != info->height ||
+         obj->align.padding_left || obj->align.padding_top) {
+       GstVideoCropMeta *crop = gst_buffer_add_video_crop_meta (newbuf);
+ 

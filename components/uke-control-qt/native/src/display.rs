@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::hardware::{factory_icc_valid, internal_connector, profile_readback};
+use crate::display_balance::{self, WhiteBalance};
 use crate::setting_actions::{Launch, Outcome};
 use crate::task_io::{capture, exit_status, OutputLimit, Worker};
 use std::ffi::{c_char, CStr, OsStr, OsString};
@@ -18,6 +19,32 @@ const MAX_ICC: usize = 4 * 1024 * 1024;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const DESKTOP_TIMEOUT: Duration = Duration::from_secs(15);
 const WET_TOUCH_TIMEOUT: Duration = Duration::from_secs(90);
+
+#[no_mangle]
+pub extern "C" fn uke_qt_display_white_balance() -> i32 {
+    display_balance::fitted().and_then(|()| display_balance::current())
+        .map_or(-1, WhiteBalance::frontend_value)
+}
+
+/// # Safety
+/// The value points to its stated number of readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn uke_qt_display_white_balance_start(value: *const u8, size: usize) -> Launch {
+    if value.is_null() || size > 16 || uke_qt_display_white_balance() < 0 {
+        return Launch::refused();
+    }
+    let Ok(value) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(value, size) }) else {
+        return Launch::refused();
+    };
+    let Ok(settings) = WhiteBalance::parse(value) else {
+        return Launch::refused();
+    };
+    Launch::start("uke-display-white-balance", async move {
+        let mut command = Command::new("/usr/bin/pkexec");
+        command.arg("/usr/libexec/uke-control-qt/display-white-balance").arg(settings.argument());
+        applied(command, WET_TOUCH_TIMEOUT).await
+    })
+}
 
 #[derive(Clone, Copy)]
 enum Profile {

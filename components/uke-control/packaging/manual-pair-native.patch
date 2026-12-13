@@ -1,0 +1,142 @@
+diff --git a/ukectl/src/charge_backend/entry.rs b/ukectl/src/charge_backend/entry.rs
+index 6d246224..7fa7ede1 100644
+--- a/ukectl/src/charge_backend/entry.rs
++++ b/ukectl/src/charge_backend/entry.rs
+@@ -224,6 +224,41 @@ fn percent(value: &OsStr) -> IoResult<u32> {
+         .ok_or_else(|| "control_percentage_invalid".into())
+ }
+ 
++fn manual_pair_available(io: &Sysfs, state: &State, profile: &Profile) -> bool {
++    profile.reason == "control_profile_unqualified"
++        && quiescent(state)
++        && matches!(io.optional(c"uke_charge_manual_pair"), Ok(Some(value)) if value == "1\n")
++}
++
++fn manual_pair(io: &mut Sysfs, args: &[OsString], uncertain: &mut bool) -> IoResult<Value> {
++    let start = percent(&args[1])?;
++    let end = percent(&args[2])?;
++    if !crate::charge_thresholds::valid_enabled_thresholds(start, end) {
++        return Err("control_threshold_pair_invalid".into());
++    }
++    let _owner = lock(false)?;
++    let before = io.context()?;
++    if !manual_pair_available(io, &before.state, &qualification(&before)) {
++        return Err("manual_pair_unavailable".into());
++    }
++    platform::verify_manual_pair_firmware()?;
++    let current = io.context()?;
++    if current.boot_id != before.boot_id || current.state.stamp != before.state.stamp
++        || !manual_pair_available(io, &current.state, &qualification(&current))
++    {
++        return Err("manual_pair_context_changed".into());
++    }
++    *uncertain = true;
++    io.write("uke_charge_manual_pair", &format!("{start} {end}\n"))?;
++    Ok(json!({
++        "schema_version": 1, "kind": "uke_charge_control", "operation": "threshold_apply",
++        "configuration_readback_verified": true, "reported_feature_enabled": true,
++        "reported_start_percent": start, "reported_end_percent": end,
++        "start_percent": start, "end_percent": end, "applied": true,
++        "manual_firmware_pair": true, "physical_charge_stopped": null,
++    }))
++}
++
+ fn serve(session: &mut Session<'_, Sysfs>, profile: &Profile, automatic: bool) -> IoResult<()> {
+     let signals = Signals::new().map_err(|_| "control_wait_mask_failed")?;
+     let mut policy = Automatic::default();
+@@ -331,11 +366,20 @@ fn run(command: Command, args: &[OsString], uncertain: &mut bool) -> IoResult<()
+     }
+     let initial = io.context()?;
+     let profile = qualification(&initial);
++    let manual_ready = !profile.qualified && manual_pair_available(&io, &initial.state, &profile);
+     if command == Command::Admission {
+-        let admitted = inspect_admission(&initial, &profile);
++        let mut admitted = inspect_admission(&initial, &profile);
++        if manual_ready {
++            admitted.threshold_ready = true;
++            admitted.reason = "manual_pair_preflight_passed";
++        }
+         emit(report::admission(Some(&admitted), admitted.reason));
+         return Ok(());
+     }
++    if command == Command::Pair && manual_ready {
++        emit(manual_pair(&mut io, args, uncertain)?);
++        return Ok(());
++    }
+     if !profile.qualified { return Err(profile.reason.into()); }
+     if command == Command::Serve && !profile.standard_clients { return Err("control_standard_clients_not_admitted".into()); }
+     if command.current_action() && !profile.current_control { return Err("control_current_unqualified".into()); }
+diff --git a/ukectl/src/charge_backend/platform.rs b/ukectl/src/charge_backend/platform.rs
+index f6ca508a..ca7d6433 100644
+--- a/ukectl/src/charge_backend/platform.rs
++++ b/ukectl/src/charge_backend/platform.rs
+@@ -10,6 +10,7 @@ use std::path::Path;
+ 
+ use crate::battery_provider::verified_provider;
+ use crate::monotonic_ns;
++use crate::sha256::sha256;
+ 
+ use super::records::{Context, State};
+ use super::session::{Io, IoResult};
+@@ -18,6 +19,53 @@ use super::Stamp;
+ pub(super) const PROFILE: &str = "/etc/uke-battery/control-profile.json";
+ pub(super) const IDENTITY: &str = "/run/uke-battery/control-identity.json";
+ 
++// Global 3.0.304.0 on O82, used by the verified OEM paired SOC command.
++const MANUAL_PAIR_FIRMWARE: [(&str, u64, &str); 6] = [
++    ("adsp.mdt", 8044, "d8bf5e1f1c7795f766f22046c2d77f81f334d0035a9a494ae9d9c281bd2a6a59"),
++    ("adsp.b17", 4074660, "40c935b528e1d4a5df11ee3f889b6395f96004bc69e7dbc6bb66589dd61c9563"),
++    ("adsp_dtb.mdt", 4044, "893ae87ac9b208ecd9aa4e3f7c6ee0c660487fe89e3a3d383cc2caa2e2812e04"),
++    ("adsp_dtb.b00", 148, "d40b10067ecbfc6b05c63083da74a0942c3b2ddabffdefb94c55b9533aebe8b3"),
++    ("adsp_dtb.b01", 109280, "ad20a9d5b1f070ad6ea813ce4722d9e617c6157d6c6fd2f63b555d0fbea5510d"),
++    ("adsp_dtb.b02", 3896, "5ae252027607478dd9e9e86088c6fd1b01f941ac8a460cbf44de6d05cb4ec849"),
++];
++
++pub(super) fn verify_manual_pair_firmware() -> IoResult<()> {
++    let loader_override = Path::new("/sys/module/firmware_class/parameters/path");
++    if !String::from_utf8_lossy(&read_file(loader_override)?).trim().is_empty() {
++        return Err("manual_pair_firmware_search_path_overridden".into());
++    }
++    let processors = fs::read_dir("/sys/class/remoteproc").map_err(|_| "manual_pair_adsp_unavailable")?;
++    let mut running_adsp = false;
++    for (index, processor) in processors.enumerate() {
++        if index >= 32 { return Err("manual_pair_adsp_unavailable".into()); }
++        let path = processor.map_err(|_| "manual_pair_adsp_unavailable")?.path();
++        if read_file(&path.join("firmware")).as_deref() != Ok(b"adsp.mdt\n".as_slice()) { continue; }
++        if running_adsp || read_file(&path.join("state"))?.as_slice() != b"running\n" {
++            return Err("manual_pair_adsp_unavailable".into());
++        }
++        running_adsp = true;
++    }
++    if !running_adsp { return Err("manual_pair_adsp_unavailable".into()); }
++
++    let root = Path::new("/usr/lib/firmware");
++    for (name, length, expected) in MANUAL_PAIR_FIRMWARE {
++        let path = root.join(name).canonicalize().map_err(|_| "manual_pair_firmware_unavailable")?;
++        if !path.starts_with(root) { return Err("manual_pair_firmware_untrusted".into()); }
++        let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(path)
++            .map_err(|_| "manual_pair_firmware_unavailable")?;
++        let attrs = file.metadata().map_err(|_| "manual_pair_firmware_unavailable")?;
++        if !attrs.is_file() || attrs.uid() != 0 || attrs.mode() & 0o022 != 0 || attrs.len() != length {
++            return Err("manual_pair_firmware_untrusted".into());
++        }
++        let mut bytes = Vec::with_capacity(length as usize);
++        file.take(length + 1).read_to_end(&mut bytes).map_err(|_| "manual_pair_firmware_unavailable")?;
++        if bytes.len() as u64 != length || sha256(&bytes)? != expected {
++            return Err("manual_pair_firmware_unmatched".into());
++        }
++    }
++    Ok(())
++}
++
+ fn errno(error: io::Error) -> i32 {
+     error.raw_os_error().unwrap_or(libc::EIO)
+ }
+@@ -140,6 +188,7 @@ impl Io for Sysfs {
+         let attribute = match name {
+             "uke_charge_lease" => c"uke_charge_lease",
+             "uke_charge_thresholds" => c"uke_charge_thresholds",
++            "uke_charge_manual_pair" => c"uke_charge_manual_pair",
+             "uke_charge_refresh" => c"uke_charge_refresh",
+             "uke_charge_enable_existing_cap" => c"uke_charge_enable_existing_cap",
+             "uke_charge_apply_existing_cap" => c"uke_charge_apply_existing_cap",

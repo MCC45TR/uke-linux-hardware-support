@@ -253,6 +253,42 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_handoff_keeps_verified_fallback_selected_before_image_replacement() {
+        for (sector, running) in [(512, Slot::A), (4096, Slot::B)] {
+            let (_scratch, _file, baseline) = fixture(sector);
+            let stage = baseline.commit(&gpt_slots::prepare(&baseline.parts, Slot::A, false).unwrap()).unwrap();
+            let mut trial = baseline.reread(&stage).unwrap();
+            if running == Slot::A {
+                let accepted = trial.commit(&gpt_slots::success(&trial.parts, Slot::B).unwrap()).unwrap();
+                trial = trial.reread(&accepted).unwrap();
+                let stage = trial.commit(&gpt_slots::prepare(&trial.parts, Slot::B, false).unwrap()).unwrap();
+                trial = trial.reread(&stage).unwrap();
+            }
+            let good = running.opposite();
+            let plan = Transaction::plan([Edit {
+                name: "boot", disk: &trial,
+                changes: gpt_slots::quarantine_trial(&trial.parts, running).unwrap(),
+            }]).unwrap();
+            assert!(trial.reread(trial.observed()).is_ok());
+
+            let backups = Scratch::new();
+            let lun = Lun { current: Cell::new(running), fail: Cell::new(true) };
+            let switch = || Some(Selection { endpoint: &lun, before: running, target: good });
+            assert!(plan.execute(&backups.directory(), BackupName::Observed, switch(),
+                || Ok(()), || panic!("refused UFS selection"), || Ok(())).is_err());
+            assert_eq!(lun.query().unwrap(), running);
+            assert!(trial.reread(trial.observed()).is_ok());
+
+            let snapshots = plan.execute(&backups.directory(), BackupName::Observed, switch(),
+                || Ok(()), || Ok(()), || Ok(())).unwrap();
+            assert_eq!(lun.query().unwrap(), good);
+            let quarantined = trial.reread(&snapshots[0].1).unwrap();
+            gpt_slots::require_fallback(&quarantined.parts, good).unwrap();
+            assert_eq!(quarantined.parts["userdata"], trial.parts["userdata"]);
+        }
+    }
+
+    #[test]
     fn detects_unwritten_concurrent_disk_without_overwriting_it_during_recovery() {
         let (_a, _first_file, first) = fixture(512);
         let (_b, second_file, second) = fixture(512);

@@ -1,0 +1,73 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.4
++%global uke_control_version 3.0.5
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -519,7 +519,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 77a42d1d8bd78822f25d8ee99d4f226adfcbe5a87e475c4493a13b35f6d3a882 "%{SOURCE144}" | sha256sum -c --strict
++echo 0a1ae4ffb37cb9c5e9f10b810e21f4e9ea2509bf886c941b862059653c1b8928 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1336,11 +1336,6 @@
+ )
+ 
+ (
+-cd %{_builddir}/uke-control-fastrpc-provider
+-%set_build_flags
+-g++ $CXXFLAGS $LDFLAGS -std=c++20 -Wall -Wextra -Werror src/ssc-cache.cpp -o uke-ssc-cache
+-)
+-(
+ cd %{_builddir}/uke-control-ssc-overlay/legacy
+ %set_build_flags
+ gcc $CFLAGS $LDFLAGS -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter \
+@@ -1433,6 +1428,7 @@
+ %{_builddir}/ukectl/led-broker-abi
+ cd %{_builddir}/ukectl
+ cargo build --offline --release --target-dir target
++install -m755 target/release/uke-ssc-cache %{_builddir}/uke-control-fastrpc-provider/uke-ssc-cache
+ )
+ install -m755 %{_builddir}/ukectl/target/release/ukectl build/ukectl
+ CXX="$CXX" bash tests/root-capacity.sh
+@@ -1557,6 +1553,7 @@
+ ssc=%{_builddir}/uke-control-ssc-overlay
+ # UKE_FASTRPC_RETIRED_BLOCK_4
+ install -Dm755 "$fastrpc_overlay/uke-ssc-cache" %{buildroot}/usr/libexec/uke-ssc-cache
++cmp %{_builddir}/ukectl/target/release/uke-ssc-cache %{buildroot}%{_libexecdir}/uke-ssc-cache
+ # UKE_FASTRPC_RETIRED_BLOCK_6
+ install -Dm644 "$ssc/inputs/iio-ssc-order.conf" %{buildroot}/usr/lib/systemd/system/iio-sensor-proxy.service.d/uke-ssc.conf
+ install -Dm644 "$ssc/inputs/70-uke-ssc.rules" %{buildroot}/usr/lib/udev/rules.d/70-uke-ssc.rules
+@@ -2160,6 +2157,14 @@
+ bash %{_builddir}/uke-control-fastrpc-provider/tests/ssc-cache-postun.sh %{_specdir}/uke-control.spec
+ bash %{_builddir}/uke-control-fastrpc-provider/packaging/check-fastrpc-provider.sh %{_builddir}/uke-control-fastrpc-provider %{_builddir}/uke-control-ssc-overlay %{buildroot}
+ (
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-ssc-cache -- --nocapture
++readelf -h %{buildroot}%{_libexecdir}/uke-ssc-cache | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}%{_libexecdir}/uke-ssc-cache > ssc-cache-linkage.txt
++if grep -F 'libstdc++' ssc-cache-linkage.txt; then exit 1; fi
++printf 'Rust FastRPC sensor cache fixtures and installed linkage passed\n'
++)
++(
+ ssc=%{_builddir}/uke-control-ssc-overlay
+ cd "$ssc/legacy"
+ mkdir contract
+@@ -5228,6 +5233,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.5-1
++- Use Rust for the atomic FastRPC sensor cache and preserve existing generations.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.4-1
+ - Use Rust for the USB inventory observer and the read-only FM19511 tag client.
+ 

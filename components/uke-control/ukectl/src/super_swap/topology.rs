@@ -17,6 +17,18 @@ const SLOT_COUNT: u64 = 3;
 const RESERVED: u64 = 12_288 + 2 * METADATA_SIZE * SLOT_COUNT;
 const MIN_RESCUE: u64 = 768 * 1024 * 1024;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct SwapExtent {
+    pub(super) start_sector: u64,
+    pub(super) sectors: u64,
+}
+
+impl SwapExtent {
+    pub(super) fn bytes(self) -> u64 {
+        self.sectors * 512
+    }
+}
+
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
@@ -144,7 +156,7 @@ impl SlotSelection {
     }
 }
 
-fn check_prefix(prefix: &[u8], layout: Layout, selection: SlotSelection) -> io::Result<()> {
+pub(super) fn check_prefix(prefix: &[u8], layout: Layout, selection: SlotSelection) -> io::Result<()> {
     if layout.capacity % 4096 != 0 {
         return Err(invalid("capacity is not 4096-byte aligned"));
     }
@@ -200,7 +212,6 @@ fn check_prefix(prefix: &[u8], layout: Layout, selection: SlotSelection) -> io::
 pub struct Topology {
     pub layout: Layout,
     selection: SlotSelection,
-    prefix: Vec<u8>,
 }
 
 impl Topology {
@@ -216,24 +227,29 @@ impl Topology {
             "block_mapping_created": false, "partition_write_executed": false
         })
     }
+}
 
-    pub(crate) fn verify_unchanged(&self, file: &File) -> io::Result<()> {
-        let mut scratch = [0; 64 * 1024];
-        for (index, bytes) in self.prefix.chunks_exact(scratch.len()).enumerate() {
-            file.read_exact_at(&mut scratch, (index * bytes.len()) as u64)?;
-            if bytes != scratch.as_slice() {
-                return Err(invalid("super topology changed while mapping"));
-            }
+pub(super) fn verify_prefix(file: &File, prefix: &[u8]) -> io::Result<()> {
+    let mut scratch = [0; 64 * 1024];
+    for (index, bytes) in prefix.chunks_exact(scratch.len()).enumerate() {
+        file.read_exact_at(&mut scratch, (index * bytes.len()) as u64)?;
+        if bytes != scratch.as_slice() {
+            return Err(invalid("super topology changed while mapping"));
         }
-        Ok(())
     }
+    Ok(())
+}
+
+pub(super) fn read_prefix(file: &File) -> io::Result<Vec<u8>> {
+    let mut prefix = vec![0; PREFIX];
+    file.read_exact_at(&mut prefix, 0)?;
+    Ok(prefix)
 }
 
 pub fn read_topology(file: &File, layout: Layout, selection: SlotSelection) -> io::Result<Topology> {
-    let mut prefix = vec![0; PREFIX];
-    file.read_exact_at(&mut prefix, 0)?;
+    let prefix = read_prefix(file)?;
     check_prefix(&prefix, layout, selection)?;
-    Ok(Topology { layout, selection, prefix })
+    Ok(Topology { layout, selection })
 }
 
 #[cfg(test)]
@@ -250,6 +266,14 @@ mod tests {
     }
 
     fn image(layout: Layout, wrong_attributes: bool) -> Vec<u8> {
+        let attributes = u32::from(wrong_attributes);
+        image_for_roles(layout.capacity, layout.usable, layout.phase.group(), &[
+            ("system_b", ALIGNMENT / 512, layout.rescue, attributes),
+            ("system_a", layout.swap_start(), layout.swap, attributes),
+        ])
+    }
+
+    fn image_for_roles(capacity: u64, usable: u64, group: &str, roles: &[(&str, u64, u64, u32)]) -> Vec<u8> {
         let mut prefix = vec![0; PREFIX];
         let mut geometry = [0; 4096];
         for (at, value) in [(0, 0x616c_4467), (4, 52), (40, 65_536), (44, 3), (48, 4096)] {
@@ -260,38 +284,43 @@ mod tests {
         prefix[4096..8192].copy_from_slice(&geometry);
         prefix[8192..12_288].copy_from_slice(&geometry);
 
-        let mut data = [0; 440];
-        for (at, value) in [(0, 0x414c_5030), (4, 10), (8, 128), (44, 312)] {
+        let count = roles.len() as u32;
+        let extent_start = count * 52;
+        let group_start = extent_start + count * 24;
+        let device_start = group_start + 96;
+        let table_size = device_start + 64;
+        let mut data = vec![0; 128 + table_size as usize];
+        for (at, value) in [(0, 0x414c_5030), (4, 10), (8, 128), (44, table_size)] {
             set32(&mut data, at, value);
         }
-        for (index, (offset, count, width)) in [(0, 2, 52), (104, 2, 24), (152, 2, 48), (248, 1, 64)].into_iter().enumerate() {
+        for (index, (offset, count, width)) in [
+            (0, count, 52), (extent_start, count, 24), (group_start, 2, 48), (device_start, 1, 64),
+        ].into_iter().enumerate() {
             set32(&mut data, 80 + index * 12, offset);
             set32(&mut data, 84 + index * 12, count);
             set32(&mut data, 88 + index * 12, width);
         }
         let table = &mut data[128..];
-        for (index, (label, start, size)) in [
-            (b"system_b", ALIGNMENT / 512, layout.rescue),
-            (b"system_a", layout.swap_start(), layout.swap),
-        ].into_iter().enumerate() {
+        for (index, &(label, start, size, attributes)) in roles.iter().enumerate() {
             let part = index * 52;
-            let extent = 104 + index * 24;
-            table[part..part + 8].copy_from_slice(label);
-            set32(table, part + 36, u32::from(wrong_attributes));
+            let extent = extent_start as usize + index * 24;
+            table[part..part + label.len()].copy_from_slice(label.as_bytes());
+            set32(table, part + 36, attributes);
             set32(table, part + 40, index as u32);
             set32(table, part + 44, 1);
             set32(table, part + 48, 1);
             set64(table, extent, size / 512);
             set64(table, extent + 12, start);
         }
-        table[152..159].copy_from_slice(b"default");
-        let group = layout.phase.group().as_bytes();
-        table[200..200 + group.len()].copy_from_slice(group);
-        set64(table, 240, layout.usable);
-        set64(table, 248, ALIGNMENT / 512);
-        set32(table, 256, ALIGNMENT as u32);
-        set64(table, 264, layout.capacity);
-        table[272..277].copy_from_slice(b"super");
+        let group_start = group_start as usize;
+        let device_start = device_start as usize;
+        table[group_start..group_start + 7].copy_from_slice(b"default");
+        table[group_start + 48..group_start + 48 + group.len()].copy_from_slice(group.as_bytes());
+        set64(table, group_start + 88, usable);
+        set64(table, device_start, ALIGNMENT / 512);
+        set32(table, device_start + 8, ALIGNMENT as u32);
+        set64(table, device_start + 16, capacity);
+        table[device_start + 24..device_start + 29].copy_from_slice(b"super");
         let digest = checksum(table);
         data[48..80].copy_from_slice(&digest);
         let digest = checksum(&data[..128]);
@@ -301,6 +330,49 @@ mod tests {
             prefix[offset..offset + data.len()].copy_from_slice(&data);
         }
         prefix
+    }
+
+    #[test]
+    fn fedora_swap_admits_only_consistent_installed_and_standalone_profiles() {
+        use crate::super_swap::fedora::swap_extent;
+        let capacity = 11_274_289_152;
+        let usable = capacity - ALIGNMENT;
+        let legacy = Layout::new(capacity, Phase::Ready).unwrap();
+        assert_eq!(swap_extent(&image(legacy, false), capacity).unwrap(), None);
+
+        let mut roles = vec![
+            ("system_a", 2048, 8_589_934_592, 0),
+            ("fedora_esp", 16_779_264, 536_870_912, 0),
+            ("fedora_boot", 17_827_840, 2_146_435_072, 0),
+        ];
+        let fitted = image_for_roles(capacity, usable, "fedora_volumes", &roles);
+        let expected = Some(SwapExtent { start_sector: 2048, sectors: 16_777_216 });
+        assert_eq!(swap_extent(&fitted, capacity).unwrap(), expected);
+        roles[2].2 -= 1_073_741_824;
+        roles.push(("fedora_rescue", 19_922_944, 1_073_741_824, 1));
+        let standalone = image_for_roles(capacity, usable, "fedora_volumes", &roles);
+        assert_eq!(swap_extent(&standalone, capacity).unwrap(), expected);
+
+        let mut copy = fitted.clone();
+        let backup = 12_288 + 3 * METADATA_SIZE as usize;
+        copy[backup + 4096] = 1; // Padding has no role in the checksummed LP record.
+        assert_eq!(swap_extent(&copy, capacity).unwrap(), expected);
+        copy[backup + 12] ^= 1;
+        assert!(swap_extent(&copy, capacity).is_err());
+        copy[backup..backup + METADATA_SIZE as usize].copy_from_slice(&standalone[backup..backup + METADATA_SIZE as usize]);
+        assert!(swap_extent(&copy, capacity).is_err());
+
+        roles[2].1 -= 2048;
+        let overlapping = image_for_roles(capacity, usable, "fedora_volumes", &roles);
+        assert!(swap_extent(&overlapping, capacity).is_err());
+        roles[2].1 += 2048;
+        roles[0].2 -= 4096;
+        let shortened = image_for_roles(capacity, usable, "fedora_volumes", &roles);
+        assert!(swap_extent(&shortened, capacity).is_err());
+        roles[0].2 += 4096;
+        roles[3].3 = 0;
+        let writable_rescue = image_for_roles(capacity, usable, "fedora_volumes", &roles);
+        assert!(swap_extent(&writable_rescue, capacity).is_err());
     }
 
     #[test]

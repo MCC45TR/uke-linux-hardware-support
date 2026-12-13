@@ -1,0 +1,16 @@
+[Unit]
+Description=Stage the installed Uke userdata kernel candidate when power is sufficient
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+ConditionKernelCommandLine=root=PARTLABEL=userdata
+Requisite=uke-userdata-accept.service
+After=uke-userdata-accept.service
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/uke-kernel-update boot-stage
+UMask=0077
+ProtectHome=yes
+PrivateTmp=yes
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

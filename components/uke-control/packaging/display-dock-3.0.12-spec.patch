@@ -1,0 +1,105 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.11
++%global uke_control_version 3.0.12
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -498,7 +498,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 70a658ca8f08c7a4b2d01f995c4c6220457ae6aa041ce1a27cacfd5b981432c7 "%{SOURCE144}" | sha256sum -c --strict
++echo fcfe5116792f37a24a5560e584ccf87876c58ad34f1f8c8f15751c101fe021eb "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1167,10 +1167,6 @@
+     cd %{_builddir}/uke-cdsp-normal-firmware
+     bash inputs/check.sh "$PWD/inputs" "$PWD/qualification.txt"
+ )
+-(
+-cd %{_builddir}/uke-control-display-dock
+-%{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags libsystemd) src/dock-session.cpp src/dock-desktop.cpp src/dock-layout.cpp %{build_ldflags} $(pkg-config --libs libsystemd) -o display-dock
+-)
+ control=%{_builddir}/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1
+ bash %{SOURCE121} %{_builddir}/uke-control-inventory61/original.cpp "$control/src/backend.cpp" %{SOURCE120}
+ # UKE_PIDFD30_BUILD_BEGIN
+@@ -1452,7 +1448,6 @@
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/reboot.cpp -o uke-reboot $(pkg-config --cflags --libs libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/kernel-update.cpp -o uke-kernel-update $(pkg-config --cflags --libs fdisk zlib openssl libsystemd) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/install-profile.cpp -o uke-install-profile -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+-g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/touch-launcher.cpp -o uke-touchscreen -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++20 -Wall -Wextra -Werror -Wno-unused-function -ffile-prefix-map=$PWD=. touch-runtime/legacy/src/touch-thp.cpp touch-runtime/legacy/src/upstream/nt36532-thp/nvt_touch_core.cpp -lcrypto -lsystemd -o uke-touch-thp -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+ 
+ )
+@@ -1484,7 +1479,8 @@
+ cmp %{SOURCE136} "$o82_effect/contents/code/main.js"
+ (
+ dock=%{_builddir}/uke-control-display-dock
+-install -Dm755 "$dock/display-dock" %{buildroot}%{_libexecdir}/uke-control/display-dock
++install -Dm755 %{_builddir}/ukectl/target/release/uke-display-dock %{buildroot}%{_libexecdir}/uke-control/display-dock
++cmp %{_builddir}/ukectl/target/release/uke-display-dock %{buildroot}%{_libexecdir}/uke-control/display-dock
+ install -Dm644 "$dock/packaging/uke-control-display-dock.service" %{buildroot}%{_userunitdir}/uke-control-display-dock.service
+ install -d %{buildroot}%{_userunitdir}/graphical-session.target.wants
+ ln -s ../uke-control-display-dock.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/uke-control-display-dock.service
+@@ -1754,7 +1750,8 @@
+ (
+ cd "%{_builddir}/uke-boot-integration-1.8.102/work/uke-boot-integration/uke-boot-integration-1.8.102"
+ install -Dm644 src/profiles/60-uke-security.conf %{buildroot}/usr/lib/sysctl.d/60-uke-security.conf
+-install -Dm755 uke-touchscreen %{buildroot}/usr/libexec/senemos-uke/uke-touchscreen
++install -Dm755 %{_builddir}/ukectl/target/release/uke-touchscreen %{buildroot}/usr/libexec/senemos-uke/uke-touchscreen
++cmp %{_builddir}/ukectl/target/release/uke-touchscreen %{buildroot}/usr/libexec/senemos-uke/uke-touchscreen
+ install -Dm755 uke-touch-thp %{buildroot}/usr/libexec/senemos-uke/uke-touch-thp
+ install -d %{buildroot}/usr/lib/systemd/system
+ sed 's@ExecStart=/usr/libexec/senemos-uke/uke-touch-thp --daemon@ExecCondition=/usr/libexec/senemos-uke/uke-touchscreen --userspace-needed\nExecStart=/usr/libexec/senemos-uke/uke-touchscreen --daemon@' touch-runtime/legacy/src/units/uke-touchscreen.service > %{buildroot}/usr/lib/systemd/system/uke-touchscreen.service
+@@ -1951,6 +1948,19 @@
+ printf 'Uke display dock layout policy and session activation passed.\n'
+ )
+ (
++cd %{_builddir}/ukectl
++%{__cc} %{build_cflags} -std=gnu17 -UNDEBUG -Wall -Wextra -Werror \
++    tests/display-dock-bus-fixture.c %{build_ldflags} $(pkg-config --cflags --libs libsystemd) -o display-dock-fixture
++cargo test --offline --target-dir target --lib dock:: -- --nocapture
++UKE_DISPLAY_DOCK_FIXTURE="$PWD/display-dock-fixture" timeout 25s dbus-run-session -- \
++    cargo test --offline --target-dir target --lib private_bus_preserves_mutter_serial_verification_and_plasma_socket_admission -- --ignored --nocapture
++cmp %{_builddir}/uke-control-display-dock/packaging/uke-control-display-dock.service %{buildroot}%{_userunitdir}/uke-control-display-dock.service
++readelf -h %{buildroot}%{_libexecdir}/uke-control/display-dock | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}%{_libexecdir}/uke-control/display-dock > display-dock-rust-linkage.txt
++if grep -E 'libstdc\+\+|libQt6' display-dock-rust-linkage.txt; then exit 1; fi
++printf 'Rust display dock fixtures and installed linkage passed\n'
++)
++(
+ cd %{_builddir}/uke-control-boot-notify
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror -UNDEBUG $(pkg-config --cflags libsystemd) tests/boot-notify-bus.cpp %{build_ldflags} $(pkg-config --libs libsystemd) -pthread -o boot-notify-bus
+ timeout 20s dbus-run-session -- ./boot-notify-bus
+@@ -2415,6 +2425,14 @@
+ timeout --signal=KILL 25 umockdev-wrapper ./native-profile-udev-contract "$PWD/tests/native-profile-udev.sh"
+ g++ -std=c++20 -O2 -Wall -Wextra -Werror tests/touch-launcher.cpp -o touch-launcher-contract
+ ./touch-launcher-contract
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-touchscreen -- --nocapture
++readelf -h %{buildroot}%{_libexecdir}/senemos-uke/uke-touchscreen | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}%{_libexecdir}/senemos-uke/uke-touchscreen > touch-selector-rust-linkage.txt
++if grep -F libstdc++ touch-selector-rust-linkage.txt; then exit 1; fi
++printf 'Rust touchscreen selector fixtures and installed linkage passed\n'
++)
+ g++ -std=c++20 -O2 -Wall -Wextra -Werror touch-runtime/legacy/tests/touch-input.cpp touch-runtime/legacy/src/upstream/nt36532-thp/nvt_touch_core.cpp -lcrypto -lsystemd -o touch-input-contract
+ ./touch-input-contract
+ g++ -std=c++20 -O2 -Wall -Wextra -Werror touch-runtime/legacy/tests/touch-normal-probe.cpp -lcrypto -o touch-normal-contract
+@@ -5300,6 +5318,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.12-1
++- Use Rust to select, apply and restore dual external display layouts on Plasma and GNOME.
++- Use Rust to select the touchscreen client for the running kernel.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.11-1
+ - Use Rust for the pogo keyboard backlight monitor and preserve PowerDevil hotplug refresh.
+ 

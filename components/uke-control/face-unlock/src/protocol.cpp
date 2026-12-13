@@ -37,19 +37,21 @@ Result request(Operation operation, uid_t uid, ShowPrompt show, void *context)
         && size == sizeof(server) && server.uid == 0
         && send(socket, &message, sizeof(message), MSG_NOSIGNAL) == sizeof(message);
     if (ok) {
-        // Results are one word. Lock-screen prompts contain only the requested
-        // movement and never carry images or pose data.
+        // A guided unlock may show two placement hints and a blink prompt.
+        // Only framing codes and the final result may reach the PAM worker.
         for (auto remaining = show ? 4 : 1; remaining > 0; --remaining) {
             std::array<std::uint32_t, 2> packet{};
             const auto bytes = recv(socket, packet.data(), sizeof(packet), MSG_TRUNC);
             if (bytes == sizeof(Result)) {
-                if (packet[0] <= static_cast<std::uint32_t>(Result::rateLimited))
+                if (packet[0] <= static_cast<std::uint32_t>(Result::motionSaved))
                     result = static_cast<Result>(packet[0]);
                 break;
             }
             const auto prompt = static_cast<Framing>(packet[1]);
+            const bool allowed = (prompt >= Framing::blink && prompt <= Framing::lookForward)
+                || (operation == Operation::verifyGuided && placementPrompt(prompt));
             if (!show || bytes != sizeof(packet) || packet[0] != Preview{}.magic
-                || prompt < Framing::blink || prompt > Framing::lookForward || !show(prompt, context))
+                || !allowed || !show(prompt, context))
                 break;
         }
     }
@@ -75,7 +77,7 @@ Result enrollPreview(uid_t uid, Operation operation)
         && send(socket, &message, sizeof(message), MSG_NOSIGNAL) == sizeof(message)) {
         std::signal(SIGPIPE, SIG_IGN);
         std::array<char, sizeof(Preview) + qualityBytes> packet;
-        const auto packetBytes = sizeof(Preview) + (operation == Operation::enrollQuality ? qualityBytes : previewBytes);
+        const auto packetBytes = sizeof(Preview) + (qualityPreview(operation) ? qualityBytes : previewBytes);
         pollfd fds[]{ {socket, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0} };
         while (poll(fds, std::size(fds), 37000) > 0 && fds[1].revents == 0) {
             const auto count = recv(socket, packet.data(), packet.size(), MSG_TRUNC);
@@ -135,8 +137,6 @@ bool activeLocalSession(uid_t uid, bool requireLocked)
     if (std::strcmp(seat.get(), "seat0") != 0)
         return false;
     // Read the lock state from logind rather than the caller's environment.
-    if (!requireLocked)
-        return true;
     sd_bus *rawBus = nullptr;
     if (sd_bus_open_system(&rawBus) < 0)
         return false;
@@ -151,7 +151,7 @@ bool activeLocalSession(uid_t uid, bool requireLocked)
     return sd_bus_message_read(reply.get(), "o", &path) > 0
         && sd_bus_get_property_trivial(bus.get(), "org.freedesktop.login1", path,
                                        "org.freedesktop.login1.Session", "LockedHint", nullptr, 'b', &locked) >= 0
-        && locked == 1;
+        && (locked != 0) == requireLocked;
 }
 
 }

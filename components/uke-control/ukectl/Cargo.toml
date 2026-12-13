@@ -1,9 +1,14 @@
 [package]
 name = "ukectl"
-version = "3.46.0"
+version = "3.78.0"
 edition = "2021"
 publish = false
 license = "MIT AND Apache-2.0 AND GPL-2.0-or-later"
+
+[[bin]]
+name = "uke-touchpad"
+path = "src/bin/uke-touchpad.rs"
+required-features = ["backend"]
 
 [[bin]]
 name = "uke-install-profile"
@@ -72,6 +77,7 @@ display-cadence = []
 backend = ["dep:ashpd", "dep:futures-util", "dep:gstreamer", "dep:tokio", "dep:wayland-client", "dep:wayland-protocols"]
 
 [dependencies]
+uke-immersive = { path = "immersive" }
 ashpd = { version = "0.14", features = ["screencast"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
 gstreamer = { version = "0.25", optional = true }

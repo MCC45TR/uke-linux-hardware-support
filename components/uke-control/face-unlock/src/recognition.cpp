@@ -5,11 +5,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <span>
 #include <stdexcept>
 #include <memory>
 #include <numeric>
 #include <string>
+#include <vector>
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect/face.hpp>
@@ -25,19 +27,22 @@ using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 constexpr int width = 640;
 constexpr int height = 480;
-constexpr int captureWidth = 960;
-constexpr int captureHeight = 720;
+// OV08D10 full-array readout through the fitted software ISP.
+constexpr int captureWidth = 3272;
+constexpr int captureHeight = 2460;
 constexpr char camera[] = "/base/soc/qcom,qupv3_1_geni_se@8c0000/i2c@880000/camera@10";
 constexpr double matchThreshold = 0.55;
 constexpr float liveThreshold = 0.90F;
 constexpr auto collectionTime = 7s;
 constexpr auto motionFrameGap = 1s;
 constexpr auto captureSpacing = 100ms;
+constexpr auto blinkIdentitySpacing = 100ms;
 
 struct FacePose {
     cv::Point2f left, right, horizontal;
     float distance;
     float yaw;
+    bool noseBetweenEyes;
 };
 
 std::optional<FacePose> pose(const cv::Mat &face)
@@ -56,55 +61,181 @@ std::optional<FacePose> pose(const cv::Mat &face)
     if (std::abs(horizontal.y) > 0.40F)
         return {};
     const auto midline = (left + right) / 3.0F + (point(10) + point(12)) / 6.0F;
-    return FacePose{left, right, horizontal, distance, (point(8) - midline).dot(horizontal) / distance};
+    const float nose = (point(8) - left).dot(horizontal);
+    return FacePose{left, right, horizontal, distance, (point(8) - midline).dot(horizontal) / distance,
+                    nose > 0.0F && nose < distance};
+}
+
+bool readyForCapture(const FacePose &head, bool challenge)
+{
+    // The blink detector needs a forward baseline for its movement sequence.
+    // Passive recognition aligns the crop from the landmarks independently.
+    return challenge ? std::abs(head.yaw) <= 0.18F : head.noseBetweenEyes;
+}
+
+class EnrollmentHints {
+public:
+    Framing update(Framing state, Clock::time_point now)
+    {
+        if (state != candidate_) {
+            candidate_ = state;
+            since_ = now;
+        }
+        // Show progress, movement instructions and competing faces at once.
+        // Wait for a persistent placement problem before interrupting them.
+        if (state == Framing::multiple || (state >= Framing::holdStill && state <= Framing::finishing)
+            || now - since_ >= 350ms)
+            visible_ = state;
+        return visible_;
+    }
+private:
+    Clock::time_point since_{};
+    Framing candidate_ = Framing::searching, visible_ = Framing::searching;
+};
+
+class PlacementHints {
+public:
+    explicit PlacementHints(Clock::time_point start) : next_(start + 1s) {}
+
+    bool due(Framing state, Clock::time_point now)
+    {
+        if (state != candidate_) {
+            candidate_ = state;
+            since_ = now;
+            return false;
+        }
+        if (!placementPrompt(state) || now < next_ || now - since_ < 350ms
+            || state == last_ || count_ >= 2)
+            return false;
+        last_ = state;
+        next_ = now + 2s;
+        ++count_;
+        return true;
+    }
+private:
+    Clock::time_point next_, since_{};
+    Framing candidate_ = Framing::searching, last_ = Framing::searching;
+    unsigned count_{};
+};
+
+// Map YuNet's upright rectangle and five landmarks back into the original
+// RGBx buffer. SFace can align the native pixels directly from these points.
+cv::Mat nativeFace(const cv::Mat &faces, int rotation)
+{
+    const bool portrait = rotation == cv::ROTATE_90_CLOCKWISE || rotation == cv::ROTATE_90_COUNTERCLOCKWISE;
+    const auto map = [&](float x, float y) {
+        if (rotation == cv::ROTATE_180) {
+            x = width - 1 - x;
+            y = height - 1 - y;
+        } else if (portrait) {
+            std::swap(x, y);
+            if (rotation == cv::ROTATE_90_CLOCKWISE)
+                y = height - 1 - y;
+            else
+                x = width - 1 - x;
+        }
+        return cv::Point2f((x + 0.5F) * captureWidth / width - 0.5F,
+                           (y + 0.5F) * captureHeight / height - 0.5F);
+    };
+    auto result = faces.clone();
+    auto *v = result.ptr<float>();
+    const auto center = map(v[0] + (v[2] - 1) / 2, v[1] + (v[3] - 1) / 2);
+    if (portrait)
+        std::swap(v[2], v[3]);
+    v[2] *= static_cast<float>(captureWidth) / width;
+    v[3] *= static_cast<float>(captureHeight) / height;
+    v[0] = center.x - (v[2] - 1) / 2;
+    v[1] = center.y - (v[3] - 1) / 2;
+    for (int i = 4; i < 14; i += 2) {
+        const auto point = map(v[i], v[i + 1]);
+        v[i] = point.x;
+        v[i + 1] = point.y;
+    }
+    return result;
+}
+
+// Calculate one bounded shadow curve from the visible face, before any
+// classification. No retry with alternate exposures after a failed check.
+cv::Mat shadowCurve(const cv::Mat &image, const cv::Mat &face)
+{
+    const auto region = cv::Rect(cvRound(face.at<float>(0) + 0.15F * face.at<float>(2)),
+                                 cvRound(face.at<float>(1) + 0.15F * face.at<float>(3)),
+                                 cvRound(face.at<float>(2) * 0.70F), cvRound(face.at<float>(3) * 0.70F))
+        & cv::Rect(0, 0, image.cols, image.rows);
+    if (region.empty())
+        return {};
+    const auto luminance = [](const cv::Mat &area) {
+        const auto mean = cv::mean(area);
+        return mean[0] * 0.114 + mean[1] * 0.587 + mean[2] * 0.299;
+    };
+    const double level = luminance(image(region));
+    if (level >= 100 || level < 12 || (level >= 70 && luminance(image) < level + 12))
+        return {};
+    const auto lift = std::min(0.85, (100 - level) / (level * (1 - level / 255)));
+    cv::Mat table(1, 256, CV_8U);
+    for (int i = 0; i < 256; ++i)
+        table.at<uchar>(i) = cv::saturate_cast<uchar>(i + lift * i * (1 - i / 255.0));
+    return table;
 }
 
 struct Vision {
-    explicit Vision(const std::filesystem::path &models)
+    explicit Vision(const std::filesystem::path &models, bool loadEyes = true)
         : detector(cv::FaceDetectorYN::create((models / "yunet.onnx").string(), "", {width, height}, 0.90F)),
           recognizer(cv::FaceRecognizerSF::create((models / "sface.onnx").string(), "")),
           liveness(cv::dnn::readNetFromONNX((models / "liveness.onnx").string())),
-          eyeState(cv::dnn::readNetFromONNX((models / "eyes.onnx").string()))
+          mesh(loadEyes ? cv::dnn::readNetFromONNX((models / "mesh.onnx").string()) : cv::dnn::Net{})
     {
     }
 
-    float openProbability(const cv::Mat &image)
+    Aperture aperture(const cv::Mat &frame, const cv::Mat &face, const FacePose &head,
+                      const cv::Mat &curve = {})
     {
-        eyeState.setInput(cv::dnn::blobFromImage(image, 1.0 / 255.0, {32, 32}, {127, 127, 127}));
-        const auto scores = eyeState.forward();
-        if (scores.type() != CV_32F || scores.total() != 2 || !cv::checkRange(scores, true, nullptr, 0, 1.001))
-            throw std::runtime_error("Unexpected Open Model Zoo eye state output");
-        const auto *probability = scores.ptr<float>();
-        if (std::abs(probability[0] + probability[1] - 1.0F) > 0.001F)
-            throw std::runtime_error("Invalid eye state probabilities");
-        return probability[0];
-    }
-
-    Eyes eyes(const cv::Mat &frame, const FacePose &pose)
-    {
-        const auto cropOpen = [&](const cv::Point2f &center) {
-            // Use the two YuNet eye centres to estimate the eye region's
-            // size and roll. A separate square goes into the model per eye.
-            constexpr int side = 32;
-            const auto x = pose.horizontal * (pose.distance * 0.78F / side);
-            const cv::Point2f y(-x.y, x.x);
-            const auto corner = center - (x + y) * ((side - 1) / 2.0F);
-            const cv::Matx23f toFrame(x.x, y.x, corner.x, x.y, y.y, corner.y);
-            cv::Mat crop;
-            cv::warpAffine(frame, crop, toFrame, {side, side}, cv::INTER_LINEAR | cv::WARP_INVERSE_MAP,
-                           cv::BORDER_REPLICATE);
-            return openProbability(crop);
+        // Align the whole face so the model can locate eyelids independently
+        // of the detector's approximate eye centers and of tablet roll.
+        constexpr int side = 192;
+        const float span = 1.5F * std::max(face.at<float>(2), face.at<float>(3));
+        const auto center = cv::Point2f(face.at<float>(0) + face.at<float>(2) / 2,
+                                        face.at<float>(1) + face.at<float>(3) / 2);
+        const auto x = head.horizontal * (span / side);
+        const cv::Point2f y(-x.y, x.x);
+        const auto corner = center - (x + y) * ((side - 1) / 2.0F);
+        const cv::Matx23f transform(x.x, y.x, corner.x, x.y, y.y, corner.y);
+        cv::Mat crop;
+        cv::warpAffine(frame, crop, transform, {side, side}, cv::INTER_LINEAR | cv::WARP_INVERSE_MAP,
+                       cv::BORDER_REPLICATE);
+        if (!curve.empty())
+            cv::LUT(crop, curve, crop);
+        mesh.setInput(cv::dnn::blobFromImage(crop, 1.0 / 255.0, {}, {}, true));
+        std::vector<cv::Mat> output;
+        mesh.forward(output, mesh.getUnconnectedOutLayersNames());
+        if (output.size() != 2)
+            throw std::runtime_error("Unexpected face mesh output count");
+        if (output.front().total() == 1)
+            std::swap(output[0], output[1]);
+        const auto &points = output.front();
+        const auto &presence = output.back();
+        if (points.type() != CV_32F || points.total() != 468 * 3 || !points.isContinuous()
+            || presence.type() != CV_32F || presence.total() != 1
+            || !cv::checkRange(points) || !cv::checkRange(presence))
+            throw std::runtime_error("Invalid face mesh output");
+        if (*presence.ptr<float>() < 2.2F)
+            return {};
+        const auto point = [&](int i) {
+            const auto *p = points.ptr<float>() + 3 * i;
+            return cv::Point2f(p[0], p[1]);
         };
-        const auto left = cropOpen(pose.left);
-        const auto right = cropOpen(pose.right);
-        if (left >= 0.75F && right >= 0.75F)
-            return Eyes::open;
-        if (left <= 0.25F && right <= 0.25F)
-            return Eyes::closed;
-        return Eyes::unknown;
+        const auto opening = [&](int a, int b, int c, int d, int e, int f) {
+            const auto across = point(d) - point(a);
+            const auto width2 = across.dot(across);
+            if (width2 < 64 || width2 > 3600)
+                return 0.0F;
+            const auto gap = (point(f) - point(b) + point(e) - point(c)) * 0.5F;
+            return static_cast<float>(std::abs(across.cross(gap)) / width2);
+        };
+        return {opening(33, 160, 158, 133, 153, 144), opening(362, 385, 387, 263, 373, 380)};
     }
 
-    float liveProbability(const cv::Mat &frame, const cv::Mat &face)
+    float liveProbability(const cv::Mat &frame, const cv::Mat &face, int rotation = -1, const cv::Mat &curve = {})
     {
         // Keep the model's 2.7× crop around the face, shifting it at the image edges.
         const float w = face.at<float>(2);
@@ -117,7 +248,17 @@ struct Vision {
         const auto crop = frame(cv::Rect(x, y, cropWidth, cropHeight));
         // The original MiniFASNet numpy ToTensor keeps BGR values in [0, 255].
         // This ONNX export contains the original weights and expects that range.
-        liveness.setInput(cv::dnn::blobFromImage(crop, 1.0, {80, 80}));
+        cv::Mat input;
+        // Average sensor pixels before reducing a multi-megapixel crop to
+        // 80x80 so a few noisy pixels cannot dominate a dark frame.
+        cv::resize(crop, input, {80, 80}, 0, 0, cv::INTER_AREA);
+        if (input.channels() == 4)
+            cv::cvtColor(input, input, cv::COLOR_RGBA2BGR);
+        if (rotation >= 0)
+            cv::rotate(input, input, rotation);
+        if (!curve.empty())
+            cv::LUT(input, curve, input);
+        liveness.setInput(cv::dnn::blobFromImage(input));
         const auto scores = liveness.forward();
         if (scores.type() != CV_32F || scores.total() != 3 || !cv::checkRange(scores))
             throw std::runtime_error("Unexpected MiniFASNet output");
@@ -130,39 +271,66 @@ struct Vision {
         return live / (first + live + third);
     }
 
-    cv::Mat detect(const cv::Mat &frame)
+    cv::Mat detect(const cv::Mat &frame, bool fast)
     {
+        cv::Mat reduced;
+        if (fast)
+            cv::resize(frame, reduced, {}, 0.5, 0.5, cv::INTER_AREA);
+        const auto &input = fast ? reduced : frame;
         cv::Mat faces;
-        detector->setInputSize(frame.size());
-        detector->detect(frame, faces);
+        detector->setInputSize(input.size());
+        detector->detect(input, faces);
+        if (fast && faces.cols == 15) {
+            auto geometry = faces.colRange(0, 14);
+            geometry *= 2.0F;
+        }
         return faces;
     }
 
-    std::optional<Embedding> sample(const cv::Mat &frame, const cv::Mat &faces)
+    cv::Mat locate(const cv::Mat &frame, bool smallFirst)
+    {
+        // Very close faces can exceed YuNet's useful scale. Run a second
+        // scale only on a miss, never replace a multiple-face detection.
+        auto faces = detect(frame, smallFirst);
+        return faces.empty() ? detect(frame, !smallFirst) : faces;
+    }
+
+    void sample(std::optional<Embedding> &result, const cv::Mat &frame, const cv::Mat &faces, const cv::Mat &curve)
     {
         if (faces.rows != 1 || faces.cols != 15 || !cv::checkRange(faces))
-            return {};
+            return;
         const auto face = faces.row(0);
         const auto w = face.at<float>(2);
         const auto h = face.at<float>(3);
-        if (w < 90 || h < 90 || w > frame.cols || h > frame.rows)
-            return {};
+        if (w < 90 || h < 90 || w > frame.cols * 1.20F || h > frame.rows * 1.20F)
+            return;
         cv::Mat crop, features;
+        struct Clear {
+            cv::Mat &mat;
+            ~Clear()
+            {
+                if (!mat.empty() && mat.isContinuous())
+                    explicit_bzero(mat.data, mat.total() * mat.elemSize());
+            }
+        } clearCrop{crop}, clearFeatures{features};
         recognizer->alignCrop(frame, face, crop);
+        if (crop.channels() == 4)
+            cv::cvtColor(crop, crop, cv::COLOR_RGBA2BGR);
+        if (!curve.empty())
+            cv::LUT(crop, curve, crop);
         recognizer->feature(crop, features);
         if (features.total() != Embedding{}.size() || features.type() != CV_32F
             || !features.isContinuous() || !cv::checkRange(features) || cv::norm(features) <= 0)
-            return {};
-        Embedding result{};
+            return;
         cv::normalize(features, features);
-        std::copy_n(features.ptr<float>(), result.size(), result.begin());
-        return result;
+        auto &output = result.emplace();
+        std::copy_n(features.ptr<float>(), output.size(), output.begin());
     }
 
     cv::Ptr<cv::FaceDetectorYN> detector;
     cv::Ptr<cv::FaceRecognizerSF> recognizer;
     cv::dnn::Net liveness;
-    cv::dnn::Net eyeState;
+    cv::dnn::Net mesh;
 };
 
 Framing framing(const cv::Mat &frame, const cv::Mat &faces)
@@ -172,15 +340,20 @@ Framing framing(const cv::Mat &frame, const cv::Mat &faces)
     if (faces.rows != 1 || faces.cols != 15 || !cv::checkRange(faces))
         return Framing::searching;
     const auto face = faces.row(0);
-    const auto x = face.at<float>(0) / frame.cols;
-    const auto y = face.at<float>(1) / frame.rows;
     const auto w = face.at<float>(2);
     const auto h = face.at<float>(3);
     if (w < 90 || h < 90)
         return Framing::closer;
-    // Ends of the same centered guide drawn by the Qt preview.
-    if (x < 0.22F || y < 0.12F || x + w / frame.cols > 0.78F || y + h / frame.rows > 0.88F)
+    // A predicted box can extend past the hairline or chin. Check actual
+    // landmarks against the entire camera image instead of an inset guide.
+    if (w > frame.cols * 1.20F || h > frame.rows * 1.20F)
         return Framing::center;
+    for (int i = 4; i < 14; i += 2) {
+        const auto x = face.at<float>(i);
+        const auto y = face.at<float>(i + 1);
+        if (x < 0 || x >= frame.cols || y < 0 || y >= frame.rows)
+            return Framing::center;
+    }
     return Framing::checking;
 }
 
@@ -263,6 +436,34 @@ bool valid(const Template &value)
     }) && matching(value[0], value[1]) && matching(value[0], value[2]) && matching(value[1], value[2]);
 }
 
+namespace {
+// Check the reference and the current sequence, including during motion.
+bool matchesSequence(const Embedding &embedding, const Template *stored, const Template &samples, std::size_t accepted)
+{
+    const auto matches = [&](const auto &reference) { return matching(reference, embedding); };
+    return (!stored || std::ranges::count_if(*stored, matches) >= 2)
+        && std::ranges::all_of(std::span(samples.data(), accepted), matches);
+}
+
+class Captures {
+public:
+    std::size_t count = 0;
+
+    bool add(Template &samples, const Embedding &embedding, GstClockTime timestamp)
+    {
+        if (count && (timestamp <= last || timestamp - last < 100 * GST_MSECOND))
+            return false;
+        if (count < samples.size()) {
+            samples[count++] = embedding;
+            last = timestamp;
+        }
+        return count == samples.size();
+    }
+private:
+    GstClockTime last{};
+};
+}
+
 void checkModels(const std::filesystem::path &models)
 {
     cv::setNumThreads(1);
@@ -280,19 +481,98 @@ void checkModels(const std::filesystem::path &models)
     bbox.copyTo(detected.colRange(0, 4));
     if (framing(frame, detected) != Framing::checking)
         throw std::runtime_error("Centered face framing was rejected");
+    detected.at<float>(0) = 96.0F;
+    if (framing(frame, detected) != Framing::checking)
+        throw std::runtime_error("Visible face near the old guide was rejected");
+    cv::Mat pair;
+    cv::vconcat(detected, detected, pair);
+    if (framing(frame, pair) != Framing::multiple)
+        throw std::runtime_error("Multiple faces were accepted");
     detected.at<float>(0) = 4.0F;
+    if (framing(frame, detected) != Framing::checking)
+        throw std::runtime_error("Visible face near the image edge was rejected");
+    detected.at<float>(5) = -1.0F;
     if (framing(frame, detected) != Framing::center)
-        throw std::runtime_error("Off-center face framing was accepted");
+        throw std::runtime_error("Missing landmark was accepted");
     detected.at<float>(3) = 60.0F;
     if (framing(frame, detected) != Framing::closer || framing(frame, cv::Mat()) != Framing::searching)
         throw std::runtime_error("Face guidance classified an incomplete frame incorrectly");
+    const cv::Mat landmarks = (cv::Mat_<float>(1, 15) <<
+        200, 120, 180, 210, 240, 180, 340, 180, 320, 240, 255, 280, 325, 280, 1);
+    // A landmark transported to each upright view must sample the same
+    // physical pixel, even though the ISP output is slightly narrower than 4:3.
+    for (int rotation : {-1, 0, 1, 2}) {
+        auto view = landmarks.clone();
+        auto &x = view.at<float>(4);
+        auto &y = view.at<float>(5);
+        if (rotation == cv::ROTATE_180 || rotation == cv::ROTATE_90_COUNTERCLOCKWISE)
+            x = width - 1 - x;
+        if (rotation == cv::ROTATE_180 || rotation == cv::ROTATE_90_CLOCKWISE)
+            y = height - 1 - y;
+        if (rotation == cv::ROTATE_90_CLOCKWISE || rotation == cv::ROTATE_90_COUNTERCLOCKWISE)
+            std::swap(x, y);
+        const auto mapped = nativeFace(view, rotation);
+        if (std::abs(mapped.at<float>(4) - ((240.5F * captureWidth / width) - 0.5F)) > 0.01F
+            || std::abs(mapped.at<float>(5) - ((180.5F * captureHeight / height) - 0.5F)) > 0.01F
+            || mapped.at<float>(14) != 1.0F)
+            throw std::runtime_error("Invalid native camera landmark mapping");
+    }
+    const auto tilted = pose(landmarks);
+    if (!tilted || !readyForCapture(*tilted, false) || readyForCapture(*tilted, true))
+        throw std::runtime_error("Passive alignment incorrectly requires a motion baseline");
+    auto profile = landmarks.clone();
+    profile.at<float>(8) = 345;
+    auto turned = pose(profile);
+    if (!turned || readyForCapture(*turned, false))
+        throw std::runtime_error("Out-of-range nose was accepted");
+    const auto end = Clock::time_point{};
+    EnrollmentHints enrollment;
+    if (enrollment.update(Framing::holdStill, end) != Framing::holdStill
+        || enrollment.update(Framing::unclear, end + 50ms) != Framing::holdStill
+        || enrollment.update(Framing::unclear, end + 500ms) != Framing::unclear
+        || enrollment.update(Framing::multiple, end + 550ms) != Framing::multiple)
+        throw std::runtime_error("Unstable enrollment instructions");
+    PlacementHints hints(end);
+    if (hints.due(Framing::dark, end) || hints.due(Framing::dark, end + 500ms)
+        || !hints.due(Framing::dark, end + 1s) || hints.due(Framing::dark, end + 4s)
+        || hints.due(Framing::closer, end + 5s) || !hints.due(Framing::closer, end + 6s)
+        || hints.due(Framing::unclear, end + 9s) || hints.due(Framing::unclear, end + 10s)
+        || placementPrompt(Framing::checking) || placementPrompt(Framing::blink))
+        throw std::runtime_error("Invalid placement prompt cadence");
+    cv::Mat backlit(frame.size(), frame.type(), cv::Scalar::all(200));
+    backlit(cv::Rect(220, 130, 160, 190)).setTo(cv::Scalar::all(60));
+    const auto curve = shadowCurve(backlit, bbox);
+    if (curve.empty() || curve.at<uchar>(60) <= 60 || curve.at<uchar>(0) != 0 || curve.at<uchar>(255) != 255
+        || !shadowCurve(frame, bbox).empty() || !vision.locate(frame, true).empty())
+        throw std::runtime_error("Invalid backlight compensation or close face fallback");
     const auto probability = vision.liveProbability(frame, bbox);
     if (!std::isfinite(probability) || probability < 0 || probability >= liveThreshold)
         throw std::runtime_error("Invalid MiniFASNet probability");
     frame.setTo(cv::Scalar(40, 90, 150));
     if (std::abs(vision.liveProbability(frame, bbox) - 0.174F) > 0.04F)
         throw std::runtime_error("MiniFASNet BGR input range changed");
-    vision.openProbability(frame);
+    const auto blankEyes = vision.aperture(frame, landmarks, *tilted);
+    if (blankEyes.left || blankEyes.right)
+        throw std::runtime_error("Blank frame produced eyelid landmarks");
+    BlinkReference reference;
+    const Aperture opened{0.24F, 0.28F}, closed{0.07F, 0.08F};
+    if (reference.classify(closed) != Eyes::unknown || reference.classify(opened) != Eyes::open)
+        throw std::runtime_error("Incorrect blink initialization");
+    reference.remember(opened);
+    if (reference.classify(closed) != Eyes::closed || reference.classify({0.24F, 0.08F}) != Eyes::unknown
+        || reference.classify({}) != Eyes::unknown || reference.classify({0.20F, 0.23F}) != Eyes::open)
+        throw std::runtime_error("Invalid bilateral eyelid motion");
+
+    Motion shortBlink;
+    shortBlink.advance(reference.classify(opened), 0.0F, end);
+    shortBlink.advance(reference.classify({0.20F, 0.07F}), 0.0F, end + 40ms);
+    shortBlink.advance(reference.classify(opened), 0.0F, end + 80ms);
+    if (shortBlink.finished())
+        throw std::runtime_error("A unilateral wink completed the challenge");
+    shortBlink.advance(reference.classify(closed), 0.0F, end + 120ms);
+    shortBlink.advance(reference.classify(opened), 0.0F, end + 160ms);
+    if (!shortBlink.finished())
+        throw std::runtime_error("A short bilateral blink was missed");
 
     for (const bool left : {false, true}) {
         const Framing requested = left ? Framing::turnLeft : Framing::turnRight;
@@ -326,31 +606,58 @@ void checkModels(const std::filesystem::path &models)
         if (!motion.finished())
             throw std::runtime_error("Requested motion was not accepted");
     }
+    const auto start = Clock::time_point{};
+    Motion blink;
+    blink.advance(Eyes::closed, 0.0F, start);
+    blink.advance(Eyes::open, 0.0F, start + 100ms);
+    blink.advance(Eyes::unknown, 0.0F, start + 133ms);
+    if (blink.finished())
+        throw std::runtime_error("Unlock blink accepted without a verified close");
+    blink.advance(Eyes::closed, 0.0F, start + 166ms);
+    blink.advance(Eyes::open, 0.0F, start + 199ms);
+    if (!blink.finished() || !blink.forward(0.0F) || blink.forward(0.2F))
+        throw std::runtime_error("Short unlock blink did not require a frontal return");
+    if (!vision.detect(frame, true).empty())
+        throw std::runtime_error("Reduced detector accepted a blank fixture");
     Template sample{};
     for (auto &embedding : sample)
         embedding.front() = 1.0F;
     if (!valid(sample))
         throw std::runtime_error("Matching fixture was rejected");
+    Template sequence{};
+    Captures captures;
+    if (!matchesSequence(sample.front(), &sample, sequence, 0)
+        || captures.add(sequence, sample.front(), 0)
+        || captures.add(sequence, sample.front(), 50 * GST_MSECOND) || captures.count != 1
+        || captures.add(sequence, sample.front(), 100 * GST_MSECOND)
+        || !captures.add(sequence, sample.front(), 200 * GST_MSECOND) || !valid(sequence))
+        throw std::runtime_error("Face capture spacing or sample count is invalid");
     sample.back().front() = 0.0F;
     sample.back().back() = 1.0F;
-    if (valid(sample))
+    if (valid(sample) || matchesSequence(sample.back(), &sample, sequence, 0)
+        || matchesSequence(sample.back(), nullptr, sequence, 2))
         throw std::runtime_error("Mismatched fixture was accepted");
 }
 
 Result observe(const std::filesystem::path &models, Template &samples, const Template *stored, int connection,
-               Operation operation)
+               Operation operation, bool requireMotion)
 {
-    const bool locking = operation == Operation::verifyChallenge;
-    const bool quality = operation == Operation::enrollQuality;
+    const bool locking = verification(operation);
+    const bool quality = qualityPreview(operation);
     const bool guided = quality || operation == Operation::enrollGuided || operation == Operation::enrollChallenge;
-    const bool challenge = locking || quality || operation == Operation::enrollChallenge;
+    const bool checkPose = locking || quality || operation == Operation::enrollChallenge;
+    const bool challenge = requireMotion && checkPose;
+    // Feed SFace and the presentation model the same ISP output and
+    // resampling at enrollment and unlock, including on the CPU debayer.
+    constexpr int streamWidth = captureWidth;
+    constexpr int streamHeight = captureHeight;
     cv::setNumThreads(2);
     gst_init(nullptr, nullptr);
-    // Discard queued frames; admission is tied to the built-in sensor by libcamera ID.
+    // Request the fitted front camera and keep only its latest frame.
+    // Keep native RGBx until after each crop to avoid full-frame color conversion.
     const std::string description = std::string("libcamerasrc camera-name=") + camera
-        + " ! video/x-raw,width=" + std::to_string(captureWidth) + ",height=" + std::to_string(captureHeight)
-        + ",framerate=30/1 ! videoconvert"
-          " ! video/x-raw,format=BGR ! appsink name=capture max-buffers=1 drop=true sync=false";
+        + " ! video/x-raw,format=RGBx,width=" + std::to_string(streamWidth) + ",height=" + std::to_string(streamHeight)
+        + ",framerate=30/1 ! appsink name=capture max-buffers=1 drop=true sync=false enable-last-sample=false";
     GError *failure = nullptr;
     std::unique_ptr<GstElement, StopPipeline> pipeline(gst_parse_launch(description.c_str(), &failure));
     if (failure) {
@@ -365,15 +672,22 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         return Result::unavailable;
 
     const auto start = Clock::now();
-    auto next = start + 400ms; // Let the stock ISP start exposure and colour adjustment.
-    Vision vision(models);
+    PlacementHints hints(start);
+    EnrollmentHints enrollment;
+    auto next = start + 250ms; // Let the stock ISP start exposure and colour adjustment.
+    Vision vision(models, challenge);
     constexpr std::array<int, 4> rotations{cv::ROTATE_180, -1, cv::ROTATE_90_CLOCKWISE, cv::ROTATE_90_COUNTERCLOCKWISE};
     std::size_t orientation = 0;
+    int previewRotation = rotations.front();
     bool aligned = false;
-    std::size_t accepted = 0;
+    bool close = false;
+    unsigned misses = 0;
+    Captures captures;
+    auto &accepted = captures.count;
     std::optional<Motion> motion;
+    BlinkReference reference;
+    auto lastMatchedEyes = Eyes::unknown;
     auto lastMatched = start;
-    auto lastPrompt = Framing::searching;
     auto lastFraming = Framing::searching;
     std::size_t progress = 0;
     bool seen = false;
@@ -392,7 +706,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         auto *buffer = gst_sample_get_buffer(sample.get());
         MappedFrame map;
         if (!caps || !buffer || !gst_video_info_from_caps(&info, caps)
-            || info.width != captureWidth || info.height != captureHeight || GST_VIDEO_INFO_FORMAT(&info) != GST_VIDEO_FORMAT_BGR
+            || info.width != streamWidth || info.height != streamHeight || GST_VIDEO_INFO_FORMAT(&info) != GST_VIDEO_FORMAT_RGBx
             || !(map.mapped = gst_video_frame_map(&map.frame, &info, buffer, GST_MAP_READ)))
             return Result::unavailable;
         const auto timestamp = GST_BUFFER_PTS(buffer);
@@ -401,33 +715,62 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             return Result::unavailable;
         lastTimestamp = timestamp;
         seen = true;
-        const cv::Mat captured(captureHeight, captureWidth, CV_8UC3, GST_VIDEO_FRAME_PLANE_DATA(&map.frame, 0),
+        const cv::Mat captured(streamHeight, streamWidth, CV_8UC4, GST_VIDEO_FRAME_PLANE_DATA(&map.frame, 0),
                                GST_VIDEO_FRAME_PLANE_STRIDE(&map.frame, 0));
+        if (!guided && Clock::now() < next)
+            continue;
+        // Use a small copy only for localization, eye motion and the UI.
+        cv::Mat reduced, frame;
+        cv::resize(captured, reduced, {captureWidth / 4, captureHeight / 4}, 0, 0, cv::INTER_AREA);
+        cv::resize(reduced, frame, {width, height});
+        cv::cvtColor(frame, frame, cv::COLOR_RGBA2BGR);
         if (Clock::now() < next) {
             if (guided)
-                preview(connection, captured, aligned ? rotations[orientation] : rotations.front(), lastFraming,
-                        progress, quality);
+                preview(connection, frame, previewRotation, lastFraming, progress, quality);
             continue;
         }
-        cv::Mat frame;
-        cv::resize(captured, frame, {width, height}, 0, 0, cv::INTER_AREA);
         cv::Mat upright;
         const int rotation = rotations[orientation];
         if (rotation >= 0)
             cv::rotate(frame, upright, rotation);
         const auto &image = rotation >= 0 ? upright : frame;
-        const auto faces = vision.detect(image);
-        auto state = guided || locking ? framing(image, faces) : Framing::checking;
-        const auto head = challenge && state == Framing::checking ? pose(faces.row(0)) : std::nullopt;
-        const bool inPosition = !challenge || (head && (motion
-            ? !motion->finished() || motion->forward(head->yaw) : std::abs(head->yaw) <= 0.18F));
+        // During a blink, run localization more frequently at half size.
+        const bool checkingBlink = motion && !motion->finished() && motion->prompt() == Framing::blink;
+        const auto measurementStart = Clock::now();
+        const auto faces = vision.locate(image, checkingBlink || (aligned && close));
+        auto state = framing(image, faces);
+        const auto head = checkPose && state == Framing::checking ? pose(faces.row(0)) : std::nullopt;
+        const auto curve = state == Framing::checking ? shadowCurve(image, faces) : cv::Mat{};
+        auto eyes = Eyes::unknown;
+        Aperture lids;
+        if (checkingBlink && head) {
+            // Inspect eye state on each usable frame. Full identity checks
+            // still gate every eye transition and run regularly between them.
+            lids = vision.aperture(image, faces.row(0), *head, curve);
+            eyes = reference.classify(lids);
+            const bool changed = eyes != Eyes::unknown && eyes != lastMatchedEyes;
+            if (!changed && Clock::now() - lastMatched < blinkIdentitySpacing) {
+                if (guided)
+                    preview(connection, frame, rotation, lastFraming, progress, quality);
+                continue;
+            }
+        }
+        const bool inPosition = !checkPose || (head && (motion
+            ? !motion->finished() || motion->forward(head->yaw) : readyForCapture(*head, challenge)));
         const bool requirePassive = !motion || motion->finished();
         const bool inGuide = state == Framing::checking;
         const bool singleFace = faces.rows == 1 && faces.cols == 15 && cv::checkRange(faces);
-        const bool live = inGuide && singleFace && inPosition
-            && (!requirePassive || vision.liveProbability(image, faces.row(0)) >= liveThreshold);
-        const auto embedding = live ? vision.sample(image, faces) : std::nullopt;
-        if (quality) {
+        std::optional<Embedding> embedding;
+        struct ClearSample {
+            std::optional<Embedding> &value;
+            ~ClearSample() { if (value) explicit_bzero(value->data(), sizeof(Embedding)); }
+        } clearSample{embedding};
+        if (inGuide && singleFace && inPosition) {
+            const auto native = nativeFace(faces, rotation);
+            if (!requirePassive || vision.liveProbability(captured, native, rotation, curve) >= liveThreshold)
+                vision.sample(embedding, captured, native, curve);
+        }
+        if (quality || (operation == Operation::verifyGuided && !motion)) {
             if ((state == Framing::searching || (inGuide && !embedding)) && dark(image, faces))
                 state = Framing::dark;
             else if (inGuide && !inPosition)
@@ -435,24 +778,32 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             else if (inGuide && !embedding)
                 state = Framing::unclear;
         }
-        if (!aligned) {
-            // For setup, a detected face establishes orientation even before it
-            // fits the guide or passes liveness. The preview does not spin while probing.
-            if (guided ? singleFace : embedding.has_value())
-                aligned = true;
-            else
-                orientation = (orientation + 1) % rotations.size();
+        // Hold orientation as soon as a face is located, even while exposure
+        // settles. Resume probing after a sustained loss or a tablet rotation.
+        if (singleFace) {
+            close = std::max(faces.at<float>(2), faces.at<float>(3)) >= 345;
+            previewRotation = rotation;
+            aligned = true;
+            misses = 0;
+        } else if (!motion && (!aligned || ++misses >= 4)) {
+            aligned = false;
+            orientation = (orientation + 1) % rotations.size();
         }
-        const auto matches = [&](const auto &reference) { return matching(reference, *embedding); };
-        const bool match = embedding
-            && (!stored || std::ranges::count_if(*stored, matches) >= 2)
-            && std::ranges::all_of(std::span(samples.data(), accepted), matches);
         const auto now = Clock::now();
-        const bool lostMotion = motion && (faces.rows > 1 || now - lastMatched > motionFrameGap);
-        if (lostMotion) {
+        if (now >= deadline)
+            break;
+        const bool multipleFaces = faces.rows > 1;
+        const bool expiredMatch = now - lastMatched > motionFrameGap;
+        if (locking && !motion && expiredMatch && accepted < samples.size())
+            accepted = 0;
+        const bool match = embedding && matchesSequence(*embedding, stored, samples, accepted);
+        if (motion && (multipleFaces || expiredMatch || (embedding && !match))) {
             if (locking)
                 return Result::denied;
-            accepted = 0;
+            // Restart the whole challenge. Reuse captured samples only if a
+            // single face passes the frontal liveness and identity checks again.
+            if (multipleFaces)
+                accepted = 0;
             motion.reset();
         } else if (match) {
             lastMatched = now;
@@ -461,41 +812,57 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
                 // subsequent frontal frame of the same identity.
                 if (motion->finished())
                     return stored ? Result::verified : Result::enrolled;
-                motion->advance(motion->prompt() == Framing::blink ? vision.eyes(image, *head) : Eyes::unknown,
-                                head->yaw, now);
+                if (checkingBlink && eyes == Eyes::open)
+                    reference.remember(lids);
+                if (eyes != Eyes::unknown)
+                    lastMatchedEyes = eyes;
+                motion->advance(eyes, head->yaw, now);
                 state = motion->finished() ? Framing::finishing : motion->prompt();
             } else {
-                samples[accepted++] = *embedding;
+                const bool complete = captures.add(samples, *embedding, timestamp);
                 state = Framing::holdStill;
-                if (challenge && accepted == samples.size()) {
-                    unsigned char random{};
-                    if (getrandom(&random, sizeof(random), 0) != sizeof(random))
-                        return Result::unavailable;
-                    motion.emplace((random & 1) != 0);
+                if (complete && !challenge)
+                    return stored ? Result::verified : Result::enrolled;
+                if (complete) {
+                    reference = {};
+                    lids = vision.aperture(image, faces.row(0), *head, curve);
+                    lastMatchedEyes = reference.classify(lids);
+                    reference.remember(lids);
+                    if (locking) {
+                        motion.emplace();
+                        if (!showPrompt(connection, Framing::blink))
+                            return Result::unavailable;
+                    } else {
+                        unsigned char random{};
+                        if (getrandom(&random, sizeof(random), 0) != sizeof(random))
+                            return Result::unavailable;
+                        motion.emplace((random & 1) != 0);
+                    }
+                    motion->advance(lastMatchedEyes, head->yaw, now);
                     state = motion->prompt();
                 }
             }
-        } else if (!motion) {
+        } else if (!motion && (multipleFaces || (locking && embedding))) {
             accepted = 0;
+        } else if (!motion && embedding && quality) {
+            // Enrollment keeps only the first subject's verified samples for
+            // this request. Every subsequent capture must match all of them.
+            state = Framing::unclear;
         }
         if (guided) {
             if (!aligned && state != Framing::dark && state != Framing::multiple)
                 state = Framing::searching;
             const auto movements = motion ? std::min(motion->completed(), 1U) : 0U;
-            lastFraming = state;
+            lastFraming = enrollment.update(state, now);
             progress = accepted + movements;
-            preview(connection, captured, aligned ? rotation : rotations.front(), state, progress, quality);
+            preview(connection, frame, previewRotation, lastFraming, progress, quality);
         }
-        if (locking && motion && motion->prompt() != lastPrompt) {
-            lastPrompt = motion->prompt();
-            if (!showPrompt(connection, lastPrompt))
-                return Result::unavailable;
-        }
-        if (!challenge && accepted == samples.size())
-            return stored ? Result::verified : Result::enrolled;
+        if (operation == Operation::verifyGuided && !motion && hints.due(state, now)
+            && !showPrompt(connection, state))
+            return Result::unavailable;
         // With a challenge, read new frames promptly enough to observe a blink.
-        if (!motion && (match || guided))
-            next = now + captureSpacing;
+        if (!motion && match)
+            next = measurementStart + captureSpacing;
     }
     return seen ? Result::noFace : Result::unavailable;
 }

@@ -1,0 +1,16 @@
+[Unit]
+Description=Restore the offline update screen after a Plymouth crash
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathIsDirectory=/run/uke-plymouth-offline
+ConditionKernelCommandLine=!plymouth.enable=0
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl start plymouth-start.service
+ExecStart=-/usr/bin/plymouth change-mode --updates
+ExecStart=-/usr/bin/plymouth show-splash
+TimeoutStartSec=4s

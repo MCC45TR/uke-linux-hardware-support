@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 mod terminal;
+mod keyboard_panel;
 
 use std::env;
 use std::ffi::OsString;
@@ -14,6 +15,17 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
     if let [group, action, rest @ ..] = words.as_slice() {
+        if group == "led" && action == "notifications" {
+            return ukectl::led_notifications::command(rest).map(|_| 0).map_err(|err| (err, false, 1));
+        }
+    }
+    if words.first().is_some_and(|word| word == "media") {
+        return uke_immersive::command(&words[1..]).map_err(|message| (message, false, 1));
+    }
+    if let [group, action, rest @ ..] = words.as_slice() {
+        if group == "display" && action == "keyboard-panel" {
+            return keyboard_panel::command(rest).map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
+        }
         if group == "display" && action == "content-refresh" && rest.first().is_none_or(|word| !matches!(word.to_str(), Some("--help" | "-h"))) {
             return refresh::command(rest).map_err(|(error, code)| (error, false, code));
         }
@@ -595,6 +607,10 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
                     emit(battery::pen::snapshot().map_err(failed)?)?;
                     return Ok(0);
                 }
+                if operation == "gauge" {
+                    emit(ukectl::battery_collector::read_fuel_gauge().map_err(|error| failed(error.to_string()))?)?;
+                    return Ok(0);
+                }
                 if operation == "pen-dock" {
                     emit(ukectl::pen_dock::read(Path::new("/sys")).map_err(failed)?)?;
                     return Ok(0);
@@ -605,7 +621,7 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
                 [_, operation] if operation == "health" => battery::View::Health,
                 [_, operation] if operation == "cells" => battery::View::Cells,
                 [_, operation] if operation == "protocol" => battery::View::Protocol,
-                _ => return Err(usage("expected battery status|health|cells|protocol|pen|pen-dock".into())),
+                _ => return Err(usage("expected battery status|health|cells|protocol|pen|pen-dock|gauge".into())),
             };
             let (result, status) = battery::query(operation, args.json).map_err(failed)?;
             print!("{result}");

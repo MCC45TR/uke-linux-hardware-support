@@ -24,12 +24,12 @@ fn options<'a>(group: &str, words: &'a [OsString], as_json: bool) -> Result<Opti
         match operation.to_str() {
             Some("sync") => (None, "sync", tail),
             Some("set") => {
-                let [channel, flags @ ..] = tail else { return Err("Channel selection requires stable, test or unstable".into()) };
+                let [channel, flags @ ..] = tail else { return Err("Channel selection requires stable or dev".into()) };
                 let channel = channel.to_str().filter(|value| CHANNELS.iter().any(|(channel, _)| channel == value))
-                    .ok_or("Channel selection requires stable, test or unstable")?;
+                    .ok_or("Channel selection requires stable or dev")?;
                 (Some(channel), "set", flags)
             }
-            Some(channel @ ("stable" | "test" | "unstable")) => (Some(channel), "set", tail),
+            Some(channel @ ("stable" | "dev")) => (Some(channel), "set", tail),
             _ => return Err(format!("Unknown channel: {}", operation.to_string_lossy())),
         }
     };
@@ -99,7 +99,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let inferred = if active.len() == 1 { active.into_iter().next().flatten() } else { None };
     let selected = pending.as_deref().or(options.channel).or(inferred)
         .or_else(|| (!repos.iter().any(|repo| repo.enabled)).then_some(saved.as_deref()).flatten())
-        .ok_or("No unambiguous saved or enabled main COPR channel; choose brunch stable|test|unstable explicitly")?;
+        .ok_or("No unambiguous saved or enabled main COPR channel; choose brunch stable|dev explicitly")?;
     let project = CHANNELS.iter().find_map(|(name, project)| (*name == selected).then_some(*project)).ok_or("Unknown COPR channel")?;
     let repositories = repo::plan(&repos, selected, version)?;
     let scratch = Scratch::new(state)?;

@@ -76,6 +76,10 @@ int main() {
     assert((calls==std::vector<std::vector<std::string>>{{"/usr/libexec/uke-charge-control","band80-90"}}));
     reset({{69,"unqualified"}});assert(control_mode("hold70-80").status==69);
     assert((calls==std::vector<std::vector<std::string>>{{"/usr/libexec/uke-charge-control","pair","70","80"}}));
+    reset({{69,"unqualified"}});assert(control_mode("hold60-70").status==69);
+    assert((calls==std::vector<std::vector<std::string>>{{"/usr/libexec/uke-charge-control","pair","60","70"}}));
+    reset({{69,"unqualified"}});assert(control_mode("hold90-100").status==69);
+    assert((calls==std::vector<std::vector<std::string>>{{"/usr/libexec/uke-charge-control","pair","90","100"}}));
     reset({});assert(control_mode("temporary-full").status==69&&calls.empty());
     for(const char* reply:{"{}", "bad json", "{\"kind\":\"foreign\",\"automatic_admission_ready\":true}",
         "{\"kind\":\"uke_charge_control_admission\",\"automatic_admission_ready\":false}",

@@ -218,3 +218,14 @@ admission, protocol and cached-protection metadata. Missing or refused data
 retains its command receipt; it does not become success. These private logs do
 not enter the generated anonymous GitHub summary. Collection does not issue
 firmware settings GET/SET requests or start charging services.
+
+## Set both charging thresholds
+
+Run `ukectl charge thresholds START END` as an administrator to request a
+custom pair. The same request is available from the Battery and Charging
+page in Uke Control. The start threshold can be 50–95 percent and the
+stop threshold 55–100 percent. The start threshold must be lower.
+The backend submits the pair in one operation and verifies both settings.
+It requires the current driver, battery and firmware profile to admit writes.
+The command reports firmware readback and does not infer electrical
+cutoff from the saved percentages.

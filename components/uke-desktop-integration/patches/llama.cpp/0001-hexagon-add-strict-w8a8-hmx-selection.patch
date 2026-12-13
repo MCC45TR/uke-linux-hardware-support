@@ -1,0 +1,68 @@
+diff --git a/docs/backend/snapdragon/linux.md b/docs/backend/snapdragon/linux.md
+index 20cc481..adb38d7 100644
+--- a/docs/backend/snapdragon/linux.md
++++ b/docs/backend/snapdragon/linux.md
+@@ -71,6 +71,11 @@ You can run locally on the Snapdragon Linux device:
+ $ ./scripts/snapdragon/run.py --devices HTP0 -- llama-cli -m Llama-3.2-3B-Instruct-Q4_0.gguf -ngl 99 -p "what is the most popular cookie in the world?"
+ ```
+ 
++Set `GGML_HEXAGON_MM_SELECT=4` to use only integer W8A8 matrix kernels on HMX.
++Matrix operations that cannot use W8A8 fall back to HVX or CPU without trying an
++FP16 HMX kernel. The default matrix selection is unchanged.
++
++
+ Or run remotely from your host development machine using the SSH target option:
+ ```
+ $ ./scripts/snapdragon/run.py --target lnx:user@host --devices HTP0 -- llama-cli -m Llama-3.2-3B-Instruct-Q4_0.gguf -ngl 99 -p "what is the most popular cookie in the world?"
+diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index ddbd35a..007acca 100644
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -134,7 +134,7 @@ size_t opt_mbuf_dyn    = 512ul * 1024 * 1024;      // max dynamic (compute) buff
+ size_t opt_mbuf_static = 1ul * 1024 * 1024 * 1024; // max static (weight/KV) buffer size
+ size_t opt_mbuf_total  = 0;                        // total buffer space limit (0 = unconstrained)
+ 
+-int    opt_mm_select     = 3; // 3 = W8A8 INT HMX -> FP16 HMX -> HVX -> CPU (default), 2 = FP16 HMX -> HVX -> CPU, 1 = HVX -> CPU, 0 = CPU
++int    opt_mm_select     = 3; // 4 = W8A8 INT HMX -> HVX -> CPU, 3 = W8A8 INT HMX -> FP16 HMX -> HVX -> CPU (default), 2 = FP16 HMX -> HVX -> CPU, 1 = HVX -> CPU, 0 = CPU
+ int    opt_mm_fwht       = 0; // 1 = enable online block-32 FWHT rotation in W8A8 HMX matmul, 0 = off (default)
+ int    opt_fa_select     = 3; // 3 = INT HMX W8A8 (default) -> FP16 HMX -> HVX -> CPU, 2 = FP16 HMX -> HVX -> CPU, 1 = HVX -> CPU, 0 = CPU
+ int    opt_fa_split      = 1; // 1 = head-split + team-split when n_kv_heads < N_cores (default), 0 = off
+diff --git a/ggml/src/ggml-hexagon/htp-kparams.cpp b/ggml/src/ggml-hexagon/htp-kparams.cpp
+index 85c3595..c3daadb 100644
+--- a/ggml/src/ggml-hexagon/htp-kparams.cpp
++++ b/ggml/src/ggml-hexagon/htp-kparams.cpp
+@@ -802,11 +802,16 @@ static bool htp_kparams_solve_hmx_mm(
+     const uint32_t min_k           = htp_hmx_w8a8_min_k((int) wtype);
+     const bool     needs_scale     = ggml_needs_scale((ggml_type) wtype);
+     const bool     allow_w8a8      = (opt_mm_select >= 3) && (!dst || ggml_prec_get_acc(dst) != GGML_PREC_F32);
++    const bool     int_hmx_only   = (opt_mm_select == 4);
+     if (is_tiled && htp_is_hmx_w8a8_weight_type((int) wtype) && allow_w8a8 &&
+         ne00_padded >= (int) min_k && (ne00_padded % min_k) == 0) {
+         kernel_type = (is_batched && !is_matmul_id) ? HTP_MM_KERNEL_HMX_W8A8_BATCHED : HTP_MM_KERNEL_HMX_W8A8_2D;
+     }
+ 
++    if (int_hmx_only && !htp_mm_kernel_is_hmx_w8a8(kernel_type)) {
++        return false;
++    }
++
+     // unscaled NVFP4/F8_E4M3 weights can overflow FP16 HMX accumulation
+     const bool has_fused_scale = (scale_size > 0);
+     if (needs_scale && !has_fused_scale && !htp_mm_kernel_is_hmx_w8a8(kernel_type)) {
+@@ -851,7 +856,7 @@ static bool htp_kparams_solve_hmx_mm(
+         const uint8_t solve_ktype = htp_mm_kernel_is_hmx_w8a8(kernel_type) ? kernel_type : HTP_MM_KERNEL_HMX_F16_2D;
+         if (is_glu) {
+             if (!htp_mm_hmx_solve_2d_params_glu(solve_ktype, wtype, ne00_padded, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, aligned_tile_size, res_out_elem_size, scale_size, norm_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+-                if (htp_mm_kernel_is_hmx_w8a8(kernel_type) && !(needs_scale && !has_fused_scale)) {
++                if (!int_hmx_only && htp_mm_kernel_is_hmx_w8a8(kernel_type) && !(needs_scale && !has_fused_scale)) {
+                     kernel_type = HTP_MM_KERNEL_HMX_F16_2D;
+                     if (!htp_mm_hmx_solve_2d_params_glu(HTP_MM_KERNEL_HMX_F16_2D, wtype, ne00_padded, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, aligned_tile_size, res_out_elem_size, scale_size, norm_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+                         return false;
+@@ -861,7 +866,7 @@ static bool htp_kparams_solve_hmx_mm(
+                 }
+             }
+         } else if (!htp_mm_hmx_solve_2d_params_ex_scaled(solve_ktype, wtype, ne00_padded, m_id_rows, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, is_matmul_id, aligned_tile_size, bias_size, scale_size, norm_size, res_in_elem_size, res_out_elem_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+-            if (htp_mm_kernel_is_hmx_w8a8(kernel_type) && !(needs_scale && !has_fused_scale)) {
++            if (!int_hmx_only && htp_mm_kernel_is_hmx_w8a8(kernel_type) && !(needs_scale && !has_fused_scale)) {
+                 kernel_type = f16_kernel_type;
+                 if (!htp_mm_hmx_solve_2d_params_ex_scaled(HTP_MM_KERNEL_HMX_F16_2D, wtype, ne00_padded, m_id_rows, ne01_padded, m_for_solver_padded, cost_m, n_hvx, pipeline, is_matmul_id, aligned_tile_size, bias_size, scale_size, norm_size, res_in_elem_size, res_out_elem_size, vtcm_budget, &m_chunk, &n_chunk, &act_hvx_selected, &vtcm_size)) {
+                     return false;

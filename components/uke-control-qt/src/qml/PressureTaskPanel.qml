@@ -13,7 +13,7 @@ SettingsSection {
     readonly property var task: settings.pressureTask
     readonly property bool available: task.available || task.ioBudgetAvailable
     readonly property bool diskMode: task.ioBudgetAvailable && (!task.available || diskBudget.checked)
-    readonly property bool editable: available && !readOnly && !task.busy
+    readonly property bool editable: available && !readOnly && !task.busy && !task.pickingWindow
     heading: i18n("Background command")
 
     SettingsNote {
@@ -108,8 +108,26 @@ SettingsSection {
         description: i18n("Choose a process in your desktop session or leave blank to watch system pressure.")
         validator: IntValidator { bottom: 1; top: 2147483647 }
         inputMethodHints: Qt.ImhDigitsOnly
-        visible: panel.available && !panel.diskMode
+        visible: panel.task.available && !panel.diskMode
         enabled: panel.editable
+        onTextChanged: panel.task.forgetForegroundWindowUnless(text)
+    }
+    FormCard.FormButtonDelegate {
+        objectName: "pickPressureForegroundWindow"
+        text: i18n("Choose a foreground window")
+        icon.name: "window"
+        visible: foregroundPid.visible && panel.task.windowPickingAvailable && !panel.readOnly
+        enabled: panel.editable
+        onClicked: panel.settings.pickPressureForegroundWindow()
+    }
+    SettingsNote {
+        objectName: "pressureWindowSelectionStatus"
+        text: panel.task.windowSelectionStatus
+        visible: foregroundPid.visible && text.length > 0
+    }
+    Connections {
+        target: panel.task
+        function onForegroundWindowPicked(pid) { foregroundPid.text = pid }
     }
     FormCard.FormSwitchDelegate {
         id: includeCpu

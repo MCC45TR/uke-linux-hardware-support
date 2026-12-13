@@ -6,7 +6,9 @@ const SUPER: &str = "senemos.super=seed4-v1";
 const VRR: &str = "msm.o82_vrr_test_min_hz=30";
 const SLOT_A: &str = "androidboot.slot_suffix=_a";
 const SLOT_B: &str = "androidboot.slot_suffix=_b";
+const BOOT_TRIAL: &str = "senemos.boot_trial=";
 const DESCRIPTOR: &[u8] = b"super-root-v1;role=rescue;root=dm-uke-rescue;readonly;noresume;seed=4GiB";
+const BOOT_TRIAL_DESCRIPTOR: &[u8] = b"boot-trial-v1;userdata;slot-uuid;gunyah-watchdog";
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Profile {
@@ -14,6 +16,7 @@ pub(super) struct Profile {
     super_root: bool,
     vrr: bool,
     slot: Option<bool>,
+    trial: Option<String>,
 }
 
 impl Profile {
@@ -29,6 +32,11 @@ impl Profile {
         ].into_iter().flatten() {
             text.push(' ');
             text.push_str(argument);
+        }
+        if let Some(trial) = &self.trial {
+            text.push(' ');
+            text.push_str(BOOT_TRIAL);
+            text.push_str(trial);
         }
         text
     }
@@ -54,7 +62,13 @@ impl Profile {
                 SUPER => return Err("Duplicate super profile"),
                 VRR => return Err("Duplicate VRR selector"),
                 SLOT_A | SLOT_B => return Err("Duplicate boot slot annotation"),
-                _ => return Err("Unexpected boot command line"),
+                _ => {
+                    let trial = argument.strip_prefix(BOOT_TRIAL)
+                        .filter(|trial| valid_boot_id(trial))
+                        .filter(|_| profile.slot.is_some() && profile.trial.is_none())
+                        .ok_or("Unexpected boot command line")?;
+                    profile.trial = Some(trial.to_owned());
+                }
             }
         }
         if profile.format() != command {
@@ -66,6 +80,9 @@ impl Profile {
     pub(super) fn admit(&self, kernel: &[u8]) -> Result<(), &'static str> {
         if (self.super_root || self.slot.is_some()) && !capable(kernel) {
             return Err("Kernel lacks the exact unique aligned seed4 boot capability");
+        }
+        if self.trial.is_some() && !has_note(kernel, 4, BOOT_TRIAL_DESCRIPTOR) {
+            return Err("Kernel lacks the exact unique aligned userdata boot trial capability");
         }
         Ok(())
     }
@@ -81,8 +98,22 @@ impl Profile {
     }
 
     #[cfg(feature = "backend")]
-    pub(super) fn annotate(&mut self, second_slot: bool) {
+    pub(super) fn annotate(&mut self, second_slot: bool) -> Result<(), &'static str> {
+        if self.trial.is_some() {
+            self.slot_matches(second_slot)?;
+        }
         self.slot = Some(second_slot);
+        Ok(())
+    }
+
+    #[cfg(feature = "backend")]
+    pub(super) fn take_trial(&mut self) -> Option<String> {
+        self.trial.take()
+    }
+
+    #[cfg(feature = "backend")]
+    pub(super) fn vrr(&self) -> bool {
+        self.vrr
     }
 
     #[cfg(feature = "backend")]
@@ -94,20 +125,44 @@ impl Profile {
     }
 }
 
+pub(crate) fn valid_boot_id(value: &str) -> bool {
+    value.len() == 36 && value.bytes().enumerate().all(|(index, byte)| {
+        if matches!(index, 8 | 13 | 18 | 23) {
+            byte == b'-'
+        } else {
+            byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')
+        }
+    })
+}
+
+#[cfg(test)]
 pub(super) fn capability_note() -> Vec<u8> {
-    let mut note = vec![4, 0, 0, 0, (DESCRIPTOR.len() + 1) as u8, 0, 0, 0, 3, 0x45, 0x4b, 0x55, b'U', b'K', b'E', 0];
-    note.extend_from_slice(DESCRIPTOR);
+    elf_note(3, DESCRIPTOR)
+}
+
+fn elf_note(kind: u8, descriptor: &[u8]) -> Vec<u8> {
+    let mut note = vec![4, 0, 0, 0, (descriptor.len() + 1) as u8, 0, 0, 0, kind, 0x45, 0x4b, 0x55, b'U', b'K', b'E', 0];
+    note.extend_from_slice(descriptor);
     note.push(0);
     note.resize(note.len().next_multiple_of(4), 0);
     note
 }
 
+#[cfg(all(test, feature = "backend"))]
+pub(super) fn test_trial_note() -> Vec<u8> {
+    elf_note(4, BOOT_TRIAL_DESCRIPTOR)
+}
+
 pub(super) fn capable(kernel: &[u8]) -> bool {
-    let note = capability_note();
+    has_note(kernel, 3, DESCRIPTOR)
+}
+
+fn has_note(kernel: &[u8], kind: u8, descriptor: &[u8]) -> bool {
+    let note = elf_note(kind, descriptor);
     let found = kernel.windows(note.len()).position(|bytes| bytes == note.as_slice());
     let Some(offset) = found.filter(|offset| offset % 4 == 0) else { return false };
-    let mut texts = kernel.windows(DESCRIPTOR.len()).enumerate()
-        .filter(|(_, bytes)| *bytes == DESCRIPTOR);
+    let mut texts = kernel.windows(descriptor.len()).enumerate()
+        .filter(|(_, bytes)| *bytes == descriptor);
     texts.next().is_some_and(|(position, _)| position == offset + 16) && texts.next().is_none()
 }
 
@@ -136,7 +191,7 @@ pub(super) fn userdata_wrapper(
     }
 
     let slot = slot.filter(|_| capable(kernel));
-    let profile = Profile { userdata: true, super_root, vrr, slot };
+    let profile = Profile { userdata: true, super_root, vrr, slot, trial: None };
     profile.admit(kernel)?;
     Ok(profile)
 }
@@ -146,11 +201,7 @@ fn root_selector_note(version2: bool) -> Vec<u8> {
     const V1: &[u8] = b"root-selector-v1;userdata=f2fs;slot=a,b;vrr-min=0,30";
     const V2: &[u8] = b"root-selector-v2;userdata=f2fs,ext4,xfs,btrfs;slot=a,b;vrr-min=0,30";
     let descriptor = if version2 { V2 } else { V1 };
-    let mut note = vec![4, 0, 0, 0, (descriptor.len() + 1) as u8, 0, 0, 0, 1, 0x45, 0x4b, 0x55, b'U', b'K', b'E', 0];
-    note.extend_from_slice(descriptor);
-    note.push(0);
-    note.resize(note.len().next_multiple_of(4), 0);
-    note
+    elf_note(1, descriptor)
 }
 
 #[cfg(test)]

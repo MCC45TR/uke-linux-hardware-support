@@ -1,0 +1,16 @@
+[package]
+name = "uke-touch-thp"
+version = "3.0.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later AND Apache-2.0"
+
+[lib]
+name = "uke_touch_thp"
+
+[[bin]]
+name = "uke-touch-thp"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

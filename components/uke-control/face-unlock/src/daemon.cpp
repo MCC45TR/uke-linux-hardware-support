@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "recognition.hpp"
+#include "vault.hpp"
+#include <sys/prctl.h>
 
 #include <openssl/sha.h>
 #include <shadow.h>
@@ -26,14 +28,6 @@ namespace {
 constexpr char modelDirectory[] = "/usr/share/uke-control/face-unlock";
 constexpr char stateDirectory[] = "/var/lib/uke-face-unlock";
 constexpr char runtimeDirectory[] = "/run/uke-face-unlock";
-constexpr std::array<char, 8> templateVersion{'U', 'K', 'E', 'F', 'A', 'C', 'E', '1'};
-
-using Account = std::array<unsigned char, SHA256_DIGEST_LENGTH>;
-struct Record {
-    std::array<char, 8> version = templateVersion;
-    Account account{};
-    Template samples{};
-};
 struct Rate {
     std::int64_t last{};
     unsigned int failures{};
@@ -106,36 +100,96 @@ bool readExact(int fd, T &data)
 {
     struct stat st{};
     return fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0 && st.st_nlink == 1
-        && (st.st_mode & 0777) == 0600 && st.st_size == sizeof(data)
+        && (st.st_mode & 07777) == 0600 && st.st_size == sizeof(data)
         && pread(fd, &data, sizeof(data), 0) == sizeof(data);
 }
 
-bool writeRecord(int directory, const std::string &name, const Record &record)
+bool readRecord(int input, int vault, int directory, uid_t uid, Secrets &memory, const Account &account)
 {
+    auto &q = memory.request;
+    q.directory = directory;
+    q.uid = uid;
+    if (!readExact(input, q.record) || !hasHeader(q.record, uid) || ioctl(vault, unseal, &q))
+        return false;
+    std::memcpy(&memory.record, q.record.data.data(), sizeof(Record));
+    explicit_bzero(&q, sizeof(q));
+    return validFor(memory.record, account);
+}
+
+bool writeRecord(int directory, int vault, uid_t uid, Secrets &memory, const Account &account)
+{
+    const auto name = std::to_string(uid);
     const auto temporary = "." + name + ".new";
-    // Requests for this UID hold the same lock. A terminated capture can
-    // therefore leave a temporary file for the next enrollment to reclaim.
+    auto &q = memory.request;
+    q = {directory, uid, {}};
+    if (!validFor(memory.record, account))
+        return false;
+    std::memcpy(q.record.data.data(), &memory.record, sizeof(Record));
+    if (ioctl(vault, seal, &q) || !hasHeader(q.record, uid)
+        || CRYPTO_memcmp(&memory.record, q.record.data.data(), sizeof(Record)) == 0)
+        return false;
+
+    // Never write a plaintext temporary. Hold the per-UID lock until the new
+    // file has been read back, authenticated, compared and atomically committed.
     if (unlinkat(directory, temporary.c_str(), 0) != 0 && errno != ENOENT)
         return false;
-    const File output(openat(directory, temporary.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
-    const bool written = output.fd >= 0 && write(output.fd, &record, sizeof(record)) == sizeof(record)
-        && fsync(output.fd) == 0 && renameat(directory, temporary.c_str(), directory, name.c_str()) == 0;
+    const File output(openat(directory, temporary.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (output.fd < 0)
+        return false;
+    const bool written = write(output.fd, &q.record, sizeof(q.record)) == sizeof(q.record)
+        && fsync(output.fd) == 0 && readExact(output.fd, q.record) && hasHeader(q.record, uid)
+        && ioctl(vault, unseal, &q) == 0 && CRYPTO_memcmp(q.record.data.data(), &memory.record, sizeof(Record)) == 0
+        && localAccount(uid) == account && renameat(directory, temporary.c_str(), directory, name.c_str()) == 0;
+    explicit_bzero(&q, sizeof(q));
     if (!written)
         unlinkat(directory, temporary.c_str(), 0);
     return written && fsync(directory) == 0;
 }
 
+bool privateLock(int fd)
+{
+    struct stat st{};
+    return fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_uid == 0 && st.st_nlink == 1
+        && (st.st_mode & 07777) == 0600;
+}
+
+// Only a direct administrator invocation can import an old template.
+// The socket, PolicyKit actions and PAM never accept plaintext records.
+bool migrate(uid_t uid, int directory, int vault)
+{
+    if (uid < 1000 || uid == 65534 || uid == static_cast<uid_t>(-1))
+        return false;
+    const auto name = std::to_string(uid);
+    const File runtime(open(runtimeDirectory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (!safeDirectory(runtime.fd))
+        return false;
+    const File lock(openat(runtime.fd, name.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (!privateLock(lock.fd) || flock(lock.fd, LOCK_EX | LOCK_NB))
+        return false;
+    const auto account = localAccount(uid);
+    Locked locked;
+    auto *memory = locked.get();
+    if (!account || !memory)
+        return false;
+    const File input(openat(directory, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
+    if (readRecord(input.fd, vault, directory, uid, *memory, *account))
+        return true;
+    return readExact(input.fd, memory->record) && validFor(memory->record, *account)
+        && writeRecord(directory, vault, uid, *memory, *account);
+}
+
 Result serve(const Request &request, const ucred &peer)
 {
-    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::enrollQuality)
+    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::verifyGuided)
         return Result::denied;
     // A worker already running during the upgrade can try the old protocol.
-    // Only the current verification operation supports motion prompts.
+    // Reject the obsolete operation without support for prompts.
     if (request.operation == Operation::verify)
         return Result::denied;
     const bool guided = request.operation == Operation::enrollGuided || request.operation == Operation::enrollChallenge
-        || request.operation == Operation::enrollQuality;
-    const bool management = guided || request.operation == Operation::enroll || request.operation == Operation::remove;
+        || qualityPreview(request.operation);
+    const bool changeMode = request.operation == Operation::requireMotion || request.operation == Operation::faceOnly;
+    const bool management = changeMode || guided || request.operation == Operation::enroll || request.operation == Operation::remove;
     if (management ? peer.uid != 0 : request.uid != 0)
         return Result::denied;
     const auto uid = management ? request.uid : peer.uid;
@@ -145,36 +199,63 @@ Result serve(const Request &request, const ucred &peer)
         return Result::unavailable;
 
     const File state(open(stateDirectory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (state.fd < 0)
+    if (!safeDirectory(state.fd))
         return Result::unavailable;
 
     const auto name = std::to_string(uid);
-    const auto lockName = std::string(runtimeDirectory) + "/" + name;
-    const File lock(open(lockName.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600));
-    if (lock.fd < 0)
+    const File runtime(open(runtimeDirectory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (!safeDirectory(runtime.fd))
+        return Result::unavailable;
+    const File lock(openat(runtime.fd, name.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (!privateLock(lock.fd))
         return Result::unavailable;
     if (flock(lock.fd, LOCK_EX | LOCK_NB) < 0)
         return errno == EWOULDBLOCK ? Result::busy : Result::unavailable;
 
     if (request.operation == Operation::remove) {
-        if (unlinkat(state.fd, name.c_str(), 0) == 0)
-            return fsync(state.fd) == 0 ? Result::removed : Result::unavailable;
-        return errno == ENOENT ? Result::removed : Result::unavailable;
+        if (unlinkat(state.fd, ("." + name + ".new").c_str(), 0) && errno != ENOENT)
+            return Result::unavailable;
+        if (unlinkat(state.fd, name.c_str(), 0) && errno != ENOENT)
+            return Result::unavailable;
+        return fsync(state.fd) == 0 ? Result::removed : Result::unavailable;
     }
 
+    const bool verifying = verification(request.operation);
+    if (verifying && !systemWorker(peer.pid))
+        return Result::denied;
+    const File vault(openVault());
+    Locked locked;
+    auto *memory = locked.get();
     const auto account = localAccount(uid);
-    if (!account)
+    if (!account || vault.fd < 0 || !memory)
         return Result::unavailable;
     const File input(openat(state.fd, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    Record record;
-    const bool enrolled = readExact(input.fd, record) && record.version == templateVersion
-        && record.account == *account && valid(record.samples);
+    auto &record = memory->record;
+    const bool enrolled = (verifying || changeMode || !management)
+        && readRecord(input.fd, vault.fd, state.fd, uid, *memory, *account);
     if (request.operation == Operation::status)
         return enrolled ? Result::enrolled : Result::off;
 
-    const bool verifying = request.operation == Operation::verifyChallenge;
-    if (!activeLocalSession(uid, verifying) || (verifying && (!enrolled || !systemWorker(peer.pid))))
+    if (request.operation == Operation::settings)
+        return !enrolled ? Result::off : record.version == passiveVersion ? Result::passive : Result::enrolled;
+
+    if (!activeLocalSession(uid, verifying) || (verifying && !enrolled))
         return Result::unavailable;
+
+    if (changeMode) {
+        if (!enrolled || !requestPending(STDIN_FILENO))
+            return Result::denied;
+        const bool passive = request.operation == Operation::faceOnly;
+        record.version = passive ? passiveVersion : templateVersion;
+        if (!writeRecord(state.fd, vault.fd, uid, *memory, *account))
+            return Result::unavailable;
+        return passive ? Result::passive : Result::motionSaved;
+    }
+
+    // Only the protected record selects verification policy. The PAM client
+    // cannot request a weaker mode, including through legacy operations.
+    const bool requireMotion = verifying ? record.version == templateVersion
+                                         : request.operation != Operation::enrollFaceOnly;
 
     // Charge the attempt before camera access, so killing or cancelling the
     // worker cannot reset the retry limit. The next attempt after cooldown
@@ -196,8 +277,8 @@ Result serve(const Request &request, const ucred &peer)
             return Result::unavailable;
     }
 
-    Template samples{};
-    const auto result = observe(modelDirectory, samples, verifying ? &record.samples : nullptr, STDIN_FILENO, request.operation);
+    auto &samples = memory->samples;
+    const auto result = observe(modelDirectory, samples, verifying ? &record.samples : nullptr, STDIN_FILENO, request.operation, requireMotion);
     if (result != Result::verified && result != Result::enrolled)
         return result;
     if (!requestPending(STDIN_FILENO) || !activeLocalSession(uid, verifying) || localAccount(uid) != account)
@@ -208,7 +289,10 @@ Result serve(const Request &request, const ucred &peer)
             return Result::unavailable;
         return Result::verified;
     }
-    return valid(samples) && writeRecord(state.fd, name, Record{templateVersion, *account, samples})
+    record.version = requireMotion ? templateVersion : passiveVersion;
+    record.account = *account;
+    record.samples = samples;
+    return writeRecord(state.fd, vault.fd, uid, *memory, *account)
         ? Result::enrolled : Result::unavailable;
 }
 
@@ -252,11 +336,31 @@ int main(int argc, char **argv)
 {
     using namespace uke::face;
     umask(0077);
-    if (argc == 2 && std::string_view(argv[1]) == "serve" && geteuid() == 0)
+    const bool direct = !std::getenv("PKEXEC_UID");
+    if (geteuid() == 0 && prctl(PR_SET_DUMPABLE, 0L, 0L, 0L, 0L) != 0)
+        return static_cast<int>(Result::unavailable);
+    if (direct && getuid() == 0 && geteuid() == 0 && isUke() &&
+        ((argc == 2 && std::string_view(argv[1]) == "check-vault") ||
+         (argc == 3 && std::string_view(argv[1]) == "migrate-vault"))) {
+        const File state(open(stateDirectory, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        const File vault(openVault());
+        if (!safeDirectory(state.fd) || vault.fd < 0 || !vaultTest(vault.fd, state.fd))
+            return static_cast<int>(Result::unavailable);
+        if (argc == 2)
+            return 0;
+        uid_t uid{};
+        const auto *end = argv[2] + std::strlen(argv[2]);
+        const auto parsed = std::from_chars(argv[2], end, uid);
+        return parsed.ec == std::errc{} && parsed.ptr == end && migrate(uid, state.fd, vault.fd)
+            ? 0 : static_cast<int>(Result::denied);
+    }
+    if (direct && argc == 2 && std::string_view(argv[1]) == "serve" && geteuid() == 0)
         return daemon();
     if (argc == 2 && std::string_view(argv[1]) == "status")
         return static_cast<int>(request(Operation::status));
-    if (argc == 3 && std::string_view(argv[1]) == "check-models") {
+    if (argc == 2 && std::string_view(argv[1]) == "settings")
+        return static_cast<int>(request(Operation::settings));
+    if (direct && argc == 3 && std::string_view(argv[1]) == "check-models") {
         try {
             checkModels(argv[2]);
             return 0;
@@ -268,6 +372,12 @@ int main(int argc, char **argv)
     if (argc == 2) {
         const std::string_view command(argv[1]);
         const auto uid = caller();
+        if (uid && command == "require-motion")
+            return static_cast<int>(request(Operation::requireMotion, *uid));
+        if (uid && command == "face-only")
+            return static_cast<int>(request(Operation::faceOnly, *uid));
+        if (uid && command == "enroll-face-only")
+            return static_cast<int>(enrollPreview(*uid, Operation::enrollFaceOnly));
         if (uid && command == "enroll-guided")
             return static_cast<int>(enrollPreview(*uid, Operation::enrollGuided));
         if (uid && command == "enroll-challenge")

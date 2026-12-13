@@ -1,0 +1,50 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -15,0 +16 @@
++BuildRequires: /usr/bin/busctl
+@@ -27 +28 @@
+-%global uke_control_version 3.0.3
++%global uke_control_version 3.0.4
+@@ -521 +522 @@
+-echo 3e4f42057e5892b56303210204b907fd4dd876aff713cf5b1584d113138993f3 "%{SOURCE144}" | sha256sum -c --strict
++echo 77a42d1d8bd78822f25d8ee99d4f226adfcbe5a87e475c4493a13b35f6d3a882 "%{SOURCE144}" | sha256sum -c --strict
+@@ -1408 +1408,0 @@
+-%{__cxx} %{build_cxxflags} -std=c++17 -Wall -Wextra -Werror -I%{_builddir}/uke-control-nfc/nfc/include -I%{_builddir}/uke-control-nfc/nfc/src %{_builddir}/uke-control-nfc/nfc/src/main.cpp %{build_ldflags} -o %{_builddir}/uke-control-nfc/uke-nfc-tag
+@@ -1465 +1464,0 @@
+-g++ -O2 -flto=auto -ffat-lto-objects -fexceptions -g -grecord-gcc-switches -pipe -Wall -Wno-complain-wrong-lang -Werror=format-security -Wp,-U_FORTIFY_SOURCE,-D_FORTIFY_SOURCE=3 -Wp,-D_GLIBCXX_ASSERTIONS -specs=/usr/lib/rpm/redhat/redhat-hardened-cc1 -fstack-protector-strong -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -mbranch-protection=standard -fasynchronous-unwind-tables -fstack-clash-protection -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer -std=c++17 -Wall -Wextra -Werror -ffile-prefix-map=$PWD=. src/usb-port.cpp -o uke-usb-port $(pkg-config --cflags --libs libsystemd libdrm) -Wl,-z,relro -Wl,--as-needed  -Wl,-z,pack-relative-relocs -Wl,-z,now -specs=/usr/lib/rpm/redhat/redhat-hardened-ld -specs=/usr/lib/rpm/redhat/redhat-hardened-ld-errors -specs=/usr/lib/rpm/redhat/redhat-annobin-cc1  -Wl,--build-id=sha1 -specs=/usr/lib/rpm/redhat/redhat-package-notes  
+@@ -1635 +1634,2 @@
+-install -Dm755 %{_builddir}/uke-control-nfc/uke-nfc-tag %{buildroot}/usr/bin/uke-nfc-tag
++install -Dm755 %{_builddir}/ukectl/target/release/uke-nfc-tag %{buildroot}/usr/bin/uke-nfc-tag
++cmp %{_builddir}/ukectl/target/release/uke-nfc-tag %{buildroot}%{_bindir}/uke-nfc-tag
+@@ -1792 +1792,2 @@
+-install -Dm755 uke-usb-port %{buildroot}/usr/bin/uke-usb-port
++install -Dm755 %{_builddir}/ukectl/target/release/uke-usb-port %{buildroot}/usr/bin/uke-usb-port
++cmp %{_builddir}/ukectl/target/release/uke-usb-port %{buildroot}%{_bindir}/uke-usb-port
+@@ -2116,0 +2118,15 @@
++(
++cd %{_builddir}/ukectl
++boot=%{_builddir}/uke-boot-integration-1.8.102/work/uke-boot-integration/uke-boot-integration-1.8.102
++%{__cxx} %{build_cxxflags} -std=c++17 -Wall -Wextra -Werror $(pkg-config --cflags libsystemd libdrm) "$boot/src/usb-port.cpp" %{build_ldflags} $(pkg-config --libs libsystemd libdrm) -o usb-reference
++%{__cc} %{build_cflags} -std=gnu17 -Wall -Wextra -Werror -UNDEBUG -shared -fPIC $(pkg-config --cflags libsystemd libdrm) tests/usb-drm-fixture.c %{build_ldflags} -o usb-drm-fixture.so
++cargo test --offline --target-dir target --lib --no-run --message-format=json > usb-rust-tests.json
++binary=$(jq -er 'select(.reason == "compiler-artifact" and .target.name == "ukectl" and .target.kind == ["lib"] and .profile.test and .executable != null).executable' usb-rust-tests.json)
++test -x "$binary"
++bash tests/check-usb-port.sh %{buildroot}%{_bindir}/uke-usb-port ./usb-reference "$binary" ./usb-drm-fixture.so
++for path in %{buildroot}%{_bindir}/uke-usb-port %{buildroot}%{_bindir}/uke-nfc-tag; do
++    readelf -h "$path" | grep -E 'Machine:.*AArch64'
++    readelf -d "$path" > usb-nfc-linkage.txt
++    if grep -F 'libstdc++' usb-nfc-linkage.txt; then exit 1; fi
++done
++)
+@@ -2222,2 +2238,2 @@
+-readelf -h %{_builddir}/uke-control-nfc/uke-nfc-tag | grep -E 'Machine:.*(AArch64|X86-64)'
+-%{_builddir}/uke-control-nfc/uke-nfc-tag --help
++readelf -h %{buildroot}%{_bindir}/uke-nfc-tag | grep -E 'Machine:.*(AArch64|X86-64)'
++%{buildroot}%{_bindir}/uke-nfc-tag --help
+@@ -2225 +2241 @@
+-%{_builddir}/uke-control-nfc/uke-nfc-tag read 0xffff 2 > nfc-invalid.stdout 2> nfc-invalid.stderr
++%{buildroot}%{_bindir}/uke-nfc-tag read 0xffff 2 > nfc-invalid.stdout 2> nfc-invalid.stderr
+@@ -5214,0 +5231,3 @@
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.4-1
++- Use Rust for the USB inventory observer and the read-only FM19511 tag client.
++

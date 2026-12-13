@@ -1,5 +1,23 @@
 # Kernel delivery in Control
 
+18 November 2026. The running POCO Pad X1 uses the original
+`systemd-growfs-root.service` to grow the mounted EXT4 filesystem. It
+completed successfully in this boot. The old Uke growth service is masked.
+The local capacity check separately compares the mounted filesystem and its
+physical userdata partition before login. Keep that check and its ordering
+when folding its implementation into the existing `ukectl` startup.
+Control 33 prepares a drop-in that sends its diagnostics to the journal
+during Plymouth. It adds no unit.
+
+The live inventory had seven running Uke services. The temporary shutdown
+tracer had three tasks and approximately 79 MiB attributed to its cgroup.
+Approximately 78 MiB was file cache and 0.6 MiB was anonymous memory. Its
+ordinary-runtime retirement needs preservation of the next shutdown capture
+and a verified on-demand entry point. Standard systemd handles mount and
+filesystem lifecycle where supported. Kernel and DT own hardware protocols
+and lifecycle, while remaining required system policy uses the existing
+Control entry points. [systemd-growfs](https://www.freedesktop.org/software/systemd/man/latest/systemd-makefs%40.service.html)
+
 7 November 2026: the separate installation-profile package's file requirement
 can prevent ordinary DNF upgrades when filelists are not loaded. A device dry
 run reproduces the failure. Loading filelists resolves all six systemd upgrade

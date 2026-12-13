@@ -42,10 +42,9 @@ Parameter profile(){return choice("mode",t("Charging policy","Şarj politikası"
     c("hold80-90","80–90% band","Yüzde 80–90 aralığı","Keep charging/hold demand within the reviewed 80/90 band.","İncelenmiş 80/90 aralığında şarj/bekleme talebini korur."),
     c("slow","Qualified slow charging","Doğrulanmış yavaş şarj","Use the pack-specific reviewed current ceiling; no generic current is invented.","Bataryaya özel incelenmiş akım sınırını kullanır; genel bir akım değeri uydurmaz."),
     c("automatic","Qualified automatic envelope","Doğrulanmış otomatik sınırlar","Use reviewed thermal/current/voltage admission and fresh telemetry.","İncelenmiş sıcaklık/akım/gerilim kabulünü ve güncel telemetriyi kullanır.")});}
-Parameter channel(){return choice("channel",t("Package channel","Paket kanalı"),t("Preview signed package and boot selection changes first. Switching channels is not a userspace rollback.","Önce imzalı paket ve boot seçimi değişikliklerini önizleyin. Kanal değiştirmek kullanıcı alanını geri alma işlemi değildir."),"test",{
+Parameter channel(){return choice("channel",t("Package channel","Paket kanalı"),t("Preview signed package and boot selection changes first. Switching channels is not a userspace rollback.","Önce imzalı paket ve boot seçimi değişikliklerini önizleyin. Kanal değiştirmek kullanıcı alanını geri alma işlemi değildir."),"stable",{
     c("stable","Stable","Kararlı","Use the managed stable COPR family.","Yönetilen kararlı COPR ailesini kullanır."),
-    c("test","Test","Test","Use the managed test family and its explicit kernel fallback policy.","Yönetilen test ailesini ve açık kernel yedek seçimi politikasını kullanır."),
-    c("unstable","Unstable / RC","Kararsız / RC","Use the test repository's eligible RC candidate; the backend handles absence explicitly.","Test deposundaki uygun RC adayını kullanır; aday yokluğunu backend açıkça ele alır.")});}
+    c("dev","Dev","Dev","Use signed development packages from the Dev repository.","Dev deposundaki imzalı geliştirme paketlerini kullanır.")});}
 Parameter iface(){return text("interface",t("Network interface","Ağ arayüzü"),t("Use an exact interface name from the network inventory, at most 15 characters. The backend rechecks USB topology and driver support.","Ağ envanterindeki tam arayüz adını girin; en fazla 15 karakter. Backend USB topolojisini ve sürücü desteğini yeniden denetler."),Kind::interface);}
 }
 const std::vector<Category>& categories() {

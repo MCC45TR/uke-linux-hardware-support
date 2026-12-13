@@ -2,6 +2,7 @@
 
 use crate::bus::{Bus, DesktopNotification, Message, NotificationError, Subscription, NOTIFICATION_SERVICE};
 use crate::install_profile::stored::{bounded_read, Directory};
+pub(crate) use crate::kernel_update::valid_boot_id;
 use crate::state;
 use std::cell::Cell;
 use std::ffi::{CStr, CString, OsStr};
@@ -93,16 +94,6 @@ struct Notice<'a> {
     kernel: &'a str,
     slot: &'a str,
     outcome: Outcome,
-}
-
-pub(crate) fn valid_boot_id(value: &str) -> bool {
-    value.len() == 36 && value.bytes().enumerate().all(|(index, byte)| {
-        if matches!(index, 8 | 13 | 18 | 23) {
-            byte == b'-'
-        } else {
-            byte.is_ascii_digit() || matches!(byte, b'a'..=b'f')
-        }
-    })
 }
 
 impl<'a> Notice<'a> {

@@ -23,6 +23,7 @@ TestCase {
         property bool busy: false
         property string message: ""
         property string answer: ""
+        property var timings: ({})
         property bool canceled: false
         function cancel() { canceled = true }
     }
@@ -40,6 +41,27 @@ TestCase {
         settings: settings
         readOnly: false
         width: parent.width
+    }
+
+    function test_timingRows() {
+        const cpu = findChild(panel, "localAiCpuTiming")
+        const gpu = findChild(panel, "localAiVulkanTiming")
+        const cpuSample = {loadMs: 420, firstResponseMs: 35, responseMs: 210, layers: ""}
+        verify(!cpu.visible && !gpu.visible)
+        session.timings = {cpu: cpuSample}
+        verify(cpu.visible && !gpu.visible)
+        compare(cpu.text, "CPU · Ready in 420 ms · First output in 35 ms · Response took 210 ms")
+        session.timings = {
+            cpu: cpuSample,
+            vulkan: {loadMs: 530, firstResponseMs: 48, responseMs: 245, layers: "6"}
+        }
+        verify(cpu.visible && gpu.visible)
+        compare(gpu.text, "Adreno Vulkan (layer limit 6) · Ready in 530 ms · First output in 48 ms · Response took 245 ms")
+        panel.width = 320
+        verify(cpu.visible && gpu.visible)
+        session.timings = ({})
+        verify(!cpu.visible && !gpu.visible)
+        panel.width = Qt.binding(() => panel.parent.width)
     }
 
     function test_modelProcessorAnswerAndCancel() {

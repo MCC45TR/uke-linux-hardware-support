@@ -9,7 +9,7 @@ use std::ptr;
 
 use crate::install_profile::stored::Directory;
 
-use super::boot_image::BOOT_CAPACITY;
+use super::boot_image::{BOOT_CAPACITY, HEADER_PAGE};
 use super::transaction::require;
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -42,7 +42,10 @@ impl Drop for CriticalSignals {
 }
 
 pub(super) fn matches(file: &File, expected: &[u8]) -> io::Result<bool> {
-    let mut offset = 0;
+    matches_at(file, expected, 0)
+}
+
+fn matches_at(file: &File, expected: &[u8], mut offset: u64) -> io::Result<bool> {
     let mut block = [0u8; 65_536];
     for wanted in expected.chunks(block.len()) {
         let observation = &mut block[..wanted.len()];
@@ -61,14 +64,23 @@ fn write_synced(file: &File, value: &[u8]) -> io::Result<()> {
 }
 
 fn inactive_with(
-    target: &File, accepted: &File, next: &[u8], baseline: &[u8],
+    target: &File, accepted: &File, next: &[u8], baseline: &[u8], aligned_header: bool,
     write: impl FnOnce(&File, &[u8]) -> io::Result<()>,
 ) -> Result<bool> {
     require(matches(accepted, baseline).unwrap_or(false), "Accepted boot slot changed before inactive write")?;
     if matches(target, next).map_err(|_| "Incomplete file or block read")? {
         return Ok(false);
     }
-    let written = write(target, next).is_ok() && matches(target, next).unwrap_or(false);
+    // A trial and its ordinary wrapper can share the exact signed payload.
+    // Read back the whole destination after either write.
+    let changed = if aligned_header && next.len() > HEADER_PAGE
+        && matches_at(target, &next[HEADER_PAGE..], HEADER_PAGE as u64).unwrap_or(false)
+    {
+        &next[..HEADER_PAGE]
+    } else {
+        next
+    };
+    let written = write(target, changed).is_ok() && matches(target, next).unwrap_or(false);
     if !written {
         require(matches(accepted, baseline).unwrap_or(false), "Accepted slot changed during a failed inactive write; use recovery")?;
         return Err("Inactive boot write failed; verified accepted slot retained without selecting the candidate");
@@ -84,7 +96,7 @@ pub(crate) fn replace_inactive(target: &File, accepted: &File, next: &[u8], base
     require(target_id.file_type().is_block_device() && accepted_id.file_type().is_block_device()
         && target_id.rdev() != accepted_id.rdev(), "Inactive and accepted boot devices must differ")?;
     let _signals = CriticalSignals::block()?;
-    inactive_with(target, accepted, next, baseline, write_synced)
+    inactive_with(target, accepted, next, baseline, crate::block::write_aligned(target, HEADER_PAGE), write_synced)
 }
 
 pub(super) fn retain_backup(directory: &Directory, name: &CStr, original: &[u8]) -> io::Result<()> {
@@ -151,17 +163,63 @@ mod tests {
         let root = Scratch::new();
         let accepted = fixture(&root, "accepted", b"aaaa");
         let target = fixture(&root, "target", b"bbbb");
-        assert!(inactive_with(&target, &accepted, b"cccc", b"xxxx", write_synced).is_err());
+        assert!(inactive_with(&target, &accepted, b"cccc", b"xxxx", false, write_synced).is_err());
         assert!(matches(&target, b"bbbb").unwrap());
         let partial = |file: &File, _: &[u8]| {
             write_synced(file, b"cc")?;
             Err(io::Error::other("synthetic media failure"))
         };
-        assert!(inactive_with(&target, &accepted, b"cccc", b"aaaa", partial).is_err());
+        assert!(inactive_with(&target, &accepted, b"cccc", b"aaaa", false, partial).is_err());
         assert!(matches(&accepted, b"aaaa").unwrap());
-        assert!(inactive_with(&target, &accepted, b"cccc", b"aaaa", write_synced).unwrap());
-        assert!(!inactive_with(&target, &accepted, b"cccc", b"aaaa", write_synced).unwrap());
+        assert!(inactive_with(&target, &accepted, b"cccc", b"aaaa", false, write_synced).unwrap());
+        assert!(!inactive_with(&target, &accepted, b"cccc", b"aaaa", false, write_synced).unwrap());
         assert!(replace_inactive(&target, &accepted, b"cccc", b"aaaa").is_err());
+    }
+
+    #[test]
+    fn writes_only_the_header_for_identical_payloads_and_reads_back_the_whole_image() {
+        let root = Scratch::new();
+        let baseline = vec![b'a'; HEADER_PAGE + 65_537];
+        let accepted = fixture(&root, "accepted", &baseline);
+        let target = fixture(&root, "candidate", &baseline);
+        let mut ordinary = baseline.clone();
+        ordinary[44..59].fill(b'b');
+
+        assert!(inactive_with(&target, &accepted, &ordinary, &baseline, true, |file, bytes| {
+            assert_eq!(bytes.len(), HEADER_PAGE);
+            write_synced(file, &bytes[..50])?;
+            Err(io::Error::other("synthetic torn header write"))
+        }).is_err());
+        assert!(matches(&accepted, &baseline).unwrap());
+        assert!(!matches(&target, &ordinary).unwrap());
+        assert!(inactive_with(&target, &accepted, &ordinary, &baseline, true, |file, bytes| {
+            assert_eq!(bytes.len(), HEADER_PAGE);
+            write_synced(file, bytes)
+        }).unwrap());
+        assert!(!inactive_with(&target, &accepted, &ordinary, &baseline, true, |_, _| {
+            panic!("verified image should be left in place")
+        }).unwrap());
+
+        let last = ordinary.len() - 1;
+        ordinary[44] = b'c';
+        assert!(inactive_with(&target, &accepted, &ordinary, &baseline, true, |file, bytes| {
+            assert_eq!(bytes.len(), HEADER_PAGE);
+            write_synced(file, bytes)?;
+            file.write_all_at(b"!", last as u64)?;
+            file.sync_all()
+        }).is_err());
+        assert!(matches(&accepted, &baseline).unwrap());
+        assert!(inactive_with(&target, &accepted, &ordinary, &baseline, false, |file, bytes| {
+            assert_eq!(bytes.len(), ordinary.len());
+            write_synced(file, bytes)
+        }).unwrap());
+        ordinary[last] = b'c';
+        assert!(inactive_with(&target, &accepted, &ordinary, &baseline, true, |file, bytes| {
+            assert_eq!(bytes.len(), ordinary.len());
+            write_synced(file, bytes)
+        }).unwrap());
+        assert!(matches(&accepted, &baseline).unwrap());
+        assert!(matches(&target, &ordinary).unwrap());
     }
 
     #[test]

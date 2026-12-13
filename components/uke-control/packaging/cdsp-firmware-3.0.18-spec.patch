@@ -1,0 +1,68 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.17
++%global uke_control_version 3.0.18
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -501,7 +501,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 580ff670738a29a8dbd8a0089e2e0a7460359cdac71f4920513d0556cd30c20c "%{SOURCE144}" | sha256sum -c --strict
++echo 50cc8849c43510ceaf7f39550d448b002f290f918df4f5f163d9d386f8b91d9b "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1885,8 +1885,8 @@
+ install -Dm644 %{_builddir}/uke-control-closed-cover-health/uke-boot/docs/CLOSED-COVER-HEALTH.md %{buildroot}%{_docdir}/uke-control/CLOSED-COVER-HEALTH.md
+ 
+ cdsp=%{_builddir}/uke-cdsp-normal-firmware
+-install -Dm755 "$cdsp/replay/helper" %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
+-cmp "$cdsp/replay/helper" %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
++install -Dm755 %{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
++cmp %{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
+ install -Dm644 "$cdsp/replay/uke-cdsp-pogo-firmware/README.md" %{buildroot}%{_docdir}/uke-cdsp-pogo-firmware/README.md
+ journal_order=%{_builddir}/uke-control-journal-boot-order
+ mkdir -p "$journal_order"
+@@ -2007,14 +2007,24 @@
+ installed=%{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware
+ # RPM buildroot policy removes debug sections before check. Verify the runtime
+ # image bytes and program header mappings against the exact compiled helper.
+-objcopy -O binary "$cdsp/replay/helper" "$cdsp/original.load"
++rust_firmware=%{_builddir}/ukectl/target/release/uke-cdsp-pogo-firmware
++objcopy -O binary "$rust_firmware" "$cdsp/original.load"
+ objcopy -O binary "$installed" "$cdsp/installed.load"
+ cmp "$cdsp/original.load" "$cdsp/installed.load"
+-readelf -Wl "$cdsp/replay/helper" | sed '/Section to Segment mapping:/,$d' > "$cdsp/original.phdr"
++readelf -Wl "$rust_firmware" | sed '/Section to Segment mapping:/,$d' > "$cdsp/original.phdr"
+ readelf -Wl "$installed" | sed '/Section to Segment mapping:/,$d' > "$cdsp/installed.phdr"
+ cmp "$cdsp/original.phdr" "$cdsp/installed.phdr"
+ cmp "$cdsp/replay/uke-cdsp-pogo-firmware/README.md" %{buildroot}%{_docdir}/uke-cdsp-pogo-firmware/README.md
+ grep -F 'Normal ABI source-family checks' "$cdsp/qualification.txt"
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --lib managed_firmware:: -- --nocapture
++%{__cc} %{build_cflags} -std=c11 -Wall -Wextra -Werror -fsyntax-only tests/cdsp-firmware-loop-abi.c
++readelf -h "$installed" | grep -E 'Machine:.*AArch64'
++readelf -d "$installed" > firmware-linkage.txt
++if grep -Fq 'libstdc++.so' firmware-linkage.txt; then exit 1; fi
++bash tests/cdsp-firmware-command-parity.sh "$cdsp/replay/helper" "$installed"
++)
+ test -x %{buildroot}/usr/bin/ukectl
+ test ! -L %{buildroot}/usr/bin/uke-control
+ # UKE_USB_RECOVERY31_CHECK_BEGIN
+@@ -5424,6 +5434,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.18-1
++- Use the Rust helper for verified device-local CDSP firmware and additive per-kernel preparation.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.17-1
+ - Use Rust for protected speaker provisioning, status and the existing gain ceiling.
+ 

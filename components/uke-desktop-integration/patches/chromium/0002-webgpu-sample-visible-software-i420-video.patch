@@ -1,0 +1,21 @@
+diff --git a/third_party/blink/renderer/modules/webgpu/external_texture_helper.cc b/third_party/blink/renderer/modules/webgpu/external_texture_helper.cc
+index ab4bbfc..2b92eb1 100644
+--- a/third_party/blink/renderer/modules/webgpu/external_texture_helper.cc
++++ b/third_party/blink/renderer/modules/webgpu/external_texture_helper.cc
+@@ -382,8 +382,16 @@ std::optional<ExternalTexture> CreateExternalTexture(
+   // cannot use it if the visible_rect isn't the same size as natural_size.
+   // TODO(crbug.com/327270287): Expand CopyVideoFrameToSharedImage() to
+   // support all valid video frame formats and remove the draw path.
++  // A decoded software I420 frame can have coded padding outside the
++  // visible rectangle. Painting the visible planes avoids sampling that
++  // padding during the intermediate YUV-to-RGB copy.
++  const bool padded_software_i420 =
++      !media_video_frame->HasSharedImage() &&
++      media_video_frame->format() == media::PIXEL_FORMAT_I420 &&
++      visible_rect != gfx::Rect(media_video_frame->coded_size());
+   auto video_renderer = std::make_unique<media::PaintCanvasVideoRenderer>();
+   bool use_copy_to_shared_image =
++      !padded_software_i420 &&
+       video_renderer->CanUseCopyVideoFrameToSharedImage(*media_video_frame) &&
+       visible_rect.size() == natural_size;
+ 

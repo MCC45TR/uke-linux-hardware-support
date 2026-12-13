@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <circle fill="#E0F3FF" cx="64" cy="64" r="62"/>
+  <path fill="#137F89" d="M18 115Q21 93 44 90L56 87H72L84 90Q107 93 110 115Q66 133 18 115Z"/>
+  <path fill="#075264" d="M44 90Q64 121 84 90L73 87H55Z"/>
+  <path fill="#F09A70" d="M54 72V90Q64 103 74 90V72Z"/>
+  <path fill="#243452" d="M34 56C29 36 35 18 51 16C68 6 94 17 94 40L92 58Z"/>
+  <path fill="#F2986B" d="M42 49C27 40 26 66 41 65M86 49C101 40 102 66 87 65"/>
+  <path fill="#FFBE8B" d="M38 42Q40 33 50 28Q62 38 84 34Q92 41 89 59C87 77 73 86 64 86C53 86 40 73 39 59Z"/>
+  <path fill="none" stroke="#34334B" stroke-width="3" stroke-linecap="round" d="M46 46Q51 43 56 45M72 45Q77 43 82 46"/>
+  <path fill="none" stroke="#D97954" stroke-width="2.6" stroke-linecap="round" d="M64 54L62 62Q64 64 66 62"/>
+  <path fill="none" stroke="#A64942" stroke-width="2.8" stroke-linecap="round" d="M57 70Q64 75 71 70"/>
+  <g fill="#243452"><ellipse cx="51" cy="54" rx="3.2" ry="4.4"/><ellipse cx="77" cy="54" rx="3.2" ry="4.4"/></g>
+  <path fill="none" stroke="#1465B5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M33 24H19V38M95 24H109V38M33 86H19V72M95 86H109V72"/>
+</svg>

@@ -1,0 +1,97 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.8
++%global uke_control_version 3.0.9
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -519,7 +519,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo 563bd855f8ff6712c270fd600c3fcca46647f025a573045d47acf3feab74883a "%{SOURCE144}" | sha256sum -c --strict
++echo b67045f133b7b547e9158c397849c9f927f6a7a618fdceb23febc65c7b902eda "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -1565,7 +1565,8 @@
+ for item in 71-uke-tablet-mode.rules 61-uke-display-ddc.rules;do install -Dm644 "$adaptive/packaging/$item" %{buildroot}/usr/lib/udev/rules.d/$item;done
+ install -Dm644 "$adaptive/packaging/60-block-scheduler.rules" %{buildroot}/etc/udev/rules.d/60-block-scheduler.rules
+ for item in powerdevilrc kwinoutputconfig.json;do install -Dm644 "$adaptive/packaging/$item" %{buildroot}/etc/xdg/$item;done
+-install -Dm755 "$adaptive/src/uke-ddc-config" %{buildroot}/usr/libexec/senemos-uke/uke-ddc-config
++install -Dm755 %{_builddir}/ukectl/target/release/uke-ddc-config %{buildroot}/usr/libexec/senemos-uke/uke-ddc-config
++cmp %{_builddir}/ukectl/target/release/uke-ddc-config %{buildroot}/usr/libexec/senemos-uke/uke-ddc-config
+ install -Dm644 "$adaptive/packaging/60-uke-display-ddc.conf" %{buildroot}/usr/lib/systemd/user/plasma-powerdevil.service.d/60-uke-display-ddc.conf
+ install -Dm644 "$adaptive/packaging/30-uke-s2idle.conf" %{buildroot}/usr/lib/systemd/sleep.conf.d/30-uke-s2idle.conf
+ install -Dm644 "$adaptive/packaging/uke-suspend.conf" %{buildroot}/usr/lib/tmpfiles.d/uke-suspend.conf
+@@ -1714,12 +1715,13 @@
+ ln -s ../../bin/uke-control %{buildroot}%{_libexecdir}/uke-control/uke-iris-record
+ install -Dm644 packaging/91-uke-control-layout.rules %{buildroot}/usr/lib/udev/rules.d/91-uke-control-layout.rules
+ sha256sum -c --strict --quiet %{_builddir}/uke-control-boot-charge58/vrr-source.sha256
+-install -Dm755 %{_builddir}/uke-control-boot-charge58/vrr/packaging/vrr-min-load %{buildroot}/usr/libexec/uke-control/vrr-min-load
+ policy_source=%{_builddir}/uke-control-suspend-dsc-policy
+ mkdir -p "$policy_source"
+ tar -xJf %{SOURCE138} -C "$policy_source"
+-install -Dm755 "$policy_source/packaging/hardware-policy" %{buildroot}/usr/libexec/uke-control/hardware-policy
+-install -Dm755 "$policy_source/packaging/vrr-min-load" %{buildroot}/usr/libexec/uke-control/vrr-min-load
++install -Dm755 %{_builddir}/ukectl/target/release/uke-hardware-policy %{buildroot}/usr/libexec/uke-control/hardware-policy
++cmp %{_builddir}/ukectl/target/release/uke-hardware-policy %{buildroot}/usr/libexec/uke-control/hardware-policy
++install -Dm755 %{_builddir}/ukectl/target/release/uke-vrr-min-load %{buildroot}/usr/libexec/uke-control/vrr-min-load
++cmp %{_builddir}/ukectl/target/release/uke-vrr-min-load %{buildroot}/usr/libexec/uke-control/vrr-min-load
+ install -Dm644 "$policy_source/packaging/uke-control-cpu-sleep.service" %{buildroot}/usr/lib/systemd/system/uke-control-cpu-sleep.service
+ install -Dm644 "$policy_source/packaging/90-uke-cpu-sleep.conf" %{buildroot}/usr/lib/systemd/system/systemd-suspend.service.d/90-uke-cpu-sleep.conf
+ install -Dm644 "$policy_source/packaging/org.senemos.uke.hardware-policy.policy" %{buildroot}/usr/share/polkit-1/actions/org.senemos.uke.hardware-policy.policy
+@@ -1930,6 +1932,20 @@
+ bash %{_builddir}/uke-offline-target-v1/tests/offline-boot-contract.sh
+ bash %{_builddir}/uke-control-suspend-dsc-policy/tests/hardware-sleep-policy.sh %{_builddir}/uke-control-suspend-dsc-policy/packaging
+ (
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-vrr-min-load --bin uke-hardware-policy -- --nocapture
++for helper in vrr-min-load hardware-policy; do
++    file=%{buildroot}%{_libexecdir}/uke-control/$helper
++    readelf -h "$file" | grep -E 'Machine:.*AArch64'
++    readelf -d "$file" > suspend-display-linkage.txt
++    if grep -F 'libstdc++' suspend-display-linkage.txt; then exit 1; fi
++done
++if %{buildroot}%{_libexecdir}/uke-control/hardware-policy cpu-offline --force > hardware-refused.out 2> hardware-refused.err; then exit 1; else test "$?" = 64; fi
++test ! -s hardware-refused.out
++grep -Fx 'Invalid hardware policy command' hardware-refused.err
++printf 'Rust suspend and display loader fixtures and installed linkage passed\n'
++)
++(
+ cd %{_builddir}/uke-control-display-dock
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror -UNDEBUG -Isrc tests/dock-layout.cpp src/dock-layout.cpp %{build_ldflags} -o dock-layout
+ ./dock-layout
+@@ -2226,6 +2242,18 @@
+ ctest --test-dir "$adaptive/redhat-linux-build" --output-on-failure --force-new-ctest-process -j"$RPM_BUILD_NCPUS"
+ for item in 71-uke-tablet-mode.rules 61-uke-display-ddc.rules 60-block-scheduler.rules;do udevadm verify "$adaptive/packaging/$item";done
+ (cd "$adaptive";sh tests/ddc-config.sh)
++(
++cd "$adaptive"
++test "$(grep -c '^run_helper() ' tests/ddc-config.sh)" = 1
++sed '/^run_helper() /c\run_helper() { "$UKE_DDC_CONFIG" "$sysfs"; }' tests/ddc-config.sh > installed-ddc-contract.sh
++UKE_DDC_CONFIG=%{buildroot}/usr/libexec/senemos-uke/uke-ddc-config sh installed-ddc-contract.sh
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-ddc-config -- --nocapture
++readelf -h %{buildroot}/usr/libexec/senemos-uke/uke-ddc-config | grep -E 'Machine:.*AArch64'
++readelf -d %{buildroot}/usr/libexec/senemos-uke/uke-ddc-config > ddc-config-linkage.txt
++if grep -F 'libstdc++' ddc-config-linkage.txt; then exit 1; fi
++printf 'Rust DDC binary passed the unchanged topology and precedence assertions\n'
++)
+ systemd-tmpfiles --dry-run --create "$adaptive/packaging/uke-suspend.conf"
+ bash %{_builddir}/uke-control-adaptive-overlay/adaptive-unit-state-test.sh %{_specdir}/uke-control.spec
+ bash %{_builddir}/uke-control-adaptive-overlay/check-adaptive-plugin-deps.sh \
+@@ -5260,6 +5288,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.9-1
++- Use Rust for CPU suspend, DSC, the MSM module loader and PowerDevil DDC settings.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.8-1
+ - Recover incomplete internal audio profiles through the Rust session helper.
+ 

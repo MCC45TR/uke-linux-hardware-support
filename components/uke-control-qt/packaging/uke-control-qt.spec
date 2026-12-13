@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.65.0
+Version:        1.78.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -63,9 +63,14 @@ BuildRequires:  desktop-file-utils
 BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
-Requires:       uke-control >= 3.47.0
+Requires:       uke-control(local-media-v1) = 1
+Requires:       uke-control >= 3.78.0
+Requires:       uke-control(notification-light-v1) = 1
+BuildRequires:  qt6-qtsvg
+Requires:       qt6-qtsvg
 Requires:       uke-control(io-budget-archive-v1) = 1
 Requires:       uke-control(face-unlock-quality-v1) = 1
+Requires:       uke-control(face-unlock-options-v1) = 1
 Requires:       uke-control(sensor-selected-v1) = 1
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
@@ -138,6 +143,8 @@ g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cp
 
 %install
 %cmake_install
+install -d %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
+ln -s ../uke-display-white-balance.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 (
 cd uke-o82-white-balance-0.3.0
 install -Dpm755 uke-o82-white-balance %{buildroot}%{_bindir}/uke-o82-white-balance
@@ -176,7 +183,7 @@ grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_monitor_session_sample$' client-symbo
 grep -Fq 'RustThemeIcons::refresh()' client-symbols.txt
 grep -Fq 'TimePlot::paint(QPainter*)' client-symbols.txt
 grep -Fq 'HistoryPlot::paint(QPainter*)' client-symbols.txt
-for helper in application-control charge-thresholds frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
+for helper in application-control charge-thresholds display-white-balance frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
     readelf -d "%{buildroot}%{_libexecdir}/uke-control-qt/$helper" > helper-linkage.txt
     if grep -E 'libQt6|libstdc\+\+' helper-linkage.txt; then exit 1; fi
 done
@@ -231,10 +238,12 @@ done
 %{_bindir}/uke-control-qt
 %{_bindir}/uke-kernel-status
 %{_libexecdir}/uke-control-qt/kernel-information
+%{_libexecdir}/uke-control-qt/boot-selector-settings
 %{_libexecdir}/uke-control-qt/charge-thresholds
 %{_libexecdir}/uke-control-qt/package-task
 %{_libexecdir}/uke-control-qt/frequency-control
 %{_libexecdir}/uke-control-qt/wet-touch-filter
+%{_libexecdir}/uke-control-qt/display-white-balance
 %{_libexecdir}/uke-control-qt/miracast-session
 %{_prefix}/lib/firewalld/zones/uke-miracast.xml
 %{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name
@@ -243,7 +252,11 @@ done
 %{_datadir}/polkit-1/actions/org.senemos.uke.resource-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.frequency-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.wet-touch-filter.policy
+%{_datadir}/polkit-1/actions/org.senemos.uke.display-white-balance.policy
+%{_prefix}/lib/systemd/system/uke-display-white-balance.service
+%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-kernel-information.policy
+%{_datadir}/polkit-1/actions/org.senemos.uke.qt-boot-selector.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-charge-thresholds.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-package-task.policy
 %{_datadir}/applications/org.uke.ControlQt.desktop
@@ -254,6 +267,58 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 13 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.78.1-1
+- Save notification light changes made through accessibility actions.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.78.0-1
+- Configure desktop notification patterns, colours, brightness and duration.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.77.0-1
+- Add key preview, slide to hide, ANSI layout and number pad options.
+- Allow up to 70 percent keyboard height in static mode.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.76.0-1
+- Illustrate each face enrollment instruction beside the live preview.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.75.0-1
+- Add local Dolby Vision and Dolby Atmos playback controls.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.74.1-1
+- Show the whole front camera frame and clarify face enrollment guidance.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.74.0-1
+- Let users control face movement prompts and show the matching capture guide.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.73.0-1
+- Group keyboard layout, appearance, static mode, touchpad and PC keyboard preferences.
+
+* Sat Dec 12 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.72.0-1
+- Add startup preferences for supported Android and Fedora installations.
+
+* Sat Dec 12 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.71.1-1
+- Save keyboard switch changes made through accessibility actions.
+
+* Sat Dec 12 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.71.0-1
+- Add the Tab key setting for the normal Uke keyboard.
+
+* Sat Dec 12 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.70.1-1
+- Keep enrollment disabled until available and create pages in the window scene.
+
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.70.0-1
+- Add a Keyboard page for Plasma preferences and Uke keyboard modes.
+
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.69.0-1
+- Compare completed CPU and Adreno Vulkan inference runs with matching inputs.
+
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.68.0-1
+- Select a foreground Plasma window for pressure-aware background commands.
+
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.67.0-1
+- Add an opt-in CPU launch hint shortcut to Application Profiles.
+
+* Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.66.0-1
+- Add independent red and blue reductions and ambient white balance strength.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.65.0-1
 - Add the KWin hardware overlay fallback and video scanout controls.
 

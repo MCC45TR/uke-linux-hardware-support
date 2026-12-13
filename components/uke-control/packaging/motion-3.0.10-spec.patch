@@ -1,0 +1,82 @@
+--- uke-control.spec
++++ uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.0.9
++%global uke_control_version 3.0.10
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -485,6 +485,7 @@
+ Source142: uke-offline-target-v1.tar.xz
+ Source143: uke-control-startup-2.17.5.tar.xz
+ Source144: ukectl-rust-startup.tar.xz
++Source145: motion-rust-payload.patch
+ BuildRequires: cmake
+ BuildRequires: pkgconfig(gstreamer-1.0)
+ Recommends: (mpv if plasma-workspace)
+@@ -519,7 +520,7 @@
+ %prep
+ (
+ cd %{_builddir}
+-echo b67045f133b7b547e9158c397849c9f927f6a7a618fdceb23febc65c7b902eda "%{SOURCE144}" | sha256sum -c --strict
++echo 1344f746728546b8aafa150a7be20fdd58ea0ccedb3b253a030ec02738794907 "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ cd ukectl
+ %cargo_prep
+@@ -583,6 +584,10 @@
+ git apply --check --whitespace=error %{SOURCE98}
+ git apply --whitespace=error %{SOURCE98}
+ printf '%%s  %%s\n' c1ba07bf2b3064bf8c2a866197a9aee4cc3dbd08421dc4ada0a15a329806daa5 packaging/check-motion-integration.sh | sha256sum -c --strict --quiet -
++printf '%%s  %%s\n' 6f80136a113877bc4b8b9042208a822f0b67d0fe5fb41288ac994f44f4064b5c %{SOURCE145} | sha256sum -c --strict --quiet -
++git apply --check --whitespace=error %{SOURCE145}
++git apply --whitespace=error %{SOURCE145}
++printf '%%s  %%s\n' 5da35822dd85bb2bf427ff8c419fb5a369f892b1bc8bc2835c6a2a537a52018d packaging/check-motion-integration.sh | sha256sum -c --strict --quiet -
+ )
+ selinux_overlay=%{_builddir}/uke-control-selinux-integration
+ mkdir "$selinux_overlay"
+@@ -1514,7 +1519,8 @@
+ install -dm755 %{buildroot}%{_sharedstatedir}/senemos/kernel-notifications
+ )
+ motion=%{_builddir}/uke-control-motion/uke-control
+-install -Dm755 "$motion/build/motion/motion" %{buildroot}/usr/libexec/uke-control/motion
++install -Dm755 %{_builddir}/ukectl/target/release/uke-motion %{buildroot}/usr/libexec/uke-control/motion
++cmp %{_builddir}/ukectl/target/release/uke-motion %{buildroot}/usr/libexec/uke-control/motion
+ install -Dm755 "$motion/packaging/selinux/motion-policy.sh" %{buildroot}/usr/libexec/uke-control/motion-policy
+ install -Dm644 "$motion/build/motion/selinux/uke_control_motion.cil" %{buildroot}/usr/share/selinux/packages/uke_control_motion.cil
+ install -Dm644 "$motion/packaging/uke-control-motion.service" %{buildroot}/usr/lib/systemd/system/uke-control-motion.service
+@@ -2167,9 +2173,21 @@
+ make -f packaging/motion.mk CXXFLAGS="$CXXFLAGS -std=c++20 -Wall -Wextra -Werror" LDFLAGS="$LDFLAGS" check
+ make -f packaging/motion.mk CXX=clang++ motion_out=build/motion-clang CXXFLAGS="-O1 -g -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all" LDFLAGS="-fsanitize=address,undefined" check
+ UKE_POLICY_OFFLINE_FIXTURE=1 bash tests/motion-policy.sh %{SOURCE65} build/motion/selinux/uke_control_motion.cil packaging/selinux/motion-policy.sh build/motion/policy-result.txt
+-bash packaging/check-motion-integration.sh "$PWD" %{buildroot} %{_specdir}/uke-control.spec
++bash packaging/check-motion-integration.sh "$PWD" %{buildroot} %{_specdir}/uke-control.spec %{_builddir}/ukectl/target/release/uke-motion
+ bash tests/motion-lifecycle.sh %{_specdir}/uke-control.spec
+ )
++(
++%set_build_flags
++cd %{_builddir}/ukectl
++%{__cc} %{build_cflags} -std=gnu17 -UNDEBUG -Wall -Wextra -Werror \
++    tests/motion-rust-bus-fixture.c %{build_ldflags} $(pkg-config --cflags --libs libsystemd) -o motion-bus-fixture
++cargo test --offline --target-dir target --lib motion:: -- --nocapture
++UKE_MOTION_BUS_FIXTURE="$PWD/motion-bus-fixture" timeout 25s dbus-run-session -- \
++    cargo test --offline --target-dir target --lib motion::broker::tests::private_bus_preserves_claim_authorization_and_unicast -- --ignored --nocapture
++readelf -d %{buildroot}/usr/libexec/uke-control/motion > motion-rust-linkage.txt
++if grep -F 'libstdc++' motion-rust-linkage.txt; then exit 1; fi
++printf 'Rust Motion1 fixtures and installed linkage passed\n'
++)
+ bash '%{_builddir}/uke-boot-integration-1.8.102/work/uke-boot-integration/uke-boot-integration-1.8.102/tests/closed-cover-health.sh'
+ bash %{_builddir}/uke-control-selinux-integration/packaging/check-selinux-integration.sh %{_builddir}/uke-control-selinux-integration %{buildroot} %{_specdir}/uke-control.spec
+ (
+@@ -5288,6 +5306,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Nov 30 2026 Uke Linux Maintainers - 3.0.10-1
++- Use Rust for the Motion1 service, IIO frame handling and recovery.
++
+ * Mon Nov 30 2026 Uke Linux Maintainers - 3.0.9-1
+ - Use Rust for CPU suspend, DSC, the MSM module loader and PowerDevil DDC settings.
+ 

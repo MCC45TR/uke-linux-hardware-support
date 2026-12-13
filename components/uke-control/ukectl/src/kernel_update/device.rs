@@ -81,6 +81,7 @@ pub(crate) struct Partition {
     name: String,
     device: libc::dev_t,
     controller: PathBuf,
+    lun: PathBuf,
 }
 
 impl Partition {
@@ -91,9 +92,13 @@ impl Partition {
     pub(super) fn device(&self) -> (u32, u32) {
         (libc::major(self.device), libc::minor(self.device))
     }
+
+    pub(super) fn lun(&self) -> &Path {
+        &self.lun
+    }
 }
 
-pub(crate) fn partition(sys: &Path, label: &str) -> Result<Partition> {
+pub(super) fn optional_partition(sys: &Path, label: &str) -> Result<Option<Partition>> {
     let mut matched = None;
     for entry in fs::read_dir(sys).map_err(|error| error.to_string())? {
         let entry = entry.map_err(|error| error.to_string())?;
@@ -101,10 +106,12 @@ pub(crate) fn partition(sys: &Path, label: &str) -> Result<Partition> {
             continue;
         }
         let uevent = text(&entry.path().join("uevent"), 8192)?;
-        let record = uevent.split_terminator('\n').filter_map(|line| line.strip_prefix("PARTNAME=")).last();
-        if record != Some(label) {
+        let mut names = uevent.split_terminator('\n').filter_map(|line| line.strip_prefix("PARTNAME="));
+        let record = names.next();
+        if record != Some(label) && !names.clone().any(|name| name == label) {
             continue;
         }
+        require(names.next().is_none(), "Ambiguous physical partition name in sysfs")?;
         if matched.is_some() {
             return Err(format!("Duplicate physical {label} partition"));
         }
@@ -113,9 +120,14 @@ pub(crate) fn partition(sys: &Path, label: &str) -> Result<Partition> {
         let device = devno(&text(&entry.path().join("dev"), 64)?)?;
         let physical = entry.path().canonicalize().map_err(|_| "Only the measured Uke physical UFS controller is supported")?;
         let controller = controller_path(&physical)?;
-        matched = Some(Partition { name, device, controller });
+        let lun = physical.parent().ok_or("Missing Uke UFS LUN")?.to_path_buf();
+        matched = Some(Partition { name, device, controller, lun });
     }
-    matched.ok_or_else(|| format!("Physical {label} partition unavailable"))
+    Ok(matched)
+}
+
+pub(crate) fn partition(sys: &Path, label: &str) -> Result<Partition> {
+    optional_partition(sys, label)?.ok_or_else(|| format!("Physical {label} partition unavailable"))
 }
 
 fn open_block(part: &Partition, writable: bool, exclusive: bool) -> io::Result<(File, u64)> {
@@ -238,6 +250,7 @@ pub(crate) fn metadata_disks(sys: &Path, running_boot: &Partition, allow_backup_
             name: name.to_owned(),
             device: devno(&text(&path.join("dev"), 64)?)?,
             controller: controller.to_owned(),
+            lun: path.to_path_buf(),
         };
         let (file, capacity) = open_block(&disk, true, false).map_err(|_| "Physical UFS GPT descriptor identity/capacity unavailable")?;
         let mut sector = 0u32;
@@ -328,5 +341,30 @@ mod tests {
         assert!(!admitted_firmware(&hashes).unwrap());
         hashes.remove("uefi_b");
         assert!(admitted_firmware(&hashes).is_err());
+    }
+
+    #[test]
+    fn partition_identity_distinguishes_luns_and_refuses_duplicate_name_fields() {
+        let fixture = crate::install_profile::stored::tests::Scratch::new();
+        let sys = fixture.0.join("class/block");
+        fs::create_dir_all(&sys).unwrap();
+        let controller = fixture.0.join("devices/platform/1d84000.ufshc");
+        for (index, label, lun, node) in [(1, "linux", "sda", "sda1"), (2, "uke_boot_state", "sda", "sda2"),
+                                         (3, "misc", "sdb", "sdb3")] {
+            let target = controller.join("host0/block").join(lun).join(node);
+            fs::create_dir_all(&target).unwrap();
+            fs::write(target.join("partition"), format!("{index}\n")).unwrap();
+            fs::write(target.join("dev"), format!("8:{index}\n")).unwrap();
+            fs::write(target.join("uevent"), format!("PARTNAME={label}\n")).unwrap();
+            std::os::unix::fs::symlink(&target, sys.join(node)).unwrap();
+        }
+        let linux = partition(&sys, "linux").unwrap();
+        let state = partition(&sys, "uke_boot_state").unwrap();
+        let misc = partition(&sys, "misc").unwrap();
+        assert_eq!(linux.lun(), state.lun());
+        assert_eq!(linux.controller(), misc.controller());
+        assert_ne!(linux.lun(), misc.lun());
+        fs::write(sys.join("sdb3/uevent"), "PARTNAME=other\nPARTNAME=misc\n").unwrap();
+        assert!(partition(&sys, "misc").is_err());
     }
 }
