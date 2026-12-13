@@ -11,6 +11,19 @@ Loader {
     property var second
     property var third
     property var chosen
+    QtObject {
+        id: popup
+        property bool appletPopup: true
+        property bool onAllDesktops: true
+        property var activities: []
+        property bool hidden: false
+        property bool minimized: false
+        property bool deleted: false
+        property int x: 0
+        property int y: 0
+        property int width: 420
+        property int height: 640
+    }
     TestEvent { id: events }
     function tap(surface, x, y) {
         const touch = events.touchEvent(surface)
@@ -46,24 +59,25 @@ Loader {
             } else if (test.step === 1) {
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "single")
                 test.check(root.flat && root.maxGroups === 4 && root.previewScale === 120 &&
+                           root.spacing === 18 && root.tilt === 44 &&
                            strip.ukeStageDuration === 210, "preferences")
                 test.chosen = strip.groups[0][0]
-                events.mousePress(surface, 35, 45, Qt.LeftButton, Qt.NoModifier, 0)
-                events.mouseMove(surface, 175, 45, 5, Qt.LeftButton, Qt.NoModifier)
-                events.mouseMove(surface, 40, 45, 5, Qt.LeftButton, Qt.NoModifier)
-                events.mouseRelease(surface, 40, 45, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mousePress(surface, 35, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, 175, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mouseMove(surface, 40, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mouseRelease(surface, 40, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 2) {
                 test.check(test.chosen.minimized && !test.third.minimized, "cancel-drag")
-                events.mouseClick(surface, 40, 45, Qt.RightButton, Qt.NoModifier, 0)
+                events.mouseClick(surface, 40, strip.contentTop + 45, Qt.RightButton, Qt.NoModifier, 0)
             } else if (test.step === 3) {
                 test.check(!test.chosen.minimized && !test.third.minimized, "right-click-join")
                 root.request(root.detach, test.chosen)
             } else if (test.step === 4) {
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "detach")
-                events.mousePress(surface, 35, 45, Qt.LeftButton, Qt.NoModifier, 0)
-                events.mouseMove(surface, 175, 45, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mousePress(surface, 35, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, 175, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
             } else if (test.step === 5) {
-                events.mouseRelease(surface, 180, 45, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseRelease(surface, 180, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 6) {
                 test.check(!test.chosen.minimized && !test.third.minimized, "drag-join")
                 root.request(root.detach, test.chosen)
@@ -73,7 +87,7 @@ Loader {
             } else if (test.step === 8) {
                 test.check(test.third.maximizeMode && strip.visible, "reveal-maximized")
                 test.chosen = strip.groups[0][0]
-                test.tap(surface, strip.cardWidth - 16, 20)
+                test.tap(surface, strip.cardWidth - 16, strip.contentTop + 20)
             } else if (test.step === 9) {
                 test.check(!test.chosen.minimized && !test.third.minimized && !test.third.maximizeMode &&
                            test.third.x + test.third.width <= test.chosen.x &&
@@ -86,7 +100,7 @@ Loader {
                 test.check(!test.third.minimized && !test.chosen.minimized &&
                            test.third.x + test.third.width <= test.chosen.x, "return-pair")
                 test.check(strip.footer > 0, "group-button")
-                test.tap(surface, 40, strip.height - 22)
+                test.tap(surface, 40, strip.contentTop + strip.contentHeight - 22)
             } else if (test.step === 12) {
                 test.check(test.first.minimized && test.second.minimized && test.third.minimized, "desktop")
                 root.request(root.next, null)
@@ -99,11 +113,23 @@ Loader {
                 root.toggle()
             } else if (test.step === 15) {
                 test.check(test.first.minimized && test.second.minimized, "resume")
-                events.mouseClick(surface, strip.cardWidth - 16, 20, Qt.LeftButton, Qt.NoModifier, 0)
+                test.check(root.popup(popup), "applet-popup")
+                root.popups = [popup]
+                test.check(strip.blocked && !strip.wanted, "popup-overlap")
+                popup.x = 760
+                test.check(!strip.blocked && strip.wanted, "popup-outside")
+                root.popups = []
+                const y = strip.y + strip.contentTop + 40
+                const old = Qt.rect(-1,-1,1,1)
+                root.finishMove(test.third, strip.output, Qt.point(strip.x + 1, y), old)
+                test.check(!root.command && !strip.cardAt(Qt.point(strip.x + 50,
+                    strip.y + strip.contentTop + strip.cardHeight + 1)), "edge-and-gap-pass-through")
+                root.finishMove(test.third, strip.output, Qt.point(strip.x + 45, y), old)
+                test.check(root.command === root.dropWindow && root.pending === test.second, "window-to-card")
             } else if (test.step === 16) {
                 test.check(strip.count === 0 && strip.foreground.length === 2 && strip.footer > 0 &&
                            strip.wanted && !strip.covered, "last-pair-button")
-                events.mouseClick(surface, 40, strip.height - 22, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseClick(surface, 40, strip.contentTop + strip.contentHeight - 22, Qt.LeftButton, Qt.NoModifier, 0)
             } else if (test.step === 17) {
                 test.check(strip.count === 1 && strip.groups[0].length === 2 &&
                            test.second.minimized && test.third.minimized, "park-last-pair")

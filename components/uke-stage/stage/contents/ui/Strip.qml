@@ -15,47 +15,123 @@ Window {
     property bool revealed: false
     property bool dragging: false
     property bool ukeStageFlight: false
-    property real ukeStageX: x + cardWidth / 2
+    property real ukeStageX: 0
     property real ukeStageY: 0
+    property real ukeStageWidth: 0
+    property real ukeStageHeight: 0
+    // The two effects run in separate JS engines. Only pass primitive values.
+    property string ukeStageLayouts: ""
     readonly property int ukeStageDuration: controller.transitionMs
-    readonly property int motionTime: Math.round(Math.min(ukeStageDuration * 0.55, Kirigami.Units.longDuration))
+    readonly property int motionTime: Kirigami.Units.longDuration > 0 ? ukeStageDuration : 0
     readonly property int cardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
         Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
-    readonly property int pitch: Math.max(108, Math.round(cardWidth * 0.94))
+    readonly property int cardHeight: Math.max(108, Math.round(cardWidth * 0.88))
+    readonly property int pitch: cardHeight + controller.spacing
     readonly property int footer: controller.groupButton && foreground.length > 1 ? 56 : 0
     readonly property int capacity: Math.max(1, Math.min(controller.maxGroups, Math.floor((area.height - footer) / pitch)))
     readonly property int count: Math.min(capacity, groups.length)
     readonly property int start: Math.min(offset, Math.max(0, groups.length - count))
+    readonly property int contentHeight: count * pitch + footer
+    readonly property int contentTop: Math.round((height - contentHeight) / 2)
+    readonly property bool blocked: controller.popups.some(w => w && !w.deleted && !w.hidden && !w.minimized &&
+        (w.onAllDesktops || !w.desktops.length || w.desktops.includes(WM.Workspace.currentDesktopForScreen(output))) &&
+        (!w.activities.length || w.activities.includes(WM.Workspace.currentActivity)) &&
+        w.x < x + cardWidth + 6 && w.x + w.width > x && w.y < y + contentTop + contentHeight &&
+        w.y + w.height > y + contentTop)
+    readonly property bool movingHere: !!controller.movingWindow && controller.movingWindow.output === output &&
+        WM.Workspace.cursorPos.x >= x && WM.Workspace.cursorPos.x <= x + cardWidth + 60
+    readonly property var dropTarget: movingHere ? cardAt(WM.Workspace.cursorPos) : null
     readonly property bool covered: foreground.some(w => w && !w.deleted &&
-        (w.fullScreen || (w.x < area.x + cardWidth + 8 && w.y < y + height && w.y + w.height > y)))
+        (w.fullScreen || (w.x < area.x + cardWidth + 8 && w.y < y + contentTop + contentHeight &&
+                         w.y + w.height > y + contentTop)))
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
     readonly property bool available: count > 0 || footer > 0
-    readonly property bool wanted: controller.running && available && !fullscreen &&
-        (dragging || revealed || (controller.recent && !covered))
+    readonly property bool wanted: controller.running && available && !fullscreen && !blocked &&
+        (movingHere || dragging || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "Uke Stage"
     color: "transparent"
     width: cardWidth + 32
-    height: Math.max(1, count * pitch + footer)
+    // A stable surface lets remaining cards cross the old strip bounds during reflow.
+    height: Math.max(1, Math.min(area.height, controller.maxGroups * pitch + 56))
     x: Math.round(area.x)
     y: Math.round(area.y + (area.height - height) / 2)
     visible: wanted || shelf.opacity > 0
-    function updateMask() { stateModel.mask(strip, count, pitch, cardWidth + 5, footer) }
-    onFooterChanged: if (stateModel) updateMask()
-    onCountChanged: if (stateModel) updateMask()
-    onPitchChanged: if (stateModel) updateMask()
-    onCardWidthChanged: if (stateModel) updateMask()
-    onVisibleChanged: if (visible) updateMask()
+    function updateMask() {
+        if (stateModel) stateModel.mask(strip, wanted ? count : 0, pitch, cardWidth + 5,
+                                        wanted ? footer : 0, contentTop, controller.spacing)
+    }
+    function queueLayout() {
+        Qt.callLater(strip.updateMask)
+        Qt.callLater(strip.syncCards)
+    }
+    onGroupsChanged: queueLayout()
+    onStartChanged: queueLayout()
+    onContentTopChanged: queueLayout()
+    onFooterChanged: queueLayout()
+    onCountChanged: queueLayout()
+    onPitchChanged: queueLayout()
+    onCardWidthChanged: queueLayout()
+    onVisibleChanged: queueLayout()
+    onWantedChanged: queueLayout()
+    onBlockedChanged: if (blocked) revealed = false
+    Component.onCompleted: queueLayout()
+    function cardAt(point) {
+        // Leave the physical screen border and all inter-card gaps to KWin.
+        const dx = point.x - x
+        if (blocked || !visible || fullscreen || dx < 16 || dx >= cardWidth + 3) return null
+        for (let i = 0; i < cards.count; ++i) {
+            const card = cards.itemAt(i)
+            if (!card || !card.present) continue
+            const dy = point.y - y - card.y
+            if (dy >= 4 && dy < cardHeight - 4) return card.members[0]
+        }
+        return null
+    }
+    function overDetach(point) {
+        return visible && !blocked && !fullscreen && footer > 0 && point.x >= x + 16 &&
+            point.x < x + cardWidth + 3 && point.y >= y + parkGroup.y &&
+            point.y < y + parkGroup.y + parkGroup.height
+    }
+    function syncCards() {
+        // Keep each surviving thumbnail attached to its window across row changes.
+        if (!controller || !controller.running || !cards) return
+        const rows = visible ? groups.slice(start, start + count) : []
+        const pool = []
+        for (let i = 0; i < cards.count; ++i) {
+            const card = cards.itemAt(i)
+            if (card && typeof card.showRow === "function") pool.push(card)
+        }
+        const matches = rows.map(row => {
+            const index = pool.findIndex(c => c.members.some(w => w && row.includes(w)))
+            return index < 0 ? null : pool.splice(index, 1)[0]
+        })
+        for (let i = 0; i < rows.length; ++i) {
+            let card = matches[i]
+            if (!card) {
+                const free = pool.findIndex(c => !c.members.length)
+                const retired = pool.findIndex(c => !c.present)
+                card = pool.splice(free >= 0 ? free : Math.max(0, retired), 1)[0]
+            }
+            if (card) card.showRow(i, rows[i])
+        }
+        for (const card of pool) card.retire()
+    }
     function scrollBy(amount) {
         offset = Math.max(0, Math.min(groups.length - count, start + amount))
         if (touchTimeout.running) touchTimeout.restart()
     }
-    function setDestination(rows, w, previousStart = start) {
+    function setDestination(rows, w, previousStart = start, top = contentTop) {
         const index = rows.findIndex(row => row.includes(w))
-        ukeStageY = area.y + area.height / 2 +
-            (Math.max(0, Math.min(capacity - 1, index - previousStart)) + 0.5 - Math.min(capacity, rows.length) / 2) * pitch
-        ukeStageFlight = true
+        const row = rows[index] || []
+        const layer = Math.max(0, Math.min(2, row.indexOf(w)))
+        const slot = Math.max(0, Math.min(capacity - 1, index - previousStart))
+        ukeStageWidth = cardWidth * (row.length > 1 ? 0.81 : 0.94)
+        ukeStageHeight = cardHeight * 0.74
+        ukeStageX = x + 8 + layer * cardWidth * 0.075 + ukeStageWidth / 2
+        ukeStageY = y + top + slot * pitch + cardHeight * (0.49 - layer * 0.042)
+        ukeStageFlight = index >= 0
     }
     function centerWindow(w) {
         if (!w.moveable || w.move || w.resize || w.fullScreen || w.maximizeMode || w.tile ||
@@ -65,9 +141,9 @@ Window {
         stateModel.center(w, Qt.rect(Math.round(area.x + left), Math.round(area.y + (area.height - w.height) / 2),
                                      w.width, w.height))
     }
-    function arrange(front) {
+    function arrange(front, oldFront) {
         // Keep the previous group on the left. Only an explicit + reflows it.
-        const previous = foreground.filter(w => front.includes(w))
+        const previous = oldFront.filter(w => front.includes(w))
         const windows = previous.concat(front.filter(w => !previous.includes(w)))
         const columns = Math.ceil(Math.sqrt(windows.length))
         const rows = Math.ceil(windows.length / columns)
@@ -75,6 +151,8 @@ Window {
         const inset = controller.recent && (count || controller.groupButton) && area.width > cardWidth + columns * 360
             ? cardWidth + 10 : 0
         const span = area.width - inset - gap
+        ukeStageLayouts = "|" + windows.map(w => [w.x, w.y, w.width, w.height].join(",")).join("|") + "|"
+        layoutTimeout.restart()
         for (let i = 0; i < windows.length; ++i) {
             const w = windows[i]
             if (!w || w.deleted || w.fullScreen || w.move || w.resize) continue
@@ -92,6 +170,11 @@ Window {
                 y + Math.max(0, (height - w.height) / 2), w.width, w.height)
             stateModel.firstPlacement(w)
         }
+    }
+    Timer {
+        id: layoutTimeout
+        interval: Math.max(200, strip.motionTime)
+        onTriggered: strip.ukeStageLayouts = ""
     }
     function revealByTouch() {
         revealed = true
@@ -132,13 +215,19 @@ Window {
         Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
         Rectangle {
             id: parkGroup
-            visible: strip.footer > 0
+            enabled: strip.footer > 0
+            opacity: enabled ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: strip.motionTime } }
             x: 3
-            y: strip.count * strip.pitch + 4
+            y: strip.contentTop + strip.count * strip.pitch + 4
+            Behavior on y { NumberAnimation { duration: strip.motionTime; easing.type: Easing.InOutCubic } }
             width: strip.cardWidth
             height: 48
             radius: height / 2
-            color: parkHit.containsMouse || parkHit.pressed ? Kirigami.Theme.highlightColor : "#e6242931"
+            readonly property bool hot: parkHit.containsMouse || parkHit.pressed ||
+                (strip.movingHere && strip.overDetach(WM.Workspace.cursorPos))
+            color: hot ? Kirigami.Theme.highlightColor : "#e6242931"
+            Behavior on color { ColorAnimation { duration: strip.motionTime / 3 } }
             border.color: "#66ffffff"
             Accessible.role: Accessible.Button
             Accessible.name: parkLabel.text
@@ -155,8 +244,9 @@ Window {
                 width: parent.width - 10
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 9
-                text: Qt.locale().name.startsWith("tr") ? "Kenara al" : "Set aside"
-                color: parkHit.containsMouse || parkHit.pressed ? Kirigami.Theme.highlightedTextColor : "white"
+                readonly property bool turkish: Qt.locale().name.startsWith("tr")
+                text: strip.movingHere ? (turkish ? "Ayır" : "Detach") : (turkish ? "Kenara al" : "Set aside")
+                color: parkGroup.hot ? Kirigami.Theme.highlightedTextColor : "white"
             }
             MouseArea {
                 id: parkHit
@@ -167,11 +257,43 @@ Window {
             }
         }
         Repeater {
-            model: strip.visible ? strip.count : 0
+            id: cards
+            // At most eight visible and eight outgoing cards. Only populated slots render.
+            model: 16
             delegate: Item {
                 id: card
                 required property int index
-                readonly property var members: strip.groups[strip.start + index] || []
+                property var members: []
+                property int slot: 0
+                property bool present: false
+                readonly property bool highlight: !!strip.dropTarget && members.includes(strip.dropTarget)
+                function showRow(nextSlot, row) {
+                    release.stop()
+                    if (members.length !== row.length || members.some((w, i) => w !== row[i]))
+                        members = row
+                    slot = nextSlot
+                    present = true
+                }
+                function retire() {
+                    if (!strip.visible) {
+                        release.stop()
+                        members = []
+                    } else if (present) release.restart()
+                    present = false
+                }
+                Timer {
+                    id: release
+                    interval: strip.motionTime
+                    onTriggered: if (!card.present) card.members = []
+                }
+                visible: members.length > 0
+                enabled: present
+                opacity: present ? 1 : 0
+                scale: present ? 1 : 0.80
+                Behavior on opacity {
+                    NumberAnimation { duration: strip.motionTime; easing.type: card.present ? Easing.InCubic : Easing.OutCubic }
+                }
+                Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
                 readonly property var icons: {
                     const seen = new Set()
                     return members.filter(w => {
@@ -186,15 +308,30 @@ Window {
                 readonly property int depth: Math.min(3, members.length)
                 readonly property int iconSize: Math.round(Math.min(width * 0.31, (width - 8) / Math.max(1, icons.length)))
                 x: 3
-                y: index * strip.pitch
+                y: strip.contentTop + slot * strip.pitch
+                Behavior on y {
+                    enabled: card.present
+                    NumberAnimation { duration: strip.motionTime; easing.type: Easing.InOutCubic }
+                }
                 z: hot ? 2 : 1
                 width: strip.cardWidth
-                height: strip.pitch
+                height: strip.cardHeight
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    radius: 10
+                    color: Qt.alpha(Kirigami.Theme.highlightColor, 0.26)
+                    border.width: 2
+                    border.color: Kirigami.Theme.highlightColor
+                    opacity: card.highlight ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: strip.motionTime / 3 } }
+                }
 
                 Item {
                     id: pile
                     anchors.fill: parent
-                    scale: card.hot || pair.containsMouse ? 1.10 : 1
+                    scale: card.highlight ? 0.88 : card.hot || pair.containsMouse ? 1.06 : 1
                     transformOrigin: Item.Left
                     Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: Easing.OutCubic } }
                     transform: Rotation {
@@ -202,11 +339,11 @@ Window {
                         origin.y: card.height * 0.5
                         axis.y: 1
                         axis.z: 0
-                        angle: strip.controller.flat ? 0 : 32
+                        angle: strip.controller.flat ? 0 : strip.controller.tilt
                         Behavior on angle { NumberAnimation { duration: strip.motionTime } }
                     }
                     Repeater {
-                        model: card.depth
+                        model: strip.visible ? card.depth : 0
                         delegate: WM.WindowThumbnail {
                             required property int index
                             readonly property var sourceWindow: card.members[index]

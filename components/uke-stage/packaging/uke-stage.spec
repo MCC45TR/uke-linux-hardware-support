@@ -1,5 +1,5 @@
 Name:           uke-stage
-Version:        2.1.0
+Version:        2.2.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT
@@ -55,6 +55,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.2.0-1
+- Animate the strip, add spacing and angle controls, avoid popups and group window drops on cards.
+
 * Sun Dec 13 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.1.0-1
 - Add a ten-step preview slider, fixed perspective and touch controls.
 

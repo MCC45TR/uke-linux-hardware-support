@@ -129,6 +129,8 @@ class StagePreview final : public QWidget {
 public:
     int scale = 100;
     int groups = 6;
+    int spacing = 8;
+    int angle = 32;
     bool flat = true;
     explicit StagePreview(QWidget *parent) : QWidget(parent) {
         setMinimumHeight(145);
@@ -161,14 +163,14 @@ protected:
         };
         pane(QRectF(44, 15, 103, 70));
         const qreal card = 13.35 * scale / 100.;
-        const qreal pitch = card * .94;
+        const qreal pitch = qMax(9., card * .88) + spacing / 10.;
         const int count = qMin(groups, int(100 / pitch));
         for (int i = 0; i < count; ++i) {
             p.save();
             p.translate(3, 50 + (i - (count - 1) / 2.) * pitch);
             if (!flat) {
                 QTransform tilt;
-                tilt.rotate(32, Qt::YAxis, card * 4);
+                tilt.rotate(angle, Qt::YAxis, card * 4);
                 p.setTransform(tilt, true);
             }
             pane(QRectF(0, -card * .31, card * .89, card * .62));
@@ -182,7 +184,7 @@ protected:
 class StageConfig final : public KCModule {
     Q_OBJECT
     bool single, center, desktop, recent, flat, groupButton, motion, touchEdge;
-    qint32 previewScale, maxGroups, transitionMs;
+    qint32 previewScale, maxGroups, transitionMs, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
 
@@ -205,6 +207,8 @@ public:
         settings->addItemInt("PreviewScale", previewScale, 100);
         settings->addItemInt("MaxGroups", maxGroups, 6);
         settings->addItemInt("TransitionMs", transitionMs, 285);
+        settings->addItemInt("Spacing", spacing, 8);
+        settings->addItemInt("Tilt", tilt, 32);
         for (auto *item : settings->items()) item->setWriteFlags(KConfigBase::Notify);
         auto checkbox = [](QVBoxLayout *box, const char *key, const QString &label) {
             auto *item = new QCheckBox(label);
@@ -261,8 +265,8 @@ public:
         };
         spin(timing, "TransitionMs", tr ? "Geçiş süresi" : "Transition duration", 100, 500, 5, " ms");
         explain(general, tr ?
-            "Yan yana açıp gruplamak için önizlemedeki + düğmesine basın. Yerleşimi korumak için sağ tıklayın. Ayırmak için pencereyi sol kenara taşıyın."
-            : "Press + on a preview to group windows side by side. Right-click to group without rearranging. Drag a window to the left edge to detach it.");
+            "Yan yana açmak için + düğmesine basın veya pencereyi bir karta bırakın. Gruptan çıkarmak için Ayır’a bırakın. Ekran kenarı Plasma’nın yaslama işlevini korur."
+            : "Press + or drop a window onto a card to group side by side. Drop onto Detach to remove one window. The screen edge still tiles windows.");
         general->addStretch();
         auto *strip = page(tr ? "Önizlemeler" : "Previews");
         auto *preview = new StagePreview(&window);
@@ -275,14 +279,38 @@ public:
         strip->addWidget(size);
         auto *dimensions = new QFormLayout;
         strip->addLayout(dimensions);
+        auto slider = [&](const char *key, const QString &label, int min, int max, const QString &unit) {
+            auto *row = new QHBoxLayout;
+            auto *field = new StepSlider;
+            field->setObjectName(QStringLiteral("kcfg_") + key);
+            field->setAccessibleName(label);
+            field->setRange(min, max);
+            field->setTickPosition(QSlider::NoTicks);
+            auto *readout = new QLabel;
+            readout->setMinimumWidth(readout->fontMetrics().horizontalAdvance("64 px"));
+            auto update = [=](int n) { readout->setText(QString::number(n) + unit); };
+            connect(field, &QSlider::valueChanged, readout, update);
+            update(field->value());
+            row->addWidget(field, 1);
+            row->addWidget(readout);
+            dimensions->addRow(label, row);
+            return field;
+        };
+        auto *gap = slider("Spacing", tr ? "Kart aralığı" : "Card spacing", 0, 64, " px");
+        auto *angle = slider("Tilt", tr ? "Yatay açı" : "Horizontal angle", 5, 60, "°");
         auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 1, "");
         auto redraw = [=] {
             preview->scale = size->percent();
             preview->groups = limit->value();
             preview->flat = angles->flat();
+            preview->spacing = gap->value();
+            preview->angle = angle->value();
+            angle->setEnabled(!angles->flat());
             preview->update();
         };
         QObject::connect(size, &PreviewSize::percentChanged, preview, redraw);
+        QObject::connect(gap, &QSlider::valueChanged, preview, redraw);
+        QObject::connect(angle, &QSlider::valueChanged, preview, redraw);
         QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
         QObject::connect(angles, &PreviewAngle::angleChanged, preview, redraw);
         redraw();

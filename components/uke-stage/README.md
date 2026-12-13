@@ -1,4 +1,4 @@
-# Uke Stage 2.1.0
+# Uke Stage 2.2.0
 
 Uke Stage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -18,8 +18,11 @@ animation. For third-party minimize effects use Plasma's Animations page.
   the windows afterwards. Applications may enforce minimum or fixed sizes.
   **Set aside** parks the whole group even when no other previews remain.
 - Click a preview to switch groups. Right-click, Shift-click or drag it right
-  to join without rearranging. Drag back to cancel. Move a window to the left
-  edge to detach it.
+  to join without rearranging. Drag back to cancel. Drop a window by its title
+  bar on a highlighted card to move just that window into the group and arrange
+  them side by side. The screen edge remains available for Plasma tiling.
+  To detach a single window, drag it onto **Detach** below the cards or
+  assign the **Detach window** shortcut.
 - Swipe vertically or use the wheel over a preview to reach additional groups. Move the pointer
   to the left edge to reveal a hidden strip.
 - By default, windows of the same application appear together. Single-window
@@ -28,8 +31,10 @@ animation. For third-party minimize effects use Plasma's Animations page.
   window start unassigned. After enabling Uke Stage, open the Shortcuts tab
   and search for **Uke Stage** under KWin in KDE Shortcuts. The upgrade clears
   only the three original single assignments and preserves custom bindings.
-- Choose **Parallel** or **Fixed angle**. The latter gives every preview the same
-  32-degree perspective. Tap or drag the ten-stop slider to choose 70–160% in
+- Choose **Parallel** or **Fixed angle**. Set a common perspective of 5–60 degrees
+  and a card spacing of 0–64 logical pixels. Cards slide into place as groups
+  change. The strip hides behind overlapping popups and returns when clear.
+  Tap or drag the ten-stop slider to choose 70–160% in
   10% steps. The strip limits the visible group count to the available height.
 - Swipe inward from the left touchscreen edge to reveal a hidden strip for
   five seconds. Disable this gesture under **Windows** if another action uses it.

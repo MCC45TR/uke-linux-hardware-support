@@ -53,6 +53,9 @@ int main(int argc, char **argv) {
     auto *scale = panel->findChild<QSlider *>("SizeSteps");
     auto *flat = panel->findChild<QRadioButton *>("Parallel");
     auto *motion = panel->findChild<QCheckBox *>("kcfg_Motion");
+    auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
+    auto *gap = panel->findChild<QSlider *>("kcfg_Spacing");
+    if (!gap || gap->value() != 8 || !tilt || tilt->isEnabled()) qFatal("Preview controls");
     if (!tabs || tabs->count() != 3 || !scale || scale->value() != 4 || !flat || !flat->isChecked())
         qFatal("Incorrect effect settings");
     if (scale->minimum() != 1 || scale->maximum() != 10) qFatal("Expected exactly ten stops");
@@ -67,6 +70,9 @@ int main(int argc, char **argv) {
     motion->setChecked(true);
     for (auto *option : panel->findChildren<QRadioButton *>())
         if (option != flat) option->click();
+    if (!tilt->isEnabled()) qFatal("Angle must be adjustable");
+    tilt->setValue(44);
+    gap->setValue(24);
     app.processEvents();
     if (!kcm->needsSave()) qFatal("Edit did not enable Apply");
     kcm->save();
@@ -76,6 +82,8 @@ int main(int argc, char **argv) {
         || plugins.hasKey("ukestageEnabled")) qFatal("Animation selection failed");
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
+    if (group.readEntry("Tilt", 0) != 44 || group.readEntry("Spacing", 0) != 24)
+        qFatal("Spacing or angle was not saved");
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", true))
         qFatal("Changes were not saved");
     kcm->defaults();

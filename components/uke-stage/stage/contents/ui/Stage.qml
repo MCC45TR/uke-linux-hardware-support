@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stageeffect 1.0
+import org.uke.stageshelf 1.0
 
 Item {
     id: root
     property bool running: true
     property bool applying: false
     property var clients: []
+    property var popups: []
+    property var movingWindow: null
+    property var pendingSource: null
+    property int spacing: 8
+    property int tilt: 32
     property bool single: false
     property bool recent: true
     property int previewScale: 100
@@ -26,6 +31,7 @@ Item {
     readonly property int desktop: 4
     readonly property int next: 5
     readonly property int joinAndTile: 6
+    readonly property int dropWindow: 7
 
     StageModel {
         id: engine
@@ -37,6 +43,8 @@ Item {
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
         maxGroups = engine.number("MaxGroups", 6, 2, 8)
         transitionMs = engine.number("TransitionMs", 285, 100, 500)
+        spacing = engine.number("Spacing", 8, 0, 64)
+        tilt = engine.number("Tilt", 32, 5, 60)
         center = engine.setting("Center", true)
         flat = engine.setting("Flat", true)
         groupButton = engine.setting("GroupButton", true)
@@ -62,11 +70,41 @@ Item {
     function schedule() {
         if (running && !applying) Qt.callLater(root.refresh)
     }
-    function request(action, w) {
+    function request(action, w, source = null) {
         if (!running || applying) return
         command = action
         pending = w
+        pendingSource = source
         schedule()
+    }
+    function popup(w) {
+        return w && !w.deleted && !w.desktopWindow && !w.dock &&
+            (w.appletPopup || w.popupWindow || w.popupMenu || w.dropdownMenu || w.menu ||
+             (w.resourceClass === "plasmashell" && (w.skipTaskbar || w.dialog)))
+    }
+    function trackPopups() {
+        const list = []
+        for (const w of WM.Workspace.windows)
+            if (popup(w)) list.push(w)
+        popups = list
+    }
+    function finishMove(w, startOutput, point, original) {
+        movingWindow = null
+        if (!running || !normal(w) || w.output !== startOutput || w.maximizeMode || w.tile ||
+            (w.x === original.x && w.y === original.y)) return
+        for (let i = 0; i < strips.count; ++i) {
+            const strip = strips.objectAt(i)
+            if (!strip || strip.output !== startOutput) continue
+            const target = strip.cardAt(point)
+            if (target && !target.deleted && engine.owned(target)) {
+                strip.revealed = false
+                request(dropWindow, target, w)
+            } else if (strip.overDetach(point) && strip.foreground.includes(w)) {
+                strip.revealed = false
+                w.frameGeometry = original
+                request(detach, w)
+            }
+        }
     }
     function track() {
         const list = []
@@ -81,8 +119,10 @@ Item {
         try {
             const action = command
             const target = pending
+            const source = pendingSource
             command = 0
             pending = null
+            pendingSource = null
             const stack = WM.Workspace.stackingOrder
             const windows = []
             for (let i = stack.length - 1; i >= 0; --i) {
@@ -103,32 +143,38 @@ Item {
                 const local = windows.filter(w => current(w, screen, desk))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
-                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target)
+                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source)
                 const front = groups[0]
                 const cards = groups.slice(1)
                 const before = strip.groups
                 const oldStart = strip.start
+                const oldTop = strip.contentTop
                 strip.groups = cards
                 if (op) strip.offset = 0
+                const previous = strip.foreground
+                strip.foreground = front
                 // Restore the new group before minimizing the old one. This avoids
                 // KWin assigning focus to an unrelated client during the switch.
                 for (let j = front.length - 1; j >= 0; --j) {
                     const w = front[j]
-                    strip.setDestination(before, w, oldStart)
-                    engine.park(w, false)
                     if (center && front.length === 1 && engine.firstPlacement(w))
                         strip.centerWindow(w)
+                    if (engine.owned(w)) {
+                        strip.setDestination(before, w, oldStart, oldTop)
+                        engine.park(w, false)
+                    }
                 }
                 for (const group of cards) {
                     for (const w of group) {
+                        if (w.minimized) continue
                         strip.setDestination(cards, w)
                         engine.park(w, true)
                     }
                 }
                 strip.ukeStageFlight = false
-                if (op === joinAndTile && front.includes(target) && front.length > 1)
-                    strip.arrange(front)
-                strip.foreground = front
+                if ((op === joinAndTile || (op === dropWindow && front.includes(source))) &&
+                    front.includes(target) && front.length > 1)
+                    strip.arrange(front, previous)
                 if (op && front.length && (op !== select || owner(WM.Workspace.activeWindow) !== front[0]))
                     WM.Workspace.activeWindow = front[0]
             }
@@ -139,6 +185,8 @@ Item {
     function toggle() {
         running = !running
         pending = null
+        pendingSource = null
+        movingWindow = null
         command = 0
         if (running) request(select, owner(WM.Workspace.activeWindow))
         else engine.restore()
@@ -191,21 +239,12 @@ Item {
             function onInteractiveMoveResizeStarted() {
                 wasMoving = root.running && modelData.move
                 if (!wasMoving) return
+                root.movingWindow = modelData
                 startOutput = modelData.output
                 original = Qt.rect(modelData.x, modelData.y, modelData.width, modelData.height)
             }
             function onInteractiveMoveResizeFinished() {
-                if (wasMoving && root.running && root.normal(modelData) && startOutput &&
-                    startOutput === modelData.output && !modelData.tile && !modelData.maximizeMode) {
-                    const g = startOutput.geometry
-                    const p = WM.Workspace.cursorPos
-                    if (p.x >= g.x && p.x < g.x + Math.min(156, g.width * 0.075 * root.previewScale / 100) &&
-                        p.y >= g.y && p.y < g.y + g.height &&
-                        (modelData.x !== original.x || modelData.y !== original.y)) {
-                        modelData.frameGeometry = original
-                        root.request(root.detach, modelData)
-                    }
-                }
+                if (wasMoving) root.finishMove(modelData, startOutput, WM.Workspace.cursorPos, original)
                 wasMoving = false
                 startOutput = null
             }
@@ -220,8 +259,15 @@ Item {
     }
     Connections {
         target: WM.Workspace
-        function onWindowAdded(w) { if (w.normalWindow && !w.skipSwitcher) Qt.callLater(root.track) }
-        function onWindowRemoved(w) { if (root.clients.includes(w)) Qt.callLater(root.track) }
+        function onWindowAdded(w) {
+            if (root.popup(w)) Qt.callLater(root.trackPopups)
+            if (w.normalWindow && !w.skipSwitcher) Qt.callLater(root.track)
+        }
+        function onWindowRemoved(w) {
+            if (root.popups.includes(w)) Qt.callLater(root.trackPopups)
+            if (root.clients.includes(w)) Qt.callLater(root.track)
+            if (root.movingWindow === w) root.movingWindow = null
+        }
         function onWindowActivated(w) {
             if (root.applying || !root.running || !w) return
             const parent = root.owner(w)
@@ -254,6 +300,7 @@ Item {
     Component.onCompleted: {
         engine.retireLegacyKeys()
         configure()
+        trackPopups()
         track()
         request(select, owner(WM.Workspace.activeWindow))
     }

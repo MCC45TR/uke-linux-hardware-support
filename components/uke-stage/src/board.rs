@@ -89,6 +89,20 @@ impl Board {
         }
     }
 
+    // A title-bar drag moves only that window, even from an existing group.
+    fn drop_on(&mut self, source: Id, target: Id) {
+        if self.desktop || self.position(source) != Some(0) {
+            return;
+        }
+        let Some(index) = self.position(target) else { return };
+        if index == 0 { return; }
+        let mut destination = self.groups.remove(index);
+        self.groups[0].retain(|&w| w != source);
+        if self.groups[0].is_empty() { self.groups.remove(0); }
+        destination.insert(0, source);
+        self.groups.insert(0, destination);
+    }
+
     fn rows(&self) -> Vec<Group> {
         let mut rows = self.groups.clone();
         if self.desktop || rows.is_empty() {
@@ -140,10 +154,14 @@ pub extern "C" fn stage_add(engine: &mut Engine, id: Id, app: Id) {
 }
 
 #[no_mangle]
-pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id: Id) -> usize {
+pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id: Id, source: Id) -> usize {
     engine.board.reconcile(&engine.input, single);
     engine.input.clear();
-    engine.board.act(action, id);
+    if action == 7 {
+        engine.board.drop_on(source, id);
+    } else {
+        engine.board.act(action, id);
+    }
     engine.result = engine.board.rows();
     engine.result.len()
 }
@@ -226,6 +244,20 @@ mod tests {
         assert_eq!(b.rows(), [vec![3],vec![2,1],vec![4]]);
         b.act(1,1);
         assert_eq!(b.rows(), [vec![1,2],vec![3,4]]);
+    }
+
+    #[test]
+    fn drop_only_one_member_onto_another_group() {
+        let mut b = board();
+        b.drop_on(3, 2);
+        assert_eq!(b.rows(), [vec![3,2], vec![1], vec![4]]);
+        b.drop_on(3, 99);
+        b.drop_on(4, 1);
+        b.drop_on(3, 2);
+        assert_eq!(b.rows(), [vec![3,2], vec![1], vec![4]]);
+        b.act(1,4);
+        b.drop_on(4, 2);
+        assert_eq!(b.rows(), [vec![4,3,2], vec![1]]);
     }
 
     #[test]

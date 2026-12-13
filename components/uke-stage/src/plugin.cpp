@@ -16,11 +16,11 @@ struct Engine;
 Engine *stage_new();
 void stage_free(Engine *);
 void stage_add(Engine *, quint32, quint32);
-size_t stage_apply(Engine *, bool, quint32, quint32);
+size_t stage_apply(Engine *, bool, quint32, quint32, quint32);
 quint32 stage_member(const Engine *, size_t, size_t);
 }
 
-class EffectStageModel : public QObject {
+class ShelfStageModel : public QObject {
     Q_OBJECT
     using Handle = std::unique_ptr<Engine, decltype(&stage_free)>;
     std::map<QString, Handle> boards;
@@ -46,10 +46,10 @@ class EffectStageModel : public QObject {
     }
 
 public:
-    EffectStageModel() {
-        connect(watcher.data(), &KConfigWatcher::configChanged, this, &EffectStageModel::settingsChanged);
+    ShelfStageModel() {
+        connect(watcher.data(), &KConfigWatcher::configChanged, this, &ShelfStageModel::settingsChanged);
     }
-    ~EffectStageModel() override { restore(); }
+    ~ShelfStageModel() override { restore(); }
     // KWin autoloads stored shortcuts even when ShortcutHandler.sequence is empty.
     // Only retire the previous release's exact, single assignments once.
     Q_INVOKABLE void retireLegacyKeys() {
@@ -125,18 +125,21 @@ public:
         }
         parked.clear();
     }
-    Q_INVOKABLE void mask(QWindow *window, int slotsCount, int pitch, int itemWidth, int footer) {
+    Q_INVOKABLE void mask(QWindow *window, int slotsCount, int pitch, int itemWidth, int footer,
+                          int top, int gap) {
         if (!window) return;
         QRegion input;
         for (int i = 0; i < slotsCount; ++i)
-            input += QRect(0, i * pitch + 3, itemWidth, pitch - 6);
+            input += QRect(0, top + i * pitch + 3, itemWidth, pitch - gap - 6);
         if (footer > 0)
-            input += QRect(3, slotsCount * pitch + 4, itemWidth - 5, footer - 8);
+            input += QRect(3, top + slotsCount * pitch + 4, itemWidth - 5, footer - 8);
+        // An empty mask would make the whole transparent window interactive.
+        if (input.isEmpty()) input += QRect(-2, -2, 1, 1);
         window->setMask(input);
     }
 
     Q_INVOKABLE QVariantList plan(const QString &scope, const QVariantList &clients,
-                                  bool single, int action, QObject *target) {
+                                  bool single, int action, QObject *target, QObject *source = nullptr) {
         auto board = boards.find(scope);
         if (board == boards.end()) {
             if (boards.size() >= 64) boards.erase(boards.begin());
@@ -155,7 +158,7 @@ public:
             if (!apps.contains(name)) apps.insert(name, apps.size() + 1);
             stage_add(engine, id, name.isEmpty() ? 0 : apps[name]);
         }
-        const auto count = stage_apply(engine, single, action, ids.value(target));
+        const auto count = stage_apply(engine, single, action, ids.value(target), ids.value(source));
         QVariantList rows;
         for (size_t i = 0; i < count; ++i) {
             QVariantList row;
@@ -169,12 +172,12 @@ signals:
     void settingsChanged();
 };
 
-class StageEffectPlugin final : public QQmlExtensionPlugin {
+class StageShelfPlugin final : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
     void registerTypes(const char *uri) override {
-        qmlRegisterType<EffectStageModel>(uri, 1, 0, "StageModel");
+        qmlRegisterType<ShelfStageModel>(uri, 1, 0, "StageModel");
     }
 };
 #include "plugin.moc"
