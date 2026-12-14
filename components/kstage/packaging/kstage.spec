@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.12.3
+Version:        2.13.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -60,6 +60,10 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.13.0-1
+- Open All Stages and the KStage settings module from the Plasma system tray.
+- Release window observers while grouping is paused or the screen is locked.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.12.3-1
 - Reuse unchanged overview cards and keep the current drag target stable.
 

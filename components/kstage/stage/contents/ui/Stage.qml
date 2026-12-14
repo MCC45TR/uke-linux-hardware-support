@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stagegroups 1.0
+import org.uke.stagecontrols 1.0
 
 Item {
     id: root
@@ -70,6 +71,7 @@ Item {
     StageTray {
         running: root.running
         onToggleRequested: root.toggle()
+        onOverviewRequested: Qt.callLater(root.overviewFromTray)
     }
     StageModel {
         id: engine
@@ -158,6 +160,15 @@ Item {
         if (!running || locked || !output || movingWindow || fileDrag.active) return
         overviewScreen = output.name
         updateOverview()
+    }
+    function overviewFromTray() {
+        const cursor = WM.Workspace.cursorPos
+        const output = WM.Workspace.screens.find(screen => {
+            const area = screen.geometry
+            return cursor.x >= area.x && cursor.x < area.x + area.width &&
+                cursor.y >= area.y && cursor.y < area.y + area.height
+        })
+        toggleOverview(output || WM.Workspace.activeScreen)
     }
     function closeOverview() {
         overviewScreen = ""
@@ -329,7 +340,7 @@ Item {
         const list = []
         for (const w of WM.Workspace.windows)
             if (w && w.normalWindow && !w.deleted && !w.skipSwitcher) list.push(w)
-        clients = list
+        if (list.length !== clients.length || list.some((w, index) => w !== clients[index])) clients = list
         schedule()
     }
     function refresh() {
@@ -484,6 +495,8 @@ Item {
         }
     }
     Instantiator {
+        id: clientObservers
+        active: root.running && !root.locked
         model: root.clients
         delegate: Connections {
             required property var modelData
@@ -524,6 +537,7 @@ Item {
         }
     }
     Instantiator {
+        active: root.running && !root.locked
         model: root.panels
         delegate: Connections {
             required property var modelData

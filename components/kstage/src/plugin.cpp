@@ -24,10 +24,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QMenu>
+#include <QProcess>
 #include <QQmlExtensionPlugin>
 #include <qqml.h>
 #include <QWindow>
@@ -179,6 +181,7 @@ class StageTray : public QObject {
 
     KStatusNotifierItem *item = new KStatusNotifierItem(QStringLiteral("kstage"), this);
     QAction *toggleAction = nullptr;
+    QAction *overviewAction = nullptr;
     const bool turkish = QLocale().language() == QLocale::Turkish;
     bool grouping = true;
     bool exported = false;
@@ -198,6 +201,7 @@ class StageTray : public QObject {
 
     void updatePresentation() {
         toggleAction->setChecked(grouping);
+        overviewAction->setEnabled(grouping);
         item->setOverlayIconByName(grouping ? QString() : QStringLiteral("media-playback-pause"));
         QString message = grouping ? (turkish ? "Pencere gruplama açık" : "Window grouping is active")
                                    : (turkish ? "Pencere gruplama duraklatıldı" : "Window grouping is paused");
@@ -207,9 +211,13 @@ class StageTray : public QObject {
         item->setToolTipSubTitle(message);
     }
 
-    void requestToggle() {
+    static bool sessionUnlocked() {
         const auto *server = KWin::waylandServer();
-        if (server && !server->isScreenLocked()) Q_EMIT toggleRequested();
+        return server && !server->isScreenLocked();
+    }
+
+    void requestToggle() {
+        if (sessionUnlocked()) Q_EMIT toggleRequested();
         updatePresentation();
     }
 
@@ -224,8 +232,19 @@ public:
         auto *menu = new QMenu;
         toggleAction = menu->addAction(turkish ? "Pencere gruplama" : "Window grouping");
         toggleAction->setCheckable(true);
+        overviewAction = menu->addAction(QIcon::fromTheme(QStringLiteral("view-grid")),
+                                         turkish ? "Tüm Stage’ler" : "All Stages");
+        auto *settingsAction = menu->addAction(QIcon::fromTheme(QStringLiteral("configure")),
+                                              turkish ? "KStage Ayarları…" : "KStage Settings…");
         item->setContextMenu(menu);
         connect(toggleAction, &QAction::triggered, this, &StageTray::requestToggle);
+        connect(overviewAction, &QAction::triggered, this, [this] {
+            if (grouping && sessionUnlocked()) Q_EMIT overviewRequested();
+        });
+        connect(settingsAction, &QAction::triggered, this, [] {
+            if (sessionUnlocked())
+                QProcess::startDetached(QStringLiteral("kcmshell6"), {QStringLiteral("kwin/effects/configs/kwin_ukestage_config")});
+        });
         connect(item, &KStatusNotifierItem::activateRequested, this, &StageTray::requestToggle);
         connect(&packageFiles, &QFileSystemWatcher::fileChanged, this, &StageTray::checkInstalledVersion);
         connect(&packageFiles, &QFileSystemWatcher::directoryChanged, this, &StageTray::checkInstalledVersion);
@@ -253,6 +272,7 @@ public:
 Q_SIGNALS:
     void runningChanged();
     void toggleRequested();
+    void overviewRequested();
 };
 
 class CardStageModel : public QObject {

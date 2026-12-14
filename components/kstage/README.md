@@ -1,4 +1,4 @@
-# KStage 2.12.3
+# KStage 2.13.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -15,6 +15,9 @@ its **Window grouping** checkbox to pause or resume grouping. The **KStage —
 Toggle** shortcut controls the same state. Pausing restores windows hidden by
 KStage and leaves the effect and its tray control available. Disabling the
 effect in System Settings removes the tray control.
+Right-click the tray icon to open **All Stages** on the current display or
+launch **KStage Settings** directly. Settings remain available while grouping
+is paused.
 Version 2 replaces the separate launcher and executable with this module.
 Upgrading from `uke-stage` preserves effect IDs, shortcuts and preferences.
 Under **Windows**, drag **Animation speed** toward **Fast** for shorter transitions
