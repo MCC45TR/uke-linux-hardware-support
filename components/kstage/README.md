@@ -1,4 +1,4 @@
-# KStage 2.14.0
+# KStage 2.15.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -31,7 +31,9 @@ animation. For third-party minimize effects use Plasma's Animations page.
   it from the upper corner. Choose all
   displays, the current Plasma primary display or a named connector. Selecting
   a single display restores windows KStage hid on the others. A disconnected
-  connector stays selected until it returns. Clear **Show window icons** to
+  connector uses the primary display temporarily. Groups follow windows to
+  the remaining display and return with windows KWin places back on the
+  reconnected output. KWin handles geometry and placement on rotation. Clear **Show window icons** to
   hide application badges. The strip follows panel offsets and reduces its
   preview size or visible group count when the available edge is short.
   The virtual desktop and Plasma activity filters are independent and on by
@@ -43,7 +45,7 @@ animation. For third-party minimize effects use Plasma's Animations page.
   Click an application badge to pick one of that application's open windows
   within the selected workspace scope.
 - Press **+** on a preview to add it to the current Stage. Turn off
-  **Tile windows automatically when adding with +** under **Windows** to keep
+  **Tile windows automatically when adding to a group** under **Windows** to keep
   the windows' positions and sizes. With tiling enabled, larger groups use a grid. Switching away and back restores the group together. You can resize
   the windows afterwards. Applications may enforce minimum or fixed sizes.
   **Set aside** parks the whole group even when no other previews remain.
@@ -73,7 +75,10 @@ animation. For third-party minimize effects use Plasma's Animations page.
   Shortcuts. This shows the current virtual desktop on every attached display
   together, including displays outside the configured strip placement. Click a
   window to open it, or drag it onto a different group on a KStage-managed display.
-  Press Escape or use the close button to return to the desktop.
+  Use the arrow keys to choose a window and Enter to open it. Turn off
+  **Use keyboard navigation in the Stage overview** in **Shortcuts** to disable
+  this interaction. Escape and the close button dismiss the overview. The
+  window preview follows the pointer during a drag and returns on cancellation.
 - Swipe along the strip or use the wheel over a preview to reach additional groups. Move the pointer
   to the selected edge to reveal a hidden strip.
 - Hold a card for a moment and drag along the strip to reorder it. Drag to either end to scroll further. Other cards move aside as you drag. The strip remembers application order per display,
@@ -81,7 +86,7 @@ animation. For third-party minimize effects use Plasma's Animations page.
   session-only ordering. This clears previously saved positions.
 - Long press or right-click a card to open, tile, group or close its window.
   Select **Reset order** to return to recent groups. In tablet mode, the menu
-  and grouping controls use larger touch targets.
+  and grouping controls use larger touch targets. Touch input also adapts the cards when the device is used outside tablet mode.
 - By default, windows of the same application appear together. Single-window
   mode cycles through its windows. Changing modes rebuilds groups.
 - The actions for pausing, returning to the previous group and detaching a

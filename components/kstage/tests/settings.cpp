@@ -116,6 +116,12 @@ int main(int argc, char **argv) {
         KConfig config("ukestagerc", KConfig::SimpleConfig);
         if (config.group("Stage").readEntry("PreviewScale", 100) != 60 + 10 * i) qFatal("Incorrect size step");
     }
+    auto *keyboard = panel->findChild<QCheckBox *>("kcfg_KeyboardNavigation");
+    auto *followMotion = panel->findChild<QCheckBox *>("kcfg_FollowPlasmaMotion");
+    if (!keyboard || !keyboard->isChecked() || !followMotion || !followMotion->isChecked())
+        qFatal("Keyboard and Plasma motion defaults");
+    keyboard->setChecked(false);
+    followMotion->setChecked(false);
     auto *desktops = panel->findChild<QCheckBox *>("kcfg_LimitDesktops");
     auto *activities = panel->findChild<QCheckBox *>("kcfg_LimitActivities");
     auto *textDrops = panel->findChild<QCheckBox *>("kcfg_OpenTextDrops");
@@ -161,6 +167,8 @@ int main(int argc, char **argv) {
         || plugins.hasKey("ukestageEnabled")) qFatal("Animation selection failed");
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
+    if (group.readEntry("KeyboardNavigation", true) || group.readEntry("FollowPlasmaMotion", true))
+        qFatal("Keyboard and Plasma motion preferences did not save");
     if (group.readEntry("LimitDesktops", true) || group.readEntry("LimitActivities", true) ||
         !group.readEntry("OpenTextDrops", false)) qFatal("Workspace and drop preferences did not save");
     if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
@@ -177,6 +185,7 @@ int main(int argc, char **argv) {
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", false))
         qFatal("Changes were not saved");
     kcm->defaults();
+    if (!keyboard->isChecked() || !followMotion->isChecked()) qFatal("Keyboard and Plasma motion reset");
     if (!desktops->isChecked() || !activities->isChecked() || textDrops->isChecked())
         qFatal("Workspace and drop reset");
     if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");

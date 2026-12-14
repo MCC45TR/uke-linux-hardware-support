@@ -3,6 +3,7 @@
 #include <effect/effectwindow.h>
 #include <input_event.h>
 #include <input_event_spy.h>
+#include <options.h>
 #if __has_include(<wayland/abstract_data_source.h>)
 #include <wayland/abstract_data_source.h>
 #else
@@ -56,6 +57,9 @@ void stage_free(Engine *);
 void stage_add(Engine *, quint32, quint32);
 size_t stage_apply(Engine *, bool, quint32, quint32, quint32, bool);
 quint32 stage_member(const Engine *, size_t, size_t);
+struct StageRow { const quint32 *members; size_t count; };
+StageRow stage_saved_row(const Engine *, size_t);
+void stage_relocate(Engine *, const quint32 *, size_t);
 }
 
 // Observe the compositor's existing file drag. KWin continues to own the
@@ -397,6 +401,7 @@ Q_SIGNALS:
 
 class CardStageModel : public QObject {
     Q_OBJECT
+    Q_PROPERTY(double animationFactor READ animationFactor NOTIFY animationFactorChanged)
     using Handle = std::unique_ptr<Engine, decltype(&stage_free)>;
     std::map<QString, Handle> boards;
     QHash<QObject *, quint32> ids;
@@ -427,9 +432,30 @@ class CardStageModel : public QObject {
 
 public:
     CardStageModel() {
+        if (KWin::options)
+            connect(KWin::options, &KWin::Options::animationSpeedChanged, this, &CardStageModel::animationFactorChanged);
         connect(watcher.data(), &KConfigWatcher::configChanged, this, &CardStageModel::settingsChanged);
     }
     ~CardStageModel() override { restore(); }
+    double animationFactor() const {
+        return KWin::options ? qBound(0.0, KWin::options->animationTimeFactor(), 16.0) : 1.0;
+    }
+    Q_INVOKABLE QVariantList savedGroups(const QString &scope) const {
+        const auto it = boards.find(scope);
+        if (it == boards.end()) return {};
+        QHash<quint32, QObject *> windows;
+        for (auto id = ids.cbegin(); id != ids.cend(); ++id) windows.insert(id.value(), id.key());
+        QVariantList groups;
+        for (size_t index = 0; ; ++index) {
+            const auto view = stage_saved_row(it->second.get(), index);
+            if (!view.count) break;
+            QVariantList row;
+            for (size_t i = 0; i < view.count; ++i)
+                if (auto *window = windows.value(view.members[i])) row.append(QVariant::fromValue(window));
+            if (!row.isEmpty()) groups.append(QVariant(row));
+        }
+        return groups;
+    }
     // KWin autoloads stored shortcuts even when ShortcutHandler.sequence is empty.
     // Only retire the previous release's exact, single assignments once.
     Q_INVOKABLE void retireLegacyKeys() {
@@ -566,7 +592,8 @@ public:
 
     Q_INVOKABLE QVariantList plan(const QString &scope, const QVariantList &clients,
                                   bool single, int action, QObject *target, QObject *source = nullptr,
-                                  bool selectSource = false, const QStringList &contexts = {}) {
+                                  bool selectSource = false, const QStringList &contexts = {},
+                                  const QVariantList &relocated = {}) {
         auto board = boards.find(scope);
         if (board == boards.end()) {
             if (boards.size() >= 64) boards.erase(boards.begin());
@@ -588,6 +615,16 @@ public:
             if (!apps.contains(name)) apps.insert(name, apps.size() + 1);
             stage_add(engine, id, name.isEmpty() ? 0 : apps[name]);
         }
+        for (const auto &entry : relocated) {
+            const auto row = entry.toList();
+            QList<quint32> members;
+            members.reserve(row.size());
+            for (const auto &member : row) {
+                const auto id = ids.value(member.value<QObject *>());
+                if (id && live.contains(id)) members.append(id);
+            }
+            if (!members.isEmpty()) stage_relocate(engine, members.constData(), members.size());
+        }
         const auto count = stage_apply(engine, single, action, ids.value(target), ids.value(source), selectSource);
         QVariantList rows;
         rows.reserve(count);
@@ -601,6 +638,7 @@ public:
     }
 signals:
     void settingsChanged();
+    void animationFactorChanged();
 };
 
 class StageCardsPlugin final : public QQmlExtensionPlugin {

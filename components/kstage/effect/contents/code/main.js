@@ -10,19 +10,19 @@ const stageFlightRole = 0x554b45;
 function destination(w) {
     const stage = w.data(stageFlightRole);
     if (stage && stage.length === 6) {
-        const duration = Math.max(1, animationTime(stage[4]));
+        const duration = stage[4];
         w.setData(stageFlightRole, duration);
         return {x: stage[0], y: stage[1], width: stage[2], height: stage[3], duration, curve: stage[5]};
     }
-    let durationMs = 285;
+    let durationMs = animationTime(285);
     let curve = QEasingCurve.InOutSine;
     for (const item of effects.stackingOrder) {
         const rail = item.internalWindow;
-        if (!rail || !rail.ukeStageDuration || item.screen !== w.screen) continue;
+        if (!rail || typeof rail.ukeStageDuration !== "number" || item.screen !== w.screen) continue;
         durationMs = rail.ukeStageDuration;
         curve = rail.ukeStageEasing ?? curve;
         if (rail.ukeStageFlight) {
-            const duration = Math.max(1, animationTime(rail.ukeStageDuration));
+            const duration = rail.ukeStageDuration;
             rail.ukeStageMillis = duration;
             rail.flightAccepted = true;
             return {x: rail.ukeStageX, y: rail.ukeStageY, width: rail.ukeStageWidth,
@@ -31,7 +31,7 @@ function destination(w) {
     }
     // External activation, for example via the task manager, can unpark
     // a client before the controller sees the change.
-    const duration = Math.max(1, animationTime(durationMs));
+    const duration = durationMs;
     if (!w.minimized && w.ukeParkedAt) {
         w.ukeParkedAt.duration = duration;
         w.ukeParkedAt.curve = curve;
@@ -98,6 +98,12 @@ function fly(w) {
         !w.onCurrentDesktop || !w.onCurrentActivity || !w.width || !w.height) return;
     const out = w.minimized;
     const card = destination(w);
+    if (card.duration <= 0) {
+        if (w.ukeTravel) cancel(w.ukeTravel.ids);
+        w.ukeTravel = null;
+        w.ukeParkedAt = null;
+        return;
+    }
     const desktop = frame(w);
     const factor = Math.min(card.width / w.width, card.height / w.height, 1);
     const small = {x: card.x, y: card.y, width: w.width * factor, height: w.height * factor, icon: card.icon};
@@ -118,7 +124,8 @@ function reflow(w, old) {
         const rail = item.internalWindow;
         if (!rail || item.screen !== w.screen || !rail.ukeStageLayouts ||
             !rail.ukeStageLayouts.includes("|" + [old.x, old.y, old.width, old.height].join(",") + "|")) continue;
-        travel(w, frame(old), frame(w), Math.max(1, animationTime(rail.ukeStageDuration)), false,
+        if (rail.ukeStageDuration <= 0) return;
+        travel(w, frame(old), frame(w), rail.ukeStageDuration, false,
                rail.ukeStageEasing ?? QEasingCurve.OutCubic);
         return;
     }

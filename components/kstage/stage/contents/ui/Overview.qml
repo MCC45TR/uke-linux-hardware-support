@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import org.kde.kirigami.platform as Platform
 import org.kde.kwin as WM
 
 FocusScope {
@@ -12,8 +13,93 @@ FocusScope {
     readonly property bool turkish: Qt.locale().name.startsWith("tr")
     property var heldWindow: null
     property point dragPoint
+    property rect dragOrigin
+    property point dragAnchor
+    property var returningWindow: null
+    property real returnProgress: 0
     property var destination: null
+    property var keyboardWindow: null
+    readonly property bool keyboardNavigation: controller.keyboardNavigation
+    property bool touched: false
+    readonly property bool tablet: Platform.Settings.tabletMode || touched
+    Kirigami.Theme.colorSet: Kirigami.Theme.Window
     focus: true
+
+    PointHandler {
+        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Mouse | PointerDevice.Stylus
+        property bool touchPress: false
+        onActiveChanged: {
+            if (active) touchPress = point.device.type === PointerDevice.TouchScreen
+            else if (!overview.heldWindow) overview.touched = touchPress
+        }
+    }
+
+    function previews() {
+        const buttons = []
+        for (let i = 0; i < sections.count; ++i) {
+            const section = sections.itemAt(i)
+            if (!section) continue
+            for (let j = 0; j < section.cards.count; ++j) {
+                const card = section.cards.itemAt(j)
+                if (!card) continue
+                for (let k = 0; k < card.buttons.count; ++k) {
+                    const button = card.buttons.itemAt(k)
+                    if (button?.live) buttons.push(button)
+                }
+            }
+        }
+        return buttons
+    }
+
+    function focusWindow(button) {
+        if (!button) return
+        button.forceActiveFocus(Qt.TabFocusReason)
+        const view = scroll.contentItem
+        const point = button.mapToItem(view.contentItem, 0, 0)
+        if (point.y < view.contentY) view.contentY = Math.max(0, point.y)
+        else if (point.y + button.height > view.contentY + scroll.availableHeight)
+            view.contentY = Math.min(Math.max(0, view.contentHeight - scroll.availableHeight),
+                                     point.y + button.height - scroll.availableHeight)
+    }
+
+    function navigate(dx, dy) {
+        const buttons = previews()
+        const current = buttons.find(button => button.activeFocus) ||
+            buttons.find(button => button.modelData === keyboardWindow)
+        if (!current) {
+            focusWindow(buttons.find(button => button.stageActive) || buttons[0])
+            return
+        }
+        const origin = current.mapToItem(overview, current.width / 2, current.height / 2)
+        let best = null
+        let score = Infinity
+        for (const button of buttons) {
+            if (button === current) continue
+            const point = button.mapToItem(overview, button.width / 2, button.height / 2)
+            const x = point.x - origin.x
+            const y = point.y - origin.y
+            const forward = x * dx + y * dy
+            if (forward < 1) continue
+            const cost = forward + 2 * Math.abs(y * dx - x * dy)
+            if (cost < score) {
+                score = cost
+                best = button
+            }
+        }
+        focusWindow(best || current)
+    }
+
+    function beginDrag(window, thumbnail, centroid) {
+        returnFlight.stop()
+        returningWindow = null
+        const bounds = thumbnail.mapToItem(overview, Qt.rect(0, 0, thumbnail.width, thumbnail.height))
+        dragOrigin = bounds
+        const press = overview.mapFromItem(null, centroid.scenePressPosition)
+        dragAnchor = Qt.point(Math.max(0, Math.min(bounds.width, press.x - bounds.x)),
+                              Math.max(0, Math.min(bounds.height, press.y - bounds.y)))
+        heldWindow = window
+        move(overview.mapFromItem(null, centroid.scenePosition), window)
+    }
 
     function move(point, source) {
         dragPoint = point
@@ -37,12 +123,51 @@ FocusScope {
     function finishDrag(source, commit) {
         if (heldWindow !== source) return
         const target = commit && destination ? destination.windows[0] : null
+        if (!target && controller.effectiveDuration > 0) {
+            returningWindow = heldWindow
+            returnProgress = 0
+            returnFlight.restart()
+        }
         heldWindow = null
         destination = null
         if (target) controller.transferOverview(source, target)
     }
 
-    Keys.onEscapePressed: controller.cancelInteractions()
+    Keys.onEscapePressed: overview.dismiss()
+    Keys.onPressed: event => handleKey(event)
+    function dismiss() {
+        if (heldWindow) finishDrag(heldWindow, false)
+        else controller.cancelInteractions()
+    }
+    function handleKey(event) {
+        if (!overview.primary) return
+        if (event.key === Qt.Key_Escape) {
+            dismiss()
+            event.accepted = true
+            return
+        }
+        if (!overview.keyboardNavigation) {
+            if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) event.accepted = true
+            return
+        }
+        switch (event.key) {
+        case Qt.Key_Left: overview.navigate(-1, 0); break
+        case Qt.Key_Right: overview.navigate(1, 0); break
+        case Qt.Key_Up: overview.navigate(0, -1); break
+        case Qt.Key_Down: overview.navigate(0, 1); break
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            if (overview.keyboardWindow) overview.controller.activateOverview(overview.keyboardWindow)
+            else overview.navigate(0, 1)
+            break
+        default: return
+        }
+        event.accepted = true
+    }
+    onKeyboardNavigationChanged: if (!keyboardNavigation) {
+        keyboardWindow = null
+        forceActiveFocus()
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -72,6 +197,9 @@ FocusScope {
             icon.name: "dialog-close"
             text: overview.turkish ? "Kapat" : "Close"
             display: Controls.AbstractButton.IconOnly
+            focusPolicy: overview.keyboardNavigation ? Qt.StrongFocus : Qt.NoFocus
+            implicitWidth: Math.max(overview.tablet ? 48 : 0, implicitBackgroundWidth)
+            implicitHeight: Math.max(overview.tablet ? 48 : 0, implicitBackgroundHeight)
             onClicked: overview.controller.closeOverview()
         }
 
@@ -125,8 +253,9 @@ FocusScope {
                                     id: card
                                     required property var modelData
                                     readonly property var windows: modelData
+                                    property alias buttons: buttons
                                     readonly property real gap: Kirigami.Units.smallSpacing
-                                    readonly property real tileWidth: Math.max(100, Math.min(175,
+                                    readonly property real tileWidth: Math.max(100, Math.min(overview.tablet ? 210 : 175,
                                         (parent.width - gap * 3) / 3))
                                     readonly property int across: Math.max(1, Math.floor((parent.width - gap) / (tileWidth + gap)))
                                     width: Math.min(parent.width, previews.width + 2 * gap)
@@ -146,6 +275,7 @@ FocusScope {
                                         spacing: card.gap
 
                                         Repeater {
+                                            id: buttons
                                             model: card.windows
                                             delegate: Controls.AbstractButton {
                                                 id: preview
@@ -153,15 +283,25 @@ FocusScope {
                                                 readonly property bool live: !!modelData && !modelData.deleted
                                                 width: card.tileWidth
                                                 height: card.tileWidth * 0.73 + title.implicitHeight + 12
+                                                readonly property bool stageActive: section.modelData.active === modelData
+                                                focusPolicy: overview.keyboardNavigation ? Qt.StrongFocus : Qt.NoFocus
+                                                hoverEnabled: !overview.touched
+                                                Keys.onPressed: event => overview.handleKey(event)
+                                                onActiveFocusChanged: if (activeFocus) {
+                                                    overview.keyboardWindow = modelData
+                                                }
                                                 text: live ? modelData.caption : ""
                                                 onClicked: overview.controller.activateOverview(modelData)
                                                 background: Rectangle {
+                                                    border.width: preview.activeFocus ? 2 : 0
+                                                    border.color: Kirigami.Theme.focusColor
                                                     color: preview.down || preview.hovered || preview.activeFocus ?
                                                         Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
                                                     radius: card.gap
                                                 }
 
                                                 Loader {
+                                                    id: thumbnail
                                                     anchors.left: parent.left
                                                     anchors.right: parent.right
                                                     anchors.top: parent.top
@@ -194,12 +334,11 @@ FocusScope {
                                                     id: drag
                                                     target: null
                                                     enabled: preview.live
-                                                    onCentroidChanged: if (active) overview.move(centroid.scenePosition, preview.modelData)
+                                                    onCentroidChanged: if (active && overview.heldWindow === preview.modelData)
+                                                        overview.move(overview.mapFromItem(null, centroid.scenePosition), preview.modelData)
                                                     onActiveChanged: {
-                                                        if (active) {
-                                                            overview.heldWindow = preview.modelData
-                                                            overview.move(centroid.scenePosition, preview.modelData)
-                                                        }
+                                                        if (active)
+                                                            overview.beginDrag(preview.modelData, thumbnail, centroid)
                                                     }
                                                     onGrabChanged: transition => {
                                                         if (transition === PointerDevice.UngrabExclusive)
@@ -220,24 +359,36 @@ FocusScope {
         }
     }
 
+    NumberAnimation {
+        id: returnFlight
+        target: overview
+        property: "returnProgress"
+        from: 0
+        to: 1
+        duration: Math.round(overview.controller.effectiveDuration * 0.70)
+        easing.type: overview.controller.motionCurve
+        onFinished: overview.returningWindow = null
+    }
+
     Rectangle {
-        visible: !!overview.heldWindow && !overview.heldWindow.deleted
-        x: Math.max(0, Math.min(overview.width - width, overview.dragPoint.x + 14))
-        y: Math.max(0, Math.min(overview.height - height, overview.dragPoint.y + 14))
-        width: Math.min(260, dragTitle.implicitWidth + 2 * Kirigami.Units.largeSpacing)
-        height: dragTitle.implicitHeight + 2 * Kirigami.Units.smallSpacing
+        id: dragPreview
+        readonly property var window: overview.heldWindow || overview.returningWindow
+        visible: !!window && !window.deleted
+        readonly property real pointerX: Math.max(0, Math.min(overview.width - width, overview.dragPoint.x - overview.dragAnchor.x))
+        readonly property real pointerY: Math.max(0, Math.min(overview.height - height, overview.dragPoint.y - overview.dragAnchor.y))
+        x: pointerX + (overview.dragOrigin.x - pointerX) * overview.returnProgress
+        y: pointerY + (overview.dragOrigin.y - pointerY) * overview.returnProgress
+        width: overview.dragOrigin.width
+        height: overview.dragOrigin.height
         radius: Kirigami.Units.cornerRadius
-        color: Kirigami.Theme.highlightColor
-        Controls.Label {
-            id: dragTitle
+        border.width: 1
+        border.color: Kirigami.Theme.highlightColor
+        color: Kirigami.Theme.backgroundColor
+        Loader {
             anchors.fill: parent
-            anchors.leftMargin: Kirigami.Units.largeSpacing
-            anchors.rightMargin: Kirigami.Units.largeSpacing
-            verticalAlignment: Text.AlignVCenter
-            text: parent.visible ? overview.heldWindow.caption : ""
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            color: Kirigami.Theme.highlightedTextColor
+            anchors.margins: 2
+            active: parent.visible
+            sourceComponent: WM.WindowThumbnail { client: dragPreview.window }
         }
     }
 }

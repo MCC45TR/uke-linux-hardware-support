@@ -2,7 +2,7 @@
 import QtQuick
 import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stageplacement 1.0
+import org.uke.stageworkspace 1.0
 
 Item {
     id: root
@@ -34,8 +34,10 @@ Item {
     // KWin's output order tracks the primary display independently of focus.
     function includesScreen(screen) {
         if (display === "all") return true
-        if (display === "primary") return screen === (WM.Workspace.screenOrder[0] || WM.Workspace.screens[0])
-        return display === screen.name
+        const primary = WM.Workspace.screenOrder[0] || WM.Workspace.screens[0]
+        if (display === "primary") return screen === primary
+        const selected = WM.Workspace.screens.find(output => output.name === display)
+        return screen === (selected || primary)
     }
     property int spacing: 8
     property int tilt: 32
@@ -44,6 +46,15 @@ Item {
     property int previewScale: 100
     property int maxGroups: 6
     property int transitionMs: 285
+    property bool followPlasmaMotion: true
+    property bool keyboardNavigation: true
+    readonly property int effectiveDuration: engine.animationFactor <= 0 ? 0 :
+        Math.round(transitionMs * (followPlasmaMotion ? engine.animationFactor : 1))
+    readonly property var previousStack: new Map()
+    readonly property var scopes: new Map()
+    readonly property var disconnected: new Map()
+    property var outputNames: []
+    property var migratingGroups: []
     property int motionCurve: Easing.InOutSine
     property bool desktopClick: true
     property bool center: true
@@ -66,9 +77,9 @@ Item {
     StageFileDrag {
         id: fileDrag
         enabled: root.running && !locked
-        watchEscape: root.running && !locked && (!!root.movingWindow || !!root.overviewScreen || active ||
+        watchEscape: root.running && !locked && (!!root.movingWindow || active ||
             root.anyStrip(strip => strip.dragging))
-        onEscapePressed: Qt.callLater(root.cancelInteractions)
+        onEscapePressed: Qt.callLater(root.escapeInteractions)
         onPositionChanged: Qt.callLater(root.offerDrop)
         onActiveChanged: if (active) Qt.callLater(root.offerDrop)
         onPanelDropped: drop => root.acceptPanelDrop(drop)
@@ -103,6 +114,8 @@ Item {
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
         maxGroups = engine.number("MaxGroups", 6, 2, 8)
         transitionMs = engine.number("TransitionMs", 285, 100, 500)
+        followPlasmaMotion = engine.setting("FollowPlasmaMotion", true)
+        keyboardNavigation = engine.setting("KeyboardNavigation", true)
         motionCurve = [Easing.InOutSine, Easing.InOutCubic, Easing.InOutQuad, Easing.OutCubic]
             [engine.number("MotionCurve", 0, 0, 3)]
         spacing = engine.number("Spacing", 8, 0, 64)
@@ -227,6 +240,13 @@ Item {
         interval: 8000
         onTriggered: root.pendingLaunch = null
     }
+    function escapeInteractions() {
+        if (movingWindow || fileDrag.active) return cancelInteractions()
+        for (let i = 0; i < strips.count; ++i) {
+            const strip = strips.objectAt(i)
+            if (strip?.dragging) strip.cancelInteraction(true)
+        }
+    }
     function cancelInteractions() {
         launchTimeout.stop()
         pendingLaunch = null
@@ -239,6 +259,55 @@ Item {
         closeOverview()
         fileDrag.cancelDrag()
         for (let i = 0; i < strips.count; ++i) strips.objectAt(i)?.cancelInteraction()
+    }
+    function rememberScope(scope, output) {
+        if (!scopes.has(scope) && scopes.size >= 64) scopes.delete(scopes.keys().next().value)
+        scopes.set(scope, output.name)
+    }
+    function syncOutputGroups() {
+        const attached = WM.Workspace.screens.map(output => output.name)
+        if (attached.length === outputNames.length && attached.every(name => outputNames.includes(name))) return
+        for (const name of outputNames) {
+            if (attached.includes(name)) continue
+            const groups = []
+            for (const [scope, output] of scopes) {
+                if (output !== name) continue
+                for (const members of engine.savedGroups(scope))
+                    groups.push({ scope: JSON.stringify(JSON.parse(scope).slice(1)), members })
+            }
+            disconnected.set(name, groups)
+            if (disconnected.size > 16) disconnected.delete(disconnected.keys().next().value)
+            for (const row of groups)
+                migratingGroups.push({ scope: row.scope, origin: name, destination: "", remaining: row.members.slice() })
+        }
+        for (const name of attached) {
+            const saved = disconnected.get(name)
+            if (!saved) continue
+            disconnected.delete(name)
+            migratingGroups = migratingGroups.filter(row => row.origin !== name)
+            for (const row of saved)
+                migratingGroups.push({ scope: row.scope, origin: name, destination: name, remaining: row.members.slice() })
+        }
+        if (migratingGroups.length > 256) migratingGroups = migratingGroups.slice(-256)
+        outputNames = attached
+    }
+    function relocatedGroups(screen, scope, local) {
+        if (!migratingGroups.length) return []
+        const key = JSON.stringify(JSON.parse(scope).slice(1))
+        const claimed = new Set()
+        const result = []
+        for (const row of migratingGroups) {
+            row.remaining = row.remaining.filter(w => w && !w.deleted)
+            if (row.scope !== key || (row.destination && row.destination !== screen.name)) continue
+            const matching = row.remaining.filter(w => local.includes(w) && !claimed.has(w))
+            if (matching.length) {
+                for (const w of matching) claimed.add(w)
+                row.remaining = row.remaining.filter(w => !claimed.has(w))
+                result.push(matching)
+            }
+        }
+        migratingGroups = migratingGroups.filter(row => row.remaining.length)
+        return result
     }
     function outputChanged() {
         cancelInteractions()
@@ -456,6 +525,7 @@ Item {
             command = 0
             pending = null
             pendingSource = null
+            syncOutputGroups()
             const activity = WM.Workspace.currentActivity
             const stack = WM.Workspace.stackingOrder
             const windowsByOutput = new Map()
@@ -504,7 +574,9 @@ Item {
                 const groupContexts = limitDesktops && limitActivities ? [] : local.map(w =>
                     JSON.stringify([limitDesktops ? null : w.desktops.map(d => d.id),
                         limitActivities ? null : w.activities.slice().sort()]))
-                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource, groupContexts)
+                rememberScope(scope, screen)
+                const relocated = relocatedGroups(screen, scope, local)
+                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource, groupContexts, relocated)
                 const front = groups[0]
                 const cards = strip.ordered(groups.slice(1), scope)
                 const before = strip.groups
@@ -524,7 +596,12 @@ Item {
                     strip.groups = cards
                 if (op && !strip.customOrder) strip.offset = 0
                 const previous = strip.foreground
-                if (!strip.sameRow(front, previous)) strip.foreground = front
+                const switching = !strip.sameRow(front, previous)
+                if (switching) {
+                    for (const w of previous)
+                        if (!front.includes(w) && !w.deleted) previousStack.set(w, stack.indexOf(w))
+                    strip.foreground = front
+                }
                 // Restore the new group before minimizing the old one. This avoids
                 // KWin assigning focus to an unrelated client during the switch.
                 for (let j = front.length - 1; j >= 0; --j) {
@@ -538,6 +615,11 @@ Item {
                         strip.depart(w)
                     }
                 }
+                if (switching && front.length > 1 && front.some(w => !previous.includes(w))) {
+                    const order = front.filter(w => previousStack.has(w))
+                        .sort((a, b) => previousStack.get(a) - previousStack.get(b))
+                    for (const w of order) WM.Workspace.raiseWindow(w)
+                }
                 for (const group of cards) {
                     for (const w of group) {
                         if (w.minimized) continue
@@ -547,7 +629,7 @@ Item {
                     }
                 }
                 strip.ukeStageFlight = false
-                if ((op === joinAndTile || (op === dropWindow && front.includes(source))) &&
+                if ((op === joinAndTile || (op === dropWindow && tileOnAdd && front.includes(source))) &&
                     front.includes(target) && front.length > 1)
                     strip.arrange(front, previous)
                 if (op && front.length && (op !== select || owner(WM.Workspace.activeWindow) !== front[0]))
@@ -686,6 +768,10 @@ Item {
         }
         function onWindowRemoved(w) {
             root.detachedFrames.delete(w)
+            root.previousStack.delete(w)
+            for (const group of root.migratingGroups) group.remaining = group.remaining.filter(member => member !== w)
+            for (const rows of root.disconnected.values())
+                for (const row of rows) row.members = row.members.filter(member => member !== w)
             if (root.panels.includes(w)) Qt.callLater(root.trackPanels)
             if (root.popups.includes(w)) Qt.callLater(root.trackPopups)
             if (root.clients.includes(w)) {

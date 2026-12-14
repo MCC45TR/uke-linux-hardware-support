@@ -1,2 +1,2 @@
-module org.uke.stageplacement
-plugin ukestageplacement
+module org.uke.stageworkspace
+plugin ukestageworkspace

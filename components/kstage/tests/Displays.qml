@@ -61,7 +61,8 @@ Loader {
                 choose("unplugged-test-output")
                 break
             case 6:
-                test.check(!a.available && !b.available && root.clients.every(w => !w.minimized), "disconnected")
+                test.check(root.includesScreen(WM.Workspace.screenOrder[0]) &&
+                           !root.includesScreen(WM.Workspace.screenOrder[1]), "disconnected-uses-primary")
                 choose("all")
                 break
             case 7:

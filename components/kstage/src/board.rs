@@ -15,6 +15,23 @@ struct Board {
 }
 
 impl Board {
+    fn restore_groups(&mut self, relocated: &mut Vec<Group>) {
+        if relocated.is_empty() {
+            return;
+        }
+        let foreground = self.foreground().first().copied();
+        let members: HashSet<Id> = relocated.iter().flatten().copied().collect();
+        for row in &mut self.groups {
+            row.retain(|id| !members.contains(id));
+        }
+        self.groups.retain(|row| !row.is_empty());
+        self.groups.append(relocated);
+        if let Some(index) = foreground.and_then(|id| self.position(id)) {
+            let row = self.groups.remove(index);
+            self.groups.insert(0, row);
+        }
+    }
+
     fn position(&self, id: Id) -> Option<usize> {
         self.groups.iter().position(|g| g.contains(&id))
     }
@@ -195,6 +212,7 @@ impl SingleRows {
 pub struct Engine {
     board: Board,
     input: Vec<(Id, Id)>,
+    relocated: Vec<Group>,
     piles: SingleRows,
 }
 
@@ -214,9 +232,28 @@ pub extern "C" fn stage_add(engine: &mut Engine, id: Id, app: Id) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn stage_relocate(engine: &mut Engine, ids: *const Id, len: usize) {
+    // The calling Qt thread owns the list until the synchronous copy ends.
+    engine.relocated.push(std::slice::from_raw_parts(ids, len).to_vec());
+}
+
+#[repr(C)]
+pub struct StageRow {
+    pub members: *const Id,
+    pub count: usize,
+}
+
+#[no_mangle]
+pub extern "C" fn stage_saved_row(engine: &Engine, row: usize) -> StageRow {
+    engine.board.groups.get(row).map_or(StageRow { members: std::ptr::null(), count: 0 }, |members|
+        StageRow { members: members.as_ptr(), count: members.len() })
+}
+
+#[no_mangle]
 pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id: Id, source: Id, select_source: bool) -> usize {
     engine.board.reconcile(&engine.input, single);
     engine.input.clear();
+    engine.board.restore_groups(&mut engine.relocated);
     if select_source {
         engine.board.select(source, false);
     }
@@ -257,6 +294,16 @@ mod tests {
         let mut b = Board::default();
         b.reconcile(CLIENTS, false);
         b
+    }
+
+    #[test]
+    fn relocated_group_keeps_its_members_and_destination_focus() {
+        let mut b = board();
+        b.act(1, 2);
+        b.restore_groups(&mut vec![vec![3, 4]]);
+        assert_eq!(b.rows(), [vec![2], vec![1], vec![3, 4]]);
+        b.act(1, 3);
+        assert_eq!(b.rows(), [vec![3, 4], vec![2], vec![1]]);
     }
 
     #[test]

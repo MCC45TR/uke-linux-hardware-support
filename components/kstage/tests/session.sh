@@ -24,13 +24,15 @@ sed -i '/^                id: card$/a\                property alias testPile: p
 sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
 fixture=Session
 if [[ ${1:-} == --workspace ]]; then fixture=WorkspaceScope; fi
+if [[ ${1:-} == --native-feel ]]; then fixture=NativeFeel; fi
 export KSTAGE_DISTINCT=0
-if [[ ${1:-} == --workspace ]]; then export KSTAGE_DISTINCT=1; fi
+if [[ ${1:-} == --workspace || ${1:-} == --native-feel ]]; then export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --motion ]]; then fixture=Motion; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --tilt ]]; then fixture=Tilt; export KSTAGE_DISTINCT=1; fi
 export KSTAGE_FIXTURE=$fixture
 export KSTAGE_OUTPUTS=1
+if [[ ${1:-} == --native-feel ]]; then export KSTAGE_OUTPUTS=2; fi
 if [[ ${1:-} == --two-displays ]]; then fixture=Displays; export KSTAGE_OUTPUTS=2; fi
 cp "$src/tests/$fixture.qml" "$dir/contents/ui/Session.qml"
 printf '[Stage]\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
@@ -79,6 +81,28 @@ if [[ $KSTAGE_FIXTURE == Tilt ]]; then
     kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify false
     wait_tilt individual-tilt-from-settings "$1"
     kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify true
+fi
+if [[ $KSTAGE_FIXTURE == NativeFeel ]]; then
+    await_marker() {
+        for attempt in {1..70}; do
+            if grep -q "STAGE-PASS $1" "$2/kwin.log"; then return; fi
+            if grep -q STAGE-FAIL "$2/kwin.log"; then break; fi
+            sleep .1
+        done
+        tail -40 "$2/kwin.log"
+        return 1
+    }
+    await_marker disable-secondary-now "$1"
+    secondary=$(kscreen-doctor -j | jq -er '.outputs | sort_by(.priority) | .[1].name')
+    kscreen-doctor "output.$secondary.disable"
+    await_marker enable-secondary-now "$1"
+    kscreen-doctor "output.$secondary.enable"
+    await_marker rotate-secondary-now "$1"
+    kscreen-doctor "output.$secondary.rotation.left"
+    await_marker slow-motion-now "$1"
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 2
+    await_marker disable-motion-now "$1"
+    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 0
 fi
 for i in {1..150}; do
     grep -Eq 'STAGE-FAIL|STAGE-PASS unload' "$1/kwin.log" && break

@@ -250,7 +250,7 @@ class StageConfig final : public KCModule {
     QString display;
     bool limitDesktops, limitActivities, openTextDrops;
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
-    bool centerAddButton;
+    bool centerAddButton, keyboardNavigation, followPlasmaMotion;
     qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
@@ -301,6 +301,8 @@ public:
         settings->addItemBool("LimitDesktops", limitDesktops, true);
         settings->addItemBool("LimitActivities", limitActivities, true);
         settings->addItemBool("OpenTextDrops", openTextDrops, false);
+        settings->addItemBool("KeyboardNavigation", keyboardNavigation, true);
+        settings->addItemBool("FollowPlasmaMotion", followPlasmaMotion, true);
         settings->addItemInt("Edge", edge, 0);
         settings->addItemInt("EdgeAlignment", edgeAlignment, 1);
         settings->addItemString("Display", display, "all");
@@ -352,8 +354,8 @@ public:
         checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display");
         checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation");
         checkbox(general, "GroupButton", tr ? "Grubu kenara alma düğmesini göster" : "Show a button to move the group aside");
-        checkbox(general, "TileOnAdd", tr ? "+ ile eklerken pencereleri otomatik döşe" :
-                                             "Tile windows automatically when adding with +");
+        checkbox(general, "TileOnAdd", tr ? "Gruba eklerken pencereleri otomatik döşe" :
+                                             "Tile windows automatically when adding to a group");
         checkbox(general, "TouchEdge", tr ? "Seçilen kenardan içeri kaydırınca şeridi aç" : "Swipe from the selected edge to reveal the strip");
         auto *animation = new QWidget;
         auto *animationLayout = new QVBoxLayout(animation);
@@ -365,6 +367,7 @@ public:
         auto *effects = new KCoreConfigSkeleton(kwin, this);
         effects->setCurrentGroup("Plugins");
         effects->addItemBool("Motion", motion, false, "ukestageflowEnabled")->setWriteFlags(KConfigBase::Notify);
+        checkbox(general, "FollowPlasmaMotion", tr ? "Plasma’nın animasyon hızını izle" : "Follow Plasma’s animation speed");
         auto *timing = new QFormLayout;
         general->addLayout(timing);
         auto spin = [&](QFormLayout *form, const char *key, const QString &label, int lo, int hi,
@@ -446,8 +449,8 @@ public:
         placement->addRow(tr ? "Ekran" : "Display", new DisplayChoice(tr));
         checkbox(location, "ShowIcons", tr ? "Pencere simgelerini göster" : "Show window icons");
         checkbox(location, "Recent", tr ? "Son grupları seçilen kenarda göster" : "Show recent groups at the selected edge");
-        explain(location, tr ? "Birincil ekran seçimi Plasma ayarlarını izler. Seçtiğiniz ekran bağlı değilse şerit gizlenir. Diğer ekranlardaki pencereler olduğu gibi kalır."
-                             : "Primary display follows Plasma settings. If the selected display is disconnected, the strip stays hidden. Windows on other displays are left alone.");
+        explain(location, tr ? "Birincil ekran seçimi Plasma ayarlarını izler. Seçtiğiniz ekran bağlı değilse şerit geçici olarak birincil ekranda gösterilir. Diğer ekranlardaki pencereler olduğu gibi kalır."
+                             : "Primary display follows Plasma settings. If the selected display is disconnected, the strip temporarily uses the primary display. Windows on other displays are left alone.");
         checkbox(location, "LimitDesktops", tr ? "Yalnızca geçerli sanal masaüstünü göster" : "Show only the current virtual desktop");
         checkbox(location, "LimitActivities", tr ? "Yalnızca geçerli Plasma etkinliğini göster" : "Show only the current Plasma activity");
         location->addStretch();
@@ -544,6 +547,7 @@ public:
         action("UkeStageNext", tr ? "Önceki grup" : "Previous group");
         action("UkeStageDetach", tr ? "Pencereyi ayır" : "Detach window");
         action("UkeStageOverview", tr ? "Tüm Stage’ler" : "All Stages");
+        checkbox(keys, "KeyboardNavigation", tr ? "Stage genel bakışında klavyeyle gezin" : "Use keyboard navigation in the Stage overview");
         auto *openKeys = new QPushButton(QIcon::fromTheme("preferences-desktop-keyboard-shortcuts"),
                                          tr ? "KDE Kısayollar’ı aç" : "Open KDE Shortcuts");
         keys->addWidget(openKeys, 0, Qt::AlignLeft);

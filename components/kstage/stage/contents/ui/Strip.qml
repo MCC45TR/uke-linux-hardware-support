@@ -15,7 +15,9 @@ Window {
     property int offset: 0
     property bool revealed: false
     property bool dragging: false
-    readonly property bool tablet: Platform.Settings.tabletMode
+    property bool touched: false
+    property bool latchedTablet: false
+    readonly property bool tablet: dragging ? latchedTablet : Platform.Settings.tabletMode || touched
     property string orderScope: ""
     property bool customOrder: false
     property var menuClient: null
@@ -33,9 +35,9 @@ Window {
     property real ukeStageHeight: 0
     // The two effects run in separate JS engines. Only pass primitive values.
     property string ukeStageLayouts: ""
-    readonly property int ukeStageDuration: controller.transitionMs
+    readonly property int ukeStageDuration: controller.effectiveDuration
     readonly property int ukeStageEasing: controller.motionCurve
-    readonly property int motionTime: Kirigami.Units.longDuration > 0 ? (ukeStageMillis || ukeStageDuration) : 0
+    readonly property int motionTime: ukeStageMillis || ukeStageDuration
     onUkeStageDurationChanged: ukeStageMillis = 0
     readonly property int edge: controller.edge
     readonly property real alignment: controller.edgeAlignment / 2
@@ -324,9 +326,10 @@ Window {
         handingOff = false
         sorting = false
     }
-    function cancelInteraction() {
+    function cancelInteraction(animateReturn = false) {
         if (dragHandle) dragHandle.finish()
-        clearLift()
+        if (animateReturn && lifted && !lifted.deleted && motionTime > 0) dropLift(false, -1)
+        else clearLift()
         menuClient = null
         revealed = false
         panning = false
@@ -1152,6 +1155,7 @@ Window {
                     property real originY
                     property var chosen
                     property var pressedBadge: null
+                    property bool touchGrab: false
                     property bool pulled: false
                     property bool joining: false
                     property bool scrolling: false
@@ -1194,6 +1198,7 @@ Window {
                         joining = false
                         chosen = null
                         pressedBadge = null
+                        strip.touched = touchGrab
                         strip.dragging = false
                     }
                     Component.onDestruction: if (pressed) finish()
@@ -1218,6 +1223,8 @@ Window {
                         originY = strip.along(grab.x, grab.y)
                         strip.pointerY = originY
                         startOffset = strip.start
+                        touchGrab = mouse.source !== Qt.MouseEventNotSynthesized
+                        strip.latchedTablet = strip.tablet
                         strip.dragHandle = hit
                         strip.dragging = true
                         if (mouse.button === Qt.LeftButton) {
@@ -1235,7 +1242,7 @@ Window {
                             armDrag.stop()
                             holdMenu.stop()
                         }
-                        const direct = mouse.source === Qt.MouseEventNotSynthesized || strip.count === strip.groups.length
+                        const direct = !touchGrab || strip.count === strip.groups.length
                         if (!scrolling && !reordering && Math.abs(dy) > 10 &&
                             (armed || (direct && Math.abs(dy) > Math.abs(dx) && !canDrop(mouse)))) {
                             strip.menuClient = null
