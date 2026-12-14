@@ -57,8 +57,8 @@ void stage_free(Engine *);
 void stage_add(Engine *, quint32, quint32, bool);
 bool stage_is_separated(const Engine *, quint32);
 size_t stage_apply(Engine *, bool, quint32, quint32, quint32, bool);
-quint32 stage_member(const Engine *, size_t, size_t);
 struct StageRow { const quint32 *members; size_t count; };
+StageRow stage_row(const Engine *, size_t);
 StageRow stage_saved_row(const Engine *, size_t);
 void stage_relocate(Engine *, const quint32 *, size_t);
 }
@@ -409,7 +409,11 @@ class CardStageModel : public QObject {
     Q_OBJECT
     Q_PROPERTY(double animationFactor READ animationFactor NOTIFY animationFactorChanged)
     using Handle = std::unique_ptr<Engine, decltype(&stage_free)>;
-    std::map<QString, Handle> boards;
+    struct ScopeBoard {
+        Handle engine;
+        QString orderKey;
+    };
+    std::map<QString, ScopeBoard> boards;
     QHash<QObject *, quint32> ids;
     QSet<QObject *> parked;
     QSet<QObject *> placed;
@@ -424,18 +428,27 @@ class CardStageModel : public QObject {
         return QString::fromLatin1(QCryptographicHash::hash(value.toUtf8(), QCryptographicHash::Sha256).toHex());
     }
 
+    QString orderKey(const QString &scope) {
+        auto board = boards.find(scope);
+        if (board == boards.end()) return fingerprint(scope);
+        auto &key = board->second.orderKey;
+        if (key.isEmpty()) key = fingerprint(scope);
+        return key;
+    }
+
     quint32 identify(QObject *window) {
-        if (!ids.contains(window)) {
-            ids.insert(window, ++serial);
-            connect(window, &QObject::destroyed, this, [this, window] {
-                parked.remove(window);
-                placed.remove(window);
-                separated.remove(window);
-                positions.remove(window);
-                ids.remove(window);
-            });
-        }
-        return ids.value(window);
+        const auto existing = ids.constFind(window);
+        if (existing != ids.cend()) return existing.value();
+        const auto id = ++serial;
+        ids.insert(window, id);
+        connect(window, &QObject::destroyed, this, [this, window] {
+            parked.remove(window);
+            placed.remove(window);
+            separated.remove(window);
+            positions.remove(window);
+            ids.remove(window);
+        });
+        return id;
     }
 
 public:
@@ -455,9 +468,10 @@ public:
         for (auto id = ids.cbegin(); id != ids.cend(); ++id) windows.insert(id.value(), id.key());
         QVariantList groups;
         for (size_t index = 0; ; ++index) {
-            const auto view = stage_saved_row(it->second.get(), index);
+            const auto view = stage_saved_row(it->second.engine.get(), index);
             if (!view.count) break;
             QVariantList row;
+            row.reserve(view.count);
             for (size_t i = 0; i < view.count; ++i)
                 if (auto *window = windows.value(view.members[i])) row.append(QVariant::fromValue(window));
             if (!row.isEmpty()) groups.append(QVariant(row));
@@ -524,10 +538,11 @@ public:
         apps.sort();
         return apps.isEmpty() ? QString() : fingerprint(apps.join(QChar(0)));
     }
-    Q_INVOKABLE QStringList order(const QString &scope, bool remember) const {
-        if (sessionOrder.contains(scope)) return sessionOrder.value(scope);
+    Q_INVOKABLE QStringList order(const QString &scope, bool remember) {
+        const auto active = sessionOrder.constFind(scope);
+        if (active != sessionOrder.cend()) return active.value();
         if (!remember) return {};
-        return watcher->config()->group("CardOrder").readEntry(fingerprint(scope), QStringList{});
+        return watcher->config()->group("CardOrder").readEntry(orderKey(scope), QStringList{});
     }
     Q_INVOKABLE void setOrder(const QString &scope, QStringList keys, bool remember) {
         keys.removeAll(QString());
@@ -537,8 +552,9 @@ public:
         if (!remember) return;
         auto config = watcher->config();
         auto group = config->group("CardOrder");
-        if (keys.isEmpty()) group.deleteEntry(fingerprint(scope));
-        else group.writeEntry(fingerprint(scope), keys.mid(0, 128));
+        const auto key = orderKey(scope);
+        if (keys.isEmpty()) group.deleteEntry(key);
+        else group.writeEntry(key, keys.mid(0, 128));
         syncStageConfig(*config);
     }
     Q_INVOKABLE bool firstPlacement(QObject *window) {
@@ -617,9 +633,9 @@ public:
         auto board = boards.find(scope);
         if (board == boards.end()) {
             if (boards.size() >= 64) boards.erase(boards.begin());
-            board = boards.emplace(scope, Handle(stage_new(), stage_free)).first;
+            board = boards.emplace(scope, ScopeBoard{Handle(stage_new(), stage_free), {}}).first;
         }
-        Engine *engine = board->second.get();
+        Engine *engine = board->second.engine.get();
         QHash<quint32, QObject *> live;
         QHash<QString, quint32> apps;
         live.reserve(clients.size());
@@ -632,8 +648,16 @@ public:
             if (!name.isEmpty() && i < contexts.size()) name += QChar(0) + contexts[i];
             const auto id = identify(window);
             live.insert(id, window);
-            if (!apps.contains(name)) apps.insert(name, apps.size() + 1);
-            stage_add(engine, id, name.isEmpty() ? 0 : apps[name], separated.contains(window));
+            quint32 app = 0;
+            if (!name.isEmpty()) {
+                const auto existing = apps.constFind(name);
+                if (existing != apps.cend()) app = existing.value();
+                else {
+                    app = apps.size() + 1;
+                    apps.insert(name, app);
+                }
+            }
+            stage_add(engine, id, app, separated.contains(window));
         }
         for (const auto &entry : relocated) {
             const auto row = entry.toList();
@@ -654,9 +678,11 @@ public:
         QVariantList rows;
         rows.reserve(count);
         for (size_t i = 0; i < count; ++i) {
+            const auto view = stage_row(engine, i);
             QVariantList row;
-            for (size_t j = 0; auto id = stage_member(engine, i, j); ++j)
-                row << QVariant::fromValue(live.value(id));
+            row.reserve(view.count);
+            for (size_t j = 0; j < view.count; ++j)
+                row << QVariant::fromValue(live.value(view.members[j]));
             rows.append(QVariant(row));
         }
         return rows;

@@ -264,10 +264,18 @@ pub struct StageRow {
     pub count: usize,
 }
 
+impl StageRow {
+    fn from_group(group: Option<&Group>) -> Self {
+        group.map_or(Self { members: std::ptr::null(), count: 0 }, |members| Self {
+            members: members.as_ptr(),
+            count: members.len(),
+        })
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn stage_saved_row(engine: &Engine, row: usize) -> StageRow {
-    engine.board.groups.get(row).map_or(StageRow { members: std::ptr::null(), count: 0 }, |members|
-        StageRow { members: members.as_ptr(), count: members.len() })
+    StageRow::from_group(engine.board.groups.get(row))
 }
 
 #[no_mangle]
@@ -293,23 +301,31 @@ pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id
     engine.board.parked().len() + 1
 }
 
+// Qt copies each borrowed row before the next stage_apply or stage_free.
 #[no_mangle]
-pub extern "C" fn stage_member(engine: &Engine, row: usize, col: usize) -> Id {
-    let board = &engine.board;
-    let members = if !engine.piles.rows.is_empty() {
-        engine.piles.rows.get(row).map(Vec::as_slice)
-    } else if row == 0 {
-        Some(board.foreground())
+pub extern "C" fn stage_row(engine: &Engine, row: usize) -> StageRow {
+    let group = if !engine.piles.rows.is_empty() {
+        engine.piles.rows.get(row)
     } else {
-        board.parked().get(row - 1).map(Vec::as_slice)
+        row.checked_sub(usize::from(engine.board.desktop))
+            .and_then(|index| engine.board.groups.get(index))
     };
-    members.and_then(|group| group.get(col)).copied().unwrap_or(0)
+    StageRow::from_group(group)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     const CLIENTS: &[(Id, Id)] = &[(1,10),(2,20),(3,10),(4,30)];
+
+    fn stage_member(engine: &Engine, row: usize, col: usize) -> Id {
+        let view = stage_row(engine, row);
+        if col >= view.count {
+            return 0;
+        }
+        // The engine is still borrowed and col is inside the returned row.
+        unsafe { *view.members.add(col) }
+    }
 
     #[test]
     fn split_preserves_focus_and_separates_same_app_windows() {
