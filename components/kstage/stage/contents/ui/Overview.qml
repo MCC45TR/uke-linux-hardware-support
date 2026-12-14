@@ -203,9 +203,28 @@ FocusScope {
             onClicked: overview.controller.closeOverview()
         }
 
+        DisplayMap {
+            id: displayMap
+            anchors.top: closeButton.bottom
+            anchors.topMargin: visible ? Kirigami.Units.smallSpacing : 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            displays: overview.primary ? overview.controller.overviewSections : []
+            here: overview.controller.overviewScreen
+            keyboardNavigation: overview.keyboardNavigation
+            turkish: overview.turkish
+            visible: displays.length > 1 && parent.height >= Kirigami.Units.gridUnit * 16
+            height: visible ? implicitHeight : 0
+            onSelected: index => {
+                const section = sections.itemAt(index)
+                if (section)
+                    scroll.contentItem.contentY = Math.max(0, Math.min(section.y, scroll.contentHeight - scroll.availableHeight))
+            }
+        }
+
         Controls.ScrollView {
             id: scroll
-            anchors.top: closeButton.bottom
+            anchors.top: displayMap.bottom
             anchors.topMargin: Kirigami.Units.largeSpacing
             anchors.left: parent.left
             anchors.right: parent.right
@@ -225,16 +244,40 @@ FocusScope {
                         id: section
                         required property var modelData
                         readonly property bool managed: modelData.managed
+                        readonly property bool current: modelData.name === overview.controller.overviewScreen
                         property alias cards: cards
                         width: parent.width
                         spacing: Kirigami.Units.smallSpacing
 
-                        Controls.Label {
+                        Rectangle {
                             width: parent.width
-                            text: section.modelData.name
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.bold: true
+                            height: displayHeading.implicitHeight + Kirigami.Units.smallSpacing * 2
+                            radius: Kirigami.Units.cornerRadius
+                            color: Kirigami.Theme.alternateBackgroundColor
+                            border.width: 1
+                            border.color: section.current ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
+
+                            Kirigami.Icon {
+                                id: displayIcon
+                                anchors.left: parent.left
+                                anchors.leftMargin: Kirigami.Units.smallSpacing
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: "video-display"
+                                width: Kirigami.Units.iconSizes.small
+                                height: width
+                            }
+                            Controls.Label {
+                                id: displayHeading
+                                anchors.left: displayIcon.right
+                                anchors.right: parent.right
+                                anchors.margins: Kirigami.Units.smallSpacing
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: (section.current ? (overview.turkish ? "Bu ekran" : "This display") :
+                                    (overview.turkish ? "Diğer ekran" : "Other display")) + " · " + section.modelData.name
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                font.bold: true
+                            }
                         }
 
                         Controls.Label {
@@ -342,6 +385,20 @@ FocusScope {
                                                         (overview.turkish ? "Sabitlemeyi kaldır" : "Release pinned window") :
                                                         (overview.turkish ? "Stage’ler arasında görünür tut" : "Keep visible across Stages")
                                                     onClicked: overview.controller.togglePin(preview.modelData)
+                                                }
+
+                                                Controls.ToolButton {
+                                                    anchors.top: parent.top
+                                                    anchors.left: parent.left
+                                                    anchors.margins: card.gap
+                                                    visible: preview.live && card.windows[0] === preview.modelData &&
+                                                        section.modelData.splitTargets.includes(preview.modelData)
+                                                    display: Controls.AbstractButton.IconOnly
+                                                    icon.name: "edit-cut"
+                                                    text: overview.turkish ? "Stage’i dağıt" : "Split Stage"
+                                                    Controls.ToolTip.visible: hovered
+                                                    Controls.ToolTip.text: text
+                                                    onClicked: overview.controller.request(overview.controller.splitStage, preview.modelData)
                                                 }
 
                                                 DragHandler {

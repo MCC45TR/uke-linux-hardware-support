@@ -54,7 +54,8 @@ extern "C" {
 struct Engine;
 Engine *stage_new();
 void stage_free(Engine *);
-void stage_add(Engine *, quint32, quint32);
+void stage_add(Engine *, quint32, quint32, bool);
+bool stage_is_separated(const Engine *, quint32);
 size_t stage_apply(Engine *, bool, quint32, quint32, quint32, bool);
 quint32 stage_member(const Engine *, size_t, size_t);
 struct StageRow { const quint32 *members; size_t count; };
@@ -412,6 +413,7 @@ class CardStageModel : public QObject {
     QHash<QObject *, quint32> ids;
     QSet<QObject *> parked;
     QSet<QObject *> placed;
+    QSet<QObject *> separated;
     struct Position { QVariant original; QRectF centered; };
     QHash<QObject *, Position> positions;
     quint32 serial = 0;
@@ -428,6 +430,7 @@ class CardStageModel : public QObject {
             connect(window, &QObject::destroyed, this, [this, window] {
                 parked.remove(window);
                 placed.remove(window);
+                separated.remove(window);
                 positions.remove(window);
                 ids.remove(window);
             });
@@ -544,6 +547,12 @@ public:
         if (window->setProperty("frameGeometry", geometry))
             positions.insert(window, {original, geometry});
     }
+    Q_INVOKABLE QRectF restoredFrame(KWin::Window *window) const {
+        return window ? QRectF(window->geometryRestore()) : QRectF();
+    }
+    Q_INVOKABLE void restoreMaximize(KWin::Window *window, int mode, const QRectF &frame) {
+        if (window) window->maximize(static_cast<KWin::MaximizeMode>(mode), frame);
+    }
     Q_INVOKABLE void prepareFlight(KWin::Window *window, const QRectF &rect, int duration, int curve) {
         if (window && window->effectWindow() && rect.isValid())
             window->effectWindow()->setData(stageFlightRole,
@@ -618,7 +627,7 @@ public:
             const auto id = identify(window);
             live.insert(id, window);
             if (!apps.contains(name)) apps.insert(name, apps.size() + 1);
-            stage_add(engine, id, name.isEmpty() ? 0 : apps[name]);
+            stage_add(engine, id, name.isEmpty() ? 0 : apps[name], separated.contains(window));
         }
         for (const auto &entry : relocated) {
             const auto row = entry.toList();
@@ -631,6 +640,11 @@ public:
             if (!members.isEmpty()) stage_relocate(engine, members.constData(), members.size());
         }
         const auto count = stage_apply(engine, single, action, ids.value(target), ids.value(source), selectSource);
+        if (action == 8) {
+            // Keep explicitly split windows separate when their display or workspace changes.
+            for (auto it = live.cbegin(); it != live.cend(); ++it)
+                if (stage_is_separated(engine, it.key())) separated.insert(it.value());
+        }
         QVariantList rows;
         rows.reserve(count);
         for (size_t i = 0; i < count; ++i) {

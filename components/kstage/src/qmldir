@@ -1,2 +1,2 @@
-module org.uke.stagecontinuity
-plugin ukestagecontinuity
+module org.uke.stagetools
+plugin ukestagetools

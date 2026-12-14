@@ -10,6 +10,7 @@ type Group = Vec<Id>;
 struct Board {
     groups: Vec<Group>,
     apps: HashMap<Id, Id>,
+    separated: HashSet<Id>,
     desktop: bool,
     single: bool,
 }
@@ -43,6 +44,7 @@ impl Board {
         }
         self.apps.clear();
         self.apps.extend(entries.iter().copied());
+        self.separated.retain(|id| self.apps.contains_key(id));
         let mut retained = 0;
         self.groups.retain_mut(|group| {
             group.retain(|id| self.apps.contains_key(id));
@@ -58,7 +60,7 @@ impl Board {
             for &id in group {
                 assigned.insert(id);
                 let app = self.apps[&id];
-                if !single && app != 0 {
+                if !single && app != 0 && !(group.len() == 1 && self.separated.contains(&id)) {
                     first_group_by_app.entry(app).or_insert(index);
                 }
             }
@@ -68,7 +70,8 @@ impl Board {
             if !assigned.insert(id) {
                 continue;
             }
-            let index = if let Some(&index) = first_group_by_app.get(&app) {
+            let group = first_group_by_app.get(&app).filter(|_| !self.separated.contains(&id));
+            let index = if let Some(&index) = group {
                 self.groups[index].push(id);
                 index
             } else {
@@ -77,7 +80,7 @@ impl Board {
                 index
             };
             let actual_app = self.apps[&id];
-            if !single && actual_app != 0 {
+            if !single && actual_app != 0 && !self.separated.contains(&id) {
                 let first = first_group_by_app.entry(actual_app).or_insert(index);
                 *first = (*first).min(index);
             }
@@ -93,12 +96,13 @@ impl Board {
             group.append(&mut self.groups.remove(0));
         } else if self.single && !self.desktop && i != 0 && group.len() == 1
             && self.groups[0].len() == 1 && self.apps[&id] != 0
+            && !self.separated.contains(&id) && !self.separated.contains(&self.groups[0][0])
             && self.apps[&id] == self.apps[&self.groups[0][0]]
         {
             // Rotate a pile instead of alternating its two most recent windows.
             let previous = self.groups.remove(0);
             let end = self.groups.iter().rposition(|g| {
-                g.len() == 1 && self.apps[&g[0]] == self.apps[&id]
+                g.len() == 1 && !self.separated.contains(&g[0]) && self.apps[&g[0]] == self.apps[&id]
             }).map_or(0, |n| n + 1);
             self.groups.insert(end, previous);
         }
@@ -123,6 +127,15 @@ impl Board {
                 let i = usize::from(!self.desktop);
                 if let Some(g) = self.groups.get(i) {
                     self.select(g[0], false);
+                }
+            }
+            8 => {
+                if let Some(index) = self.position(id) {
+                    if self.groups[index].len() > 1 {
+                        let members = self.groups.remove(index);
+                        self.separated.extend(members.iter().copied());
+                        self.groups.splice(index..index, members.into_iter().map(|member| vec![member]));
+                    }
                 }
             }
             _ => {}
@@ -189,7 +202,7 @@ impl SingleRows {
         let mut count = 1;
         // The next window of each application stays at the front of its pile.
         for group in board.parked() {
-            if group.len() == 1 {
+            if group.len() == 1 && !board.separated.contains(&group[0]) {
                 let app = board.apps[&group[0]];
                 if app != 0 {
                     let index = *self.by_app.entry(app).or_insert(count);
@@ -227,8 +240,16 @@ pub unsafe extern "C" fn stage_free(engine: *mut Engine) {
 }
 
 #[no_mangle]
-pub extern "C" fn stage_add(engine: &mut Engine, id: Id, app: Id) {
+pub extern "C" fn stage_add(engine: &mut Engine, id: Id, app: Id, separated: bool) {
     engine.input.push((id, app));
+    if separated {
+        engine.board.separated.insert(id);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn stage_is_separated(engine: &Engine, id: Id) -> bool {
+    engine.board.separated.contains(&id)
 }
 
 #[no_mangle]
@@ -289,6 +310,26 @@ pub extern "C" fn stage_member(engine: &Engine, row: usize, col: usize) -> Id {
 mod tests {
     use super::*;
     const CLIENTS: &[(Id, Id)] = &[(1,10),(2,20),(3,10),(4,30)];
+
+    #[test]
+    fn split_preserves_focus_and_separates_same_app_windows() {
+        for single in [false, true] {
+            let mut board = Board::default();
+            board.reconcile(&[(1, 10), (2, 20), (3, 10), (4, 30)], single);
+            if single {
+                board.act(2, 3);
+                board.act(1, 1);
+            }
+            board.act(1, 2);
+            board.act(8, 3);
+            assert_eq!(board.rows(), vec![vec![2], vec![1], vec![3], vec![4]]);
+            board.reconcile(&[(1, 10), (2, 20), (3, 10), (4, 30), (5, 10)], single);
+            assert_eq!(board.rows(), vec![vec![2], vec![1], vec![3], vec![4], vec![5]]);
+            board.act(2, 1);
+            board.act(8, 1);
+            assert_eq!(board.rows(), vec![vec![1], vec![2], vec![3], vec![4], vec![5]]);
+        }
+    }
 
     fn board() -> Board {
         let mut b = Board::default();

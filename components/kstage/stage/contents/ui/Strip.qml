@@ -22,6 +22,8 @@ Window {
     property string orderScope: ""
     property bool customOrder: false
     property var menuClient: null
+    property bool menuCanCompare: false
+    property bool menuCanSplit: false
     property real menuY: 0
     readonly property bool menuOpen: !!menuClient && !menuClient.deleted && menuClient.minimized
     property int dragFrom: -1
@@ -50,7 +52,8 @@ Window {
     readonly property int preferredCardWidth: Math.min(Math.max(72, Math.floor(area.width / 4)),
         Math.round(Math.max(86, Math.min(164, area.width * 0.075)) * controller.previewScale / 100))
     readonly property int preferredCardHeight: Math.max(tablet ? 128 : 108, Math.round(preferredCardWidth * 0.88))
-    readonly property int footer: controller.groupButton && foreground.length > 1 ?
+    readonly property bool comparing: controller.comparison?.screen === output
+    readonly property int footer: comparing || (controller.groupButton && foreground.length > 1) ?
         Math.min(horizontal ? (tablet ? 116 : 96) : (tablet ? 64 : 56),
                  groups.length ? Math.floor(length / 3) : length) : 0
     readonly property int spacing: Math.min(controller.spacing, Math.max(0, Math.floor((length - footer) / 6)))
@@ -249,7 +252,7 @@ Window {
     readonly property bool available: count > 0 || footer > 0
     readonly property bool wanted: controller.running && !controller.locked && available && !fullscreen && !blocked &&
         !controller.overviewScreen &&
-        (movingHere || (showExternalDrop && controller.fileDrag.panelTask) || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
+        (comparing || movingHere || (showExternalDrop && controller.fileDrag.panelTask) || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "KStage"
@@ -497,6 +500,8 @@ Window {
     function showActions(client, y) {
         if (!client || client.deleted || !client.minimized) return
         menuY = y
+        menuCanCompare = !!controller.comparisonPlan(client, strip)
+        menuCanSplit = controller.stageMembers(client, strip).length > 1
         menuClient = client
         closeMenu.restart()
     }
@@ -523,7 +528,7 @@ Window {
         color: "transparent"
         visible: strip.menuOpen && strip.wanted
         width: Math.max(1, Math.min(264, strip.area.width - (strip.horizontal ? 0 : strip.cardWidth + 20)))
-        height: menuRows.height + 12
+        height: Math.min(menuRows.height + 12, strip.area.height)
         x: Math.max(strip.area.x, Math.min(strip.area.x + strip.area.width - width, strip.x +
                (strip.horizontal ? strip.menuY - width / 2 : strip.farSide ? strip.width - strip.cardWidth - width - 8 : strip.cardWidth + 8)))
         y: Math.max(strip.area.y, Math.min(strip.area.y + strip.area.height - height, strip.y +
@@ -536,6 +541,7 @@ Window {
             if (action === -3) return strip.controller.toggleOverview(strip.output)
             if (!client || client.deleted) return
             if (action === -4) return strip.controller.togglePin(client)
+            if (action === -5) return strip.controller.compareWith(client)
             if (action === -1) {
                 if (client.closeable) client.closeWindow()
             } else if (action === -2) {
@@ -552,65 +558,81 @@ Window {
             radius: 12
             color: Kirigami.Theme.backgroundColor
             border.color: Kirigami.Theme.disabledTextColor
-            Column {
-                id: menuRows
-                x: 6
-                y: 6
-                width: parent.width - 12
-                Text {
-                    width: parent.width
-                    leftPadding: 12
-                    rightPadding: 12
-                    height: 34
-                    verticalAlignment: Text.AlignVCenter
-                    text: strip.menuClient ? strip.menuClient.caption : ""
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    color: Kirigami.Theme.disabledTextColor
-                }
-                Repeater {
-                    model: [
-                        { label: menu.tr ? "Aç" : "Open", icon: "window-restore", action: strip.controller.select },
-                        { label: menu.tr ? "Yan yana aç" : "Open side by side", icon: "view-split-left-right", action: strip.controller.joinAndTile },
-                        { label: menu.tr ? "Gruba ekle" : "Add to group", icon: "list-add", action: strip.controller.join },
-                        { label: menu.tr ? "Stage’ler arasında görünür tut" : "Keep visible across Stages",
-                          icon: "window-pin", action: -4 },
-                        { label: menu.tr ? "Tüm Stage’ler" : "All Stages", icon: "view-grid", action: -3 },
-                        { label: menu.tr ? "Sırayı sıfırla" : "Reset order", icon: "edit-undo", action: -2 },
-                        { label: menu.tr ? "Pencereyi kapat" : "Close window", icon: "window-close", action: -1 }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: menuRows.width
-                        height: strip.tablet ? 58 : 46
-                        radius: 7
-                        visible: modelData.action === -3 || modelData.action === -4 || (modelData.action === -2 ? strip.customOrder :
-                            modelData.action === -1 ? !!strip.menuClient && strip.menuClient.closeable :
-                            modelData.action === strip.controller.select || strip.foreground.length > 0)
-                        color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightColor : "transparent"
-                        Accessible.role: Accessible.MenuItem
-                        Accessible.name: modelData.label
-                        Accessible.onPressAction: menu.invoke(modelData.action)
-                        Kirigami.Icon {
-                            source: modelData.icon
-                            x: 12
-                            width: 22
-                            height: width
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Text {
-                            x: 48
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.label
-                            color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightedTextColor :
-                                modelData.action === -1 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                        }
-                        MouseArea {
-                            id: menuHit
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onEntered: closeMenu.restart()
-                            onClicked: menu.invoke(modelData.action)
+            Flickable {
+                id: menuScroll
+                anchors.fill: parent
+                anchors.margins: 6
+                contentWidth: width
+                contentHeight: menuRows.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                onVisibleChanged: if (visible) contentY = 0
+                Column {
+                    id: menuRows
+                    width: menuScroll.width
+                    Text {
+                        width: parent.width
+                        leftPadding: 12
+                        rightPadding: 12
+                        height: 34
+                        verticalAlignment: Text.AlignVCenter
+                        text: strip.menuClient ? strip.menuClient.caption : ""
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    Repeater {
+                        model: [
+                            { label: menu.tr ? "Aç" : "Open", icon: "window-restore", action: strip.controller.select },
+                            { label: menu.tr ? "Geçici yan yana göster" : "Show side by side",
+                              icon: "view-split-left-right", action: -5 },
+                            { label: menu.tr ? "Birleştir ve döşe" : "Merge and tile", icon: "view-grid", action: strip.controller.joinAndTile },
+                            { label: menu.tr ? "Gruba ekle" : "Add to group", icon: "list-add", action: strip.controller.join },
+                            { label: menu.tr ? "Stage’ler arasında görünür tut" : "Keep visible across Stages",
+                              icon: "window-pin", action: -4 },
+                            { label: menu.tr ? "Stage’i dağıt" : "Split Stage",
+                              icon: "edit-cut", action: strip.controller.splitStage },
+                            { label: menu.tr ? "Tüm Stage’ler" : "All Stages", icon: "view-grid", action: -3 },
+                            { label: menu.tr ? "Sırayı sıfırla" : "Reset order", icon: "edit-undo", action: -2 },
+                            { label: menu.tr ? "Pencereyi kapat" : "Close window", icon: "window-close", action: -1 }
+                        ]
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: menuRows.width
+                            height: strip.tablet ? 58 : 46
+                            radius: 7
+                            visible: modelData.action === -3 || modelData.action === -4 || (modelData.action === -2 ? strip.customOrder :
+                                modelData.action === -1 ? !!strip.menuClient && strip.menuClient.closeable :
+                                modelData.action === -5 ? strip.menuCanCompare :
+                                modelData.action === strip.controller.splitStage ? strip.menuCanSplit :
+                                modelData.action === strip.controller.select || strip.foreground.length > 0)
+                            color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightColor : "transparent"
+                            Accessible.role: Accessible.MenuItem
+                            Accessible.name: modelData.label
+                            Accessible.onPressAction: menu.invoke(modelData.action)
+                            Kirigami.Icon {
+                                source: modelData.icon
+                                x: 12
+                                width: 22
+                                height: width
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Text {
+                                x: 48
+                                width: parent.width - x - 8
+                                elide: Text.ElideRight
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.label
+                                color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightedTextColor :
+                                    modelData.action === -1 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                            }
+                            MouseArea {
+                                id: menuHit
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onEntered: closeMenu.restart()
+                                onClicked: menu.invoke(modelData.action)
+                            }
                         }
                     }
                 }
@@ -768,6 +790,29 @@ Window {
                                      Math.round(area.y + (area.height - w.height) / 2 + (horizontal ? shift : 0)),
                                      w.width, w.height))
     }
+    function comparisonLayout(windows, bounds) {
+        const columns = Math.ceil(Math.sqrt(windows.length))
+        const rows = Math.ceil(windows.length / columns)
+        const gap = 8
+        const layout = []
+        for (let i = 0; i < windows.length; ++i) {
+            const window = windows[i]
+            if (!window.moveable || window.fullScreen || window.move || window.resize) return null
+            const row = Math.floor(i / columns)
+            const col = i % columns
+            const across = Math.min(columns, windows.length - row * columns)
+            const cellWidth = Math.floor((bounds.width - gap) / across)
+            const cellHeight = Math.floor((bounds.height - gap) / rows)
+            const width = window.resizeable ? cellWidth - gap : window.width
+            const height = window.resizeable ? cellHeight - gap : window.height
+            if (width > cellWidth - gap || height > cellHeight - gap || width < Math.max(1, window.minSize.width) ||
+                height < Math.max(1, window.minSize.height)) return null
+            const x = Math.round(bounds.x + gap + col * cellWidth + (cellWidth - gap - width) / 2)
+            const y = Math.round(bounds.y + gap + row * cellHeight + (cellHeight - gap - height) / 2)
+            layout.push({ window, rect: Qt.rect(x, y, width, height) })
+        }
+        return layout
+    }
     function arrange(front, oldFront) {
         // Keep the previous group on the left. Only an explicit + reflows it.
         const previous = oldFront.filter(w => front.includes(w))
@@ -882,6 +927,7 @@ Window {
             Accessible.name: parkLabel.text
             Accessible.onPressAction: parkGroup.park()
             function park() {
+                if (strip.comparing) return strip.controller.closeComparison()
                 if (strip.foreground.length < 2) return
                 strip.revealed = false
                 strip.controller.request(strip.controller.desktop, strip.foreground[0])
@@ -894,7 +940,8 @@ Window {
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 9
                 readonly property bool turkish: Qt.locale().name.startsWith("tr")
-                text: strip.movingHere ? (turkish ? "Ayır" : "Detach") : (turkish ? "Kenara al" : "Set aside")
+                text: strip.comparing ? (turkish ? "Yan yanayı kapat" : "End side by side") :
+                    strip.movingHere ? (turkish ? "Ayır" : "Detach") : (turkish ? "Kenara al" : "Set aside")
                 color: parkGroup.hot ? Kirigami.Theme.highlightedTextColor : "white"
             }
             MouseArea {

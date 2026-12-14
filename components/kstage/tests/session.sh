@@ -15,7 +15,7 @@ ln -s "$src/effect" "$XDG_DATA_HOME/kwin/effects/ukestageflow"
 sed -i "s/Stage { id: stageController }/property var stageController: testController.item\n    Session { id: testController; property var testScene: scene }/" "$dir/contents/ui/main.qml"
 sed -i '/^    id: root$/a\    property alias testStrips: strips' "$dir/contents/ui/Stage.qml"
 sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/contents/ui/Stage.qml"
-sed -i '/^    id: overview$/a\    property alias testSections: sections' "$dir/contents/ui/Overview.qml"
+sed -i '/^    id: overview$/a\    property alias testSections: sections\n    property alias testDisplayMap: displayMap' "$dir/contents/ui/Overview.qml"
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testCards: cards\n    property alias testPark: parkGroup\n    property alias testParkLabel: parkLabel' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testViewport: viewport' "$dir/contents/ui/Strip.qml"
@@ -26,11 +26,13 @@ fixture=Session
 if [[ ${1:-} == --workspace ]]; then fixture=WorkspaceScope; fi
 if [[ ${1:-} == --native-feel ]]; then fixture=NativeFeel; fi
 if [[ ${1:-} == --continuity ]]; then fixture=Continuity; fi
+if [[ ${1:-} == --stage-tools ]]; then fixture=StageTools; fi
 export KSTAGE_DISTINCT=0
 if [[ ${1:-} == --workspace || ${1:-} == --native-feel || ${1:-} == --continuity ]]; then export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --motion ]]; then fixture=Motion; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --tilt ]]; then fixture=Tilt; export KSTAGE_DISTINCT=1; fi
+if [[ ${1:-} == --stage-tools ]]; then export KSTAGE_DISTINCT=1; fi
 export KSTAGE_FIXTURE=$fixture
 export KSTAGE_OUTPUTS=1
 if [[ ${1:-} == --native-feel ]]; then export KSTAGE_OUTPUTS=2; fi

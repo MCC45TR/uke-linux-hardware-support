@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.16.0
+Version:        2.17.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -64,6 +64,10 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.17.0-1
+- Compare two Stages temporarily, cycle their windows and split grouped windows into separate Stages.
+- Show display positions and identify the current display in All Stages.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.16.0-1
 - Restore Stages after a canceled file drag.
 - Keep pinned windows visible and move Stages as groups across display changes.

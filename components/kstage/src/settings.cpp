@@ -552,6 +552,8 @@ public:
         action("UkeStageDetach", tr ? "Pencereyi ayır" : "Detach window");
         action("UkeStageOverview", tr ? "Tüm Stage’ler" : "All Stages");
         action("UkeStagePin", tr ? "Pencereyi Stage’ler arasında görünür tut" : "Keep window visible across Stages");
+        action("UkeStageWindowNext", tr ? "Stage’deki sonraki pencere" : "Next window in Stage");
+        action("UkeStageWindowPrevious", tr ? "Stage’deki önceki pencere" : "Previous window in Stage");
         checkbox(keys, "KeyboardNavigation", tr ? "Stage genel bakışında klavyeyle gezin" : "Use keyboard navigation in the Stage overview");
         auto *openKeys = new QPushButton(QIcon::fromTheme("preferences-desktop-keyboard-shortcuts"),
                                          tr ? "KDE Kısayollar’ı aç" : "Open KDE Shortcuts");

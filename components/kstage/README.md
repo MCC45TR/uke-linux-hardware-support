@@ -1,4 +1,4 @@
-# KStage 2.16.0
+# KStage 2.17.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -76,12 +76,23 @@ animation. For third-party minimize effects use Plasma's Animations page.
   plain-text application. The setting starts off.
 - Open **All Stages** from a card's context menu or assign its shortcut in KDE
   Shortcuts. This shows the current virtual desktop on every attached display
-  together, including displays outside the configured strip placement. Click a
-  window to open it, or drag it onto a different group on a KStage-managed display.
+  together, including displays outside the configured strip placement. When
+  multiple displays are attached, their map follows the physical arrangement in
+  Plasma settings. Click a display in the map to go to its Stage section.
+  Click a window to open it, or drag it onto a different group on a KStage-managed display.
   Use the arrow keys to choose a window and Enter to open it. Turn off
   **Use keyboard navigation in the Stage overview** in **Shortcuts** to disable
   this interaction. Escape and the close button dismiss the overview. The
   window preview follows the pointer during a drag and returns on cancellation.
+- Right-click or long press a parked Stage and choose **Show side by side** to
+  temporarily arrange it beside the active Stage on that display. Select
+  **End side by side** or press Escape to restore the previous positions and sizes.
+  Both Stages keep their membership. The action uses the available work area and
+  respects application minimum sizes.
+- Choose **Split Stage** from a grouped card's menu or the scissors button in
+  **All Stages** to give each window its own Stage. Apps stay open.
+- Assign **Next window in Stage** and **Previous window in Stage** in the KStage
+  **Shortcuts** tab to move focus within the active group. Both start unassigned.
 - Use the pin button on a window in **All Stages** to keep it visible while
   switching Stages in the same workspace. Press it again to release the window.
   The **Keep window visible** shortcut toggles the active window. Pins last

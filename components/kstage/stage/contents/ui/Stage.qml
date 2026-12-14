@@ -2,7 +2,7 @@
 import QtQuick
 import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stagecontinuity 1.0
+import org.uke.stagetools 1.0
 
 Item {
     id: root
@@ -16,6 +16,8 @@ Item {
     property var springFocus: null
     property var fileReturn: null
     property var movingWindow: null
+    property var comparison: null
+    property var cycleOrder: []
     property point movePoint
     readonly property var detachedFrames: new Map()
     readonly property alias fileDrag: fileDrag
@@ -78,12 +80,13 @@ Item {
     readonly property int next: 5
     readonly property int joinAndTile: 6
     readonly property int dropWindow: 7
+    readonly property int splitStage: 8
 
     StageFileDrag {
         id: fileDrag
         enabled: root.running && !locked
         watchEscape: root.running && !locked && (!!root.movingWindow || active ||
-            root.anyStrip(strip => strip.dragging))
+            root.comparison || root.anyStrip(strip => strip.dragging))
         onEscapePressed: Qt.callLater(root.escapeInteractions)
         onPositionChanged: Qt.callLater(root.offerDrop)
         onActiveChanged: if (active) {
@@ -115,6 +118,7 @@ Item {
         const desktops = engine.setting("LimitDesktops", true)
         const activities = engine.setting("LimitActivities", true)
         const scopeChanged = limitDesktops !== desktops || limitActivities !== activities
+        closeComparison(false)
         limitDesktops = desktops
         limitActivities = activities
         openTextDrops = engine.setting("OpenTextDrops", false)
@@ -155,6 +159,7 @@ Item {
     }
     function togglePin(w) {
         if (!running || locked || !normal(w)) return
+        closeComparison(false)
         if (isPinned(w)) return unpin(w)
         pinnedWindows = [...pinnedWindows, w]
         w.keepAbove = true
@@ -172,6 +177,95 @@ Item {
             .find(row => !row.some(w => strip.foreground.includes(w)) &&
                          row.some(w => !isPinned(w) && normal(w)))
         if (previous) request(select, previous.find(w => !isPinned(w) && normal(w)))
+    }
+    function cycleWindow(direction) {
+        if (!running || locked || applying || movingWindow || fileDrag.active || overviewScreen) return
+        const active = owner(WM.Workspace.activeWindow)
+        const strip = stripFor(active?.output || WM.Workspace.activeScreen)
+        const secondary = comparison?.secondary || []
+        const group = (secondary.includes(active) ? secondary : strip?.foreground || [])
+            .filter(w => normal(w) && !w.minimized)
+        if (group.length < 2) return
+        if (!sameMembers(cycleOrder, group)) cycleOrder = group
+        const index = cycleOrder.indexOf(active)
+        const nextIndex = index < 0 ? (direction > 0 ? 0 : cycleOrder.length - 1) :
+            (index + direction + cycleOrder.length) % cycleOrder.length
+        WM.Workspace.activeWindow = cycleOrder[nextIndex]
+    }
+    function sameMembers(a, b) {
+        return a.length === b.length && a.every(w => b.includes(w))
+    }
+    function stageMembers(w, strip = stripFor(w?.output)) {
+        if (!normal(w) || !strip || !includesScreen(strip.output)) return []
+        const row = engine.savedGroups(strip.orderScope).find(group => group.includes(w))
+        return row?.filter(member => normal(member) && member.output === strip.output && !isPinned(member)) || []
+    }
+    function comparisonPlan(w, strip) {
+        if (!normal(w) || !strip || !strip.foreground.length || strip.foreground.includes(w) || isPinned(w) ||
+            strip.fullscreen || w.fullScreen || movingWindow || fileDrag.active || comparison) return null
+        const primary = strip.foreground.slice()
+        const secondary = stageMembers(w, strip)
+        if (!secondary.length) return null
+        const desk = WM.Workspace.currentDesktopForScreen(strip.output)
+        const activity = WM.Workspace.currentActivity
+        if (![...primary, ...secondary].every(w => w.desktops.includes(desk) &&
+            (!w.activities.length || w.activities.includes(activity)))) return null
+        const area = strip.area
+        const inset = strip.thickness + 12
+        const x = area.x + (edge === 0 ? inset : 0)
+        const y = area.y + (edge === 2 ? inset : 0)
+        const width = area.width - (strip.horizontal ? 0 : inset)
+        const height = area.height - (strip.horizontal ? inset : 0)
+        const leftWidth = Math.floor(width / 2)
+        const left = strip.comparisonLayout(primary, Qt.rect(x, y, leftWidth, height))
+        const right = strip.comparisonLayout(secondary, Qt.rect(x + leftWidth, y, width - leftWidth, height))
+        return left && right ? { primary, secondary, layout: left.concat(right) } : null
+    }
+    function compareWith(w) {
+        if (!running || locked) return
+        const strip = stripFor(w?.output)
+        const plan = comparisonPlan(w, strip)
+        if (!plan) return
+        const { primary, secondary, layout } = plan
+        closeOverview()
+        const placement = layout.map(({ window }) => ({
+            window, frame: Qt.rect(window.x, window.y, window.width, window.height),
+            restored: engine.restoredFrame(window), maximized: window.maximizeMode, tile: window.tile
+        }))
+        comparison = {
+            screen: strip.output, scope: strip.orderScope, primary, secondary, layout, placement,
+            focus: primary.includes(owner(WM.Workspace.activeWindow)) ? WM.Workspace.activeWindow : primary[0]
+        }
+        strip.clearLift()
+        schedule()
+    }
+    function comparingWindow(w) {
+        return !!comparison && (comparison.primary.includes(w) || comparison.secondary.includes(w))
+    }
+    function closeComparison(refocus = true, except = null) {
+        const saved = comparison
+        if (!saved) return
+        const wasApplying = applying
+        applying = true
+        comparison = null
+        try {
+            for (const { window, frame, restored, maximized, tile } of saved.placement) {
+                if (!window || window === except || window.deleted || window.fullScreen || window.move ||
+                    window.resize || window.output !== saved.screen) continue
+                if (saved.layout) continue
+                if (tile) {
+                    window.frameGeometry = restored.width > 0 ? restored : frame
+                    window.tile = tile
+                } else if (maximized)
+                    engine.restoreMaximize(window, maximized, restored.width > 0 ? restored : frame)
+                else window.frameGeometry = frame
+            }
+            if (refocus && saved.focus && !saved.focus.deleted && !saved.focus.minimized)
+                WM.Workspace.activeWindow = saved.focus
+        } finally {
+            applying = wasApplying
+        }
+        schedule()
     }
     function inScope(w, desk, activity) {
         return (!limitDesktops || w.desktops.includes(desk)) &&
@@ -202,6 +296,7 @@ Item {
     }
     function request(action, w, source = null) {
         if (!running || locked || applying || (action === detach && isPinned(w))) return
+        closeComparison(false)
         command = action
         pending = w
         pendingSource = source
@@ -298,12 +393,14 @@ Item {
     }
     function escapeInteractions() {
         if (movingWindow || fileDrag.active) return cancelInteractions()
+        if (comparison) return closeComparison()
         for (let i = 0; i < strips.count; ++i) {
             const strip = strips.objectAt(i)
             if (strip?.dragging) strip.cancelInteraction(true)
         }
     }
     function cancelInteractions() {
+        closeComparison(false)
         launchTimeout.stop()
         pendingLaunch = null
         movingWindow = null
@@ -394,6 +491,7 @@ Item {
     function toggleOverview(output = WM.Workspace.activeScreen) {
         if (overviewScreen) return closeOverview()
         if (!running || locked || !output || movingWindow || fileDrag.active) return
+        closeComparison()
         overviewScreen = output.name
         updateOverview()
     }
@@ -443,14 +541,27 @@ Item {
             }
             for (const w of local)
                 if (!grouped.has(w)) rows.push([w])
-            return { name: output.name, managed, active: active[0], rows }
+            const splitTargets = []
+            if (managed && strip) {
+                const splits = new Set()
+                for (const row of engine.savedGroups(strip.orderScope)) {
+                    const available = row.filter(w => !isPinned(w) && w?.output === output)
+                    if (available.length > 1)
+                        for (const w of available) splits.add(w)
+                }
+                for (const row of rows)
+                    if (splits.has(row[0])) splitTargets.push(row[0])
+            }
+            const { x, y, width, height } = output.geometry
+            return { name: output.name, geometry: Qt.rect(x, y, width, height), managed, active: active[0], rows, splitTargets }
         })
         // Replacing the model recreates the previews and can interrupt a drag.
         const previous = overviewSections
         if (sections.length !== previous.length || sections.some((section, i) => {
             const old = previous[i]
-            return section.name !== old.name || section.managed !== old.managed ||
+            return section.name !== old.name || section.geometry !== old.geometry || section.managed !== old.managed ||
                 section.active !== old.active || section.rows.length !== old.rows.length ||
+                !sameMembers(section.splitTargets, old.splitTargets) ||
                 section.rows.some((row, j) => {
                     const prior = old.rows[j]
                     return row.length !== prior.length || row.some((w, k) => w !== prior[k])
@@ -666,15 +777,25 @@ Item {
                 const relocated = relocatedGroups(screen, scope, local)
                 const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource, groupContexts, relocated)
                 const front = pinnedWindows.length ? groups[0].filter(w => !isPinned(w)) : groups[0]
+                let secondary = []
+                if (comparison?.screen === screen) {
+                    const members = stageMembers(comparison.secondary[0], strip)
+                    if (scope !== comparison.scope || !sameMembers(front, comparison.primary) ||
+                        !sameMembers(members, comparison.secondary) || !members.every(w => local.includes(w)))
+                        closeComparison(false)
+                    else secondary = comparison.secondary
+                }
+                const shown = front.concat(secondary)
                 const rows = groups.slice(1)
-                const cards = strip.ordered(pinnedWindows.length ?
-                    rows.map(row => row.filter(w => !isPinned(w))).filter(row => row.length) : rows, scope)
+                const cards = strip.ordered(pinnedWindows.length || secondary.length ?
+                    rows.map(row => row.filter(w => !isPinned(w) && !secondary.includes(w)))
+                        .filter(row => row.length) : rows, scope)
                 const before = strip.groups
                 const oldStart = strip.start
                 const oldTop = strip.contentTop
                 // Save the rendered source before count, footer or row reflow changes it.
                 let origins = null
-                for (const w of front) {
+                for (const w of shown) {
                     if (!engine.owned(w)) continue
                     const card = strip.findCard(w)
                     if (!card) continue
@@ -694,10 +815,10 @@ Item {
                 }
                 // Restore the new group before minimizing the old one. This avoids
                 // KWin assigning focus to an unrelated client during the switch.
-                for (let j = front.length - 1; j >= 0; --j) {
-                    const w = front[j]
-                    restoreDetached(w)
-                    if (center && front.length === 1 && engine.firstPlacement(w))
+                for (let j = shown.length - 1; j >= 0; --j) {
+                    const w = shown[j]
+                    if (!secondary.length) restoreDetached(w)
+                    if (!secondary.length && center && front.length === 1 && engine.firstPlacement(w))
                         strip.centerWindow(w)
                     if (engine.owned(w)) {
                         strip.setDestination(before, w, oldStart, oldTop, origins?.get(w))
@@ -718,11 +839,22 @@ Item {
                         strip.arrive(w)
                     }
                 }
+                if (secondary.length && comparison.layout) {
+                    for (const { window, rect } of comparison.layout) {
+                        if (window.tile) window.tile = null
+                        if (window.maximizeMode) window.setMaximize(false, false)
+                        window.frameGeometry = rect
+                    }
+                    comparison.layout = null
+                    if (comparison.focus && !comparison.focus.deleted)
+                        WM.Workspace.activeWindow = comparison.focus
+                }
                 strip.ukeStageFlight = false
                 if ((op === joinAndTile || (op === dropWindow && tileOnAdd && front.includes(source))) &&
                     front.includes(target) && front.length > 1)
                     strip.arrange(front, previous)
-                if (op && front.length && (op !== select || owner(WM.Workspace.activeWindow) !== front[0]))
+                if (op && front.length && (op !== splitStage || previous.includes(pendingTarget)) &&
+                    (op !== select || owner(WM.Workspace.activeWindow) !== front[0]))
                     WM.Workspace.activeWindow = front[0]
             }
             const focus = returning?.focus
@@ -793,11 +925,13 @@ Item {
             target: modelData
             function onMinimizedChanged() {
                 if (!modelData || root.applying) return
+                if (root.comparingWindow(modelData)) root.closeComparison(false)
                 if (!modelData.minimized && engine.owned(modelData))
                     root.request(root.select, modelData)
                 else root.schedule()
             }
             function onInteractiveMoveResizeStarted() {
+                if (root.comparingWindow(modelData)) root.closeComparison(false, modelData)
                 wasMoving = root.running && !root.locked && modelData.move && root.normal(modelData) && !root.isPinned(modelData) && !modelData.fullScreen
                 if (!wasMoving) return
                 startOutput = modelData.output
@@ -826,7 +960,10 @@ Item {
             }
             function onSkipTaskbarChanged() { root.schedule() }
             function onSkipSwitcherChanged() { root.schedule() }
-            function onFullScreenChanged() { root.schedule() }
+            function onFullScreenChanged() {
+                if (root.comparingWindow(modelData)) root.closeComparison(false, modelData)
+                root.schedule()
+            }
         }
     }
     Instantiator {
@@ -864,6 +1001,8 @@ Item {
             }
         }
         function onWindowRemoved(w) {
+            if (root.comparingWindow(w)) root.closeComparison(false, w)
+            if (root.cycleOrder.includes(w)) root.cycleOrder = []
             root.detachedFrames.delete(w)
             root.previousStack.delete(w)
             if (root.isPinned(w)) root.pinnedWindows = root.pinnedWindows.filter(member => member !== w)
@@ -881,6 +1020,7 @@ Item {
         function onWindowActivated(w) {
             if (root.applying || !root.running || !w) return
             const parent = root.owner(w)
+            if (root.comparingWindow(parent)) return
             if (root.normal(parent) && !root.isPinned(parent)) root.request(root.select, parent)
             else if (w.desktopWindow && root.desktopClick) root.request(root.desktop, w)
         }
@@ -920,6 +1060,18 @@ Item {
         sequence: ""
         onActivated: root.togglePin(root.owner(WM.Workspace.activeWindow))
     }
+    WM.ShortcutHandler {
+        name: "UkeStageWindowNext"
+        text: "KStage — Next window in Stage"
+        sequence: ""
+        onActivated: root.cycleWindow(1)
+    }
+    WM.ShortcutHandler {
+        name: "UkeStageWindowPrevious"
+        text: "KStage — Previous window in Stage"
+        sequence: ""
+        onActivated: root.cycleWindow(-1)
+    }
     Component.onCompleted: {
         engine.retireLegacyKeys()
         configure()
@@ -930,6 +1082,7 @@ Item {
     }
     Component.onDestruction: {
         running = false
+        closeComparison(false)
         restoreAll()
     }
 }

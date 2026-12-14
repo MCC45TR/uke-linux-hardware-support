@@ -91,6 +91,16 @@ Loader {
                 const source = root.clients[0]
                 const destination = enabled.rows[0][0]
                 const overview = view.rootItem
+                function matches(rect, screen) {
+                    const { x, y, width, height } = screen.geometry
+                    return rect.x === x && rect.y === y && rect.width === width && rect.height === height
+                }
+                test.check(matches(excluded.geometry, first) && matches(enabled.geometry, second) &&
+                           overview.testDisplayMap.visible && overview.testDisplayMap.here === second.name &&
+                           overview.testDisplayMap.displays.length === 2, "overview-shows-display-topology")
+                test.check(overview.testSections.itemAt(sections.indexOf(enabled)).current &&
+                           !overview.testSections.itemAt(sections.indexOf(excluded)).current,
+                           "overview-distinguishes-other-display")
                 const section = overview.testSections.itemAt(sections.indexOf(enabled))
                 const card = section.cards.itemAt(0)
                 const point = card.mapToItem(overview, card.width / 2, card.height / 2)
