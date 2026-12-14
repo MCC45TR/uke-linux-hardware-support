@@ -42,6 +42,7 @@ Item {
     property var pendingSource: null
     property int edge: 0
     property int edgeAlignment: 1
+    property bool showAddButton: true
     property bool centerAddButton: false
     property bool showIcons: true
     property string display: "all"
@@ -119,6 +120,7 @@ Item {
     function configure() {
         edge = engine.number("Edge", 0, 0, 3)
         edgeAlignment = engine.number("EdgeAlignment", 1, 0, 2)
+        showAddButton = engine.setting("ShowAddButton", true)
         centerAddButton = engine.setting("CenterAddButton", false)
         showIcons = engine.setting("ShowIcons", true)
         display = engine.display()

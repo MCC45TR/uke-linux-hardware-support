@@ -29,18 +29,29 @@ Loader {
                 const surface = strip.contentItem
                 if (!test.hoverAt) {
                     if (angle !== 44 || card.testPile.transform[0].angle !== 0 ||
-                        Math.abs(next.position - strip.contentTop - strip.pitch) > 0.01) return
+                        card.perspective !== 1 || next.perspective !== 1) return
                     test.neighbourBefore = next.testPile.mapToItem(surface, next.width, 0)
                     const near = card.testPile.mapToItem(surface, 0, 0)
                     const far = card.testPile.mapToItem(surface, card.width, 0)
                     if (Math.abs(near.y - far.y) < 1) throw new Error("The shared plane does not converge")
-                    const portrait = strip.thumbnail({ width: 300, height: 800 }, 0, 1, 0)
-                    const landscape = strip.thumbnail({ width: 1000, height: 400 }, 0, 1, 0)
-                    if (portrait.width >= landscape.width || card.height !== next.height ||
-                            Math.abs(next.y - card.y - card.height - strip.spacing) > 0.01)
-                        throw new Error("Window aspect ratios should not change the spacing between frames")
+                    const tall = { width: 300, height: 800 }
+                    const wide = { width: 1000, height: 400 }
+                    const slots = strip.layoutRows([[tall], [wide]])
+                    if (slots[0].span <= slots[1].span ||
+                        slots[1].offset - slots[0].span !== strip.spacing ||
+                        Math.abs(next.position + next.inset - card.position - card.inset - card.span - strip.spacing) > 0.01)
+                        throw new Error("Preview spacing must follow the occupied space in each row")
+                    const plus = card.testPair
+                    const anchor = plus.mapToItem(surface, 0, 0)
+                    const corner = plus.mapToItem(surface, plus.width, 0)
+                    if (!plus.visible || Math.abs(anchor.y - corner.y) > 0.01 ||
+                        Math.abs(corner.x - anchor.x - plus.width) > 0.01)
+                        throw new Error("The add button must keep its screen-space shape")
+                    root.showAddButton = false
+                    if (plus.visible) throw new Error("The add button cannot be hidden")
+                    root.showAddButton = true
                     console.warn("STAGE-PASS shared-tilt-default")
-                    const point = card.mapToItem(surface, card.width / 2, card.height / 2)
+                    const point = card.mapToItem(surface, card.width / 2, card.inset + card.span / 2)
                     events.mouseMove(surface, point.x, point.y, 0, Qt.NoButton, Qt.NoModifier)
                     test.hoverAt = Date.now()
                     return
@@ -61,7 +72,7 @@ Loader {
             } else if (test.step === 1) {
                 if (card.hot || card.testPile.straighten > 0) return
                 const surface = strip.contentItem
-                test.touchPoint = card.mapToItem(surface, card.width / 2, card.height / 2)
+                test.touchPoint = card.mapToItem(surface, card.width / 2, card.inset + card.span / 2)
                 test.touch = events.touchEvent(surface)
                 test.touch.press(0, surface, test.touchPoint.x, test.touchPoint.y)
                 test.touch.commit()

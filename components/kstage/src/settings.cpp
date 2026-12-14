@@ -256,7 +256,7 @@ class StageConfig final : public KCModule {
     QString display;
     bool limitDesktops, limitActivities, openTextDrops;
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
-    bool centerAddButton, keyboardNavigation, followPlasmaMotion, separateOnStart;
+    bool showAddButton, centerAddButton, keyboardNavigation, followPlasmaMotion, separateOnStart;
     bool returnToDisplay;
     qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
@@ -323,6 +323,7 @@ public:
         settings->addItemBool("SharedTilt", sharedTilt, true);
         settings->addItemBool("GroupButton", groupButton, true);
         settings->addItemBool("TileOnAdd", tileOnAdd, true);
+        settings->addItemBool("ShowAddButton", showAddButton, true);
         settings->addItemBool("CenterAddButton", centerAddButton, false);
         settings->addItemBool("TouchEdge", touchEdge, true);
         settings->addItemBool("RememberOrder", rememberOrder, true);
@@ -454,7 +455,10 @@ public:
         connect(edgeBox, &QComboBox::currentIndexChanged, alignmentBox, updateAlignmentLabels);
         updateAlignmentLabels();
         placement->addRow(tr ? "Kenar hizası" : "Alignment along edge", alignmentBox);
-        checkbox(location, "CenterAddButton", tr ? "+ düğmesini sağ ortaya yerleştir" : "Center the + button on the right");
+        auto *addButton = checkbox(location, "ShowAddButton", tr ? "+ düğmesini göster" : "Show the + button");
+        auto *centerAdd = checkbox(location, "CenterAddButton", tr ? "+ düğmesini sağ ortaya yerleştir" : "Center the + button on the right");
+        connect(addButton, &QCheckBox::toggled, centerAdd, &QCheckBox::setEnabled);
+        centerAdd->setEnabled(addButton->isChecked());
         placement->addRow(tr ? "Ekran" : "Display", new DisplayChoice(tr));
         checkbox(location, "ReturnToDisplay", tr ? "Ekran yeniden bağlandığında Stage’leri geri taşı" :
                                                   "Return Stages to a reconnected display");

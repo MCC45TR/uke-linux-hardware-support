@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.20.0
+Version:        2.21.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -64,6 +64,10 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.21.0-1
+- Remove preview backplates, adapt spacing to window proportions, and smooth window handoffs.
+- Make the add button optional and keep it upright across perspective modes.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.20.0-1
 - Align previews on a common display perspective with responsive spacing and isolated hover and touch.
 - Move the separate-window action to the strip and add stepped animation speed.

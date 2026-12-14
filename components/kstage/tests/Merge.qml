@@ -34,8 +34,13 @@ Loader {
             const strip = root.testStrips.objectAt(0)
             if (root.clients.length !== 3 || !strip) return
             const surface = strip.contentItem
-            const y = strip.contentTop + 45
-            const next = y + strip.pitch
+            function targetPoint(index) {
+                const row = Math.min(strip.start + index, strip.rowLayout.length - 1)
+                const box = strip.rowBox(row, 42, 0)
+                return strip.projectPoint(box.x + box.width / 2, box.y + box.height / 2)
+            }
+            const firstPoint = targetPoint(0)
+            const secondPoint = targetPoint(1)
             switch (test.step++) {
             case -5:
                 strip.revealByTouch()
@@ -74,25 +79,25 @@ Loader {
                            plane.transform[0].angle === 44 && Math.abs(first.testPile.transform[0].angle) < 0.1 &&
                            Math.abs(second.testPile.transform[0].angle) < 0.1 && bottom.y - top.y < strip.pitch - 2,
                            "cards-share-perspective")
-                events.mousePress(surface, 42, y, Qt.LeftButton, Qt.NoModifier, 0)
-                events.mouseMove(surface, 42, next, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mousePress(surface, firstPoint.x, firstPoint.y, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, secondPoint.x, secondPoint.y, 5, Qt.LeftButton, Qt.NoModifier)
                 break
             }
             case 2:
                 test.check(strip.testViewport.transform[0].angle === 44, "plane-stays-aligned-during-drag")
                 test.check(strip.mergeTarget === test.destination && strip.mergeProgress > 0 &&
                            test.destination.minimized, "hover-progress")
-                events.mouseMove(surface, 42, y, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mouseMove(surface, firstPoint.x, firstPoint.y, 5, Qt.LeftButton, Qt.NoModifier)
                 break
             case 4:
                 test.check(!strip.mergeTarget && test.destination.minimized && test.sourceWindow.minimized,
                            "leave-cancels-merge")
-                events.mouseMove(surface, 42, next, 5, Qt.LeftButton, Qt.NoModifier)
+                events.mouseMove(surface, secondPoint.x, secondPoint.y, 5, Qt.LeftButton, Qt.NoModifier)
                 break
             case 8:
                 test.check(strip.foreground.includes(test.sourceWindow) && strip.foreground.includes(test.destination) &&
                            test.current.minimized && !strip.dragging, "preview-merge-before-release")
-                events.mouseRelease(surface, 42, next, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseRelease(surface, secondPoint.x, secondPoint.y, Qt.LeftButton, Qt.NoModifier, 0)
                 root.request(root.select, test.destination)
                 break
             case 9:
@@ -113,21 +118,21 @@ Loader {
                 break
             case 11:
                 test.touch = events.touchEvent(surface)
-                test.touch.press(0, surface, y, 42)
+                test.touch.press(0, surface, firstPoint.x, firstPoint.y)
                 test.touch.commit()
-                test.touch.move(0, surface, next, 42)
+                test.touch.move(0, surface, secondPoint.x, secondPoint.y)
                 test.touch.commit()
                 break
             case 14:
                 test.check(strip.foreground.includes(test.current) && strip.foreground.includes(test.destination) &&
                            test.sourceWindow.minimized, "top-edge-touch-merge")
-                test.touch.release(0, surface, next, 42)
+                test.touch.release(0, surface, secondPoint.x, secondPoint.y)
                 test.touch.commit()
                 root.edge = 0
                 break
             case 16:
                 // Feed the drop controller from the same positions a title-bar move uses.
-                root.movePoint = Qt.point(strip.x + 42, strip.y + y)
+                root.movePoint = Qt.point(strip.x + firstPoint.x, strip.y + firstPoint.y)
                 root.movingWindow = test.current
                 break
             case 17:

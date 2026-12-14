@@ -96,11 +96,14 @@ int main(int argc, char **argv) {
     if (!curve || curve->count() != 4 || curve->currentIndex() != 0) qFatal("Animation curve defaults");
     curve->setCurrentIndex(1);
     auto *tile = panel->findChild<QCheckBox *>("kcfg_TileOnAdd");
+    auto *showAdd = panel->findChild<QCheckBox *>("kcfg_ShowAddButton");
     auto *centerAdd = panel->findChild<QCheckBox *>("kcfg_CenterAddButton");
     if (!tile || !tile->isChecked()) qFatal("Automatic tiling default");
-    if (!centerAdd || centerAdd->isChecked()) qFatal("Add button default");
+    if (!showAdd || !showAdd->isChecked() || !centerAdd || centerAdd->isChecked()) qFatal("Add button default");
     tile->setChecked(false);
     centerAdd->setChecked(true);
+    showAdd->setChecked(false);
+    if (centerAdd->isEnabled()) qFatal("Hidden add button placement");
     prefs->group("CardOrder").writeEntry("test", "key");
     prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
@@ -180,7 +183,7 @@ int main(int argc, char **argv) {
     if (group.readEntry("TransitionMs", 0) != 250) qFatal("Speed not saved");
     if (group.readEntry("MotionCurve", -1) != 1) qFatal("Animation curve persistence");
     if (group.readEntry("TileOnAdd", true)) qFatal("Automatic tiling preference persistence");
-    if (!group.readEntry("CenterAddButton", false) || group.readEntry("EdgeAlignment", 1) != 2)
+    if (group.readEntry("ShowAddButton", true) || !group.readEntry("CenterAddButton", false) || group.readEntry("EdgeAlignment", 1) != 2)
         qFatal("Add button or edge alignment did not save");
     if (group.readEntry("Edge", 0) != 3 || group.readEntry("ShowIcons", true) ||
         group.readEntry("Display", QString()) != "DP-42") qFatal("Placement not saved");
@@ -195,7 +198,7 @@ int main(int argc, char **argv) {
     if (!desktops->isChecked() || !activities->isChecked() || textDrops->isChecked())
         qFatal("Workspace and drop reset");
     if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");
-    if (centerAdd->isChecked() || alignment->currentIndex() != 1) qFatal("Position defaults");
+    if (!showAdd->isChecked() || !centerAdd->isEnabled() || centerAdd->isChecked() || alignment->currentIndex() != 1) qFatal("Position defaults");
     if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");
     if (speed->value() != 4 || duration->value() != 285 || scale->value() != 4 || flat->isChecked() || !shared->isChecked() ||
         !remember->isChecked()) qFatal("Defaults failed");

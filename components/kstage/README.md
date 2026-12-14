@@ -1,4 +1,4 @@
-# KStage 2.20.0
+# KStage 2.21.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -43,13 +43,14 @@ animation. For third-party minimize effects use Plasma's Animations page.
   The virtual desktop and Plasma activity filters are independent and on by
   default. Clear either filter to include Stages from other workspaces.
   Selecting a window in another workspace switches to that workspace.
-- Preview frames share a consistent spacing that adapts to the display and
-  preview size. Window previews retain their aspect ratios inside the frames.
+- Live window previews retain their aspect ratios. The strip adjusts the space
+  each preview occupies along the display edge to keep neighbouring windows close.
   Hover a group to see its windows side by side.
   Moving away stacks them again without changing the desktop layout.
   Click an application badge to pick one of that application's open windows
   within the selected workspace scope.
-- Press **+** on a preview to add it to the current Stage. Turn off
+- Press **+** on a preview to add it to the current Stage. Clear **Show the +
+  button** in the location settings to hide this control. Turn off
   **Tile windows automatically when adding to a group** under **Windows** to keep
   the windows' positions and sizes. With tiling enabled, larger groups use a grid. Switching away and back restores the group together. You can resize
   the windows afterwards. Applications may enforce minimum or fixed sizes.

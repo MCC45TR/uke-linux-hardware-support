@@ -131,7 +131,10 @@ Loader {
                 test.chosen = chosen
                 const pair = card.testPair
                 root.centerAddButton = true
-                test.check(Math.abs(pair.y + pair.height / 2 - pair.parent.height / 2) < 1, "centered-add-button")
+                test.check(Math.abs(pair.y + pair.height / 2 - pair.anchor.y) < 1 &&
+                           Math.abs(pair.anchor.y - strip.projectPoint(card.x + card.width - pair.width / 2,
+                                                                     card.y + card.height / 2).y) < 1,
+                           "centered-add-button")
                 const point = pair.mapToItem(surface, pair.width / 2, pair.height / 2)
                 test.tap(surface, point.x, point.y)
             } else if (test.step === 9) {
@@ -218,7 +221,7 @@ Loader {
                 test.check(afterMove.x === rect.x && afterMove.y === rect.y + 57,
                            "rail-tracks-resized-and-hidden-panels")
                 test.check(strip.footer > 0 && strip.testParkLabel.rotation === 0 &&
-                           strip.testPark.x > strip.contentTop + strip.count * strip.pitch,
+                           strip.testPark.x > strip.contentTop + strip.cardSpan,
                            "top-edge-footer-reads-left-to-right")
                 strip.groups = [[test.second]]
                 strip.area = Qt.rect(area.x, area.y, 148, 90)
