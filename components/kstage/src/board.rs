@@ -126,29 +126,66 @@ impl Board {
         self.groups.insert(0, destination);
     }
 
-    fn rows(&self) -> Vec<Group> {
-        let mut rows = self.groups.clone();
-        if self.desktop || rows.is_empty() {
-            rows.insert(0, vec![]);
+    fn foreground(&self) -> &[Id] {
+        if self.desktop {
+            return &[];
         }
+        self.groups.first().map_or(&[], Vec::as_slice)
+    }
+
+    fn parked(&self) -> &[Group] {
+        &self.groups[usize::from(!self.desktop && !self.groups.is_empty())..]
+    }
+
+    #[cfg(test)]
+    fn rows(&self) -> Vec<Group> {
         if self.single {
-            // The next window of each application stays at the front of its pile.
-            let mut piles = vec![rows.remove(0)];
-            let mut by_app = HashMap::<Id, usize>::new();
-            for group in rows {
-                let app = self.apps[&group[0]];
-                if group.len() == 1 && app != 0 {
-                    if let Some(&index) = by_app.get(&app) {
-                        piles[index].extend(group);
+            let mut piles = SingleRows::default();
+            piles.update(self);
+            return piles.rows;
+        }
+        std::iter::once(self.foreground().to_vec())
+            .chain(self.parked().iter().cloned())
+            .collect()
+    }
+}
+
+#[derive(Default)]
+struct SingleRows {
+    rows: Vec<Group>,
+    by_app: HashMap<Id, usize>,
+}
+
+impl SingleRows {
+    fn set_row(&mut self, index: usize, members: &[Id]) {
+        if let Some(row) = self.rows.get_mut(index) {
+            row.clear();
+            row.extend_from_slice(members);
+        } else {
+            self.rows.push(members.to_vec());
+        }
+    }
+
+    fn update(&mut self, board: &Board) {
+        self.by_app.clear();
+        self.set_row(0, board.foreground());
+        let mut count = 1;
+        // The next window of each application stays at the front of its pile.
+        for group in board.parked() {
+            if group.len() == 1 {
+                let app = board.apps[&group[0]];
+                if app != 0 {
+                    let index = *self.by_app.entry(app).or_insert(count);
+                    if index < count {
+                        self.rows[index].push(group[0]);
                         continue;
                     }
-                    by_app.insert(app, piles.len());
                 }
-                piles.push(group);
             }
-            rows = piles;
+            self.set_row(count, group);
+            count += 1;
         }
-        rows
+        self.rows.truncate(count);
     }
 }
 
@@ -158,7 +195,7 @@ impl Board {
 pub struct Engine {
     board: Board,
     input: Vec<(Id, Id)>,
-    result: Vec<Group>,
+    piles: SingleRows,
 }
 
 #[no_mangle]
@@ -188,13 +225,27 @@ pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id
     } else {
         engine.board.act(action, id);
     }
-    engine.result = engine.board.rows();
-    engine.result.len()
+    if single && !engine.board.parked().is_empty() {
+        engine.piles.update(&engine.board);
+        return engine.piles.rows.len();
+    }
+    if !engine.piles.rows.is_empty() {
+        engine.piles = SingleRows::default();
+    }
+    engine.board.parked().len() + 1
 }
 
 #[no_mangle]
 pub extern "C" fn stage_member(engine: &Engine, row: usize, col: usize) -> Id {
-    engine.result.get(row).and_then(|g| g.get(col)).copied().unwrap_or(0)
+    let board = &engine.board;
+    let members = if !engine.piles.rows.is_empty() {
+        engine.piles.rows.get(row).map(Vec::as_slice)
+    } else if row == 0 {
+        Some(board.foreground())
+    } else {
+        board.parked().get(row - 1).map(Vec::as_slice)
+    };
+    members.and_then(|group| group.get(col)).copied().unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -320,7 +371,28 @@ mod tests {
         let mut engine = Engine::default();
         engine.input.extend([(1, 10), (2, 20), (3, 30)]);
         assert_eq!(stage_apply(&mut engine, false, 7, 3, 2, true), 2);
-        assert_eq!(engine.result, [vec![2, 3], vec![1]]);
+        assert_eq!(stage_member(&engine, 0, 0), 2);
+        assert_eq!(stage_member(&engine, 0, 1), 3);
+        assert_eq!(stage_member(&engine, 0, 2), 0);
+        assert_eq!(stage_member(&engine, 1, 0), 1);
+    }
+
+    #[test]
+    fn reused_rows_drop_closed_windows_and_preserve_desktop_row() {
+        let mut engine = Engine::default();
+        engine.input.extend([(1, 10), (2, 20), (3, 20), (4, 30)]);
+        assert_eq!(stage_apply(&mut engine, true, 4, 0, 0, false), 4);
+        assert_eq!(stage_member(&engine, 0, 0), 0);
+        assert_eq!(stage_member(&engine, 2, 1), 3);
+        engine.input.extend([(1, 10), (2, 20)]);
+        assert_eq!(stage_apply(&mut engine, true, 0, 0, 0, false), 3);
+        assert_eq!(stage_member(&engine, 2, 0), 2);
+        assert_eq!(stage_member(&engine, 2, 1), 0);
+        assert_eq!(stage_member(&engine, 3, 0), 0);
+        engine.input.extend([(1, 10), (2, 20)]);
+        assert_eq!(stage_apply(&mut engine, false, 5, 0, 0, false), 2);
+        assert_eq!(stage_member(&engine, 0, 0), 1);
+        assert!(engine.piles.rows.is_empty());
     }
 
     #[test]

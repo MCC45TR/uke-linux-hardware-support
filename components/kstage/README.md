@@ -1,4 +1,4 @@
-# KStage 2.13.0
+# KStage 2.13.1
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available

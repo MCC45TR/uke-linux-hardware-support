@@ -401,13 +401,14 @@ Item {
                 const oldStart = strip.start
                 const oldTop = strip.contentTop
                 // Save the rendered source before count, footer or row reflow changes it.
-                const origins = new Map()
+                let origins = null
                 for (const w of front) {
+                    if (!engine.owned(w)) continue
                     const card = strip.findCard(w)
-                    if (card && engine.owned(w)) {
-                        const box = card.bounds(w)
-                        origins.set(w, Qt.rect(strip.x + box.x, strip.y + box.y, box.width, box.height))
-                    }
+                    if (!card) continue
+                    const box = card.bounds(w)
+                    if (!origins) origins = new Map()
+                    origins.set(w, Qt.rect(strip.x + box.x, strip.y + box.y, box.width, box.height))
                 }
                 if (before.length !== cards.length || cards.some((row, index) => !strip.sameRow(row, before[index])))
                     strip.groups = cards
@@ -422,7 +423,7 @@ Item {
                     if (center && front.length === 1 && engine.firstPlacement(w))
                         strip.centerWindow(w)
                     if (engine.owned(w)) {
-                        strip.setDestination(before, w, oldStart, oldTop, origins.get(w))
+                        strip.setDestination(before, w, oldStart, oldTop, origins?.get(w))
                         strip.acceptFlight(engine.park(w, false))
                         strip.depart(w)
                     }
