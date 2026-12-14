@@ -17,19 +17,21 @@ FocusScope {
 
     function move(point, source) {
         dragPoint = point
-        destination = null
-        if (!scroll.contains(scroll.mapFromItem(overview, point))) return
+        destination = targetAt(point, source)
+    }
+
+    function targetAt(point, source) {
+        if (!scroll.contains(scroll.mapFromItem(overview, point))) return null
         for (let i = 0; i < sections.count; ++i) {
             const section = sections.itemAt(i)
-            if (!section || !section.managed) continue
+            if (!section?.managed || !section.contains(section.mapFromItem(overview, point))) continue
             for (let j = 0; j < section.cards.count; ++j) {
                 const card = section.cards.itemAt(j)
-                if (card && !card.windows.includes(source) && card.contains(card.mapFromItem(overview, point))) {
-                    destination = card
-                    return
-                }
+                if (card && !card.windows.includes(source) && card.contains(card.mapFromItem(overview, point)))
+                    return card
             }
         }
+        return null
     }
 
     function finishDrag(source, commit) {

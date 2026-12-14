@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
+import QtTest
 import org.kde.kwin as WM
 
 Loader {
     id: test
     source: "Stage.qml"
     property int step: 0
+    SignalSpy { id: targetChanges; signalName: "destinationChanged" }
     function check(ok, name) {
         if (!ok) {
             timer.stop()
@@ -87,6 +89,23 @@ Loader {
                 test.check(view && view.rootItem.primary && test.testScene.visible, "overview-on-selected-screen")
                 const source = root.clients[0]
                 const destination = enabled.rows[0][0]
+                const overview = view.rootItem
+                const section = overview.testSections.itemAt(sections.indexOf(enabled))
+                const card = section.cards.itemAt(0)
+                const point = card.mapToItem(overview, card.width / 2, card.height / 2)
+                targetChanges.target = overview
+                overview.move(point, source)
+                overview.move(Qt.point(point.x + 1, point.y + 1), source)
+                root.updateOverview()
+                test.check(root.overviewSections === sections && overview.destination === card &&
+                           section.cards.itemAt(0) === card && targetChanges.count === 1,
+                           "overview-keeps-unchanged-drop-target")
+                targetChanges.target = null
+                root.display = "all"
+                root.updateOverview()
+                test.check(root.overviewSections !== sections && root.overviewSections.every(section => section.managed),
+                           "overview-updates-output-availability")
+                root.display = second.name
                 root.transferOverview(source, destination)
                 break
             }

@@ -106,9 +106,8 @@ Item {
             !w.keepAbove && !w.onAllDesktops && w.desktops.length === 1 &&
             !w.specialWindow
     }
-    function current(w, screen, desk) {
-        return w.output === screen && w.desktops.includes(desk) &&
-            (!w.activities.length || w.activities.includes(WM.Workspace.currentActivity))
+    function current(w, desk, activity) {
+        return w.desktops.includes(desk) && (!w.activities.length || w.activities.includes(activity))
     }
     function owner(w) {
         for (let i = 0; i < 16 && w && w.transientFor; ++i)
@@ -169,18 +168,44 @@ Item {
         const screens = WM.Workspace.screenOrder
         if (!screens.length) return closeOverview()
         if (!screens.some(output => output.name === overviewScreen)) overviewScreen = screens[0].name
-        overviewSections = screens.map(output => {
+        const activity = WM.Workspace.currentActivity
+        const byOutput = new Map()
+        for (const output of screens)
+            byOutput.set(output, { desktop: WM.Workspace.currentDesktopForScreen(output), windows: new Set() })
+        for (const w of clients) {
+            if (!normal(w)) continue
+            const local = byOutput.get(w.output)
+            if (local && current(w, local.desktop, activity)) local.windows.add(w)
+        }
+        const sections = screens.map(output => {
             const managed = includesScreen(output)
             const strip = stripFor(output)
-            const desk = WM.Workspace.currentDesktopForScreen(output)
-            const local = clients.filter(w => normal(w) && current(w, output, desk))
+            const local = byOutput.get(output).windows
             const active = managed && strip ? strip.foreground : []
             const groups = managed && strip ? strip.groups : []
-            const rows = [active, ...groups].map(row => row.filter(w => local.includes(w))).filter(row => row.length)
+            const grouped = new Set()
+            const rows = []
+            for (const row of [active, ...groups]) {
+                const visible = row.filter(w => local.has(w))
+                if (!visible.length) continue
+                for (const w of visible) grouped.add(w)
+                rows.push(visible)
+            }
             for (const w of local)
-                if (!rows.some(row => row.includes(w))) rows.push([w])
+                if (!grouped.has(w)) rows.push([w])
             return { name: output.name, managed, active: active[0], rows }
         })
+        // Replacing the model recreates the previews and can interrupt a drag.
+        const previous = overviewSections
+        if (sections.length !== previous.length || sections.some((section, i) => {
+            const old = previous[i]
+            return section.name !== old.name || section.managed !== old.managed ||
+                section.active !== old.active || section.rows.length !== old.rows.length ||
+                section.rows.some((row, j) => {
+                    const prior = old.rows[j]
+                    return row.length !== prior.length || row.some((w, k) => w !== prior[k])
+                })
+        })) overviewSections = sections
     }
     function activateOverview(w) {
         closeOverview()
@@ -317,6 +342,7 @@ Item {
             command = 0
             pending = null
             pendingSource = null
+            const activity = WM.Workspace.currentActivity
             const stack = WM.Workspace.stackingOrder
             const windowsByOutput = new Map()
             for (let i = stack.length - 1; i >= 0; --i) {
@@ -351,9 +377,9 @@ Item {
                 const desk = WM.Workspace.currentDesktopForScreen(screen)
                 if (!desk) continue
                 strip.area = railArea(screen, WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk), panels)
-                const local = (windowsByOutput.get(screen) || []).filter(w => current(w, screen, desk))
+                const local = (windowsByOutput.get(screen) || []).filter(w => current(w, desk, activity))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
-                const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
+                const scope = JSON.stringify([screen.name, desk.id, activity])
                 // Select a parked drag source inside the same reconciliation.
                 const selectSource = ((op === dropWindow && local.includes(target)) || (op === detach && source === target)) &&
                     local.includes(source) && !strip.foreground.includes(source)
