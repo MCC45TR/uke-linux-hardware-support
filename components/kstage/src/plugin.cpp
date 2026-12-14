@@ -42,7 +42,7 @@ struct Engine;
 Engine *stage_new();
 void stage_free(Engine *);
 void stage_add(Engine *, quint32, quint32);
-size_t stage_apply(Engine *, bool, quint32, quint32, quint32);
+size_t stage_apply(Engine *, bool, quint32, quint32, quint32, bool);
 quint32 stage_member(const Engine *, size_t, size_t);
 }
 
@@ -420,7 +420,8 @@ public:
     }
 
     Q_INVOKABLE QVariantList plan(const QString &scope, const QVariantList &clients,
-                                  bool single, int action, QObject *target, QObject *source = nullptr) {
+                                  bool single, int action, QObject *target, QObject *source = nullptr,
+                                  bool selectSource = false) {
         auto board = boards.find(scope);
         if (board == boards.end()) {
             if (boards.size() >= 64) boards.erase(boards.begin());
@@ -429,6 +430,7 @@ public:
         Engine *engine = board->second.get();
         QHash<quint32, QObject *> live;
         QHash<QString, quint32> apps;
+        live.reserve(clients.size());
         for (const auto &value : clients) {
             auto *window = value.value<QObject *>();
             if (!window) continue;
@@ -439,8 +441,9 @@ public:
             if (!apps.contains(name)) apps.insert(name, apps.size() + 1);
             stage_add(engine, id, name.isEmpty() ? 0 : apps[name]);
         }
-        const auto count = stage_apply(engine, single, action, ids.value(target), ids.value(source));
+        const auto count = stage_apply(engine, single, action, ids.value(target), ids.value(source), selectSource);
         QVariantList rows;
+        rows.reserve(count);
         for (size_t i = 0; i < count; ++i) {
             QVariantList row;
             for (size_t j = 0; auto id = stage_member(engine, i, j); ++j)

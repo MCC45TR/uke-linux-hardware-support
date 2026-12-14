@@ -900,8 +900,9 @@ Window {
         Repeater {
             id: cards
             parent: viewport
-            // Eight visible rows, the clipped entering row and their outgoing peers.
-            model: 18
+            // Visible rows, the clipped entering row and their outgoing peers.
+            model: strip.visible ? 2 * strip.capacity + 2 : 0
+            onItemAdded: Qt.callLater(strip.syncCards)
             delegate: Item {
                 id: card
                 required property int index

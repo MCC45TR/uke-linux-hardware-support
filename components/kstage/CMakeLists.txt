@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(kstage VERSION 2.12.0 LANGUAGES CXX)
+project(kstage VERSION 2.12.1 LANGUAGES CXX)
 include(GNUInstallDirs)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Qml Widgets DBus)
 find_package(KF6Config 6.33 REQUIRED)
@@ -24,8 +24,8 @@ target_link_libraries(ukestage PRIVATE Qt6::Qml Qt6::Gui Qt6::DBus KF6::ConfigCo
 target_link_options(ukestage PRIVATE -Wl,--exclude-libs,libboard.a)
 # KWin keeps native QML modules loaded. Use a distinct URI and library
 # when the controller starts requiring a new native model interface.
-set(QMLDIR org/uke/stagedesktop)
-set_target_properties(ukestage PROPERTIES OUTPUT_NAME ukestagedesktop LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/${QMLDIR}")
+set(QMLDIR org/uke/stagegroups)
+set_target_properties(ukestage PROPERTIES OUTPUT_NAME ukestagegroups LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml/${QMLDIR}")
 configure_file(src/qmldir qml/${QMLDIR}/qmldir COPYONLY)
 install(TARGETS ukestage DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/qml/${QMLDIR})
 install(FILES src/qmldir DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/qml/${QMLDIR})

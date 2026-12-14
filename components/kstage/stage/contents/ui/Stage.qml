@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import org.kde.kwin as WM
-import org.uke.stagedesktop 1.0
+import org.uke.stagegroups 1.0
 
 Item {
     id: root
@@ -318,7 +318,7 @@ Item {
             pending = null
             pendingSource = null
             const stack = WM.Workspace.stackingOrder
-            const windows = []
+            const windowsByOutput = new Map()
             for (let i = stack.length - 1; i >= 0; --i) {
                 const w = stack[i]
                 if (!normal(w) || !includesScreen(w.output)) {
@@ -328,7 +328,14 @@ Item {
                     }
                     continue
                 }
-                if (!w.minimized || engine.owned(w)) windows.push(w)
+                if (!w.minimized || engine.owned(w)) {
+                    let local = windowsByOutput.get(w.output)
+                    if (!local) {
+                        local = []
+                        windowsByOutput.set(w.output, local)
+                    }
+                    local.push(w)
+                }
             }
             for (let i = 0; i < strips.count; ++i) {
                 const strip = strips.objectAt(i)
@@ -344,17 +351,13 @@ Item {
                 const desk = WM.Workspace.currentDesktopForScreen(screen)
                 if (!desk) continue
                 strip.area = railArea(screen, WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk), panels)
-                const local = windows.filter(w => current(w, screen, desk))
+                const local = (windowsByOutput.get(screen) || []).filter(w => current(w, screen, desk))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
                 const scope = JSON.stringify([screen.name, desk.id, WM.Workspace.currentActivity])
-                // Select a parked source in the model only. A single visual
-                // refresh then moves just that member to the destination.
-                if (op === dropWindow && local.includes(source) && local.includes(target) &&
-                    !strip.foreground.includes(source))
-                    engine.plan(scope, local, single, select, source)
-                if (op === detach && source === target && local.includes(source) && !strip.foreground.includes(source))
-                    engine.plan(scope, local, single, select, source)
-                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source)
+                // Select a parked drag source inside the same reconciliation.
+                const selectSource = ((op === dropWindow && local.includes(target)) || (op === detach && source === target)) &&
+                    local.includes(source) && !strip.foreground.includes(source)
+                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource)
                 const front = groups[0]
                 const cards = strip.ordered(groups.slice(1), scope)
                 const before = strip.groups

@@ -1,2 +1,2 @@
-module org.uke.stagedesktop
-plugin ukestagedesktop
+module org.uke.stagegroups
+plugin ukestagegroups

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Each output, desktop and activity owns an independent MRU list.
 //! Handles are process-local integers. No titles or pointers enter the model.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 type Id = u32;
 type Group = Vec<Id>;
@@ -24,22 +24,45 @@ impl Board {
             self.single = single;
             self.groups.clear();
         }
-        self.apps = entries.iter().copied().collect();
-        for group in &mut self.groups {
+        self.apps.clear();
+        self.apps.extend(entries.iter().copied());
+        let mut retained = 0;
+        self.groups.retain_mut(|group| {
             group.retain(|id| self.apps.contains_key(id));
+            retained += group.len();
+            !group.is_empty()
+        });
+        if retained == self.apps.len() {
+            return;
         }
-        self.groups.retain(|g| !g.is_empty());
+        let mut assigned = HashSet::with_capacity(self.apps.len());
+        let mut first_group_by_app: HashMap<Id, usize> = HashMap::new();
+        for (index, group) in self.groups.iter().enumerate() {
+            for &id in group {
+                assigned.insert(id);
+                let app = self.apps[&id];
+                if !single && app != 0 {
+                    first_group_by_app.entry(app).or_insert(index);
+                }
+            }
+        }
         // Input order is topmost first. Do not undo a manual split on refresh.
         for &(id, app) in entries {
-            if self.position(id).is_some() {
+            if !assigned.insert(id) {
                 continue;
             }
-            let existing = self.groups.iter_mut().find(|g| {
-                !single && app != 0 && g.iter().any(|w| self.apps.get(w) == Some(&app))
-            });
-            match existing {
-                Some(g) => g.push(id),
-                None => self.groups.push(vec![id]),
+            let index = if let Some(&index) = first_group_by_app.get(&app) {
+                self.groups[index].push(id);
+                index
+            } else {
+                let index = self.groups.len();
+                self.groups.push(vec![id]);
+                index
+            };
+            let actual_app = self.apps[&id];
+            if !single && actual_app != 0 {
+                let first = first_group_by_app.entry(actual_app).or_insert(index);
+                *first = (*first).min(index);
             }
         }
     }
@@ -154,9 +177,12 @@ pub extern "C" fn stage_add(engine: &mut Engine, id: Id, app: Id) {
 }
 
 #[no_mangle]
-pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id: Id, source: Id) -> usize {
+pub extern "C" fn stage_apply(engine: &mut Engine, single: bool, action: u32, id: Id, source: Id, select_source: bool) -> usize {
     engine.board.reconcile(&engine.input, single);
     engine.input.clear();
+    if select_source {
+        engine.board.select(source, false);
+    }
     if action == 7 {
         engine.board.drop_on(source, id);
     } else {
@@ -276,6 +302,25 @@ mod tests {
         let mut b = Board::default();
         b.reconcile(&[(1,0),(2,0)],false);
         assert_eq!(b.rows().len(),2);
+    }
+
+    #[test]
+    fn new_windows_follow_the_first_remaining_group_for_their_app() {
+        let mut board = board();
+        board.act(3, 1);
+        board.act(1, 1);
+        board.reconcile(&[(5, 10), (6, 10), (1, 10), (3, 10), (7, 0), (8, 0)], false);
+        assert_eq!(board.rows(), [vec![1, 5, 6], vec![3], vec![7], vec![8]]);
+        board.reconcile(&[(9, 10), (3, 10), (7, 0), (8, 0)], false);
+        assert_eq!(board.rows(), [vec![3, 9], vec![7], vec![8]]);
+    }
+
+    #[test]
+    fn apply_can_select_a_parked_source_before_dropping_it() {
+        let mut engine = Engine::default();
+        engine.input.extend([(1, 10), (2, 20), (3, 30)]);
+        assert_eq!(stage_apply(&mut engine, false, 7, 3, 2, true), 2);
+        assert_eq!(engine.result, [vec![2, 3], vec![1]]);
     }
 
     #[test]

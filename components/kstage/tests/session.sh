@@ -24,6 +24,8 @@ fixture=Session
 export KSTAGE_DISTINCT=0
 if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --motion ]]; then fixture=Motion; export KSTAGE_DISTINCT=1; fi
+if [[ ${1:-} == --tilt ]]; then fixture=Tilt; export KSTAGE_DISTINCT=1; fi
+export KSTAGE_FIXTURE=$fixture
 export KSTAGE_OUTPUTS=1
 if [[ ${1:-} == --two-displays ]]; then fixture=Displays; export KSTAGE_OUTPUTS=2; fi
 cp "$src/tests/$fixture.qml" "$dir/contents/ui/Session.qml"
@@ -59,6 +61,20 @@ binding() {
 [[ $(binding UkeStageToggle) == "a(ai) 1 4 $((0x0c000000 + 0x01000042)) 0 0 0" ]]
 [[ $(binding 'Switch Window Left') == "a(ai) 1 4 419430418 0 0 0" ]]
 echo "STAGE-PASS shortcut-migration"
+if [[ $KSTAGE_FIXTURE == Tilt ]]; then
+    wait_tilt() {
+        for i in {1..40}; do
+            if grep -q "STAGE-PASS $1" "$2/kwin.log"; then return; fi
+            sleep .1
+        done
+        tail -35 "$2/kwin.log"
+        return 1
+    }
+    wait_tilt shared-tilt-default "$1"
+    kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify false
+    wait_tilt individual-tilt-from-settings "$1"
+    kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify true
+fi
 for i in {1..150}; do
     grep -Eq 'STAGE-FAIL|STAGE-PASS unload' "$1/kwin.log" && break
     sleep 0.1
