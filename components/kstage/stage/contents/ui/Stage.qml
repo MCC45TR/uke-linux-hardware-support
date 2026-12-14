@@ -721,6 +721,16 @@ Item {
                                   Math.max(area.y, Math.min(original.y, area.y + area.height - original.height)),
                                   original.width, original.height)
     }
+    function beginModePlacement() {
+        const windows = typeof engine?.setPlacementMode === "function" ? clients.slice() : []
+        for (const w of windows) engine.setPlacementMode(w, true)
+        for (let i = 0; i < strips.count; ++i) strips.objectAt(i)?.beginModePlacement()
+        return windows
+    }
+    function endModePlacement(windows) {
+        for (const w of windows) if (w && !w.deleted) engine.setPlacementMode(w, false)
+        for (let i = 0; i < strips.count; ++i) strips.objectAt(i)?.endModePlacement()
+    }
     function restoreAll() {
         for (const w of detachedFrames.keys()) restoreDetached(w)
         engine.restore()
@@ -742,8 +752,9 @@ Item {
     function refresh() {
         if (!running || locked || applying) return
         applying = true
+        const opening = starting
+        const placement = opening ? beginModePlacement() : null
         try {
-            const opening = starting
             starting = false
             const settings = opening && activationSettings && !activationSettings.deleted ? activationSettings : null
             const action = settings ? desktop : command
@@ -861,9 +872,13 @@ Item {
                 for (let j = shown.length - 1; j >= 0; --j) {
                     const w = shown[j]
                     if (!secondary.length) restoreDetached(w)
-                    if (!secondary.length && center && front.length === 1 && engine.firstPlacement(w))
+                    if (!secondary.length && center && front.length === 1 && engine.firstPlacement(w) && !opening)
                         strip.centerWindow(w)
-                    if (engine.owned(w)) {
+                    if (!engine.owned(w)) continue
+                    if (opening) {
+                        engine.prepareFlight(w, w.frameGeometry, 0, motionCurve)
+                        engine.park(w, false)
+                    } else {
                         strip.setDestination(before, w, oldStart, oldTop, origins?.get(w))
                         strip.acceptFlight(engine.park(w, false))
                         strip.depart(w)
@@ -877,9 +892,14 @@ Item {
                 for (const group of cards) {
                     for (const w of group) {
                         if (w.minimized) continue
-                        strip.setDestination(cards, w)
-                        strip.acceptFlight(engine.park(w, true))
-                        strip.arrive(w)
+                        if (opening) {
+                            engine.prepareFlight(w, w.frameGeometry, 0, motionCurve)
+                            engine.park(w, true)
+                        } else {
+                            strip.setDestination(cards, w)
+                            strip.acceptFlight(engine.park(w, true))
+                            strip.arrive(w)
+                        }
                     }
                 }
                 if (secondary.length && comparison.layout) {
@@ -905,20 +925,26 @@ Item {
                 inScope(focus, WM.Workspace.currentDesktopForScreen(focus.output), activity))
                 WM.Workspace.activeWindow = focus
         } finally {
+            if (placement) endModePlacement(placement)
             applying = false
         }
         updateOverview()
     }
     function toggle() {
         if (locked) return
-        running = !running
-        cancelInteractions()
-        activationSettings = null
-        if (running) {
-            starting = true
-            request(select, owner(WM.Workspace.activeWindow))
-        } else {
-            restoreAll()
+        const placement = beginModePlacement()
+        try {
+            running = !running
+            cancelInteractions()
+            activationSettings = null
+            if (running) {
+                starting = true
+                request(select, owner(WM.Workspace.activeWindow))
+            } else {
+                restoreAll()
+            }
+        } finally {
+            endModePlacement(placement)
         }
     }
     WM.ScreenEdgeHandler {
@@ -1141,8 +1167,13 @@ Item {
         request(select, active)
     }
     Component.onDestruction: {
-        running = false
-        closeComparison(false)
-        restoreAll()
+        const placement = beginModePlacement()
+        try {
+            running = false
+            closeComparison(false)
+            restoreAll()
+        } finally {
+            endModePlacement(placement)
+        }
     }
 }

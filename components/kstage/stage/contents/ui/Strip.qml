@@ -896,6 +896,27 @@ Window {
         const top = Math.min(...ys)
         return Qt.rect(left, top, Math.max(...xs) - left, Math.max(...ys) - top)
     }
+    function beginModePlacement() {
+        modePlacement = true
+        placementFade.stop()
+        ukeStageFlight = false
+        flightAccepted = false
+        pendingFlight = null
+        ukeStageLayouts = ""
+        arrivals.clear()
+        for (const flight of flights.values()) flight.destroy()
+        flights.clear()
+        flying = []
+    }
+    property bool modePlacement: true
+    function endModePlacement() {
+        if (controller.running) placementFade.restart()
+    }
+    Timer {
+        id: placementFade
+        interval: strip.motionTime + 16
+        onTriggered: strip.modePlacement = false
+    }
     function startFlight(plan, duration) {
         const previous = flights.get(plan.client)
         if (previous) {
@@ -1092,10 +1113,16 @@ Window {
         opacity: strip.wanted ? 1 : 0
         enabled: strip.wanted
         transform: Translate {
-            x: strip.wanted || strip.horizontal ? 0 : strip.farSide ? strip.width : -strip.width
-            y: strip.wanted || !strip.horizontal ? 0 : strip.farSide ? strip.height : -strip.height
-            Behavior on y { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
-            Behavior on x { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
+            x: strip.wanted || strip.modePlacement || strip.horizontal ? 0 : strip.farSide ? strip.width : -strip.width
+            y: strip.wanted || strip.modePlacement || !strip.horizontal ? 0 : strip.farSide ? strip.height : -strip.height
+            Behavior on y {
+                enabled: !strip.modePlacement
+                NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing }
+            }
+            Behavior on x {
+                enabled: !strip.modePlacement
+                NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing }
+            }
         }
         Behavior on opacity { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
         Rectangle {
@@ -1271,6 +1298,11 @@ Window {
                 readonly property bool fileHovered: present && members.includes(strip.fileTarget)
                 function showRow(nextSlot, row) {
                     release.stop()
+                    if (strip.modePlacement) {
+                        meet.stop()
+                        arriving = []
+                        perspective = 1
+                    }
                     const changed = !strip.sameRow(members, row)
                     if (changed && !members.some(w => row.includes(w))) {
                         present = false
@@ -1380,7 +1412,7 @@ Window {
                 x: strip.horizontal ? position : strip.crossStart
                 y: strip.horizontal ? strip.crossStart : position
                 Behavior on position {
-                    enabled: card.present && !strip.scrollingRows
+                    enabled: card.present && !strip.scrollingRows && !strip.modePlacement
                     NumberAnimation { duration: strip.motionTime * (strip.dragging ? 0.58 : 1); easing.type: strip.ukeStageEasing }
                 }
                 z: hot ? 2 : 1

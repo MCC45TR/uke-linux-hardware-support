@@ -19,6 +19,7 @@
 #include <KSharedConfig>
 #include <KService>
 #include <KStatusNotifierItem>
+#include <QPointer>
 #include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -49,6 +50,7 @@
 constexpr auto panelTaskId = "application/x-orgkdeplasmataskmanager_taskbuttonitem";
 constexpr auto panelTaskUrl = "text/x-orgkdeplasmataskmanager_taskurl";
 constexpr int stageFlightRole = 0x554b45;
+constexpr int stagePlacementRole = 0x554b46;
 
 extern "C" {
 struct Engine;
@@ -601,6 +603,16 @@ public:
         }
     }
 
+    Q_INVOKABLE void setPlacementMode(QObject *object, bool enabled) {
+        auto *window = qobject_cast<KWin::Window *>(object);
+        auto *effect = window ? window->effectWindow() : nullptr;
+        if (!effect) return;
+        const int depth = effect->data(stagePlacementRole).toInt();
+        const int next = qMax(0, depth + (enabled ? 1 : -1));
+        if (next != depth)
+            effect->setData(stagePlacementRole, next ? QVariant(next) : QVariant());
+    }
+
     Q_INVOKABLE int park(QObject *window, bool hide) {
         if (!window || window->property("deleted").toBool()) return 0;
         if (hide) {
@@ -621,6 +633,14 @@ public:
         return duration;
     }
     Q_INVOKABLE void restore() {
+        // The mode can also be unloaded directly by KWin, without a tray toggle.
+        auto restored = parked;
+        for (auto it = positions.cbegin(); it != positions.cend(); ++it) restored.insert(it.key());
+        QList<QPointer<QObject>> placement;
+        for (auto *window : restored) {
+            placement.append(QPointer<QObject>(window));
+            setPlacementMode(window, true);
+        }
         for (auto it = positions.cbegin(); it != positions.cend(); ++it) {
             auto *w = it.key();
             // Preserve any subsequent user move, resize or tiling decision.
@@ -636,6 +656,8 @@ public:
             if (parked.contains(window)) park(window, false);
         }
         parked.clear();
+        for (const auto &window : placement)
+            if (window) setPlacementMode(window, false);
     }
     Q_INVOKABLE void mask(QWindow *window, const QVariantList &rectangles) {
         if (!window) return;

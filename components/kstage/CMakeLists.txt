@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(kstage VERSION 2.22.0 LANGUAGES CXX)
+project(kstage VERSION 2.22.1 LANGUAGES CXX)
 include(GNUInstallDirs)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Qml Widgets DBus)
 find_package(KF6Config 6.33 REQUIRED)

@@ -4,6 +4,7 @@
 // Shared with the native Stage model. The minimizedChanged signal can precede
 // mapping the strip, so the moving window carries its own destination.
 const stageFlightRole = 0x554b45;
+const stagePlacementRole = 0x554b46;
 
 // KWin delivers minimizedChanged inside the controller's park() call. Take
 // the live source rectangle before the card can be reused for the next row.
@@ -93,15 +94,29 @@ function travel(w, from, to, ms, out, curve) {
     w.ukeTravel = {ids, absolute, to, end: Date.now() + ms, out, curve};
 }
 
+function clearTravel(w) {
+    if (w.ukeTravel) cancel(w.ukeTravel.ids);
+    w.ukeTravel = null;
+    w.ukeParkedAt = null;
+}
+
+function placeInMode(w) {
+    return w.data(stagePlacementRole) > 0;
+}
+
+effects.windowDataChanged.connect((w, role) => {
+    // Activating or pausing the whole mode is a layout change. Discard a
+    // previous flight before showing the window at its actual desktop frame.
+    if (role === stagePlacementRole && placeInMode(w)) clearTravel(w);
+});
+
 function fly(w) {
-    if (w.deleted || !w.normalWindow || w.fullScreen || effects.hasActiveFullScreenEffect ||
+    if (placeInMode(w) || w.deleted || !w.normalWindow || w.fullScreen || effects.hasActiveFullScreenEffect ||
         !w.onCurrentDesktop || !w.onCurrentActivity || !w.width || !w.height) return;
     const out = w.minimized;
     const card = destination(w);
     if (card.duration <= 0) {
-        if (w.ukeTravel) cancel(w.ukeTravel.ids);
-        w.ukeTravel = null;
-        w.ukeParkedAt = null;
+        clearTravel(w);
         return;
     }
     if (card.overlay) {
@@ -123,7 +138,7 @@ function fly(w) {
 }
 
 function reflow(w, old) {
-    if (!old || w.move || w.resize || !w.normalWindow || w.minimized || w.deleted || w.fullScreen ||
+    if (placeInMode(w) || !old || w.move || w.resize || !w.normalWindow || w.minimized || w.deleted || w.fullScreen ||
         effects.hasActiveFullScreenEffect || !w.width || !w.height) return;
     const live = w.ukeTravel;
     if (live?.overlay && Date.now() < live.end) return;
