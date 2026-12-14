@@ -83,6 +83,14 @@ Loader {
                 const left = expanded.bounds(expanded.members[0])
                 const right = expanded.bounds(expanded.members[1])
                 test.check(expanded.testPile.spread > 0.99 && left.x + left.width < right.x, "hover-side-by-side")
+                const tall = {width: 300, height: 720}
+                const wide = {width: 980, height: 350}
+                const fan = strip.fanLayout([tall, wide, tall])
+                const first = strip.thumbnail(tall, 0, 3)
+                const gap = fan[1].x - fan[0].x - fan[0].width
+                test.check(Math.abs(fan[0].x - first.x) < 0.01 && gap >= 4 && gap <= 12 &&
+                           Math.abs(fan[2].x - fan[1].x - fan[1].width - gap) < 0.01 &&
+                           fan[1].width > fan[0].width, "fan-uses-window-widths-and-fixed-edge")
                 root.showIcons = false
                 test.check(!expanded.testBadges.visible, "icons-off")
                 root.showIcons = true

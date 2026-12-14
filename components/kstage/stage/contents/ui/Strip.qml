@@ -71,10 +71,9 @@ Window {
     readonly property int cardHeight: Math.max(1, Math.floor(preferredCardHeight * fit))
     readonly property int thickness: horizontal ? cardHeight : cardWidth
     // Reserve space only for groups in the viewport, never a screen-sized overlay.
-    readonly property int extra: horizontal ? 0 : Math.min(Math.max(0, Math.floor(crossRoom * 0.6) - cardWidth),
-        cardWidth * (Math.min(3, Math.max(1, ...groups.slice(start, start + count).map(row => row.length))) - 1))
+    readonly property int extra: Math.min(Math.max(0, Math.floor(crossRoom * 0.6) - thickness),
+        thickness * (Math.min(3, Math.max(1, ...groups.slice(start, start + count).map(row => row.length))) - 1))
     readonly property int crossSize: Math.max(1, Math.min(crossRoom, thickness + extra + 32))
-    function fanWidth(total) { return cardWidth + Math.min(extra, cardWidth * (total - 1)) }
     property var expanded: null
     onExpandedChanged: Qt.callLater(strip.updateMask)
     onCrossSizeChanged: Qt.callLater(strip.updateMask)
@@ -90,7 +89,7 @@ Window {
             let leading = baseline
             let trailing = 0
             for (let i = 0; i < Math.min(3, row.length); ++i) {
-                const rect = thumbnail(row[i], i, row.length, 0)
+                const rect = thumbnail(row[i], i, row.length)
                 const start = along(rect.x, rect.y)
                 leading = Math.min(leading, start)
                 trailing = Math.max(trailing, start + along(rect.width, rect.height))
@@ -365,8 +364,8 @@ Window {
             for (let i = 0; i < count; ++i) {
                 addCardBounds(rowBox(start + i, 0, thickness + 5, 3))
             }
-            if (expanded && expanded.present && expanded.members.length > 1 && !horizontal)
-                addCardBounds(cell(0, expanded.position + expanded.inset, fanWidth(expanded.members.length) + 5, expanded.span))
+            if (expanded && expanded.present && expanded.members.length > 1)
+                addCardBounds(cell(0, expanded.position + expanded.inset, expanded.fanExtent, expanded.span))
             for (let i = 0; i < cards.count; ++i) {
                 const button = cards.itemAt(i)?.addButton
                 if (button?.visible) rects.push(Qt.rect(button.x, button.y, button.width, button.height))
@@ -809,37 +808,59 @@ Window {
     }
     // Fit the actual aspect ratio. An anchored edge stays fixed even for
     // a portrait window beside a landscape one, including during hover.
-    function thumbnail(w, index, total, spread) {
-        const layer = Math.min(2, index)
+    function thumbnail(w, index, total) {
         const stacked = total > 1
-        const inset = stacked ? layer * 0.06 : 0
+        const inset = stacked ? Math.min(2, index) * 0.06 : 0
         const fitW = cardWidth * (stacked ? 0.80 : 0.94)
         const fitH = cardHeight * 0.74
-        const span = fanWidth(total) / 1.10
-        const step = (span - 10) / Math.max(1, total)
-        const bw = fitW + (Math.max(1, step * 0.94) - fitW) * spread
-        const ratio = w && !w.deleted && w.height ? w.width / w.height : 1
-        const tw = Math.min(bw, fitH * ratio)
-        const th = tw / Math.max(0.001, ratio)
-        const offset = 5 + inset * thickness * (1 - spread)
+        const ratio = w && !w.deleted && w.height ? Math.max(0.001, w.width / w.height) : 1
+        const tw = Math.min(fitW, fitH * ratio)
+        const th = tw / ratio
+        const offset = 5 + inset * thickness
         const sx = horizontal ? (cardWidth - tw) / 2 + inset * cardWidth * 0.4 :
                    farSide ? cardWidth - tw - offset : offset
         const sy = horizontal ? (farSide ? cardHeight - th - offset : offset) :
                    (cardHeight - th) / 2 - inset * cardHeight * 0.7
-        const tx = edge === 1 ? cardWidth - 5 - step * (index + 1) + (step - tw) / 2 :
-                                  5 + step * index + (step - tw) / 2
-        const ty = horizontal ? (farSide ? cardHeight - th - 5 : 5) : (cardHeight - th) / 2
-        return Qt.rect(sx + (tx - sx) * spread, sy + (ty - sy) * spread, tw, th)
+        return Qt.rect(sx, sy, tw, th)
     }
-    function slotBounds(rows, w, index, previousStart, top) {
+    function fanLayout(row) {
+        if (row.length < 2) return []
+        const collapsed = row.map((w, i) => thumbnail(w, i, row.length))
+        const sizes = collapsed.map(box => horizontal ? box.height : box.width)
+        const room = Math.max(1, (crossSize - 8) / 1.10)
+        const gap = Math.min(12, Math.max(5, spacing * 0.55), Math.max(0, (room - 5) / (2 * row.length)))
+        const size = sizes.reduce((sum, width) => sum + width, 0)
+        const fit = Math.max(0.01, Math.min(1, (room - 5 - gap * (row.length - 1)) / size))
+        let offset = 5
+        return collapsed.map((box, i) => {
+            const width = box.width * fit
+            const height = box.height * fit
+            const x = horizontal ? (cardWidth - width) / 2 :
+                farSide ? cardWidth - offset - width : offset
+            const y = !horizontal ? (cardHeight - height) / 2 :
+                farSide ? cardHeight - offset - height : offset
+            offset += sizes[i] * fit + gap
+            return Qt.rect(x, y, width, height)
+        })
+    }
+    function slotCorners(rows, w, index, previousStart, top) {
         const row = rows[index] || []
         const slot = Math.max(0, Math.min(capacity - 1, index - previousStart))
         const layout = rows === groups ? rowLayout : layoutRows(rows)
         const target = Math.min(layout.length - 1, previousStart + slot)
         const position = top + rowOffset(target, layout) - rowOffset(previousStart, layout) - layout[target].inset
         const origin = cell(3, position, thickness, pitch - spacing)
-        const rect = thumbnail(w, Math.max(0, row.indexOf(w)), row.length, 0)
-        return viewport.mapToItem(shelf, Qt.rect(origin.x + rect.x, origin.y + rect.y, rect.width, rect.height))
+        const rect = thumbnail(w, Math.max(0, row.indexOf(w)), row.length)
+        if (!controller.flat && !controller.sharedTilt) {
+            tiltSample.x = origin.x
+            tiltSample.y = origin.y
+            return corners(rect, tiltSample)
+        }
+        return corners(Qt.rect(origin.x + rect.x, origin.y + rect.y, rect.width, rect.height), viewport)
+    }
+    function slotBounds(rows, w, index, previousStart, top) {
+        const rect = bounds(slotCorners(rows, w, index, previousStart, top))
+        return Qt.rect(rect.x - x, rect.y - y, rect.width, rect.height)
     }
     function findCard(w) {
         for (let i = 0; i < cards.count; ++i) {
@@ -856,8 +877,74 @@ Window {
     // Hand off only the windows that are actually in a compositor flight.
     // Previously parked members keep drawing while a window joins their stack.
     readonly property var arrivals: new Map()
+    property var flying: []
+    readonly property var flights: new Map()
+    property var pendingFlight: null
+    property rect flightArea
+    function corners(rect, item = null) {
+        const points = [Qt.point(rect.x, rect.y), Qt.point(rect.x + rect.width, rect.y),
+            Qt.point(rect.x + rect.width, rect.y + rect.height), Qt.point(rect.x, rect.y + rect.height)]
+        return item ? points.map(p => {
+            const q = item.mapToItem(shelf, p)
+            return Qt.point(q.x + x, q.y + y)
+        }) : points
+    }
+    function bounds(points) {
+        const xs = points.map(p => p.x)
+        const ys = points.map(p => p.y)
+        const left = Math.min(...xs)
+        const top = Math.min(...ys)
+        return Qt.rect(left, top, Math.max(...xs) - left, Math.max(...ys) - top)
+    }
+    function startFlight(plan, duration) {
+        const previous = flights.get(plan.client)
+        if (previous) {
+            plan.from = previous.corners
+            previous.destroy()
+        }
+        const path = bounds(plan.from.concat(plan.to))
+        const outputBounds = output.geometry
+        const left = Math.max(outputBounds.x, Math.floor(Math.min(path.x - 80, flying.length ? flightArea.x : Infinity)))
+        const top = Math.max(outputBounds.y, Math.floor(Math.min(path.y - 80, flying.length ? flightArea.y : Infinity)))
+        const right = Math.min(outputBounds.x + outputBounds.width,
+            Math.ceil(Math.max(path.x + path.width + 80, flying.length ? flightArea.x + flightArea.width : -Infinity)))
+        const bottom = Math.min(outputBounds.y + outputBounds.height,
+            Math.ceil(Math.max(path.y + path.height + 80, flying.length ? flightArea.y + flightArea.height : -Infinity)))
+        flightArea = Qt.rect(left, top, Math.max(1, right - left), Math.max(1, bottom - top))
+        if (!previous) flying = flying.concat(plan.client)
+        const item = flightComponent.createObject(flightSurface.contentItem, Object.assign({}, plan, {
+            duration, curve: ukeStageEasing, cornerRadius: controller.cornerRadius
+        }))
+        if (!item) {
+            flights.delete(plan.client)
+            flying = flying.filter(w => w !== plan.client)
+            return
+        }
+        flights.set(plan.client, item)
+        item.finished.connect(() => {
+            if (flights.get(plan.client) !== item) return
+            flights.delete(plan.client)
+            flying = flying.filter(w => w !== plan.client)
+            item.destroy()
+        })
+    }
+    Window {
+        id: flightSurface
+        flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint |
+               Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+        color: "transparent"
+        visible: strip.flying.length > 0
+        x: strip.flightArea.x
+        y: strip.flightArea.y
+        width: visible ? strip.flightArea.width : 1
+        height: visible ? strip.flightArea.height : 1
+    }
+    Component {
+        id: flightComponent
+        WindowFlight { origin: Qt.point(flightSurface.x, flightSurface.y) }
+    }
     function arrive(w) {
-        if (flightAccepted && motionTime > 0)
+        if (flightAccepted && motionTime > 0 && !flights.has(w))
             arrivals.set(w, Date.now() + motionTime)
     }
     property bool flightAccepted: false
@@ -865,30 +952,48 @@ Window {
         if (duration > 0) {
             ukeStageMillis = duration
             flightAccepted = true
+            if (pendingFlight) startFlight(pendingFlight, duration)
         }
+        pendingFlight = null
     }
     function setDestination(rows, w, previousStart = start, top = contentTop, origin = null) {
         const index = rows.findIndex(row => row.includes(w))
-        let rect = slotBounds(rows, w, index, previousStart, top)
+        let stageQuad = slotCorners(rows, w, index, previousStart, top)
         if (w.minimized && handingOff && liftRow.includes(w)) {
             const layer = Math.max(0, Math.min(2, liftRow.indexOf(w)))
-            rect = Qt.rect(liftRect.x + liftRect.width * layer * 0.092,
-                liftRect.y - liftRect.height * layer * 0.057, liftRect.width, liftRect.height)
+            stageQuad = corners(Qt.rect(x + liftRect.x + liftRect.width * layer * 0.092,
+                y + liftRect.y - liftRect.height * layer * 0.057, liftRect.width, liftRect.height))
         } else if (origin) {
-            rect = Qt.rect(origin.x - x, origin.y - y, origin.width, origin.height)
+            stageQuad = origin
         } else if (w.minimized) {
             const original = findCard(w)
-            if (original) rect = original.bounds(w)
+            if (original) stageQuad = original.quad(w)
         }
+        const rect = bounds(stageQuad)
         ukeStageWidth = rect.width
         ukeStageHeight = rect.height
-        ukeStageX = x + rect.x + rect.width / 2
-        ukeStageY = y + rect.y + rect.height / 2
+        ukeStageX = rect.x + rect.width / 2
+        ukeStageY = rect.y + rect.height / 2
         flightAccepted = false
         ukeStageFlight = index >= 0
-        if (ukeStageFlight)
-            stateModel.prepareFlight(w, Qt.rect(x + rect.x, y + rect.y, rect.width, rect.height),
-                                     ukeStageDuration, ukeStageEasing)
+        pendingFlight = null
+        if (ukeStageFlight) {
+            const parking = !w.minimized
+            const desktop = corners(w.frameGeometry)
+            const visibleSlot = index >= previousStart && index < previousStart + capacity
+            const targetVisible = visibleSlot && wanted
+            if (ukeStageDuration > 0 && (targetVisible || origin || flights.has(w)) &&
+                !w.fullScreen && w.width > 0 && w.height > 0 && rect.width > 1 && rect.height > 1) {
+                pendingFlight = { client: w, parking, from: parking ? desktop : stageQuad,
+                    to: parking ? stageQuad : desktop, targetVisible }
+            }
+            if (pendingFlight && typeof stateModel.prepareQuadFlight === "function") {
+                stateModel.prepareQuadFlight(w, rect, ukeStageDuration, ukeStageEasing)
+            } else {
+                pendingFlight = null
+                stateModel.prepareFlight(w, rect, ukeStageDuration, ukeStageEasing)
+            }
+        }
     }
     function centerWindow(w) {
         if (!w.moveable || w.move || w.resize || w.fullScreen || w.maximizeMode || w.tile ||
@@ -1097,6 +1202,17 @@ Window {
                 x: -parent.x
                 y: -parent.y
                 id: viewport
+                Item {
+                    id: tiltSample
+                    transform: Rotation {
+                        origin.x: strip.horizontal ? strip.cardWidth / 2 : strip.farSide ? strip.cardWidth - 5 : 5
+                        origin.y: !strip.horizontal ? strip.cardHeight / 2 : strip.farSide ? strip.cardHeight - 5 : 5
+                        axis.x: strip.horizontal ? 1 : 0
+                        axis.y: strip.horizontal ? 0 : 1
+                        axis.z: 0
+                        angle: strip.tiltDirection * strip.controller.tilt
+                    }
+                }
                 // All cards share the same projection around the screen edge.
                 // The footer and the scroll indicator stay in screen space.
                 transform: Matrix4x4 {
@@ -1131,13 +1247,24 @@ Window {
                 property int span: 0
                 property int inset: 0
                 property alias addButton: pair
+                readonly property var fan: present && (hot || pile.spread > 0) ? strip.fanLayout(members) : []
+                readonly property real fanExtent: {
+                    const last = fan[fan.length - 1]
+                    if (!last) return strip.thickness
+                    if (strip.horizontal) return 3 + (strip.farSide ? card.height - last.y : last.y + last.height) * 1.10
+                    return 3 + (strip.farSide ? card.width - last.x : last.x + last.width) * 1.10
+                }
                 property bool present: false
                 readonly property bool held: hit.pressed
                 readonly property bool liftedAway: strip.liftReady && !!strip.lifted && members.includes(strip.lifted)
                 property bool inFlight: false
-                function bounds(client) {
+                function quad(client) {
                     const i = Math.max(0, members.indexOf(client))
-                    return pile.mapToItem(shelf, strip.thumbnail(client, i, members.length, pile.spread))
+                    return strip.corners(pile.previewBox(i), pile)
+                }
+                function bounds(client) {
+                    const rect = strip.bounds(quad(client))
+                    return Qt.rect(rect.x - strip.x, rect.y - strip.y, rect.width, rect.height)
                 }
                 readonly property bool highlight: members.includes(strip.dropTarget) ||
                     (present && strip.dragTo === strip.start + slot)
@@ -1230,6 +1357,7 @@ Window {
                 }
                 readonly property var dragTarget: strip.fileTarget || strip.dropTarget
                 readonly property bool engaged: present && !inFlight &&
+                    !members.every(w => strip.flying.includes(w)) &&
                     (dragTarget ? members.includes(dragTarget) : strip.dragHandle ? strip.dragHandle === hit :
                      hit.containsMouse || (pair.visible && pair.containsMouse))
                 readonly property bool hot: strip.expanded === card
@@ -1289,10 +1417,17 @@ Window {
                     anchors.fill: parent
                     property real tilt: strip.controller.flat || strip.controller.sharedTilt || card.hot ? 0 : strip.controller.tilt
                     Behavior on tilt { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
-                    scale: card.highlight && !card.hot ? 0.96 : card.hot ? 1.10 : 1
+                    scale: card.highlight && !card.hot ? 0.96 : card.hot && card.members.length === 1 ? 1.10 : 1
                     transformOrigin: [Item.Left, Item.Right, Item.Top, Item.Bottom][strip.edge]
                     property real spread: card.hot && card.members.length > 1 ? 1 : 0
                     Behavior on spread { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
+                    function previewBox(index) {
+                        const box = strip.thumbnail(card.members[index], index, card.members.length)
+                        const end = card.fan[index]
+                        return !end || !spread ? box : Qt.rect(box.x + (end.x - box.x) * spread,
+                            box.y + (end.y - box.y) * spread, box.width + (end.width - box.width) * spread,
+                            box.height + (end.height - box.height) * spread)
+                    }
                     Behavior on scale { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
                     property real straighten: card.hot && strip.controller.sharedTilt ? 1 : 0
                     Behavior on straighten { NumberAnimation { duration: strip.motionTime; easing.type: strip.ukeStageEasing } }
@@ -1325,8 +1460,9 @@ Window {
                     }
                     Repeater {
                         model: card.rendersPreviews ? (pile.spread > 0 ? card.members.length : card.depth) : 0
-                        delegate: WM.WindowThumbnail {
+                        delegate: StagedThumbnail {
                             required property int index
+                            cornerRadius: strip.controller.cornerRadius
                             readonly property var sourceWindow: card.members[index]
                             client: sourceWindow && !sourceWindow.deleted && sourceWindow.minimized ? sourceWindow : null
                             property real arrivalOpacity: card.arriving.includes(sourceWindow) ? 0 : 1
@@ -1334,13 +1470,13 @@ Window {
                                 enabled: targetValue === 1
                                 NumberAnimation { duration: Math.min(64, strip.motionTime * 0.27); easing.type: Easing.OutQuad }
                             }
-                            readonly property rect box: strip.thumbnail(client, index, card.members.length, pile.spread)
+                            readonly property rect box: pile.previewBox(index)
                             width: box.width
                             height: box.height
                             x: box.x
                             y: box.y
                             z: -index
-                            opacity: arrivalOpacity * (index < 3 ? 1 - index * 0.09 * (1 - pile.spread) : pile.spread)
+                            opacity: strip.flying.includes(sourceWindow) ? 0 : arrivalOpacity * (index < 3 ? 1 - index * 0.09 * (1 - pile.spread) : pile.spread)
                             AttentionBorder {
                                 anchors.fill: parent
                                 controller: strip.controller
@@ -1388,11 +1524,10 @@ Window {
                 }
                 MouseArea {
                     id: hit
-                    width: strip.horizontal ? card.span :
-                        card.hot && card.members.length > 1 ? strip.fanWidth(card.members.length) : card.width
-                    height: strip.horizontal ? card.height : card.span
-                    x: strip.horizontal ? card.inset : strip.edge === 1 ? card.width - width : 0
-                    y: strip.horizontal ? 0 : card.inset
+                    width: strip.horizontal ? card.span : Math.max(card.width, card.fanExtent)
+                    height: strip.horizontal ? Math.max(card.height, card.fanExtent) : card.span
+                    x: strip.horizontal ? card.inset : strip.farSide ? card.width - width : 0
+                    y: !strip.horizontal ? card.inset : strip.farSide ? card.height - height : 0
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.PointingHandCursor
@@ -1460,9 +1595,9 @@ Window {
                         if (pile.spread > 0.9 && chosen === card.members[0] &&
                             !(badges.visible && hit.y + mouse.y >= badges.y && hit.y + mouse.y < badges.y + badges.height)) {
                             const local = hit.mapToItem(pile, mouse.x, mouse.y)
-                            const px = strip.edge === 1 ? card.width - local.x : local.x
-                            const n = Math.floor((px - 5) * card.members.length / (strip.fanWidth(card.members.length) / 1.10 - 10))
-                            chosen = card.members[n] || chosen
+                            const index = card.fan.findIndex(box => local.x >= box.x && local.x <= box.x + box.width &&
+                                local.y >= box.y && local.y <= box.y + box.height)
+                            chosen = card.members[index] || chosen
                         }
                         grab = hit.mapToItem(shelf, mouse.x, mouse.y)
                         originX = strip.inward(grab.x, grab.y)

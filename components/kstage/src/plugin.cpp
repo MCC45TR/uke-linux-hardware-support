@@ -586,9 +586,19 @@ public:
         if (window) window->maximize(static_cast<KWin::MaximizeMode>(mode), frame);
     }
     Q_INVOKABLE void prepareFlight(KWin::Window *window, const QRectF &rect, int duration, int curve) {
-        if (window && window->effectWindow() && rect.isValid())
-            window->effectWindow()->setData(stageFlightRole,
-                QVariantList{rect.center().x(), rect.center().y(), rect.width(), rect.height(), duration, curve});
+        setFlight(window, rect, duration, curve, false);
+    }
+
+    Q_INVOKABLE void prepareQuadFlight(KWin::Window *window, const QRectF &rect, int duration, int curve) {
+        setFlight(window, rect, duration, curve, true);
+    }
+
+    static void setFlight(KWin::Window *window, const QRectF &rect, int duration, int curve, bool overlay) {
+        if (window && window->effectWindow() && rect.isValid()) {
+            QVariantList data{rect.center().x(), rect.center().y(), rect.width(), rect.height(), duration, curve};
+            if (overlay) data.append(true);
+            window->effectWindow()->setData(stageFlightRole, data);
+        }
     }
 
     Q_INVOKABLE int park(QObject *window, bool hide) {

@@ -1,4 +1,4 @@
-# KStage 2.21.0
+# KStage 2.22.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -45,8 +45,10 @@ animation. For third-party minimize effects use Plasma's Animations page.
   Selecting a window in another workspace switches to that workspace.
 - Live window previews retain their aspect ratios. The strip adjusts the space
   each preview occupies along the display edge to keep neighbouring windows close.
-  Hover a group to see its windows side by side.
-  Moving away stacks them again without changing the desktop layout.
+  Hover a group to pack its windows inward from the screen edge at their
+  own widths or heights. Moving away stacks them again.
+  **Preview corner radius** rounds staged previews in 2-pixel steps from
+  0 to 12 logical pixels.
   Click an application badge to pick one of that application's open windows
   within the selected workspace scope.
 - Press **+** on a preview to add it to the current Stage. Clear **Show the +
@@ -128,6 +130,8 @@ animation. For third-party minimize effects use Plasma's Animations page.
   Tap or drag the ten-stop slider to choose 70–160% in
   10% steps. The strip limits the visible group count to the available space.
   The animation speed slider selects 100–500 ms in 50 ms steps.
+  With **KStage Motion** active, windows follow a curved path and gain or
+  shed perspective while moving between the desktop and the strip.
 - Swipe inward from the selected touchscreen edge to reveal a hidden strip for
   five seconds. Disable this gesture under **Windows** if another action uses it.
   Tap **+** to add a window or **Set aside** to move the whole group away.

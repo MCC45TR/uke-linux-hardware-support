@@ -55,6 +55,7 @@ Item {
         return screen === (selected || primary)
     }
     property int spacing: 8
+    property int cornerRadius: 0
     property int tilt: 32
     property bool single: false
     property bool recent: true
@@ -142,6 +143,7 @@ Item {
         keyboardNavigation = engine.setting("KeyboardNavigation", true)
         motionCurve = [Easing.InOutSine, Easing.InOutCubic, Easing.InOutQuad, Easing.OutCubic]
             [engine.number("MotionCurve", 0, 0, 3)]
+        cornerRadius = Math.max(0, Math.min(6, engine.setting("CornerRadiusStep", 0))) * 2
         spacing = engine.number("Spacing", 8, 0, 64)
         tilt = engine.number("Tilt", 32, 5, 60)
         center = engine.setting("Center", true)
@@ -841,9 +843,8 @@ Item {
                     if (!engine.owned(w)) continue
                     const card = strip.findCard(w)
                     if (!card) continue
-                    const box = card.bounds(w)
                     if (!origins) origins = new Map()
-                    origins.set(w, Qt.rect(strip.x + box.x, strip.y + box.y, box.width, box.height))
+                    origins.set(w, card.quad(w))
                 }
                 if (before.length !== cards.length || cards.some((row, index) => !strip.sameRow(row, before[index])))
                     strip.groups = cards

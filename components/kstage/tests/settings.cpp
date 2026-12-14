@@ -108,6 +108,11 @@ int main(int argc, char **argv) {
     prefs->syncNow();
     auto *tilt = panel->findChild<QSlider *>("kcfg_Tilt");
     auto *shared = panel->findChild<QCheckBox *>("kcfg_SharedTilt");
+    auto *corners = panel->findChild<QSlider *>("kcfg_CornerRadiusStep");
+    if (!corners || corners->value() != 0 || corners->maximum() != 6 ||
+        corners->tickInterval() != 1 || corners->tickPosition() != QSlider::TicksBelow)
+        qFatal("Corner radius stops");
+    corners->setValue(4);
     auto *gap = panel->findChild<QSlider *>("kcfg_Spacing");
     if (!gap || gap->value() != 8 || !tilt || !tilt->isEnabled() || !shared || !shared->isChecked() ||
         !shared->isEnabled()) qFatal("Preview controls");
@@ -188,12 +193,14 @@ int main(int argc, char **argv) {
     if (group.readEntry("Edge", 0) != 3 || group.readEntry("ShowIcons", true) ||
         group.readEntry("Display", QString()) != "DP-42") qFatal("Placement not saved");
     if (saved.hasGroup("CardOrder") || group.readEntry("RememberOrder", true)) qFatal("Reset saved order");
+    if (group.readEntry("CornerRadiusStep", 0) != 4) qFatal("Corner radius preference persistence");
     if (group.readEntry("Tilt", 0) != 44 || group.readEntry("Spacing", 0) != 24)
         qFatal("Spacing or angle was not saved");
     if (group.readEntry("SharedTilt", true)) qFatal("Individual tilt did not save");
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", false))
         qFatal("Changes were not saved");
     kcm->defaults();
+    if (corners->value() != 0) qFatal("Corner radius default");
     if (!keyboard->isChecked() || !followMotion->isChecked()) qFatal("Keyboard and Plasma motion reset");
     if (!desktops->isChecked() || !activities->isChecked() || textDrops->isChecked())
         qFatal("Workspace and drop reset");

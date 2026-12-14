@@ -9,10 +9,10 @@ const stageFlightRole = 0x554b45;
 // the live source rectangle before the card can be reused for the next row.
 function destination(w) {
     const stage = w.data(stageFlightRole);
-    if (stage && stage.length === 6) {
+    if (stage && stage.length >= 6) {
         const duration = stage[4];
         w.setData(stageFlightRole, duration);
-        return {x: stage[0], y: stage[1], width: stage[2], height: stage[3], duration, curve: stage[5]};
+        return {x: stage[0], y: stage[1], width: stage[2], height: stage[3], duration, curve: stage[5], overlay: stage[6] === true};
     }
     let durationMs = animationTime(285);
     let curve = QEasingCurve.InOutSine;
@@ -104,6 +104,16 @@ function fly(w) {
         w.ukeParkedAt = null;
         return;
     }
+    if (card.overlay) {
+        if (w.ukeTravel) cancel(w.ukeTravel.ids);
+        // The QML surface draws the same client as a projected quad. Keep
+        // the compositor's ordinary desktop image below it until handoff.
+        const ids = animate({window: w, duration: Math.max(1, card.duration - 12), keepAlive: false,
+            animations: [{type: Effect.Opacity, from: 0, to: 0}]});
+        w.ukeTravel = {ids, overlay: true, end: Date.now() + card.duration};
+        w.ukeParkedAt = out ? Object.assign({}, card, {overlay: false}) : null;
+        return;
+    }
     const desktop = frame(w);
     const factor = Math.min(card.width / w.width, card.height / w.height, 1);
     const small = {x: card.x, y: card.y, width: w.width * factor, height: w.height * factor, icon: card.icon};
@@ -116,6 +126,7 @@ function reflow(w, old) {
     if (!old || w.move || w.resize || !w.normalWindow || w.minimized || w.deleted || w.fullScreen ||
         effects.hasActiveFullScreenEffect || !w.width || !w.height) return;
     const live = w.ukeTravel;
+    if (live?.overlay && Date.now() < live.end) return;
     if (live && !live.out && Date.now() < live.end) {
         travel(w, frame(old), frame(w), Math.max(60, live.end - Date.now()), false, live.curve);
         return;

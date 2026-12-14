@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.21.0
+Version:        2.22.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -64,6 +64,10 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.22.0-1
+- Interpolate window perspective along curved Stage transitions in both directions.
+- Pack expanded previews by their actual shape and add stepped corner rounding.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.21.0-1
 - Remove preview backplates, adapt spacing to window proportions, and smooth window handoffs.
 - Make the add button optional and keep it upright across perspective modes.

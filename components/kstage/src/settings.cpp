@@ -30,6 +30,7 @@
 #include <QStyleOptionSlider>
 #include <QTabWidget>
 #include <QPainter>
+#include <QPainterPath>
 #include <QScrollArea>
 #include <QtMath>
 // A tap on the groove selects the closest stop, just like dragging the thumb.
@@ -143,6 +144,7 @@ public:
     int scale = 100;
     int groups = 6;
     int spacing = 8;
+    int cornerRadius = 0;
     int angle = 32;
     bool flat = false;
     bool sharedTilt = true;
@@ -163,10 +165,14 @@ protected:
         p.setPen(QPen(colors.mid().color(), 0.55));
         p.setBrush(colors.alternateBase());
         p.drawRoundedRect(QRectF(0, 0, 178, 100), 3, 3);
-        auto pane = [&](QRectF area) {
+        auto pane = [&](QRectF area, qreal radius) {
+            p.save();
+            QPainterPath frame;
+            frame.addRoundedRect(area, radius, radius);
             p.setPen(QPen(colors.mid().color(), 0.45));
             p.setBrush(colors.base());
-            p.drawRoundedRect(area, area.width() * .035, area.width() * .035);
+            p.drawPath(frame);
+            p.setClipPath(frame, Qt::IntersectClip);
             p.setPen(Qt::NoPen);
             p.setBrush(accent);
             p.drawRect(QRectF(area.x(), area.y(), area.width(), area.height() * .14));
@@ -174,8 +180,9 @@ protected:
             for (int i = 0; i < 3; ++i)
                 p.drawRect(QRectF(area.x() + area.width() * .08, area.y() + area.height() * (.30 + i * .17),
                                   area.width() * (.72 - .12 * i), area.height() * .065));
+            p.restore();
         };
-        pane(QRectF(44, 15, 103, 70));
+        pane(QRectF(44, 15, 103, 70), 3.6);
         const qreal card = 13.35 * scale / 100.;
         const qreal pitch = qMax(9., card * .88) + spacing / 10.;
         const int count = qMin(groups, int((edge < 2 ? 100 : 170) / (edge < 2 ? pitch : pitch + card * .2)));
@@ -202,7 +209,7 @@ protected:
             if (edge < 2) p.translate(edge == 0 ? 3 : 175 - card * .89, middle + delta * step);
             else p.translate(middle - card * .445 + delta * step, edge == 2 ? 9 : 91);
             if (!flat && !sharedTilt) p.setTransform(tilt, true);
-            pane(QRectF(0, -card * .31, card * .89, card * .62));
+            pane(QRectF(0, -card * .31, card * .89, card * .62), cornerRadius / 8.0);
             p.setBrush(accent);
             if (icons) p.drawEllipse(QPointF(1, card * .28), card * .115, card * .115);
             p.restore();
@@ -258,7 +265,7 @@ class StageConfig final : public KCModule {
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
     bool showAddButton, centerAddButton, keyboardNavigation, followPlasmaMotion, separateOnStart;
     bool returnToDisplay;
-    qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
+    qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, cornerRadiusStep, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
 
@@ -332,6 +339,7 @@ public:
         settings->addItemInt("TransitionMs", transitionMs, 285);
         settings->addItemInt("MotionCurve", motionCurve, 0);
         settings->addItemInt("Spacing", spacing, 8);
+        settings->addItemInt("CornerRadiusStep", cornerRadiusStep, 0);
         settings->addItemInt("Tilt", tilt, 32);
         for (auto *item : settings->items()) item->setWriteFlags(KConfigBase::Notify);
         auto checkbox = [](QVBoxLayout *box, const char *key, const QString &label) {
@@ -485,7 +493,7 @@ public:
         strip->addWidget(size);
         auto *dimensions = new QFormLayout;
         strip->addLayout(dimensions);
-        auto slider = [&](const char *key, const QString &label, int min, int max, const QString &unit) {
+        auto slider = [&](const char *key, const QString &label, int min, int max, const QString &unit, int increment = 1) {
             auto *row = new QHBoxLayout;
             auto *field = new StepSlider;
             field->setObjectName(QStringLiteral("kcfg_") + key);
@@ -494,7 +502,7 @@ public:
             field->setTickPosition(QSlider::NoTicks);
             auto *readout = new QLabel;
             readout->setMinimumWidth(readout->fontMetrics().horizontalAdvance("64 px"));
-            auto update = [=](int n) { readout->setText(QString::number(n) + unit); };
+            auto update = [=](int n) { readout->setText(QString::number(n * increment) + unit); };
             connect(field, &QSlider::valueChanged, readout, update);
             update(field->value());
             row->addWidget(field, 1);
@@ -503,6 +511,10 @@ public:
             return field;
         };
         auto *gap = slider("Spacing", tr ? "Kart aralığı" : "Card spacing", 0, 64, " px");
+        auto *corners = slider("CornerRadiusStep", tr ? "Önizleme köşe yuvarlaklığı" : "Preview corner radius",
+                               0, 6, " px", 2);
+        corners->setTickPosition(QSlider::TicksBelow);
+        corners->setTickInterval(1);
         auto *angle = slider("Tilt", tr ? "Eğim açısı" : "Tilt angle", 5, 60, "°");
         auto *limit = spin(dimensions, "MaxGroups", tr ? "Görünür grup sınırı" : "Maximum visible groups", 2, 8, 1, "");
         auto *iconBox = window.findChild<QCheckBox *>("kcfg_ShowIcons");
@@ -515,6 +527,7 @@ public:
             preview->flat = angles->flat();
             preview->sharedTilt = shared->isChecked();
             preview->spacing = gap->value();
+            preview->cornerRadius = corners->value() * 2;
             preview->angle = angle->value();
             angle->setEnabled(!angles->flat());
             shared->setEnabled(!angles->flat());
@@ -525,6 +538,7 @@ public:
         QObject::connect(iconBox, &QCheckBox::toggled, preview, redraw);
         QObject::connect(size, &PreviewSize::percentChanged, preview, redraw);
         QObject::connect(gap, &QSlider::valueChanged, preview, redraw);
+        QObject::connect(corners, &QSlider::valueChanged, preview, redraw);
         QObject::connect(angle, &QSlider::valueChanged, preview, redraw);
         QObject::connect(limit, &QSpinBox::valueChanged, preview, redraw);
         QObject::connect(angles, &PreviewAngle::angleChanged, preview, redraw);

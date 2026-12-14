@@ -29,7 +29,8 @@ Loader {
                 const surface = strip.contentItem
                 if (!test.hoverAt) {
                     if (angle !== 44 || card.testPile.transform[0].angle !== 0 ||
-                        card.perspective !== 1 || next.perspective !== 1) return
+                        card.perspective !== 1 || next.perspective !== 1 || strip.flying.length ||
+                        Math.abs(next.position + next.inset - card.position - card.inset - card.span - strip.spacing) > 0.01) return
                     test.neighbourBefore = next.testPile.mapToItem(surface, next.width, 0)
                     const near = card.testPile.mapToItem(surface, 0, 0)
                     const far = card.testPile.mapToItem(surface, card.width, 0)
@@ -38,8 +39,7 @@ Loader {
                     const wide = { width: 1000, height: 400 }
                     const slots = strip.layoutRows([[tall], [wide]])
                     if (slots[0].span <= slots[1].span ||
-                        slots[1].offset - slots[0].span !== strip.spacing ||
-                        Math.abs(next.position + next.inset - card.position - card.inset - card.span - strip.spacing) > 0.01)
+                        slots[1].offset - slots[0].span !== strip.spacing)
                         throw new Error("Preview spacing must follow the occupied space in each row")
                     const plus = card.testPair
                     const anchor = plus.mapToItem(surface, 0, 0)
