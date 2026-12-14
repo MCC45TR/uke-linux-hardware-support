@@ -683,7 +683,7 @@ Item {
             (w.output !== startOutput || w.x !== original.x || w.y !== original.y)
         // Read the current targets before hiding the drag-only surfaces.
         const target = canDrop && strip.cardAt(point)
-        const aside = canDrop && (strip.overNewStage(point) || strip.overDetach(point))
+        const aside = canDrop && strip.overDetach(point)
         movingWindow = null
         if (!canDrop) return
         if (aside) {

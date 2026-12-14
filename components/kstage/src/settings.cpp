@@ -31,6 +31,7 @@
 #include <QTabWidget>
 #include <QPainter>
 #include <QScrollArea>
+#include <QtMath>
 // A tap on the groove selects the closest stop, just like dragging the thumb.
 class StepSlider final : public QSlider {
 public:
@@ -184,10 +185,15 @@ protected:
         const qreal room = edge < 2 ? 100 : 178;
         const qreal middle = (room - count * step) * alignment / 2. + count * step / 2.;
         if (!flat && sharedTilt) {
-            const QPointF pivot(edge < 2 ? (edge == 0 ? 0 : 178) : middle,
-                                edge < 2 ? middle : (edge == 2 ? 0 : 100));
+            const auto radians = qDegreesToRadians(qreal(angle));
+            const auto cosine = qCos(radians);
+            const auto depth = (edge == 1 || edge == 3 ? -1 : 1) * qSin(radians) / ((edge < 2 ? 178 : 100) * .42);
+            const QTransform plane = edge < 2 ? QTransform(cosine, 0, depth, 0, 1, 0, 0, 0, 1) :
+                                                QTransform(1, 0, 0, 0, cosine, depth, 0, 0, 1);
+            const QPointF pivot(edge < 2 ? (edge == 0 ? 0 : 178) : 89,
+                                edge < 2 ? 50 : (edge == 2 ? 0 : 100));
             p.translate(pivot);
-            p.setTransform(tilt, true);
+            p.setTransform(plane, true);
             p.translate(-pivot);
         }
         for (int i = 0; i < count; ++i) {
@@ -389,10 +395,8 @@ public:
         auto *speed = new StepSlider;
         speed->setObjectName("AnimationSpeed");
         speed->setAccessibleName(speedLabel);
-        speed->setTickPosition(QSlider::NoTicks);
-        speed->setRange(0, 400);
-        speed->setSingleStep(5);
-        speed->setPageStep(25);
+        constexpr int speedStepMs = 50;
+        speed->setRange(0, 8);
         auto *speedRow = new QHBoxLayout;
         speedRow->addWidget(new QLabel(tr ? "Yavaş" : "Slow"));
         speedRow->addWidget(speed, 1);
@@ -400,15 +404,16 @@ public:
         timing->setRowWrapPolicy(QFormLayout::WrapLongRows);
         timing->addRow(speedLabel, speedRow);
         auto *duration = spin(timing, "TransitionMs", tr ? "Geçiş süresi" : "Transition duration", 100, 500, 5, " ms");
-        // Preserve exact durations from earlier versions with a single stored value.
+        // Point to the nearest stop without rewriting an existing exact duration.
         auto syncSpeed = [=](int ms) {
-            speed->setValue(duration->maximum() - ms);
+            const QSignalBlocker blocked(speed);
+            speed->setValue(qRound((duration->maximum() - ms) / qreal(speedStepMs)));
             speed->setAccessibleDescription(duration->text());
         };
         connect(duration, &QSpinBox::valueChanged, speed, syncSpeed);
-        connect(speed, &QSlider::valueChanged, duration, [=](int value) {
-            duration->setValue(duration->maximum() - value);
-        });
+        auto selectSpeed = [=] { duration->setValue(duration->maximum() - speed->value() * speedStepMs); };
+        connect(speed, &QSlider::valueChanged, duration, selectSpeed);
+        connect(speed, &QSlider::sliderReleased, duration, selectSpeed);
         syncSpeed(duration->value());
         auto *curve = new QComboBox;
         curve->setObjectName("kcfg_MotionCurve");
@@ -470,8 +475,8 @@ public:
         auto *angles = new PreviewAngle(tr);
         strip->addWidget(angles);
         auto *shared = checkbox(strip, "SharedTilt", tr ? "Kartları birlikte eğ" : "Tilt cards together");
-        shared->setToolTip(tr ? "Kartlar tek düzlemde eğilir. Sürükleme sırasında şerit düzleşir."
-                              : "Cards tilt on a single plane. The strip flattens while dragging.");
+        shared->setToolTip(tr ? "Kartlar ekran kenarına hizalı tek düzlemde eğilir. Yalnızca işaret edilen kart öne çıkar."
+                              : "Cards share a plane aligned with the display edge. Only the pointed-at card comes forward.");
         auto *size = new PreviewSize(tr);
         strip->addWidget(size);
         auto *dimensions = new QFormLayout;

@@ -79,7 +79,7 @@ Loader {
                 break
             }
             case 2:
-                test.check(Math.abs(strip.testViewport.transform[0].angle) < 1, "plane-flattens-during-drag")
+                test.check(strip.testViewport.transform[0].angle === 44, "plane-stays-aligned-during-drag")
                 test.check(strip.mergeTarget === test.destination && strip.mergeProgress > 0 &&
                            test.destination.minimized, "hover-progress")
                 events.mouseMove(surface, 42, y, 5, Qt.LeftButton, Qt.NoModifier)
@@ -93,14 +93,22 @@ Loader {
                 test.check(strip.foreground.includes(test.sourceWindow) && strip.foreground.includes(test.destination) &&
                            test.current.minimized && !strip.dragging, "preview-merge-before-release")
                 events.mouseRelease(surface, 42, next, Qt.LeftButton, Qt.NoModifier, 0)
+                root.request(root.select, test.destination)
                 break
             case 9:
                 test.check(strip.foreground.length === 2 && test.current.minimized &&
                            test.sourceWindow.x + test.sourceWindow.width <= test.destination.x, "release-keeps-pair")
-                root.request(root.detach, test.destination)
-                root.edge = 2
+                {
+                    const button = strip.testDetach
+                    strip.revealByTouch()
+                    events.mouseClick(surface, button.x + button.width / 2, button.y + button.height / 2,
+                                      Qt.LeftButton, Qt.NoModifier, 0)
+                }
                 break
             case 10:
+                test.check(test.destination.minimized && strip.foreground.length === 1 &&
+                           strip.foreground[0] === test.sourceWindow, "detach-button-separates-active-window")
+                root.edge = 2
                 strip.revealByTouch()
                 break
             case 11:
@@ -133,11 +141,13 @@ Loader {
                 test.check(!root.movingWindow && strip.foreground.length === 2 &&
                            strip.foreground.includes(test.sourceWindow) && test.destination.minimized &&
                            test.current.x + test.current.width <= test.sourceWindow.x, "title-bar-drop-moves-only-one")
-                root.movePoint = Qt.point(strip.area.x + strip.area.width / 2, strip.area.y + 35)
                 root.movingWindow = test.current
+                const button = strip.testDetach
+                root.movePoint = Qt.point(strip.x + button.x + button.width / 2, strip.y + button.y + button.height / 2)
                 break
             case 22:
-                test.check(strip.overNewStage(root.movePoint), "new-stage-target")
+                test.check(strip.overDetach(root.movePoint) && !strip.overNewStage(root.movePoint) &&
+                           strip.testDetach.y < strip.testPark.y, "new-stage-target-at-edge")
                 // KWin restores the pre-move coordinates when Escape cancels a move.
                 root.finishMove(test.current, strip.output, root.movePoint, test.current.frameGeometry)
                 break
@@ -156,12 +166,17 @@ Loader {
             case 25:
                 strip.revealByTouch()
                 break
-            case 26:
-                events.mousePress(surface, 42, y, Qt.LeftButton, Qt.NoModifier, 0)
-                events.mouseMove(surface, 42, next, 5, Qt.LeftButton, Qt.NoModifier)
+            case 26: {
+                const first = strip.findCard(strip.groups[0][0])
+                const second = strip.findCard(strip.groups[1][0])
+                const source = first.mapToItem(surface, 42, first.height / 2)
+                const target = second.mapToItem(surface, 42, second.height / 2)
+                events.mousePress(surface, source.x, source.y, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, target.x, target.y, 5, Qt.LeftButton, Qt.NoModifier)
                 test.check(!!strip.mergeTarget, "preview-drag-target")
-                events.mouseRelease(surface, 42, next, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseRelease(surface, target.x, target.y, Qt.LeftButton, Qt.NoModifier, 0)
                 break
+            }
             case 27:
                 test.check(strip.foreground.length === 2 && test.sourceWindow.minimized, "preview-quick-drop")
                 root.tileOnAdd = false

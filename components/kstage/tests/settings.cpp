@@ -47,12 +47,13 @@ int main(int argc, char **argv) {
             }
         };
         reveal(speed);
-        for (int x : {0, speed->width() - 1}) {
+        for (int stop = 0; stop < 9; ++stop) {
+            const int x = 9 + qRound((speed->width() - 18) * stop / 8.0);
             const QPoint point(x, speed->height() / 2);
             QTest::touchEvent(speed, device).press(0, point, speed);
             QTest::touchEvent(speed, device).release(0, point, speed);
             app.processEvents();
-            if (duration->value() != (x ? 100 : 500)) return 8;
+            if (duration->value() != 500 - stop * 50) return 8;
         }
         tabs->setCurrentIndex(1);
         app.processEvents();
@@ -83,13 +84,14 @@ int main(int argc, char **argv) {
     auto prefs = KSharedConfig::openConfig("ukestagerc");
     auto *speed = panel->findChild<QSlider *>("AnimationSpeed");
     auto *duration = panel->findChild<QSpinBox *>("kcfg_TransitionMs");
-    if (!speed || !duration || duration->value() != 285 || speed->value() != 215)
+    if (!speed || !duration || duration->value() != 285 || speed->value() != 4 ||
+        speed->tickPosition() != QSlider::TicksBelow)
         qFatal("Default speed");
     duration->setValue(317);
-    if (speed->value() != 183) qFatal("Exact duration");
+    if (speed->value() != 4 || duration->value() != 317) qFatal("Exact duration");
     QTest::keyClick(speed, Qt::Key_Right);
     app.processEvents();
-    if (duration->value() != 312 || !kcm->needsSave()) qFatal("Speed adjustment");
+    if (duration->value() != 250 || !kcm->needsSave()) qFatal("Speed adjustment");
     auto *curve = panel->findChild<QComboBox *>("kcfg_MotionCurve");
     if (!curve || curve->count() != 4 || curve->currentIndex() != 0) qFatal("Animation curve defaults");
     curve->setCurrentIndex(1);
@@ -175,7 +177,7 @@ int main(int argc, char **argv) {
     if (group.readEntry("ReturnToDisplay", true)) qFatal("Return to display preference persistence");
     if (group.readEntry("LimitDesktops", true) || group.readEntry("LimitActivities", true) ||
         !group.readEntry("OpenTextDrops", false)) qFatal("Workspace and drop preferences did not save");
-    if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
+    if (group.readEntry("TransitionMs", 0) != 250) qFatal("Speed not saved");
     if (group.readEntry("MotionCurve", -1) != 1) qFatal("Animation curve persistence");
     if (group.readEntry("TileOnAdd", true)) qFatal("Automatic tiling preference persistence");
     if (!group.readEntry("CenterAddButton", false) || group.readEntry("EdgeAlignment", 1) != 2)
@@ -195,12 +197,12 @@ int main(int argc, char **argv) {
     if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");
     if (centerAdd->isChecked() || alignment->currentIndex() != 1) qFatal("Position defaults");
     if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");
-    if (speed->value() != 215 || scale->value() != 4 || flat->isChecked() || !shared->isChecked() ||
+    if (speed->value() != 4 || duration->value() != 285 || scale->value() != 4 || flat->isChecked() || !shared->isChecked() ||
         !remember->isChecked()) qFatal("Defaults failed");
     kcm->load();
     if (edge->currentIndex() != 3 || icons->isChecked() || display->currentData() != "DP-42")
         qFatal("Disconnected display was lost");
-    if (speed->value() != 188 || scale->value() != 6 || flat->isChecked() || shared->isChecked() ||
+    if (speed->value() != 5 || duration->value() != 250 || scale->value() != 6 || flat->isChecked() || shared->isChecked() ||
         remember->isChecked()) qFatal("Reset failed");
     if (curve->currentIndex() != 1 || tile->isChecked()) qFatal("Animation and tiling preferences load");
     if (!centerAdd->isChecked() || alignment->currentIndex() != 2) qFatal("Position preferences load");

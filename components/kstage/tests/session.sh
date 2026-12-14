@@ -19,7 +19,7 @@ sed -i '/^    id: root$/a\    property alias testAttention: attentionOutlines' "
 sed -i '/^    id: outline$/a\    property alias testPulse: pulse' "$dir/contents/ui/AttentionWindow.qml"
 sed -i '/^    id: overview$/a\    property alias testSections: sections\n    property alias testDisplayMap: displayMap' "$dir/contents/ui/Overview.qml"
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
-sed -i '/^    id: strip$/a\    property alias testCards: cards\n    property alias testPark: parkGroup\n    property alias testParkLabel: parkLabel' "$dir/contents/ui/Strip.qml"
+sed -i '/^    id: strip$/a\    property alias testCards: cards\n    property alias testPark: parkGroup\n    property alias testDetach: detachWindow\n    property alias testParkLabel: parkGroup.labelItem' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testViewport: viewport' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testShelf: shelf' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testPile: pile\n                property alias testPair: pair' "$dir/contents/ui/Strip.qml"
@@ -97,6 +97,7 @@ if [[ $KSTAGE_FIXTURE == Tilt ]]; then
     }
     wait_tilt shared-tilt-default "$1"
     wait_tilt shared-tilt-while-hovering "$1"
+    wait_tilt touch-straightens-one-card "$1"
     kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify false
     wait_tilt individual-tilt-from-settings "$1"
     kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify true

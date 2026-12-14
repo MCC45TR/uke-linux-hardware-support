@@ -1,4 +1,4 @@
-# KStage 2.19.1
+# KStage 2.20.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -43,8 +43,9 @@ animation. For third-party minimize effects use Plasma's Animations page.
   The virtual desktop and Plasma activity filters are independent and on by
   default. Clear either filter to include Stages from other workspaces.
   Selecting a window in another workspace switches to that workspace.
-- Previews keep their aspect ratios and share an eight-pixel inset from the
-  chosen work-area edge. Hover a group to see its windows side by side.
+- Preview frames share a consistent spacing that adapts to the display and
+  preview size. Window previews retain their aspect ratios inside the frames.
+  Hover a group to see its windows side by side.
   Moving away stacks them again without changing the desktop layout.
   Click an application badge to pick one of that application's open windows
   within the selected workspace scope.
@@ -56,21 +57,20 @@ animation. For third-party minimize effects use Plasma's Animations page.
 - Click a preview to switch groups. Shift-click or drag it inward
   to join without rearranging. The preview grows under your finger as you
   pull it out. Release to open it from that position or drag back to cancel.
-  When you drag a window by its title bar, **Add to new Stage** appears near the
-  top of the work area. Drop there to set the window aside in its own Stage.
+  Drop a window on **Separate window** at the strip to set it aside in its own Stage.
   Drop on an existing preview to join that group and arrange its windows.
   You can also hold a dragged preview over another card for 600 ms to merge,
   or release the preview onto that card. Only the dragged window joins the group.
   Moving away before the progress bar fills cancels the wait.
   On a scrollable strip, hold the preview briefly before dragging by touch. The screen edge remains available for Plasma tiling.
-  To detach a single window, drag it onto **Detach** after the cards or
-  assign the **Detach window** shortcut.
+  Click **Separate window** above **Set aside** to detach the active window,
+  or assign the **Detach window** shortcut.
 - Drag files or folders over a preview. The preview expands and the Stage opens
   after a short hover. Keep dragging into the destination window to drop the
   items where the application accepts them. If the drag is canceled or ends
   without an accepted drop, the previous Stage opens again.
 - Drag a Plasma Task Manager application onto a card to join that Stage,
-  or onto **Add to new Stage**. A pinned launcher can start its installed
+  or onto **Separate window** for its own Stage. A pinned launcher can start its installed
   application before grouping the new window.
 - Under **Drag and drop**, enable **Open dropped .txt files in the default
   application** to reveal an **Open .txt file** target during a file drag.
@@ -117,14 +117,16 @@ animation. For third-party minimize effects use Plasma's Animations page.
   window start unassigned. After enabling KStage, open the Shortcuts tab
   and search for **KStage** under KWin in KDE Shortcuts. The upgrade clears
   only the three original single assignments and preserves custom bindings.
-- By default, **Fixed angle** and **Tilt cards together** give all cards on an
-  edge one perspective, including enlarged previews on hover. The row flattens
-  during a drag. Clear **Tilt cards together** for individual perspective
+- By default, **Fixed angle** and **Tilt cards together** align all cards on an
+  edge with one display-sized perspective plane. Point to or touch a card to
+  bring it forward while the neighbouring previews hold their angle.
+  Clear **Tilt cards together** for individual perspective
   or select **Parallel** for flat cards. Set the angle to 5–60 degrees and card
   spacing to 0–64 logical pixels. Cards slide into place as groups
   change. The strip hides behind overlapping popups and returns when clear.
   Tap or drag the ten-stop slider to choose 70–160% in
   10% steps. The strip limits the visible group count to the available space.
+  The animation speed slider selects 100–500 ms in 50 ms steps.
 - Swipe inward from the selected touchscreen edge to reveal a hidden strip for
   five seconds. Disable this gesture under **Windows** if another action uses it.
   Tap **+** to add a window or **Set aside** to move the whole group away.

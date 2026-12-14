@@ -77,7 +77,7 @@ Loader {
                 for (let i = 0; i < strip.testCards.count; ++i) {
                     const card = strip.testCards.itemAt(i)
                     if (card.present && card.slot === 0)
-                        test.check(card.testPile.scale > 1.05 && card.testPile.transform[0].angle < 1, "hover-parallel")
+                        test.check(card.testPile.straighten > 0.99 && card.testPile.transform[0].angle < 1, "hover-parallel")
                 }
                 const expanded = strip.findCard(test.chosen)
                 const left = expanded.bounds(expanded.members[0])

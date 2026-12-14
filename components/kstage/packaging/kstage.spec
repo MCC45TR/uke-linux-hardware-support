@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.19.1
+Version:        2.20.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -64,6 +64,10 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.20.0-1
+- Align previews on a common display perspective with responsive spacing and isolated hover and touch.
+- Move the separate-window action to the strip and add stepped animation speed.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.19.1-1
 - Keep the active KDE System Settings window visible on systems using the kdesystemsettings desktop ID.
 
