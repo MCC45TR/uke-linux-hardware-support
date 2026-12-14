@@ -1,2 +1,2 @@
-module org.uke.stageattention
-plugin ukestageattention
+module org.uke.stageactivation
+plugin ukestageactivation

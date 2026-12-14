@@ -1,4 +1,4 @@
-# KStage 2.18.2
+# KStage 2.19.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -11,10 +11,12 @@ enable **KStage** and apply. Click the gear on its row to configure it.
 The settings show the installed and loaded versions. Apply a pending update by
 starting a new Plasma session when KWin still has the previous version loaded.
 While the effect is enabled, click **KStage** in the Plasma system tray or use
-its **Window grouping** checkbox to pause or resume grouping. The **KStage —
-Toggle** shortcut controls the same state. Pausing restores windows hidden by
-KStage and leaves the effect and its tray control available. Disabling the
-effect in System Settings removes the tray control.
+its **Toggle Stages** checkbox to turn Stages on or off. The **KStage — Toggle**
+shortcut controls the same state. Turning Stages off restores windows hidden by
+KStage and leaves its tray control available. Turning Stages on starts the open
+windows in separate Stages. You can still join them manually. Change the startup
+behavior under **Windows** if you prefer to keep existing groups. When you enable
+the effect in System Settings, the active settings window stays visible.
 Right-click the tray icon to open **All Stages** on the current display or
 launch **KStage Settings** directly. Settings remain available while grouping
 is paused.

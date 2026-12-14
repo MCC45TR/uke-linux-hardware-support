@@ -9,7 +9,7 @@
         "Description[tr]": "Pencereleri masaüstü ile KStage önizlemeleri arasında taşıyın",
         "EnabledByDefault": false,
         "License": "MIT",
-        "Version": "2.18.2",
+        "Version": "2.19.0",
         "Icon": "preferences-system-windows-effect-squash"
     },
     "X-KDE-Ordering": 60,

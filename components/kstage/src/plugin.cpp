@@ -333,8 +333,8 @@ class StageTray : public QObject {
         toggleAction->setChecked(grouping);
         overviewAction->setEnabled(grouping);
         item->setOverlayIconByName(grouping ? QString() : QStringLiteral("media-playback-pause"));
-        QString message = grouping ? (turkish ? "Pencere gruplama açık" : "Window grouping is active")
-                                   : (turkish ? "Pencere gruplama duraklatıldı" : "Window grouping is paused");
+        QString message = grouping ? (turkish ? "Stage’ler açık · Kapatmak için tıklayın" : "Stages are on · Click to turn off")
+                                   : (turkish ? "Stage’ler kapalı · Açmak için tıklayın" : "Stages are off · Click to turn on");
         if (!installedVersion.isEmpty() && installedVersion != loadedVersion())
             message += QStringLiteral("\n") + (turkish ? QStringLiteral("Kurulu sürüm %1. Yeni bir Plasma oturumu gerekiyor.")
                                                         : QStringLiteral("Version %1 is installed. A new Plasma session is needed.")).arg(installedVersion);
@@ -360,7 +360,7 @@ public:
         item->setToolTipIconByName(icon);
         item->setStandardActionsEnabled(false);
         auto *menu = new QMenu;
-        toggleAction = menu->addAction(turkish ? "Pencere gruplama" : "Window grouping");
+        toggleAction = menu->addAction(turkish ? "Stage’leri aç/kapat" : "Toggle Stages");
         toggleAction->setCheckable(true);
         overviewAction = menu->addAction(QIcon::fromTheme(QStringLiteral("view-grid")),
                                          turkish ? "Tüm Stage’ler" : "All Stages");
@@ -526,6 +526,16 @@ public:
         return window && window->isHiddenByShowDesktop();
     }
     Q_INVOKABLE bool owned(QObject *window) const { return parked.contains(window); }
+    Q_INVOKABLE void startWithSeparateWindows(const QVariantList &windows) {
+        boards.clear();
+        separated.clear();
+        for (const auto &value : windows) {
+            if (auto *window = value.value<QObject *>()) {
+                identify(window);
+                separated.insert(window);
+            }
+        }
+    }
     Q_INVOKABLE QString cardKey(const QVariantList &row) const {
         QStringList apps;
         for (const auto &entry : row) {

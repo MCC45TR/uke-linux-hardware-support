@@ -13,6 +13,7 @@ dir=$XDG_DATA_HOME/kwin/effects/ukestage
 mkdir -m700 -p "$XDG_CONFIG_HOME" "$dir" "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME"
 cp -r "$src/stage/." "$dir"
 sed -i '/^    id: root$/a\    Timer { interval: 100; repeat: true; running: true; onTriggered: console.warn("TRAY-WINDOWS", root.running, root.clients.length, root.clients.filter(w => w.minimized).length, clientObservers.count, !!root.overviewScreen) }' "$dir/contents/ui/Stage.qml"
+sed -i '/^    id: root$/a\    Timer { interval: 100; repeat: true; running: root.running; onTriggered: { const strip = strips.objectAt(0); if (strip) console.warn("TRAY-STAGES", strip.foreground.length, strip.groups.map(row => row.length).join(",")) } }' "$dir/contents/ui/Stage.qml"
 export TEST_KCMSHELL=$(command -v kcmshell6)
 export TEST_KCM_RESULT=$tmp/kcm-result
 mkdir "$tmp/bin"
@@ -80,6 +81,7 @@ menu_id() {
 }
 overview_id=$(menu_id 'All Stages')
 settings_id=$(menu_id 'KStage Settings…')
+[[ $toggle_id == "$(menu_id 'Toggle Stages')" ]]
 click_menu() { busctl --user call "$service" "$menu" com.canonical.dbusmenu Event isvu "$1" clicked i 0 0; }
 checked() {
     local expected=$1
@@ -112,12 +114,14 @@ click_menu "$settings_id"
 settings_opened() { grep -qx 'kwin/effects/configs/kwin_ukestage_config' "$TEST_KCM_RESULT" 2>/dev/null; }
 await_state settings_opened
 echo 'TRAY-PASS config-opens-while-paused'
-konsole --separate --builtin-profile --desktopfile kstage-tray-late -e /usr/bin/sleep 15 >"$1/late.log" 2>&1 &
+konsole --separate --builtin-profile --desktopfile kstage-tray-first -e /usr/bin/sleep 15 >"$1/late.log" 2>&1 &
 await_state window_state false 3 0 0 false
 echo 'TRAY-PASS paused-observers-released'
 busctl --user call "$service" "$object" "$sni" Activate ii 0 0
 await_state checked 1
 await_state window_state true 3 2 3 false
+separate_stages() { grep 'TRAY-STAGES' "$log" | tail -1 | grep -q 'TRAY-STAGES 1 1,1$'; }
+await_state separate_stages
 echo 'TRAY-PASS icon-resumes-grouping'
 effects unloadEffect ukestage
 no_tray() { [[ -z $(tray_item) ]]; }

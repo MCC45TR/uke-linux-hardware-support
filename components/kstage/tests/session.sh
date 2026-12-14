@@ -30,6 +30,7 @@ if [[ ${1:-} == --native-feel ]]; then fixture=NativeFeel; fi
 if [[ ${1:-} == --continuity ]]; then fixture=Continuity; fi
 if [[ ${1:-} == --stage-tools ]]; then fixture=StageTools; fi
 if [[ ${1:-} == --attention ]]; then fixture=Attention; fi
+if [[ ${1:-} == --startup ]]; then fixture=Startup; fi
 export KSTAGE_DISTINCT=0
 if [[ ${1:-} == --workspace || ${1:-} == --native-feel || ${1:-} == --continuity ]]; then export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
@@ -43,13 +44,16 @@ if [[ ${1:-} == --native-feel ]]; then export KSTAGE_OUTPUTS=2; fi
 if [[ ${1:-} == --two-displays ]]; then fixture=Displays; export KSTAGE_OUTPUTS=2; fi
 cp "$src/tests/$fixture.qml" "$dir/contents/ui/Session.qml"
 printf '[Stage]\nSingle=true\nPreviewScale=120\nMaxGroups=4\nTransitionMs=210\nSpacing=18\nTilt=44\n' >"$XDG_CONFIG_HOME/ukestagerc"
+if [[ $KSTAGE_FIXTURE != Startup ]]; then printf 'SeparateOnStart=false\n' >>"$XDG_CONFIG_HOME/ukestagerc"; fi
 cat >"$XDG_CONFIG_HOME/kglobalshortcutsrc" <<'KEYS'
 [kwin]
 UkeStageDetach=Meta+Alt+Left,none,Detach
 UkeStageNext=Meta+Alt+Tab,none,Previous
 UkeStageToggle=Ctrl+Alt+F19,none,Toggle
 KEYS
-printf '[Plugins]\nukestageEnabled=true\nukestageflowEnabled=true\nsquashEnabled=false\n[Wayland]\nInputMethod=\n' >"$XDG_CONFIG_HOME/kwinrc"
+export KSTAGE_EFFECT_ENABLED=true
+if [[ $KSTAGE_FIXTURE == Startup ]]; then KSTAGE_EFFECT_ENABLED=false; fi
+printf '[Plugins]\nukestageEnabled=%s\nukestageflowEnabled=true\nsquashEnabled=false\n[Wayland]\nInputMethod=\n' "$KSTAGE_EFFECT_ENABLED" >"$XDG_CONFIG_HOME/kwinrc"
 if [[ $KSTAGE_FIXTURE == Attention ]]; then
     printf '[General]\nAccentColor=231,48,129\n[Colors:Window]\nDecorationFocus=231,48,129\n[Colors:View]\nDecorationFocus=231,48,129\n[Colors:Selection]\nBackgroundNormal=105,37,71\n' >"$XDG_CONFIG_HOME/kdeglobals"
 fi
@@ -60,7 +64,7 @@ kwin_wayland --virtual --output-count "$KSTAGE_OUTPUTS" --width 1280 --height 80
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
 for i in {1..100}; do
-    if qdbus-qt6 org.kde.KWin /Effects isEffectLoaded ukestage 2>/dev/null | grep -qx true; then break; fi
+    if qdbus-qt6 org.kde.KWin /Effects isEffectLoaded ukestage 2>/dev/null | grep -qx "$KSTAGE_EFFECT_ENABLED"; then break; fi
     sleep 0.1
 done
 for n in 1 2 3; do
@@ -69,6 +73,11 @@ for n in 1 2 3; do
     konsole --separate --builtin-profile "${args[@]}" -e /usr/bin/sleep 18 >"$1/client-$n.log" 2>&1 &
     sleep 0.35
 done
+if [[ $KSTAGE_FIXTURE == Startup ]]; then
+    konsole --separate --builtin-profile --desktopfile systemsettings -e /usr/bin/sleep 18 >"$1/settings.log" 2>&1 &
+    sleep .7
+    qdbus-qt6 org.kde.KWin /Effects loadEffect ukestage | grep -qx true
+fi
 binding() {
     busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel shortcutKeys as 4 kwin "$1" "" ""
 }

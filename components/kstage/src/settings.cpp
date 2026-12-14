@@ -250,7 +250,7 @@ class StageConfig final : public KCModule {
     QString display;
     bool limitDesktops, limitActivities, openTextDrops;
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
-    bool centerAddButton, keyboardNavigation, followPlasmaMotion;
+    bool centerAddButton, keyboardNavigation, followPlasmaMotion, separateOnStart;
     bool returnToDisplay;
     qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
@@ -305,6 +305,7 @@ public:
         settings->addItemBool("ReturnToDisplay", returnToDisplay, true);
         settings->addItemBool("KeyboardNavigation", keyboardNavigation, true);
         settings->addItemBool("FollowPlasmaMotion", followPlasmaMotion, true);
+        settings->addItemBool("SeparateOnStart", separateOnStart, true);
         settings->addItemInt("Edge", edge, 0);
         settings->addItemInt("EdgeAlignment", edgeAlignment, 1);
         settings->addItemString("Display", display, "all");
@@ -352,6 +353,7 @@ public:
             box->addWidget(label);
         };
         auto *general = page(tr ? "Pencereler" : "Windows");
+        checkbox(general, "SeparateOnStart", tr ? "Açık pencereleri ayrı Stage’lerle başlat" : "Start open windows in separate Stages");
         checkbox(general, "Single", tr ? "Her uygulamadan tek pencere göster" : "Show one window per application");
         checkbox(general, "Center", tr ? "Pencereleri ilk gösterimde ortala" : "Center windows on first display");
         checkbox(general, "Desktop", tr ? "Masaüstüne tıklayınca grubu kenara al" : "Move groups aside on desktop activation");

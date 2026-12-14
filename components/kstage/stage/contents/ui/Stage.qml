@@ -2,12 +2,15 @@
 import QtQuick
 import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stageattention 1.0
+import org.uke.stageactivation 1.0
 
 Item {
     id: root
     property bool running: true
     property bool applying: false
+    property bool starting: true
+    property bool separateOnStart: true
+    property var activationSettings: null
     property var clients: []
     property var attentionClients: []
     readonly property var attentionWindows: running && !locked ?
@@ -127,6 +130,7 @@ Item {
         limitActivities = activities
         openTextDrops = engine.setting("OpenTextDrops", false)
         returnToDisplay = engine.setting("ReturnToDisplay", true)
+        separateOnStart = engine.setting("SeparateOnStart", true)
         single = engine.setting("Single", false)
         recent = engine.setting("Recent", true)
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
@@ -150,10 +154,16 @@ Item {
         else schedule()
     }
     function normal(w) {
-        return w && !w.deleted && w.normalWindow && !w.transient &&
+        return w && w !== activationSettings && !w.deleted && w.normalWindow && !w.transient &&
             !w.skipTaskbar && !w.skipSwitcher && w.minimizable &&
             (!w.keepAbove || isPinned(w)) && !w.onAllDesktops && w.desktops.length === 1 &&
             !w.specialWindow
+    }
+    function isSettingsWindow(w) {
+        if (!w) return false
+        const names = ["systemsettings", "org.kde.systemsettings", "kcmshell6", "org.kde.kcmshell6"]
+        return [w.desktopFileName, w.resourceClass].some(name =>
+            name && names.includes(name.toLowerCase().replace(/\.desktop$/, "")))
     }
     function isPinned(w) { return pinnedWindows.includes(w) }
     function unpin(w) {
@@ -728,8 +738,11 @@ Item {
         if (!running || locked || applying) return
         applying = true
         try {
-            const action = command
-            const pendingTarget = pending
+            const opening = starting
+            starting = false
+            const settings = opening && activationSettings && !activationSettings.deleted ? activationSettings : null
+            const action = settings ? desktop : command
+            const pendingTarget = settings || pending
             const source = pendingSource
             const returning = fileReturn
             fileReturn = null
@@ -757,6 +770,14 @@ Item {
                     }
                     local.push(w)
                 }
+            }
+            if (opening && separateOnStart) {
+                engine.startWithSeparateWindows([].concat(...windowsByOutput.values()))
+                scopes.clear()
+                disconnected.clear()
+                migratingGroups = []
+                previousStack.clear()
+                cycleOrder = []
             }
             for (let i = 0; i < strips.count; ++i) {
                 const strip = strips.objectAt(i)
@@ -888,8 +909,13 @@ Item {
         if (locked) return
         running = !running
         cancelInteractions()
-        if (running) request(select, owner(WM.Workspace.activeWindow))
-        else restoreAll()
+        activationSettings = null
+        if (running) {
+            starting = true
+            request(select, owner(WM.Workspace.activeWindow))
+        } else {
+            restoreAll()
+        }
     }
     WM.ScreenEdgeHandler {
         id: touchEdgeHandler
@@ -1027,6 +1053,7 @@ Item {
                 Qt.callLater(root.matchPanelLaunch, w)
         }
         function onWindowRemoved(w) {
+            if (root.activationSettings === w) root.activationSettings = null
             if (root.comparingWindow(w)) root.closeComparison(false, w)
             if (root.cycleOrder.includes(w)) root.cycleOrder = []
             root.detachedFrames.delete(w)
@@ -1105,7 +1132,9 @@ Item {
         trackPopups()
         trackPanels()
         track()
-        request(select, owner(WM.Workspace.activeWindow))
+        const active = owner(WM.Workspace.activeWindow)
+        if (isSettingsWindow(active)) activationSettings = active
+        request(select, active)
     }
     Component.onDestruction: {
         running = false
