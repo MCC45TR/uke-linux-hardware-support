@@ -2,13 +2,17 @@
 import QtQuick
 import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stagetools 1.0
+import org.uke.stageattention 1.0
 
 Item {
     id: root
     property bool running: true
     property bool applying: false
     property var clients: []
+    property var attentionClients: []
+    readonly property var attentionWindows: running && !locked ?
+        attentionClients.filter(w => w && !w.deleted && !w.active && w.demandsAttention) : []
+    readonly property var attentionOwners: attentionWindows.map(w => owner(w))
     property var popups: []
     property var panels: []
     property var pinnedWindows: []
@@ -266,6 +270,14 @@ Item {
             applying = wasApplying
         }
         schedule()
+    }
+    function hiddenByDesktop(w) { return engine.hiddenByDesktop(w) }
+    function windowOnWorkspace(w) {
+        if (!w.output) return false
+        const desk = WM.Workspace.currentDesktop
+        const activity = WM.Workspace.currentActivity
+        return (w.onAllDesktops || w.desktops.includes(WM.Workspace.currentDesktopForScreen(w.output) || desk)) &&
+            (!w.activities.length || w.activities.includes(activity))
     }
     function inScope(w, desk, activity) {
         return (!limitDesktops || w.desktops.includes(desk)) &&
@@ -701,9 +713,15 @@ Item {
     }
     function track() {
         const list = []
-        for (const w of WM.Workspace.windows)
-            if (w && w.normalWindow && !w.deleted && !w.skipSwitcher) list.push(w)
+        const attention = []
+        for (const w of WM.Workspace.windows) {
+            if (!w || w.deleted) continue
+            if (w.normalWindow && !w.skipSwitcher) list.push(w)
+            if ((w.normalWindow || w.dialog) && engine.clientWindow(w)) attention.push(w)
+        }
         if (list.length !== clients.length || list.some((w, index) => w !== clients[index])) clients = list
+        if (attention.length !== attentionClients.length || attention.some((w, i) => w !== attentionClients[i]))
+            attentionClients = attention
         schedule()
     }
     function refresh() {
@@ -914,6 +932,15 @@ Item {
         }
     }
     Instantiator {
+        id: attentionOutlines
+        model: root.attentionWindows
+        delegate: AttentionWindow {
+            required property var modelData
+            controller: root
+            client: modelData
+        }
+    }
+    Instantiator {
         id: clientObservers
         active: root.running && !root.locked
         model: root.clients
@@ -995,10 +1022,9 @@ Item {
         function onWindowAdded(w) {
             if (w.dock) Qt.callLater(root.trackPanels)
             if (root.popup(w)) Qt.callLater(root.trackPopups)
-            if (w.normalWindow && !w.skipSwitcher) {
-                Qt.callLater(root.track)
-                if (root.pendingLaunch) Qt.callLater(root.matchPanelLaunch, w)
-            }
+            if (w.normalWindow || w.dialog) Qt.callLater(root.track)
+            if (w.normalWindow && !w.skipSwitcher && root.pendingLaunch)
+                Qt.callLater(root.matchPanelLaunch, w)
         }
         function onWindowRemoved(w) {
             if (root.comparingWindow(w)) root.closeComparison(false, w)
@@ -1011,6 +1037,7 @@ Item {
                 for (const row of rows) row.members = row.members.filter(member => member !== w)
             if (root.panels.includes(w)) Qt.callLater(root.trackPanels)
             if (root.popups.includes(w)) Qt.callLater(root.trackPopups)
+            if (root.attentionClients.includes(w)) Qt.callLater(root.track)
             if (root.clients.includes(w)) {
                 if (root.movingWindow === w || root.overviewTransfer?.source === w || root.overviewTransfer?.target === w ||
                     root.anyStrip(strip => strip.dragging || strip.fileTarget === w)) root.cancelInteractions()

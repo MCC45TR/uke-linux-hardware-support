@@ -1,2 +1,2 @@
-module org.uke.stagetools
-plugin ukestagetools
+module org.uke.stageattention
+plugin ukestageattention

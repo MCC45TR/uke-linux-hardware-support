@@ -248,11 +248,12 @@ Window {
         return true
     }
     readonly property bool covered: foreground.some(w => w && !w.deleted && (w.fullScreen || intersects(w)))
+    readonly property bool attentionPending: controller.attentionOwners.some(w => groups.some(row => row.includes(w)))
     readonly property bool fullscreen: foreground.some(w => w && !w.deleted && w.fullScreen)
     readonly property bool available: count > 0 || footer > 0
     readonly property bool wanted: controller.running && !controller.locked && available && !fullscreen && !blocked &&
         !controller.overviewScreen &&
-        (comparing || movingHere || (showExternalDrop && controller.fileDrag.panelTask) || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
+        (comparing || attentionPending || movingHere || (showExternalDrop && controller.fileDrag.panelTask) || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "KStage"
@@ -1145,6 +1146,14 @@ Window {
                         axis.z: 0
                         angle: strip.tiltDirection * pile.tilt * card.perspective
                     }
+                    AttentionBorder {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        controller: strip.controller
+                        requested: card.rendersPreviews && !card.hot && card.members.length > 1 &&
+                            card.members.some(w => strip.controller.attentionOwners.includes(w))
+                        z: 1
+                    }
                     Repeater {
                         model: card.rendersPreviews ? (pile.spread > 0 ? card.members.length : card.depth) : 0
                         delegate: WM.WindowThumbnail {
@@ -1158,6 +1167,12 @@ Window {
                             y: box.y
                             z: -index
                             opacity: index < 3 ? 1 - index * 0.09 * (1 - pile.spread) : pile.spread
+                            AttentionBorder {
+                                anchors.fill: parent
+                                controller: strip.controller
+                                requested: (card.hot || card.members.length === 1) &&
+                                    strip.controller.attentionOwners.includes(parent.sourceWindow)
+                            }
                         }
                     }
                 }

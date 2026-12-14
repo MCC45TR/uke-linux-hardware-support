@@ -505,6 +505,12 @@ public:
         const auto service = KService::serviceByStorageId(id);
         return service ? service->name() : app;
     }
+    Q_INVOKABLE bool clientWindow(KWin::Window *window) const {
+        return window && !window->isInternal();
+    }
+    Q_INVOKABLE bool hiddenByDesktop(KWin::Window *window) const {
+        return window && window->isHiddenByShowDesktop();
+    }
     Q_INVOKABLE bool owned(QObject *window) const { return parked.contains(window); }
     Q_INVOKABLE QString cardKey(const QVariantList &row) const {
         QStringList apps;

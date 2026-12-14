@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtTest
-import org.uke.stagetools 1.0
+import org.uke.stageattention 1.0
 
 TestCase {
     name: "Stage"

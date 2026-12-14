@@ -1,4 +1,4 @@
-# KStage 2.17.0
+# KStage 2.18.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -93,6 +93,10 @@ animation. For third-party minimize effects use Plasma's Animations page.
   **All Stages** to give each window its own Stage. Apps stay open.
 - Assign **Next window in Stage** and **Previous window in Stage** in the KStage
   **Shortcuts** tab to move focus within the active group. Both start unassigned.
+- When a window requests attention, its visible frame or Stage preview gets a
+  thin outline in the Plasma accent color. The outline pulses briefly and
+  stays visible until the request clears. With animations disabled, the
+  outline stays steady.
 - Use the pin button on a window in **All Stages** to keep it visible while
   switching Stages in the same workspace. Press it again to release the window.
   The **Keep window visible** shortcut toggles the active window. Pins last

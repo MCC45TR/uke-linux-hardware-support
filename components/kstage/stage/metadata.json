@@ -6,7 +6,7 @@
         "Name": "KStage",
         "Description": "Arrange windows in groups with live previews along a screen edge",
         "Description[tr]": "Pencereleri ekran kenarında canlı önizlemelerle gruplayın",
-        "Version": "2.17.0",
+        "Version": "2.18.0",
         "EnabledByDefault": false,
         "Icon": "preferences-system-windows",
         "License": "MIT"

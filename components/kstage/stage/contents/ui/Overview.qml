@@ -360,6 +360,13 @@ FocusScope {
                                                     sourceComponent: WM.WindowThumbnail { client: preview.modelData }
                                                 }
 
+                                                AttentionBorder {
+                                                    anchors.fill: thumbnail
+                                                    controller: overview.controller
+                                                    requested: thumbnail.active &&
+                                                        overview.controller.attentionOwners.includes(preview.modelData)
+                                                }
+
                                                 Controls.Label {
                                                     id: title
                                                     anchors.left: parent.left
