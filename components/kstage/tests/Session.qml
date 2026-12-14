@@ -12,6 +12,7 @@ Loader {
     property var third
     property var chosen
     property rect released
+    property bool menuClicked: false
     QtObject {
         id: popup
         property bool appletPopup: true
@@ -26,16 +27,6 @@ Loader {
         property int height: 640
     }
     TestEvent { id: events }
-    Timer {
-        id: menuClick
-        interval: 110
-        onTriggered: {
-            const strip = test.item.testStrips.objectAt(0)
-            test.check(strip.testMenu.visible, "menu-after-layout")
-            events.mouseClick(strip.testMenu.contentItem, 80, 40 + (strip.tablet ? 58 : 46) * 2.5,
-                              Qt.LeftButton, Qt.NoModifier, 0)
-        }
-    }
     function tap(surface, x, y) {
         const touch = events.touchEvent(surface)
         touch.press(0, surface, x, y)
@@ -68,6 +59,9 @@ Loader {
                 test.third = windows[2]
                 root.request(root.select, test.third)
             } else if (test.step === 1) {
+                // A client may initially cover the rail while its window geometry settles.
+                if (!strip.wanted) strip.revealByTouch()
+                if (strip.testShelf.opacity < 1 || !strip.findCard(strip.groups[0]?.[0])) return
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "single")
                 test.check(!root.flat && root.rememberOrder && root.maxGroups === 4 && root.previewScale === 120 &&
                            root.spacing === 18 && root.tilt === 44 &&
@@ -95,14 +89,24 @@ Loader {
                 test.check(expanded.testBadges.visible, "icons-on")
                 events.mouseClick(surface, 40, strip.contentTop + 45, Qt.RightButton, Qt.NoModifier, 0)
                 test.check(strip.testMenu.visible && test.chosen.minimized, "right-click-menu")
-                menuClick.restart()
             } else if (test.step === 3) {
+                if (!test.menuClicked) {
+                    test.check(strip.testMenu.visible, "menu-after-layout")
+                    events.mouseClick(strip.testMenu.contentItem, 80, 40 + (strip.tablet ? 58 : 46) * 2.5,
+                                      Qt.LeftButton, Qt.NoModifier, 0)
+                    test.menuClicked = true
+                    return
+                }
                 test.check(!test.chosen.minimized && !test.third.minimized, "menu-join")
                 root.request(root.detach, test.chosen)
             } else if (test.step === 4) {
+                if (!strip.wanted) strip.revealByTouch()
+                const card = strip.findCard(strip.groups[0]?.[0])
+                if (strip.testShelf.opacity < 1 || !card || !card.visible) return
                 test.check(test.first.minimized && test.second.minimized && !test.third.minimized, "detach")
-                events.mousePress(surface, 35, strip.contentTop + 45, Qt.LeftButton, Qt.NoModifier, 0)
-                events.mouseMove(surface, 175, strip.contentTop + 45, 5, Qt.LeftButton, Qt.NoModifier)
+                const grab = card.mapToItem(surface, 35, 45)
+                events.mousePress(surface, grab.x, grab.y, Qt.LeftButton, Qt.NoModifier, 0)
+                events.mouseMove(surface, 175, grab.y, 5, Qt.LeftButton, Qt.NoModifier)
             } else if (test.step === 5) {
                 test.released = strip.liftRect
                 test.check(strip.lifted && strip.liftReady && strip.accepting && test.released.width > strip.liftOrigin.width &&
@@ -119,9 +123,13 @@ Loader {
                 test.third.setMaximize(true, true)
                 reveal.start()
             } else if (test.step === 8) {
+                if (strip.wanted && strip.testShelf.opacity < 1) return
                 test.check(test.third.maximizeMode && strip.visible, "reveal-maximized")
-                test.chosen = strip.groups[0][0]
-                const pair = strip.findCard(test.chosen).testPair
+                const chosen = strip.groups[0][0]
+                const card = strip.findCard(chosen)
+                if (!card || !card.visible) return
+                test.chosen = chosen
+                const pair = card.testPair
                 root.centerAddButton = true
                 test.check(Math.abs(pair.y + pair.height / 2 - pair.parent.height / 2) < 1, "centered-add-button")
                 const point = pair.mapToItem(surface, pair.width / 2, pair.height / 2)

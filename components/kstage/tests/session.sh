@@ -18,6 +18,7 @@ sed -i '/^    id: root$/a\    property alias testEdge: touchEdgeHandler' "$dir/c
 sed -i '/^    id: strip$/a\    property alias testMenu: menu' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testCards: cards\n    property alias testPark: parkGroup\n    property alias testParkLabel: parkLabel' "$dir/contents/ui/Strip.qml"
 sed -i '/^    id: strip$/a\    property alias testViewport: viewport' "$dir/contents/ui/Strip.qml"
+sed -i '/^    id: strip$/a\    property alias testShelf: shelf' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testPile: pile\n                property alias testPair: pair' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
 fixture=Session
@@ -36,7 +37,7 @@ UkeStageDetach=Meta+Alt+Left,none,Detach
 UkeStageNext=Meta+Alt+Tab,none,Previous
 UkeStageToggle=Ctrl+Alt+F19,none,Toggle
 KEYS
-printf '[Plugins]\nukestageEnabled=true\nukestageflowEnabled=true\nsquashEnabled=false\n' >"$XDG_CONFIG_HOME/kwinrc"
+printf '[Plugins]\nukestageEnabled=true\nukestageflowEnabled=true\nsquashEnabled=false\n[Wayland]\nInputMethod=\n' >"$XDG_CONFIG_HOME/kwinrc"
 timeout 20 dbus-run-session -- bash -eu -s -- "$tmp" <<'SESSION'
 ulimit -c 0
 kwin_wayland --virtual --output-count "$KSTAGE_OUTPUTS" --width 1280 --height 800 --no-kactivities --no-lockscreen \
@@ -71,6 +72,7 @@ if [[ $KSTAGE_FIXTURE == Tilt ]]; then
         return 1
     }
     wait_tilt shared-tilt-default "$1"
+    wait_tilt shared-tilt-while-hovering "$1"
     kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify false
     wait_tilt individual-tilt-from-settings "$1"
     kwriteconfig6 --file ukestagerc --group Stage --key SharedTilt --type bool --notify true

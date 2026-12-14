@@ -449,8 +449,8 @@ public:
         auto *angles = new PreviewAngle(tr);
         strip->addWidget(angles);
         auto *shared = checkbox(strip, "SharedTilt", tr ? "Kartları birlikte eğ" : "Tilt cards together");
-        shared->setToolTip(tr ? "İşaretçi şeritten ayrıldığında kartlar bir yüzey gibi eğilir."
-                              : "Cards tilt as one surface when the pointer leaves the strip.");
+        shared->setToolTip(tr ? "Kartlar tek düzlemde eğilir. Sürükleme sırasında şerit düzleşir."
+                              : "Cards tilt on a single plane. The strip flattens while dragging.");
         auto *size = new PreviewSize(tr);
         strip->addWidget(size);
         auto *dimensions = new QFormLayout;

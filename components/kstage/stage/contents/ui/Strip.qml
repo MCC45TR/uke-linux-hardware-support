@@ -231,16 +231,19 @@ Window {
     function updateMask() {
         const rects = []
         if (wanted) {
-            for (let i = 0; i < count; ++i) {
-                const slot = cell(0, contentTop + i * pitch + 3, thickness + 5, pitch - spacing - 6)
+            function addCardBounds(slot) {
                 const projected = viewport.mapToItem(shelf, slot)
                 const left = Math.min(slot.x, projected.x)
                 const top = Math.min(slot.y, projected.y)
                 rects.push(Qt.rect(left, top, Math.max(slot.x + slot.width, projected.x + projected.width) - left,
                                   Math.max(slot.y + slot.height, projected.y + projected.height) - top))
             }
+            for (let i = 0; i < count; ++i) {
+                const slot = cell(0, contentTop + i * pitch + 3, thickness + 5, pitch - spacing - 6)
+                addCardBounds(slot)
+            }
             if (expanded && expanded.present && expanded.members.length > 1 && !horizontal)
-                rects.push(cell(0, expanded.y + 3, fanWidth(expanded.members.length) + 5, cardHeight - 6))
+                addCardBounds(cell(0, expanded.y + 3, fanWidth(expanded.members.length) + 5, cardHeight - 6))
             if (footer) rects.push(cell(3, contentTop + count * pitch + 4, thickness, footer - 8))
         }
         if (stateModel) stateModel.mask(strip, rects)
@@ -878,12 +881,13 @@ Window {
                 // All cards share the same projection around the screen edge.
                 // The footer and the scroll indicator stay in screen space.
                 transform: Rotation {
-                    origin.x: strip.horizontal ? strip.width / 2 : strip.farSide ? strip.width : 0
-                    origin.y: !strip.horizontal ? strip.height / 2 : strip.farSide ? strip.height : 0
+                    readonly property real midpoint: strip.contentTop + (strip.count * strip.pitch - strip.spacing) / 2
+                    origin.x: strip.horizontal ? midpoint : strip.farSide ? strip.width : 0
+                    origin.y: strip.horizontal ? strip.farSide ? strip.height : 0 : midpoint
                     axis.x: strip.horizontal ? 1 : 0
                     axis.y: strip.horizontal ? 0 : 1
                     axis.z: 0
-                    angle: strip.controller.flat || !strip.controller.sharedTilt || strip.expanded || strip.dragging ||
+                    angle: strip.controller.flat || !strip.controller.sharedTilt || strip.dragging ||
                         strip.movingHere || strip.fileNear ?
                         0 : strip.tiltDirection * strip.controller.tilt
                     onAngleChanged: if (!strip.motionTime) Qt.callLater(strip.updateMask)

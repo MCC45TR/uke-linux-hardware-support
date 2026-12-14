@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.12.1
+Version:        2.12.2
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -60,6 +60,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.12.2-1
+- Keep the preview strip in one perspective when hovering a card.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.12.1-1
 - Reduce grouping work and release preview card objects once the strip is hidden.
 
