@@ -74,7 +74,7 @@ for n in 1 2 3; do
     sleep 0.35
 done
 if [[ $KSTAGE_FIXTURE == Startup ]]; then
-    konsole --separate --builtin-profile --desktopfile systemsettings -e /usr/bin/sleep 18 >"$1/settings.log" 2>&1 &
+    konsole --separate --builtin-profile --desktopfile kdesystemsettings -e /usr/bin/sleep 18 >"$1/settings.log" 2>&1 &
     sleep .7
     qdbus-qt6 org.kde.KWin /Effects loadEffect ukestage | grep -qx true
 fi

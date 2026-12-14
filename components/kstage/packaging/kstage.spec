@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.19.0
+Version:        2.19.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -64,6 +64,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.19.1-1
+- Keep the active KDE System Settings window visible on systems using the kdesystemsettings desktop ID.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.19.0-1
 - Start open windows in separate Stages and keep the active KDE Settings window visible during effect activation.
 - Clarify the on and off actions in the Plasma system tray.

@@ -161,7 +161,8 @@ Item {
     }
     function isSettingsWindow(w) {
         if (!w) return false
-        const names = ["systemsettings", "org.kde.systemsettings", "kcmshell6", "org.kde.kcmshell6"]
+        const names = ["systemsettings", "org.kde.systemsettings", "kdesystemsettings",
+                       "org.kde.kdesystemsettings", "kcmshell6", "org.kde.kcmshell6"]
         return [w.desktopFileName, w.resourceClass].some(name =>
             name && names.includes(name.toLowerCase().replace(/\.desktop$/, "")))
     }
