@@ -1,4 +1,4 @@
-# KStage 2.15.0
+# KStage 2.16.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -32,8 +32,10 @@ animation. For third-party minimize effects use Plasma's Animations page.
   displays, the current Plasma primary display or a named connector. Selecting
   a single display restores windows KStage hid on the others. A disconnected
   connector uses the primary display temporarily. Groups follow windows to
-  the remaining display and return with windows KWin places back on the
-  reconnected output. KWin handles geometry and placement on rotation. Clear **Show window icons** to
+  the remaining display. With **Return Stages to a reconnected display**
+  enabled, they return together when their screen comes back. Clear the option
+  to keep them on the fallback display. KWin handles window placement on
+  rotation. Clear **Show window icons** to
   hide application badges. The strip follows panel offsets and reduces its
   preview size or visible group count when the available edge is short.
   The virtual desktop and Plasma activity filters are independent and on by
@@ -63,7 +65,8 @@ animation. For third-party minimize effects use Plasma's Animations page.
   assign the **Detach window** shortcut.
 - Drag files or folders over a preview. The preview expands and the Stage opens
   after a short hover. Keep dragging into the destination window to drop the
-  items where the application accepts them.
+  items where the application accepts them. If the drag is canceled or ends
+  without an accepted drop, the previous Stage opens again.
 - Drag a Plasma Task Manager application onto a card to join that Stage,
   or onto **Add to new Stage**. A pinned launcher can start its installed
   application before grouping the new window.
@@ -79,6 +82,10 @@ animation. For third-party minimize effects use Plasma's Animations page.
   **Use keyboard navigation in the Stage overview** in **Shortcuts** to disable
   this interaction. Escape and the close button dismiss the overview. The
   window preview follows the pointer during a drag and returns on cancellation.
+- Use the pin button on a window in **All Stages** to keep it visible while
+  switching Stages in the same workspace. Press it again to release the window.
+  The **Keep window visible** shortcut toggles the active window. Pins last
+  while grouping is active.
 - Swipe along the strip or use the wheel over a preview to reach additional groups. Move the pointer
   to the selected edge to reveal a hidden strip.
 - Hold a card for a moment and drag along the strip to reorder it. Drag to either end to scroll further. Other cards move aside as you drag. The strip remembers application order per display,

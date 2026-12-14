@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
 import QtTest
-import org.uke.stageworkspace 1.0
+import org.uke.stagecontinuity 1.0
 
 TestCase {
     name: "Stage"

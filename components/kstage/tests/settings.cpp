@@ -125,6 +125,9 @@ int main(int argc, char **argv) {
     auto *desktops = panel->findChild<QCheckBox *>("kcfg_LimitDesktops");
     auto *activities = panel->findChild<QCheckBox *>("kcfg_LimitActivities");
     auto *textDrops = panel->findChild<QCheckBox *>("kcfg_OpenTextDrops");
+    auto *returnToDisplay = panel->findChild<QCheckBox *>("kcfg_ReturnToDisplay");
+    if (!returnToDisplay || !returnToDisplay->isChecked()) qFatal("Return to display default");
+    returnToDisplay->setChecked(false);
     if (!desktops || !desktops->isChecked() || !activities || !activities->isChecked() ||
         !textDrops || textDrops->isChecked()) qFatal("Workspace and drop defaults");
     desktops->setChecked(false);
@@ -169,6 +172,7 @@ int main(int argc, char **argv) {
     const auto group = saved.group("Stage");
     if (group.readEntry("KeyboardNavigation", true) || group.readEntry("FollowPlasmaMotion", true))
         qFatal("Keyboard and Plasma motion preferences did not save");
+    if (group.readEntry("ReturnToDisplay", true)) qFatal("Return to display preference persistence");
     if (group.readEntry("LimitDesktops", true) || group.readEntry("LimitActivities", true) ||
         !group.readEntry("OpenTextDrops", false)) qFatal("Workspace and drop preferences did not save");
     if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");

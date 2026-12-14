@@ -2,7 +2,7 @@
     "KPlugin": {
         "Name": "KStage",
         "Icon": "preferences-system-windows",
-        "Version": "2.15.0",
+        "Version": "2.16.0",
         "License": "MIT"
     }
 }

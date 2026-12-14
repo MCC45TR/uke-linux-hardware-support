@@ -113,7 +113,7 @@ FocusScope {
             if (!section?.managed || !section.contains(section.mapFromItem(overview, point))) continue
             for (let j = 0; j < section.cards.count; ++j) {
                 const card = section.cards.itemAt(j)
-                if (card && !card.windows.includes(source) && card.contains(card.mapFromItem(overview, point)))
+                if (card && !controller.isPinned(card.windows[0]) && !card.windows.includes(source) && card.contains(card.mapFromItem(overview, point)))
                     return card
             }
         }
@@ -330,10 +330,24 @@ FocusScope {
                                                         Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                                                 }
 
+                                                Controls.ToolButton {
+                                                    anchors.top: parent.top
+                                                    anchors.right: parent.right
+                                                    anchors.margins: card.gap
+                                                    visible: preview.live
+                                                    display: Controls.AbstractButton.IconOnly
+                                                    icon.name: overview.controller.isPinned(preview.modelData) ?
+                                                        "window-unpin" : "window-pin"
+                                                    text: overview.controller.isPinned(preview.modelData) ?
+                                                        (overview.turkish ? "Sabitlemeyi kaldır" : "Release pinned window") :
+                                                        (overview.turkish ? "Stage’ler arasında görünür tut" : "Keep visible across Stages")
+                                                    onClicked: overview.controller.togglePin(preview.modelData)
+                                                }
+
                                                 DragHandler {
                                                     id: drag
                                                     target: null
-                                                    enabled: preview.live
+                                                    enabled: preview.live && !overview.controller.isPinned(preview.modelData)
                                                     onCentroidChanged: if (active && overview.heldWindow === preview.modelData)
                                                         overview.move(overview.mapFromItem(null, centroid.scenePosition), preview.modelData)
                                                     onActiveChanged: {

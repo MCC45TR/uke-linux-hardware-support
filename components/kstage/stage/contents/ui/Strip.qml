@@ -14,6 +14,7 @@ Window {
     property var foreground: []
     property int offset: 0
     property bool revealed: false
+    property bool disposing: false
     property bool dragging: false
     property bool touched: false
     property bool latchedTablet: false
@@ -202,7 +203,7 @@ Window {
             // Reflow puts a different card in the same slot. Require a fresh
             // pass at the edge before opening a second Stage.
             strip.fileStageOpened = true
-            strip.controller.request(strip.controller.select, target)
+            strip.controller.openFileStage(strip, target)
         }
     }
     property real pointerX: 0
@@ -260,6 +261,7 @@ Window {
     y: Math.round(area.y + (!horizontal ? (area.height - height) * alignment : farSide ? area.height - height : 0))
     visible: wanted || shelf.opacity > 0
     function updateMask() {
+        if (disposing !== false || typeof cell !== "function") return
         const rects = []
         if (wanted) {
             function addCardBounds(slot) {
@@ -457,6 +459,7 @@ Window {
     }
     onBlockedChanged: if (blocked) { revealed = false; menuClient = null }
     Component.onCompleted: queueLayout()
+    Component.onDestruction: disposing = true
     function ordered(rows, scope) {
         if (scope !== orderScope) {
             orderScope = scope
@@ -532,6 +535,7 @@ Window {
             closeMenu.stop()
             if (action === -3) return strip.controller.toggleOverview(strip.output)
             if (!client || client.deleted) return
+            if (action === -4) return strip.controller.togglePin(client)
             if (action === -1) {
                 if (client.closeable) client.closeWindow()
             } else if (action === -2) {
@@ -569,6 +573,8 @@ Window {
                         { label: menu.tr ? "Aç" : "Open", icon: "window-restore", action: strip.controller.select },
                         { label: menu.tr ? "Yan yana aç" : "Open side by side", icon: "view-split-left-right", action: strip.controller.joinAndTile },
                         { label: menu.tr ? "Gruba ekle" : "Add to group", icon: "list-add", action: strip.controller.join },
+                        { label: menu.tr ? "Stage’ler arasında görünür tut" : "Keep visible across Stages",
+                          icon: "window-pin", action: -4 },
                         { label: menu.tr ? "Tüm Stage’ler" : "All Stages", icon: "view-grid", action: -3 },
                         { label: menu.tr ? "Sırayı sıfırla" : "Reset order", icon: "edit-undo", action: -2 },
                         { label: menu.tr ? "Pencereyi kapat" : "Close window", icon: "window-close", action: -1 }
@@ -578,7 +584,7 @@ Window {
                         width: menuRows.width
                         height: strip.tablet ? 58 : 46
                         radius: 7
-                        visible: modelData.action === -3 || (modelData.action === -2 ? strip.customOrder :
+                        visible: modelData.action === -3 || modelData.action === -4 || (modelData.action === -2 ? strip.customOrder :
                             modelData.action === -1 ? !!strip.menuClient && strip.menuClient.closeable :
                             modelData.action === strip.controller.select || strip.foreground.length > 0)
                         color: menuHit.containsMouse || menuHit.pressed ? Kirigami.Theme.highlightColor : "transparent"
@@ -642,6 +648,7 @@ Window {
         return a.length === b.length && a.every((window, index) => window === b[index])
     }
     function syncCards() {
+        if (disposing !== false) return
         // Keep each surviving thumbnail attached to its window across row changes.
         if (!controller || !cards) return
         const rows = controller.running && visible ? groups.slice(firstRow, lastRow) : []

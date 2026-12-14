@@ -2,7 +2,7 @@
 import QtQuick
 import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stageworkspace 1.0
+import org.uke.stagecontinuity 1.0
 
 Item {
     id: root
@@ -11,6 +11,10 @@ Item {
     property var clients: []
     property var popups: []
     property var panels: []
+    property var pinnedWindows: []
+    readonly property var springStages: new Map()
+    property var springFocus: null
+    property var fileReturn: null
     property var movingWindow: null
     property point movePoint
     readonly property var detachedFrames: new Map()
@@ -23,6 +27,7 @@ Item {
     property bool limitDesktops: true
     property bool limitActivities: true
     property bool openTextDrops: false
+    property bool returnToDisplay: true
     property var pendingLaunch: null
     property var overviewTransfer: null
     property var pendingSource: null
@@ -81,7 +86,11 @@ Item {
             root.anyStrip(strip => strip.dragging))
         onEscapePressed: Qt.callLater(root.escapeInteractions)
         onPositionChanged: Qt.callLater(root.offerDrop)
-        onActiveChanged: if (active) Qt.callLater(root.offerDrop)
+        onActiveChanged: if (active) {
+            root.springFocus = root.owner(WM.Workspace.activeWindow)
+            Qt.callLater(root.offerDrop)
+        }
+        onFinished: dropped => root.finishFileSpring(dropped)
         onPanelDropped: drop => root.acceptPanelDrop(drop)
         onLockedChanged: {
             if (locked) root.cancelInteractions()
@@ -109,6 +118,7 @@ Item {
         limitDesktops = desktops
         limitActivities = activities
         openTextDrops = engine.setting("OpenTextDrops", false)
+        returnToDisplay = engine.setting("ReturnToDisplay", true)
         single = engine.setting("Single", false)
         recent = engine.setting("Recent", true)
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
@@ -134,8 +144,34 @@ Item {
     function normal(w) {
         return w && !w.deleted && w.normalWindow && !w.transient &&
             !w.skipTaskbar && !w.skipSwitcher && w.minimizable &&
-            !w.keepAbove && !w.onAllDesktops && w.desktops.length === 1 &&
+            (!w.keepAbove || isPinned(w)) && !w.onAllDesktops && w.desktops.length === 1 &&
             !w.specialWindow
+    }
+    function isPinned(w) { return pinnedWindows.includes(w) }
+    function unpin(w) {
+        pinnedWindows = pinnedWindows.filter(member => member !== w)
+        if (w && !w.deleted && w.keepAbove) w.keepAbove = false
+        schedule()
+    }
+    function togglePin(w) {
+        if (!running || locked || !normal(w)) return
+        if (isPinned(w)) return unpin(w)
+        pinnedWindows = [...pinnedWindows, w]
+        w.keepAbove = true
+        if (!w.keepAbove) return unpin(w)
+        restoreDetached(w)
+        if (engine.owned(w)) engine.park(w, false)
+        else if (w.minimized) w.minimized = false
+        schedule()
+    }
+    function previousStage() {
+        if (!pinnedWindows.length) return request(next, null)
+        const strip = stripFor(WM.Workspace.activeScreen)
+        if (!strip) return
+        const previous = engine.savedGroups(strip.orderScope)
+            .find(row => !row.some(w => strip.foreground.includes(w)) &&
+                         row.some(w => !isPinned(w) && normal(w)))
+        if (previous) request(select, previous.find(w => !isPinned(w) && normal(w)))
     }
     function inScope(w, desk, activity) {
         return (!limitDesktops || w.desktops.includes(desk)) &&
@@ -165,7 +201,7 @@ Item {
         if (running && !locked && !applying) Qt.callLater(root.refresh)
     }
     function request(action, w, source = null) {
-        if (!running || locked || applying) return
+        if (!running || locked || applying || (action === detach && isPinned(w))) return
         command = action
         pending = w
         pendingSource = source
@@ -194,6 +230,26 @@ Item {
             return
         }
         fileDrag.offer("", [])
+    }
+    function openFileStage(strip, target) {
+        if (!fileDrag.active || !normal(target) || fileDrag.panelTask) return
+        const screen = strip.output
+        if (!springStages.has(screen.name)) {
+            const desk = WM.Workspace.currentDesktopForScreen(screen)
+            springStages.set(screen.name, {
+                desktop: desk, activity: WM.Workspace.currentActivity,
+                windows: strip.foreground.slice()
+            })
+        }
+        request(select, target)
+    }
+    function finishFileSpring(dropped) {
+        if (!dropped && running && !locked && springStages.size) {
+            fileReturn = { screens: new Map(springStages), focus: springFocus }
+            schedule()
+        }
+        springStages.clear()
+        springFocus = null
     }
     function acceptPanelDrop(drop) {
         if (!running || locked) return
@@ -264,29 +320,52 @@ Item {
         if (!scopes.has(scope) && scopes.size >= 64) scopes.delete(scopes.keys().next().value)
         scopes.set(scope, output.name)
     }
+    function moveStageTo(members, output) {
+        const movable = members.filter(w => normal(w) && (w.output === output ||
+            (w.moveableAcrossScreens && !w.move && !w.resize)))
+        for (const w of movable)
+            if (w.output !== output) WM.Workspace.sendClientToScreen(w, output)
+        return movable
+    }
     function syncOutputGroups() {
-        const attached = WM.Workspace.screens.map(output => output.name)
+        const outputs = WM.Workspace.screenOrder.filter(output => output && WM.Workspace.screens.includes(output))
+        const attached = outputs.map(output => output.name)
         if (attached.length === outputNames.length && attached.every(name => outputNames.includes(name))) return
         for (const name of outputNames) {
             if (attached.includes(name)) continue
-            const groups = []
+            const saved = []
             for (const [scope, output] of scopes) {
                 if (output !== name) continue
-                for (const members of engine.savedGroups(scope))
-                    groups.push({ scope: JSON.stringify(JSON.parse(scope).slice(1)), members })
+                for (const members of engine.savedGroups(scope)) {
+                    const fallback = outputs.find(screen => includesScreen(screen) && members.some(w => w?.output === screen)) ||
+                        outputs.find(screen => includesScreen(screen))
+                    if (!fallback) continue
+                    const moving = moveStageTo(members, fallback)
+                    if (!moving.length) continue
+                    const key = JSON.stringify(JSON.parse(scope).slice(1))
+                    saved.push({ scope: key, members: moving, fallback: fallback.name })
+                    migratingGroups.push({ scope: key, origin: name, destination: fallback.name, remaining: moving.slice() })
+                }
             }
-            disconnected.set(name, groups)
+            disconnected.set(name, saved)
             if (disconnected.size > 16) disconnected.delete(disconnected.keys().next().value)
-            for (const row of groups)
-                migratingGroups.push({ scope: row.scope, origin: name, destination: "", remaining: row.members.slice() })
         }
-        for (const name of attached) {
-            const saved = disconnected.get(name)
+        for (const output of outputs) {
+            const saved = disconnected.get(output.name)
             if (!saved) continue
-            disconnected.delete(name)
-            migratingGroups = migratingGroups.filter(row => row.origin !== name)
-            for (const row of saved)
-                migratingGroups.push({ scope: row.scope, origin: name, destination: name, remaining: row.members.slice() })
+            disconnected.delete(output.name)
+            migratingGroups = migratingGroups.filter(row => row.origin !== output.name)
+            for (const row of saved) {
+                const fallback = outputs.find(screen => screen.name === row.fallback)
+                const destination = returnToDisplay ? output : fallback
+                if (!destination) continue
+                // An explicit move to a third screen takes precedence.
+                const members = row.members.filter(w => w?.output === output || w?.output === fallback)
+                const moving = moveStageTo(members, destination)
+                if (moving.length)
+                    migratingGroups.push({ scope: row.scope, origin: output.name,
+                        destination: destination.name, remaining: moving })
+            }
         }
         if (migratingGroups.length > 256) migratingGroups = migratingGroups.slice(-256)
         outputNames = attached
@@ -297,14 +376,13 @@ Item {
         const claimed = new Set()
         const result = []
         for (const row of migratingGroups) {
-            row.remaining = row.remaining.filter(w => w && !w.deleted)
-            if (row.scope !== key || (row.destination && row.destination !== screen.name)) continue
-            const matching = row.remaining.filter(w => local.includes(w) && !claimed.has(w))
-            if (matching.length) {
-                for (const w of matching) claimed.add(w)
-                row.remaining = row.remaining.filter(w => !claimed.has(w))
-                result.push(matching)
-            }
+            row.remaining = row.remaining.filter(w => normal(w) && (!w.minimized || engine.owned(w)))
+            if (row.scope !== key || row.destination !== screen.name || !row.remaining.length ||
+                !row.remaining.every(w => local.includes(w))) continue
+            const matching = row.remaining.filter(w => !claimed.has(w))
+            for (const w of matching) claimed.add(w)
+            row.remaining = []
+            if (matching.length) result.push(matching)
         }
         migratingGroups = migratingGroups.filter(row => row.remaining.length)
         return result
@@ -383,11 +461,12 @@ Item {
         closeOverview()
         if (!normal(w)) return
         if (w.minimized && !engine.owned(w)) w.minimized = false
-        if (includesScreen(w.output)) request(select, w)
+        if (includesScreen(w.output) && !isPinned(w)) request(select, w)
         else WM.Workspace.activeWindow = w
     }
     function transferOverview(w, target) {
-        if (!normal(w) || !normal(target) || target === w || !includesScreen(target.output)) return
+        if (!normal(w) || !normal(target) || isPinned(w) || isPinned(target) ||
+            target === w || !includesScreen(target.output)) return
         const strip = stripFor(target.output)
         if (!strip || [strip.foreground, ...strip.groups].some(row => row.includes(target) && row.includes(w))) return
         closeOverview()
@@ -466,7 +545,7 @@ Item {
     function finishMove(w, startOutput, point, original) {
         const tracked = movingWindow === w
         const strip = tracked ? stripFor(w.output) : null
-        const canDrop = strip && strip.canDropWindow && normal(w) && !w.maximizeMode && !w.tile &&
+        const canDrop = strip && strip.canDropWindow && normal(w) && !isPinned(w) && !w.maximizeMode && !w.tile &&
             (w.output !== startOutput || w.x !== original.x || w.y !== original.y)
         // Read the current targets before hiding the drag-only surfaces.
         const target = canDrop && strip.cardAt(point)
@@ -507,6 +586,7 @@ Item {
     function restoreAll() {
         for (const w of detachedFrames.keys()) restoreDetached(w)
         engine.restore()
+        for (const w of pinnedWindows.slice()) unpin(w)
     }
     function track() {
         const list = []
@@ -520,8 +600,10 @@ Item {
         applying = true
         try {
             const action = command
-            const target = pending
+            const pendingTarget = pending
             const source = pendingSource
+            const returning = fileReturn
+            fileReturn = null
             command = 0
             pending = null
             pendingSource = null
@@ -562,7 +644,13 @@ Item {
                 if (!desk) continue
                 strip.area = railArea(screen, WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk), panels)
                 const local = (windowsByOutput.get(screen) || []).filter(w => inScope(w, desk, activity))
-                const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
+                let target = pendingTarget
+                let op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
+                const snapshot = returning?.screens.get(screen.name)
+                if (snapshot && snapshot.desktop === desk && snapshot.activity === activity) {
+                    target = snapshot.windows.find(w => local.includes(w) && !isPinned(w))
+                    op = target ? select : snapshot.windows.length ? 0 : desktop
+                }
                 const scope = scopeKey(screen, desk, activity)
                 if (op === dropWindow && local.includes(source) && local.includes(target))
                     alignForGroup(source, target)
@@ -577,8 +665,10 @@ Item {
                 rememberScope(scope, screen)
                 const relocated = relocatedGroups(screen, scope, local)
                 const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource, groupContexts, relocated)
-                const front = groups[0]
-                const cards = strip.ordered(groups.slice(1), scope)
+                const front = pinnedWindows.length ? groups[0].filter(w => !isPinned(w)) : groups[0]
+                const rows = groups.slice(1)
+                const cards = strip.ordered(pinnedWindows.length ?
+                    rows.map(row => row.filter(w => !isPinned(w))).filter(row => row.length) : rows, scope)
                 const before = strip.groups
                 const oldStart = strip.start
                 const oldTop = strip.contentTop
@@ -635,6 +725,10 @@ Item {
                 if (op && front.length && (op !== select || owner(WM.Workspace.activeWindow) !== front[0]))
                     WM.Workspace.activeWindow = front[0]
             }
+            const focus = returning?.focus
+            if (normal(focus) && !focus.minimized && focus.output &&
+                inScope(focus, WM.Workspace.currentDesktopForScreen(focus.output), activity))
+                WM.Workspace.activeWindow = focus
         } finally {
             applying = false
         }
@@ -704,7 +798,7 @@ Item {
                 else root.schedule()
             }
             function onInteractiveMoveResizeStarted() {
-                wasMoving = root.running && !root.locked && modelData.move && root.normal(modelData) && !modelData.fullScreen
+                wasMoving = root.running && !root.locked && modelData.move && root.normal(modelData) && !root.isPinned(modelData) && !modelData.fullScreen
                 if (!wasMoving) return
                 startOutput = modelData.output
                 root.movePoint = WM.Workspace.cursorPos
@@ -726,7 +820,10 @@ Item {
             }
             function onDesktopsChanged() { root.schedule() }
             function onActivitiesChanged() { root.schedule() }
-            function onKeepAboveChanged() { root.schedule() }
+            function onKeepAboveChanged() {
+                if (!modelData.keepAbove && root.isPinned(modelData)) root.unpin(modelData)
+                else root.schedule()
+            }
             function onSkipTaskbarChanged() { root.schedule() }
             function onSkipSwitcherChanged() { root.schedule() }
             function onFullScreenChanged() { root.schedule() }
@@ -769,6 +866,7 @@ Item {
         function onWindowRemoved(w) {
             root.detachedFrames.delete(w)
             root.previousStack.delete(w)
+            if (root.isPinned(w)) root.pinnedWindows = root.pinnedWindows.filter(member => member !== w)
             for (const group of root.migratingGroups) group.remaining = group.remaining.filter(member => member !== w)
             for (const rows of root.disconnected.values())
                 for (const row of rows) row.members = row.members.filter(member => member !== w)
@@ -783,7 +881,7 @@ Item {
         function onWindowActivated(w) {
             if (root.applying || !root.running || !w) return
             const parent = root.owner(w)
-            if (root.normal(parent)) root.request(root.select, parent)
+            if (root.normal(parent) && !root.isPinned(parent)) root.request(root.select, parent)
             else if (w.desktopWindow && root.desktopClick) root.request(root.desktop, w)
         }
         function onCurrentDesktopChanged() { root.request(root.select, root.owner(WM.Workspace.activeWindow)) }
@@ -802,7 +900,7 @@ Item {
         name: "UkeStageNext"
         text: "KStage — Previous group"
         sequence: ""
-        onActivated: root.request(root.next, null)
+        onActivated: root.previousStage()
     }
     WM.ShortcutHandler {
         name: "UkeStageDetach"
@@ -815,6 +913,12 @@ Item {
         text: "KStage — All Stages"
         sequence: ""
         onActivated: root.toggleOverview()
+    }
+    WM.ShortcutHandler {
+        name: "UkeStagePin"
+        text: "KStage — Keep window visible"
+        sequence: ""
+        onActivated: root.togglePin(root.owner(WM.Workspace.activeWindow))
     }
     Component.onCompleted: {
         engine.retireLegacyKeys()

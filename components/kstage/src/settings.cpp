@@ -251,6 +251,7 @@ class StageConfig final : public KCModule {
     bool limitDesktops, limitActivities, openTextDrops;
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
     bool centerAddButton, keyboardNavigation, followPlasmaMotion;
+    bool returnToDisplay;
     qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
     KSharedConfig::Ptr kwin = KSharedConfig::openConfig("kwinrc");
     KSharedConfig::Ptr preferences = KSharedConfig::openConfig("ukestagerc");
@@ -301,6 +302,7 @@ public:
         settings->addItemBool("LimitDesktops", limitDesktops, true);
         settings->addItemBool("LimitActivities", limitActivities, true);
         settings->addItemBool("OpenTextDrops", openTextDrops, false);
+        settings->addItemBool("ReturnToDisplay", returnToDisplay, true);
         settings->addItemBool("KeyboardNavigation", keyboardNavigation, true);
         settings->addItemBool("FollowPlasmaMotion", followPlasmaMotion, true);
         settings->addItemInt("Edge", edge, 0);
@@ -447,6 +449,8 @@ public:
         placement->addRow(tr ? "Kenar hizası" : "Alignment along edge", alignmentBox);
         checkbox(location, "CenterAddButton", tr ? "+ düğmesini sağ ortaya yerleştir" : "Center the + button on the right");
         placement->addRow(tr ? "Ekran" : "Display", new DisplayChoice(tr));
+        checkbox(location, "ReturnToDisplay", tr ? "Ekran yeniden bağlandığında Stage’leri geri taşı" :
+                                                  "Return Stages to a reconnected display");
         checkbox(location, "ShowIcons", tr ? "Pencere simgelerini göster" : "Show window icons");
         checkbox(location, "Recent", tr ? "Son grupları seçilen kenarda göster" : "Show recent groups at the selected edge");
         explain(location, tr ? "Birincil ekran seçimi Plasma ayarlarını izler. Seçtiğiniz ekran bağlı değilse şerit geçici olarak birincil ekranda gösterilir. Diğer ekranlardaki pencereler olduğu gibi kalır."
@@ -547,6 +551,7 @@ public:
         action("UkeStageNext", tr ? "Önceki grup" : "Previous group");
         action("UkeStageDetach", tr ? "Pencereyi ayır" : "Detach window");
         action("UkeStageOverview", tr ? "Tüm Stage’ler" : "All Stages");
+        action("UkeStagePin", tr ? "Pencereyi Stage’ler arasında görünür tut" : "Keep window visible across Stages");
         checkbox(keys, "KeyboardNavigation", tr ? "Stage genel bakışında klavyeyle gezin" : "Use keyboard navigation in the Stage overview");
         auto *openKeys = new QPushButton(QIcon::fromTheme("preferences-desktop-keyboard-shortcuts"),
                                          tr ? "KDE Kısayollar’ı aç" : "Open KDE Shortcuts");

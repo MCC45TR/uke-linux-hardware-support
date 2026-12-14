@@ -80,6 +80,7 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
     bool registered = false;
     QPointF point;
     bool task = false;
+    bool dropped = false;
     int serial = 0;
     bool acceptReply = false;
     QProcess receiver;
@@ -135,6 +136,7 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
         receiverIdle.stop();
         clearRoute.stop();
         point = seat->dragPosition();
+        dropped = false;
         watching = true;
         syncSpy();
         Q_EMIT positionChanged();
@@ -149,6 +151,7 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
             receiverIdle.start();
         }
         syncSpy();
+        Q_EMIT finished(dropped);
         Q_EMIT activeChanged();
     }
 
@@ -198,6 +201,7 @@ public:
         });
         if (!seat) return;
         connect(seat, &KWin::SeatInterface::dragStarted, this, &StageFileDrag::start);
+        connect(seat, &KWin::SeatInterface::dragDropped, this, [this] { dropped = true; });
         connect(seat, &KWin::SeatInterface::dragEnded, this, &StageFileDrag::stop);
     }
 
@@ -288,6 +292,7 @@ public:
 Q_SIGNALS:
     void enabledChanged();
     void activeChanged();
+    void finished(bool dropped);
     void lockedChanged();
     void watchEscapeChanged();
     void escapePressed();

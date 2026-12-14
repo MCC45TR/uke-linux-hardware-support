@@ -25,8 +25,9 @@ sed -i '/^                id: card$/a\                property alias testBadges:
 fixture=Session
 if [[ ${1:-} == --workspace ]]; then fixture=WorkspaceScope; fi
 if [[ ${1:-} == --native-feel ]]; then fixture=NativeFeel; fi
+if [[ ${1:-} == --continuity ]]; then fixture=Continuity; fi
 export KSTAGE_DISTINCT=0
-if [[ ${1:-} == --workspace || ${1:-} == --native-feel ]]; then export KSTAGE_DISTINCT=1; fi
+if [[ ${1:-} == --workspace || ${1:-} == --native-feel || ${1:-} == --continuity ]]; then export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --motion ]]; then fixture=Motion; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --tilt ]]; then fixture=Tilt; export KSTAGE_DISTINCT=1; fi
@@ -99,6 +100,10 @@ if [[ $KSTAGE_FIXTURE == NativeFeel ]]; then
     kscreen-doctor "output.$secondary.enable"
     await_marker rotate-secondary-now "$1"
     kscreen-doctor "output.$secondary.rotation.left"
+    await_marker disable-without-return-now "$1"
+    kscreen-doctor "output.$secondary.disable"
+    await_marker enable-without-return-now "$1"
+    kscreen-doctor "output.$secondary.enable"
     await_marker slow-motion-now "$1"
     kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 2
     await_marker disable-motion-now "$1"

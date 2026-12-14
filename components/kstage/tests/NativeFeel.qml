@@ -81,16 +81,33 @@ Loader {
                 const output = screens.find(o => o.name === test.home)
                 if (output.geometry.height <= output.geometry.width) return
                 test.check(root.stripFor(output).area.height > root.stripFor(output).area.width, "rail-fits-rotation")
-                test.check(true, "slow-motion-now")
+                root.display = "all"
+                root.returnToDisplay = false
+                root.schedule()
+                test.check(true, "disable-without-return-now")
                 break
             case 9:
+                if (screens.length !== 1 || !test.pair.every(w => w.output === screens[0])) return
+                test.check(true, "enable-without-return-now")
+                break
+            case 10: {
+                if (screens.length !== 2 || root.outputNames.length !== 2 || root.migratingGroups.length) return
+                const screen = screens.find(o => o.name !== test.home)
+                const fallback = root.stripFor(screen)
+                test.check(test.pair.every(w => w.output === screen) &&
+                           [fallback.foreground, ...fallback.groups].some(row => test.pair.every(w => row.includes(w))),
+                           "keep-pair-on-fallback-when-return-disabled")
+                test.check(true, "slow-motion-now")
+                break
+            }
+            case 11:
                 if (root.effectiveDuration === root.transitionMs) return
                 test.check(root.effectiveDuration === root.transitionMs * 2, "plasma-motion-factor")
                 root.followPlasmaMotion = false
                 test.check(root.effectiveDuration === root.transitionMs, "custom-duration")
                 test.check(true, "disable-motion-now")
                 break
-            case 10:
+            case 12:
                 if (root.effectiveDuration !== 0) return
                 test.check(root.effectiveDuration === 0, "system-reduced-motion")
                 timer.stop()
