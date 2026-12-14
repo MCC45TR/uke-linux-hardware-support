@@ -50,6 +50,9 @@ UkeStageNext=Meta+Alt+Tab,none,Previous
 UkeStageToggle=Ctrl+Alt+F19,none,Toggle
 KEYS
 printf '[Plugins]\nukestageEnabled=true\nukestageflowEnabled=true\nsquashEnabled=false\n[Wayland]\nInputMethod=\n' >"$XDG_CONFIG_HOME/kwinrc"
+if [[ $KSTAGE_FIXTURE == Attention ]]; then
+    printf '[General]\nAccentColor=231,48,129\n[Colors:Window]\nDecorationFocus=231,48,129\n[Colors:View]\nDecorationFocus=231,48,129\n[Colors:Selection]\nBackgroundNormal=105,37,71\n' >"$XDG_CONFIG_HOME/kdeglobals"
+fi
 timeout 20 dbus-run-session -- bash -eu -s -- "$tmp" <<'SESSION'
 ulimit -c 0
 kwin_wayland --virtual --output-count "$KSTAGE_OUTPUTS" --width 1280 --height 800 --no-kactivities --no-lockscreen \

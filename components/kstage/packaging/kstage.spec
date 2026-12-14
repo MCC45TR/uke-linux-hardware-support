@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.18.0
+Version:        2.18.1
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -64,6 +64,9 @@ done
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.18.1-1
+- Use the Plasma focus color for attention outlines so custom accents match the window frame.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.18.0-1
 - Outline windows and their Stage previews in the Plasma accent color when they request attention.
 

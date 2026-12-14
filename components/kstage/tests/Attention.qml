@@ -67,6 +67,7 @@ Loader {
                 test.check(test.overlay && test.overlay.visible && test.overlay.client === test.requesting &&
                            test.overlay.x === test.requesting.x && test.overlay.y === test.requesting.y &&
                            test.overlay.width === test.requesting.width, "outline-follows-window-frame")
+                test.check(test.overlay.testPulse.accent.toString() === "#e73081", "outline-uses-custom-accent")
                 test.initialOpacity = test.overlay.testPulse.opacity
                 break
             case 7:
@@ -77,19 +78,23 @@ Loader {
             case 8:
                 test.check(test.overlay.x === test.requesting.x && test.overlay.y === test.requesting.y,
                            "outline-follows-moved-window")
+                root.transitionMs = 0
+                break
+            case 9:
+                test.check(test.overlay.visible && test.overlay.testPulse.opacity === 1, "reduced-motion-keeps-steady-outline")
                 test.first.frameGeometry = Qt.rect(test.requesting.x, test.requesting.y, test.requesting.width, test.requesting.height)
                 WM.Workspace.raiseWindow(test.first)
                 break
-            case 9:
+            case 10:
                 test.check(!test.overlay.visible, "covered-outline-does-not-draw-through-window")
                 test.requesting.demandsAttention = false
                 break
-            case 10:
+            case 11:
                 test.check(!root.attentionWindows.length && root.testAttention.count === 0, "withdrawn-attention-removes-outline")
                 test.requesting.demandsAttention = true
                 root.toggle()
                 break
-            case 11:
+            case 12:
                 test.check(!root.attentionWindows.length && root.testAttention.count === 0, "pause-removes-attention")
                 clock.stop()
                 test.active = false

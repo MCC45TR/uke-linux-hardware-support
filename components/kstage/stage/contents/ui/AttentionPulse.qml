@@ -6,7 +6,7 @@ Item {
     id: pulse
     required property var controller
     required property bool requested
-    readonly property color accent: Kirigami.Theme.highlightColor
+    readonly property color accent: Kirigami.Theme.focusColor
     readonly property int lineWidth: 2
     Kirigami.Theme.colorSet: Kirigami.Theme.Window
 
