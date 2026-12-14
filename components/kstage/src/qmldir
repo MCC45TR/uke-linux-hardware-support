@@ -1,2 +1,2 @@
-module org.uke.stagecontrols
-plugin ukestagecontrols
+module org.uke.stageplacement
+plugin ukestageplacement

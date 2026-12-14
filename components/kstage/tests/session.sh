@@ -23,7 +23,9 @@ sed -i '/^    id: strip$/a\    property alias testShelf: shelf' "$dir/contents/u
 sed -i '/^                id: card$/a\                property alias testPile: pile\n                property alias testPair: pair' "$dir/contents/ui/Strip.qml"
 sed -i '/^                id: card$/a\                property alias testBadges: badges' "$dir/contents/ui/Strip.qml"
 fixture=Session
+if [[ ${1:-} == --workspace ]]; then fixture=WorkspaceScope; fi
 export KSTAGE_DISTINCT=0
+if [[ ${1:-} == --workspace ]]; then export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --merge ]]; then fixture=Merge; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --motion ]]; then fixture=Motion; export KSTAGE_DISTINCT=1; fi
 if [[ ${1:-} == --tilt ]]; then fixture=Tilt; export KSTAGE_DISTINCT=1; fi

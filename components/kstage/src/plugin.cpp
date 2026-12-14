@@ -12,24 +12,32 @@
 #include <wayland/seat.h>
 #include <wayland_server.h>
 #include <window.h>
+#include <KApplicationTrader>
 #include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
+#include <KService>
 #include <KStatusNotifierItem>
 #include <QAction>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDir>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QIcon>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
 #include <QMenu>
 #include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
 #include <QQmlExtensionPlugin>
 #include <qqml.h>
 #include <QWindow>
@@ -37,6 +45,8 @@
 #include <map>
 
 // Private EffectWindow data role shared with the Motion script.
+constexpr auto panelTaskId = "application/x-orgkdeplasmataskmanager_taskbuttonitem";
+constexpr auto panelTaskUrl = "text/x-orgkdeplasmataskmanager_taskurl";
 constexpr int stageFlightRole = 0x554b45;
 
 extern "C" {
@@ -54,6 +64,7 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    Q_PROPERTY(bool panelTask READ panelTask NOTIFY activeChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY lockedChanged)
     Q_PROPERTY(bool watchEscape READ watchEscape WRITE setWatchEscape NOTIFY watchEscapeChanged)
     Q_PROPERTY(QPointF position READ position NOTIFY positionChanged)
@@ -64,6 +75,39 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
     bool escape = false;
     bool registered = false;
     QPointF point;
+    bool task = false;
+    int serial = 0;
+    bool acceptReply = false;
+    QProcess receiver;
+    QTimer receiverIdle;
+    QTimer clearRoute;
+    QJsonObject lastRoute;
+
+    void sendRoute(const QJsonObject &route) {
+        if (route == lastRoute) return;
+        lastRoute = route;
+        if (receiver.state() == QProcess::NotRunning && !route.isEmpty()) {
+            const auto *server = KWin::waylandServer();
+            if (!server) return;
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("WAYLAND_DISPLAY"), server->socketName());
+            environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("wayland"));
+            environment.remove(QStringLiteral("WAYLAND_SOCKET"));
+            receiver.setProcessEnvironment(environment);
+            receiver.start(QStringLiteral(KSTAGE_DROP_TARGET), {});
+        }
+        if (receiver.state() != QProcess::NotRunning)
+            receiver.write(QJsonDocument(route).toJson(QJsonDocument::Compact) + '\n');
+    }
+
+    void readDrop() {
+        while (receiver.canReadLine()) {
+            const auto route = QJsonDocument::fromJson(receiver.readLine(160 * 1024)).object();
+            if (!acceptReply || !listening || locked() || route.value("serial").toInt() != serial) continue;
+            acceptReply = false;
+            Q_EMIT panelDropped(route.toVariantMap());
+        }
+    }
 
     void syncSpy() {
         const bool wanted = watching || escape;
@@ -78,8 +122,14 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
         if (!listening || watching || !seat) return;
         const auto *server = KWin::waylandServer();
         const auto *source = seat->dragSource();
-        if (!source || !source->mimeTypes().contains(QStringLiteral("text/uri-list")) ||
-            !server || server->isScreenLocked() || !KWin::input()) return;
+        if (!source || !server || server->isScreenLocked() || !KWin::input()) return;
+        const auto types = source->mimeTypes();
+        task = types.contains(QLatin1StringView(panelTaskId)) || types.contains(QLatin1StringView(panelTaskUrl));
+        if (!task && !types.contains(QStringLiteral("text/uri-list"))) return;
+        ++serial;
+        acceptReply = true;
+        receiverIdle.stop();
+        clearRoute.stop();
         point = seat->dragPosition();
         watching = true;
         syncSpy();
@@ -90,6 +140,10 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
     void stop() {
         if (!watching) return;
         watching = false;
+        if (receiver.state() != QProcess::NotRunning) {
+            clearRoute.start();
+            receiverIdle.start();
+        }
         syncSpy();
         Q_EMIT activeChanged();
     }
@@ -122,11 +176,20 @@ class StageFileDrag : public QObject, private KWin::InputEventSpy {
 
 public:
     StageFileDrag() {
+        clearRoute.setSingleShot(true);
+        clearRoute.setInterval(120);
+        connect(&clearRoute, &QTimer::timeout, this, [this] { sendRoute({}); });
+        receiverIdle.setSingleShot(true);
+        receiver.setStandardErrorFile(QProcess::nullDevice());
+        receiverIdle.setInterval(1500);
+        connect(&receiverIdle, &QTimer::timeout, &receiver, &QProcess::closeWriteChannel);
+        connect(&receiver, &QProcess::readyReadStandardOutput, this, &StageFileDrag::readDrop);
+        connect(&receiver, &QProcess::errorOccurred, this, [this] { lastRoute = {}; });
         auto *server = KWin::waylandServer();
         if (!server) return;
         seat = server->seat();
         connect(server, &KWin::WaylandServer::lockStateChanged, this, [this] {
-            if (locked()) stop();
+            if (locked()) cancelDrag();
             Q_EMIT lockedChanged();
         });
         if (!seat) return;
@@ -138,12 +201,17 @@ public:
         watching = false;
         escape = false;
         syncSpy();
+        if (receiver.state() != QProcess::NotRunning) {
+            receiver.disconnect(this);
+            receiver.closeWriteChannel();
+            if (!receiver.waitForFinished(50)) receiver.kill();
+        }
     }
     bool enabled() const { return listening; }
     void setEnabled(bool value) {
         if (listening == value) return;
         listening = value;
-        if (!listening) stop();
+        if (!listening) cancelDrag();
         else if (seat && seat->isDrag()) start();
         Q_EMIT enabledChanged();
     }
@@ -159,7 +227,58 @@ public:
         syncSpy();
         Q_EMIT watchEscapeChanged();
     }
-    Q_INVOKABLE void cancelDrag() { stop(); }
+    bool panelTask() const { return watching && task; }
+    Q_INVOKABLE void cancelDrag() { acceptReply = false; stop(); sendRoute({}); }
+    Q_INVOKABLE void offer(const QString &output, const QVariantList &zones) {
+        if (!watching || locked() || output.isEmpty() || zones.isEmpty()) {
+            sendRoute({});
+            return;
+        }
+        sendRoute({{"screen", output}, {"zones", QJsonArray::fromVariantList(zones)},
+                   {"serial", serial}, {"taskDrag", task}});
+    }
+    Q_INVOKABLE QString launcher(const QString &value) const {
+        const QUrl url(value);
+        QString id;
+        if (url.scheme() == QStringLiteral("applications")) {
+            id = url.path();
+            if (id.startsWith('/')) id.remove(0, 1);
+        } else if (url.isLocalFile()) {
+            id = QFileInfo(url.toLocalFile()).fileName();
+        } else {
+            return {};
+        }
+        if (!id.endsWith(QStringLiteral(".desktop")) || id.contains('/')) return {};
+        const auto service = KService::serviceByStorageId(id);
+        if (!service || !service->isApplication() || service->noDisplay()) return {};
+        if (url.isLocalFile()) {
+            const QString path = service->entryPath();
+            const auto installed = QDir::isAbsolutePath(path) ? path :
+                QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("applications/") + path);
+            if (installed.isEmpty() || QFileInfo(url.toLocalFile()).canonicalFilePath() != QFileInfo(installed).canonicalFilePath())
+                return {};
+        }
+        return service->desktopEntryName();
+    }
+    Q_INVOKABLE bool launch(const QString &app) const {
+        if (app.isEmpty() || locked()) return false;
+        return QProcess::startDetached(QStringLiteral("/usr/bin/kstart"), {QStringLiteral("--application"), app});
+    }
+    Q_INVOKABLE void openText(const QStringList &urls) const {
+        if (locked() || urls.isEmpty()) return;
+        const auto editor = KApplicationTrader::preferredService(QStringLiteral("text/plain"));
+        if (!editor) return;
+        for (const auto &value : urls) {
+            const QUrl url(value);
+            if (!url.isLocalFile() || (!url.host().isEmpty() && url.host() != QStringLiteral("localhost"))) continue;
+            const QFileInfo file(url.toLocalFile());
+            if (!file.isFile() || file.isExecutable() || file.suffix().compare(QStringLiteral("txt"), Qt::CaseInsensitive))
+                continue;
+            QProcess::startDetached(QStringLiteral("/usr/bin/kstart"),
+                {QStringLiteral("--application"), editor->desktopEntryName(), QStringLiteral("--url"),
+                 QUrl::fromLocalFile(file.absoluteFilePath()).toString()});
+        }
+    }
     QPointF position() const { return point; }
 
 Q_SIGNALS:
@@ -169,6 +288,7 @@ Q_SIGNALS:
     void watchEscapeChanged();
     void escapePressed();
     void positionChanged();
+    void panelDropped(const QVariantMap &drop);
 };
 
 // This object's lifetime follows the enabled KWin effect, including while
@@ -346,6 +466,11 @@ public:
     Q_INVOKABLE bool setting(const QString &key, bool fallback) const {
         return watcher->config()->group("Stage").readEntry(key, fallback);
     }
+    Q_INVOKABLE QString appLabel(const QString &app) const {
+        const auto id = app.endsWith(QStringLiteral(".desktop")) ? app : app + QStringLiteral(".desktop");
+        const auto service = KService::serviceByStorageId(id);
+        return service ? service->name() : app;
+    }
     Q_INVOKABLE bool owned(QObject *window) const { return parked.contains(window); }
     Q_INVOKABLE QString cardKey(const QVariantList &row) const {
         QStringList apps;
@@ -441,7 +566,7 @@ public:
 
     Q_INVOKABLE QVariantList plan(const QString &scope, const QVariantList &clients,
                                   bool single, int action, QObject *target, QObject *source = nullptr,
-                                  bool selectSource = false) {
+                                  bool selectSource = false, const QStringList &contexts = {}) {
         auto board = boards.find(scope);
         if (board == boards.end()) {
             if (boards.size() >= 64) boards.erase(boards.begin());
@@ -451,11 +576,13 @@ public:
         QHash<quint32, QObject *> live;
         QHash<QString, quint32> apps;
         live.reserve(clients.size());
-        for (const auto &value : clients) {
+        for (qsizetype i = 0; i < clients.size(); ++i) {
+            const auto &value = clients[i];
             auto *window = value.value<QObject *>();
             if (!window) continue;
             auto name = window->property("desktopFileName").toString();
             if (name.isEmpty()) name = window->property("resourceClass").toString();
+            if (!name.isEmpty() && i < contexts.size()) name += QChar(0) + contexts[i];
             const auto id = identify(window);
             live.insert(id, window);
             if (!apps.contains(name)) apps.insert(name, apps.size() + 1);

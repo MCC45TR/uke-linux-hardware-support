@@ -111,6 +111,26 @@ Window {
         inward(controller.movePoint.x - x, controller.movePoint.y - y) <= thickness + 60
     readonly property var dropTarget: movingHere && !overNewStage(controller.movePoint) ?
         cardAt(controller.movePoint) : null
+    readonly property bool showExternalDrop: controller.running && !controller.locked &&
+        controller.includesScreen(output) && !blocked && !fullscreen && controller.fileDrag.active &&
+        (controller.fileDrag.panelTask || controller.openTextDrops) &&
+        output.geometry.x <= filePoint.x && filePoint.x < output.geometry.x + output.geometry.width &&
+        output.geometry.y <= filePoint.y && filePoint.y < output.geometry.y + output.geometry.height
+    onShowExternalDropChanged: Qt.callLater(controller.offerDrop)
+    function externalTargets() {
+        const origin = output.geometry
+        const zones = [{ target: "", x: newStage.x - origin.x, y: newStage.y - origin.y,
+            w: newStage.width, h: newStage.height }]
+        if (!controller.fileDrag.panelTask || !wanted || scrollingRows || menuOpen) return zones
+        for (let i = 0; i < count; ++i) {
+            const w = groups[start + i]?.[0]
+            if (!w || w.deleted) continue
+            const rect = cell(16, contentTop + i * pitch + 4, thickness - 13, pitch - spacing - 8)
+            zones.push({ target: String(w.internalId), x: x + rect.x - origin.x, y: y + rect.y - origin.y,
+                w: rect.width, h: rect.height })
+        }
+        return zones
+    }
     function overNewStage(point) {
         return newStage.visible && point.x >= newStage.x && point.x < newStage.x + newStage.width &&
             point.y >= newStage.y && point.y < newStage.y + newStage.height
@@ -122,7 +142,7 @@ Window {
         flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint |
                Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
         color: "transparent"
-        visible: strip.canDropWindow && strip.area.width > 0 && strip.area.height > 0
+        visible: (strip.canDropWindow || strip.showExternalDrop) && strip.area.width > 0 && strip.area.height > 0
         width: Math.max(1, Math.min(232, strip.area.width - 32))
         height: strip.tablet ? 56 : 46
         x: Math.round(strip.area.x + (strip.area.width - width) / 2)
@@ -130,7 +150,7 @@ Window {
         y: strip.area.y + 16 + (strip.edge === 2 && strip.available ? strip.thickness : 0)
         Rectangle {
             anchors.fill: parent
-            readonly property bool hot: strip.overNewStage(strip.controller.movePoint)
+            readonly property bool hot: strip.overNewStage(strip.showExternalDrop ? strip.filePoint : strip.controller.movePoint)
             radius: 12
             color: hot ? Kirigami.Theme.highlightColor : Kirigami.Theme.backgroundColor
             border.width: hot ? 2 : 1
@@ -144,7 +164,10 @@ Window {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
-                text: Qt.locale().name.startsWith("tr") ? "+ Yeni Stage'e ekle" : "+ Add to new Stage"
+                readonly property bool turkish: Qt.locale().name.startsWith("tr")
+                text: strip.showExternalDrop && !strip.controller.fileDrag.panelTask ?
+                    (turkish ? ".txt dosyasını aç" : "Open .txt file") :
+                    (turkish ? "+ Yeni Stage’e ekle" : "+ Add to new Stage")
                 color: parent.hot ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                 font: Kirigami.Theme.defaultFont
             }
@@ -156,11 +179,17 @@ Window {
         filePoint.y >= area.y && filePoint.y < area.y + area.height &&
         inward(filePoint.x - x, filePoint.y - y) <= thickness + 18
     property bool fileStageOpened: false
-    onFileNearChanged: if (!fileNear) fileStageOpened = false
+    onFileNearChanged: {
+        if (!fileNear) fileStageOpened = false
+        if (controller.fileDrag.active) Qt.callLater(controller.offerDrop)
+    }
     readonly property var fileTarget: fileNear && !fileStageOpened ? cardAt(filePoint) : null
     onFileTargetChanged: {
-        fileDwell.stop()
-        if (fileTarget) fileDwell.start()
+        if (!controller.fileDrag.panelTask) {
+            fileDwell.stop()
+            if (fileTarget) fileDwell.start()
+        }
+        if (controller.fileDrag.active) Qt.callLater(controller.offerDrop)
     }
     Timer {
         id: fileDwell
@@ -217,7 +246,7 @@ Window {
     readonly property bool available: count > 0 || footer > 0
     readonly property bool wanted: controller.running && !controller.locked && available && !fullscreen && !blocked &&
         !controller.overviewScreen &&
-        (movingHere || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
+        (movingHere || (showExternalDrop && controller.fileDrag.panelTask) || (fileNear && !fileStageOpened) || dragging || !!lifted || menuOpen || revealed || (controller.recent && !covered))
 
     flags: Qt.BypassWindowManagerHint | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "KStage"
@@ -1122,6 +1151,7 @@ Window {
                     property real originX
                     property real originY
                     property var chosen
+                    property var pressedBadge: null
                     property bool pulled: false
                     property bool joining: false
                     property bool scrolling: false
@@ -1163,6 +1193,7 @@ Window {
                         scrolling = false
                         joining = false
                         chosen = null
+                        pressedBadge = null
                         strip.dragging = false
                     }
                     Component.onDestruction: if (pressed) finish()
@@ -1170,8 +1201,11 @@ Window {
                         strip.menuClient = null
                         strip.clearLift()
                         const badge = Math.floor((hit.x + mouse.x - badges.x) / (badges.iconSize + badges.spacing))
-                        chosen = (badges.visible && mouse.y >= badges.y && mouse.y <= badges.y + badges.height &&
-                                  badge >= 0 && badge < card.icons.length) ? card.icons[badge] : card.members[0]
+                        pressedBadge = (badges.visible && mouse.y >= badges.y && mouse.y <= badges.y + badges.height &&
+                            badge >= 0 && badge < card.icons.length &&
+                            hit.x + mouse.x - badges.x - badge * (badges.iconSize + badges.spacing) < badges.iconSize) ?
+                            card.icons[badge] : null
+                        chosen = pressedBadge || card.members[0]
                         if (pile.spread > 0.9 && chosen === card.members[0] &&
                             !(badges.visible && mouse.y >= badges.y && mouse.y < badges.y + badges.height)) {
                             const local = hit.mapToItem(pile, mouse.x, mouse.y)
@@ -1234,6 +1268,7 @@ Window {
                     onReleased: mouse => {
                         if (!chosen) return
                         const client = chosen
+                        const app = pressedBadge
                         const sort = reordering
                         const to = strip.dragTo
                         const handled = scrolling || showedMenu
@@ -1253,7 +1288,8 @@ Window {
                         if (handled || !client || client.deleted || !accept) return
                         if (mouse.button === Qt.RightButton) return strip.showActions(client, strip.along(point.x, point.y))
                         strip.revealed = false
-                        strip.controller.request(add ? strip.controller.join : strip.controller.select, client)
+                        if (app && !add) strip.controller.openAppOverview(app)
+                        else strip.controller.request(add ? strip.controller.join : strip.controller.select, client)
                     }
                     onWheel: wheel => strip.wheelScroll(wheel)
                 }

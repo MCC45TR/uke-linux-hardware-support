@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     auto *gap = panel->findChild<QSlider *>("kcfg_Spacing");
     if (!gap || gap->value() != 8 || !tilt || !tilt->isEnabled() || !shared || !shared->isChecked() ||
         !shared->isEnabled()) qFatal("Preview controls");
-    if (!tabs || tabs->count() != 4 || !scale || scale->value() != 4 || !flat || flat->isChecked())
+    if (!tabs || tabs->count() != 5 || !scale || scale->value() != 4 || !flat || flat->isChecked())
         qFatal("Incorrect effect settings");
     if (scale->minimum() != 1 || scale->maximum() != 10) qFatal("Expected exactly ten stops");
     for (int i = 1; i <= 10; ++i) {
@@ -116,6 +116,14 @@ int main(int argc, char **argv) {
         KConfig config("ukestagerc", KConfig::SimpleConfig);
         if (config.group("Stage").readEntry("PreviewScale", 100) != 60 + 10 * i) qFatal("Incorrect size step");
     }
+    auto *desktops = panel->findChild<QCheckBox *>("kcfg_LimitDesktops");
+    auto *activities = panel->findChild<QCheckBox *>("kcfg_LimitActivities");
+    auto *textDrops = panel->findChild<QCheckBox *>("kcfg_OpenTextDrops");
+    if (!desktops || !desktops->isChecked() || !activities || !activities->isChecked() ||
+        !textDrops || textDrops->isChecked()) qFatal("Workspace and drop defaults");
+    desktops->setChecked(false);
+    activities->setChecked(false);
+    textDrops->setChecked(true);
     auto *edge = panel->findChild<QComboBox *>("kcfg_Edge");
     auto *alignment = panel->findChild<QComboBox *>("kcfg_EdgeAlignment");
     auto *display = panel->findChild<QComboBox *>("DisplayChoice");
@@ -153,6 +161,8 @@ int main(int argc, char **argv) {
         || plugins.hasKey("ukestageEnabled")) qFatal("Animation selection failed");
     KConfig saved("ukestagerc", KConfig::SimpleConfig);
     const auto group = saved.group("Stage");
+    if (group.readEntry("LimitDesktops", true) || group.readEntry("LimitActivities", true) ||
+        !group.readEntry("OpenTextDrops", false)) qFatal("Workspace and drop preferences did not save");
     if (group.readEntry("TransitionMs", 0) != 312) qFatal("Speed not saved");
     if (group.readEntry("MotionCurve", -1) != 1) qFatal("Animation curve persistence");
     if (group.readEntry("TileOnAdd", true)) qFatal("Automatic tiling preference persistence");
@@ -167,6 +177,8 @@ int main(int argc, char **argv) {
     if (group.readEntry("PreviewScale", 0) != 120 || group.readEntry("Flat", false))
         qFatal("Changes were not saved");
     kcm->defaults();
+    if (!desktops->isChecked() || !activities->isChecked() || textDrops->isChecked())
+        qFatal("Workspace and drop reset");
     if (curve->currentIndex() != 0 || !tile->isChecked()) qFatal("Animation and tiling defaults");
     if (centerAdd->isChecked() || alignment->currentIndex() != 1) qFatal("Position defaults");
     if (edge->currentIndex() || !icons->isChecked() || display->currentData() != "all") qFatal("Placement defaults");

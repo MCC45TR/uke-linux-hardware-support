@@ -248,6 +248,7 @@ Q_SIGNALS:
 class StageConfig final : public KCModule {
     Q_OBJECT
     QString display;
+    bool limitDesktops, limitActivities, openTextDrops;
     bool showIcons, single, center, desktop, recent, flat, sharedTilt, groupButton, motion, touchEdge, rememberOrder, tileOnAdd;
     bool centerAddButton;
     qint32 edge, edgeAlignment, previewScale, maxGroups, transitionMs, motionCurve, spacing, tilt;
@@ -297,6 +298,9 @@ public:
         auto *settings = new KCoreConfigSkeleton(preferences, this);
         settings->setCurrentGroup("Stage");
         settings->addItemBool("ShowIcons", showIcons, true);
+        settings->addItemBool("LimitDesktops", limitDesktops, true);
+        settings->addItemBool("LimitActivities", limitActivities, true);
+        settings->addItemBool("OpenTextDrops", openTextDrops, false);
         settings->addItemInt("Edge", edge, 0);
         settings->addItemInt("EdgeAlignment", edgeAlignment, 1);
         settings->addItemString("Display", display, "all");
@@ -444,7 +448,15 @@ public:
         checkbox(location, "Recent", tr ? "Son grupları seçilen kenarda göster" : "Show recent groups at the selected edge");
         explain(location, tr ? "Birincil ekran seçimi Plasma ayarlarını izler. Seçtiğiniz ekran bağlı değilse şerit gizlenir. Diğer ekranlardaki pencereler olduğu gibi kalır."
                              : "Primary display follows Plasma settings. If the selected display is disconnected, the strip stays hidden. Windows on other displays are left alone.");
+        checkbox(location, "LimitDesktops", tr ? "Yalnızca geçerli sanal masaüstünü göster" : "Show only the current virtual desktop");
+        checkbox(location, "LimitActivities", tr ? "Yalnızca geçerli Plasma etkinliğini göster" : "Show only the current Plasma activity");
         location->addStretch();
+        auto *drops = page(tr ? "Sürükle ve bırak" : "Drag and drop");
+        checkbox(drops, "OpenTextDrops", tr ? "Bırakılan .txt dosyalarını varsayılan uygulamayla aç" :
+                                            "Open dropped .txt files in the default application");
+        explain(drops, tr ? "Panelden bir uygulamayı Stage kartına sürükleyerek gruba ekleyin. Dosyaları aktarmak için kartın üzerinde kısa süre bekleyin ve açılan pencereye bırakın."
+                           : "Drag an application from the panel onto a Stage card to add it. For files, hold over a card briefly and drop onto the window that opens.");
+        drops->addStretch();
         checkbox(strip, "RememberOrder", tr ? "Kart sırasını sonraki oturumlarda hatırla" : "Remember card order across sessions");
         auto *angles = new PreviewAngle(tr);
         strip->addWidget(angles);

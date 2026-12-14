@@ -2,7 +2,7 @@
 import QtQuick
 import QtQml.Models
 import org.kde.kwin as WM
-import org.uke.stagecontrols 1.0
+import org.uke.stageplacement 1.0
 
 Item {
     id: root
@@ -18,6 +18,12 @@ Item {
     readonly property bool locked: fileDrag.locked
     property string overviewScreen: ""
     property var overviewSections: []
+    property string overviewApp: ""
+    property string overviewTitle: ""
+    property bool limitDesktops: true
+    property bool limitActivities: true
+    property bool openTextDrops: false
+    property var pendingLaunch: null
     property var overviewTransfer: null
     property var pendingSource: null
     property int edge: 0
@@ -63,6 +69,9 @@ Item {
         watchEscape: root.running && !locked && (!!root.movingWindow || !!root.overviewScreen || active ||
             root.anyStrip(strip => strip.dragging))
         onEscapePressed: Qt.callLater(root.cancelInteractions)
+        onPositionChanged: Qt.callLater(root.offerDrop)
+        onActiveChanged: if (active) Qt.callLater(root.offerDrop)
+        onPanelDropped: drop => root.acceptPanelDrop(drop)
         onLockedChanged: {
             if (locked) root.cancelInteractions()
             else root.schedule()
@@ -83,6 +92,12 @@ Item {
         centerAddButton = engine.setting("CenterAddButton", false)
         showIcons = engine.setting("ShowIcons", true)
         display = engine.display()
+        const desktops = engine.setting("LimitDesktops", true)
+        const activities = engine.setting("LimitActivities", true)
+        const scopeChanged = limitDesktops !== desktops || limitActivities !== activities
+        limitDesktops = desktops
+        limitActivities = activities
+        openTextDrops = engine.setting("OpenTextDrops", false)
         single = engine.setting("Single", false)
         recent = engine.setting("Recent", true)
         previewScale = Math.round(engine.number("PreviewScale", 100, 70, 160) / 10) * 10
@@ -100,7 +115,8 @@ Item {
         touchEdge = engine.setting("TouchEdge", true)
         rememberOrder = engine.setting("RememberOrder", true)
         desktopClick = engine.setting("Desktop", true)
-        schedule()
+        if (scopeChanged) request(select, owner(WM.Workspace.activeWindow))
+        else schedule()
     }
     function normal(w) {
         return w && !w.deleted && w.normalWindow && !w.transient &&
@@ -108,8 +124,24 @@ Item {
             !w.keepAbove && !w.onAllDesktops && w.desktops.length === 1 &&
             !w.specialWindow
     }
-    function current(w, desk, activity) {
-        return w.desktops.includes(desk) && (!w.activities.length || w.activities.includes(activity))
+    function inScope(w, desk, activity) {
+        return (!limitDesktops || w.desktops.includes(desk)) &&
+            (!limitActivities || !w.activities.length || w.activities.includes(activity))
+    }
+    function scopeKey(output, desk, activity) {
+        return JSON.stringify([output.name, limitDesktops ? desk.id : null, limitActivities ? activity : null])
+    }
+    function appKey(w) {
+        return w.desktopFileName || w.resourceClass || ""
+    }
+    function openAppOverview(w) {
+        if (!normal(w) || !running || locked || fileDrag.active) return
+        const app = appKey(w)
+        if (!app) return request(select, w)
+        overviewApp = app
+        overviewTitle = engine.appLabel(app)
+        overviewScreen = w.output.name
+        updateOverview()
     }
     function owner(w) {
         for (let i = 0; i < 16 && w && w.transientFor; ++i)
@@ -140,7 +172,64 @@ Item {
         }
         return false
     }
+    function offerDrop() {
+        if (!fileDrag.active) return
+        for (let i = 0; i < strips.count; ++i) {
+            const strip = strips.objectAt(i)
+            if (!strip?.showExternalDrop) continue
+            fileDrag.offer(strip.output.name, strip.externalTargets())
+            return
+        }
+        fileDrag.offer("", [])
+    }
+    function acceptPanelDrop(drop) {
+        if (!running || locked) return
+        const output = WM.Workspace.screens.find(screen => screen.name === drop.screen)
+        if (!output || !includesScreen(output)) return
+        const target = drop.target && clients.find(w => String(w.internalId) === drop.target)
+        if (drop.target && (!normal(target) || target.output !== output || !engine.owned(target))) return
+        const source = drop.task && clients.find(w => String(w.internalId) === drop.task)
+        if (normal(source)) return placePanelWindow(source, target, output)
+        const urls = drop.urls || []
+        const id = fileDrag.launcher(drop.launcher || (urls.length === 1 ? urls[0] : ""))
+        if (!id) {
+            if (openTextDrops && !drop.task) fileDrag.openText(urls)
+            return
+        }
+        const existing = WM.Workspace.stackingOrder.slice().reverse().find(w =>
+            normal(w) && appKey(w).replace(/\.desktop$/, "") === id)
+        if (existing) return placePanelWindow(existing, target, output)
+        pendingLaunch = { id, target, output }
+        launchTimeout.restart()
+        if (!fileDrag.launch(id)) pendingLaunch = null
+    }
+    function matchPanelLaunch(w) {
+        const launch = pendingLaunch
+        if (!launch || !normal(w) || appKey(w).replace(/\.desktop$/, "") !== launch.id) return
+        pendingLaunch = null
+        launchTimeout.stop()
+        if (!launch.target || (normal(launch.target) && launch.target.output === launch.output))
+            placePanelWindow(w, launch.target, launch.output)
+    }
+    function placePanelWindow(w, target, output) {
+        if (!running || locked || !normal(w) || !includesScreen(output) || w === target) return
+        if (w.minimized && !engine.owned(w)) w.minimized = false
+        if (target) return transferOverview(w, target)
+        if (w.output !== output) WM.Workspace.sendClientToScreen(w, output)
+        const desk = WM.Workspace.currentDesktopForScreen(output)
+        if (desk && !w.desktops.includes(desk)) w.desktops = [desk]
+        if (w.activities.length && !w.activities.includes(WM.Workspace.currentActivity))
+            w.activities = [WM.Workspace.currentActivity]
+        request(detach, w, w)
+    }
+    Timer {
+        id: launchTimeout
+        interval: 8000
+        onTriggered: root.pendingLaunch = null
+    }
     function cancelInteractions() {
+        launchTimeout.stop()
+        pendingLaunch = null
         movingWindow = null
         command = 0
         pending = null
@@ -173,6 +262,8 @@ Item {
     function closeOverview() {
         overviewScreen = ""
         overviewSections = []
+        overviewApp = ""
+        overviewTitle = ""
     }
     function updateOverview() {
         if (!overviewScreen) return
@@ -186,7 +277,8 @@ Item {
         for (const w of clients) {
             if (!normal(w)) continue
             const local = byOutput.get(w.output)
-            if (local && current(w, local.desktop, activity)) local.windows.add(w)
+            if (local && inScope(w, local.desktop, activity) && (!overviewApp || overviewApp === appKey(w)))
+                local.windows.add(w)
         }
         const sections = screens.map(output => {
             const managed = includesScreen(output)
@@ -248,7 +340,11 @@ Item {
         overviewTransfer = null
         transferTimeout.stop()
         const desk = WM.Workspace.currentDesktopForScreen(move.output)
-        if (desk && !move.source.desktops.includes(desk)) move.source.desktops = [desk]
+        const targetDesk = move.target.desktops[0] || desk
+        if (targetDesk && !move.source.desktops.includes(targetDesk)) move.source.desktops = [targetDesk]
+        if (move.target.activities.length && move.source.activities.length &&
+            !move.source.activities.some(a => move.target.activities.includes(a)))
+            move.source.activities = move.target.activities
         request(dropWindow, move.target, move.source)
     }
     Timer {
@@ -319,6 +415,13 @@ Item {
             request(dropWindow, target, w)
         }
     }
+    function alignForGroup(source, target) {
+        if (source === target) return
+        if (!limitDesktops && source.desktops[0] !== target.desktops[0]) source.desktops = target.desktops
+        if (!limitActivities && target.activities.length &&
+            source.activities.length && !source.activities.some(a => target.activities.includes(a)))
+            source.activities = target.activities
+    }
     function restoreDetached(w) {
         if (!detachedFrames.has(w)) return
         const saved = detachedFrames.get(w)
@@ -388,13 +491,20 @@ Item {
                 const desk = WM.Workspace.currentDesktopForScreen(screen)
                 if (!desk) continue
                 strip.area = railArea(screen, WM.Workspace.clientArea(WM.Workspace.MaximizeArea, screen, desk), panels)
-                const local = (windowsByOutput.get(screen) || []).filter(w => current(w, desk, activity))
+                const local = (windowsByOutput.get(screen) || []).filter(w => inScope(w, desk, activity))
                 const op = (target ? target.output : WM.Workspace.activeScreen) === screen ? action : 0
-                const scope = JSON.stringify([screen.name, desk.id, activity])
+                const scope = scopeKey(screen, desk, activity)
+                if (op === dropWindow && local.includes(source) && local.includes(target))
+                    alignForGroup(source, target)
+                if ((op === join || op === joinAndTile) && local.includes(target) && strip.foreground.length)
+                    alignForGroup(target, strip.foreground[0])
                 // Select a parked drag source inside the same reconciliation.
                 const selectSource = ((op === dropWindow && local.includes(target)) || (op === detach && source === target)) &&
                     local.includes(source) && !strip.foreground.includes(source)
-                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource)
+                const groupContexts = limitDesktops && limitActivities ? [] : local.map(w =>
+                    JSON.stringify([limitDesktops ? null : w.desktops.map(d => d.id),
+                        limitActivities ? null : w.activities.slice().sort()]))
+                const groups = engine.plan(scope, local, single, op === joinAndTile ? join : op, target, source, selectSource, groupContexts)
                 const front = groups[0]
                 const cards = strip.ordered(groups.slice(1), scope)
                 const before = strip.groups
@@ -529,6 +639,9 @@ Item {
                     Qt.callLater(root.finishOverviewTransfer)
                 root.schedule()
             }
+            function onDesktopFileNameChanged() {
+                if (root.pendingLaunch) Qt.callLater(root.matchPanelLaunch, modelData)
+            }
             function onDesktopsChanged() { root.schedule() }
             function onActivitiesChanged() { root.schedule() }
             function onKeepAboveChanged() { root.schedule() }
@@ -566,7 +679,10 @@ Item {
         function onWindowAdded(w) {
             if (w.dock) Qt.callLater(root.trackPanels)
             if (root.popup(w)) Qt.callLater(root.trackPopups)
-            if (w.normalWindow && !w.skipSwitcher) Qt.callLater(root.track)
+            if (w.normalWindow && !w.skipSwitcher) {
+                Qt.callLater(root.track)
+                if (root.pendingLaunch) Qt.callLater(root.matchPanelLaunch, w)
+            }
         }
         function onWindowRemoved(w) {
             root.detachedFrames.delete(w)

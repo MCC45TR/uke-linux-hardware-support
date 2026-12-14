@@ -1,4 +1,4 @@
-# KStage 2.13.1
+# KStage 2.14.0
 
 KStage groups windows on Plasma Wayland. It uses the distribution's KWin,
 a Rust window model and Qt Quick previews. The effect settings are available
@@ -34,9 +34,14 @@ animation. For third-party minimize effects use Plasma's Animations page.
   connector stays selected until it returns. Clear **Show window icons** to
   hide application badges. The strip follows panel offsets and reduces its
   preview size or visible group count when the available edge is short.
+  The virtual desktop and Plasma activity filters are independent and on by
+  default. Clear either filter to include Stages from other workspaces.
+  Selecting a window in another workspace switches to that workspace.
 - Previews keep their aspect ratios and share an eight-pixel inset from the
   chosen work-area edge. Hover a group to see its windows side by side.
   Moving away stacks them again without changing the desktop layout.
+  Click an application badge to pick one of that application's open windows
+  within the selected workspace scope.
 - Press **+** on a preview to add it to the current Stage. Turn off
   **Tile windows automatically when adding with +** under **Windows** to keep
   the windows' positions and sizes. With tiling enabled, larger groups use a grid. Switching away and back restores the group together. You can resize
@@ -57,6 +62,13 @@ animation. For third-party minimize effects use Plasma's Animations page.
 - Drag files or folders over a preview. The preview expands and the Stage opens
   after a short hover. Keep dragging into the destination window to drop the
   items where the application accepts them.
+- Drag a Plasma Task Manager application onto a card to join that Stage,
+  or onto **Add to new Stage**. A pinned launcher can start its installed
+  application before grouping the new window.
+- Under **Drag and drop**, enable **Open dropped .txt files in the default
+  application** to reveal an **Open .txt file** target during a file drag.
+  Drop local text files on that target to open them with the default
+  plain-text application. The setting starts off.
 - Open **All Stages** from a card's context menu or assign its shortcut in KDE
   Shortcuts. This shows the current virtual desktop on every attached display
   together, including displays outside the configured strip placement. Click a

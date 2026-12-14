@@ -1,5 +1,5 @@
 Name:           kstage
-Version:        2.13.1
+Version:        2.14.0
 Release:        1%{?dist}
 Summary:        Window groups and live previews for Plasma Wayland
 License:        MIT AND LGPL-2.1-only
@@ -21,6 +21,8 @@ BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  cmake(KF6KCMUtils) >= 6.33
 BuildRequires:  cmake(KF6CoreAddons)
 BuildRequires:  cmake(KF6StatusNotifierItem)
+BuildRequires:  cmake(KF6Service)
+BuildRequires:  cmake(LayerShellQt)
 Provides:       uke-stage = %{version}-%{release}
 Provides:       uke-stage%{?_isa} = %{version}-%{release}
 Obsoletes:      uke-stage < 2.5.0
@@ -28,6 +30,7 @@ Requires:       kwin >= 6.8.4
 Requires:       kf6-kcmutils
 Requires:       kf6-kirigami
 Requires:       qt6-qtdeclarative
+Requires:       kde-cli-tools
 
 %description
 KStage groups windows on each Plasma desktop and display. A KWin
@@ -55,11 +58,15 @@ done
 %license LICENSE src/kwin-compat/LGPL-2.1-only.txt
 %doc README.md
 %{_libdir}/qt6/plugins/kwin/effects/configs/kwin_ukestage_config.so
+%{_libexecdir}/kstage-drop-target
 %{_libdir}/qt6/qml/org/uke
 %{_datadir}/kwin/effects/ukestage
 %{_datadir}/kwin/effects/ukestageflow
 
 %changelog
+* Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.14.0-1
+- Add workspace filters, an application window picker and panel drops.
+
 * Mon Dec 14 2026 MCC45TR <MCC45TR@users.noreply.github.com> - 2.13.1-1
 - Reuse window-pile storage and compute animation origins only during window restores.
 

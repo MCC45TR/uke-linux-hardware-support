@@ -60,7 +60,9 @@ FocusScope {
             id: heading
             anchors.left: parent.left
             anchors.verticalCenter: closeButton.verticalCenter
-            text: overview.turkish ? "Tüm Stage’ler" : "All Stages"
+            text: overview.controller.overviewTitle ||
+                (overview.turkish ? "Tüm Stage’ler" : "All Stages")
+            textFormat: Text.PlainText
             font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.45
         }
 
