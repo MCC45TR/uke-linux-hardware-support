@@ -73,7 +73,7 @@ Requires: plasma-discover
 Requires: plasma-discover-notifier
 Requires: plasma-discover-offline-updates
 Requires: plasma-discover-packagekit
-Requires: uke-plasma-keyboard-rs
+Requires: uke-plasma-keyboard-rs >= 6.32.1
 Requires: plasma-login-manager
 Requires: plasma-milou
 Requires: plasma-nm

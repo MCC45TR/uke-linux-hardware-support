@@ -1,0 +1,3 @@
+Version=6
+Id=uke-restore-missing-keyboard-1
+Script=uke-keyboard.sh,sh
