@@ -40,7 +40,7 @@ jobs:
         env:
           RETRY_FAILED: ${{ inputs.retry_failed }}
         run: bash packaging/families/mesa-rawhide/scripts/prepare.sh
-      - name: Submit the combined Mesa source to Uke Unstable
+      - name: Submit the combined Mesa source to Uke Dev
         shell: bash
         env:
           COPR_CONFIG: ${{ secrets.COPR_MESA_CONFIG }}

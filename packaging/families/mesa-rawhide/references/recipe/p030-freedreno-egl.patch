@@ -1,0 +1,503 @@
+Subject: [PATCH] freedreno: sample P030 UBWC DMA-BUFs with TP10
+
+Validate the two external planes against the documented Qualcomm TP10
+layout and require both to share a GEM object. Expose the compressed
+P030 modifier on the Adreno 732 using an external sampler. Preserve the
+existing color matrix and apply it to normalized 10-bit component codes
+without scaling them as 16-bit plane views.
+
+The single-fetch state tracking follows the native P010 design from
+Mesa MR 46656 (Tupili Krishna Gowtham Reddy).
+
+--- a/src/compiler/nir/nir.h
++++ b/src/compiler/nir/nir.h
+@@ -6447,6 +6447,7 @@
+    unsigned lower_y41x_external;
+    unsigned lower_sx10_external;
+    unsigned lower_sx12_external;
++   unsigned yuv_native_unorm_external;
+    unsigned bt709_external;
+    unsigned bt2020_external;
+    unsigned yuv_full_range_external;
+--- a/src/compiler/nir/nir_lower_tex.c
++++ b/src/compiler/nir/nir_lower_tex.c
+@@ -424,14 +424,12 @@
+    nir_def *m1 = nir_f2fN(b, nir_build_imm(b, 4, 32, m.v[1]), bit_size);
+    nir_def *m2 = nir_f2fN(b, nir_build_imm(b, 4, 32, m.v[2]), bit_size);
+ 
+-   if (options->lower_sx10_external & (1u << texture_index)) {
+-      m0 = nir_fmul_imm(b, m0, 65535.0f / 1023.0f);
+-      m1 = nir_fmul_imm(b, m1, 65535.0f / 1023.0f);
+-      m2 = nir_fmul_imm(b, m2, 65535.0f / 1023.0f);
+-   } else if (options->lower_sx12_external & (1u << texture_index)) {
+-      m0 = nir_fmul_imm(b, m0, 65535.0f / 4095.0f);
+-      m1 = nir_fmul_imm(b, m1, 65535.0f / 4095.0f);
+-      m2 = nir_fmul_imm(b, m2, 65535.0f / 4095.0f);
++   /* A native UNORM fetch already scales the code to its actual bit depth. */
++   if (bpc != 8 && !(options->yuv_native_unorm_external & (1u << texture_index))) {
++      float scale = 65535.0f / ((1u << bpc) - 1u);
++      m0 = nir_fmul_imm(b, m0, scale);
++      m1 = nir_fmul_imm(b, m1, scale);
++      m2 = nir_fmul_imm(b, m2, scale);
+    }
+ 
+    nir_def *result =
+--- a/src/freedreno/fdl/fd6_layout.c
++++ b/src/freedreno/fdl/fd6_layout.c
+@@ -17,6 +17,12 @@
+ fdl6_get_ubwc_blockwidth(const struct fdl_layout *layout,
+                          uint32_t *blockwidth, uint32_t *blockheight)
+ {
++   if (layout->format == PIPE_FORMAT_TP10) {
++      *blockwidth = layout->plane == 1 ? 24 : 48;
++      *blockheight = 4;
++      return;
++   }
++
+    /* UBWC compression for cpp above 32 isn't supported,
+     * and using zero blocksize will effectively disable it.
+     */
+@@ -91,6 +97,75 @@
+    layout->base_align = 4096;
+ }
+ 
++static bool
++fdl6_layout_p030_ubwc_import(struct fdl_layout *layout,
++                            const struct fdl_image_params *params,
++                            const struct fdl_explicit_layout *explicit_layout)
++{
++   /* P030 is the packed QC10C layout. The caller passes the dimensions and
++    * metadata offset of the imported plane, so the UV dimensions are already
++    * subsampled. Each UV sample holds two 10-bit components.
++    */
++   if (!params->width0 || !params->height0 || params->depth0 != 1 ||
++       params->nr_samples != 1 || params->mip_levels != 1 ||
++       params->array_size != 1 || params->plane > 1 || params->is_3d ||
++       params->is_mutable || params->sparse || params->tile_mode != TILE6_3 ||
++       explicit_layout->offset % UBWC_PLANE_SIZE_ALIGNMENT)
++      return false;
++
++   const bool chroma = params->plane == 1;
++   const uint64_t samples_per_row = (uint64_t)params->width0 * (chroma ? 2 : 1);
++   const uint64_t pitch = DIV_ROUND_UP(samples_per_row, 192) * 256;
++   if (pitch != explicit_layout->pitch)
++      return false;
++
++   const uint64_t data_lines = align64(params->height0, 16);
++   const uint64_t metadata_columns = DIV_ROUND_UP((uint64_t)params->width0,
++                                                   chroma ? 24 : 48);
++   const uint64_t metadata_pitch = align64(metadata_columns, 64);
++   const uint64_t metadata_lines =
++      align64(DIV_ROUND_UP((uint64_t)params->height0, 4), 16);
++   if (data_lines > UINT32_MAX / pitch ||
++       metadata_lines > UINT32_MAX / metadata_pitch)
++      return false;
++
++   const uint64_t data_size =
++      align64(pitch * data_lines, UBWC_PLANE_SIZE_ALIGNMENT);
++   const uint64_t metadata_size =
++      align64(metadata_pitch * metadata_lines, UBWC_PLANE_SIZE_ALIGNMENT);
++   const uint64_t data_offset = explicit_layout->offset + metadata_size;
++   const uint64_t end = data_offset + data_size;
++   if (end > UINT32_MAX)
++      return false;
++
++   *layout = (struct fdl_layout) {
++      .slices[0] = { .offset = data_offset, .size0 = data_size },
++      .ubwc_slices[0] = { .offset = explicit_layout->offset,
++                          .size0 = metadata_size },
++      .pitch0 = pitch,
++      .ubwc_width0 = metadata_columns,
++      .layer_size = data_size,
++      .ubwc_layer_size = metadata_size,
++      .ubwc = true,
++      .layer_first = true,
++      .tile_all = true,
++      .tile_mode = TILE6_3,
++      .cpp = chroma ? 8 : 4,
++      .cpp_shift = chroma ? 3 : 2,
++      .width0 = params->width0,
++      .height0 = params->height0,
++      .depth0 = 1,
++      .mip_levels = 1,
++      .nr_samples = 1,
++      .format = params->format,
++      .size = end,
++      .base_align = UBWC_PLANE_SIZE_ALIGNMENT,
++      .pitchalign = 8,
++      .plane = params->plane,
++   };
++   return true;
++}
++
+ /* NOTE: good way to test this is:  (for example)
+  *  piglit/bin/texelFetch fs sampler3D 100x100x8
+  */
+@@ -103,6 +178,10 @@
+    uint32_t ubwc_blockwidth, ubwc_blockheight;
+    uint32_t sparse_blockwidth, sparse_blockheight;
+ 
++   if (params->format == PIPE_FORMAT_TP10)
++      return params->ubwc && explicit_layout &&
++             fdl6_layout_p030_ubwc_import(layout, params, explicit_layout);
++
+    memset(layout, 0, sizeof(*layout));
+ 
+    assert(params->nr_samples > 0);
+--- a/src/freedreno/fdl/fd6_view.cc
++++ b/src/freedreno/fdl/fd6_view.cc
+@@ -240,7 +240,9 @@
+       fd6_texture_swap(args->format, (enum a6xx_tile_mode)layout->tile_mode, layout->is_mutable);
+    enum a6xx_tile_mode tile_mode = (enum a6xx_tile_mode)fdl_tile_mode(layout, args->base_miplevel);
+ 
+-   if (ubwc_enabled && util_format_is_yuv(args->format) &&
++   if (ubwc_enabled && args->format == PIPE_FORMAT_TP10) {
++      texture_format = FMT6_TP10;
++   } else if (ubwc_enabled && util_format_is_yuv(args->format) &&
+        util_format_get_num_planes(args->format) == 2) {
+       texture_format = FMT6_R8_G8B8_2PLANE_420_UNORM;
+    }
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_resource.cc
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_resource.cc
+@@ -17,6 +17,17 @@
+ 
+ #include "fd6_hw.h"
+ 
++bool
++fd6_supports_tp10(struct pipe_screen *pscreen)
++{
++   const struct fd_screen *screen = fd_screen(pscreen);
++
++   /* Match the Adreno 732 chip ID independently of its fuse encoding. */
++   return screen->info->chip == A7XX &&
++          (uint32_t)screen->dev_id->chip_id == 0x43030b00 &&
++          !FD_DBG(NOUBWC);
++}
++
+ /* A subset of the valid tiled formats can be compressed.  We do
+  * already require tiled in order to be compressed, but just because
+  * it can be tiled doesn't mean it can be compressed.
+@@ -289,6 +300,27 @@
+ }
+ 
+ static bool
++p030_ubwc_planes_match(const struct fd_resource *luma)
++{
++   struct pipe_resource *next = luma->b.b.next;
++   if (!next || next->next || next->screen != luma->b.b.screen)
++      return false;
++
++   const struct fd_resource *chroma = fd_resource(next);
++   const struct fdl_layout *y = &luma->layout;
++   const struct fdl_layout *uv = &chroma->layout;
++
++   /* The native TP10 descriptor derives both plane addresses from one BO IOVA.
++    * DMA-BUF FDs for the same GEM object share an fd_bo on this screen.
++    */
++   return luma->bo == chroma->bo &&
++          uv->format == PIPE_FORMAT_TP10 && uv->ubwc && uv->plane == 1 &&
++          uv->width0 == DIV_ROUND_UP(y->width0, 2) &&
++          uv->height0 == DIV_ROUND_UP(y->height0, 2) &&
++          uv->pitch0 == y->pitch0 && uv->ubwc_slices[0].offset == y->size;
++}
++
++static bool
+ layout_resource_for_handle(struct fd_resource *rsc, struct winsys_handle *handle,
+                            bool ubwc, unsigned tile_mode)
+ {
+@@ -299,7 +331,7 @@
+       .pitch = handle->stride,
+    };
+ 
+-   if (ubwc && !can_do_ubwc(prsc)) {
++   if (ubwc && prsc->format != PIPE_FORMAT_TP10 && !can_do_ubwc(prsc)) {
+       if (FD_DBG(LAYOUT))
+          mesa_loge("cannot do ubwc for: %" PRSC_FMT, PRSC_ARGS(prsc));
+       return false;
+@@ -321,6 +353,13 @@
+       return false;
+    }
+ 
++   if (prsc->format == PIPE_FORMAT_TP10 && handle->plane == 0 &&
++       !p030_ubwc_planes_match(rsc)) {
++      if (FD_DBG(LAYOUT))
++         mesa_loge("invalid P030 UBWC plane pair for: %" PRSC_FMT, PRSC_ARGS(prsc));
++      return false;
++   }
++
+    return true;
+ }
+ 
+@@ -329,6 +368,13 @@
+ {
+    uint64_t modifier = handle->modifier;
+ 
++   if (rsc->b.b.format == PIPE_FORMAT_TP10) {
++      return modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED &&
++             handle->type == WINSYS_HANDLE_TYPE_FD &&
++             fd6_supports_tp10(rsc->b.b.screen) &&
++             layout_resource_for_handle(rsc, handle, true, TILE6_3);
++   }
++
+    if (modifier == DRM_FORMAT_MOD_INVALID) {
+       struct fdl_metadata metadata;
+       if (!fd_bo_get_metadata(rsc->bo, &metadata, sizeof(metadata)))
+@@ -361,6 +407,10 @@
+ {
+    struct fd_screen *screen = fd_screen(pscreen);
+ 
++   if (fmt == PIPE_FORMAT_TP10 ||
++       (fmt == PIPE_FORMAT_P030 && modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED))
++      return modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED && fd6_supports_tp10(pscreen);
++
+    switch (modifier) {
+    case DRM_FORMAT_MOD_LINEAR:
+       return true;
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_resource.h
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_resource.h
+@@ -20,6 +20,7 @@
+ 
+ enum fd6_format_status fd6_check_valid_format(struct fd_resource *rsc,
+                                               enum pipe_format format);
++bool fd6_supports_tp10(struct pipe_screen *pscreen);
+ void fd6_validate_format(struct fd_context *ctx, struct fd_resource *rsc,
+                          enum pipe_format format) assert_dt;
+ 
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_screen.cc
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_screen.cc
+@@ -61,6 +61,13 @@
+                                unsigned storage_sample_count, unsigned usage)
+ {
+    struct fd_screen *screen = fd_screen(pscreen);
++   if (format == PIPE_FORMAT_TP10) {
++      return target == PIPE_TEXTURE_2D && sample_count <= 1 &&
++             storage_sample_count <= 1 &&
++             (usage & ~PIPE_BIND_SAMPLER_VIEW_SUBOPTIMAL) == PIPE_BIND_SAMPLER_VIEW &&
++             fd6_supports_tp10(pscreen);
++   }
++
+    bool allow_suboptimal = usage & PIPE_BIND_SAMPLER_VIEW_SUBOPTIMAL;
+    bool is_suboptimal = !util_is_power_of_two_or_zero(util_format_get_blocksize(format));
+    unsigned retval = 0;
+--- a/src/gallium/drivers/freedreno/freedreno_resource.c
++++ b/src/gallium/drivers/freedreno/freedreno_resource.c
+@@ -1373,6 +1373,10 @@
+    enum pipe_format format = tmpl->format;
+    uint32_t size;
+ 
++   /* The TP10 layout is supplied and checked on DMA-BUF import. */
++   if (format == PIPE_FORMAT_TP10)
++      return NULL;
++
+    rsc = alloc_resource_struct(pscreen, tmpl);
+    if (!rsc)
+       return NULL;
+@@ -1462,6 +1466,9 @@
+                                   const struct pipe_resource *tmpl,
+                                   const uint64_t *modifiers, int count)
+ {
++   if (tmpl->format == PIPE_FORMAT_TP10)
++      return NULL;
++
+    struct fd_screen *screen = fd_screen(pscreen);
+    struct fd_resource *rsc;
+    struct pipe_resource *prsc;
+@@ -1567,6 +1574,10 @@
+                         const struct pipe_resource *tmpl,
+                         struct winsys_handle *handle, unsigned usage)
+ {
++   if (tmpl->format == PIPE_FORMAT_TP10 &&
++       (tmpl->target != PIPE_TEXTURE_2D || (usage & PIPE_HANDLE_USAGE_FRAMEBUFFER_WRITE)))
++      return NULL;
++
+    struct fd_screen *screen = fd_screen(pscreen);
+    struct fd_resource *rsc = alloc_resource_struct(pscreen, tmpl);
+ 
+--- a/src/gallium/frontends/dri/dri2.c
++++ b/src/gallium/frontends/dri/dri2.c
+@@ -476,6 +476,15 @@
+      { 1, 1, 0, __DRI_IMAGE_FORMAT_NONE } }
+ };
+ 
++static const struct dri2_format_mapping tp10_mapping = {
++   DRM_FORMAT_P030,
++   __DRI_IMAGE_FORMAT_NONE,
++   PIPE_FORMAT_TP10,
++   2,
++   { { 0, 0, 0, __DRI_IMAGE_FORMAT_NONE },
++     { 1, 1, 1, __DRI_IMAGE_FORMAT_NONE } }
++};
++
+ static const struct dri2_format_mapping r8g8b8_420_mapping = {
+    DRM_FORMAT_YUV420_8BIT,
+    __DRI_IMAGE_FORMAT_NONE,
+@@ -626,6 +635,14 @@
+       tex_usage |= PIPE_BIND_SAMPLER_VIEW;
+    }
+ 
++   if (!tex_usage && map->pipe_format == PIPE_FORMAT_P030 &&
++       modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED &&
++       format_and_modifier_supported(pscreen, PIPE_FORMAT_TP10,
++                                     screen->target, 0, 0, PIPE_BIND_SAMPLER_VIEW, modifier)) {
++      map = &tp10_mapping;
++      tex_usage |= PIPE_BIND_SAMPLER_VIEW;
++   }
++
+    /* For YUV420_8BIT, see if we have support for sampling r8b8g8_420 */
+    if (!tex_usage && map->pipe_format == PIPE_FORMAT_Y8U8V8_420_UNORM_PACKED &&
+        format_and_modifier_supported(pscreen, PIPE_FORMAT_R8G8B8_420_UNORM_PACKED,
+--- a/src/gallium/frontends/dri/dri_helpers.c
++++ b/src/gallium/frontends/dri/dri_helpers.c
+@@ -758,6 +758,8 @@
+       return PIPE_FORMAT_R10_G10B10_420_UNORM;
+    case PIPE_FORMAT_NV20:
+       return PIPE_FORMAT_R10_G10B10_422_UNORM;
++   case PIPE_FORMAT_P030:
++      return PIPE_FORMAT_TP10;
+    case PIPE_FORMAT_Y8U8V8_420_UNORM_PACKED:
+       return PIPE_FORMAT_R8G8B8_420_UNORM_PACKED;
+    case PIPE_FORMAT_Y10U10V10_420_UNORM_PACKED:
+--- a/src/mesa/state_tracker/st_atom_sampler.c
++++ b/src/mesa/state_tracker/st_atom_sampler.c
+@@ -321,7 +321,8 @@
+              stObj->pt->format == PIPE_FORMAT_B8R8_G8R8_UNORM ||
+              stObj->pt->format == PIPE_FORMAT_G8R8_B8R8_UNORM ||
+              stObj->pt->format == PIPE_FORMAT_R16G16_R16B16_422_UNORM ||
+-             stObj->pt->format == PIPE_FORMAT_X6R10X6G10_X6R10X6B10_422_UNORM) {
++             stObj->pt->format == PIPE_FORMAT_X6R10X6G10_X6R10X6B10_422_UNORM ||
++             stObj->pt->format == PIPE_FORMAT_TP10) {
+             /* no additional views needed */
+             break;
+          }
+--- a/src/mesa/state_tracker/st_atom_texture.c
++++ b/src/mesa/state_tracker/st_atom_texture.c
+@@ -244,10 +244,13 @@
+                pipe->create_sampler_view(pipe, stObj->pt->next, &tmpl);
+          (*extra_sampler_views) |= 1 << extra;
+          break;
++      case PIPE_FORMAT_P030:
++         if (stObj->pt->format == PIPE_FORMAT_TP10)
++            break;
++         FALLTHROUGH;
+       case PIPE_FORMAT_P010:
+       case PIPE_FORMAT_P012:
+       case PIPE_FORMAT_P016:
+-      case PIPE_FORMAT_P030:
+          /* we need one additional R16G16 view: */
+          tmpl.format = stObj->pt->next->format;
+          tmpl.swizzle_g = PIPE_SWIZZLE_Y;   /* tmpl from Y plane is R16 */
+--- a/src/mesa/state_tracker/st_cb_eglimage.c
++++ b/src/mesa/state_tracker/st_cb_eglimage.c
+@@ -268,6 +268,14 @@
+       *native_supported = false;
+       return true;
+    }
++   if (out->format == PIPE_FORMAT_P030 &&
++       out->texture->format == PIPE_FORMAT_TP10 &&
++       screen->is_format_supported(screen, PIPE_FORMAT_TP10, PIPE_TEXTURE_2D,
++                                   out->texture->nr_samples,
++                                   out->texture->nr_storage_samples, usage)) {
++      *native_supported = false;
++      return true;
++   }
+    return false;
+ }
+ 
+@@ -534,10 +542,16 @@
+             UNREACHABLE("NV20 emulation requires R10_G10B10_422_UNORM support");
+          }
+          break;
++      case PIPE_FORMAT_P030:
++         if (stimg->texture->format == PIPE_FORMAT_TP10) {
++            texFormat = MESA_FORMAT_R10G10B10X2_UNORM;
++            texObj->RequiredTextureImageUnits = 1;
++            break;
++         }
++         FALLTHROUGH;
+       case PIPE_FORMAT_P010:
+       case PIPE_FORMAT_P012:
+       case PIPE_FORMAT_P016:
+-      case PIPE_FORMAT_P030:
+          texFormat = MESA_FORMAT_R_UNORM16;
+          texObj->RequiredTextureImageUnits = 2;
+          break;
+--- a/src/mesa/state_tracker/st_program.c
++++ b/src/mesa/state_tracker/st_program.c
+@@ -1250,6 +1250,7 @@
+       options.lower_y41x_external = key->external.lower_y41x;
+       options.lower_sx10_external = key->external.lower_sx10;
+       options.lower_sx12_external = key->external.lower_sx12;
++      options.yuv_native_unorm_external = key->external.yuv_native_unorm;
+       options.bt709_external = key->external.bt709;
+       options.bt2020_external = key->external.bt2020;
+       options.yuv_full_range_external = key->external.yuv_full_range;
+--- a/src/mesa/state_tracker/st_program.h
++++ b/src/mesa/state_tracker/st_program.h
+@@ -62,6 +62,7 @@
+    GLuint lower_y41x;
+    GLuint lower_sx10;
+    GLuint lower_sx12;
++   GLuint yuv_native_unorm;
+    GLuint bt709;
+    GLuint bt2020;
+    GLuint yuv_full_range;
+@@ -121,11 +122,18 @@
+             break;
+          }
+          FALLTHROUGH;
++      case PIPE_FORMAT_P030:
++         if (stObj->pt->format == PIPE_FORMAT_TP10) {
++            key.lower_yuv |= 1u << unit;
++            key.lower_sx10 |= 1u << unit;
++            key.yuv_native_unorm |= 1u << unit;
++            break;
++         }
++         FALLTHROUGH;
+       case PIPE_FORMAT_NV24:
+       case PIPE_FORMAT_P010:
+       case PIPE_FORMAT_P012:
+       case PIPE_FORMAT_P016:
+-      case PIPE_FORMAT_P030:
+          key.lower_nv12 |= (1 << unit);
+          break;
+       case PIPE_FORMAT_NV21:
+--- a/src/util/format/u_format.yaml
++++ b/src/util/format/u_format.yaml
+@@ -2137,6 +2137,15 @@
+   block: {width: 4, height: 1, depth: 1}
+   channels: [UN40]
+   swizzles: [X, Y, Z, W]
++# Native TP10 sampling returns the Y, U and V codes as three UNORM channels.
++- name: R10R10R10X2_G10B10G10X2B10G10B10X2_420_UNORM
++  alias: TP10
++  layout: planar2
++  colorspace: RGB
++  subsampling: 420
++  block: {width: 3, height: 1, depth: 1}
++  channels: [UN32]
++  swizzles: [X, Y, Z, W]
+ - name: R8_G8_B8_420_UNORM
+   layout: planar3
+   colorspace: RGB
+--- a/src/util/format/u_format_table.py
++++ b/src/util/format/u_format_table.py
+@@ -99,6 +99,7 @@
+         'x4y12_x4u12x4v12_420_unorm',
+         'y16_u16v16_420_unorm',
+         'y10y10y10x2_u10v10u10x2v10u10v10x2_420_unorm',
++        'r10r10r10x2_g10b10g10x2b10g10b10x2_420_unorm',
+         'x6y10x6u10x6y10x6v10_422_unorm',
+         'x4y12x4u12x4y12x4v12_422_unorm',
+         'y16u16y16v16_422_unorm',
+--- a/src/gallium/drivers/freedreno/a6xx/fd6_texture.cc
++++ b/src/gallium/drivers/freedreno/a6xx/fd6_texture.cc
+@@ -542,7 +542,8 @@
+                             FDL_CHROMA_LOCATION_COSITED_EVEN},
+       };
+ 
+-      if (rsc->b.b.format == PIPE_FORMAT_R8_G8B8_420_UNORM) {
++      if (rsc->b.b.format == PIPE_FORMAT_R8_G8B8_420_UNORM ||
++          rsc->b.b.format == PIPE_FORMAT_TP10) {
+          args.chroma_offsets[0] = FDL_CHROMA_LOCATION_MIDPOINT;
+          args.chroma_offsets[1] = FDL_CHROMA_LOCATION_MIDPOINT;
+       }

@@ -3,14 +3,15 @@
 The [Mesa workflow](../../../.github/workflows/mesa-rawhide.yml) follows Fedora
 Rawhide AArch64. It verifies the Fedora source RPM and uses the Uke source
 adapter pinned in [support-commit](support-commit) to prepare Mesa. Only the
-combined source RPM is submitted to `mcc45tr/uke-linux-unstable`. The build
+combined source RPM is submitted to `mcc45tr/uke-dev`. The build
 produces `uke-mesa` and its matching development packages.
 
 ## Combined runtime
 
 The packaging scripts use the signed source from [COPR build 11473169](https://copr.fedorainfracloud.org/coprs/build/11473169/)
 for the combined package layout, Freedreno P030 patch and TP10 color tests.
-The scripts check its digest and project signature. The Fedora adapter
+The five recipe files were extracted after signature verification. Each build
+checks their SHA-256 digests against the local manifest. The Fedora adapter
 supplies the current Mesa sources, compiler dependencies and build flags.
 The combined recipe covers Mesa 26.3.x on Fedora 46. A new series requires
 review of the runtime dependencies, file list and graphics patches.

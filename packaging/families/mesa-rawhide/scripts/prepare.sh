@@ -39,7 +39,7 @@ if [[ $source == "$(jq -er .fedora_source state.json)" ]]; then
         state=$(curl -fsS --proto '=https' --max-time 30 \
             "https://copr.fedorainfracloud.org/api_3/build/$runtime" |
             jq -er --arg version "$version" --argjson id "$runtime" '
-                select(.id==$id and .ownername=="mcc45tr" and .project_dirname=="uke-linux-unstable" and
+                select(.id==$id and .ownername=="mcc45tr" and .project_dirname=="uke-dev" and
                 .source_package.name=="uke-mesa" and (.source_package.version|startswith($version+"-"))) | .state')
         case "$state" in
             succeeded)
@@ -65,7 +65,7 @@ else
 fi
 
 curl --fail --silent --show-error --proto '=https' --max-time 30 \
-    'https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=uke-linux-unstable&packagename=uke-mesa&limit=100' > "$stage/builds.json"
+    'https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=uke-dev&packagename=uke-mesa&limit=100' > "$stage/builds.json"
 jq -e '.items|type=="array"' "$stage/builds.json" >/dev/null
 if jq -e 'any(.items[]; .state|IN("pending","starting","importing","waiting","running","forked"))' "$stage/builds.json" >/dev/null; then
     echo 'COPR already has an active Mesa build; the next check will reconsider this source.'
