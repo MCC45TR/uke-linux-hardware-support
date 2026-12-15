@@ -5,7 +5,7 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.81.0
-+%global uke_control_version 3.82.0
++%global uke_control_version 3.82.1
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
@@ -129,7 +129,7 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
-+* Tue Dec 15 2026 Uke Linux Maintainers - 3.82.0-1
++* Tue Dec 15 2026 Uke Linux Maintainers - 3.82.1-1
 +- Select Uke Dev, import verified firmware offline and supply the Rawhide CBOR ABI.
 +
  * Sun Dec 13 2026 Uke Linux Maintainers - 3.81.0-1

@@ -14,7 +14,7 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 [[ $(df -PB1 . | awk 'NR==2 {print $4}') -gt 5368709120 ]]
 api=https://copr.fedorainfracloud.org/api_3
-project=mcc45tr/uke-dev
+project=mcc45tr/uke-linux-dev
 fetch() { curl --proto '=https' --proto-redir '=https' --max-filesize 32000000 --max-time 180 --retry 2 -fsSL "$1"; }
 repo=(dnf5 --releasever=rawhide --forcearch=aarch64 --repo=rawhide)
 if [[ ${1:-} == --cacheonly ]]; then repo+=(--cacheonly); else repo+=(--refresh); fi
@@ -36,7 +36,7 @@ check() (
     evr=${source#$upstream-}
     evr=${evr%.src.rpm}
     [[ $evr =~ ^[0-9]+(\.[0-9]+){1,2}-[0-9]+\.fc(45|46)$ ]]
-    url="$api/package?ownername=mcc45tr&projectname=uke-dev&packagename=$pkg"
+    url="$api/package?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg"
     fetch "$url" | jq -ej --arg n "$pkg" 'select(.name==$n and .source_type=="custom" and .auto_rebuild)|.source_dict.script' >worker
     if [[ -s $state/$pkg.lock ]]; then
         read -r current rev digest <"$state/$pkg.lock"
@@ -61,8 +61,8 @@ check() (
     bash "$here/render" "$pkg" "$upstream" "$version" "$rel" "$(sha256sum input.rpm|cut -d' ' -f1)" "$rev" >next
     bash -n next
     [[ $mode == --submit ]] || { echo "Would build $pkg from $source"; exit 0; }
-    fetch "$api/build/list?ownername=mcc45tr&projectname=uke-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
-        jq -e '(.items|length)==1 and .items[0].state=="succeeded"' >/dev/null
+    fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
+        jq -e '(.items|length)==1 and (.items[0].state=="succeeded" or (.items[0].state=="forked" and (.items[0].id|IN(11497641,11497642,11497658,11497659,11497663))))' >/dev/null
     fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script' | cmp - worker
     copr-cli edit-package-custom "$project" --name "$pkg" --webhook-rebuild on --script next \
         --script-resultdir result --script-builddeps 'curl coreutils rpm-build cpio tar xz patch' --script-chroot fedora-rawhide-x86_64

@@ -329,12 +329,12 @@ mod tests {
         let profile = "uke-kernel(merged-layout-v1) = 1\nkernel-uname-r = 7.3.6-41-unstable\n";
         let installed = record(&core, "7.3.6", "41.fc46", "@System", profile);
         let installed = Package::parse(&installed).unwrap();
-        let available = record(KERNEL, "7.3.6", "40.fc46", "uke-dev", "");
+        let available = record(KERNEL, "7.3.6", "40.fc46", "uke-linux-dev", "");
         let available = Package::parse(&available).unwrap();
-        let repos = BTreeSet::from(["uke-dev".into()]);
-        let fixed = plan(&installed, &available, &repos, "uke-dev", "dev", ".fc46", false).unwrap();
+        let repos = BTreeSet::from(["uke-linux-dev".into()]);
+        let fixed = plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", false).unwrap();
         assert_eq!(fixed.kernel_retention_reason, Some("installed_kernel_current_or_newer"));
         assert_eq!(fixed.selected_release, Some("7.3.6-41-unstable"));
-        assert!(plan(&installed, &available, &repos, "uke-dev", "dev", ".fc46", true).is_err());
+        assert!(plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", true).is_err());
     }
 }

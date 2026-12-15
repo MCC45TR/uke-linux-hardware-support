@@ -22,15 +22,19 @@ use std::time::Duration;
 const REPOSITORY_PREFIX: &str = "copr:copr.fedorainfracloud.org:mcc45tr:";
 const DOWNLOAD_ROOT: &str = "https://download.copr.fedorainfracloud.org/results/mcc45tr/";
 const CHANNELS: [(&str, &str); 2] = [
-    ("stable", "uke-linux"), ("dev", "uke-dev"),
+    ("stable", "uke-linux"), ("dev", "uke-linux-dev"),
 ];
 
 fn stored_name(value: &str) -> &str {
     if value == "unstable" { "dev" } else { value }
 }
 
+fn legacy_project(name: &str) -> bool {
+    matches!(name, "uke-linux-test" | "uke-linux-unstable" | "uke-dev")
+}
+
 fn managed_repository_id(id: &str) -> bool {
-    if id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(id) == "uke-linux-test" || id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(id) == "uke-linux-unstable" { return true; }
+    if legacy_project(id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(id)) { return true; }
     if let Some(id) = id.strip_prefix(REPOSITORY_PREFIX) {
         CHANNELS.iter().any(|(_, project)| id == *project || id.strip_prefix(project).is_some_and(|part| part.starts_with(":custom:")))
     } else {
@@ -107,10 +111,10 @@ impl Repository<'_> {
         }) {
             return false;
         }
-        self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id) == "uke-linux-test" || self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id) == "uke-linux-unstable"
+        legacy_project(self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id))
             || self.identified_channel().is_some() || entries(self.baseurl).any(|url| {
             url.strip_prefix(DOWNLOAD_ROOT).and_then(|path| path.split_once('/'))
-                .is_some_and(|(project, _)| project == "uke-linux-test" || project == "uke-linux-unstable" || CHANNELS.iter().any(|(_, expected)| project == *expected))
+                .is_some_and(|(project, _)| legacy_project(project) || CHANNELS.iter().any(|(_, expected)| project == *expected))
         })
     }
 
@@ -237,21 +241,21 @@ mod tests {
     #[test]
     fn recognizes_main_aliases_without_adopting_custom_build_repositories() {
         let current = Repository { id: "uke-selected", enabled: true,
-            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-rawhide-$basearch/",
+            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-$basearch/",
             excludes: "", gpgcheck: true, sslverify: true };
         assert!(current.managed());
         assert_eq!(current.channel(), Some("dev"));
-        let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev:custom:fixture/fedora-rawhide-aarch64/", ..current };
+        let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev:custom:fixture/fedora-rawhide-aarch64/", ..current };
         assert!(!custom.managed());
         assert_eq!(custom.channel(), None);
-        let custom_id = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-dev:custom:fixture",
+        let custom_id = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-dev:custom:fixture",
             ..current };
         assert!(!custom_id.managed());
     }
 
     #[test]
     fn reads_effective_dnf_repo_enablement_without_other_config_values() {
-        let input = "======== \"uke-selected\" repository configuration: ========\nbaseurl = https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-rawhide-aarch64/\nenabled = 1\npassword\n======== \"fedora\" repository configuration: ========\nbaseurl =\nenabled = 0\n";
+        let input = "======== \"uke-selected\" repository configuration: ========\nbaseurl = https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-aarch64/\nenabled = 1\npassword\n======== \"fedora\" repository configuration: ========\nbaseurl =\nenabled = 0\n";
         let result = repositories(input).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].id, "uke-selected");

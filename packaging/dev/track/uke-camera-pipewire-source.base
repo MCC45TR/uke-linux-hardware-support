@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
-curl -fsSL --max-time 600 --retry 3 --max-filesize 2795367 'https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-rawhide-aarch64/Packages/u/uke-camera-pipewire-source-1.1.1-1.fc46.src.rpm' -o source.rpm
-echo '2c5f98fbdec6fb8b25b516afd91af93c53de28bf985e664bdccfdbcd34524c5f  source.rpm' | sha256sum -c -
+curl -fsSL --max-time 600 --retry 3 --max-filesize 2795367 'https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-aarch64/Packages/u/uke-camera-pipewire-source-1.1.1-1.fc46.src.rpm' -o source.rpm
+echo '8ea45d91c78cb344ab9731fc598526286318acafe75d90ddbe0061d3144db6d3  source.rpm' | sha256sum -c -
 mkdir result
 rpm2cpio source.rpm | (cd result && cpio -idm --quiet --no-preserve-owner)
 test -s result/uke-camera-pipewire-source.spec

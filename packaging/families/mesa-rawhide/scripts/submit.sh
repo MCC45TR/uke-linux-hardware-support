@@ -16,7 +16,7 @@ state_sha=$(github "$state_url?ref=main" | jq -er .sha)
 srpm=$(jq -er .srpm out/submission.json)
 [[ $srpm =~ ^out/uke-mesa-[0-9.]+-[0-9]+\.fc[0-9]+\.src\.rpm$ && -s $srpm ]]
 [[ $(jq -er .kind out/submission.json) == runtime ]]
-project=mcc45tr/uke-dev
+project=mcc45tr/uke-linux-dev
 umask 077
 config=$(mktemp)
 trap 'unlink "$config"' EXIT

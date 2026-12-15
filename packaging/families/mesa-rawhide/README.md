@@ -3,7 +3,7 @@
 The [Mesa workflow](../../../.github/workflows/mesa-rawhide.yml) follows Fedora
 Rawhide AArch64. It verifies the Fedora source RPM and uses the Uke source
 adapter pinned in [support-commit](support-commit) to prepare Mesa. Only the
-combined source RPM is submitted to `mcc45tr/uke-dev`. The build
+combined source RPM is submitted to `mcc45tr/uke-linux-dev`. The build
 produces `uke-mesa` and its matching development packages.
 
 ## Combined runtime
