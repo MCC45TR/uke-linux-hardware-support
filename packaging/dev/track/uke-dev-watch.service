@@ -1,0 +1,8 @@
+[Unit]
+Description=Track approved Fedora Rawhide inputs for Uke Dev
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash %h/.local/lib/uke-dev-watch/track/watch --submit
+TimeoutStartSec=6h
+NoNewPrivileges=yes
+PrivateTmp=yes

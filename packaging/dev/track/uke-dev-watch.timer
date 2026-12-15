@@ -1,0 +1,8 @@
+[Unit]
+Description=Compare Uke Dev overlays to Fedora twice daily
+[Timer]
+OnCalendar=*-*-* 04,16:40:00
+RandomizedDelaySec=600
+Persistent=true
+[Install]
+WantedBy=timers.target
