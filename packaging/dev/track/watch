@@ -19,7 +19,7 @@ fetch() { curl --proto '=https' --proto-redir '=https' --max-filesize 32000000 -
 repo=(dnf5 --releasever=rawhide --forcearch=aarch64 --repo=rawhide)
 if [[ ${1:-} == --cacheonly ]]; then repo+=(--cacheonly); else repo+=(--refresh); fi
 "${repo[@]}" repoquery --arch=aarch64 --latest-limit=1 --queryformat='%{name} %{sourcerpm}\n' \
-    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers >rawhide
+    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers upower >rawhide
 check() (
     set -e
     pkg=$1 upstream=$2 current=$3 rev=$4
@@ -84,6 +84,8 @@ check() (
 )
 mode=${1:-preview}
 pids=()
+bash "$here/../upower/refresh" "$mode" &
+pids+=("$!")
 while read -r n up current revision; do
     check "$n" "$up" "$current" "$revision" &
     pids+=("$!")

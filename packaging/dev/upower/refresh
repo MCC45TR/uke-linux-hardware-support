@@ -1,0 +1,90 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Called from the existing PC Rawhide watcher in its private scratch tree.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch
+project=mcc45tr/uke-linux-dev
+api=https://copr.fedorainfracloud.org/api_3
+mode=$1
+source=$(awk '$1=="upower" {print $2}' rawhide)
+mkdir upower
+cd upower
+alert() {
+    echo "$*" >&2
+    printf '%s %s\n' "$(date -Is)" "$*" >"$state/upower.notice"
+    if command -v notify-send >/dev/null; then notify-send 'Uke Dev · UPower' "$*" || :; fi
+}
+trap 'alert "UPower takip veya derleme hatası. Kaynak $source. Ayrıntılar uke-dev-watch.service günlüğünde."' ERR
+fetch() { curl --proto '=https' --proto-redir '=https' --max-filesize 24000000 --max-time 180 --retry 2 -fsSL "$1"; }
+signature() {
+    rpmkeys -Kv "$1" >signature
+    grep -Fq 'signature, key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature
+}
+[[ $source =~ ^upower-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+\.fc46)\.src\.rpm$ ]]
+v=${BASH_REMATCH[1]} rel=${BASH_REMATCH[2]}
+evr=$v-$rel
+if [[ -s $state/upower.stock ]]; then
+    echo "UPower returned to Fedora $(cat "$state/upower.stock")"
+    exit 0
+fi
+read -r current rev id <"$state/upower.lock"
+[[ $current =~ ^[0-9.]+-[0-9]+\.fc46$ && $rev =~ ^[0-9]+$ && $id =~ ^[0-9]+$ ]]
+if [[ $current == "$evr" ]]; then
+    echo "upower tracks $source ($id)"
+    exit 0
+fi
+[[ $(rpm --eval "%{lua: print(rpm.vercmp('$evr','$current.uke$rev'))}") == 1 ]]
+fetch "https://kojipkgs.fedoraproject.org/packages/upower/$v/$rel/data/signed/91211fce/src/$source" >input.rpm
+signature input.rpm
+[[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' input.rpm) == "upower-$evr-1" ]]
+hash=$(sha256sum input.rpm |cut -d' ' -f1)
+# Probe Fedora's prepared tree including any distribution patches.
+mkdir stock headers
+rpm2cpio input.rpm | (cd stock && cpio --quiet -idm --no-preserve-owner)
+rpmbuild -bp --nodeps --define "_topdir $PWD/top" --define "_sourcedir $PWD/stock" stock/upower.spec
+tree=$(find top/BUILD -type f -path '*/src/up-history.c')
+[[ -f $tree ]]
+fetch https://kojipkgs.fedoraproject.org/packages/glib2/2.91.0/1.fc46/data/signed/91211fce/x86_64/glib2-devel-2.91.0-1.fc46.x86_64.rpm >glib.rpm
+echo 'de3784a7843ea44c6a85ec986b7490eb3c8895c7ecaddd7f710c5a1322f6adbc  glib.rpm'|sha256sum -c -
+signature glib.rpm
+rpm2cpio glib.rpm | (cd headers && cpio --quiet -idm --no-preserve-owner)
+rc=0
+bash "$here/probe" "${tree%/src/up-history.c}" headers || rc=$?
+if [[ $rc == 0 ]]; then
+    echo "Fedora $evr passes incremental history test"
+    if [[ $mode == --submit ]]; then
+        printf '%s %s\n' "$evr" "$hash" >stock.ok
+        mv stock.ok "$state/upower.stock"
+        alert "Fedora $evr artımlı kayıt sınamasını geçti. Uke derlemeleri durdu. Sıradaki normal DNF güncellemesiyle Fedora paketleri öncelikli."
+    fi
+    exit 0
+fi
+[[ $rc == 10 ]]
+# No automatic response to unexpected changes in the implementation or recipe.
+rev=$((rev+1))
+bash "$here/render" "$v" "$rel" "$hash" "$rev" >worker
+bash worker
+bash "$here/srpm"
+srpm="upower-$evr.uke$rev.src.rpm"
+test -f "$srpm"
+if [[ $mode != --submit ]]; then echo "Would build $srpm"; exit 0; fi
+fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=upower&limit=1&order=id&order_type=DESC" |
+    jq -e --argjson id "$id" '.items[0] | .state=="succeeded" and .id==$id' >/dev/null
+copr-cli build --nowait -r fedora-rawhide-aarch64 "$project" "$srpm" |tee receipt
+next=$(sed -nE 's/^Created builds: ([0-9]+)$/\1/p' receipt)
+[[ $next =~ ^[0-9]+$ ]]
+while sleep 300; do
+    status=$(fetch "$api/build/$next" | jq -er '.state')
+    echo "upower $next $status"
+    case $status in
+        succeeded)
+            printf '%s %s %s\n' "$evr" "$rev" "$next" >completed
+            mv completed "$state/upower.lock"
+            printf '%s %s %s\n' "$next" "$source" "$hash" >"$state/upower.last"
+            exit 0;;
+        failed|canceled|skipped) false;;
+    esac
+done
