@@ -180,17 +180,19 @@ impl<'a> Plan<'a> {
 
     fn select_kernel(&mut self, installed: &'a [Package<'a>], candidates: &[&'a Package<'a>], unstable: bool,
         synchronize: bool) -> Result<(), String> {
-        let core_name = format!("{KERNEL}-core");
-        let installed_cores = installed.iter().filter(|package| package.name == core_name).collect::<Vec<_>>();
+        let families = [KERNEL,"senemos-uke-linux-kernel-mainline-unstable","senemos-uke-linux-kernel-mainline-dev"];
+        let family = if unstable && candidates.iter().any(|p| p.name == families[2]) { families[2] } else { KERNEL };
+        let core_name = format!("{family}-core");
+        let installed_cores = installed.iter().filter(|package| families.iter().any(|f| package.name == format!("{f}-core"))).collect::<Vec<_>>();
         let arches: BTreeSet<_> = installed_cores.iter().map(|package| package.arch).collect();
-        let available: Vec<_> = candidates.iter().copied().filter(|package| package.name == KERNEL && arches.contains(package.arch)).collect();
+        let available: Vec<_> = candidates.iter().copied().filter(|package| package.name == family && arches.contains(package.arch)).collect();
         let stable = newest(available.iter().copied().filter(|package| !package.prerelease()));
         let prerelease = newest(available.iter().copied().filter(|package| package.prerelease()
             && stable.is_none_or(|stable| stable.version_order(package) == Ordering::Less)));
         self.fallback = unstable && prerelease.is_none();
         let chosen = if unstable { prerelease.or(stable) } else { stable };
         if !synchronize {
-            let existing = newest(installed.iter().filter(|package| package.name == KERNEL))
+            let existing = newest(installed.iter().filter(|package| families.contains(&package.name)))
                 .or_else(|| newest(installed_cores.iter().copied())).ok_or("Cannot identify the installed kernel selection")?;
             if chosen.is_none_or(|chosen| existing.version_order(chosen) != Ordering::Less) {
                 self.selected_kernel = Some(existing.nevra());
@@ -214,7 +216,7 @@ impl<'a> Plan<'a> {
         let suffixes: &[&str] = if core.provides("uke-kernel(merged-layout-v1)", Some("1")) { &["", "-core", "-singleboot"] }
             else { &["", "-core", "-modules", "-dtbs", "-boot"] };
         for suffix in suffixes {
-            let package = exact(&format!("{KERNEL}{suffix}"))?;
+            let package = exact(&format!("{family}{suffix}"))?;
             self.targets.insert(package.key(), package);
             self.scope.insert(package.key());
         }
@@ -306,7 +308,7 @@ pub(super) fn plan<'a>(installed: &'a [Package<'a>], available: &'a [Package<'a>
         plan.targets.insert(target.key(), target);
     }
     if !missing.is_empty() { return Err(format!("Target channel {selected} is incomplete. Missing replacements:\n{}", missing.into_iter().collect::<Vec<_>>().join("\n"))); }
-    if installed.iter().any(|package| package.name == KERNEL || package.name == format!("{KERNEL}-core")) {
+    if installed.iter().any(|package| [KERNEL, "senemos-uke-linux-kernel-mainline-unstable", "senemos-uke-linux-kernel-mainline-dev"].iter().any(|f| package.name == *f || package.name == format!("{f}-core"))) {
         plan.select_kernel(installed, &source, selected == "dev", synchronize)?;
     }
     Ok(plan)
@@ -327,12 +329,12 @@ mod tests {
         let profile = "uke-kernel(merged-layout-v1) = 1\nkernel-uname-r = 7.3.6-41-unstable\n";
         let installed = record(&core, "7.3.6", "41.fc46", "@System", profile);
         let installed = Package::parse(&installed).unwrap();
-        let available = record(KERNEL, "7.3.6", "40.fc46", "uke-linux-unstable", "");
+        let available = record(KERNEL, "7.3.6", "40.fc46", "uke-dev", "");
         let available = Package::parse(&available).unwrap();
-        let repos = BTreeSet::from(["uke-linux-unstable".into()]);
-        let fixed = plan(&installed, &available, &repos, "uke-linux-unstable", "dev", ".fc46", false).unwrap();
+        let repos = BTreeSet::from(["uke-dev".into()]);
+        let fixed = plan(&installed, &available, &repos, "uke-dev", "dev", ".fc46", false).unwrap();
         assert_eq!(fixed.kernel_retention_reason, Some("installed_kernel_current_or_newer"));
         assert_eq!(fixed.selected_release, Some("7.3.6-41-unstable"));
-        assert!(plan(&installed, &available, &repos, "uke-linux-unstable", "dev", ".fc46", true).is_err());
+        assert!(plan(&installed, &available, &repos, "uke-dev", "dev", ".fc46", true).is_err());
     }
 }

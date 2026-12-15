@@ -19,6 +19,8 @@ pub(crate) type Groups = BTreeMap<String, BTreeMap<PathBuf, String>>;
 
 const BASE: &str = "senemos-uke-linux-kernel-mainline";
 const UNSTABLE: &str = "senemos-uke-linux-kernel-mainline-unstable";
+const DEV: &str = "senemos-uke-linux-kernel-mainline-dev";
+const DEV_CORE: &str = "senemos-uke-linux-kernel-mainline-dev-core";
 const KVM: &str = "senemos-uke-linux-kernel-mainline-kvm";
 const MERGED_CORE: &str = "senemos-uke-linux-kernel-mainline-unstable-core";
 const NORMAL_CORE: &str = "senemos-uke-linux-kernel-mainline-core";
@@ -95,12 +97,10 @@ pub(crate) fn installed_files(
     release: &str,
     mut query: impl FnMut(&[OsString]) -> Result<Vec<u8>>,
 ) -> Result<Package> {
-    let base = family(release);
+    let fallback = family(release);
+    let mut family_seen = None;
     let normal = normal_publication(release);
     let exact_normal = source_versioned_normal(release);
-    let core = format!("{base}-core");
-    let merged_header = format!("{core}\t");
-    let like_merged = core == MERGED_CORE || (core == NORMAL_CORE && normal);
     let abi = format!("kernel-uname-r({release})");
     let mut previous: Option<Package> = None;
 
@@ -109,6 +109,11 @@ pub(crate) fn installed_files(
         let record = query(&["-qf".into(), "--qf".into(), FILES.into(), "--".into(), first.as_os_str().into()])?;
         let end = record.iter().position(|&byte| byte == b'\n').ok_or("Missing owning RPM header")?;
         let header = &record[..end];
+        let base = if fallback == UNSTABLE && header.starts_with(b"senemos-uke-linux-kernel-mainline-dev-") { DEV } else { fallback };
+        if family_seen.replace(base).is_some_and(|prev| prev != base) { return Err("Mixed kernel families".into()); }
+        let core = format!("{base}-core");
+        let merged_header = format!("{core}\t");
+        let like_merged = core == MERGED_CORE || core == DEV_CORE || (core == NORMAL_CORE && normal);
         let expected = format!("{base}{suffix}");
         let merged = like_merged && header.starts_with(merged_header.as_bytes());
         let mut owner = Package::parse(header, if merged { &core } else { &expected })?;
@@ -177,12 +182,12 @@ fn verify_inventory(inventory: &[u8], files: &BTreeMap<PathBuf, String>) -> Resu
 
 pub(crate) fn rollback_modules(core: &Package, mut query: impl FnMut(&[OsString]) -> Result<Vec<u8>>) -> Result<()> {
     let name = if core.merged_layout {
-        if !matches!(core.name.as_str(), MERGED_CORE | NORMAL_CORE) {
+        if !matches!(core.name.as_str(), MERGED_CORE | DEV_CORE | NORMAL_CORE) {
             return Err("Unreviewed merged rollback kernel family".into());
         }
         core.name.to_owned()
     } else {
-        let base = core.name.strip_suffix("-core").filter(|base| matches!(*base, BASE | KVM | UNSTABLE))
+        let base = core.name.strip_suffix("-core").filter(|base| matches!(*base, BASE | KVM | DEV | UNSTABLE))
             .ok_or("Unreviewed rollback kernel family")?;
         format!("{base}-modules")
     };

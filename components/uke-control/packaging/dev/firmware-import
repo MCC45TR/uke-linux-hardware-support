@@ -1,0 +1,80 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+export LC_ALL=C PATH=/usr/sbin:/usr/bin
+unset UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
+umask 077
+data=/usr/share/uke-control/firmware
+lookup() {
+    local hash=$1 bytes=$2
+    awk -v sha="$hash" -v size="$bytes" '$3==sha && $2==size {id=$1; matches++}
+        END {if (matches!=1) exit 1; print id}' "$data/archives"
+}
+profile() {
+    case $1 in
+        OS3.0.304.0.WOZMIXM) echo 303040 ;;
+        OS3.0.306.0.WOZCNXM|OS3.0.306.0.WOZINXM) echo 303060 ;;
+        OS4.0.4.0.XOZCNXM) echo 4040 ;;
+        *) return 1 ;;
+    esac
+}
+rows_for() {
+    awk -v id="$1" '$1==id {
+        if (NF!=4 || $2!~/^[a-z0-9_]+$/ || seen[$2]++ || $3!~/^[1-9][0-9]*$/ || $4!~/^[a-f0-9]{64}$/) exit 1
+        print $2,$3,$4; n++
+    } END {if (n!=22) exit 1}' "$2"
+}
+confirm() {
+    local reply
+    printf '%s\nType %s to proceed: ' "$1" "$2" >/dev/tty
+    IFS= read -r reply </dev/tty && [[ $reply == "$2" ]]
+}
+main() {
+    [[ $EUID == 0 && $# == 1 && -f $1 && ! -L $1 ]] || { echo 'Run sudo ukectl firmware stage /path/to/original.zip' >&2; exit 64; }
+    local zip bytes hash target series package folder before rows digest
+    zip=$(realpath -e -- "$1")
+    bytes=$(stat -c %s "$zip")
+    ((bytes > 0 && bytes < 134217728))
+    digest=$(sha256sum < "$zip")
+    hash=${digest%% *}
+    target=$(lookup "$hash" "$bytes") || { echo 'Unknown or modified Uke firmware archive.' >&2; exit 1; }
+    series=$(profile "$target")
+    package=uke-firmware-$series
+    folder=$data/$series
+    source /usr/bin/uke-firmware-profile
+    source /usr/bin/uke-oem-firmware
+    stock_context
+    before=$(boot_state)
+    [[ $(jq -r .current_slot <<<"$before") == "${stock_slot#_}" ]]
+    check_space /var 1073741824
+    confirm "Experimental firmware import for $target. A wrong region or firmware may prevent boot. This operation only stages files." EXPERIMENTAL || exit 1
+    confirm "Experimental. Install the signed $package profile if required and store 22 verified images offline. No partition will be flashed." "$target" || exit 1
+    if ! rpm -q --quiet "$package"; then
+        # Only accept the filtered, signed Dev source. Keep the DNF preview interactive.
+        dnf5 --repo=uke-selected --setopt=uke-selected.includepkgs="$package" \
+            --setopt=uke-selected.gpgcheck=1 --setopt=install_weak_deps=False \
+            --setopt=assumeyes=False install --no-allow-downgrade "$package" </dev/tty
+        rpm -q --quiet "$package"
+    fi
+    rows=$(rows_for "$target" "$data/profiles")
+    if [[ $series != 303040 ]]; then
+        [[ $(rows_for "$target" "$folder/images") == "$rows" ]]
+        grep -Fxq "$target $bytes $hash" "$folder/archives"
+    fi
+    [[ $(boot_state) == "$before" ]]
+    exec 8>/run/lock/uke-oem-firmware.lock
+    flock -n 8
+    [[ -e $store ]] || mkdir -m700 -- "$store"
+    [[ ! -L $store && $(stat -c '%u:%a:%F' "$store") == 0:700:directory ]]
+    release=$target
+    state=$(mktemp "$store/.source.XXXXXXXX")
+    trap 'unlink "$state"' EXIT
+    jq -n --arg sha "$hash" --argjson size "$bytes" '{archive:{bytes:$size,sha256:$sha}}' >"$state"
+    manifest=$state
+    stage <"$zip"
+    verify_set "$store/$release"
+    unlink "$state"
+    trap - EXIT
+    echo "Verified $target offline. Device firmware is unchanged."
+}
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

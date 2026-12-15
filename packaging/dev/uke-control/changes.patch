@@ -1,0 +1,137 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.81.0
++%global uke_control_version 3.82.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -621,6 +621,18 @@
+ Requires: /usr/bin/mpv /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/timeout
+ Source9914: uke-control-battery-gauge.patch
+ Source9918: uke-control-hwkm-root.patch
++Source9920: libcbor-0.15.0-1.fc46.aarch64.rpm
++Source9921: firmware-import
++Source9922: archives
++Source9923: profiles
++Source9924: uke-dev.patch
++Source9925: dev-command
++Requires: glibc-common
++Requires: uke-oem-firmware >= 1.0.0
++BuildRequires: fedora-gpg-keys binutils cpio glibc-common
++Provides: uke-rawhide-libcbor015 = 0.15.0-1.fc46
++Obsoletes: uke-rawhide-libcbor015 <= 0.15.0-1.fc46
++%global compatdir %{_libdir}/uke-rawhide-libcbor015
+ Provides: uke-control(hwkm-root-v1) = 1
+ BuildRequires: pkgconfig(gstreamer-app-1.0) pkgconfig(gstreamer-video-1.0)
+ BuildRequires: pkgconfig(opencv4) pkgconfig(pam)
+@@ -1554,6 +1566,28 @@
+ grep -Fq 'led notifications --help' src/help.rs
+ grep -Fq 'pub mod led_notifications;' src/lib.rs
+ )
++(
++cd %{_builddir}/ukectl
++git apply --check %{SOURCE9924}
++git apply %{SOURCE9924}
++sed -i 's/"stable" | "test" | "unstable"/"stable" | "dev" | "unstable"/g' src/arguments.rs
++sed -i 's/stable|test|unstable/stable|dev/g' src/help.rs
++sed -i '/^fn run(words: Vec<OsString>)/r %{SOURCE9925}' src/bin/ukectl-cli/main.rs
++grep -Fq '/usr/libexec/uke-control/firmware-import' src/bin/ukectl-cli/main.rs
++sed -i 's/firmware status\\nfirmware cdsp-probe/firmware status\\nfirmware stage ZIP (experimental offline import, two confirmations, no flash)\\nfirmware cdsp-probe/' src/help.rs
++)
++(
++mkdir %{_builddir}/cbor
++cd %{_builddir}/cbor
++echo "69024d597d373fba9ecee8115299f7503340276374aa2bf4e616f35401efe194  %{SOURCE9920}" | sha256sum --check --strict
++mkdir trust
++rpmkeys --dbpath "$PWD/trust" --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-46-primary
++rpmkeys --dbpath "$PWD/trust" --checksig -v %{SOURCE9920} > signature.txt
++grep -F 'key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature.txt
++rpm2cpio %{SOURCE9920} | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner \
++    ./usr/lib64/libcbor.so.0.15.0 ./usr/share/licenses/libcbor/LICENSE.md
++
++)
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -1889,6 +1923,18 @@
+ 
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
+ %install
++install -Dm755 %{SOURCE9921} %{buildroot}%{_libexecdir}/uke-control/firmware-import
++install -Dm644 %{SOURCE9922} %{buildroot}%{_datadir}/uke-control/firmware/archives
++install -Dm644 %{SOURCE9923} %{buildroot}%{_datadir}/uke-control/firmware/profiles
++(
++cd %{_builddir}/cbor
++install -Dm644 usr/share/licenses/libcbor/LICENSE.md %{buildroot}%{_licensedir}/uke-control/libcbor-LICENSE.md
++install -Dm755 usr/lib64/libcbor.so.0.15.0 %{buildroot}%{compatdir}/libcbor.so.0.15.0
++ln -s libcbor.so.0.15.0 %{buildroot}%{compatdir}/libcbor.so.0.15
++install -d %{buildroot}%{_sysconfdir}/ld.so.conf.d
++printf '%%s\n' %{_libdir} %{compatdir} > %{buildroot}%{_sysconfdir}/ld.so.conf.d/zz-uke-rawhide-libcbor015.conf
++
++)
+ install -Dm644 %{_builddir}/ukectl/notification-light/uke-control-notification-light.service %{buildroot}%{_userunitdir}/uke-control-notification-light.service
+ mkdir -p %{buildroot}%{_userunitdir}/graphical-session.target.wants
+ ln -s ../uke-control-notification-light.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/
+@@ -2408,6 +2454,35 @@
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
+ %check
+ (
++cd %{_builddir}/cbor
++installed=%{buildroot}%{compatdir}/libcbor.so.0.15.0
++cmp usr/lib64/libcbor.so.0.15.0 "$installed"
++readelf -h "$installed" | grep 'Machine:.*AArch64'
++readelf -d "$installed" | grep 'SONAME.*\[libcbor.so.0.15\]'
++test "$(readlink %{buildroot}%{compatdir}/libcbor.so.0.15)" = libcbor.so.0.15.0
++mkdir -p "$PWD/distribution"
++cp -- "$installed" "$PWD/distribution/"
++sed -e "s|^%{_libdir}$|$PWD/distribution|" -e "s|^%{compatdir}$|%{buildroot}%{compatdir}|" \
++    %{buildroot}%{_sysconfdir}/ld.so.conf.d/zz-uke-rawhide-libcbor015.conf > verify.conf
++ldconfig -C "$PWD/compat.cache" -f "$PWD/verify.conf" -X -i
++ldconfig -p -C "$PWD/compat.cache" | awk -v distribution="$PWD/distribution/libcbor.so.0.15" \
++    -v compat="%{buildroot}%{compatdir}/libcbor.so.0.15" '
++        $1 == "libcbor.so.0.15" { count++; if (count == 1 && $NF == distribution) preferred = 1; if ($NF == compat) fallback = 1 }
++        END { exit !(preferred && fallback) }'
++
++)
++(
++set -eu
++source %{buildroot}%{_libexecdir}/uke-control/firmware-import
++data=%{buildroot}%{_datadir}/uke-control/firmware
++while read -r id size sha; do
++    test "$(lookup "$sha" "$size")" = "$id"
++    profile "$id"
++    rows_for "$id" "$data/profiles" >/dev/null
++done < "$data/archives"
++if lookup invalid 1; then exit 1; fi
++)
++(
+ cd %{_builddir}/ukectl
+ cargo test --offline --release --lib led_
+ timeout 30 dbus-run-session -- cargo test --offline --release --lib notification_session -- --ignored
+@@ -5326,6 +5401,12 @@
+ fi
+ 
+ %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
++%{_libexecdir}/uke-control/firmware-import
++%{_datadir}/uke-control/firmware/archives
++%{_datadir}/uke-control/firmware/profiles
++%license %{_licensedir}/uke-control/libcbor-LICENSE.md
++%{compatdir}/
++%{_sysconfdir}/ld.so.conf.d/zz-uke-rawhide-libcbor015.conf
+ %{_userunitdir}/uke-control-notification-light.service
+ %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
+ %{_libdir}/gstreamer-1.0/libgstukejoc.so
+@@ -5714,6 +5795,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 15 2026 Uke Linux Maintainers - 3.82.0-1
++- Select Uke Dev, import verified firmware offline and supply the Rawhide CBOR ABI.
++
+ * Sun Dec 13 2026 Uke Linux Maintainers - 3.81.0-1
+ - Verify boot-admitted HWKM ext4 roots and keep managed swap inside the encrypted root.
+ 

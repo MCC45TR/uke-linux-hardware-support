@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+set -euo pipefail
+mkdir result
+curl -fsSL --max-time 240 --retry 3 --max-filesize 24000000 https://kojipkgs.fedoraproject.org/packages/gstreamer1-plugins-bad-free/1.28.10/1.fc46/data/signed/91211fce/src/gstreamer1-plugins-bad-free-1.28.10-1.fc46.src.rpm -o input.rpm
+echo '87c9eb73b3083cdbf94c8319f355f2c284c20a1aa61ab97491102bd4bf916337  input.rpm'|sha256sum -c -
+rpm2cpio input.rpm | (cd result && cpio --quiet -idm --no-preserve-owner)
+base64 -d <<'PAYLOAD'|tar -xJf -
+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
+PAYLOAD
+cp SOURCES/* result/
+cd result
+patch --fuzz=0 --batch --forward gstreamer1-plugins-bad-free.spec <../adapt.patch

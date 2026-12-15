@@ -1,0 +1,327 @@
+--- a/src/packages.rs
++++ b/src/packages.rs
+@@ -21,11 +21,16 @@
+ 
+ const REPOSITORY_PREFIX: &str = "copr:copr.fedorainfracloud.org:mcc45tr:";
+ const DOWNLOAD_ROOT: &str = "https://download.copr.fedorainfracloud.org/results/mcc45tr/";
+-const CHANNELS: [(&str, &str); 3] = [
+-    ("stable", "uke-linux"), ("test", "uke-linux-test"), ("unstable", "uke-linux-unstable"),
++const CHANNELS: [(&str, &str); 2] = [
++    ("stable", "uke-linux"), ("dev", "uke-dev"),
+ ];
+ 
++fn stored_name(value: &str) -> &str {
++    if value == "unstable" { "dev" } else { value }
++}
++
+ fn managed_repository_id(id: &str) -> bool {
++    if id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(id) == "uke-linux-test" || id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(id) == "uke-linux-unstable" { return true; }
+     if let Some(id) = id.strip_prefix(REPOSITORY_PREFIX) {
+         CHANNELS.iter().any(|(_, project)| id == *project || id.strip_prefix(project).is_some_and(|part| part.starts_with(":custom:")))
+     } else {
+@@ -102,9 +107,10 @@
+         }) {
+             return false;
+         }
+-        self.identified_channel().is_some() || entries(self.baseurl).any(|url| {
++        self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id) == "uke-linux-test" || self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id) == "uke-linux-unstable"
++            || self.identified_channel().is_some() || entries(self.baseurl).any(|url| {
+             url.strip_prefix(DOWNLOAD_ROOT).and_then(|path| path.split_once('/'))
+-                .is_some_and(|(project, _)| CHANNELS.iter().any(|(_, expected)| project == *expected))
++                .is_some_and(|(project, _)| project == "uke-linux-test" || project == "uke-linux-unstable" || CHANNELS.iter().any(|(_, expected)| project == *expected))
+         })
+     }
+ 
+@@ -182,6 +188,7 @@
+         return Err("Unreadable or oversized channel record".into());
+     }
+     if value.ends_with('\n') { value.pop(); }
++    let value = stored_name(&value).to_owned();
+     if !CHANNELS.iter().any(|(name, _)| *name == value) {
+         return Err("Invalid channel record".into());
+     }
+@@ -230,33 +237,35 @@
+     #[test]
+     fn recognizes_main_aliases_without_adopting_custom_build_repositories() {
+         let current = Repository { id: "uke-selected", enabled: true,
+-            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-$basearch/",
++            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-rawhide-$basearch/",
+             excludes: "", gpgcheck: true, sslverify: true };
+         assert!(current.managed());
+-        assert_eq!(current.channel(), Some("unstable"));
+-        let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable:custom:fixture/fedora-rawhide-aarch64/", ..current };
++        assert_eq!(current.channel(), Some("dev"));
++        let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev:custom:fixture/fedora-rawhide-aarch64/", ..current };
+         assert!(!custom.managed());
+         assert_eq!(custom.channel(), None);
+-        let custom_id = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable:custom:fixture",
++        let custom_id = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-dev:custom:fixture",
+             ..current };
+         assert!(!custom_id.managed());
+     }
+ 
+     #[test]
+     fn reads_effective_dnf_repo_enablement_without_other_config_values() {
+-        let input = "======== \"uke-selected\" repository configuration: ========\nbaseurl = https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-aarch64/\nenabled = 1\npassword\n======== \"fedora\" repository configuration: ========\nbaseurl =\nenabled = 0\n";
++        let input = "======== \"uke-selected\" repository configuration: ========\nbaseurl = https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-rawhide-aarch64/\nenabled = 1\npassword\n======== \"fedora\" repository configuration: ========\nbaseurl =\nenabled = 0\n";
+         let result = repositories(input).unwrap();
+         assert_eq!(result.len(), 1);
+         assert_eq!(result[0].id, "uke-selected");
+         assert!(result[0].enabled);
+-        assert_eq!(result[0].channel(), Some("unstable"));
++        assert_eq!(result[0].channel(), Some("dev"));
+         assert!(repositories(&input.replace("enabled = 1", "enabled = maybe")).is_err());
+     }
+ 
+     #[test]
+     fn reads_legacy_package_receipts_and_refuses_automatic_replay() {
+         let text = "format=1\nid=0123456789abcdef0123456789abcdef\nchannel=unstable\nphase=rpm_started\nkernel=7.3.6-35-unstable\nboot_required=1\n";
+-        let record = journal::Record::decode(text).unwrap().report();
++        let decoded = journal::Record::decode(text).unwrap();
++        assert_eq!(decoded.channel(), "dev");
++        let record = decoded.report();
+         assert_eq!(record["mode"], "sync");
+         assert_eq!(record["phase"], "rpm_started");
+         assert_eq!(record["needs_recovery"], true);
+--- a/src/packages/journal.rs
++++ b/src/packages/journal.rs
+@@ -82,7 +82,7 @@
+             ("1", 6) => "sync", ("2", 7) => get("mode")?,
+             _ => return Err("Unsupported package operation record".into()),
+         };
+-        let (id, channel, kernel, boot) = (get("id")?, get("channel")?, get("kernel")?, get("boot_required")?);
++        let (id, channel, kernel, boot) = (get("id")?, super::stored_name(get("channel")?), get("kernel")?, get("boot_required")?);
+         if !matches!(boot, "0" | "1") || id.len() != 32
+             || !id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+             || !CHANNELS.iter().any(|(name, _)| *name == channel)
+@@ -255,7 +255,7 @@
+             calls.push(match step {
+                 Finalize::Checkpoint(record) => record.phase.name(),
+                 Finalize::Boot("7.3.6-41-unstable") => "boot",
+-                Finalize::Select("unstable") => "select",
++                Finalize::Select("dev") => "select",
+                 Finalize::Clear => "clear",
+                 _ => panic!("wrong recorded identity"),
+             });
+--- a/src/packages/repository_selection.rs
++++ b/src/packages/repository_selection.rs
+@@ -105,7 +105,8 @@
+ pub(super) struct Plan { pub ids: BTreeSet<String>, pub definitions: String, pub overrides: String }
+ 
+ pub(super) fn plan(existing: &[Repository<'_>], selected: &str, release: &str) -> Result<Plan, String> {
+-    require(selected != "unstable" || release == "rawhide", "The unstable channel is available only on Fedora Rawhide")?;
++    require(CHANNELS.iter().any(|(name, _)| *name == selected), "Unknown channel")?;
++    require(selected != "dev" || release == "rawhide", "The Dev channel is available only on Fedora Rawhide")?;
+     let mut plan = Plan { ids: BTreeSet::new(), definitions: String::new(), overrides: String::new() };
+     for (channel, project) in CHANNELS {
+         let id = format!("{REPOSITORY_PREFIX}{project}");
+@@ -122,7 +123,7 @@
+             require(!exclude.bytes().any(|byte| byte.is_ascii_control()), "Invalid DNF package exclusion")?;
+             let _ = write!(plan.overrides, "{exclude} ");
+         }
+-        if selected != "unstable" {
++        if selected != "dev" {
+             for exclude in PRERELEASE { let _ = write!(plan.overrides, "{exclude} "); }
+         }
+         plan.overrides.push_str("\n\n");
+@@ -172,9 +173,9 @@
+ 
+ pub fn select(arguments: &[OsString], as_json: bool) -> Result<String, (String, u8)> {
+     let usage = |text: &str| (text.into(), 2);
+-    let [target, flags @ ..] = arguments else { return Err(usage("Channel selection requires stable, test or unstable")) };
++    let [target, flags @ ..] = arguments else { return Err(usage("Channel selection requires stable or dev")) };
+     let (selected, project) = CHANNELS.iter().find(|(channel, _)| target == *channel).copied()
+-        .ok_or_else(|| usage("Channel selection requires stable, test or unstable"))?;
++        .ok_or_else(|| usage("Channel selection requires stable or dev"))?;
+     let (mut dry, mut yes) = (false, false);
+     for flag in flags {
+         match flag.to_str() {
+@@ -251,17 +252,18 @@
+         assert_eq!(fedora_target(rawhide).unwrap(), "rawhide");
+         let repo = Repository { id: "uke-selected", enabled: true, baseurl: "",
+             excludes: "", gpgcheck: true, sslverify: true };
+-        let options = plan(&[repo], "test", "rawhide").unwrap();
++        assert!(plan(&[], "test", "rawhide").is_err());
++        let options = plan(&[repo], "stable", "rawhide").unwrap();
+         assert!(options.overrides.contains("[uke-selected]\nenabled=0"));
+-        assert!(options.definitions.contains("[copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-test]"));
++        assert!(!options.definitions.contains("uke-linux-test"));
+         assert!(options.overrides.contains("fedora-rawhide-$basearch/"));
+         assert!(options.overrides.contains(PRERELEASE[0]));
+         assert_eq!(options.overrides.matches("enabled=1").count(), 1);
+-        let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable", enabled: true,
++        let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-dev", enabled: true,
+             baseurl: "", excludes: "local-package,senemos-uke-linux-kernel-*-*rc[0-9]*.*", gpgcheck: true, sslverify: true };
+-        let options = plan(&[repo], "unstable", "rawhide").unwrap();
++        let options = plan(&[repo], "dev", "rawhide").unwrap();
+         assert!(options.overrides.contains("local-package"));
+         assert!(!options.overrides.contains(PRERELEASE[0]));
+-        assert!(plan(&[], "unstable", "45").is_err());
++        assert!(plan(&[], "dev", "45").is_err());
+     }
+ }
+--- a/src/packages/solver_policy.rs
++++ b/src/packages/solver_policy.rs
+@@ -180,17 +180,19 @@
+ 
+     fn select_kernel(&mut self, installed: &'a [Package<'a>], candidates: &[&'a Package<'a>], unstable: bool,
+         synchronize: bool) -> Result<(), String> {
+-        let core_name = format!("{KERNEL}-core");
+-        let installed_cores = installed.iter().filter(|package| package.name == core_name).collect::<Vec<_>>();
++        let families = [KERNEL,"senemos-uke-linux-kernel-mainline-unstable","senemos-uke-linux-kernel-mainline-dev"];
++        let family = if unstable && candidates.iter().any(|p| p.name == families[2]) { families[2] } else { KERNEL };
++        let core_name = format!("{family}-core");
++        let installed_cores = installed.iter().filter(|package| families.iter().any(|f| package.name == format!("{f}-core"))).collect::<Vec<_>>();
+         let arches: BTreeSet<_> = installed_cores.iter().map(|package| package.arch).collect();
+-        let available: Vec<_> = candidates.iter().copied().filter(|package| package.name == KERNEL && arches.contains(package.arch)).collect();
++        let available: Vec<_> = candidates.iter().copied().filter(|package| package.name == family && arches.contains(package.arch)).collect();
+         let stable = newest(available.iter().copied().filter(|package| !package.prerelease()));
+         let prerelease = newest(available.iter().copied().filter(|package| package.prerelease()
+             && stable.is_none_or(|stable| stable.version_order(package) == Ordering::Less)));
+         self.fallback = unstable && prerelease.is_none();
+         let chosen = if unstable { prerelease.or(stable) } else { stable };
+         if !synchronize {
+-            let existing = newest(installed.iter().filter(|package| package.name == KERNEL))
++            let existing = newest(installed.iter().filter(|package| families.contains(&package.name)))
+                 .or_else(|| newest(installed_cores.iter().copied())).ok_or("Cannot identify the installed kernel selection")?;
+             if chosen.is_none_or(|chosen| existing.version_order(chosen) != Ordering::Less) {
+                 self.selected_kernel = Some(existing.nevra());
+@@ -214,7 +216,7 @@
+         let suffixes: &[&str] = if core.provides("uke-kernel(merged-layout-v1)", Some("1")) { &["", "-core", "-singleboot"] }
+             else { &["", "-core", "-modules", "-dtbs", "-boot"] };
+         for suffix in suffixes {
+-            let package = exact(&format!("{KERNEL}{suffix}"))?;
++            let package = exact(&format!("{family}{suffix}"))?;
+             self.targets.insert(package.key(), package);
+             self.scope.insert(package.key());
+         }
+@@ -242,7 +244,7 @@
+     repository: &str, selected: &str, dist: &str, synchronize: bool) -> Result<Plan<'a>, String> {
+     let source: Vec<_> = available.iter().filter(|package| package.repository == repository).collect();
+     let mut plan = Plan::default();
+-    if selected == "unstable" {
++    if selected == "dev" {
+         let meta = source.iter().filter(|item| item.name == "uke-core-meta");
+         plan.fedora_returns = meta.clone().any(|item| item.provides("uke-core-meta(fedora-returns-v1)", Some("1")));
+         plan.cxx_return = plan.fedora_returns && meta.clone().any(|item| item.provides("uke-core-meta(fedora-cxx-runtime-v1)", Some("1")));
+@@ -306,8 +308,8 @@
+         plan.targets.insert(target.key(), target);
+     }
+     if !missing.is_empty() { return Err(format!("Target channel {selected} is incomplete. Missing replacements:\n{}", missing.into_iter().collect::<Vec<_>>().join("\n"))); }
+-    if installed.iter().any(|package| package.name == KERNEL || package.name == format!("{KERNEL}-core")) {
+-        plan.select_kernel(installed, &source, selected == "unstable", synchronize)?;
++    if installed.iter().any(|package| [KERNEL, "senemos-uke-linux-kernel-mainline-unstable", "senemos-uke-linux-kernel-mainline-dev"].iter().any(|f| package.name == *f || package.name == format!("{f}-core"))) {
++        plan.select_kernel(installed, &source, selected == "dev", synchronize)?;
+     }
+     Ok(plan)
+ }
+@@ -327,12 +329,12 @@
+         let profile = "uke-kernel(merged-layout-v1) = 1\nkernel-uname-r = 7.3.6-41-unstable\n";
+         let installed = record(&core, "7.3.6", "41.fc46", "@System", profile);
+         let installed = Package::parse(&installed).unwrap();
+-        let available = record(KERNEL, "7.3.6", "40.fc46", "uke-linux-unstable", "");
++        let available = record(KERNEL, "7.3.6", "40.fc46", "uke-dev", "");
+         let available = Package::parse(&available).unwrap();
+-        let repos = BTreeSet::from(["uke-linux-unstable".into()]);
+-        let fixed = plan(&installed, &available, &repos, "uke-linux-unstable", "unstable", ".fc46", false).unwrap();
++        let repos = BTreeSet::from(["uke-dev".into()]);
++        let fixed = plan(&installed, &available, &repos, "uke-dev", "dev", ".fc46", false).unwrap();
+         assert_eq!(fixed.kernel_retention_reason, Some("installed_kernel_current_or_newer"));
+         assert_eq!(fixed.selected_release, Some("7.3.6-41-unstable"));
+-        assert!(plan(&installed, &available, &repos, "uke-linux-unstable", "unstable", ".fc46", true).is_err());
++        assert!(plan(&installed, &available, &repos, "uke-dev", "dev", ".fc46", true).is_err());
+     }
+ }
+--- a/src/packages/solver_session.rs
++++ b/src/packages/solver_session.rs
+@@ -16,8 +16,8 @@
+ 
+ const DNF: &str = "/usr/bin/dnf5";
+ const QUERY: &str = "%{name}\x1f%{epoch}\x1f%{version}\x1f%{release}\x1f%{arch}\x1f%{repoid}\x1f%{from_repo}\x1f%{vendor}\x1f%{source_name}\x1f%{provides}\x1f%{obsoletes}\x1f%{downloadsize}\x1f%{installsize}\x1e";
+-const KEYS: [&str; 3] = ["30DFB81A724CE0762F9DF77F844A293E5068FAFE",
+-    "DAFC3C5A881FB49C7167EE2D6F772E3D487BD13E", "2204A661EA630A5303500085538797E72A3E4ECA"];
++const KEYS: [&str; CHANNELS.len()] = ["30DFB81A724CE0762F9DF77F844A293E5068FAFE",
++    "F16290E5387AE26B559583FB3CD338352EBB7B4A"];
+ 
+ fn check(condition: bool, detail: &'static str) -> Result<(), String> {
+     if condition { Ok(()) } else { Err(detail.into()) }
+--- a/src/packages/transaction.rs
++++ b/src/packages/transaction.rs
+@@ -24,12 +24,12 @@
+         match operation.to_str() {
+             Some("sync") => (None, "sync", tail),
+             Some("set") => {
+-                let [channel, flags @ ..] = tail else { return Err("Channel selection requires stable, test or unstable".into()) };
++                let [channel, flags @ ..] = tail else { return Err("Channel selection requires stable or dev".into()) };
+                 let channel = channel.to_str().filter(|value| CHANNELS.iter().any(|(channel, _)| channel == value))
+-                    .ok_or("Channel selection requires stable, test or unstable")?;
++                    .ok_or("Channel selection requires stable or dev")?;
+                 (Some(channel), "set", flags)
+             }
+-            Some(channel @ ("stable" | "test" | "unstable")) => (Some(channel), "set", tail),
++            Some(channel @ ("stable" | "dev")) => (Some(channel), "set", tail),
+             _ => return Err(format!("Unknown channel: {}", operation.to_string_lossy())),
+         }
+     };
+@@ -99,7 +99,7 @@
+     let inferred = if active.len() == 1 { active.into_iter().next().flatten() } else { None };
+     let selected = pending.as_deref().or(options.channel).or(inferred)
+         .or_else(|| (!repos.iter().any(|repo| repo.enabled)).then_some(saved.as_deref()).flatten())
+-        .ok_or("No unambiguous saved or enabled main COPR channel; choose brunch stable|test|unstable explicitly")?;
++        .ok_or("No unambiguous saved or enabled main COPR channel; choose brunch stable|dev explicitly")?;
+     let project = CHANNELS.iter().find_map(|(name, project)| (*name == selected).then_some(*project)).ok_or("Unknown COPR channel")?;
+     let repositories = repo::plan(&repos, selected, version)?;
+     let scratch = Scratch::new(state)?;
+--- a/src/kernel_update/package.rs
++++ b/src/kernel_update/package.rs
+@@ -19,6 +19,8 @@
+ 
+ const BASE: &str = "senemos-uke-linux-kernel-mainline";
+ const UNSTABLE: &str = "senemos-uke-linux-kernel-mainline-unstable";
++const DEV: &str = "senemos-uke-linux-kernel-mainline-dev";
++const DEV_CORE: &str = "senemos-uke-linux-kernel-mainline-dev-core";
+ const KVM: &str = "senemos-uke-linux-kernel-mainline-kvm";
+ const MERGED_CORE: &str = "senemos-uke-linux-kernel-mainline-unstable-core";
+ const NORMAL_CORE: &str = "senemos-uke-linux-kernel-mainline-core";
+@@ -95,12 +97,10 @@
+     release: &str,
+     mut query: impl FnMut(&[OsString]) -> Result<Vec<u8>>,
+ ) -> Result<Package> {
+-    let base = family(release);
++    let fallback = family(release);
++    let mut family_seen = None;
+     let normal = normal_publication(release);
+     let exact_normal = source_versioned_normal(release);
+-    let core = format!("{base}-core");
+-    let merged_header = format!("{core}\t");
+-    let like_merged = core == MERGED_CORE || (core == NORMAL_CORE && normal);
+     let abi = format!("kernel-uname-r({release})");
+     let mut previous: Option<Package> = None;
+ 
+@@ -109,6 +109,11 @@
+         let record = query(&["-qf".into(), "--qf".into(), FILES.into(), "--".into(), first.as_os_str().into()])?;
+         let end = record.iter().position(|&byte| byte == b'\n').ok_or("Missing owning RPM header")?;
+         let header = &record[..end];
++        let base = if fallback == UNSTABLE && header.starts_with(b"senemos-uke-linux-kernel-mainline-dev-") { DEV } else { fallback };
++        if family_seen.replace(base).is_some_and(|prev| prev != base) { return Err("Mixed kernel families".into()); }
++        let core = format!("{base}-core");
++        let merged_header = format!("{core}\t");
++        let like_merged = core == MERGED_CORE || core == DEV_CORE || (core == NORMAL_CORE && normal);
+         let expected = format!("{base}{suffix}");
+         let merged = like_merged && header.starts_with(merged_header.as_bytes());
+         let mut owner = Package::parse(header, if merged { &core } else { &expected })?;
+@@ -177,12 +182,12 @@
+ 
+ pub(crate) fn rollback_modules(core: &Package, mut query: impl FnMut(&[OsString]) -> Result<Vec<u8>>) -> Result<()> {
+     let name = if core.merged_layout {
+-        if !matches!(core.name.as_str(), MERGED_CORE | NORMAL_CORE) {
++        if !matches!(core.name.as_str(), MERGED_CORE | DEV_CORE | NORMAL_CORE) {
+             return Err("Unreviewed merged rollback kernel family".into());
+         }
+         core.name.to_owned()
+     } else {
+-        let base = core.name.strip_suffix("-core").filter(|base| matches!(*base, BASE | KVM | UNSTABLE))
++        let base = core.name.strip_suffix("-core").filter(|base| matches!(*base, BASE | KVM | DEV | UNSTABLE))
+             .ok_or("Unreviewed rollback kernel family")?;
+         format!("{base}-modules")
+     };
