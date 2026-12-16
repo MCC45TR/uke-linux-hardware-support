@@ -27,5 +27,6 @@ struct UkeGtkToolRow {
 };
 extern "C" void uke_gtk_about(GtkWidget *);
 extern "C" void uke_gtk_news(GtkWidget *);
+extern "C" void uke_gtk_limits(GtkWidget *, GtkWidget *, GtkWidget *);
 extern "C" void uke_gtk_tools(GtkWidget *,GtkWidget *,int,const UkeGtkToolRow *,size_t,bool,bool,
                                void (*)(GtkWidget *,size_t,bool,bool));

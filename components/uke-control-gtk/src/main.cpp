@@ -690,6 +690,9 @@ private:
         }
       }
     }
+    if (a.id == "charge.thresholds" && fields_.size() == 2 &&
+        fields_[0].parameter->id == "start" && fields_[1].parameter->id == "end")
+      uke_gtk_limits(content_, fields_[0].widget, fields_[1].widget);
     auto *controls = box(GTK_ORIENTATION_HORIZONTAL, 8);
     append(content_, controls);
     run_ = button(
@@ -1133,6 +1136,15 @@ private:
         if (results_.at("charge.status").exit_status != 69 ||
             results_.at("charge.status").error.empty())
           throw std::runtime_error("Fixture provider error lost");
+        open("charge.thresholds");
+        if (fields_.size() != 2)
+          throw std::runtime_error("Expected two charge limits");
+        auto *start = GTK_SPIN_BUTTON(fields_[0].widget);
+        auto *end = GTK_SPIN_BUTTON(fields_[1].widget);
+        gtk_spin_button_set_value(end, 80);
+        gtk_spin_button_set_value(start, 90);
+        if (gtk_spin_button_get_value_as_int(start) != 79)
+          throw std::runtime_error("Charge range handles crossed");
         open("status");
         std::cout << "GTK smoke passed: real widgets, synthetic reads, typed "
                      "choice, preview/back, cancellation, missing data, "

@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 1.4.0 uses GTK 4 and libadwaita. The package is
+Uke Control GTK 1.5.0 uses GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
@@ -11,12 +11,20 @@ settings stay disabled in read-only mode. Select a result to open its page.
 The tool browser, category buttons, release notes and About dialog use Rust
 and libadwaita. Existing C++ views continue to use the shared backend.
 
+On **Status**, refresh **Accessories** to check the Pogo keyboard and Focus Pen.
+The pen percentage appears when `ukectl battery pen --json` reports a level.
+Missing telemetry is shown as unavailable. Fixture mode skips live reads.
+
+Under **Battery & charging**, open `charge.thresholds`. Drag either handle or
+use the two percentage fields. Both edit the same draft. Review the request
+before applying it through the shared `ukectl` backend.
+
 ## Backend actions
 
 Open **Advanced** to search the Uke Control catalog by English or Turkish
 description or by action ID. Use `--list-actions` to print the installed list
 or `--start sensors.inventory` to open a particular action. The build checks
-the 143 actions used by Uke Control Qt 1.82.1. The desktop exposes Stable and
+the 143 actions used by Uke Control Qt 1.83.0. The desktop exposes Stable and
 Dev channels. Older channel values are handled by the backend.
 
 Daily pages group charging and overnight schedules, display plans, lighting,

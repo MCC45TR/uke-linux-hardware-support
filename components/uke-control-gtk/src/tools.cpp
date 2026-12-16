@@ -19,7 +19,6 @@ namespace {
 using Args = std::vector<std::string>;
 namespace fs = std::filesystem;
 const std::string dir = "/usr/libexec/uke-control-gtk/";
-const std::string ctl = "/usr/bin/uke-control";
 const std::string pk = "/usr/bin/pkexec";
 const std::string settings = "/usr/bin/gnome-control-center";
 const std::string audio = "/usr/bin/pactl";
@@ -133,7 +132,7 @@ const std::vector<Tool>& tools() {
     {5,"Start NFC reader service",{bin+"systemctl","start","neard.service"},true},
     {5,"Scan external NFC reader",{dir+"read-ndef"},true,
       "Attach a supported USB reader and hold a tag nearby for up to 30 seconds. Links stay closed."},
-    {5,"Infrared transmitter",{bin+"ir-ctl","--device","@ir","--scancode","?NEC code#hex"},true,
+    {5,"Infrared transmitter",{bin+"ir-ukectl","--device","@ir","--scancode","?NEC code#hex"},true,
       "Send one NEC signal using the fitted transmitter. Enter four hexadecimal digits."},
     {6,"Audio output devices",{audio,"list","short","sinks"}},
     {6,"Audio input devices",{audio,"list","short","sources"}},
@@ -143,20 +142,20 @@ const std::vector<Tool>& tools() {
     {6,"Select audio input",{audio,"set-default-source","?Source name#id"},true},
     {6,"Select audio output",{audio,"set-default-sink","?Sink name#id"},true},
     {6,"Stream routing & volume",{settings,"sound"}},
-    {6,"Audio monitoring",{ctl,"audio","monitor","?Source serial#number","?Sink serial#number"},true},
+    {6,"Audio monitoring",{ukectl,"audio","monitor","?Source serial#number","?Sink serial#number"},true},
     {6,"PipeWire devices",{bin+"wpctl","status","-n"}},
-    {6,"Inspect video",{ctl,"--json","media","inspect","?Video#file"}},
-    {6,"Dolby Vision & Atmos playback",{ctl,"media","play","?Video#file","?Video mode|auto|sdr|off","?Sound|stereo|headphones|off"},true},
-    {6,"Convert HDR video to SDR",{ctl,"video","hdr-to-sdr","?Input#file","?New MKV or WebM#save"},true},
-    {6,"Convert HDR with Iris H.264",{ctl,"video","hdr-to-sdr","?Input#file","?New MKV#save","--iris-h264","?Bitrate in kbit/s#number"},true},
+    {6,"Inspect video",{ukectl,"--json","media","inspect","?Video#file"}},
+    {6,"Dolby Vision & Atmos playback",{ukectl,"media","play","?Video#file","?Video mode|auto|sdr|off","?Sound|stereo|headphones|off"},true},
+    {6,"Convert HDR video to SDR",{ukectl,"video","hdr-to-sdr","?Input#file","?New MKV or WebM#save"},true},
+    {6,"Convert HDR with Iris H.264",{ukectl,"video","hdr-to-sdr","?Input#file","?New MKV#save","--iris-h264","?Bitrate in kbit/s#number"},true},
     {7,"Partition tools",{bin+"gnome-disks"},true},
-    {7,"Archive a directory",{ctl,"io-budget","archive","--limits","?Read MB/s#number","?Write MB/s#number","2048","1024","--","?Source#folder","?New archive#save"},true},
-    {7,"Copy with I/O limits",{ctl,"io-budget","copy","--limits","?Read MB/s#number","?Write MB/s#number","2048","1024","--","?Source#file","?New file#save"},true},
+    {7,"Archive a directory",{ukectl,"io-budget","archive","--limits","?Read MB/s#number","?Write MB/s#number","2048","1024","--","?Source#folder","?New archive#save"},true},
+    {7,"Copy with I/O limits",{ukectl,"io-budget","copy","--limits","?Read MB/s#number","?Write MB/s#number","2048","1024","--","?Source#file","?New file#save"},true},
     {7,"Storage queue & usage",{report,"storage"}},
     {7,"Sample UFS events",{ukectl,"hardware","ufs-health","sample","1000","--json"}},
     {7,"Memory & swap usage",{report,"memory"}},
     {7,"Memory and storage settings",{dir+"resource-status"}},
-    {7,"Transparent huge page support",{ctl,"--json","thp","status"}},
+    {7,"Transparent huge page support",{ukectl,"--json","thp","status"}},
     {8,"Kernel overview",{report}},
     {8,"Processor",{report,"cpu"}},
     {8,"Graphics",{report,"gpu"}},
@@ -168,7 +167,7 @@ const std::vector<Tool>& tools() {
     {8,"Kernel diagnostics",{report,"diagnostics"}},
     {8,"CPU hardware policy",{pk,"/usr/libexec/uke-control/hardware-policy","cpu","?Policy|on|off"},true},
     {8,"Display stream compression policy",{pk,"/usr/libexec/uke-control/hardware-policy","dsc","?Policy|on|off"},true},
-    {8,"Power and latency policy",{ctl,"--json","pm-qos","status"}},
+    {8,"Power and latency policy",{ukectl,"--json","pm-qos","status"}},
     {8,"Runtime settings",{dir+"resource-status"}},
     {8,"Boot menu status",{bin+"cat","/run/uke-boot-selector/status"}},
     {8,"Boot menu settings",{pk,dir+"boot-selector-settings","@generation","?Mode|menu|cover","?Preferred|fedora|android",
@@ -187,9 +186,9 @@ const std::vector<Tool>& tools() {
     {9,"FEX menu shortcut",{session,"shortcut","?Operation|create|remove","?Launcher|FEX|Vulkan","?Application#file"},true},
     {9,"CPU boost shortcut",{session,"shortcut","?Operation|create|remove","cpu","?Boost percent|5|10|20|30|40","?Duration in ms|100|500|1000|2000|5000","?Application#program"},true},
     {9,"Large page shortcut",{session,"shortcut","?Operation|create|remove","thp","?Policy|advised|off","?Application#program"},true},
-    {9,"CPU boost",{ctl,"cpu-boost","run","?Boost percent|5|10|20|30|40","?Duration in ms|100|500|1000|2000|5000","--","?Application#program"},true},
-    {9,"Large page policy",{ctl,"thp","run","?Policy|advised|off","--","?Application#program"},true},
-    {9,"Run with an I/O budget",{ctl,"io-budget","run","--","?Application#program"},true},
+    {9,"CPU boost",{ukectl,"cpu-boost","run","?Boost percent|5|10|20|30|40","?Duration in ms|100|500|1000|2000|5000","--","?Application#program"},true},
+    {9,"Large page policy",{ukectl,"thp","run","?Policy|advised|off","--","?Application#program"},true},
+    {9,"Run with an I/O budget",{ukectl,"io-budget","run","--","?Application#program"},true},
     {9,"Pressure-aware background task",{bin+"uke-psi-background","--","?Application#program"},true},
     {9,"Flatpak apps & branches",{bin+"flatpak","list","--app","--columns=application:full,branch:full"}},
     {9,"Run Flatpak with a fresh shader cache",{shader,"--cold","--branch","?Branch#id","--size-mib","?Cache MiB#number","flatpak","?App ID#id","--"},true},
@@ -203,14 +202,14 @@ const std::vector<Tool>& tools() {
       "?KV cache|f16|q8_0","?GPU layers|auto|all|0|4|8|12|16|20|24|32|48|64","?Prompt#prompt"},true,
       "Requires llama-server and a local GGUF model. Use auto for CPU. Only the selected model receives your prompt."},
     {10,"What's new",{"@news"}},
-    {10,"Current boot health",{ctl,"--json","update","health","current"}},
-    {10,"Previous boot health",{ctl,"--json","update","health","previous"}},
+    {10,"Current boot health",{ukectl,"--json","update","health","current"}},
+    {10,"Previous boot health",{ukectl,"--json","update","health","previous"}},
     {10,"Installed software",{bin+"gnome-software"}},
-    {11,"Boot events",{ctl,"--json","diagnostics","boot-events"}},
+    {11,"Boot events",{ukectl,"--json","diagnostics","boot-events"}},
     {11,"System errors",{bin+"journalctl","--no-pager","--boot","--priority=err","--lines=100"}},
     {11,"Previous boot errors",{bin+"journalctl","--no-pager","--boot=-1","--priority=err","--lines=100"}},
-    {11,"Inspect a local report",{ctl,"--json","report","show","?Report#folder"}},
-    {11,"Compare two reports",{ctl,"--json","report","compare","?Earlier#folder","?Later#folder"}},
+    {11,"Inspect a local report",{ukectl,"--json","report","show","?Report#folder"}},
+    {11,"Compare two reports",{ukectl,"--json","report","compare","?Earlier#folder","?Later#folder"}},
   };
   return entries;
 }
@@ -488,7 +487,7 @@ void run(GtkWidget *body,GtkWidget *status,GtkWidget *button,const Args &args,bo
   bool options=!restricted && (args[0]==dir+"frequency-status" || args[0]==dir+"resource-status" ||
       args[0]==dir+"application-status" || (args.size()==2 && args[0]==session && args[1]=="audio"));
   GtkWidget *cancel=nullptr;
-  if ((args.size()>1 && args[0]==ctl && (args[1]=="io-budget" || args[1]=="media" || args[1]=="video" || args[1]=="audio")) ||
+  if ((args.size()>1 && args[0]==ukectl && (args[1]=="io-budget" || args[1]=="media" || args[1]=="video" || args[1]=="audio")) ||
       args[0]==dir+"local-inference" || args[0]==dir+"read-ndef" || args[0]==bin+"uke-psi-background") {
     cancel=gtk_button_new_with_label("Stop task");
     gtk_box_append(GTK_BOX(body),cancel);

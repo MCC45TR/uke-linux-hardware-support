@@ -1,6 +1,6 @@
 %global source_name uke-control-gtk
 Name: uke-control-gui-gtk
-Version: 1.4.0
+Version: 1.5.0
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -27,7 +27,7 @@ Requires: (uke-waydroid-integration >= 0.1.0-8 if waydroid)
 Requires: neard >= 0.14
 Requires: uke-shader-cache >= 1.8.1
 Requires: polkit
-Requires: uke-control >= 3.82.3
+Requires: ukectl >= 3.82.3
 Requires: uke-control(frontend-v1) >= 1
 Requires: %{_libexecdir}/uke-control/frontend-request
 Requires: (gnome-terminal or konsole)
@@ -87,7 +87,7 @@ for p in %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.gtk-*.policy; 
   test -n "$path" && test -x "%{buildroot}$path" || exit 1
 done
 readelf -d %{buildroot}%{_bindir}/uke-control-gtk > client-linkage.txt
-! grep -F 'libuke-control-client.so' client-linkage.txt
+if grep -E "libuke-control-client[.]so|libQt[56]|libKF[56]" client-linkage.txt; then exit 1; fi
 for action in first-setup decrypt encrypt; do
   if env -u PKEXEC_UID %{buildroot}%{_libexecdir}/uke-control-gtk/root-encryption "$action" </dev/null; then exit 1; fi
 done
@@ -109,6 +109,10 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Wed Dec 16 2026 Uke Linux Maintainers - 1.5.0-1
+- Show keyboard attachment, Focus Pen battery and a two-handle charging range.
+- Use ukectl for device commands and check for Qt linkage.
+
 * Wed Dec 16 2026 Uke Linux Maintainers - 1.4.0-1
 - Use Rust and libadwaita for tool discovery, release information and application details.
 

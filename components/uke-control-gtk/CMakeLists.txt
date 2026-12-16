@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(uke-control-gtk VERSION 1.4.0 LANGUAGES CXX)
+project(uke-control-gtk VERSION 1.5.0 LANGUAGES CXX)
 include(GNUInstallDirs)
 include(CTest)
 set(CMAKE_CXX_STANDARD 20)

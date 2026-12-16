@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! New GTK screens live here. Only immutable presentation data crosses the
+//! New GTK screens live here. The client lends widgets and descriptors across the
 //! boundary. The existing client owns authorization, previews and execution.
+mod accessories;
+mod limits;
 use adw::{glib, gtk, prelude::*};
 use glib::translate::from_glib_none;
 use serde_json::Value;
@@ -241,6 +243,9 @@ pub unsafe extern "C" fn uke_gtk_tools(
         let access = access.clone();
         button.connect_clicked(move |_| browse(access.clone(), tools.clone()));
         body.append(&button);
+    }
+    if section == 0 && !fixture {
+        accessories::append(&body);
     }
     let grid = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
