@@ -5,10 +5,19 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.81.0
-+%global uke_control_version 3.82.2
++%global uke_control_version 3.82.3
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
+@@ -101,7 +101,7 @@
+ Requires: (pipewire-plugin-libcamera if wireplumber)
+ Requires: uke-firmware >= 3.0.304.0-21
+ Requires(pre): uke-firmware >= 3.0.304.0-21
+-Requires: (senemos-uke-linux-kernel-mainline-modules >= 7.2.9-1.53.native53 or senemos-uke-linux-kernel-mainline-unstable-modules >= 7.3.6-35)
++Requires: (senemos-uke-linux-kernel-mainline-modules >= 7.2.9-1.53.native53 or senemos-uke-linux-kernel-mainline-dev-modules >= 7.3.8 or senemos-uke-linux-kernel-mainline-unstable-modules >= 7.3.6-35)
+ Requires(pre): rpm systemd coreutils sed
+ Requires(posttrans): systemd coreutils sed
+ Provides: uke-usb-gadget-ownership-api = 2
 @@ -621,6 +621,19 @@
  Requires: /usr/bin/mpv /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/timeout
  Source9914: uke-control-battery-gauge.patch
@@ -147,10 +156,13 @@
  %{_userunitdir}/uke-control-notification-light.service
  %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
  %{_libdir}/gstreamer-1.0/libgstukejoc.so
-@@ -5714,6 +5801,12 @@
+@@ -5714,6 +5801,15 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.3-1
++- Accept the Dev kernel module provider on a fresh installation.
++
 +* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.2-1
 +- Keep the Type-C partner device active across PD updates during MI FC2 verification.
 +

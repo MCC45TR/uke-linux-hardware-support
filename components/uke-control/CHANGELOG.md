@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.82.3 — 2026-12-16
+
+Allow fresh Dev installations to use the kernel modules provided by the
+Dev kernel. Existing Stable and legacy installations remain supported.
+
 ## 3.82.2 — 2026-12-16
 
 Keep the Xiaomi MI FC2 verifier running when USB-C power delivery updates
