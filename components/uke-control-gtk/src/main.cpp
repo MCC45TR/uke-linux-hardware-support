@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "client-access.hpp"
 #include "fixture.hpp"
+#include "encryption.hpp"
 #include <adwaita.h>
 #include <algorithm>
 #include <functional>
@@ -514,6 +515,13 @@ private:
           "suggested-action");
       gtk_widget_set_halign(read, GTK_ALIGN_START);
       append(hero, read);
+      if (!fixture_ && !read_only_ && !smoke_ && uke::gtkui::can_offer_encryption()) {
+        auto *encrypt = button("Encrypt Linux disk…", [this] {
+          uke::gtkui::review_encryption(window_);
+        });
+        gtk_widget_set_halign(encrypt, GTK_ALIGN_START);
+        append(hero, encrypt);
+      }
       append(content_, card);
     }
     search_ = gtk_search_entry_new();

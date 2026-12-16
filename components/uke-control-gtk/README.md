@@ -14,7 +14,7 @@ access requirements and full limitations remain available in an expander.
 ## Build and run
 
 Requirements: C++20 compiler, CMake 3.20, GTK 4.12+, libadwaita 1.5+,
-JsonCpp and the Uke Control 2.8.0 client headers/library/pkg-config metadata.
+PAM development headers, JsonCpp and the Uke Control 2.8.0 client headers/library/pkg-config metadata.
 The distribution's `gnome-terminal` or `konsole` is needed for terminal handoff.
 
 ```sh
@@ -36,6 +36,16 @@ arguments are `--read-only`, `--start ACTION` and `--fixture FILE`.
 `--start` opens a task without executing it. No observation starts just by
 opening a category or task. The sidebar button opens navigation in a narrow
 window. Escape returns; Ctrl+Q closes the application.
+
+## Disk encryption
+
+On a compatible Dev installation, select **Status → Encrypt Linux disk**.
+Back up your files and save your account password for recovery. You need
+two compatible boot slots, external power and at least 80% battery.
+The operation requires explicit confirmation and administrator approval.
+The kernel checks the device and restarts it for conversion. Keep it plugged in.
+Hardware unlock runs at boot. Changing your account password later leaves
+the recovery password unchanged. An unlocked bootloader limits protection.
 
 ## Observations and changes
 
