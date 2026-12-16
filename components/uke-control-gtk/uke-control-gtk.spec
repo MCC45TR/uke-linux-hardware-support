@@ -1,6 +1,6 @@
 %global source_name uke-control-gtk
 Name: uke-control-gui-gtk
-Version: 1.5.0
+Version: 1.6.0
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -61,7 +61,7 @@ popd
 
 %install
 %cmake_install
-for provider in application-status application-control display-white-balance local-inference frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer; do
+for provider in live-floor application-status application-control display-white-balance local-inference frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer; do
   install -Dm755 native/target/rpm/$provider %{buildroot}%{_libexecdir}/uke-control-gtk/$provider
 done
 install -Dm644 changelog/index.json %{buildroot}%{_datadir}/uke-control-gtk/changelog.json
@@ -82,6 +82,9 @@ pushd native
 %cargo_test
 popd
 %{buildroot}%{_libexecdir}/uke-control-gtk/waydroid-installer --version | grep -Fx %{version}
+rc=0
+%{buildroot}%{_libexecdir}/uke-control-gtk/live-floor invalid || rc=$?
+test "$rc" = 64
 for p in %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.gtk-*.policy; do
   path=$(sed -n 's|.*exec.path">\([^<]*\)<.*|\1|p' "$p" | head -1)
   test -n "$path" && test -x "%{buildroot}$path" || exit 1
@@ -109,6 +112,9 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Wed Dec 16 2026 Uke Linux Maintainers - 1.6.0-1
+- Offer a live refresh floor only when supported by the active display driver.
+
 * Wed Dec 16 2026 Uke Linux Maintainers - 1.5.0-1
 - Show keyboard attachment, Focus Pen battery and a two-handle charging range.
 - Use ukectl for device commands and check for Qt linkage.

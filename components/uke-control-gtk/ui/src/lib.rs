@@ -3,6 +3,9 @@
 //! boundary. The existing client owns authorization, previews and execution.
 mod accessories;
 mod limits;
+#[path = "../../native/src/live_floor.rs"]
+mod live_floor;
+mod refresh;
 use adw::{glib, gtk, prelude::*};
 use glib::translate::from_glib_none;
 use serde_json::Value;
@@ -247,6 +250,9 @@ pub unsafe extern "C" fn uke_gtk_tools(
     if section == 0 && !fixture {
         accessories::append(&body);
     }
+    if section == 2 && !fixture {
+        refresh::append(&body, restricted);
+    }
     let grid = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .min_children_per_line(1)
@@ -391,7 +397,7 @@ mod widgets {
     extern "C" fn open(_: *mut Widget, index: usize, _: bool, _: bool) {
         SELECTED.store(index, Ordering::Relaxed);
     }
-    fn find<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Option<T> {
+    pub(super) fn find<T: IsA<gtk::Widget>>(root: &gtk::Widget) -> Option<T> {
         if let Ok(widget) = root.clone().downcast::<T>() {
             return Some(widget);
         }
@@ -408,6 +414,7 @@ mod widgets {
     #[ignore = "Requires a graphical session"]
     fn browse_and_choose() {
         adw::init().unwrap();
+        super::refresh::check_controls();
         let window = adw::Window::new();
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         window.set_content(Some(&content));
