@@ -74,6 +74,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.83.0",
+      "date": "2026-12-16",
+      "summary": "Charging and device controls in the Plasma tray",
+      "changes": [
+        "Set both charging limits in one-percent steps and choose Off, Low or High for the flashlight.",
+        "Switch automatic rotation, tablet-only rotation, automatic brightness, True Tone and USB data on or off.",
+        "See connected Pogo keyboards and Focus Pens, including pen battery level when available."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.82.1",
       "date": "2026-12-16",
       "summary": "Plasma panel resizing",

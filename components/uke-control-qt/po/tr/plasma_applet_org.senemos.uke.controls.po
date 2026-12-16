@@ -1,83 +1,41 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.82.1\n"
+"Project-Id-Version: Uke Control Qt 1.83.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "Battery, display and flashlight"
-msgstr "Pil, ekran ve el feneri"
+msgid "Charging, flashlight, display and USB"
+msgstr "Şarj, el feneri, ekran ve USB"
 
-msgid "Battery"
-msgstr "Pil"
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Önce USB aksesuarlarını çıkarın ve USB seri oturumlarını kapatın."
+
+msgid "Could not confirm the change."
+msgstr "Değişiklik doğrulanamadı."
+
+msgid "Charge limits"
+msgstr "Şarj sınırları"
+
+msgid "Apply charge limits"
+msgstr "Şarj sınırlarını uygula"
+
+msgid "Start at %1"
+msgstr "Başlangıç %1"
+
+msgid "Stop at %1"
+msgstr "Bitiş %1"
 
 msgid "%1%"
 msgstr "%%1"
 
-msgid "Charging"
-msgstr "Şarj oluyor"
-
-msgid "On battery"
-msgstr "Pilde"
-
-msgid "Fully charged"
-msgstr "Tam dolu"
-
-msgid "Battery and charging"
-msgstr "Pil ve şarj"
-
-msgid "%1 · %2"
-msgstr "%1 · %2"
-
-msgid "Open charging settings"
-msgstr "Şarj ayarlarını aç"
-
-msgid "Refresh"
-msgstr "Yenile"
-
-msgid "More settings"
-msgstr "Diğer ayarlar"
-
-msgid "Display"
-msgstr "Ekran"
-
-msgid "USB"
-msgstr "USB"
-
-msgid "Notification light"
-msgstr "Bildirim ışığı"
-
-msgid "Some controls did not respond. Refresh to try again."
-msgstr "Bazı denetimler yanıt vermedi. Yenileyip tekrar deneyin."
-
-msgid "Screen brightness"
-msgstr "Ekran parlaklığı"
-
-msgid "Unavailable"
-msgstr "Kullanılamıyor"
-
-msgid "Automatic brightness"
-msgstr "Otomatik parlaklık"
-
-msgid "Automatic rotation"
-msgstr "Otomatik döndürme"
-
-msgid "Always"
-msgstr "Her zaman"
-
-msgid "Only in tablet mode"
-msgstr "Yalnızca tablet modunda"
-
-msgid "Never"
-msgstr "Hiçbir zaman"
-
-msgid "Reading…"
-msgstr "Okunuyor…"
-
 msgid "Flashlight"
 msgstr "El feneri"
+
+msgid "Off"
+msgstr "Kapalı"
 
 msgid "Low"
 msgstr "Düşük"
@@ -85,11 +43,29 @@ msgstr "Düşük"
 msgid "High"
 msgstr "Yüksek"
 
-msgid "Cover closed"
-msgstr "Kapak kapalı"
+msgid "Automatic rotation"
+msgstr "Otomatik döndürme"
 
-msgid "Cover open"
-msgstr "Kapak açık"
+msgid "Only in tablet mode"
+msgstr "Yalnızca tablet modunda"
 
-msgid "Open Uke Control"
-msgstr "Uke Control’ü aç"
+msgid "Automatic brightness"
+msgstr "Otomatik parlaklık"
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Beyaz dengesini ortam ışığına göre ayarla"
+
+msgid "USB data"
+msgstr "USB veri bağlantısı"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Kapalıyken USB yalnızca tableti şarj eder."
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo klavye bağlı"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen bağlı"

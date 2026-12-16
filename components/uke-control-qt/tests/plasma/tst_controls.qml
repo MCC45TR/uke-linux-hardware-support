@@ -8,31 +8,30 @@ Item {
     height: 560
     QtObject {
         id: backend
-        property int percentage: 62
-        property int batteryState: 1
-        property int lid: 0
-        property int brightness: 63
+        signal changed()
         property bool displayBusy: false
         property bool torchBusy: false
+        property bool applying: false
         property bool failed: false
+        property bool usbBlocked: false
         property var panel: ({})
         property var torch: ({})
+        property var charge: ({})
+        property int usb: 1
+        property int pen: -2
+        property bool keyboard: false
         property var calls: []
-        function open(topic) { calls.push("open " + topic); return true }
         function preference(key, value) { calls.push(key + " " + value) }
-        function flashlight(level) { calls.push("torch " + level) }
-        function setBrightness(level) { calls.push("brightness " + level) }
-        function refresh() { calls.push("refresh") }
+        function flashlight(level) { calls.push("torch " + level); applying = true }
+        function setCharge(start, stop) { calls.push("charge " + start + " " + stop) }
+        function setTrueTone(on) { calls.push("tone " + on) }
+        function setUsb(on) { calls.push("usb " + on) }
     }
     Widget.QuickPanel {
         id: panel
         width: 400
         height: 510
         control: backend
-    }
-    Component {
-        id: secondPanel
-        Widget.QuickPanel { width: 280; height: 360; control: backend }
     }
     TestCase {
         name: "PlasmaControls"
@@ -41,97 +40,157 @@ Item {
         function init() {
             panel.width = 400
             panel.height = 510
-            backend.panel = {rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true}
+            backend.panel = {rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true, trueTone: true}
             backend.torch = {available: true, on: false, step: 50, level: 50}
-            backend.displayBusy = backend.torchBusy = backend.failed = false
-            backend.brightness = 63
+            backend.charge = {admitted:true, start:70, stop:90}
+            backend.displayBusy = backend.torchBusy = backend.failed = backend.applying = backend.keyboard = backend.usbBlocked = false
+            backend.usb = 1
+            backend.pen = -2
             backend.calls = []
             waitForRendering(panel)
         }
-        function test_tabletMode() {
-            const selector = item("rotation")
-            compare(selector.currentIndex, 1)
-            compare(selector.count, 3)
-            selector.activated(1)
+        function test_drag() {
+            const range = item("limits")
+            let thumb = range.first.handle
+            mousePress(range, thumb.x + thumb.width / 2, range.height / 2)
+            mouseMove(range, range.width * 0.25, range.height / 2)
+            mouseRelease(range, range.width * 0.25, range.height / 2)
+            verify(range.first.value < 70)
+            compare(range.first.value, Math.round(range.first.value))
+            verify(item("apply").visible)
+            const slider = item("torch")
+            mousePress(slider, 5, slider.height / 2)
+            mouseMove(slider, slider.width / 2, slider.height / 2)
+            mouseMove(slider, slider.width - 5, slider.height / 2)
             compare(backend.calls.length, 0)
-            selector.activated(2)
-            compare(backend.calls.pop(), "desktop.rotation off")
-            backend.panel = {rotation: true, rotation_policy: "always", tablet_rotation_supported: true}
-            compare(selector.currentIndex, 0)
-            selector.activated(1)
-            compare(backend.calls.pop(), "desktop.rotation tablet")
-            backend.panel = {rotation: false}
-            compare(selector.count, 2)
-            compare(selector.currentIndex, 1)
-            selector.activated(0)
-            compare(backend.calls.pop(), "desktop.rotation on")
+            mouseRelease(slider, slider.width - 5, slider.height / 2)
+            tryVerify(() => backend.calls.length === 1)
+            compare(backend.calls.pop(), "torch 100")
         }
-        function test_actions() {
-            mouseClick(item("automatic"))
-            compare(backend.calls.pop(), "desktop.brightness off")
-            mouseClick(item("charging"))
-            compare(backend.calls.pop(), "open charging")
-            mouseClick(item("refresh"))
-            compare(backend.calls.pop(), "refresh")
-            item("openControl").forceActiveFocus()
-            keyClick(Qt.Key_Space)
-            compare(backend.calls.pop(), "open ")
-            const slider = item("brightness")
-            slider.forceActiveFocus()
+        function test_range() {
+            const slider = item("limits")
+            compare(slider.first.value, 70)
+            compare(slider.second.value, 90)
+            verify(!item("apply").visible)
+            slider.first.handle.forceActiveFocus()
             keyClick(Qt.Key_Right)
-            compare(backend.calls, ["brightness 64"])
+            compare(slider.first.value, 71)
+            slider.second.handle.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            compare(slider.second.value, 89)
+            compare(backend.calls.length, 0)
+            verify(item("apply").visible)
+            mouseClick(item("apply"))
+            compare(backend.calls.pop(), "charge 71 89")
+            backend.charge = {admitted:true, start:71, stop:89}
+            verify(!item("apply").visible)
+        }
+        function test_bounds() {
+            const slider = item("limits")
+            backend.charge = {admitted:true, start:94, stop:95}
+            slider.first.handle.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            compare(slider.first.value, 94)
+            slider.second.handle.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            compare(slider.second.value, 95)
+            backend.charge = {admitted:true, start:50, stop:55}
+            keyClick(Qt.Key_Left)
+            compare(slider.second.value, 55)
+            backend.charge = {admitted:true, start:95, stop:100}
+            slider.first.handle.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+            compare(slider.first.value, 95)
+            compare(backend.calls.length, 0)
         }
         function test_torch() {
-            verify(!item("level100").visible)
-            mouseClick(item("torch"))
-            compare(backend.calls.pop(), "torch 1")
-            backend.torch = {available: true, on: true, step: 50, level: 50}
-            tryVerify(() => item("level100").visible)
-            waitForRendering(panel)
-            mouseClick(item("level100"))
-            compare(backend.calls.pop(), "torch 100")
-            backend.torchBusy = true
-            verify(!item("torch").enabled)
-            verify(!item("level50").enabled)
-            verify(item("automatic").enabled)
+            const slider = item("torch")
+            compare(slider.value, 0)
+            for (const level of [50, 100, 0]) {
+                const x = 2 + (slider.width - 4) * level / 100
+                mousePress(slider, x, slider.height / 2)
+                compare(backend.calls.length, 0)
+                mouseRelease(slider, x, slider.height / 2)
+                tryVerify(() => backend.calls.length === 1)
+                compare(backend.calls.pop(), "torch " + level)
+                backend.torch = {available:true, on:level !== 0, step:50, level:level || 100}
+                backend.applying = false
+                compare(slider.value, level)
+            }
+        }
+        function test_rotation() {
+            verify(item("rotation").checked)
+            verify(item("tablet").checked)
+            compare(item("tablet").text, "")
+            mouseClick(item("tablet"))
+            compare(backend.calls.pop(), "desktop.rotation on")
+            backend.panel = {rotation:true, rotation_policy:"always", tablet_rotation_supported:true}
+            mouseClick(item("tablet"))
+            compare(backend.calls.pop(), "desktop.rotation tablet")
+            backend.panel = {rotation:false, rotation_policy:"inTabletMode", tablet_rotation_supported:true}
+            mouseClick(item("rotation"))
+            compare(backend.calls.pop(), "desktop.rotation off")
+            backend.panel = {rotation:false, rotation_policy:"never", tablet_rotation_supported:true}
+            verify(!item("tablet").enabled)
+            mouseClick(item("rotation"))
+            compare(backend.calls.pop(), "desktop.rotation tablet")
+            backend.panel = {rotation:true}
+            verify(!item("tablet").visible)
+            mouseClick(item("rotation"))
+            compare(backend.calls.pop(), "desktop.rotation off")
+        }
+        function test_settings() {
+            mouseClick(item("tone"))
+            mouseClick(item("automatic"))
+            mouseClick(item("usb"))
+            compare(backend.calls.join(","), "tone false,desktop.brightness off,usb false")
+            backend.usb = 0
+            mouseClick(item("usb"))
+            compare(backend.calls.pop(), "usb true")
+            backend.usbBlocked = backend.failed = true
+            verify(item("error").visible)
+        }
+        function test_accessories() {
+            verify(!item("keyboard").visible && !item("pen").visible)
+            backend.keyboard = true
+            backend.pen = -1
+            verify(item("keyboard").visible && item("pen").visible && !item("penLevel").visible)
+            backend.pen = 0
+            verify(item("penLevel").visible)
+            backend.pen = 83
+            verify(item("penLevel").text.includes("83"))
+            backend.keyboard = false
+            backend.pen = -2
+            verify(!item("keyboard").visible && !item("pen").visible)
+        }
+        function test_rejected() {
+            mouseClick(item("tablet"))
+            backend.panel = Object.assign({}, backend.panel)
+            verify(item("tablet").checked)
+            mouseClick(item("rotation"))
+            backend.panel = Object.assign({}, backend.panel)
+            verify(item("rotation").checked)
+            const slider = item("torch")
+            mouseClick(slider, slider.width - 2, slider.height / 2)
+            tryVerify(() => backend.applying)
+            backend.applying = false
+            backend.torch = Object.assign({}, backend.torch)
+            compare(slider.value, 0)
+            backend.charge = {start:70, stop:90, admitted:false}
+            verify(!item("limits").enabled)
         }
         function test_unavailable() {
-            backend.panel = {rotation: false, rotation_policy: "unknown", tablet_rotation_supported: true}
-            backend.torch = {}
-            backend.brightness = -1
-            backend.failed = true
-            for (const name of ["automatic", "rotation", "brightness", "torch"])
-                verify(!item(name).enabled, name)
-            verify(item("error").visible)
-            verify(item("refresh").enabled)
-            compare(backend.calls.length, 0)
-        }
-        function test_resizeRotation() {
-            failOnWarning(/Binding loop detected/)
-            const other = createTemporaryObject(secondPanel, panel.parent)
-            verify(other !== null)
-            const selector = findChild(other, "rotation")
-            const preferred = selector.implicitWidth
-            for (const size of [420, 285, 395, 270]) {
-                other.width = size
-                waitForRendering(other)
-                compare(selector.implicitWidth, preferred)
-                compare(selector.currentIndex, 1)
-                verify(selector.width > 0 && selector.width <= size)
-            }
-            compare(backend.calls.length, 0)
-        }
-        function test_narrow() {
-            panel.width = 280
-            panel.height = 270
+            panel.width = 270
+            panel.height = 220
+            backend.panel = backend.torch = backend.charge = {}
+            backend.usb = -1
             waitForRendering(panel)
-            for (const name of ["charging", "more", "rotation", "brightness", "torch", "openControl"]) {
-                const button = item(name)
-                const point = button.mapToItem(panel, 0, 0)
-                verify(point.x >= 0 && point.x + button.width <= panel.width + 1, name)
+            for (const name of ["rotation", "automatic", "tone", "usb", "limits", "torch"]) {
+                verify(!item(name).enabled, name)
+                verify(item(name).width <= panel.width, name)
             }
-            const footer = item("openControl")
-            verify(footer.y + footer.height <= panel.height)
+            verify(!item("apply").visible)
+            compare(backend.calls.length, 0)
         }
     }
 }

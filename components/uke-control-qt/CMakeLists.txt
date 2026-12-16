@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.82.1 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.83.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -279,7 +279,7 @@ if(BUILD_TESTING)
   add_test(NAME first-setup-enrollment COMMAND first-setup-tests)
 endif()
 
-# Load the same display and flashlight workers in Plasma only while the panel is open.
+# Share native workers with the on-demand Plasma panel.
 add_library(uke_quick_controls MODULE src/quick-controls.cpp)
 target_link_libraries(uke_quick_controls PRIVATE Qt6::Qml Qt6::DBus uke-qt-native Threads::Threads ${CMAKE_DL_LIBS})
 target_link_options(uke_quick_controls PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--gc-sections")

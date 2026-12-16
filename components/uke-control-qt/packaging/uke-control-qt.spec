@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.82.1
+Version:        1.83.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -109,7 +109,7 @@ Obsoletes:      uke-waydroid-installer < 1.6.0-8%{?dist}
 Obsoletes:      uke-control-gui-qt-tests < 1.6.0-7%{?dist}
 
 %description
-The Plasma tray applet shares display and flashlight controls with the Qt application.
+The Plasma tray applet shares charging, display, flashlight and USB controls with the Qt application.
 A native Qt 6 Kirigami frontend with a shared Rust client for Uke Control.
 Daily task pages provide typed requests, asynchronous observations and explicit
 review before applying guarded operations.
@@ -303,6 +303,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Wed Dec 16 2026 Uke Maintainers - 1.83.0-1
+- Add paired charging limits, three flashlight levels and display and USB switches to Plasma.
+- Show the attached Pogo keyboard and connected Focus Pen.
+
 * Wed Dec 16 2026 Uke Maintainers - 1.82.1-1
 - Keep the rotation selector stable when the tray changes width.
 
