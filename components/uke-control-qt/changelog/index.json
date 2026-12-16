@@ -74,6 +74,12 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.82.1",
+      "date": "2026-12-16",
+      "summary": "Plasma panel resizing",
+      "changes": ["Keep the automatic rotation menu stable as the panel changes width."]
+    },
+    {
       "version": "Uke Control Qt 1.82.0",
       "date": "2026-12-16",
       "summary": "Quick controls in the Plasma tray",

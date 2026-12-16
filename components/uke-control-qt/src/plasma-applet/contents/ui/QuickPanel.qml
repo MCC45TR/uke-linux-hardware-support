@@ -152,6 +152,13 @@ ColumnLayout {
                 }
                 PC.ComboBox {
                     id: rotationMode
+                    // Measure the longest choice independently of the allocated width.
+                    TextMetrics {
+                        id: policyText
+                        font: rotationMode.font
+                        text: tr.i18n("Only in tablet mode")
+                    }
+                    implicitWidth: Math.ceil(policyText.advanceWidth) + leftPadding + rightPadding
                     objectName: "rotation"
                     Layout.fillWidth: orientation.columns === 1
                     Layout.minimumWidth: 0

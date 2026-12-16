@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.82.0
+Version:        1.82.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -303,6 +303,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Wed Dec 16 2026 Uke Maintainers - 1.82.1-1
+- Keep the rotation selector stable when the tray changes width.
+
 * Wed Dec 16 2026 Uke Maintainers - 1.82.0-1
 - Ship Plasma quick controls with the Qt frontend and share its display and torch clients.
 

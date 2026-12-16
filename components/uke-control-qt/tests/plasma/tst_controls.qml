@@ -30,6 +30,10 @@ Item {
         height: 510
         control: backend
     }
+    Component {
+        id: secondPanel
+        Widget.QuickPanel { width: 280; height: 360; control: backend }
+    }
     TestCase {
         name: "PlasmaControls"
         when: windowShown
@@ -100,6 +104,21 @@ Item {
                 verify(!item(name).enabled, name)
             verify(item("error").visible)
             verify(item("refresh").enabled)
+            compare(backend.calls.length, 0)
+        }
+        function test_resizeRotation() {
+            failOnWarning(/Binding loop detected/)
+            const other = createTemporaryObject(secondPanel, panel.parent)
+            verify(other !== null)
+            const selector = findChild(other, "rotation")
+            const preferred = selector.implicitWidth
+            for (const size of [420, 285, 395, 270]) {
+                other.width = size
+                waitForRendering(other)
+                compare(selector.implicitWidth, preferred)
+                compare(selector.currentIndex, 1)
+                verify(selector.width > 0 && selector.width <= size)
+            }
             compare(backend.calls.length, 0)
         }
         function test_narrow() {
