@@ -3054,9 +3054,6 @@ msgstr "Parlaklığı değiştirmek feneri açar. Bu cihaz iki parlaklık kademe
 msgid "System update complete."
 msgstr "Sistem güncellemesi tamamlandı."
 
-msgid "Test is updated about once a week. It includes new features and can be less stable."
-msgstr "Test kanalı yaklaşık haftada bir güncellenir. Yeni özellikler içerir ve kararlılığı daha düşük olabilir."
-
 msgid "Test notification light"
 msgstr "Bildirim ışığını dene"
 
@@ -3105,8 +3102,8 @@ msgstr "USB yönetimi"
 msgid "Uke Control"
 msgstr "Uke Control"
 
-msgid "Unstable can receive daily or hourly updates. This channel is not stable."
-msgstr "Kararsız kanala günlük veya saatlik güncellemeler gelebilir. Bu kanal kararlı değildir."
+msgid "Dev provides frequent development updates on Fedora Rawhide."
+msgstr "Dev kanalı Fedora Rawhide için sık sık geliştirme güncellemeleri sunar."
 
 msgid "Updates are available."
 msgstr "Yeni güncellemeler var."

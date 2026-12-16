@@ -184,7 +184,7 @@ QString summary(const Action &a) {
       {"sensors.once", "Read one sample from the selected sensor."},
       {"sensors.watch", "Observe the selected sensor for a limited interval."},
       {"channel.status", "Check the selected software channel and any unfinished update."},
-      {"channel.set", "Choose Stable, Test or Unstable, preview the plan, then review the change."},
+      {"channel.set", "Choose Stable or Dev, preview the plan, then review the change."},
       {"channel.preview", "Review the selected channel's software plan in the terminal without installing it."},
       {"update.preview", "Check available updates in the terminal without installing them."},
       {"update.apply", "Review and install updates for the selected channel. Wait for completion before rebooting."}};

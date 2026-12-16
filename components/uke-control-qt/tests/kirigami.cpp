@@ -789,12 +789,18 @@ private slots:
       return QJsonObject{{"data",QJsonObject{{"schema","org.uke.control.channel.v1"},
         {"selected",selected},{"repositories",repos}}}};
     };
-    sample.results["channel.status"]=channelReport("unstable",{
-        coprRepository("uke-linux-unstable"),coprRepository("uke-selected",false)});
+    sample.results["channel.status"]=channelReport("dev",{
+        coprRepository("uke-linux-dev"),coprRepository("uke-selected",false)});
     Settings freshChoice(sample);
     QVERIFY(freshChoice.open("updates"));
     QTRY_VERIFY(!freshChoice.busy());
-    QCOMPARE(freshChoice.updateChannel().value("active").toString(),QString("unstable"));
+    QCOMPARE(freshChoice.updateChannel().value("active").toString(),QString("dev"));
+    for (const auto &id : {"channel.set", "channel.preview"}) {
+      const auto choices = freshChoice.actionChoices(id, "channel");
+      QCOMPARE(choices.size(), 2);
+      QCOMPARE(choices[0].toMap().value("value").toString(), QString("stable"));
+      QCOMPARE(choices[1].toMap().value("value").toString(), QString("dev"));
+    }
     QVERIFY(freshChoice.updateChannel().value("ready").toBool());
 
     sample.results["channel.status"]=channelReport(QJsonValue::Null,{

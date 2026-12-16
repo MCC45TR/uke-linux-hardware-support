@@ -19,8 +19,7 @@ impl Task {
             ("check", None) => Some(Self::Check),
             ("update", None) => Some(Self::Update),
             ("channel", Some("stable")) => Some(Self::Channel("stable")),
-            ("channel", Some("test")) => Some(Self::Channel("test")),
-            ("channel", Some("unstable")) => Some(Self::Channel("unstable")),
+            ("channel", Some("dev")) => Some(Self::Channel("dev")),
             _ => None,
         }
     }
@@ -68,7 +67,11 @@ fn channel(report: &Value, has_error: bool) -> Value {
     let known = !has_error && repositories.is_some() && report["schema"] == "org.uke.control.channel.v1";
     let enabled = repositories.into_iter().flatten().filter(|repository| repository["enabled"] == true).count();
     let selected = string(report, "selected");
-    let active = if known && enabled > 0 && matches!(selected, "stable" | "test" | "unstable") { selected } else { "" };
+    let active = match selected {
+        "stable" if known && enabled > 0 => "stable",
+        "dev" | "unstable" if known && enabled > 0 => "dev",
+        _ => "",
+    };
     json!({
         "active": active, "known": known, "multiple": known && enabled > 1 && active.is_empty(),
         "ready": !active.is_empty(), "kernel": string(report, "running_kernel"),
@@ -108,7 +111,12 @@ mod tests {
     #[test]
     fn admits_only_a_known_enabled_update_channel() {
         let mut report = json!({"schema":"org.uke.control.channel.v1","repositories":[{"enabled":true},{"enabled":false}],"selected":"unstable"});
-        assert_eq!(channel(&report, false)["active"], "unstable");
+        assert_eq!(channel(&report, false)["active"], "dev");
+        report["selected"] = json!("test");
+        assert_eq!(channel(&report, false)["ready"], false);
+        report["selected"] = json!("dev");
+        assert_eq!(channel(&report, false)["active"], "dev");
+        assert_eq!(channel(&report, false)["ready"], true);
         assert_eq!(channel(&report, true)["ready"], false);
         report["repositories"][1]["enabled"] = json!(true);
         report["selected"] = json!("unknown");
@@ -122,10 +130,12 @@ mod tests {
         let report = json!({"schema":"org.uke.control.channel.v1","repositories":[{"enabled":true}],"selected":"unstable"});
         assert!(Task::Check.admitted(&report, false, false));
         assert!(!Task::Update.admitted(&report, true, false));
-        assert!(!Task::Channel("unstable").admitted(&report, false, true));
+        assert!(!Task::Channel("dev").admitted(&report, false, true));
         assert!(!Task::Channel("stable").admitted(&report, false, false));
         assert!(Task::Channel("stable").admitted(&report, false, true));
-        assert!(Task::Channel("unstable").admitted(&report, true, true));
+        assert!(Task::Channel("dev").admitted(&report, true, true));
+        assert_eq!(Task::parse("channel", Some("test")), None);
+        assert_eq!(Task::parse("channel", Some("unstable")), None);
         assert_eq!(Task::parse("check", Some("stable")), None);
         assert_eq!(Task::parse("channel", Some("stable\0extra")), None);
     }

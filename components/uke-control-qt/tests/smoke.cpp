@@ -31,6 +31,9 @@ private slots:
     using uke::client::Kind;
     for (const auto &action : uke::client::actions()) {
       auto values = uke::client::defaults(action);
+      // Stable is shared with the pinned reference, whose default was Test.
+      if (action.id == "channel.set" || action.id == "channel.preview")
+        values.at("channel") = "stable";
       for (const auto &parameter : action.parameters) {
         auto &value = values.at(parameter.id);
         if (!value.empty() || parameter.optional)

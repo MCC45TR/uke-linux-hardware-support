@@ -1,0 +1,40 @@
+{
+  "choices": [
+    {
+      "description": {
+        "en": "Use the managed stable COPR family.",
+        "tr": "Yönetilen kararlı COPR ailesini kullanır."
+      },
+      "title": {
+        "en": "Stable",
+        "tr": "Kararlı"
+      },
+      "value": "stable"
+    },
+    {
+      "description": {
+        "en": "Use signed development packages from the Dev repository.",
+        "tr": "Dev deposundaki imzalı geliştirme paketlerini kullanır."
+      },
+      "title": {
+        "en": "Dev",
+        "tr": "Dev"
+      },
+      "value": "dev"
+    }
+  ],
+  "default": "stable",
+  "description": {
+    "en": "Preview signed package and boot selection changes first. Switching channels is not a userspace rollback.",
+    "tr": "Önce imzalı paket ve boot seçimi değişikliklerini önizleyin. Kanal değiştirmek kullanıcı alanını geri alma işlemi değildir."
+  },
+  "id": "channel",
+  "kind": "choice",
+  "maximum": null,
+  "minimum": null,
+  "optional": false,
+  "title": {
+    "en": "Package channel",
+    "tr": "Paket kanalı"
+  }
+}

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.83.0
+Version:        1.83.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -71,7 +71,7 @@ BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
-Requires:       uke-control >= 3.78.0
+Requires:       ukectl >= 3.82.3
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -128,6 +128,9 @@ printf "%%s  %%s\n" 391dc108d3e1117f51c74878dfd46e734358c50c9ca8056efa60c8f1241b
 tar -xJf "%{SOURCE5}"
 printf "%%s  %%s\n" eb54aac200acecdcb65a3eebd2a7f31c37819c82e42c43e6b93ead7cf2087fb7 "%{SOURCE2}" | sha256sum -c --strict
 tar -xzf %{SOURCE2} -C ..
+catalog=../uke-control/ukectl/data/action-catalog.json
+jq -e --slurpfile parameter packaging/channel-parameter.json -f packaging/channel-catalog.jq "$catalog" > "$catalog.tmp"
+mv "$catalog.tmp" "$catalog"
 (
 cd native
 %cargo_prep
@@ -303,6 +306,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Wed Dec 16 2026 Uke Maintainers - 1.83.1-1
+- Recognize Dev for updates and use the Stable and Dev channel choices from ukectl.
+
 * Wed Dec 16 2026 Uke Maintainers - 1.83.0-1
 - Add paired charging limits, three flashlight levels and display and USB switches to Plasma.
 - Show the attached Pogo keyboard and connected Focus Pen.

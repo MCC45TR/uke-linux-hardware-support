@@ -237,6 +237,23 @@ fn executable(path: &CStr) -> bool {
     unsafe { libc::access(path.as_ptr(), libc::X_OK) == 0 }
 }
 
+#[test]
+fn channel_choices_follow_ukectl() {
+    let catalog = Catalog::load().unwrap();
+    for id in ["channel.set", "channel.preview"] {
+        for value in ["dev","stable"] {
+            let params = Parameters::from([("channel".into(), value.into())]);
+            let review = catalog.review(id, &params).unwrap();
+            assert_eq!(review.values(), &params);
+            assert!(review.arguments().iter().any(|arg| arg == value));
+        }
+        for legacy in ["test","unstable"] {
+            let params = Parameters::from([("channel".into(), legacy.into())]);
+            assert!(catalog.review(id, &params).is_err());
+        }
+    }
+}
+
 fn launch(id: &str, values: &str, phrase: &str, approved: bool) -> Result<Option<String>, String> {
     if unsafe { libc::geteuid() } == 0 {
         return Err("Run the graphical application as your normal session user.".into());
@@ -265,7 +282,13 @@ fn launch(id: &str, values: &str, phrase: &str, approved: bool) -> Result<Option
     }
     terminal.arg("/usr/libexec/uke-control/frontend-request").arg(review.action_id());
     for (key, value) in review.values() {
-        terminal.arg(format!("{key}={value}"));
+        // The installed frontend-request helper still validates the old
+        // spelling before passing the reviewed channel to ukectl.
+        if matches!(review.action_id(), "channel.set" | "channel.preview") && key == "channel" && value == "dev" {
+            terminal.arg("channel=unstable");
+        } else {
+            terminal.arg(format!("{key}={value}"));
+        }
     }
     terminal.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // The terminal launcher must not inherit any GUI descriptors.

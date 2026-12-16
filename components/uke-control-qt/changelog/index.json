@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.83.1",
+      "date": "2026-12-16",
+      "summary": "Dev channel updates",
+      "changes": [
+        "Show Stable and Dev in Software updates and recognize saved Unstable selections as Dev."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.83.0",
       "date": "2026-12-16",
       "summary": "Charging and device controls in the Plasma tray",
