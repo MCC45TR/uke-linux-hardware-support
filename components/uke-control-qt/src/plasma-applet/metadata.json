@@ -1,14 +1,14 @@
 {
   "KPlugin": {
     "Id": "org.senemos.uke.controls",
-    "Name": "Uke Tablet Controls",
-    "Name[tr]": "Uke Tablet Denetimleri",
-    "Description": "Tablet settings through uke-control",
-    "Description[tr]": "uke-control ile tablet ayarları",
-    "Icon": "input-tablet",
+    "Name": "Uke Control",
+    "Name[tr]": "Uke Control",
+    "Description": "Battery, brightness, rotation and flashlight",
+    "Description[tr]": "Pil, parlaklık, ekran döndürme ve el feneri",
+    "Icon": "org.uke.ControlQt",
     "Category": "System Information",
     "License": "GPL-3.0-or-later",
-    "Version": "1.0.0",
+    "Version": "1.82.0",
     "EnabledByDefault": true,
     "Authors": [{"Name": "Senemos Maintainers"}]
   },

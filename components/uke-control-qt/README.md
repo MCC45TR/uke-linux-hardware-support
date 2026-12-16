@@ -5,6 +5,14 @@ metadata, request validation, and observations with the terminal interface.
 The frontend uses original Kirigami and FormCard controls, the desktop palette,
 and inherited theme icons.
 
+## Plasma quick controls
+
+Add **Uke Control** in Plasma’s system tray settings or widget picker. The
+existing tray entry is preserved on upgrade. Tap the battery to open charging
+settings. Adjust the internal display, choose when it rotates or switch on
+the flashlight to choose Low or High. The menu opens Display, USB and
+Notification light in Uke Control.
+
 ## Android applications
 
 Open **Android applications** from Settings or System and updates. Choose

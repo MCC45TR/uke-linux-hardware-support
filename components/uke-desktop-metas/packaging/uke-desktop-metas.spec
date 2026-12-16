@@ -8,8 +8,6 @@ URL: https://github.com/MCC45TR/uke-linux-hardware-support/tree/main/components/
 Source0: %{name}-%{version}.tar.xz
 ExclusiveArch: aarch64
 BuildRequires: tar xz bash jq diffutils firewalld-filesystem firewalld libxml2
-BuildRequires: make gcc-c++ pkgconf-pkg-config pkgconfig(Qt6Gui) pkgconfig(Qt6Qml)
-BuildRequires: libplasma plasma5support kf6-kirigami
 Requires: uke-core-meta >= 1.0.0-3
 %description
 Desktop selection metadata for Uke. The base installs no graphical session.
@@ -23,8 +21,7 @@ Summary: Original Fedora Plasma applications for the Uke development platform
 Requires: (senemos-uke-linux-kernel-mainline >= 7.2.11-16 or senemos-uke-linux-kernel-mainline-singleboot >= 7.2.11-16)
 Requires(posttrans): firewalld
 Requires(postun): firewalld
-Recommends: uke-plasma-controls >= 1.0.0
-Requires: uke-control-gui-qt >= 1.0.0-3
+Requires: uke-control-gui-qt >= 1.82.0
 # Keep this optional selection independent of the Python-free console meta.
 # BEGIN ORIGINAL FEDORA PLASMA PACKAGES
 Requires: PackageKit
@@ -129,19 +126,6 @@ Select the separately packaged upstream Cutefish desktop. This removable
 metadata package enables no display manager and creates no account.
 Graphical login, first-account setup and tablet integration remain unqualified.
 
-%package -n uke-plasma-controls
-Summary: Removable Plasma system tray controls using uke-control
-License: GPL-3.0-or-later
-BuildArch: noarch
-Requires: uke-control >= 2.0.0
-Requires: plasma-workspace plasma5support polkit
-
-%description -n uke-plasma-controls
-Uke Tablet Controls for the original Fedora Plasma system tray. Every device
-request goes through uke-control. Unsupported controls remain unavailable.
-This independent RPM is recommended by the KDE selection and can be removed
-without removing the KDE meta package. No GNOME integration is included.
-
 %prep
 %setup -q
 %build
@@ -151,13 +135,10 @@ install -Dm644 src/cutefish.json %{buildroot}%{_datadir}/senemos/uke/desktops/cu
 install -Dm644 src/plasma.json %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
 install -Dm644 src/gnome.json %{buildroot}%{_datadir}/senemos/uke/desktops/gnome.json
 install -Dm644 src/uke-kdeconnect.xml %{buildroot}%{_prefix}/lib/firewalld/policies/uke-kdeconnect.xml
-install -d %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls
-cp -a src/plasma-applet/. %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/
 %check
 xmllint --nonet --noout --schema /usr/lib/firewalld/xmlschema/policy.xsd src/uke-kdeconnect.xml
 bash tests/plasma-profile.sh
 bash tests/cutefish-profile.sh
-%make_build test-applet-load
 
 %posttrans -n uke-kde-plasma-meta
 %firewalld_reload
@@ -185,11 +166,6 @@ fi
 %files -n uke-gnome-meta
 %license LICENSE
 %{_datadir}/senemos/uke/desktops/gnome.json
-
-%files -n uke-plasma-controls
-%license src/plasma-applet/LICENSE
-%doc src/plasma-applet/SOURCE.md
-%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/
 
 %changelog
 * Tue Nov 03 2026 Uke contributors - 1.0.0-37

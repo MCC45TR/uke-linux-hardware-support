@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.82.0",
+      "date": "2026-12-16",
+      "summary": "Quick controls in the Plasma tray",
+      "changes": [
+        "Check the battery, adjust screen brightness, choose a rotation mode and switch the flashlight between low and high.",
+        "Open charging, display, USB and notification light settings directly in Uke Control."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.81.0",
       "date": "2026-12-15",
       "summary": "Disk encryption during setup",

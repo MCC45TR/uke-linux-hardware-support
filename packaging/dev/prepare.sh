@@ -30,6 +30,8 @@ if [[ $name == uke-control ]]; then
     rpm2cpio "$input/$cbor" | (cd SOURCES; cpio -idm --quiet --no-preserve-owner '*libcbor-*.rpm')
     test -s SOURCES/libcbor-0.15.0-1.fc46.aarch64.rpm
     cp "$here/$name"/{dev-command,uke-dev.patch} "$data"/{archives,profiles,firmware-import} SOURCES/
+elif [[ $name == uke-core-meta ]]; then
+    install -m644 "$here/../../components/uke-desktop-metas/src/plasma.json" SOURCES/plasma.json
 elif [[ $name == uke-firmware ]]; then
     output=uke-firmware-303040
 fi

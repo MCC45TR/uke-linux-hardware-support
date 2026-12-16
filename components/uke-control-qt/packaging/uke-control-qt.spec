@@ -1,10 +1,15 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.81.0
+Version:        1.82.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
-License:        MIT
+License:        MIT AND GPL-3.0-or-later
+BuildRequires:  libplasma
+Requires:       (libplasma if plasma-workspace)
+Provides:       uke-plasma-controls = %{version}-%{release}
+Obsoletes:      uke-plasma-controls < 1.82.0
+Conflicts:      uke-kde-plasma-meta < 1.7.0
 Source0:        %{source_name}-%{version}.tar.gz
 Source1:        uke-control-client-source.tar.gz
 Source2:        uke-control-rust-client.tar.gz
@@ -104,6 +109,7 @@ Obsoletes:      uke-waydroid-installer < 1.6.0-8%{?dist}
 Obsoletes:      uke-control-gui-qt-tests < 1.6.0-7%{?dist}
 
 %description
+The Plasma tray applet shares display and flashlight controls with the Qt application.
 A native Qt 6 Kirigami frontend with a shared Rust client for Uke Control.
 Daily task pages provide typed requests, asynchronous observations and explicit
 review before applying guarded operations.
@@ -159,6 +165,11 @@ install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/QuickControls/libuke_quick_controls.so
+test -s %{buildroot}%{_datadir}/locale/tr/LC_MESSAGES/plasma_applet_org.senemos.uke.controls.mo
+jq -e '.KPlugin.Id == "org.senemos.uke.controls" and .KPlugin.Version == "%{version}" and ."X-Plasma-NotificationArea"' %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/metadata.json
+msgfmt --check --check-format -o /dev/null po/tr/plasma_applet_org.senemos.uke.controls.po
+QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
@@ -237,6 +248,13 @@ for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}
 done
 
 %files
+%{_libdir}/qt6/qml/org/uke/QuickControls/
+%dir %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/
+%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/contents/
+%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/metadata.json
+%doc %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/SOURCE.md
+%{_datadir}/locale/*/LC_MESSAGES/plasma_applet_org.senemos.uke.controls.mo
+%license %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/LICENSE
 %{_bindir}/uke-o82-white-balance
 %{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 %license %{_licensedir}/uke-o82-white-balance/
@@ -285,6 +303,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Wed Dec 16 2026 Uke Maintainers - 1.82.0-1
+- Ship Plasma quick controls with the Qt frontend and share its display and torch clients.
+
 * Tue Dec 15 2026 Uke Maintainers - 1.81.0-1
 - Confirm disk encryption in Plasma Setup on eligible factory images.
 

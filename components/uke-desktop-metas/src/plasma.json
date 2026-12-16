@@ -98,8 +98,7 @@
     "xsettingsd"
   ],
   "recommended_device_packages": [
-    "krdp",
-    "uke-plasma-controls"
+    "krdp"
   ],
   "removable_recommendations": true,
   "default_input_method": "org.uke.PlasmaKeyboardRust.desktop"

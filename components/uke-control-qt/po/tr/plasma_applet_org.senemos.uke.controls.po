@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.82.0\n"
+"Language: tr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Battery, display and flashlight"
+msgstr "Pil, ekran ve el feneri"
+
+msgid "Battery"
+msgstr "Pil"
+
+msgid "%1%"
+msgstr "%%1"
+
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+msgid "On battery"
+msgstr "Pilde"
+
+msgid "Fully charged"
+msgstr "Tam dolu"
+
+msgid "Battery and charging"
+msgstr "Pil ve şarj"
+
+msgid "%1 · %2"
+msgstr "%1 · %2"
+
+msgid "Open charging settings"
+msgstr "Şarj ayarlarını aç"
+
+msgid "Refresh"
+msgstr "Yenile"
+
+msgid "More settings"
+msgstr "Diğer ayarlar"
+
+msgid "Display"
+msgstr "Ekran"
+
+msgid "USB"
+msgstr "USB"
+
+msgid "Notification light"
+msgstr "Bildirim ışığı"
+
+msgid "Some controls did not respond. Refresh to try again."
+msgstr "Bazı denetimler yanıt vermedi. Yenileyip tekrar deneyin."
+
+msgid "Screen brightness"
+msgstr "Ekran parlaklığı"
+
+msgid "Unavailable"
+msgstr "Kullanılamıyor"
+
+msgid "Automatic brightness"
+msgstr "Otomatik parlaklık"
+
+msgid "Automatic rotation"
+msgstr "Otomatik döndürme"
+
+msgid "Always"
+msgstr "Her zaman"
+
+msgid "Only in tablet mode"
+msgstr "Yalnızca tablet modunda"
+
+msgid "Never"
+msgstr "Hiçbir zaman"
+
+msgid "Reading…"
+msgstr "Okunuyor…"
+
+msgid "Flashlight"
+msgstr "El feneri"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "Cover closed"
+msgstr "Kapak kapalı"
+
+msgid "Cover open"
+msgstr "Kapak açık"
+
+msgid "Open Uke Control"
+msgstr "Uke Control’ü aç"
