@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.85.1",
+      "date": "2026-12-16",
+      "summary": "VRR selector sizing",
+      "changes": [
+        "Keep the VRR selector size stable when opening the Plasma widget."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.85.0",
       "date": "2026-12-16",
       "summary": "Variable refresh rate in Plasma",

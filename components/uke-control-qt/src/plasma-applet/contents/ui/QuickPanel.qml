@@ -267,7 +267,12 @@ PC.ScrollView {
             PC.ComboBox {
                 id: vrr
                 objectName: "vrrPolicy"
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                // Plasma’s editable text measures itself against the allocated width.
+                FontMetrics { id: vrrFont; font: vrr.font }
+                implicitHeight: Math.max(view.targetSize, Math.ceil(vrrFont.height) + topPadding + bottomPadding)
+                implicitWidth: Math.max(Kirigami.Units.gridUnit * 8,
+                    Math.ceil(Math.max(...model.map(option => vrrFont.advanceWidth(option.label)),
+                        vrrFont.advanceWidth(tr.i18n("Unavailable")))) + leftPadding + rightPadding)
                 Layout.minimumWidth: 0
                 Layout.minimumHeight: view.targetSize
                 Accessible.name: tr.i18n("Variable refresh rate")

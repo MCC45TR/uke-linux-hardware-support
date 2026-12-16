@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.85.0
+Version:        1.85.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -308,6 +308,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Wed Dec 16 2026 Uke Maintainers - 1.85.1-1
+- Stabilize VRR selector sizing in the Plasma popup.
+
 * Wed Dec 16 2026 Uke Maintainers - 1.85.0-1
 - Select the internal display VRR policy from the Plasma applet.
 
