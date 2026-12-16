@@ -5,11 +5,11 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.81.0
-+%global uke_control_version 3.82.1
++%global uke_control_version 3.82.2
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
-@@ -621,6 +621,18 @@
+@@ -621,6 +621,19 @@
  Requires: /usr/bin/mpv /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/timeout
  Source9914: uke-control-battery-gauge.patch
  Source9918: uke-control-hwkm-root.patch
@@ -19,6 +19,7 @@
 +Source9923: profiles
 +Source9924: uke-dev.patch
 +Source9925: dev-command
++Source9926: 76-uke-mi-fc2.rules
 +Requires: glibc-common
 +Requires: uke-oem-firmware >= 1.0.0
 +BuildRequires: fedora-gpg-keys binutils cpio glibc-common
@@ -28,7 +29,7 @@
  Provides: uke-control(hwkm-root-v1) = 1
  BuildRequires: pkgconfig(gstreamer-app-1.0) pkgconfig(gstreamer-video-1.0)
  BuildRequires: pkgconfig(opencv4) pkgconfig(pam)
-@@ -1554,6 +1566,28 @@
+@@ -1554,6 +1567,28 @@
  grep -Fq 'led notifications --help' src/help.rs
  grep -Fq 'pub mod led_notifications;' src/lib.rs
  )
@@ -57,7 +58,7 @@
  %build
  make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
  (
-@@ -1889,6 +1923,18 @@
+@@ -1889,6 +1924,18 @@
  
  %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
  %install
@@ -76,7 +77,16 @@
  install -Dm644 %{_builddir}/ukectl/notification-light/uke-control-notification-light.service %{buildroot}%{_userunitdir}/uke-control-notification-light.service
  mkdir -p %{buildroot}%{_userunitdir}/graphical-session.target.wants
  ln -s ../uke-control-notification-light.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/
-@@ -2408,6 +2454,35 @@
+@@ -1925,7 +1972,7 @@
+     install -Dpm755 "$mi_fc2/$tool" "%{buildroot}%{_libexecdir}/uke-control/$tool"
+ done
+ install -Dpm644 "$mi_fc2/uke-mi-fc2.service" %{buildroot}%{_unitdir}/uke-mi-fc2.service
+-install -Dpm644 "$mi_fc2/76-uke-mi-fc2.rules" %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
++install -Dpm644 "%{SOURCE9926}" %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
+ cache=%{_builddir}/uke-shader-cache-1.8.1
+ install -Dpm755 "$cache/src/uke-shader-cache" %{buildroot}%{_bindir}/uke-shader-cache
+ install -Dpm644 "$cache/LICENSE" %{buildroot}%{_licensedir}/uke-shader-cache/LICENSE
+@@ -2408,6 +2455,35 @@
  install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
  %check
  (
@@ -112,7 +122,19 @@
  cd %{_builddir}/ukectl
  cargo test --offline --release --lib led_
  timeout 30 dbus-run-session -- cargo test --offline --release --lib notification_session -- --ignored
-@@ -5326,6 +5401,12 @@
+@@ -2468,6 +2544,11 @@
+ %{buildroot}%{_libexecdir}/uke-control/face-unlock check-models %{buildroot}%{_datadir}/uke-control/face-unlock
+ nm -D --defined-only %{buildroot}%{_pam_moduledir}/pam_uke_face_unlock.so | grep -w pam_sm_authenticate
+ mi_fc2=%{_builddir}/uke-mi-fc2
++rules=%{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
++cmp %{SOURCE9926} "$rules"
++grep -F 'ENV{SYSTEMD_ALIAS}' "$rules" | grep -F 'ACTION!="remove"' | grep -F 'TAG+="systemd"'
++test "$(grep -Fc 'ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"' "$rules")" = 2
++if grep -F 'ENV{SYSTEMD_WANTS}' "$rules" | grep -Fv 'ACTION=="add"'; then exit 1; fi
+ udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
+@@ -5326,6 +5407,12 @@
  fi
  
  %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
@@ -125,10 +147,13 @@
  %{_userunitdir}/uke-control-notification-light.service
  %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
  %{_libdir}/gstreamer-1.0/libgstukejoc.so
-@@ -5714,6 +5795,9 @@
+@@ -5714,6 +5801,12 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.2-1
++- Keep the Type-C partner device active across PD updates during MI FC2 verification.
++
 +* Tue Dec 15 2026 Uke Linux Maintainers - 3.82.1-1
 +- Select Uke Dev, import verified firmware offline and supply the Rawhide CBOR ABI.
 +

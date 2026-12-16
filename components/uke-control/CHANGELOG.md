@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.82.2 — 2026-12-16
+
+Keep the Xiaomi MI FC2 verifier running when USB-C power delivery updates
+the connected device. Unplugging the cable still stops verification.
+
 ## 3.78.0 — 2026-12-12
 
 Add an optional notification light for GNOME and Plasma. Choose the colour,

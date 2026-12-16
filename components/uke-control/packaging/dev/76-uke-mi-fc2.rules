@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# PD updates replace udev properties while the same partner is still present.
+# Keep the BindsTo device alive, but request the verifier only on attachment.
+SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", ACTION!="remove", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/subsystem/typec/devices/port0-partner"
+SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", ACTION=="add", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
+ACTION=="add", SUBSYSTEM=="misc", KERNEL=="uke-mi-fc2", TEST=="/sys/class/typec/port0-partner", TAG+="systemd", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
