@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Use the same sensor descriptors as the installed Rust backend. The release
+# patch is folded into the base catalog on newer branches.
+set -euo pipefail
+src=$(realpath -e "$1")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+file=ukectl/data/action-catalog.json
+install -Dm644 "$src/$file" "$work/$file"
+if ! grep -Fq '"sensors.inventory"' "$work/$file"; then
+    sed -n '1p;2,/^diff --git/{ /^diff --git/!p; }' "$src/packaging/releases/3.47.0/uke-selected-sensor-observation.patch" |
+        patch --quiet --fuzz=0 --batch -p1 -d "$work"
+fi
+cat "$work/$file"

@@ -55,7 +55,8 @@ bool confirmAccount(Input &input, const char *id) {
 
 int main(int argc, char **argv) {
     if (argc != 2 || geteuid() || isatty(0)) return 1;
-    if (std::string_view(argv[1]) != "encrypt" || !getenv("PKEXEC_UID")) return 1;
+    const std::string_view action = argv[1];
+    if ((action != "encrypt" && action != "decrypt") || !getenv("PKEXEC_UID")) return 1;
     utsname system{};
     if (uname(&system) || strchr(system.release, '/')) return 1;
     const std::string tool = std::string("/usr/libexec/senemos-uke/") + system.release + "/root-setup";
@@ -73,12 +74,14 @@ int main(int argc, char **argv) {
         size += n;
     }
     if (size < 12 || size > 4096 || memchr(input.bytes, 0, size)) return 75;
-    if (!confirmAccount(input, getenv("PKEXEC_UID"))) return 75;
+    // Decryption uses the original recovery password, verified against the
+    // LUKS key slot by the running kernel's root-setup before scheduling work.
+    if (action == "encrypt" && !confirmAccount(input, getenv("PKEXEC_UID"))) return 75;
     int pipefd[2];
     if (pipe(pipefd) || write(pipefd[1], input.bytes, size) != static_cast<ssize_t>(size) ||
         close(pipefd[1]) || dup2(pipefd[0], 0) < 0 || close(pipefd[0])) return 1;
     explicit_bzero(input.bytes, sizeof input.bytes);
     if (clearenv()) return 1;
-    execl(tool.c_str(), tool.c_str(), "encrypt", nullptr);
+    execl(tool.c_str(), tool.c_str(), action.data(), nullptr);
     return 1;
 }

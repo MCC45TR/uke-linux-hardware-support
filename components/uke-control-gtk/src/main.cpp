@@ -2,6 +2,9 @@
 #include "client-access.hpp"
 #include "fixture.hpp"
 #include "encryption.hpp"
+#include "sections.hpp"
+#include "validation.hpp"
+#include "tools.hpp"
 #include <adwaita.h>
 #include <algorithm>
 #include <functional>
@@ -185,51 +188,7 @@ void observations(const Json::Value &value, const std::string &path,
     text = text.substr(0, 4096) + "… (see raw observation)";
   rows.emplace_back(path.empty() ? "Observation" : path, std::move(text));
 }
-struct Section {
-  const char *title;
-  const char *icon;
-  const char *summary;
-  std::vector<std::string> ids;
-};
-const std::vector<Section> sections{
-    {"Status",
-     "computer-symbolic",
-     "A clear view of your device. Readings are collected only when you ask.",
-     {"status", "overview.workload", "hardware.status", "firmware.status"}},
-    {"Power",
-     "battery-symbolic",
-     "Battery readings, charging policy and sleep permissions.",
-     {"overview.battery", "charge.status", "charge.admission", "charge.plan",
-      "charge.mode", "charge.limit", "wake.status", "wake.set",
-      "overview.sleep"}},
-    {"Display & lights",
-     "video-display-symbolic",
-     "Display links, desktop controls and the built-in lights.",
-     {"overview.display", "display.bits", "desktop.status", "desktop.plasma",
-      "desktop.rotation", "desktop.brightness", "flashlight.status",
-      "flashlight.state", "flashlight.level", "led.status", "led.color",
-      "led.auto"}},
-    {"Connections",
-     "network-wired-symbolic",
-     "USB, wired networking and NFC. Provider availability is always explicit.",
-     {"usb.status", "usb.watch", "usb.role", "usb.power", "ethernet.status",
-      "ethernet.profile", "nfc.status", "nfc.state", "cdc.session"}},
-    {"Audio & sensors",
-     "audio-speakers-symbolic",
-     "Inspect audio routes, microphones, cameras and available sensor data.",
-     {"overview.audio", "microphone.status", "microphone.select",
-      "overview.camera", "sensors.list", "sensors.once", "sensors.watch"}},
-    {"Updates",
-     "software-update-available-symbolic",
-     "Inspect package state and preview transactions before making changes.",
-     {"channel.status", "overview.updates", "channel.preview", "channel.set",
-      "update.preview", "update.apply", "channel.sync-preview",
-      "channel.sync"}},
-    {"Advanced",
-     "applications-engineering-symbolic",
-     "All backend actions, including guarded maintenance and private "
-     "diagnostics.",
-     {}}};
+using uke::gtkui::sections;
 struct Field {
   const c::Parameter *parameter;
   GtkWidget *widget;
@@ -350,7 +309,11 @@ private:
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(sidebar_),
                                     GTK_SELECTION_SINGLE);
     gtk_widget_add_css_class(sidebar_, "navigation-sidebar");
-    append(sidebar_box, sidebar_);
+    auto *navigation = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(navigation),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_vexpand(navigation,true);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(navigation),sidebar_);
+    append(sidebar_box, navigation);
     for (const auto &s : sections) {
       auto *row = gtk_list_box_row_new();
       auto *line = box(GTK_ORIENTATION_HORIZONTAL, 12);
@@ -443,7 +406,7 @@ private:
         gtk_list_box_get_row_at_index(GTK_LIST_BOX(sidebar_), 0));
     if (!initial_.empty())
       safe([this] {
-        int target = 6;
+        int target = static_cast<int>(sections.size()) - 1;
         for (std::size_t index = 0; index < sections.size() - 1; ++index)
           if (std::find(sections[index].ids.begin(), sections[index].ids.end(),
                         initial_) != sections[index].ids.end()) {
@@ -515,17 +478,19 @@ private:
           "suggested-action");
       gtk_widget_set_halign(read, GTK_ALIGN_START);
       append(hero, read);
-      if (!fixture_ && !read_only_ && !smoke_ && uke::gtkui::can_offer_encryption()) {
-        auto *encrypt = button("Encrypt Linux disk…", [this] {
-          uke::gtkui::review_encryption(window_);
-        });
-        gtk_widget_set_halign(encrypt, GTK_ALIGN_START);
-        append(hero, encrypt);
-      }
       append(content_, card);
     }
+    if ((section_ == 0 || section_ == 7) && !fixture_ && !read_only_ && !smoke_ &&
+        uke::gtkui::can_offer_encryption()) {
+      auto *encrypt = button(uke::gtkui::encrypted_root() ? "Decrypt Linux disk…" :
+                             "Encrypt Linux disk…", [this] { uke::gtkui::review_encryption(window_); });
+      gtk_widget_set_halign(encrypt, GTK_ALIGN_START);
+      append(content_, encrypt);
+    }
+    uke::gtkui::add_tools(window_, content_, section_, fixture_ || smoke_, read_only_);
+    if (section_ == 9) return;
     search_ = gtk_search_entry_new();
-    gtk_widget_set_tooltip_text(search_, section_ == 6 ? "Search all actions"
+    gtk_widget_set_tooltip_text(search_, section_ == static_cast<int>(sections.size()) - 1 ? "Search all actions"
                                                        : "Filter this page");
     gtk_editable_set_text(GTK_EDITABLE(search_), "");
     append(content_, search_);
@@ -546,7 +511,7 @@ private:
     std::string filter = lower(gtk_editable_get_text(GTK_EDITABLE(search_)));
     unsigned count = 0;
     std::vector<const c::Action *> ordered;
-    if (section_ == 6) {
+    if (section_ == static_cast<int>(sections.size()) - 1) {
       for (const auto &action : c::actions())
         ordered.push_back(&action);
     } else {
@@ -556,7 +521,7 @@ private:
     for (const auto *item : ordered) {
       const auto &a = *item;
       if (!filter.empty() &&
-          lower(a.title.en + " " + a.description.en + " " + a.id)
+          lower(a.title.en + " " + a.description.en + " " + a.title.tr + " " + a.description.tr + " " + a.id)
                   .find(filter) == std::string::npos)
         continue;
       auto *row = adw_action_row_new();
@@ -706,6 +671,12 @@ private:
         }
         gtk_widget_set_valign(input, GTK_ALIGN_CENTER);
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), input);
+        if (p.kind == c::Kind::color) uke::gtkui::color_button(row,input);
+        if ((p.kind == c::Kind::path || p.kind == c::Kind::absolute_path) &&
+            a.id != "charge.night-schedule" && a.id != "sensors.sample")
+          uke::gtkui::file_button(row,input,a.id == "snapshot.save" || a.id == "snapshot.save-all");
+        if (a.id == "charge.night-schedule" && p.id == "wake")
+          gtk_entry_set_placeholder_text(GTK_ENTRY(input),"HH:MM");
         adw_action_row_set_activatable_widget(ADW_ACTION_ROW(row), input);
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), row);
         fields_.push_back({&p, input, explanation});
@@ -833,7 +804,7 @@ private:
     if (!current_ || current_->effect != c::Effect::read ||
         current_->presentation != c::Presentation::capture)
       throw std::runtime_error("Only captured observations can run here");
-    auto plan = c::plan(current_->id, values());
+    auto plan = uke::gtkui::checked_plan(current_->id, values());
     cancel();
     last_read_ = current_->id;
     last_values_ = plan.values;
@@ -964,7 +935,7 @@ private:
     append(output_, refresh);
   }
   void review() {
-    auto plan = c::plan(current_->id, values());
+    auto plan = uke::gtkui::checked_plan(current_->id, values());
     const bool blocked = fixture_ || read_only_;
     auto *dialog = gtk_window_new();
     review_window_ = dialog;
@@ -1035,8 +1006,7 @@ private:
             if (!required.empty() &&
                 required != gtk_editable_get_text(GTK_EDITABLE(confirmation)))
               throw std::runtime_error("Confirmation does not match");
-            auto result = uke::frontend::launch_terminal(plan.action_id,
-                                                         plan.values, true);
+            auto result = uke::gtkui::launch_reviewed(plan);
             if (!result.launched)
               throw std::runtime_error(result.error);
             gtk_window_destroy(GTK_WINDOW(dialog));
@@ -1100,6 +1070,13 @@ private:
       }
       switch (smoke_step_) {
       case 0:
+        for (int index = 0; index < static_cast<int>(sections.size()); ++index) {
+          section_ = index;
+          show_section();
+        }
+        section_ = 0;
+        for (const auto &a : c::actions()) open(a.id);
+        show_section();
         open("status");
         start_read();
         ++smoke_step_;
@@ -1204,11 +1181,16 @@ int main(int argc, char **argv) {
       readonly = true;
     else if (arg == "--smoke-test")
       smoke = true;
+    else if (arg == "--version") { std::cout << "Uke Control GTK " UKE_CONTROL_GTK_VERSION "\n"; return 0; }
+    else if (arg == "--list-actions") {
+      for (const auto &a : c::actions()) std::cout << a.id << "\n";
+      return 0;
+    }
     else if (arg == "--help") {
       std::cout
           << "Uke Control GTK\nUsage: uke-control-gtk [--fixture FILE] "
-             "[--read-only] [--start ACTION]\nCaptured observations are "
-             "asynchronous. Changes require review and terminal handoff.\n";
+             "[--read-only] [--start ACTION] [--version] [--list-actions]\nCaptured observations are "
+             "asynchronous. Changes require explicit review.\n";
       return 0;
     } else {
       std::cerr << "Unknown or incomplete option: " << arg << '\n';

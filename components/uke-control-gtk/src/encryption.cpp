@@ -4,6 +4,7 @@
 #include <string>
 #include <sys/mman.h>
 #include <sys/utsname.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace uke::gtkui {
@@ -29,7 +30,7 @@ void complete(GObject *process, GAsyncResult *result, gpointer data) {
     notify(parent, "Restart requested", "Keep the device connected to power.");
   else
     notify(parent, "Encryption request did not complete",
-           "Check authorization, your account password, power and both boot slots. "
+           "Check authorization, the password, power and both boot slots. "
            "Check the disk state before trying again.");
   g_object_unref(parent);
 }
@@ -46,7 +47,8 @@ struct Secret {
 void respond(AdwAlertDialog *dialog, const char *response, gpointer data) {
   auto *parent = GTK_WIDGET(data);
   auto *entry = GTK_EDITABLE(adw_alert_dialog_get_extra_child(dialog));
-  if (strcmp(response, "encrypt") || g_object_get_data(G_OBJECT(parent), pending) ||
+  const char *action = encrypted_root() ? "decrypt" : "encrypt";
+  if (strcmp(response, action) || g_object_get_data(G_OBJECT(parent), pending) ||
       !can_offer_encryption()) {
     gtk_editable_set_text(entry, "");
     return;
@@ -55,7 +57,7 @@ void respond(AdwAlertDialog *dialog, const char *response, gpointer data) {
   size_t length = strlen(text);
   if (length < 12 || length > sizeof(Secret)) {
     gtk_editable_set_text(entry, "");
-    notify(parent, "Password length", "The account password must be 12 to 4096 bytes.");
+    notify(parent, "Password length", "The password must be 12 to 4096 bytes.");
     return;
   }
   auto *secret = g_new(Secret, 1);
@@ -69,7 +71,7 @@ void respond(AdwAlertDialog *dialog, const char *response, gpointer data) {
   gtk_editable_set_text(entry, "");
   GBytes *input = g_bytes_new_with_free_func(secret->bytes, length, Secret::clear, secret);
   auto *child = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE, nullptr,
-      "/usr/bin/pkexec", "--disable-internal-agent", helper, "encrypt", nullptr);
+      "/usr/bin/pkexec", "--disable-internal-agent", helper, action, nullptr);
   if (child) {
     g_object_set_data(G_OBJECT(parent), pending, GINT_TO_POINTER(1));
     g_subprocess_communicate_async(child, input, nullptr, complete, g_object_ref(parent));
@@ -81,11 +83,17 @@ void respond(AdwAlertDialog *dialog, const char *response, gpointer data) {
 }
 } // namespace
 
+bool encrypted_root() {
+  struct stat mapping{}, root{};
+  return !stat("/dev/mapper/uke-root", &mapping) && S_ISBLK(mapping.st_mode) &&
+         !stat("/", &root) && mapping.st_rdev == root.st_dev;
+}
+
 bool can_offer_encryption() {
   utsname system{};
   if (uname(&system) || strchr(system.release, '/') || geteuid() == 0 ||
       access(helper, X_OK) || access("/dev/uke-hwkm-luks", F_OK) ||
-      !access("/dev/mapper/uke-root", F_OK))
+      (!access("/dev/mapper/uke-root", F_OK) && !encrypted_root()))
     return false;
   const auto setup = std::string("/usr/libexec/senemos-uke/") + system.release + "/root-setup";
   return !access(setup.c_str(), X_OK);
@@ -94,19 +102,24 @@ bool can_offer_encryption() {
 void review_encryption(GtkWidget *parent) {
   if (g_object_get_data(G_OBJECT(parent), pending) || !can_offer_encryption())
     return;
+  bool decrypt = encrypted_root();
   auto *dialog = ADW_ALERT_DIALOG(adw_alert_dialog_new(
-      "Encrypt Linux disk and restart?",
+      decrypt ? "Decrypt Linux disk and restart?" : "Encrypt Linux disk and restart?",
+      decrypt ? "Decryption removes protection at rest. Back up your files first. "
+      "Use the original recovery password. Both boot slots must be compatible. "
+      "Charge to at least 80% and keep external power connected." :
       "Back up your data first. Both boot slots need compatible kernels. "
       "Connect power, charge to at least 80% and keep power connected.\n\n"
       "Use your account password (at least 12 bytes). Keep it for recovery "
       "even if you change your login password later. Hardware unlocks the disk "
       "at boot. An unlocked bootloader limits protection."));
   auto *entry = gtk_password_entry_new();
-  g_object_set(entry, "placeholder-text", "Account password", nullptr);
+  g_object_set(entry, "placeholder-text", decrypt ? "Recovery password" : "Account password", nullptr);
   adw_alert_dialog_set_extra_child(dialog, entry);
   adw_alert_dialog_add_response(dialog, "cancel", "Cancel");
-  adw_alert_dialog_add_response(dialog, "encrypt", "Encrypt and Restart");
-  adw_alert_dialog_set_response_appearance(dialog, "encrypt", ADW_RESPONSE_DESTRUCTIVE);
+  const char *action = decrypt ? "decrypt" : "encrypt";
+  adw_alert_dialog_add_response(dialog, action, decrypt ? "Decrypt and Restart" : "Encrypt and Restart");
+  adw_alert_dialog_set_response_appearance(dialog, action, ADW_RESPONSE_DESTRUCTIVE);
   adw_alert_dialog_set_default_response(dialog, "cancel");
   adw_alert_dialog_set_close_response(dialog, "cancel");
   g_signal_connect_object(dialog, "response", G_CALLBACK(respond), parent, G_CONNECT_DEFAULT);

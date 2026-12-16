@@ -1,0 +1,23 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Reuse the original device checks, excluding the Qt session and FFI adapters.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sha256sum -c --strict native/inputs.sha256
+tar -xJf referances/control-providers-1.82.1.tar.xz src data native/src uke-control/ukectl/src/process.rs changelog/index.json
+mv uke-control/ukectl/src/process.rs native/src/process.rs
+sed -i '/^mod qt;$/d' native/src/resource.rs
+sed -i '/^mod desktop;$/d; /^mod runner;$/d' native/src/waydroid.rs
+sed -i 's/use ukectl::process/use crate::process/' native/src/waydroid/system.rs
+sed -i 's/uke_control_qt_native::/uke_gtk_providers::/g' native/src/bin/*.rs
+sed -i 's/uke-waydroid-install@/uke-gtk-waydroid-install@/g' native/src/waydroid/system.rs
+sed -i 's/uke-usb-protection.service/uke-gtk-usb-protection.service/g' src/usb-protection.cpp
+for service in usb-protection waydroid-install@; do
+    sed 's|/uke-control-qt/|/uke-control-gtk/|g' "data/uke-$service.service" >"data/uke-gtk-$service.service"
+done
+# The two desktops share the USB state. Only one monitor may own the device.
+sed -i '/^\[Unit\]/a ConditionPathExists=!/usr/libexec/uke-control-qt/usb-protection' data/uke-gtk-usb-protection.service
+for name in qt-boot-selector qt-kernel-information frequency-control resource-control wet-touch-filter waydroid-installer usb-protection; do
+    sed -E 's|/uke-control-qt/|/uke-control-gtk/|g; s/org\.senemos\.uke\.(qt-)?/org.senemos.uke.gtk-/g; s/auth_admin_keep/auth_admin/g' \
+        "data/org.senemos.uke.$name.policy" >"data/org.senemos.uke.gtk-${name#qt-}.policy"
+done

@@ -3,7 +3,7 @@
 <policyconfig>
   <vendor>Senemos</vendor>
   <action id="org.senemos.uke.gtk-root-encryption">
-    <description>Encrypt the Linux root filesystem and restart</description>
+    <description>Change Linux root encryption and restart</description>
     <description xml:lang="tr">Linux disk şifrelemesini değiştir ve yeniden başlat</description>
     <message>Authentication is required to change Linux disk encryption and restart.</message>
     <message xml:lang="tr">Linux disk şifrelemesini değiştir ve yeniden başlatmak için kimlik doğrulaması gerekiyor.</message>

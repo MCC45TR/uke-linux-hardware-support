@@ -17,7 +17,8 @@ srpm: validate
 	mkdir -p "$$top"/{BUILD,BUILDROOT,RPMS,SRPMS,SOURCES,SPECS}
 	bash "$(CONTROL_SOURCE)/packaging/client-source-kit.sh" "$(CONTROL_SOURCE)" \
 	  "$$top/SOURCES/uke-control-client-source.tar.gz" "$(SOURCE_DATE_EPOCH)" "$(CONTROL_VERSION)"
-	tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner -czf "$$top/SOURCES/$(package)-$(version).tar.gz" --transform 's,^,$(package)-$(version)/,' LICENSE README.md CMakeLists.txt Makefile src tests data $(package).spec
+	tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner -czf "$$top/SOURCES/$(package)-$(version).tar.gz" --transform 's,^,$(package)-$(version)/,' LICENSE README.md CMakeLists.txt Makefile src tests data referances native $(package).spec
+	bash src/catalog-input "$(CONTROL_SOURCE)" > "$$top/SOURCES/action-catalog.json"
 	cp $(package).spec "$$top/SPECS/"
 	rpmbuild -bs --nodeps --target $(TARGET_ARCH) --define '_buildhost uke-builder' --define "_topdir $$top" "$$top/SPECS/$(package).spec"
 	mkdir -p "$(outdir)"
