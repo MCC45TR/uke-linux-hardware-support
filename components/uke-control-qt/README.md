@@ -37,14 +37,6 @@ separate from successful installation. Original Fedora Waydroid retains its
 upstream Python helpers under the existing distribution-package exception; no
 project Python or on-device SDK/compiler is added.
 
-## Updates and installation
-
-The update panel offers Stable and Dev. Existing unstable preferences map to
-Dev without changing the running kernel name. The installed image name comes
-from its profile when present. It describes the original installation and
-does not authorize a partition change. Keep the staging and rollback settings
-appropriate for the installed kernel.
-
 ## Everyday settings
 
 Home contains six category tiles: Battery and charging, Display and lights,
@@ -185,3 +177,19 @@ Zram, uclamp, scheduler extensions, DAMON and I/O caps need corresponding kernel
 support and separately qualified controllers. An advertised suspend mode is
 not a physical suspend qualification. The interface never invents GPU load or
 starts an external scheduler automatically.
+
+### USB data restrictions
+
+Open USB management in Uke Control. Both switches default to off and
+require administrator authentication. Disconnect accessories and stop
+USB serial mode before enabling charge-only mode. This setting takes
+precedence over lock protection. Reconnect accessories after unlocking.
+
+On the POCO Pad X1 the service watches logind and USB events. A missing
+or inactive local user session is treated as locked. It applies the Linux
+USB authorization default for existing and future host controllers and
+pauses bound USB gadget functions. It preserves existing host devices on
+lock and restores the original defaults when released. Keep USBGuard and
+other USB policy managers separate. These controls do not disable charging,
+DisplayPort alternate mode, firmware interfaces or recovery. They apply
+after the service starts, with no pre-boot or hardware isolation guarantee.

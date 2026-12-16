@@ -1,0 +1,13 @@
+[Unit]
+Description=Verify the first Plasma account for Uke disk encryption
+ConditionPathExists=/etc/uke-first-encryption
+ConditionPathExists=!/etc/plasma-setup-done
+ConditionPathExists=!/run/uke-hwkm-active
+
+[Service]
+Type=exec
+StandardInput=socket
+StandardOutput=null
+ExecStart=/usr/libexec/uke-control-qt/root-encryption first-setup
+UMask=0077
+LimitCORE=0

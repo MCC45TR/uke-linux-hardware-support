@@ -93,12 +93,12 @@ mod tests {
 
     #[test]
     fn uses_the_same_fixed_package_contract_and_external_authorization_agent() {
-        let command = command(Task::Channel("dev"));
+        let command = command(Task::Channel("test"));
         let native = command.as_std();
         assert_eq!(native.get_program(), "/usr/bin/pkexec");
-        assert!(native.get_args().eq(["--disable-internal-agent", "/usr/libexec/uke-control-qt/package-task", "channel", "dev"].map(OsStr::new)));
-        assert_eq!(Task::from_words(&["channel".into(), "dev".into()]).unwrap().control_arguments(),
-            ["channel", "select", "dev", "--yes"]);
+        assert!(native.get_args().eq(["--disable-internal-agent", "/usr/libexec/uke-control-qt/package-task", "channel", "test"].map(OsStr::new)));
+        assert_eq!(Task::from_words(&["channel".into(), "test".into()]).unwrap().control_arguments(),
+            ["channel", "select", "test", "--yes"]);
     }
 
     #[test]

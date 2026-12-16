@@ -21,6 +21,20 @@ TestCase {
         state.faceUnlock = {}
         panel.readOnly = false
     }
+    function test_waitForAuthorization() {
+        const progress = findChild(panel, "faceEnrollmentProgress")
+        state.faceUnlock = {available:true, guided:true, busy:true, instructions:"Authenticate"}
+        compare(progress.indeterminate, false)
+        compare(progress.value, 0)
+        const waiting = findChild(panel, "faceWaitingIcon")
+        verify(waiting && waiting.visible)
+        compare(findChild(panel, "faceInstructionText").text, "Authenticate")
+        state.faceUnlock = {available:true, guided:true, busy:true, preview:"frame", accepted:1}
+        verify(!waiting.visible)
+        compare(progress.value, 1)
+        state.faceUnlock = {available:true, busy:false}
+        verify(!waiting.visible)
+    }
     function test_movement() {
         const toggle = findChild(panel, "faceRequireMotion")
         const progress = findChild(panel, "faceEnrollmentProgress")

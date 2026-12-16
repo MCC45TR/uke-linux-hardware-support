@@ -1,0 +1,15 @@
+[Unit]
+Description=Uke disk enrollment during Plasma Setup
+ConditionPathExists=/etc/uke-first-encryption
+ConditionPathExists=!/etc/plasma-setup-done
+ConditionPathExists=!/run/uke-hwkm-active
+ConditionPathExists=/dev/uke-hwkm-luks
+Before=plasma-setup.service
+
+[Socket]
+ListenSequentialPacket=/run/uke-first-encryption.sock
+SocketUser=plasma-setup
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes

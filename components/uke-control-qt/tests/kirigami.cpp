@@ -239,6 +239,9 @@ private slots:
     QCOMPARE(root.value("filesystem").toString(), QStringLiteral("LUKS"));
     QVERIFY(root.value("root").toBool());
     QVERIFY(root.value("encrypted").toBool());
+    QVERIFY(!settings.diskEncryption().value("supported").toBool());
+    settings.convertRoot(false, QString(12, QChar(120)), true);
+    QVERIFY(!settings.diskEncryption().value("busy").toBool());
     QVERIFY(!root.value("size").toString().isEmpty());
     QVERIFY(!root.value("stale").toBool());
     QCOMPARE(rows[1].toMap().value("device").toString(), QStringLiteral("/dev/sda1"));
@@ -791,7 +794,7 @@ private slots:
     Settings freshChoice(sample);
     QVERIFY(freshChoice.open("updates"));
     QTRY_VERIFY(!freshChoice.busy());
-    QCOMPARE(freshChoice.updateChannel().value("active").toString(),QString("dev"));
+    QCOMPARE(freshChoice.updateChannel().value("active").toString(),QString("unstable"));
     QVERIFY(freshChoice.updateChannel().value("ready").toBool());
 
     sample.results["channel.status"]=channelReport(QJsonValue::Null,{

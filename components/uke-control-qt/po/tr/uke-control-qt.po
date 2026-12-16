@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.78.1\n"
+"Project-Id-Version: uke-control-qt 1.81.0\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -4660,3 +4660,108 @@ msgstr "Bildirim ışığı erişilebilirliği"
 
 msgid "Save the notification light setting when an accessibility tool changes the switch."
 msgstr "Erişilebilirlik aracı anahtarı değiştirdiğinde bildirim ışığı ayarı kaydedilir."
+
+msgid "Block new USB devices while locked"
+msgstr "Ekran kilitliyken yeni USB aygıtlarını engelle"
+
+msgid "Keep connected accessories working. USB serial access pauses while locked. Reconnect new accessories after unlocking."
+msgstr "Bağlı aksesuarlar çalışmaya devam eder. Kilitliyken USB seri bağlantısı duraklatılır. Yeni aksesuarları kilidi açtıktan sonra tekrar bağlayın."
+
+msgid "Charge only"
+msgstr "Yalnızca şarj"
+
+msgid "Block USB data even when unlocked. Disconnect accessories first. Charging and power negotiation stay enabled."
+msgstr "Kilit açıkken de USB veri aktarımını engeller. Önce aksesuarları ayırın. Şarj ve güç anlaşması etkin kalır."
+
+msgid "Disconnect USB accessories and stop USB serial sessions before trying again."
+msgstr "Tekrar denemeden önce USB aksesuarlarını ayırın ve USB seri oturumlarını durdurun."
+
+msgid "USBGuard already manages device access."
+msgstr "Aygıt erişimini zaten USBGuard yönetiyor."
+
+msgid "Could not change USB protection."
+msgstr "USB koruması değiştirilemedi."
+
+msgid "USB protection is not running."
+msgstr "USB koruması çalışmıyor."
+
+msgid "USB protection is unavailable."
+msgstr "USB koruması kullanılamıyor."
+
+msgid "Linux storage encryption"
+msgstr "Linux depolama şifrelemesi"
+
+msgid "Review root encryption and decryption in Storage on compatible systems."
+msgstr "Uyumlu sistemlerde Depolama bölümünden kök bölümü şifreleyebilir veya şifrelemeyi kaldırabilirsiniz."
+
+msgid "Encrypt"
+msgstr "Şifrele"
+
+msgid "Decrypt"
+msgstr "Şifre çöz"
+
+msgid "Encrypt Linux storage"
+msgstr "Linux bölümünü şifrele"
+
+msgid "Decrypt Linux storage"
+msgstr "Linux bölümünün şifresini çöz"
+
+msgid "After encryption, the tablet uses its hardware key at startup."
+msgstr "Şifrelemeden sonra tablet açılışta donanım anahtarını kullanır."
+
+msgid "Conversion requires a supported kernel and a verified ext4 Linux root."
+msgstr "Dönüştürmek için uyumlu bir çekirdek ve doğrulanmış bir ext4 Linux kök bölümü gerekir."
+
+msgid "Data will be stored without encryption. Attach a writable ext4 USB drive labeled UKE_RECOVERY for the LUKS header. Keep it safe."
+msgstr "Veriler şifresiz saklanacak. LUKS başlığı için UKE_RECOVERY etiketli, yazılabilir bir ext4 USB sürücüsü bağlayın. Sürücüyü güvenli bir yerde tutun."
+
+msgid "Confirm your login password to use it for disk recovery. Changing your login password later will not change the recovery password."
+msgstr "Disk kurtarma parolası olarak kullanmak için oturum parolanızı doğrulayın. İleride oturum parolanızı değiştirirseniz kurtarma parolası aynı kalır."
+
+msgid "Save your work and keep power connected."
+msgstr "Çalışmalarınızı kaydedin ve şarj kablosunu takılı tutun."
+
+msgid "Conversion runs offline during restart. An interruption may require restoring your backup. An unlocked bootloader allows another OS on this tablet to request the hardware key."
+msgstr "Dönüşüm yeniden başlatma sırasında yapılır. Kesinti olursa yedeğinizi geri yüklemeniz gerekebilir. Önyükleyici kilidi açıkken bu tabletteki başka bir işletim sistemi de donanım anahtarını isteyebilir."
+
+msgid "Disk recovery password"
+msgstr "Disk kurtarma parolası"
+
+msgid "Login password"
+msgstr "Oturum parolası"
+
+msgid "At least 12 characters"
+msgstr "En az 12 karakter"
+
+msgid "I have a verified backup on another device."
+msgstr "Başka bir cihazda doğrulanmış bir yedeğim var."
+
+msgid "Decrypt and restart"
+msgstr "Şifreyi çöz ve yeniden başlat"
+
+msgid "Encrypt and restart"
+msgstr "Şifrele ve yeniden başlat"
+
+msgid "Restarting for offline conversion. Keep power connected."
+msgstr "Dönüşüm için yeniden başlatılıyor. Şarj kablosunu takılı tutun."
+
+msgid "Both boot slots need compatible kernels and an approved active slot."
+msgstr "Her iki önyükleme yuvasında da uyumlu çekirdek bulunmalı ve etkin yuva onaylanmış olmalı."
+
+msgid "Connect power and charge to at least 80%."
+msgstr "Şarj kablosunu bağlayın ve pili en az %80 düzeyine kadar şarj edin."
+
+msgid "Connect one writable ext4 USB drive labeled UKE_RECOVERY."
+msgstr "UKE_RECOVERY etiketli tek bir yazılabilir ext4 USB sürücüsü bağlayın."
+
+msgid "Close applications to free memory and try again."
+msgstr "Bellek boşaltmak için uygulamaları kapatıp yeniden deneyin."
+
+msgid "The password could not be verified."
+msgstr "Parola doğrulanamadı."
+
+msgid "Authorization canceled."
+msgstr "Yetkilendirme iptal edildi."
+
+msgid "Conversion could not start. Check the selected root, backup and available space."
+msgstr "Dönüşüm başlatılamadı. Seçilen kök bölümü, yedeğinizi ve boş alanı kontrol edin."

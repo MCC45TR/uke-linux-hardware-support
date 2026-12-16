@@ -97,10 +97,14 @@ SettingsSection {
                         }
                     }
 
-                    Controls.BusyIndicator {
+                    Kirigami.Icon {
+                        objectName: "faceWaitingIcon"
                         anchors.centerIn: parent
-                        running: preview.visible && !preview.hasFrame
-                        visible: running
+                        width: Kirigami.Units.iconSizes.large
+                        height: width
+                        source: "camera-web"
+                        visible: panel.capturing && !preview.hasFrame
+                        Accessible.ignored: true
                     }
                 }
 
@@ -147,7 +151,7 @@ SettingsSection {
                 from: 0
                 to: panel.steps
                 value: panel.accepted
-                indeterminate: panel.capturing && !preview.hasFrame
+                indeterminate: false
                 Accessible.name: i18n("Face enrollment progress")
 
                 background: Rectangle {

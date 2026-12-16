@@ -258,7 +258,7 @@ FormCard.FormCardPage {
                     FormCard.FormButtonDelegate {
                         objectName: "usbDeveloperStart"
                         text: i18n("Start serial session")
-                        enabled: developerPanel.developer.available && developerPanel.developer.readyToStart && !developerPanel.developer.busy && !backend.readOnly
+                        enabled: developerPanel.developer.available && developerPanel.developer.readyToStart && !developerPanel.developer.busy && !backend.readOnly && !page.settings.usbProtection.chargeOnly
                         onClicked: page.settings.setUsbDeveloper(true)
                     }
                     FormCard.FormButtonDelegate {

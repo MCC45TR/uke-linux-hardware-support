@@ -16,7 +16,11 @@
         "Use shared AudioReach PCM rings and direct PipeWire access to native ALSA sample windows for compatible speaker, DisplayPort and built-in microphone streams on POCO Pad X1.",
         "Keep Iris memory bandwidth steady between 4K VP9 frames on POCO Pad X1.",
         "Decode MP3 on the protected ALSA speaker route using the AudioReach DSP.",
-        "Return the USB-C port to device mode after disconnecting a 4K display while keeping the tablet screen active."
+        "Return the USB-C port to device mode after disconnecting a 4K display while keeping the tablet screen active.",
+        "Keep 4K HDR video moving at 60 Hz on compatible external displays while the POCO Pad X1 screen is active.",
+        "Protect saved face unlock data with a device-bound encryption key on POCO Pad X1 when using Uke Control 3.80.0 or later.",
+        "Use Qualcomm hardware keys to unlock a provisioned LUKS2 test volume on POCO Pad X1 after a restart without entering a password.",
+        "Camera apps can match captured buffers to kernel timestamps on both built-in cameras of POCO Pad X1."
       ]
     },
     {
@@ -69,6 +73,39 @@
     }
   ],
   "entries": [
+    {
+      "version": "Uke Control Qt 1.81.0",
+      "date": "2026-12-15",
+      "summary": "Disk encryption during setup",
+      "changes": [
+        "Use your first account password for disk recovery on compatible new Plasma images."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.80.0",
+      "date": "2026-12-13",
+      "summary": "Linux storage encryption",
+      "changes": [
+        "Review root encryption and decryption in Storage on compatible systems."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.79.1",
+      "date": "2026-12-13",
+      "summary": "Face enrollment and display settings",
+      "changes": [
+        "Show a still camera icon while waiting for authorization instead of continuously animating the preview.",
+        "Open white balance settings in Uke Control under Display."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.79.0",
+      "date": "2026-12-13",
+      "summary": "USB data restrictions",
+      "changes": [
+        "Block new USB devices while the screen is locked or keep the tablet in charge-only mode."
+      ]
+    },
     {
       "version": "Uke Control Qt 1.78.1",
       "date": "2026-12-13",
@@ -245,24 +282,6 @@
       "summary": "Open a Flatpak with a fresh Mesa cache",
       "changes": [
         "Launch the selected Flatpak branch once with a temporary Mesa shader cache and keep the existing cache for normal launches."
-      ]
-    },
-    {
-      "version": "Uke Control 3.60.0",
-      "date": "2026-12-11",
-      "summary": "Automatic GPU recording and shared PCM",
-      "changes": [
-        "Use GPU conversion automatically when recording a display or window to a file. If GPU conversion cannot start, recording can switch to CPU conversion without reopening the source chooser.",
-        "Share audio buffers automatically with compatible PipeWire sources."
-      ]
-    },
-    {
-      "version": "Uke Control 3.59.0",
-      "date": "2026-12-11",
-      "summary": "GPU display recording and shared audio buffers",
-      "changes": [
-        "Use --screen-conversion gpu to record either display through Iris while both outputs are enabled.",
-        "Use --audio-buffers shared to record from a compatible PipeWire source with shared PCM buffers."
       ]
     },
     {

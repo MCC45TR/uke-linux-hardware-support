@@ -9,6 +9,62 @@
 #include <QStandardPaths>
 
 namespace uq {
+QVariantMap Settings::usbProtection() const {
+  return {{"known", usbProtectionBits_.size() == 2}, {"locked", usbProtectionBits_.startsWith('1')},
+          {"chargeOnly", usbProtectionBits_.endsWith('1')}, {"busy", usbProtectionBusy_},
+          {"running", usbProtectionRunning_}, {"error", usbProtectionError_}};
+}
+
+void Settings::loadUsbProtection() {
+  if (!fixture_.enabled && !usbProtectionBusy_ && topic_ && topic_->id == "usb") {
+    usbProtectionError_.clear();
+    runUsbProtection({});
+  }
+}
+
+void Settings::setUsbProtection(bool locked, bool chargeOnly) {
+  if (fixture_.enabled || restricted_ || usbProtectionBusy_ || !topic_ || topic_->id != "usb" ||
+      usbProtectionBits_.size() != 2) return;
+  usbProtectionError_.clear();
+  runUsbProtection(QString::number(int(locked)) + QString::number(int(chargeOnly)));
+}
+
+void Settings::runUsbProtection(const QString &next) {
+  usbProtectionBusy_ = true;
+  auto *job = new QProcess(QCoreApplication::instance());
+  job->setStandardInputFile(QProcess::nullDevice());
+  job->setStandardErrorFile(QProcess::nullDevice());
+  const auto finish = [this, job, next](int code) {
+    job->deleteLater();
+    if (!next.isEmpty()) {
+      if (code == 75) usbProtectionError_ = i18n("Disconnect USB accessories and stop USB serial sessions before trying again.");
+      else if (code == 76) usbProtectionError_ = i18n("USBGuard already manages device access.");
+      else if (code) usbProtectionError_ = i18n("Could not change USB protection.");
+      runUsbProtection({});
+      return;
+    }
+    const auto fields = job->readAllStandardOutput().trimmed().split(' ');
+    usbProtectionBits_.clear();
+    if (!code && fields.size() == 3 && fields[0].size() == 2) {
+      usbProtectionBits_ = QString::fromLatin1(fields[0]);
+      usbProtectionRunning_ = fields[2] == "1";
+      if (!usbProtectionRunning_) usbProtectionError_ = i18n("USB protection is not running.");
+    } else usbProtectionError_ = i18n("USB protection is unavailable.");
+    usbProtectionBusy_ = false;
+    emit changed();
+  };
+  connect(job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+    finish(status == QProcess::NormalExit ? code : 1);
+  });
+  connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) finish(1);
+  });
+  const QString tool = QStringLiteral("/usr/libexec/uke-control-qt/usb-protection");
+  if (next.isEmpty()) job->start(tool, {"status"});
+  else job->start("/usr/bin/pkexec", {tool, "set", usbProtectionBits_, next});
+  emit changed();
+}
+
 namespace {
 QByteArray profileDataHome() {
   return QFile::encodeName(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));

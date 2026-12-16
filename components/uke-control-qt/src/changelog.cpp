@@ -46,7 +46,7 @@ void Settings::loadChangelog() {
   }
   if (fixture_.enabled || changelogOnline_) { emit changelogChanged(); return; }
   if (!changelogNetwork_) changelogNetwork_=new QNetworkAccessManager(this);
-  QNetworkRequest request(QUrl("https://raw.githubusercontent.com/MCC45TR/uke-linux-hardware-support/main/components/uke-control-qt/changelog/index.json"));
+  QNetworkRequest request(QUrl("https://raw.githubusercontent.com/MCC45TR/uke-linux-hardware-support/control-changelog/uke-control-qt/changelog/index.json"));
   request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::SameOriginRedirectPolicy);
   request.setTransferTimeout(7500);
   auto *reply=changelogNetwork_->get(request);

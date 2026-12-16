@@ -63,6 +63,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap storageCopy READ storageCopy NOTIFY storageCopyChanged)
   Q_PROPERTY(QObject* miracast READ miracast CONSTANT)
   Q_PROPERTY(QVariantMap hardwarePolicies READ hardwarePolicies NOTIFY changed)
+  Q_PROPERTY(QVariantMap usbProtection READ usbProtection NOTIFY changed)
   Q_PROPERTY(QVariantMap changelog READ changelog NOTIFY changelogChanged)
   Q_PROPERTY(QVariantMap systemErrors READ systemErrors NOTIFY systemErrorsChanged)
   Q_PROPERTY(QVariantMap bootEvents READ bootEvents NOTIFY bootEventsChanged)
@@ -72,6 +73,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap displayLink READ displayLink NOTIFY changed)
   Q_PROPERTY(QVariantMap displayPlan READ displayPlan NOTIFY changed)
   Q_PROPERTY(QVariantList linuxPartitions READ linuxPartitions NOTIFY changed)
+  Q_PROPERTY(QVariantMap diskEncryption READ diskEncryption NOTIFY changed)
   Q_PROPERTY(QVariantMap ufsEvents READ ufsEvents NOTIFY ufsEventsChanged)
   Q_PROPERTY(QVariantMap runtimePower READ runtimePower NOTIFY runtimePowerChanged)
   Q_PROPERTY(QVariantMap localReport READ localReport NOTIFY localReportChanged)
@@ -101,6 +103,8 @@ class Settings : public QObject {
   const Topic *topic_ = nullptr;
   QMap<QString, QJsonObject> data_;
   QVariantList storagePartitions_;
+  bool diskBusy_ = false;
+  QString diskResult_;
   QMap<QString, QString> errors_, stamps_;
   QString displayPlanAction_;
   QVariantList displayPlanConnectors_;
@@ -168,6 +172,9 @@ class Settings : public QObject {
   std::unique_ptr<QSocketNotifier> displayProfileNotifier_;
   SettingJob infraredJob_{nullptr, uke_qt_setting_action_drop};
   std::unique_ptr<QSocketNotifier> infraredNotifier_;
+  QString usbProtectionBits_, usbProtectionError_;
+  bool usbProtectionBusy_ = false, usbProtectionRunning_ = false;
+  void runUsbProtection(const QString &next);
   SettingJob hardwarePolicyJob_{nullptr, uke_qt_setting_action_drop};
   std::unique_ptr<QSocketNotifier> hardwarePolicyNotifier_;
   QString hardwarePolicyError_;
@@ -290,6 +297,9 @@ public:
   Q_INVOKABLE bool findMiracast();
   Q_INVOKABLE bool connectMiracast(const QString &receiver, const QString &mode);
   QVariantMap hardwarePolicies() const;
+  QVariantMap usbProtection() const;
+  Q_INVOKABLE void loadUsbProtection();
+  Q_INVOKABLE void setUsbProtection(bool locked, bool chargeOnly);
   Q_INVOKABLE void setHardwarePolicy(const QString &kind,bool enabled);
   QVariantMap displayResources() const;
   Q_INVOKABLE void readDisplayResources();
@@ -309,6 +319,8 @@ public:
   Q_INVOKABLE void requestDisplayPlan(int depth);
   Q_INVOKABLE void requestDisplayPlanWithout(int depth, const QVariantList &excluded);
   QVariantList linuxPartitions() const;
+  QVariantMap diskEncryption() const;
+  Q_INVOKABLE void convertRoot(bool encrypt, const QString &password, bool confirmed);
   QVariantMap ufsEvents() const { return ufsEvents_; }
   Q_INVOKABLE void sampleUfsEvents();
   QVariantMap runtimePower() const { return runtimePower_; }

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.78.1
+Version:        1.81.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT
@@ -24,6 +24,8 @@ Provides:       bundled(crate(cxx-qt-lib)) = 0.10.0
 Provides:       uke-control-qt = %{version}-%{release}
 Obsoletes:      uke-control-qt < 1.0.0-3
 BuildRequires:  gcc-c++
+BuildRequires:  pam-devel
+BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/default)
 BuildRequires:  crate(chrono)
@@ -109,6 +111,7 @@ The interface also includes its native Waydroid installer.
 
 %post
 %{_bindir}/systemctl daemon-reload || :
+%{_bindir}/systemctl try-restart uke-usb-protection.service || :
 
 %postun
 %{_bindir}/systemctl daemon-reload || :
@@ -145,18 +148,23 @@ g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cp
 %cmake_install
 install -d %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
 ln -s ../uke-display-white-balance.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
+ln -s ../uke-usb-protection.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-usb-protection.service
 (
 cd uke-o82-white-balance-0.3.0
 install -Dpm755 uke-o82-white-balance %{buildroot}%{_bindir}/uke-o82-white-balance
-desktop-file-install --dir=%{buildroot}%{_datadir}/applications org.uke.O82WhiteBalance.desktop
+desktop-file-install --set-key=NoDisplay --set-value=true --dir=%{buildroot}%{_datadir}/applications org.uke.O82WhiteBalance.desktop
 install -Dpm644 LICENSE %{buildroot}%{_licensedir}/uke-o82-white-balance/LICENSE
 install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 )
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
+test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
+test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
 %{buildroot}%{_bindir}/uke-o82-white-balance --self-test
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
+grep -Fx NoDisplay=true %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 for executable in %{buildroot}%{_bindir}/{uke-control-qt,uke-kernel-status} \
     %{buildroot}%{_libexecdir}/uke-control-qt/* \
     %{buildroot}%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name; do
@@ -244,6 +252,16 @@ done
 %{_libexecdir}/uke-control-qt/frequency-control
 %{_libexecdir}/uke-control-qt/wet-touch-filter
 %{_libexecdir}/uke-control-qt/display-white-balance
+%{_libexecdir}/uke-control-qt/usb-protection
+%{_libexecdir}/uke-control-qt/root-encryption
+%{_libdir}/qt6/qml/org/uke/FirstSetup/
+%{_prefix}/lib/systemd/system/uke-first-encryption.socket
+%{_prefix}/lib/systemd/system/uke-first-encryption@.service
+%{_datadir}/polkit-1/actions/org.senemos.uke.root-encryption.policy
+%{_prefix}/lib/pam.d/uke-root-encryption
+%{_datadir}/polkit-1/actions/org.senemos.uke.usb-protection.policy
+%{_prefix}/lib/systemd/system/uke-usb-protection.service
+%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-usb-protection.service
 %{_libexecdir}/uke-control-qt/miracast-session
 %{_prefix}/lib/firewalld/zones/uke-miracast.xml
 %{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name
@@ -267,6 +285,18 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Tue Dec 15 2026 Uke Maintainers - 1.81.0-1
+- Confirm disk encryption in Plasma Setup on eligible factory images.
+
+* Sun Dec 13 2026 Uke Maintainers - 1.80.0-1
+- Offer guarded Linux root encryption and decryption on compatible kernels.
+
+* Sun Dec 13 2026 Uke Maintainers - 1.79.1-1
+- Keep the camera preview still until a frame arrives and hide the redundant white balance launcher.
+
+* Sun Dec 13 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.79.0-1
+- Add lock screen USB restrictions and charge-only mode.
+
 * Sun Dec 13 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.78.1-1
 - Save notification light changes made through accessibility actions.
 
