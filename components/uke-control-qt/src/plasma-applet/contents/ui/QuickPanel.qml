@@ -259,6 +259,43 @@ PC.ScrollView {
             Layout.leftMargin: view.gap
             Layout.rightMargin: view.gap
             Layout.minimumHeight: view.targetSize
+            Symbol { source: "view-refresh" }
+            PC.Label {
+                Layout.fillWidth: true
+                text: tr.i18n("VRR")
+            }
+            PC.ComboBox {
+                id: vrr
+                objectName: "vrrPolicy"
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: view.targetSize
+                Accessible.name: tr.i18n("Variable refresh rate")
+                QQC.ToolTip.text: Accessible.name
+                QQC.ToolTip.visible: hovered && !down
+                model: [
+                    { policy: "never", label: tr.i18n("Off") },
+                    { policy: "automatic", label: tr.i18n("Automatic") },
+                    { policy: "always", label: tr.i18n("Always") }
+                ]
+                textRole: "label"
+                valueRole: "policy"
+                readonly property int reported: model.findIndex(option => option.policy === view.control.panel.vrrPolicy)
+                currentIndex: reported
+                enabled: reported >= 0 && !view.control.displayBusy
+                displayText: reported >= 0 ? currentText : view.control.displayBusy ? "…" : tr.i18n("Unavailable")
+                onActivated: index => {
+                    // Keep the selection tied to KScreen even if the request fails.
+                    currentIndex = Qt.binding(() => vrr.reported)
+                    if (enabled && index !== reported) view.control.setVrrPolicy(valueAt(index))
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            Layout.minimumHeight: view.targetSize
             Symbol { source: "video-display" }
             PC.Label {
                 Layout.fillWidth: true

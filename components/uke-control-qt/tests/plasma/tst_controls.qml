@@ -20,6 +20,7 @@ Item {
         function setWet(on) { calls.push("wet " + on) }
         function setSleep(on) { calls.push("sleep " + on) }
         function setStrength(index) { calls.push("strength " + index); applying = true }
+        function setVrrPolicy(policy) { calls.push("vrr " + policy) }
         function setFloor(hz) { calls.push("floor " + hz) }
         function searchDisplays() { calls.push("search") }
         function connectDisplay(path, extend) { calls.push(path + " " + extend) }
@@ -54,7 +55,7 @@ Item {
         function init() {
             panel.width = 400
             panel.height = 890
-            backend.panel = {rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true, trueTone: true, strength: 100}
+            backend.panel = {vrrPolicy: "never", rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true, trueTone: true, strength: 100}
             backend.torch = {available: true, on: false, step: 50, level: 50}
             backend.charge = {admitted:true, start:70, stop:90}
             backend.displayBusy = backend.torchBusy = backend.failed = backend.applying = backend.keyboard = backend.usbBlocked = false
@@ -232,6 +233,48 @@ Item {
             backend.panel = {trueTone:false, strength:50}
             verify(!slider.enabled)
         }
+        function test_vrrPopup() {
+            const box = item("vrrPolicy")
+            panel.width = 270
+            waitForRendering(panel)
+            mouseClick(box)
+            tryVerify(() => box.popup.opened)
+            tryVerify(() => box.popup.contentItem.itemAtIndex(1) !== null)
+            const automatic = box.popup.contentItem.itemAtIndex(1)
+            compare(automatic.text, box.textAt(1))
+            mouseClick(automatic)
+            tryVerify(() => !box.popup.visible)
+            compare(backend.calls.join(","), "vrr automatic")
+        }
+        function test_vrrPolicy() {
+            const box = item("vrrPolicy")
+            backend.options = {} // A live floor is independent of adaptive sync.
+            verify(item("noVrr").visible)
+            verify(box.enabled)
+            compare(box.currentValue, "never")
+            box.forceActiveFocus()
+            keyClick(Qt.Key_Down)
+            compare(backend.calls.pop(), "vrr automatic")
+            compare(box.currentValue, "never")
+            backend.displayBusy = true
+            verify(!box.enabled)
+            backend.panel = {vrrPolicy:"automatic"}
+            backend.displayBusy = false
+            compare(box.currentValue, "automatic")
+            box.forceActiveFocus()
+            keyClick(Qt.Key_Down)
+            compare(backend.calls.pop(), "vrr always")
+            backend.panel = {vrrPolicy:"always"}
+            compare(box.currentValue, "always")
+            keyClick(Qt.Key_Home)
+            compare(backend.calls.pop(), "vrr never")
+            backend.panel = {vrrPolicy:"always"}
+            compare(box.currentValue, "always")
+            backend.panel = {vrrPolicy:"unknown"}
+            verify(!box.enabled)
+            compare(box.currentIndex, -1)
+            compare(backend.calls.length, 0)
+        }
         function test_floor() {
             const box = item("floor")
             compare(box.from, 30)
@@ -268,7 +311,7 @@ Item {
             backend.panel = backend.torch = backend.charge = {}
             backend.usb = -1
             waitForRendering(panel)
-            for (const name of ["rotation", "automatic", "tone", "usb", "limits", "torch"]) {
+            for (const name of ["rotation", "automatic", "tone", "usb", "limits", "torch", "vrrPolicy"]) {
                 verify(!item(name).enabled, name)
                 verify(item(name).width <= panel.width, name)
             }

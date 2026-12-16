@@ -20,9 +20,12 @@ wake time. USB serial requires an attached host and USB Device mode. Use
 Miracast to find a receiver, then mirror or extend your desktop. Closing
 the popup keeps the stream running. Disconnect from the same widget.
 Use the wet touch filter to reduce unintended touches and the sleep switch
-to take performance cores offline during sleep. The VRR control requires
-a live floor interface on the internal panel. It never schedules a reboot
-or changes the saved boot floor.
+to take performance cores offline during sleep.
+
+Choose **Off**, **Automatic** or **Always** under **VRR** to set the
+internal display’s variable refresh rate policy in Plasma. **Minimum VRR**
+adjusts the lower limit in Hz when the running driver supports live changes.
+Neither control changes the saved boot floor or schedules a reboot.
 
 The panel shows a Pogo keyboard while attached and a Focus Pen while
 connected over Bluetooth. The pen battery level appears when reported.

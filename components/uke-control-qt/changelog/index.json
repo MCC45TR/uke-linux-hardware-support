@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.85.0",
+      "date": "2026-12-16",
+      "summary": "Variable refresh rate in Plasma",
+      "changes": [
+        "Choose Off, Automatic or Always for the internal display in the Uke Control widget."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.84.0",
       "date": "2026-12-16",
       "summary": "Additional Plasma controls",

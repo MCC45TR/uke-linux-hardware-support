@@ -12,7 +12,7 @@ control_source_override := $(filter-out undefined,$(origin CONTROL_SOURCE) $(ori
 signed_sources := $(CURDIR)/references/1.50.0
 CONTROL_SOURCE ?= $(CURDIR)/../uke-control
 CONTROL_VERSION ?= $(shell awk -F '"' '/^version = / {print $$2; exit}' '$(CONTROL_SOURCE)/ukectl/Cargo.toml')
-SOURCE_DATE_EPOCH ?= 1797422400
+SOURCE_DATE_EPOCH ?= 1797453600
 CXX_QT_SOURCE ?= $(outdir)/qt-binding-sources/cxx-qt-0.10.0.tar.gz
 CLANG_FORMAT_SOURCE ?= $(outdir)/qt-binding-sources/clang-format-0.3.0.crate
 $(CXX_QT_SOURCE):

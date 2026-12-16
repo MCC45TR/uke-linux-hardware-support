@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "native.hpp"
+#include "panel-vrr.hpp"
 #include "miracast-discovery.hpp"
 #include <QDBusConnection>
 #include <QDBusMetaType>
@@ -44,7 +45,7 @@ class QuickControls : public QObject {
 
     QVariantMap panel, torch, charge;
     QVariantMap options, sessionState;
-    bool refreshAgain = false;
+    bool refreshAgain = false, changingVrr = false;
     uq::MiracastDiscovery cast;
     enum class Update { Panel, Charge, Options, Session };
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> session{nullptr, uke_qt_kernel_read_drop};
@@ -229,31 +230,17 @@ class QuickControls : public QObject {
             emit accessoriesChanged();
         });
     }
-    void readPanel() {
-        if (displayBusy()) return;
+    // Keep display requests serialized, including the readback after a change.
+    template<typename Callback>
+    void displayQuery(const QString &program, const QStringList &args, Callback done) {
         auto *process = query = new QProcess;
+        process->setStandardInputFile(QProcess::nullDevice());
         process->setStandardErrorFile(QProcess::nullDevice());
-        auto finish = [this, process](bool success) {
+        auto finish = [this, process, done](bool success) {
             if (query != process) return;
             query = nullptr;
             const auto data = process->readAllStandardOutput();
-            const auto object = success && data.size() <= 65536 ? QJsonDocument::fromJson(data).object() : QJsonObject{};
-            panel.clear();
-            if (object["schema"] == "org.uke.control.plasma.v1") {
-                if (!object["output"].toString().isEmpty()) panel = object.toVariantMap();
-                if (!panel.isEmpty()) {
-                    const auto connector = panel.value("output").toString().toUtf8();
-                    if (uke_qt_display_profiles(reinterpret_cast<const uint8_t *>(connector.constData()), connector.size())) {
-                        const int balance = uke_qt_display_white_balance();
-                        if (balance >= 0) {
-                            panel["trueTone"] = bool(balance & (1 << 24));
-                            panel["strength"] = (balance >> 16) & 255;
-                        }
-                    }
-                }
-            } else {
-                failed = true;
-            }
+            done(success && data.size() <= 256 * 1024, data);
             emit changed();
         };
         connect(process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
@@ -266,8 +253,42 @@ class QuickControls : public QObject {
             if (state == QProcess::NotRunning) process->deleteLater();
         });
         QTimer::singleShot(6000, process, &QProcess::kill);
-        process->start("/usr/bin/uke-control", {"--json", "desktop", "plasma"});
+        process->start(program, args);
         emit changed();
+    }
+
+    void readVrr(const QString &expected = {}) {
+        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, expected](bool ok, const QByteArray &data) {
+            const auto policy = ok ? uq::panelVrr(data, panel.value("output").toString()) : QString{};
+            panel["vrrPolicy"] = policy;
+            if (!expected.isEmpty()) {
+                failed = failed || policy != expected;
+                changingVrr = false;
+            }
+        });
+    }
+
+    void readPanel() {
+        if (displayBusy()) return;
+        displayQuery("/usr/bin/uke-control", {"--json", "desktop", "plasma"}, [this](bool success, const QByteArray &data) {
+            const auto object = success && data.size() <= 65536 ? QJsonDocument::fromJson(data).object() : QJsonObject{};
+            panel.clear();
+            if (object["schema"] != "org.uke.control.plasma.v1") {
+                failed = true;
+                return;
+            }
+            const auto connector = object["output"].toString().toUtf8();
+            if (connector.isEmpty()) return;
+            panel = object.toVariantMap();
+            if (uke_qt_display_profiles(reinterpret_cast<const uint8_t *>(connector.constData()), connector.size())) {
+                const int balance = uke_qt_display_white_balance();
+                if (balance >= 0) {
+                    panel["trueTone"] = bool(balance & (1 << 24));
+                    panel["strength"] = (balance >> 16) & 255;
+                }
+            }
+            readVrr();
+        });
     }
 
     void acceptTorch(const QByteArray &report) {
@@ -377,6 +398,30 @@ public:
         if (applying() || !options.contains("sleep")) return;
         apply(uke_qt_hardware_policy_start(false, enabled).job, Update::Options);
     }
+    Q_INVOKABLE void setVrrPolicy(const QString &policy) {
+        const auto previous = panel.value("vrrPolicy").toString();
+        if (displayBusy() || !uq::vrrPolicies.contains(policy) || previous == policy ||
+            !uq::vrrPolicies.contains(previous)) return;
+        const auto output = panel.value("output").toString();
+        changingVrr = true;
+        failed = usbBlocked = false;
+        // Recheck the same panel before applying. A different session setting
+        // or a disconnected panel invalidates the selection in the popup.
+        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, output, previous, policy](bool ok, const QByteArray &data) {
+            const auto current = ok ? uq::panelVrr(data, output) : QString{};
+            if (current != previous) {
+                panel["vrrPolicy"] = current;
+                failed = current != policy;
+                changingVrr = false;
+                return;
+            }
+            displayQuery("/usr/bin/kscreen-doctor", {"output." + output + ".vrrpolicy." + policy},
+                         [this, policy](bool applied, const QByteArray &) {
+                failed = !applied;
+                readVrr(policy);
+            });
+        });
+    }
     Q_INVOKABLE void setFloor(int hz) {
         if (applying() || !options.contains("floor") || hz < 30 || hz > options.value("maximum").toInt()) return;
         apply(uke_qt_quick_setting_start(false, hz).job, Update::Options);
@@ -389,7 +434,7 @@ public:
     int get_usb() const { return usbBits.isEmpty() ? -1 : int(usbBits.endsWith('0')); }
     bool get_failed() const { return failed; }
     bool get_usbBlocked() const { return usbBlocked; }
-    bool applying() const { return setting || writingUsb || light || (limits && !charge.isEmpty()); }
+    bool applying() const { return changingVrr || setting || writingUsb || light || (limits && !charge.isEmpty()); }
     bool displayBusy() const { return query || applying(); }
     bool torchBusy() const { return readingTorch || light; }
     QuickControls() {
