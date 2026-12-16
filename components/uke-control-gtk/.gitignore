@@ -1,1 +1,3 @@
 /build*/
+/ui/target/
+/ui/Cargo.lock

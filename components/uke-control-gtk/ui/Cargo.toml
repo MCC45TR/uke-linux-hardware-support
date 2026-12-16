@@ -1,0 +1,13 @@
+[package]
+name = "uke-gtk-ui"
+version = "1.4.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+adw = { package = "libadwaita", version = "0.9.2", features = ["v1_5"] }
+serde_json = "1"

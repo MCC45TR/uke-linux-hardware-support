@@ -16,3 +16,16 @@ void add_tools(GtkWidget *parent, GtkWidget *box, int section, bool fixture, boo
 void file_button(GtkWidget *row, GtkWidget *entry, bool save);
 void color_button(GtkWidget *row, GtkWidget *entry);
 }
+
+// Borrowed data for the Rust UI. Execution stays with the existing client.
+struct UkeGtkToolRow {
+  int section;
+  const char *group;
+  const char *title;
+  const char *detail;
+  bool review;
+};
+extern "C" void uke_gtk_about(GtkWidget *);
+extern "C" void uke_gtk_news(GtkWidget *);
+extern "C" void uke_gtk_tools(GtkWidget *,GtkWidget *,int,const UkeGtkToolRow *,size_t,bool,bool,
+                               void (*)(GtkWidget *,size_t,bool,bool));

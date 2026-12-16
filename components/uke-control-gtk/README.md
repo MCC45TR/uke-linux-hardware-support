@@ -1,9 +1,17 @@
 # Uke Control GTK
 
-Uke Control GTK 1.3.0 uses GTK 4 and libadwaita. The package is
+Uke Control GTK 1.4.0 uses GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
+
+Choose **Find a tool** from Status or Advanced. Enter a tool name, an English
+topic or a Turkish keyword such as `beyaz dengesi` or `şarj`. Tools that change
+settings stay disabled in read-only mode. Select a result to open its page.
+The tool browser, category buttons, release notes and About dialog use Rust
+and libadwaita. Existing C++ views continue to use the shared backend.
+
+## Backend actions
 
 Open **Advanced** to search the Uke Control catalog by English or Turkish
 description or by action ID. Use `--list-actions` to print the installed list
@@ -48,12 +56,19 @@ explicit confirmation, administrator authorization and a restart.
 
 ## Build and checks
 
-Use the adjacent Uke Control sources with CMake 3.20+, C++20, GTK 4.12+,
+Use the adjacent Uke Control sources with Rust, Cargo, CMake 3.20+, C++20, GTK 4.12+,
 libadwaita 1.5+, PAM and JsonCpp development headers, Bash and patch.
+New UI code belongs in `ui/src` and uses the Rust libadwaita bindings. The
+GTK main thread owns all widgets. The C ABI passes borrowed titles and
+indices to the Rust view. The client validates edits before executing them.
+
 The complete Fedora build also compiles the pinned Rust and C++ device
 providers from the signed Uke sources. It uses the Fedora Cargo registry.
 
 ```sh
+cargo test --manifest-path ui/Cargo.toml
+# Run the tool browser test in a graphical session.
+cargo test --manifest-path ui/Cargo.toml -- --ignored
 cmake -S . -B build
 cmake --build build -j4
 ctest --test-dir build --output-on-failure

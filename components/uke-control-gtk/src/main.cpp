@@ -427,20 +427,7 @@ private:
           },
           this);
   }
-  void show_about() {
-    auto *w = adw_about_dialog_new();
-    adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(w), "Uke Control");
-    adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(w),
-                                          "org.uke.Control.Gtk");
-    adw_about_dialog_set_version(ADW_ABOUT_DIALOG(w), UKE_CONTROL_GTK_VERSION);
-    adw_about_dialog_set_comments(
-        ADW_ABOUT_DIALOG(w),
-        "Native GTK 4 and libadwaita frontend for the shared Uke Control "
-        "client. Driver readback and a successful command do not establish "
-        "physical hardware acceptance.");
-    adw_about_dialog_set_license_type(ADW_ABOUT_DIALOG(w), GTK_LICENSE_MIT_X11);
-    adw_dialog_present(ADW_DIALOG(w), window_);
-  }
+  void show_about() { uke_gtk_about(window_); }
   void show_section() {
     cancel();
     current_ = nullptr;

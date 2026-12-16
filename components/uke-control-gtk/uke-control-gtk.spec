@@ -1,6 +1,6 @@
 %global source_name uke-control-gtk
 Name: uke-control-gui-gtk
-Version: 1.3.0
+Version: 1.4.0
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -17,6 +17,7 @@ BuildRequires: pkgconfig(jsoncpp) binutils
 BuildRequires: desktop-file-utils
 BuildRequires: pam-devel
 BuildRequires: cargo-rpm-macros crate(libc/default) crate(regex/default) crate(serde_json/default) crate(sha2/default) >= 0.11
+BuildRequires: crate(libadwaita/default) >= 0.9.2 crate(libadwaita/v1_5) >= 0.9.2
 BuildRequires: pkgconfig(libsystemd) xz
 BuildRequires: systemd-rpm-macros
 BuildRequires: make
@@ -32,7 +33,7 @@ Requires: %{_libexecdir}/uke-control/frontend-request
 Requires: (gnome-terminal or konsole)
 
 %description
-Native C++ GTK 4 and libadwaita application for Uke observations and guarded
+Native Rust and C++ GTK 4 and libadwaita application for Uke observations and guarded
 control requests. Includes task navigation, typed forms, asynchronous reads,
 explicit request review and simulation. Standard requests continue in a distribution
 terminal through the original Uke Control backend.
@@ -43,12 +44,19 @@ bash native/prepare
 pushd native
 %cargo_prep
 popd
+pushd ui
+%cargo_prep
+popd
 
 %build
 pushd native
 %cargo_build
 popd
-%cmake -DBUILD_TESTING=ON -DUKE_CONTROL_SOURCE="$PWD/.control-sdk" -DUKE_CONTROL_CATALOG="%{SOURCE2}"
+pushd ui
+export CARGO_PROFILE_RPM_OPT_LEVEL=1 CARGO_PROFILE_RPM_DEBUG=0 CARGO_BUILD_JOBS=2
+%cargo_build
+popd
+%cmake -DBUILD_TESTING=ON -DUKE_CONTROL_SOURCE="$PWD/.control-sdk" -DUKE_CONTROL_CATALOG="%{SOURCE2}" -DUKE_GTK_UI="$PWD/ui/target/rpm/libuke_gtk_ui.a"
 %cmake_build
 
 %install
@@ -66,6 +74,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.Control.Gtk.d
 
 %check
 %ctest
+pushd ui
+export CARGO_PROFILE_RPM_OPT_LEVEL=1 CARGO_PROFILE_RPM_DEBUG=0 CARGO_BUILD_JOBS=2
+%cargo_test
+popd
 pushd native
 %cargo_test
 popd
@@ -97,6 +109,9 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Wed Dec 16 2026 Uke Linux Maintainers - 1.4.0-1
+- Use Rust and libadwaita for tool discovery, release information and application details.
+
 * Wed Dec 16 2026 Uke Linux Maintainers - 1.3.0-1
 - Add application presets, display white balance, lighting rules and local inference.
 

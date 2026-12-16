@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tools.hpp"
+#include "sections.hpp"
 #include "client-access.hpp"
 #include <json/json.h>
 #include <algorithm>
@@ -584,22 +585,6 @@ void history(GtkWidget *body) {
   g_object_unref(task);
 }
 
-void news(GtkWidget *body){
-  std::ifstream stream("/usr/share/uke-control-gtk/changelog.json");
-  Json::Value doc;
-  paragraph(body,"Uke Control GTK " UKE_CONTROL_GTK_VERSION);
-  paragraph(body,"Application limits and shortcuts, local model prompts, white balance, audio priorities, notification rules and NDEF reading are available on compatible systems.");
-  if(!Json::parseFromStream(Json::CharReaderBuilder{},stream,&doc,nullptr)) return;
-  for(auto group:{"kernel_releases","entries"}){
-    int count=0;
-    for(auto &entry:doc[group]){
-      if(++count>30) break;
-      gtk_widget_add_css_class(paragraph(body,entry["version"].asString()),"heading");
-      paragraph(body,entry["summary"].asString());
-      for(auto &change:entry["changes"]) if(change.isString()) paragraph(body,"• "+change.asString());
-    }
-  }
-}
 
 void open_tool(GtkWidget *parent,Tool tool,bool restricted){
   if(restricted && tool.review) return;
@@ -620,7 +605,7 @@ void open_tool(GtkWidget *parent,Tool tool,bool restricted){
   adw_dialog_present(dialog,parent);
   if(!tool.description.empty()) paragraph(body,tool.description);
   const auto &argv=tool.command;
-  if(argv[0]=="@news"){news(body);return;}
+  if(argv[0]=="@news"){uke_gtk_news(body);return;}
   if(argv[0]=="@history"){history(body);return;}
   const auto &executable=argv[0]==pk ? argv.at(1) : argv[0];
   if(access(executable.c_str(),X_OK)){
@@ -665,6 +650,15 @@ void open_tool(GtkWidget *parent,Tool tool,bool restricted){
 }
 
 void add_tools(GtkWidget *parent,GtkWidget *box,int section,bool fixture,bool restricted) {
+  std::vector<UkeGtkToolRow> rows;
+  for(const auto &tool:tools())
+    rows.push_back({tool.section,sections.at(tool.section).title,tool.title.c_str(),tool.description.c_str(),tool.review});
+  uke_gtk_tools(parent,box,section,rows.data(),rows.size(),fixture,restricted,
+    +[](GtkWidget *owner,size_t index,bool simulated,bool readonly){
+      if(!simulated && index<tools().size() && !(readonly && tools()[index].review))
+        open_tool(owner,tools()[index],readonly);
+    });
+  if(section!=11 || fixture) return;
   auto *flow=gtk_flow_box_new();
   gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow),GTK_SELECTION_NONE);
   gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(flow),1);
@@ -687,15 +681,6 @@ void add_tools(GtkWidget *parent,GtkWidget *box,int section,bool fixture,bool re
         gtk_flow_box_append(GTK_FLOW_BOX(flow),button);
       }
     }
-  }
-  for(const auto &tool:tools()){
-    if(tool.section!=section) continue;
-    auto *button=gtk_button_new_with_label(tool.title.c_str());
-    gtk_label_set_wrap(GTK_LABEL(gtk_button_get_child(GTK_BUTTON(button))),true);
-    gtk_widget_set_sensitive(button,!fixture && (!restricted || !tool.review));
-    if(!tool.description.empty()) gtk_widget_set_tooltip_text(button,tool.description.c_str());
-    clicked(button,[parent,tool,fixture,restricted]{ if(!fixture) open_tool(parent,tool,restricted); });
-    gtk_flow_box_append(GTK_FLOW_BOX(flow),button);
   }
 }
 void file_button(GtkWidget *row,GtkWidget *entry,bool save){
