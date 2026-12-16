@@ -15,6 +15,15 @@ rotation restricts it to tablet mode. Automatic brightness and True Tone
 (ambient white balance) use the current display settings. Turning off USB
 data keeps charging available and preserves the lock-screen policy.
 
+Set True Tone strength in seven steps. Night charging retains your saved
+wake time. USB serial requires an attached host and USB Device mode. Use
+Miracast to find a receiver, then mirror or extend your desktop. Closing
+the popup keeps the stream running. Disconnect from the same widget.
+Use the wet touch filter to reduce unintended touches and the sleep switch
+to take performance cores offline during sleep. The VRR control requires
+a live floor interface on the internal panel. It never schedules a reboot
+or changes the saved boot floor.
+
 The panel shows a Pogo keyboard while attached and a Focus Pen while
 connected over Bluetooth. The pen battery level appears when reported.
 

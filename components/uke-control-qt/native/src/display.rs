@@ -232,7 +232,7 @@ pub unsafe extern "C" fn uke_qt_display_profiles(name: *const u8, name_len: usiz
 
 #[no_mangle]
 pub extern "C" fn uke_qt_display_live_vrr() -> bool {
-    attribute(Path::new("/sys/module/msm/parameters/o82_vrr_floor_api"), b"1")
+    Path::new("/sys/class/misc/uke-keyboard-panel/vrr_floor").is_file()
 }
 
 /// # Safety
@@ -277,6 +277,18 @@ pub extern "C" fn uke_qt_display_wet_touch_start(enabled: bool) -> Launch {
 }
 
 pub type Probe = Worker<ProfileResult>;
+
+#[no_mangle]
+pub extern "C" fn uke_qt_quick_setting_start(night: bool, value: u32) -> Launch {
+    let mut command = Command::new("/usr/bin/pkexec");
+    command.args(["--disable-internal-agent", "/usr/libexec/uke-control-qt/quick-setting"]);
+    match (night, value) {
+        (true, 0 | 1) => command.args(["night", if value == 1 { "on" } else { "off" }]),
+        (false, 30..=143) => command.arg("vrr").arg(value.to_string()),
+        _ => return Launch::refused(),
+    };
+    Launch::start("uke-quick-setting", applied(command, Duration::from_secs(150)))
+}
 
 /// # Safety
 /// The name must point to its stated length. Home is NUL-terminated.

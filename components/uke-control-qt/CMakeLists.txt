@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.83.1 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.84.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -53,6 +53,7 @@ set(native_helpers
   "${native_target}/release/application-control"
   "${native_target}/release/charge-thresholds"
   "${native_target}/release/display-white-balance"
+  "${native_target}/release/quick-setting"
   "${native_target}/release/frequency-control"
   "${native_target}/release/kernel-information"
   "${native_target}/release/miracast-session"
@@ -167,6 +168,7 @@ install(FILES data/uke-waydroid-install@.service DESTINATION ${CMAKE_INSTALL_PRE
 install(FILES data/org.senemos.uke.frequency-control.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(FILES data/org.senemos.uke.wet-touch-filter.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(FILES data/org.senemos.uke.display-white-balance.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+install(FILES data/org.senemos.uke.quick-setting.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(FILES data/uke-display-white-balance.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
 install(FILES data/org.senemos.uke.resource-control.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(PROGRAMS "${kernel_status}" DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -280,8 +282,8 @@ if(BUILD_TESTING)
 endif()
 
 # Share native workers with the on-demand Plasma panel.
-add_library(uke_quick_controls MODULE src/quick-controls.cpp)
-target_link_libraries(uke_quick_controls PRIVATE Qt6::Qml Qt6::DBus uke-qt-native Threads::Threads ${CMAKE_DL_LIBS})
+add_library(uke_quick_controls MODULE src/quick-controls.cpp src/miracast-discovery.cpp src/miracast-discovery.hpp)
+target_link_libraries(uke_quick_controls PRIVATE KF6::I18n Qt6::Qml Qt6::DBus uke-qt-native Threads::Threads ${CMAKE_DL_LIBS})
 target_link_options(uke_quick_controls PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--gc-sections")
 set(quick_controls_dir ${CMAKE_INSTALL_LIBDIR}/qt6/qml/org/uke/QuickControls)
 install(TARGETS uke_quick_controls LIBRARY DESTINATION ${quick_controls_dir})

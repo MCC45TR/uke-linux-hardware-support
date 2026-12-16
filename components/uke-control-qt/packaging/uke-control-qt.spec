@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.83.1
+Version:        1.84.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -205,7 +205,7 @@ grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_monitor_session_sample$' client-symbo
 grep -Fq 'RustThemeIcons::refresh()' client-symbols.txt
 grep -Fq 'TimePlot::paint(QPainter*)' client-symbols.txt
 grep -Fq 'HistoryPlot::paint(QPainter*)' client-symbols.txt
-for helper in application-control charge-thresholds display-white-balance frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
+for helper in application-control charge-thresholds display-white-balance quick-setting frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
     readelf -d "%{buildroot}%{_libexecdir}/uke-control-qt/$helper" > helper-linkage.txt
     if grep -E 'libQt6|libstdc\+\+' helper-linkage.txt; then exit 1; fi
 done
@@ -273,6 +273,7 @@ done
 %{_libexecdir}/uke-control-qt/frequency-control
 %{_libexecdir}/uke-control-qt/wet-touch-filter
 %{_libexecdir}/uke-control-qt/display-white-balance
+%{_libexecdir}/uke-control-qt/quick-setting
 %{_libexecdir}/uke-control-qt/usb-protection
 %{_libexecdir}/uke-control-qt/root-encryption
 %{_libdir}/qt6/qml/org/uke/FirstSetup/
@@ -292,6 +293,7 @@ done
 %{_datadir}/polkit-1/actions/org.senemos.uke.frequency-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.wet-touch-filter.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.display-white-balance.policy
+%{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
 %{_prefix}/lib/systemd/system/uke-display-white-balance.service
 %{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-kernel-information.policy
@@ -306,6 +308,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Wed Dec 16 2026 Uke Maintainers - 1.84.0-1
+- Add night charging, touch, sleep, USB access, serial and Miracast controls to Plasma.
+- Add seven white balance levels and a runtime-only VRR floor on supported kernels.
+
 * Wed Dec 16 2026 Uke Maintainers - 1.83.1-1
 - Recognize Dev for updates and use the Stable and Dev channel choices from ukectl.
 

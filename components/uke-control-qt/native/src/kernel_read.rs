@@ -13,7 +13,7 @@ const DEADLINE: Duration = Duration::from_secs(20);
 fn command(kind: &str) -> Option<Command> {
     let mut helper = match kind {
         "dock" => Command::new(HELPER),
-        "charging" | "charging-observations" | "tag" | "display-resources" => {
+        "quick-status" | "charging" | "charging-observations" | "tag" | "display-resources" => {
             let mut helper = Command::new("/usr/bin/pkexec");
             helper.arg(HELPER);
             helper
@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn uses_the_existing_helper_and_privilege_for_each_page() {
-        for kind in ["charging", "charging-observations", "tag", "display-resources"] {
+        for kind in ["quick-status", "charging", "charging-observations", "tag", "display-resources"] {
             let task = command(kind).unwrap();
             let task = task.as_std();
             assert_eq!(task.get_program(), "/usr/bin/pkexec");

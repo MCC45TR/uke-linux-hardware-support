@@ -5,10 +5,24 @@ import "../../src/plasma-applet/contents/ui" as Widget
 
 Item {
     width: 480
-    height: 560
+    height: 910
     QtObject {
         id: backend
         signal changed()
+        property var cast: ({scanning:false, sharing:false, receivers:[], status:""})
+        property var options: ({})
+        property var sessionState: ({})
+        property bool sessionBusy: false
+        property bool locked: false
+        function setNight(on) { calls.push("night " + on) }
+        function setSerial(on) { calls.push("serial " + on) }
+        function setLocked(on) { calls.push("lock " + on) }
+        function setWet(on) { calls.push("wet " + on) }
+        function setSleep(on) { calls.push("sleep " + on) }
+        function setStrength(index) { calls.push("strength " + index); applying = true }
+        function setFloor(hz) { calls.push("floor " + hz) }
+        function searchDisplays() { calls.push("search") }
+        function connectDisplay(path, extend) { calls.push(path + " " + extend) }
         property bool displayBusy: false
         property bool torchBusy: false
         property bool applying: false
@@ -30,7 +44,7 @@ Item {
     Widget.QuickPanel {
         id: panel
         width: 400
-        height: 510
+        height: 890
         control: backend
     }
     TestCase {
@@ -39,12 +53,16 @@ Item {
         function item(name) { return findChild(panel, name) }
         function init() {
             panel.width = 400
-            panel.height = 510
-            backend.panel = {rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true, trueTone: true}
+            panel.height = 890
+            backend.panel = {rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true, trueTone: true, strength: 100}
             backend.torch = {available: true, on: false, step: 50, level: 50}
             backend.charge = {admitted:true, start:70, stop:90}
             backend.displayBusy = backend.torchBusy = backend.failed = backend.applying = backend.keyboard = backend.usbBlocked = false
             backend.usb = 1
+            backend.cast = {scanning:false, sharing:false, receivers:[], status:""}
+            backend.options = {wet:false, sleep:true, floor:30, maximum:119}
+            backend.sessionState = {owned:false, ready:true, serial:false, night:false}
+            backend.sessionBusy = backend.locked = false
             backend.pen = -2
             backend.calls = []
             waitForRendering(panel)
@@ -178,6 +196,71 @@ Item {
             compare(slider.value, 0)
             backend.charge = {start:70, stop:90, admitted:false}
             verify(!item("limits").enabled)
+        }
+        function test_extraSwitches() {
+            mouseClick(item("wet"))
+            mouseClick(item("night"))
+            mouseClick(item("sleep"))
+            mouseClick(item("usbLock"))
+            mouseClick(item("serial"))
+            compare(backend.calls.join(","), "wet true,night true,sleep false,lock true,serial true")
+            backend.usb = 0
+            verify(!item("usbLock").enabled && !item("serial").enabled)
+            backend.sessionState = {owned:true, ready:false, serial:true, night:true}
+            verify(item("serial").enabled && item("serial").checked)
+            mouseClick(item("serial"))
+            compare(backend.calls.pop(), "serial false")
+            backend.sessionState = {owned:false, ready:false}
+            backend.options = {}
+            backend.usb = 1
+            for (const name of ["serial", "wet", "night", "sleep"]) verify(!item(name).enabled)
+        }
+        function test_strength() {
+            const slider = item("strength")
+            compare(slider.to - slider.from, 6)
+            compare(slider.stepSize, 1)
+            for (const i of [0, 1, 2, 3, 4, 5, 6]) {
+                const x = slider.handle.width / 2 + (slider.width - slider.handle.width) * i / 6
+                mousePress(slider, x, slider.height / 2)
+                compare(backend.calls.length, 0)
+                mouseRelease(slider, x, slider.height / 2)
+                tryVerify(() => backend.calls.length === 1)
+                compare(backend.calls.pop(), "strength " + i)
+                backend.panel = {trueTone:true, strength:Math.round(i * 100 / 6)}
+                backend.applying = false
+            }
+            backend.panel = {trueTone:false, strength:50}
+            verify(!slider.enabled)
+        }
+        function test_floor() {
+            const box = item("floor")
+            compare(box.from, 30)
+            compare(box.to, 119)
+            box.increase()
+            compare(backend.calls.length, 0)
+            waitForRendering(panel)
+            mouseClick(item("applyFloor"))
+            compare(backend.calls.pop(), "floor 31")
+            backend.options = {floor:31, maximum:59}
+            verify(!item("applyFloor").visible)
+            backend.options = {}
+            verify(!box.visible && item("noVrr").visible)
+            verify(!item("applyFloor").visible)
+        }
+        function test_miracast() {
+            mouseClick(item("miracast"))
+            compare(backend.calls.pop(), "search")
+            backend.cast = {sharing:false, scanning:true, receivers:[{name:"TV", path:"sink"}], status:""}
+            waitForRendering(panel)
+            mouseClick(item("receiver"))
+            compare(backend.calls.pop(), "sink false")
+            mouseClick(item("extend"))
+            mouseClick(item("receiver"))
+            compare(backend.calls.pop(), "sink true")
+            backend.cast = {sharing:true, scanning:false, receivers:[], status:"Sharing"}
+            verify(!item("extend").visible)
+            mouseClick(item("miracast"))
+            compare(backend.calls.pop(), "search")
         }
         function test_unavailable() {
             panel.width = 270

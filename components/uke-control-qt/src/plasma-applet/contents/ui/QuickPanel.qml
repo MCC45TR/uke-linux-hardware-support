@@ -119,6 +119,14 @@ PC.ScrollView {
                 }
             }
         }
+        Toggle {
+            objectName: "night"
+            text: tr.i18n("Night charging")
+            icon.name: "weather-clear-night"
+            enabled: !view.control.applying && !view.control.sessionBusy && typeof view.control.sessionState.night === "boolean"
+            checked: view.control.sessionState.night === true
+            onToggled: view.control.setNight(checked)
+        }
         Kirigami.Separator { Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
@@ -206,6 +214,90 @@ PC.ScrollView {
             checked: view.control.panel.trueTone === true
             onToggled: view.control.setTrueTone(checked)
         }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            visible: typeof view.control.panel.strength === "number"
+            enabled: view.control.panel.trueTone === true && !view.control.displayBusy
+            PC.Slider {
+                id: strength
+                objectName: "strength"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: view.targetSize
+                Accessible.name: tr.i18n("True Tone strength")
+                from: 0
+                to: 6
+                stepSize: 1
+                snapMode: QQC.Slider.SnapAlways
+                value: Math.round((view.control.panel.strength ?? 0) * 6 / 100)
+                function commit() {
+                    if (enabled && !pressed && value !== Math.round(view.control.panel.strength * 6 / 100))
+                        view.control.setStrength(value)
+                }
+                onMoved: if (!pressed) commit()
+                onPressedChanged: if (!pressed) Qt.callLater(commit)
+            }
+            PC.Label {
+                text: tr.i18n("%1%", strength.pressed ? Math.round(strength.value * 100 / 6)
+                    : (view.control.panel.strength ?? 0))
+                horizontalAlignment: Text.AlignRight
+                Layout.minimumWidth: Kirigami.Units.gridUnit * 3
+            }
+        }
+        Toggle {
+            objectName: "wet"
+            text: tr.i18n("Wet touch filter")
+            icon.name: "input-touchscreen"
+            enabled: typeof view.control.options.wet === "boolean" && !view.control.applying
+            checked: view.control.options.wet === true
+            onToggled: view.control.setWet(checked)
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            Layout.minimumHeight: view.targetSize
+            Symbol { source: "video-display" }
+            PC.Label {
+                Layout.fillWidth: true
+                text: tr.i18n("Minimum VRR")
+                wrapMode: Text.WordWrap
+            }
+            PC.Label {
+                objectName: "noVrr"
+                visible: !floor.visible
+                text: tr.i18n("Live change unavailable")
+                opacity: 0.7
+                wrapMode: Text.WordWrap
+                Layout.maximumWidth: view.availableWidth * 0.46
+            }
+            PC.SpinBox {
+                id: floor
+                objectName: "floor"
+                Accessible.name: tr.i18n("Minimum VRR in Hz")
+                visible: view.control.options.floor >= 30
+                enabled: visible && !view.control.applying
+                from: 30
+                to: view.control.options.maximum ?? 30
+                value: view.control.options.floor ?? 30
+                textFromValue: (value, locale) => tr.i18n("%1 Hz", value)
+            }
+            PC.ToolButton {
+                objectName: "applyFloor"
+                visible: floor.visible && floor.value !== view.control.options.floor
+                enabled: floor.enabled
+                icon.name: "dialog-ok-apply"
+                text: tr.i18n("Apply without restarting")
+                display: QQC.AbstractButton.IconOnly
+                Accessible.name: text
+                QQC.ToolTip.text: text
+                QQC.ToolTip.visible: hovered
+                onClicked: view.control.setFloor(floor.value)
+            }
+        }
+        Kirigami.Separator { Layout.fillWidth: true }
         Toggle {
             objectName: "usb"
             text: tr.i18n("USB data")
@@ -215,6 +307,81 @@ PC.ScrollView {
             enabled: view.control.usb >= 0 && !view.control.applying
             checked: view.control.usb === 1
             onToggled: view.control.setUsb(checked)
+        }
+        Toggle {
+            objectName: "usbLock"
+            text: tr.i18n("Block new USB devices when locked")
+            icon.name: "object-locked"
+            QQC.ToolTip.text: text
+            QQC.ToolTip.visible: hovered
+            enabled: view.control.usb === 1 && !view.control.applying
+            checked: view.control.locked
+            onToggled: view.control.setLocked(checked)
+        }
+        Toggle {
+            objectName: "serial"
+            text: tr.i18n("USB serial (developer)")
+            icon.name: "utilities-terminal"
+            enabled: !view.control.applying && !view.control.sessionBusy &&
+                (view.control.sessionState.owned === true || (view.control.usb === 1 && view.control.sessionState.ready === true))
+            checked: view.control.sessionState.owned === true
+            QQC.ToolTip.text: tr.i18n("Connect a computer in USB Device mode to start a serial session.")
+            QQC.ToolTip.visible: hovered
+            onToggled: view.control.setSerial(checked)
+        }
+        Kirigami.Separator { Layout.fillWidth: true }
+        PC.ItemDelegate {
+            objectName: "miracast"
+            Layout.fillWidth: true
+            Layout.minimumHeight: view.targetSize
+            icon.name: "network-wireless"
+            text: view.control.cast.sharing ? tr.i18n("Disconnect Miracast")
+                : view.control.cast.scanning ? tr.i18n("Stop searching") : tr.i18n("Find Miracast displays")
+            onClicked: view.control.searchDisplays()
+        }
+        PC.Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            text: view.control.cast.scanning ? tr.i18n("Searching for displays…") : view.control.cast.status
+            visible: text.length > 0
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+        }
+        PC.CheckBox {
+            id: extend
+            objectName: "extend"
+            Layout.leftMargin: view.gap
+            visible: !view.control.cast.sharing && view.control.cast.receivers.length > 0
+            text: tr.i18n("Extend desktop")
+        }
+        Repeater {
+            model: view.control.cast.sharing ? [] : view.control.cast.receivers
+            delegate: PC.ItemDelegate {
+                required property var modelData
+                id: receiver
+                objectName: "receiver"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: view.targetSize
+                Accessible.name: modelData.name
+                contentItem: PC.Label {
+                    text: receiver.modelData.name
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                }
+                onClicked: view.control.connectDisplay(modelData.path, extend.checked)
+            }
+        }
+        Toggle {
+            objectName: "sleep"
+            text: tr.i18n("Disable fast cores during sleep")
+            icon.name: "cpu"
+            QQC.ToolTip.text: text
+            QQC.ToolTip.visible: hovered
+            enabled: typeof view.control.options.sleep === "boolean" && !view.control.applying
+            checked: view.control.options.sleep === true
+            onToggled: view.control.setSleep(checked)
         }
         Kirigami.Separator {
             Layout.fillWidth: true

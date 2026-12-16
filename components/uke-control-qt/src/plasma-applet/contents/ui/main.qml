@@ -11,6 +11,7 @@ import org.uke.QuickControls
 
 PlasmoidItem {
     id: root
+    property bool casting: false
     property bool changing: false
     hideOnWindowDeactivate: !changing
     Plasmoid.icon: "org.uke.ControlQt"
@@ -29,11 +30,12 @@ PlasmoidItem {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 15
         Layout.preferredWidth: Kirigami.Units.gridUnit * 21
         Layout.minimumHeight: Kirigami.Units.gridUnit * 12
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 21
-        active: root.changing || (visible && (root.expanded || !root.compactRepresentationItem?.visible))
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 37
+        active: root.casting || root.changing || (visible && (root.expanded || !root.compactRepresentationItem?.visible))
         sourceComponent: QuickPanel {
             control: QuickControls {
                 onChanged: root.changing = applying
+                onCastChanged: root.casting = cast.sharing
             }
         }
     }

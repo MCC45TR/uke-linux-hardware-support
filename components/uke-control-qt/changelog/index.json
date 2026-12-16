@@ -74,6 +74,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.84.0",
+      "date": "2026-12-16",
+      "summary": "Additional Plasma controls",
+      "changes": [
+        "Set True Tone strength in seven steps, enable the wet touch filter and find Miracast displays.",
+        "Toggle night charging, USB lock protection, a temporary USB serial connection and sleep CPU hotplug.",
+        "Adjust the minimum variable refresh rate when the running display driver supports live changes."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.83.1",
       "date": "2026-12-16",
       "summary": "Dev channel updates",
