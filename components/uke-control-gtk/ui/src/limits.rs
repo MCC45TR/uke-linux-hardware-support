@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! One draft shared with the two accessible spin buttons. Never apply a value
 //! from a drag. The existing client still validates and reviews the request.
-use super::{tr, Widget};
-use adw::{glib::translate::from_glib_none, gtk, prelude::*};
+use super::tr;
+use adw::{gtk, prelude::*};
 use std::{cell::Cell, rc::Rc};
 
 const PAD: f64 = 18.0;
@@ -20,7 +20,7 @@ fn limit(first: bool, proposed: f64, other: f64) -> f64 {
     }
 }
 
-fn slider(start: &gtk::SpinButton, end: &gtk::SpinButton) -> gtk::DrawingArea {
+pub(super) fn slider(start: &gtk::SpinButton, end: &gtk::SpinButton) -> gtk::DrawingArea {
     let area = gtk::DrawingArea::builder()
         .content_height(52)
         .hexpand(true)
@@ -111,23 +111,6 @@ fn slider(start: &gtk::SpinButton, end: &gtk::SpinButton) -> gtk::DrawingArea {
     });
     area.add_controller(drag);
     area
-}
-
-/// # Safety
-/// All three widgets must be live on the main GTK thread.
-#[no_mangle]
-pub unsafe extern "C" fn uke_gtk_limits(body: *mut Widget, start: *mut Widget, end: *mut Widget) {
-    if body.is_null() || start.is_null() || end.is_null() || adw::init().is_err() {
-        return;
-    }
-    let widget = |p| -> gtk::Widget { from_glib_none(p) };
-    if let (Ok(body), Ok(start), Ok(end)) = (
-        widget(body).downcast::<gtk::Box>(),
-        widget(start).downcast::<gtk::SpinButton>(),
-        widget(end).downcast::<gtk::SpinButton>(),
-    ) {
-        body.append(&slider(&start, &end));
-    }
 }
 
 #[cfg(test)]

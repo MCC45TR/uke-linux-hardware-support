@@ -1,0 +1,1296 @@
+{
+  "schema": "org.uke.control.changelog.v1",
+  "kernel_releases": [
+    {
+      "version": "7.3.7 → 7.3.8",
+      "date": "2026-12-07",
+      "summary": "Smoother native 144 Hz scanout and less GPU deadline work",
+      "changes": [
+        "Reuse up to four native framebuffer mappings to reduce scanout stalls on POCO Pad X1.",
+        "Reduce the time it takes to allocate large video buffers on POCO Pad X1.",
+        "Skip extra GPU deadline work in Power Saver when frame boosting is disabled.",
+        "Read camera frame rates and adjust them through standard V4L2 controls on both built-in cameras of POCO Pad X1.",
+        "Change the number of HEVC temporal layers during an active hierarchical-P VBR stream on POCO Pad X1.",
+        "Send hardware-decoded 10-bit Qualcomm UBWC frames directly to the HEVC Main 10 encoder on POCO Pad X1.",
+        "Play hardware-decoded video on both displays through KWin using DMA-BUF. With compatible modes and the efficiency colour profile, both displays can scan out NV12 directly.",
+        "Use shared AudioReach PCM rings and direct PipeWire access to native ALSA sample windows for compatible speaker, DisplayPort and built-in microphone streams on POCO Pad X1.",
+        "Keep Iris memory bandwidth steady between 4K VP9 frames on POCO Pad X1.",
+        "Decode MP3 on the protected ALSA speaker route using the AudioReach DSP.",
+        "Return the USB-C port to device mode after disconnecting a 4K display while keeping the tablet screen active.",
+        "Keep 4K HDR video moving at 60 Hz on compatible external displays while the POCO Pad X1 screen is active.",
+        "Protect saved face unlock data with a device-bound encryption key on POCO Pad X1 when using Uke Control 3.80.0 or later.",
+        "Use Qualcomm hardware keys to unlock a provisioned LUKS2 test volume on POCO Pad X1 after a restart without entering a password.",
+        "Camera apps can match captured buffers to kernel timestamps on both built-in cameras of POCO Pad X1."
+      ]
+    },
+    {
+      "version": "7.3.6 → 7.3.7",
+      "date": "2026-12-02",
+      "summary": "Camera capture and charging telemetry",
+      "changes": [
+        "Use a 633 MHz GPU ceiling in Power Saver and let CPU frequencies follow demand in Performance on POCO Pad X1.",
+        "Capture lossless 8-bit QC08C and 10-bit QC10C video from both built-in cameras on POCO Pad X1. Import the original DMA-BUFs into the display pipeline and feed 8-bit front camera buffers directly to Iris H.264 encoding.",
+        "Send hardware-decoded 8-bit NV12 and 10-bit P030 UBWC buffers directly to the built-in display through DRM on POCO Pad X1.",
+        "Capture colour previews from both built-in cameras at the same time in one camera session on POCO Pad X1.",
+        "Find the built-in cameras as Front Camera and Rear Camera in apps that use PipeWire.",
+        "Capture hardware-processed NV12 from both built-in cameras, including centered cropping on Front Camera.",
+        "Read a hardware brightness histogram alongside video from either built-in camera.",
+        "Read hardware white balance measurements with correctly identified red, blue and both green channels from either built-in camera.",
+        "Capture full-resolution 10-bit Bayer frames at 3280 × 2460 with the front camera and 4208 × 3120 with the rear camera.",
+        "Read the front camera's factory calibration on the first attempt after its EEPROM powers on.",
+        "Set the front camera shutter and frame duration together through V4L2 at full sensor resolution.",
+        "Use the rear sensor's manual vertical blanking control to switch between 30 and 120 fps in its 1364 × 768 mode.",
+        "Set rear camera focus directly or in relative steps within its factory-calibrated range through V4L2.",
+        "Let the rear focus actuator suspend after focusing ends, even with an idle camera connection open.",
+        "Adjust the rear camera black level through the hardware-processed V4L2 stream.",
+        "Preserve the rear camera green Bayer sample alignment when mirroring the 2104 × 1184 mode.",
+        "Control the rear camera torch at either of its two brightness levels through V4L2.",
+        "Read hardware frame start and end timestamps with brightness and white balance measurements from both cameras.",
+        "Capture ambient light flicker waveform samples alongside rear-camera video.",
+        "Report charge-pump status and raw input current and voltage in Uke Control.",
+        "Keep RAW capture and processed preview running independently on either camera.",
+        "Keep preview running when hardware white balance measurements start or restart on either camera.",
+        "Apply each built-in camera’s factory white balance when starting a hardware-processed camera stream.",
+        "Front ambient light stays responsive while another sensor waits for its first reading.",
+        "Use large memory pages by default for eligible shared Adreno buffers on POCO Pad X1.",
+        "Filter routine Wi-Fi beacons by default on POCO Pad X1 when station power saving is active."
+      ]
+    },
+    {
+      "version": "7.3.5 → 7.3.6",
+      "date": "2026-11-28",
+      "summary": "Built-in display, HDR10 and dock modes",
+      "changes": [
+        "Use the built-in display at 3200 × 2136 or 1200 × 801 with refresh rates up to 144 Hz.",
+        "Display HDR10 video on the built-in panel at 60 or 144 Hz when the player supplies HDR metadata to Plasma.",
+        "Wake the built-in display after screen blanking while the tablet stays awake.",
+        "Use a tested 4K 60 Hz external display alongside the built-in panel.",
+        "Avoid empty DisplayPort audio reports at startup while no monitor is connected.",
+        "Reduce Wi-Fi startup warnings from optional firmware lookups and recognize the WCN6750 firmware notification.",
+        "Avoid an unnecessary GPU lookup when opening the display controller.",
+        "Start microphone reads when recording begins, reducing audio warnings during device discovery."
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "version": "Uke Control Qt 1.82.1",
+      "date": "2026-12-16",
+      "summary": "Plasma panel resizing",
+      "changes": ["Keep the automatic rotation menu stable as the panel changes width."]
+    },
+    {
+      "version": "Uke Control Qt 1.82.0",
+      "date": "2026-12-16",
+      "summary": "Quick controls in the Plasma tray",
+      "changes": [
+        "Check the battery, adjust screen brightness, choose a rotation mode and switch the flashlight between low and high.",
+        "Open charging, display, USB and notification light settings directly in Uke Control."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.81.0",
+      "date": "2026-12-15",
+      "summary": "Disk encryption during setup",
+      "changes": [
+        "Use your first account password for disk recovery on compatible new Plasma images."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.80.0",
+      "date": "2026-12-13",
+      "summary": "Linux storage encryption",
+      "changes": [
+        "Review root encryption and decryption in Storage on compatible systems."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.79.1",
+      "date": "2026-12-13",
+      "summary": "Face enrollment and display settings",
+      "changes": [
+        "Show a still camera icon while waiting for authorization instead of continuously animating the preview.",
+        "Open white balance settings in Uke Control under Display."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.79.0",
+      "date": "2026-12-13",
+      "summary": "USB data restrictions",
+      "changes": [
+        "Block new USB devices while the screen is locked or keep the tablet in charge-only mode."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.78.1",
+      "date": "2026-12-13",
+      "summary": "Notification light accessibility",
+      "changes": [
+        "Save the notification light setting when an accessibility tool changes the switch."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.78.0",
+      "date": "2026-12-12",
+      "summary": "Desktop notification light",
+      "changes": [
+        "Turn on the notification light for GNOME and Plasma.",
+        "Choose a desktop accent or custom colour and preview the light pattern, brightness and duration."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.77.0",
+      "date": "2026-12-12",
+      "summary": "Keyboard layout and gestures",
+      "changes": [
+        "Choose key previews and a drag handle to hide the docked keyboard.",
+        "Switch between ISO and ANSI layouts and show a numeric keypad.",
+        "Set the keyboard height in static mode from 40% to 70%."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.76.0",
+      "date": "2026-12-12",
+      "summary": "Illustrated face enrollment",
+      "changes": [
+        "Follow the face and arrows beside the instructions to blink, turn or adjust your position.",
+        "Use the front camera at closer range and follow the lighting prompt when your face is in shadow."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.75.0",
+      "date": "2026-12-12",
+      "summary": "Local video and spatial audio playback",
+      "changes": [
+        "Check a local file for Dolby Vision metadata and Dolby Atmos audio in E-AC-3 JOC.",
+        "Choose automatic display output or SDR, and stereo speakers or binaural headphones for supported tracks."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.74.1",
+      "date": "2026-12-12",
+      "summary": "Clearer face enrollment",
+      "changes": [
+        "Use the whole front camera frame during setup. Keep your movement preference when you return to setup.",
+        "Show when verification is still running without asking you to move farther away."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.74.0",
+      "date": "2026-12-12",
+      "summary": "Optional movement checks for face unlock",
+      "changes": [
+        "Turn off Require movement to enroll and unlock with three matching face captures. You can keep your existing enrollment.",
+        "Use a wider placement guide. Movement checks remain on by default for added protection against photos and videos."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.73.0",
+      "date": "2026-12-12",
+      "summary": "Keyboard layout and touchpad settings",
+      "changes": [
+        "Choose keyboard rows, split layout, height and background opacity from Keyboard.",
+        "Move the touchpad above the keyboard and adjust its width, speed, scrolling, drag lock and side buttons with Uke Plasma Keyboard 6.11."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.72.0",
+      "date": "2026-12-12",
+      "summary": "Android and Fedora startup settings",
+      "changes": [
+        "When Android and Fedora share the Senemos boot menu, choose the default system, wait time and whether to remember the last successful boot.",
+        "Use the magnetic cover to choose a system on compatible dual-boot installations."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.71.1",
+      "date": "2026-12-12",
+      "summary": "Keyboard accessibility fix",
+      "changes": [
+        "Save keyboard switch changes made with assistive technology, including the Tab key setting."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.71.0",
+      "date": "2026-12-12",
+      "summary": "Optional Tab key for the on-screen keyboard",
+      "changes": [
+        "Open Keyboard and enable Show Tab key in normal mode to place Tab beside the space bar."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.70.1",
+      "date": "2026-12-12",
+      "summary": "Face enrollment and page navigation fixes",
+      "changes": [
+        "Keep the enrollment button disabled until the face service reports availability.",
+        "Attach settings pages to the window as soon as they open."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.70.0",
+      "date": "2026-12-11",
+      "summary": "Manage the on-screen keyboard in Uke Control",
+      "changes": [
+        "Open Keyboard to change Plasma keyboard preferences and launch the Uke floating keyboard or PC keyboard with touchpad."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.69.0",
+      "date": "2026-12-11",
+      "summary": "Compare local AI response times",
+      "changes": [
+        "Local AI shows model readiness, first output and total response time for matching CPU and Adreno Vulkan runs."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.68.0",
+      "date": "2026-12-11",
+      "summary": "Choose which foreground application to protect",
+      "changes": [
+        "Select a Plasma window to use its application’s pressure when running a background command."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.67.0",
+      "date": "2026-12-11",
+      "summary": "Start applications with a short CPU boost",
+      "changes": [
+        "Create a Plasma application shortcut with a preferred CPU hint and duration from Application Profiles."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.66.0",
+      "date": "2026-12-11",
+      "summary": "Adjust the built-in display’s white balance",
+      "changes": [
+        "Set independent red and blue reductions and choose the strength of automatic adjustment to room light on supported Uke kernels."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.65.0",
+      "date": "2026-12-11",
+      "summary": "Switch KWin hardware overlays off",
+      "changes": [
+        "Configure and restore the hardware overlay fallback from the Display preferences."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.64.0",
+      "date": "2026-12-11",
+      "summary": "Set disk limits for background commands",
+      "changes": [
+        "Run a background command with a read and write budget on a selected storage device."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.63.0",
+      "date": "2026-12-11",
+      "summary": "See the journal period in saved diagnostics",
+      "changes": [
+        "Show the start and end of the journal period when opening a saved report that has a time filter."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.62.0",
+      "date": "2026-12-11",
+      "summary": "Open a Flatpak with a fresh Mesa cache",
+      "changes": [
+        "Launch the selected Flatpak branch once with a temporary Mesa shader cache and keep the existing cache for normal launches."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.61.0",
+      "date": "2026-12-11",
+      "summary": "Run pressure-aware background commands",
+      "changes": [
+        "Launch a background task with system or foreground application pressure monitoring from Kernel Manager."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.60.1",
+      "date": "2026-12-11",
+      "summary": "Save the microphone return preference",
+      "changes": [
+        "Save the active-recording switch when it is used through accessibility tools."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.60.0",
+      "date": "2026-12-11",
+      "summary": "Set audio device priorities",
+      "changes": [
+        "Choose separate speaker and microphone fallback orders and when a preferred device resumes."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.59.0",
+      "date": "2026-12-11",
+      "summary": "Add x86 applications to the Plasma menu",
+      "changes": [
+        "Create a FEX launcher with its own arguments, working directory and Vulkan option."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.58.0",
+      "date": "2026-12-11",
+      "summary": "Convert HDR videos to SDR",
+      "changes": [
+        "Save local PQ or HLG videos as SDR MKV or WebM.",
+        "Choose Iris H.264 hardware encoding and a target bitrate for MKV."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.57.0",
+      "date": "2026-12-11",
+      "summary": "See external audio capabilities",
+      "changes": [
+        "See which formats, channel counts, sample rates and bit depths a connected DisplayPort or HDMI receiver reports."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.56.0",
+      "date": "2026-12-11",
+      "summary": "Choose memory settings for local AI",
+      "changes": [
+        "Set how many tokens the prompt and answer can use together.",
+        "Choose the key/value cache format and how many model layers to place on Adreno."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.55.0",
+      "date": "2026-12-11",
+      "summary": "Clean up old Flatpak Mesa caches",
+      "changes": [
+        "Preview how much space you can recover from old automatic Mesa caches for an installed Flatpak branch.",
+        "Choose how many older caches to keep, then confirm cleanup for the selected branch."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.54.0",
+      "date": "2026-12-11",
+      "summary": "Mesa cache shortcuts for Flatpak applications",
+      "changes": [
+        "Choose an installed Flatpak application and branch when creating a Mesa shader cache shortcut.",
+        "Choose the cache size and keep separate caches across graphics runtime updates."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.53.0",
+      "date": "2026-12-08",
+      "summary": "Clearer face enrollment",
+      "changes": [
+        "See a sharper, smoother front-camera preview while enrolling your face.",
+        "Get guidance when the room is too dark or the camera cannot verify your face."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.52.0",
+      "date": "2026-12-08",
+      "summary": "Movement prompts for face unlock",
+      "changes": [
+        "Follow a blink and a head-turn prompt when enrolling your face and unlocking Plasma.",
+        "See the current movement and progress in the enrollment preview."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.51.0",
+      "date": "2026-12-07",
+      "summary": "Guided face enrollment",
+      "changes": [
+        "See the front-camera preview, face placement guide and capture progress while setting up Plasma face unlock.",
+        "Cancel enrollment or retry from the result shown on the same page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.50.0",
+      "date": "2026-12-05",
+      "summary": "Background folder archives",
+      "changes": [
+        "Archive a folder from Storage using the selected read and write limits."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.49.0",
+      "date": "2026-12-05",
+      "summary": "Local diagnostic summary files",
+      "changes": [
+        "Save the visible diagnostic summary or comparison to a local text file."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.48.0",
+      "date": "2026-12-05",
+      "summary": "Recording inputs",
+      "changes": [
+        "Move one active recording to another microphone from Sound and microphone."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.47.0",
+      "date": "2026-12-05",
+      "summary": "Playback outputs",
+      "changes": [
+        "Move an active playback stream to another output from Sound and microphone."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.46.1",
+      "date": "2026-12-05",
+      "summary": "Live charging readings",
+      "changes": [
+        "Keep live charging readings updating when charge thresholds are refreshed.",
+        "Clear old USB-C contract and charge pump readings when the connection changes."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.46.0",
+      "date": "2026-12-04",
+      "summary": "Face unlock",
+      "changes": [
+        "Enroll or remove a face for the Plasma lock screen from System and updates."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.45.0",
+      "date": "2026-12-04",
+      "summary": "On-demand sensor readings",
+      "changes": [
+        "Sensor Monitor lists available sources and reads the selected channel.",
+        "The selected channel shows when a reading timed out or the provider data is stale."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.44.0",
+      "date": "2026-12-04",
+      "summary": "Per-application large memory pages",
+      "changes": [
+        "Create or remove an Applications menu shortcut with a transparent huge page policy."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.43.0",
+      "date": "2026-12-04",
+      "summary": "Background file copies",
+      "changes": [
+        "Copy a file at a selected storage speed from the Storage page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.42.0",
+      "date": "2026-12-04",
+      "summary": "Boot event summaries",
+      "changes": [
+        "Read grouped kernel events for retained boots from System Errors."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.41.0",
+      "date": "2026-12-04",
+      "summary": "Copy diagnostic summaries",
+      "changes": [
+        "Copy the displayed local report summary or comparison to the clipboard from Support."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.40.0",
+      "date": "2026-12-04",
+      "summary": "Local AI models",
+      "changes": [
+        "Open a local GGUF model, select CPU or Adreno Vulkan and generate an answer from Settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.39.0",
+      "date": "2026-12-04",
+      "summary": "Matched refresh across local videos",
+      "changes": [
+        "Queue local videos in Display settings and match the built-in panel to each video’s frame rate."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.38.0",
+      "date": "2026-12-04",
+      "summary": "Old Mesa cache cleanup",
+      "changes": [
+        "Preview how much space old Mesa cache generations use and clear them from Application profiles."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.37.0",
+      "date": "2026-12-04",
+      "summary": "Charging contract and adapter type",
+      "changes": [
+        "See the voltage, current and power of the last reported USB Power Delivery contract.",
+        "See the Quick Charge type reported by the connected charger firmware when available."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.36.0",
+      "date": "2026-12-04",
+      "summary": "Refresh rate matched to a video",
+      "changes": [
+        "Open a local video from Display settings and match the built-in panel refresh rate to its frame rate."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.35.0",
+      "date": "2026-12-04",
+      "summary": "Display mode budget comparisons",
+      "changes": [
+        "Select displays to exclude from a budget calculation without changing their settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.34.0",
+      "date": "2026-12-04",
+      "summary": "Separate Mesa shader caches",
+      "changes": [
+        "Create an application shortcut with its own shader cache from Application profiles."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.33.1",
+      "date": "2026-12-04",
+      "summary": "Accessible audio tabs",
+      "changes": [
+        "Activate the audio output and microphone tabs with a screen reader."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.33.0",
+      "date": "2026-12-04",
+      "summary": "Default microphone",
+      "changes": [
+        "Choose a microphone and see recording devices appear or disappear in Sound and microphone."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.32.1",
+      "date": "2026-12-04",
+      "summary": "Default audio output",
+      "changes": [
+        "Choose an available audio output and see devices appear or disappear in Sound and microphone."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.31.0",
+      "date": "2026-12-04",
+      "summary": "Time-limited Plasma desktop sharing",
+      "changes": [
+        "Review, start and stop a private KRDP session from Connections."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.30.0",
+      "date": "2026-12-04",
+      "summary": "KWin graphics fallbacks",
+      "changes": [
+        "Review, enable or restore per-user graphics profiles from Display preferences."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.29.0",
+      "date": "2026-12-04",
+      "summary": "Open and compare saved diagnostics reports",
+      "changes": [
+        "Review local report coverage, hardware differences and collection issues from Logs and support files."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.28.0",
+      "date": "2026-12-04",
+      "summary": "Device runtime power samples",
+      "changes": [
+        "Measure active and suspended time for supported devices from Kernel diagnostics."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.27.0",
+      "date": "2026-12-04",
+      "summary": "Internal storage layout",
+      "changes": [
+        "See the capacity and logical block size of each internal UFS logical unit in Device information."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.26.0",
+      "date": "2026-12-04",
+      "summary": "UFS error counter samples",
+      "changes": [
+        "Compare storage error counters a second apart from the Storage page and see which counters the driver makes available."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.25.1",
+      "date": "2026-12-04",
+      "summary": "Charge pump readings after unplugging",
+      "changes": [
+        "Show charge pump readings when wired input remains connected during the measurement."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.25.0",
+      "date": "2026-12-04",
+      "summary": "USB-C liquid detection status",
+      "changes": [
+        "Show the firmware’s reported USB-C liquid detection state in Charging protection."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.23.0",
+      "date": "2026-12-03",
+      "summary": "Charge pump readings",
+      "changes": [
+        "Show available raw charge pump input current and voltage readings.",
+        "Explain when the firmware is ready to accept a charge range."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.22.0",
+      "date": "2026-12-03",
+      "summary": "Battery and adapter power readings",
+      "changes": [
+        "Discard readings when the charging source changes during a sample.",
+        "Show battery power on drivers that report voltage and current."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.21.0",
+      "date": "2026-12-03",
+      "summary": "Tablet-mode screen rotation",
+      "changes": [
+        "Choose automatic rotation only in tablet mode on supported KDE sessions."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.20.1",
+      "date": "2026-12-03",
+      "summary": "Copy NFC tag contents",
+      "changes": [
+        "Copy text from an NFC tag or review a web address before copying it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.19.0",
+      "date": "2026-12-03",
+      "summary": "Adaptive night charging",
+      "changes": [
+        "Review the automatic charging schedule and set a wake time from the Charging page on supported systems."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.18.0",
+      "date": "2026-12-03",
+      "summary": "Review NFC web links",
+      "changes": [
+        "Review a web address read from an NFC tag before opening it in the browser."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.17.0",
+      "date": "2026-12-03",
+      "summary": "Display mode budgets",
+      "changes": [
+        "Check cached display modes at 8 or 10 bits per component and see which limits affect each mode."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.16.0",
+      "date": "2026-12-03",
+      "summary": "Night charging settings",
+      "changes": [
+        "Review and change night charging from the Charging page when the installed firmware controls support it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.24.0",
+      "date": "2026-12-03",
+      "summary": "O82 white balance",
+      "changes": [
+        "The O82 white-balance tool ships with Uke Control Qt."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.23.1",
+      "date": "2026-12-03",
+      "summary": "Charging threshold refresh",
+      "changes": [
+        "Keep the charge range editor available after a brief firmware read limit."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.15.0",
+      "date": "2026-12-02",
+      "summary": "Charge pump status",
+      "changes": [
+        "See the firmware charge-pump mode and status when available on the Charging page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.4",
+      "date": "2026-12-02",
+      "summary": "Rust settings observations",
+      "changes": [
+        "Schedule and cancel read-only settings observations through the Rust client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.3",
+      "date": "2026-12-02",
+      "summary": "Rust action guides",
+      "changes": [
+        "Build action guides, parameter choices and initial values from the shared Rust action catalog."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.2",
+      "date": "2026-12-02",
+      "summary": "Rust desktop startup",
+      "changes": [
+        "Start the Qt desktop process through the Rust entry point while preserving the toolkit's command-line options."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.1",
+      "date": "2026-12-02",
+      "summary": "Rust monitoring session",
+      "changes": [
+        "Route Kernel Manager sampling and page changes through the Rust monitoring session."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.14.0",
+      "date": "2026-12-02",
+      "summary": "Internal storage health",
+      "changes": [
+        "See UFS lifetime bands, pre-end-of-life status, WriteBooster, and internal storage error counts in Device Information."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.53",
+      "date": "2026-12-02",
+      "summary": "Rust device information",
+      "changes": [
+        "Group hardware, sensors and compatible accessories through the Rust device inventory."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.52",
+      "date": "2026-12-02",
+      "summary": "Rust display overlay monitoring",
+      "changes": [
+        "Handle frame measurement, screen wake and display-mode updates in the Rust overlay controller."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.51",
+      "date": "2026-12-02",
+      "summary": "Rust monitoring charts",
+      "changes": [
+        "Draw Kernel Manager timeline and battery-history charts from Rust data, preserving gaps in recorded samples."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.49",
+      "date": "2026-12-02",
+      "summary": "Action catalog search",
+      "changes": [
+        "Use the Rust action catalog to search in Turkish and English and filter actions by category and type."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.48",
+      "date": "2026-12-02",
+      "summary": "Resource event history",
+      "changes": [
+        "Record changes to power profiles, resource controls, and pressure levels through the Rust monitoring backend.",
+        "Keep recent changes in local session reports when switching Kernel Manager pages."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.46",
+      "date": "2026-12-02",
+      "summary": "Rust command-line startup",
+      "changes": [
+        "Handle the application’s startup options in Rust while retaining Qt’s platform options and help text."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.45",
+      "date": "2026-12-02",
+      "summary": "Device information components",
+      "changes": [
+        "Discover fitted components and report internal UFS capacity through the Rust backend."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.44",
+      "date": "2026-12-02",
+      "summary": "Device information sensors",
+      "changes": [
+        "Use the Rust backend to identify sensor functions from IIO, hardware monitoring and thermal entries."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.43",
+      "date": "2026-12-02",
+      "summary": "Board and memory information",
+      "changes": [
+        "Read the board identity and validate the memory regions reported by the device tree through the Rust backend."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.42",
+      "date": "2026-12-02",
+      "summary": "Display overlay compatibility",
+      "changes": [
+        "Build the native overlay service with Fedora’s zbus 6 API."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.41",
+      "date": "2026-12-02",
+      "summary": "Built-in display measurement",
+      "changes": [
+        "Select the built-in display, schedule frame events and read VRR state through the shared Rust DRM provider."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.40",
+      "date": "2026-12-02",
+      "summary": "Display overlay session",
+      "changes": [
+        "Handle the display overlay’s D-Bus service and wake notifications in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.39",
+      "date": "2026-12-02",
+      "summary": "KWin FPS overlay",
+      "changes": [
+        "Manage the FPS effect in Rust and release it only on the KWin instance that enabled it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.38",
+      "date": "2026-12-02",
+      "summary": "Display refresh-rate readings",
+      "changes": [
+        "Validate display frame events and calculate the measured refresh rate in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.37",
+      "date": "2026-12-02",
+      "summary": "Display timing overlay",
+      "changes": [
+        "Track KWin and display overlay availability through Rust session-bus notifications."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.36",
+      "date": "2026-12-02",
+      "summary": "Wireless display validation",
+      "changes": [
+        "Check NetworkManager connection-state transitions directly against the Rust implementation."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.35",
+      "date": "2026-12-02",
+      "summary": "Live charging readings",
+      "changes": [
+        "Read charging telemetry and handle kernel power events in Rust while the charging page is open."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.34",
+      "date": "2026-12-02",
+      "summary": "Wireless display connection",
+      "changes": [
+        "Connect and disconnect the temporary Wi-Fi Direct link through Rust while keeping it tied to the sharing session."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.33",
+      "date": "2026-12-02",
+      "summary": "Wireless display discovery",
+      "changes": [
+        "Discover Wi-Fi Direct receivers and stop completed or cancelled scans through the Rust NetworkManager client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.32",
+      "date": "2026-12-02",
+      "summary": "Manual screen brightness",
+      "changes": [
+        "Read and set internal-screen brightness through Rust and track PowerDevil display and range changes."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.31",
+      "date": "2026-12-02",
+      "summary": "Event notification validation",
+      "changes": [
+        "Keep event descriptor tests running after an interrupted wait and preserve their original deadline."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.30",
+      "date": "2026-12-02",
+      "summary": "Notification light",
+      "changes": [
+        "Send RGB previews and restore automatic notification light control through the Rust client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.29",
+      "date": "2026-12-02",
+      "summary": "Battery history",
+      "changes": [
+        "Discover the local battery and request its recorded UPower history in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.28",
+      "date": "2026-12-02",
+      "summary": "Flashlight controls",
+      "changes": [
+        "Send and check flashlight requests through the Rust system bus client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.27",
+      "date": "2026-12-02",
+      "summary": "Action result presentation",
+      "changes": [
+        "Build action result rows and validate Settings responses in the Rust model."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.26",
+      "date": "2026-12-02",
+      "summary": "Action and Settings observations",
+      "changes": [
+        "Show query progress as output arrives and receive completed Settings and sensor results directly from the Rust worker."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.25",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager sampling",
+      "changes": [
+        "Collect frequency, resource, application and power-profile readings in the Rust monitoring worker."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.24",
+      "date": "2026-12-02",
+      "summary": "Sensor page responsiveness",
+      "changes": [
+        "Receive completed sensor readings directly and cancel outstanding reads when monitoring stops."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.23",
+      "date": "2026-12-02",
+      "summary": "Sensor observations",
+      "changes": [
+        "Group sensor sources and record the selected sensor in Rust, keeping unavailable readings out of the chart."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.22",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager observations",
+      "changes": [
+        "Combine frequency, temperature, storage and application readings in Rust, including counter resets and recording gaps."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.21",
+      "date": "2026-12-02",
+      "summary": "Monitoring history and charts",
+      "changes": [
+        "Store and plot Kernel Manager samples in Rust, preserving gaps in interrupted readings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.20",
+      "date": "2026-12-02",
+      "summary": "CPU activity monitoring",
+      "changes": [
+        "Calculate CPU load in Rust and leave the reading unavailable when the kernel counters reset."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.19",
+      "date": "2026-12-02",
+      "summary": "Miracast sender session",
+      "changes": [
+        "Manage the Miracast sender, its connection status, and the Wi-Fi Direct address handoff in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.18",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager settings",
+      "changes": [
+        "Apply reviewed frequency, resource and application settings in Rust. The result is checked against the selected helper's readback."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.17",
+      "date": "2026-12-02",
+      "summary": "Desktop integration launch",
+      "changes": [
+        "Open the display timing overlay and installed KDE System Settings modules through Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.16",
+      "date": "2026-12-02",
+      "summary": "Display profiles and preferences",
+      "changes": [
+        "Run display profile reads, profile installation, automatic brightness and rotation, and wet touch changes in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.15",
+      "date": "2026-12-02",
+      "summary": "Infrared and hardware preferences",
+      "changes": [
+        "Run infrared sends and CPU and display compression preferences in Rust. The interface verifies saved preferences before it reports success."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.14",
+      "date": "2026-12-02",
+      "summary": "NFC reader session",
+      "changes": [
+        "Manage NFC scans and the distribution reader service in Rust. Only the selected tag can complete an active scan."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.13",
+      "date": "2026-12-02",
+      "summary": "Charging thresholds and USB developer connection",
+      "changes": [
+        "Run charging threshold changes and USB serial controls in Rust while preserving administrator approval and firmware readback."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.12",
+      "date": "2026-12-02",
+      "summary": "Hardware information reads",
+      "changes": [
+        "Run charging, USB dock, NFC and display resource information reads through the Rust task runner."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.11",
+      "date": "2026-12-02",
+      "summary": "Software update tasks",
+      "changes": [
+        "Run update checks, installations and channel changes through the Rust package task runner."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.10",
+      "date": "2026-12-02",
+      "summary": "Waydroid process handling",
+      "changes": [
+        "Run Waydroid status and installer requests in Rust. Leaving the page stops status checks while an approved installation continues."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.9",
+      "date": "2026-12-02",
+      "summary": "Waydroid installer status",
+      "changes": [
+        "Validate Waydroid status, installation edition, and operation results in Rust."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.8",
+      "date": "2026-12-02",
+      "summary": "Wireless display discovery",
+      "changes": [
+        "Track receiver discovery and screen-sharing status in Rust and ignore late replies from earlier scans.",
+        "Keep updates installable with the glibc version in the Fedora repository."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.7",
+      "date": "2026-12-02",
+      "summary": "USB developer status and storage partitions",
+      "changes": [
+        "Use Rust to verify USB serial connection results and identify Linux partitions for the storage page."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.6",
+      "date": "2026-12-02",
+      "summary": "Charging and hardware checks",
+      "changes": [
+        "Verify charging thresholds and fitted display profiles in Rust and serialize notification-light preview requests."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.5",
+      "date": "2026-12-02",
+      "summary": "Journal, updates and NFC diagnostics",
+      "changes": [
+        "Use Rust for journal pagination, package update reports, chart measurements and bounded NFC text decoding."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.4",
+      "date": "2026-12-02",
+      "summary": "Wireless display name handling",
+      "changes": [
+        "Keep a custom Miracast device name when the wireless interface connects."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.3",
+      "date": "2026-12-02",
+      "summary": "Kernel Manager resource reports",
+      "changes": [
+        "Use the same Rust resource reports in Kernel Manager and the uke-kernel-status command."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.2",
+      "date": "2026-12-02",
+      "summary": "Application performance presets",
+      "changes": [
+        "Verify that the reviewed application is still running before applying a performance preset."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.1",
+      "date": "2026-12-02",
+      "summary": "Kernel resource controls",
+      "changes": [
+        "Use the same validation for CPU, memory and storage settings in Kernel Manager and its privileged helper."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.13.0",
+      "date": "2026-12-01",
+      "summary": "Native wireless display sharing",
+      "changes": [
+        "Find Miracast displays in Display preferences, then mirror your screen or extend the desktop.",
+        "Share desktop audio and use hardware H.264 encoding with compatible displays."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.11.1",
+      "date": "2026-12-01",
+      "summary": "Miracast wireless display",
+      "changes": [
+        "Open Network Displays from Display preferences to choose a Miracast receiver and share your screen."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.10.0",
+      "date": "2026-12-01",
+      "summary": "Charging protection and night charging status",
+      "changes": [
+        "See firmware-reported night charging, battery pack authentication, the USB-C short-circuit latch and connector temperatures on supported devices."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.9.0",
+      "date": "2026-12-01",
+      "summary": "Apply charging thresholds in Uke Control",
+      "changes": [
+        "Confirm both percentages and see the firmware result in the charging screen."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.8.0",
+      "date": "2026-11-30",
+      "summary": "Charging start and stop thresholds",
+      "changes": [
+        "Set the two percentages independently and review both before applying them on a qualified charging provider."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.8",
+      "date": "2026-11-30",
+      "summary": "Shared Rust settings client",
+      "changes": [
+        "Use the same action catalog, plan validation and observation lifecycle in the Kirigami and terminal interfaces.",
+        "Use Rust for package requests, dock and kernel display information, the wet touch filter, and CPU and GPU frequency controls.",
+        "Validate release notes and simulation fixtures through Rust."
+      ]
+    },
+    {
+      "version": "Uke Control 3.0.2",
+      "date": "2026-11-30",
+      "summary": "Fitted speaker startup and Plasma display fixes",
+      "changes": [
+        "Let speaker provisioning finish before making the internal sound card available to the audio session.",
+        "Keep Plasma display settings and adaptive refresh in a UTF-8 locale when they query or change screen settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.2",
+      "date": "2026-11-29",
+      "summary": "Compatibility with the unified Uke Control package",
+      "changes": [
+        "Use the same settings and review workflow with the Rust Uke Control backend."
+      ]
+    },
+    {
+      "version": "Uke Control 1.6.0-26",
+      "date": "2026-11-28",
+      "summary": "Update channel changes appear immediately",
+      "changes": [
+        "See the active update channel immediately after switching, even before the first update check."
+      ]
+    },
+    {
+      "version": "Uke Control 1.6.0-25",
+      "date": "2026-11-28",
+      "summary": "Clearer charging and display details",
+      "changes": [
+        "See the current input limit beside live adapter measurements.",
+        "See why MI FC2.0 turbo charging is unavailable on this Uke version.",
+        "Identify which display or capture output is using each display engine slot."
+      ]
+    },
+    {
+      "version": "Uke Control 1.6.0-24",
+      "date": "2026-11-28",
+      "summary": "Charging and display at a glance",
+      "changes": [
+        "See live adapter power, voltage, current, and the charging technology reported by the device.",
+        "Switch the software repository separately from installing updates.",
+        "Open hardware cards and resource views in a layout that adapts to the window."
+      ]
+    },
+    {
+      "version": "Uke Control 1.6.0-23",
+      "date": "2026-11-28",
+      "summary": "Easier to scan device information",
+      "changes": [
+        "See the enabled software repository in Software Updates.",
+        "Find the names and functions of individual components and sensor endpoints."
+      ]
+    },
+    {
+      "version": "Uke Control 1.6.0-22",
+      "date": "2026-11-27",
+      "summary": "Related controls in one place",
+      "changes": [
+        "Find charge thresholds, battery health, and battery history on one page.",
+        "Manage USB accessories and external displays together.",
+        "Try the notification light with a live colour preview."
+      ]
+    }
+  ]
+}

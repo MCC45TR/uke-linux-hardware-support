@@ -1,0 +1,25 @@
+[Unit]
+ConditionPathExists=!/usr/libexec/uke-control-qt/usb-protection
+Description=Apply Uke USB data restrictions
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+ConditionPathExists=/var/lib/uke-usb-policy/options
+After=systemd-logind.service systemd-udevd.service
+Before=uke-control-cdc.service display-manager.service
+
+[Service]
+Type=notify
+ExecStart=/usr/libexec/uke-control-gtk/usb-protection monitor
+RuntimeDirectory=uke-usb-policy
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=15
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+LockPersonality=yes

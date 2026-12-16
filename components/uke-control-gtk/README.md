@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 1.6.0 uses GTK 4 and libadwaita. The package is
+Uke Control GTK 2.0.0 is written in Rust with GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
@@ -8,8 +8,8 @@ Uke Control GTK 1.6.0 uses GTK 4 and libadwaita. The package is
 Choose **Find a tool** from Status or Advanced. Enter a tool name, an English
 topic or a Turkish keyword such as `beyaz dengesi` or `şarj`. Tools that change
 settings stay disabled in read-only mode. Select a result to open its page.
-The tool browser, category buttons, release notes and About dialog use Rust
-and libadwaita. Existing C++ views continue to use the shared backend.
+The application uses the shared Rust client for validation and asynchronous
+reads. The installed backend handles privileged requests.
 
 On **Status**, refresh **Accessories** to check the Pogo keyboard and Focus Pen.
 The pen percentage appears when `ukectl battery pen --json` reports a level.
@@ -68,25 +68,24 @@ explicit confirmation, administrator authorization and a restart.
 
 ## Build and checks
 
-Use the adjacent Uke Control sources with Rust, Cargo, CMake 3.20+, C++20, GTK 4.12+,
-libadwaita 1.5+, PAM and JsonCpp development headers, Bash and patch.
-New UI code belongs in `ui/src` and uses the Rust libadwaita bindings. The
-GTK main thread owns all widgets. The C ABI passes borrowed titles and
-indices to the Rust view. The client validates edits before executing them.
+Build from this directory alongside the Uke Control checkout. Install Rust,
+Cargo, GTK 4.12+, libadwaita 1.5+, PAM and systemd development files, Bash,
+Make and patch. The Fedora build uses the distribution Cargo registry.
 
-The complete Fedora build also compiles the pinned Rust and C++ device
-providers from the signed Uke sources. It uses the Fedora Cargo registry.
+`ui/src` contains the libadwaita application and session helpers. Device
+providers live in `native/src`. The two crates share small system interfaces
+in `shared`. The build prepares the Rust client and matching action catalog
+from `../uke-control`. Set `CONTROL_SOURCE` to use a different checkout.
 
 ```sh
-cargo test --manifest-path ui/Cargo.toml
-# Run the tool browser test in a graphical session.
-cargo test --manifest-path ui/Cargo.toml -- --ignored
-cmake -S . -B build
-cmake --build build -j4
-ctest --test-dir build --output-on-failure
+make
+make check
 tests/gui-smoke.sh build/uke-control-gtk
 make srpm
 ```
+
+For direct Cargo development run `make prepare` first. In a graphical session
+run `cargo test --manifest-path ui/Cargo.toml -- --ignored` for the tool browser.
 
 Run with `--read-only` to block changes. For a device-free rehearsal use
 `--fixture ../uke-control/tests/fixtures/tui.json`. The simulation disables
