@@ -360,8 +360,14 @@ fn execute(command: Command<'_>) -> Result<()> {
         return Ok(());
     }
     let cmdline = device::text(Path::new("/proc/cmdline"), 8192)?;
-    let profile = device::root_profile(&cmdline)?;
-    if let Some(shared_state) = shared::state_partition()? {
+    let state_partition = shared::state_partition()?;
+    let profile = if crate::install_profile::unified::requested(cmdline.as_bytes()) {
+        require(state_partition.is_some(), "Unified updates require a registered shared boot layout")?;
+        inspect_root()?.1
+    } else {
+        device::root_profile(&cmdline)?
+    };
+    if let Some(shared_state) = state_partition {
         if profile != Profile::Linux {
             return Err("Shared boot storage is present but Fedora is not using its registered Linux root".into());
         }

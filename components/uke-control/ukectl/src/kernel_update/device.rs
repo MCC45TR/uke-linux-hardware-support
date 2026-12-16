@@ -89,7 +89,7 @@ impl Partition {
         &self.controller
     }
 
-    pub(super) fn device(&self) -> (u32, u32) {
+    pub(crate) fn device(&self) -> (u32, u32) {
         (libc::major(self.device), libc::minor(self.device))
     }
 

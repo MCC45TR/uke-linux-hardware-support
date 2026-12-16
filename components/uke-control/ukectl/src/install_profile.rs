@@ -9,6 +9,7 @@ mod platform;
 mod rtc_platform;
 mod secure_rtc;
 pub(crate) mod stored;
+pub(crate) mod unified;
 
 pub use entry::run;
 pub(crate) use platform::inspect_root;

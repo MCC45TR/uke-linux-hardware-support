@@ -1,5 +1,12 @@
 # Uke Control changes
 
+## 3.83.0 — 2026-12-16
+
+Recognize a dedicated Fedora root selected by the Senemos unified
+initramfs. Check the mounted UFS partition, kernel release and boot slot
+against the current initramfs report. Shared updates still require the
+registered layout and the existing Android and Fedora checks.
+
 ## 3.82.4 — 2026-12-16
 
 Install the Qt Core and XML libraries needed by Android media preparation

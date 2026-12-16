@@ -1,0 +1,80 @@
+diff --git a/src/install_profile.rs b/src/install_profile.rs
+index e9d44887..8acf5ed1 100644
+--- a/src/install_profile.rs
++++ b/src/install_profile.rs
+@@ -10,4 +10,5 @@ mod rtc_platform;
+ mod secure_rtc;
+ pub(crate) mod stored;
++pub(crate) mod unified;
+ 
+ pub use entry::run;
+diff --git a/src/install_profile/entry.rs b/src/install_profile/entry.rs
+index 29000f7b..ef2a5129 100644
+--- a/src/install_profile/entry.rs
++++ b/src/install_profile/entry.rs
+@@ -54,5 +54,5 @@ fn parse_action(mut arguments: impl Iterator<Item = OsString>) -> io::Result<(Ac
+ }
+ 
+-fn exact_board(input: &[u8]) -> bool {
++pub(super) fn exact_board(input: &[u8]) -> bool {
+     let Some(compatible) = input.strip_suffix(&[0]) else {
+         return false;
+diff --git a/src/install_profile/platform.rs b/src/install_profile/platform.rs
+index 366465e3..53b1f41e 100644
+--- a/src/install_profile/platform.rs
++++ b/src/install_profile/platform.rs
+@@ -110,5 +110,12 @@ pub(crate) fn inspect_root() -> Result<(RootMount, Profile), &'static str> {
+     let uevent = observation(&real.join("uevent"), 8192)?;
+     let cmdline = observation(Path::new("/proc/cmdline"), 8192)?;
+-    let profile = classify(&uevent, &cmdline, physical, root.filesystem)?;
++    let profile = if super::unified::requested(&cmdline) {
++        if root.device != (major, minor) || !physical {
++            return Err("Unified boot requires a directly mounted physical UFS partition");
++        }
++        super::unified::inspect(&root, &uevent, &cmdline)?
++    } else {
++        classify(&uevent, &cmdline, physical, root.filesystem)?
++    };
+     Ok((root, profile))
+ }
+diff --git a/src/kernel_update/device.rs b/src/kernel_update/device.rs
+index 4560fe99..313a8e22 100644
+--- a/src/kernel_update/device.rs
++++ b/src/kernel_update/device.rs
+@@ -90,5 +90,5 @@ impl Partition {
+     }
+ 
+-    pub(super) fn device(&self) -> (u32, u32) {
++    pub(crate) fn device(&self) -> (u32, u32) {
+         (libc::major(self.device), libc::minor(self.device))
+     }
+diff --git a/src/kernel_update/entry.rs b/src/kernel_update/entry.rs
+index 68ef9cfe..7977b9c5 100644
+--- a/src/kernel_update/entry.rs
++++ b/src/kernel_update/entry.rs
+@@ -361,6 +361,12 @@ fn execute(command: Command<'_>) -> Result<()> {
+     }
+     let cmdline = device::text(Path::new("/proc/cmdline"), 8192)?;
+-    let profile = device::root_profile(&cmdline)?;
+-    if let Some(shared_state) = shared::state_partition()? {
++    let state_partition = shared::state_partition()?;
++    let profile = if crate::install_profile::unified::requested(cmdline.as_bytes()) {
++        require(state_partition.is_some(), "Unified updates require a registered shared boot layout")?;
++        inspect_root()?.1
++    } else {
++        device::root_profile(&cmdline)?
++    };
++    if let Some(shared_state) = state_partition {
+         if profile != Profile::Linux {
+             return Err("Shared boot storage is present but Fedora is not using its registered Linux root".into());
+diff --git a/src/kernel_update/slot.rs b/src/kernel_update/slot.rs
+index f6c36d88..1624b35f 100644
+--- a/src/kernel_update/slot.rs
++++ b/src/kernel_update/slot.rs
+@@ -23,5 +23,5 @@ pub(crate) fn current(cmdline: &str) -> Result<Slot, &'static str> {
+ }
+ 
+-pub(super) fn shared_current(cmdline: &str, bootconfig: &str) -> Result<Slot, &'static str> {
++pub(crate) fn shared_current(cmdline: &str, bootconfig: &str) -> Result<Slot, &'static str> {
+     let cmdline_slot = cmdline.split_ascii_whitespace().any(|token| token.starts_with(SUFFIX))
+         .then(|| current(cmdline)).transpose()?;
