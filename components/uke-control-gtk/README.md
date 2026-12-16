@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 1.2.0 uses GTK 4 and libadwaita. The package is
+Uke Control GTK 1.3.0 uses GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
@@ -17,6 +17,17 @@ USB, networking, sensors, sound, video, partitions, updates and recovery.
 settings. Controls appear only for writable providers. Review current values
 again after a change. **Applications** includes Waydroid, FEX and launch
 profiles. Some tools require an optional provider on the device.
+
+Running application limits apply to the selected process until it exits.
+Use the Applications page for FEX, large-page, shader and CPU boost menu
+entries. Select the same program and settings to remove a GTK shortcut.
+The local model dialog uses an installed llama-server and an existing GGUF
+file. It sends one prompt through a private Unix socket.
+
+Use the sound page to list device names before editing audio priorities.
+Enter names separated by commas and sign in again to apply them. To read
+NDEF records, attach a supported powered NFC reader and start neard. The
+built-in tag cannot scan external tags. The scan stops after 30 seconds.
 
 Display configuration, remote desktop and authentication use GNOME settings.
 Plasma lock-screen integration, KWin profiles, the panel applet and Plasma

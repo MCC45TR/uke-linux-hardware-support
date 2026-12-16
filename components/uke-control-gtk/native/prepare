@@ -12,12 +12,14 @@ sed -i 's/use ukectl::process/use crate::process/' native/src/waydroid/system.rs
 sed -i 's/uke_control_qt_native::/uke_gtk_providers::/g' native/src/bin/*.rs
 sed -i 's/uke-waydroid-install@/uke-gtk-waydroid-install@/g' native/src/waydroid/system.rs
 sed -i 's/uke-usb-protection.service/uke-gtk-usb-protection.service/g' src/usb-protection.cpp
-for service in usb-protection waydroid-install@; do
+for service in display-white-balance usb-protection waydroid-install@; do
     sed 's|/uke-control-qt/|/uke-control-gtk/|g' "data/uke-$service.service" >"data/uke-gtk-$service.service"
 done
 # The two desktops share the USB state. Only one monitor may own the device.
 sed -i '/^\[Unit\]/a ConditionPathExists=!/usr/libexec/uke-control-qt/usb-protection' data/uke-gtk-usb-protection.service
-for name in qt-boot-selector qt-kernel-information frequency-control resource-control wet-touch-filter waydroid-installer usb-protection; do
+for name in display-white-balance qt-boot-selector qt-kernel-information frequency-control resource-control wet-touch-filter waydroid-installer usb-protection; do
     sed -E 's|/uke-control-qt/|/uke-control-gtk/|g; s/org\.senemos\.uke\.(qt-)?/org.senemos.uke.gtk-/g; s/auth_admin_keep/auth_admin/g' \
         "data/org.senemos.uke.$name.policy" >"data/org.senemos.uke.gtk-${name#qt-}.policy"
 done
+sed -i '/^mod qt;$/d; s/use ukectl::process/use crate::process/' native/src/application.rs
+sed -i '/^\[Unit\]/a ConditionPathExists=!/usr/libexec/uke-control-qt/display-white-balance' data/uke-gtk-display-white-balance.service

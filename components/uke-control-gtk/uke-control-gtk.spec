@@ -1,6 +1,6 @@
 %global source_name uke-control-gtk
 Name: uke-control-gui-gtk
-Version: 1.2.0
+Version: 1.3.0
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -16,12 +16,15 @@ BuildRequires: pkgconfig(libadwaita-1) >= 1.5
 BuildRequires: pkgconfig(jsoncpp) binutils
 BuildRequires: desktop-file-utils
 BuildRequires: pam-devel
-BuildRequires: cargo-rpm-macros crate(libc/default) crate(regex/default) crate(serde_json/default)
+BuildRequires: cargo-rpm-macros crate(libc/default) crate(regex/default) crate(serde_json/default) crate(sha2/default) >= 0.11
 BuildRequires: pkgconfig(libsystemd) xz
 BuildRequires: systemd-rpm-macros
 BuildRequires: make
 Requires: (gnome-terminal if gnome-shell)
 Requires: pulseaudio-utils
+Requires: (uke-waydroid-integration >= 0.1.0-8 if waydroid)
+Requires: neard >= 0.14
+Requires: uke-shader-cache >= 1.8.1
 Requires: polkit
 Requires: uke-control >= 3.82.3
 Requires: uke-control(frontend-v1) >= 1
@@ -50,7 +53,7 @@ popd
 
 %install
 %cmake_install
-for provider in frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer; do
+for provider in application-status application-control display-white-balance local-inference frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer; do
   install -Dm755 native/target/rpm/$provider %{buildroot}%{_libexecdir}/uke-control-gtk/$provider
 done
 install -Dm644 changelog/index.json %{buildroot}%{_datadir}/uke-control-gtk/changelog.json
@@ -58,6 +61,7 @@ install -Dm644 -t %{buildroot}%{_datadir}/polkit-1/actions data/org.senemos.uke.
 install -Dm644 -t %{buildroot}%{_unitdir} data/uke-gtk-*.service
 mkdir -p %{buildroot}%{_unitdir}/multi-user.target.wants
 ln -s ../uke-gtk-usb-protection.service %{buildroot}%{_unitdir}/multi-user.target.wants/uke-gtk-usb-protection.service
+ln -s ../uke-gtk-display-white-balance.service %{buildroot}%{_unitdir}/multi-user.target.wants/uke-gtk-display-white-balance.service
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.Control.Gtk.desktop
 
 %check
@@ -86,12 +90,16 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/uke-control-gtk/
 %{_unitdir}/uke-gtk-*.service
 %{_unitdir}/multi-user.target.wants/uke-gtk-usb-protection.service
+%{_unitdir}/multi-user.target.wants/uke-gtk-display-white-balance.service
 %{_prefix}/lib/pam.d/uke-gtk-root-encryption
 %{_datadir}/polkit-1/actions/org.senemos.uke.gtk-*.policy
 %{_datadir}/applications/org.uke.Control.Gtk.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Wed Dec 16 2026 Uke Linux Maintainers - 1.3.0-1
+- Add application presets, display white balance, lighting rules and local inference.
+
 * Wed Dec 16 2026 Uke Linux Maintainers - 1.2.0-1
 - Use the complete backend action catalog, native settings and hardware monitoring.
 

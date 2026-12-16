@@ -27,6 +27,9 @@ const std::string bin = "/usr/bin/";
 const std::string report = dir + "uke-kernel-status";
 const std::string info = dir + "kernel-information";
 const std::string waydroid = dir + "waydroid-installer";
+const std::string session = dir+"session-settings";
+const std::string shader = bin+"uke-shader-cache";
+const std::string ukectl = bin+"ukectl";
 
 void clicked(GtkWidget *button, std::function<void()> call) {
   using Handler = std::function<void()>;
@@ -96,13 +99,26 @@ const std::vector<Tool>& tools() {
     {1,"GNOME power preferences",{settings,"power"}},
     {2,"Monitors, resolution & scaling",{settings,"display"}},
     {2,"Colour calibration",{settings,"color"}},
+    {2,"Panel white balance",{bin+"cat","/sys/module/panel_xiaomi_o82/parameters/white_balance"},false,
+      "Red, blue, ambient adjustment (0 or 1) and strength. Values are percentages."},
+    {2,"Adjust white balance",{pk,dir+"display-white-balance","?Red (0–100)#percent","?Blue (0–100)#percent","?Ambient adjustment|0|1","?Strength (0–100)#percent"},true,
+      "The device checks support for ambient adjustment and saves verified settings for the next boot."},
     {2,"Display resource usage",{pk,info,"display-resources"}},
     {2,"Wet touch filter",{pk,dir+"wet-touch-filter","?Enabled|1|0"},true,
       "Use the supported touchscreen driver. 1 enables the filter and 0 disables it."},
     {2,"Cast to a wireless display",{bin+"gnome-network-displays"},true,
       "Choose a receiver and approve the screen selection through GNOME."},
     {2,"Night Light",{settings,"night-light"}},
+    {2,"Match refresh rate to video",{bin+"systemd-run","--user","--wait","--collect","--quiet",
+      "--service-type=exec","--expand-environment=no","--description=Uke video refresh matching",
+      "--unit=uke-content-refresh-playback.service","--property=KillMode=mixed","--property=TimeoutStopSec=20s",
+      "--property=StandardOutput=null","--property=StandardError=null","--setenv=WAYLAND_DISPLAY",
+      "--setenv=DBUS_SESSION_BUS_ADDRESS",ukectl,"display","content-refresh","--input-grace","3","play","?Video#file"},true},
     {3,"GNOME notifications",{settings,"notifications"}},
+    {3,"Notification light rule",{ukectl,"led","notifications","status"}},
+    {3,"Preview notification light",{ukectl,"led","notifications","preview"},true},
+    {3,"Edit notification light",{ukectl,"led","notifications","set","?Enabled|on|off","?Pattern|steady|blink|breathe",
+      "?Colour|accent|#3584e4|#26a269|#ffbe6f|#c061cb|#ed333b|#ffffff","?Brightness|4|1|2|3|5|6|7|8","?Seconds|3|1|2|4|5|6|7|8|9|10"},true},
     {4,"Connected dock",{pk,info,"dock"}},
     {4,"Network interfaces",{settings,"network"}},
     {4,"Wi-Fi",{settings,"wifi"}},
@@ -113,9 +129,17 @@ const std::vector<Tool>& tools() {
     {4,"Change USB data protection",{pk,dir+"usb-protection","set","@usb","?Policy|00|10|01|11"},true,
       "First digit controls lock-screen restrictions. Second digit controls charge-only mode. USB devices may disconnect."},
     {5,"Built-in NFC tag",{pk,info,"tag"}},
+    {5,"Start NFC reader service",{bin+"systemctl","start","neard.service"},true},
+    {5,"Scan external NFC reader",{dir+"read-ndef"},true,
+      "Attach a supported USB reader and hold a tag nearby for up to 30 seconds. Links stay closed."},
     {5,"Infrared transmitter",{bin+"ir-ctl","--device","@ir","--scancode","?NEC code#hex"},true,
       "Send one NEC signal using the fitted transmitter. Enter four hexadecimal digits."},
     {6,"Audio output devices",{audio,"list","short","sinks"}},
+    {6,"Audio input devices",{audio,"list","short","sources"}},
+    {6,"Playback and recording priorities",{session,"audio"}},
+    {6,"Active playback streams",{audio,"list","short","sink-inputs"}},
+    {6,"Move playback stream",{audio,"move-sink-input","?Stream index#range","?Sink name#id"},true},
+    {6,"Select audio input",{audio,"set-default-source","?Source name#id"},true},
     {6,"Select audio output",{audio,"set-default-sink","?Sink name#id"},true},
     {6,"Stream routing & volume",{settings,"sound"}},
     {6,"Audio monitoring",{ctl,"audio","monitor","?Source serial#number","?Sink serial#number"},true},
@@ -128,6 +152,7 @@ const std::vector<Tool>& tools() {
     {7,"Archive a directory",{ctl,"io-budget","archive","--limits","?Read MB/s#number","?Write MB/s#number","2048","1024","--","?Source#folder","?New archive#save"},true},
     {7,"Copy with I/O limits",{ctl,"io-budget","copy","--limits","?Read MB/s#number","?Write MB/s#number","2048","1024","--","?Source#file","?New file#save"},true},
     {7,"Storage queue & usage",{report,"storage"}},
+    {7,"Sample UFS events",{ukectl,"hardware","ufs-health","sample","1000","--json"}},
     {7,"Memory & swap usage",{report,"memory"}},
     {7,"Memory and storage settings",{dir+"resource-status"}},
     {7,"Transparent huge page support",{ctl,"--json","thp","status"}},
@@ -137,6 +162,8 @@ const std::vector<Tool>& tools() {
     {8,"CPU & GPU frequencies",{dir+"frequency-status"}},
     {8,"Temperature & cooling",{report,"thermal"}},
     {8,"Application profiles",{report,"profiles"}},
+    {8,"Running application limits",{dir+"application-status"},false,
+      "Choose a running application to manage its CPU share and memory limit."},
     {8,"Kernel diagnostics",{report,"diagnostics"}},
     {8,"CPU hardware policy",{pk,"/usr/libexec/uke-control/hardware-policy","cpu","?Policy|on|off"},true},
     {8,"Display stream compression policy",{pk,"/usr/libexec/uke-control/hardware-policy","dsc","?Policy|on|off"},true},
@@ -150,15 +177,30 @@ const std::vector<Tool>& tools() {
     {9,"Install Waydroid",{pk,waydroid,"start","?Android image|VANILLA|GAPPS"},true,
       "Install Android and its integration packages. The installation continues in the background. Use status to inspect progress."},
     {9,"Open Android",{bin+"waydroid","show-full-ui"},true},
+    {9,"Read Android GSF ID",{pk,waydroid,"google-id"},true,
+      "For Google registration only. Close this dialog to discard the identifier."},
+    {9,"Open Google device registration",{bin+"xdg-open","https://www.google.com/android/uncertified"},true,
+      "Open Google's registration page in your browser. No device information is sent by Uke Control."},
     {9,"FEX application",{bin+"FEX","?Application#file"},true},
-    {9,"FEX with Vulkan",{bin+"uke-fex-vulkan","?Application#file"},true},
+    {9,"FEX with Vulkan",{bin+"uke-fex-vulkan","--","?Application#file"},true},
+    {9,"FEX menu shortcut",{session,"shortcut","?Operation|create|remove","?Launcher|FEX|Vulkan","?Application#file"},true},
+    {9,"CPU boost shortcut",{session,"shortcut","?Operation|create|remove","cpu","?Boost percent|5|10|20|30|40","?Duration in ms|100|500|1000|2000|5000","?Application#program"},true},
+    {9,"Large page shortcut",{session,"shortcut","?Operation|create|remove","thp","?Policy|advised|off","?Application#program"},true},
     {9,"CPU boost",{ctl,"cpu-boost","run","?Boost percent|5|10|20|30|40","?Duration in ms|100|500|1000|2000|5000","--","?Application#program"},true},
     {9,"Large page policy",{ctl,"thp","run","?Policy|advised|off","--","?Application#program"},true},
     {9,"Run with an I/O budget",{ctl,"io-budget","run","--","?Application#program"},true},
     {9,"Pressure-aware background task",{bin+"uke-psi-background","--","?Application#program"},true},
     {9,"Flatpak apps & branches",{bin+"flatpak","list","--app","--columns=application:full,branch:full"}},
-    {9,"Run Flatpak with a fresh shader cache",{bin+"uke-shader-cache","--cold","--branch","?Branch#id","--size-mib","?Cache MiB#number","flatpak","?App ID#id"},true},
-    {9,"Local AI model",{bin+"uke-local-ai","?Compute|--cpu|--vulkan","?GGUF model#file"},true},
+    {9,"Run Flatpak with a fresh shader cache",{shader,"--cold","--branch","?Branch#id","--size-mib","?Cache MiB#number","flatpak","?App ID#id","--"},true},
+    {9,"Native shader cache shortcut",{shader,"--size-mib","?Cache MiB#number","shortcut","native","?Profile#id","--","?Application#program"},true},
+    {9,"Flatpak shader cache shortcut",{shader,"--branch","?Branch#id","--size-mib","?Cache MiB#number","shortcut","flatpak","?App ID#id","--"},true},
+    {9,"Preview native cache retention",{shader,"prune-generations","native","?Profile#id","?Keep#range"}},
+    {9,"Apply native cache retention",{shader,"prune-generations","native","?Profile#id","?Keep#range","--apply"},true,"Review the preview first. Removes old inactive automatic caches."},
+    {9,"Preview Flatpak cache retention",{shader,"--branch","?Branch#id","prune-generations","flatpak","?App ID#id","?Keep#range"}},
+    {9,"Apply Flatpak cache retention",{shader,"--branch","?Branch#id","prune-generations","flatpak","?App ID#id","?Keep#range","--apply"},true,"Review the preview first. Removes old inactive automatic caches."},
+    {9,"Ask a local model",{dir+"local-inference","?Compute|--cpu|--vulkan","?GGUF model#file","?Context|1024|512|2048|4096|8192",
+      "?KV cache|f16|q8_0","?GPU layers|auto|all|0|4|8|12|16|20|24|32|48|64","?Prompt#prompt"},true,
+      "Requires llama-server and a local GGUF model. Use auto for CPU. Only the selected model receives your prompt."},
     {10,"What's new",{"@news"}},
     {10,"Current boot health",{ctl,"--json","update","health","current"}},
     {10,"Previous boot health",{ctl,"--json","update","health","previous"}},
@@ -215,16 +257,23 @@ struct Input {
     std::string v=gtk_editable_get_text(GTK_EDITABLE(widget));
     if (v.empty() || v.size()>4096 || v.find_first_of("\r\n")!=v.npos)
       throw std::invalid_argument("Enter a value in every field.");
-    if (type=="number" || type=="range" || type=="timeout") {
+    if (type=="prompt") {
+      if (v.find_first_not_of(" \t")==v.npos) throw std::invalid_argument("Enter a prompt.");
+      return v;
+    }
+    if (type=="number" || type=="range" || type=="timeout" || type=="percent") {
       unsigned n{};
       auto end=v.data()+v.size();
       auto parsed=std::from_chars(v.data(),end,n);
-      if(parsed.ec!=std::errc() || parsed.ptr!=end || (type=="timeout" ? n>60 : (type=="number" && !n)))
+      if(parsed.ec!=std::errc() || parsed.ptr!=end || (type=="percent" && n>100) || (type=="timeout" ? n>60 : (type=="number" && !n)))
         throw std::invalid_argument("Check the numeric value and its range.");
     } else if (type=="hex") {
       if(v.size()!=4 || v.find_first_not_of("0123456789abcdefABCDEF")!=v.npos)
         throw std::invalid_argument("Enter exactly four hexadecimal digits.");
       return "nec:0x"+v;
+    } else if(type=="devices") {
+      if(v.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:,-")!=v.npos)
+        throw std::invalid_argument("Use comma-separated device names.");
     } else if(type=="id") {
       if(v.front()=='-' || v.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-")!=v.npos)
         throw std::invalid_argument("Enter one identifier.");
@@ -262,7 +311,7 @@ Input field(GtkWidget *body, const std::string &spec) {
     input.widget=gtk_entry_new();
     gtk_entry_set_max_length(GTK_ENTRY(input.widget),4096);
     gtk_box_append(GTK_BOX(row),input.widget);
-    if(input.type=="number" || input.type=="timeout")
+    if(input.type=="number" || input.type=="timeout" || input.type=="percent" || input.type=="range")
       gtk_entry_set_input_purpose(GTK_ENTRY(input.widget),GTK_INPUT_PURPOSE_DIGITS);
     if(input.type=="file" || input.type=="folder" || input.type=="program" || input.type=="save")
       gtk_box_append(GTK_BOX(row),picker(input.widget,input.type));
@@ -302,6 +351,12 @@ Args resolve(const Tool &tool,const std::vector<Input> &fields) {
         throw std::invalid_argument("Could not verify the saved USB policy.");
     }
   }
+  if(args.size()==6 && args[1]==dir+"display-white-balance")
+    return {pk,args[1],args[2]+","+args[3]+","+args[4]+","+args[5]};
+  if(args[0]==dir+"local-inference") {
+    if(args[1]=="--cpu" && args[5]!="auto") throw std::invalid_argument("Choose auto for CPU.");
+    args.pop_back(); // The prompt is delivered on stdin, never via the command line.
+  }
   return args;
 }
 
@@ -313,6 +368,22 @@ void offer(GtkWidget *box,Tool tool) {
 }
 
 void hardware_options(GtkWidget *body, const Json::Value &data) {
+  if(data.isObject() && data["audio_revision"].isString()){
+    offer(body,{6,"Edit audio priorities",{session,"audio",data["audio_revision"].asString(),
+      "?Playback priority#devices","?Recording priority#devices","?Output delay in ms#range","?Input delay in ms#range","?Wait for idle|false|true"},true,
+      "Enter up to 32 comma-separated sink or source names in priority order. Use - for none. Delays are 0–5000 ms. Sign in again after saving."});
+    return;
+  }
+  if(data.isObject() && data["applications"].isArray()){
+    for(const auto &app:data["applications"]){
+      if(!app["invocation"].isString() || !app["fingerprint"].isString()) continue;
+      offer(body,{8,app["title"].asString()+" · "+app["unit"].asString(),
+        {dir+"application-control",app["unit"].asString(),app["invocation"].asString(),app["fingerprint"].asString(),
+        "?Profile|normal|priority|background|limited"},true,
+        "Only this running application changes. Limited sets a 50% CPU quota and a 1 GiB memory threshold. Refresh after applying."});
+    }
+    return;
+  }
   if(data.isObject() && data.isMember("devices")) {
     for (const auto &device : data["devices"]) {
       if(!device["writable"].asBool()) continue;
@@ -393,19 +464,31 @@ struct Job {
   }
 };
 
-void run(GtkWidget *body,GtkWidget *status,GtkWidget *button,const Args &args,bool restricted) {
+void run(GtkWidget *body,GtkWidget *status,GtkWidget *button,const Args &args,bool restricted,const std::string &prompt={}) {
   std::vector<const char*> argv;
   for(auto &arg:args) argv.push_back(arg.c_str());
   argv.push_back(nullptr);
   auto flags=static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_PIPE|G_SUBPROCESS_FLAGS_STDERR_MERGE);
+  if(!prompt.empty()) flags=static_cast<GSubprocessFlags>(flags|G_SUBPROCESS_FLAGS_STDIN_PIPE);
   auto *child=g_subprocess_newv(argv.data(),flags,nullptr);
   if(!child) throw std::runtime_error("Cannot start this provider. Check the installed packages.");
+  if(!prompt.empty()){
+    auto *stream=g_subprocess_get_stdin_pipe(child);
+    auto *bytes=g_bytes_new(prompt.data(),prompt.size());
+    g_output_stream_write_bytes_async(stream,bytes,G_PRIORITY_DEFAULT,nullptr,
+      +[](GObject *source,GAsyncResult *result,gpointer){
+        g_output_stream_write_bytes_finish(G_OUTPUT_STREAM(source),result,nullptr);
+        g_output_stream_close_async(G_OUTPUT_STREAM(source),G_PRIORITY_DEFAULT,nullptr,nullptr,nullptr);
+      },nullptr);
+    g_bytes_unref(bytes);
+  }
   gtk_widget_set_sensitive(button,false);
   gtk_label_set_text(GTK_LABEL(status),"Running…");
-  bool options=!restricted && (args[0]==dir+"frequency-status" || args[0]==dir+"resource-status");
+  bool options=!restricted && (args[0]==dir+"frequency-status" || args[0]==dir+"resource-status" ||
+      args[0]==dir+"application-status" || (args.size()==2 && args[0]==session && args[1]=="audio"));
   GtkWidget *cancel=nullptr;
   if ((args.size()>1 && args[0]==ctl && (args[1]=="io-budget" || args[1]=="media" || args[1]=="video" || args[1]=="audio")) ||
-      args[0]==bin+"uke-local-ai" || args[0]==bin+"uke-psi-background") {
+      args[0]==dir+"local-inference" || args[0]==dir+"read-ndef" || args[0]==bin+"uke-psi-background") {
     cancel=gtk_button_new_with_label("Stop task");
     gtk_box_append(GTK_BOX(body),cancel);
     clicked(cancel,[child,cancel] {
@@ -505,7 +588,7 @@ void news(GtkWidget *body){
   std::ifstream stream("/usr/share/uke-control-gtk/changelog.json");
   Json::Value doc;
   paragraph(body,"Uke Control GTK " UKE_CONTROL_GTK_VERSION);
-  paragraph(body,"Charging schedules, microphone processing, sensor samples and disk decryption are available on compatible devices.");
+  paragraph(body,"Application limits and shortcuts, local model prompts, white balance, audio priorities, notification rules and NDEF reading are available on compatible systems.");
   if(!Json::parseFromStream(Json::CharReaderBuilder{},stream,&doc,nullptr)) return;
   for(auto group:{"kernel_releases","entries"}){
     int count=0;
@@ -564,9 +647,10 @@ void open_tool(GtkWidget *parent,Tool tool,bool restricted){
       adw_alert_dialog_set_default_response(review,"cancel");
       adw_alert_dialog_set_response_appearance(review,"apply",ADW_RESPONSE_DESTRUCTIVE);
       using Action=std::function<void()>;
-      auto callback=new Action([body,status,button,args,restricted]{
+      const auto prompt=args[0]==dir+"local-inference" ? inputs.back().value() : std::string();
+      auto callback=new Action([body,status,button,args,restricted,prompt]{
         if(!gtk_widget_get_root(button) || !gtk_widget_is_sensitive(button) || restricted) return;
-        try{run(body,status,button,args,restricted);}
+        try{run(body,status,button,args,restricted,prompt);}
         catch(const std::exception &err){gtk_label_set_text(GTK_LABEL(status),err.what());}
       });
       g_object_set_data_full(G_OBJECT(review),"body-ref",g_object_ref(body),g_object_unref);
@@ -587,6 +671,23 @@ void add_tools(GtkWidget *parent,GtkWidget *box,int section,bool fixture,bool re
   gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(flow),3);
   gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(flow),true);
   gtk_box_append(GTK_BOX(box),flow);
+  if(section==11 && !fixture){
+    for(auto driver:{"adreno","ufshcd-qcom","qcom-iris","qcom-camss-sm7675","msm_dpu"}){
+      std::error_code ec;
+      auto path=fs::path("/sys/bus/platform/drivers")/driver;
+      fs::directory_iterator it(path,ec),end;
+      for(;!ec && it!=end;it.increment(ec)){
+        auto name=it->path().filename().string();
+        if(name.empty() || name.size()>120 || !it->is_symlink(ec) ||
+           !g_regex_match_simple("^[A-Za-z0-9_][A-Za-z0-9.,_:-]*$",name.c_str(),G_REGEX_DEFAULT,G_REGEX_MATCH_DEFAULT) ||
+           access((it->path()/"power/runtime_status").c_str(),R_OK)) continue;
+        Tool tool{11,"Power · "+name,{ukectl,"hardware","runtime-pm","platform",name,"1000","--json"}};
+        auto *button=gtk_button_new_with_label(tool.title.c_str());
+        clicked(button,[parent,tool,restricted]{open_tool(parent,tool,restricted);});
+        gtk_flow_box_append(GTK_FLOW_BOX(flow),button);
+      }
+    }
+  }
   for(const auto &tool:tools()){
     if(tool.section!=section) continue;
     auto *button=gtk_button_new_with_label(tool.title.c_str());
