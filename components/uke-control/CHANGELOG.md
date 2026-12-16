@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.82.4 — 2026-12-16
+
+Install the Qt Core and XML libraries needed by Android media preparation
+when Waydroid is present. GNOME and Plasma use their own Control interfaces.
+
 ## 3.82.3 — 2026-12-16
 
 Allow fresh Dev installations to use the kernel modules provided by the

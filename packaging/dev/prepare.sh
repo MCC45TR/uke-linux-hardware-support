@@ -29,7 +29,7 @@ if [[ $name == uke-control ]]; then
     read -r _ cbor < <(tail -1 "$here/$name/inputs")
     rpm2cpio "$input/$cbor" | (cd SOURCES; cpio -idm --quiet --no-preserve-owner '*libcbor-*.rpm')
     test -s SOURCES/libcbor-0.15.0-1.fc46.aarch64.rpm
-    cp "$here/$name"/{dev-command,uke-dev.patch} "$data"/{archives,profiles,firmware-import,76-uke-mi-fc2.rules} SOURCES/
+    cp "$here/$name"/{dev-command,uke-dev.patch,waydroid-media-requires.sh} "$data"/{archives,profiles,firmware-import,76-uke-mi-fc2.rules} SOURCES/
 elif [[ $name == uke-firmware ]]; then
     output=uke-firmware-303040
 fi

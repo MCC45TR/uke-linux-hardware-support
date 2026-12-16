@@ -5,7 +5,7 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.81.0
-+%global uke_control_version 3.82.3
++%global uke_control_version 3.82.4
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
@@ -18,7 +18,24 @@
  Requires(pre): rpm systemd coreutils sed
  Requires(posttrans): systemd coreutils sed
  Provides: uke-usb-gadget-ownership-api = 2
-@@ -621,6 +621,19 @@
+@@ -294,11 +294,14 @@
+ Requires: (libksysguard >= 6.8.0 if ksystemstats)
+ # Generate optional dependencies from the final Qt plugin with the build chroot RPM tools.
+ BuildRequires: rpm-build
+-%global _local_file_attrs %{?_local_file_attrs}%{?_local_file_attrs::}uke_adreno
++%global _local_file_attrs %{?_local_file_attrs}%{?_local_file_attrs::}uke_adreno:uke_waydroid_media
+ %global __uke_adreno_path ^%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so$
+ %define __uke_adreno_requires /usr/bin/bash %{SOURCE152}
+ %global __uke_adreno_provides %{_rpmconfigdir}/elfdeps --provides
+-%global __elf_exclude_path ^(/lib/modules/.*[.]ko?([.][[:alnum:]]*)?|%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so)$
++%global __uke_waydroid_media_path ^%{_libexecdir}/uke-waydroid-media-prepare$
++%define __uke_waydroid_media_requires /usr/bin/bash %{SOURCE9927}
++%global __uke_waydroid_media_provides %{_rpmconfigdir}/elfdeps --provides
++%global __elf_exclude_path ^(/lib/modules/.*[.]ko?([.][[:alnum:]]*)?|%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so|%{_libexecdir}/uke-waydroid-media-prepare)$
+ %global __glibc_exclude_path %{__uke_adreno_path}
+ Source56: uke-control-ssc-services.tar.xz
+ Source57: uke-fastrpc-notify-check-1.tar.xz
+@@ -621,6 +624,20 @@
  Requires: /usr/bin/mpv /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/timeout
  Source9914: uke-control-battery-gauge.patch
  Source9918: uke-control-hwkm-root.patch
@@ -29,6 +46,7 @@
 +Source9924: uke-dev.patch
 +Source9925: dev-command
 +Source9926: 76-uke-mi-fc2.rules
++Source9927: waydroid-media-requires.sh
 +Requires: glibc-common
 +Requires: uke-oem-firmware >= 1.0.0
 +BuildRequires: fedora-gpg-keys binutils cpio glibc-common
@@ -38,7 +56,7 @@
  Provides: uke-control(hwkm-root-v1) = 1
  BuildRequires: pkgconfig(gstreamer-app-1.0) pkgconfig(gstreamer-video-1.0)
  BuildRequires: pkgconfig(opencv4) pkgconfig(pam)
-@@ -1554,6 +1567,28 @@
+@@ -1554,6 +1571,28 @@
  grep -Fq 'led notifications --help' src/help.rs
  grep -Fq 'pub mod led_notifications;' src/lib.rs
  )
@@ -67,7 +85,7 @@
  %build
  make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
  (
-@@ -1889,6 +1924,18 @@
+@@ -1889,6 +1928,18 @@
  
  %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
  %install
@@ -86,7 +104,7 @@
  install -Dm644 %{_builddir}/ukectl/notification-light/uke-control-notification-light.service %{buildroot}%{_userunitdir}/uke-control-notification-light.service
  mkdir -p %{buildroot}%{_userunitdir}/graphical-session.target.wants
  ln -s ../uke-control-notification-light.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/
-@@ -1925,7 +1972,7 @@
+@@ -1925,7 +1976,7 @@
      install -Dpm755 "$mi_fc2/$tool" "%{buildroot}%{_libexecdir}/uke-control/$tool"
  done
  install -Dpm644 "$mi_fc2/uke-mi-fc2.service" %{buildroot}%{_unitdir}/uke-mi-fc2.service
@@ -95,7 +113,7 @@
  cache=%{_builddir}/uke-shader-cache-1.8.1
  install -Dpm755 "$cache/src/uke-shader-cache" %{buildroot}%{_bindir}/uke-shader-cache
  install -Dpm644 "$cache/LICENSE" %{buildroot}%{_licensedir}/uke-shader-cache/LICENSE
-@@ -2408,6 +2455,35 @@
+@@ -2408,6 +2459,35 @@
  install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
  %check
  (
@@ -131,7 +149,7 @@
  cd %{_builddir}/ukectl
  cargo test --offline --release --lib led_
  timeout 30 dbus-run-session -- cargo test --offline --release --lib notification_session -- --ignored
-@@ -2468,6 +2544,11 @@
+@@ -2468,6 +2548,11 @@
  %{buildroot}%{_libexecdir}/uke-control/face-unlock check-models %{buildroot}%{_datadir}/uke-control/face-unlock
  nm -D --defined-only %{buildroot}%{_pam_moduledir}/pam_uke_face_unlock.so | grep -w pam_sm_authenticate
  mi_fc2=%{_builddir}/uke-mi-fc2
@@ -143,7 +161,27 @@
  udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
  unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
  cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
-@@ -5326,6 +5407,12 @@
+@@ -2511,6 +2596,19 @@
+ source=%{_builddir}/media-runtime
+ %{buildroot}%{_libexecdir}/uke-control/o82-factory-profile --self-test
+ (cd "$source/waydroid-source/uke-waydroid-integration-0.1.0" && sh uke-waydroid/tests/prepare.sh)
++# Make the complete Qt ABI requirements conditional only for the Waydroid hook.
++media_helper=%{buildroot}%{_libexecdir}/uke-waydroid-media-prepare
++test -x "$media_helper"
++grep -Fx 'ExecStartPre=/usr/libexec/uke-waydroid-media-prepare' %{buildroot}%{_unitdir}/waydroid-container.service.d/50-uke-waydroid.conf
++bash "%{SOURCE9927}" "$media_helper" > media-helper.requires
++grep -F ' if waydroid)' media-helper.requires
++if grep -E '^lib(Qt|KF|gtk|adwaita)' media-helper.requires; then exit 1; fi
++# Keep every versioned symbol and all non-Qt requirements.
++%{_rpmconfigdir}/elfdeps --requires "$media_helper" | LC_ALL=C sort -u > media-helper.elf
++sed -E 's/^\((libQt6(Core|Xml)[.]so[.].*) if waydroid\)$/\1/' media-helper.requires | LC_ALL=C sort -u > media-helper.restored
++cmp media-helper.elf media-helper.restored
++readelf -d %{buildroot}%{_bindir}/ukectl > ukectl-linkage.txt
++if grep -E 'NEEDED.*lib(Qt|KF|gtk|adwaita)' ukectl-linkage.txt; then exit 1; fi
+ readelf -l %{buildroot}/var/lib/waydroid/overlay/system/bin/uke-vulkan-check | grep -F /system/bin/linker64
+ while IFS= read -r path; do
+   if test -L "$source/payload$path"; then
+@@ -5326,6 +5424,12 @@
  fi
  
  %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
@@ -156,10 +194,13 @@
  %{_userunitdir}/uke-control-notification-light.service
  %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
  %{_libdir}/gstreamer-1.0/libgstukejoc.so
-@@ -5714,6 +5801,15 @@
+@@ -5714,6 +5818,18 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.4-1
++- Require Qt Core and XML for the Waydroid media hook only when Waydroid is installed.
++
 +* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.3-1
 +- Accept the Dev kernel module provider on a fresh installation.
 +
