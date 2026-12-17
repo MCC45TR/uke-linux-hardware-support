@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Controls as QQC
 import org.kde.kirigami as Kirigami
 import org.kde.ki18n
@@ -10,10 +11,42 @@ import org.kde.plasma.components as PC
 PC.ScrollView {
     id: view
     required property var control
+    // Retain the newest intent per setting while one helper verifies its write.
+    property var queue: []
+    property var running: null
+    property string lastError: ""
+    readonly property bool pending: running !== null || queue.length > 0
+    readonly property bool busy: control.applying || control.displayBusy || control.sessionBusy
+    readonly property bool choosingFile: filePicker.active
+    function shown(key, actual) {
+        const next = queue.find(item => item.key === key)
+        return next ? next.value : running?.key === key ? running.value : actual
+    }
+    function request(key, value, run) {
+        if (!pending) lastError = ""
+        queue = queue.filter(item => item.key !== key).concat([{key, value, run}])
+        pump()
+    }
+    function pump() {
+        if (busy) return
+        if (running) {
+            if (control.failed) lastError = control.usbBlocked
+                ? tr.i18n("Disconnect USB accessories and stop USB serial sessions first.")
+                : running.key === "static" ? tr.i18n("Check the external display and keyboard mode.")
+                : tr.i18n("Could not confirm the change.")
+            running = null
+        }
+        if (!queue.length) return
+        running = queue[0]
+        queue = queue.slice(1)
+        running.run(running.value)
+        if (!busy) pump()
+    }
+    onBusyChanged: if (!busy && pending) pump()
     readonly property bool hasPolicy: control.panel.tablet_rotation_supported === true
-    readonly property string policy: control.panel.rotation_policy ?? ""
+    readonly property string policy: shown("rotation", control.panel.rotation_policy ?? "")
     readonly property bool tabletOnly: hasPolicy && policy === "inTabletMode"
-    readonly property bool automatic: hasPolicy ? tabletOnly || policy === "always" : control.panel.rotation === true
+    readonly property bool automatic: hasPolicy ? tabletOnly || policy === "always" : shown("rotation", control.panel.rotation === true ? "always" : "never") !== "never"
     property bool rememberTablet: false
     readonly property int gap: Kirigami.Units.largeSpacing
     readonly property int targetSize: Kirigami.Units.gridUnit * 2
@@ -40,11 +73,11 @@ PC.ScrollView {
         Kirigami.InlineMessage {
             objectName: "error"
             Layout.fillWidth: true
-            visible: view.control.failed
+            visible: view.control.failed || view.lastError !== ""
             type: Kirigami.MessageType.Error
-            text: view.control.usbBlocked
+            text: view.lastError || (view.control.usbBlocked
                 ? tr.i18n("Disconnect USB accessories and stop USB serial sessions first.")
-                : tr.i18n("Could not confirm the change.")
+                : tr.i18n("Could not confirm the change."))
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -71,7 +104,7 @@ PC.ScrollView {
                     Accessible.name: text
                     QQC.ToolTip.text: text
                     QQC.ToolTip.visible: hovered
-                    onClicked: view.control.setCharge(range.first.value, range.second.value)
+                    onClicked: view.request("charge", [range.first.value, range.second.value], v => view.control.setCharge(v[0], v[1]))
                 }
             }
             RowLayout {
@@ -95,7 +128,7 @@ PC.ScrollView {
                 readonly property var saved: view.control.charge
                 readonly property bool known: saved.stop > 0 || (saved.unset === true && saved.admitted === true)
                 readonly property bool dirty: known && (first.value !== saved.start || second.value !== saved.stop)
-                enabled: known && saved.admitted === true && !view.control.applying
+                enabled: known && saved.admitted === true
                 Accessible.name: tr.i18n("Charge limits")
                 Accessible.description: startLabel.text + ", " + stopLabel.text
                 from: 50
@@ -120,12 +153,94 @@ PC.ScrollView {
             }
         }
         Toggle {
+            id: night
             objectName: "night"
             text: tr.i18n("Night charging")
             icon.name: "weather-clear-night"
-            enabled: !view.control.applying && !view.control.sessionBusy && typeof view.control.sessionState.night === "boolean"
-            checked: view.control.sessionState.night === true
-            onToggled: view.control.setNight(checked)
+            enabled: typeof view.control.sessionState.night === "boolean"
+            checked: view.shown("night", view.control.sessionState.night === true)
+            onToggled: view.request("night", checked, v => view.control.setNight(v))
+        }
+        ColumnLayout {
+            id: schedule
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            visible: night.checked && !!view.control.sessionState.wake
+            readonly property string wake: view.shown("target", view.control.sessionState.wake || "learn")
+            readonly property bool fixed: wake.includes(":")
+            function choose(target) {
+                view.request("target", target, v => view.control.setNightTarget(v === "alarm" ? 1440 :
+                    v === "learn" ? 1441 : Number(v.slice(0, 2)) * 60 + Number(v.slice(3))))
+            }
+            PC.Label {
+                Layout.fillWidth: true
+                text: tr.i18n("Finish charging by")
+                font.weight: Font.DemiBold
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                PC.SpinBox {
+                    id: hours
+                    objectName: "hours"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    from: 0
+                    to: 23
+                    wrap: true
+                    value: schedule.fixed ? Number(schedule.wake.slice(0, 2)) : 7
+                    textFromValue: value => String(value).padStart(2, "0")
+                    Accessible.name: tr.i18n("Hour")
+                }
+                PC.Label { text: ":" }
+                PC.SpinBox {
+                    id: minutes
+                    objectName: "minutes"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    from: 0
+                    to: 59
+                    wrap: true
+                    value: schedule.fixed ? Number(schedule.wake.slice(3)) : 0
+                    textFromValue: value => String(value).padStart(2, "0")
+                    Accessible.name: tr.i18n("Minute")
+                }
+                PC.ToolButton {
+                    objectName: "applyTime"
+                    icon.name: "dialog-ok-apply"
+                    Accessible.name: tr.i18n("Use this time")
+                    QQC.ToolTip.text: Accessible.name
+                    QQC.ToolTip.visible: hovered
+                    onClicked: schedule.choose(hours.displayText + ":" + minutes.displayText)
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                PC.Button {
+                    objectName: "alarm"
+                    Layout.fillWidth: true
+                    text: tr.i18n("Use alarm")
+                    icon.name: "appointment-new"
+                    checked: schedule.wake === "alarm"
+                    onClicked: schedule.choose("alarm")
+                }
+                PC.Button {
+                    objectName: "learn"
+                    Layout.fillWidth: true
+                    text: tr.i18n("Learn")
+                    checked: schedule.wake === "learn"
+                    onClicked: schedule.choose("learn")
+                }
+            }
+            PC.Label {
+                objectName: "targetStatus"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: schedule.fixed ? tr.i18n("Target time %1", schedule.wake)
+                    : schedule.wake === "learn" ? tr.i18n("Uses your charging history.")
+                    : view.control.sessionState.alarm ? tr.i18n("Next alarm %1", view.control.sessionState.alarm)
+                    : tr.i18n("No alarm in the next 12 hours. Using charging history.")
+            }
         }
         Kirigami.Separator { Layout.fillWidth: true }
         RowLayout {
@@ -151,14 +266,14 @@ PC.ScrollView {
             Layout.rightMargin: view.gap
             Accessible.name: tr.i18n("Flashlight")
             readonly property int reported: view.control.torch.on ? view.control.torch.level : 0
-            enabled: view.control.torch.available === true && view.control.torch.step === 50 && !view.control.applying
+            enabled: view.control.torch.available === true && view.control.torch.step === 50
             from: 0
             to: 100
             stepSize: 50
             snapMode: QQC.Slider.SnapAlways
-            value: view.control.torch.on ? view.control.torch.level : 0
+            value: view.shown("torch", reported)
             function commit() {
-                if (!pressed && enabled && value !== reported) view.control.flashlight(value)
+                if (!pressed && enabled && value !== view.shown("torch", reported)) view.request("torch", value, v => view.control.flashlight(v))
             }
             onMoved: if (!pressed) commit()
             onPressedChanged: if (!pressed) Qt.callLater(commit)
@@ -169,13 +284,13 @@ PC.ScrollView {
             objectName: "rotation"
             text: tr.i18n("Automatic rotation")
             icon.name: "object-rotate-right"
-            enabled: !view.control.displayBusy && typeof view.control.panel.rotation === "boolean"
+            enabled: typeof view.control.panel.rotation === "boolean"
                 && (!view.hasPolicy || ["always", "inTabletMode", "never"].includes(view.policy))
-            checked: view.hasPolicy ? ["always", "inTabletMode"].includes(view.control.panel.rotation_policy) : view.control.panel.rotation === true
+            checked: view.automatic
             onToggled: {
                 if (!checked) view.rememberTablet = view.tabletOnly
-                view.control.preference("desktop.rotation",
-                    !checked ? "off" : view.hasPolicy && view.rememberTablet ? "tablet" : "on")
+                view.request("rotation", !checked ? "never" : view.hasPolicy && view.rememberTablet ? "inTabletMode" : "always",
+                    v => view.control.preference("desktop.rotation", v === "never" ? "off" : v === "inTabletMode" ? "tablet" : "on"))
             }
             contentItem: RowLayout {
                 spacing: rotationSwitch.spacing
@@ -202,8 +317,8 @@ PC.ScrollView {
                     QQC.ToolTip.visible: hovered || down
                     visible: view.hasPolicy
                     enabled: rotationSwitch.enabled && view.automatic
-                    checked: view.control.panel.rotation_policy === "inTabletMode" || (!view.automatic && view.rememberTablet)
-                    onToggled: view.control.preference("desktop.rotation", checked ? "tablet" : "on")
+                    checked: view.tabletOnly || (!view.automatic && view.rememberTablet)
+                    onToggled: view.request("rotation", checked ? "inTabletMode" : "always", v => view.control.preference("desktop.rotation", v === "inTabletMode" ? "tablet" : "on"))
                 }
                 Item { Layout.preferredWidth: rotationSwitch.indicator.width }
             }
@@ -212,9 +327,9 @@ PC.ScrollView {
             objectName: "automatic"
             text: tr.i18n("Automatic brightness")
             icon.name: "brightness-high"
-            enabled: !view.control.displayBusy && typeof view.control.panel.automatic_brightness === "boolean"
-            checked: view.control.panel.automatic_brightness === true
-            onToggled: view.control.preference("desktop.brightness", checked ? "on" : "off")
+            enabled: typeof view.control.panel.automatic_brightness === "boolean"
+            checked: view.shown("brightness", view.control.panel.automatic_brightness === true)
+            onToggled: view.request("brightness", checked, v => view.control.preference("desktop.brightness", v ? "on" : "off"))
         }
         Toggle {
             objectName: "tone"
@@ -222,16 +337,16 @@ PC.ScrollView {
             icon.name: "preferences-desktop-color"
             QQC.ToolTip.text: tr.i18n("Adjust white balance to ambient light")
             QQC.ToolTip.visible: hovered
-            enabled: !view.control.displayBusy && typeof view.control.panel.trueTone === "boolean"
-            checked: view.control.panel.trueTone === true
-            onToggled: view.control.setTrueTone(checked)
+            enabled: typeof view.control.panel.trueTone === "boolean"
+            checked: view.shown("tone", view.control.panel.trueTone === true)
+            onToggled: view.request("tone", checked, v => view.control.setTrueTone(v))
         }
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: view.gap
             Layout.rightMargin: view.gap
             visible: typeof view.control.panel.strength === "number"
-            enabled: view.control.panel.trueTone === true && !view.control.displayBusy
+            enabled: view.shown("tone", view.control.panel.trueTone === true)
             PC.Slider {
                 id: strength
                 objectName: "strength"
@@ -243,17 +358,16 @@ PC.ScrollView {
                 to: 6
                 stepSize: 1
                 snapMode: QQC.Slider.SnapAlways
-                value: Math.round((view.control.panel.strength ?? 0) * 6 / 100)
+                value: view.shown("strength", Math.round((view.control.panel.strength ?? 0) * 6 / 100))
                 function commit() {
-                    if (enabled && !pressed && value !== Math.round(view.control.panel.strength * 6 / 100))
-                        view.control.setStrength(value)
+                    if (enabled && !pressed && value !== view.shown("strength", Math.round(view.control.panel.strength * 6 / 100)))
+                        view.request("strength", value, v => view.control.setStrength(v))
                 }
                 onMoved: if (!pressed) commit()
                 onPressedChanged: if (!pressed) Qt.callLater(commit)
             }
             PC.Label {
-                text: tr.i18n("%1%", strength.pressed ? Math.round(strength.value * 100 / 6)
-                    : (view.control.panel.strength ?? 0))
+                text: tr.i18n("%1%", Math.round(strength.value * 100 / 6))
                 horizontalAlignment: Text.AlignRight
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
             }
@@ -262,9 +376,9 @@ PC.ScrollView {
             objectName: "wet"
             text: tr.i18n("Wet touch filter")
             icon.name: "input-touchscreen"
-            enabled: typeof view.control.options.wet === "boolean" && !view.control.applying
-            checked: view.control.options.wet === true
-            onToggled: view.control.setWet(checked)
+            enabled: typeof view.control.options.wet === "boolean"
+            checked: view.shown("wet", view.control.options.wet === true)
+            onToggled: view.request("wet", checked, v => view.control.setWet(v))
         }
         RowLayout {
             Layout.fillWidth: true
@@ -297,14 +411,14 @@ PC.ScrollView {
                 ]
                 textRole: "label"
                 valueRole: "policy"
-                readonly property int reported: model.findIndex(option => option.policy === view.control.panel.vrrPolicy)
+                readonly property int reported: model.findIndex(option => option.policy === view.shown("vrr", view.control.panel.vrrPolicy))
                 currentIndex: reported
-                enabled: reported >= 0 && !view.control.displayBusy
+                enabled: reported >= 0
                 displayText: reported >= 0 ? currentText : view.control.displayBusy ? "…" : tr.i18n("Unavailable")
                 onActivated: index => {
                     // Keep the selection tied to KScreen even if the request fails.
                     currentIndex = Qt.binding(() => vrr.reported)
-                    if (enabled && index !== reported) view.control.setVrrPolicy(valueAt(index))
+                    if (enabled && index !== reported) view.request("vrr", valueAt(index), v => view.control.setVrrPolicy(v))
                 }
             }
         }
@@ -327,28 +441,28 @@ PC.ScrollView {
                 wrapMode: Text.WordWrap
                 Layout.maximumWidth: view.availableWidth * 0.46
             }
-            PC.SpinBox {
+            PC.ComboBox {
                 id: floor
                 objectName: "floor"
                 Accessible.name: tr.i18n("Minimum VRR in Hz")
                 visible: view.control.options.floor >= 30
-                enabled: visible && !view.control.applying
-                from: 30
-                to: view.control.options.maximum ?? 30
-                value: view.control.options.floor ?? 30
-                textFromValue: (value, locale) => tr.i18n("%1 Hz", value)
-            }
-            PC.ToolButton {
-                objectName: "applyFloor"
-                visible: floor.visible && floor.value !== view.control.options.floor
-                enabled: floor.enabled
-                icon.name: "dialog-ok-apply"
-                text: tr.i18n("Apply without restarting")
-                display: QQC.AbstractButton.IconOnly
-                Accessible.name: text
-                QQC.ToolTip.text: text
-                QQC.ToolTip.visible: hovered
-                onClicked: view.control.setFloor(floor.value)
+                FontMetrics { id: floorFont; font: floor.font }
+                implicitHeight: Math.max(view.targetSize, Math.ceil(floorFont.height) + topPadding + bottomPadding)
+                implicitWidth: vrr.implicitWidth
+                Layout.minimumWidth: 0
+                readonly property int ceiling: view.control.options.maximum ?? 30
+                readonly property int selected: view.shown("floor", view.control.options.floor ?? 30)
+                model: [...new Set([30, 48, 60, 72, 90, 96, 120, ceiling, selected])]
+                    .filter(hz => hz >= 30 && hz <= ceiling).sort((a, b) => a - b)
+                    .map(hz => ({ hz, label: tr.i18n("%1 Hz", hz) }))
+                textRole: "label"
+                valueRole: "hz"
+                currentIndex: model.findIndex(item => item.hz === selected)
+                onActivated: index => {
+                    const hz = valueAt(index)
+                    currentIndex = Qt.binding(() => floor.model.findIndex(item => item.hz === floor.selected))
+                    if (hz !== selected) view.request("floor", hz, v => view.control.setFloor(v))
+                }
             }
         }
         Kirigami.Separator { Layout.fillWidth: true }
@@ -358,9 +472,9 @@ PC.ScrollView {
             icon.name: "drive-removable-media-usb"
             QQC.ToolTip.text: tr.i18n("When off, USB only charges the tablet.")
             QQC.ToolTip.visible: hovered
-            enabled: view.control.usb >= 0 && !view.control.applying
-            checked: view.control.usb === 1
-            onToggled: view.control.setUsb(checked)
+            enabled: view.control.usb >= 0
+            checked: view.shown("usb", view.control.usb === 1)
+            onToggled: view.request("usb", checked, v => view.control.setUsb(v))
         }
         Toggle {
             objectName: "usbLock"
@@ -368,20 +482,19 @@ PC.ScrollView {
             icon.name: "object-locked"
             QQC.ToolTip.text: text
             QQC.ToolTip.visible: hovered
-            enabled: view.control.usb === 1 && !view.control.applying
-            checked: view.control.locked
-            onToggled: view.control.setLocked(checked)
+            enabled: view.control.usb === 1
+            checked: view.shown("usbLock", view.control.locked)
+            onToggled: view.request("usbLock", checked, v => view.control.setLocked(v))
         }
         Toggle {
             objectName: "serial"
             text: tr.i18n("USB serial (developer)")
             icon.name: "utilities-terminal"
-            enabled: !view.control.applying && !view.control.sessionBusy &&
-                (view.control.sessionState.owned === true || (view.control.usb === 1 && view.control.sessionState.ready === true))
-            checked: view.control.sessionState.owned === true
+            enabled: (view.control.sessionState.owned === true || (view.control.usb === 1 && view.control.sessionState.ready === true))
+            checked: view.shown("serial", view.control.sessionState.owned === true)
             QQC.ToolTip.text: tr.i18n("Connect a computer in USB Device mode to start a serial session.")
             QQC.ToolTip.visible: hovered
-            onToggled: view.control.setSerial(checked)
+            onToggled: view.request("serial", checked, v => view.control.setSerial(v))
         }
         Kirigami.Separator { Layout.fillWidth: true }
         PC.ItemDelegate {
@@ -402,12 +515,69 @@ PC.ScrollView {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
         }
+        GridLayout {
+            id: modes
+            columns: desktop.implicitWidth + media.implicitWidth + columnSpacing <= width ? 2 : 1
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            visible: !view.control.cast.sharing && view.control.cast.receivers.length > 0
+            PC.RadioButton {
+                id: desktop
+                objectName: "desktop"
+                Layout.fillWidth: true
+                checked: true
+                text: tr.i18n("Send desktop")
+            }
+            PC.RadioButton {
+                id: media
+                objectName: "media"
+                Layout.fillWidth: true
+                text: tr.i18n("Send media")
+            }
+        }
         PC.CheckBox {
             id: extend
             objectName: "extend"
             Layout.leftMargin: view.gap
-            visible: !view.control.cast.sharing && view.control.cast.receivers.length > 0
+            visible: modes.visible && desktop.checked
             text: tr.i18n("Extend desktop")
+        }
+        PC.CheckBox {
+            id: windowMode
+            objectName: "windowMode"
+            Layout.leftMargin: view.gap
+            visible: modes.visible && media.checked
+            text: tr.i18n("Share a player window and system audio")
+            contentItem: PC.Label {
+                text: windowMode.text
+                leftPadding: windowMode.indicator.width + windowMode.spacing
+                wrapMode: Text.WordWrap
+            }
+            Layout.fillWidth: true
+        }
+        PC.Label {
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            visible: modes.visible && media.checked && !windowMode.checked
+            text: tr.i18n("Choose a display, then a local audio or video file.")
+        }
+        Loader {
+            id: filePicker
+            active: false
+            property string peer
+            sourceComponent: Dialogs.FileDialog {
+                title: tr.i18n("Send media")
+                fileMode: Dialogs.FileDialog.OpenFile
+                Component.onCompleted: open()
+                onAccepted: {
+                    view.control.connectDisplay(filePicker.peer, "file", selectedFile)
+                    filePicker.active = false
+                }
+                onRejected: filePicker.active = false
+            }
         }
         Repeater {
             model: view.control.cast.sharing ? [] : view.control.cast.receivers
@@ -424,8 +594,23 @@ PC.ScrollView {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                 }
-                onClicked: view.control.connectDisplay(modelData.path, extend.checked)
+                onClicked: {
+                    if (media.checked && !windowMode.checked) {
+                        filePicker.peer = modelData.path
+                        filePicker.active = true
+                    } else view.control.connectDisplay(modelData.path,
+                        media.checked ? "window" : extend.checked ? "extend" : "mirror", "")
+                }
             }
+        }
+        PC.ItemDelegate {
+            objectName: "staticKeyboard"
+            Layout.fillWidth: true
+            Layout.minimumHeight: view.targetSize
+            visible: view.control.panel.external === true
+            icon.name: "input-keyboard"
+            text: tr.i18n("Use tablet screen as keyboard")
+            onClicked: view.request("static", true, () => view.control.requestKeyboard())
         }
         Toggle {
             objectName: "sleep"
@@ -433,9 +618,9 @@ PC.ScrollView {
             icon.name: "cpu"
             QQC.ToolTip.text: text
             QQC.ToolTip.visible: hovered
-            enabled: typeof view.control.options.sleep === "boolean" && !view.control.applying
-            checked: view.control.options.sleep === true
-            onToggled: view.control.setSleep(checked)
+            enabled: typeof view.control.options.sleep === "boolean"
+            checked: view.shown("sleep", view.control.options.sleep === true)
+            onToggled: view.request("sleep", checked, v => view.control.setSleep(v))
         }
         Kirigami.Separator {
             Layout.fillWidth: true

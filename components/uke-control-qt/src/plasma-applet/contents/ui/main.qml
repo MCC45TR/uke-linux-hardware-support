@@ -33,8 +33,9 @@ PlasmoidItem {
         Layout.preferredHeight: Kirigami.Units.gridUnit * 37
         active: root.casting || root.changing || (visible && (root.expanded || !root.compactRepresentationItem?.visible))
         sourceComponent: QuickPanel {
+            onPendingChanged: root.changing = pending || choosingFile
+            onChoosingFileChanged: root.changing = pending || choosingFile
             control: QuickControls {
-                onChanged: root.changing = applying
                 onCastChanged: root.casting = cast.sharing
             }
         }

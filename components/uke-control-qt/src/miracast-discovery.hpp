@@ -25,7 +25,7 @@ public:
   bool sharing() const { return sender_ != nullptr; }
 
   void start();
-  bool connectReceiver(const QString &peer, const QString &mode);
+  bool connectReceiver(const QString &peer, const QString &mode, const QString &file = {});
   Q_INVOKABLE void stop();
   Q_INVOKABLE void disconnectReceiver();
   static bool isAvailableSink(const QByteArray &informationElements);

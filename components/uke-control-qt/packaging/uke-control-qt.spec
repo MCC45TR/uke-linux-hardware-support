@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.86.0
+Version:        1.87.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -71,7 +71,7 @@ BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
-Requires:       ukectl >= 3.82.3
+Requires:       ukectl >= 3.85.0
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -311,6 +311,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Thu Dec 17 2026 Uke Maintainers - 1.87.0-1
+- Add alarm-based overnight charging, VRR steps, Miracast media and manual keyboard mode.
+- Keep Plasma controls responsive during verified changes.
+
 * Thu Dec 17 2026 Uke Maintainers - 1.86.0-1
 - Apply scoped Plasma settings from an unlocked local administrator session.
 - Use the symbolic tablet icon and align the rotation switch with other rows.

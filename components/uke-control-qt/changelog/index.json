@@ -74,6 +74,17 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.87.0",
+      "date": "2026-12-17",
+      "summary": "Night charging and screen sharing in Plasma",
+      "changes": [
+        "Choose a finish time, follow the next alarm or learn from charging history.",
+        "Select a minimum VRR directly and keep using other controls while a setting is verified.",
+        "Send a local media file, share a window with system audio, mirror the desktop or extend it over Miracast.",
+        "Request tablet keyboard mode when another display is active."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.86.0",
       "date": "2026-12-17",
       "summary": "Plasma quick settings",

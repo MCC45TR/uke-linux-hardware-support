@@ -11,6 +11,19 @@ namespace uq {
 // means the output does not advertise adaptive sync, even when enabled.
 inline const QStringList vrrPolicies{"never", "always", "automatic"};
 
+inline bool hasExternalOutput(const QByteArray &data) {
+    const auto outputs = QJsonDocument::fromJson(data).object()["outputs"].toArray();
+    bool dsi = false, external = false;
+    for (const auto &entry : outputs) {
+        const auto output = entry.toObject();
+        if (!output["connected"].toBool() || !output["enabled"].toBool()) continue;
+        const auto name = output["name"].toString();
+        if (name == "DSI-1") dsi = true;
+        else if (!name.isEmpty() && !name.startsWith("DSI")) external = true;
+    }
+    return dsi && external;
+}
+
 inline QString panelVrr(const QByteArray &data, const QString &connector) {
     const auto number = connector.mid(4);
     if (!connector.startsWith("DSI-") || number.isEmpty() || number.size() > 3) return {};

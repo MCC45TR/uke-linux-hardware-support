@@ -13,6 +13,8 @@ pub const AUDIO_PID: u16 = 0x1100;
 pub enum CaptureMode {
     Mirror,
     Extend,
+    Window,
+    File,
 }
 
 impl CaptureMode {
@@ -20,6 +22,8 @@ impl CaptureMode {
         match value {
             "mirror" => Some(Self::Mirror),
             "extend" => Some(Self::Extend),
+            "window" => Some(Self::Window),
+            "file" => Some(Self::File),
             _ => None,
         }
     }

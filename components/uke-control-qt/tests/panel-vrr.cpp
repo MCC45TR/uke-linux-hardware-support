@@ -17,5 +17,10 @@ int main() {
     for (const auto &bad : {"-1", "3", "1.5", "false", "null", "\"1\""})
         if (!read(QByteArray(panel).replace(":2", QByteArray(":") + bad)).isEmpty()) return 4;
     if (!read(QByteArray(panel).replace(",\"vrrPolicy\":2", "")).isEmpty()) return 5;
+    const auto outputs = QByteArray("{\"outputs\":[") + panel + "," + QByteArray(panel).replace("DSI-1", "DP-1") + "]}";
+    if (!uq::hasExternalOutput(outputs) || uq::hasExternalOutput(QByteArray(outputs).replace("DP-1", "DSI-2"))
+        || uq::hasExternalOutput(QByteArray(outputs).replace("DP-1\",\"enabled\":true", "DP-1\",\"enabled\":false"))
+        || uq::hasExternalOutput(QByteArray(outputs).replace("connected\":true", "connected\":false"))
+        || uq::hasExternalOutput("{bad")) return 6;
     return 0;
 }

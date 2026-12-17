@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.86.0\n"
+"Project-Id-Version: uke-control-qt 1.87.0\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -4762,3 +4762,6 @@ msgstr "Yetkilendirme iptal edildi."
 
 msgid "Conversion could not start. Check the selected root, backup and available space."
 msgstr "Dönüşüm başlatılamadı. Seçilen kök bölümü, yedeğinizi ve boş alanı kontrol edin."
+
+msgid "Preparing media…"
+msgstr "Medya hazırlanıyor…"

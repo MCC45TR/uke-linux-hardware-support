@@ -79,7 +79,7 @@ void MiracastDiscovery::finish(const QString &status) {
   emit changed();
 }
 
-bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode) {
+bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode, const QString &file) {
   if (sharing() || !scan_)
     return false;
   const auto captureMode = mode.toUtf8();
@@ -87,8 +87,10 @@ bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode
     return false;
   stop();
   receiverPath_ = peer;
+  const auto filename = file.toUtf8();
   sender_.reset(uke_qt_miracast_sender_start(
-      reinterpret_cast<const std::uint8_t *>(captureMode.constData()), captureMode.size()));
+      reinterpret_cast<const std::uint8_t *>(captureMode.constData()), captureMode.size(),
+      reinterpret_cast<const std::uint8_t *>(filename.constData()), filename.size()));
   if (!sender_) {
     status_ = i18nd("uke-control-qt", "Miracast media support could not start.");
     emit changed();
@@ -100,7 +102,8 @@ bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode
   connect(senderNotifier_.get(), &QSocketNotifier::activated, this, [this, generation] {
     senderEvents(generation);
   });
-  status_ = i18nd("uke-control-qt", "Approve screen sharing in Plasma.");
+  status_ = mode == "file" ? i18nd("uke-control-qt", "Preparing media…")
+                           : i18nd("uke-control-qt", "Approve screen sharing in Plasma.");
   emit changed();
   return true;
 }

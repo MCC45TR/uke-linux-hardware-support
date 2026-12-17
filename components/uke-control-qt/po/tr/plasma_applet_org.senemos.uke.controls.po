@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.86.0\n"
+"Project-Id-Version: Uke Control Qt 1.87.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -135,3 +135,51 @@ msgstr "Her zaman"
 
 msgid "Unavailable"
 msgstr "Kullanılamıyor"
+
+msgid "Finish charging by"
+msgstr "Şarj bitiş saati"
+
+msgid "Hour"
+msgstr "Saat"
+
+msgid "Minute"
+msgstr "Dakika"
+
+msgid "Use this time"
+msgstr "Bu saati kullan"
+
+msgid "Use alarm"
+msgstr "Alarma göre ayarla"
+
+msgid "Learn"
+msgstr "Öğren"
+
+msgid "Target time %1"
+msgstr "Hedef saat %1"
+
+msgid "Uses your charging history."
+msgstr "Şarj geçmişiniz kullanılıyor."
+
+msgid "Next alarm %1"
+msgstr "Sonraki alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Önümüzdeki 12 saatte alarm yok. Şarj geçmişiniz kullanılıyor."
+
+msgid "Send desktop"
+msgstr "Masaüstü gönder"
+
+msgid "Send media"
+msgstr "Medya gönder"
+
+msgid "Share a player window and system audio"
+msgstr "Oynatıcı penceresini ve sistem sesini paylaş"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Önce ekranı, ardından cihazdaki bir ses veya video dosyasını seçin."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Tablet ekranını klavyeye çevir"
+
+msgid "Check the external display and keyboard mode."
+msgstr "Harici ekranı ve klavye modunu kontrol edin."

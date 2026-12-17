@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.86.0 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.87.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -284,7 +284,7 @@ endif()
 
 # Share native workers with the on-demand Plasma panel.
 add_library(uke_quick_controls MODULE src/quick-controls.cpp src/miracast-discovery.cpp src/miracast-discovery.hpp)
-target_link_libraries(uke_quick_controls PRIVATE KF6::I18n Qt6::Qml Qt6::DBus uke-qt-native Threads::Threads ${CMAKE_DL_LIBS})
+target_link_libraries(uke_quick_controls PRIVATE KF6::I18n Qt6::Gui Qt6::Qml Qt6::DBus uke-qt-native Threads::Threads ${CMAKE_DL_LIBS})
 target_link_options(uke_quick_controls PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--gc-sections")
 set(quick_controls_dir ${CMAKE_INSTALL_LIBDIR}/qt6/qml/org/uke/QuickControls)
 install(TARGETS uke_quick_controls LIBRARY DESTINATION ${quick_controls_dir})

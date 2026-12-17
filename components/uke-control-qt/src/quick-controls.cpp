@@ -7,7 +7,11 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QDateTime>
 #include <QDir>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QUrl>
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QJsonDocument>
@@ -55,7 +59,26 @@ class QuickControls : public QObject {
     int pen = -2; // -2 disconnected, -1 connected without a battery report
     QFileSystemWatcher inputs;
     QTimer penUpdate, torchCheck;
-    QTimer cableUpdate;
+    QTimer cableUpdate, screens;
+    bool requestingKeyboard = false;
+    QProcess *alarmJob = nullptr;
+    void readAlarm() {
+        if (alarmJob || !sessionState.value("night").toBool()) return;
+        auto *job = alarmJob = new QProcess(this);
+        job->setStandardInputFile(QProcess::nullDevice());
+        job->setStandardErrorFile(QProcess::nullDevice());
+        connect(job, &QProcess::stateChanged, this, [this, job](QProcess::ProcessState state) {
+            if (state != QProcess::NotRunning) return;
+            const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+            job->deleteLater();
+            alarmJob = nullptr;
+            const auto seconds = data["unix"].toInteger() - QDateTime::currentSecsSinceEpoch();
+            if (seconds > 0 && seconds <= 43200) sessionState["alarm"] = data["time"].toString();
+            emit changed();
+        });
+        QTimer::singleShot(2500, job, &QProcess::kill);
+        job->start("/usr/bin/ukectl", {"--json", "charge", "next-alarm"});
+    }
     quint64 penGeneration = 0, torchGeneration = 0;
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> limits{nullptr, uke_qt_kernel_read_drop};
     std::unique_ptr<UkeQtSettingJob, decltype(&uke_qt_setting_action_drop)> setting{nullptr, uke_qt_setting_action_drop};
@@ -112,8 +135,11 @@ class QuickControls : public QObject {
                     }
                     const auto night = data["night"].toObject();
                     if (night["exit_status"].toInt(-1) == 0 && night["kind"] == "uke_charge_night_schedule" && night["schema_version"].toInt() == 1 &&
-                        night["available"].toBool() && night["enabled"].isBool())
+                        night["available"].toBool() && night["enabled"].isBool()) {
                         sessionState["night"] = night["enabled"].toBool();
+                        sessionState["wake"] = night["wake"].toString();
+                        readAlarm();
+                    }
                 }
             }
             if (refreshAgain) { refreshAgain = false; readSession(); }
@@ -260,6 +286,7 @@ class QuickControls : public QObject {
     void readVrr(const QString &expected = {}) {
         displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, expected](bool ok, const QByteArray &data) {
             const auto policy = ok ? uq::panelVrr(data, panel.value("output").toString()) : QString{};
+            panel["external"] = ok && uq::hasExternalOutput(data);
             panel["vrrPolicy"] = policy;
             if (!expected.isEmpty()) {
                 failed = failed || policy != expected;
@@ -370,8 +397,38 @@ public:
         else if (cast.scanning()) cast.stop();
         else cast.start();
     }
-    Q_INVOKABLE void connectDisplay(const QString &path, bool extend) {
-        cast.connectReceiver(path, extend ? "extend" : "mirror");
+    Q_INVOKABLE void connectDisplay(const QString &path, const QString &mode, const QUrl &file) {
+        usbBlocked = false;
+        failed = (mode == "file" && (!file.isLocalFile() || !file.host().isEmpty()))
+            || !cast.connectReceiver(path, mode, mode == "file" ? file.toLocalFile() : QString{});
+        emit changed();
+    }
+    Q_INVOKABLE void requestKeyboard() {
+        if (displayBusy() || !panel.value("external").toBool()) return;
+        requestingKeyboard = true;
+        failed = usbBlocked = false;
+        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this](bool ok, const QByteArray &data) {
+            if (!ok || !uq::hasExternalOutput(data)) {
+                panel["external"] = false;
+                requestingKeyboard = false;
+                failed = true;
+                return;
+            }
+            auto call = QDBusMessage::createMethodCall("org.uke.PlasmaKeyboardRust", "/org/uke/PlasmaKeyboardRust",
+                                                      "org.uke.PlasmaKeyboardRust", "RequestStatic");
+            auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 4000), this);
+            connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
+                QDBusPendingReply<bool> reply = *watch;
+                watch->deleteLater();
+                requestingKeyboard = false;
+                failed = !reply.isValid() || !reply.value();
+                emit changed();
+            });
+        });
+    }
+    Q_INVOKABLE void setNightTarget(int minutes) {
+        if (applying() || session || !sessionState.value("night").toBool() || minutes < 0 || minutes > 1441) return;
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::NightTarget, minutes).job, Update::Session);
     }
     Q_INVOKABLE void setLocked(bool enabled) {
         if (applying() || usbJob || get_usb() != 1 || get_locked() == enabled) return;
@@ -434,11 +491,23 @@ public:
     int get_usb() const { return usbBits.isEmpty() ? -1 : int(usbBits.endsWith('0')); }
     bool get_failed() const { return failed; }
     bool get_usbBlocked() const { return usbBlocked; }
-    bool applying() const { return changingVrr || setting || writingUsb || light || (limits && !charge.isEmpty()); }
+    bool applying() const { return requestingKeyboard || changingVrr || setting || writingUsb || light || (limits && !charge.isEmpty()); }
     bool displayBusy() const { return query || applying(); }
     bool torchBusy() const { return readingTorch || light; }
     QuickControls() {
         connect(&cast, &uq::MiracastDiscovery::changed, this, &QuickControls::castChanged);
+        screens.setInterval(180);
+        screens.setSingleShot(true);
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { screens.start(); });
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] {
+            panel["external"] = false;
+            emit changed();
+            screens.start();
+        });
+        connect(&screens, &QTimer::timeout, this, [this] {
+            if (displayBusy()) screens.start();
+            else readPanel();
+        });
         readOptions();
         readSession();
         qDBusRegisterMetaType<Interfaces>();
@@ -472,7 +541,7 @@ public:
         readTorch();
     }
     ~QuickControls() override {
-        for (auto *process : {query, usbJob}) {
+        for (auto *process : {query, usbJob, alarmJob}) {
             if (!process) continue;
             process->disconnect(this);
             process->kill();

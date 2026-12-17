@@ -23,7 +23,9 @@ Item {
         function setVrrPolicy(policy) { calls.push("vrr " + policy) }
         function setFloor(hz) { calls.push("floor " + hz) }
         function searchDisplays() { calls.push("search") }
-        function connectDisplay(path, extend) { calls.push(path + " " + extend) }
+        function connectDisplay(path, mode, file) { calls.push(path + " " + mode) }
+        function setNightTarget(value) { calls.push("target " + value) }
+        function requestKeyboard() { calls.push("keyboard") }
         property bool displayBusy: false
         property bool torchBusy: false
         property bool applying: false
@@ -272,7 +274,7 @@ Item {
             compare(backend.calls.pop(), "vrr automatic")
             compare(box.currentValue, "never")
             backend.displayBusy = true
-            verify(!box.enabled)
+            verify(box.enabled)
             backend.panel = {vrrPolicy:"automatic"}
             backend.displayBusy = false
             compare(box.currentValue, "automatic")
@@ -292,18 +294,52 @@ Item {
         }
         function test_floor() {
             const box = item("floor")
-            compare(box.from, 30)
-            compare(box.to, 119)
-            box.increase()
-            compare(backend.calls.length, 0)
-            waitForRendering(panel)
-            mouseClick(item("applyFloor"))
-            compare(backend.calls.pop(), "floor 31")
+            compare(box.currentValue, 30)
+            compare(box.model.map(v => v.hz).join(","), "30,48,60,72,90,96,119")
+            box.activated(1)
+            compare(backend.calls.pop(), "floor 48")
             backend.options = {floor:31, maximum:59}
-            verify(!item("applyFloor").visible)
+            compare(box.currentValue, 31)
+            compare(box.model.map(v => v.hz).join(","), "30,31,48,59")
             backend.options = {}
             verify(!box.visible && item("noVrr").visible)
-            verify(!item("applyFloor").visible)
+        }
+        function test_finishTime() {
+            backend.sessionState = {night:true, wake:"06:59", alarm:"08:05"}
+            compare(item("hours").value, 6)
+            compare(item("minutes").value, 59)
+            item("minutes").increase()
+            item("applyTime").click()
+            compare(backend.calls.pop(), "target 360")
+            item("alarm").click()
+            compare(backend.calls.pop(), "target 1440")
+            backend.sessionState = {night:true, wake:"alarm", alarm:"08:05"}
+            verify(item("targetStatus").text.includes("08:05"))
+            item("learn").click()
+            compare(backend.calls.pop(), "target 1441")
+        }
+        function test_pending() {
+            backend.applying = true
+            item("wet").click()
+            verify(item("wet").checked)
+            item("sleep").click()
+            item("wet").click()
+            item("wet").click()
+            compare(backend.calls.length, 0)
+            verify(item("automatic").enabled)
+            backend.applying = false
+            tryCompare(panel, "pending", false)
+            compare(backend.calls.join(","), "sleep false,wet true")
+            verify(!item("wet").checked)
+        }
+        function test_external() {
+            verify(!item("staticKeyboard").visible)
+            backend.panel = {external:true}
+            verify(item("staticKeyboard").visible)
+            item("staticKeyboard").click()
+            compare(backend.calls.pop(), "keyboard")
+            backend.panel = {external:false}
+            verify(!item("staticKeyboard").visible)
         }
         function test_miracast() {
             mouseClick(item("miracast"))
@@ -311,10 +347,15 @@ Item {
             backend.cast = {sharing:false, scanning:true, receivers:[{name:"TV", path:"sink"}], status:""}
             waitForRendering(panel)
             mouseClick(item("receiver"))
-            compare(backend.calls.pop(), "sink false")
+            compare(backend.calls.pop(), "sink mirror")
             mouseClick(item("extend"))
             mouseClick(item("receiver"))
-            compare(backend.calls.pop(), "sink true")
+            compare(backend.calls.pop(), "sink extend")
+            item("media").click()
+            verify(!item("extend").visible && item("windowMode").visible)
+            item("windowMode").click()
+            item("receiver").click()
+            compare(backend.calls.pop(), "sink window")
             backend.cast = {sharing:true, scanning:false, receivers:[], status:"Sharing"}
             verify(!item("extend").visible)
             mouseClick(item("miracast"))

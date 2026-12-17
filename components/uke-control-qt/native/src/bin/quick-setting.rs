@@ -32,6 +32,13 @@ fn set_floor(hz: u32) -> bool {
     node.write(request.as_bytes()).ok() == Some(request.len()) && read_floor() == Some((hz, max))
 }
 
+fn valid_time(value: &str) -> bool {
+    let Some((hour, minute)) = value.split_once(':') else { return false };
+    hour.len() == 2 && minute.len() == 2 &&
+        hour.bytes().chain(minute.bytes()).all(|b| b.is_ascii_digit()) &&
+        hour < "24" && minute < "60"
+}
+
 fn saved_wake() -> io::Result<Option<String>> {
     let file = match OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(SCHEDULE) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -45,24 +52,27 @@ fn saved_wake() -> io::Result<Option<String>> {
         .map_err(|_| io::ErrorKind::InvalidData)?;
     match &settings["wake"] {
         Value::Null if settings.is_object() => Ok(None),
-        Value::String(wake) if wake.len() == 5 && wake.as_bytes()[2] == b':' &&
-            wake.bytes().enumerate().all(|(i,b)| i == 2 || b.is_ascii_digit()) => Ok(Some(wake.clone())),
+        Value::String(wake) if wake == "alarm" || valid_time(wake) => Ok(Some(wake.clone())),
         _ => Err(io::ErrorKind::InvalidData.into()),
     }
 }
 
-fn night(enabled: bool) -> bool {
+fn night(value: &str) -> bool {
+    let enabled = value != "off";
     let mut command = Command::new("/usr/bin/uke-control");
     command.env_clear().env("PATH", "/usr/sbin:/usr/bin")
         .args(["--json", "charge", "night-schedule", if enabled { "on" } else { "off" }]);
     // Omitting an existing wake time would silently switch the user to learning mode.
-    if enabled {
-        let Ok(wake) = saved_wake() else { return false };
-        if let Some(time) = wake { command.arg(time); }
-    }
+    let wake = match value {
+        "on" => match saved_wake() { Ok(saved) => saved, Err(_) => return false },
+        "learn" | "off" => None,
+        target => Some(target.to_owned()),
+    };
+    if let Some(target) = &wake { command.arg(target); }
     let Ok(output) = command.output() else { return false };
     let Ok(reply) = serde_json::from_slice::<Value>(&output.stdout) else { return false };
     output.status.success() && reply["kind"] == "uke_charge_night_schedule" &&
+        (!enabled || reply["wake"] == wake.as_deref().unwrap_or("learn")) &&
         reply["request_converged"] == true && reply["enabled"] == enabled && reply["active"] == enabled
 }
 
@@ -99,6 +109,7 @@ fn number(text: &str, min: u32, max: u32) -> bool {
 fn allowed(args: &[&str]) -> bool {
     match args {
         ["night" | "cpu" | "serial" | "automatic", "on" | "off"] | ["wet", "0" | "1"] => true,
+        ["night", value] => matches!(*value, "alarm" | "learn") || valid_time(value),
         ["strength", step] => number(step, 0, 6),
         ["vrr", hz] => number(hz, 30, 143),
         ["charge", start, end] => number(start, 50, 95) && number(end, 55, 100)
@@ -140,7 +151,7 @@ fn main() -> ExitCode {
     if !has(b"xiaomi,uke") || !has(b"qcom,sm7675") || unlocked_owner().is_none() { return ExitCode::from(77); }
     let success = match args.as_slice() {
         ["vrr", hz] => hz.parse().is_ok_and(set_floor),
-        ["night", value] => night(*value == "on"),
+        ["night", value] => night(value),
         ["charge", start, end] => return run("/usr/libexec/uke-control-qt/charge-thresholds", &[start, end]),
         ["serial", value] if serial_ready(*value == "on") =>
             return run("/usr/bin/uke-control", &["--json", "cdc", value]),
@@ -176,12 +187,12 @@ mod tests {
 
     #[test]
     fn accepts_only_tray_requests() {
-        for request in ["night on", "night off", "cpu on", "serial off", "serial on", "automatic off",
+        for request in ["night on", "night off", "night alarm", "night learn", "night 00:00", "night 23:59", "cpu on", "serial off", "serial on", "automatic off",
                         "strength 0", "strength 6", "wet 1", "wet 0", "charge 50 55", "charge 95 100",
                         "vrr 30", "vrr 143", "usb 10 11", "usb 00 10", "usb 01 00", "usb 11 10"] {
             assert!(allowed(&request.split(' ').collect::<Vec<_>>()), "{request}");
         }
-        for request in ["", "cpu offline", "dsc on", "cpu on extra", "night on 06:00", "serial boot",
+        for request in ["", "cpu offline", "dsc on", "cpu on extra", "night on 06:00", "night 24:00", "night 23:60", "night +1:12", "night 7:30", "serial boot",
                         "wet 2", "automatic restore", "strength 7", "strength -1", "strength +1",
                         "charge 60 60", "charge 70 65", "charge 49 80", "charge 90 101", "charge 050 95",
                         "vrr 29", "vrr 144", "vrr 30\n", "usb 00 11", "usb 01 11", "usb 01 10",

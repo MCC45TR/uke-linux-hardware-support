@@ -43,7 +43,8 @@ pub struct Session {
 
 fn command(mode: CaptureMode) -> Command {
     let mut command = Command::new("/usr/libexec/uke-control-qt/miracast-session");
-    command.arg(match mode { CaptureMode::Mirror => "mirror", CaptureMode::Extend => "extend" });
+    command.arg(match mode { CaptureMode::Mirror => "mirror", CaptureMode::Extend => "extend",
+        CaptureMode::Window => "window", CaptureMode::File => "file" });
     command
 }
 
@@ -168,17 +169,26 @@ impl Drop for Session {
 }
 
 /// # Safety
-/// Mode points to its stated number of readable bytes for this call.
+/// Mode and file each point to its stated number of readable bytes for this call.
 #[no_mangle]
-pub unsafe extern "C" fn uke_qt_miracast_sender_start(mode: *const u8, length: usize) -> *mut Session {
-    if mode.is_null() || length != 6 {
+pub unsafe extern "C" fn uke_qt_miracast_sender_start(mode: *const u8, length: usize, file: *const u8, size: usize) -> *mut Session {
+    if mode.is_null() || !matches!(length, 4 | 6) || size > 4095 {
         return ptr::null_mut();
     }
     let bytes = unsafe { std::slice::from_raw_parts(mode, length) };
     let Some(mode) = std::str::from_utf8(bytes).ok().and_then(CaptureMode::from_argument) else {
         return ptr::null_mut();
     };
-    Session::start(command(mode), CONNECTION_TIMEOUT).map_or(ptr::null_mut(), |sender| Box::into_raw(Box::new(sender)))
+    let mut child = command(mode);
+    if mode == CaptureMode::File {
+        if file.is_null() || size == 0 { return ptr::null_mut(); }
+        let Ok(path) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(file, size) }) else {
+            return ptr::null_mut();
+        };
+        if !path.starts_with('/') || path.contains('\0') { return ptr::null_mut(); }
+        child.arg(path);
+    } else if size != 0 { return ptr::null_mut(); }
+    Session::start(child, CONNECTION_TIMEOUT).map_or(ptr::null_mut(), |sender| Box::into_raw(Box::new(sender)))
 }
 
 #[no_mangle]

@@ -8,7 +8,7 @@
     "Icon": "tablet-symbolic",
     "Category": "System Information",
     "License": "GPL-3.0-or-later",
-    "Version": "1.86.0",
+    "Version": "1.87.0",
     "EnabledByDefault": true,
     "Authors": [{"Name": "Senemos Maintainers"}]
   },
