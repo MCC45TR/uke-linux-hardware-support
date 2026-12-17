@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.87.1",
+      "date": "2026-12-17",
+      "summary": "Night charging time display",
+      "changes": [
+        "Show the detected alarm in the time editor and identify the manual time option when charging follows history."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.87.0",
       "date": "2026-12-17",
       "summary": "Night charging and screen sharing in Plasma",

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.87.0
+Version:        1.87.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -311,6 +311,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Thu Dec 17 2026 Uke Maintainers - 1.87.1-1
+- Show the next alarm in the time editor when following alarms.
+
 * Thu Dec 17 2026 Uke Maintainers - 1.87.0-1
 - Add alarm-based overnight charging, VRR steps, Miracast media and manual keyboard mode.
 - Keep Plasma controls responsive during verified changes.

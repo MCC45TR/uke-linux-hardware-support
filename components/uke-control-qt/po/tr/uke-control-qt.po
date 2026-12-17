@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.87.0\n"
+"Project-Id-Version: uke-control-qt 1.87.1\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"

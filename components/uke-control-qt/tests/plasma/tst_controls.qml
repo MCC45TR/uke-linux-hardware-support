@@ -315,6 +315,14 @@ Item {
             compare(backend.calls.pop(), "target 1440")
             backend.sessionState = {night:true, wake:"alarm", alarm:"08:05"}
             verify(item("targetStatus").text.includes("08:05"))
+            compare(item("hours").value, 8)
+            compare(item("minutes").value, 5)
+            backend.sessionState = {night:true, wake:"alarm", alarm:"00:15"}
+            compare(item("hours").value, 0)
+            compare(item("minutes").value, 15)
+            backend.sessionState = {night:true, wake:"06:50", alarm:"08:05"}
+            compare(item("hours").value, 6)
+            compare(item("minutes").value, 50)
             item("learn").click()
             compare(backend.calls.pop(), "target 1441")
         }

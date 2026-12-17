@@ -169,13 +169,14 @@ PC.ScrollView {
             visible: night.checked && !!view.control.sessionState.wake
             readonly property string wake: view.shown("target", view.control.sessionState.wake || "learn")
             readonly property bool fixed: wake.includes(":")
+            readonly property string timeText: fixed ? wake : wake === "alarm" ? (view.control.sessionState.alarm || "") : ""
             function choose(target) {
                 view.request("target", target, v => view.control.setNightTarget(v === "alarm" ? 1440 :
                     v === "learn" ? 1441 : Number(v.slice(0, 2)) * 60 + Number(v.slice(3))))
             }
             PC.Label {
                 Layout.fillWidth: true
-                text: tr.i18n("Finish charging by")
+                text: schedule.timeText ? tr.i18n("Finish charging by") : tr.i18n("Set a manual finish time")
                 font.weight: Font.DemiBold
             }
             RowLayout {
@@ -188,7 +189,7 @@ PC.ScrollView {
                     from: 0
                     to: 23
                     wrap: true
-                    value: schedule.fixed ? Number(schedule.wake.slice(0, 2)) : 7
+                    value: schedule.timeText ? Number(schedule.timeText.slice(0, 2)) : 7
                     textFromValue: value => String(value).padStart(2, "0")
                     Accessible.name: tr.i18n("Hour")
                 }
@@ -201,7 +202,7 @@ PC.ScrollView {
                     from: 0
                     to: 59
                     wrap: true
-                    value: schedule.fixed ? Number(schedule.wake.slice(3)) : 0
+                    value: schedule.timeText ? Number(schedule.timeText.slice(3)) : 0
                     textFromValue: value => String(value).padStart(2, "0")
                     Accessible.name: tr.i18n("Minute")
                 }
