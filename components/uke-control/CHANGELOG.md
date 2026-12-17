@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.85.1 — 2026-12-18
+
+Detect double-tap wake on the native Uke touchscreen even when the SPI bus
+number changes. Report the wake permission and gesture state separately.
+
 ## 3.85.0 — 2026-12-17
 
 Follow the next alarm from KClock, GNOME Clocks or a session hint set with

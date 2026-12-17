@@ -1,0 +1,100 @@
+diff --git a/src/wake.rs b/src/wake.rs
+index 04c6f2a3..84706709 100644
+--- a/src/wake.rs
++++ b/src/wake.rs
+@@ -97,10 +97,30 @@ fn inventory(sys: &Sysfs) -> Result<Vec<Source>, String> {
+     let controller = root.join("bus/platform/devices/a600000.ssusb");
+     admit(sys, &devices, &mut sources[3], &controller.join("power/wakeup"))?;
+     admit(sys, &devices, &mut sources[4], &root.join("bus/platform/devices/888000.qcom,qup_uart/power/wakeup"))?;
+-    let touch = root.join("bus/spi/devices/spi0.0");
+-    if sys.driver(&touch).as_deref() == Some("nt36532-uke-thp")
+-        && matches!(sys.attribute(&touch.join("gesture_wake_armed"))?.as_deref(), Some("0" | "1")) {
+-        admit(sys, &devices, &mut sources[7], &touch.join("power/wakeup"))?;
++    let spi = root.join("bus/spi");
++    let native = spi.join("drivers/nt36532-uke-touch");
++    let legacy = spi.join("drivers/nt36532-uke-thp");
++    let mut found_touch = false;
++    for entry in sys.entries(&spi.join("devices"))? {
++        let leaf = entry.file_name().unwrap_or_default().to_string_lossy();
++        if !leaf.strip_prefix("spi").and_then(|n| n.strip_suffix(".0")).is_some_and(digits) { continue; }
++        let Some(touch) = sys.resolve(&entry).filter(|p| p.starts_with(&devices)) else { continue };
++        let Some(driver) = sys.resolve(&touch.join("driver")) else { continue };
++        if driver != native && driver != legacy { continue; }
++        if found_touch {
++            sources[7].refuse("ambiguous_input_provider");
++            break;
++        }
++        found_touch = true;
++        if driver == native && sys.attribute_bytes(&touch.join("of_node/compatible"))?.as_deref()
++            != Some(b"novatek,nt36532-uke-touch\0") { continue; }
++        let armed = touch.join("gesture_wake_armed");
++        let permission = touch.join("power/wakeup");
++        if sys.resolve(&armed).as_ref() == Some(&armed)
++            && sys.resolve(&permission).as_ref() == Some(&permission)
++            && matches!(sys.attribute(&armed)?.as_deref(), Some("0" | "1")) {
++            admit(sys, &devices, &mut sources[7], &permission)?;
++        }
+     }
+     admit(sys, &devices, &mut sources[8], &root.join("bus/platform/devices/hall-lid/power/wakeup"))?;
+     let Some(controller) = sys.resolve(&controller).filter(|path| path.starts_with(&devices)) else { return Ok(sources) };
+@@ -247,6 +267,60 @@ pub fn apply() -> Result<(), String> {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn double_tap_follows_one_bound_touchscreen_across_spi_bus_numbers() {
++        use crate::install_profile::stored::tests::Scratch;
++        use std::{fs, os::unix::fs::symlink};
++
++        let scratch = Scratch::new();
++        let sys = scratch.0.join("sys");
++        let bus = sys.join("bus/spi");
++        let touch = sys.join("devices/platform/touch");
++        let native = bus.join("drivers/nt36532-uke-touch");
++        let legacy = bus.join("drivers/nt36532-uke-thp");
++        for dir in [&native, &legacy, &bus.join("devices"), &touch.join("power"), &touch.join("of_node"),
++            &sys.join("firmware/devicetree/base")] {
++            fs::create_dir_all(dir).unwrap();
++        }
++        fs::write(sys.join("firmware/devicetree/base/compatible"), b"xiaomi,uke\0qcom,sm7675\0").unwrap();
++        let entry = bus.join("devices/spi1.0");
++        symlink(&touch, &entry).unwrap();
++        symlink(&native, touch.join("driver")).unwrap();
++        let armed = touch.join("gesture_wake_armed");
++        let permission = touch.join("power/wakeup");
++        let compatible = touch.join("of_node/compatible");
++        let read = || status(&sys, Some("double-tap")).unwrap()["sources"][0].clone();
++        fs::write(&permission, "enabled\n").unwrap();
++        fs::write(&armed, "1\n").unwrap();
++        assert_eq!(read()["control_available"], false);
++        fs::write(&compatible, b"novatek,nt36532-uke-touch\0").unwrap();
++        assert_eq!(read(), json!({"name":"double-tap","enabled":true,"control_available":true,
++            "gesture_armed":true,"reason":null}));
++        fs::write(&permission, "disabled\n").unwrap();
++        assert_eq!(read()["enabled"], false);
++        assert_eq!(read()["gesture_armed"], true);
++        fs::write(&armed, "0\n").unwrap();
++        assert_eq!(read()["gesture_armed"], false);
++        let other = bus.join("devices/spi12.0");
++        symlink(&touch, &other).unwrap();
++        assert_eq!(read()["reason"], "ambiguous_input_provider");
++        fs::remove_file(&entry).unwrap();
++        assert_eq!(read()["control_available"], true);
++        fs::write(&armed, "2\n").unwrap();
++        assert_eq!(read()["control_available"], false);
++        fs::write(&armed, "1\n").unwrap();
++        fs::write(&compatible, b"novatek,other\0").unwrap();
++        assert_eq!(read()["control_available"], false);
++        fs::remove_file(&compatible).unwrap();
++        fs::remove_file(touch.join("driver")).unwrap();
++        symlink(&legacy, touch.join("driver")).unwrap();
++        assert_eq!(read()["control_available"], true);
++        fs::remove_file(&permission).unwrap();
++        fs::write(sys.join("devices/other"), "enabled\n").unwrap();
++        symlink(sys.join("devices/other"), &permission).unwrap();
++        assert_eq!(read()["control_available"], false);
++    }
++
+ 
+     #[test]
+     fn keeps_a_recovery_key_enabled_and_replays_original_order_after_failure() {

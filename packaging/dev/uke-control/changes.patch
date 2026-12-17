@@ -5,7 +5,7 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.81.0
-+%global uke_control_version 3.85.0
++%global uke_control_version 3.85.1
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
@@ -35,7 +35,7 @@
  %global __glibc_exclude_path %{__uke_adreno_path}
  Source56: uke-control-ssc-services.tar.xz
  Source57: uke-fastrpc-notify-check-1.tar.xz
-@@ -621,6 +624,27 @@
+@@ -621,6 +624,28 @@
  Requires: /usr/bin/mpv /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/timeout
  Source9914: uke-control-battery-gauge.patch
  Source9918: uke-control-hwkm-root.patch
@@ -54,6 +54,7 @@
 +Source9932: transfer.patch
 +Source9933: transfer.rs
 +Source9934: session-alarm.patch
++Source9935: touch-wake.patch
 +Requires: glibc-common
 +Requires: uke-oem-firmware >= 1.0.0
 +BuildRequires: fedora-gpg-keys binutils cpio glibc-common
@@ -63,7 +64,7 @@
  Provides: uke-control(hwkm-root-v1) = 1
  BuildRequires: pkgconfig(gstreamer-app-1.0) pkgconfig(gstreamer-video-1.0)
  BuildRequires: pkgconfig(opencv4) pkgconfig(pam)
-@@ -1554,6 +1578,44 @@
+@@ -1554,6 +1579,46 @@
  grep -Fq 'led notifications --help' src/help.rs
  grep -Fq 'pub mod led_notifications;' src/lib.rs
  )
@@ -85,6 +86,8 @@
 +install -m644 %{SOURCE9933} src/dock/transfer.rs
 +git apply --check --whitespace=error %{SOURCE9934}
 +git apply --whitespace=error %{SOURCE9934}
++git apply --check --whitespace=error %{SOURCE9935}
++git apply --whitespace=error %{SOURCE9935}
 +sed -i "s@night-schedule on|off \\[HH:MM\\]@night-schedule on|off [HH:MM|alarm]\\\\ncharge next-alarm [HH:MM|clear]@" src/help.rs
 +grep -Fq "charge next-alarm" src/help.rs
 +sed -i 's/"stable" | "test" | "unstable"/"stable" | "dev" | "unstable"/g' src/arguments.rs
@@ -108,7 +111,7 @@
  %build
  make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
  (
-@@ -1889,6 +1951,18 @@
+@@ -1889,6 +1954,18 @@
  
  %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
  %install
@@ -127,7 +130,7 @@
  install -Dm644 %{_builddir}/ukectl/notification-light/uke-control-notification-light.service %{buildroot}%{_userunitdir}/uke-control-notification-light.service
  mkdir -p %{buildroot}%{_userunitdir}/graphical-session.target.wants
  ln -s ../uke-control-notification-light.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/
-@@ -1925,7 +1999,7 @@
+@@ -1925,7 +2002,7 @@
      install -Dpm755 "$mi_fc2/$tool" "%{buildroot}%{_libexecdir}/uke-control/$tool"
  done
  install -Dpm644 "$mi_fc2/uke-mi-fc2.service" %{buildroot}%{_unitdir}/uke-mi-fc2.service
@@ -136,7 +139,7 @@
  cache=%{_builddir}/uke-shader-cache-1.8.1
  install -Dpm755 "$cache/src/uke-shader-cache" %{buildroot}%{_bindir}/uke-shader-cache
  install -Dpm644 "$cache/LICENSE" %{buildroot}%{_licensedir}/uke-shader-cache/LICENSE
-@@ -2408,6 +2482,35 @@
+@@ -2408,8 +2485,38 @@
  install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
  %check
  (
@@ -171,8 +174,11 @@
 +(
  cd %{_builddir}/ukectl
  cargo test --offline --release --lib led_
++cargo test --offline --release --lib wake::tests::
  timeout 30 dbus-run-session -- cargo test --offline --release --lib notification_session -- --ignored
-@@ -2468,6 +2571,11 @@
+ XDG_CONFIG_HOME=$PWD/notification-light/empty LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/ukectl led notifications status | jq -e '.enabled == false and .color == "accent"'
+ )
+@@ -2468,6 +2575,11 @@
  %{buildroot}%{_libexecdir}/uke-control/face-unlock check-models %{buildroot}%{_datadir}/uke-control/face-unlock
  nm -D --defined-only %{buildroot}%{_pam_moduledir}/pam_uke_face_unlock.so | grep -w pam_sm_authenticate
  mi_fc2=%{_builddir}/uke-mi-fc2
@@ -184,7 +190,7 @@
  udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
  unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
  cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
-@@ -2511,6 +2619,19 @@
+@@ -2511,6 +2623,19 @@
  source=%{_builddir}/media-runtime
  %{buildroot}%{_libexecdir}/uke-control/o82-factory-profile --self-test
  (cd "$source/waydroid-source/uke-waydroid-integration-0.1.0" && sh uke-waydroid/tests/prepare.sh)
@@ -204,7 +210,7 @@
  readelf -l %{buildroot}/var/lib/waydroid/overlay/system/bin/uke-vulkan-check | grep -F /system/bin/linker64
  while IFS= read -r path; do
    if test -L "$source/payload$path"; then
-@@ -5326,6 +5447,12 @@
+@@ -5326,6 +5451,12 @@
  fi
  
  %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
@@ -217,10 +223,13 @@
  %{_userunitdir}/uke-control-notification-light.service
  %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
  %{_libdir}/gstreamer-1.0/libgstukejoc.so
-@@ -5714,6 +5841,33 @@
+@@ -5714,6 +5845,36 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
++* Fri Dec 18 2026 Uke Linux Maintainers - 3.85.1-1
++- Discover the native Uke double-tap wake provider across SPI bus numbers.
++
 +* Thu Dec 17 2026 Uke Linux Maintainers - 3.85.0-1
 +- Follow desktop alarms and session hints for overnight charging.
 +

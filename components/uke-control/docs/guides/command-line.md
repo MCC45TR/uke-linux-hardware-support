@@ -150,8 +150,9 @@ do not establish physical operation. Radio changes require exact Uke/SM7675,
 one associated NFC rfkill switch, no hardware block when enabling, and permission
 readback. Unrelated radios are excluded.
 
-Double-tap requires the bound `nt36532-uke-thp` driver, its explicit
-`gesture_wake_armed` interface and a valid wake permission. Saved permission and
+Double-tap requires one bound `nt36532-uke-touch` or `nt36532-uke-thp` device
+on SPI chip select zero, a readable `gesture_wake_armed` flag and a valid
+wake permission. Saved permission and
 currently armed state are separate. The client adds no panel power policy,
 gesture packets or firmware commands. Actual suspend/wake requires tablet testing.
 
