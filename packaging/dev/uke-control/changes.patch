@@ -5,7 +5,7 @@
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
 -%global uke_control_version 3.81.0
-+%global uke_control_version 3.84.0
++%global uke_control_version 3.84.1
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
@@ -212,10 +212,13 @@
  %{_userunitdir}/uke-control-notification-light.service
  %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
  %{_libdir}/gstreamer-1.0/libgstukejoc.so
-@@ -5714,6 +5836,27 @@
+@@ -5714,6 +5836,30 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
++* Thu Dec 17 2026 Uke Linux Maintainers - 3.84.1-1
++- Ignore brief network bursts when deciding whether to inhibit idle suspend.
++
 +* Thu Dec 17 2026 Uke Linux Maintainers - 3.84.0-1
 +- Request temporary Plasma sleep inhibition for locked battery transfers.
 +

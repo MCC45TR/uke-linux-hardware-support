@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.84.1 — 2026-12-17
+
+Let Plasma return to idle after brief background traffic. Track slower
+transfers on the same network interface and in the same direction.
+
 ## 3.84.0 — 2026-12-17
 
 Ask Plasma to defer automatic sleep during sustained network transfers
