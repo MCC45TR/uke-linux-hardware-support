@@ -2,6 +2,8 @@
 
 #[path = "cover.rs"]
 mod cover;
+#[path = "transfer.rs"]
+mod transfer;
 
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, CStr};
@@ -73,6 +75,7 @@ struct Session {
     user: Bus,
     controller: RefCell<Controller>,
     cover: cover::Restore,
+    transfer: transfer::Guard,
     plasma: bool,
 }
 
@@ -252,6 +255,7 @@ fn start(plasma: bool, gnome: bool) -> io::Result<()> {
         user: Bus::open(true).ok_or_else(|| io::Error::other("Session bus unavailable"))?,
         controller: RefCell::new(Controller::default()),
         cover: cover::Restore::default(),
+        transfer: transfer::Guard::default(),
         plasma,
     });
     session.system.set_timeout(BUS_TIMEOUT)?;
@@ -269,6 +273,7 @@ fn start(plasma: bool, gnome: bool) -> io::Result<()> {
         if message.signature_is(c"b") {
             if let (Some(sleeping), Ok(mut controller)) = (message.basic(b'b').and_then(|value| value.as_bool()), state.controller.try_borrow_mut()) {
                 controller.sleeping = sleeping;
+                state.transfer.restart(&state, sleeping);
                 if state.plasma { state.cover.prepare(sleeping); }
                 if !sleeping { state.signal(RESUME_USEC); }
             }
@@ -300,8 +305,24 @@ fn start(plasma: bool, gnome: bool) -> io::Result<()> {
         Some(session.user.subscribe(c"type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.kde.KWin'",
             changed(Rc::clone(&session)))?)
     } else { None };
+    let mut transfer_signals = Vec::new();
+    if plasma {
+        for rule in [
+            c"type='signal',sender='org.freedesktop.ScreenSaver',interface='org.freedesktop.ScreenSaver',member='ActiveChanged'",
+            c"type='signal',sender='org.kde.Solid.PowerManagement',interface='org.kde.Solid.PowerManagement',member='profileChanged'",
+            c"type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.kde.Solid.PowerManagement'",
+        ] {
+            let state = Rc::clone(&session);
+            transfer_signals.push(session.user.subscribe(rule, move |_| {
+                let sleeping = state.controller.try_borrow().map_or(true, |c| c.sleeping);
+                state.transfer.restart(&state, sleeping);
+            })?);
+        }
+        session.transfer.restart(&session, false);
+    }
     session.schedule(RESUME_USEC)?;
     let result = session.event.run();
+    session.transfer.stop();
     drop(session.timer.borrow_mut().take());
     result
 }

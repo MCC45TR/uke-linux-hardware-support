@@ -72,7 +72,7 @@ fn panel(root: &Path) -> Option<bool> {
     lit
 }
 
-fn seat() -> Option<CString> {
+pub(super) fn seat() -> Option<CString> {
     let (_, uid) = login::active_wayland_seat_user()?;
     if uid != unsafe { libc::getuid() } { return None; }
     login::active_graphical_seat_path()

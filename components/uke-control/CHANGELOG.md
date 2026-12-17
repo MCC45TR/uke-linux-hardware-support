@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.84.0 — 2026-12-17
+
+Ask Plasma to defer automatic sleep during sustained network transfers
+while the battery-powered tablet is locked. Leave the display policy
+unchanged and release the request after two quiet readings.
+
 ## 3.83.1 — 2026-12-17
 
 Keep the locked tablet screen off after a timer wakes Plasma under a closed
