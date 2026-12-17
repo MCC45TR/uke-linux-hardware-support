@@ -189,6 +189,9 @@ void MiracastDiscovery::activateReceiver() {
     case UkeQtMiracastActivationFailed:
       finishSharing(i18nd("uke-control-qt", "NetworkManager could not connect to the wireless display."));
       return;
+    case UkeQtMiracastNegotiationTimeout:
+      finishSharing(i18nd("uke-control-qt", "Wi-Fi Direct setup timed out. Check that the display is ready and search again."));
+      return;
     case UkeQtMiracastLinkLost:
       finishSharing(i18nd("uke-control-qt", "The Wi-Fi Direct connection ended."));
       return;

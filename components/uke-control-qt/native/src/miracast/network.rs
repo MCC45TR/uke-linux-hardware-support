@@ -398,7 +398,7 @@ fn address_for(interface: &str) -> Option<(Ipv4Addr, u8)> {
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LinkStatus { Pending, Ready, ActivationFailed, NoAddress, Lost, Cancelled }
+enum LinkStatus { Pending, Ready, ActivationFailed, NoAddress, Lost, Cancelled, NegotiationTimeout }
 
 #[repr(C)]
 pub struct LinkEvent {
@@ -407,9 +407,10 @@ pub struct LinkEvent {
     prefix: i32,
 }
 
-fn state_event(state: u32, previous: u32) -> LinkStatus {
+fn state_event(state: u32, previous: u32, reason: u32) -> LinkStatus {
     match state {
         100 => LinkStatus::Ready, // NM_DEVICE_STATE_ACTIVATED
+        120 if previous == 50 && reason == 11 => LinkStatus::NegotiationTimeout,
         120 => LinkStatus::Lost, // NM_DEVICE_STATE_FAILED
         30 if previous > 30 => LinkStatus::Lost, // NM_DEVICE_STATE_DISCONNECTED
         _ => LinkStatus::Pending,
@@ -465,7 +466,7 @@ async fn link(
     let active_state = bus.call(target.device.as_str(), PROPERTIES, "Get", &(DEVICE, "State")).await
         .and_then(|answer| answer.body().deserialize::<OwnedValue>().ok())
         .and_then(|state| u32::try_from(state).ok()).unwrap_or_default();
-    let mut event = state_event(active_state, 0);
+    let mut event = state_event(active_state, 0, 0);
     let mut announced = false;
     let terminal = loop {
         match event {
@@ -481,7 +482,7 @@ async fn link(
                 events.push(LinkEvent { status: LinkStatus::Ready, address: address.into(), prefix: prefix.into() }, |_| false);
                 announced = true;
             }
-            LinkStatus::Lost => break LinkStatus::Lost,
+            LinkStatus::Lost | LinkStatus::NegotiationTimeout => break event,
             _ => {}
         }
         event = tokio::select! {
@@ -494,7 +495,7 @@ async fn link(
             },
             state = states.next() => match state {
                 Some(Ok(message)) => message.body().deserialize::<(u32, u32, u32)>()
-                    .map_or(LinkStatus::Pending, |(state, previous, _)| state_event(state, previous)),
+                    .map_or(LinkStatus::Pending, |(state, previous, reason)| state_event(state, previous, reason)),
                 _ => break LinkStatus::Lost,
             },
         };
@@ -588,10 +589,12 @@ mod tests {
 
     #[test]
     fn only_recognizes_activated_or_lost_devices() {
-        assert_eq!(state_event(100, 70), LinkStatus::Ready);
-        assert_eq!(state_event(120, 60), LinkStatus::Lost);
-        assert_eq!(state_event(30, 100), LinkStatus::Lost);
-        assert_eq!(state_event(30, 20), LinkStatus::Pending);
-        assert_eq!(state_event(70, 60), LinkStatus::Pending);
+        assert_eq!(state_event(100, 70, 0), LinkStatus::Ready);
+        assert_eq!(state_event(120, 50, 11), LinkStatus::NegotiationTimeout);
+        assert_eq!(state_event(120, 50, 0), LinkStatus::Lost);
+        assert_eq!(state_event(120, 60, 0), LinkStatus::Lost);
+        assert_eq!(state_event(30, 100, 0), LinkStatus::Lost);
+        assert_eq!(state_event(30, 20, 0), LinkStatus::Pending);
+        assert_eq!(state_event(70, 60, 0), LinkStatus::Pending);
     }
 }

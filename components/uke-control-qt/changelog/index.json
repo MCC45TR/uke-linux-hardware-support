@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.88.1",
+      "date": "2026-12-17",
+      "summary": "More accurate tray status",
+      "changes": [
+        "Recheck an intermittent color sensor and report Wi-Fi Direct setup timeouts.",
+        "Explain when a Plasma update requires signing in again before using the tablet keyboard."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.88.0",
       "date": "2026-12-17",
       "summary": "Wireless display setup and white balance in the tray",

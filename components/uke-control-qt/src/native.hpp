@@ -98,7 +98,7 @@ extern "C" bool uke_qt_miracast_scan_can_connect(const UkeQtMiracastScan *scan, 
 extern "C" void uke_qt_miracast_scan_drop(UkeQtMiracastScan *scan);
 enum UkeQtMiracastLinkStatus : std::uint32_t {
   UkeQtMiracastLinkPending, UkeQtMiracastLinkReady, UkeQtMiracastActivationFailed,
-  UkeQtMiracastNoAddress, UkeQtMiracastLinkLost, UkeQtMiracastLinkCancelled,
+  UkeQtMiracastNoAddress, UkeQtMiracastLinkLost, UkeQtMiracastLinkCancelled, UkeQtMiracastNegotiationTimeout,
 };
 struct UkeQtMiracastLinkEvent { UkeQtMiracastLinkStatus status; std::uint32_t address; std::int32_t prefix; };
 extern "C" UkeQtMiracastLink *uke_qt_miracast_link_start(const UkeQtMiracastScan *scan, const char *peer);

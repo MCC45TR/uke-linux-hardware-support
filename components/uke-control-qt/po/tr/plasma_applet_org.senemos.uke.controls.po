@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.88.0\n"
+"Project-Id-Version: Uke Control Qt 1.88.1\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -210,3 +210,18 @@ msgstr "Elle renk sıcaklığı ayarı"
 
 msgid "Reset warmth"
 msgstr "Renk sıcaklığını sıfırla"
+
+msgid "Check the color sensor"
+msgstr "Renk sensörünü kontrol et"
+
+msgid "Checking the color sensor…"
+msgstr "Renk sensörü kontrol ediliyor…"
+
+msgid "Valid reading. True Tone adjusts as ambient color changes."
+msgstr "Ölçüm geçerli. True Tone, ortam ışığının rengine göre ayarlanır."
+
+msgid "Some color readings failed. Check the sensor in good light."
+msgstr "Bazı renk ölçümleri başarısız oldu. Sensörü aydınlıkta kontrol edin."
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Çalışmanızı kaydedip Plasma oturumunu kapatın. Klavye ve dokunmatik yüzeyi kullanmak için yeniden oturum açın."

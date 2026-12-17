@@ -373,20 +373,36 @@ PC.ScrollView {
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
             }
         }
-        PC.Label {
-            objectName: "toneStatus"
+        RowLayout {
             Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.leftMargin: view.gap
-            Layout.rightMargin: view.gap
-            wrapMode: Text.Wrap
-            font: Kirigami.Theme.smallFont
             visible: strength.enabled && typeof view.control.panel.strength === "number"
-            readonly property string sensor: view.control.sessionState.colorSensor ?? ""
-            text: strength.value === 0 ? tr.i18n("Increase the strength to enable automatic adjustment.")
-                : sensor === "invalid" || sensor === "missing" ? tr.i18n("No valid color reading. Adjust warmth manually below.")
-                : sensor === "waiting" ? tr.i18n("Waiting for the first color reading.")
-                : tr.i18n("True Tone responds to changes in ambient color.")
+            PC.Label {
+                objectName: "toneStatus"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.leftMargin: view.gap
+                Layout.rightMargin: view.gap
+                wrapMode: Text.Wrap
+                font: Kirigami.Theme.smallFont
+                readonly property string sensor: view.control.panel.sample ?? view.control.sessionState.colorSensor ?? ""
+                text: strength.value === 0 ? tr.i18n("Increase the strength to enable automatic adjustment.")
+                    : sensor === "pending" ? tr.i18n("Checking the color sensor…")
+                    : sensor === "valid" ? tr.i18n("Valid reading. True Tone adjusts as ambient color changes.")
+                    : sensor === "mixed" ? tr.i18n("Some color readings failed. Check the sensor in good light.")
+                    : sensor === "invalid" || sensor === "missing" ? tr.i18n("No valid color reading. Adjust warmth manually below.")
+                    : sensor === "waiting" ? tr.i18n("Waiting for the first color reading.")
+                    : tr.i18n("True Tone responds to changes in ambient color.")
+            }
+            PC.ToolButton {
+                objectName: "checkColor"
+                icon.name: "view-refresh-symbolic"
+                text: tr.i18n("Check the color sensor")
+                display: QQC.AbstractButton.IconOnly
+                enabled: view.control.panel.sample !== "pending" && strength.value > 0
+                QQC.ToolTip.visible: hovered
+                QQC.ToolTip.text: text
+                onClicked: view.control.checkColor()
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -663,9 +679,19 @@ PC.ScrollView {
             Layout.fillWidth: true
             Layout.minimumHeight: view.targetSize
             visible: view.control.panel.external === true
+            enabled: view.control.sessionState.restartSession !== true
             icon.name: "input-keyboard"
             text: tr.i18n("Use tablet screen as keyboard")
             onClicked: view.request("static", true, () => view.control.requestKeyboard())
+        }
+        PC.Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            visible: view.control.panel.external === true && view.control.sessionState.restartSession === true
+            wrapMode: Text.Wrap
+            text: tr.i18n("Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad.")
         }
         Toggle {
             objectName: "sleep"

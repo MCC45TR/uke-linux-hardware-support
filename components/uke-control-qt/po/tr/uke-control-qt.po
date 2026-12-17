@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.88.0\n"
+"Project-Id-Version: uke-control-qt 1.88.1\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -4777,3 +4777,6 @@ msgstr "Ekrandaki bağlantı isteğini kabul edin."
 
 msgid "Display connected. Waiting for the source…"
 msgstr "Ekran bağlandı. Paylaşım kaynağı bekleniyor…"
+
+msgid "Wi-Fi Direct setup timed out. Check that the display is ready and search again."
+msgstr "Wi-Fi Direct bağlantısı zaman aşımına uğradı. Ekranın hazır olduğunu kontrol edip tekrar arayın."

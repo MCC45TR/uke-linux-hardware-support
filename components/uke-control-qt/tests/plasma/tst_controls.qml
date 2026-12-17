@@ -19,6 +19,7 @@ Item {
         function setLocked(on) { calls.push("lock " + on) }
         function setWet(on) { calls.push("wet " + on) }
         function setSleep(on) { calls.push("sleep " + on) }
+        function checkColor() { calls.push("checkColor") }
         function setWarmth(amount) { calls.push("warmth " + amount); applying = true }
         function setStrength(index) { calls.push("strength " + index); applying = true }
         function setVrrPolicy(policy) { calls.push("vrr " + policy) }
@@ -239,6 +240,8 @@ Item {
             backend.sessionState = {colorSensor:"invalid"}
             const status = item("toneStatus")
             verify(status.visible)
+            item("checkColor").click()
+            compare(backend.calls.pop(), "checkColor")
             const warning = status.text
             backend.sessionState = {colorSensor:"observed"}
             verify(status.text !== warning)
@@ -370,6 +373,10 @@ Item {
             verify(!item("staticKeyboard").visible)
             backend.panel = {external:true}
             verify(item("staticKeyboard").visible)
+            backend.sessionState = {restartSession:true}
+            verify(!item("staticKeyboard").enabled)
+            backend.sessionState = {restartSession:false}
+            verify(item("staticKeyboard").enabled)
             item("staticKeyboard").click()
             compare(backend.calls.pop(), "keyboard")
             backend.panel = {external:false}

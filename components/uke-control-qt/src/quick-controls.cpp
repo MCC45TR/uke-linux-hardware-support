@@ -127,6 +127,7 @@ class QuickControls : public QObject {
                     reinterpret_cast<const char *>(observation.data), observation.length)).object();
                 if (object["schema"] == "org.uke.qt.kernel-information.v1") {
                     const auto data = object["data"].toObject();
+                    sessionState["restartSession"] = data["restartSession"].toBool();
                     if (data["colorSensor"].isString()) sessionState["colorSensor"] = data["colorSensor"].toString();
                     const auto serial = data["serial"].toObject();
                     if (serial["enabled"].isBool()) {
@@ -570,6 +571,37 @@ public:
     Q_INVOKABLE void setCharge(int start, int stop) {
         if (applying() || limits || !charge.value("admitted").toBool() || !validPair(start, stop)) return;
         apply(uke_qt_tray_charge(start, stop), Update::Charge);
+    }
+    Q_INVOKABLE void checkColor() {
+        if (!panel.value("trueTone").toBool() || panel.value("sample").toString() == "pending") return;
+        QDir dir("/sys/bus/iio/devices");
+        for (const auto &name : dir.entryList({"iio:device*"}, QDir::Dirs)) {
+            const auto path = dir.filePath(name);
+            QFile sensor(path + "/name");
+            if (!sensor.open(QIODevice::ReadOnly) || sensor.read(64).trimmed() != "uke-ssc-front-color") continue;
+            // Raw reads can wait several seconds. Only request one on a tap,
+            // outside the settings queue, and never block popup destruction.
+            auto *job = new QProcess;
+            job->setStandardInputFile(QProcess::nullDevice());
+            job->setStandardErrorFile(QProcess::nullDevice());
+            connect(job, &QProcess::stateChanged, job, [job](QProcess::ProcessState state) {
+                if (state == QProcess::NotRunning) job->deleteLater();
+            });
+            connect(job, &QProcess::stateChanged, this, [this, job](QProcess::ProcessState state) {
+                if (state != QProcess::NotRunning) return;
+                const bool valid = job->exitStatus() == QProcess::NormalExit && !job->exitCode()
+                    && job->readAllStandardOutput().trimmed().toInt() > 0;
+                panel["sample"] = valid ? "valid" : "invalid";
+                emit changed();
+            });
+            panel["sample"] = "pending";
+            QTimer::singleShot(6500, job, &QProcess::kill);
+            job->start("/usr/bin/cat", {path + "/in_count_raw"});
+            emit changed();
+            return;
+        }
+        panel["sample"] = "invalid";
+        emit changed();
     }
     Q_INVOKABLE void setTrueTone(bool automatic) {
         if (displayBusy() || !panel.contains("trueTone")) return;
