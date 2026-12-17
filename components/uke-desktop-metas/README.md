@@ -10,6 +10,9 @@ it. Default DNF weak-dependency handling installs it with KDE, while removing
 the browser no longer requires removal of the KDE meta package. Browser data
 and original Fedora packages are not modified by this metadata change.
 
+The Plasma desktop and mobile profiles use Fedora’s `qt6-qtimageformats`
+plugin for WebP images. Spectacle records video in WebM on the desktop.
+
 Uke Control Qt 1.82.0 and later supply the Plasma widget. The existing
 tray entry keeps its identifier when the Plasma profile is upgraded.
 

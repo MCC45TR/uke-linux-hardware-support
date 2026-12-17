@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.5.2
-+Version: 1.7.0
++Version: 1.8.0
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -48,7 +48,7 @@
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.5.2
-+Version: 1.7.0
++Version: 1.8.0
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
@@ -66,7 +66,15 @@
  
  
  Requires: PackageKit
-@@ -311,54 +297,26 @@
+@@ -284,6 +270,7 @@
+ Requires: plasma5support
+ Requires: powerdevil
+ Requires: pulseaudio-utils
++Requires: qt6-qtimageformats
+ Requires: spectacle
+ Requires: system-config-printer
+ Requires: systemd-pam
+@@ -311,54 +298,27 @@
  
  
  
@@ -117,12 +125,13 @@
 +Requires: plasma-mobile plasma-mobile-sounds plasma-workspace plasma-setup plasma-settings
 +Requires: plasma-lookandfeel-fedora-mobile plasma-login-manager kde-settings-plasmalogin
 +Requires: plasma-nm plasma-pa kio-admin xdg-desktop-portal-kde
++Requires: qt6-qtimageformats
 +%description -n uke-kde-mobile-meta
 +Fedora Plasma Mobile session with Uke input and camera defaults.
  
  %package -n uke-gnome-meta
 -Version: 1.5.2
-+Version: 1.7.0
++Version: 1.8.0
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
@@ -134,7 +143,7 @@
  Requires: uke-control-gui-gtk >= 1.0.0-3
  Requires: gnome-shell gnome-session gnome-control-center gnome-settings-daemon
  Requires: gdm gnome-keyring nautilus xdg-desktop-portal-gnome
-@@ -457,6 +415,12 @@
+@@ -457,6 +417,12 @@
      done
  done
  xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
@@ -147,7 +156,7 @@
  install -m644 %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
  install -Dm644 %{SOURCE24} %{buildroot}%{_sysconfdir}/xdg/kwinrc
  install -Dm644 %{SOURCE25} %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
-@@ -469,6 +433,7 @@
+@@ -469,11 +435,12 @@
  install -Dm644 %{SOURCE31} %{buildroot}%{_datadir}/kconf_update/uke-keyboard.sh
  
  %check
@@ -155,7 +164,13 @@
  bash %{SOURCE32} %{buildroot}%{_datadir}/kconf_update
  bash %{SOURCE29} %{buildroot}%{_libexecdir}/uke-kernel-retention
  grep -Fx "OnSuccess=uke-kernel-retention.service" %{buildroot}%{_unitdir}/uke-userdata-stage.service.d/60-uke-retention.conf
-@@ -599,7 +564,8 @@
+ cmp %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
+-jq -e '(.packages | contains(["uke-fidelityfx","uke-plasma-camera","uke-plasma-keyboard-rs"])) and
++jq -e '(.packages | contains(["uke-fidelityfx","uke-plasma-camera","uke-plasma-keyboard-rs","qt6-qtimageformats","spectacle"])) and
+     (.packages | all(. != "plasma-camera" and . != "plasma-keyboard"))' %{SOURCE23}
+ grep -Fx 'InputMethod=/usr/share/applications/org.uke.PlasmaKeyboardRust.desktop' %{buildroot}%{_sysconfdir}/xdg/kwinrc
+ xmllint --nonet --noout %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
+@@ -599,7 +566,8 @@
  %postun
  %systemd_user_postun_with_restart uke-video-session.service
  
@@ -165,7 +180,7 @@
  %{_libexecdir}/uke-kernel-retention
  %{_unitdir}/uke-kernel-retention.service
  %{_unitdir}/uke-userdata-stage.service.d/
-@@ -664,21 +630,25 @@
+@@ -664,21 +632,28 @@
  
  fi
  
@@ -186,6 +201,9 @@
 +%files -n uke-kde-mobile-meta
  
  %changelog
++* Thu Dec 17 2026 Uke Maintainers - 1.8.0-1
++- Install the Fedora Qt WebP plugin on Plasma desktop and mobile.
++
 +* Wed Dec 16 2026 Uke Maintainers - 1.7.0-1
 +- Select Uke Control Qt with integrated Plasma controls on both Plasma profiles.
 +
