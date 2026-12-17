@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: MIT
+// The helper also checks seat ownership, lock state and the exact request.
+polkit.addRule(function(action, subject) {
+    if (action.id !== "org.senemos.uke.quick-setting")
+        return polkit.Result.NOT_HANDLED;
+    if (subject.local && subject.active && subject.isInGroup("wheel") &&
+        action.lookup("program") === "/usr/libexec/uke-control-qt/quick-setting" &&
+        action.lookup("user") === "root")
+        return polkit.Result.YES;
+    return polkit.Result.NO;
+});

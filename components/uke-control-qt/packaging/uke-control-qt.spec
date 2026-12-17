@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.85.1
+Version:        1.86.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -168,6 +168,8 @@ install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+test -s %{buildroot}%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
+test -s %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/QuickControls/libuke_quick_controls.so
 test -s %{buildroot}%{_datadir}/locale/tr/LC_MESSAGES/plasma_applet_org.senemos.uke.controls.mo
 jq -e '.KPlugin.Id == "org.senemos.uke.controls" and .KPlugin.Version == "%{version}" and ."X-Plasma-NotificationArea"' %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/metadata.json
@@ -294,6 +296,7 @@ done
 %{_datadir}/polkit-1/actions/org.senemos.uke.wet-touch-filter.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.display-white-balance.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
+%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
 %{_prefix}/lib/systemd/system/uke-display-white-balance.service
 %{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-kernel-information.policy
@@ -308,6 +311,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Thu Dec 17 2026 Uke Maintainers - 1.86.0-1
+- Apply scoped Plasma settings from an unlocked local administrator session.
+- Use the symbolic tablet icon and align the rotation switch with other rows.
+
 * Wed Dec 16 2026 Uke Maintainers - 1.85.1-1
 - Stabilize VRR selector sizing in the Plasma popup.
 

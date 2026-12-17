@@ -23,7 +23,7 @@ using Interfaces = QMap<QString, QVariantMap>;
 using Devices = QMap<QDBusObjectPath, Interfaces>;
 
 // Created on expansion. A pending authorized change keeps the instance alive
-// until readback, even if the authentication dialog takes focus.
+// until readback, even if the popup loses focus.
 class QuickControls : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap options READ get_options NOTIFY optionsChanged)
@@ -190,7 +190,7 @@ class QuickControls : public QObject {
         });
         QTimer::singleShot(next.isEmpty() ? 5000 : 90000, job, &QProcess::kill);
         if (next.isEmpty()) job->start(tool, {"status"});
-        else job->start("/usr/bin/pkexec", {tool, "set", usbBits, next});
+        else job->start("/usr/bin/pkexec", {"--disable-internal-agent", "/usr/libexec/uke-control-qt/quick-setting", "usb", usbBits, next});
         emit changed();
     }
 
@@ -383,20 +383,20 @@ public:
         if (applying() || session || !sessionState.contains("serial")) return;
         if (enabled ? (get_usb() != 1 || !sessionState.value("ready").toBool())
                     : !sessionState.value("owned").toBool()) return;
-        apply(uke_qt_usb_developer_start(enabled), Update::Session);
+        apply(uke_qt_tray_serial(enabled), Update::Session);
     }
     Q_INVOKABLE void setNight(bool enabled) {
         if (applying() || session || !sessionState.contains("night") ||
             sessionState.value("night").toBool() == enabled) return;
-        apply(uke_qt_quick_setting_start(true, enabled).job, Update::Session);
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Night, enabled).job, Update::Session);
     }
     Q_INVOKABLE void setWet(bool enabled) {
         if (applying() || !options.contains("wet") || uke_qt_wet_touch_filter_value() < 0) return;
-        apply(uke_qt_display_wet_touch_start(enabled).job, Update::Options);
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Wet, enabled).job, Update::Options);
     }
     Q_INVOKABLE void setSleep(bool enabled) {
         if (applying() || !options.contains("sleep")) return;
-        apply(uke_qt_hardware_policy_start(false, enabled).job, Update::Options);
+        apply(uke_qt_tray_sleep(enabled).job, Update::Options);
     }
     Q_INVOKABLE void setVrrPolicy(const QString &policy) {
         const auto previous = panel.value("vrrPolicy").toString();
@@ -424,7 +424,7 @@ public:
     }
     Q_INVOKABLE void setFloor(int hz) {
         if (applying() || !options.contains("floor") || hz < 30 || hz > options.value("maximum").toInt()) return;
-        apply(uke_qt_quick_setting_start(false, hz).job, Update::Options);
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Vrr, hz).job, Update::Options);
     }
     QVariantMap get_panel() const { return panel; }
     QVariantMap get_torch() const { return torch; }
@@ -487,24 +487,16 @@ public:
     }
     Q_INVOKABLE void setCharge(int start, int stop) {
         if (applying() || limits || !charge.value("admitted").toBool() || !validPair(start, stop)) return;
-        const auto first = QByteArray::number(start), last = QByteArray::number(stop);
-        apply(uke_qt_charge_apply_start(reinterpret_cast<const uint8_t *>(first.constData()), first.size(),
-                                        reinterpret_cast<const uint8_t *>(last.constData()), last.size()), Update::Charge);
+        apply(uke_qt_tray_charge(start, stop), Update::Charge);
     }
-    Q_INVOKABLE void setTrueTone(bool automatic) { changeBalance(automatic, -1); }
-    Q_INVOKABLE void setStrength(int level) {
-        if (level >= 0 && level <= 6) changeBalance(true, (level * 100 + 3) / 6);
-    }
-private:
-    void changeBalance(bool automatic, int strength) {
+    Q_INVOKABLE void setTrueTone(bool automatic) {
         if (displayBusy() || !panel.contains("trueTone")) return;
-        const int current = uke_qt_display_white_balance();
-        if (current < 0 || (strength >= 0 && !(current & (1 << 24)))) { failed = true; readPanel(); return; }
-        const auto value = QString("%1,%2,%3,%4").arg(current & 255).arg((current >> 8) & 255)
-                           .arg(int(automatic)).arg(strength < 0 ? (current >> 16) & 255 : strength).toLatin1();
-        apply(uke_qt_display_white_balance_start(reinterpret_cast<const uint8_t *>(value.constData()), value.size()).job);
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Automatic, automatic).job);
     }
-public:
+    Q_INVOKABLE void setStrength(int level) {
+        if (displayBusy() || !panel.value("trueTone").toBool() || level < 0 || level > 6) return;
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Strength, level).job);
+    }
     Q_INVOKABLE void preference(const QString &id, const QString &choice) {
         const auto name = id.toUtf8(), value = choice.toUtf8();
         if ((name != "desktop.brightness" && name != "desktop.rotation") ||

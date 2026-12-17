@@ -76,12 +76,42 @@ impl Action {
 
     fn start(self) -> *mut Job {
         let command = self.command();
+        self.start_with(command)
+    }
+
+    fn start_with(self, command: Command) -> *mut Job {
         Worker::start("uke-setting-action", self.run(command))
             .map_or(ptr::null_mut(), |job| Box::into_raw(Box::new(job)))
     }
 }
 
 pub type Job = Worker<Outcome>;
+
+// The applet can request only this closed set. The standalone Qt frontend
+// keeps its existing administrator actions and their original policies.
+pub(crate) fn quick_command(kind: &str) -> Command {
+    let mut command = Command::new("/usr/bin/pkexec");
+    command.args(["--disable-internal-agent", "/usr/libexec/uke-control-qt/quick-setting", kind]);
+    command
+}
+
+#[no_mangle]
+pub extern "C" fn uke_qt_tray_charge(start: u32, end: u32) -> *mut Job {
+    if !(50..=95).contains(&start) || !(55..=100).contains(&end) || start >= end {
+        return ptr::null_mut();
+    }
+    let action = Action::Charge { start: start.to_string(), end: end.to_string() };
+    let mut command = quick_command("charge");
+    command.args([start.to_string(), end.to_string()]);
+    action.start_with(command)
+}
+
+#[no_mangle]
+pub extern "C" fn uke_qt_tray_serial(enabled: bool) -> *mut Job {
+    let mut command = quick_command("serial");
+    command.arg(if enabled { "on" } else { "off" });
+    Action::UsbDeveloper(enabled).start_with(command)
+}
 
 #[repr(C)]
 pub struct Launch {

@@ -258,7 +258,11 @@ extern "C" std::uint32_t uke_qt_display_profiles(const std::uint8_t *name, std::
 extern "C" std::int32_t uke_qt_display_white_balance();
 extern "C" UkeQtSettingLaunch uke_qt_display_white_balance_start(const std::uint8_t *value, std::size_t size);
 extern "C" bool uke_qt_display_live_vrr();
-extern "C" UkeQtSettingLaunch uke_qt_quick_setting_start(bool night, std::uint32_t value);
+enum class UkeQuickSetting : std::uint32_t { Night, Vrr, Wet, Automatic, Strength };
+extern "C" UkeQtSettingLaunch uke_qt_quick_setting_start(UkeQuickSetting kind, std::uint32_t value);
+extern "C" UkeQtSettingJob *uke_qt_tray_charge(std::uint32_t start, std::uint32_t end);
+extern "C" UkeQtSettingJob *uke_qt_tray_serial(bool enabled);
+extern "C" UkeQtSettingLaunch uke_qt_tray_sleep(bool enabled);
 extern "C" UkeQtSettingLaunch uke_qt_display_apply_profile(const std::uint8_t *name, std::size_t nameLength,
                                                           const std::uint8_t *profile, std::size_t profileLength,
                                                           const char *home);

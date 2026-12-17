@@ -3,11 +3,11 @@
 <policyconfig>
   <vendor>Senemos</vendor>
   <action id="org.senemos.uke.quick-setting">
-    <description>Change night charging or the live display refresh floor</description>
-    <description xml:lang="tr">Gece şarjını veya ekranın anlık yenileme alt sınırını değiştir</description>
-    <message>Authentication is required to change night charging or the display refresh floor.</message>
-    <message xml:lang="tr">Gece şarjını veya ekranın yenileme alt sınırını değiştirmek için kimlik doğrulaması gerekiyor.</message>
-    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <description>Apply Uke Plasma quick settings</description>
+    <description xml:lang="tr">Uke Plasma hızlı ayarlarını uygula</description>
+    <message>Quick settings require an unlocked local administrator session.</message>
+    <message xml:lang="tr">Hızlı ayarlar için kilidi açık yerel yönetici oturumu gerekir.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>no</allow_active></defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/uke-control-qt/quick-setting</annotate>
   </action>
 </policyconfig>

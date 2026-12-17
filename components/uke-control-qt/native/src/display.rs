@@ -279,14 +279,18 @@ pub extern "C" fn uke_qt_display_wet_touch_start(enabled: bool) -> Launch {
 pub type Probe = Worker<ProfileResult>;
 
 #[no_mangle]
-pub extern "C" fn uke_qt_quick_setting_start(night: bool, value: u32) -> Launch {
-    let mut command = Command::new("/usr/bin/pkexec");
-    command.args(["--disable-internal-agent", "/usr/libexec/uke-control-qt/quick-setting"]);
-    match (night, value) {
-        (true, 0 | 1) => command.args(["night", if value == 1 { "on" } else { "off" }]),
-        (false, 30..=143) => command.arg("vrr").arg(value.to_string()),
+pub extern "C" fn uke_qt_quick_setting_start(kind: u32, value: u32) -> Launch {
+    use crate::setting_actions::quick_command;
+    let toggle = if value == 1 { "on" } else { "off" };
+    let (mut command, argument) = match (kind, value) {
+        (0, 0 | 1) => (quick_command("night"), toggle.to_owned()),
+        (1, 30..=143) => (quick_command("vrr"), value.to_string()),
+        (2, 0 | 1) => (quick_command("wet"), value.to_string()),
+        (3, 0 | 1) => (quick_command("automatic"), toggle.to_owned()),
+        (4, 0..=6) => (quick_command("strength"), value.to_string()),
         _ => return Launch::refused(),
     };
+    command.arg(argument);
     Launch::start("uke-quick-setting", applied(command, Duration::from_secs(150)))
 }
 

@@ -5,10 +5,10 @@
     "Name[tr]": "Uke Control",
     "Description": "Charging, flashlight, display and USB",
     "Description[tr]": "Şarj, el feneri, ekran ve USB",
-    "Icon": "org.uke.ControlQt",
+    "Icon": "tablet-symbolic",
     "Category": "System Information",
     "License": "GPL-3.0-or-later",
-    "Version": "1.85.1",
+    "Version": "1.86.0",
     "EnabledByDefault": true,
     "Authors": [{"Name": "Senemos Maintainers"}]
   },

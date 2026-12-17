@@ -137,6 +137,21 @@ Item {
                 compare(slider.value, level)
             }
         }
+        function test_rotationLayout() {
+            const toggle = item("rotation")
+            const tablet = item("tablet")
+            for (const w of [270, 400]) {
+                panel.width = w
+                waitForRendering(panel)
+                const tabletEdge = tablet.mapToItem(panel, tablet.width, 0).x
+                const switchLeft = toggle.indicator.mapToItem(panel, 0, 0).x
+                verify(tabletEdge <= switchLeft)
+                const other = item("automatic").indicator
+                compare(switchLeft, other.mapToItem(panel, 0, 0).x)
+            }
+            mouseClick(toggle.indicator)
+            compare(backend.calls.join(), "desktop.rotation off")
+        }
         function test_rotation() {
             verify(item("rotation").checked)
             verify(item("tablet").checked)

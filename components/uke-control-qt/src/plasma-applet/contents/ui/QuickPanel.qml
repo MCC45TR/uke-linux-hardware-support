@@ -164,36 +164,48 @@ PC.ScrollView {
             onPressedChanged: if (!pressed) Qt.callLater(commit)
         }
         Kirigami.Separator { Layout.fillWidth: true }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 0
-            Toggle {
-                id: rotationSwitch
-                objectName: "rotation"
-                text: tr.i18n("Automatic rotation")
-                icon.name: "object-rotate-right"
-                enabled: !view.control.displayBusy && typeof view.control.panel.rotation === "boolean"
-                    && (!view.hasPolicy || ["always", "inTabletMode", "never"].includes(view.policy))
-                checked: view.hasPolicy ? ["always", "inTabletMode"].includes(view.control.panel.rotation_policy) : view.control.panel.rotation === true
-                onToggled: {
-                    if (!checked) view.rememberTablet = view.tabletOnly
-                    view.control.preference("desktop.rotation",
-                        !checked ? "off" : view.hasPolicy && view.rememberTablet ? "tablet" : "on")
-                }
+        Toggle {
+            id: rotationSwitch
+            objectName: "rotation"
+            text: tr.i18n("Automatic rotation")
+            icon.name: "object-rotate-right"
+            enabled: !view.control.displayBusy && typeof view.control.panel.rotation === "boolean"
+                && (!view.hasPolicy || ["always", "inTabletMode", "never"].includes(view.policy))
+            checked: view.hasPolicy ? ["always", "inTabletMode"].includes(view.control.panel.rotation_policy) : view.control.panel.rotation === true
+            onToggled: {
+                if (!checked) view.rememberTablet = view.tabletOnly
+                view.control.preference("desktop.rotation",
+                    !checked ? "off" : view.hasPolicy && view.rememberTablet ? "tablet" : "on")
             }
-            PC.CheckBox {
-                objectName: "tablet"
-                Layout.minimumHeight: view.targetSize
-                Layout.rightMargin: Kirigami.Units.smallSpacing
-                icon.name: "tablet"
-                display: QQC.AbstractButton.IconOnly
-                Accessible.name: tr.i18n("Only in tablet mode")
-                QQC.ToolTip.text: Accessible.name
-                QQC.ToolTip.visible: hovered || down
-                visible: view.hasPolicy
-                enabled: rotationSwitch.enabled && view.automatic
-                checked: view.control.panel.rotation_policy === "inTabletMode" || (!view.automatic && view.rememberTablet)
-                onToggled: view.control.preference("desktop.rotation", checked ? "tablet" : "on")
+            contentItem: RowLayout {
+                spacing: rotationSwitch.spacing
+                Kirigami.Icon {
+                    source: rotationSwitch.icon.name
+                    implicitWidth: rotationSwitch.icon.width
+                    implicitHeight: rotationSwitch.icon.height
+                    Accessible.ignored: true
+                }
+                PC.Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: rotationSwitch.text
+                    wrapMode: Text.WordWrap
+                    Accessible.ignored: true
+                }
+                PC.CheckBox {
+                    objectName: "tablet"
+                    Layout.minimumHeight: view.targetSize
+                    icon.name: "tablet"
+                    display: QQC.AbstractButton.IconOnly
+                    Accessible.name: tr.i18n("Only in tablet mode")
+                    QQC.ToolTip.text: Accessible.name
+                    QQC.ToolTip.visible: hovered || down
+                    visible: view.hasPolicy
+                    enabled: rotationSwitch.enabled && view.automatic
+                    checked: view.control.panel.rotation_policy === "inTabletMode" || (!view.automatic && view.rememberTablet)
+                    onToggled: view.control.preference("desktop.rotation", checked ? "tablet" : "on")
+                }
+                Item { Layout.preferredWidth: rotationSwitch.indicator.width }
             }
         }
         Toggle {

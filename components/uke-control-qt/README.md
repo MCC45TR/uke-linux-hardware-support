@@ -203,6 +203,15 @@ support and separately qualified controllers. An advertised suspend mode is
 not a physical suspend qualification. The interface never invents GPU load or
 starts an external scheduler automatically.
 
+### Plasma quick settings
+
+The Plasma widget uses the symbolic tablet icon. On POCO Pad X1, members
+of the wheel group can apply its device settings without a password in
+their active, unlocked local graphical session. The Polkit grant covers
+the quick-setting helper only. Other processes running as that user in
+the session can also request those same settings. The helper accepts only
+the widget operations and retains device checks and readback.
+
 ### USB data restrictions
 
 Open USB management in Uke Control. Both switches default to off and

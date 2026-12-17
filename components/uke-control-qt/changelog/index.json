@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.86.0",
+      "date": "2026-12-17",
+      "summary": "Plasma quick settings",
+      "changes": [
+        "Change quick settings without a password in an unlocked local administrator session.",
+        "Find Uke Control by its symbolic tablet icon. The tablet mode option now sits to the left of the automatic rotation switch."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.85.1",
       "date": "2026-12-16",
       "summary": "VRR selector sizing",
