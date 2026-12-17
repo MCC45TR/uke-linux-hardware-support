@@ -84,17 +84,19 @@ struct Observer {
     capacity: Option<u8>,
     history: Vec<Session>,
     wake: Option<LocalTime>,
+    follow_alarm: bool,
     prediction: bool,
 }
 
 impl Observer {
     fn open(io: Sysfs) -> IoResult<Self> {
         let Settings { wake, prediction } = Settings::read()?;
-        let wake = wake.as_deref().map(|wake| LocalTime::parse(wake).ok_or("night_wake_time_invalid"))
+        let follow_alarm = wake.as_deref() == Some("alarm");
+        let wake = wake.as_deref().filter(|_| !follow_alarm).map(|wake| LocalTime::parse(wake).ok_or("night_wake_time_invalid"))
             .transpose()?;
         let history = platform::night_history()?.as_deref().map(serde_json::from_slice)
             .transpose().map_err(|_| "night_history_invalid")?.unwrap_or_default();
-        Ok(Self { io, online: None, started: None, full: None, capacity: None, history, wake, prediction })
+        Ok(Self { io, online: None, started: None, full: None, capacity: None, history, wake, follow_alarm, prediction })
     }
 
     fn plan(&self, at: Moment, window: Option<&FallbackWindow>, now_ms: i64,
@@ -161,7 +163,16 @@ impl Observer {
                 .ok_or("night_local_time_unavailable")?;
             night_schedule::prune_history(&mut self.history, now_ms);
             let window = night_schedule::fallback_window(&self.history);
-            if window.is_none() && self.wake.is_none() {
+            // Resolve the alarm at each scheduling event, including the final
+            // hold decision. No polling and no saved alarm from a prior login.
+            let alarm = if self.follow_alarm && at.local.during_night() {
+                night_desktop_alarm::next(at.unix)
+            } else { None };
+            if self.follow_alarm {
+                self.wake = alarm.and_then(|t| gstreamer::glib::DateTime::from_unix_local(t as i64).ok())
+                    .and_then(|dt| LocalTime::new(i64::from(dt.hour() * 60 + dt.minute()) * 60000));
+            }
+            if !self.follow_alarm && window.is_none() && self.wake.is_none() {
                 return Ok(None);
             }
 
@@ -178,7 +189,7 @@ impl Observer {
                             None
                         };
                         if let Err(reason) = night_hold::begin_automatic(&mut self.io, || {
-                            let alarm = night_desktop_alarm::next(at.unix);
+                            let alarm = if self.follow_alarm { alarm } else { night_desktop_alarm::next(at.unix) };
                             let deadline = timing.limit_with_alarm(at.unix, deadline, alarm)?;
                             let fast_deadline = fast.and_then(|(later, mode)| {
                                 mode.limit_with_alarm(at.unix, later, alarm)

@@ -1,5 +1,12 @@
 # Uke Control changes
 
+## 3.85.0 — 2026-12-17
+
+Follow the next alarm from KClock, GNOME Clocks or a session hint set with
+`ukectl charge next-alarm HH:MM`. Use `clear` to remove the hint. It does
+not ring. Select `charge night-schedule on alarm` to use the earliest alarm
+within twelve hours, falling back to learned charging when unavailable.
+
 ## 3.84.1 — 2026-12-17
 
 Let Plasma return to idle after brief background traffic. Track slower

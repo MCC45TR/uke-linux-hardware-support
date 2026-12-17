@@ -1,0 +1,315 @@
+diff --git a/src/bin/ukectl-cli/main.rs b/src/bin/ukectl-cli/main.rs
+index c20cef96..3c0df4b7 100644
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -514,6 +514,10 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+                 [_, operation, value] if operation == "night" => charge::set_night_mode(value),
+                 [_, operation, mode, optional @ ..] if operation == "night-schedule" && optional.len() <= 1 =>
+                     charge::configure_night_schedule(mode, optional.first().map(OsString::as_os_str)),
++                [_, operation, optional @ ..] if operation == "next-alarm" && optional.len() <= 1 => {
++                    let value = optional.first().map(|v| v.to_str().ok_or_else(|| usage("Use HH:MM or clear".into()))).transpose()?;
++                    return emit(ukectl::charge_backend::session_alarm_report(value).map_err(failed)?).map(|()| 0);
++                }
+                 [_, operation] if operation == "night-status" =>
+                     return emit(charge::night_schedule_status()).map(|()| 0),
+                 [_, operation, start, end] if operation == "thresholds" =>
+diff --git a/src/charge_backend.rs b/src/charge_backend.rs
+index cb0831da..38160bc2 100644
+--- a/src/charge_backend.rs
++++ b/src/charge_backend.rs
+@@ -5,6 +5,8 @@ mod entry;
+ pub use entry::run_cli;
+ mod night_alarm;
+ mod night_desktop_alarm;
++mod session_alarm;
++pub use session_alarm::report as session_alarm_report;
+ mod night_hold;
+ mod night_schedule;
+ mod night_watch;
+diff --git a/src/charge_backend/night_desktop_alarm.rs b/src/charge_backend/night_desktop_alarm.rs
+index 5de4d1b2..dab0c82c 100644
+--- a/src/charge_backend/night_desktop_alarm.rs
++++ b/src/charge_backend/night_desktop_alarm.rs
+@@ -7,37 +7,39 @@ use crate::{login, process};
+ 
+ const NEXT_ALARM_HORIZON: u64 = 12 * 60 * 60;
+ 
+-fn kclock_busctl(uid: libc::uid_t) -> Command {
++fn session_command(uid: libc::uid_t) -> Command {
+     let mut command = Command::new("/usr/bin/systemd-run");
+     // The transient process uses the existing session bus as its owner. No
+     // PAM login, desktop activation or access across user homes is needed.
+     command.args(["--quiet", "--pipe", "--wait", "--collect", "--service-type=exec"])
+         .arg(format!("--uid={uid}"))
+-        .args(["--property=NoNewPrivileges=yes", "--property=RuntimeMaxSec=1s",
+-            "--", "/usr/bin/busctl", "--no-pager", "--auto-start=no", "--timeout=250ms"])
+-        .arg(format!("--address=unix:path=/run/user/{uid}/bus"))
+-        .args(["call", "org.kde.kclockd", "/Alarms", "org.kde.kclock.AlarmModel", "getNextAlarm"]);
++        .args(["--property=NoNewPrivileges=yes", "--property=RuntimeMaxSec=2s"])
++        .arg(format!("--setenv=XDG_RUNTIME_DIR=/run/user/{uid}"))
++        .arg(format!("--setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus"))
++        .args(["--", "/usr/bin/ukectl", "--json", "charge", "next-alarm"]);
+     command
+ }
+ 
+-fn future_reply(bytes: &[u8], now: u64) -> Option<u64> {
++pub(super) fn future_reply(bytes: &[u8], now: u64) -> Option<u64> {
+     let mut fields = std::str::from_utf8(bytes).ok()?.split_ascii_whitespace();
+     if fields.next()? != "t" { return None; }
+     let text = fields.next()?;
+     if fields.next().is_some() || !text.bytes().all(|byte| byte.is_ascii_digit()) { return None; }
+     let alarm: u64 = text.parse().ok()?;
+     let delay = alarm.checked_sub(now)?;
+-    (alarm != 0 && (1..=NEXT_ALARM_HORIZON).contains(&delay)).then_some(alarm)
++    (alarm != 0 && (1..=86400).contains(&delay)).then_some(alarm)
+ }
+ 
+ pub(super) fn next(now: u64) -> Option<u64> {
+     let session = login::active_graphical_seat_user()?;
+     let (status, output) = process::capture_stdout_quiet(
+-        &mut kclock_busctl(session.1), Duration::from_secs(2), 64).ok()?;
++        &mut session_command(session.1), Duration::from_secs(3), 512).ok()?;
+     if !status.success() || login::active_graphical_seat_user().as_ref() != Some(&session) {
+         return None;
+     }
+-    future_reply(&output, now)
++    let data: serde_json::Value = serde_json::from_slice(&output).ok()?;
++    let alarm = data["unix"].as_u64()?;
++    (1..=NEXT_ALARM_HORIZON).contains(&alarm.checked_sub(now)?).then_some(alarm)
+ }
+ 
+ #[cfg(test)]
+@@ -45,11 +47,11 @@ mod tests {
+     use super::*;
+ 
+     #[test]
+-    fn only_accepts_one_typed_future_alarm_in_the_night_horizon() {
++    fn only_accepts_one_typed_future_alarm_within_a_day() {
+         let now = 1000;
+         assert_eq!(future_reply(b"t 1001\n", now), Some(1001));
+         assert_eq!(future_reply(b"t 44200\n", now), Some(44200));
+-        for input in ["t 0\n", "t 999\n", "t 1000\n", "t 44201\n", "u 1001\n",
++        for input in ["t 0\n", "t 999\n", "t 1000\n", "t 87401\n", "u 1001\n",
+             "t +1001\n", "t 1001 1002\n", "t 18446744073709551616\n"]
+         {
+             assert_eq!(future_reply(input.as_bytes(), now), None);
+@@ -57,15 +59,13 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn reads_only_the_clock_method_on_the_active_users_bus_without_activation() {
+-        let command = kclock_busctl(1001);
++    fn queries_only_the_active_user_session() {
++        let command = session_command(1001);
+         assert_eq!(command.get_program(), "/usr/bin/systemd-run");
+         let args: Vec<_> = command.get_args().collect();
+         assert!(args.contains(&std::ffi::OsStr::new("--uid=1001")));
+-        assert!(args.contains(&std::ffi::OsStr::new("--address=unix:path=/run/user/1001/bus")));
+-        assert!(args.contains(&std::ffi::OsStr::new("--auto-start=no")));
++        assert!(args.contains(&std::ffi::OsStr::new("--setenv=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus")));
+         assert!(!args.iter().any(|value| value.to_string_lossy().contains("PAM")));
+-        assert_eq!(args[args.len() - 5..], ["call", "org.kde.kclockd", "/Alarms",
+-            "org.kde.kclock.AlarmModel", "getNextAlarm"]);
++        assert_eq!(args[args.len() - 5..], ["--", "/usr/bin/ukectl", "--json", "charge", "next-alarm"]);
+     }
+ }
+diff --git a/src/charge_backend/night_watch.rs b/src/charge_backend/night_watch.rs
+index 6b29dc2c..a7fc7921 100644
+--- a/src/charge_backend/night_watch.rs
++++ b/src/charge_backend/night_watch.rs
+@@ -84,17 +84,19 @@ struct Observer {
+     capacity: Option<u8>,
+     history: Vec<Session>,
+     wake: Option<LocalTime>,
++    follow_alarm: bool,
+     prediction: bool,
+ }
+ 
+ impl Observer {
+     fn open(io: Sysfs) -> IoResult<Self> {
+         let Settings { wake, prediction } = Settings::read()?;
+-        let wake = wake.as_deref().map(|wake| LocalTime::parse(wake).ok_or("night_wake_time_invalid"))
++        let follow_alarm = wake.as_deref() == Some("alarm");
++        let wake = wake.as_deref().filter(|_| !follow_alarm).map(|wake| LocalTime::parse(wake).ok_or("night_wake_time_invalid"))
+             .transpose()?;
+         let history = platform::night_history()?.as_deref().map(serde_json::from_slice)
+             .transpose().map_err(|_| "night_history_invalid")?.unwrap_or_default();
+-        Ok(Self { io, online: None, started: None, full: None, capacity: None, history, wake, prediction })
++        Ok(Self { io, online: None, started: None, full: None, capacity: None, history, wake, follow_alarm, prediction })
+     }
+ 
+     fn plan(&self, at: Moment, window: Option<&FallbackWindow>, now_ms: i64,
+@@ -161,7 +163,16 @@ impl Observer {
+                 .ok_or("night_local_time_unavailable")?;
+             night_schedule::prune_history(&mut self.history, now_ms);
+             let window = night_schedule::fallback_window(&self.history);
+-            if window.is_none() && self.wake.is_none() {
++            // Resolve the alarm at each scheduling event, including the final
++            // hold decision. No polling and no saved alarm from a prior login.
++            let alarm = if self.follow_alarm && at.local.during_night() {
++                night_desktop_alarm::next(at.unix)
++            } else { None };
++            if self.follow_alarm {
++                self.wake = alarm.and_then(|t| gstreamer::glib::DateTime::from_unix_local(t as i64).ok())
++                    .and_then(|dt| LocalTime::new(i64::from(dt.hour() * 60 + dt.minute()) * 60000));
++            }
++            if !self.follow_alarm && window.is_none() && self.wake.is_none() {
+                 return Ok(None);
+             }
+ 
+@@ -178,7 +189,7 @@ impl Observer {
+                             None
+                         };
+                         if let Err(reason) = night_hold::begin_automatic(&mut self.io, || {
+-                            let alarm = night_desktop_alarm::next(at.unix);
++                            let alarm = if self.follow_alarm { alarm } else { night_desktop_alarm::next(at.unix) };
+                             let deadline = timing.limit_with_alarm(at.unix, deadline, alarm)?;
+                             let fast_deadline = fast.and_then(|(later, mode)| {
+                                 mode.limit_with_alarm(at.unix, later, alarm)
+diff --git a/src/charge_backend/session_alarm.rs b/src/charge_backend/session_alarm.rs
+new file mode 100644
+index 00000000..6073c0b9
+--- /dev/null
++++ b/src/charge_backend/session_alarm.rs
+@@ -0,0 +1,103 @@
++// SPDX-License-Identifier: MIT
++// Run only in the caller's own session. Never return alarm titles or app data.
++use std::{fs, io::{Read, Write}, os::unix::fs::OpenOptionsExt, path::PathBuf, process::Command, time::Duration};
++use gstreamer::glib::{DateTime, Variant, VariantDict, VariantTy};
++use serde_json::{json, Value};
++use crate::{actions::wake_minutes, process};
++use super::night_desktop_alarm::future_reply;
++
++fn runtime() -> Result<PathBuf, String> {
++    let uid = unsafe { libc::geteuid() };
++    if uid == 0 { return Err("Run this command in your desktop session".into()); }
++    Ok(PathBuf::from(format!("/run/user/{uid}/uke-next-alarm")))
++}
++
++fn local_target(now: &DateTime, value: &str) -> Option<u64> {
++    let minutes = wake_minutes(value)?;
++    for day in 0..=1 {
++        let date = now.add_days(day).ok()?;
++        let target = DateTime::from_local(date.year(), date.month(), date.day_of_month(),
++            i32::from(minutes / 60), i32::from(minutes % 60), 0.).ok()?;
++        if target.to_unix() > now.to_unix() {
++            return (target.format("%H:%M").ok()?.as_str() == value).then_some(target.to_unix() as u64);
++        }
++    }
++    None
++}
++
++fn register(path: &std::path::Path, value: &str, now: &DateTime) -> Result<(), String> {
++    if value == "clear" {
++        return match fs::remove_file(path) {
++            Ok(()) => Ok(()),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
++            Err(e) => Err(e.to_string()),
++        };
++    }
++    let unix = local_target(now, value).ok_or("Use HH:MM or clear")?;
++    let tmp = path.with_extension(std::process::id().to_string());
++    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)
++        .map_err(|e| e.to_string())?;
++    writeln!(f, "{unix}").and_then(|_| fs::rename(&tmp, path)).map_err(|e| {
++        let _ = fs::remove_file(tmp);
++        e.to_string()
++    })
++}
++
++fn gnome_alarms(input: &str, now: u64) -> Option<u64> {
++    let alarms = Variant::parse(Some(VariantTy::new("aa{sv}").ok()?), input).ok()?;
++    alarms.iter().filter_map(|entry| {
++        let dict = VariantDict::new(Some(&entry));
++        let iso = dict.lookup::<String>("ring_time").ok()??;
++        let ring = DateTime::from_iso8601(&iso, None).ok()?.to_unix();
++        u64::try_from(ring).ok().filter(|t| *t > now)
++    }).min()
++}
++
++fn query(cmd: &mut Command, limit: usize) -> Option<Vec<u8>> {
++    let (status, data) = process::capture_stdout_quiet(cmd, Duration::from_millis(450), limit).ok()?;
++    status.success().then_some(data)
++}
++
++pub fn report(update: Option<&str>) -> Result<Value, String> {
++    let path = runtime()?;
++    let clock = DateTime::now_local().map_err(|e| e.to_string())?;
++    if let Some(value) = update { register(&path, value, &clock)?; }
++    let now = clock.to_unix() as u64;
++    let saved = || -> Option<u64> {
++        let f = fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(&path).ok()?;
++        if !f.metadata().ok()?.is_file() { return None; }
++        let mut value = String::new();
++        f.take(32).read_to_string(&mut value).ok()?;
++        value.trim().parse().ok()
++    };
++    let kde = query(Command::new("/usr/bin/busctl").args(["--user", "--no-pager", "--auto-start=no",
++        "--timeout=250ms", "call", "org.kde.kclockd", "/Alarms", "org.kde.kclock.AlarmModel", "getNextAlarm"]), 64)
++        .and_then(|bytes| future_reply(&bytes, now));
++    let gnome = query(Command::new("/usr/bin/gsettings").args(["get", "org.gnome.clocks", "alarms"]), 65536)
++        .and_then(|bytes| gnome_alarms(std::str::from_utf8(&bytes).ok()?, now));
++    let next = [(saved(), "ukectl"), (kde, "kclock"), (gnome, "gnome-clocks")]
++        .into_iter().filter_map(|(t, source)| Some((t?, source)))
++        .filter(|(t, _)| *t > now && *t - now <= 86400).min();
++    let time = next.and_then(|(t, _)| DateTime::from_unix_local(t as i64).ok()?.format("%H:%M").ok())
++        .map(|s| s.to_string());
++    Ok(json!({"unix":next.map(|n| n.0), "source":next.map(|n| n.1), "time":time}))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn reads_only_future_ring_times() {
++        let data = "[{'hour': <5>}, {'ring_time': <'1970-01-01T03:30:00+03:00'>}, {'ring_time': <'1970-01-01T01:00:00Z'>}]";
++        assert_eq!(gnome_alarms(data, 0), Some(1800));
++        assert_eq!(gnome_alarms(data, 1800), Some(3600));
++        assert_eq!(gnome_alarms(data, 3600), None);
++        assert_eq!(gnome_alarms("bad", 0), None);
++    }
++    #[test]
++    fn midnight_rollover_and_strict_time() {
++        let now = DateTime::from_local(2026, 12, 17, 23, 59, 0.).unwrap();
++        assert_eq!(local_target(&now, "00:01"), Some(now.to_unix() as u64 + 120));
++        assert_eq!(local_target(&now, "24:00"), None);
++    }
++}
+diff --git a/src/charge_night.rs b/src/charge_night.rs
+index 700e980e..68debd87 100644
+--- a/src/charge_night.rs
++++ b/src/charge_night.rs
+@@ -111,7 +111,13 @@ fn manager(args: &[&str], timeout: u64) -> (u8, Vec<u8>) {
+ }
+ 
+ pub(crate) fn status() -> Value {
+-    Schedule::observe().report(provider())
++    let mut report = Schedule::observe().report(provider());
++    if unsafe { libc::geteuid() } == 0 {
++        if let Ok(settings) = Settings::read() {
++            report["wake"] = json!(settings.wake.as_deref().unwrap_or("learn"));
++        }
++    }
++    report
+ }
+ 
+ fn parameters<'a>(mode: &OsStr, wake: Option<&'a OsStr>) -> Result<(bool, Option<&'a str>), String> {
+@@ -120,8 +126,8 @@ fn parameters<'a>(mode: &OsStr, wake: Option<&'a OsStr>) -> Result<(bool, Option
+         Some("off") => false,
+         _ => return Err("Expected night-schedule on or off".into()),
+     };
+-    let wake = wake.map(|input| input.to_str().filter(|value| wake_minutes(value).is_some())
+-        .ok_or("Use a 24-hour local wake time in HH:MM format")).transpose()?;
++    let wake = wake.map(|input| input.to_str().filter(|value| *value == "alarm" || wake_minutes(value).is_some())
++        .ok_or("Use a 24-hour local wake time in HH:MM format or alarm")).transpose()?;
+     Ok((enabled, wake))
+ }
+ 
+@@ -168,6 +174,7 @@ pub(crate) fn configure(mode: &OsStr, wake: Option<&OsStr>) -> Result<(u8, Vec<u
+     let verified = code == 0 && after.enabled == Some(enabled)
+         && after.active == Some(enabled) && (enabled || hold_cleared == Some(true));
+     let mut report = after.report(supported);
++    report["wake"] = json!(wake.unwrap_or("learn"));
+     report["requested_enabled"] = json!(enabled);
+     report["request_converged"] = json!(verified);
+     report["owned_hold_released"] = json!(hold_cleared);
