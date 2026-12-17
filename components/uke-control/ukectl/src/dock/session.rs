@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+#[path = "cover.rs"]
+mod cover;
+
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, CStr};
 use std::fs::{self, File};
@@ -69,6 +72,7 @@ struct Session {
     system: Bus,
     user: Bus,
     controller: RefCell<Controller>,
+    cover: cover::Restore,
     plasma: bool,
 }
 
@@ -120,6 +124,7 @@ unsafe extern "C" fn timer_ready(_: Handle, _: u64, data: Handle) -> c_int {
     let session = unsafe { &*data.cast::<Session>() };
     if let Ok(mut controller) = session.controller.try_borrow_mut() {
         controller.evaluate(session);
+        if !controller.sleeping { session.cover.finish(session); }
     }
     0
 }
@@ -246,6 +251,7 @@ fn start(plasma: bool, gnome: bool) -> io::Result<()> {
         system: Bus::open(false).ok_or_else(|| io::Error::other("System bus unavailable"))?,
         user: Bus::open(true).ok_or_else(|| io::Error::other("Session bus unavailable"))?,
         controller: RefCell::new(Controller::default()),
+        cover: cover::Restore::default(),
         plasma,
     });
     session.system.set_timeout(BUS_TIMEOUT)?;
@@ -263,6 +269,7 @@ fn start(plasma: bool, gnome: bool) -> io::Result<()> {
         if message.signature_is(c"b") {
             if let (Some(sleeping), Ok(mut controller)) = (message.basic(b'b').and_then(|value| value.as_bool()), state.controller.try_borrow_mut()) {
                 controller.sleeping = sleeping;
+                if state.plasma { state.cover.prepare(sleeping); }
                 if !sleeping { state.signal(RESUME_USEC); }
             }
         }

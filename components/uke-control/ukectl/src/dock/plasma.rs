@@ -59,7 +59,7 @@ pub(super) fn display(bus: &Bus, runtime: &Path, inherited: Option<&OsStr>) -> O
     })
 }
 
-fn doctor(bus: &Bus, arguments: &[String]) -> Option<Vec<u8>> {
+pub(super) fn doctor(bus: &Bus, arguments: &[String]) -> Option<Vec<u8>> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
     let inherited = std::env::var_os("WAYLAND_DISPLAY");
     let display = display(bus, Path::new(&runtime), inherited.as_deref())?;

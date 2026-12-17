@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.83.1 — 2026-12-17
+
+Keep the locked tablet screen off after a timer wakes Plasma under a closed
+cover when the active lid action turns the display off and no external
+display is connected.
+
 ## 3.83.0 — 2026-12-16
 
 Recognize a dedicated Fedora root selected by the Senemos unified
