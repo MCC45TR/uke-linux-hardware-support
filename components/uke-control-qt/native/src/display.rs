@@ -290,6 +290,7 @@ pub extern "C" fn uke_qt_quick_setting_start(kind: u32, value: u32) -> Launch {
         (5, 0..=1439) => (quick_command("night"), format!("{:02}:{:02}", value / 60, value % 60)),
         (5, 1440) => (quick_command("night"), "alarm".to_owned()),
         (5, 1441) => (quick_command("night"), "learn".to_owned()),
+        (6, 0..=200) => (quick_command("warmth"), value.to_string()),
         (4, 0..=6) => (quick_command("strength"), value.to_string()),
         _ => return Launch::refused(),
     };

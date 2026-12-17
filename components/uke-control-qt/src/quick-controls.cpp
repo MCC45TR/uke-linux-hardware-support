@@ -51,7 +51,7 @@ class QuickControls : public QObject {
     QVariantMap options, sessionState;
     bool refreshAgain = false, changingVrr = false;
     uq::MiracastDiscovery cast;
-    enum class Update { Panel, Charge, Options, Session };
+    enum class Update { Panel, Balance, Charge, Options, Session };
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> session{nullptr, uke_qt_kernel_read_drop};
     QString usbBits;
     bool failed = false, readingTorch = false, usbBlocked = false;
@@ -127,6 +127,7 @@ class QuickControls : public QObject {
                     reinterpret_cast<const char *>(observation.data), observation.length)).object();
                 if (object["schema"] == "org.uke.qt.kernel-information.v1") {
                     const auto data = object["data"].toObject();
+                    if (data["colorSensor"].isString()) sessionState["colorSensor"] = data["colorSensor"].toString();
                     const auto serial = data["serial"].toObject();
                     if (serial["enabled"].isBool()) {
                         sessionState["serial"] = serial["enabled"].toBool();
@@ -295,6 +296,19 @@ class QuickControls : public QObject {
         });
     }
 
+    void readBalance() {
+        const int balance = uke_qt_display_white_balance();
+        if (balance < 0) {
+            for (const auto key : {"trueTone", "strength", "warmth", "warmthLimit"}) panel.remove(key);
+            return;
+        }
+        const int red = balance & 255, blue = (balance >> 8) & 255;
+        panel["trueTone"] = bool(balance & (1 << 24));
+        panel["strength"] = (balance >> 16) & 255;
+        panel["warmth"] = blue - red;
+        panel["warmthLimit"] = 100 - qMin(red, blue);
+    }
+
     void readPanel() {
         if (displayBusy()) return;
         displayQuery("/usr/bin/uke-control", {"--json", "desktop", "plasma"}, [this](bool success, const QByteArray &data) {
@@ -308,11 +322,7 @@ class QuickControls : public QObject {
             if (connector.isEmpty()) return;
             panel = object.toVariantMap();
             if (uke_qt_display_profiles(reinterpret_cast<const uint8_t *>(connector.constData()), connector.size())) {
-                const int balance = uke_qt_display_white_balance();
-                if (balance >= 0) {
-                    panel["trueTone"] = bool(balance & (1 << 24));
-                    panel["strength"] = (balance >> 16) & 255;
-                }
+                readBalance();
             }
             readVrr();
         });
@@ -375,7 +385,10 @@ private:
                 setting.reset();
                 failed = result != UkeQtSettingConfirmed && result != UkeQtSettingCancelled;
                 if (update == Update::Charge) readCharge();
-                else if (update == Update::Session) readSession();
+                else if (update == Update::Balance) {
+                    readBalance();
+                    if (!panel.contains("trueTone")) failed = true;
+                } else if (update == Update::Session) readSession();
                 else if (update == Update::Options) readOptions();
                 else readPanel();
                 emit changed();
@@ -560,11 +573,16 @@ public:
     }
     Q_INVOKABLE void setTrueTone(bool automatic) {
         if (displayBusy() || !panel.contains("trueTone")) return;
-        apply(uke_qt_quick_setting_start(UkeQuickSetting::Automatic, automatic).job);
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Automatic, automatic).job, Update::Balance);
     }
     Q_INVOKABLE void setStrength(int level) {
         if (displayBusy() || !panel.value("trueTone").toBool() || level < 0 || level > 6) return;
-        apply(uke_qt_quick_setting_start(UkeQuickSetting::Strength, level).job);
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Strength, level).job, Update::Balance);
+    }
+    Q_INVOKABLE void setWarmth(int value) {
+        const int limit = panel.value("warmthLimit").toInt();
+        if (displayBusy() || !panel.contains("warmth") || value < -limit || value > limit) return;
+        apply(uke_qt_quick_setting_start(UkeQuickSetting::Warmth, value + 100).job, Update::Balance);
     }
     Q_INVOKABLE void preference(const QString &id, const QString &choice) {
         const auto name = id.toUtf8(), value = choice.toUtf8();

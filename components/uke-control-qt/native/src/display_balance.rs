@@ -41,6 +41,18 @@ impl WhiteBalance {
         Ok(Self { red, blue, automatic, strength })
     }
 
+    // The tray expresses the difference as 0 (cool) .. 100 (neutral)
+    // .. 200 (warm). Preserve the common reduction set in Display.
+    pub fn set_warmth(&mut self, position: u8) -> io::Result<()> {
+        let common = self.red.min(self.blue);
+        if position.abs_diff(100) > 100 - common {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        self.red = common + 100u8.saturating_sub(position);
+        self.blue = common + position.saturating_sub(100);
+        Ok(())
+    }
+
     pub fn argument(self) -> String {
         format!("{},{},{},{}", self.red, self.blue, u8::from(self.automatic), self.strength)
     }
@@ -93,6 +105,20 @@ mod tests {
         assert_eq!(balance.argument(), "12,48,1,73");
         assert_eq!(balance.frontend_value(), 0x0149300c);
         assert!(!WhiteBalance::parse("0,100,0,0").unwrap().automatic);
+    }
+
+    #[test]
+    fn warmth_preserves_common_reduction_and_automatic_settings() {
+        let mut balance = WhiteBalance::parse("12,48,1,73").unwrap();
+        for (position, expected) in [(100, "12,12,1,73"), (12, "100,12,1,73"), (188, "12,100,1,73"),
+                                     (136, "12,48,1,73")] {
+            balance.set_warmth(position).unwrap();
+            assert_eq!(balance.argument(), expected);
+        }
+        for position in [0, 11, 189, 201, 255] {
+            assert!(balance.set_warmth(position).is_err());
+            assert_eq!(balance.argument(), "12,48,1,73");
+        }
     }
 
     #[test]

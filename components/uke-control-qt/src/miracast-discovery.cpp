@@ -2,6 +2,7 @@
 #include "miracast-discovery.hpp"
 
 #include <KLocalizedString>
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <algorithm>
@@ -86,6 +87,9 @@ bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode
   if (!uke_qt_miracast_scan_can_connect(scan_.get(), peer.toUtf8().constData(), captureMode.constData()))
     return false;
   stop();
+  connectionTime_.start();
+  qInfo() << "Uke Miracast receiver selected";
+  sourceReady_ = linkReady_ = false;
   receiverPath_ = peer;
   const auto filename = file.toUtf8();
   sender_.reset(uke_qt_miracast_sender_start(
@@ -102,8 +106,12 @@ bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode
   connect(senderNotifier_.get(), &QSocketNotifier::activated, this, [this, generation] {
     senderEvents(generation);
   });
-  status_ = mode == "file" ? i18nd("uke-control-qt", "Preparing media…")
-                           : i18nd("uke-control-qt", "Approve screen sharing in Plasma.");
+  // Start negotiation on explicit receiver selection. The sender keeps the
+  // link queued until Plasma approves the selected source or the file is ready.
+  status_ = mode == "file" ? i18nd("uke-control-qt", "Preparing media and connecting to the display…")
+                           : i18nd("uke-control-qt", "Approve sharing in Plasma and accept the request on the display.");
+  activateReceiver();
+  if (!currentSender(generation)) return false;
   emit changed();
   return true;
 }
@@ -115,8 +123,11 @@ void MiracastDiscovery::senderEvents(std::uint64_t generation) {
     case UkeQtMiracastIdle:
       return;
     case UkeQtMiracastPortalReady:
-      if (!link_)
-        activateReceiver();
+      sourceReady_ = true;
+      qInfo() << "Uke Miracast source ready after" << connectionTime_.elapsed() << "ms";
+      status_ = linkReady_ ? i18nd("uke-control-qt", "Waiting for the receiver to start playback…")
+                           : i18nd("uke-control-qt", "Accept the connection on the display.");
+      emit changed();
       break;
     case UkeQtMiracastStreaming:
       status_ = i18nd("uke-control-qt", "Sharing at %1 × %2, %3 fps", QString::number(event.width),
@@ -147,10 +158,6 @@ void MiracastDiscovery::senderEvents(std::uint64_t generation) {
 
 void MiracastDiscovery::activateReceiver() {
   const auto generation = senderGeneration_;
-  status_ = i18nd("uke-control-qt", "Connecting to the wireless display…");
-  emit changed();
-  if (!currentSender(generation))
-    return;
   link_.reset(uke_qt_miracast_link_start(scan_.get(), receiverPath_.toUtf8().constData()));
   if (!link_) {
     finishSharing(i18nd("uke-control-qt", "NetworkManager could not connect to the wireless display."));
@@ -168,7 +175,10 @@ void MiracastDiscovery::activateReceiver() {
     case UkeQtMiracastLinkReady:
       if (uke_qt_miracast_sender_reserve_link(sender_.get()) &&
           uke_qt_miracast_sender_link(sender_.get(), event.address, event.prefix)) {
-        status_ = i18nd("uke-control-qt", "Waiting for the receiver to start playback…");
+        linkReady_ = true;
+        qInfo() << "Uke Miracast link ready after" << connectionTime_.elapsed() << "ms";
+        status_ = sourceReady_ ? i18nd("uke-control-qt", "Waiting for the receiver to start playback…")
+                               : i18nd("uke-control-qt", "Display connected. Waiting for the source…");
         emit changed();
         return;
       }

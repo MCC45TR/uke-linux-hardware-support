@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::desktop::{Sender, SenderEvent, STREAMING};
+use super::desktop::{Sender, SenderEvent, PORTAL_READY, STREAMING};
 use super::{valid_link, CaptureMode};
 use crate::task_io::Events;
 use std::io;
@@ -63,6 +63,7 @@ async fn run(
     let mut stdout = child.stdout.take().expect("piped sender output");
     let mut stdin = child.stdin.take();
     let mut output = Sender::default();
+    let mut source_ready = false;
     let mut awaiting_link = true;
     let mut streaming = false;
     let mut buffer = [0u8; 512];
@@ -82,6 +83,7 @@ async fn run(
                         loop {
                             let event = output.next();
                             if event.kind == 0 { break; }
+                            source_ready |= event.kind == PORTAL_READY;
                             streaming |= event.kind == STREAMING;
                             events.push(event, |old| old.kind == STREAMING && event.kind == STREAMING);
                         }
@@ -92,7 +94,9 @@ async fn run(
                     return;
                 }
             },
-            address = &mut link, if awaiting_link => {
+            // Negotiation can finish before permission. Keep the address
+            // in the one-shot channel until the child confirms the source.
+            address = &mut link, if source_ready && awaiting_link => {
                 awaiting_link = false;
                 let Ok(Link { ip, prefix }) = address else { return };
                 let mut input = stdin.take().expect("piped sender input");
@@ -223,12 +227,26 @@ pub unsafe extern "C" fn uke_qt_miracast_sender_drop(sender: *mut Session) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::desktop::PORTAL_READY;
     use std::ffi::OsStr;
 
     fn event(sender: &Session) -> SenderEvent {
         assert!(crate::task_io::wait_readable(sender.events.fd(), Duration::from_secs(3)).unwrap());
         sender.events.take().unwrap()
+    }
+
+    #[test]
+    fn early_link_is_held_until_source_ready() {
+        let mut fixture = Command::new("/usr/bin/bash");
+        fixture.args(["-c", r#"
+if IFS= read -t 0.15 -r early; then exit 2; fi
+echo portal-ready
+IFS= read -r addr && [[ $addr == 192.168.49.1/24 ]] || exit 3
+"#]);
+        let sender = Session::start(fixture, CONNECTION_TIMEOUT).unwrap();
+        assert!(sender.reserve_link());
+        assert!(sender.provide_link(Ipv4Addr::new(192, 168, 49, 1), 24));
+        assert_eq!(event(&sender).kind, PORTAL_READY);
+        assert_eq!(event(&sender).kind, DISCONNECTED);
     }
 
     #[test]

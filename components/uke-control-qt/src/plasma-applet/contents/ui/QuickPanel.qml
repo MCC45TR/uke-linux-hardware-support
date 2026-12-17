@@ -373,6 +373,60 @@ PC.ScrollView {
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
             }
         }
+        PC.Label {
+            objectName: "toneStatus"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            wrapMode: Text.Wrap
+            font: Kirigami.Theme.smallFont
+            visible: strength.enabled && typeof view.control.panel.strength === "number"
+            readonly property string sensor: view.control.sessionState.colorSensor ?? ""
+            text: strength.value === 0 ? tr.i18n("Increase the strength to enable automatic adjustment.")
+                : sensor === "invalid" || sensor === "missing" ? tr.i18n("No valid color reading. Adjust warmth manually below.")
+                : sensor === "waiting" ? tr.i18n("Waiting for the first color reading.")
+                : tr.i18n("True Tone responds to changes in ambient color.")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            visible: typeof view.control.panel.warmth === "number" && view.control.panel.warmthLimit > 0
+            PC.Label { text: tr.i18n("Cool") }
+            PC.Slider {
+                id: warmth
+                objectName: "warmth"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: view.targetSize
+                Accessible.name: tr.i18n("Manual warmth")
+                from: -to
+                to: view.control.panel.warmthLimit ?? 100
+                stepSize: 1
+                snapMode: QQC.Slider.SnapAlways
+                value: view.shown("warmth", view.control.panel.warmth ?? 0)
+                QQC.ToolTip.visible: pressed
+                QQC.ToolTip.text: tr.i18n("%1%", Math.round(value))
+                function commit() {
+                    if (!pressed && value !== view.shown("warmth", view.control.panel.warmth))
+                        view.request("warmth", Math.round(value), v => view.control.setWarmth(v))
+                }
+                onMoved: if (!pressed) commit()
+                onPressedChanged: if (!pressed) Qt.callLater(commit)
+            }
+            PC.Label { text: tr.i18n("Warm") }
+            PC.ToolButton {
+                objectName: "resetWarmth"
+                icon.name: "edit-undo-symbolic"
+                text: tr.i18n("Reset warmth")
+                display: QQC.AbstractButton.IconOnly
+                enabled: warmth.value !== 0
+                QQC.ToolTip.visible: hovered
+                QQC.ToolTip.text: text
+                onClicked: view.request("warmth", 0, v => view.control.setWarmth(v))
+            }
+        }
         Toggle {
             objectName: "wet"
             text: tr.i18n("Wet touch filter")

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.87.1\n"
+"Project-Id-Version: Uke Control Qt 1.88.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -186,3 +186,27 @@ msgstr "Harici ekranı ve klavye modunu kontrol edin."
 
 msgid "Set a manual finish time"
 msgstr "Bitiş saatini elle ayarla"
+
+msgid "Increase the strength to enable automatic adjustment."
+msgstr "Otomatik ayar için etkiyi artırın."
+
+msgid "No valid color reading. Adjust warmth manually below."
+msgstr "Renk sensöründen geçerli ölçüm alınamadı. Sıcaklığı aşağıdan elle ayarlayabilirsiniz."
+
+msgid "Waiting for the first color reading."
+msgstr "İlk renk ölçümü bekleniyor."
+
+msgid "True Tone responds to changes in ambient color."
+msgstr "True Tone, ortam ışığının rengi değiştikçe beyaz dengesini ayarlar."
+
+msgid "Cool"
+msgstr "Soğuk"
+
+msgid "Warm"
+msgstr "Sıcak"
+
+msgid "Manual warmth"
+msgstr "Elle renk sıcaklığı ayarı"
+
+msgid "Reset warmth"
+msgstr "Renk sıcaklığını sıfırla"

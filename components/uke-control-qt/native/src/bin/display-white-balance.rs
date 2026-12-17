@@ -73,7 +73,17 @@ fn run(command: &str, value: Option<&str>) -> io::Result<()> {
         // Read under the same lock as save so the tray cannot overwrite manual channels.
         let mut settings = display_balance::current()?;
         match (command, value) {
-            ("automatic", "on" | "off") => settings.automatic = value == "on",
+            ("automatic", "on" | "off") => {
+                if !settings.automatic && value == "on" && settings.strength == 0 {
+                    settings.strength = 100;
+                }
+                settings.automatic = value == "on";
+            }
+            ("warmth", value) => {
+                let position = value.parse::<u8>().ok().filter(|n| n.to_string() == value)
+                    .ok_or(io::ErrorKind::InvalidInput)?;
+                settings.set_warmth(position)?;
+            }
             ("strength", "0" | "1" | "2" | "3" | "4" | "5" | "6") if settings.automatic => {
                 let step = u16::from(value.as_bytes()[0] - b'0');
                 settings.strength = ((step * 100 + 3) / 6) as u8;

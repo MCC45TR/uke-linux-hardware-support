@@ -470,6 +470,37 @@ fn serial_status() -> Value {
     json!({"enabled": owned && bound, "owned": owned, "ready": device && partner && !bound && !owned})
 }
 
+// Read counters only. A raw IIO read can power the sensor and stall for seconds.
+fn color_status(stats: &str) -> Option<&'static str> {
+    let count = |key: &str| stats.split_ascii_whitespace().find_map(|entry| entry.strip_prefix(key))?.parse::<u64>().ok();
+    if count("schema=")? != 1 { return None; }
+    Some(if count("ready=")? != 1 { "missing" }
+         else if count("published=")? > 0 { "observed" }
+         else if count("malformed=")? > 0 || count("quality=")? > 0 { "invalid" }
+         else { "waiting" })
+}
+
+fn front_color(sys: &Path) -> Option<&'static str> {
+    for device in fs::read_dir(sys.join("bus/iio/devices")).ok()?.flatten() {
+        if !device.file_name().as_encoded_bytes().starts_with(b"iio:device") { continue; }
+        if bounded(&device.path().join("name"), 64).ok().as_deref() == Some(b"uke-ssc-front-color\n") {
+            let stats = bounded(&device.path().join("ssc_stream_stats"), 512).ok()?;
+            return color_status(std::str::from_utf8(&stats).ok()?);
+        }
+    }
+    Some("missing")
+}
+
+#[test]
+fn color_status_distinguishes_rejections_from_waiting() {
+    assert_eq!(color_status("schema=1 ready=1 published=0 malformed=0 quality=0"), Some("waiting"));
+    assert_eq!(color_status("schema=1 ready=1 published=0 malformed=42"), Some("invalid"));
+    assert_eq!(color_status("schema=1 ready=1 published=1 malformed=42"), Some("observed"));
+    assert_eq!(color_status("schema=1 ready=0"), Some("missing"));
+    assert_eq!(color_status("schema=2 ready=1 published=1"), None);
+    assert_eq!(color_status("schema=1 ready=1"), None);
+}
+
 fn main() -> ExitCode {
     unsafe { libc::alarm(18) };
     let args: Vec<_> = env::args_os().skip(1).collect();
@@ -477,7 +508,7 @@ fn main() -> ExitCode {
     let data = match args.as_slice() {
         [argument] if argument == "quick-status" => {
             if unsafe { libc::geteuid() } != 0 { return ExitCode::from(77); }
-            json!({"serial": serial_status(), "night": charge_helper("/usr/bin/uke-control",
+            json!({"colorSensor": front_color(sys), "serial": serial_status(), "night": charge_helper("/usr/bin/uke-control",
                 &["--json", "charge", "night-status"])})
         }
         [argument] if argument == "dock" => dock(sys),

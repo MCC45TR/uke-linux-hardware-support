@@ -14,7 +14,7 @@ PlasmoidItem {
     property bool casting: false
     property bool changing: false
     hideOnWindowDeactivate: !changing
-    Plasmoid.icon: "tablet-symbolic"
+    Plasmoid.icon: "view-media-equalizer-symbolic"
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
     toolTipMainText: Plasmoid.title
     KLocalizedQmlContext { id: tr; translationDomain: "plasma_applet_org.senemos.uke.controls" }

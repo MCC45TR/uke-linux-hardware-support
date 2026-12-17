@@ -19,6 +19,7 @@ Item {
         function setLocked(on) { calls.push("lock " + on) }
         function setWet(on) { calls.push("wet " + on) }
         function setSleep(on) { calls.push("sleep " + on) }
+        function setWarmth(amount) { calls.push("warmth " + amount); applying = true }
         function setStrength(index) { calls.push("strength " + index); applying = true }
         function setVrrPolicy(policy) { calls.push("vrr " + policy) }
         function setFloor(hz) { calls.push("floor " + hz) }
@@ -232,6 +233,31 @@ Item {
             backend.options = {}
             backend.usb = 1
             for (const name of ["serial", "wet", "night", "sleep"]) verify(!item(name).enabled)
+        }
+        function test_warmth() {
+            backend.panel = {trueTone:true, strength:100, warmth:0, warmthLimit:80}
+            backend.sessionState = {colorSensor:"invalid"}
+            const status = item("toneStatus")
+            verify(status.visible)
+            const warning = status.text
+            backend.sessionState = {colorSensor:"observed"}
+            verify(status.text !== warning)
+            backend.panel = {trueTone:false, strength:100, warmth:0, warmthLimit:80}
+            verify(!status.visible)
+            const slider = item("warmth")
+            verify(slider.enabled)
+            compare(slider.from, -80)
+            compare(slider.to, 80)
+            mousePress(slider, slider.width - 2, slider.height / 2)
+            compare(backend.calls.length, 0)
+            mouseRelease(slider, slider.width - 2, slider.height / 2)
+            tryCompare(backend.calls, "length", 1)
+            compare(backend.calls.pop(), "warmth 80")
+            backend.panel = {trueTone:false, strength:100, warmth:80, warmthLimit:80}
+            backend.applying = false
+            mouseClick(item("resetWarmth"))
+            compare(backend.calls.pop(), "warmth 0")
+            backend.applying = false
         }
         function test_strength() {
             const slider = item("strength")

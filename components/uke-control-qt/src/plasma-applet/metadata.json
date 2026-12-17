@@ -5,10 +5,10 @@
     "Name[tr]": "Uke Control",
     "Description": "Charging, flashlight, display and USB",
     "Description[tr]": "Şarj, el feneri, ekran ve USB",
-    "Icon": "tablet-symbolic",
+    "Icon": "view-media-equalizer-symbolic",
     "Category": "System Information",
     "License": "GPL-3.0-or-later",
-    "Version": "1.87.1",
+    "Version": "1.88.0",
     "EnabledByDefault": true,
     "Authors": [{"Name": "Senemos Maintainers"}]
   },

@@ -110,6 +110,7 @@ fn allowed(args: &[&str]) -> bool {
     match args {
         ["night" | "cpu" | "serial" | "automatic", "on" | "off"] | ["wet", "0" | "1"] => true,
         ["night", value] => matches!(*value, "alarm" | "learn") || valid_time(value),
+        ["warmth", value] => number(value, 0, 200),
         ["strength", step] => number(step, 0, 6),
         ["vrr", hz] => number(hz, 30, 143),
         ["charge", start, end] => number(start, 50, 95) && number(end, 55, 100)
@@ -159,7 +160,7 @@ fn main() -> ExitCode {
         ["usb", old, new] => return run("/usr/libexec/uke-control-qt/usb-protection", &["set", old, new]),
         ["cpu", value] => return run("/usr/libexec/uke-control/hardware-policy", &["cpu", value]),
         ["wet", value] => return run("/usr/libexec/uke-control-qt/wet-touch-filter", &[value]),
-        ["automatic" | "strength", _] => return run("/usr/libexec/uke-control-qt/display-white-balance", &args),
+        ["automatic" | "strength" | "warmth", _] => return run("/usr/libexec/uke-control-qt/display-white-balance", &args),
         _ => return ExitCode::from(64),
     };
     if success { ExitCode::SUCCESS } else { ExitCode::FAILURE }
@@ -188,12 +189,12 @@ mod tests {
     #[test]
     fn accepts_only_tray_requests() {
         for request in ["night on", "night off", "night alarm", "night learn", "night 00:00", "night 23:59", "cpu on", "serial off", "serial on", "automatic off",
-                        "strength 0", "strength 6", "wet 1", "wet 0", "charge 50 55", "charge 95 100",
+                        "warmth 0", "warmth 100", "warmth 200", "strength 0", "strength 6", "wet 1", "wet 0", "charge 50 55", "charge 95 100",
                         "vrr 30", "vrr 143", "usb 10 11", "usb 00 10", "usb 01 00", "usb 11 10"] {
             assert!(allowed(&request.split(' ').collect::<Vec<_>>()), "{request}");
         }
         for request in ["", "cpu offline", "dsc on", "cpu on extra", "night on 06:00", "night 24:00", "night 23:60", "night +1:12", "night 7:30", "serial boot",
-                        "wet 2", "automatic restore", "strength 7", "strength -1", "strength +1",
+                        "wet 2", "automatic restore", "warmth 201", "warmth -1", "warmth 01", "warmth +2", "warmth 5 6", "strength 7", "strength -1", "strength +1",
                         "charge 60 60", "charge 70 65", "charge 49 80", "charge 90 101", "charge 050 95",
                         "vrr 29", "vrr 144", "vrr 30\n", "usb 00 11", "usb 01 11", "usb 01 10",
                         "usb 00 00", "usb monitor", "charge 70 90 extra", "/usr/bin/uke-control --json"] {

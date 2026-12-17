@@ -74,6 +74,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.88.0",
+      "date": "2026-12-17",
+      "summary": "Wireless display setup and white balance in the tray",
+      "changes": [
+        "Start Wi-Fi Direct when you select a Miracast display and prepare the sharing source in parallel.",
+        "Adjust warmth manually and see when True Tone has no valid color reading.",
+        "Find Uke Control by its new Breeze sliders icon."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.87.1",
       "date": "2026-12-17",
       "summary": "Night charging time display",
