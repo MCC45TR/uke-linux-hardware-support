@@ -13,7 +13,7 @@ use crate::sha256::sha256;
 
 use super::fat::Fat;
 use super::idle::{require_idle, sysfile};
-use super::images::{admitted_auth, admitted_mcu, auth_image, cdsp_family, inspect_auth, mdt_summary, validate_cdsp_override};
+use super::images::{admitted_auth, admitted_mcu, auth_image, cdsp_family, inspect_auth, mdt_summary, stock_cohort_admitted, validate_cdsp_override};
 use super::profiles::{self, qualified_idle_source, unstable_release};
 use super::publish::{prepare_managed, publish_family, Families, Family};
 use super::stock;
@@ -38,6 +38,11 @@ fn acquire() -> io::Result<(Family, Vec<u8>)> {
     let mcu = stock::mcu(&super_partition)?;
     require(admitted_mcu(&mcu)?, "MCU identity differs")?;
     Ok((cdsp, mcu))
+}
+
+fn stock_admitted() -> io::Result<bool> {
+    let (modem, _super_partition) = stock::open()?;
+    stock_cohort_admitted(&Fat::new(&modem.file, modem.size)?)
 }
 
 fn acquire_auth() -> io::Result<Vec<u8>> {
@@ -106,6 +111,12 @@ fn sync(target: Option<&str>, verify_only: bool) -> io::Result<()> {
         }
     };
     if targets.is_empty() { return Ok(()); }
+    // CDSP and pogo firmware are optional. A stock build outside the admitted
+    // cohorts publishes nothing, and boot acceptance continues without them.
+    if !stock_admitted()? {
+        println!("Stock CDSP firmware is not an admitted cohort; managed CDSP and pogo firmware left unprovisioned; no DSP, MCU or TA started");
+        return Ok(());
+    }
     let idle = || require_idle(Path::new("/sys"), Path::new("/dev"), |path| sysfile(path, 64));
     let root = Path::new(FIRMWARE);
     if !verify_only {
