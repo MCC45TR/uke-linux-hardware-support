@@ -14,6 +14,7 @@ PlasmoidItem {
     property bool changing: false
     hideOnWindowDeactivate: !changing
     Plasmoid.icon: "view-media-equalizer-symbolic"
+    TrayIconRefresh { target: root.compactRepresentationItem }
     Plasmoid.status: PlasmaCore.Types.ActiveStatus
     toolTipMainText: Plasmoid.title
     KLocalizedQmlContext { id: tr; translationDomain: "plasma_applet_org.senemos.uke.controls" }

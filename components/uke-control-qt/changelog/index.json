@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.88.3",
+      "date": "2026-12-18",
+      "summary": "Live icon theme changes",
+      "changes": [
+        "Refresh the system tray icon as soon as you switch icon themes."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.88.2",
       "date": "2026-12-18",
       "summary": "System tray icon",

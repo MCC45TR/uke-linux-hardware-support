@@ -2,6 +2,9 @@
 #include "native.hpp"
 #include "panel-vrr.hpp"
 #include "miracast-discovery.hpp"
+#include <KIconLoader>
+#include <QPointer>
+#include <QQuickItem>
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
@@ -657,12 +660,30 @@ public:
     }
 };
 
+// A stationary Kirigami.Icon can keep its rendered texture across theme
+// changes. Schedule a fresh lookup on the shell's existing compact item.
+class TrayIconRefresh : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QQuickItem *target READ target WRITE setTarget)
+public:
+    TrayIconRefresh() {
+        connect(KIconLoader::global(), &KIconLoader::iconChanged, this, [this] {
+            if (item) item->polish();
+        });
+    }
+    QQuickItem *target() const { return item.data(); }
+    void setTarget(QQuickItem *target) { item = target; }
+private:
+    QPointer<QQuickItem> item;
+};
+
 class QuickControlsPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
     void registerTypes(const char *uri) override {
         qmlRegisterType<QuickControls>(uri, 1, 0, "QuickControls");
+        qmlRegisterType<TrayIconRefresh>(uri, 1, 0, "TrayIconRefresh");
     }
 };
 #include "quick-controls.moc"
