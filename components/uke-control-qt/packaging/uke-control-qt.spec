@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.88.1
+Version:        1.88.2
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -311,6 +311,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Fri Dec 18 2026 Uke Maintainers - 1.88.2-1
+- Use the Plasma compact representation for tray icon sizing and theme changes.
+
 * Thu Dec 17 2026 Uke Maintainers - 1.88.1-1
 - Correct stale color and keyboard feedback and report Wi-Fi Direct negotiation timeouts.
 

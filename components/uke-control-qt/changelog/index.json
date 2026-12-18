@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.88.2",
+      "date": "2026-12-18",
+      "summary": "System tray icon",
+      "changes": [
+        "Use Plasma’s tray icon size and follow the current icon theme."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.88.1",
       "date": "2026-12-17",
       "summary": "More accurate tray status",

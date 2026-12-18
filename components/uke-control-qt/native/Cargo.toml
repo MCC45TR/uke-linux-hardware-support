@@ -1,6 +1,6 @@
 [package]
 name = "uke-control-qt-native"
-version = "1.88.1"
+version = "1.88.2"
 edition = "2021"
 license = "MIT"
 publish = false
