@@ -19,6 +19,17 @@ const PROFILE: &str = "uke-oss-normal-v1";
 const REQUEST: &str = "org.uke.control.brightness-curve-request.v1";
 const APPLIED: &str = "org.uke.control.brightness-curve-applied.v1";
 const CURVE: &str = "autoBrightnessCurve";
+const IDENTITY: [&str; 4] = ["connectorName", "edidIdentifier", "edidHash", "mstPath"];
+const USAGE: &str = "Usage: ukectl desktop brightness-curve status|dim|normal|bright|queue-oss|queue-restore|cancel";
+
+fn profile(operation: &str) -> Option<(&'static str, f64)> {
+    match operation {
+        "oss-dim" | "dim" => Some(("oss-dim", 0.8)),
+        "oss-normal" | "normal" | "queue-oss" => Some(("oss-normal", 1.0)),
+        "oss-bright" | "bright" => Some(("oss-bright", 1.2)),
+        _ => None,
+    }
+}
 
 fn require(condition: bool, message: &'static str) -> Result<(), String> {
     if condition { Ok(()) } else { Err(message.into()) }
@@ -37,6 +48,12 @@ fn serialize(value: &Value) -> Result<String, String> {
 
 fn panel(document: &mut Value) -> Result<&mut Map<String, Value>, String> {
     let records = document.as_array_mut().filter(|records| records.len() <= 32).ok_or("Invalid KWin output configuration")?;
+    let enabled: std::collections::BTreeSet<_> = records.iter()
+        .filter(|record| record["name"] == "setups")
+        .filter_map(|record| record["data"].as_array())
+        .flatten().filter_map(|setup| setup["outputs"].as_array()).flatten()
+        .filter(|output| output["enabled"].as_bool() == Some(true))
+        .filter_map(|output| output["outputIndex"].as_u64()).collect();
     let mut outputs = None;
     for record in records {
         let record = record.as_object_mut().ok_or("Invalid KWin output record")?;
@@ -45,17 +62,23 @@ fn panel(document: &mut Value) -> Result<&mut Map<String, Value>, String> {
         outputs = Some(record.get_mut("data").and_then(Value::as_array_mut)
             .filter(|data| data.len() <= 64).ok_or("Ambiguous KWin output records")?);
     }
-    let mut selected = None;
-    for output in outputs.ok_or("Missing KWin output records")? {
+    let mut candidates = Vec::new();
+    let mut enabled_candidates = Vec::new();
+    for (index, output) in outputs.ok_or("Missing KWin output records")?.iter_mut().enumerate() {
         let output = output.as_object_mut().ok_or("Invalid KWin output entry")?;
         let name = output.get("connectorName").and_then(Value::as_str);
         if !name.and_then(|name| name.strip_prefix("DSI-")).is_some_and(|number| {
             (1..=3).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
         }) { continue; }
-        require(selected.is_none(), "Ambiguous internal panel configuration")?;
-        selected = Some(output);
+        if enabled.contains(&(index as u64)) {
+            enabled_candidates.push(output);
+        } else {
+            candidates.push(output);
+        }
     }
-    selected.ok_or_else(|| "Missing internal panel configuration".into())
+    let candidates = if enabled_candidates.is_empty() { &mut candidates } else { &mut enabled_candidates };
+    require(candidates.len() <= 1, "Ambiguous internal panel configuration")?;
+    candidates.pop().ok_or_else(|| "Missing internal panel configuration".into())
 }
 
 fn validate_curve(value: &Value) -> Result<(), String> {
@@ -71,20 +94,34 @@ fn validate_curve(value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn make_request(declared: &str, restore: bool, applied: Option<&Value>) -> Result<Value, String> {
+fn panel_identity(output: &Map<String, Value>) -> Value {
+    Value::Array(IDENTITY.iter().map(|key| output.get(*key).cloned().unwrap_or_default()).collect())
+}
+
+fn make_request(declared: &str, operation: &str, applied: Option<&Value>) -> Result<Value, String> {
     let mut document = parse(declared)?;
     let output = panel(&mut document)?;
     let current = output.get(CURVE);
-    let mut request = json!({"schema": REQUEST, "profile": PROFILE, "operation": if restore { "restore" } else { "oss-normal" },
-        "original_config": declared, "connector": output.get("connectorName"), "had_curve": current.is_some()});
+    let mut request = json!({"schema": REQUEST, "profile": PROFILE, "operation": operation,
+        "original_config": declared, "connector": output.get("connectorName"),
+        "identity": panel_identity(output), "had_curve": current.is_some()});
     if let Some(curve) = current { validate_curve(curve)?; request["old_curve"] = curve.clone(); }
-    if restore {
-        let applied = applied.filter(|value| value["schema"] == APPLIED && value["profile"] == PROFILE
-            && value["connector"] == request["connector"]).ok_or("No matching saved brightness curve")?;
+    if let Some(applied) = applied {
+        require(applied["schema"] == APPLIED && applied["profile"] == PROFILE
+            && applied["connector"] == request["connector"]
+            && applied.get("identity").is_none_or(|identity| identity == &request["identity"]),
+            "No matching saved brightness curve")?;
         let had = applied["had_curve"].as_bool().ok_or("No matching saved brightness curve")?;
-        require(current.is_some() && current == applied.get("new_curve"), "The curve changed after OSS import; preserve current user learning")?;
-        request["restore_had_curve"] = had.into();
-        if had { validate_curve(&applied["old_curve"])?; request["restore_curve"] = applied["old_curve"].clone(); }
+        if had { validate_curve(&applied["old_curve"])?; }
+        if operation == "restore" {
+            require(current.is_some() && current == applied.get("new_curve"), "The curve changed after OSS import; preserve current user learning")?;
+            request["restore_had_curve"] = had.into();
+            if had { request["restore_curve"] = applied["old_curve"].clone(); }
+        } else {
+            request["base_receipt"] = applied.clone();
+        }
+    } else {
+        require(operation != "restore", "No matching saved brightness curve")?;
     }
     Ok(request)
 }
@@ -97,7 +134,8 @@ fn apply_request(current: &str, request: &Value, prior: Option<&Value>) -> Resul
         "Brightness request is stale or malformed; configuration preserved")?;
     let mut document = parse(current)?;
     let output = panel(&mut document)?;
-    require(output.get("connectorName") == request.get("connector") && output.contains_key(CURVE) == had,
+    require(output.get("connectorName") == request.get("connector") && output.contains_key(CURVE) == had
+        && request.get("identity").is_none_or(|identity| *identity == panel_identity(output)),
         "Internal output changed")?;
     if let Some(old) = output.get(CURVE) {
         validate_curve(old)?;
@@ -111,21 +149,34 @@ fn apply_request(current: &str, request: &Value, prior: Option<&Value>) -> Resul
             }
             None
         }
-        Some("oss-normal") => {
-            let mut receipt = json!({"schema": APPLIED, "profile": PROFILE, "connector": request["connector"], "had_curve": had,
-                "new_curve": points::curve()?});
-            if had { receipt["old_curve"] = request["old_curve"].clone(); }
+        Some(operation) => {
+            let (mode, gain) = profile(operation).ok_or("Unknown brightness operation")?;
+            let mut receipt = json!({"schema": APPLIED, "profile": PROFILE, "connector": request["connector"],
+                "identity": panel_identity(output), "mode": mode, "had_curve": had,
+                "new_curve": points::curve(gain)?});
+            if let Some(base) = request.get("base_receipt") {
+                let original = base["had_curve"].as_bool().ok_or("Invalid saved brightness curve")?;
+                receipt["had_curve"] = original.into();
+                if original { receipt["old_curve"] = base["old_curve"].clone(); }
+            } else if had {
+                receipt["old_curve"] = request["old_curve"].clone();
+            }
             if let Some(prior) = prior {
-                let recognized = prior.as_object().is_some_and(|object| object.len() == receipt.as_object().map_or(0, Map::len))
-                    && ["schema", "profile", "connector", "had_curve", "old_curve"].iter().all(|key| prior.get(*key) == receipt.get(*key))
+                let saved_base = request.get("base_receipt") == Some(prior);
+                let matches_receipt = ["schema", "profile", "connector", "had_curve", "old_curve"]
+                    .iter().all(|key| prior.get(*key) == receipt.get(*key))
+                    && prior.get("identity").is_none_or(|identity| receipt.get("identity") == Some(identity))
+                    && prior.get("mode").map_or(mode == "oss-normal", |saved| saved == mode)
                     && equivalent_oss_curve(&prior["new_curve"], &receipt["new_curve"]);
-                require(recognized, "Existing brightness restore data differs")?;
-                receipt = prior.clone();
+                require(saved_base || matches_receipt, "Existing brightness restore data differs")?;
+                if matches_receipt { receipt["new_curve"] = prior["new_curve"].clone(); }
+            } else {
+                require(request.get("base_receipt").is_none(), "Existing brightness restore data is missing")?;
             }
             output.insert(CURVE.into(), receipt["new_curve"].clone());
             Some(receipt)
         }
-        _ => return Err("Unknown brightness operation".into()),
+        None => return Err("Unknown brightness operation".into()),
     };
     Ok(Transition { configuration: serialize(&document)?, applied })
 }
@@ -144,7 +195,7 @@ fn apply_pending(current: &str, request: &Value, prior: Option<&Value>) -> Resul
     let intended = apply_request(original, request, prior)?;
     let (mut old, mut next, mut present) = (parse(original)?, parse(&intended.configuration)?, parse(current)?);
     let (old, next, present) = (panel(&mut old)?, panel(&mut next)?, panel(&mut present)?);
-    for key in ["connectorName", "edidIdentifier", "edidHash", "mstPath"] {
+    for key in IDENTITY {
         require(old.get(key) == present.get(key), "Internal panel identity changed; brightness request preserved")?;
     }
     if let Some(curve) = present.get(CURVE) { validate_curve(curve)?; }
@@ -254,16 +305,28 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
     let current = || -> Result<String, String> {
         read_file(&target, uid, false)?.ok_or_else(|| "Cannot read brightness configuration".into())
     };
+    let prior = || read_file(&saved, uid, true)?.as_deref().map(parse).transpose();
     if operation == "status" {
         let mut document = parse(&current()?)?;
-        let curve = panel(&mut document)?.get(CURVE);
+        let output = panel(&mut document)?;
+        let curve = output.get(CURVE);
         if let Some(curve) = curve { validate_curve(curve)?; }
+        let receipt = prior()?;
+        let mode = receipt.as_ref().filter(|entry| entry["schema"] == APPLIED
+            && entry.get("connector") == output.get("connectorName")
+            && entry.get("identity").is_none_or(|identity| *identity == panel_identity(output))
+            && entry.get("new_curve") == curve)
+            .and_then(|entry| profile(entry["mode"].as_str().unwrap_or("oss-normal")))
+            .map(|(name, _)| name.trim_start_matches("oss-"));
         return Ok(Some(json!({"schema": "org.uke.control.brightness-curve.v1",
             "configured_points": curve.and_then(Value::as_array).map_or(0, Vec::len), "pending": pending.exists(),
-            "saved_restore": saved.exists(), "active_curve": null, "physical_acceptance": null}).to_string()));
+            "saved_restore": receipt.is_some(), "configured_mode": mode,
+            "active_curve": null, "physical_acceptance": null}).to_string()));
     }
-    let operation = operation.to_str().filter(|operation| matches!(*operation, "queue-oss" | "queue-restore" | "cancel" | "apply-pending"))
-        .ok_or("Usage: uke-control desktop brightness-curve status|queue-oss|queue-restore|cancel")?;
+    let operation = match operation.to_str() {
+        Some(operation @ ("dim" | "normal" | "bright" | "queue-oss" | "queue-restore" | "cancel" | "apply-pending")) => operation,
+        _ => return Err(USAGE.into()),
+    };
     directory(&state, uid, true)?;
     const LOCK: &str = "Brightness transition is busy or untrusted";
     let lock = OpenOptions::new().create(true).truncate(false).read(true).write(true).mode(0o600)
@@ -271,14 +334,21 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
     let attrs = lock.metadata().map_err(|_| LOCK)?;
     require(attrs.is_file() && attrs.uid() == uid && attrs.nlink() == 1 && attrs.mode() & 0o777 == 0o600
         && unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0, LOCK)?;
-    let prior = || read_file(&saved, uid, true)?.as_deref().map(parse).transpose();
     if operation == "cancel" {
         if let Some(queued) = read_file(&pending, uid, true)? {
             let request = parse(&queued)?;
             let current = current()?;
-            if request["operation"] == "oss-normal" && request["original_config"] == current {
-                if let Some(receipt) = prior()? {
-                    if apply_request(&current, &request, Some(&receipt)).is_ok() { unlink(&saved, false)?; }
+            let previous = if request["operation"] == "restore" { None } else { prior()? };
+            if let Ok((_, committed)) = apply_pending(&current, &request, previous.as_ref()) {
+                require(!committed || request["original_config"] == current,
+                    "The curve was already written; finish the transition at the next Plasma start")?;
+            }
+            if request.get("identity").is_none() && request["operation"] == "oss-normal"
+                && request["original_config"] == current {
+                if let Some(receipt) = previous {
+                    if apply_request(&current, &request, Some(&receipt)).is_ok() {
+                        unlink(&saved, false)?;
+                    }
                 }
             }
         }
@@ -291,7 +361,8 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
         require(read_file(&pending, uid, true)?.is_none(), "A brightness transition is already queued")?;
         let previous = prior()?;
         require(operation != "queue-oss" || previous.is_none(), "Restore the saved curve before another OSS import")?;
-        let request = make_request(&configuration, operation == "queue-restore", previous.as_ref())?;
+        let next = if operation == "queue-restore" { "restore" } else { profile(operation).ok_or(USAGE)?.0 };
+        let request = make_request(&configuration, next, previous.as_ref())?;
         publish(&pending, &serialize(&request)?, uid)?;
         return Ok(Some("Brightness curve queued for the next fresh Plasma session; current session unchanged.".into()));
     }
@@ -300,11 +371,14 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
     let restoring = request["operation"] == "restore";
     let previous = if restoring { None } else { prior()? };
     let (transition, committed) = apply_pending(&configuration, &request, previous.as_ref())?;
-    if let (None, Some(receipt)) = (previous, transition.applied) { publish(&saved, &serialize(&receipt)?, uid)?; }
     require(current()? == configuration, "KWin settings changed during preparation")?;
     before_compositor()?;
     if !committed { publish(&target, &transition.configuration, uid)?; }
-    if restoring { unlink(&saved, true)?; }
+    if let Some(receipt) = transition.applied {
+        if previous.as_ref() != Some(&receipt) { publish(&saved, &serialize(&receipt)?, uid)?; }
+    } else if restoring {
+        unlink(&saved, true)?;
+    }
     unlink(&pending, false)?;
     let operation = if restoring { "restored" } else { "imported" };
     Ok(Some(format!("Internal brightness curve {operation}; other output preferences preserved. Active response requires session and physical validation.")))
@@ -317,14 +391,14 @@ mod tests {
     #[test]
     fn merges_only_the_curve_and_resumes_an_already_committed_import() {
         let source = r#"[{"name":"outputs","data":[{"connectorName":"DSI-1","edidHash":"internal","brightness":0.6,"autoBrightnessCurve":[[1,0.2]]},{"connectorName":"DP-1","brightness":0.3}]}]"#;
-        let request = make_request(source, false, None).unwrap();
+        let request = make_request(source, "oss-normal", None).unwrap();
         let shutdown = source.replace("0.3", "0.7");
         let (updated, committed) = apply_pending(&shutdown, &request, None).unwrap();
         assert!(!committed);
         let receipt = updated.applied.as_ref().unwrap();
         assert!(apply_pending(&updated.configuration, &request, Some(receipt)).unwrap().1);
         assert_eq!(parse(&updated.configuration).unwrap()[0]["data"][1]["brightness"], 0.7);
-        let restore = make_request(&updated.configuration, true, Some(receipt)).unwrap();
+        let restore = make_request(&updated.configuration, "restore", Some(receipt)).unwrap();
         let restored = apply_pending(&updated.configuration, &restore, None).unwrap().0;
         assert_eq!(parse(&restored.configuration).unwrap(), parse(&shutdown).unwrap());
         assert!(apply_pending(&shutdown.replace("internal", "unknown"), &request, None).is_err());
@@ -337,7 +411,42 @@ mod tests {
     fn matches_the_reviewed_cpp_curve_when_its_fixture_is_supplied() {
         let Some(path) = std::env::var_os("UKE_BRIGHTNESS_LEGACY_CURVE") else { return };
         let reference = std::fs::read_to_string(path).unwrap();
-        assert!(equivalent_oss_curve(&parse(&reference).unwrap(), &json!(points::curve().unwrap())));
+        assert!(equivalent_oss_curve(&parse(&reference).unwrap(), &json!(points::curve(1.0).unwrap())));
         println!("PASS: Rust brightness curve preserves the reviewed C++ normal-range points");
+    }
+
+    #[test]
+    fn applies_profiles_to_the_enabled_internal_screen_and_restores_the_original_curve() {
+        let initial = json!([
+            {"name":"outputs","data":[
+                {"connectorName":"DSI-1","autoBrightnessCurve":[[0,0.25]]},
+                {"connectorName":"DSI-1","edidHash":"panel","autoBrightnessCurve":[[0,0.47]]},
+                {"connectorName":"DP-1","autoBrightnessCurve":[[0,0.9]]}
+            ]},
+            {"name":"setups","data":[{"outputs":[
+                {"outputIndex":1,"enabled":true},{"outputIndex":2,"enabled":true}
+            ]}]}
+        ]).to_string();
+        let mut current = initial.clone();
+        let mut saved = None;
+        for mode in ["oss-dim", "oss-normal", "oss-bright"] {
+            let request = make_request(&current, mode, saved.as_ref()).unwrap();
+            let (next, committed) = apply_pending(&current, &request, saved.as_ref()).unwrap();
+            assert!(!committed);
+            assert!(apply_pending(&next.configuration, &request, saved.as_ref()).unwrap().1);
+            assert!(apply_pending(&next.configuration, &request, next.applied.as_ref()).unwrap().1);
+            let config = parse(&next.configuration).unwrap();
+            assert_eq!(config[0]["data"][0][CURVE], json!([[0,0.25]]));
+            assert_eq!(config[0]["data"][2][CURVE], json!([[0,0.9]]));
+            assert_eq!(next.applied.as_ref().unwrap()["old_curve"], json!([[0,0.47]]));
+            assert_eq!(next.applied.as_ref().unwrap()["mode"], mode);
+            current = next.configuration;
+            saved = next.applied;
+        }
+        let request = make_request(&current, "restore", saved.as_ref()).unwrap();
+        let (restored, _) = apply_pending(&current, &request, None).unwrap();
+        assert_eq!(parse(&restored.configuration).unwrap(), parse(&initial).unwrap());
+        let ambiguous = initial.replace("\"outputIndex\":2", "\"outputIndex\":0");
+        assert!(make_request(&ambiguous, "oss-normal", None).is_err());
     }
 }
