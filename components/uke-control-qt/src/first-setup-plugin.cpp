@@ -42,6 +42,15 @@ bool sendPassword(int sock, const QString &password, int maximum) {
     explicit_bzero(bytes.data(), bytes.size());
     return sent;
 }
+
+QQuickItem *wizardSteps(QQuickItem *item) {
+    const auto *context = qmlContext(item);
+    if (context && context->objectForName(QStringLiteral("stepsComponent")) == item) return item;
+    for (auto *child : item->childItems()) {
+        if (auto *steps = wizardSteps(child)) return steps;
+    }
+    return nullptr;
+}
 }
 
 class DiskEnrollment : public QObject {
@@ -282,14 +291,7 @@ public:
                 qobject_cast<QQuickItem *>(windowContext->objectForName(QStringLiteral("wizard"))) : nullptr;
             if (!wizard) return;
             // The stock wizard keeps the wallpaper and the card in separate items.
-            QQuickItem *steps = nullptr;
-            for (auto *child : wizard->childItems()) {
-                const auto *context = qmlContext(child);
-                if (context && context->objectForName(QStringLiteral("stepsComponent")) == child) {
-                    steps = child;
-                    break;
-                }
-            }
+            auto *steps = wizardSteps(wizard);
             if (!steps) return;
             const auto *inputMethod = QGuiApplication::inputMethod();
             const auto adjust = [window, steps, inputMethod] {
