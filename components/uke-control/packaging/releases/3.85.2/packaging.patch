@@ -1,0 +1,30 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.85.1
++%global uke_control_version 3.85.2
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -686,7 +686,7 @@
+ )
+ (
+ cd %{_builddir}
+-echo b5ec9b7fe5ad1e833f758250a764cfff82993f5f673d99bddce3a342c11c4c21 "%{SOURCE144}" | sha256sum -c --strict
++echo 132b3277edf21d1718a0d998630f5ecc39c0df04c25e43370eb6d3f2ce896dea "%{SOURCE144}" | sha256sum -c --strict
+ tar -xJf "%{SOURCE144}"
+ printf '%%s  %%s\n' 4ff7367113c64c23ea4114edea98b03e9ce6332b731f0093898c581da5f1ecd0 "%{SOURCE241}" | sha256sum --check --strict
+ git apply --check --whitespace=error "%{SOURCE241}"
+@@ -5845,6 +5845,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 19 2026 Uke Linux Maintainers - 3.85.2-1
++- Reconcile the exact stale QTI boot retry decrement during protected GPT maintenance.
++
+ * Fri Dec 18 2026 Uke Linux Maintainers - 3.85.1-1
+ - Discover the native Uke double-tap wake provider across SPI bus numbers.
+ 

@@ -66,6 +66,7 @@ pub(crate) struct Snapshot {
     pub(crate) primary: Vec<u8>,
     pub(crate) backup: Vec<u8>,
     pub(crate) entries: Vec<u8>,
+    pub(crate) backup_array: Vec<u8>,
     pub(crate) primary_entries: u64,
     pub(crate) backup_entries: u64,
     pub(crate) last: u64,
@@ -108,19 +109,22 @@ impl Snapshot {
             && backup_entries > end * sector && backup_entries < last * sector
             && length as u64 <= last * sector - backup_entries, "GPT arrays overlap usable storage")?;
         let entries = bounded_read(&mut read, primary_entries, length)?;
-        require(crc(&entries) == word(&primary, 88) && bounded_read(&mut read, backup_entries, length)? == entries,
-            "GPT array CRC or backup differs")?;
+        let backup_array = bounded_read(&mut read, backup_entries, length)?;
+        require(crc(&entries) == word(&primary, 88), "GPT primary array CRC differs")?;
+        require(entries == backup_array || (admit_backup_crc && stale_boot_retry(&entries, &backup_array)),
+            "GPT primary and backup arrays differ outside a boot retry decrement")?;
         require(admit_backup_crc || word(&backup, 88) == word(&primary, 88), "GPT backup array CRC differs")?;
-        Ok(Self { mbr, primary, backup, entries, primary_entries, backup_entries, last, sector })
+        Ok(Self { mbr, primary, backup, entries, backup_array, primary_entries, backup_entries, last, sector })
     }
 
     pub(crate) fn needs_backup_repair(&self) -> bool {
-        word(&self.backup, 88) != word(&self.primary, 88)
+        word(&self.backup, 88) != word(&self.primary, 88) || self.entries != self.backup_array
     }
 
     pub(crate) fn normalized(&self) -> Self {
         let mut normalized = self.clone();
         if self.needs_backup_repair() {
+            normalized.backup_array.clone_from(&self.entries);
             normalized.backup[88..92].copy_from_slice(&self.primary[88..92]);
             write_header_crc(&mut normalized.backup);
         }
@@ -131,6 +135,11 @@ impl Snapshot {
         let mut data = Vec::with_capacity(self.mbr.len() + self.primary.len() + self.backup.len() + self.entries.len());
         for part in [&self.mbr, &self.primary, &self.backup, &self.entries] {
             data.extend_from_slice(part);
+        }
+        // Keep the exact observed backup for forensic recovery when its boot
+        // retry count differs. Matching arrays retain the existing format.
+        if self.entries != self.backup_array {
+            data.extend_from_slice(&self.backup_array);
         }
         data
     }
@@ -146,6 +155,30 @@ impl Snapshot {
             before == after || (paired_entries.contains(&(at / ENTRY)) && (offset < 16 || offset == 54))
         }), "GPT changed outside slot type GUIDs and flags")
     }
+}
+
+// A QTI bootloader may decrement the selected, not-yet-successful boot
+// partition's retry count before synchronizing the backup GPT. Admit only
+// the single observed one-step transition. All geometry, GUIDs, partition
+// names, other attributes and other entries must match byte for byte.
+fn stale_boot_retry(primary: &[u8], backup: &[u8]) -> bool {
+    let mut changed = false;
+    for (current, old) in primary.chunks_exact(ENTRY).zip(backup.chunks_exact(ENTRY)) {
+        if current == old { continue; }
+        if changed || current[..54] != old[..54] || current[55..] != old[55..] { return false; }
+        let label = &current[56..];
+        let boot = label.starts_with(b"b\0o\0o\0t\0_\0a\0") || label.starts_with(b"b\0o\0o\0t\0_\0b\0");
+        if !boot || label[12..].iter().any(|&byte| byte != 0) { return false; }
+        let (flags, previous) = (current[54], old[54]);
+        const RETRIES: u8 = 0x38;
+        if flags & !RETRIES != previous & !RETRIES
+            || flags & 0xc4 != 0x04 || flags & 0x03 == 0
+            || (previous & RETRIES) >> 3 != ((flags & RETRIES) >> 3) + 1 {
+            return false;
+        }
+        changed = true;
+    }
+    changed
 }
 
 fn same_header(before: &[u8], after: &[u8]) -> bool {
@@ -213,6 +246,43 @@ mod tests {
             assert_eq!(stale.normalized(), exact);
             assert_ne!(stale.bytes_for_backup(), exact.bytes_for_backup());
             data[(14 * sector) as usize] ^= 1;
+            assert!(read(&data, sector, true).is_err());
+        }
+    }
+
+    #[test]
+    fn admits_only_one_decrement_of_the_active_boot_retry_count() {
+        for sector in [512, 4096] {
+            let mut data = fixture(sector);
+            let mut entries = read(&data, sector, false).unwrap().entries;
+            entries[56..ENTRY].fill(0);
+            entries[56..68].copy_from_slice(b"b\0o\0o\0t\0_\0a\0");
+            entries[54] = 0x37;
+            let primary = (2 * sector) as usize;
+            let backup = (14 * sector) as usize;
+            data[primary..primary + entries.len()].copy_from_slice(&entries);
+            data[backup..backup + entries.len()].copy_from_slice(&entries);
+            let head = &mut data[sector as usize..(2 * sector) as usize];
+            put32(head, 88, crc(&entries));
+            write_header_crc(head);
+            let head = &mut data[(15 * sector) as usize..];
+            put32(head, 88, crc(&entries));
+            write_header_crc(head);
+            let exact = read(&data, sector, false).unwrap();
+            data[backup + 54] = 0x3f;
+            let head = &mut data[(15 * sector) as usize..];
+            put32(head, 88, crc(&entries) ^ 1);
+            write_header_crc(head);
+            assert!(read(&data, sector, false).is_err());
+            let stale = read(&data, sector, true).unwrap();
+            assert!(stale.needs_backup_repair());
+            assert_eq!(stale.normalized(), exact);
+            assert_eq!(stale.bytes_for_backup().len(), exact.bytes_for_backup().len() + entries.len());
+            assert_eq!(stale.backup_array[54], 0x3f);
+            data[backup + 54] = 0x2f;
+            assert!(read(&data, sector, true).is_err());
+            data[backup + 54] = 0x3f;
+            data[backup + 32] ^= 1;
             assert!(read(&data, sector, true).is_err());
         }
     }

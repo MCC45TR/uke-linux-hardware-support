@@ -103,7 +103,11 @@ impl<'a> Transaction<'a> {
             let name = match naming {
                 BackupName::Disk => format!("{}.gpt", disk.name),
                 BackupName::Observed => format!("{}-{}.gpt", disk.name, sha256(&bytes)?),
-                BackupName::Maintenance => format!("crc-only-v2-{}-{}.gpt", sha256(&bytes)?, disk.name),
+                BackupName::Maintenance => {
+                    let observed = disk.disk.observed();
+                    let format = if observed.entries != observed.backup_array { "boot-retry-v3" } else { "crc-only-v2" };
+                    format!("{format}-{}-{}.gpt", sha256(&bytes)?, disk.name)
+                }
             };
             let name = CString::new(name).map_err(|_| "Invalid GPT backup name")?;
             save_backup(directory, &name, &bytes).map_err(|error| error.to_string())?;
