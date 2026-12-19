@@ -96,7 +96,7 @@ Requires:       kf6-kirigami
 Requires:       kf6-kirigami-addons >= 1.9
 Requires:       kf6-qqc2-desktop-style
 Requires:       konsole
-Requires:       systemd dnf5 coreutils rpm
+Requires:       systemd dnf5 coreutils rpm jq
 Requires:       NetworkManager-wifi dnsmasq firewalld
 Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free
 Requires:       pipewire-gstreamer pulseaudio-utils
@@ -178,7 +178,11 @@ QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/metadata.json
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/contents/ui/main.qml
-test -s %{buildroot}%{_datadir}/locale/tr/LC_MESSAGES/org.uke.plasmasetup.encryption.mo
+for catalog in po/*/org.uke.plasmasetup.encryption.po; do
+    locale=$(basename "$(dirname "$catalog")")
+    msgfmt --check --check-format -o /dev/null "$catalog"
+    test -s "%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/org.uke.plasmasetup.encryption.mo"
+done
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
@@ -189,6 +193,10 @@ for executable in %{buildroot}%{_bindir}/{uke-control-qt,uke-kernel-status} \
     %{buildroot}%{_libexecdir}/uke-control-qt/* \
     %{buildroot}%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name; do
     test -f "$executable" || continue
+    if test "$executable" = "%{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready"; then
+        bash -n "$executable"
+        continue
+    fi
     readelf --dyn-syms -W "$executable" > installed-runtime.symbols
     if grep -E 'UND.*@GLIBC_2[.]45([[:space:]]|$)' installed-runtime.symbols; then exit 1; fi
 done
