@@ -9,12 +9,16 @@ bool sendState(char state) {
     return send(0, &state, 1, MSG_NOSIGNAL) == 1;
 }
 
-bool install(const std::vector<const char *> &packages) {
+enum class InstallMode { Refresh, Download, InstallCached };
+
+bool install(const std::vector<const char *> &packages, InstallMode mode) {
     if (packages.empty()) return true;
     std::vector<const char *> args{
-        "/usr/bin/dnf5", "--assumeyes", "--refresh",
+        "/usr/bin/dnf5", "--assumeyes",
         "--setopt=*.gpgcheck=1", "--setopt=localpkg_gpgcheck=1", "install"
     };
+    if (mode != InstallMode::InstallCached) args.insert(args.begin() + 2, "--refresh");
+    if (mode == InstallMode::Download) args.push_back("--downloadonly");
     args.insert(args.end(), packages.begin(), packages.end());
     args.push_back(nullptr);
     const pid_t child = fork();
@@ -43,9 +47,10 @@ int main(int argc, char **) {
     if (argc != 1 || geteuid() || !caller(0, appsSocketName) || !unfinished() || !localOwner(false))
         return 75;
 
-    char message[2]{};
-    if (receive(0, message, sizeof message) != 1) return 75;
-    const unsigned selection = static_cast<unsigned char>(message[0]);
+    ApplicationRequest message{};
+    if (!ready(0, 3000) ||
+        recv(0, message.data(), message.size(), MSG_TRUNC) != ssize_t(message.size())) return 75;
+    const auto selection = decodeApplicationSelection(message);
     if (!validApplicationSelection(selection)) return 75;
 
     const int lock = setupOperationLock();
@@ -54,11 +59,13 @@ int main(int argc, char **) {
         return 75;
     }
     const auto repos = repositoryPackages(selection);
-    if (!repos.empty() && (!sendState('R') || !install(repos))) {
+    if (!repos.empty() && (!sendState('R') || !install(repos, InstallMode::Refresh))) {
         sendState('F');
         return 75;
     }
-    if (!sendState('I') || !install(selectedPackages(selection))) {
+    const auto packages = selectedPackages(selection);
+    if (!sendState('D') || !install(packages, InstallMode::Download) ||
+        !sendState('I') || !install(packages, InstallMode::InstallCached)) {
         sendState('F');
         return 75;
     }

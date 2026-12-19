@@ -86,5 +86,11 @@ msgstr "Finaliza a configuración en cinco minutos. A tableta reiniciarase para 
 msgid "Set up later"
 msgstr "Configurar máis tarde"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Usar o meu contrasinal curto da conta para a recuperación (menos seguro)"
+msgid "Weak"
+msgstr "Débil"
+
+msgid "Medium"
+msgstr "Media"
+
+msgid "Strong"
+msgstr "Forte"

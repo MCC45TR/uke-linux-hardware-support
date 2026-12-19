@@ -86,5 +86,11 @@ msgstr "Amaitu konfigurazioa bost minutu barru. Tableta berrabiaraziko da diskoa
 msgid "Set up later"
 msgstr "Konfiguratu geroago"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Erabili nire kontuaren pasahitz laburra berreskuratzeko (seguru gutxiago)"
+msgid "Weak"
+msgstr "Ahula"
+
+msgid "Medium"
+msgstr "Ertaina"
+
+msgid "Strong"
+msgstr "Sendoa"

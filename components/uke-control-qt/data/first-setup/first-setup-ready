@@ -7,17 +7,14 @@ exec </dev/null
 # The legacy image's ExecCondition invokes this path without arguments.
 # The installed socket service now checks readiness itself before accepting a password.
 [[ $# != 0 ]] || exit 0
-[[ $EUID == 0 && $# == 1 && $1 == --status ]] || exit 1
+[[ $EUID == 0 && $# == 1 && ( $1 == --status || $1 == --approve ) ]] || exit 1
 
 release=$(uname -r)
 minimum=80
-recovery_minimum=12
 policy=/usr/libexec/senemos-uke/$release/root-policy
 if [[ -f $policy && ! -L $policy ]]; then
     minimum_from_kernel=$(bash "$policy" --minimum-charge encrypt-first-setup 2>/dev/null) || minimum_from_kernel=
-    [[ $minimum_from_kernel != 30 ]] || minimum=30
-    minimum_from_kernel=$(bash "$policy" --minimum-recovery-length encrypt-first-setup 2>/dev/null) || minimum_from_kernel=
-    [[ $minimum_from_kernel != 6 || $minimum != 30 ]] || recovery_minimum=6
+    case $minimum_from_kernel in 30|35|36) minimum=36;; esac
 fi
 
 capacity=null
@@ -39,31 +36,35 @@ if [[ ! -e /etc/plasma-setup-done && ! -e /dev/mapper/uke-root && -c /dev/uke-hw
 fi
 
 status=null
-if result=$(timeout 5 ukectl update status --json) && jq -e 'type == "object"' <<<"$result" >/dev/null; then
+if result=$(timeout 5 ukectl update status --json) && jq -e 'type == "object" and .available == true' <<<"$result" >/dev/null; then
     status=$result
 fi
 slots=$(jq -c '
     def slot($name):
         [.slots[]? | select(.slot == $name)]
-        | if length == 1 and .[0].bootable == true and
-             (.[0].kernel_release | tostring | test("^[0-9]+[.][0-9]+[.][0-9]+-[0-9]+(-unstable)?$"))
-          then .[0].kernel_release else null end;
+        | if length == 1 then .[0] else null end;
     if . == null then [null, null] else [slot("a"), slot("b")] end
 ' <<<"$status")
 slot_ready() {
     local version=$1 file
-    [[ $version != null ]] || return 1
+    [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+(-[0-9]+(-unstable)?|-senemos)$ ]] || return 1
     for file in root-setup root-convert root-shutdown root-policy uke-hwkm-luks; do
         local path=/usr/libexec/senemos-uke/$version/$file
         [[ -f $path && ! -L $path && -x $path ]] || return 1
     done
 }
-slot_a=null slot_b=null
-if [[ $status != null ]]; then
-    slot_a=false slot_b=false
-    if slot_ready "$(jq -r '.[0]' <<<"$slots")"; then slot_a=true; fi
-    if slot_ready "$(jq -r '.[1]' <<<"$slots")"; then slot_b=true; fi
-fi
+slot_state() {
+    local index=$1 flag version
+    flag=$(jq -r --argjson i "$index" '.[$i].bootable' <<<"$slots")
+    version=$(jq -r --argjson i "$index" '.[$i].kernel_release' <<<"$slots")
+    if [[ $flag == false ]]; then printf 'false\n'
+    elif [[ $flag != true || $version == null ]]; then printf 'null\n'
+    elif slot_ready "$version"; then printf 'true\n'
+    else printf 'false\n'
+    fi
+}
+slot_a=$(slot_state 0)
+slot_b=$(slot_state 1)
 approval=$(jq -c --arg release "$release" '
     if . == null then null
     else .complete == true and .issues == [] and ([.slots[]?.slot] | sort) == ["a","b"]
@@ -73,10 +74,27 @@ approval=$(jq -c --arg release "$release" '
          and .kernel_approval.accepted_kernel == $release and .running_kernel == $release
     end
 ' <<<"$status")
+can_approve=false
+if [[ $root == true && $slot_a == true && $slot_b == true && $approval != true ]] &&
+    jq -e --arg release "$release" '
+        .issues == [] and .pending_slot_switch == false
+        and (.current_slot == "a" or .current_slot == "b")
+        and .current_slot == .next_boot_slot and .running_kernel == $release
+        and (.kernel_approval.phase == null or .kernel_approval.phase == "stable")
+    ' <<<"$status" >/dev/null; then
+    can_approve=true
+fi
+if [[ $1 == --approve && $can_approve == true ]]; then
+    # Ask the existing tool to verify the signed running image and its health.
+    /usr/bin/uke-kernel-update accept >&2 || :
+    exec "$0" --status
+fi
 
-report=$(jq -cn --argjson minimum "$minimum" --argjson recovery_minimum "$recovery_minimum" --argjson battery "$capacity" --argjson power "$power" \
-    --argjson a "$slot_a" --argjson b "$slot_b" --argjson approval "$approval" --argjson root "$root" '
-    {minimum:$minimum, recoveryMinimum:$recovery_minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
+report=$(jq -cn --argjson minimum "$minimum" --argjson battery "$capacity" --argjson power "$power" \
+    --argjson a "$slot_a" --argjson b "$slot_b" --argjson approval "$approval" --argjson root "$root" \
+    --argjson can_approve "$can_approve" --argjson slots "$slots" '
+    {minimum:$minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
+     canApprove:$can_approve, slotAKernel:$slots[0].kernel_release, slotBKernel:$slots[1].kernel_release,
      ready:($battery != null and $battery >= $minimum and $power == true and $a == true and
             $b == true and $approval == true and $root == true)}
 ')

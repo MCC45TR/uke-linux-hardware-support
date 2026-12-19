@@ -86,5 +86,11 @@ msgstr "Fejezze be a beállítást öt percen belül. A táblagép újraindul a 
 msgid "Set up later"
 msgstr "Állítsa be később"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "A rövid fiók jelszavam használata a helyreállításhoz (kevésbé biztonságos)"
+msgid "Weak"
+msgstr "Gyenge"
+
+msgid "Medium"
+msgstr "Közepes"
+
+msgid "Strong"
+msgstr "Erős"

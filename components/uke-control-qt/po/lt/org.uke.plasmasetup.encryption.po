@@ -86,5 +86,11 @@ msgstr "Užbaikite sąranką per penkias minutes. Planšetinis kompiuteris bus p
 msgid "Set up later"
 msgstr "Nustatykite vėliau"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Naudoti trumpąjį paskyros slaptažodį atkūrimui (mažiau saugus)"
+msgid "Weak"
+msgstr "Silpnas"
+
+msgid "Medium"
+msgstr "Vidutinis"
+
+msgid "Strong"
+msgstr "Stiprus"

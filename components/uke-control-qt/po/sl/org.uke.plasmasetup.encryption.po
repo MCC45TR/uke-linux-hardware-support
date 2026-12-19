@@ -86,5 +86,11 @@ msgstr "Končajte nastavitev v petih minutah. Tablični računalnik se bo znova 
 msgid "Set up later"
 msgstr "Nastavite pozneje"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Uporabi moje kratko geslo računa za obnovitev (manj varno)"
+msgid "Weak"
+msgstr "Šibko"
+
+msgid "Medium"
+msgstr "Srednje"
+
+msgid "Strong"
+msgstr "Močno"

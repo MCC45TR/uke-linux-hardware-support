@@ -86,5 +86,11 @@ msgstr "Beş dəqiqə ərzində quraşdırmanı tamamlayın. Planşet diski şif
 msgid "Set up later"
 msgstr "Daha sonra quraşdırın"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Bərpa üçün qısa hesab parolumdan istifadə edin (daha az təhlükəsiz)"
+msgid "Weak"
+msgstr "Zəif"
+
+msgid "Medium"
+msgstr "Orta"
+
+msgid "Strong"
+msgstr "Güclü"

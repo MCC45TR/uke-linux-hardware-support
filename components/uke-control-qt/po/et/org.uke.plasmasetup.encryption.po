@@ -86,5 +86,11 @@ msgstr "Lõpetage seadistamine viie minuti jooksul. Tahvelarvuti taaskäivitub k
 msgid "Set up later"
 msgstr "Seadistage hiljem"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Kasutage taastamiseks minu lühikest konto parooli (vähem turvaline)"
+msgid "Weak"
+msgstr "Nõrk"
+
+msgid "Medium"
+msgstr "Keskmine"
+
+msgid "Strong"
+msgstr "Tugev"

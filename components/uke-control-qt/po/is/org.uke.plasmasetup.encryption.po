@@ -86,5 +86,11 @@ msgstr "Ljúktu uppsetningu innan fimm mínútna. Spjaldtölvan mun endurræsa t
 msgid "Set up later"
 msgstr "Settu upp síðar"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Notaðu stutta lykilorðið mitt til að endurheimta (minna öruggt)"
+msgid "Weak"
+msgstr "Veikt"
+
+msgid "Medium"
+msgstr "Miðlungs"
+
+msgid "Strong"
+msgstr "Sterkt"

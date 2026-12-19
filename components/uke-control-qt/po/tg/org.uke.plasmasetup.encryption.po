@@ -86,5 +86,11 @@ msgstr "Танзимотро дар давоми панҷ дақиқа анҷо�
 msgid "Set up later"
 msgstr "Баъдтар насб кунед"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Барои барқарорсозӣ пароли ҳисоби кӯтоҳи маро истифода баред (камтар бехатар)"
+msgid "Weak"
+msgstr "Суст"
+
+msgid "Medium"
+msgstr "Миёна"
+
+msgid "Strong"
+msgstr "Қавӣ"

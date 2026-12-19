@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.89.0 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.90.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -20,6 +20,7 @@ find_package(KF6I18n 6.8 REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(LayerShellQt 6.6 REQUIRED)
 pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
+pkg_check_modules(PWQUALITY REQUIRED IMPORTED_TARGET pwquality)
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
@@ -271,7 +272,7 @@ endif()
 
 # The image composer opts in only on first-run ext4 Plasma images.
 add_library(uke_first_setup MODULE src/first-setup-plugin.cpp)
-target_link_libraries(uke_first_setup PRIVATE Qt6::Qml)
+target_link_libraries(uke_first_setup PRIVATE Qt6::Qml Qt6::Quick PkgConfig::PWQUALITY)
 set(first_setup_dir ${CMAKE_INSTALL_LIBDIR}/qt6/qml/org/uke/FirstSetup)
 install(TARGETS uke_first_setup LIBRARY DESTINATION ${first_setup_dir})
 install(FILES data/first-setup/qmldir DESTINATION ${first_setup_dir})
@@ -286,10 +287,6 @@ add_executable(first-setup-apps src/first-setup-apps.cpp)
 install(TARGETS first-setup-apps RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
 install(FILES data/first-setup/uke-first-apps.socket data/first-setup/uke-first-apps@.service
         DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
-install(FILES data/first-setup/kwinrulesrc data/first-setup/geometry.conf
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/uke-control-qt/first-setup)
-install(FILES data/first-setup/30-uke-setup-geometry.conf
-        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system/plasma-setup.service.d)
 install(FILES data/first-setup/uke-first-encryption.socket data/first-setup/uke-first-encryption@.service
         DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
 if(BUILD_TESTING)

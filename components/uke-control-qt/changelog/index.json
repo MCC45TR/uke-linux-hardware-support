@@ -74,6 +74,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.90.0",
+      "date": "2026-12-19",
+      "summary": "Fullscreen Plasma Setup",
+      "changes": [
+        "Keep the setup window fullscreen and move its wizard card above the on-screen keyboard.",
+        "Choose from 30 optional apps and follow download and installation progress.",
+        "See recovery-password strength and request verified boot approval when the current slot and fallback are ready."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.89.0",
       "date": "2026-12-19",
       "summary": "Plasma Setup applications and keyboard",

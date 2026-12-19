@@ -86,5 +86,11 @@ msgstr "Завяршыце наладку на працягу пяці хвіл�
 msgid "Set up later"
 msgstr "Наладзіць пазней"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Выкарыстоўвайце мой кароткі пароль уліковага запісу для аднаўлення (менш бяспечны)"
+msgid "Weak"
+msgstr "Слабы"
+
+msgid "Medium"
+msgstr "Сярэдні"
+
+msgid "Strong"
+msgstr "Моцны"

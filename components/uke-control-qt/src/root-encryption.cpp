@@ -38,11 +38,12 @@ int respond(int count, const pam_message **messages, pam_response **reply, void 
 
 struct SetupPolicy {
     bool conversionMode = false;
-    size_t accountMinimum = 12;
 };
 
-bool setupReadiness(int statusFd, SetupPolicy *policy = nullptr) {
-    FILE *command = popen("/usr/libexec/uke-control-qt/first-setup-ready --status", "re");
+bool setupReadiness(int statusFd, SetupPolicy *policy = nullptr, bool approve = false) {
+    FILE *command = popen(approve ?
+        "/usr/libexec/uke-control-qt/first-setup-ready --approve" :
+        "/usr/libexec/uke-control-qt/first-setup-ready --status", "re");
     if (!command) return false;
     char status[2048]{};
     const size_t size = fread(status, 1, sizeof status, command);
@@ -59,10 +60,7 @@ bool setupReadiness(int statusFd, SetupPolicy *policy = nullptr) {
     }
     if (policy) {
         const std::string_view report(status, size);
-        policy->conversionMode = report.starts_with("{\"minimum\":30,");
-        if (policy->conversionMode &&
-            report.starts_with("{\"minimum\":30,\"recoveryMinimum\":6,"))
-            policy->accountMinimum = 6;
+        policy->conversionMode = report.starts_with("{\"minimum\":36,");
     }
     return true;
 }
@@ -108,6 +106,11 @@ int main(int argc, char **argv) {
         if (n == static_cast<ssize_t>(sizeof readinessRequest) &&
             memcmp(input.bytes, readinessRequest, sizeof readinessRequest) == 0)
             return setupReadiness(0) ? 0 : 75;
+        if (n == static_cast<ssize_t>(sizeof bootApprovalRequest) &&
+            memcmp(input.bytes, bootApprovalRequest, sizeof bootApprovalRequest) == 0) {
+            const int lock = setupOperationLock();
+            return lock >= 0 && setupReadiness(0, nullptr, true) ? 0 : 75;
+        }
         if (n < 0) return 75;
         // Keep the operation lock until enrollment finishes or root-setup takes over.
         const int lock = setupOperationLock();
@@ -125,8 +128,7 @@ int main(int argc, char **argv) {
         }
         if (n < 0) return 75;
         const std::string_view recovery(input.bytes, static_cast<size_t>(n));
-        const size_t minimum = recovery == accountPassword.bytes ? policy.accountMinimum : 12;
-        if (!validRecovery(recovery, minimum) || !finishEnrollment(0)) return 75;
+        if (!validRecovery(recovery, 12, 24) || !finishEnrollment(0)) return 75;
         size = static_cast<size_t>(n);
     } else while (size < sizeof input.bytes) {
         ssize_t n = read(0, input.bytes + size, sizeof(input.bytes)-size);
@@ -135,7 +137,7 @@ int main(int argc, char **argv) {
         if (!n) break;
         size += n;
     }
-    const size_t minimum = setup ? policy.accountMinimum : (action == "decrypt" ? 6u : 12u);
+    const size_t minimum = action == "decrypt" ? 6u : 12u;
     if (size < minimum ||
         size > 4096 || memchr(input.bytes, 0, size)) return 75;
     if (action == "encrypt" &&

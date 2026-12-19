@@ -86,5 +86,11 @@ msgstr "Завршите подешавање у року од пет минут
 msgid "Set up later"
 msgstr "Подесите касније"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Користи кратку лозинку налога за опоравак (мање безбједно)"
+msgid "Weak"
+msgstr "Слаба"
+
+msgid "Medium"
+msgstr "Средња"
+
+msgid "Strong"
+msgstr "Јака"

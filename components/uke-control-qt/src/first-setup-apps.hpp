@@ -7,10 +7,56 @@
 
 namespace first_setup {
 constexpr char appsSocketName[] = "/run/uke-first-apps.sock";
-constexpr std::array<const char *, 5> applicationPackages{
-    "google-chrome-stable", "solidcraft", "brave-browser", "firefox", "blender"
+struct Application {
+    const char *name;
+    const char *package;
 };
-constexpr unsigned applicationMask = (1u << applicationPackages.size()) - 1;
+constexpr std::array<Application, 30> applications{{
+    {"Google Chrome", "google-chrome-stable"},
+    {"SolidCraft", "solidcraft"},
+    {"Brave", "brave-browser"},
+    {"Firefox", "firefox"},
+    {"Blender", "blender"},
+    {"GIMP", "gimp"},
+    {"Inkscape", "inkscape"},
+    {"Krita", "krita"},
+    {"Audacity", "audacity"},
+    {"Shotcut", "shotcut"},
+    {"Kdenlive", "kdenlive"},
+    {"OBS Studio", "obs-studio"},
+    {"VLC", "vlc"},
+    {"LibreOffice Writer", "libreoffice-writer"},
+    {"LibreOffice Calc", "libreoffice-calc"},
+    {"LibreOffice Impress", "libreoffice-impress"},
+    {"darktable", "darktable"},
+    {"digiKam", "digikam"},
+    {"Scribus", "scribus"},
+    {"Godot", "godot"},
+    {"Thunderbird", "thunderbird"},
+    {"FileZilla", "filezilla"},
+    {"KeePassXC", "keepassxc"},
+    {"qBittorrent", "qbittorrent"},
+    {"Transmission", "transmission-gtk"},
+    {"Remmina", "remmina"},
+    {"Calibre", "calibre"},
+    {"Stellarium", "stellarium"},
+    {"Marble", "marble"},
+    {"PrusaSlicer", "prusa-slicer"},
+}};
+constexpr std::uint32_t applicationMask = (1u << applications.size()) - 1;
+using ApplicationRequest = std::array<char, 4>;
+
+constexpr ApplicationRequest encodeApplicationSelection(std::uint32_t selection) {
+    return {static_cast<char>(selection), static_cast<char>(selection >> 8),
+            static_cast<char>(selection >> 16), static_cast<char>(selection >> 24)};
+}
+
+constexpr std::uint32_t decodeApplicationSelection(const ApplicationRequest &message) {
+    std::uint32_t selection = 0;
+    for (unsigned i = 0; i < message.size(); ++i)
+        selection |= std::uint32_t(static_cast<unsigned char>(message[i])) << (8 * i);
+    return selection;
+}
 
 inline bool validApplicationSelection(unsigned selection) {
     return selection != 0 && (selection & ~applicationMask) == 0;
@@ -19,8 +65,8 @@ inline bool validApplicationSelection(unsigned selection) {
 inline std::vector<const char *> selectedPackages(unsigned selection) {
     std::vector<const char *> packages;
     if (!validApplicationSelection(selection)) return packages;
-    for (unsigned i = 0; i < applicationPackages.size(); ++i)
-        if (selection & (1u << i)) packages.push_back(applicationPackages[i]);
+    for (unsigned i = 0; i < applications.size(); ++i)
+        if (selection & (1u << i)) packages.push_back(applications[i].package);
     return packages;
 }
 

@@ -86,5 +86,11 @@ msgstr "Afslut opsætningen inden for fem minutter. Tabletten genstarter for at 
 msgid "Set up later"
 msgstr "Konfigurer senere"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Brug min korte kontoadgangskode til gendannelse (mindre sikker)"
+msgid "Weak"
+msgstr "Svag"
+
+msgid "Medium"
+msgstr "Middel"
+
+msgid "Strong"
+msgstr "Stærk"

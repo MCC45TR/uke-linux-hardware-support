@@ -86,5 +86,11 @@ msgstr "Schließen Sie die Einrichtung innerhalb von fünf Minuten ab. Das Table
 msgid "Set up later"
 msgstr "Später einrichten"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Mein kurzes Kontopasswort zur Wiederherstellung verwenden (weniger sicher)"
+msgid "Weak"
+msgstr "Schwach"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "Strong"
+msgstr "Stark"

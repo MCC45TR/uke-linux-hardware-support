@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: MIT
 #include "first-setup.hpp"
 #include "first-setup-apps.hpp"
+#include <QGuiApplication>
+#include <QInputMethod>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QQmlExtensionPlugin>
+#include <QQmlProperty>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QSocketNotifier>
 #include <QTimer>
 #include <QVariantMap>
+#include <algorithm>
+#include <memory>
+#include <pwquality.h>
 #include <qqml.h>
 
 namespace {
@@ -81,11 +91,34 @@ public:
     bool checking() const { return statusFd >= 0; }
     QVariantMap requirements() const { return report; }
 
+    Q_INVOKABLE int passwordStrength(const QString &password) const {
+        QByteArray bytes = password.toUtf8();
+        const std::unique_ptr<pwquality_settings_t, decltype(&pwquality_free_settings)> settings(
+            pwquality_default_settings(), pwquality_free_settings);
+        int score = 0;
+        if (settings && !bytes.contains('\0') &&
+            pwquality_set_int_value(settings.get(), PWQ_SETTING_MIN_LENGTH, 12) == 0) {
+            score = std::max(0, pwquality_check(settings.get(), bytes.constData(), nullptr, nullptr, nullptr));
+        }
+        explicit_bzero(bytes.data(), bytes.size());
+        return score;
+    }
+
     Q_INVOKABLE void refresh() {
+        checkReadiness(false);
+    }
+
+    Q_INVOKABLE void approveBoot() {
+        if (report.value("canApprove").toBool()) checkReadiness(true);
+    }
+
+private:
+    void checkReadiness(bool approve) {
         using namespace first_setup;
         if (checking() || pending()) return;
         statusFd = connectToSetup(first_setup::socketName);
-        if (statusFd < 0 || send(statusFd, readinessRequest, sizeof readinessRequest, MSG_NOSIGNAL)
+        const char *message = approve ? bootApprovalRequest : readinessRequest;
+        if (statusFd < 0 || send(statusFd, message, sizeof readinessRequest, MSG_NOSIGNAL)
                             != sizeof readinessRequest) {
             finishStatus();
             return;
@@ -101,10 +134,11 @@ public:
             }
             finishStatus(QJsonDocument::fromJson(QByteArray(buffer, size)).object().toVariantMap());
         });
-        deadline.start(readinessTimeoutMs);
+        deadline.start(approve ? 30000 : readinessTimeoutMs);
         Q_EMIT requirementsChanged();
     }
 
+public:
     Q_INVOKABLE void cancel() {
         if (fd >= 0) close(fd);
         fd = -1;
@@ -118,10 +152,9 @@ public:
 
     Q_INVOKABLE bool request(const QString &recovery, const QString &account) {
         using namespace first_setup;
-        const bool shortAccount = recovery == account && report.value("recoveryMinimum").toInt() == 6;
-        const int minimum = shortAccount ? 6 : 12;
-        if (pending() || checking() || !available() || recovery.size() < minimum ||
-            recovery.size() > 511 || account.isEmpty() || account.size() > 4096) return false;
+        const auto recoveryLength = recovery.toUcs4().size();
+        if (pending() || checking() || !available() || recoveryLength < 12 ||
+            recoveryLength > 24 || account.isEmpty() || account.size() > 4096) return false;
         int sock = connectToSetup(first_setup::socketName);
         if (sock < 0) return false;
         const bool sent = send(sock, separatePasswords, sizeof separatePasswords, MSG_NOSIGNAL)
@@ -150,6 +183,7 @@ class QuickApplications : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(int stage READ stage NOTIFY changed)
     Q_PROPERTY(int installed READ installed NOTIFY changed)
+    Q_PROPERTY(QStringList applicationNames READ applicationNames CONSTANT)
 
     int fd = -1;
     QSocketNotifier *watcher = nullptr;
@@ -179,14 +213,20 @@ public:
     bool busy() const { return fd >= 0; }
     int stage() const { return currentStage; }
     int installed() const { return installedMask; }
+    QStringList applicationNames() const {
+        QStringList names;
+        for (const auto &application : first_setup::applications)
+            names.push_back(QString::fromUtf8(application.name));
+        return names;
+    }
 
     Q_INVOKABLE bool install(int selection) {
         using namespace first_setup;
         if (busy() || !available() || selection < 1 ||
             !validApplicationSelection(static_cast<unsigned>(selection))) return false;
         fd = connectToSetup(appsSocketName);
-        const char message = static_cast<char>(selection);
-        if (fd < 0 || send(fd, &message, 1, MSG_NOSIGNAL) != 1) {
+        const auto message = encodeApplicationSelection(static_cast<std::uint32_t>(selection));
+        if (fd < 0 || send(fd, message.data(), message.size(), MSG_NOSIGNAL) != ssize_t(message.size())) {
             finish(4);
             return false;
         }
@@ -203,6 +243,7 @@ public:
             }
             switch (state) {
             case 'R': currentStage = 1; break;
+            case 'D': currentStage = 6; break;
             case 'I': currentStage = 2; break;
             case 'S':
                 installedMask |= requestedMask;
@@ -229,6 +270,40 @@ class SetupPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
+    void initializeEngine(QQmlEngine *engine, const char *) override {
+        if (QCoreApplication::applicationName() != QStringLiteral("plasma-setup")) return;
+        auto *appEngine = qobject_cast<QQmlApplicationEngine *>(engine);
+        if (!appEngine) return;
+        connect(appEngine, &QQmlApplicationEngine::objectCreated, this, [](QObject *object) {
+            auto *window = qobject_cast<QQuickWindow *>(object);
+            if (!window) return;
+            const auto *windowContext = qmlContext(window);
+            auto *wizard = windowContext ?
+                qobject_cast<QQuickItem *>(windowContext->objectForName(QStringLiteral("wizard"))) : nullptr;
+            if (!wizard) return;
+            // The stock wizard keeps the wallpaper and the card in separate items.
+            QQuickItem *steps = nullptr;
+            for (auto *child : wizard->childItems()) {
+                const auto *context = qmlContext(child);
+                if (context && context->objectForName(QStringLiteral("stepsComponent")) == child) {
+                    steps = child;
+                    break;
+                }
+            }
+            if (!steps) return;
+            const auto *inputMethod = QGuiApplication::inputMethod();
+            const auto adjust = [window, steps, inputMethod] {
+                const QRectF keyboard = inputMethod->keyboardRectangle();
+                const qreal inset = inputMethod->isVisible() && !keyboard.isEmpty()
+                    ? std::clamp(window->height() - keyboard.top(), qreal{0}, qreal(window->height())) : 0;
+                QQmlProperty::write(steps, QStringLiteral("anchors.bottomMargin"), inset);
+            };
+            connect(inputMethod, &QInputMethod::keyboardRectangleChanged, steps, adjust);
+            connect(inputMethod, &QInputMethod::visibleChanged, steps, adjust);
+            connect(window, &QWindow::heightChanged, steps, adjust);
+            adjust();
+        });
+    }
     void registerTypes(const char *uri) override {
         qmlRegisterType<DiskEnrollment>(uri, 1, 0, "DiskEnrollment");
         qmlRegisterType<QuickApplications>(uri, 1, 0, "QuickApplications");

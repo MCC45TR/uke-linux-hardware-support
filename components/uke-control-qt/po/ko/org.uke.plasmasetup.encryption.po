@@ -86,5 +86,11 @@ msgstr "5분 이내에 설정을 완료하세요. 디스크를 암호화하기 �
 msgid "Set up later"
 msgstr "나중에 설정하세요"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "복구를 위해 내 짧은 계정 비밀번호 사용(보안 수준 낮음)"
+msgid "Weak"
+msgstr "약함"
+
+msgid "Medium"
+msgstr "보통"
+
+msgid "Strong"
+msgstr "강함"

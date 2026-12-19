@@ -86,5 +86,11 @@ msgstr "Përfundoni konfigurimin brenda pesë minutave. Tableti do të riniset p
 msgid "Set up later"
 msgstr "Konfiguro më vonë"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Përdor fjalëkalimin e shkurtër të llogarisë sime për rikuperim (më pak i sigurt)"
+msgid "Weak"
+msgstr "I dobët"
+
+msgid "Medium"
+msgstr "Mesatar"
+
+msgid "Strong"
+msgstr "I fortë"

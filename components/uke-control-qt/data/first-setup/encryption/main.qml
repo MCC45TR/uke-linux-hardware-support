@@ -13,10 +13,13 @@ PlasmaSetupComponents.SetupModule {
     id: page
 
     readonly property int minimumLength: 12
-    readonly property bool accountStrongEnough: validRecoveryPassword(AccountController.password, minimumLength)
-    readonly property bool accountReuseAvailable: enrollment.requirements.recoveryMinimum === 6
-        && validRecoveryPassword(AccountController.password, 6)
-    readonly property bool useAccountPassword: accountStrongEnough || (accountReuseAvailable && reuse.checked)
+    readonly property int maximumLength: 24
+    readonly property bool useAccountPassword: validRecoveryPassword(AccountController.password)
+    readonly property int recoveryLength: Array.from(recovery.text).length
+    readonly property int passwordScore: {
+        const password = useAccountPassword ? AccountController.password : recovery.text
+        return validRecoveryPassword(password) ? enrollment.passwordStrength(password) : 0
+    }
     property bool requestFailed: false
 
     available: !AccountController.hasExistingUsers && enrollment.available
@@ -42,16 +45,9 @@ PlasmaSetupComponents.SetupModule {
         return i18nd("org.uke.plasmasetup.encryption", "Unknown")
     }
 
-    function validRecoveryPassword(password: string, minimum: int): bool {
-        if (password.length < minimum || password.length > 511 || password.includes("\u0000"))
-            return false
-        try {
-            // Match the enrollment protocol's UTF-8 limit, with a minimum in characters.
-            return Array.from(password).length >= minimum
-                && encodeURIComponent(password).replace(/%[0-9A-F]{2}/g, "x").length <= 511
-        } catch (error) {
-            return false
-        }
+    function validRecoveryPassword(password: string): bool {
+        const length = Array.from(password).length
+        return length >= minimumLength && length <= maximumLength && !password.includes("\u0000")
     }
 
     function clearPasswords(): void {
@@ -66,7 +62,6 @@ PlasmaSetupComponents.SetupModule {
         clearPasswords()
         requestFailed = false
         later.checked = false
-        reuse.checked = false
     }
 
     function scheduleEncryption(): void {
@@ -129,9 +124,11 @@ PlasmaSetupComponents.SetupModule {
                         { label: i18nd("org.uke.plasmasetup.encryption", "External power"),
                           state: page.requirementState(enrollment.requirements.power) },
                         { label: i18nd("org.uke.plasmasetup.encryption", "Boot slot %1", "A"),
-                          state: page.requirementState(enrollment.requirements.slotA) },
+                          state: page.requirementState(enrollment.requirements.slotA),
+                          kernel: enrollment.requirements.slotAKernel },
                         { label: i18nd("org.uke.plasmasetup.encryption", "Boot slot %1", "B"),
-                          state: page.requirementState(enrollment.requirements.slotB) },
+                          state: page.requirementState(enrollment.requirements.slotB),
+                          kernel: enrollment.requirements.slotBKernel },
                         { label: i18nd("org.uke.plasmasetup.encryption", "Boot approval"),
                           state: page.requirementState(enrollment.requirements.approval) },
                         { label: i18nd("org.uke.plasmasetup.encryption", "Linux storage"),
@@ -142,6 +139,7 @@ PlasmaSetupComponents.SetupModule {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         text: i18nd("org.uke.plasmasetup.encryption", "%1: %2", modelData.label, modelData.state)
+                            + (typeof modelData.kernel === "string" ? " · " + modelData.kernel : "")
                     }
                 }
             }
@@ -154,28 +152,18 @@ PlasmaSetupComponents.SetupModule {
                     : i18nd("org.uke.plasmasetup.encryption", "Check requirements again")
                 onClicked: enrollment.refresh()
             }
+            Controls.Button {
+                visible: !later.checked && !enrollment.pending && enrollment.requirements.canApprove === true
+                enabled: !enrollment.checking
+                text: i18nd("org.uke.plasmasetup.encryption", "Boot approval")
+                icon.name: "dialog-ok-apply"
+                onClicked: enrollment.approveBoot()
+            }
             Controls.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: i18nd("org.uke.plasmasetup.encryption",
                     "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it.")
-            }
-            Controls.CheckBox {
-                id: reuse
-                objectName: "reuseAccountPassword"
-                Layout.fillWidth: true
-                visible: page.accountReuseAvailable && !page.accountStrongEnough && !enrollment.pending && !later.checked
-                text: i18nd("org.uke.plasmasetup.encryption", "Use my short account password for recovery (less secure)")
-                onToggled: {
-                    page.clearPasswords()
-                    page.requestFailed = false
-                }
-                contentItem: Controls.Label {
-                    leftPadding: reuse.indicator.width + reuse.spacing
-                    text: reuse.text
-                    wrapMode: Text.Wrap
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -198,6 +186,34 @@ PlasmaSetupComponents.SetupModule {
                 onActiveFocusChanged: Qt.callLater(scroll.keepVisible, recovery)
                 onTextEdited: page.requestFailed = false
                 onAccepted: confirmation.forceActiveFocus()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !later.checked && !enrollment.pending && (page.useAccountPassword || recovery.length > 0)
+
+                Controls.ProgressBar {
+                    Layout.fillWidth: true
+                    from: 0
+                    to: 100
+                    value: page.passwordScore
+                    Accessible.name: strengthLabel.text
+                }
+                Controls.Label {
+                    id: strengthLabel
+                    text: {
+                        if (page.passwordScore >= 60)
+                            return i18nd("org.uke.plasmasetup.encryption", "Strong")
+                        if (page.passwordScore >= 30)
+                            return i18nd("org.uke.plasmasetup.encryption", "Medium")
+                        return i18nd("org.uke.plasmasetup.encryption", "Weak")
+                    }
+                }
+            }
+            Controls.Label {
+                visible: recovery.visible
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                text: page.recoveryLength + " / " + page.maximumLength
             }
             Kirigami.PasswordField {
                 id: confirmation
@@ -227,7 +243,7 @@ PlasmaSetupComponents.SetupModule {
                 enabled: enrollment.pending || (!enrollment.checking
                     && enrollment.requirements.ready !== false
                     && (page.useAccountPassword
-                        || (page.validRecoveryPassword(recovery.text, page.minimumLength) && recovery.text === confirmation.text)))
+                        || (page.validRecoveryPassword(recovery.text) && recovery.text === confirmation.text)))
                 text: enrollment.pending
                     ? i18nd("org.uke.plasmasetup.encryption", "Cancel encryption")
                     : i18nd("org.uke.plasmasetup.encryption", "Encrypt after setup")

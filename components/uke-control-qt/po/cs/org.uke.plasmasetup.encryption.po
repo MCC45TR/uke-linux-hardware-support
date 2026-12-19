@@ -86,5 +86,11 @@ msgstr "Dokončete nastavení do pěti minut. Tablet se restartuje, aby se disk 
 msgid "Set up later"
 msgstr "Nastavit později"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "K obnovení použít mé krátké heslo k účtu (méně bezpečné)"
+msgid "Weak"
+msgstr "Slabé"
+
+msgid "Medium"
+msgstr "Střední"
+
+msgid "Strong"
+msgstr "Silné"

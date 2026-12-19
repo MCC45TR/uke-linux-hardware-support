@@ -86,5 +86,11 @@ msgstr "Ολοκληρώστε τη ρύθμιση μέσα σε πέντε λε
 msgid "Set up later"
 msgstr "Ρύθμιση αργότερα"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Χρήση του σύντομου κωδικού πρόσβασης του λογαριασμού μου για ανάκτηση (λιγότερο ασφαλής)"
+msgid "Weak"
+msgstr "Αδύναμος"
+
+msgid "Medium"
+msgstr "Μέτριος"
+
+msgid "Strong"
+msgstr "Ισχυρός"

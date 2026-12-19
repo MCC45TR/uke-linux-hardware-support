@@ -86,5 +86,11 @@ msgstr "Završite podešavanje u roku od pet minuta. Tablet će se ponovo pokren
 msgid "Set up later"
 msgstr "Podesite kasnije"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Koristi kratku lozinku naloga za oporavak (manje bezbjedno)"
+msgid "Weak"
+msgstr "Slaba"
+
+msgid "Medium"
+msgstr "Srednja"
+
+msgid "Strong"
+msgstr "Jaka"

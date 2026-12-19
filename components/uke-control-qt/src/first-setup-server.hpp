@@ -71,7 +71,7 @@ inline ssize_t receive(int fd, char *bytes, size_t capacity) {
     return length > 0 && static_cast<size_t>(length) < capacity ? length : -1;
 }
 
-inline bool validRecovery(std::string_view password, size_t minimum = 12) {
+inline bool validRecovery(std::string_view password, size_t minimum = 12, size_t maximum = 511) {
     if (password.size() < minimum || password.size() > 511) return false;
     const locale_t utf8 = newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
     if (!utf8) return false;
@@ -90,7 +90,7 @@ inline bool validRecovery(std::string_view password, size_t minimum = 12) {
     }
     uselocale(previous);
     freelocale(utf8);
-    return password.empty() && characters >= minimum;
+    return password.empty() && characters >= minimum && characters <= maximum;
 }
 
 // The setup account is created only when Plasma completes the wizard.

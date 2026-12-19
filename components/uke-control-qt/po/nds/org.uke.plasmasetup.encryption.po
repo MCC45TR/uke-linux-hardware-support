@@ -86,5 +86,11 @@ msgstr "Maak dat Inrichten binnen fief Minuten fardig. Dat Tablett start nieg, √
 msgid "Set up later"
 msgstr "Later inrichten"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Dat korte Konto-Passwoort f√∂r de Wedderherstellen bruken (weniger seker)"
+msgid "Weak"
+msgstr "Swach"
+
+msgid "Medium"
+msgstr "Middel"
+
+msgid "Strong"
+msgstr "Stark"

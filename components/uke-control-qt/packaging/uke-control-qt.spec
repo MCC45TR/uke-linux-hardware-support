@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.89.0
+Version:        1.90.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -30,6 +30,7 @@ Provides:       uke-control-qt = %{version}-%{release}
 Obsoletes:      uke-control-qt < 1.0.0-3
 BuildRequires:  gcc-c++
 BuildRequires:  pam-devel
+BuildRequires:  pkgconfig(pwquality)
 BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/default)
@@ -196,8 +197,8 @@ test "$status" -eq 75
 jq -e '."X-KDE-Weight" < 190 and .KPlugin.Id == "org.uke.plasmasetup.apps"' %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/metadata.json
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/contents/ui/main.qml
 test -L %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
-test -s %{buildroot}%{_datadir}/uke-control-qt/first-setup/kwinrulesrc
-test -s %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.d/30-uke-setup-geometry.conf
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
+test ! -e %{buildroot}%{_datadir}/uke-control-qt/first-setup/kwinrulesrc
 %{buildroot}%{_bindir}/uke-o82-white-balance --self-test
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 grep -Fx NoDisplay=true %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
@@ -306,11 +307,9 @@ done
 %{_libexecdir}/uke-control-qt/first-setup-apps
 %{_datadir}/plasma/packages/org.uke.plasmasetup.apps/
 %{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.apps.mo
-%{_datadir}/uke-control-qt/first-setup/
 %{_prefix}/lib/systemd/system/uke-first-apps.socket
 %{_prefix}/lib/systemd/system/uke-first-apps@.service
 %{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
-%{_prefix}/lib/systemd/system/plasma-setup.service.d/30-uke-setup-geometry.conf
 %{_libdir}/qt6/qml/org/uke/FirstSetup/
 %{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/
 %{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.encryption.mo
@@ -346,6 +345,11 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 19 2026 Uke Maintainers - 1.90.0-1
+- Keep Plasma Setup fullscreen and resize its wizard card for the keyboard.
+- Offer 30 optional applications with download and installation progress.
+- Report password strength and verify initial boot approval through the kernel updater.
+
 * Sat Dec 19 2026 Uke Maintainers - 1.89.0-1
 - Offer five optional applications at the end of Plasma Setup.
 - Resize the setup window to the available area when the on-screen keyboard opens.

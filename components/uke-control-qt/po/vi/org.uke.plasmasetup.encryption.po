@@ -86,5 +86,11 @@ msgstr "Hoàn tất thiết lập trong vòng năm phút. Máy tính bảng sẽ
 msgid "Set up later"
 msgstr "Thiết lập sau"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Sử dụng mật khẩu tài khoản ngắn của tôi để khôi phục (kém an toàn hơn)"
+msgid "Weak"
+msgstr "Yếu"
+
+msgid "Medium"
+msgstr "Trung bình"
+
+msgid "Strong"
+msgstr "Mạnh"

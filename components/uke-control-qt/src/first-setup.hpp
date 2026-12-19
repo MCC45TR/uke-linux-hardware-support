@@ -18,6 +18,7 @@ constexpr char enabled[] = "/etc/uke-first-encryption";
 constexpr int timeoutSeconds = 300;
 constexpr int readinessTimeoutMs = 8000;
 constexpr char readinessRequest[] = {0, 'S'};
+constexpr char bootApprovalRequest[] = {0, 'A'};
 constexpr char separatePasswords[] = {0, 'E'};
 
 

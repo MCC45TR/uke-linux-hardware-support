@@ -86,5 +86,11 @@ msgstr "五分钟内完成设置。平板电脑将重新启动以加密磁盘。
 msgid "Set up later"
 msgstr "稍后设置"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "使用我的短帐户密码进行恢复（安全性较低）"
+msgid "Weak"
+msgstr "弱"
+
+msgid "Medium"
+msgstr "中"
+
+msgid "Strong"
+msgstr "强"

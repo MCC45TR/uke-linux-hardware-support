@@ -86,5 +86,11 @@ msgstr "पञ्चनिमेषेषु सेटअपं समाप्�
 msgid "Set up later"
 msgstr "पश्चात् स्थापयतु"
 
-msgid "Use my short account password for recovery (less secure)"
-msgstr "पुनर्प्राप्त्यर्थं मम लघुलेखगुप्तशब्दस्य उपयोगं कुर्वन्तु (अल्पसुरक्षितम्)"
+msgid "Weak"
+msgstr "दुर्बलम्"
+
+msgid "Medium"
+msgstr "मध्यमम्"
+
+msgid "Strong"
+msgstr "प्रबलम्"
