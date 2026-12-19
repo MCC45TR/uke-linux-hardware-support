@@ -85,3 +85,6 @@ msgstr "Avsluta installationen inom fem minuter. Surfplattan startar om för att
 
 msgid "Set up later"
 msgstr "Ställ in senare"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Använd mitt korta kontolösenord för återställning (mindre säkert)"

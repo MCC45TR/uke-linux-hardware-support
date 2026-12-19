@@ -85,3 +85,6 @@ msgstr "ஐந்து நிமிடங்களுக்குள் அம�
 
 msgid "Set up later"
 msgstr "பின்னர் அமைக்கவும்"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "மீட்டெடுக்க எனது குறுகிய கணக்கின் கடவுச்சொல்லைப் பயன்படுத்தவும் (குறைவான பாதுகாப்பு)"

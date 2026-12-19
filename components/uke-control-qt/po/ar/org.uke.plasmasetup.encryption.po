@@ -85,3 +85,6 @@ msgstr "قم بإنهاء الإعداد خلال خمس دقائق. سيتم إ
 
 msgid "Set up later"
 msgstr "قم بالإعداد لاحقًا"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "استخدم كلمة مرور حسابي القصيرة للاسترداد (أقل أمانًا)"

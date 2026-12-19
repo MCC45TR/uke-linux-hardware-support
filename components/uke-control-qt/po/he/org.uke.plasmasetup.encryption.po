@@ -85,3 +85,6 @@ msgstr "סיים את ההגדרה תוך חמש דקות. הטאבלט יופע
 
 msgid "Set up later"
 msgstr "הגדר מאוחר יותר"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "השתמש בסיסמת החשבון הקצרה שלי לשחזור (פחות מאובטח)"

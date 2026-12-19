@@ -13,7 +13,10 @@ PlasmaSetupComponents.SetupModule {
     id: page
 
     readonly property int minimumLength: 12
-    readonly property bool useAccountPassword: validRecoveryPassword(AccountController.password)
+    readonly property bool accountStrongEnough: validRecoveryPassword(AccountController.password, minimumLength)
+    readonly property bool accountReuseAvailable: enrollment.requirements.recoveryMinimum === 6
+        && validRecoveryPassword(AccountController.password, 6)
+    readonly property bool useAccountPassword: accountStrongEnough || (accountReuseAvailable && reuse.checked)
     property bool requestFailed: false
 
     available: !AccountController.hasExistingUsers && enrollment.available
@@ -39,12 +42,12 @@ PlasmaSetupComponents.SetupModule {
         return i18nd("org.uke.plasmasetup.encryption", "Unknown")
     }
 
-    function validRecoveryPassword(password: string): bool {
-        if (password.length < minimumLength || password.length > 511 || password.includes("\u0000"))
+    function validRecoveryPassword(password: string, minimum: int): bool {
+        if (password.length < minimum || password.length > 511 || password.includes("\u0000"))
             return false
         try {
             // Match the enrollment protocol's UTF-8 limit, with a minimum in characters.
-            return Array.from(password).length >= minimumLength
+            return Array.from(password).length >= minimum
                 && encodeURIComponent(password).replace(/%[0-9A-F]{2}/g, "x").length <= 511
         } catch (error) {
             return false
@@ -63,6 +66,7 @@ PlasmaSetupComponents.SetupModule {
         clearPasswords()
         requestFailed = false
         later.checked = false
+        reuse.checked = false
     }
 
     function scheduleEncryption(): void {
@@ -156,6 +160,23 @@ PlasmaSetupComponents.SetupModule {
                 text: i18nd("org.uke.plasmasetup.encryption",
                     "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it.")
             }
+            Controls.CheckBox {
+                id: reuse
+                objectName: "reuseAccountPassword"
+                Layout.fillWidth: true
+                visible: page.accountReuseAvailable && !page.accountStrongEnough && !enrollment.pending && !later.checked
+                text: i18nd("org.uke.plasmasetup.encryption", "Use my short account password for recovery (less secure)")
+                onToggled: {
+                    page.clearPasswords()
+                    page.requestFailed = false
+                }
+                contentItem: Controls.Label {
+                    leftPadding: reuse.indicator.width + reuse.spacing
+                    text: reuse.text
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
             Controls.Label {
                 Layout.fillWidth: true
                 visible: !later.checked
@@ -206,7 +227,7 @@ PlasmaSetupComponents.SetupModule {
                 enabled: enrollment.pending || (!enrollment.checking
                     && enrollment.requirements.ready !== false
                     && (page.useAccountPassword
-                        || (page.validRecoveryPassword(recovery.text) && recovery.text === confirmation.text)))
+                        || (page.validRecoveryPassword(recovery.text, page.minimumLength) && recovery.text === confirmation.text)))
                 text: enrollment.pending
                     ? i18nd("org.uke.plasmasetup.encryption", "Cancel encryption")
                     : i18nd("org.uke.plasmasetup.encryption", "Encrypt after setup")

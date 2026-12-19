@@ -85,3 +85,6 @@ msgstr "Completa le configuration intra cinque minutas. Le tabletta se reinitiar
 
 msgid "Set up later"
 msgstr "Configurar plus tarde"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Usar mi curte contrasigno de conto pro recuperation (minus secur)"

@@ -85,3 +85,6 @@ msgstr "Viimeistele asennus viiden minuutin kuluessa. Tabletti käynnistyy uudel
 
 msgid "Set up later"
 msgstr "Määritä myöhemmin"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Käytä lyhyttä tilin salasanaa palautukseen (vähemmän turvallinen)"

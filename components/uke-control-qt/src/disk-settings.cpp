@@ -24,7 +24,7 @@ void Settings::convertRoot(bool encrypt, const QString &password, bool confirmed
             (encrypt && row.value("filesystem").toString() != "ext4")) return;
         ++roots;
     }
-    if (roots != 1 || password.size() < 12 || password.size() > 512 || password.contains(QChar::Null)) return;
+    if (roots != 1 || password.size() < (encrypt ? 12 : 6) || password.size() > 512 || password.contains(QChar::Null)) return;
     diskBusy_ = true;
     diskResult_.clear();
     auto *job = new QProcess(this);

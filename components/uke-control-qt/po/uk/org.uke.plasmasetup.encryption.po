@@ -85,3 +85,6 @@ msgstr "Завершіть налаштування протягом п’яти
 
 msgid "Set up later"
 msgstr "Налаштувати пізніше"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Використовувати мій короткий пароль облікового запису для відновлення (менш безпечний)"

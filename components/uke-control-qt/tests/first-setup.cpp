@@ -6,6 +6,7 @@ int main() {
     using namespace first_setup;
     if (!validRecovery("fixture-only") || !validRecovery("αβγδεζηθικλμ") ||
         validRecovery("short6") || validRecovery("αβγδεζ") ||
+        !validRecovery("short6", 6) || !validRecovery("αβγδεζ", 6) || validRecovery("short", 6) ||
         validRecovery("valid-length-\xff") ||
         validRecovery(std::string_view("valid-length-\0tail", 18))) return 6;
     int channel[2]{};

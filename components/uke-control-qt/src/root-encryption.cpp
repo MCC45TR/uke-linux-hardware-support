@@ -36,7 +36,12 @@ int respond(int count, const pam_message **messages, pam_response **reply, void 
     return PAM_SUCCESS;
 }
 
-bool setupReadiness(int statusFd, bool *lowerChargeLimit = nullptr) {
+struct SetupPolicy {
+    bool conversionMode = false;
+    size_t accountMinimum = 12;
+};
+
+bool setupReadiness(int statusFd, SetupPolicy *policy = nullptr) {
     FILE *command = popen("/usr/libexec/uke-control-qt/first-setup-ready --status", "re");
     if (!command) return false;
     char status[2048]{};
@@ -52,8 +57,13 @@ bool setupReadiness(int statusFd, bool *lowerChargeLimit = nullptr) {
                                   static_cast<int>(size), status);
         return false;
     }
-    if (lowerChargeLimit)
-        *lowerChargeLimit = std::string_view(status, size).starts_with("{\"minimum\":30,");
+    if (policy) {
+        const std::string_view report(status, size);
+        policy->conversionMode = report.starts_with("{\"minimum\":30,");
+        if (policy->conversionMode &&
+            report.starts_with("{\"minimum\":30,\"recoveryMinimum\":6,"))
+            policy->accountMinimum = 6;
+    }
     return true;
 }
 
@@ -90,7 +100,7 @@ int main(int argc, char **argv) {
     if (setrlimit(RLIMIT_CORE, &limit) || prctl(PR_SET_DUMPABLE, 0) ||
         mlock(&input, sizeof input)) return 1;
     size_t size = 0;
-    bool lowerChargeLimit = false;
+    SetupPolicy policy;
     if (setup) {
         using namespace first_setup;
         if (!authorized(0)) return 75;
@@ -98,7 +108,7 @@ int main(int argc, char **argv) {
         if (n == static_cast<ssize_t>(sizeof readinessRequest) &&
             memcmp(input.bytes, readinessRequest, sizeof readinessRequest) == 0)
             return setupReadiness(0) ? 0 : 75;
-        if (n < 0 || !setupReadiness(-1, &lowerChargeLimit)) return 75;
+        if (n < 0 || !setupReadiness(-1, &policy)) return 75;
         if (n == static_cast<ssize_t>(sizeof separatePasswords) &&
             memcmp(input.bytes, separatePasswords, sizeof separatePasswords) == 0) {
             if (mlock(&accountPassword, sizeof accountPassword)) return 75;
@@ -110,8 +120,10 @@ int main(int argc, char **argv) {
             if (mlock(&accountPassword, sizeof accountPassword)) return 75;
             memcpy(accountPassword.bytes, input.bytes, n);
         }
-        if (n < 0 || !validRecovery({input.bytes, static_cast<size_t>(n)}) ||
-            !finishEnrollment(0)) return 75;
+        if (n < 0) return 75;
+        const std::string_view recovery(input.bytes, static_cast<size_t>(n));
+        const size_t minimum = recovery == accountPassword.bytes ? policy.accountMinimum : 12;
+        if (!validRecovery(recovery, minimum) || !finishEnrollment(0)) return 75;
         size = static_cast<size_t>(n);
     } else while (size < sizeof input.bytes) {
         ssize_t n = read(0, input.bytes + size, sizeof(input.bytes)-size);
@@ -120,7 +132,9 @@ int main(int argc, char **argv) {
         if (!n) break;
         size += n;
     }
-    if (size < 12 || size > 4096 || memchr(input.bytes, 0, size)) return 75;
+    const size_t minimum = setup ? policy.accountMinimum : (action == "decrypt" ? 6u : 12u);
+    if (size < minimum ||
+        size > 4096 || memchr(input.bytes, 0, size)) return 75;
     if (action == "encrypt" &&
         !confirmAccount(setup ? accountPassword : input, setup ? "1000" : getenv("PKEXEC_UID"))) return 75;
     explicit_bzero(accountPassword.bytes, sizeof accountPassword.bytes);
@@ -129,6 +143,6 @@ int main(int argc, char **argv) {
         close(pipefd[1]) || dup2(pipefd[0], 0) < 0 || close(pipefd[0])) return 1;
     explicit_bzero(input.bytes, sizeof input.bytes);
     if (clearenv()) return 1;
-    execl(tool.c_str(), tool.c_str(), lowerChargeLimit ? "encrypt-first-setup" : action.data(), nullptr);
+    execl(tool.c_str(), tool.c_str(), policy.conversionMode ? "encrypt-first-setup" : action.data(), nullptr);
     return 1;
 }

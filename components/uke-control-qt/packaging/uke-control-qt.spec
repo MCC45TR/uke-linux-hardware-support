@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.88.4
+Version:        1.88.5
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -326,6 +326,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 19 2026 Uke Maintainers - 1.88.5-1
+- Allow explicit reuse of a six-character account password for disk recovery on compatible kernels.
+- Allow decryption using the original short recovery password.
+
 * Sat Dec 19 2026 Uke Maintainers - 1.88.4-1
 - Let Plasma Setup enroll a separate disk recovery password when the account password is too short.
 - Ship the compact enrollment page and its KDE translations in the existing Qt package.

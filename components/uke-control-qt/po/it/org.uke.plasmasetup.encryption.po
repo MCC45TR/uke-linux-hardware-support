@@ -85,3 +85,6 @@ msgstr "Completa la configurazione entro cinque minuti. Il tablet si riavvierà 
 
 msgid "Set up later"
 msgstr "Configura più tardi"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Utilizza la password breve del mio account per il ripristino (meno sicuro)"

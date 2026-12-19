@@ -116,7 +116,9 @@ public:
 
     Q_INVOKABLE bool request(const QString &recovery, const QString &account) {
         using namespace first_setup;
-        if (pending() || checking() || !available() || recovery.size() < 12 ||
+        const bool shortAccount = recovery == account && report.value("recoveryMinimum").toInt() == 6;
+        const int minimum = shortAccount ? 6 : 12;
+        if (pending() || checking() || !available() || recovery.size() < minimum ||
             recovery.size() > 511 || account.isEmpty() || account.size() > 4096) return false;
         int sock = connectToEnrollment();
         if (sock < 0) return false;

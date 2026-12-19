@@ -85,3 +85,6 @@ msgstr "Críochnaigh an socrú laistigh de chúig nóiméad. Atosóidh an tablet
 
 msgid "Set up later"
 msgstr "Socraigh níos déanaí"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Úsáid mo phasfhocal gearrchuntais le hathshlánú (nach bhfuil chomh slán)"

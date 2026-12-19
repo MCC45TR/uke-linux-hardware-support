@@ -85,3 +85,6 @@ msgstr "بەش مىنۇت ئىچىدە تەڭشەشنى تاماملاڭ. بۇ �
 
 msgid "Set up later"
 msgstr "كېيىن تەڭشەڭ"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "ئەسلىگە كەلتۈرۈش ئۈچۈن قىسقا ھېسابات پارولىمنى ئىشلىتىڭ (بىخەتەر ئەمەس)"

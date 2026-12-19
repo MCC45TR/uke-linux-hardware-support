@@ -93,7 +93,7 @@ TileGrid {
             echoMode: TextInput.Password
             maximumLength: 512
             inputMethodHints: Qt.ImhHiddenText | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
-            description: i18n("At least 12 characters")
+            description: encryption.removing ? i18n("Disk recovery password") : i18n("At least 12 characters")
         }
         FormCard.FormCheckDelegate {
             id: consent
@@ -103,7 +103,7 @@ TileGrid {
         FormCard.FormButtonDelegate {
             objectName: "confirmRootConversion"
             text: encryption.removing ? i18n("Decrypt and restart") : i18n("Encrypt and restart")
-            enabled: consent.checked && password.text.length >= 12 && panel.available
+            enabled: consent.checked && password.text.length >= (encryption.removing ? 6 : 12) && panel.available
                      && !panel.disk.busy && encryption.removing === panel.encrypted
             onClicked: {
                 panel.settings.convertRoot(!encryption.removing, password.text, consent.checked)

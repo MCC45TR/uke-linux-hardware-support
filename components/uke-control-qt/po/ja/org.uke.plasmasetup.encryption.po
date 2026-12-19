@@ -85,3 +85,6 @@ msgstr "セットアップは 5 分以内に完了します。タブレットが
 
 msgid "Set up later"
 msgstr "後で設定する"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "短いアカウントパスワードを復旧に使用する（安全性が低下します）"

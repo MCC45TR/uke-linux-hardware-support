@@ -85,3 +85,6 @@ msgstr "Finalizați configurarea în cinci minute. Tableta va reporni pentru a c
 
 msgid "Set up later"
 msgstr "Configurați mai târziu"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Folosiți parola scurtă a contului meu pentru recuperare (mai puțin sigură)"

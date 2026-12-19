@@ -85,3 +85,6 @@ msgstr "o pini e pali open lon tenpo lili luka. ilo lipu li open sin li len e po
 
 msgid "Set up later"
 msgstr "o pali lon tenpo kama"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "o kepeken nimi len lili pi jan tawa open sin (awen lili)"

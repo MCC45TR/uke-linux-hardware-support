@@ -8,7 +8,7 @@
     "Icon": "view-media-equalizer-symbolic",
     "Category": "System Information",
     "License": "GPL-3.0-or-later",
-    "Version": "1.88.4",
+    "Version": "1.88.5",
     "EnabledByDefault": true,
     "Authors": [{"Name": "Senemos Maintainers"}]
   },

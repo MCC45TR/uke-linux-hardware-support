@@ -85,3 +85,6 @@ msgstr "Finalitzeu la configuració en cinc minuts. La tauleta es reiniciarà pe
 
 msgid "Set up later"
 msgstr "Configura més tard"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Usa la contrasenya curta del compte per a la recuperació (menys segur)"

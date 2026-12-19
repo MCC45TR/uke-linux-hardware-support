@@ -11,10 +11,13 @@ exec </dev/null
 
 release=$(uname -r)
 minimum=80
+recovery_minimum=12
 policy=/usr/libexec/senemos-uke/$release/root-policy
 if [[ -f $policy && ! -L $policy ]]; then
     minimum_from_kernel=$(bash "$policy" --minimum-charge encrypt-first-setup 2>/dev/null) || minimum_from_kernel=
     [[ $minimum_from_kernel != 30 ]] || minimum=30
+    minimum_from_kernel=$(bash "$policy" --minimum-recovery-length encrypt-first-setup 2>/dev/null) || minimum_from_kernel=
+    [[ $minimum_from_kernel != 6 || $minimum != 30 ]] || recovery_minimum=6
 fi
 
 capacity=null
@@ -71,9 +74,9 @@ approval=$(jq -c --arg release "$release" '
     end
 ' <<<"$status")
 
-report=$(jq -cn --argjson minimum "$minimum" --argjson battery "$capacity" --argjson power "$power" \
+report=$(jq -cn --argjson minimum "$minimum" --argjson recovery_minimum "$recovery_minimum" --argjson battery "$capacity" --argjson power "$power" \
     --argjson a "$slot_a" --argjson b "$slot_b" --argjson approval "$approval" --argjson root "$root" '
-    {minimum:$minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
+    {minimum:$minimum, recoveryMinimum:$recovery_minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
      ready:($battery != null and $battery >= $minimum and $power == true and $a == true and
             $b == true and $approval == true and $root == true)}
 ')

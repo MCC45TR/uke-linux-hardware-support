@@ -85,3 +85,6 @@ msgstr "დაასრულეთ დაყენება ხუთ წუთ
 
 msgid "Set up later"
 msgstr "მოგვიანებით დააყენეთ"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "გამოიყენეთ ჩემი ანგარიშის მოკლე პაროლი აღდგენისთვის (ნაკლებად უსაფრთხო)"

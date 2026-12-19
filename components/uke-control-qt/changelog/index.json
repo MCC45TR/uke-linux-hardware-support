@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.88.5",
+      "date": "2026-12-19",
+      "summary": "Optional short disk recovery passwords",
+      "changes": [
+        "On compatible kernels, explicitly choose your account password of six or more characters for disk recovery.",
+        "Use the original short recovery password when decrypting a disk."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.88.4",
       "date": "2026-12-19",
       "summary": "Disk encryption in Plasma Setup",

@@ -85,3 +85,6 @@ msgstr "Dokončite nastavenie do piatich minút. Tablet sa reštartuje, aby sa z
 
 msgid "Set up later"
 msgstr "Nastaviť neskôr"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Na obnovenie použiť moje krátke heslo účtu (menej bezpečné)"

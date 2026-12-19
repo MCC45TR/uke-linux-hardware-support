@@ -85,3 +85,6 @@ msgstr "نصب را در عرض پنج دقیقه تمام کنید. تبلت ب
 
 msgid "Set up later"
 msgstr "بعداً تنظیم کنید"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "از گذرواژه کوتاه حساب من برای بازیابی استفاده کنید (ایمن تر)"

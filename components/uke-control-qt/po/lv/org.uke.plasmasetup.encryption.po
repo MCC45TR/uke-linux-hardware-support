@@ -85,3 +85,6 @@ msgstr "Pabeidziet iestatīšanu piecu minūšu laikā. Planšetdators tiks rest
 
 msgid "Set up later"
 msgstr "Iestatīt vēlāk"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Atkopšanai izmantot manu īso konta paroli (mazāk droša)"

@@ -85,3 +85,6 @@ msgstr "Selesaikan penyiapan dalam waktu lima menit. Tablet akan memulai ulang u
 
 msgid "Set up later"
 msgstr "Siapkan nanti"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Gunakan kata sandi akun pendek saya untuk pemulihan (kurang aman)"

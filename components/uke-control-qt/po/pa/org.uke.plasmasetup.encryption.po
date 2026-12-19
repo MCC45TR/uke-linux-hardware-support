@@ -85,3 +85,6 @@ msgstr "ਪੰਜ ਮਿੰਟਾਂ ਵਿੱਚ ਸੈੱਟਅੱਪ ਪੂ�
 
 msgid "Set up later"
 msgstr "ਬਾਅਦ ਵਿੱਚ ਸੈੱਟਅੱਪ ਕਰੋ"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "ਰਿਕਵਰੀ ਲਈ ਮੇਰੇ ਛੋਟੇ ਖਾਤੇ ਦੇ ਪਾਸਵਰਡ ਦੀ ਵਰਤੋਂ ਕਰੋ (ਘੱਟ ਸੁਰੱਖਿਅਤ)"

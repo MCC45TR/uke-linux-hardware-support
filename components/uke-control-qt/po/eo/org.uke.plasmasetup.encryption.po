@@ -85,3 +85,6 @@ msgstr "Finu aranĝon ene de kvin minutoj. La tablojdo rekomencos por ĉifri la 
 
 msgid "Set up later"
 msgstr "Agordu poste"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Uzu mian mallongan kontan pasvorton por reakiro (malpli sekura)"

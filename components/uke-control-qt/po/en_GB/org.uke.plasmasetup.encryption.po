@@ -85,3 +85,6 @@ msgstr "Finish setup within five minutes. The tablet will restart to encrypt the
 
 msgid "Set up later"
 msgstr "Set up later"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Use my short account password for recovery (less secure)"

@@ -85,3 +85,6 @@ msgstr "पांच मिनट के भीतर सेटअप समा�
 
 msgid "Set up later"
 msgstr "बाद में सेट करें"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "पुनर्प्राप्ति के लिए मेरे लघु खाता पासवर्ड का उपयोग करें (कम सुरक्षित)"

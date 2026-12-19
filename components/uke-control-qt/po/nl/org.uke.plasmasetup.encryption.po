@@ -85,3 +85,6 @@ msgstr "Voltooi de installatie binnen vijf minuten. De tablet wordt opnieuw opge
 
 msgid "Set up later"
 msgstr "Later instellen"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Gebruik mijn korte accountwachtwoord voor herstel (minder veilig)"

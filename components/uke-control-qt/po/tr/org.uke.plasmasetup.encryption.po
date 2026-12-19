@@ -85,3 +85,6 @@ msgstr "Kurulumu beş dakika içinde tamamlayın. Tablet diski şifrelemek için
 
 msgid "Set up later"
 msgstr "Sonra şifrele"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Kısa hesap parolamı kurtarmada kullan (daha az güvenli)"

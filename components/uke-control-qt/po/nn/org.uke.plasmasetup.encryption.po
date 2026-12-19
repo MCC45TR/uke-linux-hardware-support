@@ -85,3 +85,6 @@ msgstr "Fullfør oppsettet innan fem minutt. Nettbrettet startar på nytt for å
 
 msgid "Set up later"
 msgstr "Set opp seinare"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Bruk det korte kontopassordet til gjenoppretting (mindre sikkert)"

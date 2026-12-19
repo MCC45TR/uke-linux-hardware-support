@@ -85,3 +85,6 @@ msgstr "അഞ്ച് മിനിറ്റിനുള്ളിൽ സജ്�
 
 msgid "Set up later"
 msgstr "പിന്നീട് സജ്ജീകരിക്കുക"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "വീണ്ടെടുക്കലിനായി എൻ്റെ ഹ്രസ്വ അക്കൗണ്ട് പാസ്‌വേഡ് ഉപയോഗിക്കുക (സുരക്ഷ കുറവാണ്)"
