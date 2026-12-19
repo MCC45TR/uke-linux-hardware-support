@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: tg\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Тайёр"
+
+msgid "Not ready"
+msgstr "Тайёр нест"
+
+msgid "Unknown"
+msgstr "Номаълум"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "То ба охир расидани рамзгузорӣ планшетро дар васл нигоҳ доред."
+
+msgid "Battery"
+msgstr "Батарея"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · ҳадди ақал %2%"
+
+msgid "External power"
+msgstr "Қувваи беруна"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Ковокии пурборкунандаи %1"
+
+msgid "Boot approval"
+msgstr "Тасдиқи боркунӣ"
+
+msgid "Linux storage"
+msgstr "Нигоҳдории Linux"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Тафтиши талабот…"
+
+msgid "Check requirements again"
+msgstr "Талаботро бори дигар тафтиш кунед"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Калиди сахтафзор Linux-ро ҳангоми оғозёбӣ мекушояд. Бо боркунаки кушодашуда, системаи дигар метавонад онро дархост кунад."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Пароли ҳисоби ҷории худро барои барқарорсозии диск захира кунед, ҳатто агар шумо онро дертар иваз кунед."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Ин пароли барқароркуниро захира кунед. Ақаллан аломатҳои %1-ро истифода баред."
+
+msgid "Recovery password"
+msgstr "Пароли барқарорсозӣ"
+
+msgid "Confirm recovery password"
+msgstr "Рамзи барқароркуниро тасдиқ кунед"
+
+msgid "Passwords must match"
+msgstr "Паролҳо бояд мувофиқат кунанд"
+
+msgid "Cancel encryption"
+msgstr "Рамзгузориро бекор кунед"
+
+msgid "Encrypt after setup"
+msgstr "Пас аз насб рамзгузорӣ кунед"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Рамзгузорӣ ба нақша гирифта нашудааст. Талаботро тафтиш кунед ва бори дигар кӯшиш кунед."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Танзимотро дар давоми панҷ дақиқа анҷом диҳед. Планшет барои рамзгузории диск бозоғоз мешавад."
+
+msgid "Set up later"
+msgstr "Баъдтар насб кунед"

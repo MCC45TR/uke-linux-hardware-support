@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: nds\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Praat"
+
+msgid "Not ready"
+msgstr "Nich praat"
+
+msgid "Unknown"
+msgstr "Nich bekannt"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Laat dat Tablett an’n Strööm, bet dat Verslöteln afslaten is."
+
+msgid "Battery"
+msgstr "Batterie"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1 % · tominnst %2 %"
+
+msgid "External power"
+msgstr "Extern Strööm"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Startslot %1"
+
+msgid "Boot approval"
+msgstr "Startfreegaav"
+
+msgid "Linux storage"
+msgstr "Linux-Spieker"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Vörutsetten warrt pröövt…"
+
+msgid "Check requirements again"
+msgstr "Vörutsetten nochmaal pröven"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "De Hardware-Slötel maakt Linux bi’t Starten apen. Wenn de Startlader nich afslaten is, kann en anner Systeem den Slötel anfragen."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Wohr dat aktuelle Passwoort vun Dien Konto för de Wedderherstellen vun de Fastplaat, ok wenn Du dat later ännerst."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Wohr dit Wedderherstell-Passwoort op. Bruuk tominnst %1 Tekens."
+
+msgid "Recovery password"
+msgstr "Wedderherstell-Passwoort"
+
+msgid "Confirm recovery password"
+msgstr "Wedderherstell-Passwoort bestätigen"
+
+msgid "Passwords must match"
+msgstr "De Passwöör mööt liek wesen"
+
+msgid "Cancel encryption"
+msgstr "Verslöteln afbreken"
+
+msgid "Encrypt after setup"
+msgstr "Na’t Inrichten verslöteln"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Dat Verslöteln lett sik nich planen. Prööv de Vörutsetten un versöök dat nochmaal."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Maak dat Inrichten binnen fief Minuten fardig. Dat Tablett start nieg, üm de Fastplaat to verslöteln."
+
+msgid "Set up later"
+msgstr "Later inrichten"

@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: ta\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "தயார்"
+
+msgid "Not ready"
+msgstr "தயாராக இல்லை"
+
+msgid "Unknown"
+msgstr "தெரியவில்லை"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "குறியாக்கம் முடியும் வரை டேப்லெட்டை செருகவும்."
+
+msgid "Battery"
+msgstr "பேட்டரி"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · குறைந்தபட்சம் %2%"
+
+msgid "External power"
+msgstr "வெளிப்புற சக்தி"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "பூட் ஸ்லாட் %1"
+
+msgid "Boot approval"
+msgstr "துவக்க ஒப்புதல்"
+
+msgid "Linux storage"
+msgstr "லினக்ஸ் சேமிப்பு"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "தேவைகளைச் சரிபார்க்கிறது…"
+
+msgid "Check requirements again"
+msgstr "தேவைகளை மீண்டும் சரிபார்க்கவும்"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "வன்பொருள் விசை தொடக்கத்தில் லினக்ஸைத் திறக்கும். திறக்கப்பட்ட பூட்லோடருடன், மற்றொரு கணினி அதைக் கோரலாம்."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "உங்கள் நடப்புக் கணக்கின் கடவுச்சொல்லை பின்னர் மாற்றினாலும், வட்டு மீட்புக்காக சேமிக்கவும்."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "இந்த மீட்பு கடவுச்சொல்லை சேமிக்கவும். குறைந்தது %1 எழுத்துகளைப் பயன்படுத்தவும்."
+
+msgid "Recovery password"
+msgstr "மீட்பு கடவுச்சொல்"
+
+msgid "Confirm recovery password"
+msgstr "மீட்பு கடவுச்சொல்லை உறுதிப்படுத்தவும்"
+
+msgid "Passwords must match"
+msgstr "கடவுச்சொற்கள் பொருந்த வேண்டும்"
+
+msgid "Cancel encryption"
+msgstr "குறியாக்கத்தை ரத்துசெய்"
+
+msgid "Encrypt after setup"
+msgstr "அமைத்த பிறகு குறியாக்கம் செய்யவும்"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "குறியாக்கத்தை திட்டமிட முடியவில்லை. தேவைகளைச் சரிபார்த்து மீண்டும் முயலவும்."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "ஐந்து நிமிடங்களுக்குள் அமைவை முடிக்கவும். வட்டை குறியாக்க டேப்லெட் மறுதொடக்கம் செய்யப்படும்."
+
+msgid "Set up later"
+msgstr "பின்னர் அமைக்கவும்"

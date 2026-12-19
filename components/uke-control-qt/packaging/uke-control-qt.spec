@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.88.3
+Version:        1.88.4
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -176,6 +176,10 @@ jq -e '.KPlugin.Id == "org.senemos.uke.controls" and .KPlugin.Version == "%{vers
 msgfmt --check --check-format -o /dev/null po/tr/plasma_applet_org.senemos.uke.controls.po
 QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
+test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/metadata.json
+test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/contents/ui/main.qml
+test -s %{buildroot}%{_datadir}/locale/tr/LC_MESSAGES/org.uke.plasmasetup.encryption.mo
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
 %{buildroot}%{_bindir}/uke-o82-white-balance --self-test
@@ -278,7 +282,10 @@ done
 %{_libexecdir}/uke-control-qt/quick-setting
 %{_libexecdir}/uke-control-qt/usb-protection
 %{_libexecdir}/uke-control-qt/root-encryption
+%{_libexecdir}/uke-control-qt/first-setup-ready
 %{_libdir}/qt6/qml/org/uke/FirstSetup/
+%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/
+%{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.encryption.mo
 %{_prefix}/lib/systemd/system/uke-first-encryption.socket
 %{_prefix}/lib/systemd/system/uke-first-encryption@.service
 %{_datadir}/polkit-1/actions/org.senemos.uke.root-encryption.policy
@@ -311,6 +318,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 19 2026 Uke Maintainers - 1.88.4-1
+- Let Plasma Setup enroll a separate disk recovery password when the account password is too short.
+- Ship the compact enrollment page and its KDE translations in the existing Qt package.
+
 * Fri Dec 18 2026 Uke Maintainers - 1.88.3-1
 - Refresh the tray icon when the desktop icon theme changes.
 

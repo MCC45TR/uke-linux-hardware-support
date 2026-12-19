@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: fa\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "آماده است"
+
+msgid "Not ready"
+msgstr "آماده نیست"
+
+msgid "Unknown"
+msgstr "ناشناس"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "تا پایان رمزگذاری، رایانه لوحی را به برق متصل نگه دارید."
+
+msgid "Battery"
+msgstr "باتری"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · حداقل %2%"
+
+msgid "External power"
+msgstr "قدرت خارجی"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "اسلات بوت %1"
+
+msgid "Boot approval"
+msgstr "تایید بوت"
+
+msgid "Linux storage"
+msgstr "ذخیره سازی لینوکس"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "بررسی الزامات…"
+
+msgid "Check requirements again"
+msgstr "دوباره الزامات را بررسی کنید"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "کلید سخت افزاری لینوکس را هنگام راه اندازی باز می کند. با یک بوت لودر قفل نشده، سیستم دیگری می تواند آن را درخواست کند."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "رمز عبور حساب فعلی خود را برای بازیابی دیسک ذخیره کنید، حتی اگر بعداً آن را تغییر دهید."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "این رمز بازیابی را ذخیره کنید. حداقل از کاراکترهای %1 استفاده کنید."
+
+msgid "Recovery password"
+msgstr "رمز بازیابی"
+
+msgid "Confirm recovery password"
+msgstr "رمز عبور بازیابی را تأیید کنید"
+
+msgid "Passwords must match"
+msgstr "گذرواژه ها باید مطابقت داشته باشند"
+
+msgid "Cancel encryption"
+msgstr "لغو رمزگذاری"
+
+msgid "Encrypt after setup"
+msgstr "رمزگذاری پس از راه اندازی"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "رمزگذاری نمی تواند برنامه ریزی شود. الزامات را بررسی کنید و دوباره امتحان کنید."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "نصب را در عرض پنج دقیقه تمام کنید. تبلت برای رمزگذاری دیسک راه اندازی مجدد می شود."
+
+msgid "Set up later"
+msgstr "بعداً تنظیم کنید"

@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: lv\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Gatavs"
+
+msgid "Not ready"
+msgstr "Nav gatavs"
+
+msgid "Unknown"
+msgstr "Nezināms"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Turiet planšetdatoru pievienotu, līdz šifrēšana ir pabeigta."
+
+msgid "Battery"
+msgstr "Akumulators"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · minimālais %2%"
+
+msgid "External power"
+msgstr "Ārējā jauda"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Sāknēšanas slots %1"
+
+msgid "Boot approval"
+msgstr "Sāknēšanas apstiprinājums"
+
+msgid "Linux storage"
+msgstr "Linux krātuve"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Notiek prasību pārbaude…"
+
+msgid "Check requirements again"
+msgstr "Vēlreiz pārbaudiet prasības"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Aparatūras atslēga startēšanas laikā atbloķē Linux. Ja sāknēšanas ielādētājs ir atbloķēts, cita sistēma to var pieprasīt."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Saglabājiet pašreizējā konta paroli diska atkopšanai, pat ja to vēlāk mainīsit."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Saglabājiet šo atkopšanas paroli. Izmantojiet vismaz %1 rakstzīmes."
+
+msgid "Recovery password"
+msgstr "Atkopšanas parole"
+
+msgid "Confirm recovery password"
+msgstr "Apstipriniet atkopšanas paroli"
+
+msgid "Passwords must match"
+msgstr "Parolēm ir jāsakrīt"
+
+msgid "Cancel encryption"
+msgstr "Atcelt šifrēšanu"
+
+msgid "Encrypt after setup"
+msgstr "Šifrēt pēc iestatīšanas"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Šifrēšanu nevarēja ieplānot. Pārbaudiet prasības un mēģiniet vēlreiz."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Pabeidziet iestatīšanu piecu minūšu laikā. Planšetdators tiks restartēts, lai šifrētu disku."
+
+msgid "Set up later"
+msgstr "Iestatīt vēlāk"

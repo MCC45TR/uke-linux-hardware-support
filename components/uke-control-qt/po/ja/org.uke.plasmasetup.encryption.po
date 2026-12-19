@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: ja\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Not ready"
+msgstr "準備ができていません"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "暗号化が完了するまでタブレットを電源につないでおいてください。"
+
+msgid "Battery"
+msgstr "バッテリー"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · 最小 %2%"
+
+msgid "External power"
+msgstr "外部電源"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "ブートスロット %1"
+
+msgid "Boot approval"
+msgstr "ブートの承認"
+
+msgid "Linux storage"
+msgstr "Linuxストレージ"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "要件を確認中…"
+
+msgid "Check requirements again"
+msgstr "要件を再確認する"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "ハードウェア キーは、起動時に Linux のロックを解除します。ロックが解除されたブートローダーを使用すると、別のシステムがそれを要求できます。"
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "後で変更する場合でも、現在のアカウントのパスワードをディスク回復用に保存してください。"
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "この回復パスワードを保存します。少なくとも %1 文字を使用してください。"
+
+msgid "Recovery password"
+msgstr "回復パスワード"
+
+msgid "Confirm recovery password"
+msgstr "回復パスワードの確認"
+
+msgid "Passwords must match"
+msgstr "パスワードは一致する必要があります"
+
+msgid "Cancel encryption"
+msgstr "暗号化の予約を取り消す"
+
+msgid "Encrypt after setup"
+msgstr "セットアップ後に暗号化する"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "暗号化をスケジュールできませんでした。要件を確認して、再試行してください。"
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "セットアップは 5 分以内に完了します。タブレットが再起動してディスクを暗号化します。"
+
+msgid "Set up later"
+msgstr "後で設定する"

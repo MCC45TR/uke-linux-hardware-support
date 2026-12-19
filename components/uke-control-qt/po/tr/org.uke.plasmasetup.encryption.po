@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: tr\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Hazır"
+
+msgid "Not ready"
+msgstr "Hazır değil"
+
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Şifreleme bitene kadar tableti şarja bağlı tutun."
+
+msgid "Battery"
+msgstr "Pil"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%%1 · gereken en az %%2"
+
+msgid "External power"
+msgstr "Harici güç"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "%1 açılış yuvası"
+
+msgid "Boot approval"
+msgstr "Açılış onayı"
+
+msgid "Linux storage"
+msgstr "Linux depolaması"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Koşullar denetleniyor…"
+
+msgid "Check requirements again"
+msgstr "Koşulları tekrar denetle"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Açılışta Linux’un kilidini donanım anahtarı açar. Önyükleyici kilidi açıksa başka bir sistem de bu anahtarı isteyebilir."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Disk kurtarma için bu hesap parolasını saklayın. Hesap parolanızı değiştirseniz de kurtarmada bu parola kullanılacak."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "En az %1 karakterli bir kurtarma parolası belirleyip güvenli bir yerde saklayın."
+
+msgid "Recovery password"
+msgstr "Kurtarma parolası"
+
+msgid "Confirm recovery password"
+msgstr "Kurtarma parolasını doğrula"
+
+msgid "Passwords must match"
+msgstr "Parolalar eşleşmeli"
+
+msgid "Cancel encryption"
+msgstr "Şifreleme isteğini iptal et"
+
+msgid "Encrypt after setup"
+msgstr "Kurulum sonunda şifrele"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Şifreleme planlanamadı. Koşulları kontrol edip tekrar deneyin."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Kurulumu beş dakika içinde tamamlayın. Tablet diski şifrelemek için yeniden başlayacak."
+
+msgid "Set up later"
+msgstr "Sonra şifrele"

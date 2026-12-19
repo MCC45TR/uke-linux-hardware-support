@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: el\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Έτοιμοι"
+
+msgid "Not ready"
+msgstr "Δεν είναι έτοιμο"
+
+msgid "Unknown"
+msgstr "Άγνωστο"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Διατηρήστε το tablet συνδεδεμένο μέχρι να ολοκληρωθεί η κρυπτογράφηση."
+
+msgid "Battery"
+msgstr "Μπαταρία"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · ελάχιστο %2%"
+
+msgid "External power"
+msgstr "Εξωτερική ισχύς"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Υποδοχή μπότας %1"
+
+msgid "Boot approval"
+msgstr "Έγκριση εκκίνησης"
+
+msgid "Linux storage"
+msgstr "Αποθηκευτικός χώρος Linux"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Έλεγχος απαιτήσεων…"
+
+msgid "Check requirements again"
+msgstr "Ελέγξτε ξανά τις απαιτήσεις"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Το κλειδί υλικού ξεκλειδώνει το Linux κατά την εκκίνηση. Με έναν ξεκλείδωτο bootloader, ένα άλλο σύστημα μπορεί να το ζητήσει."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Αποθηκεύστε τον κωδικό πρόσβασης του τρέχοντος λογαριασμού σας για ανάκτηση δίσκου, ακόμα κι αν τον αλλάξετε αργότερα."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Αποθηκεύστε αυτόν τον κωδικό πρόσβασης ανάκτησης. Χρησιμοποιήστε τουλάχιστον %1 χαρακτήρες."
+
+msgid "Recovery password"
+msgstr "Κωδικός πρόσβασης ανάκτησης"
+
+msgid "Confirm recovery password"
+msgstr "Επιβεβαιώστε τον κωδικό πρόσβασης ανάκτησης"
+
+msgid "Passwords must match"
+msgstr "Οι κωδικοί πρόσβασης πρέπει να ταιριάζουν"
+
+msgid "Cancel encryption"
+msgstr "Ακύρωση κρυπτογράφησης"
+
+msgid "Encrypt after setup"
+msgstr "Κρυπτογράφηση μετά την εγκατάσταση"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Δεν ήταν δυνατός ο προγραμματισμός της κρυπτογράφησης. Ελέγξτε τις απαιτήσεις και δοκιμάστε ξανά."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Ολοκληρώστε τη ρύθμιση μέσα σε πέντε λεπτά. Το tablet θα επανεκκινήσει για να κρυπτογραφήσει το δίσκο."
+
+msgid "Set up later"
+msgstr "Ρύθμιση αργότερα"

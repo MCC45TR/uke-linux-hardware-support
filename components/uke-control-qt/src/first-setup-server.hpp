@@ -4,6 +4,9 @@
 #include <grp.h>
 #include <pwd.h>
 #include <cstdio>
+#include <cuchar>
+#include <locale.h>
+#include <string_view>
 #include <string>
 
 namespace first_setup {
@@ -38,17 +41,44 @@ inline bool caller(int fd) {
         !memcmp(addr.sun_path, socketName, sizeof(socketName));
 }
 
-// The client confirms enrollment explicitly. Closing the session before
-// Plasma writes its completion marker cancels this single pending request.
-inline ssize_t enroll(int fd, char *bytes, size_t capacity) {
-    if (!caller(fd) || !pending() || !localOwner(false) || !ready(fd, 3000)) return -1;
-    const ssize_t n = recv(fd, bytes, capacity, MSG_TRUNC);
-    if (n < 12 || n > 511 || static_cast<size_t>(n) >= capacity || memchr(bytes, 0, n) ||
-        send(fd, "1", 1, MSG_NOSIGNAL) != 1) return -1;
+inline bool authorized(int fd) {
+    return caller(fd) && pending() && localOwner(false);
+}
+
+inline ssize_t receive(int fd, char *bytes, size_t capacity) {
+    if (!ready(fd, 3000)) return -1;
+    const auto length = recv(fd, bytes, capacity, MSG_TRUNC);
+    return length > 0 && static_cast<size_t>(length) < capacity ? length : -1;
+}
+
+inline bool validRecovery(std::string_view password) {
+    if (password.size() < 12 || password.size() > 511) return false;
+    const locale_t utf8 = newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
+    if (!utf8) return false;
+    const locale_t previous = uselocale(utf8);
+    if (!previous) {
+        freelocale(utf8);
+        return false;
+    }
+    std::mbstate_t state{};
+    size_t characters = 0;
+    while (!password.empty()) {
+        const size_t width = std::mbrtoc32(nullptr, password.data(), password.size(), &state);
+        if (width == 0 || width > password.size()) break;
+        password.remove_prefix(width);
+        ++characters;
+    }
+    uselocale(previous);
+    freelocale(utf8);
+    return password.empty() && characters >= 12;
+}
+
+// The setup account is created only when Plasma completes the wizard.
+inline bool finishEnrollment(int fd) {
+    if (send(fd, "1", 1, MSG_NOSIGNAL) != 1) return false;
     for (int i = 0; i < timeoutSeconds * 4; ++i) {
         if (!stillOpen(fd, 250) || trustedFile(complete)) break;
     }
-    if (!trustedFile(complete) || !trustedFile(enabled) || !localOwner(true)) return -1;
-    return n;
+    return trustedFile(complete) && trustedFile(enabled) && localOwner(true);
 }
 }

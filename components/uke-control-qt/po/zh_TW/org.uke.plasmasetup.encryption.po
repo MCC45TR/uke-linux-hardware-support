@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: zh_TW\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "準備好"
+
+msgid "Not ready"
+msgstr "還沒準備好"
+
+msgid "Unknown"
+msgstr "未知"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "保持平板電腦接通電源，直到加密完成。"
+
+msgid "Battery"
+msgstr "電池"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · 最小值 %2%"
+
+msgid "External power"
+msgstr "外接電源"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "引導槽 %1"
+
+msgid "Boot approval"
+msgstr "啟動審批"
+
+msgid "Linux storage"
+msgstr "Linux儲存"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1：%2"
+
+msgid "Checking requirements…"
+msgstr "檢查要求..."
+
+msgid "Check requirements again"
+msgstr "再次檢查要求"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "啟動時，硬體金鑰會解鎖 Linux。如果開機載入程式已解鎖，其他系統也可以要求此金鑰。"
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "保存您當前的帳戶密碼以進行磁碟恢復，即使您以後更改它也是如此。"
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "儲存此恢復密碼。至少使用 %1 字元。"
+
+msgid "Recovery password"
+msgstr "恢復密碼"
+
+msgid "Confirm recovery password"
+msgstr "確認恢復密碼"
+
+msgid "Passwords must match"
+msgstr "密碼必須匹配"
+
+msgid "Cancel encryption"
+msgstr "取消加密"
+
+msgid "Encrypt after setup"
+msgstr "設定後加密"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "無法安排加密。檢查要求並重試。"
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "五分鐘內完成設定。平板電腦將重新啟動以加密磁碟。"
+
+msgid "Set up later"
+msgstr "稍後設定"

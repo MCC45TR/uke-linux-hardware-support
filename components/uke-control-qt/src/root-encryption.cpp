@@ -36,6 +36,27 @@ int respond(int count, const pam_message **messages, pam_response **reply, void 
     return PAM_SUCCESS;
 }
 
+bool setupReadiness(int statusFd, bool *lowerChargeLimit = nullptr) {
+    FILE *command = popen("/usr/libexec/uke-control-qt/first-setup-ready --status", "re");
+    if (!command) return false;
+    char status[2048]{};
+    const size_t size = fread(status, 1, sizeof status, command);
+    const bool complete = size > 0 && size < sizeof status && feof(command) && !ferror(command);
+    const int result = pclose(command);
+    if (complete && statusFd >= 0) {
+        const ssize_t sent = send(statusFd, status, size, MSG_NOSIGNAL);
+        return sent == static_cast<ssize_t>(size);
+    }
+    if (!complete || result != 0) {
+        if (complete) std::fprintf(stderr, "First setup encryption prerequisites: %.*s",
+                                  static_cast<int>(size), status);
+        return false;
+    }
+    if (lowerChargeLimit)
+        *lowerChargeLimit = std::string_view(status, size).starts_with("{\"minimum\":30,");
+    return true;
+}
+
 bool confirmAccount(Input &input, const char *id) {
     uid_t uid = 0;
     if (!id) return false;
@@ -65,13 +86,32 @@ int main(int argc, char **argv) {
     const std::string tool = std::string("/usr/libexec/senemos-uke/") + system.release + "/root-setup";
     if (access(tool.c_str(), X_OK)) return 70;
     rlimit limit{};
-    Input input;
+    Input input, accountPassword;
     if (setrlimit(RLIMIT_CORE, &limit) || prctl(PR_SET_DUMPABLE, 0) ||
         mlock(&input, sizeof input)) return 1;
     size_t size = 0;
+    bool lowerChargeLimit = false;
     if (setup) {
-        const auto n = first_setup::enroll(0, input.bytes, sizeof input.bytes);
-        if (n < 0) return 75;
+        using namespace first_setup;
+        if (!authorized(0)) return 75;
+        auto n = receive(0, input.bytes, sizeof input.bytes);
+        if (n == static_cast<ssize_t>(sizeof readinessRequest) &&
+            memcmp(input.bytes, readinessRequest, sizeof readinessRequest) == 0)
+            return setupReadiness(0) ? 0 : 75;
+        if (n < 0 || !setupReadiness(-1, &lowerChargeLimit)) return 75;
+        if (n == static_cast<ssize_t>(sizeof separatePasswords) &&
+            memcmp(input.bytes, separatePasswords, sizeof separatePasswords) == 0) {
+            if (mlock(&accountPassword, sizeof accountPassword)) return 75;
+            const auto accountSize = receive(0, accountPassword.bytes, sizeof accountPassword.bytes);
+            if (accountSize < 1 || memchr(accountPassword.bytes, 0, accountSize)) return 75;
+            n = receive(0, input.bytes, sizeof input.bytes);
+        } else if (n <= 511) {
+            // A client still loaded when the package was updated sends a single password.
+            if (mlock(&accountPassword, sizeof accountPassword)) return 75;
+            memcpy(accountPassword.bytes, input.bytes, n);
+        }
+        if (n < 0 || !validRecovery({input.bytes, static_cast<size_t>(n)}) ||
+            !finishEnrollment(0)) return 75;
         size = static_cast<size_t>(n);
     } else while (size < sizeof input.bytes) {
         ssize_t n = read(0, input.bytes + size, sizeof(input.bytes)-size);
@@ -81,12 +121,14 @@ int main(int argc, char **argv) {
         size += n;
     }
     if (size < 12 || size > 4096 || memchr(input.bytes, 0, size)) return 75;
-    if (action == "encrypt" && !confirmAccount(input, setup ? "1000" : getenv("PKEXEC_UID"))) return 75;
+    if (action == "encrypt" &&
+        !confirmAccount(setup ? accountPassword : input, setup ? "1000" : getenv("PKEXEC_UID"))) return 75;
+    explicit_bzero(accountPassword.bytes, sizeof accountPassword.bytes);
     int pipefd[2];
     if (pipe(pipefd) || write(pipefd[1], input.bytes, size) != static_cast<ssize_t>(size) ||
         close(pipefd[1]) || dup2(pipefd[0], 0) < 0 || close(pipefd[0])) return 1;
     explicit_bzero(input.bytes, sizeof input.bytes);
     if (clearenv()) return 1;
-    execl(tool.c_str(), tool.c_str(), action.data(), nullptr);
+    execl(tool.c_str(), tool.c_str(), lowerChargeLimit ? "encrypt-first-setup" : action.data(), nullptr);
     return 1;
 }

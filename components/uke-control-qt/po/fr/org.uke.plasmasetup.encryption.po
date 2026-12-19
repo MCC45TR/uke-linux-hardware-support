@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: fr\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Prêt"
+
+msgid "Not ready"
+msgstr "Pas prêt"
+
+msgid "Unknown"
+msgstr "Inconnu"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Laissez la tablette branchée jusqu’à la fin du chiffrement."
+
+msgid "Battery"
+msgstr "Batterie"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1 % · minimum %2 %"
+
+msgid "External power"
+msgstr "Alimentation externe"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Emplacement de démarrage %1"
+
+msgid "Boot approval"
+msgstr "Approbation du démarrage"
+
+msgid "Linux storage"
+msgstr "Stockage Linux"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1 : %2"
+
+msgid "Checking requirements…"
+msgstr "Vérification des exigences…"
+
+msgid "Check requirements again"
+msgstr "Vérifiez à nouveau les exigences"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "La clé matérielle déverrouille Linux au démarrage. Avec un chargeur de démarrage déverrouillé, un autre système peut le demander."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Enregistrez le mot de passe de votre compte actuel pour la récupération du disque, même si vous le modifiez ultérieurement."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Conservez ce mot de passe de récupération. Utilisez au moins %1 caractères."
+
+msgid "Recovery password"
+msgstr "Mot de passe de récupération"
+
+msgid "Confirm recovery password"
+msgstr "Confirmer le mot de passe de récupération"
+
+msgid "Passwords must match"
+msgstr "Les mots de passe doivent correspondre"
+
+msgid "Cancel encryption"
+msgstr "Annuler la demande de chiffrement"
+
+msgid "Encrypt after setup"
+msgstr "Chiffrer après la configuration"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Le chiffrement n'a pas pu être planifié. Vérifiez les exigences et réessayez."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Terminez la configuration dans les cinq minutes. La tablette redémarrera pour chiffrer le disque."
+
+msgid "Set up later"
+msgstr "Configurer plus tard"

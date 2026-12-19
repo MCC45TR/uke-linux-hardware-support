@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: ka\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "მზადაა"
+
+msgid "Not ready"
+msgstr "მზად არ არის"
+
+msgid "Unknown"
+msgstr "უცნობი"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "შეინახეთ ტაბლეტი ჩართული დაშიფვრის დასრულებამდე."
+
+msgid "Battery"
+msgstr "ბატარეა"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · მინიმალური %2%"
+
+msgid "External power"
+msgstr "გარე ძალა"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "ჩექმის სლოტი %1"
+
+msgid "Boot approval"
+msgstr "ჩატვირთვის დამტკიცება"
+
+msgid "Linux storage"
+msgstr "Linux-ის საცავი"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "მოთხოვნების შემოწმება…"
+
+msgid "Check requirements again"
+msgstr "კვლავ შეამოწმეთ მოთხოვნები"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "ტექნიკის გასაღები განბლოკავს Linux-ს გაშვებისას. განბლოკილი ჩამტვირთველით სხვა სისტემას შეუძლია მოითხოვოს იგი."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "შეინახეთ თქვენი მიმდინარე ანგარიშის პაროლი დისკის აღდგენისთვის, მაშინაც კი, თუ მას მოგვიანებით შეცვლით."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "შეინახეთ აღდგენის ეს პაროლი. გამოიყენეთ მინიმუმ %1 სიმბოლო."
+
+msgid "Recovery password"
+msgstr "აღდგენის პაროლი"
+
+msgid "Confirm recovery password"
+msgstr "დაადასტურეთ აღდგენის პაროლი"
+
+msgid "Passwords must match"
+msgstr "პაროლები უნდა ემთხვეოდეს"
+
+msgid "Cancel encryption"
+msgstr "გააუქმეთ დაშიფვრა"
+
+msgid "Encrypt after setup"
+msgstr "დაშიფვრა დაყენების შემდეგ"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "დაშიფვრა ვერ დაიგეგმა. შეამოწმეთ მოთხოვნები და სცადეთ ხელახლა."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "დაასრულეთ დაყენება ხუთ წუთში. ტაბლეტი გადაიტვირთება დისკის დაშიფვრისთვის."
+
+msgid "Set up later"
+msgstr "მოგვიანებით დააყენეთ"

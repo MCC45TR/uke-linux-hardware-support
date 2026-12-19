@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: nb\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Klar"
+
+msgid "Not ready"
+msgstr "Ikke klar"
+
+msgid "Unknown"
+msgstr "Ukjent"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Hold nettbrettet tilkoblet til krypteringen er ferdig."
+
+msgid "Battery"
+msgstr "Batteri"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · minimum %2%"
+
+msgid "External power"
+msgstr "Ytre kraft"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Oppstartsspor %1"
+
+msgid "Boot approval"
+msgstr "Oppstartsgodkjenning"
+
+msgid "Linux storage"
+msgstr "Linux-lagring"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Sjekker krav …"
+
+msgid "Check requirements again"
+msgstr "Sjekk kravene på nytt"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Maskinvarenøkkelen låser opp Linux ved oppstart. Med en ulåst bootloader kan et annet system be om det."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Lagre ditt nåværende kontopassord for diskgjenoppretting, selv om du endrer det senere."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Lagre dette gjenopprettingspassordet. Bruk minst %1-tegn."
+
+msgid "Recovery password"
+msgstr "Gjenopprettingspassord"
+
+msgid "Confirm recovery password"
+msgstr "Bekreft gjenopprettingspassord"
+
+msgid "Passwords must match"
+msgstr "Passord må samsvare"
+
+msgid "Cancel encryption"
+msgstr "Avbryt kryptering"
+
+msgid "Encrypt after setup"
+msgstr "Krypter etter oppsett"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Kryptering kunne ikke planlegges. Sjekk kravene og prøv igjen."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Fullfør oppsettet innen fem minutter. Nettbrettet starter på nytt for å kryptere disken."
+
+msgid "Set up later"
+msgstr "Sett opp senere"

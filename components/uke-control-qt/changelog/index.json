@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.88.4",
+      "date": "2026-12-19",
+      "summary": "Disk encryption in Plasma Setup",
+      "changes": [
+        "Set a separate disk recovery password when your Plasma Setup account password is too short for disk recovery.",
+        "Read a more compact and localized encryption screen."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.88.3",
       "date": "2026-12-18",
       "summary": "Live icon theme changes",

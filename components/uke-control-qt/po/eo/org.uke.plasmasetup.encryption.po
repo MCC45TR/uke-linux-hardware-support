@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: eo\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Preta"
+
+msgid "Not ready"
+msgstr "Ne preta"
+
+msgid "Unknown"
+msgstr "Nekonata"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Konservu la tablojdon enŝovita ĝis la ĉifrado finiĝos."
+
+msgid "Battery"
+msgstr "Baterio"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · minimuma %2%"
+
+msgid "External power"
+msgstr "Ekstera potenco"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Bota fendo %1"
+
+msgid "Boot approval"
+msgstr "Boot-aprobo"
+
+msgid "Linux storage"
+msgstr "Linukso-stokado"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Kontrolante postulojn..."
+
+msgid "Check requirements again"
+msgstr "Kontrolu postulojn denove"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "La aparatara ŝlosilo malŝlosas Linukson ĉe ekfunkciigo. Kun neŝlosita ekŝargilo, alia sistemo povas peti ĝin."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Konservu vian nunan kontan pasvorton por disko reakiro, eĉ se vi ŝanĝas ĝin poste."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Konservu ĉi tiun reakivan pasvorton. Uzu almenaŭ %1-signojn."
+
+msgid "Recovery password"
+msgstr "Reakira pasvorto"
+
+msgid "Confirm recovery password"
+msgstr "Konfirmu reakivan pasvorton"
+
+msgid "Passwords must match"
+msgstr "Pasvortoj devas kongrui"
+
+msgid "Cancel encryption"
+msgstr "Nuligi ĉifradon"
+
+msgid "Encrypt after setup"
+msgstr "Ĉifri post instalo"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Ĉifrado ne povis esti planita. Kontrolu la postulojn kaj provu denove."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Finu aranĝon ene de kvin minutoj. La tablojdo rekomencos por ĉifri la diskon."
+
+msgid "Set up later"
+msgstr "Agordu poste"

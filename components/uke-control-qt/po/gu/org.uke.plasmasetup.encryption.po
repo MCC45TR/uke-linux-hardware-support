@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: gu\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "તૈયાર છે"
+
+msgid "Not ready"
+msgstr "તૈયાર નથી"
+
+msgid "Unknown"
+msgstr "અજ્ઞાત"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "એન્ક્રિપ્શન પૂર્ણ ન થાય ત્યાં સુધી ટેબ્લેટને પ્લગ ઇન રાખો."
+
+msgid "Battery"
+msgstr "બેટરી"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · ન્યૂનતમ %2%"
+
+msgid "External power"
+msgstr "બાહ્ય શક્તિ"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "બુટ સ્લોટ %1"
+
+msgid "Boot approval"
+msgstr "બુટ મંજૂરી"
+
+msgid "Linux storage"
+msgstr "Linux સંગ્રહ"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "આવશ્યકતાઓ તપાસી રહ્યું છે..."
+
+msgid "Check requirements again"
+msgstr "જરૂરિયાતો ફરીથી તપાસો"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "હાર્ડવેર કી સ્ટાર્ટઅપ વખતે Linux ને અનલૉક કરે છે. અનલોક કરેલ બુટલોડર સાથે, બીજી સિસ્ટમ તેની વિનંતી કરી શકે છે."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "ડિસ્ક પુનઃપ્રાપ્તિ માટે તમારો વર્તમાન એકાઉન્ટ પાસવર્ડ સાચવો, પછી ભલે તમે તેને બદલો."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "આ પુનઃપ્રાપ્તિ પાસવર્ડ સાચવો. ઓછામાં ઓછા %1 અક્ષરોનો ઉપયોગ કરો."
+
+msgid "Recovery password"
+msgstr "પુનઃપ્રાપ્તિ પાસવર્ડ"
+
+msgid "Confirm recovery password"
+msgstr "પુનઃપ્રાપ્તિ પાસવર્ડની પુષ્ટિ કરો"
+
+msgid "Passwords must match"
+msgstr "પાસવર્ડ મેળ ખાતા હોવા જોઈએ"
+
+msgid "Cancel encryption"
+msgstr "એન્ક્રિપ્શન રદ કરો"
+
+msgid "Encrypt after setup"
+msgstr "સેટઅપ પછી એન્ક્રિપ્ટ કરો"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "એન્ક્રિપ્શન શેડ્યૂલ કરી શકાયું નથી. આવશ્યકતાઓ તપાસો અને ફરી પ્રયાસ કરો."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "પાંચ મિનિટમાં સેટઅપ પૂર્ણ કરો. ડિસ્કને એન્ક્રિપ્ટ કરવા માટે ટેબ્લેટ પુનઃપ્રારંભ થશે."
+
+msgid "Set up later"
+msgstr "પછીથી સેટ કરો"
