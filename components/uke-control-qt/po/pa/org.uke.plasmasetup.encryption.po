@@ -94,3 +94,6 @@ msgstr "ਦਰਮਿਆਨਾ"
 
 msgid "Strong"
 msgstr "ਮਜ਼ਬੂਤ"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "ਰਿਕਵਰੀ ਲਈ ਮੇਰੇ ਛੋਟੇ ਖਾਤੇ ਦੇ ਪਾਸਵਰਡ ਦੀ ਵਰਤੋਂ ਕਰੋ (ਘੱਟ ਸੁਰੱਖਿਅਤ)"

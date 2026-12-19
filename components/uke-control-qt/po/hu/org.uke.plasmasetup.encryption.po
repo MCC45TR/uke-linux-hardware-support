@@ -94,3 +94,6 @@ msgstr "Közepes"
 
 msgid "Strong"
 msgstr "Erős"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "A rövid fiók jelszavam használata a helyreállításhoz (kevésbé biztonságos)"

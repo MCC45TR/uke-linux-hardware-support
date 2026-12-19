@@ -94,3 +94,6 @@ msgstr "בינונית"
 
 msgid "Strong"
 msgstr "חזקה"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "השתמש בסיסמת החשבון הקצרה שלי לשחזור (פחות מאובטח)"

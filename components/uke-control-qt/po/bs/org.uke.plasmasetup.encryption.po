@@ -94,3 +94,6 @@ msgstr "Srednja"
 
 msgid "Strong"
 msgstr "Jaka"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Koristi moju kratku lozinku za račun za oporavak (manje sigurno)"

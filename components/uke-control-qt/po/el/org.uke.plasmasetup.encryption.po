@@ -94,3 +94,6 @@ msgstr "Μέτριος"
 
 msgid "Strong"
 msgstr "Ισχυρός"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Χρήση του σύντομου κωδικού πρόσβασης του λογαριασμού μου για ανάκτηση (λιγότερο ασφαλής)"

@@ -94,3 +94,6 @@ msgstr "中程度"
 
 msgid "Strong"
 msgstr "強い"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "短いアカウントパスワードを復旧に使用する（安全性が低下します）"

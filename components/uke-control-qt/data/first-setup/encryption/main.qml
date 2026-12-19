@@ -12,9 +12,11 @@ import org.uke.FirstSetup 1.0
 PlasmaSetupComponents.SetupModule {
     id: page
 
-    readonly property int minimumLength: 12
+    readonly property int minimumLength: enrollment.requirements.recoveryMinimum === 6 ? 6 : 12
     readonly property int maximumLength: 24
-    readonly property bool useAccountPassword: validRecoveryPassword(AccountController.password)
+    readonly property bool accountStrongEnough: recoveryPasswordAtLeast(AccountController.password, 12)
+    readonly property bool accountReuseAvailable: minimumLength === 6 && validRecoveryPassword(AccountController.password)
+    readonly property bool useAccountPassword: accountStrongEnough || (accountReuseAvailable && reuse.checked)
     readonly property int recoveryLength: Array.from(recovery.text).length
     readonly property int passwordScore: {
         const password = useAccountPassword ? AccountController.password : recovery.text
@@ -46,8 +48,12 @@ PlasmaSetupComponents.SetupModule {
     }
 
     function validRecoveryPassword(password: string): bool {
+        return recoveryPasswordAtLeast(password, minimumLength)
+    }
+
+    function recoveryPasswordAtLeast(password: string, minimum: int): bool {
         const length = Array.from(password).length
-        return length >= minimumLength && length <= maximumLength && !password.includes("\u0000")
+        return length >= minimum && length <= maximumLength && !password.includes("\u0000")
     }
 
     function clearPasswords(): void {
@@ -62,6 +68,7 @@ PlasmaSetupComponents.SetupModule {
         clearPasswords()
         requestFailed = false
         later.checked = false
+        reuse.checked = false
     }
 
     function scheduleEncryption(): void {
@@ -120,6 +127,7 @@ PlasmaSetupComponents.SetupModule {
                                     && typeof enrollment.requirements.minimum === "number"
                               ? i18nd("org.uke.plasmasetup.encryption", "%1% · minimum %2%",
                                     enrollment.requirements.battery, enrollment.requirements.minimum)
+                                  + " · " + page.requirementState(enrollment.requirements.battery >= enrollment.requirements.minimum)
                               : page.requirementState(null) },
                         { label: i18nd("org.uke.plasmasetup.encryption", "External power"),
                           state: page.requirementState(enrollment.requirements.power) },
@@ -165,6 +173,23 @@ PlasmaSetupComponents.SetupModule {
                 text: i18nd("org.uke.plasmasetup.encryption",
                     "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it.")
             }
+            Controls.CheckBox {
+                id: reuse
+                objectName: "reuseAccountPassword"
+                Layout.fillWidth: true
+                visible: page.accountReuseAvailable && !page.accountStrongEnough && !enrollment.pending && !later.checked
+                text: i18nd("org.uke.plasmasetup.encryption", "Use my short account password for recovery (less secure)")
+                onToggled: {
+                    page.clearPasswords()
+                    page.requestFailed = false
+                }
+                contentItem: Controls.Label {
+                    leftPadding: reuse.indicator.width + reuse.spacing
+                    text: reuse.text
+                    wrapMode: Text.Wrap
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
             Controls.Label {
                 Layout.fillWidth: true
                 visible: !later.checked
@@ -180,7 +205,7 @@ PlasmaSetupComponents.SetupModule {
                 objectName: "recoveryPassword"
                 Layout.fillWidth: true
                 visible: !page.useAccountPassword && !enrollment.pending && !later.checked
-                maximumLength: 511
+                maximumLength: page.maximumLength * 2
                 placeholderText: i18nd("org.uke.plasmasetup.encryption", "Recovery password")
                 Accessible.name: placeholderText
                 onActiveFocusChanged: Qt.callLater(scroll.keepVisible, recovery)

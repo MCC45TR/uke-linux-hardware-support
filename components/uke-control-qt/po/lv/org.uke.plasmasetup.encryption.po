@@ -94,3 +94,6 @@ msgstr "Vidēja"
 
 msgid "Strong"
 msgstr "Stipra"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Atkopšanai izmantot manu īso konta paroli (mazāk droša)"

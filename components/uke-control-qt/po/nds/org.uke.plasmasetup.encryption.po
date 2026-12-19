@@ -94,3 +94,6 @@ msgstr "Middel"
 
 msgid "Strong"
 msgstr "Stark"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Dat korte Konto-Passwoort för de Wedderherstellen bruken (weniger seker)"

@@ -94,3 +94,6 @@ msgstr "საშუალო"
 
 msgid "Strong"
 msgstr "ძლიერი"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "გამოიყენეთ ჩემი ანგარიშის მოკლე პაროლი აღდგენისთვის (ნაკლებად უსაფრთხო)"

@@ -94,3 +94,6 @@ msgstr "Measartha"
 
 msgid "Strong"
 msgstr "Láidir"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Úsáid mo phasfhocal gearrchuntais le hathshlánú (nach bhfuil chomh slán)"

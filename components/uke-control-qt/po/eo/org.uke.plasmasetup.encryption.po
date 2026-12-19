@@ -94,3 +94,6 @@ msgstr "Meza"
 
 msgid "Strong"
 msgstr "Forta"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Uzu mian mallongan kontan pasvorton por reakiro (malpli sekura)"

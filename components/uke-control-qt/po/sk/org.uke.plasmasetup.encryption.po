@@ -94,3 +94,6 @@ msgstr "Stredné"
 
 msgid "Strong"
 msgstr "Silné"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Na obnovenie použiť moje krátke heslo účtu (menej bezpečné)"

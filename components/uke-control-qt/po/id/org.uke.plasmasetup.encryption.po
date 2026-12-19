@@ -94,3 +94,6 @@ msgstr "Sedang"
 
 msgid "Strong"
 msgstr "Kuat"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Gunakan kata sandi akun pendek saya untuk pemulihan (kurang aman)"

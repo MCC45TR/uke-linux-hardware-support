@@ -94,3 +94,6 @@ msgstr "Media"
 
 msgid "Strong"
 msgstr "Forte"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Usar o meu contrasinal curto da conta para a recuperación (menos seguro)"

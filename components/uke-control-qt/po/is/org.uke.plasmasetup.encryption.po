@@ -94,3 +94,6 @@ msgstr "Miðlungs"
 
 msgid "Strong"
 msgstr "Sterkt"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Notaðu stutta lykilorðið mitt til að endurheimta (minna öruggt)"

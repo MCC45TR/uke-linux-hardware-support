@@ -11,10 +11,14 @@ exec </dev/null
 
 release=$(uname -r)
 minimum=80
+recovery_minimum=12
 policy=/usr/libexec/senemos-uke/$release/root-policy
 if [[ -f $policy && ! -L $policy ]]; then
     minimum_from_kernel=$(bash "$policy" --minimum-charge encrypt-first-setup 2>/dev/null) || minimum_from_kernel=
     case $minimum_from_kernel in 30|35|36) minimum=36;; esac
+    if [[ $minimum == 36 ]] && [[ $(bash "$policy" --minimum-recovery-length encrypt-first-setup 2>/dev/null || :) == 6 ]]; then
+        recovery_minimum=6
+    fi
 fi
 
 capacity=null
@@ -57,10 +61,9 @@ slot_state() {
     local index=$1 flag version
     flag=$(jq -r --argjson i "$index" '.[$i].bootable' <<<"$slots")
     version=$(jq -r --argjson i "$index" '.[$i].kernel_release' <<<"$slots")
-    if [[ $flag == false ]]; then printf 'false\n'
+    if [[ $flag == false ]] || { [[ $version != null ]] && ! slot_ready "$version"; }; then printf 'false\n'
     elif [[ $flag != true || $version == null ]]; then printf 'null\n'
-    elif slot_ready "$version"; then printf 'true\n'
-    else printf 'false\n'
+    else printf 'true\n'
     fi
 }
 slot_a=$(slot_state 0)
@@ -75,9 +78,11 @@ approval=$(jq -c --arg release "$release" '
     end
 ' <<<"$status")
 can_approve=false
-if [[ $root == true && $slot_a == true && $slot_b == true && $approval != true ]] &&
+if [[ $root == true && $approval != true ]] &&
+    slot_ready "$(jq -r '.[0].kernel_release' <<<"$slots")" &&
+    slot_ready "$(jq -r '.[1].kernel_release' <<<"$slots")" &&
     jq -e --arg release "$release" '
-        .issues == [] and .pending_slot_switch == false
+        .pending_slot_switch != true
         and (.current_slot == "a" or .current_slot == "b")
         and .current_slot == .next_boot_slot and .running_kernel == $release
         and (.kernel_approval.phase == null or .kernel_approval.phase == "stable")
@@ -85,15 +90,16 @@ if [[ $root == true && $slot_a == true && $slot_b == true && $approval != true ]
     can_approve=true
 fi
 if [[ $1 == --approve && $can_approve == true ]]; then
-    # Ask the existing tool to verify the signed running image and its health.
+    # The existing tool also repairs a stale backup GPT CRC when the two
+    # entry arrays agree and verifies the signed image and running health.
     /usr/bin/uke-kernel-update accept >&2 || :
     exec "$0" --status
 fi
 
-report=$(jq -cn --argjson minimum "$minimum" --argjson battery "$capacity" --argjson power "$power" \
+report=$(jq -cn --argjson minimum "$minimum" --argjson recovery_minimum "$recovery_minimum" --argjson battery "$capacity" --argjson power "$power" \
     --argjson a "$slot_a" --argjson b "$slot_b" --argjson approval "$approval" --argjson root "$root" \
     --argjson can_approve "$can_approve" --argjson slots "$slots" '
-    {minimum:$minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
+    {minimum:$minimum, recoveryMinimum:$recovery_minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
      canApprove:$can_approve, slotAKernel:$slots[0].kernel_release, slotBKernel:$slots[1].kernel_release,
      ready:($battery != null and $battery >= $minimum and $power == true and $a == true and
             $b == true and $approval == true and $root == true)}

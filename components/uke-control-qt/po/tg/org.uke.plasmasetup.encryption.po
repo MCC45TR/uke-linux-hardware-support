@@ -94,3 +94,6 @@ msgstr "Миёна"
 
 msgid "Strong"
 msgstr "Қавӣ"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Барои барқарорсозӣ пароли ҳисоби кӯтоҳи маро истифода баред (камтар бехатар)"

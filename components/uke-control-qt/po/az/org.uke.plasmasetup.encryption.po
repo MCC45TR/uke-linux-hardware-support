@@ -94,3 +94,6 @@ msgstr "Orta"
 
 msgid "Strong"
 msgstr "Güclü"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Bərpa üçün qısa hesab parolumdan istifadə edin (daha az təhlükəsiz)"

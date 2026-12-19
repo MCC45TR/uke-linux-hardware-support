@@ -94,3 +94,6 @@ msgstr "Medie"
 
 msgid "Strong"
 msgstr "Puternică"
+
+msgid "Use my short account password for recovery (less secure)"
+msgstr "Folosiți parola scurtă a contului meu pentru recuperare (mai puțin sigură)"
