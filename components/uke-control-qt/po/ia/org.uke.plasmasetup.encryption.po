@@ -94,6 +94,3 @@ msgstr "Medie"
 
 msgid "Strong"
 msgstr "Forte"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Usar mi curte contrasigno de conto pro recuperation (minus secur)"

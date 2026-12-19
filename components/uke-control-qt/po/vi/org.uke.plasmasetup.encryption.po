@@ -94,6 +94,3 @@ msgstr "Trung bình"
 
 msgid "Strong"
 msgstr "Mạnh"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Sử dụng mật khẩu tài khoản ngắn của tôi để khôi phục (kém an toàn hơn)"

@@ -94,6 +94,3 @@ msgstr "મધ્યમ"
 
 msgid "Strong"
 msgstr "મજબૂત"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "પુનઃપ્રાપ્તિ માટે મારા ટૂંકા એકાઉન્ટ પાસવર્ડનો ઉપયોગ કરો (ઓછી સુરક્ષિત)"

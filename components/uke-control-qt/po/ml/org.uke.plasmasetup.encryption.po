@@ -94,6 +94,3 @@ msgstr "ഇടത്തരം"
 
 msgid "Strong"
 msgstr "ശക്തം"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "വീണ്ടെടുക്കലിനായി എൻ്റെ ഹ്രസ്വ അക്കൗണ്ട് പാസ്‌വേഡ് ഉപയോഗിക്കുക (സുരക്ഷ കുറവാണ്)"

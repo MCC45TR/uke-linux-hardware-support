@@ -94,6 +94,3 @@ msgstr "Mitjana"
 
 msgid "Strong"
 msgstr "Forta"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Usa la contrasenya curta del compte per a la recuperació (menys segur)"

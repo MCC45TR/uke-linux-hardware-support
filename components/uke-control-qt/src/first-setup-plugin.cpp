@@ -162,7 +162,7 @@ public:
     Q_INVOKABLE bool request(const QString &recovery, const QString &account) {
         using namespace first_setup;
         const auto recoveryLength = recovery.toUcs4().size();
-        if (pending() || checking() || !available() || recoveryLength < 6 ||
+        if (pending() || checking() || !available() || recoveryLength < 12 ||
             recoveryLength > 24 || account.isEmpty() || account.size() > 4096) return false;
         int sock = connectToSetup(first_setup::socketName);
         if (sock < 0) return false;

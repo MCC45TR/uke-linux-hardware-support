@@ -94,6 +94,3 @@ msgstr "Gemiddeld"
 
 msgid "Strong"
 msgstr "Sterk"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Gebruik mijn korte accountwachtwoord voor herstel (minder veilig)"

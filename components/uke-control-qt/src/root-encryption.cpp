@@ -38,7 +38,6 @@ int respond(int count, const pam_message **messages, pam_response **reply, void 
 
 struct SetupPolicy {
     bool conversionMode = false;
-    size_t recoveryMinimum = 12;
 };
 
 bool setupReadiness(int statusFd, SetupPolicy *policy = nullptr, bool approve = false) {
@@ -62,8 +61,6 @@ bool setupReadiness(int statusFd, SetupPolicy *policy = nullptr, bool approve = 
     if (policy) {
         const std::string_view report(status, size);
         policy->conversionMode = report.starts_with("{\"minimum\":36,");
-        if (policy->conversionMode && report.starts_with("{\"minimum\":36,\"recoveryMinimum\":6,"))
-            policy->recoveryMinimum = 6;
     }
     return true;
 }
@@ -131,7 +128,7 @@ int main(int argc, char **argv) {
         }
         if (n < 0) return 75;
         const std::string_view recovery(input.bytes, static_cast<size_t>(n));
-        if (!validRecovery(recovery, policy.recoveryMinimum, 24) || !finishEnrollment(0)) return 75;
+        if (!validRecovery(recovery, 12, 24) || !finishEnrollment(0)) return 75;
         size = static_cast<size_t>(n);
     } else while (size < sizeof input.bytes) {
         ssize_t n = read(0, input.bytes + size, sizeof(input.bytes)-size);
@@ -140,7 +137,7 @@ int main(int argc, char **argv) {
         if (!n) break;
         size += n;
     }
-    const size_t minimum = setup ? policy.recoveryMinimum : (action == "decrypt" ? 6u : 12u);
+    const size_t minimum = action == "decrypt" ? 6u : 12u;
     if (size < minimum ||
         size > 4096 || memchr(input.bytes, 0, size)) return 75;
     if (action == "encrypt" &&

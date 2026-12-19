@@ -94,6 +94,3 @@ msgstr "보통"
 
 msgid "Strong"
 msgstr "강함"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "복구를 위해 내 짧은 계정 비밀번호 사용(보안 수준 낮음)"

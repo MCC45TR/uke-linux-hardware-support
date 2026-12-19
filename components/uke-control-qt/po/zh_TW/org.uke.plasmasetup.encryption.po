@@ -94,6 +94,3 @@ msgstr "中"
 
 msgid "Strong"
 msgstr "強"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "使用我的短帳戶密碼進行復原（安全性較低）"

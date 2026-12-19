@@ -94,6 +94,3 @@ msgstr "Keskitasoinen"
 
 msgid "Strong"
 msgstr "Vahva"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Käytä lyhyttä tilin salasanaa palautukseen (vähemmän turvallinen)"

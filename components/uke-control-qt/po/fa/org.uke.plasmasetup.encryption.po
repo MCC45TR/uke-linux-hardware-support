@@ -94,6 +94,3 @@ msgstr "متوسط"
 
 msgid "Strong"
 msgstr "قوی"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "از گذرواژه کوتاه حساب من برای بازیابی استفاده کنید (ایمن تر)"

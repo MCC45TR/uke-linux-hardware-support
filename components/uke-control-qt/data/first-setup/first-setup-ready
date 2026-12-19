@@ -11,14 +11,10 @@ exec </dev/null
 
 release=$(uname -r)
 minimum=80
-recovery_minimum=12
 policy=/usr/libexec/senemos-uke/$release/root-policy
 if [[ -f $policy && ! -L $policy ]]; then
     minimum_from_kernel=$(bash "$policy" --minimum-charge encrypt-first-setup 2>/dev/null) || minimum_from_kernel=
     case $minimum_from_kernel in 30|35|36) minimum=36;; esac
-    if [[ $minimum == 36 ]] && [[ $(bash "$policy" --minimum-recovery-length encrypt-first-setup 2>/dev/null || :) == 6 ]]; then
-        recovery_minimum=6
-    fi
 fi
 
 capacity=null
@@ -90,16 +86,15 @@ if [[ $root == true && $approval != true ]] &&
     can_approve=true
 fi
 if [[ $1 == --approve && $can_approve == true ]]; then
-    # The existing tool also repairs a stale backup GPT CRC when the two
-    # entry arrays agree and verifies the signed image and running health.
+    # The protected updater verifies the signed image, metadata and boot health.
     /usr/bin/uke-kernel-update accept >&2 || :
     exec "$0" --status
 fi
 
-report=$(jq -cn --argjson minimum "$minimum" --argjson recovery_minimum "$recovery_minimum" --argjson battery "$capacity" --argjson power "$power" \
+report=$(jq -cn --argjson minimum "$minimum" --argjson battery "$capacity" --argjson power "$power" \
     --argjson a "$slot_a" --argjson b "$slot_b" --argjson approval "$approval" --argjson root "$root" \
     --argjson can_approve "$can_approve" --argjson slots "$slots" '
-    {minimum:$minimum, recoveryMinimum:$recovery_minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
+    {minimum:$minimum, battery:$battery, power:$power, slotA:$a, slotB:$b, approval:$approval, storage:$root,
      canApprove:$can_approve, slotAKernel:$slots[0].kernel_release, slotBKernel:$slots[1].kernel_release,
      ready:($battery != null and $battery >= $minimum and $power == true and $a == true and
             $b == true and $approval == true and $root == true)}

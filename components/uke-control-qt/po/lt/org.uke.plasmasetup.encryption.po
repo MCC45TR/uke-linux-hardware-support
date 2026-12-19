@@ -94,6 +94,3 @@ msgstr "Vidutinis"
 
 msgid "Strong"
 msgstr "Stiprus"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Naudoti trumpąjį paskyros slaptažodį atkūrimui (mažiau saugus)"

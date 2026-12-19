@@ -94,6 +94,3 @@ msgstr "ئوتتۇراھال"
 
 msgid "Strong"
 msgstr "كۈچلۈك"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "ئەسلىگە كەلتۈرۈش ئۈچۈن قىسقا ھېسابات پارولىمنى ئىشلىتىڭ (بىخەتەر ئەمەس)"

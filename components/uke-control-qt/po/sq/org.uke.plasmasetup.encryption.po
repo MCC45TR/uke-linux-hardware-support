@@ -94,6 +94,3 @@ msgstr "Mesatar"
 
 msgid "Strong"
 msgstr "I fortë"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "Përdor fjalëkalimin e shkurtër të llogarisë sime për rikuperim (më pak i sigurt)"

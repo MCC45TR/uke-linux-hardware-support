@@ -94,6 +94,3 @@ msgstr "मध्यमम्"
 
 msgid "Strong"
 msgstr "प्रबलम्"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "पुनर्प्राप्त्यर्थं मम लघुलेखगुप्तशब्दस्य उपयोगं कुर्वन्तु (अल्पसुरक्षितम्)"

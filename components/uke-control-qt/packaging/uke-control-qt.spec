@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.90.2
+Version:        1.90.3
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -345,8 +345,8 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
-* Sat Dec 19 2026 Uke Maintainers - 1.90.2-1
-- Read the supported setup recovery length and offer explicit short-account reuse.
+* Sat Dec 19 2026 Uke Maintainers - 1.90.3-1
+- Keep the existing recovery passphrase requirement during setup.
 - Allow the signed boot acceptance tool to resolve first-boot metadata.
 
 * Sat Dec 19 2026 Uke Maintainers - 1.90.1-1

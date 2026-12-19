@@ -94,6 +94,3 @@ msgstr "wawa meso"
 
 msgid "Strong"
 msgstr "wawa"
-
-msgid "Use my short account password for recovery (less secure)"
-msgstr "o kepeken nimi len lili pi jan tawa open sin (awen lili)"
