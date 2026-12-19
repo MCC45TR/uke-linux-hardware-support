@@ -108,7 +108,10 @@ int main(int argc, char **argv) {
         if (n == static_cast<ssize_t>(sizeof readinessRequest) &&
             memcmp(input.bytes, readinessRequest, sizeof readinessRequest) == 0)
             return setupReadiness(0) ? 0 : 75;
-        if (n < 0 || !setupReadiness(-1, &policy)) return 75;
+        if (n < 0) return 75;
+        // Keep the operation lock until enrollment finishes or root-setup takes over.
+        const int lock = setupOperationLock();
+        if (lock < 0 || !setupReadiness(-1, &policy)) return 75;
         if (n == static_cast<ssize_t>(sizeof separatePasswords) &&
             memcmp(input.bytes, separatePasswords, sizeof separatePasswords) == 0) {
             if (mlock(&accountPassword, sizeof accountPassword)) return 75;

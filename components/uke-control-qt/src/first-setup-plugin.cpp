@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "first-setup.hpp"
+#include "first-setup-apps.hpp"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlExtensionPlugin>
@@ -9,11 +10,12 @@
 #include <qqml.h>
 
 namespace {
-int connectToEnrollment() {
+template<size_t N>
+int connectToSetup(const char (&name)[N]) {
     using namespace first_setup;
     sockaddr_un addr{};
     addr.sun_family = AF_UNIX;
-    memcpy(addr.sun_path, socketName, sizeof(socketName));
+    memcpy(addr.sun_path, name, N);
     int sock = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (sock < 0) return -1;
     if (::connect(sock, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) || !peer(sock, 0)) {
@@ -82,7 +84,7 @@ public:
     Q_INVOKABLE void refresh() {
         using namespace first_setup;
         if (checking() || pending()) return;
-        statusFd = connectToEnrollment();
+        statusFd = connectToSetup(first_setup::socketName);
         if (statusFd < 0 || send(statusFd, readinessRequest, sizeof readinessRequest, MSG_NOSIGNAL)
                             != sizeof readinessRequest) {
             finishStatus();
@@ -120,7 +122,7 @@ public:
         const int minimum = shortAccount ? 6 : 12;
         if (pending() || checking() || !available() || recovery.size() < minimum ||
             recovery.size() > 511 || account.isEmpty() || account.size() > 4096) return false;
-        int sock = connectToEnrollment();
+        int sock = connectToSetup(first_setup::socketName);
         if (sock < 0) return false;
         const bool sent = send(sock, separatePasswords, sizeof separatePasswords, MSG_NOSIGNAL)
                               == sizeof separatePasswords &&
@@ -142,12 +144,94 @@ Q_SIGNALS:
     void requirementsChanged();
 };
 
+class QuickApplications : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(int stage READ stage NOTIFY changed)
+    Q_PROPERTY(int installed READ installed NOTIFY changed)
+
+    int fd = -1;
+    QSocketNotifier *watcher = nullptr;
+    int currentStage = 0;
+    int installedMask = 0;
+    int requestedMask = 0;
+
+    void finish(int result) {
+        if (watcher) {
+            watcher->setEnabled(false);
+            watcher->deleteLater();
+            watcher = nullptr;
+        }
+        if (fd >= 0) close(fd);
+        fd = -1;
+        currentStage = result;
+        Q_EMIT changed();
+    }
+public:
+    ~QuickApplications() override {
+        if (watcher) watcher->setEnabled(false);
+        if (fd >= 0) close(fd);
+    }
+    bool available() const {
+        return first_setup::unfinished() && !access(first_setup::appsSocketName, W_OK);
+    }
+    bool busy() const { return fd >= 0; }
+    int stage() const { return currentStage; }
+    int installed() const { return installedMask; }
+
+    Q_INVOKABLE bool install(int selection) {
+        using namespace first_setup;
+        if (busy() || !available() || selection < 1 ||
+            !validApplicationSelection(static_cast<unsigned>(selection))) return false;
+        fd = connectToSetup(appsSocketName);
+        const char message = static_cast<char>(selection);
+        if (fd < 0 || send(fd, &message, 1, MSG_NOSIGNAL) != 1) {
+            finish(4);
+            return false;
+        }
+        requestedMask = selection;
+        currentStage = 1;
+        watcher = new QSocketNotifier(fd, QSocketNotifier::Read, this);
+        connect(watcher, &QSocketNotifier::activated, this, [this] {
+            char state = 0;
+            const ssize_t size = recv(fd, &state, 1, MSG_TRUNC);
+            if (size < 0 && (errno == EINTR || errno == EAGAIN)) return;
+            if (size != 1) {
+                finish(4);
+                return;
+            }
+            switch (state) {
+            case 'R': currentStage = 1; break;
+            case 'I': currentStage = 2; break;
+            case 'S':
+                installedMask |= requestedMask;
+                finish(3);
+                return;
+            case 'B':
+                finish(5);
+                return;
+            default:
+                finish(4);
+                return;
+            }
+            Q_EMIT changed();
+        });
+        Q_EMIT changed();
+        return true;
+    }
+
+Q_SIGNALS:
+    void changed();
+};
+
 class SetupPlugin : public QQmlExtensionPlugin {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
     void registerTypes(const char *uri) override {
         qmlRegisterType<DiskEnrollment>(uri, 1, 0, "DiskEnrollment");
+        qmlRegisterType<QuickApplications>(uri, 1, 0, "QuickApplications");
     }
 };
 #include "first-setup-plugin.moc"

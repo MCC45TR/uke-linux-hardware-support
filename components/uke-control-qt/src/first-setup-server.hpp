@@ -2,6 +2,8 @@
 #pragma once
 #include "first-setup.hpp"
 #include <grp.h>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <pwd.h>
 #include <cstdio>
 #include <cuchar>
@@ -31,14 +33,32 @@ inline bool localOwner(bool created) {
     return false;
 }
 
-inline bool caller(int fd) {
+template<size_t N>
+inline bool caller(int fd, const char (&name)[N]) {
     sockaddr_un addr{};
     socklen_t len = sizeof(addr);
     const auto *account = getpwnam("plasma-setup");
     return account && account->pw_uid > 0 && account->pw_uid < 1000 &&
         peer(fd, account->pw_uid) && !getsockname(fd, reinterpret_cast<sockaddr *>(&addr), &len) &&
-        addr.sun_family == AF_UNIX && len == offsetof(sockaddr_un, sun_path) + sizeof(socketName) &&
-        !memcmp(addr.sun_path, socketName, sizeof(socketName));
+        addr.sun_family == AF_UNIX && len == offsetof(sockaddr_un, sun_path) + N &&
+        !memcmp(addr.sun_path, name, N);
+}
+
+inline bool caller(int fd) {
+    return caller(fd, socketName);
+}
+
+inline int setupOperationLock() {
+    const int fd = open("/run/uke-first-setup-operation.lock",
+                        O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return -1;
+    struct stat st{};
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != 0 || st.st_nlink != 1 ||
+        (st.st_mode & 0022) || flock(fd, LOCK_EX | LOCK_NB)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
 }
 
 inline bool authorized(int fd) {

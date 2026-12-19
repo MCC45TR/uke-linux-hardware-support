@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: nn\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Install selected apps"
+msgstr "Installer valde appar"
+
+msgid "Disk encryption is pending. Cancel that request before installing apps."
+msgstr "Diskkryptering ventar. Avbryt førespurnaden før du installerer appar."
+
+msgid "You can install more apps later from the software store (Discover)."
+msgstr "Du kan installera fleire appar seinare frå programvarebutikken (Discover)."

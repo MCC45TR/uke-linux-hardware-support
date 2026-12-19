@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../src/first-setup-server.hpp"
+#include "../src/first-setup-apps.hpp"
 #include <array>
 #include <cstdio>
 int main() {
@@ -9,6 +10,22 @@ int main() {
         !validRecovery("short6", 6) || !validRecovery("αβγδεζ", 6) || validRecovery("short", 6) ||
         validRecovery("valid-length-\xff") ||
         validRecovery(std::string_view("valid-length-\0tail", 18))) return 6;
+    if (validApplicationSelection(0) || validApplicationSelection(32) ||
+        validApplicationSelection(255) || !selectedPackages(32).empty() ||
+        !repositoryPackages(0).empty()) return 7;
+    for (unsigned mask = 1; mask <= applicationMask; ++mask) {
+        const auto packages = selectedPackages(mask);
+        const auto repos = repositoryPackages(mask);
+        size_t index = 0;
+        for (unsigned i = 0; i < applicationPackages.size(); ++i) {
+            if (mask & (1u << i)) {
+                if (index >= packages.size() || std::string_view(packages[index++]) != applicationPackages[i])
+                    return 8;
+            }
+        }
+        if (index != packages.size() || repos.size() != static_cast<size_t>(bool(mask & 1u) + bool(mask & 4u)))
+            return 9;
+    }
     int channel[2]{};
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, channel)) return 1;
     std::array<char,4097> buf{};

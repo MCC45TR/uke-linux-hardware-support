@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.88.5 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.89.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -279,6 +279,17 @@ install(PROGRAMS data/first-setup/first-setup-ready DESTINATION ${CMAKE_INSTALL_
 set(first_setup_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.encryption)
 install(FILES data/first-setup/encryption/metadata.json DESTINATION ${first_setup_package})
 install(FILES data/first-setup/encryption/main.qml DESTINATION ${first_setup_package}/contents/ui)
+set(first_apps_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.apps)
+install(FILES data/first-setup/apps/metadata.json DESTINATION ${first_apps_package})
+install(FILES data/first-setup/apps/main.qml DESTINATION ${first_apps_package}/contents/ui)
+add_executable(first-setup-apps src/first-setup-apps.cpp)
+install(TARGETS first-setup-apps RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
+install(FILES data/first-setup/uke-first-apps.socket data/first-setup/uke-first-apps@.service
+        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
+install(FILES data/first-setup/kwinrulesrc data/first-setup/geometry.conf
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/uke-control-qt/first-setup)
+install(FILES data/first-setup/30-uke-setup-geometry.conf
+        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system/plasma-setup.service.d)
 install(FILES data/first-setup/uke-first-encryption.socket data/first-setup/uke-first-encryption@.service
         DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
 if(BUILD_TESTING)

@@ -1,0 +1,13 @@
+[Unit]
+Description=Install applications selected in Plasma Setup
+ConditionPathExists=!/etc/plasma-setup-done
+
+[Service]
+Type=exec
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/libexec/uke-control-qt/first-setup-apps
+SuccessExitStatus=75
+UMask=0077
+LimitCORE=0

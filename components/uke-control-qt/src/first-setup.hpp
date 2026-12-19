@@ -44,9 +44,14 @@ inline bool stillOpen(int fd, int timeoutMs) {
     return poll(&watch, 1, timeoutMs) == 0;
 }
 
+inline bool unfinished() {
+    struct stat st{};
+    return lstat(complete, &st) && errno == ENOENT;
+}
+
 inline bool pending() {
     struct stat st{};
-    return trustedFile(enabled) && lstat(complete, &st) && errno == ENOENT &&
+    return trustedFile(enabled) && unfinished() &&
         lstat(active, &st) && errno == ENOENT;
 }
 }

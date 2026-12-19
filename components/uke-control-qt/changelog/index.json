@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.89.0",
+      "date": "2026-12-19",
+      "summary": "Plasma Setup applications and keyboard",
+      "changes": [
+        "Choose Google Chrome, SolidCraft, Brave, Firefox and Blender for installation during Plasma Setup.",
+        "Keep the setup window above the on-screen keyboard."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.88.5",
       "date": "2026-12-19",
       "summary": "Optional short disk recovery passwords",

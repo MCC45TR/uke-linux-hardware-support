@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.88.5
+Version:        1.89.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -155,6 +155,8 @@ g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cp
 
 %install
 %cmake_install
+install -d %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants
+ln -s ../uke-first-apps.socket %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
 install -d %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
 ln -s ../uke-display-white-balance.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 ln -s ../uke-usb-protection.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-usb-protection.service
@@ -178,14 +180,24 @@ QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/metadata.json
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/contents/ui/main.qml
-for catalog in po/*/org.uke.plasmasetup.encryption.po; do
+for catalog in po/*/org.uke.plasmasetup.encryption.po po/*/org.uke.plasmasetup.apps.po; do
     locale=$(basename "$(dirname "$catalog")")
     msgfmt --check --check-format -o /dev/null "$catalog"
-    test -s "%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/org.uke.plasmasetup.encryption.mo"
+    domain=$(basename "$catalog" .po)
+    test -s "%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/$domain.mo"
 done
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-apps
+status=0
+%{buildroot}%{_libexecdir}/uke-control-qt/first-setup-apps </dev/null || status=$?
+test "$status" -eq 75
+jq -e '."X-KDE-Weight" < 190 and .KPlugin.Id == "org.uke.plasmasetup.apps"' %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/metadata.json
+test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/contents/ui/main.qml
+test -L %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
+test -s %{buildroot}%{_datadir}/uke-control-qt/first-setup/kwinrulesrc
+test -s %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.d/30-uke-setup-geometry.conf
 %{buildroot}%{_bindir}/uke-o82-white-balance --self-test
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 grep -Fx NoDisplay=true %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
@@ -291,6 +303,14 @@ done
 %{_libexecdir}/uke-control-qt/usb-protection
 %{_libexecdir}/uke-control-qt/root-encryption
 %{_libexecdir}/uke-control-qt/first-setup-ready
+%{_libexecdir}/uke-control-qt/first-setup-apps
+%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/
+%{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.apps.mo
+%{_datadir}/uke-control-qt/first-setup/
+%{_prefix}/lib/systemd/system/uke-first-apps.socket
+%{_prefix}/lib/systemd/system/uke-first-apps@.service
+%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
+%{_prefix}/lib/systemd/system/plasma-setup.service.d/30-uke-setup-geometry.conf
 %{_libdir}/qt6/qml/org/uke/FirstSetup/
 %{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/
 %{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.encryption.mo
@@ -326,6 +346,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 19 2026 Uke Maintainers - 1.89.0-1
+- Offer five optional applications at the end of Plasma Setup.
+- Resize the setup window to the available area when the on-screen keyboard opens.
+
 * Sat Dec 19 2026 Uke Maintainers - 1.88.5-1
 - Allow explicit reuse of a six-character account password for disk recovery on compatible kernels.
 - Allow decryption using the original short recovery password.
