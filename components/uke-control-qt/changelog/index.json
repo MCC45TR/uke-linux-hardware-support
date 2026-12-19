@@ -74,13 +74,14 @@
   ],
   "entries": [
     {
-      "version": "Uke Control Qt 1.90.1",
+      "version": "Uke Control Qt 1.90.2",
       "date": "2026-12-19",
       "summary": "Fullscreen Plasma Setup",
       "changes": [
         "Keep the setup window fullscreen and move its wizard card above the on-screen keyboard.",
         "Choose from 30 optional apps and follow download and installation progress.",
-        "See recovery-password strength and request verified boot approval when the current slot and fallback are ready."
+        "See recovery-password strength and request verified boot approval when the current slot and fallback are ready.",
+        "Choose a six-character recovery password when the installed kernel supports it."
       ]
     },
     {
