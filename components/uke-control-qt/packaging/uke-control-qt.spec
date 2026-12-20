@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.93.0
+Version:        1.93.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -365,6 +365,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.93.1-1
+- Process queued Plasma changes after the current display notification finishes.
+
 * Sun Dec 20 2026 Uke Maintainers - 1.93.0-1
 - Choose an automatic brightness profile and adjust warmth in five steps in Plasma.
 

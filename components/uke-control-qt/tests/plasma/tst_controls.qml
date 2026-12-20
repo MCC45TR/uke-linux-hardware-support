@@ -269,6 +269,7 @@ Item {
             verify(!slider.visible)
         }
         function test_latestBrightnessSelection() {
+            failOnWarning(/Binding loop/)
             const slider = item("brightnessProfile")
             backend.panel = {automatic_brightness:true, profileAvailable:true, brightnessProfile:"normal"}
             slider.forceActiveFocus()
@@ -460,9 +461,13 @@ Item {
             compare(backend.calls.pop(), "search")
             backend.cast = {sharing:false, scanning:true, receivers:[{name:"TV", path:"sink"}], status:""}
             waitForRendering(panel)
+            panel.contentItem.contentY = Math.max(0, panel.contentItem.contentHeight - panel.availableHeight)
+            waitForRendering(panel)
             mouseClick(item("receiver"))
             compare(backend.calls.pop(), "sink mirror")
             mouseClick(item("extend"))
+            panel.contentItem.contentY = Math.max(0, panel.contentItem.contentHeight - panel.availableHeight)
+            waitForRendering(panel)
             mouseClick(item("receiver"))
             compare(backend.calls.pop(), "sink extend")
             item("media").click()

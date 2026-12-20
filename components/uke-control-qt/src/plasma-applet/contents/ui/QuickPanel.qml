@@ -42,7 +42,11 @@ PC.ScrollView {
         running.run(running.value)
         if (!busy) pump()
     }
-    onBusyChanged: if (!busy && pending) pump()
+    // Starting the next write here would re-enter the busy binding.
+    onBusyChanged: if (!busy && pending) {
+        if (queue.length) Qt.callLater(pump)
+        else pump()
+    }
     readonly property bool hasPolicy: control.panel.tablet_rotation_supported === true
     readonly property string policy: shown("rotation", control.panel.rotation_policy ?? "")
     readonly property bool tabletOnly: hasPolicy && policy === "inTabletMode"

@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.93.1",
+      "date": "2026-12-20",
+      "summary": "Quick changes to display settings",
+      "changes": [
+        "Keep the latest slider selection when another change is still being confirmed."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.93.0",
       "date": "2026-12-20",
       "summary": "Brightness and warmth in the Plasma widget",
