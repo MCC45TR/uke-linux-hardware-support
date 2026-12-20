@@ -9,6 +9,7 @@ pub struct Deletion {
     pub length: u32,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct SurroundingText {
     text: String,
     cursor_bytes: usize,
@@ -23,8 +24,17 @@ impl SurroundingText {
         if !text.is_char_boundary(cursor) || !text.is_char_boundary(anchor) {
             return None;
         }
-        let cursor_units = i32::try_from(text[..cursor].encode_utf16().count()).ok()?;
-        let anchor_units = i32::try_from(text[..anchor].encode_utf16().count()).ok()?;
+        // Both Qt offsets share the same prefix. Count it once, including
+        // when the selection is collapsed (the common typing path).
+        let first = cursor.min(anchor);
+        let last = cursor.max(anchor);
+        let start = text[..first].encode_utf16().count();
+        let end = start + text[first..last].encode_utf16().count();
+        let (cursor_units, anchor_units) = if cursor <= anchor {
+            (i32::try_from(start).ok()?, i32::try_from(end).ok()?)
+        } else {
+            (i32::try_from(end).ok()?, i32::try_from(start).ok()?)
+        };
         Some(Self {
             text,
             cursor_bytes: cursor,
@@ -88,10 +98,19 @@ impl SurroundingText {
             return None;
         }
         let before = &self.text[..self.cursor_bytes];
-        let word = before.rsplit(|c: char| !c.is_alphabetic()).next()?;
-        (minimum..=32)
-            .contains(&word.chars().take(33).count())
-            .then_some(word)
+        let mut start = before.len();
+        let mut count = 0;
+        for (offset, ch) in before.char_indices().rev() {
+            if !ch.is_alphabetic() {
+                break;
+            }
+            if count == 32 {
+                return None;
+            }
+            start = offset;
+            count += 1;
+        }
+        (count >= minimum).then_some(&before[start..])
     }
 
     #[cfg(feature = "qt-panel")]

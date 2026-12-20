@@ -91,3 +91,32 @@ fn swipe_preserves_graphemes_and_refuses_an_existing_selection() {
     let blank = SurroundingText::new("a\n  ".into(), 4, 4).unwrap();
     assert_eq!(blank.erase_suffix(2), None);
 }
+
+#[test]
+fn preserves_both_directions_of_multibyte_selections() {
+    let mixed = "İ🙂𝄞ağ";
+    for cursor in 0..=mixed.len() {
+        for anchor in 0..=mixed.len() {
+            let text = SurroundingText::new(mixed.into(), cursor as u32, anchor as u32);
+            match (mixed.get(..cursor), mixed.get(..anchor)) {
+                (Some(before), Some(selected)) => {
+                    let text = text.unwrap();
+                    assert_eq!(text.cursor(), before.encode_utf16().count() as i32);
+                    assert_eq!(text.anchor(), selected.encode_utf16().count() as i32);
+                }
+                _ => assert!(text.is_none()),
+            }
+        }
+    }
+}
+
+#[test]
+fn limits_prefix_length_in_characters() {
+    for size in [1, 2, 31, 32, 33, 4096] {
+        let word = "ğ".repeat(size);
+        let line = format!("🙂 {word}");
+        let end = line.len() as u32;
+        let text = SurroundingText::new(line, end, end).unwrap();
+        assert_eq!(text.word_prefix(), (2..=32).contains(&size).then_some(word.as_str()));
+    }
+}

@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use dbus::Message;
 use dbus::arg::Array;
@@ -36,6 +37,75 @@ pub(crate) fn history(bus: &Connection) -> Option<History> {
         text: text_entries(labels, MAX_ENTRIES, MAX_TOTAL_BYTES),
         images,
     })
+}
+
+const CHANGES: &str = "type='signal',sender='org.kde.klipper',path='/klipper',interface='org.kde.klipper.klipper',member='clipboardHistoryUpdated'";
+
+// Do not fetch the clipboard to monitor inactivity. While enabled, add a
+// single deadline to the existing session poll, reset by Klipper's signal.
+#[derive(Default)]
+pub(crate) struct Expiry {
+    delay: Option<Duration>,
+    pub deadline: Option<Instant>,
+}
+
+impl Expiry {
+    fn duration(minutes: u32) -> Option<Duration> {
+        matches!(minutes, 1 | 5 | 15 | 60).then(|| Duration::from_secs(u64::from(minutes) * 60))
+    }
+
+    pub fn configure(&mut self, bus: &Connection, minutes: u32) {
+        let delay = Self::duration(minutes);
+        match (self.delay, delay) {
+            (Some(_), None) => {
+                let _ = bus.remove_match_no_cb(CHANGES);
+            }
+            (None, Some(_)) if bus.add_match_no_cb(CHANGES).is_err() => return,
+            _ => (),
+        }
+        self.delay = delay;
+        self.restart(Instant::now());
+    }
+
+    fn restart(&mut self, now: Instant) {
+        self.deadline = self.delay.map(|delay| now + delay);
+    }
+
+    pub fn observe(&mut self, message: &Message) {
+        if self.delay.is_some()
+            && message.msg_type() == dbus::MessageType::Signal
+            && message.interface().is_some_and(|name| name == INTERFACE)
+            && message.path().is_some_and(|path| path == PATH)
+            && message.member().is_some_and(|member| member == "clipboardHistoryUpdated")
+        {
+            self.restart(Instant::now());
+        }
+    }
+
+    // RemoveMatch gives a bus ordering boundary. Drain earlier notifications
+    // before clearing, and avoid rearming on our own history-cleared signal.
+    pub fn pause_if_due(&mut self, bus: &Connection) -> bool {
+        if !self.deadline.is_some_and(|due| Instant::now() >= due) {
+            return false;
+        }
+        if bus.remove_match_no_cb(CHANGES).is_err() {
+            self.deadline = None;
+            return false;
+        }
+        true
+    }
+
+    pub fn finish(&mut self, bus: &Connection, unlocked: bool) -> bool {
+        let due = self.deadline.is_some_and(|due| Instant::now() >= due);
+        if due {
+            self.deadline = None;
+        }
+        let cleared = due && unlocked && clear_history(bus);
+        if bus.add_match_no_cb(CHANGES).is_err() {
+            *self = Self::default();
+        }
+        cleared
+    }
 }
 
 pub(crate) fn clear_history(bus: &Connection) -> bool {
@@ -205,6 +275,29 @@ pub(crate) fn search<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_expiry_is_opt_in_and_restarts_without_reading_content() {
+        let mut timer = Expiry::default();
+        let now = Instant::now();
+        timer.restart(now);
+        assert!(timer.deadline.is_none());
+        for value in [0, 2, 30, 61, u32::MAX] {
+            assert_eq!(Expiry::duration(value), None);
+        }
+        for value in [1, 5, 15, 60] {
+            let delay = Duration::from_secs(u64::from(value) * 60);
+            timer.delay = Expiry::duration(value);
+            timer.restart(now);
+            assert_eq!(timer.deadline, Some(now + delay));
+            let change = now + Duration::from_secs(55);
+            timer.restart(change);
+            assert_eq!(timer.deadline, Some(change + delay));
+            timer.delay = None;
+            timer.restart(change);
+            assert!(timer.deadline.is_none());
+        }
+    }
 
     #[test]
     fn keeps_exact_text_and_omits_image_labels_and_duplicate_entries() {

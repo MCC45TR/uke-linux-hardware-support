@@ -257,6 +257,10 @@ mod ffi {
         fn preview_erase(self: &NativePanel, steps: u32) -> QString;
 
         #[qinvokable]
+        #[cxx_name = "refreshErase"]
+        fn refresh_erase(self: &NativePanel) -> bool;
+
+        #[qinvokable]
         #[cxx_name = "finishErase"]
         fn finish_erase(self: Pin<&mut NativePanel>, steps: u32, preview: &QString) -> bool;
 
@@ -477,6 +481,29 @@ mod ffi {
         fn preview_clipboard_images(self: &NativePanel, request: u32, revision: u32);
 
         #[qsignal]
+        #[cxx_name = "shareTargets"]
+        fn share_targets(
+            self: Pin<&mut NativePanel>,
+            request: u32,
+            revision: u32,
+            token: u32,
+            labels: QStringList,
+            text: QString,
+        );
+
+        #[qsignal]
+        #[cxx_name = "shareResult"]
+        fn share_result(self: Pin<&mut NativePanel>, request: u32, revision: u32, token: u32, sent: bool);
+
+        #[qinvokable]
+        #[cxx_name = "listShareTargets"]
+        fn list_share_targets(self: &NativePanel, request: u32, revision: u32, token: u32, row: u32);
+
+        #[qinvokable]
+        #[cxx_name = "shareClipboardText"]
+        fn share_clipboard_text(self: &NativePanel, request: u32, revision: u32, token: u32, index: u32);
+
+        #[qsignal]
         #[cxx_name = "clipboardFiltered"]
         fn clipboard_filtered(
             self: Pin<&mut NativePanel>,
@@ -494,6 +521,14 @@ mod ffi {
         #[qsignal]
         #[cxx_name = "clipboardPinsSaved"]
         fn clipboard_pins_saved(self: Pin<&mut NativePanel>, request: u32, pins: QStringList);
+
+        #[qinvokable]
+        #[cxx_name = "configureClipboardExpiry"]
+        fn configure_clipboard_expiry(self: &NativePanel, minutes: u32);
+
+        #[qinvokable]
+        #[cxx_name = "setSurfaceInUse"]
+        fn set_surface_in_use(self: &NativePanel, active: bool);
 
         #[qinvokable]
         #[cxx_name = "readClipboard"]
@@ -611,6 +646,10 @@ mod ffi {
         #[qinvokable]
         #[cxx_name = "openDock"]
         fn open_dock(self: &NativePanel);
+
+        #[qinvokable]
+        #[cxx_name = "setSlideRegion"]
+        fn set_slide_region(self: &NativePanel, width: i32, height: i32, top: i32);
 
         #[qinvokable]
         #[cxx_name = "beginSlide"]
@@ -1277,6 +1316,15 @@ impl ffi::NativePanel {
         unsafe { ffi::assign_named_screen(window, screen_name) }
     }
 
+    fn set_slide_region(&self, width: i32, height: i32, top: i32) {
+        if let Some(session) = self.rust().session.as_ref()
+            && let Some(surface) = session.surface.as_ref()
+            && let Ok(mut input) = session.input.lock()
+        {
+            input.set_dock_region(session.window as usize, surface, width, height, top);
+        }
+    }
+
     fn begin_slide(mut self: Pin<&mut Self>) {
         let focus = self.rust().session.as_ref().and_then(|session| {
             let mut input = session.input.lock().ok()?;
@@ -1415,6 +1463,18 @@ impl ffi::NativePanel {
                     && input.set_private_typing(enabled)
             })
         })
+    }
+
+    fn set_surface_in_use(&self, active: bool) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::SurfaceInUse(active));
+        }
+    }
+
+    fn configure_clipboard_expiry(&self, minutes: u32) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::ClipboardExpiry(minutes));
+        }
     }
 
     fn read_clipboard(&self, request: u32, pins: &QList<QString>) -> bool {
@@ -1590,6 +1650,14 @@ impl ffi::NativePanel {
         self.change_clipboard(request, revision, ClipboardAction::PreviewImages);
     }
 
+    fn list_share_targets(&self, request: u32, revision: u32, token: u32, row: u32) {
+        self.change_clipboard(request, revision, ClipboardAction::ShareTargets(token, row));
+    }
+
+    fn share_clipboard_text(&self, request: u32, revision: u32, token: u32, index: u32) {
+        self.change_clipboard(request, revision, ClipboardAction::ShareText(token, index));
+    }
+
     fn pin_clipboard(&self, request: u32, revision: u32, row: u32) {
         self.change_clipboard(request, revision, ClipboardAction::TogglePin(row));
     }
@@ -1700,9 +1768,7 @@ impl ffi::NativePanel {
             .and_then(|(editor, cursor)| {
                 let mut input = self.rust().session.as_ref()?.input.lock().ok()?;
                 input.dispatch_pending().ok()?;
-                if input.text_editor()? != editor {
-                    return None;
-                }
+                input.watch_erase(editor)?;
                 let text = input.editor_state()?.surrounding?;
                 (text.cursor() == cursor).then_some(())?;
                 Some(QString::from(text.erase_suffix(steps)?))
@@ -1710,8 +1776,21 @@ impl ffi::NativePanel {
             .unwrap_or_default()
     }
 
+    fn refresh_erase(&self) -> bool {
+        self.rust().pending_erase.and_then(|(editor, _)| {
+            let mut input = self.rust().session.as_ref()?.input.lock().ok()?;
+            input.dispatch_pending().ok()?;
+            input.refresh_erase(editor)
+        }).is_some()
+    }
+
     fn cancel_erase(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().pending_erase = None;
+        if self.as_mut().rust_mut().pending_erase.take().is_some()
+            && let Some(session) = &self.rust().session
+            && let Ok(mut input) = session.input.lock()
+        {
+            input.stop_erase();
+        }
     }
 
     fn finish_erase(mut self: Pin<&mut Self>, steps: u32, preview: &QString) -> bool {
@@ -1722,7 +1801,10 @@ impl ffi::NativePanel {
         // text that differs from what was highlighted when the finger lifted.
         self.rust().session.as_ref().is_some_and(|session| {
             session.input.lock().is_ok_and(|mut input| {
-                if input.dispatch_pending().is_err() || input.text_editor() != Some(editor) {
+                let dispatched = input.dispatch_pending().is_ok();
+                if !input.stop_erase() || !dispatched
+                    || input.text_editor().map(|active| active.focus) != Some(editor.focus)
+                {
                     return false;
                 }
                 let Some(text) = input.editor_state().and_then(|state| state.surrounding) else {
@@ -2125,6 +2207,13 @@ unsafe fn attach_window(
                                 }
                             }
                         }
+                        PanelUpdate::ShareTargets(request, revision, token, devices, text) => {
+                            let labels = devices.iter().map(|name| QString::from(name.as_str())).collect();
+                            panel.share_targets(request, revision, token, labels, QString::from(text.as_str()));
+                        }
+                        PanelUpdate::ShareResult(request, revision, token, sent) => {
+                            panel.share_result(request, revision, token, sent);
+                        }
                         PanelUpdate::ClipboardFiltered(request, revision, query, matches) => {
                             let rows = matches.iter()
                                 .map(|(i, _)| QString::from(i.to_string().as_str()))
@@ -2280,10 +2369,15 @@ unsafe fn attach_window(
                     .and_then(|state| state.surrounding)
                     .and_then(|text| text.word_prefix())
                     .unwrap_or_default()
-                    .to_owned()
             } else {
-                String::new()
+                ""
             };
+            // The dispatcher also runs on animation and idle wakeups. Only
+            // retain a new prefix when the editor actually changes it.
+            let tools_changed = previous_tools.0 != allowed
+                || previous_tools.1 != prefix
+                || (hardware && previous_editor != editor);
+            let tools = tools_changed.then(|| (allowed, prefix.to_owned()));
             let labels = input.desktop_keycaps();
             (
                 changed,
@@ -2291,7 +2385,7 @@ unsafe fn attach_window(
                 input.editor_commit(),
                 input.privacy_context(),
                 editor,
-                (allowed, prefix),
+                tools,
                 labels,
                 input.is_mirrored(),
                 input
@@ -2354,7 +2448,7 @@ unsafe fn attach_window(
             let _ = owner.queue(move |panel| panel.privacy_context_changed(privacy.0, privacy.1));
             previous_privacy = privacy;
         }
-        if previous_tools != tools || (hardware && previous_editor != editor) {
+        if let Some(tools) = tools {
             let allowed = tools.0;
             let prefix = QString::from(tools.1.as_str());
             let _ = owner.queue(move |panel| panel.tools_context_changed(allowed, prefix));

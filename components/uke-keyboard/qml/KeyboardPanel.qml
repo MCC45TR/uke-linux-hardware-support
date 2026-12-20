@@ -69,12 +69,16 @@ Window {
     property bool desktopFloating: false
     property bool mirrorTouchpad: false
     property bool sessionLocked: true
+    // Never carry an in-flight drag from one input context to the other.
+    onSessionLockedChanged: dockSlide.reset()
     property bool blurBackground: false
     property int backgroundOpacity: 70
     property int keyOpacity: 20
     property bool keyPreview: true
     property bool slideToHide: false
     property bool dockPresented: false
+    readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
+    onSurfaceInUseChanged: nativePanel.setSurfaceInUse(surfaceInUse)
     property bool showArrows: false
     property bool showTab: false
     property bool lockPin: false
@@ -393,8 +397,15 @@ Window {
         objectName: "keyboard-slide"
         width: panel.width
         height: panel.height
-        allowed: panel.slideToHide && panel.dockToolsVisible && !panel.staticMode && !panel.floatingOpen
+        allowed: !panel.staticMode && !panel.floatingOpen && !panel.typingKeyboard
+            && panel.keyboardKnown && (panel.sessionLocked || panel.slideToHide)
         presented: panel.dockPresented
+        // KWin uses the input region as the dock geometry. The buffer keeps
+        // its full size so touches remain in the same coordinate system.
+        readonly property int topInset: Math.max(0, Math.min(height - 1, y))
+        onTopInsetChanged: nativePanel.setSlideRegion(width, height, topInset)
+        onWidthChanged: if (topInset) nativePanel.setSlideRegion(width, height, topInset)
+        onHeightChanged: if (topInset) nativePanel.setSlideRegion(width, height, topInset)
         onArmed: nativePanel.beginSlide()
         onDismissed: animated => {
             if (animated)
@@ -488,7 +499,7 @@ Window {
     onTouchLayoutChanged: Qt.callLater(focusEditor)
 
     function hideKeyboard() {
-        if (staticMode)
+        if (staticMode || sessionLocked)
             return
         keyboardModes.close()
         if (floatingOpen)
@@ -789,7 +800,9 @@ Window {
             const enteringLock = locked && !panel.sessionLocked
             const restoreDock = enteringLock && !panel.floatingOpen && panel.staticOutputName.length === 0
                 && panel.keyboardKnown && !panel.typingKeyboard
+            const lockChanged = panel.sessionLocked !== locked
             panel.sessionLocked = locked
+            if (lockChanged && clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             if (locked) panel.answerOffer(false)
             if (!locked) {
                 panel.lockOutputHeight = 0
@@ -890,7 +903,7 @@ Window {
     Item {
         id: shared
         objectName: "shared-keyboard"
-        readonly property bool joinKeyContacts: !panel.sessionLocked
+        readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
         readonly property Item contactLayout: panel.touchCorrection && !panel.privateTyping
             && !keyboardModes.showing && !keyboardOptions.showing && !clipboardPicker.showing
             && !emojiPicker.showing && !languagePicker.showing && !extras.choosing
@@ -914,36 +927,32 @@ Window {
         sourceComponent: Item {
             id: pin
             objectName: "lock-pin-pad"
-            Component { id: hidePinStyle; SymbolPanel { symbol: "icons/keyboard-hide.svg" } }
             Repeater {
-                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "ABC", "0", "hide", "erase", "enter"]
+                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "ABC", "0", "erase", "enter"]
                 delegate: PanelKey {
                     required property int index
                     required property string modelData
                     objectName: "lock-pin-" + modelData
-                    readonly property int column: index >= 12 ? 3 : index % 3
-                    readonly property int row: index >= 12 ? (index - 12) * 2 : Math.floor(index / 3)
+                    readonly property int column: index >= 11 ? 3 : index % 3
+                    readonly property int row: index >= 11 ? (index - 11) * 2 : Math.floor(index / 3)
                     x: Math.round(pin.width * column / 4)
                     y: Math.round(pin.height * row / 4)
-                    width: Math.round(pin.width * (column + 1) / 4) - x
-                    height: Math.round(pin.height * (row + (index >= 12 ? 2 : 1)) / 4) - y
+                    width: Math.round(pin.width * (column + (modelData === "0" ? 2 : 1)) / 4) - x
+                    height: Math.round(pin.height * (row + (index >= 11 ? 2 : 1)) / 4) - y
                     text: modelData
                     Accessible.name: modelData === "ABC" ? qsTr("Show full keyboard")
-                        : modelData === "hide" ? qsTr("Hide keyboard")
                         : modelData === "erase" ? qsTr("Backspace")
                         : modelData === "enter" ? qsTr("Enter") : modelData
                     panelDelegate: modelData === "erase" ? eraseStyle
                         : modelData === "enter" ? returnStyle
-                        : modelData === "hide" ? hidePinStyle : compactStyle
-                    onPressed: if (modelData !== "hide" && modelData !== "ABC") nativePanel.beginKey()
+                        : compactStyle
+                    onPressed: if (modelData !== "ABC") nativePanel.beginKey()
                     onCanceled: nativePanel.cancelKey()
                     onClicked: {
                         if (!panel.pinVisible)
                             return
                         if (modelData === "ABC")
                             panel.setAppearance("lockPin", false)
-                        else if (modelData === "hide")
-                            panel.hideKeyboard()
                         else if (modelData === "erase" || modelData === "enter") {
                             nativePanel.navigateEditor(modelData === "erase" ? Qt.Key_Backspace : Qt.Key_Return, 1)
                             nativePanel.cancelKey()
@@ -1096,7 +1105,12 @@ Window {
                             nativePanel.beginKey()
                             preview.numberKey = parent
                         }
-                        onPressAndHold: if (extras.holdEnabled) extras.showChoices(parent, parent.text)
+                        onPressAndHold: mouse => {
+                            if (extras.holdEnabled) {
+                                extras.holdPosition = Qt.point(mouse.x, mouse.y)
+                                extras.showChoices(parent, parent.text)
+                            }
+                        }
                         onPositionChanged: mouse => extras.dragChoice(numberTouch, mouse.x, mouse.y)
                         onReleased: {
                             if (preview.numberKey === parent)
@@ -1219,19 +1233,19 @@ Window {
 
         KeyPanel {
             id: hideKey
-            visible: !panel.staticMode
+            visible: !panel.staticMode && !panel.sessionLocked
             Binding {
                 target: hideKey.control ?? null
                 property: "visible"
                 value: false
-                when: panel.staticMode && !!target
+                when: (panel.staticMode || panel.sessionLocked) && !!target
                 restoreMode: Binding.RestoreBindingOrValue
             }
             Binding {
                 target: hideKey.control ?? null
                 property: "enabled"
                 value: false
-                when: panel.staticMode && !!target
+                when: (panel.staticMode || panel.sessionLocked) && !!target
                 restoreMode: Binding.RestoreBindingOrValue
             }
             readonly property bool highlighted: hitTarget.pressed || (control && control.active)
@@ -1281,8 +1295,8 @@ Window {
                 width: hideKey.width
                 height: hideKey.height
                 z: 2
-                visible: !panel.staticMode && hideKey.visible
-                enabled: !panel.staticMode && !!hideKey.control && hideKey.control.enabled
+                visible: !panel.staticMode && !panel.sessionLocked && hideKey.visible
+                enabled: !panel.staticMode && !panel.sessionLocked && !!hideKey.control && hideKey.control.enabled
                 focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Hide keyboard")
@@ -1669,6 +1683,12 @@ Window {
     Settings {
         id: clipboardSettings
         category: "Clipboard"
+        property int expiryMinutes: 0
+    }
+
+    function applyClipboardExpiry() {
+        const minutes = clipboardSettings.expiryMinutes
+        nativePanel.configureClipboardExpiry(!sessionLocked && [1, 5, 15, 60].includes(minutes) ? minutes : 0)
     }
 
     function showClipboard() {
@@ -1705,6 +1725,12 @@ Window {
             parent: panel.popupParent
             nativePanel: panel.nativeBridge
             request: clipboardPicker.request
+            expiryMinutes: clipboardSettings.expiryMinutes
+            onExpirySelected: minutes => {
+                clipboardSettings.expiryMinutes = minutes
+                clipboardSettings.sync()
+                panel.applyClipboardExpiry()
+            }
             layoutKeys: extras.layoutKeys
             keyLayout: keyboard.keyboard.keyboardLayoutLoader.item
             localeName: panel.suggestionLocale
@@ -1735,6 +1761,7 @@ Window {
         if (requestedLocale.length > 0)
             VirtualKeyboardSettings.locale = requestedLocale
         if (nativePanel.attach(panel, true)) {
+            if (clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             nativePanel.configurePad(padWithKeyboard)
             nativePanel.setKeyboardNavigation(keyboardNavigation, keyboardSelection)
             panel.visible = true

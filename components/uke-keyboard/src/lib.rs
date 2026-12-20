@@ -1,6 +1,8 @@
 #[cfg(feature = "qt-panel")]
 mod clipboard;
 #[cfg(feature = "qt-panel")]
+mod clipboard_share;
+#[cfg(feature = "qt-panel")]
 mod desktop_input;
 #[cfg(feature = "qt-panel")]
 mod gamepad;

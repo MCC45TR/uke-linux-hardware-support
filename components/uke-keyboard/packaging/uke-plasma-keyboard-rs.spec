@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.28.0
+Version:        6.34.1
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -102,6 +102,7 @@ done
 install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
 install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
 install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey}.qml %{buildroot}%{_datadir}/%{name}/
+install -Dpm0644 qml/GridSearch.qml %{buildroot}%{_datadir}/%{name}/GridSearch.qml
 install -Dpm0644 qml/EffectKeyboardSurface.qml %{buildroot}%{_datadir}/%{name}/EffectKeyboardSurface.qml
 install -Dpm0644 qml/BackgroundBlur.qml %{buildroot}%{_datadir}/%{name}/BackgroundBlur.qml
 install -Dpm0644 qml/FloatingKeyboard.qml %{buildroot}%{_datadir}/%{name}/FloatingKeyboard.qml
@@ -115,6 +116,7 @@ install -Dpm0644 qml/LanguagePicker.qml %{buildroot}%{_datadir}/%{name}/Language
 install -Dpm0644 qml/ClipboardKeys.qml %{buildroot}%{_datadir}/%{name}/ClipboardKeys.qml
 install -Dpm0644 qml/ClipboardGallery.qml %{buildroot}%{_datadir}/%{name}/ClipboardGallery.qml
 install -Dpm0644 qml/ClipboardPicker.qml %{buildroot}%{_datadir}/%{name}/ClipboardPicker.qml
+install -Dpm0644 qml/ClipboardShare.qml %{buildroot}%{_datadir}/%{name}/ClipboardShare.qml
 install -Dpm0644 qml/GamepadNavigation.qml %{buildroot}%{_datadir}/%{name}/GamepadNavigation.qml
 install -Dpm0644 qml/PlasmaPreferences.qml %{buildroot}%{_datadir}/%{name}/PlasmaPreferences.qml
 install -Dpm0644 qml/KeyFeedback.qml %{buildroot}%{_datadir}/%{name}/KeyFeedback.qml
@@ -184,6 +186,60 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Fri Dec 18 2026 Uke Maintainers - 6.34.1-1
+- Allow confirmed manual use of the internal keyboard panel in new Plasma sessions.
+* Thu Dec 17 2026 Uke Maintainers - 6.34.0-1
+- Accept a guarded request for the tablet keyboard from Plasma quick settings.
+
+* Tue Dec 15 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.33.0-1
+- Use a downward swipe in the locked keyboard and PIN pad.
+- Preserve reopening after an unsuccessful dismissal.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.32.1-1
+- Show quick emoji before loading categories and reclaim free pages after hiding.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.32.0-1
+- Share selected clipboard text with a paired KDE Connect device after confirmation.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.6-1
+- Align the keyboard with fullscreen applications and restore the desktop panel margins on exit.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.5-1
+- Cancel word swipes when the editor replaces text or the selection changes.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.4-1
+- Limit unused allocator arenas and avoid repeated work on text updates.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.3-1
+- Deliver a single key per mouse click when the glide handler is active.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.2-1
+- Fix key taps and holds at fractional Wayland display scales. Avoid reserving full height before the first slide frame.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.1-1
+- Keep window clearance and blur in sync with dock travel. Make the privacy icon passive and protect field transitions.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.0-1
+- Preserve dictionary spelling for names and abbreviations in suggestions and glide typing.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.30.0-1
+- Add optional clipboard history cleanup after inactivity and keep keyboard pins.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.3-1
+- Allow a longer recovery gap only after repeated brief contact interruptions.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.2-1
+- Keep the hinted character selected on a stationary long press until a drag begins.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.1-1
+- Prevent repeated key events during brief contact loss while typing with two fingers.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.0-1
+- Restore touch activation after a KRunner click and route Grid search to Overview.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.28.1-1
+- Drain queued touch packets before finalizing overdue key timers.
+
 * Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.28.0-1
 - Resolve ambiguous key boundaries from initial contact motion and keep adjacent taps distinct.
 

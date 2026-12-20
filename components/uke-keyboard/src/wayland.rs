@@ -89,7 +89,12 @@ struct SurfaceBlur {
     size: (i32, i32),
 }
 
+#[cfg(feature = "qt-panel")]
+mod erase;
+
 struct ActiveContext {
+    #[cfg(feature = "qt-panel")]
+    erase: Option<erase::Watch>,
     focus: FocusToken,
     proxy: ZwpInputMethodContextV1,
     field: FocusedField,
@@ -177,7 +182,9 @@ pub struct KWinInput {
     #[cfg(feature = "qt-panel")]
     blur_manager: Option<ExtBackgroundEffectManagerV1>,
     #[cfg(feature = "qt-panel")]
-    blur_compositor: Option<WlCompositor>,
+    region_compositor: Option<WlCompositor>,
+    #[cfg(feature = "qt-panel")]
+    dock_inset: Option<(usize, i32)>,
     #[cfg(feature = "qt-panel")]
     blurred_windows: std::collections::HashMap<usize, SurfaceBlur>,
 }
@@ -208,7 +215,9 @@ impl KWinInput {
             #[cfg(feature = "qt-panel")]
             blur_manager,
             #[cfg(feature = "qt-panel")]
-            blur_compositor: None,
+            region_compositor: None,
+            #[cfg(feature = "qt-panel")]
+            dock_inset: None,
             #[cfg(feature = "qt-panel")]
             blurred_windows: Default::default(),
         })
@@ -217,6 +226,48 @@ impl KWinInput {
     #[cfg(feature = "qt-panel")]
     pub(crate) fn blur_available(&self) -> bool {
         self.state.blur_available
+    }
+
+    #[cfg(feature = "qt-panel")]
+    pub(crate) fn set_dock_region(
+        &mut self,
+        window: usize,
+        surface: &WlSurface,
+        width: i32,
+        height: i32,
+        top: i32,
+    ) {
+        // KWin positions an input panel by its input bounding box. Keep the
+        // original buffer origin and let Qt commit both regions with its frame.
+        // A single transparent row retains the role at the end of the slide.
+        if width <= 0 || height <= 0 || top <= 0 {
+            self.dock_inset = None;
+            surface.set_input_region(None);
+            if width <= 0 || height <= 0 || !self.blurred_windows.contains_key(&window) {
+                return;
+            }
+        }
+        let handle = self.queue.handle();
+        if self.region_compositor.is_none() {
+            self.region_compositor = self.globals.bind(&handle, 1..=1, ()).ok();
+        }
+        let Some(compositor) = &self.region_compositor else {
+            return;
+        };
+        let top = top.clamp(0, height - 1);
+        let region = compositor.create_region(&handle, ());
+        region.add(0, top, width, height - top);
+        if top > 0 {
+            surface.set_input_region(Some(&region));
+            self.dock_inset = Some((window, top));
+        }
+        if let Some(blur) = self.blurred_windows.get_mut(&window)
+            && &blur.surface == surface
+        {
+            blur.effect.set_blur_region(Some(&region));
+            blur.size = (width, height);
+        }
+        region.destroy();
     }
 
     #[cfg(feature = "qt-panel")]
@@ -245,10 +296,10 @@ impl KWinInput {
             return false;
         };
         let handle = self.queue.handle();
-        if self.blur_compositor.is_none() {
-            self.blur_compositor = self.globals.bind(&handle, 1..=1, ()).ok();
+        if self.region_compositor.is_none() {
+            self.region_compositor = self.globals.bind(&handle, 1..=1, ()).ok();
         }
-        let Some(compositor) = &self.blur_compositor else {
+        let Some(compositor) = &self.region_compositor else {
             return false;
         };
         let mut blur = keep.unwrap_or_else(|| SurfaceBlur {
@@ -258,7 +309,9 @@ impl KWinInput {
         });
         if blur.size != (width, height) {
             let region = compositor.create_region(&handle, ());
-            region.add(0, 0, width, height);
+            let top = self.dock_inset.filter(|&(id, _)| id == window)
+                .map_or(0, |(_, y)| y.clamp(0, height - 1));
+            region.add(0, top, width, height - top);
             blur.effect.set_blur_region(Some(&region));
             region.destroy();
             blur.size = (width, height);
@@ -635,6 +688,10 @@ impl KWinInput {
 
     pub fn forget_panel(&mut self) {
         self.panel = None;
+        #[cfg(feature = "qt-panel")]
+        {
+            self.dock_inset = None;
+        }
     }
 
     pub fn flush(&self) -> Result<(), WaylandError> {
@@ -682,6 +739,7 @@ impl KWinInput {
         }
         active.manual_private = enabled;
         if enabled {
+            active.erase = None;
             active.surrounding = None;
         }
         true
@@ -1242,6 +1300,8 @@ impl Dispatch<ZwpInputMethodV1, ()> for State {
         match event {
             zwp_input_method_v1::Event::Activate { id } => {
                 state.active = Some(ActiveContext {
+                    #[cfg(feature = "qt-panel")]
+                    erase: None,
                     focus: state.context.activate(),
                     proxy: id,
                     // Surrounding text can precede the first content hint.
@@ -1305,13 +1365,20 @@ impl Dispatch<ZwpInputMethodContextV1, ()> for State {
                 anchor,
             } => {
                 if active.effective_field() != FocusedField::Sensitive {
-                    active.surrounding = SurroundingText::new(text, cursor, anchor);
+                    let next = SurroundingText::new(text, cursor, anchor);
+                    #[cfg(feature = "qt-panel")]
+                    if let Some(watch) = &mut active.erase {
+                        watch.updated(next == active.surrounding);
+                    }
+                    active.surrounding = next;
                 }
             }
             Event::ContentType { hint, purpose } => {
                 active.field = FocusedField::from_content(*GREETER, hint, purpose);
                 active.auto_capitalization_hint = active.field == FocusedField::Text && hint & 0x04 != 0;
                 if active.effective_field() != FocusedField::Text {
+                    #[cfg(feature = "qt-panel")]
+                    { active.erase = None; }
                     active.surrounding = None;
                 }
                 #[cfg(feature = "qt-panel")]
@@ -1326,7 +1393,11 @@ impl Dispatch<ZwpInputMethodContextV1, ()> for State {
                 }
                 state.context.set_serial(active.focus, serial);
             }
-            Event::Reset => active.surrounding = None,
+            Event::Reset => {
+                active.surrounding = None;
+                #[cfg(feature = "qt-panel")]
+                { active.erase = None; }
+            }
             _ => {}
         }
     }

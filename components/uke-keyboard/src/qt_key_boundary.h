@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-#pragma once
+#ifndef UKE_KEYBOARD_QT_KEY_BOUNDARY_H
+#define UKE_KEYBOARD_QT_KEY_BOUNDARY_H
 #include <QtCore/QPointer>
 #include <QtQuick/QQuickItem>
 
@@ -102,3 +103,4 @@ struct KeyBoundary {
     }
 };
 }
+#endif

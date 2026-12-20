@@ -46,6 +46,13 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // Limit allocator arenas in this process before Qt creates its worker
+    // threads. With transparent huge pages each sparse arena can keep an
+    // entire large page resident after the keyboard is dismissed.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+    }
     // These are process-local settings applied before Qt starts any threads.
     let style_modules = Path::new("/usr/share/uke-plasma-keyboard-rs/plasma-style");
     let existing_imports = std::env::var_os("QML_IMPORT_PATH").unwrap_or_default();

@@ -8,3 +8,8 @@ export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_IM_MODULE=qtvirtua
 export QT_VIRTUALKEYBOARD_LAYOUT_PATH=/usr/share/plasma/keyboard/layouts
 export QML_IMPORT_PATH="$PWD/import:$PWD/../../qml/plasma-style" LC_ALL=tr_TR.UTF-8
 timeout 40 "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input "$PWD" -platform offscreen
+
+# KWin hosts the search field in the compositor, outside the provider's
+# Qt Virtual Keyboard process. Keep the two input contexts independent.
+env -u QT_IM_MODULE timeout 15 "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" \
+    -input "$PWD/../stock-kwin/tst_grid_search.qml" -platform offscreen

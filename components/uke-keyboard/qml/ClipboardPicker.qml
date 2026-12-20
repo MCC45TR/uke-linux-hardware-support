@@ -15,6 +15,12 @@ Controls.Drawer {
     property bool loading: true
     property bool available: false
     property bool canClear: false
+    required property int expiryMinutes
+    signal expirySelected(int minutes)
+    property bool editingExpiry: false
+    function durationText(minutes) {
+        return minutes === 60 ? qsTr("1 h") : [1, 5, 15].includes(minutes) ? qsTr("%1 min").arg(minutes) : qsTr("Off")
+    }
     property bool navigationActive: false
     property list<string> previews
     required property var layoutKeys
@@ -41,7 +47,12 @@ Controls.Drawer {
             nativePanel.previewClipboardImages(request, revision)
         }
     }
-    onAboutToHide: showingImages = false
+    property bool sharing: false
+    property int shareToken: 0
+    onAboutToHide: {
+        showingImages = false
+        sharing = false
+    }
     property string query: ""
     property bool pending: false
     property list<string> matches
@@ -104,6 +115,7 @@ Controls.Drawer {
         if (!visible || reply !== request || newRevision < revision)
             return
         showingImages = false
+        sharing = false
         hasImages = images
         revision = newRevision
         available = serviceAvailable
@@ -117,6 +129,7 @@ Controls.Drawer {
     }
 
     function moveSelection(delta) {
+        if (editingExpiry || sharing) return
         if (showingImages) {
             gallery?.moveSelection(delta)
             return
@@ -133,6 +146,7 @@ Controls.Drawer {
     }
 
     function activateSelection() {
+        if (editingExpiry || sharing) return
         if (showingImages) {
             gallery?.activateSelection()
             return
@@ -170,7 +184,17 @@ Controls.Drawer {
 
     contentItem: ColumnLayout {
         spacing: 0
+        Loader {
+            id: shareLoader
+            active: picker.sharing
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: ClipboardShare { picker: shareLoader.pickerRoot }
+            readonly property var pickerRoot: picker
+        }
         RowLayout {
+            visible: !picker.sharing
             Layout.fillWidth: true
             spacing: 0
             Controls.ToolButton {
@@ -200,7 +224,7 @@ Controls.Drawer {
             }
             Controls.ToolButton {
                 objectName: "clipboard-images"
-                visible: picker.hasImages && !picker.searching
+                visible: picker.hasImages && !picker.searching && !picker.editingExpiry
                 icon.source: picker.showingImages ? "icons/arrow-left.svg" : "icons/images.svg"
                 Accessible.name: picker.showingImages ? qsTr("Back") : qsTr("Clipboard images")
                 focusPolicy: Qt.NoFocus
@@ -208,7 +232,7 @@ Controls.Drawer {
             }
             Controls.ToolButton {
                 objectName: "clipboard-search"
-                visible: !picker.showingImages
+                visible: !picker.showingImages && !picker.editingExpiry
                 icon.source: picker.searching ? "icons/arrow-left.svg" : "icons/find.svg"
                 enabled: picker.searching || picker.previews.length > 0
                 Accessible.name: picker.searching ? qsTr("Back to history") : qsTr("Search clipboard")
@@ -225,8 +249,44 @@ Controls.Drawer {
             Layout.fillHeight: true
             sourceComponent: ClipboardGallery {}
         }
+        Loader {
+            active: picker.editingExpiry
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            sourceComponent: ColumnLayout {
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Clear all KDE clipboard history after the last change. Keyboard pins are kept.")
+                    wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Repeater {
+                        model: [0, 1, 5, 15, 60]
+                        delegate: Controls.Button {
+                            required property int modelData
+                            objectName: "clipboard-expiry-" + modelData
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            leftPadding: 2
+                            rightPadding: 2
+                            focusPolicy: Qt.NoFocus
+                            highlighted: modelData === picker.expiryMinutes
+                            text: picker.durationText(modelData)
+                            onClicked: {
+                                picker.expirySelected(modelData)
+                                picker.editingExpiry = false
+                            }
+                        }
+                    }
+                }
+            }
+        }
         GridLayout {
-            visible: !picker.showingImages
+            visible: !picker.showingImages && !picker.editingExpiry && !picker.sharing
             Layout.fillWidth: true
             Layout.fillHeight: true
             columns: picker.narrow ? 1 : 2
@@ -327,6 +387,21 @@ Controls.Drawer {
                         Controls.ToolButton {
                             Layout.preferredWidth: 42
                             Layout.fillHeight: true
+                            objectName: "keyboard-clipboard-share-" + row.sourceRow
+                            enabled: !picker.pending && picker.opened
+                            icon.source: "icons/share.svg"
+                            Accessible.name: qsTr("Share via KDE Connect")
+                            focusPolicy: Qt.NoFocus
+                            onClicked: {
+                                const source = row.sourceRow
+                                picker.navigationActive = false
+                                picker.sharing = true
+                                shareLoader.item.refresh(source)
+                            }
+                        }
+                        Controls.ToolButton {
+                            Layout.preferredWidth: 42
+                            Layout.fillHeight: true
                             objectName: "keyboard-clipboard-pin-" + row.sourceRow
                             enabled: row.pinned || picker.pinnedCount < 20
                             icon.source: row.pinned ? "icons/pinned.svg" : "icons/pin.svg"
@@ -338,14 +413,31 @@ Controls.Drawer {
                 }
             }
         }
-        Controls.ToolButton {
-            objectName: "keyboard-clipboard-clear"
-            Layout.alignment: Qt.AlignRight
-            Layout.preferredHeight: 34
-            visible: picker.canClear && !picker.searching && !picker.showingImages
-            text: qsTr("Clear history")
-            focusPolicy: Qt.NoFocus
-            onClicked: picker.nativePanel.clearClipboardHistory(picker.request, picker.revision)
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !picker.searching && !picker.showingImages && !picker.sharing
+            enabled: picker.available || picker.expiryMinutes > 0
+            Controls.ToolButton {
+                objectName: "clipboard-expiry"
+                Layout.preferredHeight: 34
+                Layout.minimumWidth: 0
+                Layout.fillWidth: true
+                text: picker.editingExpiry ? qsTr("Back") : qsTr("Auto-clear · %1").arg(picker.durationText(picker.expiryMinutes))
+                focusPolicy: Qt.NoFocus
+                onClicked: {
+                    picker.navigationActive = false
+                    picker.editingExpiry = !picker.editingExpiry
+                }
+            }
+            Controls.ToolButton {
+                objectName: "keyboard-clipboard-clear"
+                Layout.preferredHeight: 34
+                visible: !picker.editingExpiry
+                enabled: picker.canClear
+                text: qsTr("Clear history")
+                focusPolicy: Qt.NoFocus
+                onClicked: picker.nativePanel.clearClipboardHistory(picker.request, picker.revision)
+            }
         }
     }
 }

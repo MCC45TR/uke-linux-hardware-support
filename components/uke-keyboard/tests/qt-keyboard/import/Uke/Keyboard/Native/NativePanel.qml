@@ -9,6 +9,8 @@ QtObject {
     function beginShiftDrag() { return true }
     function finishShiftDrag(text) { if (text) typeText(text) }
     function beginErase() { return eraseAllowed }
+    property bool allowRefresh: true
+    function refreshErase() { return allowRefresh }
     function previewErase(steps) { return ["", "gün", "bir gün", "güzel bir gün"][Math.min(3, steps)] }
     function finishErase(steps, preview) { erasures = erasures.concat([[steps, preview]]); return true }
     function cancelErase() {}
@@ -49,6 +51,10 @@ QtObject {
     property int entryRequests: 0
     property bool padRequested: false
     function requestStatic() { entryRequests++ }
+    property int expiryMinutes: 0
+    function configureClipboardExpiry(minutes) { expiryMinutes = minutes }
+    property bool surfaceInUse: false
+    function setSurfaceInUse(active) { surfaceInUse = active }
     function configurePad(enabled) { padRequested = enabled }
     signal typingKeyboardChanged(bool attached)
     signal toolsContextChanged(bool allowed, string word)
@@ -86,6 +92,12 @@ QtObject {
         glideContextChanged(!enabled)
         return true
     }
+    signal shareTargets(int request, int revision, int token, var labels, string text)
+    signal shareResult(int request, int revision, int token, bool sent)
+    property var offered: []
+    property var submitted: []
+    function listShareTargets(r, v, t, i) { offered = [r, v, t, i] }
+    function shareClipboardText(r, v, t, i) { submitted.push([r, v, t, i]) }
     signal clipboardContextChanged(bool available)
     signal clipboardFiltered(int request, int revision, string query, var rows, var captions)
     property var filterRequest: []
@@ -109,6 +121,14 @@ QtObject {
     function attach(panel, docked) { return true }
     property int focusSerial: 0
     property int slideSerial: -1
+    property int slideOffset: 0
+    property int slideWidth: 0
+    property int slideHeight: 0
+    function setSlideRegion(width, height, offset) {
+        slideOffset = offset
+        slideWidth = width
+        slideHeight = height - offset
+    }
     function beginSlide() { slideSerial = focusSerial }
     function finishSlide() { if (slideSerial === focusSerial) dismissDock() }
     function dismissDock() { dismissals++ }

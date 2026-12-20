@@ -17,12 +17,12 @@ Item {
     property real displacement: 0
     y: Math.round(height * displacement)
 
-    function reset() {
+    function reset(offset = 0) {
         retry.stop()
         motion.stop()
         closing = false
         dragging = false
-        displacement = 0
+        displacement = offset
     }
 
     function settle(destination) {
@@ -36,7 +36,7 @@ Item {
             return
         }
         motion.duration = Math.max(1, Math.round(Kirigami.Units.longDuration * Math.sqrt(distance)))
-        motion.easing.type = closing ? Easing.InQuad : Easing.OutCubic
+        motion.easing.type = closing ? Easing.OutQuad : Easing.OutCubic
         motion.to = destination
         motion.start()
     }
@@ -67,13 +67,13 @@ Item {
         onTriggered: if (slide.presented && slide.closing) slide.settle(0)
     }
 
-    onAllowedChanged: reset()
+    onAllowedChanged: reset(allowed && !presented ? 1 : 0)
     onPresentedChanged: {
-        reset()
-        if (allowed && presented) {
-            displacement = 1
+        // KWin can still sample the last buffer after its visibility signal.
+        // Keep a dismissed dock below the edge until the next opening frame.
+        reset(allowed ? 1 : 0)
+        if (allowed && presented)
             settle(0)
-        }
     }
 
     NumberAnimation {

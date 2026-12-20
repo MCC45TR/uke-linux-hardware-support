@@ -117,6 +117,28 @@ msgid "Dock"
 msgstr "Sabitle"
 
 msgctxt "ClipboardPicker|"
+msgid "Off"
+msgstr "Kapalı"
+
+msgctxt "ClipboardPicker|"
+msgid "1 h"
+msgstr "1 sa"
+
+#, qt-format
+msgctxt "ClipboardPicker|"
+msgid "%1 min"
+msgstr "%1 dk"
+
+#, qt-format
+msgctxt "ClipboardPicker|"
+msgid "Auto-clear · %1"
+msgstr "Otomatik temizle · %1"
+
+msgctxt "ClipboardPicker|"
+msgid "Clear all KDE clipboard history after the last change. Keyboard pins are kept."
+msgstr "Son değişiklikten bu süre sonra tüm KDE pano geçmişi silinir. Klavyede sabitlenenler korunur."
+
+msgctxt "ClipboardPicker|"
 msgid "Clear history"
 msgstr "Geçmişi temizle"
 
@@ -925,3 +947,39 @@ msgstr "Durdur"
 msgctxt "VoiceButton|"
 msgid "Cancel"
 msgstr "İptal"
+
+msgctxt "ClipboardShare|"
+msgid "Back to history"
+msgstr "Geçmişe dön"
+
+msgctxt "ClipboardShare|"
+msgid "Refresh"
+msgstr "Yenile"
+
+msgctxt "ClipboardShare|"
+msgid "Looking for paired devices…"
+msgstr "Eşleşmiş cihazlar aranıyor…"
+
+msgctxt "ClipboardShare|"
+msgid "No paired devices available. Check KDE Connect and text sharing on both devices."
+msgstr "Erişilebilir eşleşmiş cihaz yok. İki cihazda da KDE Connect’i ve metin paylaşımını kontrol edin."
+
+msgctxt "ClipboardShare|"
+msgid "Sending…"
+msgstr "Gönderiliyor…"
+
+msgctxt "ClipboardShare|"
+msgid "Submitted to KDE Connect"
+msgstr "KDE Connect’e iletildi"
+
+msgctxt "ClipboardShare|"
+msgid "Could not confirm sharing. Check the device before trying again."
+msgstr "Gönderim doğrulanamadı. Yeniden denemeden önce alıcı cihazı kontrol edin."
+
+msgctxt "ClipboardShare|"
+msgid "Send text"
+msgstr "Metni gönder"
+
+msgctxt "ClipboardPicker|"
+msgid "Share via KDE Connect"
+msgstr "KDE Connect ile paylaş"

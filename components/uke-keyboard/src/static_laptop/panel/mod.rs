@@ -56,15 +56,42 @@ fn power_off_requires_connected_sleeping_output() {
     assert!(!sleeping("connected", ""));
 }
 
-pub(crate) fn enabled() -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelPreference {
+    Off,
+    Manual,
+    Auto,
+}
+
+fn read_preference(contents: io::Result<Vec<u8>>) -> PanelPreference {
+    match contents {
+        Ok(bytes) if bytes == b"auto" => PanelPreference::Auto,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => PanelPreference::Manual,
+        _ => PanelPreference::Off,
+    }
+}
+
+pub(crate) fn preference() -> PanelPreference {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-    config.is_some_and(|dir| {
-        std::fs::read(dir.join("uke-keyboard-panel")).is_ok_and(|b| b == b"auto")
-    }) && std::path::Path::new("/sys/class/misc/uke-keyboard-panel/role").exists()
-        && std::path::Path::new("/run/uke-keyboard-panel.sock").exists()
+    if !std::path::Path::new("/sys/class/misc/uke-keyboard-panel/role").exists()
+        || !std::path::Path::new("/run/uke-keyboard-panel.sock").exists()
+    {
+        return PanelPreference::Off;
+    }
+    config.map_or(PanelPreference::Off, |dir| {
+        read_preference(std::fs::read(dir.join("uke-keyboard-panel")))
+    })
+}
+
+#[test]
+fn absent_preference_allows_manual_entry_only() {
+    assert_eq!(read_preference(Err(io::ErrorKind::NotFound.into())), PanelPreference::Manual);
+    assert_eq!(read_preference(Ok(b"auto".to_vec())), PanelPreference::Auto);
+    assert_eq!(read_preference(Ok(b"off".to_vec())), PanelPreference::Off);
+    assert_eq!(read_preference(Err(io::ErrorKind::PermissionDenied.into())), PanelPreference::Off);
 }
 
 #[derive(Default)]
@@ -280,7 +307,7 @@ fn run(mut ui: UnixStream, publish: &mut impl FnMut(Event) -> bool) -> Result<()
                 visible = false;
                 continue;
             }
-            if !enabled() {
+            if preference() == PanelPreference::Off {
                 break;
             }
             if !publish(Event::Check) {

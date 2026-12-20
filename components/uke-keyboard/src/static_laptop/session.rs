@@ -10,6 +10,7 @@ use crate::wayland::KWinInput;
 use super::{
     LaptopAdmission, LaptopPolicy, LaptopTransition, MotionLease, boot_time_us,
 };
+use super::panel::{self, PanelPreference};
 
 const MOTION_RETRY: Duration = Duration::from_millis(500);
 const MOTION_ATTEMPTS: u8 = 5;
@@ -40,6 +41,7 @@ pub(crate) struct StaticSession {
     retry_motion: Option<Instant>,
     dedicated: bool,
     pad_with_keyboard: bool,
+    manual_session: bool,
     manual_pad: bool,
     pub(crate) available: bool,
 }
@@ -58,6 +60,7 @@ impl StaticSession {
             retry_motion: None,
             dedicated: false,
             pad_with_keyboard: false,
+            manual_session: false,
             manual_pad: false,
             available: false,
         })
@@ -65,16 +68,16 @@ impl StaticSession {
 
     pub(crate) fn configure_pad(&mut self, enabled: bool) {
         self.pad_with_keyboard = enabled;
-        if !enabled {
-            self.manual_pad = false;
-        }
     }
 
-    pub(crate) fn request_entry(&mut self, keyboard: Option<bool>) {
+    pub(crate) fn request_entry(&mut self, keyboard: Option<bool>) -> bool {
         if self.available && !self.dedicated && keyboard.is_some() {
+            self.manual_session = true;
             self.manual_pad = keyboard == Some(true);
             self.policy.request_entry();
+            return true;
         }
+        false
     }
 
     pub(crate) fn keep_pad(&self) -> bool {
@@ -82,6 +85,7 @@ impl StaticSession {
     }
 
     pub(crate) fn normal_keyboard(&mut self) {
+        self.manual_session = false;
         self.manual_pad = false;
         self.policy.normal_keyboard();
     }
@@ -128,14 +132,17 @@ impl StaticSession {
         let (external, tablet) = input.lock().map_or((false, false), |input| {
             (input.active_output("DP-1"), input.active_output("DSI-1"))
         });
+        let preference = panel::preference();
         let usable = unlocked && external && (self.dedicated || tablet) && !floating
-            && keyboard.is_some() && super::panel::enabled();
+            && keyboard.is_some() && preference != PanelPreference::Off;
         self.available = usable && !self.dedicated;
-        if !usable || keyboard != Some(true) {
+        if !usable {
+            self.manual_session = false;
             self.manual_pad = false;
         }
         let pad = self.pad_with_keyboard || self.manual_pad;
-        let candidate = usable && !self.policy.dismissed() && (keyboard == Some(false) || pad);
+        let candidate = usable && (preference == PanelPreference::Auto || self.manual_session)
+            && !self.policy.dismissed() && (keyboard == Some(false) || pad);
         if !candidate {
             self.local_session = None;
             self.local_active = false;
@@ -172,6 +179,7 @@ impl StaticSession {
         if self.dedicated {
             if decision == LaptopTransition::Restore {
                 self.dedicated = false;
+                self.manual_session = false;
                 self.manual_pad = false;
                 if let Ok(mut input) = input.lock() {
                     input.disable_static_desktop_input();
