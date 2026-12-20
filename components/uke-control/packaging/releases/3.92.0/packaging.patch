@@ -1,0 +1,66 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.91.0
++%global uke_control_version 3.92.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -678,7 +678,7 @@
+ printf '%%s  %%s\n' c922806049920f392e28dea22f8827949966b4121a23a47e443a1afce7243ec1 '%{SOURCE9911}' | sha256sum -c --strict
+ tar -xJf '%{SOURCE9911}' -C %{_builddir}/uke-face-unlock
+ (cd %{_builddir}/uke-face-unlock && sha256sum -c --strict models/SHA256SUMS)
+-echo "f64062d516b6b2dbcaeb1e16a55335fec01364fd080d742fcf75a9bdaefd9a0e %{SOURCE237}" | sha256sum --check --strict
++echo "91dadb1ee2e6f21f3abf399d3552786b392fc30d67bc3e89e74ba09e92f3b62b %{SOURCE237}" | sha256sum --check --strict
+ tar -xJf "%{SOURCE237}" -C %{_builddir}
+ (cd %{_builddir}/uke-mi-fc2 && sha256sum -c --strict --quiet SHA256SUMS)
+ printf '%%s  %%s\n' 548d97eded14692872b566160a71e706a10d2d9bbdc9b5eadfad8ce05276e505 %{SOURCE230} | sha256sum --check --strict
+@@ -1638,7 +1638,7 @@
+     ./usr/lib64/libcbor.so.0.15.0 ./usr/share/licenses/libcbor/LICENSE.md
+ 
+ )
+-echo "60569a2454ad63be79f76437fba1aaeae674b03ede5701d5f6dc7e235a766cf8  %{SOURCE9926}" | sha256sum -c --strict
++echo "16385d7571a7187a3934062a7fccbb67cea34351efd9c3ad626fc3731882efa6  %{SOURCE9926}" | sha256sum -c --strict
+ echo "c78b934378f922877cd4538a14da4931635f2c13cdb4caac6fc6de4696d0d7a9  %{SOURCE9998}" | sha256sum -c --strict
+ patch --directory="%{_builddir}/ukectl" -p1 < "%{SOURCE9998}"
+ sed -i 's/charge protocol-inspect mi-fc2\\n/charge protocol-inspect mi-fc2\\ncharge mi-fc2 verify-runtime\\ncharge mi-fc2 provision-runtime \/ABSOLUTE\/DIRECTORY\\n/' "%{_builddir}/ukectl/src/help.rs"
+@@ -1658,6 +1658,8 @@
+         authenticator-fuse.cpp %{build_ldflags} -o uke-mi-fc2-fuse
+     g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror \
+         mi-fc2-launch.cpp %{build_ldflags} -lcrypto -o uke-mi-fc2-launch
++    g++ %{build_cxxflags} -UNDEBUG -std=c++20 -Wall -Wextra -Werror request-test.cpp %{build_ldflags} -lcrypto -o request-test
++    ./request-test
+ )
+ (
+ cd %{_builddir}/media-runtime/color
+@@ -2613,7 +2615,7 @@
+ rules=%{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
+ cmp %{SOURCE9926} "$rules"
+ grep -F 'ENV{SYSTEMD_ALIAS}' "$rules" | grep -F 'ACTION!="remove"' | grep -F 'TAG+="systemd"'
+-test "$(grep -Fc 'ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"' "$rules")" = 2
++test "$(grep -Fc 'ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"' "$rules")" = 3
+ if grep -F 'ENV{SYSTEMD_WANTS}' "$rules" | grep -Fv 'ACTION=="add"'; then exit 1; fi
+ udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
+ udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/82-uke-backlight-fade.rules
+@@ -2623,6 +2625,8 @@
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "second_peak pen_hall pen_tx"
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
++grep -Fxq "ConditionPathExists=|/sys/class/uke_mifc/request/scope" "$unit"
++grep -F 'SUBSYSTEM=="uke_mifc"' "$rules" | grep -F 'TEST=="scope"'
+ for expected in \
+     'BindsTo=sys-subsystem-typec-devices-port0\x2dpartner.device' \
+     'After=sys-subsystem-typec-devices-port0\x2dpartner.device' \
+@@ -5887,6 +5891,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 20 2026 Uke Linux Maintainers - 3.92.0-1
++- Start the original MI FC2 verifier only for a live driver request on supported kernels.
++
+ * Sun Dec 20 2026 Uke Linux Maintainers - 3.91.0-1
+ - Report and update pending automatic brightness selections for the Plasma widget.
+ 

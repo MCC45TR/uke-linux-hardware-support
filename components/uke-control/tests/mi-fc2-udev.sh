@@ -9,15 +9,17 @@ partner=/sys/class/typec/port0-partner
 identity=$(stat -Lc '%d:%i' "$partner")
 alias_path=/sys/subsystem/typec/devices/port0-partner
 unit=$(systemd-escape --path --suffix=device "$alias_path")
+legacy=true
+[[ ! -e /sys/module/typec_ucsi/parameters/uke_mifc_dispatch ]] || legacy=false
 systemctl cat uke-mi-fc2.service | grep -Fx "BindsTo=$unit"
 
 for action in add change bind unbind; do
     udevadm test --action="$action" --json=short "$partner" |
-        jq -e --arg alias "$alias_path" --arg action "$action" '
+        jq -e --arg alias "$alias_path" --arg action "$action" --argjson legacy "$legacy" '
         .properties |
         (index("SYSTEMD_ALIAS=" + $alias) != null) and
         any(.[]; startswith("CURRENT_TAGS=") and contains(":systemd:")) and
-        ((index("SYSTEMD_WANTS=uke-mi-fc2.service") != null) == ($action == "add"))
+        ((index("SYSTEMD_WANTS=uke-mi-fc2.service") != null) == ($legacy and $action == "add"))
         ' >/dev/null || { echo "Unexpected MI FC2 properties on $action" >&2; exit 1; }
     echo "$action OK"
 done
