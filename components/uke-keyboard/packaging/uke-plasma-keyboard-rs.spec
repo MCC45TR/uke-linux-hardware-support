@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.34.2
+Version:        6.34.3
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -139,6 +139,7 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+grep -A5 "^    InputTarget {" qml/KeyboardPanel.qml | grep -Fx "        parent: panel.hostWindow.contentItem"
 qt_gui="$(pkg-config --variable=includedir Qt6Gui)/QtGui/$(pkg-config --modversion Qt6Gui)/QtGui"
 g++ -fPIC -std=c++20 -Isrc -I"$qt_gui" tests/key-contacts.cpp -o target/test-key-contacts $(pkg-config --cflags --libs Qt6Quick Qt6Test)
 echo '{"screens":[{"name":"DP-1","width":2648,"height":1490,"dpr":2}]}' >target/panel-screen.json
@@ -188,6 +189,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 6.34.3-1
+- Keep the input target on the keyboard window when leasing the touch deck.
+- Accept all standard cancel shortcuts in the static keyboard dialog.
+
 * Sun Dec 20 2026 Uke Maintainers - 6.34.2-1
 - Keep static keyboard touches aligned when the external display is scaled.
 

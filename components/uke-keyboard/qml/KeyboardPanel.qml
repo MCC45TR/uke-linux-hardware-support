@@ -169,7 +169,7 @@ Window {
             color: Kirigami.Theme.backgroundColor
             flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
             title: qsTr("Static keyboard")
-            Shortcut { sequence: StandardKey.Cancel; onActivated: panel.answerOffer(false) }
+            Shortcut { sequences: [StandardKey.Cancel]; onActivated: panel.answerOffer(false) }
             Component.onCompleted: {
                 output = nativePanel.attachStaticOutput(question, "DSI-1")
                 if (output)
@@ -896,7 +896,9 @@ Window {
 
     InputTarget {
         id: editor
-        parent: panel.popupParent
+        // Only the visual deck moves to the offscreen render window.
+        // bindEditor activates the host for local Qt input events.
+        parent: panel.hostWindow.contentItem
         focus: true
     }
 

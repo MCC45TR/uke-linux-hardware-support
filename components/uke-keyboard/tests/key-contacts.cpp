@@ -40,6 +40,31 @@ int main(int argc, char **argv) {
         if (panel.handle() || !qFuzzyCompare(panel.devicePixelRatio(), scale * 2)
             || !qFuzzyCompare(uke::keyInputScale(panel), scale))
             return 31;
+        // The visual layer moves to the lease. Qt virtual keys still
+        // need the InputTarget to belong to the locally active window.
+        QQuickWindow host;
+        host.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+        QQuickItem deck(host.contentItem());
+        QQuickItem editor(host.contentItem());
+        editor.setFlag(QQuickItem::ItemAcceptsInputMethod);
+        const auto hasEditor = [&] {
+            Qpa::handleFocusWindowChanged(&host, Qt::OtherFocusReason);
+            editor.forceActiveFocus();
+            app.processEvents();
+            return app.focusObject() == &editor && editor.hasActiveFocus();
+        };
+        if (!hasEditor())
+            return 41;
+        deck.setParentItem(panel.contentItem());
+        editor.setParentItem(&deck);
+        if (hasEditor())
+            return 42;
+        editor.setParentItem(host.contentItem());
+        if (!hasEditor())
+            return 43;
+        deck.setParentItem(nullptr);
+        if (!hasEditor())
+            return 44;
         Keys keys(panel.contentItem());
         keys.setSize({1280, 854});
         keys.setAcceptTouchEvents(true);
