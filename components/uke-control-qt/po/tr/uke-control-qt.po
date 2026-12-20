@@ -4780,3 +4780,63 @@ msgstr "Ekran bağlandı. Paylaşım kaynağı bekleniyor…"
 
 msgid "Wi-Fi Direct setup timed out. Check that the display is ready and search again."
 msgstr "Wi-Fi Direct bağlantısı zaman aşımına uğradı. Ekranın hazır olduğunu kontrol edip tekrar arayın."
+
+msgid "Step counter"
+msgstr "Adım sayacı"
+
+msgid "Device orientation"
+msgstr "Cihaz yönü"
+
+msgid "Tilt detection"
+msgstr "Eğim algılama"
+
+msgid "Significant motion"
+msgstr "Belirgin hareket"
+
+msgid "Persistent motion"
+msgstr "Sürekli hareket"
+
+msgid "Stationary detection"
+msgstr "Hareketsizlik algılama"
+
+msgid "SAR proximity"
+msgstr "SAR yakınlığı"
+
+msgid "Physical SAR sensor"
+msgstr "Fiziksel SAR sensörü"
+
+msgid "SAR algorithm"
+msgstr "SAR algoritması"
+
+msgid "Unavailable on this firmware"
+msgstr "Bu ürün yazılımında kullanılamıyor"
+
+msgid "Inactive. Turn off and on to rearm."
+msgstr "Etkin değil. Yeniden kurmak için kapatıp açın."
+
+msgid "Stream active"
+msgstr "Veri akışı etkin"
+
+msgid "Available on demand"
+msgstr "İsteğe bağlı olarak kullanılabilir"
+
+msgid "Motion and proximity"
+msgstr "Hareket ve yakınlık"
+
+msgid "Temporary sensor subscriptions"
+msgstr "Geçici sensör abonelikleri"
+
+msgid "Changes require administrator access. Motion triggers fire once. Refresh to see the current state. SAR reports proximity only."
+msgstr "Değişiklikler yönetici izni gerektirir. Hareket tetikleyicileri bir kez çalışır. Güncel durumu görmek için yenileyin. SAR yalnızca yakınlığı bildirir."
+
+msgid "Checking sensors…"
+msgstr "Sensörler denetleniyor…"
+
+msgid "Refresh sensor state"
+msgstr "Sensör durumunu yenile"
+
+msgid "Sensor change was cancelled or could not be confirmed."
+msgstr "Sensör değişikliği iptal edildi veya doğrulanamadı."
+
+msgid "Sensor switches require a compatible kernel and Uke Control."
+msgstr "Sensör anahtarları için uyumlu bir çekirdek ve Uke Control gerekiyor."

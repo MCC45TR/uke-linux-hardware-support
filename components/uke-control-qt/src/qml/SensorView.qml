@@ -19,7 +19,11 @@ ColumnLayout {
     function choose() { if (!catalog.some(s => s.id === selectedId)) selectedId = catalog.length ? catalog[0].id : "" }
     onCatalogChanged: Qt.callLater(choose)
     onSelectedIdChanged: if (currentPage) manager.selectSensor(selectedId)
-    onCurrentPageChanged: if (currentPage) manager.selectSensor(selectedId)
+    readonly property var features: backend.settings.sensorFeatures
+    onCurrentPageChanged: if (currentPage) {
+        manager.selectSensor(selectedId)
+        backend.settings.refreshSensorFeatures()
+    }
     Layout.fillWidth: true
     spacing: Kirigami.Units.largeSpacing
     SettingsSection {
@@ -47,6 +51,43 @@ ColumnLayout {
         FormCard.FormButtonDelegate { text: view.details ? i18n("Less information") : i18n("More information"); icon.name: themeIcons.names["view-list-details"]; onClicked: view.details = !view.details }
     }
     MetricChart { manager: view.manager; metric: "sensor:" + view.selectedId; heading: view.descriptor.title || i18n("Sensor history"); unit: view.descriptor.unit || ""; seconds: view.seconds }
+    component SensorSwitch: FormCard.FormSwitchDelegate {
+        required property string sensorKey
+        objectName: "ssc-" + sensorKey
+        readonly property var entry: view.features.entries[sensorKey] || ({})
+        readonly property bool requested: entry.enabled === true
+        checked: requested
+        enabled: view.currentPage && !backend.readOnly && !view.features.busy && (requested || entry.ready === true)
+        description: entry.ready !== true ? i18n("Unavailable on this firmware")
+                   : requested && !entry.active ? i18n("Inactive. Turn off and on to rearm.")
+                   : entry.active ? i18n("Stream active") : i18n("Available on demand")
+        onToggled: {
+            backend.settings.setSensorFeature(sensorKey, !requested)
+            checked = Qt.binding(() => requested)
+        }
+    }
+    SettingsSection {
+        heading: i18n("Motion and proximity")
+        SafeText {
+            text: i18n("Temporary sensor subscriptions")
+            description: i18n("Changes require administrator access. Motion triggers fire once. Refresh to see the current state. SAR reports proximity only.")
+        }
+        FormCard.FormButtonDelegate {
+            text: view.features.busy ? i18n("Checking sensors…") : i18n("Refresh sensor state")
+            enabled: !view.features.busy && view.currentPage
+            onClicked: backend.settings.refreshSensorFeatures()
+        }
+        SettingsNote { visible: !!view.features.error; text: view.features.error || "" }
+        SensorSwitch { sensorKey: "pedometer"; text: i18n("Step counter") }
+        SensorSwitch { sensorKey: "device_orient"; text: i18n("Device orientation") }
+        SensorSwitch { sensorKey: "tilt"; text: i18n("Tilt detection") }
+        SensorSwitch { sensorKey: "sig_motion"; text: i18n("Significant motion") }
+        SensorSwitch { sensorKey: "persist_motion_detect"; text: i18n("Persistent motion") }
+        SensorSwitch { sensorKey: "persist_stationary_detect"; text: i18n("Stationary detection") }
+        SensorSwitch { sensorKey: "sar"; text: i18n("SAR proximity") }
+        SensorSwitch { sensorKey: "sar_sensor"; text: i18n("Physical SAR sensor") }
+        SensorSwitch { sensorKey: "sar_algo"; text: i18n("SAR algorithm") }
+    }
     Kirigami.Heading { level: 3; text: i18n("Readings · %1", view.catalog.length) }
     InformationGrid {
         Layout.maximumWidth: Number.POSITIVE_INFINITY

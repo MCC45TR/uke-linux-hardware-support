@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.91.0",
+      "date": "2026-12-20",
+      "summary": "Motion and proximity controls",
+      "changes": [
+        "Manage individual sensor subscriptions and check availability in Sensors with a compatible kernel and ukectl."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.90.3",
       "date": "2026-12-19",
       "summary": "Fullscreen Plasma Setup",
