@@ -1,0 +1,109 @@
+diff --git a/src/brightness_curve.rs b/src/brightness_curve.rs
+index bdfba02c..d707e22d 100644
+--- a/src/brightness_curve.rs
++++ b/src/brightness_curve.rs
+@@ -20,7 +20,7 @@ const REQUEST: &str = "org.uke.control.brightness-curve-request.v1";
+ const APPLIED: &str = "org.uke.control.brightness-curve-applied.v1";
+ const CURVE: &str = "autoBrightnessCurve";
+ const IDENTITY: [&str; 4] = ["connectorName", "edidIdentifier", "edidHash", "mstPath"];
+-const USAGE: &str = "Usage: ukectl desktop brightness-curve status|dim|normal|bright|queue-oss|queue-restore|cancel";
++const USAGE: &str = "Usage: ukectl desktop brightness-curve status|dim|normal|bright|select-dim|select-normal|select-bright|queue-oss|queue-restore|cancel";
+ 
+ fn profile(operation: &str) -> Option<(&'static str, f64)> {
+     match operation {
+@@ -126,6 +126,21 @@ fn make_request(declared: &str, operation: &str, applied: Option<&Value>) -> Res
+     Ok(request)
+ }
+ 
++// A slider may replace its own uncommitted selection under the queue lock.
++// Leave restores, explicit imports and interrupted startup transactions alone.
++fn pending_selection(request: &Value, current: &str, prior: Option<&Value>) -> Option<&'static str> {
++    let (operation, _) = profile(request["operation"].as_str()?)?;
++    let mut expected = make_request(current, operation, prior).ok()?;
++    expected["selection"] = true.into();
++    // KWin may have saved unrelated preferences since the last selection.
++    expected["original_config"] = request["original_config"].clone();
++    if request != &expected { return None; }
++    // Also validate the original snapshot against the recorded panel and curve.
++    let original = request["original_config"].as_str()?;
++    apply_request(original, request, prior).ok()?;
++    Some(operation.trim_start_matches("oss-"))
++}
++
+ struct Transition { configuration: String, applied: Option<Value> }
+ 
+ fn apply_request(current: &str, request: &Value, prior: Option<&Value>) -> Result<Transition, String> {
+@@ -307,7 +322,8 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
+     };
+     let prior = || read_file(&saved, uid, true)?.as_deref().map(parse).transpose();
+     if operation == "status" {
+-        let mut document = parse(&current()?)?;
++        let configuration = current()?;
++        let mut document = parse(&configuration)?;
+         let output = panel(&mut document)?;
+         let curve = output.get(CURVE);
+         if let Some(curve) = curve { validate_curve(curve)?; }
+@@ -318,13 +334,17 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
+             && entry.get("new_curve") == curve)
+             .and_then(|entry| profile(entry["mode"].as_str().unwrap_or("oss-normal")))
+             .map(|(name, _)| name.trim_start_matches("oss-"));
++        let queued = read_file(&pending, uid, true)?;
++        let selection = queued.as_deref().and_then(|text| parse(text).ok())
++            .and_then(|request| pending_selection(&request, &configuration, receipt.as_ref()));
+         return Ok(Some(json!({"schema": "org.uke.control.brightness-curve.v1",
+-            "configured_points": curve.and_then(Value::as_array).map_or(0, Vec::len), "pending": pending.exists(),
++            "pending_mode": selection,
++            "configured_points": curve.and_then(Value::as_array).map_or(0, Vec::len), "pending": queued.is_some(),
+             "saved_restore": receipt.is_some(), "configured_mode": mode,
+             "active_curve": null, "physical_acceptance": null}).to_string()));
+     }
+     let operation = match operation.to_str() {
+-        Some(operation @ ("dim" | "normal" | "bright" | "queue-oss" | "queue-restore" | "cancel" | "apply-pending")) => operation,
++        Some(operation @ ("dim" | "normal" | "bright" | "select-dim" | "select-normal" | "select-bright" | "queue-oss" | "queue-restore" | "cancel" | "apply-pending")) => operation,
+         _ => return Err(USAGE.into()),
+     };
+     directory(&state, uid, true)?;
+@@ -358,11 +378,16 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
+     native_normal_panel()?;
+     let configuration = current()?;
+     if operation != "apply-pending" {
+-        require(read_file(&pending, uid, true)?.is_none(), "A brightness transition is already queued")?;
+         let previous = prior()?;
++        let selection = operation.strip_prefix("select-");
++        if let Some(text) = read_file(&pending, uid, true)? {
++            require(selection.is_some() && pending_selection(&parse(&text)?, &configuration, previous.as_ref()).is_some(),
++                "A brightness transition is already queued")?;
++        }
+         require(operation != "queue-oss" || previous.is_none(), "Restore the saved curve before another OSS import")?;
+-        let next = if operation == "queue-restore" { "restore" } else { profile(operation).ok_or(USAGE)?.0 };
+-        let request = make_request(&configuration, next, previous.as_ref())?;
++        let next = if operation == "queue-restore" { "restore" } else { profile(selection.unwrap_or(operation)).ok_or(USAGE)?.0 };
++        let mut request = make_request(&configuration, next, previous.as_ref())?;
++        if selection.is_some() { request["selection"] = true.into(); }
+         publish(&pending, &serialize(&request)?, uid)?;
+         return Ok(Some("Brightness curve queued for the next fresh Plasma session; current session unchanged.".into()));
+     }
+@@ -388,6 +413,23 @@ pub fn run(operation: &OsStr) -> Result<Option<String>, String> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn replace_only_uncommitted_slider_selections() {
++        let source = r#"[{"name":"outputs","data":[{"connectorName":"DSI-1","brightness":0.6,"autoBrightnessCurve":[[1,0.2]]}]}]"#;
++        for mode in ["oss-dim", "oss-normal", "oss-bright"] {
++            let mut request = make_request(source, mode, None).unwrap();
++            assert_eq!(pending_selection(&request, source, None), None);
++            request["selection"] = true.into();
++            assert_eq!(pending_selection(&request, &source.replace("0.6", "0.7"), None), Some(&mode[4..]));
++            assert_eq!(pending_selection(&request, &source.replace("0.2", "0.4"), None), None);
++            assert_eq!(pending_selection(&request, &source.replace("DSI-1", "DSI-2"), None), None);
++            let applied = apply_request(source, &request, None).unwrap();
++            assert_eq!(pending_selection(&request, &applied.configuration, None), None);
++            let restore = make_request(&applied.configuration, "restore", applied.applied.as_ref()).unwrap();
++            assert_eq!(pending_selection(&restore, &applied.configuration, applied.applied.as_ref()), None);
++        }
++    }
++
+     #[test]
+     fn merges_only_the_curve_and_resumes_an_already_committed_import() {
+         let source = r#"[{"name":"outputs","data":[{"connectorName":"DSI-1","edidHash":"internal","brightness":0.6,"autoBrightnessCurve":[[1,0.2]]},{"connectorName":"DP-1","brightness":0.3}]}]"#;
