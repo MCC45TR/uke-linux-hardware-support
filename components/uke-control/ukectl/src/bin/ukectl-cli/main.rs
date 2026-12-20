@@ -2,6 +2,7 @@
 
 mod terminal;
 mod keyboard_panel;
+mod fade;
 
 use std::env;
 use std::ffi::OsString;
@@ -30,6 +31,9 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
         return uke_immersive::command(&words[1..]).map_err(|message| (message, false, 1));
     }
     if let [group, action, rest @ ..] = words.as_slice() {
+        if group == "display" && action == "fade" {
+            return fade::command(rest).map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
+        }
         if group == "display" && action == "keyboard-panel" {
             return keyboard_panel::command(rest).map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
         }

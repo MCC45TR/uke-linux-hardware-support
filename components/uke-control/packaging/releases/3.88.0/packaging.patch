@@ -1,0 +1,65 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.87.0
++%global uke_control_version 3.88.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -644,6 +644,8 @@
+ Source9936: oss-brightness-profiles.patch
+ Source9937: 81-uke-ssc-als.rules
+ Source9938: powerdevil-lid-default.patch
++Source9939: ukectl-fade.patch
++Source9940: 82-uke-backlight-fade.rules
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1635,6 +1637,9 @@
+ patch --directory="%{_builddir}/ukectl" -p1 < "%{SOURCE9998}"
+ sed -i 's/charge protocol-inspect mi-fc2\\n/charge protocol-inspect mi-fc2\\ncharge mi-fc2 verify-runtime\\ncharge mi-fc2 provision-runtime \/ABSOLUTE\/DIRECTORY\\n/' "%{_builddir}/ukectl/src/help.rs"
+ grep -Fq 'charge mi-fc2 verify-runtime' "%{_builddir}/ukectl/src/help.rs"
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9939})
++sed -i 's/display content-refresh idle/display fade [status|set WAKE_MS SLEEP_MS|reset] [--json]\\ndisplay content-refresh idle/' %{_builddir}/ukectl/src/help.rs
++grep -Fq "display fade " %{_builddir}/ukectl/src/help.rs
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -2019,6 +2024,7 @@
+ done
+ install -Dpm644 "$mi_fc2/uke-mi-fc2.service" %{buildroot}%{_unitdir}/uke-mi-fc2.service
+ install -Dpm644 "%{SOURCE9926}" %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
++install -Dpm644 "%{SOURCE9940}" %{buildroot}%{_udevrulesdir}/82-uke-backlight-fade.rules
+ cache=%{_builddir}/uke-shader-cache-1.8.1
+ install -Dpm755 "$cache/src/uke-shader-cache" %{buildroot}%{_bindir}/uke-shader-cache
+ install -Dpm644 "$cache/LICENSE" %{buildroot}%{_licensedir}/uke-shader-cache/LICENSE
+@@ -2600,6 +2606,8 @@
+ test "$(grep -Fc 'ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"' "$rules")" = 2
+ if grep -F 'ENV{SYSTEMD_WANTS}' "$rules" | grep -Fv 'ACTION=="add"'; then exit 1; fi
+ udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
++udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/82-uke-backlight-fade.rules
++LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl display fade --help | grep -F WAKE_MS
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
+ for expected in \
+@@ -5505,6 +5513,7 @@
+ %{_libexecdir}/uke-control/uke-mi-fc2-fuse
+ %{_unitdir}/uke-mi-fc2.service
+ %{_udevrulesdir}/76-uke-mi-fc2.rules
++%{_udevrulesdir}/82-uke-backlight-fade.rules
+ %{_bindir}/uke-shader-cache
+ %license %{_licensedir}/uke-shader-cache/LICENSE
+ %doc %{_docdir}/uke-shader-cache/SHADER-CACHE.md
+@@ -5865,6 +5874,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 20 2026 Uke Linux Maintainers - 3.88.0-1
++- Set and restore independent wake and sleep times for the internal backlight.
++
+ * Sun Dec 20 2026 Uke Linux Maintainers - 3.87.0-1
+ - Add ukectl runtime administration and attachment-bound MI FC2 dispatch.
+ 

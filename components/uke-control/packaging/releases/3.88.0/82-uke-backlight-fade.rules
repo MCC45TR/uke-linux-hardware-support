@@ -1,0 +1,2 @@
+# Restore both timings as one request after the paired controller binds.
+ACTION=="bind", SUBSYSTEM=="i2c", DRIVER=="ktz8866", TEST=="uke_fade_ms", IMPORT{file}="/etc/uke-control/backlight-fade.conf", ENV{UKE_FADE_MS}=="?*", ATTR{uke_fade_ms}="$env{UKE_FADE_MS}"
