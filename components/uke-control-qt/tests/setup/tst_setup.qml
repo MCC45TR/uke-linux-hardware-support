@@ -54,7 +54,7 @@ Item {
             root.width = 230
             root.height = 150
             tryVerify(() => page.contentItem.contentHeight > root.height)
-            verify(skip.width <= page.contentItem.availableWidth)
+            tryVerify(() => skip.width <= page.contentItem.availableWidth)
             AccountController.hasExistingUsers = true
             verify(!page.available)
         }

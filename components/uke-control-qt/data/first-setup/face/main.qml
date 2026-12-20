@@ -36,8 +36,8 @@ PlasmaSetupComponents.SetupModule {
     Component.onCompleted: if (available) resetChoice()
     Connections {
         target: AccountController
-        function onUsernameChanged() { if (page.requested || page.failed) page.resetChoice() }
-        function onPasswordChanged() { if (page.requested || page.failed) page.resetChoice() }
+        function onUsernameChanged() { if (page && (page.requested || page.failed)) page.resetChoice() }
+        function onPasswordChanged() { if (page && (page.requested || page.failed)) page.resetChoice() }
     }
 
     function onPageActivated(): void {
@@ -53,17 +53,20 @@ PlasmaSetupComponents.SetupModule {
         contentWidth: availableWidth
         ColumnLayout {
             width: scroll.availableWidth
+            height: Math.max(implicitHeight, scroll.availableHeight)
             spacing: Kirigami.Units.largeSpacing
+            Item { Layout.fillHeight: true }
             Kirigami.Icon {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Kirigami.Units.iconSizes.huge
-                Layout.preferredHeight: Kirigami.Units.iconSizes.huge
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 5
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 5
                 source: "edit-image-face-detect-symbolic"
                 Accessible.ignored: true
             }
             Kirigami.Heading {
                 Layout.fillWidth: true
                 level: 2
+                Layout.topMargin: Kirigami.Units.largeSpacing
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 text: i18nd("org.uke.plasmasetup.face", "Would you like to set up face unlock?")
@@ -84,7 +87,9 @@ PlasmaSetupComponents.SetupModule {
                 id: setup
                 objectName: "setupFace"
                 Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: scroll.availableWidth
+                Layout.preferredWidth: Math.min(scroll.availableWidth, Kirigami.Units.gridUnit * 14)
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2.75
+                Layout.topMargin: Kirigami.Units.largeSpacing
                 enabled: AccountController.username.length > 0
                 icon.name: page.requested ? "dialog-ok-apply" : "camera-web"
                 text: i18nd("org.uke.plasmasetup.face", "Set up")
@@ -94,10 +99,12 @@ PlasmaSetupComponents.SetupModule {
                 id: skip
                 objectName: "skipFace"
                 Layout.alignment: Qt.AlignHCenter
-                Layout.maximumWidth: scroll.availableWidth
+                Layout.preferredWidth: Math.min(scroll.availableWidth, Kirigami.Units.gridUnit * 14)
+                Layout.minimumHeight: Kirigami.Units.gridUnit * 2.75
                 text: i18nd("org.uke.plasmasetup.face", "Skip")
                 onClicked: page.choose(false)
             }
+            Item { Layout.fillHeight: true }
         }
     }
 }

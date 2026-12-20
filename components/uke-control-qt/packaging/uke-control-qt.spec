@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.91.0
+Version:        1.91.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -357,6 +357,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.91.1-1
+- Keep face setup controls touch-sized and ignore account teardown signals.
+
 * Sun Dec 20 2026 Uke Maintainers - 1.91.0-1
 - Offer optional face enrollment after the Plasma Setup account page.
 
