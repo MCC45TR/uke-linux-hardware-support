@@ -64,6 +64,7 @@ class Settings : public QObject {
   Q_PROPERTY(QObject* miracast READ miracast CONSTANT)
   Q_PROPERTY(QVariantMap hardwarePolicies READ hardwarePolicies NOTIFY changed)
   Q_PROPERTY(QVariantMap usbProtection READ usbProtection NOTIFY changed)
+  Q_PROPERTY(QVariantMap sensorFeatures READ sensorFeatures NOTIFY changed)
   Q_PROPERTY(QVariantMap changelog READ changelog NOTIFY changelogChanged)
   Q_PROPERTY(QVariantMap systemErrors READ systemErrors NOTIFY systemErrorsChanged)
   Q_PROPERTY(QVariantMap bootEvents READ bootEvents NOTIFY bootEventsChanged)
@@ -172,6 +173,10 @@ class Settings : public QObject {
   std::unique_ptr<QSocketNotifier> displayProfileNotifier_;
   SettingJob infraredJob_{nullptr, uke_qt_setting_action_drop};
   std::unique_ptr<QSocketNotifier> infraredNotifier_;
+  QVariantMap sensorEntries_;
+  bool sensorBusy_ = false;
+  QString sensorError_;
+  void requestSensorFeatures(const QString &name, bool enable);
   QString usbProtectionBits_, usbProtectionError_;
   bool usbProtectionBusy_ = false, usbProtectionRunning_ = false;
   void runUsbProtection(const QString &next);
@@ -297,6 +302,9 @@ public:
   Q_INVOKABLE bool findMiracast();
   Q_INVOKABLE bool connectMiracast(const QString &receiver, const QString &mode);
   QVariantMap hardwarePolicies() const;
+  QVariantMap sensorFeatures() const;
+  Q_INVOKABLE void refreshSensorFeatures();
+  Q_INVOKABLE void setSensorFeature(const QString &name, bool enable);
   QVariantMap usbProtection() const;
   Q_INVOKABLE void loadUsbProtection();
   Q_INVOKABLE void setUsbProtection(bool locked, bool chargeOnly);

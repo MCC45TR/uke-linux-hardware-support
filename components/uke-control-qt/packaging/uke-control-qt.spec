@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.91.2
+Version:        1.92.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -171,6 +171,8 @@ install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
+test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 9
 test -s %{buildroot}%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
 test -s %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/QuickControls/libuke_quick_controls.so
@@ -363,6 +365,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.92.0-1
+- Keep motion and proximity controls alongside optional Plasma face setup.
+
 * Sun Dec 20 2026 Uke Maintainers - 1.91.2-1
 - Compare each compiled face setup catalog with the installed QML messages.
 
@@ -370,7 +375,7 @@ done
 - Keep face setup controls touch-sized and ignore account teardown signals.
 
 * Sun Dec 20 2026 Uke Maintainers - 1.91.0-1
-- Offer optional face enrollment after the Plasma Setup account page.
+- Add firmware-aware motion and proximity switches to Sensors.
 
 * Sat Dec 19 2026 Uke Maintainers - 1.90.3-1
 - Keep the existing recovery passphrase requirement during setup.

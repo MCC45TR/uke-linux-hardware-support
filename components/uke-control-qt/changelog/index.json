@@ -74,11 +74,27 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.92.0",
+      "date": "2026-12-20",
+      "summary": "Face unlock and sensor controls",
+      "changes": [
+        "Choose face unlock in Plasma Setup and manage motion and proximity sensors in Uke Control."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.91.2",
       "date": "2026-12-20",
       "summary": "Optional face unlock in Plasma Setup",
       "changes": [
         "Choose face unlock after entering your account details. Enrollment starts at your first Plasma sign-in. You can skip it and use your password."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.91.0",
+      "date": "2026-12-20",
+      "summary": "Motion and proximity controls",
+      "changes": [
+        "Manage individual sensor subscriptions and check availability in Sensors with a compatible kernel and ukectl."
       ]
     },
     {

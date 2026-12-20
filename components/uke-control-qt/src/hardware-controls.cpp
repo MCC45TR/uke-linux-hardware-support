@@ -6,9 +6,78 @@
 #include <QGuiApplication>
 #include <memory>
 #include <QFile>
+#include <QJsonArray>
 #include <QStandardPaths>
 
 namespace uq {
+namespace {
+const QStringList sensorKeys = {
+    "sar", "sar_sensor", "sar_algo", "pedometer", "device_orient", "tilt",
+    "sig_motion", "persist_motion_detect", "persist_stationary_detect"
+};
+}
+
+QVariantMap Settings::sensorFeatures() const {
+  return {{"entries", sensorEntries_}, {"busy", sensorBusy_}, {"error", sensorError_}};
+}
+
+void Settings::refreshSensorFeatures() {
+  if (fixture_.enabled || sensorBusy_ || !topic_ || topic_->id != "sensors") return;
+  sensorError_.clear();
+  requestSensorFeatures({}, false);
+}
+
+void Settings::setSensorFeature(const QString &name, bool enable) {
+  if (fixture_.enabled || restricted_ || sensorBusy_ || !topic_ || topic_->id != "sensors" ||
+      !sensorKeys.contains(name) || !sensorEntries_.contains(name)) return;
+  const auto entry = sensorEntries_.value(name).toMap();
+  if ((enable && !entry.value("ready").toBool()) || entry.value("enabled").toBool() == enable) return;
+  sensorError_.clear();
+  requestSensorFeatures(name, enable);
+}
+
+void Settings::requestSensorFeatures(const QString &name, bool enable) {
+  sensorBusy_ = true;
+  auto *job = new QProcess(this);
+  job->setStandardInputFile(QProcess::nullDevice());
+  job->setStandardErrorFile(QProcess::nullDevice());
+  const auto finish = [this, job, name](bool ok) {
+    job->deleteLater();
+    if (!name.isEmpty()) {
+      if (!ok) sensorError_ = i18n("Sensor change was cancelled or could not be confirmed.");
+      requestSensorFeatures({}, false);
+      return;
+    }
+    QVariantMap entries;
+    if (ok) {
+      const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+      for (const auto &value : data.value("features").toArray()) {
+        const auto row = value.toObject();
+        const auto key = row.value("name").toString();
+        if (!sensorKeys.contains(key) || entries.contains(key) || !row.value("ready").isBool() ||
+            !row.value("enabled").isBool() || !row.value("active").isBool()) {
+          entries.clear();
+          break;
+        }
+        entries.insert(key, row.toVariantMap());
+      }
+    }
+    if (entries.isEmpty()) sensorError_ = i18n("Sensor switches require a compatible kernel and Uke Control.");
+    sensorEntries_ = entries;
+    sensorBusy_ = false;
+    emit changed();
+  };
+  connect(job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+    finish(!code && status == QProcess::NormalExit);
+  });
+  connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) finish(false);
+  });
+  const QString cli = QStringLiteral("/usr/bin/ukectl");
+  if (name.isEmpty()) job->start(cli, {"sensors", "features", "--json"});
+  else job->start("/usr/bin/pkexec", {cli, "sensors", "features", name, enable ? "on" : "off", "--json"});
+  emit changed();
+}
 QVariantMap Settings::usbProtection() const {
   return {{"known", usbProtectionBits_.size() == 2}, {"locked", usbProtectionBits_.startsWith('1')},
           {"chargeOnly", usbProtectionBits_.endsWith('1')}, {"busy", usbProtectionBusy_},
