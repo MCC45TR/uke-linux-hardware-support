@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.91.1
+Version:        1.91.2
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -191,10 +191,16 @@ face=%{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.face
 test -s "$face/contents/ui/main.qml"
 jq -e '."X-KDE-Weight" > 20 and ."X-KDE-Weight" < 30 and .KPlugin.Id == "org.uke.plasmasetup.face"' "$face/metadata.json"
 desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/org.uke.FirstFace.desktop
+# Every message on this page must be present in each compiled catalog.
+sed -n 's/^.*i18nd("org.uke.plasmasetup.face", "\([^"]*\)").*$/msgid "\1"/p' "$face/contents/ui/main.qml" | LC_ALL=C sort -u > face-source.ids
+test "$(wc -l < face-source.ids)" -eq 5
 for catalog in po/*/org.uke.plasmasetup.apps.po; do
     locale=$(basename "$(dirname "$catalog")")
     jq -e --arg key "Name[$locale]" '.KPlugin[$key] | length > 0' "$face/metadata.json"
-    test "$(grep -c '^msgstr ".' "po/$locale/org.uke.plasmasetup.face.po")" -eq 5
+    mo="%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/org.uke.plasmasetup.face.mo"
+    msgunfmt --no-wrap "$mo" > face-translations.po
+    grep '^msgid "[^"]' face-translations.po | LC_ALL=C sort > face-translated.ids
+    test "$(cat face-source.ids)" = "$(cat face-translated.ids)"
 done
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
@@ -357,6 +363,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.91.2-1
+- Compare each compiled face setup catalog with the installed QML messages.
+
 * Sun Dec 20 2026 Uke Maintainers - 1.91.1-1
 - Keep face setup controls touch-sized and ignore account teardown signals.
 
