@@ -76,3 +76,16 @@ root; installing the console metadata alone does not select Plasma.
 As of 18 October 2026, the revised profile is a package candidate. RPM build, dependency
 resolution, graphical application behavior and tablet hardware acceptance are
 separate checks. Detailed test records remain in the private project journal.
+
+### Plasma lock screen
+
+Core Meta 1.8.1 includes day and night versions of the Fedora 45 artwork
+sized for the 3200-pixel edge on Xiaomi Pad 7 and POCO Pad X1. The Plasma
+desktop profile selects them on login only when the Fedora 45 image plugin
+and default wallpaper are in use. Personal and site settings take priority.
+The original files stay in place. A different wallpaper or a later Fedora
+default takes effect without a migration. No background service is required.
+
+The images are derived at build time from the Fedora Design Team's
+[f45-backgrounds](https://src.fedoraproject.org/rpms/f45-backgrounds) and
+distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

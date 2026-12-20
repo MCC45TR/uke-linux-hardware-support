@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.5.2
-+Version: 1.8.0
++Version: 1.8.1
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -18,7 +18,21 @@
  Requires: uke-control >= 2.3.1 uke-kernel-update uke-installation-profile
  Requires: bluez libinput libwacom >= 2.20.0 uke-libssc uke-iio-sensor-proxy
  Requires: wireplumber alsa-utils
-@@ -182,24 +185,6 @@
+@@ -118,6 +121,13 @@
+ Source30: uke-keyboard.upd
+ Source31: uke-keyboard.sh
+ Source32: keyboard-upgrade.sh
++Source33: lockscreen-image.cpp
++Source34: uke-lockscreen-panel.sh
++Source35: uke-lockscreen.conf
++Source36: uke-lockscreen.json
++Source37: uke-lockscreen-attribution
++Source38: lockscreen-panel.sh
++BuildRequires: pkgconfig(Qt6Gui) kf6-kimageformats f45-backgrounds-base
+ BuildRequires: kf6-kconfig
+ Requires: dnf5 jq mtools android-tools rpm gawk
+ BuildRequires: jq
+@@ -182,26 +192,8 @@
  The optional uke-chrome-video command controls an SDR launcher for Google
  Chrome stable. Installing this package leaves all browser profiles unchanged.
  
@@ -41,14 +55,17 @@
 -
 -
  %package -n uke-kde-plasma-meta
- License: MIT AND GPL-2.0-or-later AND LGPL-2.0-or-later
+-License: MIT AND GPL-2.0-or-later AND LGPL-2.0-or-later
++License: MIT AND GPL-2.0-or-later AND LGPL-2.0-or-later AND CC-BY-SA-4.0
  Requires: kwin%{?_isa} >= 6.6
-@@ -210,17 +195,18 @@
+ Provides: uke-material-decoration = 20261006.094154-8.fc46
+ Provides: uke-material-decoration%{?_isa} = 20261006.094154-8.fc46
+@@ -210,17 +202,18 @@
  Obsoletes: uke-material-decoration <= 20261006.094154-8.fc46
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.5.2
-+Version: 1.8.0
++Version: 1.8.1
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
@@ -66,7 +83,7 @@
  
  
  Requires: PackageKit
-@@ -284,6 +270,7 @@
+@@ -284,6 +277,7 @@
  Requires: plasma5support
  Requires: powerdevil
  Requires: pulseaudio-utils
@@ -74,7 +91,7 @@
  Requires: spectacle
  Requires: system-config-printer
  Requires: systemd-pam
-@@ -311,54 +298,27 @@
+@@ -311,54 +305,27 @@
  
  
  
@@ -131,7 +148,7 @@
  
  %package -n uke-gnome-meta
 -Version: 1.5.2
-+Version: 1.8.0
++Version: 1.8.1
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
@@ -143,7 +160,33 @@
  Requires: uke-control-gui-gtk >= 1.0.0-3
  Requires: gnome-shell gnome-session gnome-control-center gnome-settings-daemon
  Requires: gdm gnome-keyring nautilus xdg-desktop-portal-gnome
-@@ -457,6 +417,12 @@
+@@ -386,6 +353,9 @@
+ install -m644 %{SOURCE13} video-source/uke-video-integration-1.0.0/inputs/uke-vaapi-v4l2/decode-error-contract.sh
+ 
+ %build
++c++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror -fPIC %{SOURCE33} \
++    $(pkg-config --cflags --libs Qt6Gui) %{build_ldflags} -o uke-lockscreen-image
++./uke-lockscreen-image %{_datadir}/backgrounds/f45/default lockscreen/F45
+ meson setup --wrap-mode=nodownload --buildtype=plain --auto-features=enabled \
+     -Dgpu_copy=enabled -Dfastcv=disabled video-build video-source/driver
+ meson compile -C video-build -j%{_smp_build_ncpus}
+@@ -398,6 +368,15 @@
+ popd
+ 
+ %install
++panel=%{buildroot}%{_datadir}/senemos/uke/lockscreen
++install -Dm0644 %{SOURCE34} %{buildroot}%{_sysconfdir}/xdg/plasma-workspace/env/uke-lockscreen-panel.sh
++install -Dm0644 %{SOURCE35} "$panel/xdg/kscreenlockerrc"
++install -Dm0644 %{SOURCE36} "$panel/F45/metadata.json"
++for dir in images images_dark; do
++    install -Dm0644 "lockscreen/F45/contents/$dir/3200x3200.png" "$panel/F45/contents/$dir/3200x3200.png"
++done
++install -Dm0644 %{SOURCE37} %{buildroot}%{_licensedir}/uke-kde-plasma-meta/lockscreen/Attribution
++install -Dm0644 %{_licensedir}/f45-backgrounds-base/CC-BY-SA-4.0 %{buildroot}%{_licensedir}/uke-kde-plasma-meta/lockscreen/CC-BY-SA-4.0
+ install -Dm0755 %{SOURCE20} %{buildroot}%{_bindir}/uke-chrome-video
+ install -Dm0644 src/profile.json %{buildroot}%{_datadir}/senemos/uke/core/profile.json
+ install -Dm0644 speaker-controls/uke-speaker-controls.desktop %{buildroot}%{_datadir}/applications/org.uke.SpeakerControls.desktop
+@@ -457,6 +436,12 @@
      done
  done
  xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
@@ -156,10 +199,13 @@
  install -m644 %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
  install -Dm644 %{SOURCE24} %{buildroot}%{_sysconfdir}/xdg/kwinrc
  install -Dm644 %{SOURCE25} %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
-@@ -469,11 +435,12 @@
+@@ -469,11 +454,15 @@
  install -Dm644 %{SOURCE31} %{buildroot}%{_datadir}/kconf_update/uke-keyboard.sh
  
  %check
++bash %{SOURCE38} %{buildroot}%{_sysconfdir}/xdg/plasma-workspace/env/uke-lockscreen-panel.sh %{buildroot}
++test -s %{buildroot}%{_licensedir}/uke-kde-plasma-meta/lockscreen/CC-BY-SA-4.0
++if find %{buildroot} -name uke-lockscreen-image | grep -q .; then exit 1; fi
 +test ! -e %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls
  bash %{SOURCE32} %{buildroot}%{_datadir}/kconf_update
  bash %{SOURCE29} %{buildroot}%{_libexecdir}/uke-kernel-retention
@@ -170,7 +216,7 @@
      (.packages | all(. != "plasma-camera" and . != "plasma-keyboard"))' %{SOURCE23}
  grep -Fx 'InputMethod=/usr/share/applications/org.uke.PlasmaKeyboardRust.desktop' %{buildroot}%{_sysconfdir}/xdg/kwinrc
  xmllint --nonet --noout %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
-@@ -599,7 +566,8 @@
+@@ -599,7 +588,8 @@
  %postun
  %systemd_user_postun_with_restart uke-video-session.service
  
@@ -180,7 +226,7 @@
  %{_libexecdir}/uke-kernel-retention
  %{_unitdir}/uke-kernel-retention.service
  %{_unitdir}/uke-userdata-stage.service.d/
-@@ -664,21 +632,28 @@
+@@ -664,21 +654,35 @@
  
  fi
  
@@ -192,6 +238,9 @@
  
  %files -n uke-kde-plasma-meta -f %{_builddir}/desktop-selection/uke-kde-plasma-meta.files
 -%config(noreplace) %{_sysconfdir}/xdg/kwinrc
++%config(noreplace) %{_sysconfdir}/xdg/plasma-workspace/env/uke-lockscreen-panel.sh
++%{_datadir}/senemos/uke/lockscreen
++%license %{_licensedir}/uke-kde-plasma-meta/lockscreen
  %{_datadir}/kconf_update/uke-keyboard.upd
  %{_datadir}/kconf_update/uke-keyboard.sh
  %{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
@@ -201,6 +250,10 @@
 +%files -n uke-kde-mobile-meta
  
  %changelog
++* Sun Dec 20 2026 Uke Maintainers - 1.8.1-1
++- Reduce lock screen memory on Uke with panel-sized Fedora 45 day and night images.
++- Keep user and site settings ahead of the stock background fallback.
++
 +* Thu Dec 17 2026 Uke Maintainers - 1.8.0-1
 +- Install the Fedora Qt WebP plugin on Plasma desktop and mobile.
 +

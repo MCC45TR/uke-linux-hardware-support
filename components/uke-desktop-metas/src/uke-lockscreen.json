@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Authors": [ { "Name": "Fedora Design Team" } ],
+        "Id": "org.uke.lockscreen.f45",
+        "Name": "Fedora 45",
+        "Description": "Fedora 45 day and night artwork scaled for the Uke panel",
+        "License": "CC-BY-SA-4.0"
+    }
+}
