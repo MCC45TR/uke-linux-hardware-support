@@ -353,7 +353,7 @@ PC.ScrollView {
                 readonly property var labels: [tr.i18n("Dim"), tr.i18n("Normal"), tr.i18n("Bright")]
                 readonly property string selected: view.shown("profile", view.control.panel.brightnessProfile ?? "")
                 Accessible.name: tr.i18n("Automatic brightness profile")
-                Accessible.description: selected === "" && !pressed ? profileHint.text : labels[value] + ". " + profileHint.text
+                Accessible.description: enabled ? labels[value] : profileHint.text
                 enabled: view.control.panel.profileAvailable === true
                 from: 0
                 to: 2
@@ -391,12 +391,10 @@ PC.ScrollView {
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 font: Kirigami.Theme.smallFont
                 wrapMode: Text.Wrap
-                visible: !view.busy || profile.enabled
-                text: !profile.enabled ? (view.control.panel.profilePending
+                visible: !view.busy && !profile.enabled
+                text: view.control.panel.profilePending
                     ? tr.i18n("Another brightness change is pending.")
-                    : tr.i18n("Brightness profiles are unavailable."))
-                    : profile.selected === "" ? tr.i18n("Custom curve. Changes apply at next sign-in.")
-                    : tr.i18n("Changes apply at next sign-in.")
+                    : tr.i18n("Brightness profiles are unavailable.")
             }
         }
         Toggle {
@@ -438,37 +436,6 @@ PC.ScrollView {
                 text: tr.i18n("%1%", Math.round(strength.value * 100 / 6))
                 horizontalAlignment: Text.AlignRight
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 3
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            visible: strength.enabled && typeof view.control.panel.strength === "number"
-            PC.Label {
-                objectName: "toneStatus"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                Layout.leftMargin: view.gap
-                Layout.rightMargin: view.gap
-                wrapMode: Text.Wrap
-                font: Kirigami.Theme.smallFont
-                readonly property string sensor: view.control.panel.sample ?? view.control.sessionState.colorSensor ?? ""
-                text: strength.value === 0 ? tr.i18n("Increase the strength to enable automatic adjustment.")
-                    : sensor === "pending" ? tr.i18n("Checking the color sensor…")
-                    : sensor === "valid" ? tr.i18n("Valid reading. True Tone adjusts as ambient color changes.")
-                    : sensor === "mixed" ? tr.i18n("Some color readings failed. Check the sensor in good light.")
-                    : sensor === "invalid" || sensor === "missing" ? tr.i18n("No valid color reading. Adjust warmth manually below.")
-                    : sensor === "waiting" ? tr.i18n("Waiting for the first color reading.")
-                    : tr.i18n("True Tone responds to changes in ambient color.")
-            }
-            PC.ToolButton {
-                objectName: "checkColor"
-                icon.name: "view-refresh-symbolic"
-                text: tr.i18n("Check the color sensor")
-                display: QQC.AbstractButton.IconOnly
-                enabled: view.control.panel.sample !== "pending" && strength.value > 0
-                QQC.ToolTip.visible: hovered
-                QQC.ToolTip.text: text
-                onClicked: view.control.checkColor()
             }
         }
         RowLayout {

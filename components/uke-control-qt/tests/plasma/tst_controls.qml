@@ -19,7 +19,6 @@ Item {
         function setLocked(on) { calls.push("lock " + on) }
         function setWet(on) { calls.push("wet " + on) }
         function setSleep(on) { calls.push("sleep " + on) }
-        function checkColor() { calls.push("checkColor") }
         function setBrightnessProfile(mode) { calls.push("profile " + mode); displayBusy = true }
         function setWarmth(amount) { calls.push("warmth " + amount); applying = true }
         function setStrength(index) { calls.push("strength " + index); applying = true }
@@ -242,6 +241,7 @@ Item {
             verify(!slider.visible)
             backend.panel = {automatic_brightness:true, profileAvailable:true, brightnessProfile:""}
             verify(slider.visible && slider.enabled)
+            verify(!item("profileHint").visible)
             compare(slider.value, 1)
             compare(backend.calls.length, 0)
             for (const mode of ["normal", "dim", "bright", "normal"]) {
@@ -252,7 +252,7 @@ Item {
                 mouseRelease(slider, 2 + (slider.width - 4) * index / 2, slider.height / 2)
                 tryVerify(() => backend.displayBusy)
                 compare(backend.calls.pop(), "profile " + mode)
-                backend.panel = {automatic_brightness:true, profileAvailable:true, profilePending:true, brightnessProfile:mode}
+                backend.panel = {automatic_brightness:true, profileAvailable:true, profilePending:false, brightnessProfile:mode}
                 backend.displayBusy = false
                 compare(slider.value, index)
             }
@@ -312,15 +312,10 @@ Item {
         function test_warmth() {
             backend.panel = {trueTone:true, strength:100, warmth:0, warmthLimit:80}
             backend.sessionState = {colorSensor:"invalid"}
-            const status = item("toneStatus")
-            verify(status.visible)
-            item("checkColor").click()
-            compare(backend.calls.pop(), "checkColor")
-            const warning = status.text
-            backend.sessionState = {colorSensor:"observed"}
-            verify(status.text !== warning)
+            verify(!item("toneStatus") && !item("checkColor"))
+            verify(item("strength").enabled)
             backend.panel = {trueTone:false, strength:100, warmth:0, warmthLimit:80}
-            verify(!status.visible)
+            verify(!item("strength").enabled)
             const slider = item("warmth")
             verify(slider.enabled)
             compare(slider.from, -80)

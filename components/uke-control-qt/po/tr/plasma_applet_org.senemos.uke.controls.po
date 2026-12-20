@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.93.1\n"
+"Project-Id-Version: Uke Control Qt 1.94.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -187,18 +187,6 @@ msgstr "Harici ekranı ve klavye modunu kontrol edin."
 msgid "Set a manual finish time"
 msgstr "Bitiş saatini elle ayarla"
 
-msgid "Increase the strength to enable automatic adjustment."
-msgstr "Otomatik ayar için etkiyi artırın."
-
-msgid "No valid color reading. Adjust warmth manually below."
-msgstr "Renk sensöründen geçerli ölçüm alınamadı. Sıcaklığı aşağıdan elle ayarlayabilirsiniz."
-
-msgid "Waiting for the first color reading."
-msgstr "İlk renk ölçümü bekleniyor."
-
-msgid "True Tone responds to changes in ambient color."
-msgstr "True Tone, ortam ışığının rengi değiştikçe beyaz dengesini ayarlar."
-
 msgid "Cool"
 msgstr "Soğuk"
 
@@ -210,18 +198,6 @@ msgstr "Elle renk sıcaklığı ayarı"
 
 msgid "Reset warmth"
 msgstr "Renk sıcaklığını sıfırla"
-
-msgid "Check the color sensor"
-msgstr "Renk sensörünü kontrol et"
-
-msgid "Checking the color sensor…"
-msgstr "Renk sensörü kontrol ediliyor…"
-
-msgid "Valid reading. True Tone adjusts as ambient color changes."
-msgstr "Ölçüm geçerli. True Tone, ortam ışığının rengine göre ayarlanır."
-
-msgid "Some color readings failed. Check the sensor in good light."
-msgstr "Bazı renk ölçümleri başarısız oldu. Sensörü aydınlıkta kontrol edin."
 
 msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
 msgstr "Çalışmanızı kaydedip Plasma oturumunu kapatın. Klavye ve dokunmatik yüzeyi kullanmak için yeniden oturum açın."
@@ -237,12 +213,6 @@ msgstr "Normal"
 
 msgid "Bright"
 msgstr "Parlak"
-
-msgid "Changes apply at next sign-in."
-msgstr "Değişiklik bir sonraki oturumda uygulanır."
-
-msgid "Custom curve. Changes apply at next sign-in."
-msgstr "Özel eğri kayıtlı. Seçiminiz bir sonraki oturumda uygulanır."
 
 msgid "Another brightness change is pending."
 msgstr "Başka bir parlaklık değişikliği bekliyor."

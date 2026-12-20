@@ -1,8 +1,8 @@
 [package]
 name = "uke-control-qt-native"
-version = "1.93.1"
+version = "1.94.0"
 edition = "2021"
-license = "MIT"
+license = "MIT AND Apache-2.0"
 publish = false
 
 [lib]

@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QSettings>
 #include <QUrl>
 #include <QFile>
 #include <QFileSystemWatcher>
@@ -54,7 +55,7 @@ class QuickControls : public QObject {
     QVariantMap options, sessionState;
     bool refreshAgain = false, changingVrr = false;
     uq::MiracastDiscovery cast;
-    enum class Update { Panel, Balance, Charge, Options, Session };
+    enum class Update { Panel, Profile, Balance, Charge, Options, Session };
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> session{nullptr, uke_qt_kernel_read_drop};
     QString usbBits;
     bool failed = false, readingTorch = false, usbBlocked = false;
@@ -131,7 +132,6 @@ class QuickControls : public QObject {
                 if (object["schema"] == "org.uke.qt.kernel-information.v1") {
                     const auto data = object["data"].toObject();
                     sessionState["restartSession"] = data["restartSession"].toBool();
-                    if (data["colorSensor"].isString()) sessionState["colorSensor"] = data["colorSensor"].toString();
                     const auto serial = data["serial"].toObject();
                     if (serial["enabled"].isBool()) {
                         sessionState["serial"] = serial["enabled"].toBool();
@@ -290,18 +290,19 @@ class QuickControls : public QObject {
 
     const QStringList brightnessProfiles{"dim", "normal", "bright"};
 
-    void readBrightnessProfile(const QString &expected = {}) {
+    void readBrightnessProfile() {
         displayQuery("/usr/bin/ukectl", {"desktop", "brightness-curve", "status"},
-                     [this, expected](bool ok, const QByteArray &data) {
+                     [this](bool ok, const QByteArray &data) {
             const auto state = ok ? QJsonDocument::fromJson(data).object() : QJsonObject{};
             const bool pending = state["pending"].toBool();
-            const auto mode = state[pending ? "pending_mode" : "configured_mode"].toString();
             const bool valid = state["schema"] == "org.uke.control.brightness-curve.v1"
                 && state["pending"].isBool() && state.contains("pending_mode");
-            panel["profileAvailable"] = valid && (!pending || brightnessProfiles.contains(mode));
+            panel["profileAvailable"] = valid && (!pending || brightnessProfiles.contains(state["pending_mode"].toString()));
             panel["profilePending"] = valid && pending;
-            panel["brightnessProfile"] = valid && brightnessProfiles.contains(mode) ? mode : QString{};
-            if (!expected.isEmpty() && (!valid || !pending || mode != expected)) failed = true;
+            // A legacy queued choice is not live. Allow tapping it to apply now.
+            auto mode = state["configured_mode"].toString();
+            if (mode.isEmpty()) mode = QSettings("Uke", "PlasmaControls").value("brightnessProfile").toString();
+            panel["brightnessProfile"] = valid && !pending && brightnessProfiles.contains(mode) ? mode : QString{};
         });
     }
 
@@ -394,13 +395,13 @@ private slots:
         if (values.contains("Online") || invalid.contains("Online")) cableUpdate.start();
     }
 private:
-    void apply(UkeQtSettingJob *job, Update update = Update::Panel) {
+    void apply(UkeQtSettingJob *job, Update update = Update::Panel, const QString &profile = {}) {
         setting.reset(job);
         usbBlocked = false;
         failed = !setting;
         if (setting) {
             auto *notify = new QSocketNotifier(uke_qt_setting_action_fd(setting.get()), QSocketNotifier::Read, this);
-            connect(notify, &QSocketNotifier::activated, this, [this, notify, update] {
+            connect(notify, &QSocketNotifier::activated, this, [this, notify, update, profile] {
                 const auto result = uke_qt_setting_action_take(setting.get());
                 if (result == UkeQtSettingPending) return;
                 notify->setEnabled(false);
@@ -408,7 +409,15 @@ private:
                 setting.reset();
                 failed = result != UkeQtSettingConfirmed && result != UkeQtSettingCancelled;
                 if (update == Update::Charge) readCharge();
-                else if (update == Update::Balance) {
+                else if (update == Update::Profile) {
+                    if (result == UkeQtSettingConfirmed) {
+                        panel["brightnessProfile"] = profile;
+                        panel["profilePending"] = false;
+                        QSettings("Uke", "PlasmaControls").setValue("brightnessProfile", profile);
+                    } else {
+                        readBrightnessProfile();
+                    }
+                } else if (update == Update::Balance) {
                     readBalance();
                     if (!panel.contains("trueTone")) failed = true;
                 } else if (update == Update::Session) readSession();
@@ -594,37 +603,6 @@ public:
         if (applying() || limits || !charge.value("admitted").toBool() || !validPair(start, stop)) return;
         apply(uke_qt_tray_charge(start, stop), Update::Charge);
     }
-    Q_INVOKABLE void checkColor() {
-        if (!panel.value("trueTone").toBool() || panel.value("sample").toString() == "pending") return;
-        QDir dir("/sys/bus/iio/devices");
-        for (const auto &name : dir.entryList({"iio:device*"}, QDir::Dirs)) {
-            const auto path = dir.filePath(name);
-            QFile sensor(path + "/name");
-            if (!sensor.open(QIODevice::ReadOnly) || sensor.read(64).trimmed() != "uke-ssc-front-color") continue;
-            // Raw reads can wait several seconds. Only request one on a tap,
-            // outside the settings queue, and never block popup destruction.
-            auto *job = new QProcess;
-            job->setStandardInputFile(QProcess::nullDevice());
-            job->setStandardErrorFile(QProcess::nullDevice());
-            connect(job, &QProcess::stateChanged, job, [job](QProcess::ProcessState state) {
-                if (state == QProcess::NotRunning) job->deleteLater();
-            });
-            connect(job, &QProcess::stateChanged, this, [this, job](QProcess::ProcessState state) {
-                if (state != QProcess::NotRunning) return;
-                const bool valid = job->exitStatus() == QProcess::NormalExit && !job->exitCode()
-                    && job->readAllStandardOutput().trimmed().toInt() > 0;
-                panel["sample"] = valid ? "valid" : "invalid";
-                emit changed();
-            });
-            panel["sample"] = "pending";
-            QTimer::singleShot(6500, job, &QProcess::kill);
-            job->start("/usr/bin/cat", {path + "/in_count_raw"});
-            emit changed();
-            return;
-        }
-        panel["sample"] = "invalid";
-        emit changed();
-    }
     Q_INVOKABLE void setTrueTone(bool automatic) {
         if (displayBusy() || !panel.contains("trueTone")) return;
         apply(uke_qt_quick_setting_start(UkeQuickSetting::Automatic, automatic).job, Update::Balance);
@@ -636,12 +614,8 @@ public:
     Q_INVOKABLE void setBrightnessProfile(const QString &mode) {
         if (displayBusy() || !panel.value("automatic_brightness").toBool() ||
             !panel.value("profileAvailable").toBool() || !brightnessProfiles.contains(mode)) return;
-        failed = usbBlocked = false;
-        displayQuery("/usr/bin/ukectl", {"desktop", "brightness-curve", "select-" + mode},
-                     [this, mode](bool ok, const QByteArray &) {
-            failed = !ok;
-            readBrightnessProfile(mode);
-        });
+        const auto index = static_cast<std::uint32_t>(brightnessProfiles.indexOf(mode));
+        apply(uke_qt_brightness_profile_start(index).job, Update::Profile, mode);
     }
     Q_INVOKABLE void setWarmth(int value) {
         const int limit = panel.value("warmthLimit").toInt();

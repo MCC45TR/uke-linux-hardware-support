@@ -1,10 +1,10 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.93.1
+Version:        1.94.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
-License:        MIT AND GPL-3.0-or-later
+License:        MIT AND GPL-3.0-or-later AND Apache-2.0
 BuildRequires:  libplasma
 Requires:       (libplasma if plasma-workspace)
 Provides:       uke-plasma-controls = %{version}-%{release}
@@ -306,7 +306,7 @@ done
 %{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 %license %{_licensedir}/uke-o82-white-balance/
 %doc %{_docdir}/uke-o82-white-balance/
-%license LICENSE
+%license LICENSE native/Apache-2.0.txt
 %doc README.md
 %{_bindir}/uke-control-qt
 %{_bindir}/uke-kernel-status
@@ -365,6 +365,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.94.0-1
+- Apply ambient brightness choices immediately through Plasma.
+- Remove the temporary True Tone diagnostic row from the widget.
+
 * Sun Dec 20 2026 Uke Maintainers - 1.93.1-1
 - Process queued Plasma changes after the current display notification finishes.
 

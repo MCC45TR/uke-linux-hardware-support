@@ -84,6 +84,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.94.0",
+      "date": "2026-12-20",
+      "summary": "Live automatic brightness in Plasma",
+      "changes": [
+        "Choose Dim, Normal or Bright to adjust the display immediately at the current ambient light level.",
+        "The True Tone controls no longer show a sensor warning or a refresh button."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.93.1",
       "date": "2026-12-20",
       "summary": "Quick changes to display settings",

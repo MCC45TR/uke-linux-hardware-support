@@ -21,8 +21,10 @@ existing tray entry is preserved on upgrade. Drag the two charge handles in
 one-percent steps and confirm both limits with the check mark. Move the
 flashlight slider to Off, Low or High. The tablet icon next to automatic
 rotation restricts it to tablet mode. Turn on automatic brightness to choose
-**Dim**, **Normal** or **Bright**. Your last selection takes effect at the next
-Plasma sign-in. Opening the widget preserves any custom curve. Turning off USB
+**Dim**, **Normal** or **Bright**. The widget uses the current light reading to
+apply the selection immediately. Plasma learns the new level and continues
+adjusting brightness as the surroundings change. Opening the widget alone
+preserves your curve. Turning off USB
 data keeps charging available and preserves the lock-screen policy.
 
 Set True Tone strength in seven steps. Zero suspends adaptation. Switching

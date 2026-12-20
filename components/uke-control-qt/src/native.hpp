@@ -298,6 +298,7 @@ extern "C" bool uke_qt_led_preview(UkeQtLedState *state, std::uint32_t rgb, std:
 extern "C" bool uke_qt_led_automatic(UkeQtLedState *state);
 extern "C" UkeQtLedCommand uke_qt_led_next(UkeQtLedState *state);
 extern "C" void uke_qt_led_complete(UkeQtLedState *state, bool confirmed);
+extern "C" UkeQtSettingLaunch uke_qt_brightness_profile_start(std::uint32_t mode);
 struct UkeQtBrightness;
 enum UkeQtBrightnessEventKind : std::uint32_t {
   UkeQtBrightnessPending, UkeQtBrightnessState, UkeQtBrightnessFailed,
