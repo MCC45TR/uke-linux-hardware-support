@@ -32,6 +32,7 @@ int main(int argc, char **argv) {
 StaticKeyboard {
     id: test
     property int pressedKey: 0
+    preferences: QtObject { function playStaticKey() {} }
     property int moves: 0
     property int swipes: 0
     leased: true
@@ -119,6 +120,14 @@ StaticKeyboard {
             if (!tap(key->mapToItem(root, key->boundingRect().center()), code)) return 20;
             ++count;
         }
+        // Fn toggles the local layer without sending a Linux key code.
+        auto fn = find(find, keys, "pc-fn");
+        if (!fn || !fn->isVisible()) return 23;
+        const auto center = fn->mapToItem(root, fn->boundingRect().center());
+        auto deck = keys->parentItem();
+        if (!tap(center, 0) || !deck->property("fnLocked").toBool()
+            || !tap(center, 0) || deck->property("fnLocked").toBool()) return 24;
+        ++count;
         if (count != (ansi ? 104 : 105)) return 21;
         if (!ansi) {
             auto enter = find(find, keys, "pc-key-28");

@@ -10,7 +10,7 @@ fn main() -> ExitCode {
             if argument == "--check-panel-renderer" {
                 return match uke_keyboard::check_panel_renderer() {
                     Ok(()) => {
-                        println!("Uke DMA-BUF: two 3200x2136 targets, orientation and colors verified");
+                        println!("Uke DMA-BUF: two 3200x2136 targets, orientation, colors and touch mapping verified");
                         ExitCode::SUCCESS
                     }
                     Err(error) => {

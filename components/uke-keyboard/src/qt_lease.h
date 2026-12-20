@@ -2,6 +2,9 @@
 // CXX-Qt installs copies in both the crate root and its src/ directory.
 #ifndef UKE_KEYBOARD_QT_LEASE_H
 #define UKE_KEYBOARD_QT_LEASE_H
+#include "qt_input_scale.h"
+#include "qt_key_contact.h"
+#include <QtCore/QEventLoop>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
@@ -292,6 +295,7 @@ public:
         if (!item || data.size()%9)
             return;
         QList<QWindowSystemInterface::TouchPoint> points;
+        const auto inputScale = keyInputScale(window);
         constexpr QEventPoint::State phases[] = {QEventPoint::State::Stationary,
             QEventPoint::State::Pressed,QEventPoint::State::Updated,QEventPoint::State::Released};
         for (qsizetype i=0; i<data.size(); i+=9) {
@@ -306,7 +310,7 @@ public:
             p.pressure = b[8]==3 ? 0 : 1;
             p.area = QRectF(0,0,4,4);
             p.area.moveCenter(QPointF(p.normalPosition.x()*(window.width()-1),
-                                     p.normalPosition.y()*(window.height()-1)) * window.devicePixelRatio());
+                                     p.normalPosition.y()*(window.height()-1)) * inputScale);
             points.append(p);
         }
         QWindowSystemInterface::handleTouchEvent(&window, &touch, points);
@@ -325,6 +329,12 @@ inline bool probePanelTargets(int first, int second, int pitch) {
     class Marker final : public QQuickItem {
     public:
         QColor top;
+        QPointF pressed;
+        void touchEvent(QTouchEvent *event) override {
+            if (event->type() == QEvent::TouchBegin)
+                pressed = event->point(0).position();
+            event->accept();
+        }
         QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override {
             if (!old) {
                 old = new QSGNode;
@@ -336,6 +346,9 @@ inline bool probePanelTargets(int first, int second, int pitch) {
         }
     } marker;
     marker.setFlag(QQuickItem::ItemHasContents);
+    marker.setAcceptTouchEvents(true);
+    marker.setProperty("joinKeyContacts", true);
+    watchKeyContacts(&marker);
     marker.setSize(QSizeF(1280, 854));
     marker.setProperty("panelSize", QSize(1280, 854));
     marker.setProperty("panelReady", true);
@@ -348,7 +361,18 @@ inline bool probePanelTargets(int first, int second, int pitch) {
         marker.update();
         if (!scene->drawShared(i % 2)) return false;
     }
-    return true;
+    // Exercise both the leased surface and key relay in this isolated scene.
+    // No event is sent to the compositor or to a real input device.
+    QByteArray data(9, 0);
+    data[0] = 1;
+    qToLittleEndian<quint16>(49151, data.data() + 4);
+    qToLittleEndian<quint16>(16384, data.data() + 6);
+    for (int phase : {1, 3}) {
+        data[8] = phase;
+        scene->contacts(data);
+        QWindowSystemInterface::sendWindowSystemEvents(QEventLoop::AllEvents);
+    }
+    return qAbs(marker.pressed.x() - 959.25) < 1 && qAbs(marker.pressed.y() - 213.25) < 1;
 }
 }
 

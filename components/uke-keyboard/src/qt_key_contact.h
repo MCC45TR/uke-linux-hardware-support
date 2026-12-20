@@ -2,6 +2,7 @@
 #ifndef UKE_KEYBOARD_QT_KEY_CONTACT_H
 #define UKE_KEYBOARD_QT_KEY_CONTACT_H
 #include "qt_key_boundary.h"
+#include "qt_input_scale.h"
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QPointer>
@@ -11,13 +12,9 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <qpa/qwindowsysteminterface.h>
-#include <qpa/qplatformwindow.h>
 #include <utility>
 
 namespace uke {
-constexpr qreal keyInputScale(qreal deviceRatio, qreal bufferRatio) {
-    return bufferRatio > 0 ? deviceRatio / bufferRatio : deviceRatio;
-}
 
 // A digitizer can briefly lose a stationary finger and assign a new tracking
 // ID. Keep one Qt contact through that gap, before either keyboard starts its
@@ -77,14 +74,6 @@ class KeyContacts final : public QObject {
             && KeyBoundary::box(b).adjusted(3, 3, -3, -3).contains(next);
     }
 
-    // QPA touch points use platform coordinates, not backing buffer pixels.
-    // Wayland already delivers surface coordinates at the output's scale.
-    // Keep only the additional Qt scale (e.g. QT_SCALE_FACTOR). Render-control
-    // windows without a platform handle have no compositor buffer multiplier.
-    qreal inputScale() const {
-        const auto *platform = window->handle();
-        return keyInputScale(window->devicePixelRatio(), platform ? platform->devicePixelRatio() : 1);
-    }
 
     void deliverStart(QPointF position) {
         sample.stop();
@@ -95,7 +84,7 @@ class KeyContacts final : public QObject {
             return;
         }
         auto down = initial;
-        down.area.translate(edge.correction(position) * inputScale());
+        down.area.translate(edge.correction(position) * keyInputScale(*window));
         edge = {};
         Qpa::handleTouchEvent<Sync>(window, started, &relay, {down}, mods);
     }
@@ -231,7 +220,7 @@ class KeyContacts final : public QObject {
                 return true;
             }
         }
-        const auto scale = inputScale();
+        const auto scale = keyInputScale(*window);
         const QPointF origin = window->screen() ? window->screen()->geometry().topLeft() : QPoint();
         QList<Point> points;
         int release = -1;

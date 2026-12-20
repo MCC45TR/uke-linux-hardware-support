@@ -2,6 +2,7 @@
 #include "qt_key_contact.h"
 #include <QtGui/QGuiApplication>
 #include <QtTest/QTest>
+#include <QtQuick/QQuickRenderControl>
 
 using Qpa = QWindowSystemInterface;
 using State = QEventPoint::State;
@@ -30,6 +31,39 @@ public:
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
+    if (qEnvironmentVariableIsSet("UKE_TEST_LEASE")) {
+        QQuickRenderControl control;
+        QQuickWindow panel(&control);
+        panel.setGeometry(0, 0, 1280, 854);
+        panel.contentItem()->setSize({1280, 854});
+        const qreal scale = qEnvironmentVariable("QT_SCALE_FACTOR").toDouble();
+        if (panel.handle() || !qFuzzyCompare(panel.devicePixelRatio(), scale * 2)
+            || !qFuzzyCompare(uke::keyInputScale(panel), scale))
+            return 31;
+        Keys keys(panel.contentItem());
+        keys.setSize({1280, 854});
+        keys.setAcceptTouchEvents(true);
+        keys.setProperty("joinKeyContacts", true);
+        uke::watchKeyContacts(&keys);
+        QPointingDevice device("Panel", 2223, QInputDevice::DeviceType::TouchScreen,
+            QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 10, 0);
+        Qpa::registerInputDevice(&device);
+        for (auto pos : {QPointF(102, 96), QPointF(640, 427), QPointF(1210, 780)}) {
+            Qpa::TouchPoint p;
+            p.id = 1;
+            p.area = QRectF(0, 0, 4, 4);
+            p.area.moveCenter(pos * uke::keyInputScale(panel));
+            const auto count = keys.down.size();
+            for (auto phase : {State::Pressed, State::Released}) {
+                p.state = phase;
+                p.pressure = phase == State::Pressed ? 1 : 0;
+                Qpa::handleTouchEvent<Qpa::SynchronousDelivery>(&panel, &device, {p});
+            }
+            if (keys.down.size() != count + 1 || (keys.positions.last() - pos).manhattanLength() > 1)
+                return 32;
+        }
+        return 0;
+    }
     QQuickWindow window;
     window.setGeometry(0, 0, 640, 400);
     Keys keys(window.contentItem());
