@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.92.0
+Version:        1.93.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -72,7 +72,7 @@ BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
-Requires:       ukectl >= 3.85.0
+Requires:       ukectl >= 3.91.0
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -365,6 +365,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.93.0-1
+- Choose an automatic brightness profile and adjust warmth in five steps in Plasma.
+
 * Sun Dec 20 2026 Uke Maintainers - 1.92.0-1
 - Keep motion and proximity controls alongside optional Plasma face setup.
 

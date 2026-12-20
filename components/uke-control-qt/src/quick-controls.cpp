@@ -288,6 +288,23 @@ class QuickControls : public QObject {
         emit changed();
     }
 
+    const QStringList brightnessProfiles{"dim", "normal", "bright"};
+
+    void readBrightnessProfile(const QString &expected = {}) {
+        displayQuery("/usr/bin/ukectl", {"desktop", "brightness-curve", "status"},
+                     [this, expected](bool ok, const QByteArray &data) {
+            const auto state = ok ? QJsonDocument::fromJson(data).object() : QJsonObject{};
+            const bool pending = state["pending"].toBool();
+            const auto mode = state[pending ? "pending_mode" : "configured_mode"].toString();
+            const bool valid = state["schema"] == "org.uke.control.brightness-curve.v1"
+                && state["pending"].isBool() && state.contains("pending_mode");
+            panel["profileAvailable"] = valid && (!pending || brightnessProfiles.contains(mode));
+            panel["profilePending"] = valid && pending;
+            panel["brightnessProfile"] = valid && brightnessProfiles.contains(mode) ? mode : QString{};
+            if (!expected.isEmpty() && (!valid || !pending || mode != expected)) failed = true;
+        });
+    }
+
     void readVrr(const QString &expected = {}) {
         displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, expected](bool ok, const QByteArray &data) {
             const auto policy = ok ? uq::panelVrr(data, panel.value("output").toString()) : QString{};
@@ -296,6 +313,8 @@ class QuickControls : public QObject {
             if (!expected.isEmpty()) {
                 failed = failed || policy != expected;
                 changingVrr = false;
+            } else if (panel.value("automatic_brightness").toBool()) {
+                readBrightnessProfile();
             }
         });
     }
@@ -613,6 +632,16 @@ public:
     Q_INVOKABLE void setStrength(int level) {
         if (displayBusy() || !panel.value("trueTone").toBool() || level < 0 || level > 6) return;
         apply(uke_qt_quick_setting_start(UkeQuickSetting::Strength, level).job, Update::Balance);
+    }
+    Q_INVOKABLE void setBrightnessProfile(const QString &mode) {
+        if (displayBusy() || !panel.value("automatic_brightness").toBool() ||
+            !panel.value("profileAvailable").toBool() || !brightnessProfiles.contains(mode)) return;
+        failed = usbBlocked = false;
+        displayQuery("/usr/bin/ukectl", {"desktop", "brightness-curve", "select-" + mode},
+                     [this, mode](bool ok, const QByteArray &) {
+            failed = !ok;
+            readBrightnessProfile(mode);
+        });
     }
     Q_INVOKABLE void setWarmth(int value) {
         const int limit = panel.value("warmthLimit").toInt();

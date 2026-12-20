@@ -20,13 +20,14 @@ Add **Uke Control** in Plasma’s system tray settings or widget picker. The
 existing tray entry is preserved on upgrade. Drag the two charge handles in
 one-percent steps and confirm both limits with the check mark. Move the
 flashlight slider to Off, Low or High. The tablet icon next to automatic
-rotation restricts it to tablet mode. Automatic brightness and True Tone
-(ambient white balance) use the current display settings. Turning off USB
+rotation restricts it to tablet mode. Turn on automatic brightness to choose
+**Dim**, **Normal** or **Bright**. Your last selection takes effect at the next
+Plasma sign-in. Opening the widget preserves any custom curve. Turning off USB
 data keeps charging available and preserves the lock-screen policy.
 
 Set True Tone strength in seven steps. Zero suspends adaptation. Switching
 True Tone off and back on at zero restores full strength. The first valid
-reading sets the reference. Use Cool and Warm to change the manual balance
+reading sets the reference. Adjust the manual balance in five steps from Cool to Warm,
 even when the color sensor has no reading. Reset centers the slider and
 keeps any reduction common to both channels. Night charging retains your saved
 wake time. USB serial requires an attached host and USB Device mode. Use

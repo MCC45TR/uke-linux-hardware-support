@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.93.0",
+      "date": "2026-12-20",
+      "summary": "Brightness and warmth in the Plasma widget",
+      "changes": [
+        "With automatic brightness on, choose Dim, Normal or Bright for your next Plasma sign-in.",
+        "Adjust the display from cool to warm in five steps, with neutral in the middle."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.92.0",
       "date": "2026-12-20",
       "summary": "Face unlock and sensor controls",

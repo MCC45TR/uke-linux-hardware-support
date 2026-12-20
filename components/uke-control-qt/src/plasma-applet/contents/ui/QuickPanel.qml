@@ -325,12 +325,75 @@ PC.ScrollView {
             }
         }
         Toggle {
+            id: automaticSwitch
             objectName: "automatic"
             text: tr.i18n("Automatic brightness")
             icon.name: "brightness-high"
             enabled: typeof view.control.panel.automatic_brightness === "boolean"
             checked: view.shown("brightness", view.control.panel.automatic_brightness === true)
             onToggled: view.request("brightness", checked, v => view.control.preference("desktop.brightness", v ? "on" : "off"))
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: view.gap
+            Layout.rightMargin: view.gap
+            spacing: 0
+            visible: automaticSwitch.checked
+            PC.Slider {
+                id: profile
+                objectName: "brightnessProfile"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: view.targetSize
+                readonly property var profileNames: ["dim", "normal", "bright"]
+                readonly property var labels: [tr.i18n("Dim"), tr.i18n("Normal"), tr.i18n("Bright")]
+                readonly property string selected: view.shown("profile", view.control.panel.brightnessProfile ?? "")
+                Accessible.name: tr.i18n("Automatic brightness profile")
+                Accessible.description: selected === "" && !pressed ? profileHint.text : labels[value] + ". " + profileHint.text
+                enabled: view.control.panel.profileAvailable === true
+                from: 0
+                to: 2
+                stepSize: 1
+                snapMode: QQC.Slider.SnapAlways
+                value: selected === "dim" ? 0 : selected === "bright" ? 2 : 1
+                function commit() {
+                    if (visible && enabled && !pressed && profile.profileNames[value] !== selected)
+                        view.request("profile", profile.profileNames[value], v => view.control.setBrightnessProfile(v))
+                }
+                onMoved: if (!pressed) commit()
+                onPressedChanged: if (!pressed) Qt.callLater(commit)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Repeater {
+                    model: profile.labels
+                    delegate: PC.Label {
+                        required property int index
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        horizontalAlignment: index === 0 ? Text.AlignLeft : index === 1 ? Text.AlignHCenter : Text.AlignRight
+                        text: modelData
+                        font.weight: profile.value === index && (profile.pressed || profile.selected !== "") ? Font.DemiBold : Font.Normal
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+            PC.Label {
+                id: profileHint
+                objectName: "profileHint"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                font: Kirigami.Theme.smallFont
+                wrapMode: Text.Wrap
+                visible: !view.busy || profile.enabled
+                text: !profile.enabled ? (view.control.panel.profilePending
+                    ? tr.i18n("Another brightness change is pending.")
+                    : tr.i18n("Brightness profiles are unavailable."))
+                    : profile.selected === "" ? tr.i18n("Custom curve. Changes apply at next sign-in.")
+                    : tr.i18n("Changes apply at next sign-in.")
+            }
         }
         Toggle {
             objectName: "tone"
@@ -418,15 +481,17 @@ PC.ScrollView {
                 Layout.minimumHeight: view.targetSize
                 Accessible.name: tr.i18n("Manual warmth")
                 from: -to
-                to: view.control.panel.warmthLimit ?? 100
-                stepSize: 1
+                to: view.control.panel.warmthLimit || 100
+                stepSize: to / 2
                 snapMode: QQC.Slider.SnapAlways
-                value: view.shown("warmth", view.control.panel.warmth ?? 0)
+                readonly property int reported: view.shown("warmth", view.control.panel.warmth ?? 0)
+                value: Math.round(reported / stepSize) * stepSize
+                readonly property int amount: Math.sign(value) * Math.round(Math.abs(value))
                 QQC.ToolTip.visible: pressed
-                QQC.ToolTip.text: tr.i18n("%1%", Math.round(value))
+                QQC.ToolTip.text: tr.i18n("%1%", amount)
                 function commit() {
-                    if (!pressed && value !== view.shown("warmth", view.control.panel.warmth))
-                        view.request("warmth", Math.round(value), v => view.control.setWarmth(v))
+                    if (visible && !pressed && amount !== reported)
+                        view.request("warmth", amount, v => view.control.setWarmth(v))
                 }
                 onMoved: if (!pressed) commit()
                 onPressedChanged: if (!pressed) Qt.callLater(commit)
@@ -437,7 +502,7 @@ PC.ScrollView {
                 icon.name: "edit-undo-symbolic"
                 text: tr.i18n("Reset warmth")
                 display: QQC.AbstractButton.IconOnly
-                enabled: warmth.value !== 0
+                enabled: warmth.reported !== 0
                 QQC.ToolTip.visible: hovered
                 QQC.ToolTip.text: text
                 onClicked: view.request("warmth", 0, v => view.control.setWarmth(v))

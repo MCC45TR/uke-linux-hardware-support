@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.88.3\n"
+"Project-Id-Version: Uke Control Qt 1.93.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -225,3 +225,27 @@ msgstr "Bazı renk ölçümleri başarısız oldu. Sensörü aydınlıkta kontro
 
 msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
 msgstr "Çalışmanızı kaydedip Plasma oturumunu kapatın. Klavye ve dokunmatik yüzeyi kullanmak için yeniden oturum açın."
+
+msgid "Automatic brightness profile"
+msgstr "Otomatik parlaklık profili"
+
+msgid "Dim"
+msgstr "Soluk"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Parlak"
+
+msgid "Changes apply at next sign-in."
+msgstr "Değişiklik bir sonraki oturumda uygulanır."
+
+msgid "Custom curve. Changes apply at next sign-in."
+msgstr "Özel eğri kayıtlı. Seçiminiz bir sonraki oturumda uygulanır."
+
+msgid "Another brightness change is pending."
+msgstr "Başka bir parlaklık değişikliği bekliyor."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Parlaklık profilleri kullanılamıyor."

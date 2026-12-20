@@ -20,6 +20,7 @@ Item {
         function setWet(on) { calls.push("wet " + on) }
         function setSleep(on) { calls.push("sleep " + on) }
         function checkColor() { calls.push("checkColor") }
+        function setBrightnessProfile(mode) { calls.push("profile " + mode); displayBusy = true }
         function setWarmth(amount) { calls.push("warmth " + amount); applying = true }
         function setStrength(index) { calls.push("strength " + index); applying = true }
         function setVrrPolicy(policy) { calls.push("vrr " + policy) }
@@ -234,6 +235,78 @@ Item {
             backend.options = {}
             backend.usb = 1
             for (const name of ["serial", "wet", "night", "sleep"]) verify(!item(name).enabled)
+        }
+        function test_brightnessProfile() {
+            const slider = item("brightnessProfile")
+            backend.panel = {automatic_brightness:false, profileAvailable:true}
+            verify(!slider.visible)
+            backend.panel = {automatic_brightness:true, profileAvailable:true, brightnessProfile:""}
+            verify(slider.visible && slider.enabled)
+            compare(slider.value, 1)
+            compare(backend.calls.length, 0)
+            for (const mode of ["normal", "dim", "bright", "normal"]) {
+                const index = ["dim", "normal", "bright"].indexOf(mode)
+                mousePress(slider, 2, slider.height / 2)
+                mouseMove(slider, slider.width - 2, slider.height / 2)
+                compare(backend.calls.length, 0)
+                mouseRelease(slider, 2 + (slider.width - 4) * index / 2, slider.height / 2)
+                tryVerify(() => backend.displayBusy)
+                compare(backend.calls.pop(), "profile " + mode)
+                backend.panel = {automatic_brightness:true, profileAvailable:true, profilePending:true, brightnessProfile:mode}
+                backend.displayBusy = false
+                compare(slider.value, index)
+            }
+            slider.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            tryVerify(() => backend.displayBusy)
+            compare(backend.calls.pop(), "profile dim")
+            backend.failed = true
+            backend.displayBusy = false
+            compare(slider.value, 1)
+            backend.panel = {automatic_brightness:true, profileAvailable:false, profilePending:true}
+            verify(!slider.enabled && item("profileHint").visible)
+            backend.panel = {}
+            verify(!slider.visible)
+        }
+        function test_latestBrightnessSelection() {
+            const slider = item("brightnessProfile")
+            backend.panel = {automatic_brightness:true, profileAvailable:true, brightnessProfile:"normal"}
+            slider.forceActiveFocus()
+            keyClick(Qt.Key_Left)
+            tryVerify(() => backend.displayBusy)
+            keyClick(Qt.Key_Right)
+            tryCompare(slider, "value", 1)
+            wait(0)
+            keyClick(Qt.Key_Right)
+            tryCompare(slider, "value", 2)
+            wait(0)
+            compare(backend.calls.join(), "profile dim")
+            backend.panel = {automatic_brightness:true, profileAvailable:true, brightnessProfile:"dim"}
+            backend.displayBusy = false
+            tryCompare(backend.calls, "length", 2)
+            compare(backend.calls.join(), "profile dim,profile bright")
+            backend.panel = {automatic_brightness:true, profileAvailable:true, brightnessProfile:"bright"}
+            backend.displayBusy = false
+            compare(slider.value, 2)
+        }
+        function test_warmthSteps() {
+            const slider = item("warmth")
+            for (const limit of [100, 79]) {
+                backend.panel = {warmth:7, warmthLimit:limit}
+                compare(slider.value, 0)
+                verify(item("resetWarmth").enabled)
+                compare((slider.to - slider.from) / slider.stepSize, 4)
+                for (const step of [-2, -1, 0, 1, 2]) {
+                    const amount = Math.sign(step) * Math.round(Math.abs(step) * limit / 2)
+                    const x = slider.handle.width / 2 + (slider.width - slider.handle.width) * (step + 2) / 4
+                    mouseClick(slider, x, slider.height / 2)
+                    tryVerify(() => backend.applying)
+                    compare(backend.calls.pop(), "warmth " + amount)
+                    backend.panel = {warmth:amount, warmthLimit:limit}
+                    backend.applying = false
+                    compare(slider.value, step * limit / 2)
+                }
+            }
         }
         function test_warmth() {
             backend.panel = {trueTone:true, strength:100, warmth:0, warmthLimit:80}
