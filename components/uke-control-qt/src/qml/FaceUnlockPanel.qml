@@ -16,7 +16,19 @@ SettingsSection {
     readonly property int accepted: enrollment.accepted || 0
     heading: i18n("Face unlock")
 
+    property bool enrollOnReady: false
     Component.onCompleted: settings.runFaceUnlock("status")
+    onEnrollmentChanged: {
+        if (!enrollOnReady || !enrollment || enrollment.busy || enrollment.available === undefined)
+            return
+        enrollOnReady = false
+        if (!readOnly && enrollment.available === true && enrollment.enrolled === false)
+            Qt.callLater(beginEnrollment)
+    }
+    function beginEnrollment() {
+        if (visible && !readOnly && enrollment.available === true && !enrollment.busy && enrollment.enrolled === false)
+            settings.runFaceUnlock("enroll")
+    }
     Component.onDestruction: if (settings) settings.cancelFaceEnrollment()
 
     SettingsNote {

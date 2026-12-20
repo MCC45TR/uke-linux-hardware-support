@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.90.3
+Version:        1.91.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later
@@ -181,11 +181,20 @@ QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/metadata.json
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/contents/ui/main.qml
-for catalog in po/*/org.uke.plasmasetup.encryption.po po/*/org.uke.plasmasetup.apps.po; do
+for catalog in po/*/org.uke.plasmasetup.encryption.po po/*/org.uke.plasmasetup.apps.po po/*/org.uke.plasmasetup.face.po; do
     locale=$(basename "$(dirname "$catalog")")
     msgfmt --check --check-format -o /dev/null "$catalog"
     domain=$(basename "$catalog" .po)
     test -s "%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/$domain.mo"
+done
+face=%{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.face
+test -s "$face/contents/ui/main.qml"
+jq -e '."X-KDE-Weight" > 20 and ."X-KDE-Weight" < 30 and .KPlugin.Id == "org.uke.plasmasetup.face"' "$face/metadata.json"
+desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/org.uke.FirstFace.desktop
+for catalog in po/*/org.uke.plasmasetup.apps.po; do
+    locale=$(basename "$(dirname "$catalog")")
+    jq -e --arg key "Name[$locale]" '.KPlugin[$key] | length > 0' "$face/metadata.json"
+    test "$(grep -c '^msgstr ".' "po/$locale/org.uke.plasmasetup.face.po")" -eq 5
 done
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
@@ -305,6 +314,9 @@ done
 %{_libexecdir}/uke-control-qt/root-encryption
 %{_libexecdir}/uke-control-qt/first-setup-ready
 %{_libexecdir}/uke-control-qt/first-setup-apps
+%{_sysconfdir}/xdg/autostart/org.uke.FirstFace.desktop
+%{_datadir}/plasma/packages/org.uke.plasmasetup.face/
+%{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.face.mo
 %{_datadir}/plasma/packages/org.uke.plasmasetup.apps/
 %{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.apps.mo
 %{_prefix}/lib/systemd/system/uke-first-apps.socket
@@ -345,6 +357,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 20 2026 Uke Maintainers - 1.91.0-1
+- Offer optional face enrollment after the Plasma Setup account page.
+
 * Sat Dec 19 2026 Uke Maintainers - 1.90.3-1
 - Keep the existing recovery passphrase requirement during setup.
 - Allow the signed boot acceptance tool to resolve first-boot metadata.

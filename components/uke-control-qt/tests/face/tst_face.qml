@@ -35,6 +35,23 @@ TestCase {
         state.faceUnlock = {available:true, busy:false}
         verify(!waiting.visible)
     }
+    function test_firstLogin() {
+        for (const status of [{available:false}, {available:true,enrolled:true},
+                              {available:true,enrolled:false}]) {
+            panel.enrollOnReady = true
+            state.lastAction = ""
+            state.faceUnlock = {busy:true}
+            verify(panel.enrollOnReady)
+            state.faceUnlock = status
+            tryCompare(panel, "enrollOnReady", false)
+            wait(10)
+            compare(state.lastAction, status.enrolled === false ? "enroll" : "")
+            state.lastAction = ""
+            state.faceUnlock = {available:true,enrolled:false}
+            wait(10)
+            compare(state.lastAction, "")
+        }
+    }
     function test_movement() {
         const toggle = findChild(panel, "faceRequireMotion")
         const progress = findChild(panel, "faceEnrollmentProgress")

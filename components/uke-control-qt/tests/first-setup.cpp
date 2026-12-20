@@ -3,8 +3,29 @@
 #include "../src/first-setup-apps.hpp"
 #include <array>
 #include <cstdio>
+#include "../src/first-setup-face.hpp"
+#include <QTemporaryDir>
+#include <QFile>
 int main() {
     using namespace first_setup;
+    QTemporaryDir dir;
+    const auto setup = dir.filePath("setup");
+    const auto home = dir.filePath("home");
+    if (!dir.isValid() || !setFaceRequest(setup, {}) || QFile::exists(setup)) return 10;
+    {
+        KConfig globals(setup, KConfig::SimpleConfig);
+        globals.group("General").writeEntry("ColorScheme", "BreezeDark");
+        if (!syncConfig(globals)) return 11;
+    }
+    if (!setFaceRequest(setup, "alice") || !setFaceRequest(setup, {}) ||
+        takeFaceRequest(setup, "alice")) return 12;
+    if (!setFaceRequest(setup, "alice") || takeFaceRequest(setup, "bob") ||
+        takeFaceRequest(setup, "alice")) return 13;
+    if (!setFaceRequest(setup, "alice") || !QFile::copy(setup, home) ||
+        !takeFaceRequest(home, "alice") || takeFaceRequest(home, "alice")) return 14;
+    KConfig globals(home, KConfig::SimpleConfig);
+    if (globals.hasGroup("UkeFirstSetup") ||
+        globals.group("General").readEntry("ColorScheme", QString()) != "BreezeDark") return 15;
     if (!validRecovery("fixture-only") || !validRecovery("αβγδεζηθικλμ") ||
         validRecovery("short6") || validRecovery("αβγδεζ") ||
         !validRecovery("short6", 6) || !validRecovery("αβγδεζ", 6) || validRecovery("short", 6) ||

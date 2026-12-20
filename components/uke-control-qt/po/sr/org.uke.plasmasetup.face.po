@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: sr\n"
+"PO-Revision-Date: 2026-12-20 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Would you like to set up face unlock?"
+msgstr "Желите ли да подесите откључавање лицем?"
+
+msgid "Enrollment starts at your first sign-in. Your password still works."
+msgstr "Регистрација лица почиње при првој пријави. Лозинка и даље важи."
+
+msgid "Could not save your choice."
+msgstr "Није могуће сачувати ваш избор."
+
+msgid "Set up"
+msgstr "Подеси"
+
+msgid "Skip"
+msgstr "Прескочи"

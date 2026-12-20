@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: tg\n"
+"PO-Revision-Date: 2026-12-20 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Would you like to set up face unlock?"
+msgstr "Мехоҳед кушодани қулф бо чеҳраро танзим кунед?"
+
+msgid "Enrollment starts at your first sign-in. Your password still works."
+msgstr "Сабти чеҳра ҳангоми воридшавии аввал оғоз мешавад. Рамзи шумо ҳамоно кор мекунад."
+
+msgid "Could not save your choice."
+msgstr "Интихоби шумо захира нашуд."
+
+msgid "Set up"
+msgstr "Танзим кардан"
+
+msgid "Skip"
+msgstr "Гузаштан"

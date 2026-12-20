@@ -10,6 +10,7 @@ FormCard.FormCardPage {
     objectName: "topicPage"
     required property var appWindow
     required property string topicId
+    property bool firstFace: false
     readonly property var settings: backend.settings
     readonly property var information: settings.information
     readonly property bool isCharging: topicId === "charging"
@@ -302,6 +303,7 @@ FormCard.FormCardPage {
         active: page.topicId === "face-unlock"
         sourceComponent: Component {
             FaceUnlockPanel {
+                enrollOnReady: page.firstFace
                 settings: page.settings
                 readOnly: backend.readOnly || backend.simulation
             }

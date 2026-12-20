@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.90.3 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.91.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -181,7 +181,10 @@ if(BUILD_TESTING)
       -import "${CMAKE_CURRENT_SOURCE_DIR}/tests/face/mocks"
       -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/face/tst_face.qml")
   add_test(NAME qt-wet-touch-filter COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
-  set_tests_properties(qt-wet-touch-filter qt-face-enrollment-status PROPERTIES
+  add_test(NAME qt-first-face-setup COMMAND Qt6::qmltestrunner
+      -import "${CMAKE_CURRENT_SOURCE_DIR}/tests/setup/mocks"
+      -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/setup/tst_setup.qml")
+  set_tests_properties(qt-wet-touch-filter qt-face-enrollment-status qt-first-face-setup PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=org.kde.desktop"
       TIMEOUT 15)
   set(UKE_CONTROL_TEST_FIXTURE "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tui.json" CACHE FILEPATH "Bounded simulation fixture for standalone frontend tests")
@@ -272,7 +275,7 @@ endif()
 
 # The image composer opts in only on first-run ext4 Plasma images.
 add_library(uke_first_setup MODULE src/first-setup-plugin.cpp)
-target_link_libraries(uke_first_setup PRIVATE Qt6::Qml Qt6::Quick PkgConfig::PWQUALITY)
+target_link_libraries(uke_first_setup PRIVATE KF6::ConfigCore Qt6::Qml Qt6::Quick PkgConfig::PWQUALITY)
 set(first_setup_dir ${CMAKE_INSTALL_LIBDIR}/qt6/qml/org/uke/FirstSetup)
 install(TARGETS uke_first_setup LIBRARY DESTINATION ${first_setup_dir})
 install(FILES data/first-setup/qmldir DESTINATION ${first_setup_dir})
@@ -280,6 +283,10 @@ install(PROGRAMS data/first-setup/first-setup-ready DESTINATION ${CMAKE_INSTALL_
 set(first_setup_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.encryption)
 install(FILES data/first-setup/encryption/metadata.json DESTINATION ${first_setup_package})
 install(FILES data/first-setup/encryption/main.qml DESTINATION ${first_setup_package}/contents/ui)
+set(first_face_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.face)
+install(FILES data/first-setup/face/metadata.json DESTINATION ${first_face_package})
+install(FILES data/first-setup/face/main.qml DESTINATION ${first_face_package}/contents/ui)
+install(FILES data/first-setup/org.uke.FirstFace.desktop DESTINATION /etc/xdg/autostart)
 set(first_apps_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.apps)
 install(FILES data/first-setup/apps/metadata.json DESTINATION ${first_apps_package})
 install(FILES data/first-setup/apps/main.qml DESTINATION ${first_apps_package}/contents/ui)
@@ -291,6 +298,7 @@ install(FILES data/first-setup/uke-first-encryption.socket data/first-setup/uke-
         DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
 if(BUILD_TESTING)
   add_executable(first-setup-tests tests/first-setup.cpp)
+  target_link_libraries(first-setup-tests PRIVATE KF6::ConfigCore)
   add_test(NAME first-setup-enrollment COMMAND first-setup-tests)
 endif()
 

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: eu\n"
+"PO-Revision-Date: 2026-12-20 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Would you like to set up face unlock?"
+msgstr "Aurpegiarekin desblokeatzea konfiguratu nahi duzu?"
+
+msgid "Enrollment starts at your first sign-in. Your password still works."
+msgstr "Aurpegia erregistratzen hasiko zara saioa lehen aldiz hastean. Pasahitzak balio izaten jarraituko du."
+
+msgid "Could not save your choice."
+msgstr "Ezin izan da zure aukera gorde."
+
+msgid "Set up"
+msgstr "Konfiguratu"
+
+msgid "Skip"
+msgstr "Saltatu"

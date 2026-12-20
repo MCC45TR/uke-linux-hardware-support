@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "first-setup.hpp"
+#include "first-setup-face.hpp"
 #include "first-setup-apps.hpp"
 #include <QGuiApplication>
 #include <QInputMethod>
@@ -52,6 +52,21 @@ QQuickItem *wizardSteps(QQuickItem *item) {
     return nullptr;
 }
 }
+
+class FaceSetupRequest : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+public:
+    bool available() const {
+        const auto *setup = getpwnam("plasma-setup");
+        return setup && setup->pw_uid > 0 && setup->pw_uid < 1000 &&
+            setup->pw_uid == getuid() && first_setup::unfinished() &&
+            first_setup::globalsPath() == QStringLiteral("/run/plasma-setup/.config/kdeglobals");
+    }
+    Q_INVOKABLE bool save(const QString &account) {
+        return available() && first_setup::setFaceRequest(first_setup::globalsPath(), account);
+    }
+};
 
 class DiskEnrollment : public QObject {
     Q_OBJECT
@@ -307,6 +322,7 @@ public:
         });
     }
     void registerTypes(const char *uri) override {
+        qmlRegisterType<FaceSetupRequest>(uri, 1, 0, "FaceSetupRequest");
         qmlRegisterType<DiskEnrollment>(uri, 1, 0, "DiskEnrollment");
         qmlRegisterType<QuickApplications>(uri, 1, 0, "QuickApplications");
     }

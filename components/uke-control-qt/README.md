@@ -5,6 +5,15 @@ metadata, request validation, and observations with the terminal interface.
 The frontend uses original Kirigami and FormCard controls, the desktop palette,
 and inherited theme icons.
 
+## Face unlock in Plasma Setup
+
+Choose **Set up** after entering your account details to start guided face
+enrollment at your first Plasma sign-in. Authenticate when prompted and
+follow the camera instructions. Successful enrollment enables Face on the
+Plasma lock screen for that account. Your password remains available.
+Choose **Skip** or continue without opting in to use your password alone.
+You can enroll later under **System and updates → Face unlock**.
+
 ## Plasma quick controls
 
 Add **Uke Control** in Plasma’s system tray settings or widget picker. The
