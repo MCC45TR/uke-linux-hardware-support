@@ -6,6 +6,9 @@
       "date": "2026-12-18",
       "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
       "changes": [
+        "Use the Qualcomm fast path for LLCC cache requests on POCO Pad X1.",
+        "Check speaker DSP setup and channel acknowledgements during playback. The existing speaker gain limit stays in place.",
+        "Request EQM and device mode from Sensors. Report availability depends on firmware events.",
         "Fix intermittent missing or corrupt frames when FFmpeg starts hardware decoding 320 × 240 VP9 video on POCO Pad X1.",
         "Read battery and charger data on POCO Pad X1 with ukectl battery firmware, including USB connector status and depth of discharge counters.",
         "Switch motion and SAR sensors independently on POCO Pad X1. Read raw physical and algorithm SAR samples with ukectl sensors features samples.",
