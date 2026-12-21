@@ -2,6 +2,7 @@
 
 pub mod boot_image;
 mod boot_profile;
+pub(crate) use boot_profile::valid_boot_id;
 #[cfg(feature = "backend")]
 mod acceptance;
 #[cfg(feature = "backend")]
