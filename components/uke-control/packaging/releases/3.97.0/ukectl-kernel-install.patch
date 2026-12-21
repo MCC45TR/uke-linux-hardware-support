@@ -1,0 +1,1180 @@
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -82,6 +82,7 @@
+ futures-util = { version = "0.3", default-features = false, optional = true }
+ gstreamer = { version = "0.25", optional = true }
+ libc = "0.2"
++memchr = "2"
+ serde = { version = "1", features = ["derive"] }
+ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+ tokio = { version = "1", features = ["macros", "net", "rt", "time"], optional = true }
+diff --git a/src/block.rs b/src/block.rs
+--- a/src/block.rs
++++ b/src/block.rs
+@@ -7,6 +7,8 @@
+ 
+ // _IOR(0x12, 114, size_t) in the 64-bit x86 and arm64 Linux UAPI.
+ const BLKGETSIZE64: libc::c_ulong = 0x8008_1272;
++const BLKSSZGET: libc::c_ulong = 0x1268;
++const BLKPBSZGET: libc::c_ulong = 0x127b;
+ 
+ pub fn capacity(file: &File, device: libc::dev_t) -> io::Result<u64> {
+     let block = file.metadata()?;
+@@ -20,3 +22,23 @@
+     }
+     Ok(capacity)
+ }
++
++fn sector(file: &File, request: libc::c_ulong) -> io::Result<u32> {
++    let mut bytes = 0u32;
++    if unsafe { libc::ioctl(file.as_raw_fd(), request, &mut bytes) } != 0 {
++        return Err(io::Error::last_os_error());
++    }
++    if bytes == 0 {
++        return Err(io::ErrorKind::InvalidData.into());
++    }
++    Ok(bytes)
++}
++
++pub(crate) fn logical_sector(file: &File) -> io::Result<u32> {
++    sector(file, BLKSSZGET)
++}
++
++pub(crate) fn write_aligned(file: &File, bytes: usize) -> bool {
++    logical_sector(file).is_ok_and(|size| bytes % size as usize == 0)
++        && sector(file, BLKPBSZGET).is_ok_and(|size| bytes % size as usize == 0)
++}
+diff --git a/src/kernel_update.rs b/src/kernel_update.rs
+--- a/src/kernel_update.rs
++++ b/src/kernel_update.rs
+@@ -45,6 +45,8 @@
+ #[cfg(feature = "backend")]
+ pub(crate) mod policy;
+ #[cfg(feature = "backend")]
++mod progress;
++#[cfg(feature = "backend")]
+ pub(crate) mod policy_store;
+ #[cfg(feature = "backend")]
+ pub(crate) mod record;
+diff --git a/src/kernel_update/boot_image.rs b/src/kernel_update/boot_image.rs
+--- a/src/kernel_update/boot_image.rs
++++ b/src/kernel_update/boot_image.rs
+@@ -4,7 +4,7 @@
+ use super::boot_profile::Profile;
+ 
+ pub const BOOT_CAPACITY: usize = 96 * 1024 * 1024;
+-const HEADER_PAGE: usize = 4096;
++pub(super) const HEADER_PAGE: usize = 4096;
+ const COMMAND_LINE: usize = 44;
+ const V4_SIGNATURE_SIZE: usize = 1580;
+ 
+diff --git a/src/kernel_update/boot_profile.rs b/src/kernel_update/boot_profile.rs
+--- a/src/kernel_update/boot_profile.rs
++++ b/src/kernel_update/boot_profile.rs
+@@ -102,13 +102,22 @@
+     note
+ }
+ 
++// Search raw Image bytes. Resume one byte after the first match so even
++// overlapping or unaligned duplicates invalidate the capability.
++fn unique_offset(image: &[u8], pattern: &[u8]) -> Option<usize> {
++    if pattern.is_empty() { return None; }
++    let finder = memchr::memmem::Finder::new(pattern);
++    let first = finder.find(image)?;
++    finder.find(&image[first + 1..]).is_none().then_some(first)
++}
++
+ pub(super) fn capable(kernel: &[u8]) -> bool {
+-    let note = capability_note();
+-    let found = kernel.windows(note.len()).position(|bytes| bytes == note.as_slice());
+-    let Some(offset) = found.filter(|offset| offset % 4 == 0) else { return false };
+-    let mut texts = kernel.windows(DESCRIPTOR.len()).enumerate()
+-        .filter(|(_, bytes)| *bytes == DESCRIPTOR);
+-    texts.next().is_some_and(|(position, _)| position == offset + 16) && texts.next().is_none()
++    // A complete note contains its descriptor at byte 16. Locate the only
++    // descriptor first and compare the entire enclosing note in place.
++    let Some(start) = unique_offset(kernel, DESCRIPTOR).and_then(|pos| pos.checked_sub(16)) else {
++        return false;
++    };
++    start % 4 == 0 && kernel[start..].starts_with(&capability_note())
+ }
+ 
+ #[cfg(feature = "backend")]
+@@ -129,16 +138,13 @@
+             "Signed manifest lacks the userdata root-selector capability")?;
+         require(filesystem == F2fs || version2, "This kernel cannot boot the installed userdata filesystem")?;
+         let note = root_selector_note(version2);
+-        let mut matches = kernel.windows(note.len()).enumerate()
+-            .filter_map(|(offset, bytes)| (bytes == note.as_slice()).then_some(offset));
+-        require(matches.next().is_some_and(|offset| offset % 4 == 0) && matches.next().is_none(),
++        require(unique_offset(kernel, &note).is_some_and(|offset| offset % 4 == 0),
+             "Kernel lacks a unique aligned userdata root-selector capability note")?;
+     }
+ 
+-    let slot = slot.filter(|_| capable(kernel));
+-    let profile = Profile { userdata: true, super_root, vrr, slot };
+-    profile.admit(kernel)?;
+-    Ok(profile)
++    let supported = (super_root || slot.is_some()) && capable(kernel);
++    require(!super_root || supported, "Kernel lacks the exact unique aligned seed4 boot capability")?;
++    Ok(Profile { userdata: true, super_root, vrr, slot: slot.filter(|_| supported) })
+ }
+ 
+ #[cfg(feature = "backend")]
+@@ -158,6 +164,25 @@
+     use super::*;
+ 
+     #[test]
++    fn rejects_overlapping_matches_and_incomplete_capabilities() {
++        assert_eq!(unique_offset(b"ababab", b"abab"), None);
++        assert_eq!(unique_offset(b"ababa", b"abab"), Some(0));
++        assert_eq!(unique_offset(b"ab", b"abab"), None);
++        assert_eq!(unique_offset(b"ab", b""), None);
++        assert!(!capable(DESCRIPTOR));
++        let note = capability_note();
++        for end in 0..note.len() { assert!(!capable(&note[..end])); }
++        for i in 0..note.len() {
++            let mut bad = note.clone();
++            bad[i] ^= 1;
++            assert!(!capable(&bad));
++        }
++        assert!(capable(&note));
++        assert!(!capable(&[note.as_slice(), &note].concat()));
++        assert!(!capable(&[DESCRIPTOR, &note].concat()));
++    }
++
++    #[test]
+     fn admits_only_canonical_profiles_with_a_unique_aligned_capability() {
+         let command = b"senemos.root=userdata senemos.super=seed4-v1 msm.o82_vrr_test_min_hz=30 androidboot.slot_suffix=_b";
+         let profile = Profile::parse(command).unwrap();
+diff --git a/src/kernel_update/boot_write.rs b/src/kernel_update/boot_write.rs
+--- a/src/kernel_update/boot_write.rs
++++ b/src/kernel_update/boot_write.rs
+@@ -9,7 +9,7 @@
+ 
+ use crate::install_profile::stored::Directory;
+ 
+-use super::boot_image::BOOT_CAPACITY;
++use super::boot_image::{BOOT_CAPACITY, HEADER_PAGE};
+ use super::transaction::require;
+ 
+ type Result<T> = std::result::Result<T, &'static str>;
+@@ -77,14 +77,70 @@
+     Ok(true)
+ }
+ 
++// The admission check already compared the destination with this snapshot.
++// Retain only contiguous changed ranges, never a second copy of either image.
++// A stale skipped block still fails the mandatory whole-slot readback.
++pub(super) struct InactiveWrite<'a> {
++    next: &'a [u8],
++    ranges: Vec<std::ops::Range<usize>>,
++}
++
++impl<'a> InactiveWrite<'a> {
++    pub(super) fn plan(previous: &[u8], next: &'a [u8], aligned: bool) -> Result<Self> {
++        require(previous.len() == next.len() && !next.is_empty() && next.len() % HEADER_PAGE == 0,
++            "Invalid inactive boot snapshot")?;
++        let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
++        if !aligned {
++            return Ok(Self::full(next));
++        }
++        for (index, (before, after)) in previous.chunks_exact(HEADER_PAGE).zip(next.chunks_exact(HEADER_PAGE)).enumerate() {
++            if before == after { continue; }
++            let start = index * HEADER_PAGE;
++            if let Some(last) = ranges.last_mut().filter(|range| range.end == start) {
++                last.end += HEADER_PAGE;
++            } else {
++                ranges.push(start..start + HEADER_PAGE);
++            }
++        }
++        Ok(Self { next, ranges })
++    }
++
++    fn full(next: &'a [u8]) -> Self {
++        Self { next, ranges: std::iter::once(0..next.len()).collect() }
++    }
++
++    fn write(&self, file: &File, progress: Option<&super::progress::Progress>) -> io::Result<()> {
++        let total = self.ranges.iter().map(|range| range.len()).sum();
++        let mut written = 0;
++        for range in &self.ranges {
++            for (i, data) in self.next[range.clone()].chunks(4 << 20).enumerate() {
++                file.write_all_at(data, (range.start + i * (4 << 20)) as u64)?;
++                written += data.len();
++                if let Some(p) = progress { p.wrote(written, total); }
++            }
++        }
++        file.sync_all()?;
++        if let Some(p) = progress { p.step(85, "Synced, verifying both slots"); }
++        Ok(())
++    }
++
++    pub(super) fn apply(&self, target: &File, accepted: &File, baseline: &[u8],
++        progress: Option<&super::progress::Progress>) -> Result<usize> {
++        require(self.next.len() == BOOT_CAPACITY && baseline.len() == BOOT_CAPACITY, "A/B boot image size differs")?;
++        let target_id = target.metadata().map_err(|_| "Cannot verify A/B device identities")?;
++        let accepted_id = accepted.metadata().map_err(|_| "Cannot verify A/B device identities")?;
++        require(target_id.file_type().is_block_device() && accepted_id.file_type().is_block_device()
++            && target_id.rdev() != accepted_id.rdev(), "Inactive and accepted boot devices must differ")?;
++        let _signals = CriticalSignals::block()?;
++        let written = inactive_with(target, accepted, self.next, baseline, |file, _| self.write(file, progress))?;
++        Ok(if written { self.ranges.iter().map(|range| range.len()).sum() } else { 0 })
++    }
++}
++
++// Explicit development replacement and its recovery have no immutable target
++// snapshot at this point. Keep their full-image write and readback.
+ pub(crate) fn replace_inactive(target: &File, accepted: &File, next: &[u8], baseline: &[u8]) -> Result<bool> {
+-    require(next.len() == BOOT_CAPACITY && baseline.len() == BOOT_CAPACITY, "A/B boot image size differs")?;
+-    let target_id = target.metadata().map_err(|_| "Cannot verify A/B device identities")?;
+-    let accepted_id = accepted.metadata().map_err(|_| "Cannot verify A/B device identities")?;
+-    require(target_id.file_type().is_block_device() && accepted_id.file_type().is_block_device()
+-        && target_id.rdev() != accepted_id.rdev(), "Inactive and accepted boot devices must differ")?;
+-    let _signals = CriticalSignals::block()?;
+-    inactive_with(target, accepted, next, baseline, write_synced)
++    InactiveWrite::full(next).apply(target, accepted, baseline, None).map(|bytes| bytes != 0)
+ }
+ 
+ pub(super) fn retain_backup(directory: &Directory, name: &CStr, original: &[u8]) -> io::Result<()> {
+@@ -147,6 +203,41 @@
+     }
+ 
+     #[test]
++    fn writes_only_changed_pages_in_either_direction_and_verifies_skipped_bytes() {
++        let root = Scratch::new();
++        let page = HEADER_PAGE;
++        let old = vec![0x5a; 6 * page];
++        let a = fixture(&root, "boot_a", &old);
++        let b = fixture(&root, "boot_b", &old);
++        let mut next = old.clone();
++        next[0] ^= 1;
++        next[page * 2 - 1] ^= 1;
++        next[page * 5..].fill(0);
++        let plan = InactiveWrite::plan(&old, &next, true).unwrap();
++        assert_eq!(plan.ranges, [0..page * 2, page * 5..page * 6]);
++        assert_eq!(InactiveWrite::plan(&old, &next, false).unwrap().ranges, [0..old.len()]);
++        assert!(InactiveWrite::plan(&old, &next[1..], true).is_err());
++        assert!(InactiveWrite::plan(&old[1..], &next[1..], true).is_err());
++        assert!(InactiveWrite::plan(&old, &old, true).unwrap().ranges.is_empty());
++        assert!(inactive_with(&b, &a, &next, &old, |file, _| plan.write(file, None)).unwrap());
++        assert!(matches(&a, &old).unwrap() && matches(&b, &next).unwrap());
++        assert!(!inactive_with(&b, &a, &next, &old, |_, _| panic!("rewrote identical slot")).unwrap());
++
++        // Corrupt an unchanged range during B -> A. No selection on error.
++        assert!(inactive_with(&a, &b, &next, &next, |file, _| {
++            file.write_all_at(b"!", (page * 3) as u64)?;
++            plan.write(file, None)
++        }).is_err());
++        assert!(matches(&b, &next).unwrap());
++        let mut observed = old.clone();
++        a.read_exact_at(&mut observed, 0).unwrap();
++        let retry = InactiveWrite::plan(&observed, &next, true).unwrap();
++        assert_eq!(retry.ranges, [page * 3..page * 4]);
++        assert!(inactive_with(&a, &b, &next, &next, |file, _| retry.write(file, None)).unwrap());
++        assert!(matches(&a, &next).unwrap() && matches(&b, &next).unwrap());
++    }
++
++    #[test]
+     fn leaves_the_accepted_slot_intact_after_partial_inactive_write() {
+         let root = Scratch::new();
+         let accepted = fixture(&root, "accepted", b"aaaa");
+diff --git a/src/kernel_update/bundle.rs b/src/kernel_update/bundle.rs
+--- a/src/kernel_update/bundle.rs
++++ b/src/kernel_update/bundle.rs
+@@ -30,7 +30,7 @@
+     release.ok_or_else(|| "Exact userdata profile link required".into())
+ }
+ 
+-pub(super) fn selected_userdata_bundle(root: &Path) -> Result<PathBuf> {
++pub(crate) fn selected_userdata_bundle(root: &Path) -> Result<PathBuf> {
+     const TRUST: &str = "Trusted default profile link required";
+     let dir = Directory::open(root, false).map_err(|error| error.to_string())?;
+     let link = c"default-boot.img";
+@@ -243,9 +243,9 @@
+     let boot_hash = sha256(&bytes)?;
+     require(digest(image_hash) && boot_hash == image_hash && sha256(payload)? == kernel_hash, "Boot or embedded Image digest mismatch")?;
+     let banner = format!("Linux version {} ", manifest.release);
+-    require(payload.windows(banner.len()).any(|part| part == banner.as_bytes()), "Embedded Image release differs")?;
++    require(memchr::memmem::find(payload, banner.as_bytes()).is_some(), "Embedded Image release differs")?;
+     let selector = b"root=PARTLABEL=linux ";
+-    require(payload.windows(selector.len()).any(|part| part == selector), "Embedded root selector differs")?;
++    require(memchr::memmem::find(payload, selector).is_some(), "Embedded root selector differs")?;
+     let core = module_root.join("vmlinuz");
+     let core_hash = source_hash(&core, (profile == Profile::Userdata).then_some(payload))?;
+     require(core_hash == manifest.linux_kernel, "Installed core Image does not match the boot/module bundle")?;
+diff --git a/src/kernel_update/entry.rs b/src/kernel_update/entry.rs
+--- a/src/kernel_update/entry.rs
++++ b/src/kernel_update/entry.rs
+@@ -163,6 +163,7 @@
+ }
+ 
+ struct Session<'a> {
++    progress: super::progress::Progress,
+     config: &'a Directory,
+     state: &'a Directory,
+     profile: Profile,
+@@ -211,7 +212,8 @@
+         Ok(true)
+     }
+ 
+-    fn stage_selected(&self, path: &Path, signed: bundle::Validated, apply: bool, prepare_managed: bool) -> Result<()> {
++    fn stage_selected(&self, path: &Path, signed: bundle::Validated, apply: bool, prepare_managed: bool,
++        stable: Option<staging::StableBaseline>) -> Result<()> {
+         let saved = self.saved()?.ok_or("Seamless staging requires protected baseline state")?;
+         let mode = self.mode()?;
+         let plan = policy::seamless_stage(mode, &saved.policy, saved.staged_boot.as_deref().unwrap_or(""),
+@@ -224,7 +226,7 @@
+             return Err(Error::StagingClockDeferred);
+         }
+         staging::stage(self.config, self.state, staging::Request {
+-            bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial,
++            bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial, stable, progress: &self.progress,
+         }, signed, |signed, running, apply| {
+             firmware::prepare_userdata_stage(&signed.release, running, signed.private_color, apply, prepare_managed)
+         })?;
+@@ -234,6 +236,7 @@
+     fn automatic(&self, path: &Path, preview: bool) -> Result<()> {
+         if self.pending_development(false)? { return Ok(()); }
+         let mode = self.mode()?;
++        self.progress.step(5, "Checking candidate RPM and modules");
+         let signed = self.bundle(path, mode == Rollback::Off)?;
+         let saved = self.saved()?;
+         let same_trial = mode == Rollback::Enforced && saved.as_ref().is_some_and(|saved|
+@@ -243,27 +246,29 @@
+         if same_trial {
+             // Preserve the pending trial and verify its image and selection without writing.
+             firmware::managed(&signed.release, false)?;
+-            return self.stage_selected(path, signed, false, false);
++            return self.stage_selected(path, signed, false, false, None);
+         }
+         if path == previous {
+             firmware::managed(&signed.release, !preview)?;
+         }
+-        if saved.is_some_and(|saved| saved.policy.phase == Phase::Stable) {
++        self.progress.step(20, "Verifying rollback package and boot slots");
++        let stable = if saved.is_some_and(|saved| saved.policy.phase == Phase::Stable) {
+             let permit_missing = mode == Rollback::Off && !previous.try_exists()?;
+             if !permit_missing && path != previous {
+                 self.bundle(&previous, false)?;
+             }
+-            staging::check_stable(self.state, mode, self.release, permit_missing)?;
++            Some(staging::check_stable(self.state, mode, self.release, permit_missing)?)
+         } else {
+             if path != previous { firmware::managed(self.release, !preview)?; }
+             let initial = (path == previous).then_some(&signed);
+             acceptance::accept(self.config, self.state, !preview, false, None, initial)?;
+-        }
++            None
++        };
+         if path == previous {
+             println!("Installed userdata kernel already running. No slot update.");
+             return Ok(());
+         }
+-        self.stage_selected(path, signed, !preview, true)
++        self.stage_selected(path, signed, !preview, true, stable)
+     }
+ 
+     fn boot_accept(&self) -> Result<()> {
+@@ -296,7 +301,7 @@
+         }
+         let signed = self.bundle(&selected, false)?;
+         self.inspect_userdata(&signed)?;
+-        self.stage_selected(&selected, signed, true, true)
++        self.stage_selected(&selected, signed, true, true, None)
+     }
+ 
+     fn update(&self, path: &Path, operation: Update, apply: bool) -> Result<()> {
+@@ -308,7 +313,7 @@
+         match (operation, root) {
+             (Update::Default, Profile::Userdata) => {
+                 let signed = self.bundle(path, self.mode()? == Rollback::Off)?;
+-                staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false },
++                staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false, stable: None, progress: &self.progress },
+                     signed, |signed, running, apply| {
+                         firmware::managed(&signed.release, apply)?;
+                         firmware::color(&signed.release, running, signed.private_color, apply)?;
+@@ -432,12 +437,15 @@
+     let wait = if watch_fallback && mode == Rollback::Enforced { health_watch::await_notice(&boot, &release) }
+         else { health_watch::Wait::Fallback };
+     if wait == health_watch::Wait::Approved { return Ok(()); }
+-    let session = Session { config: &config, state: &state, profile, filesystem: mounted.filesystem, cmdline: &cmdline, release: &release, boot: &boot };
++    let mut session = Session { progress: super::progress::Progress::new(), config: &config, state: &state, profile, filesystem: mounted.filesystem, cmdline: &cmdline, release: &release, boot: &boot };
+     if command == Command::BootStage {
+         let mut waited_for_clock = false;
+         loop {
+             let locked = lock(&state, true)?;
++            session.progress.start("Checking boot staging policy");
+             let stage = session.boot_stage();
++            if stage.is_ok() { session.progress.finish("Boot staging check complete"); }
++            else { session.progress.stopped("Boot staging deferred or refused"); }
+             drop(locked);
+             match stage {
+                 Err(Error::StagingPowerDeferred) => {
+@@ -459,28 +467,44 @@
+     match command {
+         Command::Auto { preview, transaction } => {
+             if profile == Profile::Userdata {
++                session.progress.start(if preview { "Checking automatic update" } else { "Starting automatic update" });
+                 let selected = session.selected()?;
+                 match session.automatic(&selected, preview) {
+                     Err(Error::StagingPowerDeferred) if !preview => {
++                        session.progress.stopped("Deferred until sufficient power");
+                         queue_deferred_staging()?;
+                         println!("Userdata kernel staging deferred until sufficient power is available");
+                     }
+-                    Err(Error::StagingClockDeferred) if !preview => defer_staging_for_clock()?,
+-                    result => result?,
++                    Err(Error::StagingClockDeferred) if !preview => {
++                        session.progress.stopped("Deferred until clock synchronization");
++                        defer_staging_for_clock()?;
++                    }
++                    result => {
++                        result?;
++                        session.progress.finish(if preview { "Preflight complete" } else { "Automatic check complete" });
++                    }
+                 }
+             } else {
+                 let explicit = transaction.ok_or("Missing transaction bundle")?;
+                 session.update(explicit, Update::Default, true)?;
+             }
+         }
+-        Command::Update(operation, path, apply) => session.update(path, operation, apply)?,
++        Command::Update(operation, path, apply) => {
++            if operation == Update::Default {
++                session.progress.start(if apply { "Preparing kernel update" } else { "Checking kernel update" });
++            }
++            session.update(path, operation, apply)?;
++            session.progress.finish(if apply { "Update complete" } else { "Preflight complete" });
++        }
+         Command::Boot(watch) => {
+             session.boot_accept()?;
+             if watch {
+                 drop(locked);
+                 health_watch::monitor(&config, &state, &release, &boot).map_err(Error::Health)?;
+             } else {
++                session.progress.start("Checking boot staging policy");
+                 session.boot_stage()?;
++                session.progress.finish("Boot staging check complete");
+             }
+         }
+         Command::Accept(_) => {
+diff --git a/src/kernel_update/guard.rs b/src/kernel_update/guard.rs
+--- a/src/kernel_update/guard.rs
++++ b/src/kernel_update/guard.rs
+@@ -71,7 +71,7 @@
+         && text(&usb.join("online"), 64).as_deref() == Ok("1\n")
+ }
+ 
+-pub(super) struct ProtectedWrite {
++pub(crate) struct ProtectedWrite {
+     _signals: CriticalSignals,
+     _inhibitor: OwnedFd,
+ }
+@@ -97,7 +97,7 @@
+         Ok(())
+     }
+ 
+-    pub(super) fn begin(state: &Directory, reserve: u64) -> Result<Self, String> {
++    pub(crate) fn begin(state: &Directory, reserve: u64) -> Result<Self, String> {
+         require(staging_power_ready()?, STAGING_POWER_MESSAGE)?;
+         Self::reserve(state, reserve)?;
+         Self::hold()
+diff --git a/src/kernel_update/staging.rs b/src/kernel_update/staging.rs
+--- a/src/kernel_update/staging.rs
++++ b/src/kernel_update/staging.rs
+@@ -26,6 +26,8 @@
+     pub(super) apply: bool,
+     pub(super) explicit: bool,
+     pub(super) rotate: bool,
++    pub(super) stable: Option<StableBaseline>,
++    pub(super) progress: &'a super::progress::Progress,
+ }
+ 
+ pub(super) fn record(state: &Directory) -> Result<Record> {
+@@ -91,7 +93,7 @@
+ 
+ pub(super) fn release_matches(image: &[u8], release: &str) -> bool {
+     let version = format!("Linux version {release} ");
+-    image.windows(version.len()).any(|bytes| bytes == version.as_bytes())
++    memchr::memmem::find(image, version.as_bytes()).is_some()
+ }
+ 
+ fn installed_running_image(
+@@ -115,7 +117,28 @@
+     Ok(image)
+ }
+ 
+-pub(super) fn check_stable(state: &Directory, mode: Rollback, release: &str, permit_missing: bool) -> Result<()> {
++// Owned by one locked auto/check-auto invocation. No handles, observations or
++// RPM results survive the transaction. Staging still reopens the partitions,
++// checks the live boot metadata and compares both images before quarantine.
++pub(super) struct StableBaseline {
++    saved: Record,
++    mode: Rollback,
++    boot_id: String,
++    cmdline: String,
++    images: Vec<Vec<u8>>,
++    devices: device::BootPair,
++}
++
++fn require_same_baseline(
++    saved: &Record, mode: Rollback, boot_id: &str, current: &Record, policy: Rollback, boot: &str, release: &str,
++) -> Result<()> {
++    require(saved == current && saved.policy.phase == Phase::Stable && mode == policy && boot_id == boot
++        && saved.policy.good_release == release, "Verified baseline changed before staging")?;
++    Ok(())
++}
++
++pub(super) fn check_stable(state: &Directory, mode: Rollback, release: &str, permit_missing: bool) -> Result<StableBaseline> {
++    let boot_id = device::boot_id()?;
+     let saved = record(state)?;
+     let sys = Path::new("/sys/class/block");
+     let devices = device::BootPair::open(sys)?;
+@@ -135,7 +158,7 @@
+     require((saved.approved || mode != Rollback::Enforced) && flags & required != 0 && flags & gpt_slots::UNBOOTABLE == 0,
+         "Protected baseline slot flags differ")?;
+     println!("Protected running baseline verified. Boot-health approval unchanged.");
+-    Ok(())
++    Ok(StableBaseline { saved, mode, boot_id, cmdline, images, devices })
+ }
+ 
+ fn preserve_accepted(state: &Directory, saved: &Record, image: &[u8], kernel: &[u8]) -> Result<()> {
+@@ -164,23 +187,31 @@
+     require(Profile::parse_state(&profile)? == Profile::Userdata, "A classified userdata installation is required")?;
+     let sys = Path::new("/sys/class/block");
+     let devices = device::BootPair::open(sys)?;
+-    let mut images = Vec::with_capacity(2);
+-    for part in &devices.slots {
+-        images.push(device::read_boot(&device::boot_partition(part, false)?)?);
+-    }
+-
+     let original = record(state)?;
+     let mode = policy_store::read_rollback(config).map_err(|error| error.to_string())?;
+     let release = device::running_release()?;
+-    let modules = Path::new("/usr/lib/modules");
+-    let development = mode == Rollback::Off && request.explicit;
+-    let running_kernel = installed_running_image(&original, modules, &release, development, &images)?;
++    let boot_id = device::boot_id()?;
+     let cmdline = device::text(Path::new("/proc/cmdline"), 8192)?;
+-    let running = slot::identify(&cmdline, [&images[0], &images[1]], &running_kernel)?;
+-    drop(running_kernel);
++    let (mut images, running, running_hash) = if let Some(verified) = request.stable {
++        require_same_baseline(&verified.saved, verified.mode, &verified.boot_id, &original, mode, &boot_id, &release)?;
++        require(verified.cmdline == cmdline && !request.rotate && request.explicit == (mode == Rollback::Off),
++            "Running command line or staging policy changed after verification")?;
++        require(verified.devices.root.device() == devices.root.device()
++            && verified.devices.filesystem == devices.filesystem
++            && verified.devices.slots.iter().zip(&devices.slots).all(|(old, new)| old.device() == new.device()),
++            "Boot or userdata partition changed before staging")?;
++        (verified.images, original.policy.good, original.good_image.clone())
++    } else {
++        let images = devices.slots.iter().map(|part| device::read_boot(&device::boot_partition(part, false)?))
++            .collect::<Result<Vec<_>>>()?;
++        let development = mode == Rollback::Off && request.explicit;
++        let installed = installed_running_image(&original, Path::new("/usr/lib/modules"), &release, development, &images)?;
++        let running = slot::identify(&cmdline, [&images[0], &images[1]], &installed)?;
++        let hash = sha256(&images[running.index()])?;
++        (images, running, hash)
++    };
+     let target = running.opposite();
+-    let running_hash = sha256(&images[running.index()])?;
+-    let boot_id = device::boot_id()?;
++    request.progress.step(35, if target == Slot::A { "Checking boot_a" } else { "Checking boot_b" });
+     let current = Observation { slot: running, release: &release, image: &running_hash, boot: &boot_id };
+     let retained = if request.rotate {
+         require(request.explicit, "Alternating checkpoint requires an explicit development request")?;
+@@ -224,6 +255,7 @@
+     if request.apply {
+         ProtectedWrite::admit_staging(state, reserve)?;
+     }
++    request.progress.step(40, "Checking firmware and storage");
+     prepare(&signed, &release, request.apply)?;
+     let retain_checkpoint = !baseline.approved;
+     let initial = if awaiting {
+@@ -240,6 +272,7 @@
+ 
+     // Preparation can outlast a change of power source or available space.
+     ProtectedWrite::admit_staging(state, reserve)?;
++    request.progress.step(45, "Rechecking slot contents and power");
+     let _guard = ProtectedWrite::hold()?;
+     require(policy_store::read_rollback(config).map_err(|error| error.to_string())? == mode,
+         "Rollback policy changed during slot admission")?;
+@@ -260,6 +293,8 @@
+         // transaction reserve and power before writing slot metadata.
+         ProtectedWrite::admit_staging(state, RESERVE)?;
+     }
++    let write = boot_write::InactiveWrite::plan(&images[target.index()], &signed.image,
++        crate::block::write_aligned(&destination, boot_image::HEADER_PAGE))?;
+     drop(std::mem::take(&mut images[target.index()]));
+ 
+     let mut expected = original.clone();
+@@ -291,7 +326,9 @@
+     let arm = plan(&admitted, |parts| gpt_slots::prepare(parts, running, retain_checkpoint))?;
+     require(arm.names().next().is_some(), "No consistent QTI slot metadata found after quarantine")?;
+     save(state, &expected, &staged)?;
+-    boot_write::replace_inactive(&destination, &accepted, &signed.image, &images[running.index()])?;
++    request.progress.step(50, "Inactive slot quarantined");
++    let written_bytes = write.apply(&destination, &accepted, &images[running.index()], Some(request.progress))?;
++    request.progress.step(90, "Readback passed, selecting verified slot");
+     let written = staged.clone();
+     staged.policy.verified()?;
+     save(state, &written, &staged)?;
+@@ -307,6 +344,8 @@
+             Ok(())
+         },
+         || restore(state, &verified, &staged, &baseline))?;
++    request.progress.finish(if target == Slot::A { "boot_a ready for next boot" } else { "boot_b ready for next boot" });
++    println!("Inactive boot slot: {written_bytes} bytes written, {} bytes verified", signed.image.len());
+     println!("Uke kernel update complete: {next_release} written to slot {}, synced, read back and selected for next boot. Baseline {release} retained in slot {}. Reboot when ready.",
+         ['a', 'b'][target.index()], ['a', 'b'][running.index()]);
+     Ok(())
+@@ -319,6 +358,30 @@
+     use crate::kernel_update::gpt_disk::tests::fixture;
+ 
+     #[test]
++    fn stable_observation_is_bound_to_one_approval_boot_policy_and_release() {
++        let saved = Record {
++            policy: super::super::transaction::Update {
++                profile: Profile::Userdata, good: Slot::A, good_release: "7.3.9-59-unstable".into(),
++                phase: Phase::Stable, candidate: None, failed: None,
++            },
++            good_image: "a".repeat(64), candidate_image: None, staged_boot: None, approved: true,
++        };
++        let release = saved.policy.good_release.as_str();
++        let check = |current: &Record, policy, boot: &str, version: &str|
++            require_same_baseline(&saved, Rollback::Enforced, "first", current, policy, boot, version);
++        assert!(check(&saved, Rollback::Enforced, "first", release).is_ok());
++        assert!(check(&saved, Rollback::Off, "first", release).is_err());
++        assert!(check(&saved, Rollback::Enforced, "second", release).is_err());
++        assert!(check(&saved, Rollback::Enforced, "first", "7.3.9-60-unstable").is_err());
++        let mut changed = saved.clone();
++        changed.policy.good = Slot::B;
++        assert!(check(&changed, Rollback::Enforced, "first", release).is_err());
++        changed = saved.clone();
++        changed.approved = false;
++        assert!(check(&changed, Rollback::Enforced, "first", release).is_err());
++    }
++
++    #[test]
+     fn reopens_named_quarantined_disks_and_holds_the_original_selection_until_arming() {
+         let (_one, _first, a) = fixture(512);
+         let (_two, _second, b) = fixture(4096);
+diff --git a/src/kernel_update/progress.rs b/src/kernel_update/progress.rs
+new file mode 100644
+--- /dev/null
++++ b/src/kernel_update/progress.rs
+@@ -0,0 +1,99 @@
++// SPDX-License-Identifier: MIT
++// DNF may buffer scriptlet stdout. Send a bounded live stream directly to
++// journald. No slow terminal, missing listener or full socket can stall a write.
++use std::{cell::Cell, os::unix::net::UnixDatagram, time::Instant};
++
++pub(super) struct Progress {
++    start: Instant,
++    last: Cell<Option<u8>>,
++    written: Cell<usize>,
++    socket: Option<UnixDatagram>,
++}
++
++impl Progress {
++    pub(super) fn new() -> Self {
++        Self { start: Instant::now(), last: Cell::new(None), written: Cell::new(0), socket: None }
++    }
++
++    pub(super) fn start(&mut self, operation: &'static str) {
++        self.start = Instant::now();
++        self.last.set(None);
++        self.written.set(0);
++        self.socket = UnixDatagram::unbound().ok().filter(|socket| {
++            socket.set_nonblocking(true).is_ok() && socket.connect("/run/systemd/journal/socket").is_ok()
++        });
++        self.step(0, operation);
++    }
++
++    fn send(&self, percent: u8, phase: &str) {
++        let Some(socket) = &self.socket else { return };
++        let event = format!("PRIORITY=6\nSYSLOG_IDENTIFIER=uke-kernel-progress\nMESSAGE={percent:3}%  {phase}  |  {} bytes written  |  {} ms\n",
++            self.written.get(), self.start.elapsed().as_millis());
++        let _ = socket.send(event.as_bytes());
++    }
++
++    pub(super) fn step(&self, percent: u8, phase: &str) {
++        if self.last.get().is_some_and(|p| percent <= p) { return; }
++        self.last.set(Some(percent));
++        self.send(percent, phase);
++    }
++
++    pub(super) fn wrote(&self, bytes: usize, total: usize) {
++        self.written.set(bytes);
++        if total != 0 {
++            self.step(50 + (bytes * 6 / total) as u8 * 5, "Writing inactive slot");
++        }
++    }
++
++    pub(super) fn finish(&self, phase: &'static str) {
++        if self.last.get().is_some() { self.step(100, phase); }
++        self.last.set(None);
++    }
++
++    pub(super) fn stopped(&self, phase: &'static str) {
++        if let Some(percent) = self.last.take() { self.send(percent, phase); }
++    }
++}
++
++impl Drop for Progress {
++    fn drop(&mut self) { self.stopped("Stopped before completion"); }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn progress_is_bounded_monotonic_and_does_not_turn_failure_into_success() {
++        let (tx, rx) = UnixDatagram::pair().unwrap();
++        tx.set_nonblocking(true).unwrap();
++        rx.set_nonblocking(true).unwrap();
++        let mut progress = Progress::new();
++        progress.socket = Some(tx);
++        progress.step(0, "Begin");
++        progress.step(50, "Write");
++        for n in 1..=8192 { progress.wrote(n, 8192); }
++        progress.step(25, "Stale");
++        progress.step(85, "Readback");
++        drop(progress);
++        let mut buf = [0; 512];
++        let mut received = Vec::new();
++        while let Ok(len) = rx.recv(&mut buf) {
++            received.push(String::from_utf8(buf[..len].to_vec()).unwrap());
++        }
++        assert_eq!(received.len(), 10);
++        assert!(received.last().unwrap().contains("85%  Stopped before completion  |  8192 bytes"));
++        assert!(received.iter().all(|s| !s.contains("100%") && !s.contains("Stale")));
++    }
++
++    #[test]
++    fn closed_listener_is_optional() {
++        let (tx, rx) = UnixDatagram::pair().unwrap();
++        drop(rx);
++        let mut progress = Progress::new();
++        progress.socket = Some(tx);
++        progress.step(0, "Begin");
++        progress.finish("Done");
++        assert_eq!(progress.last.get(), None);
++    }
++}
+diff --git a/src/packages.rs b/src/packages.rs
+--- a/src/packages.rs
++++ b/src/packages.rs
+@@ -5,6 +5,8 @@
+ mod solver_policy;
+ mod solver_session;
+ mod stored_transaction;
++mod kernel_cleanup;
++pub use kernel_cleanup::cleanup;
+ mod transaction;
+ 
+ use crate::{output, process, state};
+diff --git a/src/packages/kernel_cleanup.rs b/src/packages/kernel_cleanup.rs
+new file mode 100644
+--- /dev/null
++++ b/src/packages/kernel_cleanup.rs
+@@ -0,0 +1,313 @@
++// SPDX-License-Identifier: MIT
++// Only complete, older Dev cohorts may leave an approved userdata A/B system.
++// DNF owns every removal. Never delete kernel paths or edit slot metadata.
++use super::{journal::{Phase, Record}, repository_selection as repo, solver_session::Scratch,
++    stored_transaction::{self, Action}};
++use crate::{install_profile::{self, Profile, stored::Directory}, kernel_update::{bundle, guard::ProtectedWrite},
++    process, resize::maintenance, sha256::sha256, state, update_status};
++use serde_json::{json, Value};
++use std::{collections::{BTreeMap, BTreeSet}, ffi::OsString, fs, path::Path, process::{Command, Stdio}, time::Duration};
++
++const FAMILY: &str = "senemos-uke-linux-kernel-mainline-dev";
++const BOOT: &str = "/var/lib/senemos/kernel-update";
++type Result<T> = std::result::Result<T, String>;
++type Inventory = BTreeMap<u32, BTreeMap<String, u64>>;
++
++fn check(ok: bool, reason: &str) -> Result<()> {
++    if ok { Ok(()) } else { Err(reason.into()) }
++}
++
++fn revision(text: &str) -> Result<u32> {
++    let n = text.parse::<u32>().map_err(|_| "Invalid kernel revision")?;
++    check(n != 0 && n.to_string() == text, "Noncanonical kernel revision")?;
++    Ok(n)
++}
++
++fn protected(status: &Value) -> Result<BTreeSet<String>> {
++    let approval = &status["kernel_approval"];
++    let current = &status["current_slot"];
++    check(status["complete"] == true && status["issues"] == json!([]) &&
++        matches!(current.as_str(), Some("a" | "b")) && current == &status["gpt_selected_slot"] &&
++        current == &status["next_boot_slot"] && status["pending_slot_switch"] == false &&
++        approval["phase"] == "stable" && approval["candidate_kernel"].is_null() &&
++        approval["running_kernel_approved"] == true && approval["accepted_kernel_verified"] == true &&
++        approval["accepted_slot"] == *current && approval["accepted_kernel"] == status["running_kernel"],
++        "Cleanup needs a verified stable boot, no pending update and consistent GPT and UFS selection")?;
++    let slots = status["slots"].as_array().filter(|s| s.len() == 2).ok_or("Both boot slots are required")?;
++    let mut keep = BTreeSet::new();
++    for (slot, label) in slots.iter().zip(["a", "b"]) {
++        check(slot["slot"] == label && slot["bootable"] == true && slot["boot_successful"] == true,
++            "Both boot slots must be successful and bootable")?;
++        let release = slot["kernel_release"].as_str().filter(|r| !r.is_empty()).ok_or("Unknown boot kernel")?;
++        if current == label {
++            check(status["running_kernel"] == release && slot["matches_running_kernel"] == true,
++                "Running slot and kernel disagree")?;
++        }
++        keep.insert(release.to_owned());
++    }
++    if let Some(failed) = approval["last_failed_kernel"].as_str() { keep.insert(failed.to_owned()); }
++    Ok(keep)
++}
++
++fn inventory(input: &str, version: &str, dist: &str) -> Result<Inventory> {
++    let mut all = Inventory::new();
++    for line in input.lines() {
++        let words = line.split_ascii_whitespace().collect::<Vec<_>>();
++        let [name, epoch, base, release, arch, size] = words.as_slice() else {
++            return Err("Malformed RPM inventory".into());
++        };
++        let Some(suffix) = name.strip_prefix(FAMILY) else { return Err("Unexpected RPM family".into()); };
++        if *base != version || *epoch != "0" || !matches!(suffix, "" | "-core" | "-deploy-control") { continue; }
++        let Some((number, tag)) = release.split_once('.') else { continue };
++        if tag != dist { continue; }
++        check(*arch == if suffix == "-deploy-control" { "noarch" } else { "aarch64" }, "Unexpected kernel architecture")?;
++        let nevra = format!("{name}-{base}-{release}.{arch}");
++        let bytes = size.parse::<u64>().map_err(|_| "Invalid RPM size")?;
++        check(all.entry(revision(number)?).or_default().insert(nevra, bytes).is_none(), "Duplicate kernel RPM")?;
++    }
++    Ok(all)
++}
++
++#[derive(Debug, PartialEq)]
++struct Plan {
++    keep: BTreeSet<String>,
++    remove: BTreeSet<String>,
++    bytes: u64,
++}
++
++fn plan(status: &Value, input: &str, dist: &str, checkpoints: &BTreeSet<String>) -> Result<Plan> {
++    let mut keep = protected(status)?;
++    keep.extend(checkpoints.iter().cloned());
++    let running = status["running_kernel"].as_str().ok_or("No running kernel")?;
++    let (base, number) = running.strip_suffix("-unstable").and_then(|v| v.rsplit_once('-'))
++        .ok_or("Cleanup supports the Dev kernel on userdata only")?;
++    check(base.split('.').count() == 3 && base.split('.').all(|n| n.parse::<u32>().is_ok()), "Invalid kernel base")?;
++    let current = revision(number)?;
++    let all = inventory(input, base, dist)?;
++    check(all.get(&current).is_some_and(|set| set.len() == 3), "Incomplete running Dev kernel package set")?;
++    let release = |n: u32| format!("{base}-{n}-unstable");
++    // Keep the original installation and the newest three complete generations.
++    for (&n, _) in all.iter().take(1).chain(all.iter().rev().filter(|(_, set)| set.len() == 3).take(3)) {
++        keep.insert(release(n));
++    }
++    let mut remove = BTreeSet::new();
++    let mut bytes = 0u64;
++    for (n, files) in all {
++        if n >= current || files.len() != 3 || keep.contains(&release(n)) {
++            keep.insert(release(n));
++            continue;
++        }
++        for (file, size) in files {
++            bytes = bytes.checked_add(size).ok_or("Kernel size overflow")?;
++            remove.insert(file);
++        }
++    }
++    Ok(Plan { keep, remove, bytes })
++}
++
++fn verify_transaction(payload: &[u8], allowed: &BTreeSet<String>) -> Result<()> {
++    let mut actual = BTreeSet::new();
++    for (action, nevra, _, _) in stored_transaction::documents(payload)? {
++        check(action == Action::Remove && allowed.contains(&nevra) && actual.insert(nevra),
++            "DNF proposed a change outside the reviewed kernel set")?;
++    }
++    check(!actual.is_empty() && actual == *allowed, "DNF removal list differs from the reviewed kernel set")
++}
++
++fn query(command: &mut Command) -> Result<String> {
++    let (code, data) = process::capture_stdout_quiet(command.env("LC_ALL", "C"), Duration::from_secs(60), 4 << 20)
++        .map_err(|_| "Failed to inspect kernel packages")?;
++    check(code.success(), "Could not query packages or resolve the exact cleanup plan")?;
++    String::from_utf8(data).map_err(|_| "Invalid package metadata".into())
++}
++
++fn installed() -> Result<String> {
++    let mut input = query(Command::new("/usr/bin/rpm").args(["-qa", "--qf",
++        "%{NAME} %{EPOCHNUM} %{VERSION} %{RELEASE} %{ARCH} %{SIZE}\\n", &format!("{FAMILY}*")]))?
++        .lines().map(str::to_owned).collect::<Vec<_>>();
++    input.sort();
++    Ok(input.join("\n"))
++}
++
++fn dnf() -> Command {
++    let mut cmd = Command::new("/usr/bin/dnf5");
++    cmd.env("LC_ALL", "C").stdin(Stdio::null()).args(["--disable-repo=*", "--setopt=installonly_limit=0",
++        "--setopt=protect_running_kernel=1", "--setopt=clean_requirements_on_remove=0", "--assumeyes"]);
++    cmd
++}
++
++fn checkpoints() -> Result<BTreeSet<String>> {
++    let dir = Path::new(BOOT).join("accepted-kernel-recovery");
++    let mut result = BTreeSet::new();
++    if dir.try_exists().map_err(|_| "Cannot inspect retained recovery state")? {
++        for item in fs::read_dir(dir).map_err(|_| "Cannot list retained recovery state")? {
++            let name = item.map_err(|_| "Cannot read recovery identity")?.file_name();
++            result.insert(name.into_string().map_err(|_| "Invalid recovery identity")?);
++        }
++    }
++    Ok(result)
++}
++
++fn ready(status: &Value) -> Result<()> {
++    let (mount, profile) = install_profile::inspect_root()?;
++    check(mount.writable && profile == Profile::Userdata, "Cleanup requires writable userdata")?;
++    let selected = bundle::selected_userdata_bundle(Path::new("/usr/lib/senemos"))?;
++    check(selected.file_name().and_then(|s| s.to_str()) == status["running_kernel"].as_str(),
++        "The selected package differs from the running kernel")?;
++    for path in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request",
++        "/system-update", "/var/lib/uke-control/channel-operation.new", "/var/lib/uke-control/channel-pending"] {
++        check(!Path::new(path).try_exists().map_err(|_| "Cannot check pending updates")?, "Pending update or maintenance")?;
++    }
++    check(Record::read(&Path::new(state::DIRECTORY).join("channel-operation"))?
++        .is_none_or(|record| record.phase() == Phase::Complete), "Interrupted package transaction")?;
++    if let Some(locks) = repo::root_read(Path::new("/etc/dnf/versionlock.toml"))? {
++        check(!locks.contains("senemos-uke-linux-kernel"), "Kernel version locks must be retained")?;
++    }
++    Ok(())
++}
++
++fn apply(path: &Path, expected: &Plan, dist: &str, before: &str, status: &Value) -> Result<()> {
++    let directory = Directory::open(Path::new(BOOT), false).map_err(|_| "Missing kernel state")?;
++    let _guard = ProtectedWrite::begin(&directory, 512 << 20)?;
++    let (current, _lock) = update_status::inspect_locked()?;
++    ready(&current)?;
++    check(*status == current && installed()? == before && plan(&current, before, dist, &checkpoints()?)? == *expected,
++        "Boot state or RPM inventory changed after preview")?;
++    let result = dnf().arg("replay").arg(path).stdout(Stdio::null()).status().map_err(|_| "Cannot start DNF cleanup")?;
++    check(result.success(), "DNF cleanup failed. Inspect transaction history before retrying")?;
++    let remaining = before.lines().filter(|line| {
++        let row: Vec<_> = line.split_ascii_whitespace().collect();
++        !expected.remove.contains(&format!("{}-{}-{}.{}", row[0], row[2], row[3], row[4]))
++    }).collect::<Vec<_>>().join("\n");
++    check(installed()? == remaining && update_status::inspect_locked()?.0 == current,
++        "Post-cleanup inventory or boot state differs. Inspect DNF history before reboot")?;
++    ready(&current)
++}
++
++pub fn cleanup(args: &[OsString], as_json: bool) -> Result<String> {
++    let approval = match args {
++        [] => None,
++        [flag, id] if flag == "--apply" => Some(id.to_str().ok_or("Invalid cleanup plan identifier")?),
++        _ => return Err("Use sudo ukectl update cleanup [--apply PLAN] [--json]".into()),
++    };
++    state::require_root()?;
++    let manager = Path::new(state::DIRECTORY);
++    let _manager = state::lock(manager, false)?;
++    let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
++    let (status, _slot_lock) = update_status::inspect_locked()?;
++    ready(&status)?;
++    let dist = query(Command::new("/usr/bin/rpm").args(["--eval", "%{?dist}"]))?;
++    let dist = dist.trim().strip_prefix(".fc").filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
++        .ok_or("Cannot identify the Fedora release")?;
++    let dist = format!("fc{dist}");
++    let before = installed()?;
++    let expected = plan(&status, &before, &dist, &checkpoints()?)?;
++    let mut token = None;
++    if !expected.remove.is_empty() {
++        let scratch = Scratch::new(manager)?;
++        let path = scratch.path().join("remove");
++        query(dnf().arg("remove").arg(format!("--store={}", path.display())).args(&expected.remove))?;
++        let file = path.join("transaction.json");
++        let size = stored_transaction::safe_file(&file)?.len();
++        let raw = state::read_bounded(&file, (4 << 20) + 1).map_err(|_| "Cannot inspect DNF proposal")?;
++        check(size <= 4 << 20 && raw.len() as u64 == size, "Invalid DNF proposal size")?;
++        verify_transaction(&raw, &expected.remove)?;
++        let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").map_err(|_| "Unknown boot ID")?;
++        let identity = json!([boot, status, before, expected.keep, expected.remove]);
++        let id = sha256(identity.to_string().as_bytes())?[..16].to_owned();
++        if let Some(approved) = approval {
++            check(approved == id, "Cleanup plan changed. Preview it again")?;
++            apply(&path, &expected, &dist, &before, &status)?;
++        }
++        token = Some(id);
++    } else {
++        check(approval.is_none(), "No eligible kernel packages remain")?;
++    }
++    let applied = approval.is_some();
++    if as_json {
++        return Ok(format!("{}\n", json!({"applied":applied,"keep":expected.keep,"remove":expected.remove,
++            "estimated_bytes":expected.bytes,"plan":token})));
++    }
++    let mut message = format!("Retained kernels: {}\n", expected.keep.into_iter().collect::<Vec<_>>().join(", "));
++    for rpm in &expected.remove { message.push_str(&format!("  {rpm}\n")); }
++    message.push_str(&format!("{} packages, {:.1} MiB estimated. {}\n", expected.remove.len(), expected.bytes as f64 / 1048576.0,
++        if applied { "DNF cleanup complete." } else { "Preview only. No packages removed." }));
++    if let Some(id) = token.filter(|_| !applied) {
++        message.push_str(&format!("To apply this plan: sudo ukectl update cleanup --apply {id}\n"));
++    }
++    Ok(message)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn status() -> Value {
++        json!({"complete":true,"issues":[], "current_slot":"b","gpt_selected_slot":"b","next_boot_slot":"b",
++            "pending_slot_switch":false,"running_kernel":"7.3.9-60-unstable",
++            "kernel_approval":{"phase":"stable","candidate_kernel":null,"running_kernel_approved":true,
++                "accepted_kernel_verified":true,"accepted_slot":"b","accepted_kernel":"7.3.9-60-unstable",
++                "last_failed_kernel":"7.3.9-42-unstable"},
++            "slots":[{"slot":"a","kernel_release":"7.3.9-47-unstable","bootable":true,"boot_successful":true},
++                {"slot":"b","kernel_release":"7.3.9-60-unstable","bootable":true,"boot_successful":true,
++                "matches_running_kernel":true}]})
++    }
++
++    fn fixture() -> String {
++        let mut data = String::new();
++        for n in [9, 42, 47, 54, 56, 57, 58, 59, 60] {
++            for (suffix, arch) in [("", "aarch64"), ("-core", "aarch64"), ("-deploy-control", "noarch")] {
++                data.push_str(&format!("{FAMILY}{suffix} 0 7.3.9 {n}.fc46 {arch} 1024\n"));
++            }
++        }
++        data
++    }
++
++    #[test]
++    fn retains_factory_both_slots_failure_checkpoint_and_newest_three() {
++        let mut data = fixture();
++        data.push_str(&format!("{FAMILY}-core 0 7.3.9 45.fc46 aarch64 1024\n"));
++        data.push_str(&format!("{FAMILY}-singleboot 0 7.3.9 60.fc46 aarch64 1024\n"));
++        let result = plan(&status(), &data, "fc46", &["7.3.9-56-unstable".into()].into()).unwrap();
++        assert_eq!(result.bytes, 6 * 1024);
++        assert_eq!(result.remove.len(), 6);
++        assert!(result.remove.iter().all(|v| v.contains("-54.fc46.") || v.contains("-57.fc46.")));
++        for n in [9, 42, 45, 47, 56, 58, 59, 60] {
++            assert!(result.keep.contains(&format!("7.3.9-{n}-unstable")));
++        }
++    }
++
++    #[test]
++    fn refuses_unconfirmed_switched_incomplete_and_duplicate_inputs() {
++        let mut bad = status();
++        for (key, value) in [("complete",json!(false)), ("next_boot_slot",json!("a")),
++            ("pending_slot_switch",json!(true)), ("issues",json!(["uncertain"])), ("slots",json!([]))] {
++            bad[key] = value;
++            assert!(protected(&bad).is_err());
++            bad = status();
++        }
++        bad["kernel_approval"]["candidate_kernel"] = json!("7.3.9-61-unstable");
++        assert!(protected(&bad).is_err());
++        bad = status();
++        bad["slots"][0]["bootable"] = json!(false);
++        assert!(protected(&bad).is_err());
++        let data = fixture();
++        assert!(plan(&status(), &data.replace("60.fc46","60.fc45"), "fc46", &BTreeSet::new()).is_err());
++        assert!(plan(&status(), &data.repeat(2), "fc46", &BTreeSet::new()).is_err());
++    }
++
++    #[test]
++    fn requires_exact_dnf_erases_without_dependencies_or_installations() {
++        let allowed = BTreeSet::from(["example-1-1.aarch64".to_owned()]);
++        let row = json!({"nevra":"example-1-1.aarch64","action":"Remove","reason":"User","repo_id":"@System"});
++        let input = json!({"version":"1.0","rpms":[row]}).to_string();
++        assert!(verify_transaction(input.as_bytes(), &allowed).is_ok());
++        for bad in [input.replace("Remove","Replaced"), input.replace("Remove","Install"),
++            input.replace("example","recovery"), input.replace("@System","other"),
++            json!({"version":"1.0","rpms":[row,row]}).to_string(),
++            json!({"version":"1.0","rpms":[row],"groups":[]}).to_string()] {
++            assert!(verify_transaction(bad.as_bytes(), &allowed).is_err());
++        }
++        assert!(verify_transaction(input.as_bytes(), &BTreeSet::new()).is_err());
++    }
++}
+diff --git a/src/packages/stored_transaction.rs b/src/packages/stored_transaction.rs
+--- a/src/packages/stored_transaction.rs
++++ b/src/packages/stored_transaction.rs
+@@ -38,7 +38,7 @@
+ }
+ 
+ // Only DNF's current RPM-only format can reach the privileged replay path.
+-fn documents(input: &[u8]) -> Result<Vec<(Action, String, String, Option<PathBuf>)>, String> {
++pub(super) fn documents(input: &[u8]) -> Result<Vec<(Action, String, String, Option<PathBuf>)>, String> {
+     let value = state::strict_json(input, 32).map_err(|_| "Malformed DNF replay transaction")?;
+     let object = value.as_object().ok_or("Malformed DNF replay transaction")?;
+     if value["version"] != "1.0" || object.keys().any(|key| !matches!(key.as_str(), "version" | "rpms")) {
+@@ -79,7 +79,7 @@
+     Ok(result)
+ }
+ 
+-fn safe_file(path: &Path) -> Result<fs::Metadata, String> {
++pub(super) fn safe_file(path: &Path) -> Result<fs::Metadata, String> {
+     let info = fs::symlink_metadata(path).map_err(|_| "Cannot inspect DNF replay input")?;
+     if !info.is_file() || info.uid() != 0 || info.nlink() != 1 || info.mode() & 0o022 != 0 {
+         return Err("Untrusted DNF replay input".into());
+diff --git a/src/update_status.rs b/src/update_status.rs
+--- a/src/update_status.rs
++++ b/src/update_status.rs
+@@ -217,7 +217,10 @@
+     policy
+ }
+ 
+-fn inspect() -> Result<Value, String> {
++fn inspect() -> Result<Value, String> { inspect_locked().map(|(status, _)| status) }
++
++// Cleanup holds the shared slot lock through its exact DNF replay.
++pub(crate) fn inspect_locked() -> Result<(Value, fs::File), String> {
+     boot::require_board()?;
+     let mut uts = MaybeUninit::<libc::utsname>::uninit();
+     require(unsafe { libc::uname(uts.as_mut_ptr()) } == 0, "Running kernel identity is unavailable")?;
+@@ -275,7 +278,7 @@
+         result["complete"] = false.into();
+     }
+     result["update_policy"] = policy;
+-    Ok(result)
++    Ok((result, lock))
+ }
+ 
+ fn display(value: &Value) -> &str {
+diff --git a/src/help.rs b/src/help.rs
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -22,7 +22,7 @@
+     ("battery","Battery readings, pack health, cells and charging protocol", "battery status\nbattery health\nbattery cells\nbattery protocol\nbattery pen\nbattery pen-dock\nbattery gauge [--json]\n\nGauge requires root and compares a one-shot firmware FG1 sample with Linux power-supply values.\nReuses uke-battery and uke-charge-control. Reports unavailable values explicitly.\nPack health, vendor SOH and calculated retention are separate observations.\nIndividual cell health requires individual cell measurements; it is not inferred.\nA reported USB class is not a negotiated PD revision or a verified QC/MI session.\nPen dock reads privileged raw values from an explicitly enabled kernel provider."),
+     ("nfc","Linux NFC controller and radio permission", "nfc status\nnfc on|off\n\nOn/off changes only a unique NFC controller's rfkill permission and requires root.\nIt does not start tag polling or provide card emulation.\nA passive tap-to-share feature does not establish a controllable Linux reader."),
+     ("channel","COPR channel selection and explicit version synchronization", "channel status\nchannel set stable|dev [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."),
+-    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate status [--json]\nupdate health [current|previous] [--json]\n\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
++    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
+     ("io-budget","Run a command, copy a file or archive a directory with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopy and archive apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files. The archive uses uncompressed tar and skips the contents of mounted child filesystems.\nUse your normal account for builds, copies and archives. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
+diff --git a/src/bin/ukectl-cli/main.rs b/src/bin/ukectl-cli/main.rs
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -388,6 +388,22 @@
+                 .map_err(|(message, code)| (message, args.json, code))?;
+             print!("{receipt}");
+         }
++        "update" if args.words.get(1).is_some_and(|word| word == "cleanup") => {
++            print!("{}", packages::cleanup(&args.words[2..], args.json).map_err(failed)?);
++        }
++        "update" if args.words.get(1).is_some_and(|word| word == "progress") => {
++            let follow = match &args.words[2..] {
++                [] => false,
++                [flag] if flag == "--follow" => true,
++                _ => return Err(usage("Use update progress [--follow]".into())),
++            };
++            if args.json { return Err(usage("Use update progress [--follow]".into())); }
++            let mut journal = Command::new("/usr/bin/journalctl");
++            journal.args(["--no-pager", "--boot", "--output=short-monotonic", "--lines=24",
++                "SYSLOG_IDENTIFIER=uke-kernel-progress", "_UID=0"]);
++            if follow { journal.arg("--follow"); }
++            return Err(failed(format!("Cannot open kernel progress: {}", journal.exec())));
++        }
+         "update" if args.words.get(1).is_some_and(|word| word == "health") => {
+             let previous = match &args.words[2..] {
+                 [] => false,
