@@ -9,6 +9,7 @@
         "Read battery and charger data on POCO Pad X1 with ukectl battery firmware, including USB connector status and depth of discharge counters.",
         "Turn individual motion and SAR sensors on or off with ukectl sensors features on POCO Pad X1.",
         "Fixed Bluetooth controller startup and two device link errors during USB-C and power controller initialization.",
+        "Wi-Fi signal monitoring on POCO Pad X1 now reports threshold crossings and automatically rearms while power saving is enabled.",
         "Switch from Performance to Power Saver in KDE Plasma while a Vulkan app is running on POCO Pad X1.",
         "Compare full charge capacity with design capacity on POCO Pad X1 using the read-only uke_capacity_soh_bp battery attribute (10000 = 100%).",
         "Set separate backlight wake and sleep times on POCO Pad X1 with ukectl display fade.",
