@@ -127,20 +127,27 @@ fn video_for_target(release: &str, apply: bool) -> Result<()> {
     video::import(release, &running, apply, open_super).map_err(|error| error.to_string())
 }
 
-pub(super) fn managed(release: &str, apply: bool) -> Result<()> {
-    managed_with_deadline(release, apply, None)
+// Only acceptance of the actual running kernel may tolerate a verified absence.
+// The firmware owner checks the release again under its own lock.
+pub(super) fn managed_boot(release: &str, apply: bool) -> Result<()> {
+    require(release == device::running_release()?, "Boot firmware requires the running release")?;
+    managed_with_deadline(release, apply, None, true)
 }
 
-fn managed_with_deadline(release: &str, apply: bool, deadline: Option<Instant>) -> Result<()> {
+pub(super) fn managed(release: &str, apply: bool) -> Result<()> {
+    managed_with_deadline(release, apply, None, false)
+}
+
+fn managed_with_deadline(release: &str, apply: bool, deadline: Option<Instant>, boot: bool) -> Result<()> {
     const HELPER: &str = "/usr/libexec/uke-cdsp-pogo-firmware";
     require(release_token(release), "Invalid kernel release")?;
     if !required(release)? { return Ok(()); }
     if apply {
-        helper(HELPER, &["--prepare-target", release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
+        helper(HELPER, &[if boot { "--prepare-boot-target" } else { "--prepare-target" }, release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
         remaining(deadline, FIRMWARE_TIMEOUT)?;
         video_for_target(release, true)?;
     }
-    helper(HELPER, &["--verify-target", release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
+    helper(HELPER, &[if boot { "--verify-boot-target" } else { "--verify-target" }, release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
     remaining(deadline, FIRMWARE_TIMEOUT)?;
     video_for_target(release, false)
 }
@@ -163,7 +170,7 @@ pub(super) fn prepare_userdata_stage(
 ) -> std::result::Result<(), Error> {
     let deadline = Some(Instant::now() + FIRMWARE_TIMEOUT);
     if prepare_managed {
-        managed_with_deadline(release, apply, deadline)?;
+        managed_with_deadline(release, apply, deadline, false)?;
     }
     color_with_deadline(release, running, private_color, apply, deadline)?;
     if apply {

@@ -269,7 +269,7 @@ impl Session<'_> {
     fn boot_accept(&self) -> Result<()> {
         if self.pending_development(false)? { return Ok(()); }
         let running = self.bundle(&Path::new(BUNDLES).join(self.release), false)?;
-        firmware::managed(self.release, true)?;
+        firmware::managed_boot(self.release, true)?;
         acceptance::accept(self.config, self.state, true, true, None, Some(&running))?;
         Ok(())
     }
@@ -479,7 +479,7 @@ fn execute(command: Command<'_>) -> Result<()> {
         }
         Command::Accept(_) => {
             let running = session.bundle(&Path::new(BUNDLES).join(&release), false)?;
-            firmware::managed(&release, false)?;
+            firmware::managed_boot(&release, false)?;
             acceptance::accept(&config, &state, true, false, notified, Some(&running))?;
         }
         Command::Fallback(kind) => {
