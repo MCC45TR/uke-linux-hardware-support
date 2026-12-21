@@ -208,8 +208,54 @@ impl Dispatch<Lease, ()> for State {
     }
 }
 
+// A tap on a blank panel must never type. Keep consuming the whole
+// contact sequence if DPMS returns before the last finger is lifted.
+#[derive(Default)]
+struct WakeGate {
+    sleeping: bool,
+    held: bool,
+    suppress: bool,
+}
+
+impl WakeGate {
+    fn power(&mut self, sleeping: bool) {
+        self.sleeping = sleeping;
+        self.suppress |= sleeping && self.held;
+    }
+
+    fn route(&mut self, frame: &[u8]) -> (bool, bool) {
+        let mut down = false;
+        self.held = false;
+        for contact in frame.chunks_exact(9) {
+            self.held |= contact[8] != 3;
+            down |= contact[8] == 1;
+        }
+        let deliver = !self.sleeping && !self.suppress;
+        self.suppress = !deliver && self.held;
+        (down, deliver)
+    }
+}
+
+#[test]
+fn sleeping_touch_is_wake_only_through_last_release() {
+    let frame = |phase| [0, 0, 0, 0, 0, 0, 0, 0, phase];
+    let mut gate = WakeGate::default();
+    gate.power(true);
+    assert_eq!(gate.route(&frame(1)), (true, false));
+    gate.power(false);
+    assert_eq!(gate.route(&frame(2)), (false, false));
+    assert_eq!(gate.route(&[frame(3), frame(1)].concat()), (true, false));
+    assert_eq!(gate.route(&frame(3)), (false, false));
+    assert_eq!(gate.route(&frame(1)), (true, true));
+    gate.power(true);
+    gate.power(false);
+    assert_eq!(gate.route(&frame(3)), (false, false));
+    assert_eq!(gate.route(&frame(1)), (true, true));
+}
+
 pub(crate) enum Event {
-    Sleep,
+    Sleeping(bool),
+    Activity,
     Brightness(i32),
     Start(OwnedFd),
     Contacts(Vec<u8>),
@@ -270,6 +316,8 @@ fn run(mut ui: UnixStream, publish: &mut impl FnMut(Event) -> bool) -> Result<()
     let mut withdrawn = false;
     let mut offered = false;
     let mut visible = false;
+    let mut gate = WakeGate::default();
+    let mut notify_after = Instant::now();
     // The UI can disappear before this worker wakes up. Keep the lease alive
     // until KWin observes the disconnected panel and revokes it itself.
     let mut retained = None;
@@ -300,12 +348,18 @@ fn run(mut ui: UnixStream, publish: &mut impl FnMut(Event) -> bool) -> Result<()
             }
         }
         if visible && Instant::now() >= heartbeat {
-            if asleep() {
-                if !publish(Event::Sleep) {
+            let blank = asleep();
+            if blank != gate.sleeping {
+                gate.power(blank);
+                if !publish(Event::Sleeping(blank)) {
                     break;
                 }
-                visible = false;
-                continue;
+                if brightness.is_none() {
+                    brightness = original.and_then(brightness::Control::start);
+                }
+                if let Some(control) = brightness.as_mut() {
+                    control.socket.write_all(&[if blank { brightness::BLANK } else { brightness::RESTORE }])?;
+                }
             }
             if preference() == PanelPreference::Off {
                 break;
@@ -410,7 +464,15 @@ fn run(mut ui: UnixStream, publish: &mut impl FnMut(Event) -> bool) -> Result<()
                 [b'T', ..] if !visible => continue,
                 [b'T', data @ ..] if visible => {
                     for frame in touch.read(data)? {
-                        if !publish(Event::Contacts(frame)) {
+                        let (down, deliver) = gate.route(&frame);
+                        let now = Instant::now();
+                        if (down || (deliver && gate.held)) && (now >= notify_after || gate.sleeping && down) {
+                            if !publish(Event::Activity) {
+                                break 'session;
+                            }
+                            notify_after = now + Duration::from_secs(1);
+                        }
+                        if deliver && !publish(Event::Contacts(frame)) {
                             break 'session;
                         }
                     }

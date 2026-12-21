@@ -109,6 +109,11 @@ public:
         : KWin::InputEventFilter(KWin::InputFilterOrder::ScreenEdge)
         , component(KWin::effects->qmlEngine(), QUrl::fromLocalFile(QStringLiteral(UKE_EFFECT_KEYBOARD_QML)))
     {
+        exitTimeout.setSingleShot(true);
+        connect(&exitTimeout, &QTimer::timeout, this, &EffectKeyboard::releaseExit);
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.uke.PlasmaKeyboardRust"),
+            QStringLiteral("/org/uke/PlasmaKeyboardRust"), QStringLiteral("org.uke.PlasmaKeyboardRust"),
+            QStringLiteral("PanelActivity"), this, SLOT(panelActivity()));
         KWin::input()->installInputEventFilter(this);
         KWin::input()->installInputEventFilter(&beforeShortcut);
         KWin::input()->installInputEventFilter(&afterShortcut);
@@ -130,6 +135,7 @@ public:
         connect(seat, &KWin::SeatInterface::focusedTextInputSurfaceChanged, this, &EffectKeyboard::forgetSearch);
         connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, &EffectKeyboard::schedule);
         connect(KWin::effects, &KWin::EffectsHandler::screenAboutToLock, this, [this] {
+            releaseExit();
             forgetSearch();
             clearGrid();
             keyboardTouches.clear();
@@ -144,6 +150,7 @@ public:
         });
         connect(qGuiApp, &QGuiApplication::focusObjectChanged, this, &EffectKeyboard::schedule);
         connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::panelChanged, this, [this] {
+            watchPanel();
             publishedSize = {};
             lockSpace = {};
             schedule();
@@ -170,12 +177,17 @@ public:
             watchDock(window);
         }
         connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::visibleChanged, this, &EffectKeyboard::schedule);
-        connect(KWin::kwinApp()->session(), &KWin::Session::activeChanged, this, &EffectKeyboard::schedule);
+        watchPanel();
+        connect(KWin::kwinApp()->session(), &KWin::Session::activeChanged, this, [this] {
+            releaseExit();
+            schedule();
+        });
         schedule();
     }
 
     ~EffectKeyboard() override
     {
+        releaseExit();
         if (KWin::input()) {
             KWin::input()->uninstallInputEventFilter(this);
         }
@@ -439,6 +451,60 @@ private:
                 }
             });
         }
+    }
+
+    // Leased contacts bypass libinput. Notify idle tracking without injecting
+    // keys, moving the cursor or acknowledging a lock screen.
+    Q_SLOT void panelActivity()
+    {
+        if (selectedProvider() && KWin::kwinApp()->session()->isActive()
+            && !KWin::waylandServer()->isScreenLocked()) {
+            KWin::input()->simulateUserActivity();
+            auto *workspace = KWin::Workspace::self();
+            if (workspace->dpmsState() != KWin::Workspace::DpmsState::On) {
+                workspace->requestDpmsState(KWin::Workspace::DpmsState::On);
+            }
+        }
+    }
+
+    void releaseExit()
+    {
+        exitTimeout.stop();
+        if (exitItem) {
+            exitItem->unrefVisible(KWin::WindowItem::PAINT_DISABLED_BY_HIDDEN);
+            exitItem = nullptr;
+        }
+    }
+
+    void watchPanel()
+    {
+        releaseExit();
+        disconnect(hiddenWatch);
+        disconnect(exitGeometry);
+        auto *dock = KWin::kwinApp()->inputMethod()->panel();
+        if (!dock) {
+            return;
+        }
+        hiddenWatch = connect(dock, &KWin::Window::hiddenChanged, this, [this, dock] {
+            releaseExit();
+            auto *server = KWin::waylandServer();
+            if (!dock->isHidden() || dock->isDeleted() || dock->height() <= 1
+                || !dock->windowItem() || !dock->surface() || server->isScreenLocked()
+                || !KWin::kwinApp()->session()->isActive() || !selectedProvider()
+                || dock->surface()->client() != server->inputMethodConnection()) {
+                return;
+            }
+            // Keep painting only. Focus, hit testing and work area already
+            // belong to the next client. Bound the hold if the IM stalls.
+            exitItem = dock->windowItem();
+            exitItem->refVisible(KWin::WindowItem::PAINT_DISABLED_BY_HIDDEN);
+            exitTimeout.start(600);
+        });
+        exitGeometry = connect(dock, &KWin::Window::frameGeometryChanged, this, [this, dock] {
+            if (dock->height() <= 1) {
+                releaseExit();
+            }
+        });
     }
 
     void watchDock(KWin::Window *window)
@@ -748,6 +814,10 @@ private:
     QPointer<KWin::InputPanelV1Window> panel;
     QPointer<KWin::QuickSceneEffect> scene;
     QSize publishedSize;
+    QTimer exitTimeout;
+    QPointer<KWin::WindowItem> exitItem;
+    QMetaObject::Connection hiddenWatch;
+    QMetaObject::Connection exitGeometry;
     QSize lockSpace;
     QPointer<KWin::InputPanelV1Window> fullscreenDock;
     QMetaObject::Connection fullscreenWatch;

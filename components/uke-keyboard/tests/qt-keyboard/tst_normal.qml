@@ -28,6 +28,7 @@ Item {
         function init() {
             // Most cases drive an unpresented panel without KWin.
             panel.slideToHide = false
+            findChild(panel.contentItem, "keyboard-slide").reset()
             panel.keyPreview = false
             panel.showAlternativeHints = false
             panel.showArrows = false
@@ -176,6 +177,26 @@ Item {
             }
         }
 
+        function test_focusExit() {
+            openKeyboard()
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            const before = panel.nativeBridge.dismissals
+            for (const gesture of [false, true]) {
+                panel.slideToHide = gesture
+                panel.nativeBridge.dockVisibilityChanged(true)
+                tryCompare(slide, "displacement", 0)
+                panel.nativeBridge.dockVisibilityChanged(false)
+                verify(slide.moving)
+                verify(!panel.nativeBridge.surfaceInUse)
+                tryVerify(() => slide.displacement > 0 && slide.displacement < 1)
+                panel.nativeBridge.dockVisibilityChanged(true)
+                tryCompare(slide, "displacement", 0)
+                panel.nativeBridge.dockVisibilityChanged(false)
+                tryCompare(slide, "displacement", 1)
+                compare(panel.nativeBridge.dismissals, before)
+            }
+        }
+
         function test_slide() {
             openKeyboard()
             const slide = findChild(panel.contentItem, "keyboard-slide")
@@ -183,6 +204,7 @@ Item {
             const before = panel.nativeBridge.dismissals
             const dockHeight = panel.height
             panel.slideToHide = true
+            slide.reset(1)
             compare(slide.displacement, 1)
             compare(panel.nativeBridge.slideHeight, 1)
             panel.nativeBridge.dockVisibilityChanged(true)

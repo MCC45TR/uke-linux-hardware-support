@@ -71,6 +71,7 @@ pub(crate) enum PanelRequest {
     DismissDock(FocusToken),
     RecoverLockDock(FocusToken),
     Vibrate(u32),
+    PanelActivity,
     RefreshPresentation,
     DesktopHints(u32),
     StaticDisplayChanged,
@@ -742,6 +743,12 @@ pub(crate) fn start(
                             }
                         } else if matches!(request, PanelRequest::RefreshPresentation) {
                             refresh_presentation = true;
+                        } else if matches!(request, PanelRequest::PanelActivity) {
+                            if !*GREETER && static_unlocked
+                                && let Ok(message) = Message::new_signal(CONTROL_PATH, CONTROL_INTERFACE, "PanelActivity")
+                            {
+                                let _ = connection.channel().send(message);
+                            }
                         } else if let PanelRequest::Vibrate(milliseconds) = request {
                             if let Ok(message) = Message::new_method_call(
                                 "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback",

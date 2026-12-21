@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.36.0
+Version:        6.36.1
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -90,6 +90,7 @@ bash packaging/build-kwin-static-pointer.sh target/kwin-extension
 cargo build -j2 --release --frozen --features dictation --bin uke-keyboard-dictation
 
 %install
+install -Dpm0644 packaging/50-uke-keyboard.conf %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 bash packaging/build-translations.sh "%{buildroot}%{_datadir}/%{name}/i18n"
 install -Dpm0644 packaging/72-uke-keyboard-mouse.rules %{buildroot}%{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
 install -Dpm0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
@@ -141,6 +142,7 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
 target/test-shortcut-contacts
 grep -A5 "^    InputTarget {" qml/KeyboardPanel.qml | grep -Fx "        parent: panel.hostWindow.contentItem"
@@ -174,6 +176,7 @@ done
 test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 
 %files
+%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/
 %{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
 %license LICENSE dictation/LICENSE-Apache-2.0 protocols/COPYING.LGPL-2.1 protocols/COPYING.MIT-CMU src/static_laptop/kwin/COPYING qml/icons/TUX-LICENSE
 %{_bindir}/%{name}
@@ -197,6 +200,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.36.1-1
+- Restore static panel on activity, select Uke at Plasma Login and slide out on focus loss.
+
 * Mon Dec 21 2026 Uke Maintainers - 6.36.0-1
 - Offer optional on-device word completion and Hunspell spelling suggestions for touch typing.
 

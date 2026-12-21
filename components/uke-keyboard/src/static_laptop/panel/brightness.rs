@@ -15,6 +15,9 @@ use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+// Private worker commands, outside the 0 (sensor) to 100 (manual) range.
+pub(super) const BLANK: u8 = 101;
+pub(super) const RESTORE: u8 = 102;
 const PANEL: &str = "uke-backlight";
 const SENSOR: &str = "net.hadess.SensorProxy";
 const SENSOR_PATH: &str = "/net/hadess/SensorProxy";
@@ -146,7 +149,14 @@ struct Light {
 
 impl Light {
     fn set(&mut self, value: u32) -> Option<()> {
-        if !leased() || value == 0 || value > self.snapshot.max {
+        if value == 0 {
+            return None;
+        }
+        self.write_level(value)
+    }
+
+    fn write_level(&mut self, value: u32) -> Option<()> {
+        if !leased() || value > self.snapshot.max {
             return None;
         }
         let login = self.bus.with_proxy(
@@ -185,6 +195,7 @@ fn run(peer: &mut UnixStream, snapshot: Snapshot) -> Option<()> {
     };
     let mut points: Option<Vec<(f64, f64)>> = None;
     let mut subscribed = false;
+    let mut restore = None;
     loop {
         let mut fds = [
             peer.as_raw_fd(),
@@ -211,12 +222,36 @@ fn run(peer: &mut UnixStream, snapshot: Snapshot) -> Option<()> {
         }
         let sensor = light.bus.with_proxy(SENSOR, SENSOR_PATH, WAIT);
         let lux = if fds[0].revents != 0 {
-            let mut command = [0u8; 32];
+            let mut command = [0u8; 1];
             let len = peer.read(&mut command).ok()?;
             if len == 0 {
                 return Some(());
             }
             let percent = command[len - 1];
+            // A full DSI modeset-off disables single-touch reporting. Keep
+            // the lease and blank only its backlight until DP-1 wakes.
+            if percent == BLANK {
+                if restore.is_none() && let Some(level) = Snapshot::capture() {
+                    restore = Some(level.saved);
+                    if light.write_level(0).is_none() {
+                        // Some providers refuse zero. Use the lowest nonzero
+                        // level with the opaque shade in that case.
+                        light.set(1)?;
+                    }
+                }
+                continue;
+            }
+            if percent == RESTORE {
+                if let Some(value) = restore.take()
+                    && read("brightness") == light.last
+                {
+                    light.set(value)?;
+                }
+                continue;
+            }
+            if restore.is_some() {
+                continue;
+            }
             if percent != 0 {
                 if points.take().is_some() {
                     let _: Result<(), _> = sensor.method_call(SENSOR, "ReleaseLight", ());
@@ -256,6 +291,9 @@ fn run(peer: &mut UnixStream, snapshot: Snapshot) -> Option<()> {
             let Some(lux) = latest else { continue };
             lux
         };
+        if restore.is_some() {
+            continue;
+        }
         let Some(scale) = level(points.as_deref()?, lux) else {
             continue;
         };

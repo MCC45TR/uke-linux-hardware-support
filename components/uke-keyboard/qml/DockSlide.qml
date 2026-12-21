@@ -8,6 +8,7 @@ Item {
 
     required property bool allowed
     required property bool presented
+    required property bool animate
     signal armed()
     signal dismissed(bool animated)
     readonly property int gripHeight: allowed ? Math.max(18, Kirigami.Units.smallSpacing * 5) : 0
@@ -31,7 +32,7 @@ Item {
         const distance = Math.abs(destination - displacement)
         if (Kirigami.Units.longDuration <= 0 || distance < 0.001) {
             displacement = destination
-            if (closing)
+            if (closing && presented)
                 commit()
             return
         }
@@ -42,7 +43,7 @@ Item {
     }
 
     function dismiss() {
-        if (!allowed || !presented) {
+        if (!animate || !presented) {
             dismissed(false)
             return
         }
@@ -67,20 +68,24 @@ Item {
         onTriggered: if (slide.presented && slide.closing) slide.settle(0)
     }
 
-    onAllowedChanged: reset(allowed && !presented ? 1 : 0)
+    onAnimateChanged: reset(animate && !presented ? 1 : 0)
     onPresentedChanged: {
-        // KWin can still sample the last buffer after its visibility signal.
-        // Keep a dismissed dock below the edge until the next opening frame.
-        reset(allowed ? 1 : 0)
-        if (allowed && presented)
+        retry.stop()
+        dragging = false
+        if (!animate)
+            reset()
+        else if (presented)
             settle(0)
+        else if (!closing)
+            // KWin has already removed focus and input. Only paint the exit.
+            settle(1)
     }
 
     NumberAnimation {
         id: motion
         target: slide
         property: "displacement"
-        onFinished: if (slide.closing && slide.allowed && slide.presented)
+        onFinished: if (slide.closing && slide.animate && slide.presented)
             slide.commit()
     }
 

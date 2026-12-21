@@ -411,8 +411,8 @@ Window {
         objectName: "keyboard-slide"
         width: panel.width
         height: panel.height
-        allowed: !panel.staticMode && !panel.floatingOpen && !panel.typingKeyboard
-            && panel.keyboardKnown && (panel.sessionLocked || panel.slideToHide)
+        animate: !panel.staticMode && !panel.floatingOpen && !panel.typingKeyboard && panel.keyboardKnown
+        allowed: animate && (panel.sessionLocked || panel.slideToHide)
         presented: panel.dockPresented
         // KWin uses the input region as the dock geometry. The buffer keeps
         // its full size so touches remain in the same coordinate system.

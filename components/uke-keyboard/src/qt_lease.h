@@ -294,6 +294,10 @@ public:
     void contacts(const QByteArray &data) {
         if (!item || data.size()%9)
             return;
+        if (data.isEmpty()) {
+            QWindowSystemInterface::handleTouchCancelEvent(&window, &touch);
+            return;
+        }
         QList<QWindowSystemInterface::TouchPoint> points;
         const auto inputScale = keyInputScale(window);
         constexpr QEventPoint::State phases[] = {QEventPoint::State::Stationary,

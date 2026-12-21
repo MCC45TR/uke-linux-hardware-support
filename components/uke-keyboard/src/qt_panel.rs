@@ -391,6 +391,14 @@ mod ffi {
         fn static_output_changed(self: Pin<&mut NativePanel>, name: QString);
 
         #[qsignal]
+        #[cxx_name = "panelActivity"]
+        fn panel_activity(self: Pin<&mut NativePanel>);
+
+        #[qsignal]
+        #[cxx_name = "panelSleepingChanged"]
+        fn panel_sleeping_changed(self: Pin<&mut NativePanel>, asleep: bool);
+
+        #[qsignal]
         #[cxx_name = "panelBrightnessChanged"]
         fn panel_brightness_changed(self: Pin<&mut NativePanel>, value: i32);
 
@@ -1157,17 +1165,18 @@ impl ffi::NativePanel {
                             }
                         }
                         dedicated::Event::Brightness(value) => panel.panel_brightness_changed(value),
-                        dedicated::Event::Sleep => {
-                            if let Some(host) = panel.as_mut().rust_mut().dedicated.as_mut() {
-                                if let Some(display) = host.display.take()
-                                    && let Err(error) = display.power_down()
-                                {
-                                    eprintln!("Uke DSI power down: {error}");
-                                }
-                                // Return through the broker even on a revoked lease.
-                                let _ = host.signal.shutdown(std::net::Shutdown::Write);
+                        dedicated::Event::Activity => {
+                            panel.as_mut().panel_activity();
+                            if let Some(requests) = panel.session.as_ref().and_then(|s| s.requests.as_ref()) {
+                                requests.send(PanelRequest::PanelActivity);
                             }
-                            panel.normal_keyboard();
+                        }
+                        dedicated::Event::Sleeping(asleep) => {
+                            if asleep && let Some(host) = panel.as_mut().rust_mut().dedicated.as_mut() {
+                                host.scene.pin_mut().contacts(&QByteArray::default());
+                            }
+                            panel.as_mut().panel_sleeping_changed(asleep);
+                            panel.paint_panel_lease();
                         }
                         dedicated::Event::Check => {
                             if let Some(host) = panel.as_mut().rust_mut().dedicated.as_mut() {

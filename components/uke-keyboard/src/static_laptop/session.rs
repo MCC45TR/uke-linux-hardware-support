@@ -42,6 +42,7 @@ pub(crate) struct StaticSession {
     dedicated: bool,
     pad_with_keyboard: bool,
     manual_session: bool,
+    reoffer_after_lock: bool,
     manual_pad: bool,
     pub(crate) available: bool,
 }
@@ -61,6 +62,7 @@ impl StaticSession {
             dedicated: false,
             pad_with_keyboard: false,
             manual_session: false,
+            reoffer_after_lock: false,
             manual_pad: false,
             available: false,
         })
@@ -86,6 +88,7 @@ impl StaticSession {
 
     pub(crate) fn normal_keyboard(&mut self) {
         self.manual_session = false;
+        self.reoffer_after_lock = false;
         self.manual_pad = false;
         self.policy.normal_keyboard();
     }
@@ -136,9 +139,21 @@ impl StaticSession {
         let usable = unlocked && external && (self.dedicated || tablet) && !floating
             && keyboard.is_some() && preference != PanelPreference::Off;
         self.available = usable && !self.dedicated;
-        if !usable {
+        // Preserve only the request for an already running manual session.
+        // A lock always revokes the lease, seat and previous consent. Offer
+        // again only after unlock, fresh posture and both outputs returning.
+        if !unlocked && self.dedicated && self.manual_session {
+            self.reoffer_after_lock = true;
+        }
+        if !external || floating || preference == PanelPreference::Off {
+            self.reoffer_after_lock = false;
+        }
+        if !usable && !self.reoffer_after_lock {
             self.manual_session = false;
             self.manual_pad = false;
+        }
+        if usable {
+            self.reoffer_after_lock = false;
         }
         let pad = self.pad_with_keyboard || self.manual_pad;
         let candidate = usable && (preference == PanelPreference::Auto || self.manual_session)
@@ -179,8 +194,10 @@ impl StaticSession {
         if self.dedicated {
             if decision == LaptopTransition::Restore {
                 self.dedicated = false;
-                self.manual_session = false;
-                self.manual_pad = false;
+                if !self.reoffer_after_lock {
+                    self.manual_session = false;
+                    self.manual_pad = false;
+                }
                 if let Ok(mut input) = input.lock() {
                     input.disable_static_desktop_input();
                 }

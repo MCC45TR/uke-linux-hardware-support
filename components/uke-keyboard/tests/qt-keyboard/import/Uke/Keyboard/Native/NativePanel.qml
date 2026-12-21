@@ -79,6 +79,8 @@ QtObject {
     function answerStatic(id, accepted) { answers = answers.concat([[id, accepted]]) }
     signal panelRefreshChanged(int mask, int hz)
     function setPanelRefresh(hz) { panelRefreshChanged(15, hz) }
+    signal panelActivity()
+    signal panelSleepingChanged(bool asleep)
     signal panelBrightnessChanged(int value)
     property var lights: []
     function setPanelBrightness(value) { lights = lights.concat([value]) }
