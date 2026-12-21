@@ -2,6 +2,7 @@
 
 mod terminal;
 mod keyboard_panel;
+mod keep_windows;
 
 use std::env;
 use std::ffi::OsString;
@@ -14,6 +15,11 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+    if let [group, action, rest @ ..] = words.as_slice() {
+        if group == "display" && action == "keep-windows-inside" {
+            return keep_windows::command(rest).map_err(|error| (error, arguments::json_requested(&words), 1));
+        }
+    }
     if let [group, action, rest @ ..] = words.as_slice() {
         if group == "led" && action == "notifications" {
             return ukectl::led_notifications::command(rest).map(|_| 0).map_err(|err| (err, false, 1));

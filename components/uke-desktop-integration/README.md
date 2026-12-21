@@ -2,8 +2,11 @@
 
 14 October 2026. `uke-adaptive-display` prepares the standard sensor interface
 for automatic rotation and ambient brightness on Fedora Rawhide AArch64.
+
 It uses SSC-enabled SensorProxy and original desktop applications. No KDE
 application is rebuilt.
+
+[Keep windows inside the screen](docs/WINDOW-ROTATION.md) is an optional KWin script.
 
 Activation is explicit. Device-local firmware and a read-only factory
 calibration mount are required; neither is published in COPR. Physical axes,
