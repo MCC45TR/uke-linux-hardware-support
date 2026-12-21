@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.35.2
+Version:        6.35.3
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -139,6 +139,8 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
+target/test-shortcut-contacts
 grep -A5 "^    InputTarget {" qml/KeyboardPanel.qml | grep -Fx "        parent: panel.hostWindow.contentItem"
 qt_gui="$(pkg-config --variable=includedir Qt6Gui)/QtGui/$(pkg-config --modversion Qt6Gui)/QtGui"
 g++ -fPIC -std=c++20 -Isrc -I"$qt_gui" tests/key-contacts.cpp -o target/test-key-contacts $(pkg-config --cflags --libs Qt6Quick Qt6Test)
@@ -193,6 +195,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.35.3-1
+- Keep extra fingers in a workspace gesture from reaching the focused application.
+
 * Mon Dec 21 2026 Uke Maintainers - 6.35.2-1
 - Stabilize dock height, symbol layout and slide blur, correct Backspace and update defaults.
 

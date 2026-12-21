@@ -3,6 +3,8 @@
 #include <effect/effecthandler.h>
 #include <effect/quickeffect.h>
 #include <input.h>
+#include <touch_input.h>
+#include "shortcut-contacts.h"
 #include <input_event.h>
 #include <inputmethod.h>
 #include <inputpanelv1window.h>
@@ -37,6 +39,67 @@
 #endif
 
 namespace {
+// KWin 6.8.4 can finish a three-finger shortcut before a fourth or fifth
+// finger lifts. Its remaining events must not reach a client that never
+// received the down. Observe both sides without taking over the gesture.
+class BeforeShortcut final : public KWin::InputEventFilter
+{
+public:
+    BeforeShortcut() : InputEventFilter(KWin::InputFilterOrder::GlobalShortcut) {}
+
+    bool touchDown(KWin::TouchDownEvent *event) override
+    {
+        contacts.beforeDown(event->id);
+        return false;
+    }
+
+    bool touchUp(KWin::TouchUpEvent *event) override
+    {
+        contacts.beforeUp(event->id);
+        return false;
+    }
+
+    bool touchCancel() override
+    {
+        // A synthetic cancel inside GlobalShortcut leaves fingers down.
+        if (KWin::input()->touch()->touchPointCount() == 0) {
+            contacts.reset();
+        }
+        return false;
+    }
+
+    ShortcutContacts contacts;
+};
+
+class AfterShortcut final : public KWin::InputEventFilter
+{
+public:
+    explicit AfterShortcut(ShortcutContacts &state)
+        : InputEventFilter(KWin::InputFilterOrder::Effects)
+        , contacts(state)
+    {
+    }
+
+    bool touchDown(KWin::TouchDownEvent *event) override
+    {
+        contacts.afterDown(event->id);
+        return false;
+    }
+
+    bool touchMotion(KWin::TouchMotionEvent *event) override
+    {
+        return contacts.ownsMotion(event->id);
+    }
+
+    bool touchUp(KWin::TouchUpEvent *event) override
+    {
+        return contacts.ownsUp(event->id);
+    }
+
+private:
+    ShortcutContacts &contacts;
+};
+
 class EffectKeyboard final : public KWin::Plugin, public KWin::InputEventFilter
 {
     Q_OBJECT
@@ -47,6 +110,8 @@ public:
         , component(KWin::effects->qmlEngine(), QUrl::fromLocalFile(QStringLiteral(UKE_EFFECT_KEYBOARD_QML)))
     {
         KWin::input()->installInputEventFilter(this);
+        KWin::input()->installInputEventFilter(&beforeShortcut);
+        KWin::input()->installInputEventFilter(&afterShortcut);
         auto *seat = KWin::waylandServer()->seat();
         auto *text = seat->textInputV2();
         connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] {
@@ -68,6 +133,7 @@ public:
             forgetSearch();
             clearGrid();
             keyboardTouches.clear();
+            beforeShortcut.contacts.reset();
             clear();
         });
         connect(KWin::effects, &KWin::EffectsHandler::screenLockingChanged, this, &EffectKeyboard::schedule);
@@ -673,6 +739,8 @@ private:
         item->setProperty("blurEnabled", panel->surface() && !panel->surface()->blurRegion().isEmpty());
     }
 
+    BeforeShortcut beforeShortcut;
+    AfterShortcut afterShortcut{beforeShortcut.contacts};
     QQmlComponent component;
     QPointer<QQuickItem> grid;
     QPointer<KWin::QuickSceneEffect> gridScene;
