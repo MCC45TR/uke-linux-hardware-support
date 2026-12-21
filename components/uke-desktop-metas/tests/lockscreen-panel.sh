@@ -30,6 +30,7 @@ if cmp -s "$panel/F45/contents/"{images,images_dark}/3200x3200.png; then exit 1;
 jq -e '.KPlugin.License == "CC-BY-SA-4.0"' "$panel/F45/metadata.json" >/dev/null
 sh -n "$script"
 sed -e "s|^_uke_panel=.*|_uke_panel=$panel|" \
+    -e "s|^_uke_kicker=.*|_uke_kicker=$root/usr/share/senemos/uke/kickoff|" \
     -e "s|^_uke_vendor=.*|_uke_vendor=$vendor|" \
     -e "s|/proc/device-tree/compatible|$tmp/compatible|g" \
     -e "s|readlink -f /usr/share/wallpapers/Fedora|readlink -f $tmp/wallpapers/Fedora|" \
@@ -105,3 +106,32 @@ ln -sfn F46 "$tmp/wallpapers/Fedora"
 source "$tmp/env.sh"
 [[ $XDG_DATA_DIRS == /usr/share ]]
 echo "Plasma wallpaper fallback, board, version, search path precedence and repeat sourcing passed"
+
+kicker=$root/usr/share/senemos/uke/kickoff
+fav="kicker-extra-favoritesrc"
+cp "$kicker/fedora-defaults" "$vendor/$fav"
+read_favorites() {
+    kreadconfig6 --file "$fav" --group General --key Prepend
+}
+reset_path
+stock=$(read_favorites)
+[[ $stock == 'preferred://browser;org.kde.kontact.desktop;systemsettings.desktop;org.kde.dolphin.desktop;org.kde.kwrite.desktop;org.kde.konsole.desktop;org.kde.discover.desktop' ]]
+expected=${stock//;/;applications:}
+source "$tmp/env.sh"
+[[ $XDG_CONFIG_DIRS == "$admin:$kicker/xdg:$vendor:$tmp/last" && $(read_favorites) == "$expected" ]]
+source "$tmp/env.sh"
+[[ $XDG_CONFIG_DIRS == "$admin:$kicker/xdg:$vendor:$tmp/last" ]]
+for dir in "$admin" "$XDG_CONFIG_HOME";do
+    printf '[General]\nPrepend=site.desktop\n' >"$dir/$fav"
+    [[ $(read_favorites) == site.desktop ]]
+    rm "$dir/$fav"
+done
+reset_path
+printf 'other,board\0' >"$tmp/compatible"
+source "$tmp/env.sh"
+[[ $(read_favorites) == "$stock" ]]
+printf 'xiaomi,uke\0' >"$tmp/compatible"
+printf '[General]\nPrepend=new.desktop\n' >"$vendor/$fav"
+source "$tmp/env.sh"
+[[ $(read_favorites) == new.desktop ]]
+echo "Kickoff application URLs, default order, site and user settings and vendor updates passed"
