@@ -17,14 +17,14 @@
  Provides: uke-control(htp-launcher-v1) = 1
  Requires: glibc-common
  Requires: uke-oem-firmware >= 1.0.0
-@@ -1653,6 +1654,7 @@
- grep -Fq "display fade " %{_builddir}/ukectl/src/help.rs
- (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9941})
- (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9942})
-+(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9948})
- (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9944})
+@@ -1657,6 +1658,7 @@
  (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9945})
  (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9946})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9947})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9948})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ %build
 @@ -2640,6 +2642,7 @@
  LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "second_peak pen_hall pen_tx"
  LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "pen_tx port_policy"
