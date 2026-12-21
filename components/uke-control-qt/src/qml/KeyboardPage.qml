@@ -6,6 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 
 Kirigami.ScrollablePage {
+    background: PageSurface { form: false }
     id: page
     objectName: "keyboardPage"
     title: i18n("Keyboard")

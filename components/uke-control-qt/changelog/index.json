@@ -93,6 +93,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.98.1",
+      "date": "2026-12-21",
+      "summary": "Settings page transitions",
+      "changes": [
+        "Opening and closing settings pages no longer generates repeated background warnings in the session log."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.98.0",
       "date": "2026-12-21",
       "summary": "Optional spelling suggestions",
