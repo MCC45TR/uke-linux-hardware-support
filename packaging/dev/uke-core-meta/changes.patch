@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.5.2
-+Version: 1.8.5
++Version: 1.8.6
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -67,7 +67,7 @@
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.5.2
-+Version: 1.8.5
++Version: 1.8.6
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
@@ -150,7 +150,7 @@
  
  %package -n uke-gnome-meta
 -Version: 1.5.2
-+Version: 1.8.5
++Version: 1.8.6
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
@@ -245,7 +245,7 @@
  %{_libexecdir}/uke-kernel-retention
  %{_unitdir}/uke-kernel-retention.service
  %{_unitdir}/uke-userdata-stage.service.d/
-@@ -664,21 +673,47 @@
+@@ -664,21 +673,49 @@
  
  fi
  
@@ -272,6 +272,8 @@
 +%files -n uke-kde-mobile-meta
  
  %changelog
++* Mon Dec 21 2026 Uke Maintainers - 1.8.6-1
++- Load full Plasma widget views on first use on POCO Pad X1.
 +* Mon Dec 21 2026 Uke Maintainers - 1.8.5-1
 +- Use application URLs for the Fedora Kickoff defaults on POCO Pad X1.
 +* Mon Dec 21 2026 Uke Maintainers - 1.8.4-1

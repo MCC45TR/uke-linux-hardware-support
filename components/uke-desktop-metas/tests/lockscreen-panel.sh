@@ -135,3 +135,18 @@ printf '[General]\nPrepend=new.desktop\n' >"$vendor/$fav"
 source "$tmp/env.sh"
 [[ $(read_favorites) == new.desktop ]]
 echo "Kickoff application URLs, default order, site and user settings and vendor updates passed"
+
+unset PLASMA_PRELOAD_POLICY
+printf 'other,board\0' >"$tmp/compatible"
+source "$tmp/env.sh"
+[[ ! -v PLASMA_PRELOAD_POLICY ]]
+printf 'xiaomi,uke\0qcom,sm7675\0' >"$tmp/compatible"
+source "$tmp/env.sh"
+source "$tmp/env.sh"
+sh -c 'test "$PLASMA_PRELOAD_POLICY" = none'
+for policy in aggressive adaptive '' none; do
+    export PLASMA_PRELOAD_POLICY=$policy
+    source "$tmp/env.sh"
+    [[ $PLASMA_PRELOAD_POLICY == "$policy" ]]
+done
+echo "Plasma widget loading, board and override checks passed"

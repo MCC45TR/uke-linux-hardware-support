@@ -69,3 +69,11 @@ case ":${XDG_CONFIG_DIRS-}:" in
         ;;
 esac
 unset _uke_vendor _uke_kicker
+
+# Create the full view of each Plasma widget when it first opens. Leave
+# explicit preload preferences, including an empty override, untouched.
+if [ -z "${PLASMA_PRELOAD_POLICY+x}" ] &&
+   [ -r /proc/device-tree/compatible ] &&
+   grep -zFxq xiaomi,uke /proc/device-tree/compatible; then
+    export PLASMA_PRELOAD_POLICY=none
+fi
