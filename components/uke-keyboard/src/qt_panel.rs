@@ -637,8 +637,12 @@ mod ffi {
         fn set_dictionary_locale(self: &NativePanel, locale: &QString);
 
         #[qinvokable]
+        #[cxx_name = "setTouchSuggestions"]
+        fn set_touch_suggestions(self: Pin<&mut NativePanel>, enabled: bool);
+
+        #[qinvokable]
         #[cxx_name = "suggestWords"]
-        fn suggest_words(self: &NativePanel, locale: &QString, prefix: &QString);
+        fn suggest_words(self: Pin<&mut NativePanel>, locale: &QString, prefix: &QString);
 
         #[qinvokable]
         #[cxx_name = "beginToolKey"]
@@ -832,6 +836,7 @@ pub struct NativePanelRust {
     pending_key: Option<FocusToken>,
     pending_slide: Option<FocusToken>,
     pending_shortcut: Option<FocusToken>,
+    spelling: Option<std::sync::mpsc::Sender<crate::spelling::Request>>,
     pending_tool: Option<(FocusToken, String)>,
     pending_glide: Option<crate::wayland::TextEditor>,
     pending_shift_drag: Option<FocusToken>,
@@ -1400,17 +1405,53 @@ impl ffi::NativePanel {
         }
     }
 
-    fn suggest_words(&self, locale: &QString, prefix: &QString) {
-        if let Some(requests) = self
-            .rust()
-            .session
-            .as_ref()
-            .and_then(|session| session.requests.as_ref())
+    fn set_touch_suggestions(mut self: Pin<&mut Self>, enabled: bool) {
+        if let Some(session) = &self.rust().session
+            && let Ok(mut input) = session.input.lock()
         {
-            requests.send(PanelRequest::Suggest {
-                locale: locale.to_string(),
-                prefix: prefix.to_string(),
+            input.touch_suggestions = enabled;
+        }
+        if !enabled {
+            self.as_mut().rust_mut().spelling = None;
+        }
+    }
+
+    fn suggest_words(mut self: Pin<&mut Self>, locale: &QString, prefix: &QString) {
+        let Some(session) = &self.rust().session else { return };
+        let locale = locale.to_string();
+        let prefix = prefix.to_string();
+        if session.physical_keyboard.load(Ordering::Acquire) {
+            if let Some(requests) = &session.requests {
+                requests.send(PanelRequest::Suggest { locale, prefix });
+            }
+            return;
+        }
+        let Some(focus) = session.input.lock().ok().and_then(|input| {
+            (input.touch_prefix()? == prefix).then_some(input.current_focus()?)
+        }) else { return };
+        if self.rust().spelling.is_none() {
+            let ui = self.qt_thread();
+            self.as_mut().rust_mut().spelling = crate::spelling::start(move |request, words| {
+                let _ = ui.queue(move |panel| {
+                    let current = panel.session.as_ref().is_some_and(|session| {
+                        !session.physical_keyboard.load(Ordering::Acquire)
+                            && session.input.lock().is_ok_and(|input| {
+                                input.current_focus() == Some(request.focus)
+                                    && input.touch_prefix() == Some(request.prefix.as_str())
+                            })
+                    });
+                    if current {
+                        panel.suggestions_ready(
+                            QString::from(request.locale.as_str()),
+                            QString::from(request.prefix.as_str()),
+                            keycap_list(&words),
+                        );
+                    }
+                });
             });
+        }
+        if let Some(worker) = &self.rust().spelling {
+            let _ = worker.send(crate::spelling::Request { focus, locale, prefix });
         }
     }
 
@@ -1430,13 +1471,14 @@ impl ffi::NativePanel {
         let Some(session) = self.rust().session.as_ref() else {
             return;
         };
-        if !session.physical_keyboard.load(Ordering::Acquire) {
-            return;
-        }
+        let hardware = session.physical_keyboard.load(Ordering::Acquire);
         let Ok(mut input) = session.input.lock() else {
             return;
         };
         if input.dispatch_pending().is_err() || input.current_focus() != Some(focus) {
+            return;
+        }
+        if !hardware && (prefix.is_empty() || input.touch_prefix() != Some(prefix.as_str())) {
             return;
         }
         let Some(editor) = input
@@ -2383,7 +2425,9 @@ unsafe fn attach_window(
                 .zip(state.as_ref())
                 .map(|(focus, state)| (focus, hardware, state.field == FocusedField::Text));
             let allowed = editor.is_some_and(|(_, hardware, text)| hardware && text);
-            let prefix = if allowed {
+            let prefix = if !hardware && !session_locked {
+                input.touch_prefix().unwrap_or_default()
+            } else if allowed {
                 state
                     .and_then(|state| state.surrounding)
                     .and_then(|text| text.word_prefix())
@@ -2395,7 +2439,7 @@ unsafe fn attach_window(
             // retain a new prefix when the editor actually changes it.
             let tools_changed = previous_tools.0 != allowed
                 || previous_tools.1 != prefix
-                || (hardware && previous_editor != editor);
+                || ((hardware || !prefix.is_empty()) && previous_editor != editor);
             let tools = tools_changed.then(|| (allowed, prefix.to_owned()));
             let labels = input.desktop_keycaps();
             (

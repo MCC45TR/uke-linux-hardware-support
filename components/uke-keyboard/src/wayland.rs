@@ -191,6 +191,8 @@ pub struct KWinInput {
     #[cfg(feature = "qt-panel")]
     region_compositor: Option<WlCompositor>,
     #[cfg(feature = "qt-panel")]
+    pub(crate) touch_suggestions: bool,
+    #[cfg(feature = "qt-panel")]
     blurred_windows: std::collections::HashMap<usize, SurfaceBlur>,
 }
 
@@ -227,6 +229,8 @@ impl KWinInput {
             blur_manager,
             #[cfg(feature = "qt-panel")]
             region_compositor: None,
+            #[cfg(feature = "qt-panel")]
+            touch_suggestions: false,
             #[cfg(feature = "qt-panel")]
             blurred_windows: Default::default(),
         })
@@ -758,6 +762,16 @@ impl KWinInput {
             .as_ref()
             .filter(|active| active.glide_allowed)
             .and_then(|_| self.text_editor())
+    }
+
+    #[cfg(feature = "qt-panel")]
+    pub(crate) fn touch_prefix(&self) -> Option<&str> {
+        if !self.touch_suggestions || self.terminal_editor() {
+            return None;
+        }
+        // Use the same normal text purposes and privacy gate as glide.
+        self.glide_editor()?;
+        self.editor_state()?.surrounding?.word_prefix()
     }
 
     pub fn commit_text(&self, focus: FocusToken, text: &str) -> Result<bool, InvalidId> {

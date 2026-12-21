@@ -25,6 +25,7 @@ Item {
         property int requested: -1
         function adjustLight(value) { requested = value; staticAutomatic = value === 0 }
         property bool showTab: false
+        property bool showWordSuggestions: false
         property bool showNumbers: false
         property int backgroundOpacity: 70
         property int keyOpacity: 20
@@ -89,6 +90,11 @@ Item {
             preferencesModel.showTab = false
             tryCompare(toggle, "checked", false)
             compare(changes.count, 1)
+            const suggestions = findChild(settings.contentItem, "keyboard-setting-showWordSuggestions")
+            verify(suggestions !== null && !suggestions.checked)
+            suggestions.toggle()
+            compare(preferencesModel.showWordSuggestions, true)
+            compare(changes.count, 2)
             settings.close()
             tryCompare(settings, "visible", false)
         }

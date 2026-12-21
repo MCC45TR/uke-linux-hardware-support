@@ -28,6 +28,8 @@ mod qt_panel;
 #[cfg(feature = "qt-panel")]
 mod suggestions;
 #[cfg(feature = "qt-panel")]
+mod spelling;
+#[cfg(feature = "qt-panel")]
 mod touchpad;
 #[cfg(feature = "qt-panel")]
 mod voice;

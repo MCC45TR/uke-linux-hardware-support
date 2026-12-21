@@ -784,6 +784,10 @@ msgid "Correct touches between keys"
 msgstr "Tuşlar arasındaki dokunuşları düzelt"
 
 msgctxt "KeyboardSettingsPopup|"
+msgid "Show Hunspell suggestions on the touch keyboard"
+msgstr "Dokunmatik klavyede Hunspell öneri çubuğunu göster"
+
+msgctxt "KeyboardSettingsPopup|"
 msgid "Key preview"
 msgstr "Tuş önizlemesi"
 

@@ -60,6 +60,12 @@ QtObject {
     signal toolsContextChanged(bool allowed, string word)
     property string dictionaryLocale: ""
     function setDictionaryLocale(locale) { dictionaryLocale = locale }
+    property bool touchSuggestions: false
+    property string pressedWord
+    property string chosenWord
+    function setTouchSuggestions(enabled) { touchSuggestions = enabled }
+    function beginToolKey(word) { pressedWord = word }
+    function chooseToolText(word) { chosenWord = word }
     function suggestWords(locale, word) { suggestionsReady(locale, word, [word + "bc"]) }
     signal suggestionsReady(string locale, string word, var words)
     signal floatingToggleRequested()

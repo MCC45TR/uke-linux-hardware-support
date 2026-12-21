@@ -308,6 +308,7 @@ Controls.Drawer {
                     title: qsTr("Typing")
                     symbol: "input-keyboard"
                     PreferenceSwitch { text: qsTr("Correct touches between keys"); name: "touchCorrection" }
+                    PreferenceSwitch { text: qsTr("Show Hunspell suggestions on the touch keyboard"); name: "showWordSuggestions" }
                     PreferenceSwitch { text: qsTr("Key preview"); name: "keyPreview" }
                     PreferenceSwitch { visible: !settings.preferences.staticMode; text: qsTr("Swipe down to hide"); name: "slideToHide" }
                     PreferenceSwitch { text: qsTr("Show arrow keys"); name: "showArrows" }

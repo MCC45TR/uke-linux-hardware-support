@@ -73,6 +73,7 @@ Window {
     property bool blurBackground: false
     property int backgroundOpacity: 70
     property int keyOpacity: 20
+    property bool showWordSuggestions: false
     property bool keyPreview: false
     property bool slideToHide: true
     property bool dockPresented: false
@@ -228,7 +229,15 @@ Window {
     readonly property bool voiceAvailable: nativePanel.dictationInstalled()
     readonly property bool voiceBusy: voiceStatus >= 1 && voiceStatus <= 3
     readonly property bool dockToolsVisible: !sessionLocked && keyboardKnown && !typingKeyboard
-    readonly property int dockToolsHeight: dockToolsVisible && glideWords.length > 0 ? 32 : 0
+    property list<string> touchWords
+    readonly property bool touchBar: showWordSuggestions && surfaceInUse && dockToolsVisible && touchLayout
+        && glideAllowed && !privateTyping && !terminalEditor && nativePanel.glideSupported(suggestionLocale)
+    // Keep the keys stationary between words. Glide alternatives use the same row.
+    readonly property int dockToolsHeight: touchBar ? 36 : dockToolsVisible && glideWords.length > 0 ? 32 : 0
+    onTouchBarChanged: {
+        nativePanel.setTouchSuggestions(touchBar)
+        updateSuggestions()
+    }
     readonly property int numberRowHeight: dockToolsVisible && showNumbers
         && ["main", "symbols"].includes(keyboard.keyboard.layoutType)
         ? Math.round((shared.height - dockToolsHeight) / 5) : 0
@@ -295,7 +304,7 @@ Window {
         appearance.sync()
         const rate = Number(appearance.value("staticRefresh", 60))
         staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
-        const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
+        const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "showWordSuggestions", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
         for (const name of toggles) {
             const value = appearance.value(name, name === "touchCorrection" || name === "slideToHide" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
             panel[name] = value === true || value === "true"
@@ -707,14 +716,18 @@ Window {
             if (tools.item)
                 tools.item.emojiOpen = false
             panel.toolsAllowed = allowed
-            if (refresh)
+            if (refresh || !panel.typingKeyboard)
                 panel.updateSuggestions()
             if (!allowed && panel.typingKeyboard)
                 panel.collapseForHardware()
         }
         onSuggestionsReady: (locale, word, words) => {
-            if (tools.item && panel.toolsAllowed && locale === panel.suggestionLocale && word === panel.prefix)
+            if (locale !== panel.suggestionLocale || word !== panel.prefix || panel.privateTyping || panel.sessionLocked)
+                return
+            if (tools.item && panel.toolsAllowed)
                 tools.item.suggestions = words
+            else if (panel.touchBar && word.length >= 2)
+                panel.touchWords = words
         }
         onFloatingToggleRequested: panel.toggleFloating()
         onDesktopToggleRequested: panel.toggleDesktop()
@@ -841,7 +854,18 @@ Window {
         }
     }
 
+    Timer {
+        id: suggestDelay
+        interval: 100
+        onTriggered: if (panel.touchBar && panel.prefix.length >= 2)
+            nativePanel.suggestWords(panel.suggestionLocale, panel.prefix)
+    }
+
     function updateSuggestions() {
+        suggestDelay.stop()
+        touchWords = []
+        if (touchBar && prefix.length >= 2)
+            suggestDelay.restart()
         if (!tools.item)
             return
         tools.item.suggestions = []
@@ -1419,6 +1443,25 @@ Window {
     }
 
     GlideChoices {
+        parent: shared
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: panel.dockToolsHeight
+        objectName: "touch-suggestion-bar"
+        buttonPrefix: "touch-suggestion-"
+        visible: panel.touchBar && !clipboardPicker.showing && panel.glideWords.length === 0
+        words: visible ? panel.touchWords : []
+        onEntryPressed: nativePanel.beginToolKey(panel.prefix)
+        onEntryCanceled: nativePanel.cancelKey()
+        onChosen: index => {
+            if (visible && words[index])
+                nativePanel.chooseToolText(words[index])
+            else
+                nativePanel.cancelKey()
+        }
+    }
+
+    GlideChoices {
         anchors.left: parent.left
         parent: shared
         anchors.right: parent.right
@@ -1776,6 +1819,7 @@ Window {
             if (clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             nativePanel.configurePad(padWithKeyboard)
             nativePanel.setKeyboardNavigation(keyboardNavigation, keyboardSelection)
+            nativePanel.setTouchSuggestions(touchBar)
             panel.visible = true
             if (nativePanel.bindEditor(panel, editor)) {
                 editor.forceActiveFocus()

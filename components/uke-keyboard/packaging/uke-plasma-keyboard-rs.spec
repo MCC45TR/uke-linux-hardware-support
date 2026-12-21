@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.35.3
+Version:        6.36.0
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -10,6 +10,8 @@ Source2:        %{name}-dictation-model.tar.gz
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc-c++
+BuildRequires:  hunspell
+BuildRequires:  hunspell-en-US
 BuildRequires:  libepoxy-devel
 BuildRequires:  libdrm-devel
 BuildRequires:  pkgconfig(egl)
@@ -195,6 +197,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.36.0-1
+- Offer optional on-device word completion and Hunspell spelling suggestions for touch typing.
+
 * Mon Dec 21 2026 Uke Maintainers - 6.35.3-1
 - Keep extra fingers in a workspace gesture from reaching the focused application.
 

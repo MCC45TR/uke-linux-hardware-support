@@ -54,6 +54,7 @@ Item {
             panel.reloadAppearance()
             verify(panel.slideToHide)
             verify(!panel.keyPreview)
+            verify(!panel.showWordSuggestions)
             verify(!panel.showAlternativeHints)
             verify(panel.plasmaPreferences.diacriticsPopupEnabled)
             for (const percent of [20, 30, 42, 50]) {
@@ -448,6 +449,57 @@ Item {
             verify(panel.nativeBridge.tracePoints >= 2)
             panel.glideAllowed = false
         }
+        function test_touchSuggestions() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            const bar = findChild(panel.contentItem, "touch-suggestion-bar")
+            const keyHeight = panel.inputPanel.keyHeight
+            try {
+                bridge.glideContextChanged(true)
+                verify(!bridge.touchSuggestions && !bar.visible)
+                panel.showWordSuggestions = true
+                verify(!bridge.touchSuggestions)
+                bridge.dockVisibilityChanged(true)
+                tryCompare(bar, "visible", true)
+                verify(bridge.touchSuggestions)
+                compare(panel.inputPanel.keyHeight, keyHeight - bar.height)
+                bridge.toolsContextChanged(false, "me")
+                bridge.toolsContextChanged(false, "mer")
+                tryCompare(panel, "touchWords", ["merbc"])
+                bridge.suggestionsReady("xx", "mer", ["wrong"])
+                bridge.suggestionsReady(panel.suggestionLocale, "me", ["late"])
+                compare(bar.words, ["merbc"])
+                const item = findChild(bar, "touch-suggestion-0")
+                tryVerify(() => item.width > 0)
+                mouseClick(item)
+                compare(bridge.pressedWord, "mer")
+                compare(bridge.chosenWord, "merbc")
+                panel.glideWords = ["test"]
+                verify(!bar.visible)
+                panel.clearGlideChoices()
+                verify(bar.visible)
+                bridge.toolsContextChanged(false, "")
+                compare(bar.words.length, 0)
+                compare(panel.inputPanel.keyHeight, keyHeight - bar.height)
+                bridge.terminalContextChanged(true)
+                verify(!bar.visible && !bridge.touchSuggestions)
+                bridge.terminalContextChanged(false)
+                bridge.privacyContextChanged(false, true)
+                verify(!bar.visible && !bridge.touchSuggestions)
+                bridge.privacyContextChanged(false, false)
+                bridge.glideContextChanged(false)
+                verify(!bar.visible && !bridge.touchSuggestions)
+                compare(panel.inputPanel.keyHeight, keyHeight)
+            } finally {
+                panel.showWordSuggestions = false
+                bridge.dockVisibilityChanged(false)
+                bridge.toolsContextChanged(false, "")
+                bridge.terminalContextChanged(false)
+                bridge.privacyContextChanged(false, false)
+                bridge.glideContextChanged(false)
+            }
+        }
+
         function test_dictionary_language() {
             openKeyboard()
             const original = VirtualKeyboardSettings.locale
