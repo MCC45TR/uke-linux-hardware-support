@@ -230,6 +230,7 @@ Window {
     readonly property bool voiceBusy: voiceStatus >= 1 && voiceStatus <= 3
     readonly property bool dockToolsVisible: !sessionLocked && keyboardKnown && !typingKeyboard
     property list<string> touchWords
+    property bool touchUpdating: false
     readonly property bool touchBar: showWordSuggestions && surfaceInUse && dockToolsVisible && touchLayout
         && glideAllowed && !privateTyping && !terminalEditor && nativePanel.glideSupported(suggestionLocale)
     // Keep the keys stationary between words. Glide alternatives use the same row.
@@ -726,8 +727,10 @@ Window {
                 return
             if (tools.item && panel.toolsAllowed)
                 tools.item.suggestions = words
-            else if (panel.touchBar && word.length >= 2)
+            else if (panel.touchBar) {
                 panel.touchWords = words
+                panel.touchUpdating = false
+            }
         }
         onFloatingToggleRequested: panel.toggleFloating()
         onDesktopToggleRequested: panel.toggleDesktop()
@@ -776,7 +779,10 @@ Window {
         }
         onGlideContextChanged: allowed => {
             panel.cancelDictation()
+            panel.touchWords = []
             panel.glideAllowed = allowed
+            if (panel.touchBar)
+                panel.updateSuggestions()
             glide.cancel()
             panel.clearGlideChoices()
         }
@@ -856,21 +862,25 @@ Window {
 
     Timer {
         id: suggestDelay
-        interval: 100
-        onTriggered: if (panel.touchBar && panel.prefix.length >= 2)
-            nativePanel.suggestWords(panel.suggestionLocale, panel.prefix)
+        interval: panel.prefix.length === 0 ? 0 : 65
+        onTriggered: if (panel.touchBar)
+            nativePanel.suggestWords(panel.suggestionLocale, panel.prefix, touchChoices.capacity)
     }
 
     function updateSuggestions() {
         suggestDelay.stop()
-        touchWords = []
-        if (touchBar && prefix.length >= 2)
+        // Keep the last frame in place until its replacement is ready.
+        // Disable stale actions immediately, including during the debounce.
+        touchUpdating = touchBar
+        if (touchBar)
             suggestDelay.restart()
+        else
+            touchWords = []
         if (!tools.item)
             return
         tools.item.suggestions = []
         if (toolsAllowed && prefix.length > 0)
-            nativePanel.suggestWords(suggestionLocale, prefix)
+            nativePanel.suggestWords(suggestionLocale, prefix, 3)
     }
 
     function clearGlideChoices() {
@@ -904,6 +914,7 @@ Window {
     }
 
     onSuggestionLocaleChanged: {
+        touchWords = []
         nativePanel.setDictionaryLocale(suggestionLocale)
         updateSuggestions()
         cancelDictation()
@@ -1442,23 +1453,20 @@ Window {
         onLocaleChanged: panel.clearGlideChoices()
     }
 
-    GlideChoices {
+    TouchSuggestions {
+        id: touchChoices
         parent: shared
         anchors.left: parent.left
         anchors.right: parent.right
         height: panel.dockToolsHeight
         objectName: "touch-suggestion-bar"
-        buttonPrefix: "touch-suggestion-"
         visible: panel.touchBar && !clipboardPicker.showing && panel.glideWords.length === 0
         words: visible ? panel.touchWords : []
+        updating: panel.touchUpdating
+        onCapacityChanged: if (panel.touchBar) panel.updateSuggestions()
         onEntryPressed: nativePanel.beginToolKey(panel.prefix)
         onEntryCanceled: nativePanel.cancelKey()
-        onChosen: index => {
-            if (visible && words[index])
-                nativePanel.chooseToolText(words[index])
-            else
-                nativePanel.cancelKey()
-        }
+        onChosen: word => nativePanel.chooseToolText(word)
     }
 
     GlideChoices {

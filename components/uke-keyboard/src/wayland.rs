@@ -765,13 +765,13 @@ impl KWinInput {
     }
 
     #[cfg(feature = "qt-panel")]
-    pub(crate) fn touch_prefix(&self) -> Option<&str> {
+    pub(crate) fn touch_context(&self) -> Option<(&str, &str)> {
         if !self.touch_suggestions || self.terminal_editor() {
             return None;
         }
         // Use the same normal text purposes and privacy gate as glide.
         self.glide_editor()?;
-        self.editor_state()?.surrounding?.word_prefix()
+        self.editor_state()?.surrounding?.touch_context()
     }
 
     pub fn commit_text(&self, focus: FocusToken, text: &str) -> Result<bool, InvalidId> {

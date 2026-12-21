@@ -16,6 +16,13 @@
 
 namespace uke {
 
+// Keep rapidly changing key and suggestion labels out of the shared
+// distance-field glyph atlas. Set the default before loading the QML scene.
+inline void useNativeKeyText() {
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+}
+
+
 // A digitizer can briefly lose a stationary finger and assign a new tracking
 // ID. Keep one Qt contact through that gap, before either keyboard starts its
 // hold/repeat timers. No per-frame polling and no filtering of touchpad starts.

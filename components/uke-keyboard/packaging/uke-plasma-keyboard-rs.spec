@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.36.1
+Version:        6.37.0
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -130,6 +130,7 @@ sox -D -n -c 1 -r 16000 -b 16 %{buildroot}%{_datadir}/%{name}/key-feedback.wav \
     synth 0.024 sine 930 fade 0.002 0.024 0.019 vol 0.09
 install -Dpm0644 qml/GlideGesture.qml %{buildroot}%{_datadir}/%{name}/GlideGesture.qml
 install -Dpm0644 qml/GlideChoices.qml %{buildroot}%{_datadir}/%{name}/GlideChoices.qml
+install -Dpm0644 qml/TouchSuggestions.qml %{buildroot}%{_datadir}/%{name}/TouchSuggestions.qml
 install -Dpm0644 qml/VoiceButton.qml %{buildroot}%{_datadir}/%{name}/VoiceButton.qml
 install -Dpm0644 qml/SuggestionBar.qml %{buildroot}%{_datadir}/%{name}/SuggestionBar.qml
 install -pm0644 qml/EmojiView.qml qml/EmojiPane.qml qml/EmojiLayout.qml qml/EmojiCatalog.qml %{buildroot}%{_datadir}/%{name}/
@@ -200,6 +201,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.37.0-1
+- Predict the next word locally, space accepted suggestions and animate fixed-width slots.
+- Stabilize text rendering while typing.
+
 * Mon Dec 21 2026 Uke Maintainers - 6.36.1-1
 - Restore static panel on activity, select Uke at Plasma Login and slide out on focus loss.
 

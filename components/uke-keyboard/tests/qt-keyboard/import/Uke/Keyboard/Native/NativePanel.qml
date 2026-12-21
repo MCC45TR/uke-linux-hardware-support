@@ -66,7 +66,11 @@ QtObject {
     function setTouchSuggestions(enabled) { touchSuggestions = enabled }
     function beginToolKey(word) { pressedWord = word }
     function chooseToolText(word) { chosenWord = word }
-    function suggestWords(locale, word) { suggestionsReady(locale, word, [word + "bc"]) }
+    property int requestedSlots: 0
+    function suggestWords(locale, word, limit) {
+        requestedSlots = limit
+        suggestionsReady(locale, word, word ? [word + "bc"] : ["sonraki", "kelime"])
+    }
     signal suggestionsReady(string locale, string word, var words)
     signal floatingToggleRequested()
     signal desktopToggleRequested()

@@ -1,5 +1,6 @@
 //! Local touch suggestions. Keep dictionary initialization and spelling searches
 //! off both the Qt thread and the KWin request loop.
+mod predict;
 use crate::input::FocusToken;
 use crate::suggestions::{Suggestions, dictionary_path, language};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
@@ -12,6 +13,9 @@ pub(crate) struct Request {
     pub focus: FocusToken,
     pub locale: String,
     pub prefix: String,
+    pub history: String,
+    pub limit: usize,
+    pub generation: u64,
 }
 
 pub(crate) fn start(
@@ -30,16 +34,34 @@ pub(crate) fn start(
                 let Request { locale, prefix, .. } = &request;
                 let name = language(locale).unwrap_or_default();
                 if name != current {
+                    index.select_language(locale);
                     checker = None;
                     current = name.to_owned();
                 }
-                let mut words = index.suggest(locale, prefix);
-                if words.len() < 3 && prefix.chars().count() >= 3 {
+                let limit = request.limit.clamp(1, 12);
+                let mut words = predict::predict(name, &request.history, prefix, limit);
+                if !prefix.is_empty() && words.len() < limit {
+                    for candidate in index.completions(locale, prefix, limit) {
+                        if !words.contains(&candidate) {
+                            words.push(candidate);
+                            if words.len() == limit { break; }
+                        }
+                    }
+                }
+                // A broad prefix already offers good matches. Only pay for
+                // fuzzy search on a sparse result, regardless of screen size.
+                if words.len() < limit.div_ceil(3) && prefix.chars().nth(2).is_some()
+                    && !index.words(locale).contains(prefix)
+                {
                     let engine = checker.get_or_insert_with(|| dictionary_path(name)
                         .and_then(|path| Hunspell::open(&path)));
                     if let Some(engine) = engine {
-                        engine.complete(prefix, &mut words);
+                        engine.complete(prefix, &mut words, limit);
                     }
+                }
+                // Even a proper name outside the dictionary can be accepted.
+                if words.is_empty() && !prefix.is_empty() && !name.is_empty() {
+                    words.push(prefix.to_owned());
                 }
                 publish(request, words);
                 // Release both dictionary representations after a typing pause.
@@ -82,7 +104,7 @@ impl Hunspell {
         }
     }
 
-    fn complete(&mut self, prefix: &str, words: &mut Vec<String>) {
+    fn complete(&mut self, prefix: &str, words: &mut Vec<String>, limit: usize) {
         let Ok(word) = CString::new(prefix) else { return };
         let handle = self.0.as_ptr();
         // SAFETY: this thread owns the handle. Copy UTF-8 candidates before
@@ -95,7 +117,7 @@ impl Hunspell {
             let count = Hunspell_suggest(handle, &mut list, word.as_ptr());
             if count > 0 && !list.is_null() {
                 for entry in std::slice::from_raw_parts(list, count as usize) {
-                    if words.len() >= 3 { break; }
+                    if words.len() >= limit { break; }
                     if !entry.is_null() && let Ok(text) = CStr::from_ptr(*entry).to_str()
                         && !text.is_empty() && text != prefix && !words.iter().any(|w| w == text)
                     {
@@ -120,12 +142,12 @@ fn system_hunspell_corrects_typos_without_duplicates_or_autocorrection() {
     let path = dictionary_path("en_US").unwrap();
     let mut engine = Hunspell::open(&path).expect("Fedora English test dictionary");
     let mut words = vec!["help".to_owned()];
-    engine.complete("hello", &mut words);
+    engine.complete("hello", &mut words, 3);
     assert_eq!(words, ["help"]);
-    engine.complete("helllo", &mut words);
+    engine.complete("helllo", &mut words, 3);
     assert!(words.iter().any(|word| word == "hello"));
     let before = words.clone();
-    engine.complete("helllo", &mut words);
+    engine.complete("helllo", &mut words, 3);
     assert_eq!(words, before);
     assert!(words.len() <= 3);
     assert!(Hunspell::open(Path::new("/nonexistent/missing.dic")).is_none());
@@ -137,7 +159,7 @@ fn worker_switches_dictionaries_and_returns_only_local_candidates() {
     let (tx, rx) = mpsc::channel();
     let worker = start(move |request, words| tx.send((request, words)).unwrap()).unwrap();
     for (locale, prefix) in [("en_US", "keyboar"), ("../other", "keyboar"), ("en_US", "helllo")] {
-        worker.send(Request { focus, locale: locale.into(), prefix: prefix.into() }).unwrap();
+        worker.send(Request { focus, locale: locale.into(), prefix: prefix.into(), history: String::new(), limit: 6, generation: 1 }).unwrap();
         let (response, words) = rx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!((response.focus, response.locale.as_str(), response.prefix.as_str()), (focus, locale, prefix));
         match (locale, prefix) {
@@ -145,5 +167,22 @@ fn worker_switches_dictionaries_and_returns_only_local_candidates() {
             ("en_US", "helllo") => assert!(words.iter().any(|word| word == "hello")),
             _ => assert!(words.is_empty()),
         }
+    }
+}
+
+#[test]
+fn width_limits_completions_and_next_words_without_padding() {
+    let focus = crate::input::InputContext::default().activate();
+    let (tx, rx) = mpsc::channel();
+    let worker = start(move |_, words| tx.send(words).unwrap()).unwrap();
+    for (history, prefix, limit) in [("", "a", 8), ("hello ", "", 7), ("hello ", "", 2), ("", "", 12)] {
+        worker.send(Request {
+            focus, locale: "en_US".into(), prefix: prefix.into(),
+            history: history.into(), limit, generation: 1,
+        }).unwrap();
+        let words = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_eq!(words.len(), limit);
+        assert_eq!(words.iter().collect::<std::collections::BTreeSet<_>>().len(), limit);
+        if !history.is_empty() { assert_eq!(words[0], "world"); }
     }
 }

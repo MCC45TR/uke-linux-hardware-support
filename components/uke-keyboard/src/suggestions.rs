@@ -53,6 +53,12 @@ impl WordIndex {
         lo
     }
 
+    pub(crate) fn contains(&self, word: &str) -> bool {
+        let folded = lowercase(word, self.turkish);
+        let i = self.lower_bound(&folded);
+        i < self.ends.len() && self.get(i) == folded
+    }
+
     pub(crate) fn starting_with(
         &self,
         mut accept: impl FnMut(char) -> bool,
@@ -150,16 +156,20 @@ impl Suggestions {
         if prefix.chars().nth(1).is_none() {
             return Vec::new();
         }
+        self.completions(locale, prefix, 3)
+    }
+
+    pub(crate) fn completions(&mut self, locale: &str, prefix: &str, limit: usize) -> Vec<String> {
         let turkish = language(locale) == Some("tr_TR");
         let folded = lowercase(prefix, turkish);
         let shift = prefix.starts_with(char::is_uppercase);
-        let caps = shift && prefix.chars().all(char::is_uppercase);
+        let caps = shift && prefix.chars().nth(1).is_some() && prefix.chars().all(char::is_uppercase);
         let words = self.words(locale);
         (words.lower_bound(&folded)..words.ends.len())
             .take_while(|&i| words.get(i).starts_with(&folded))
             .map(|i| words.spelling(i, shift, caps))
             .filter(|candidate| candidate != prefix)
-            .take(3)
+            .take(limit)
             .collect()
     }
 
@@ -208,7 +218,7 @@ pub(crate) fn lowercase(text: &str, turkish: bool) -> String {
     }
 }
 
-fn display_word(word: &str, turkish: bool, shift: bool, caps: bool) -> String {
+pub(crate) fn display_word(word: &str, turkish: bool, shift: bool, caps: bool) -> String {
     if !shift && !caps {
         return word.to_owned();
     }
@@ -246,6 +256,9 @@ mod tests {
         assert_eq!(words.lower_bound(""), 0);
         assert_eq!(words.lower_bound("i"), 2);
         assert_eq!(words.lower_bound("ı"), 4);
+        assert!(words.contains("iz"));
+        assert!(!words.contains("i"));
+        assert!(!words.contains("zzz"));
         assert_eq!(words.text.len(), "ağaçcatizçay".len());
         assert_eq!(words.ends.len() * size_of::<u32>(), 16);
     }
@@ -257,6 +270,8 @@ mod tests {
             words: WordIndex::read("3\nizci\nizle\nİZCİ\n".as_bytes(), true).unwrap(),
             pressure: None,
         };
+        assert!(cache.words.contains("İZCİ"));
+        assert!(!cache.words.contains("IZCI"));
         assert_eq!(cache.suggest("tr_TR@f", "iz"), ["izci", "izle"]);
         assert!(cache.suggest("en_US", "h").is_empty());
         assert!(cache.words.text.is_empty());
