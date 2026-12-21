@@ -1,0 +1,68 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.97.0
++%global uke_control_version 3.98.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -656,6 +656,8 @@
+ Source9947: ukectl-htp.patch
+ Source9948: ukectl-screen.patch
+ Source9949: ukectl-kernel-install.patch
++Source9950: ukectl-kwin-optional-boot.patch
++Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+@@ -1664,6 +1666,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9949})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9950})
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -2001,6 +2004,9 @@
+ 
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
+ %install
++for part in metadata.json contents/code/main.js; do
++    install -Dm644 "%{_builddir}/ukectl/packaging/keep-windows-inside/$part" "%{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/$part"
++done
+ htp=%{_builddir}/ukectl/packaging/htp
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-htp %{buildroot}%{_bindir}/uke-htp
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-htp-prepare %{buildroot}%{_libexecdir}/uke-control/uke-htp-prepare
+@@ -3249,6 +3255,10 @@
+ cd %{_builddir}/ukectl
+ cargo test --offline --target-dir target --lib pogo_auth:: -- --nocapture
+ cargo test --offline --target-dir target --bin uke-htp --bin uke-htp-prepare
++cargo test --offline --target-dir target --bin ukectl-cli keep_windows::
++jq -e '.KPlugin.Id == "keep-windows-inside" and .KPlugin.EnabledByDefault == false' %{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/metadata.json
++cmp packaging/keep-windows-inside/contents/code/main.js %{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/contents/code/main.js
++LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/ukectl display keep-windows-inside --help | grep -F "status|on|off"
+ udevadm verify %{buildroot}%{_udevrulesdir}/70-uke-htp.rules
+ for item in %{_bindir}/uke-htp %{_libexecdir}/uke-control/uke-htp-prepare; do
+     readelf -h "%{buildroot}$item" | grep -F AArch64
+@@ -5528,6 +5538,7 @@
+ fi
+ 
+ %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
++%{_datadir}/kwin/scripts/keep-windows-inside/
+ %{_bindir}/uke-htp
+ %{_libexecdir}/uke-control/uke-htp-prepare
+ %{_unitdir}/uke-htp-prepare.service
+@@ -5929,6 +5940,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Dec 21 2026 Uke Linux Maintainers - 3.98.0-1
++- Add optional KWin window fitting and shared per-user CLI preferences.
++- Keep explicit firmware checks strict during optional CDSP boot handling.
++
+ * Mon Dec 21 2026 Uke Linux Maintainers - 3.97.0-1
+ - Show live kernel staging progress and preview removal of older Dev kernels.
+ - Verify the rollback package once per transaction and read back the full inactive slot after writing changed pages.

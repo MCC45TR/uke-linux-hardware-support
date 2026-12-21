@@ -1,0 +1,359 @@
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -2,6 +2,7 @@
+ 
+ mod terminal;
+ mod keyboard_panel;
++mod keep_windows;
+ mod fade;
+ mod features;
+ 
+@@ -16,6 +17,11 @@
+     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
+ 
+ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
++    if let [group, action, rest @ ..] = words.as_slice() {
++        if group == "display" && action == "keep-windows-inside" {
++            return keep_windows::command(rest).map_err(|error| (error, arguments::json_requested(&words), 1));
++        }
++    }
+     if let [group, action, file] = words.as_slice() {
+         if group == "firmware" && action == "stage" && !file.as_encoded_bytes().starts_with(b"-") {
+             let err = std::process::Command::new("/usr/libexec/uke-control/firmware-import")
+--- /dev/null
++++ b/src/bin/ukectl-cli/keep_windows.rs
+@@ -0,0 +1,155 @@
++// SPDX-License-Identifier: MIT
++// Use KConfig so the KWin Scripts page and this command share one user setting.
++use std::ffi::OsString;
++use std::process::Command;
++use std::time::Duration;
++
++const USAGE: &str = "ukectl display keep-windows-inside [status|on|off] [--json]";
++const CONFIG: [&str; 6] = [
++    "--file",
++    "kwinrc",
++    "--group",
++    "Plugins",
++    "--key",
++    "keep-windows-insideEnabled",
++];
++
++fn read() -> Result<bool, String> {
++    let out = Command::new("/usr/bin/kreadconfig6")
++        .args(CONFIG)
++        .args(["--default", "false"])
++        .output()
++        .map_err(|e| format!("Cannot read the KDE setting: {e}"))?;
++    if !out.status.success() {
++        return Err("KConfig failed to read kwinrc".into());
++    }
++    match String::from_utf8_lossy(&out.stdout)
++        .trim()
++        .to_ascii_lowercase()
++        .as_str()
++    {
++        "true" | "1" | "yes" | "on" => Ok(true),
++        "false" | "0" | "no" | "off" => Ok(false),
++        _ => Err("Invalid keep-windows-insideEnabled value in kwinrc".into()),
++    }
++}
++
++fn loaded() -> Option<bool> {
++    let out = Command::new("/usr/bin/busctl")
++        .args([
++            "--user",
++            "--timeout=2s",
++            "--auto-start=no",
++            "call",
++            "org.kde.KWin",
++            "/Scripting",
++            "org.kde.kwin.Scripting",
++            "isScriptLoaded",
++            "s",
++            "keep-windows-inside",
++        ])
++        .output()
++        .ok()?;
++    match out.stdout.as_slice() {
++        b"b true\n" if out.status.success() => Some(true),
++        b"b false\n" if out.status.success() => Some(false),
++        _ => None,
++    }
++}
++
++fn set(value: bool) -> Result<(), String> {
++    let status = Command::new("/usr/bin/kwriteconfig6")
++        .args(CONFIG)
++        .args(["--type", "bool", if value { "true" } else { "false" }])
++        .status()
++        .map_err(|e| format!("Cannot write the KDE setting: {e}"))?;
++    if !status.success() || read()? != value {
++        return Err("KDE did not save the requested setting".into());
++    }
++    if loaded().is_none() {
++        return Ok(());
++    }
++    let status = Command::new("/usr/bin/busctl")
++        .args([
++            "--user",
++            "--timeout=2s",
++            "--auto-start=no",
++            "--expect-reply=no",
++            "call",
++            "org.kde.KWin",
++            "/KWin",
++            "org.kde.KWin",
++            "reconfigure",
++        ])
++        .status()
++        .map_err(|e| e.to_string())?;
++    if status.success() {
++        for _ in 0..25 {
++            if loaded() == Some(value) {
++                return Ok(());
++            }
++            std::thread::sleep(Duration::from_millis(80));
++        }
++    }
++    Err("Preference saved but KWin did not confirm the change. Check KWin Scripts.".into())
++}
++
++fn parse(args: &[OsString]) -> Result<(Option<bool>, bool), String> {
++    let (args, json) = match args.split_last() {
++        Some((flag, rest)) if flag == "--json" => (rest, true),
++        _ => (args, false),
++    };
++    let change = match args {
++        [] => None,
++        [arg] if arg == "status" => None,
++        [arg] if arg == "on" || arg == "enable" => Some(true),
++        [arg] if arg == "off" || arg == "disable" => Some(false),
++        _ => return Err(USAGE.into()),
++    };
++    Ok((change, json))
++}
++
++pub fn command(args: &[OsString]) -> Result<u8, String> {
++    if matches!(args, [arg] if arg == "--help" || arg == "-h") {
++        println!("{USAGE}\nFits normal windows after rotation. Per-user, off by default.");
++        return Ok(0);
++    }
++    let (change, json) = parse(args)?;
++    if unsafe { libc::geteuid() } == 0 {
++        return Err("Run as the Plasma user without sudo".into());
++    }
++    if let Some(value) = change {
++        set(value)?;
++    }
++    let enabled = read()?;
++    let live = loaded();
++    if json {
++        println!("{}", serde_json::json!({"enabled":enabled, "loaded":live}));
++    } else {
++        let state = if enabled { "on" } else { "off" };
++        let session = match live {
++            Some(true) => "loaded",
++            Some(false) => "unloaded",
++            None => "KWin unavailable, preference applies at next login",
++        };
++        println!("Keep windows inside the screen: {state} ({session})");
++    }
++    Ok(0)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn preference_reads_never_write() {
++        assert_eq!(parse(&[]).unwrap(), (None, false));
++        assert_eq!(
++            parse(&["status".into(), "--json".into()]).unwrap(),
++            (None, true)
++        );
++        assert_eq!(parse(&["on".into()]).unwrap(), (Some(true), false));
++        assert_eq!(parse(&["off".into()]).unwrap(), (Some(false), false));
++        assert!(parse(&["on".into(), "off".into()]).is_err());
++        assert!(parse(&["unknown".into()]).is_err());
++    }
++}
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -34,7 +34,7 @@
+     ("cec","HDMI-CEC status and TV control", "cec status /dev/cecN\ncec power-status /dev/cecN\ncec tv-name /dev/cecN\ncec audio-status /dev/cecN\ncec source-status /dev/cecN\ncec wake /dev/cecN\ncec active-source /dev/cecN\ncec standby /dev/cecN\n\nUse an adapter with a configured playback role and a valid HDMI route. power-status and tv-name query the TV. audio-status reads mute and volume from the HDMI audio system. A null volume means the receiver reported it as unknown. source-status reads the active source reported on the bus. Active-source announces this adapter as the source. Wake, active-source and standby report message delivery."),
+     ("cdc","Manual USB serial export", "cdc on|off [--persistent]"),
+     ("ethernet","Ethernet capabilities, link profiles and runtime power", "ethernet status IFACE\nethernet profile IFACE auto|1000-full|100-full|10-full\nethernet autosuspend IFACE SECONDS"),
+-    ("display","Display stream, lane profiles and VRR minimum", "display cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay plan [8|10] [--without CONNECTOR_ID ...]\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay scanout [status]\ndisplay scanout set on|off\ndisplay scanout retention on|off\ndisplay scanout session status|enable|restore\ndisplay scanout color accuracy|efficiency [--output NAME]\ndisplay scanout scale 2.5|8/3\ndisplay sensor\nsensors features [NAME on|off|samples] [--json]\nbattery firmware GROUP [--json]\ndisplay fade [status|set WAKE_MS SLEEP_MS|reset] [--json]\ndisplay content-refresh idle|restore\ndisplay content-refresh [--input-grace SECONDS] play FILE...\ndisplay content-refresh [--input-grace SECONDS] follow SOCKET [SOCKET...]  (up to four private Fedora mpv sockets)\n\nEach --without omits a connector ID from the budget calculation. IDs are listed in the current display plan.\n\nIf several players are fullscreen on the internal display, the uniquely focused player selects the cadence. Pausing it releases its video cadence. With input grace, the original refresh rate stays active during input and video cadence resumes after 1 to 120 quiet seconds. Requires Wayland idle notification version 2.\n\nScanout kernel settings apply at the next boot. The Plasma user profile applies when KWin next starts. Video presentation depends on the application and compositor.\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
++    ("display","Display stream, lane profiles and VRR minimum", "display keep-windows-inside [status|on|off] [--json]\ndisplay cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay plan [8|10] [--without CONNECTOR_ID ...]\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay scanout [status]\ndisplay scanout set on|off\ndisplay scanout retention on|off\ndisplay scanout session status|enable|restore\ndisplay scanout color accuracy|efficiency [--output NAME]\ndisplay scanout scale 2.5|8/3\ndisplay sensor\nsensors features [NAME on|off|samples] [--json]\nbattery firmware GROUP [--json]\ndisplay fade [status|set WAKE_MS SLEEP_MS|reset] [--json]\ndisplay content-refresh idle|restore\ndisplay content-refresh [--input-grace SECONDS] play FILE...\ndisplay content-refresh [--input-grace SECONDS] follow SOCKET [SOCKET...]  (up to four private Fedora mpv sockets)\n\nEach --without omits a connector ID from the budget calculation. IDs are listed in the current display plan.\n\nIf several players are fullscreen on the internal display, the uniquely focused player selects the cadence. Pausing it releases its video cadence. With input grace, the original refresh rate stays active during input and video cadence resumes after 1 to 120 quiet seconds. Requires Wayland idle notification version 2.\n\nScanout kernel settings apply at the next boot. The Plasma user profile applies when KWin next starts. Video presentation depends on the application and compositor.\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
+     ("video","Iris recording, SDR conversion and USB webcam", "video iris-record NEW_FILE.mkv [--codec h264|hevc] [--camera CAMERA_ID] [--audio-source PIPEWIRE_SERIAL] [--rtp-port PORT | --ts-port PORT] [--rotate 0|90|180|270] [--mirror horizontal|vertical|both] [--cyclic-refresh FRAMES] [--temporal-layers COUNT] [--layer-control-fd FD]\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv|NEW_OUTPUT.webm\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv --iris-h264 BITRATE_KBPS\nvideo usb-webcam GADGET /dev/videoN (--test-pattern | --camera CAMERA_ID | --screen)\n\nChoose an output or window through the desktop portal, or use cam -l to find a camera ID for 720p SDR capture. For audio, pass the object.serial of the chosen PipeWire source from wpctl inspect SOURCE_ID. The default is H.264. Use --codec hevc for 8-bit HEVC Main SDR recording. --rtp-port streams the selected codec on 127.0.0.1 with RTP payload type 96 and a 90000 Hz clock. --ts-port sends the same encoded video and selected Opus audio on udp://127.0.0.1:PORT while writing the MKV. Use --cyclic-refresh with a positive number of frames to refresh the Iris picture gradually. HEVC supports 2 to 6 initial temporal layers and live count requests through an inherited pipe. Tone mapping uses Fedora ffmpeg-free for local 10-bit BT.2020 PQ or HLG video. MKV copies audio and WebM encodes Opus. The --iris-h264 option uses the hardware encoder for MKV. The webcam uses an already bound 320×240 YUY2 5 fps UVC profile. --screen opens the desktop sharing dialog to select one monitor or window. Ctrl-C stops the session."),
+     ("audio","Monitor a selected PipeWire source on a selected sink", "audio monitor SOURCE_SERIAL SINK_SERIAL [--latency-ms 5..100] [--gain-percent 0..100]\n\nUse wpctl status and wpctl inspect ID to find each node's object.serial. Defaults request 20 ms graph latency at 25% of the input sample amplitude. Ctrl-C stops monitoring."),
+     ("desktop","Original desktop interfaces and KDE policies", "desktop status\ndesktop plasma\ndesktop rotation on|off|tablet\ndesktop brightness on|off\ndesktop brightness-curve status|dim|normal|bright|select-dim|select-normal|select-bright|queue-oss|queue-restore|cancel\n\nUse tablet to rotate the built-in display only while KWin detects tablet mode.\nUse select-dim, select-normal or select-bright to revise a pending slider choice. Curve requests apply before the next fresh Plasma session. Existing layout and other output preferences are preserved."),
+--- a/src/kernel_update/entry.rs
++++ b/src/kernel_update/entry.rs
+@@ -274,7 +274,7 @@
+     fn boot_accept(&self) -> Result<()> {
+         if self.pending_development(false)? { return Ok(()); }
+         let running = self.bundle(&Path::new(BUNDLES).join(self.release), false)?;
+-        firmware::managed(self.release, true)?;
++        firmware::managed_boot(self.release, true)?;
+         acceptance::accept(self.config, self.state, true, true, None, Some(&running))?;
+         Ok(())
+     }
+@@ -509,7 +509,7 @@
+         }
+         Command::Accept(_) => {
+             let running = session.bundle(&Path::new(BUNDLES).join(&release), false)?;
+-            firmware::managed(&release, false)?;
++            firmware::managed_boot(&release, false)?;
+             acceptance::accept(&config, &state, true, false, notified, Some(&running))?;
+         }
+         Command::Fallback(kind) => {
+--- a/src/kernel_update/firmware.rs
++++ b/src/kernel_update/firmware.rs
+@@ -127,20 +127,27 @@
+     video::import(release, &running, apply, open_super).map_err(|error| error.to_string())
+ }
+ 
++// Only acceptance of the actual running kernel may tolerate a verified absence.
++// The firmware owner checks the release again under its own lock.
++pub(super) fn managed_boot(release: &str, apply: bool) -> Result<()> {
++    require(release == device::running_release()?, "Boot firmware requires the running release")?;
++    managed_with_deadline(release, apply, None, true)
++}
++
+ pub(super) fn managed(release: &str, apply: bool) -> Result<()> {
+-    managed_with_deadline(release, apply, None)
++    managed_with_deadline(release, apply, None, false)
+ }
+ 
+-fn managed_with_deadline(release: &str, apply: bool, deadline: Option<Instant>) -> Result<()> {
++fn managed_with_deadline(release: &str, apply: bool, deadline: Option<Instant>, boot: bool) -> Result<()> {
+     const HELPER: &str = "/usr/libexec/uke-cdsp-pogo-firmware";
+     require(release_token(release), "Invalid kernel release")?;
+     if !required(release)? { return Ok(()); }
+     if apply {
+-        helper(HELPER, &["--prepare-target", release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
++        helper(HELPER, &[if boot { "--prepare-boot-target" } else { "--prepare-target" }, release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
+         remaining(deadline, FIRMWARE_TIMEOUT)?;
+         video_for_target(release, true)?;
+     }
+-    helper(HELPER, &["--verify-target", release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
++    helper(HELPER, &[if boot { "--verify-boot-target" } else { "--verify-target" }, release], remaining(deadline, FIRMWARE_TIMEOUT)?)?;
+     remaining(deadline, FIRMWARE_TIMEOUT)?;
+     video_for_target(release, false)
+ }
+@@ -163,7 +170,7 @@
+ ) -> std::result::Result<(), Error> {
+     let deadline = Some(Instant::now() + FIRMWARE_TIMEOUT);
+     if prepare_managed {
+-        managed_with_deadline(release, apply, deadline)?;
++        managed_with_deadline(release, apply, deadline, false)?;
+     }
+     color_with_deadline(release, running, private_color, apply, deadline)?;
+     if apply {
+--- /dev/null
++++ b/packaging/keep-windows-inside/metadata.json
+@@ -0,0 +1,13 @@
++{
++    "KPackageStructure": "KWin/Script",
++    "KPlugin": {
++        "Id": "keep-windows-inside",
++        "Name": "Keep windows inside the screen",
++        "Description": "Fits windows into the screen after a rotation and restores them when it is rotated back",
++        "License": "GPL-2.0-or-later",
++        "Version": "1.0.0",
++        "EnabledByDefault": false
++    },
++    "X-Plasma-API": "javascript",
++    "X-Plasma-MainScript": "code/main.js"
++}
+--- /dev/null
++++ b/packaging/keep-windows-inside/contents/code/main.js
+@@ -0,0 +1,86 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// KWin leaves normal windows where they were when the screen is rotated, so
++// they end up partly outside. Fit them into the work area after a change of
++// the screen geometry, and restore the earlier place when it changes back.
++const DELAY = 150; // ms; lets panels and maximised windows settle first
++const SETTLE = 1200; // ms; windows resize asynchronously on Wayland
++const places = new Map(); // window id -> screen key -> work-area offsets
++let pending = false;
++
++function managed(w) {
++    return w && !w.deleted && (w.normalWindow || w.dialog) && w.moveable
++        && !w.move && !w.resize && !w.fullScreen && w.maximizeMode === 0 && !w.tile;
++}
++function area(w) { return workspace.clientArea(KWin.MaximizeArea, w); }
++function key(w) {
++    const a = area(w);
++    return (w.output ? w.output.name : "") + ":" + Math.round(a.width) + "x" + Math.round(a.height);
++}
++function remember(w) {
++    if (pending || !managed(w))
++        return;
++    const id = String(w.internalId), g = w.frameGeometry, a = area(w);
++    if (a.width <= 0 || a.height <= 0) return;
++    if (!places.has(id))
++        places.set(id, new Map());
++    const history = places.get(id);
++    const screen = key(w);
++    history.delete(screen);
++    history.set(screen, { x: g.x - a.x, y: g.y - a.y, width: g.width, height: g.height });
++    if (history.size > 16) history.delete(history.keys().next().value);
++}
++function fit(w) {
++    if (!managed(w))
++        return;
++    const a = area(w), g = w.frameGeometry;
++    if (a.width <= 0 || a.height <= 0) return;
++    const history = places.get(String(w.internalId));
++    const saved = history && history.get(key(w));
++    let { x, y, width, height } = saved || g;
++    if (saved) { x += a.x; y += a.y; }
++    if (w.resizeable) {
++        width = Math.min(width, Math.max(a.width, w.minSize.width));
++        height = Math.min(height, Math.max(a.height, w.minSize.height));
++    } else {
++        width = g.width;
++        height = g.height;
++    }
++    // Top left wins when the window cannot be made small enough.
++    x = Math.max(a.x, Math.min(x, a.x + a.width - width));
++    y = Math.max(a.y, Math.min(y, a.y + a.height - height));
++    if (x !== g.x || y !== g.y || width !== g.width || height !== g.height)
++        w.frameGeometry = { x: x, y: y, width: width, height: height };
++}
++function all(f) { for (const w of workspace.windowList()) f(w); }
++
++const settled = new QTimer();
++settled.singleShot = true;
++settled.interval = SETTLE;
++settled.timeout.connect(() => {
++    pending = false;
++    all(remember);
++});
++
++const timer = new QTimer();
++timer.singleShot = true;
++timer.interval = DELAY;
++timer.timeout.connect(() => {
++    all(fit);
++    settled.start();
++});
++function changed() {
++    pending = true;
++    settled.stop();
++    timer.start();
++}
++function watch(w) {
++    w.interactiveMoveResizeFinished.connect(() => remember(w));
++    remember(w);
++}
++
++all(watch);
++workspace.windowAdded.connect(watch);
++workspace.windowRemoved.connect(w => places.delete(String(w.internalId)));
++workspace.virtualScreenGeometryChanged.connect(changed);
++workspace.screensChanged.connect(changed);
++changed(); // also fits windows that are outside when the script starts
