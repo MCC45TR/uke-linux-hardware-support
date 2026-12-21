@@ -111,6 +111,24 @@ PC.ScrollView {
                     onClicked: view.request("charge", [range.first.value, range.second.value], v => view.control.setCharge(v[0], v[1]))
                 }
             }
+            PC.Label {
+                objectName: "chargeMode"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: {
+                    switch (view.control.chargeMode) {
+                    case "turbo": return tr.i18n("Turbo charging")
+                    case "fast": return tr.i18n("Fast charging")
+                    case "standard": return tr.i18n("Standard charging")
+                    case "trickle": return tr.i18n("Trickle charging")
+                    case "charging": return tr.i18n("Charging speed unknown")
+                    case "full": return tr.i18n("Fully charged")
+                    case "discharging": return tr.i18n("On battery")
+                    case "not-charging": return tr.i18n("Not charging")
+                    default: return tr.i18n("Charging mode unavailable")
+                    }
+                }
+            }
             RowLayout {
                 Layout.fillWidth: true
                 PC.Label {

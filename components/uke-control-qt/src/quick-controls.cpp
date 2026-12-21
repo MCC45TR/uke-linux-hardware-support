@@ -42,6 +42,7 @@ class QuickControls : public QObject {
     Q_PROPERTY(QVariantMap panel READ get_panel NOTIFY changed)
     Q_PROPERTY(QVariantMap torch READ get_torch NOTIFY torchChanged)
     Q_PROPERTY(QVariantMap charge READ get_charge NOTIFY chargeChanged)
+    Q_PROPERTY(QString chargeMode READ chargeMode NOTIFY chargeModeChanged)
     Q_PROPERTY(int usb READ get_usb NOTIFY changed)
     Q_PROPERTY(int pen READ get_pen NOTIFY accessoriesChanged)
     Q_PROPERTY(bool keyboard READ get_keyboard NOTIFY accessoriesChanged)
@@ -151,6 +152,27 @@ class QuickControls : public QObject {
             emit changed();
         });
         emit changed();
+    }
+    static constexpr auto batteryPath = "/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat";
+    QString mode;
+    quint64 modeRequest = 0;
+    void setMode(const QString &value) {
+        ++modeRequest;
+        if (value == mode) return;
+        mode = value;
+        emit chargeModeChanged();
+    }
+    void readMode() {
+        auto call = QDBusMessage::createMethodCall("org.freedesktop.UPower", batteryPath,
+            "org.freedesktop.DBus.Properties", "Get");
+        call << QStringLiteral("org.freedesktop.UPower.Device") << QStringLiteral("UkeChargeMode");
+        auto *watch = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 3000), this);
+        connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch, request = ++modeRequest] {
+            QDBusPendingReply<QDBusVariant> reply = *watch;
+            watch->deleteLater();
+            if (request == modeRequest)
+                setMode(reply.isError() ? QString{} : reply.value().variant().toString());
+        });
     }
     void readCharge() {
         limits.reset(uke_qt_kernel_read_start(reinterpret_cast<const uint8_t *>("charging"), 8));
@@ -384,7 +406,23 @@ signals:
     void accessoriesChanged();
     void torchChanged();
     void chargeChanged();
+    void chargeModeChanged();
 private slots:
+    void modeChanged(const QString &interface, const QVariantMap &values, const QStringList &invalid) {
+        if (interface != "org.freedesktop.UPower.Device") return;
+        if (invalid.contains("UkeChargeMode")) {
+            setMode({});
+            readMode();
+        } else if (values.contains("UkeChargeMode")) {
+            setMode(values.value("UkeChargeMode").toString());
+        }
+    }
+    void batteryAdded(const QDBusObjectPath &path) {
+        if (path.path() == batteryPath) readMode();
+    }
+    void batteryRemoved(const QDBusObjectPath &path) {
+        if (path.path() == batteryPath) setMode({});
+    }
     void bluezChanged(const QString &interface, const QVariantMap &values, const QStringList &invalid) {
         if (interface == "org.bluez.Battery1" || (interface == "org.bluez.Device1" &&
             (values.contains("Connected") || values.contains("Name") || invalid.contains("Connected"))))
@@ -539,6 +577,7 @@ public:
     bool applying() const { return requestingKeyboard || changingVrr || setting || writingUsb || light || (limits && !charge.isEmpty()); }
     bool displayBusy() const { return query || applying(); }
     bool torchBusy() const { return readingTorch || light; }
+    QString chargeMode() const { return mode; }
     QuickControls() {
         connect(&cast, &uq::MiracastDiscovery::changed, this, &QuickControls::castChanged);
         screens.setInterval(180);
@@ -558,6 +597,20 @@ public:
         qDBusRegisterMetaType<Interfaces>();
         qDBusRegisterMetaType<Devices>();
         auto bus = QDBusConnection::systemBus();
+        const auto service = QStringLiteral("org.freedesktop.UPower");
+        bus.connect(service, batteryPath, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                    this, SLOT(modeChanged(QString,QVariantMap,QStringList)));
+        bus.connect(service, "/org/freedesktop/UPower", service, "DeviceAdded",
+                    this, SLOT(batteryAdded(QDBusObjectPath)));
+        bus.connect(service, "/org/freedesktop/UPower", service, "DeviceRemoved",
+                    this, SLOT(batteryRemoved(QDBusObjectPath)));
+        auto *power = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
+        connect(power, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &, const QString &, const QString &owner) {
+            setMode({});
+            if (!owner.isEmpty()) readMode();
+        });
+        readMode();
         cableUpdate.setInterval(450);
         cableUpdate.setSingleShot(true);
         connect(&cableUpdate, &QTimer::timeout, this, &QuickControls::readSession);

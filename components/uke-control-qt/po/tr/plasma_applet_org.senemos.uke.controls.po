@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.96.1\n"
+"Project-Id-Version: Uke Control Qt 1.99.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -219,3 +219,30 @@ msgstr "Başka bir parlaklık değişikliği bekliyor."
 
 msgid "Brightness profiles are unavailable."
 msgstr "Parlaklık profilleri kullanılamıyor."
+
+msgid "Turbo charging"
+msgstr "Turbo şarj"
+
+msgid "Fast charging"
+msgstr "Hızlı şarj"
+
+msgid "Standard charging"
+msgstr "Standart şarj"
+
+msgid "Trickle charging"
+msgstr "Düşük akımla şarj"
+
+msgid "Charging speed unknown"
+msgstr "Şarj oluyor, hız bilinmiyor"
+
+msgid "Fully charged"
+msgstr "Tam dolu"
+
+msgid "On battery"
+msgstr "Pille çalışıyor"
+
+msgid "Not charging"
+msgstr "Şarj olmuyor"
+
+msgid "Charging mode unavailable"
+msgstr "Şarj modu bilgisi yok"

@@ -35,6 +35,7 @@ Item {
         property bool usbBlocked: false
         property var panel: ({})
         property var torch: ({})
+        property string chargeMode: ""
         property var charge: ({})
         property int usb: 1
         property int pen: -2
@@ -71,6 +72,24 @@ Item {
             backend.pen = -2
             backend.calls = []
             waitForRendering(panel)
+        }
+        function test_chargeMode() {
+            panel.width = 320
+            const label = item("chargeMode")
+            const fallback = label.text
+            verify(fallback.length > 0)
+            const labels = new Set()
+            for (const mode of ["fast", "turbo", "standard", "trickle", "charging", "full", "discharging", "not-charging"]) {
+                backend.chargeMode = mode
+                verify(label.text.length > 0 && label.text !== fallback)
+                labels.add(label.text)
+            }
+            compare(labels.size, 8)
+            backend.chargeMode = "45W"
+            compare(label.text, fallback)
+            backend.chargeMode = ""
+            compare(label.text, fallback)
+            compare(backend.calls.length, 0)
         }
         function test_drag() {
             const range = item("limits")

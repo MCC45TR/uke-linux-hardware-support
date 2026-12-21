@@ -93,6 +93,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.99.0",
+      "date": "2026-12-21",
+      "summary": "Charging mode in Plasma",
+      "changes": [
+        "Check the charging mode above the charge limits in Uke Control. Fast charging and turbo charging appear only when reported by the system."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.98.1",
       "date": "2026-12-21",
       "summary": "Settings page transitions",
