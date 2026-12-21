@@ -50,3 +50,24 @@ diff --git a/src/bin/ukectl-cli/features.rs b/src/bin/ukectl-cli/features.rs
      } else {
          extended(Path::new(NODE), &words)?
      };
+diff --git a/src/ssc/wire.rs b/src/ssc/wire.rs
+--- a/src/ssc/wire.rs
++++ b/src/ssc/wire.rs
+@@ -12,6 +12,7 @@
+ pub(super) fn valid_type(name: &str) -> bool {
+     ["", "accel", "gyro", "mag", "ambient_light", "ambient_light_back", "ambient_light_back_strm",
+         "rgb", "cct_front", "cct_front_strm", "proximity", "sar", "hall", "oem_hall", "flicker", "sensor_temperature",
++        "screen_down", "eqm", "amd", "device_mode", "gyro_rot_matrix", "delta_angle",
+         "sar_sensor", "sar_algo", "sar_sensor_2", "sar_algo_1", "sig_motion", "persist_motion_detect",
+         "persist_stationary_detect", "device_orient", "tilt_to_wake", "pickup", "oem_step_counter",
+         "oem_step_detector", "stationary", "activity_recognition", "free_fall", "lift_detector",
+@@ -245,6 +246,9 @@
+         ];
+         assert_eq!(lookup("accel").unwrap(), expected);
+         assert!(lookup("factory_test").is_err());
++        for kind in ["screen_down", "eqm", "amd", "device_mode", "gyro_rot_matrix", "delta_angle"] {
++            assert!(lookup(kind).is_ok());
++        }
+         assert!(tlvs(&expected).is_ok());
+         for end in 0..expected.len() { assert!(tlvs(&expected[..end]).is_err()); }
+         assert!(fields(&[0x0a, 5, 1]).is_err());
