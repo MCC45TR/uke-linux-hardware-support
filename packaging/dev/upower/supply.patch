@@ -1,0 +1,40 @@
+--- a/src/linux/up-device-supply.c
++++ b/src/linux/up-device-supply.c
+@@ -573,6 +573,15 @@
+ 	up_device_supply_sibling_discovered_handle_wireless_status (device, sibling);
+ }
+ 
++/* Enumeration can precede the first successful property read. Test
++ * exported attributes for classification. Read live values at refresh. */
++static gboolean
++supply_exports_attr (const char *native_path, const char *attr)
++{
++	g_autofree gchar *path = g_build_filename (native_path, attr, NULL);
++	return g_file_test (path, G_FILE_TEST_IS_REGULAR);
++}
++
+ static UpDeviceKind
+ up_device_supply_guess_type (GUdevDevice *native,
+ 			     const char *native_path)
+@@ -592,6 +601,10 @@
+ 	if (g_ascii_strcasecmp (device_type, "battery") == 0) {
+ 		type = UP_DEVICE_KIND_BATTERY;
+ 
++	} else if (g_ascii_strcasecmp (device_type, "Wireless") == 0 &&
++		   supply_exports_attr (native_path, "online")) {
++		type = UP_DEVICE_KIND_LINE_POWER;
++
+ 	} else if (g_ascii_strcasecmp (device_type, "USB") == 0) {
+ 
+ 		/* USB supplies should have a usb_type attribute which we would
+@@ -602,8 +615,8 @@
+ 		 * As of May 2022, it is expected to be fixed in kernel 5.19.
+ 		 * https://patchwork.kernel.org/project/linux-input/patch/20220407115406.115112-1-hadess@hadess.net/
+ 		 */
+-		if (g_udev_device_has_sysfs_attr (native, "usb_type") &&
+-		    g_udev_device_has_sysfs_attr (native, "online"))
++		if (supply_exports_attr (native_path, "usb_type") &&
++		    supply_exports_attr (native_path, "online"))
+ 			type = UP_DEVICE_KIND_LINE_POWER;
+ 		else if (g_strstr_len (native_path, -1, "wacom_") != NULL)
+ 			type = UP_DEVICE_KIND_TABLET;
