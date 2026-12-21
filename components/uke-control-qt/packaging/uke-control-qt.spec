@@ -173,7 +173,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.des
 %check
 grep -Fq "sequences: [StandardKey.Quit]; onActivated: root.close()" src/qml/Main.qml
 msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
-test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 9
+test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 14
+for key in sar sar_sensor sar_algo pedometer device_orient tilt sig_motion persist_motion_detect persist_stationary_detect screen_down eqm amd device_mode gyro_rot_matrix; do
+    test "$(grep -Fc "SensorSwitch { sensorKey: \"$key\"" src/qml/SensorView.qml)" -eq 1
+done
 test -s %{buildroot}%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
 test -s %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/QuickControls/libuke_quick_controls.so
