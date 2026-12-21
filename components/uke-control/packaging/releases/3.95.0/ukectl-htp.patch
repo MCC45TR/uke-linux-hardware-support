@@ -1,0 +1,546 @@
+diff --git a/packaging/htp/49-uke-htp.rules b/packaging/htp/49-uke-htp.rules
+new file mode 100644
+index 00000000..4e4d93a0
+--- /dev/null
++++ b/packaging/htp/49-uke-htp.rules
+@@ -0,0 +1,8 @@
++polkit.addRule(function(action, subject) {
++    if (subject.local && subject.active &&
++        action.id === "org.freedesktop.systemd1.manage-units" &&
++        action.lookup("unit") === "uke-htp-prepare.service" &&
++        action.lookup("verb") === "start") {
++        return polkit.Result.YES;
++    }
++});
+diff --git a/packaging/htp/70-uke-htp.rules b/packaging/htp/70-uke-htp.rules
+new file mode 100644
+index 00000000..d56e2f69
+--- /dev/null
++++ b/packaging/htp/70-uke-htp.rules
+@@ -0,0 +1,2 @@
++# Seat access only for the non-secure CDSP, after the system service has verified the pair.
++SUBSYSTEM=="misc", KERNEL=="fastrpc-cdsp", TEST=="/run/uke-htp/verified", TAG+="uaccess"
+diff --git a/packaging/htp/launcher.rs b/packaging/htp/launcher.rs
+new file mode 100644
+index 00000000..6ac9fe24
+--- /dev/null
++++ b/packaging/htp/launcher.rs
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: MIT
++use super::*;
++use std::os::unix::fs::symlink;
++
++#[test]
++fn require_backend_and_nonempty_model_before_preparing_hardware() {
++    let rt = env::temp_dir().join(format!("uke-htp-test-{}", std::process::id()));
++    fs::create_dir(&rt).unwrap();
++    fs::create_dir(rt.join("bin")).unwrap();
++    fs::create_dir(rt.join("lib")).unwrap();
++    symlink("/usr/bin/true", rt.join("bin/llama-cli")).unwrap();
++    let model = rt.join("a model.gguf");
++    fs::write(&model, b"").unwrap();
++    let make = || llama("cli", rt.clone(), model.clone());
++    assert!(make().is_err());
++    fs::write(rt.join("lib/libggml-htp-v73.so"), b"test").unwrap();
++    assert!(make().is_err());
++    fs::write(&model, b"GGUF").unwrap();
++    let cmd = make().unwrap();
++    assert_eq!(cmd.get_program(), rt.join("bin/llama-cli"));
++    let args = cmd.get_args().collect::<Vec<_>>();
++    assert_eq!(args[1], model);
++    assert_eq!(args[3], "HTP0");
++    let paths = format!("/run/uke-htp;/run/uke-htp/cdsp;{}/lib", rt.display());
++    assert!(cmd
++        .get_envs()
++        .any(|(k, v)| k == "ADSP_LIBRARY_PATH" && v == Some(paths.as_ref())));
++    assert!(llama("server", rt.clone(), model.clone()).is_err());
++    fs::remove_dir_all(&rt).unwrap();
++}
++
++#[test]
++fn device_identity_must_match() {
++    let dir = env::temp_dir().join(format!("uke-dev-test-{}", std::process::id()));
++    fs::create_dir(&dir).unwrap();
++    let path = dir.join("dev");
++    let name = path.to_str().unwrap();
++    fs::write(&path, "1:3\n").unwrap();
++    assert!(endpoint("/dev/null", name));
++    assert!(!endpoint("/dev/zero", name));
++    fs::remove_dir_all(dir).unwrap();
++    assert!(!endpoint("/dev/null", name));
++}
+diff --git a/packaging/htp/tests.rs b/packaging/htp/tests.rs
+new file mode 100644
+index 00000000..c346dbb4
+--- /dev/null
++++ b/packaging/htp/tests.rs
+@@ -0,0 +1,60 @@
++// SPDX-License-Identifier: MIT
++use super::*;
++#[test]
++fn firmware_and_shell_must_be_a_complete_pair() {
++    assert!(admit(MAIN, DTB, SHELL, SIZE).is_ok());
++    for (main, dtb, shell, len) in [
++        ("unknown", DTB, SHELL, SIZE),
++        (MAIN, "other", SHELL, SIZE),
++        (MAIN, DTB, "other", SIZE),
++        (MAIN, DTB, SHELL, SIZE - 1),
++        (MAIN, DTB, SHELL, SIZE + 1),
++    ] {
++        assert!(admit(main, dtb, shell, len).is_err());
++    }
++}
++#[test]
++fn only_offline_can_be_started() {
++    assert!(needs_start("offline").unwrap());
++    assert!(!needs_start("running").unwrap());
++    for state in [
++        "crashed",
++        "stopped",
++        "detached",
++        "suspended",
++        "",
++        "offline running",
++    ] {
++        assert!(needs_start(state).is_err());
++    }
++}
++#[test]
++fn refuse_unapproved_boot_or_a_queued_slot_change() {
++    let mut status = serde_json::json!({
++        "current_slot":"a", "gpt_selected_slot":"a", "next_boot_slot":"a",
++        "kernel_approval":{"phase":"stable","accepted_kernel_verified":true,
++            "running_kernel_approved":true, "accepted_slot":"a"}
++    });
++    assert!(stable(&status));
++    status["next_boot_slot"] = "b".into();
++    assert!(!stable(&status));
++    status["next_boot_slot"] = "a".into();
++    status["kernel_approval"]["running_kernel_approved"] = false.into();
++    assert!(!stable(&status));
++    assert!(!stable(&serde_json::json!({})));
++}
++
++#[test]
++fn require_one_version_component_before_manifest_verification() {
++    assert!(versioned("7.3.9-59-unstable"));
++    assert!(versioned("7.3.9-59"));
++    for s in [
++        "../7.3.9-59",
++        "7.3.9-0",
++        "7.3.9-59-local",
++        "7.3.9-059",
++        "7.3-9",
++    ] {
++        assert!(!versioned(s));
++    }
++}
+diff --git a/packaging/htp/uke-htp-prepare.service b/packaging/htp/uke-htp-prepare.service
+new file mode 100644
+index 00000000..a94b6b6a
+--- /dev/null
++++ b/packaging/htp/uke-htp-prepare.service
+@@ -0,0 +1,18 @@
++[Unit]
++Description=Verify the Uke CDSP and prepare non-secure FastRPC
++After=uke-userdata-accept.service
++StartLimitIntervalSec=120
++StartLimitBurst=2
++
++[Service]
++Type=oneshot
++ExecStart=/usr/libexec/uke-control/uke-htp-prepare
++RemainAfterExit=yes
++TimeoutStartSec=45
++RuntimeDirectory=uke-htp
++RuntimeDirectoryMode=0755
++UMask=0022
++ProtectHome=yes
++ProtectSystem=full
++NoNewPrivileges=yes
++PrivateTmp=yes
+diff --git a/src/bin/uke-htp-prepare.rs b/src/bin/uke-htp-prepare.rs
+new file mode 100644
+index 00000000..9199897f
+--- /dev/null
++++ b/src/bin/uke-htp-prepare.rs
+@@ -0,0 +1,238 @@
++// SPDX-License-Identifier: MIT
++// Fixed, privileged CDSP preparation. Never run the application in this process.
++#[path = "../sha256.rs"]
++mod sha256;
++use sha256::sha256;
++use std::fs::{self, File, OpenOptions};
++use std::io::{Read, Write};
++use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
++use std::path::{Path, PathBuf};
++use std::process::{Command, Stdio};
++use std::time::{Duration, Instant};
++
++const MAIN: &str = "a09aef39a76724011483fc2450c2cdbf00b7bead7d35aedaa0ff0e91956d27e2";
++const DTB: &str = "e2d7230f7850c42e66a04087dd4b94256bc505943e12e86085620c734c177110";
++const SHELL: &str = "6d61152a5fe5932e3ef80223d55f610ad098f64510b0a0eb03c3a2ce73da32f1";
++const SIZE: usize = 1_306_416;
++type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
++// The firmware provider is authoritative for the release family and manifest.
++// Accept only a single versioned path component before consulting that provider.
++fn versioned(release: &str) -> bool {
++    let release = release.strip_suffix("-unstable").unwrap_or(release);
++    let Some((base, revision)) = release.split_once('-') else {
++        return false;
++    };
++    let mut parts = base.split('.');
++    let valid = |s: &str| {
++        !s.is_empty()
++            && s.bytes().all(|b| b.is_ascii_digit())
++            && (!s.starts_with('0') || s == "0")
++            && s.parse::<u32>().is_ok()
++    };
++    (0..3).all(|_| parts.next().is_some_and(valid))
++        && parts.next().is_none()
++        && valid(revision)
++        && revision != "0"
++}
++
++fn admit(main: &str, dtb: &str, shell: &str, len: usize) -> Result<()> {
++    if (main, dtb, shell, len) != (MAIN, DTB, SHELL, SIZE) {
++        return Err("unsupported CDSP metadata or shell".into());
++    }
++    Ok(())
++}
++
++fn needs_start(state: &str) -> Result<bool> {
++    match state {
++        "offline" => Ok(true),
++        "running" => Ok(false),
++        _ => Err("CDSP is not available for startup".into()),
++    }
++}
++
++fn stable(status: &serde_json::Value) -> bool {
++    let slot = &status["current_slot"];
++    let approval = &status["kernel_approval"];
++    matches!(slot.as_str(), Some("a" | "b"))
++        && slot == &status["next_boot_slot"]
++        && slot == &status["gpt_selected_slot"]
++        && slot == &approval["accepted_slot"]
++        && approval["phase"] == "stable"
++        && approval["accepted_kernel_verified"] == true
++        && approval["running_kernel_approved"] == true
++}
++
++fn boot() -> Result<()> {
++    let output = Command::new("/usr/bin/ukectl")
++        .args(["update", "status", "--json"])
++        .output()?;
++    if !output.status.success() || !stable(&serde_json::from_slice(&output.stdout)?) {
++        return Err("a stable accepted Uke boot is required".into());
++    }
++    Ok(())
++}
++
++fn provider() -> Result<PathBuf> {
++    let mut found = None;
++    for entry in fs::read_dir("/sys/class/remoteproc")? {
++        let rp = entry?.path().canonicalize()?;
++        if fs::read_to_string(rp.join("name"))?.trim() != "cdsp" {
++            continue;
++        }
++        if found.is_some()
++            || rp.join("device/of_node").canonicalize()?
++                != Path::new("/sys/firmware/devicetree/base/soc/remoteproc-cdsp@32300000")
++            || rp.join("device/driver").canonicalize()?
++                != Path::new("/sys/bus/platform/drivers/qcom_cliffs_cdsp_pas")
++            || fs::read_to_string(rp.join("firmware"))?.trim() != "qcom/uke/cdsp/cdsp.mdt"
++        {
++            return Err("unexpected CDSP provider".into());
++        }
++        found = Some(rp);
++    }
++    found.ok_or_else(|| "missing Uke CDSP".into())
++}
++
++fn shell_bytes() -> Result<Vec<u8>> {
++    let device = Path::new("/dev/disk/by-partlabel/dsp_a").canonicalize()?;
++    let meta = device.metadata()?;
++    if device.parent() != Some(Path::new("/dev")) || !meta.file_type().is_block_device() {
++        return Err("invalid DSP partition".into());
++    }
++    let path = PathBuf::from(format!(
++        "/sys/dev/block/{}:{}",
++        libc::major(meta.rdev()),
++        libc::minor(meta.rdev())
++    ))
++    .canonicalize()?;
++    let ufs = Path::new("/sys/bus/platform/devices/1d84000.ufshc").canonicalize()?;
++    if !path.starts_with(&ufs)
++        || !path.join("partition").exists()
++        || ufs.join("driver").canonicalize()? != Path::new("/sys/bus/platform/drivers/ufshcd-qcom")
++        || !fs::read_to_string(path.join("uevent"))?
++            .lines()
++            .any(|s| s == "PARTNAME=dsp_a")
++    {
++        return Err("unexpected DSP partition identity".into());
++    }
++    // debugfs opens read-only by default. No mount or whole partition copy.
++    let mut child = Command::new("/usr/bin/debugfs")
++        .args(["-R", "cat /cdsp/fastrpc_shell_unsigned_3"])
++        .arg(device)
++        .stdin(Stdio::null())
++        .stdout(Stdio::piped())
++        .spawn()?;
++    let mut bytes = Vec::with_capacity(SIZE + 1);
++    let read = child
++        .stdout
++        .take()
++        .unwrap()
++        .take((SIZE + 1) as u64)
++        .read_to_end(&mut bytes);
++    let result = child.wait()?;
++    if read? != SIZE || !result.success() {
++        return Err("could not read stock CDSP shell".into());
++    }
++    Ok(bytes)
++}
++
++fn prepare() -> Result<()> {
++    if unsafe { libc::geteuid() } != 0 || std::env::args_os().len() != 1 {
++        return Err("only the system HTP preparation service may run this command".into());
++    }
++    let board = fs::read("/sys/firmware/devicetree/base/compatible")?;
++    for id in [b"xiaomi,uke".as_slice(), b"qcom,sm7675"] {
++        if !board.split(|b| *b == 0).any(|part| part == id) {
++            return Err("expected Uke SM7675".into());
++        }
++    }
++    boot()?;
++    let rp = provider()?;
++    let start = needs_start(fs::read_to_string(rp.join("state"))?.trim())?;
++    let release = fs::read_to_string("/proc/sys/kernel/osrelease")?;
++    let release = release.trim();
++    if !versioned(release) {
++        return Err("unsupported kernel ABI".into());
++    }
++    let root = Path::new("/usr/lib/firmware");
++    if !fs::read_to_string("/sys/module/firmware_class/parameters/path")?
++        .trim()
++        .is_empty()
++    {
++        return Err("custom firmware search path".into());
++    }
++    for dir in [root.join("updates"), root.join("updates").join(release)] {
++        if dir.join("qcom/uke/cdsp").try_exists()? {
++            return Err("unverified CDSP override".into());
++        }
++    }
++    let fw = root.join(release).join("qcom/uke/cdsp");
++    let digest = |name| -> Result<String> { Ok(sha256(&fs::read(fw.join(name))?)?) };
++    let bytes = shell_bytes()?;
++    admit(
++        &digest("cdsp.mdt")?,
++        &digest("cdsp_dtb.mdt")?,
++        &sha256(&bytes)?,
++        bytes.len(),
++    )?;
++    if !Command::new("/usr/libexec/uke-cdsp-pogo-firmware")
++        .args(["--verify-target", release])
++        .status()?
++        .success()
++    {
++        return Err("managed firmware verification failed".into());
++    }
++    let dir = Path::new("/run/uke-htp");
++    let meta = dir.symlink_metadata()?;
++    if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
++        return Err("unsafe runtime directory".into());
++    }
++    let dir = dir.join("cdsp");
++    fs::create_dir(&dir)?;
++    let tmp = dir.join(".shell");
++    let mut output = OpenOptions::new()
++        .write(true)
++        .create_new(true)
++        .mode(0o644)
++        .open(&tmp)?;
++    output.write_all(&bytes)?;
++    drop(output);
++    fs::rename(tmp, dir.join("fastrpc_shell_unsigned_3"))?;
++    if start {
++        boot()?;
++        if provider()? != rp || !needs_start(fs::read_to_string(rp.join("state"))?.trim())? {
++            return Err("CDSP changed during preparation".into());
++        }
++        File::options()
++            .write(true)
++            .open(rp.join("state"))?
++            .write_all(b"start\n")?;
++    }
++    let deadline = Instant::now() + Duration::from_secs(8);
++    while !Path::new("/dev/fastrpc-cdsp").try_exists()? && Instant::now() < deadline {
++        std::thread::sleep(Duration::from_millis(100));
++    }
++    ukectl::firmware::cdsp_probe()?;
++    fs::write("/run/uke-htp/verified", b"cdsp\n")?;
++    // Also refresh the seat ACL if this endpoint predated verification.
++    if !Command::new("/usr/bin/udevadm")
++        .args([
++            "trigger",
++            "--action=change",
++            "--settle",
++            "/sys/class/misc/fastrpc-cdsp",
++        ])
++        .status()?
++        .success()
++    {
++        return Err("could not update the active seat".into());
++    }
++    Ok(())
++}
++fn main() -> Result<()> {
++    prepare()
++}
++
++#[cfg(test)]
++#[path = "../../packaging/htp/tests.rs"]
++mod tests;
+diff --git a/src/bin/uke-htp.rs b/src/bin/uke-htp.rs
+new file mode 100644
+index 00000000..82e02b57
+--- /dev/null
++++ b/src/bin/uke-htp.rs
+@@ -0,0 +1,135 @@
++// SPDX-License-Identifier: MIT
++// All application paths, libraries and arguments stay in the caller's process.
++use std::env;
++use std::ffi::OsString;
++use std::fs::{self, OpenOptions};
++use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
++use std::os::unix::process::CommandExt;
++use std::path::PathBuf;
++use std::process::Command;
++use std::time::Duration;
++
++type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
++const DIR: &str = "/run/uke-htp";
++const USAGE: &str = "Usage: uke-htp --check | cli [OPTIONS] | server [OPTIONS] | -- PROGRAM [ARGS]";
++fn llama(mode: &str, runtime: PathBuf, model: PathBuf) -> Result<Command> {
++    let rt = runtime.to_str().ok_or("invalid runtime path")?;
++    let exe = runtime.join(format!("bin/llama-{mode}"));
++    if !runtime.is_absolute()
++        || rt.contains([':', ';'])
++        || !exe.is_file()
++        || exe.metadata()?.mode() & 0o111 == 0
++        || !runtime.join("lib/libggml-htp-v73.so").is_file()
++    {
++        return Err("Set UKE_LLAMA_DIR to a llama.cpp runtime with the Hexagon v73 backend".into());
++    }
++    if !model.is_file() || fs::File::open(&model)?.metadata()?.len() == 0 {
++        return Err("Set UKE_MODEL to a readable GGUF model".into());
++    }
++    let mut cmd = Command::new(exe);
++    cmd.arg("-m")
++        .arg(model)
++        .args([
++            "--device", "HTP0", "-ngl", "99", "-t", "8", "-b", "256", "-ub", "64", "-fa", "on",
++        ])
++        .env("LD_LIBRARY_PATH", runtime.join("lib"))
++        .env("ADSP_LIBRARY_PATH", format!("{DIR};{DIR}/cdsp;{rt}/lib"))
++        .env("GGML_HEXAGON_FA_SELECT", "1")
++        .env("GGML_HEXAGON_MM_SELECT", "3");
++    Ok(cmd)
++}
++
++fn endpoint(device: &str, sysfs: &str) -> bool {
++    let Ok(fd) = OpenOptions::new()
++        .read(true)
++        .write(true)
++        .custom_flags(libc::O_NOFOLLOW)
++        .open(device)
++    else {
++        return false;
++    };
++    let Ok(info) = fd.metadata() else {
++        return false;
++    };
++    let number = info.rdev();
++    info.file_type().is_char_device()
++        && fs::read_to_string(sysfs)
++            .is_ok_and(|s| s.trim() == format!("{}:{}", libc::major(number), libc::minor(number)))
++}
++
++fn ready() -> bool {
++    let Ok(meta) = fs::symlink_metadata(format!("{DIR}/cdsp/fastrpc_shell_unsigned_3")) else {
++        return false;
++    };
++    meta.is_file()
++        && meta.uid() == 0
++        && meta.mode() & 0o022 == 0
++        && meta.len() == 1_306_416
++        && endpoint("/dev/dma_heap/system", "/sys/class/dma_heap/system/dev")
++        && endpoint("/dev/fastrpc-cdsp", "/sys/class/misc/fastrpc-cdsp/dev")
++}
++
++fn main() -> Result<()> {
++    // These getters have no pointer arguments.
++    if unsafe { libc::getuid() == 0 || libc::getuid() != libc::geteuid() } {
++        return Err("Run as the regular desktop user".into());
++    }
++    let mut args = env::args_os().skip(1);
++    let mode = args.next().ok_or(USAGE)?;
++    let command = match mode.to_str() {
++        Some("--help" | "-h") => {
++            println!("{USAGE}");
++            return Ok(());
++        }
++        Some("--check") if args.len() == 0 => None,
++        Some(mode @ ("cli" | "server")) => {
++            let home = PathBuf::from(env::var_os("HOME").ok_or("missing home directory")?);
++            let rt = env::var_os("UKE_LLAMA_DIR")
++                .map(PathBuf::from)
++                .unwrap_or_else(|| home.join("npu-runtime/llama-b13548"));
++            let model = env::var_os("UKE_MODEL")
++                .map(PathBuf::from)
++                .unwrap_or_else(|| home.join("Models/Qwen3-1.7B-Q4_0.gguf"));
++            Some(llama(mode, rt, model)?)
++        }
++        Some("--") => {
++            let prog = args.next().ok_or(USAGE)?;
++            if !PathBuf::from(&prog).is_absolute() || !PathBuf::from(&prog).is_file() {
++                return Err("Use an absolute application path".into());
++            }
++            let mut cmd = Command::new(prog);
++            let mut paths = OsString::from(format!("{DIR};{DIR}/cdsp"));
++            if let Some(extra) = env::var_os("ADSP_LIBRARY_PATH") {
++                paths.push(";");
++                paths.push(extra);
++            }
++            cmd.env("ADSP_LIBRARY_PATH", paths);
++            Some(cmd)
++        }
++        _ => return Err(USAGE.into()),
++    };
++    if !Command::new("/usr/bin/systemctl")
++        .args(["--no-ask-password", "start", "uke-htp-prepare.service"])
++        .status()?
++        .success()
++    {
++        return Err(
++            "CDSP preparation failed. Check the local session and uke-htp-prepare.service".into(),
++        );
++    }
++    for _ in 0..20 {
++        if ready() {
++            if let Some(mut cmd) = command {
++                return Err(cmd.args(args).exec().into());
++            }
++            println!("FastRPC and DMA heap are accessible. Inference has not been tested.");
++            return Ok(());
++        }
++        std::thread::sleep(Duration::from_millis(100));
++    }
++    Err("The non-secure CDSP or system DMA heap is unavailable to this session".into())
++}
++
++#[cfg(test)]
++#[path = "../../packaging/htp/launcher.rs"]
++mod tests;

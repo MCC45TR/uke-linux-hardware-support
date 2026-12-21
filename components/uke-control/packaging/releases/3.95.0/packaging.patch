@@ -1,0 +1,77 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.94.1
++%global uke_control_version 3.95.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -652,6 +652,8 @@
+ Source9944: ukectl-port-policy.patch
+ Source9945: ukectl-algorithms.patch
+ Source9946: ukectl-pogo-current.patch
++Source9947: ukectl-htp.patch
++Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1654,6 +1656,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9944})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9945})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9946})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9947})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ %build
+@@ -1993,6 +1996,12 @@
+ 
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
+ %install
++htp=%{_builddir}/ukectl/packaging/htp
++install -Dm755 %{_builddir}/ukectl/target/release/uke-htp %{buildroot}%{_bindir}/uke-htp
++install -Dm755 %{_builddir}/ukectl/target/release/uke-htp-prepare %{buildroot}%{_libexecdir}/uke-control/uke-htp-prepare
++install -Dm644 "$htp/uke-htp-prepare.service" %{buildroot}%{_unitdir}/uke-htp-prepare.service
++install -Dm644 "$htp/70-uke-htp.rules" %{buildroot}%{_udevrulesdir}/70-uke-htp.rules
++install -Dm644 "$htp/49-uke-htp.rules" %{buildroot}%{_datadir}/polkit-1/rules.d/49-uke-htp.rules
+ install -Dm755 %{SOURCE9921} %{buildroot}%{_libexecdir}/uke-control/firmware-import
+ install -Dm644 %{SOURCE9922} %{buildroot}%{_datadir}/uke-control/firmware/archives
+ install -Dm644 %{SOURCE9923} %{buildroot}%{_datadir}/uke-control/firmware/profiles
+@@ -3230,6 +3239,13 @@
+ bash %{_builddir}/uke-control-pogo-integration/packaging/check-pogo-integration.sh %{_builddir}/uke-control-pogo-integration %{buildroot} %{_builddir}/ukectl/target/release/uke-pogo-desktop
+ cd %{_builddir}/ukectl
+ cargo test --offline --target-dir target --lib pogo_auth:: -- --nocapture
++cargo test --offline --target-dir target --bin uke-htp --bin uke-htp-prepare
++udevadm verify %{buildroot}%{_udevrulesdir}/70-uke-htp.rules
++for item in %{_bindir}/uke-htp %{_libexecdir}/uke-control/uke-htp-prepare; do
++    readelf -h "%{buildroot}$item" | grep -F AArch64
++done
++cmp packaging/htp/49-uke-htp.rules %{buildroot}%{_datadir}/polkit-1/rules.d/49-uke-htp.rules
++cmp packaging/htp/uke-htp-prepare.service %{buildroot}%{_unitdir}/uke-htp-prepare.service
+ status=0
+ %{buildroot}/usr/libexec/uke-pogo-auth > pogo-auth-usage.txt 2>&1 || status=$?
+ test "$status" -eq 1
+@@ -5503,6 +5519,11 @@
+ fi
+ 
+ %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
++%{_bindir}/uke-htp
++%{_libexecdir}/uke-control/uke-htp-prepare
++%{_unitdir}/uke-htp-prepare.service
++%{_udevrulesdir}/70-uke-htp.rules
++%{_datadir}/polkit-1/rules.d/49-uke-htp.rules
+ %{_libexecdir}/uke-control/firmware-import
+ %{_datadir}/uke-control/firmware/archives
+ %{_datadir}/uke-control/firmware/profiles
+@@ -5899,6 +5920,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Dec 21 2026 Uke Linux Maintainers - 3.95.0-1
++- Prepare verified Uke FastRPC on demand for local Hexagon applications.
++
+ * Mon Dec 21 2026 Uke Linux Maintainers - 3.94.1-1
+ - Handle replacement pogo authentication requests and admit the Uke 7.3.9 bridge.
+ 
