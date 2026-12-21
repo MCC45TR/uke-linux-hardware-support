@@ -4,8 +4,11 @@
     {
       "version": "7.3.8 → 7.3.9",
       "date": "2026-12-18",
-      "summary": "Change power profiles under load, check battery capacity, adjust backlight transitions and preserve HLG in HEVC video",
+      "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
       "changes": [
+        "Read battery and charger data on POCO Pad X1 with ukectl battery firmware, including USB connector status and depth of discharge counters.",
+        "Turn individual motion and SAR sensors on or off with ukectl sensors features on POCO Pad X1.",
+        "Fixed Bluetooth controller startup and two device link errors during USB-C and power controller initialization.",
         "Switch from Performance to Power Saver in KDE Plasma while a Vulkan app is running on POCO Pad X1.",
         "Compare full charge capacity with design capacity on POCO Pad X1 using the read-only uke_capacity_soh_bp battery attribute (10000 = 100%).",
         "Set separate backlight wake and sleep times on POCO Pad X1 with ukectl display fade.",
