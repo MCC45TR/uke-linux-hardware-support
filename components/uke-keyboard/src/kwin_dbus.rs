@@ -46,6 +46,14 @@ struct IdleReclaim {
     deadline: Option<Instant>,
 }
 
+pub(crate) fn release_free_pages() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: glibc's allocator synchronizes its own arenas.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 impl IdleReclaim {
     fn update(&mut self, visible: bool, now: Instant) {
         if self.visible != visible {
@@ -808,11 +816,7 @@ pub(crate) fn start(
                 // Drain any reopen event before returning free pages. Keep
                 // live Qt objects and the dictionary warm across short hides.
                 if reclaim.take_due(Instant::now(), ready.memory_pressure) {
-                    #[cfg(all(target_os = "linux", target_env = "gnu"))]
-                    // SAFETY: glibc's allocator synchronizes its own arenas.
-                    unsafe {
-                        libc::malloc_trim(0);
-                    }
+                    release_free_pages();
                 }
                 if let Some(connection) = &bus {
                     if lock_probe.deadline.is_some_and(|due| Instant::now() >= due) {

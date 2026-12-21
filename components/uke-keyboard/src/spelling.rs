@@ -64,9 +64,23 @@ pub(crate) fn start(
                     words.push(prefix.to_owned());
                 }
                 publish(request, words);
-                // Release both dictionary representations after a typing pause.
-                let Ok(next) = rx.recv_timeout(Duration::from_secs(60)) else { break };
-                request = next;
+                // Seed-only predictions have no dictionary storage. Block
+                // indefinitely in the outer loop without arming a wakeup.
+                if !index.loaded() && checker.is_none() {
+                    break;
+                }
+                match rx.recv_timeout(Duration::from_secs(60)) {
+                    Ok(next) => request = next,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        // glibc can retain the large, fragmented Hunspell
+                        // allocation even after both destructors run. Release
+                        // free pages once, off the UI thread, before blocking.
+                        drop((checker, index));
+                        crate::kwin_dbus::release_free_pages();
+                        break;
+                    }
+                }
             }
         }
     }).ok()?;

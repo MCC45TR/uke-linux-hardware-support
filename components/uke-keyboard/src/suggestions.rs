@@ -141,6 +141,10 @@ impl WordIndex {
 }
 
 impl Suggestions {
+    pub(crate) fn loaded(&self) -> bool {
+        !self.words.ends.is_empty()
+    }
+
     pub(crate) fn select_language(&mut self, locale: &str) {
         if !self.dictionary.is_empty() && language(locale) != Some(self.dictionary.as_str()) {
             *self = Self::default();
@@ -181,7 +185,7 @@ impl Suggestions {
                 .and_then(|path| File::open(path).ok())
                 .and_then(|file| WordIndex::read(BufReader::new(file), name == "tr_TR").ok())
                 .unwrap_or_default();
-            if !self.words.ends.is_empty() {
+            if self.loaded() {
                 self.pressure = pressure_watch().ok();
             }
         }
