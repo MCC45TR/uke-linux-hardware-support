@@ -346,15 +346,14 @@ Item {
     onHoldEnabledChanged: if (!holdEnabled) cancelHold()
     onTerminalEditorChanged: clearModifiers()
     onShowModifiersChanged: if (!showModifiers) clearModifiers()
-    Component.onCompleted: Qt.callLater(collectKeys)
+    Component.onCompleted: collectKeys()
 
     onCurrentLayoutChanged: {
         clearModifiers()
         cancelHold()
-        layoutKeys = []
-        splitKeys = []
-        clipboardRow = null
-        Qt.callLater(collectKeys)
+        // Reserve the accessory slots before Qt lays out the first frame,
+        // including the inner Loader used by the symbol pages.
+        collectKeys()
     }
 
     Repeater {

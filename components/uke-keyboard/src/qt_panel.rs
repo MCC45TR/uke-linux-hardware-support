@@ -1338,7 +1338,7 @@ impl ffi::NativePanel {
             && let Some(surface) = session.surface.as_ref()
             && let Ok(mut input) = session.input.lock()
         {
-            input.set_dock_region(session.window as usize, surface, width, height, top);
+            input.set_dock_region(surface, width, height, top);
         }
     }
 

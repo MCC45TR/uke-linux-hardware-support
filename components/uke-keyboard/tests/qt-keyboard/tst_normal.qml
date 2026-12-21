@@ -26,6 +26,10 @@ Item {
                 findKeys(child)
         }
         function init() {
+            // Most cases drive an unpresented panel without KWin.
+            panel.slideToHide = false
+            panel.keyPreview = false
+            panel.showAlternativeHints = false
             panel.showArrows = false
             panel.showModifiers = false
             panel.showNumbers = false
@@ -44,6 +48,47 @@ Item {
             id: taps
             target: InputContext.inputEngine
             signalName: "virtualKeyClicked"
+        }
+
+        function test_defaultAppearance() {
+            panel.reloadAppearance()
+            verify(panel.slideToHide)
+            verify(!panel.keyPreview)
+            verify(!panel.showAlternativeHints)
+            verify(panel.plasmaPreferences.diacriticsPopupEnabled)
+            for (const percent of [20, 30, 42, 50]) {
+                compare(panel.dockSize(1280, 854, percent), Math.round(854 * percent / 100))
+                compare(panel.dockSize(854, 1280, percent), panel.dockSize(1280, 854, percent))
+            }
+        }
+
+        function test_symbolFirstFrame() {
+            panel.showNumbers = true
+            openKeyboard()
+            const kb = panel.inputPanel.keyboard
+            panel.clipboardAvailable = true
+            const clipboard = findChild(panel.contentItem, "open-keyboard-clipboard")
+            const frames = []
+            function geometry() {
+                const layout = kb.keyboardLayoutLoader.item?.item
+                if (!layout || !kb.symbolMode)
+                    return
+                frames.push(Array.from(layout.children, row => [row.x, row.y, row.width, row.height,
+                    ...Array.from(row.children, k => [k.x, k.y, k.width, k.height])]))
+            }
+            panel.frameSwapped.connect(geometry)
+            try {
+                kb.symbolMode = true
+                verify(clipboard.visible && clipboard.width > 0, "Reserve the clipboard slot synchronously")
+                tryVerify(() => frames.length > 0)
+                wait(100)
+                geometry()
+                compare(frames[0], frames[frames.length - 1])
+            } finally {
+                panel.frameSwapped.disconnect(geometry)
+                kb.symbolMode = false
+                panel.clipboardAvailable = false
+            }
         }
 
         function test_symbolDigitsOnce() {
@@ -75,6 +120,7 @@ Item {
         }
 
         function test_deferredTools() {
+            panel.showAlternativeHints = true
             compare(panel.modeMenu, null)
             compare(panel.optionsMenu, null)
             compare(panel.emojiMenu, null)
@@ -252,6 +298,7 @@ Item {
         }
 
         function test_stockPreview() {
+            panel.keyPreview = true
             openKeyboard()
             panel.clipboardAvailable = true
             for (const letter of ["a", "q", "z"]) {

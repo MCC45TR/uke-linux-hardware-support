@@ -191,8 +191,6 @@ pub struct KWinInput {
     #[cfg(feature = "qt-panel")]
     region_compositor: Option<WlCompositor>,
     #[cfg(feature = "qt-panel")]
-    dock_inset: Option<(usize, i32)>,
-    #[cfg(feature = "qt-panel")]
     blurred_windows: std::collections::HashMap<usize, SurfaceBlur>,
 }
 
@@ -230,8 +228,6 @@ impl KWinInput {
             #[cfg(feature = "qt-panel")]
             region_compositor: None,
             #[cfg(feature = "qt-panel")]
-            dock_inset: None,
-            #[cfg(feature = "qt-panel")]
             blurred_windows: Default::default(),
         })
     }
@@ -244,21 +240,17 @@ impl KWinInput {
     #[cfg(feature = "qt-panel")]
     pub(crate) fn set_dock_region(
         &mut self,
-        window: usize,
         surface: &WlSurface,
         width: i32,
         height: i32,
         top: i32,
     ) {
         // KWin positions an input panel by its input bounding box. Keep the
-        // original buffer origin and let Qt commit both regions with its frame.
+        // original buffer origin and let Qt commit the input region with its frame.
         // A single transparent row retains the role at the end of the slide.
         if width <= 0 || height <= 0 || top <= 0 {
-            self.dock_inset = None;
             surface.set_input_region(None);
-            if width <= 0 || height <= 0 || !self.blurred_windows.contains_key(&window) {
-                return;
-            }
+            return;
         }
         let handle = self.queue.handle();
         if self.region_compositor.is_none() {
@@ -270,16 +262,7 @@ impl KWinInput {
         let top = top.clamp(0, height - 1);
         let region = compositor.create_region(&handle, ());
         region.add(0, top, width, height - top);
-        if top > 0 {
-            surface.set_input_region(Some(&region));
-            self.dock_inset = Some((window, top));
-        }
-        if let Some(blur) = self.blurred_windows.get_mut(&window)
-            && &blur.surface == surface
-        {
-            blur.effect.set_blur_region(Some(&region));
-            blur.size = (width, height);
-        }
+        surface.set_input_region(Some(&region));
         region.destroy();
     }
 
@@ -322,9 +305,10 @@ impl KWinInput {
         });
         if blur.size != (width, height) {
             let region = compositor.create_region(&handle, ());
-            let top = self.dock_inset.filter(|&(id, _)| id == window)
-                .map_or(0, |(_, y)| y.clamp(0, height - 1));
-            region.add(0, top, width, height - top);
+            // KWin clips the effect to the input panel's moving frame.
+            // Applying the buffer's slide inset here as well would move
+            // the blur edge twice as far as the keys.
+            region.add(0, 0, width, height);
             blur.effect.set_blur_region(Some(&region));
             region.destroy();
             blur.size = (width, height);
@@ -701,10 +685,6 @@ impl KWinInput {
 
     pub fn forget_panel(&mut self) {
         self.panel = None;
-        #[cfg(feature = "qt-panel")]
-        {
-            self.dock_inset = None;
-        }
     }
 
     pub fn flush(&self) -> Result<(), WaylandError> {

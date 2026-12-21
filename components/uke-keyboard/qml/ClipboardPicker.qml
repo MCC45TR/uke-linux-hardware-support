@@ -218,7 +218,7 @@ Controls.Drawer {
             Controls.ToolButton {
                 objectName: "clipboard-reset"
                 visible: picker.filtering
-                icon.name: "edit-clear-locationbar-ltr"
+                icon.name: "edit-clear-locationbar-rtl"
                 icon.source: "icons/backspace.svg"
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Clear search")

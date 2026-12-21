@@ -24,7 +24,7 @@ ControlImpl.IconImage {
         case "keyboard-hide.svg": return "input-keyboard-virtual-hide"
         case "tab.svg": return "keyboard-tab"
         case "enter.svg": return "keyboard-enter"
-        case "backspace.svg": return "edit-clear-locationbar-ltr"
+        case "backspace.svg": return "edit-clear-locationbar-rtl"
         case "shift.svg": return "keyboard-shift"
         case "caps-lock.svg": return "keyboard-caps-locked"
         case "globe.svg": return "globe"

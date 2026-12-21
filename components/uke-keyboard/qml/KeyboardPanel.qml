@@ -73,8 +73,8 @@ Window {
     property bool blurBackground: false
     property int backgroundOpacity: 70
     property int keyOpacity: 20
-    property bool keyPreview: true
-    property bool slideToHide: false
+    property bool keyPreview: false
+    property bool slideToHide: true
     property bool dockPresented: false
     readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
     onSurfaceInUseChanged: nativePanel.setSurfaceInUse(surfaceInUse)
@@ -87,7 +87,7 @@ Window {
     property bool touchCorrection: true
     property bool showNumbers: false
     property bool showHomeEnd: false
-    property bool showAlternativeHints: true
+    property bool showAlternativeHints: false
     property string dockOutputName: ""
     property int offeredPanel: 0
     function trackDrawer() {
@@ -264,10 +264,15 @@ Window {
     readonly property real availableWidth: !sessionLocked && workWidth > 1 && workWidth < dockWidth
         ? workWidth - 1 : dockWidth
     readonly property real availableHeight: !sessionLocked && workHeight > 0 ? Math.min(dockHeight, workHeight) : dockHeight
+    // Use the same logical length in both orientations. The work area
+    // only caps the result when space is needed for the editor or pad.
+    function dockSize(width, height, percent) {
+        return Math.max(150, Math.round(Math.min(width, height) * percent / 100))
+    }
     readonly property int dockKeysHeight: sessionLocked
         ? LockGeometry.height(availableHeight, lockOutputHeight, lockClearance)
         : Math.max(1, Math.round(Math.min(availableHeight * 0.55 - mirrorPad.height,
-            Math.max(150, availableHeight * dockPercent / 100))))
+            dockSize(dockWidth, dockHeight, dockPercent))))
     readonly property int desiredWidth: Math.max(1, Math.min(availableWidth,
         sessionLocked || /^(DSI|eDP)/.test(dockOutputName) ? availableWidth : 1920))
     // A zero-sized window would start at Qt's default height.
@@ -292,7 +297,7 @@ Window {
         staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
         const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
         for (const name of toggles) {
-            const value = appearance.value(name, name === "touchCorrection" || name === "keyPreview" || name === "showAlternativeHints" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
+            const value = appearance.value(name, name === "touchCorrection" || name === "slideToHide" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
             panel[name] = value === true || value === "true"
         }
         for (const [name, fallback, min, max] of [["staticVolume", 35, 0, 100], ["staticTheme", 0, 0, 2], ["dockPercent", 30, 20, 50],
