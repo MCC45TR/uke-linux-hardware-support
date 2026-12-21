@@ -34,6 +34,15 @@ int main(int argc, char **argv) {
     if (qEnvironmentVariableIsSet("UKE_TEST_LEASE")) {
         QQuickRenderControl control;
         QQuickWindow panel(&control);
+        const auto name = qEnvironmentVariable("UKE_TEST_OUTPUT");
+        if (!name.isEmpty()) {
+            for (auto *screen : app.screens())
+                if (screen->name() == name)
+                    panel.setScreen(screen);
+            if (!panel.screen() || panel.screen()->name() != name
+                || panel.screen()->virtualSiblings().size() != 2)
+                return 45;
+        }
         panel.setGeometry(0, 0, 1280, 854);
         panel.contentItem()->setSize({1280, 854});
         const qreal scale = qEnvironmentVariable("QT_SCALE_FACTOR").toDouble();
@@ -73,7 +82,7 @@ int main(int argc, char **argv) {
         QPointingDevice device("Panel", 2223, QInputDevice::DeviceType::TouchScreen,
             QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 10, 0);
         Qpa::registerInputDevice(&device);
-        for (auto pos : {QPointF(102, 96), QPointF(640, 427), QPointF(1210, 780)}) {
+        for (auto pos : {QPointF(102, 96), QPointF(640, 427), QPointF(959.25, 213.25), QPointF(1210, 780)}) {
             Qpa::TouchPoint p;
             p.id = 1;
             p.area = QRectF(0, 0, 4, 4);
@@ -168,7 +177,7 @@ int main(int argc, char **argv) {
         return 6;
     frame(1420, {point(35, State::Released, 104)});
     frame(1500, {point(36, State::Pressed, 75)});
-    if (keys.down.size() != 8 || keys.positions.last().x() != 75)
+    if (keys.down.size() != 8 || !qFuzzyCompare(keys.positions.last().x(), qreal(75)))
         return 7;
     frame(1512, {point(36, State::Released, 75)});
     frame(1600, {point(37, State::Pressed, 101)});

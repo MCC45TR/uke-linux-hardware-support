@@ -221,7 +221,6 @@ class KeyContacts final : public QObject {
             }
         }
         const auto scale = keyInputScale(*window);
-        const QPointF origin = window->screen() ? window->screen()->geometry().topLeft() : QPoint();
         QList<Point> points;
         int release = -1;
         bool moved = false;
@@ -240,7 +239,7 @@ class KeyContacts final : public QObject {
             out.normalPosition = p.normalizedPosition();
             const auto ellipse = p.ellipseDiameters();
             out.area = QRectF(QPointF(), ellipse.isEmpty() ? QSizeF(4, 4) : ellipse * scale);
-            out.area.moveCenter(origin + (p.globalPosition() - origin) * scale);
+            out.area.moveCenter(keyNativePosition(*window, p.globalPosition(), scale));
             points.append(out);
             if (p.state() == State::Released)
                 ids.remove(p.id());

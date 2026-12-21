@@ -22,5 +22,23 @@ inline qreal keyInputScale(const QWindow &window) {
         return keyInputScale(screen->devicePixelRatio(), screen->handle()->devicePixelRatio());
     return window.devicePixelRatio();
 }
+
+// Qt selects the virtual sibling containing each global touch point when
+// mapping native coordinates to logical ones. Invert that choice for the
+// relay, including render-control windows spanning two differently scaled
+// outputs. In a gap Qt falls back to the window's own screen.
+inline QPointF keyNativePosition(const QWindow &window, QPointF global, qreal scale) {
+    auto *screen = window.screen();
+    if (!screen)
+        return global * scale;
+    if (!screen->geometry().contains(global.toPoint())) {
+        if (auto *other = screen->virtualSiblingAt(global.toPoint()); other && other->handle()) {
+            screen = other;
+            scale = keyInputScale(screen->devicePixelRatio(), screen->handle()->devicePixelRatio());
+        }
+    }
+    const QPointF origin = screen->geometry().topLeft();
+    return origin + (global - origin) * scale;
+}
 }
 #endif

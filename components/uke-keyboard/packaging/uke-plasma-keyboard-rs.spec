@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.34.3
+Version:        6.34.4
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -143,7 +143,11 @@ grep -A5 "^    InputTarget {" qml/KeyboardPanel.qml | grep -Fx "        parent: 
 qt_gui="$(pkg-config --variable=includedir Qt6Gui)/QtGui/$(pkg-config --modversion Qt6Gui)/QtGui"
 g++ -fPIC -std=c++20 -Isrc -I"$qt_gui" tests/key-contacts.cpp -o target/test-key-contacts $(pkg-config --cflags --libs Qt6Quick Qt6Test)
 echo '{"screens":[{"name":"DP-1","width":2648,"height":1490,"dpr":2}]}' >target/panel-screen.json
-for scale in 1 1.5 2.5; do
+echo '{"screens":[{"name":"DSI-1","width":1208,"height":806,"dpr":2},{"name":"DP-1","x":1208,"y":0,"width":2648,"height":1490,"dpr":2}]}' >target/panel-dual.json
+for scale in 1 1.25 1.45 1.5 2 2.25 2.5 2.65; do
+    for output in DSI-1 DP-1; do
+        QT_QPA_PLATFORM="offscreen:configfile=$PWD/target/panel-dual.json" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" UKE_TEST_OUTPUT="$output" UKE_TEST_LEASE=1 target/test-key-contacts
+    done
     QT_QPA_PLATFORM="offscreen:configfile=$PWD/target/panel-screen.json" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" UKE_TEST_LEASE=1 target/test-key-contacts
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" target/test-key-contacts
 done
@@ -189,6 +193,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.34.4-1
+- Map relayed key contacts using the output containing each point.
+- Check the two-screen layout with either output as the panel screen.
+
 * Sun Dec 20 2026 Uke Maintainers - 6.34.3-1
 - Keep the input target on the keyboard window when leasing the touch deck.
 - Accept all standard cancel shortcuts in the static keyboard dialog.
