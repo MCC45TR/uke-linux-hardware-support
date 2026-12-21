@@ -1,0 +1,29 @@
+--- a/uke-firmware-303040.spec
++++ b/uke-firmware-303040.spec
+@@ -8,7 +8,7 @@
+ Name: uke-firmware-303040
+ Obsoletes: uke-firmware <= 3.0.304.0-26.fc46
+ Version: 3.0.304.0
+-Release: 30%{?dist}
++Release: 31%{?dist}
+ Provides: uke-firmware = %{version}-%{release}
+ Provides: config(uke-firmware) = %{version}-%{release}
+ License: LicenseRef-Proprietary AND Apache-2.0 AND MIT AND CC0-1.0
+@@ -102,6 +102,7 @@
+ # Earlier Control RPMs own the helper and its transaction trigger.
+ Conflicts: uke-control < 3.5.0
+ Provides: uke-cdsp-pogo-firmware = 0.2-15%{?dist}
++Provides: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-cdsp-pogo-firmware%{?_isa} = 0.2-15%{?dist}
+ Obsoletes: uke-cdsp-pogo-firmware <= 0.2-14%{?dist}
+ Provides: uke-firmware-profiles = 1.2.1-1%{?dist}
+@@ -440,6 +441,9 @@
+ fi
+ 
+ %changelog
++* Mon Dec 21 2026 Uke Linux Maintainers - 3.0.304.0-31
++- Separate unprovisioned optional Uke CDSP firmware at boot from strict target verification.
++
+ * Sat Dec 19 2026 Uke Linux Maintainers - 3.0.304.0-28
+ - Build and install the managed firmware helper for the reviewed Dev kernel profiles.
+ - Declare the SoftISP colour-matrix offsets used by the existing profiles.

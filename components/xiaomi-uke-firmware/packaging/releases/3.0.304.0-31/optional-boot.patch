@@ -1,0 +1,187 @@
+--- a/src/managed_firmware/entry.rs
++++ b/src/managed_firmware/entry.rs
+@@ -22,7 +22,7 @@
+ const PROFILES: &str = "/usr/share/senemos/uke";
+ const MODULES: &str = "/usr/lib/modules";
+ const FIRMWARE: &str = "/usr/lib/firmware";
+-const USAGE: &str = "Usage: uke-cdsp-pogo-firmware --preflight | --preflight-auth | --inspect-stock | --provision-idle-current | --prepare-at-boot | --sync-installed | --prepare-target KERNEL_RELEASE | --verify-target KERNEL_RELEASE | --import KERNEL_RELEASE | --import-auth KERNEL_RELEASE";
++const USAGE: &str = "Usage: uke-cdsp-pogo-firmware --preflight | --preflight-auth | --inspect-stock | --provision-idle-current | --prepare-at-boot | --sync-installed | --prepare-boot-target KERNEL_RELEASE | --verify-boot-target KERNEL_RELEASE | --prepare-target KERNEL_RELEASE | --verify-target KERNEL_RELEASE | --import KERNEL_RELEASE | --import-auth KERNEL_RELEASE";
+ 
+ fn current_release() -> io::Result<String> {
+     let mut value = MaybeUninit::<libc::utsname>::uninit();
+@@ -88,7 +88,7 @@
+     Ok(lock)
+ }
+ 
+-fn sync(target: Option<&str>, verify_only: bool) -> io::Result<()> {
++fn sync(target: Option<&str>, verify_only: bool, policy: Policy) -> io::Result<()> {
+     require(unsafe { libc::geteuid() == 0 && libc::getuid() == 0 }, "Administrator authentication is required")?;
+     let _lock = lock()?;
+     let current = current_release()?;
+@@ -106,6 +106,24 @@
+         }
+     };
+     if targets.is_empty() { return Ok(()); }
++    if may_defer(policy, target, &current)? {
++        let mut empty = true;
++        for profile in &targets {
++            if !empty_target(Path::new(FIRMWARE), &profile.release)? { empty = false; break; }
++        }
++        if empty {
++            let (modem, _super_partition) = stock::open()?;
++            let fat = Fat::new(&modem.file, modem.size)?;
++            if super::images::optional_stock(&fat)? {
++                require(fs::read_to_string("/sys/module/firmware_class/parameters/path")?.trim().is_empty(),
++                    "Custom firmware search path prevents optional boot")?;
++                super::images::factory_mcu(Path::new(FIRMWARE).join("qcom/uke/nanosic/MCU_Upgrade.bin").as_path())?
++                    .ok_or_else(|| io::Error::other("Missing packaged MCU"))?;
++                eprintln!("Optional CDSP and pogo firmware unavailable for this stock build. No files published.");
++                return Ok(());
++            }
++        }
++    }
+     let idle = || require_idle(Path::new("/sys"), Path::new("/dev"), |path| sysfile(path, 64));
+     let root = Path::new(FIRMWARE);
+     if !verify_only {
+@@ -149,7 +167,7 @@
+     let parent = Path::new(FIRMWARE).join(&profile.release).join("qcom/uke");
+     for family in ["cdsp", "nanosic", "pogo-auth"] {
+         if !present(&parent.join(family))? {
+-            return sync(Some(&release), false);
++            return sync(Some(&release), false, Policy::Boot);
+         }
+     }
+     Ok(())
+@@ -168,11 +186,14 @@
+             Ok(())
+         }
+         [command] if command == "--inspect-stock" => inspect(),
+-        [command] if command == "--provision-idle-current" => sync(Some(&current_release()?), false),
++        [command] if command == "--provision-idle-current" => sync(Some(&current_release()?), false, Policy::Strict),
+         [command] if command == "--prepare-at-boot" => prepare_at_boot(),
+-        [command] if command == "--sync-installed" => sync(None, false),
++        [command] if command == "--sync-installed" => sync(None, false, Policy::Installed),
++        [command, release] if command == "--prepare-boot-target" || command == "--verify-boot-target" => {
++            sync(Some(&release.to_string_lossy()), command == "--verify-boot-target", Policy::Boot)
++        }
+         [command, release] if command == "--prepare-target" || command == "--verify-target" => {
+-            sync(Some(&release.to_string_lossy()), command == "--verify-target")
++            sync(Some(&release.to_string_lossy()), command == "--verify-target", Policy::Strict)
+         }
+         [command, path] if command == "--verify-cdsp-overlay" => {
+             validate_cdsp_override(&Directory::open(Path::new(path), false)?)
+@@ -190,3 +211,65 @@
+         Err(error) => { eprintln!("uke-cdsp-pogo-firmware: {error}"); 1 }
+     }
+ }
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Policy { Strict, Boot, Installed }
++
++fn may_defer(policy: Policy, target: Option<&str>, current: &str) -> io::Result<bool> {
++    match policy {
++        Policy::Strict => Ok(false),
++        Policy::Boot => {
++            require(target == Some(current), "Boot firmware check requires the running kernel")?;
++            Ok(true)
++        }
++        Policy::Installed => {
++            require(target.is_none(), "Unexpected explicit sync target")?;
++            Ok(true)
++        }
++    }
++}
++
++// Check every search root before treating an unsupported cohort as absent.
++// The unversioned factory MCU belongs to the RPM and is checked separately.
++fn empty_target(root: &Path, release: &str) -> io::Result<bool> {
++    for dir in [root.join("updates").join(release), root.join("updates"), root.join(release), root.to_owned()] {
++        let parent = dir.join("qcom/uke");
++        for family in ["cdsp", "nanosic", "pogo-auth"] {
++            if dir == root && family == "nanosic" { continue; }
++            let mut path = root.to_owned();
++            let candidate = parent.join(family);
++            for part in candidate.strip_prefix(root).unwrap().components() {
++                path.push(part);
++                if !present(&path)? { break; }
++                if fs::symlink_metadata(&path)?.file_type().is_symlink() { return Ok(false); }
++                if path == candidate { return Ok(false); }
++            }
++        }
++    }
++    Ok(true)
++}
++
++#[test]
++fn only_boot_and_automatic_sync_allow_absence() {
++    assert!(!may_defer(Policy::Strict, Some("current"), "current").unwrap());
++    assert!(may_defer(Policy::Boot, Some("next"), "current").is_err());
++    assert!(may_defer(Policy::Boot, Some("current"), "current").unwrap());
++    assert!(may_defer(Policy::Installed, None, "current").unwrap());
++    assert!(may_defer(Policy::Installed, Some("next"), "current").is_err());
++}
++
++#[test]
++fn published_files_and_overrides_prevent_deferral() {
++    let root = std::env::temp_dir().join(format!("uke-optional-{}", std::process::id()));
++    fs::create_dir(&root).unwrap();
++    assert!(empty_target(&root, "current").unwrap());
++    for file in ["current/qcom/uke/cdsp", "current/qcom/uke/pogo-auth", "current/qcom/uke/nanosic",
++        "updates/current/qcom/uke/cdsp", "updates/qcom/uke/cdsp", "qcom/uke/cdsp"] {
++        let path = root.join(file);
++        fs::create_dir_all(&path).unwrap();
++        assert!(!empty_target(&root, "current").unwrap());
++        fs::remove_dir(path).unwrap();
++    }
++    std::os::unix::fs::symlink(root.join("missing"), root.join("other")).unwrap();
++    assert!(!empty_target(&root, "other").unwrap());
++    fs::remove_dir_all(root).unwrap();
++}
+--- a/src/managed_firmware/images.rs
++++ b/src/managed_firmware/images.rs
+@@ -285,3 +285,46 @@
+         assert!(join(&mdt, payload).unwrap_err().to_string().contains("nine-part"));
+     }
+ }
++// An unfamiliar signed envelope is not a usable image. Recognise only the
++// known Uke program-table layouts. Never accept a mixed or half-known pair.
++fn optional_pair(main: &str, dtb: &str, tables: (&str, &str)) -> io::Result<bool> {
++    let field = |manifest: &[(&str, &'static str)], name| {
++        manifest.iter().find(|item| item.0 == name).unwrap().1
++    };
++    if StockCohort::from_mdt(main, dtb).is_ok() { return Ok(false); }
++    for pins in [RETAINED_CDSP, OS4_CDSP] {
++        require(main != field(pins, "cdsp.mdt") && dtb != field(pins, "cdsp_dtb.mdt"),
++            "Refusing mixed CDSP metadata")?;
++    }
++    require(tables == (field(OS4_CDSP, "cdsp.b00"), field(OS4_CDSP, "cdsp_dtb.b00")),
++        "Unknown CDSP program tables")?;
++    Ok(true)
++}
++
++pub(super) fn optional_stock(fat: &Fat<'_>) -> io::Result<bool> {
++    let main = fat.image_file("CDSP.MDT", MAXIMUM_MDT)?;
++    let dtb = fat.image_file("CDSP_DTB.MDT", MAXIMUM_MDT)?;
++    let pair = (digest(&main)?, digest(&dtb)?);
++    if StockCohort::from_mdt(&pair.0, &pair.1).is_ok() { return Ok(false); }
++    require(main.len() == 5084 && dtb.len() == 4044, "Unexpected CDSP metadata sizes")?;
++    let table = |bytes: &[u8]| {
++        let (offset, count) = mdt_table(bytes)?;
++        digest(&bytes[..offset + count * 32])
++    };
++    optional_pair(&pair.0, &pair.1, (&table(&main)?, &table(&dtb)?))
++}
++
++#[test]
++fn optional_only_for_two_unknown_envelopes_on_known_tables() {
++    let tables = (OS4_CDSP.iter().find(|v| v.0 == "cdsp.b00").unwrap().1,
++        OS4_CDSP.iter().find(|v| v.0 == "cdsp_dtb.b00").unwrap().1);
++    assert!(optional_pair("different", "other", tables).unwrap());
++    assert!(optional_pair("different", "other", (tables.0, "bad")).is_err());
++    for pins in [RETAINED_CDSP, OS4_CDSP] {
++        let main = pins.iter().find(|v| v.0 == "cdsp.mdt").unwrap().1;
++        let dtb = pins.iter().find(|v| v.0 == "cdsp_dtb.mdt").unwrap().1;
++        assert!(!optional_pair(main, dtb, tables).unwrap());
++        assert!(optional_pair(main, "other", tables).is_err());
++        assert!(optional_pair("other", dtb, tables).is_err());
++    }
++}
