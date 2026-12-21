@@ -36,7 +36,7 @@ static QVariant propertyOf(const QString &dest, const QString &path, const QStri
     QDBusReply<QDBusVariant> r = request(QDBusConnection::systemBus(), dest, path, props, "Get", {iface, name});
     return r.isValid() ? r.value().variant() : QVariant{};
 }
-static bool panelOnly() {
+static bool panelOnly(bool blanked) {
     bool builtIn = false;
     QDir drm("/sys/class/drm");
     for (const auto &name : drm.entryList({"card*-*"}, QDir::Dirs)) {
@@ -44,12 +44,13 @@ static bool panelOnly() {
         if (name.contains("-Writeback-")) continue;
         const auto status = bytes(stem + "status");
         if (name.contains("-DSI-")) {
-            builtIn = status == "connected" && bytes(stem + "enabled") == "enabled";
+            if (builtIn || !State::internalPanel(status, bytes(stem + "enabled"), blanked)) return false;
+            builtIn = true;
         } else if (status != "disconnected") return false;
     }
     return builtIn;
 }
-static bool localDisplay(bool &locked) {
+static bool localDisplay(bool &locked, bool blanked) {
     const auto lid = propertyOf(login, manager, login + ".Manager", "LidClosed");
     if (!lid.isValid() || lid.toBool()) return false;
     auto seat = propertyOf(login, manager + "/seat/seat0", login + ".Seat", "ActiveSession");
@@ -73,7 +74,7 @@ static bool localDisplay(bool &locked) {
     auto hint = get("LockedHint");
     locked = !hint.isValid() || hint.toBool();
     return uid == getuid() && get("Active").toBool() && get("Class").toString() == "user" &&
-           get("Type").toString() == "wayland" && panelOnly();
+           get("Type").toString() == "wayland" && panelOnly(blanked);
 }
 
 class MotionScreen final : public QObject {
@@ -107,10 +108,10 @@ class MotionScreen final : public QObject {
     }
     void confirm() {
         bool locked = true;
-        if (!State::reading(tilt()) || !localDisplay(locked)) return;
+        if (!State::reading(tilt())) return;
         const auto power = bytes("/sys/class/backlight/uke-backlight/bl_power");
         const auto brightness = bytes("/sys/class/backlight/uke-backlight/actual_brightness");
-        if (power.isEmpty() || brightness.isEmpty()) return;
+        if ((power != "0" && power != "4") || brightness.isEmpty() || !localDisplay(locked, power == "4")) return;
         const bool dark = power != "0" || brightness == "0";
         if (dark) {
             if (!lift) return;

@@ -3,6 +3,12 @@
 
 int main() {
     using M = uq::MotionState;
+    if (!M::internalPanel("connected", "disabled", true) ||
+        !M::internalPanel("connected", "enabled", false) ||
+        M::internalPanel("connected", "disabled", false) ||
+        M::internalPanel("disconnected", "disabled", true) ||
+        M::internalPanel("connected", "", true))
+        return 1;
     M state;
     if (state.update("vertical", 0) != M::Ignore ||
         state.update("face-down", 1000) != M::Release ||

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include <QByteArray>
 #include <QString>
 
 namespace uq {
@@ -8,6 +9,10 @@ public:
     enum Action { Ignore, Release, Confirm };
     static constexpr int flatMs = 900, settleMs = 550, cooldownMs = 12000;
     static constexpr int holdMs = 120000;
+    // DPMS off leaves the connected DSI panel disabled on Uke.
+    static bool internalPanel(const QByteArray &status, const QByteArray &enabled, bool blanked) {
+        return status == "connected" && (enabled == "enabled" || (blanked && enabled == "disabled"));
+    }
     static bool reading(const QString &t) {
         return t == "vertical" || t == "tilted-up";
     }
