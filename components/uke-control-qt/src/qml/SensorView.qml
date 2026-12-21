@@ -20,7 +20,11 @@ ColumnLayout {
     onCatalogChanged: Qt.callLater(choose)
     onSelectedIdChanged: if (currentPage) manager.selectSensor(selectedId)
     readonly property var features: backend.settings.sensorFeatures
-    onCurrentPageChanged: if (currentPage) {
+    // Refresh emits settings changes, so wait for the page binding to settle.
+    onCurrentPageChanged: if (currentPage) Qt.callLater(activateSensors)
+    function activateSensors() {
+        if (!currentPage)
+            return
         manager.selectSensor(selectedId)
         backend.settings.refreshSensorFeatures()
     }
