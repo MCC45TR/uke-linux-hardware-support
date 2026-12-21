@@ -57,6 +57,7 @@ ColumnLayout {
         Controls.ToolButton {
             objectName: "share-back"
             focusPolicy: Qt.NoFocus
+            icon.name: "arrow-left"
             icon.source: "icons/arrow-left.svg"
             Accessible.name: qsTr("Back to history")
             onClicked: share.picker.sharing = false

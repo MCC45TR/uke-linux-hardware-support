@@ -221,6 +221,10 @@ mod ffi {
         ) -> bool;
 
         #[qsignal]
+        #[cxx_name = "terminalContextChanged"]
+        fn terminal_context_changed(self: Pin<&mut NativePanel>, terminal: bool);
+
+        #[qsignal]
         #[cxx_name = "blurCapabilityChanged"]
         fn blur_capability_changed(self: Pin<&mut NativePanel>, available: bool);
 
@@ -2328,6 +2332,7 @@ unsafe fn attach_window(
     let mut previous_tools = (false, String::new());
     let mut previous_mirrored = false;
     let mut previous_blur = false;
+    let mut previous_terminal = false;
     let fitted = crate::static_laptop::session::fitted();
     let mut previous_static_generation = (0, 0);
     let mut inspected_context = None;
@@ -2350,6 +2355,7 @@ unsafe fn attach_window(
             glide,
             static_generation,
             blur,
+            terminal,
             key_events,
         ) = {
             let Ok(mut input) = pending.lock() else {
@@ -2394,6 +2400,7 @@ unsafe fn attach_window(
                     .map(|editor| editor.focus),
                 input.static_display_generation(),
                 input.blur_available(),
+                !session_locked && !hardware && input.terminal_editor(),
                 input.take_navigation_events(),
             )
         };
@@ -2410,6 +2417,10 @@ unsafe fn attach_window(
                     panel.as_mut().navigation_key(key, pressed);
                 }
             });
+        }
+        if previous_terminal != terminal {
+            previous_terminal = terminal;
+            let _ = owner.queue(move |panel| panel.terminal_context_changed(terminal));
         }
         if previous_blur != blur {
             previous_blur = blur;

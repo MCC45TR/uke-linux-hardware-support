@@ -42,6 +42,9 @@ use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
 #[cfg(feature = "qt-panel")]
 use wayland_client::protocol::wl_seat::WlSeat;
 
+#[cfg(feature = "qt-panel")]
+mod terminal;
+
 mod protocol {
     use wayland_client;
     use wayland_client::protocol::*;
@@ -103,6 +106,8 @@ struct ActiveContext {
     #[cfg(feature = "qt-panel")]
     glide_allowed: bool,
     #[cfg(feature = "qt-panel")]
+    purpose: u32,
+    #[cfg(feature = "qt-panel")]
     navigation_keyboard: Option<WlKeyboard>,
     surrounding: Option<SurroundingText>,
 }
@@ -153,6 +158,8 @@ struct State {
     #[cfg(feature = "qt-panel")]
     window_placement: Option<WindowPlacement>,
     #[cfg(feature = "qt-panel")]
+    active_window: Option<OrgKdePlasmaWindow>,
+    #[cfg(feature = "qt-panel")]
     blur_available: bool,
     #[cfg(feature = "qt-panel")]
     navigation: (bool, bool),
@@ -197,6 +204,12 @@ impl KWinInput {
         let output_registry = globals.bind(&queue.handle(), 21..=26, ()).ok();
         #[cfg(feature = "qt-panel")]
         let blur_manager = globals.bind(&queue.handle(), 1..=1, ()).ok();
+        #[cfg(feature = "qt-panel")]
+        let window_manager = if *GREETER {
+            None
+        } else {
+            globals.bind(&queue.handle(), 21..=21, ()).ok()
+        };
         Ok(Self {
             _input_method: input_method,
             panel: None,
@@ -211,7 +224,7 @@ impl KWinInput {
             #[cfg(feature = "qt-panel")]
             output_manager: None,
             #[cfg(feature = "qt-panel")]
-            window_manager: None,
+            window_manager,
             #[cfg(feature = "qt-panel")]
             blur_manager,
             #[cfg(feature = "qt-panel")]
@@ -1026,12 +1039,15 @@ impl Dispatch<OrgKdePlasmaWindowManagement, ()> for State {
         _: &Connection,
         queue: &QueueHandle<Self>,
     ) {
-        if let Some(placement) = &mut state.window_placement
-            && let org_kde_plasma_window_management::Event::WindowWithUuid { uuid, .. } = event
-        {
-            placement.watch(uuid, |id| {
-                manager.get_window_by_uuid(id.into(), queue, id.into())
-            });
+        if let org_kde_plasma_window_management::Event::WindowWithUuid { uuid, .. } = event {
+            if !*GREETER {
+                manager.get_window_by_uuid(uuid.clone(), queue, terminal::Application::default());
+            }
+            if let Some(placement) = &mut state.window_placement {
+                placement.watch(uuid, |id| {
+                    manager.get_window_by_uuid(id.into(), queue, String::from(id))
+                });
+            }
         }
     }
 }
@@ -1052,7 +1068,7 @@ impl Dispatch<OrgKdePlasmaStackingOrder, OrgKdePlasmaWindowManagement> for State
             match event {
                 org_kde_plasma_stacking_order::Event::Window { uuid } => {
                     placement.watch(uuid, |id| {
-                        manager.get_window_by_uuid(id.into(), queue, id.into())
+                        manager.get_window_by_uuid(id.into(), queue, String::from(id))
                     });
                 }
                 org_kde_plasma_stacking_order::Event::Done => placement.snapshot = None,
@@ -1311,6 +1327,8 @@ impl Dispatch<ZwpInputMethodV1, ()> for State {
                     #[cfg(feature = "qt-panel")]
                     glide_allowed: false,
                     #[cfg(feature = "qt-panel")]
+                    purpose: 0,
+                    #[cfg(feature = "qt-panel")]
                     navigation_keyboard: None,
                     surrounding: None,
                 });
@@ -1383,6 +1401,7 @@ impl Dispatch<ZwpInputMethodContextV1, ()> for State {
                 }
                 #[cfg(feature = "qt-panel")]
                 {
+                    active.purpose = purpose;
                     active.glide_allowed =
                         active.field == FocusedField::Text && matches!(purpose, 0 | 1 | 7);
                 }

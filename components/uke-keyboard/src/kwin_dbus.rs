@@ -755,7 +755,7 @@ pub(crate) fn start(
                                 let _ = connection.channel().send(message);
                             }
                         } else if let PanelRequest::RecoverLockDock(focus) = request {
-                            if !dock_requests.dismissed && dock_requests.recovered != Some(focus)
+                            if !dock_requests.blocks(focus) && dock_requests.recovered != Some(focus)
                                 && !floating.load(Ordering::Acquire)
                                 && !physical.load(Ordering::Acquire)
                                 && matches!(session_lock_state(connection), Ok((true,)))
@@ -768,16 +768,13 @@ pub(crate) fn start(
                                 lock_retry = Some((focus, Instant::now() + Duration::from_millis(150)));
                             }
                         } else {
-                            if dock_requests.dismissed && matches!(request, PanelRequest::Open(_) | PanelRequest::OpenDock(_) | PanelRequest::OpenTools(_)) {
-                                continue;
-                            }
                             if matches!(request, PanelRequest::Open(_) | PanelRequest::OpenDock(_))
                             {
                                 refresh_presentation = true;
                             }
                             if !static_session.as_ref().is_some_and(StaticSession::active) {
                                 let _ = send_request(&proxy, &input, &physical, &floating, request, &mut dock_requests);
-                                if dock_requests.dismissed {
+                                if dock_requests.dismissed.is_some() {
                                     lock_retry = None;
                                 }
                             }
@@ -871,7 +868,7 @@ pub(crate) fn start(
                     publish(PanelUpdate::StaticAvailable(available));
                 }
                 if let Some(connection) = &bus {
-                    if retry_open && !dock_requests.dismissed
+                    if retry_open
                         && !static_session.as_ref().is_some_and(StaticSession::active)
                         && let Some(focus) = input.upgrade().and_then(|input| {
                             let input = input.lock().ok()?;
@@ -908,7 +905,7 @@ pub(crate) fn start(
                 {
                     lock_retry = None;
                     if let Some(connection) = &bus
-                        && !dock_requests.dismissed && dock_requests.recovered == Some(focus)
+                        && !dock_requests.blocks(focus) && dock_requests.recovered == Some(focus)
                         && !physical.load(Ordering::Acquire)
                         && !floating.load(Ordering::Acquire)
                         && is_current(&input, focus, true)
@@ -1638,13 +1635,44 @@ fn refresh_layouts(
     }
 }
 
-// A renewed text context is not a request to undo a manual hide. KWin
-// can still show its mapped panel on a field tap or an explicit show button.
-// The same rule applies in the desktop, effects, and lock screen.
+// A desktop dismissal belongs to one activation. The locker can create a
+// new context without a tap during authentication, so let KWin reopen it.
+enum Dismissal {
+    Editor(FocusToken),
+    LockScreen,
+}
+
 #[derive(Default)]
 struct DockRequests {
-    dismissed: bool,
+    dismissed: Option<Dismissal>,
     recovered: Option<FocusToken>,
+}
+
+impl DockRequests {
+    fn blocks(&self, focus: FocusToken) -> bool {
+        match self.dismissed {
+            Some(Dismissal::Editor(previous)) => previous == focus,
+            Some(Dismissal::LockScreen) => true,
+            None => false,
+        }
+    }
+}
+
+#[test]
+fn dismissal_expires_on_new_desktop_focus_but_not_lock_recovery() {
+    let mut input = crate::input::InputContext::default();
+    let first = input.activate();
+    let mut dock = DockRequests::default();
+    dock.dismissed = Some(Dismissal::Editor(first));
+    input.set_serial(first, 2);
+    assert!(dock.blocks(first));
+    input.deactivate(first);
+    let next = input.activate();
+    assert!(!dock.blocks(next));
+    dock.dismissed = Some(Dismissal::LockScreen);
+    assert!(dock.blocks(input.activate()));
+    dock.dismissed = None;
+    assert!(!dock.blocks(next));
 }
 
 fn dispatch_messages(
@@ -1807,7 +1835,7 @@ fn dispatch_messages(
                     let visible = panel_visible(bus);
                     dock_requests.recovered = None;
                     if visible {
-                        dock_requests.dismissed = false;
+                        dock_requests.dismissed = None;
                     }
                     publish(PanelUpdate::DockVisibility(visible));
                     refresh_mirror = true;
@@ -1905,6 +1933,12 @@ fn send_request(
     request: PanelRequest,
     dock: &mut DockRequests,
 ) -> Result<(), dbus::Error> {
+    // Apply the same rule to queued requests and D-Bus activation retries.
+    match &request {
+        PanelRequest::Open(focus) | PanelRequest::OpenDock(focus) | PanelRequest::OpenTools(focus)
+            if dock.blocks(*focus) => return Ok(()),
+        _ => (),
+    }
     let current = match &request {
         PanelRequest::Refresh(focus) => is_current(input, *focus, false),
         PanelRequest::Open(focus)
@@ -1936,8 +1970,16 @@ fn send_request(
                 && is_current(input, focus, true) =>
         {
             // A stale focus or a failed D-Bus call must not suppress recovery.
+            let dismissal = if desktop_unlocked(proxy.connection) {
+                Dismissal::Editor(focus)
+            } else {
+                Dismissal::LockScreen
+            };
+            if !is_current(input, focus, true) {
+                return Ok(());
+            }
             proxy.set(INTERFACE, "active", false)?;
-            dock.dismissed = true;
+            dock.dismissed = Some(dismissal);
             dock.recovered = None;
             Ok(())
         }

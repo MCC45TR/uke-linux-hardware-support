@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.34.4
+Version:        6.35.0
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -101,7 +101,7 @@ for model in config.json tokenizer.json model.gguf model-tr.gguf melfilters.byte
 done
 install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
 install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
-install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey}.qml %{buildroot}%{_datadir}/%{name}/
+install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey,KeyboardIcon}.qml %{buildroot}%{_datadir}/%{name}/
 install -Dpm0644 qml/GridSearch.qml %{buildroot}%{_datadir}/%{name}/GridSearch.qml
 install -Dpm0644 qml/EffectKeyboardSurface.qml %{buildroot}%{_datadir}/%{name}/EffectKeyboardSurface.qml
 install -Dpm0644 qml/BackgroundBlur.qml %{buildroot}%{_datadir}/%{name}/BackgroundBlur.qml
@@ -193,6 +193,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.35.0-1
+- Reopen the dock on new editor focus, follow the icon theme and show Tab and Ctrl in terminals.
+
 * Mon Dec 21 2026 Uke Maintainers - 6.34.4-1
 - Map relayed key contacts using the output containing each point.
 - Check the two-screen layout with either output as the panel screen.

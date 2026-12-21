@@ -1,6 +1,6 @@
 [package]
 name = "uke-keyboard"
-version = "6.34.4"
+version = "6.35.0"
 edition = "2024"
 license = "MIT"
 publish = false

@@ -181,6 +181,7 @@ Window {
                 Controls.ToolButton {
                     objectName: "leave-static-keyboard"
                     text: qsTr("Normal keyboard")
+                    icon.name: "input-keyboard-virtual"
                     icon.source: "icons/keyboard-dock.svg"
                     focusPolicy: Qt.NoFocus
                     onClicked: tablet.normalRequested()
@@ -218,14 +219,16 @@ Window {
                     id: settingsButton
                     objectName: "static-settings"
                     Accessible.name: qsTr("Settings")
+                    icon.name: "configure"
                     icon.source: "icons/settings.svg"
                     display: Controls.AbstractButton.IconOnly
                     focusPolicy: Qt.NoFocus
                     onClicked: tablet.settingsRequested()
                     onPressAndHold: tablet.optionsRequested(this)
-                    Image {
+                    KeyboardIcon {
                         visible: tablet.privateTyping && !tablet.touchLayout
-                        source: "icons/private-typing.svg"
+                        fallback: "icons/private-typing.svg"
+                        color: palette.buttonText
                         width: 14
                         height: width
                         anchors.top: parent.top

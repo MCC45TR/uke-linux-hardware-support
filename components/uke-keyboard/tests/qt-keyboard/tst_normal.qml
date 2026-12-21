@@ -921,6 +921,41 @@ Item {
             panel.clipboardAvailable = false
         }
 
+        function test_terminalKeys() {
+            openKeyboard()
+            panel.showTab = false
+            panel.showModifiers = false
+            const find = name => findChild(panel.contentItem, name)
+            const tab = find("normal-navigation-" + Qt.Key_Tab)
+            const ctrl = find("normal-control-key")
+            const alt = find("normal-alt-key")
+            verify(!tab.visible && !ctrl.visible && !alt.visible)
+            panel.nativeBridge.terminalContextChanged(true)
+            tryVerify(() => tab.visible && ctrl.visible && !alt.visible)
+            verify(!panel.showModifiers && !panel.showTab)
+            panel.nativeBridge.privacyContextChanged(true, false)
+            tryVerify(() => !tab.visible && !ctrl.visible)
+            panel.nativeBridge.privacyContextChanged(false, false)
+            tryVerify(() => tab.visible && ctrl.visible)
+            const symbol = findChild(tab, "keyboard-symbol")
+            verify(symbol !== null)
+            compare(symbol.name, "keyboard-tab")
+            tryCompare(symbol, "status", Image.Ready)
+            const hide = find("keyboard-hide-icon")
+            compare(hide.name, "input-keyboard-virtual-hide")
+            tryCompare(hide, "status", Image.Ready)
+            mouseClick(ctrl)
+            verify(ctrl.checked)
+            panel.nativeBridge.terminalContextChanged(false)
+            tryVerify(() => !tab.visible && !ctrl.visible && !ctrl.checked)
+            panel.showModifiers = true
+            panel.nativeBridge.terminalContextChanged(true)
+            tryVerify(() => tab.visible && ctrl.visible && alt.visible)
+            panel.nativeBridge.terminalContextChanged(false)
+            tryVerify(() => !tab.visible && ctrl.visible && alt.visible)
+            panel.showModifiers = false
+        }
+
         function test_integratedRows() {
             openKeyboard()
             panel.showTab = true

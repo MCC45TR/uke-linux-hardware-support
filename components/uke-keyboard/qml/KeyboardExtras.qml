@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.impl as ControlImpl
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
 
@@ -13,6 +12,7 @@ Item {
     required property bool showArrows
     required property bool showTab
     required property bool showModifiers
+    property bool terminalEditor: false
     required property bool showHints
     required property bool blurred
     required property real keyOpacity
@@ -80,9 +80,9 @@ Item {
     property bool offerPin: false
     signal pinRequested()
     readonly property bool spaceAccessories: normalMode && !!spaceKey && showArrows
-    readonly property bool reserveTab: normalMode && showTab && !!clipboardRow && !!shiftKey
+    readonly property bool reserveTab: normalMode && (showTab || terminalEditor) && !!clipboardRow && !!shiftKey
     readonly property var modifierAnchor: languageKey || spaceKey
-    readonly property bool reserveModifiers: normalMode && showModifiers && !!modifierAnchor
+    readonly property bool reserveModifiers: normalMode && (showModifiers || terminalEditor) && !!modifierAnchor
     readonly property int bottomUnit: Math.max(1, Math.round(area.width / (showModifiers && showArrows ? 15 : 12)))
 
     function collectKeys() {
@@ -344,6 +344,7 @@ Item {
 
     onNormalModeChanged: if (!normalMode) { clearModifiers(); cancelHold() }
     onHoldEnabledChanged: if (!holdEnabled) cancelHold()
+    onTerminalEditorChanged: clearModifiers()
     onShowModifiersChanged: if (!showModifiers) clearModifiers()
     Component.onCompleted: Qt.callLater(collectKeys)
 
@@ -552,7 +553,7 @@ Item {
         when: extras.reserveTab
     }
 
-    PanelKey {
+    NormalKey {
         objectName: "normal-navigation-" + Qt.Key_Tab
         parent: extras.area.parent
         readonly property point origin: extras.keyPosition(extras.shiftKey, parent, extras.keyboard)
@@ -562,10 +563,10 @@ Item {
         height: extras.clipboardRow?.height ?? 0
         z: 2
         visible: extras.reserveTab
-        panelDelegate: extras.labelStyle
         text: qsTr("Tab")
-        blurred: extras.blurred
-        keyOpacity: extras.keyOpacity
+        Accessible.name: text
+        symbol: "icons/tab.svg"
+        surfaceOpacity: extras.blurred ? extras.keyOpacity : 1
         onPressed: extras.nativePanel.beginKey()
         onClicked: extras.activateKey(Qt.Key_Tab, "")
         onCanceled: extras.nativePanel.cancelKey()
@@ -590,7 +591,7 @@ Item {
     Binding {
         target: extras.modifierAnchor?.Layout ?? null
         property: "leftMargin"
-        value: 2 * extras.bottomUnit
+        value: (extras.showModifiers ? 2 : 1) * extras.bottomUnit
         when: extras.reserveModifiers
     }
     Row {
@@ -603,7 +604,7 @@ Item {
         z: 2
         visible: extras.reserveModifiers
         ModifierKey { objectName: "normal-control-key"; text: "Ctrl"; controlKey: true; checked: extras.control }
-        ModifierKey { objectName: "normal-alt-key"; text: "Alt"; controlKey: false; checked: extras.alt }
+        ModifierKey { objectName: "normal-alt-key"; visible: extras.showModifiers; text: "Alt"; controlKey: false; checked: extras.alt }
     }
 
     // A status icon only. Keep the row geometry stable when a field changes
@@ -619,12 +620,11 @@ Item {
         visible: extras.reservePrivate
         Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("Private typing · Suggestions, clipboard and dictation are off")
-        ControlImpl.ColorImage {
+        KeyboardIcon {
             anchors.centerIn: parent
             width: Math.min(22, parent.width * 0.6, parent.height * 0.5)
             height: width
-            sourceSize: Qt.size(width, height)
-            source: "icons/private-typing.svg"
+            fallback: "icons/private-typing.svg"
             color: clipboardKey.palette.buttonText
         }
     }

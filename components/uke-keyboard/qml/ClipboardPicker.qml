@@ -199,6 +199,7 @@ Controls.Drawer {
             spacing: 0
             Controls.ToolButton {
                 objectName: "close-clipboard"
+                icon.name: "window-close"
                 icon.source: "icons/close.svg"
                 Accessible.name: qsTr("Close clipboard")
                 focusPolicy: Qt.NoFocus
@@ -217,6 +218,7 @@ Controls.Drawer {
             Controls.ToolButton {
                 objectName: "clipboard-reset"
                 visible: picker.filtering
+                icon.name: "edit-clear-locationbar-ltr"
                 icon.source: "icons/backspace.svg"
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Clear search")
@@ -225,6 +227,7 @@ Controls.Drawer {
             Controls.ToolButton {
                 objectName: "clipboard-images"
                 visible: picker.hasImages && !picker.searching && !picker.editingExpiry
+                icon.name: picker.showingImages ? "arrow-left" : "folder-pictures"
                 icon.source: picker.showingImages ? "icons/arrow-left.svg" : "icons/images.svg"
                 Accessible.name: picker.showingImages ? qsTr("Back") : qsTr("Clipboard images")
                 focusPolicy: Qt.NoFocus
@@ -233,6 +236,7 @@ Controls.Drawer {
             Controls.ToolButton {
                 objectName: "clipboard-search"
                 visible: !picker.showingImages && !picker.editingExpiry
+                icon.name: picker.searching ? "arrow-left" : "edit-find"
                 icon.source: picker.searching ? "icons/arrow-left.svg" : "icons/find.svg"
                 enabled: picker.searching || picker.previews.length > 0
                 Accessible.name: picker.searching ? qsTr("Back to history") : qsTr("Search clipboard")
@@ -389,6 +393,7 @@ Controls.Drawer {
                             Layout.fillHeight: true
                             objectName: "keyboard-clipboard-share-" + row.sourceRow
                             enabled: !picker.pending && picker.opened
+                            icon.name: "document-share"
                             icon.source: "icons/share.svg"
                             Accessible.name: qsTr("Share via KDE Connect")
                             focusPolicy: Qt.NoFocus
@@ -404,6 +409,7 @@ Controls.Drawer {
                             Layout.fillHeight: true
                             objectName: "keyboard-clipboard-pin-" + row.sourceRow
                             enabled: row.pinned || picker.pinnedCount < 20
+                            icon.name: row.pinned ? "window-unpin" : "window-pin"
                             icon.source: row.pinned ? "icons/pinned.svg" : "icons/pin.svg"
                             Accessible.name: row.pinned ? qsTr("Unpin") : qsTr("Dock")
                             focusPolicy: Qt.NoFocus

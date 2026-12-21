@@ -6,7 +6,6 @@ import "LockGeometry.js" as LockGeometry
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Controls as Platform
-import QtQuick.Controls.impl as ControlImpl
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
 import QtQuick.VirtualKeyboard.Settings
@@ -81,6 +80,7 @@ Window {
     onSurfaceInUseChanged: nativePanel.setSurfaceInUse(surfaceInUse)
     property bool showArrows: false
     property bool showTab: false
+    property bool terminalEditor: false
     property bool lockPin: false
     readonly property bool pinVisible: sessionLocked && lockPin && shared.visible
     property bool showModifiers: false
@@ -780,6 +780,7 @@ Window {
             if (gamepad.item)
                 gamepad.item.reset()
         }
+        onTerminalContextChanged: terminal => panel.terminalEditor = terminal
         onClipboardContextChanged: available => {
             if (gamepad.item)
                 gamepad.item.reset()
@@ -1047,6 +1048,8 @@ Window {
         offerPin: panel.sessionLocked && !panel.pinVisible
         onPinRequested: panel.setAppearance("lockPin", true)
         showTab: panel.showTab && !panel.staticMode && !panel.floatingOpen
+        terminalEditor: panel.terminalEditor && !panel.sessionLocked && !panel.privateTyping
+            && panel.touchLayout
         showModifiers: panel.showModifiers
         showHints: panel.showAlternativeHints && panel.plasmaPreferences.diacriticsPopupEnabled
         blurred: panel.blurActive
@@ -1160,12 +1163,11 @@ Window {
         required property url symbol
         property bool latched: false
         Item {
-            ControlImpl.ColorImage {
+            KeyboardIcon {
                 anchors.centerIn: parent
                 width: Math.min(36, parent.width * 0.64, parent.height * 0.55)
                 height: width
-                sourceSize: Qt.size(width, height)
-                source: symbolPanel.symbol
+                fallback: symbolPanel.symbol
                 color: symbolPanel.latched ? palette.highlight : palette.buttonText
                 opacity: symbolPanel.control?.enabled ? 1 : 0.4
             }
@@ -1261,12 +1263,12 @@ Window {
                                 extras.blurred ? extras.keyOpacity : 1)
             }
 
-            ControlImpl.ColorImage {
+            KeyboardIcon {
                 anchors.centerIn: parent
                 width: Math.min(29, Math.floor(parent.height * 0.52), Math.floor(parent.width * 0.62))
                 height: width
-                source: "icons/keyboard-hide.svg"
-                sourceSize: Qt.size(width, height)
+                objectName: "keyboard-hide-icon"
+                fallback: "icons/keyboard-hide.svg"
                 color: hideKey.iconColor
             }
 
@@ -1478,12 +1480,14 @@ Window {
                         objectName: "open-floating-keyboard"
                         visible: !panel.staticMode
                         text: panel.floatingOpen ? qsTr("Dock") : qsTr("Float")
+                        icon.name: "window-restore"
                         icon.source: "icons/keyboard-float.svg"
                         onClicked: panel.toggleFloating()
                     }
                     ModeAction {
                         objectName: "open-pc-keyboard"
                         text: panel.staticMode && !panel.staticTouch ? qsTr("Touch") : qsTr("PC")
+                        icon.name: "input-keyboard"
                         icon.source: "icons/keyboard-pc.svg"
                         onClicked: panel.staticMode ? panel.setAppearance("staticTouch", !panel.staticTouch)
                             : nativePanel.requestDesktopMode()
@@ -1527,6 +1531,7 @@ Window {
                     }
                     Controls.ToolButton {
                         objectName: "private-typing-toggle"
+                        icon.name: "object-locked"
                         icon.source: "icons/private-typing.svg"
                         checked: panel.privateTyping
                         enabled: !panel.privateRequired && (panel.clipboardAvailable || panel.privateManual)

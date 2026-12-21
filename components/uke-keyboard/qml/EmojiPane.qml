@@ -126,6 +126,7 @@ Item {
         focusPolicy: Qt.NoFocus
         width: pane.stripSize
         height: pane.height
+        icon.name: pane.choosingGroup ? "arrow-left" : "view-grid"
         icon.source: pane.choosingGroup ? "icons/arrow-left.svg" : "icons/emoji-grid.svg"
         Accessible.name: qsTr("Emoji categories")
         highlighted: pane.choosingGroup || pane.selection === grid.count
