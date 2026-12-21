@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.93.0 — 2026-12-21
+
+Read USB-C mode, thermal removal, CC toggle and load switch codes with
+`sudo ukectl battery firmware port_policy --json` on compatible kernels.
+The firmware may return cached values. This command changes no settings.
+
 ## 3.85.1 — 2026-12-18
 
 Detect double-tap wake on the native Uke touchscreen even when the SPI bus

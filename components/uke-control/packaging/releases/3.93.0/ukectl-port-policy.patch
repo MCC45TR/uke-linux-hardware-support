@@ -1,0 +1,56 @@
+diff --git a/src/bin/ukectl-cli/features.rs b/src/bin/ukectl-cli/features.rs
+--- a/src/bin/ukectl-cli/features.rs
++++ b/src/bin/ukectl-cli/features.rs
+@@ -3,7 +3,7 @@
+ use std::{ffi::OsString, fs, io, path::Path};
+ const NODE: &str = "/sys/bus/platform/drivers/uke-ssc-iio/firmware:ssc-sensors/ssc_features";
+ const POWER: &str = "/sys/class/power_supply/qcom-battmgr-bat/device";
+-const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
++const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
+ const NAMES: &[&str] = &[
+     "sar",
+     "sar_sensor",
+@@ -171,6 +171,7 @@
+             "pen_tx_ss",
+             "pen_place_err",
+         ],
++        "port_policy" => &["typec_mode", "thermal_remove", "cc_toggle", "open_loadsw"],
+         "qbg" => &["qbg_curr"],
+         _ => return Err(usage()),
+     };
+@@ -279,6 +280,35 @@
+         fs::remove_file(path).unwrap();
+     }
+     #[test]
++    fn usb_c_status_codes() {
++        let d = std::env::temp_dir().join(format!("uke-port-{}", std::process::id()));
++        fs::create_dir(&d).unwrap();
++        let path = d.join("uke_oem_port_policy_raw");
++        assert!(battery(&d, "port_policy").is_err());
++        let record = "1 3 2 5 6 7 10 11 3 0 1 -1\n";
++        fs::write(&path, record).unwrap();
++        let v = battery(&d, "port_policy").unwrap();
++        assert_eq!(v["units"], "firmware-raw");
++        assert_eq!(
++            v["values"],
++            json!({"typec_mode":3,"thermal_remove":0,"cc_toggle":1,"open_loadsw":-1})
++        );
++        assert_eq!(fs::read_to_string(&path).unwrap(), record);
++        for bad in [
++            "1 3 2 5 6 7 10 11 3 0 1",
++            "1 3 2 5 6 7 10 11 3 0 1 -1 0",
++            "2 3 2 5 6 7 10 11 3 0 1 -1",
++            "1 3 2 5 6 7 11 10 3 0 1 -1",
++            "1 3 2 5 6 7 10 11 3 0 1 2147483648",
++        ] {
++            fs::write(&path, bad).unwrap();
++            assert!(battery(&d, "port_policy").is_err());
++        }
++        fs::remove_file(path).unwrap();
++        fs::remove_dir(d).unwrap();
++    }
++
++    #[test]
+     fn raw() {
+         let d = std::env::temp_dir().join(format!("uke-sensors-{}", std::process::id()));
+         fs::create_dir(&d).unwrap();
