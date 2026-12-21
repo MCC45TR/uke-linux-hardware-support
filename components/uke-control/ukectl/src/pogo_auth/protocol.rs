@@ -88,18 +88,29 @@ pub(super) trait Bridge {
     fn submit(&mut self, epoch: u32, token: &Secret<16>) -> io::Result<bool>;
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Submitted,
+    Discarded,
+    Replaced,
+}
+
 pub(super) fn process(
     request: &Request,
     issue: impl FnOnce(&Request) -> io::Result<Secret<16>>,
     bridge: &mut impl Bridge,
     mut now: impl FnMut() -> Instant,
-) -> io::Result<bool> {
+) -> io::Result<Outcome> {
     const MAX_AGE: Duration = Duration::from_secs(4);
     let start = now();
     let token = issue(request)?;
-    if now().duration_since(start) >= MAX_AGE { return Ok(false); }
-    if bridge.current()?.as_ref() != Some(request) || now().duration_since(start) >= MAX_AGE { return Ok(false); }
-    bridge.submit(request.epoch, &token)
+    if now().duration_since(start) >= MAX_AGE { return Ok(Outcome::Discarded); }
+    // Reading sysfs acknowledges POLLPRI, including a replacement that
+    // arrived while the TA was busy. Tell the service to recheck before poll.
+    let Some(current) = bridge.current()? else { return Ok(Outcome::Discarded); };
+    if &current != request { return Ok(Outcome::Replaced); }
+    if now().duration_since(start) >= MAX_AGE { return Ok(Outcome::Discarded); }
+    Ok(if bridge.submit(request.epoch, &token)? { Outcome::Submitted } else { Outcome::Discarded })
 }
 
 #[cfg(test)]
@@ -108,6 +119,30 @@ mod tests {
     use std::collections::VecDeque;
 
     const FIXTURE: &str = "1 17 000102030405060708090a0b0c0d0e0f 101112131415161718191a1b1c1d1e1f 202122232425262728292a2b2c2d2e2f\n";
+
+    #[test]
+    fn preserves_a_replacement_observed_during_token_validation() {
+        struct Replacement;
+        impl Bridge for Replacement {
+            fn current(&mut self) -> io::Result<Option<Request>> {
+                Request::parse(FIXTURE.replace(" 17 ", " 18 ").as_bytes()).map(Some)
+            }
+            fn submit(&mut self, _: u32, _: &Secret<16>) -> io::Result<bool> {
+                panic!("submitted a token for a stale request")
+            }
+        }
+        let old = Request::parse(FIXTURE.as_bytes()).unwrap();
+        let outcome = process(&old, |_| Ok(Secret([7; 16])), &mut Replacement, Instant::now).unwrap();
+        assert_eq!(outcome, Outcome::Replaced);
+    }
+
+    #[test]
+    fn refuses_a_full_size_miauth_error_even_with_token_bytes() {
+        let mut reply = [0u8; 128];
+        reply[..4].copy_from_slice(&0xaa00000du32.to_le_bytes());
+        reply[8..24].fill(7);
+        assert!(token(&reply).is_err());
+    }
 
     #[test]
     fn keeps_bounded_abi_and_refuses_incomplete_or_invalid_synthetic_fields() {
@@ -144,7 +179,7 @@ mod tests {
             let mut sequence = VecDeque::from(times.map(|time| start + Duration::from_secs(time)));
             let mut bridge = Fixture { current: unchanged.then(request), submitted: false };
             let passed = process(&request(), |_| Ok(Secret([7; 16])), &mut bridge, || sequence.pop_front().unwrap()).unwrap();
-            assert_eq!(passed, expected);
+            assert_eq!(passed, if expected { Outcome::Submitted } else { Outcome::Discarded });
             assert_eq!(bridge.submitted, expected);
         }
         let mut bytes = [0; 24];

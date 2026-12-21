@@ -1,0 +1,140 @@
+diff --git a/src/pogo_auth/entry.rs b/src/pogo_auth/entry.rs
+index ee987c47..67e8ed8a 100644
+--- a/src/pogo_auth/entry.rs
++++ b/src/pogo_auth/entry.rs
+@@ -13,7 +13,7 @@ use crate::managed_firmware::read_pogo_auth_image;
+ use crate::pogo_desktop::authentication_bridge_attached;
+ 
+ use super::bridge::{board, Bridge};
+-use super::protocol::{self, require, Bridge as _};
++use super::protocol::{self, require, Bridge as _, Outcome};
+ use super::runtime::{published_unstable_release, stopped, StopWakeup};
+ use super::tee::Transport;
+ 
+@@ -66,10 +66,13 @@ fn serve(release: &str, once: bool) -> io::Result<i32> {
+     println!("Uke authentication provider ready; waiting for the current kernel challenge");
+     while !stopped() {
+         if let Some(request) = bridge.current()? {
+-            let submitted = protocol::process(&request, |request| transport.issue(request), &mut bridge, Instant::now)?;
+-            if submitted { println!("Current token submitted; accessory acceptance is a separate result"); }
+-            else { println!("Expired or changed challenge discarded"); }
+-            if once { return Ok(i32::from(!submitted)); }
++            let outcome = protocol::process(&request, |request| transport.issue(request), &mut bridge, Instant::now)?;
++            match outcome {
++                Outcome::Submitted => println!("Current token submitted; accessory acceptance is a separate result"),
++                Outcome::Replaced if !once => continue,
++                _ => println!("Expired or changed challenge discarded"),
++            }
++            if once { return Ok(i32::from(outcome != Outcome::Submitted)); }
+         } else if once {
+             return Err(io::Error::other("No pending kernel authentication challenge"));
+         }
+diff --git a/src/pogo_auth/protocol.rs b/src/pogo_auth/protocol.rs
+index f16a0b75..251e3bc3 100644
+--- a/src/pogo_auth/protocol.rs
++++ b/src/pogo_auth/protocol.rs
+@@ -88,18 +88,29 @@ pub(super) trait Bridge {
+     fn submit(&mut self, epoch: u32, token: &Secret<16>) -> io::Result<bool>;
+ }
+ 
++#[derive(Debug, PartialEq, Eq)]
++pub(super) enum Outcome {
++    Submitted,
++    Discarded,
++    Replaced,
++}
++
+ pub(super) fn process(
+     request: &Request,
+     issue: impl FnOnce(&Request) -> io::Result<Secret<16>>,
+     bridge: &mut impl Bridge,
+     mut now: impl FnMut() -> Instant,
+-) -> io::Result<bool> {
++) -> io::Result<Outcome> {
+     const MAX_AGE: Duration = Duration::from_secs(4);
+     let start = now();
+     let token = issue(request)?;
+-    if now().duration_since(start) >= MAX_AGE { return Ok(false); }
+-    if bridge.current()?.as_ref() != Some(request) || now().duration_since(start) >= MAX_AGE { return Ok(false); }
+-    bridge.submit(request.epoch, &token)
++    if now().duration_since(start) >= MAX_AGE { return Ok(Outcome::Discarded); }
++    // Reading sysfs acknowledges POLLPRI, including a replacement that
++    // arrived while the TA was busy. Tell the service to recheck before poll.
++    let Some(current) = bridge.current()? else { return Ok(Outcome::Discarded); };
++    if &current != request { return Ok(Outcome::Replaced); }
++    if now().duration_since(start) >= MAX_AGE { return Ok(Outcome::Discarded); }
++    Ok(if bridge.submit(request.epoch, &token)? { Outcome::Submitted } else { Outcome::Discarded })
+ }
+ 
+ #[cfg(test)]
+@@ -109,6 +120,30 @@ mod tests {
+ 
+     const FIXTURE: &str = "1 17 000102030405060708090a0b0c0d0e0f 101112131415161718191a1b1c1d1e1f 202122232425262728292a2b2c2d2e2f\n";
+ 
++    #[test]
++    fn preserves_a_replacement_observed_during_token_validation() {
++        struct Replacement;
++        impl Bridge for Replacement {
++            fn current(&mut self) -> io::Result<Option<Request>> {
++                Request::parse(FIXTURE.replace(" 17 ", " 18 ").as_bytes()).map(Some)
++            }
++            fn submit(&mut self, _: u32, _: &Secret<16>) -> io::Result<bool> {
++                panic!("submitted a token for a stale request")
++            }
++        }
++        let old = Request::parse(FIXTURE.as_bytes()).unwrap();
++        let outcome = process(&old, |_| Ok(Secret([7; 16])), &mut Replacement, Instant::now).unwrap();
++        assert_eq!(outcome, Outcome::Replaced);
++    }
++
++    #[test]
++    fn refuses_a_full_size_miauth_error_even_with_token_bytes() {
++        let mut reply = [0u8; 128];
++        reply[..4].copy_from_slice(&0xaa00000du32.to_le_bytes());
++        reply[8..24].fill(7);
++        assert!(token(&reply).is_err());
++    }
++
+     #[test]
+     fn keeps_bounded_abi_and_refuses_incomplete_or_invalid_synthetic_fields() {
+         let request = Request::parse(FIXTURE.as_bytes()).unwrap();
+@@ -144,7 +179,7 @@ mod tests {
+             let mut sequence = VecDeque::from(times.map(|time| start + Duration::from_secs(time)));
+             let mut bridge = Fixture { current: unchanged.then(request), submitted: false };
+             let passed = process(&request(), |_| Ok(Secret([7; 16])), &mut bridge, || sequence.pop_front().unwrap()).unwrap();
+-            assert_eq!(passed, expected);
++            assert_eq!(passed, if expected { Outcome::Submitted } else { Outcome::Discarded });
+             assert_eq!(bridge.submitted, expected);
+         }
+         let mut bytes = [0; 24];
+diff --git a/src/pogo_auth/runtime.rs b/src/pogo_auth/runtime.rs
+index c5d7baca..3dd5a81c 100644
+--- a/src/pogo_auth/runtime.rs
++++ b/src/pogo_auth/runtime.rs
+@@ -12,7 +12,8 @@ static STOP_DESCRIPTOR: AtomicI32 = AtomicI32::new(-1);
+ 
+ pub(super) fn published_unstable_release(release: &str) -> bool {
+     let Some(version) = release.strip_suffix("-unstable") else { return false; };
+-    let Some(revision) = version.strip_prefix("7.3.1-").or_else(|| version.strip_prefix("7.3.3-")) else { return false; };
++    let Some((family, revision)) = version.split_once('-') else { return false; };
++    if !matches!(family, "7.3.1" | "7.3.3" | "7.3.9") { return false; }
+     !revision.is_empty() && !revision.starts_with('0') && revision.bytes().all(|byte| byte.is_ascii_digit())
+ }
+ 
+@@ -112,6 +113,16 @@ pub(super) fn wait(request: RawFd, stop: RawFd) -> io::Result<()> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn admits_current_uke_bridge_revisions_only_with_the_unstable_abi() {
++        for version in ["7.3.9-58-unstable", "7.3.9-60-unstable"] {
++            assert!(published_unstable_release(version));
++        }
++        for version in ["7.3.9-0-unstable", "7.3.9-01-unstable", "7.3.9-58", "7.3.9-58-unstable-extra", "7.4.0-1-unstable"] {
++            assert!(!published_unstable_release(version));
++        }
++    }
++
+     #[test]
+     fn retains_published_families_and_fails_closed_on_bridge_removal() {
+         for release in ["7.3.1-12204-unstable", "7.3.3-28-unstable"] {
