@@ -58,7 +58,12 @@ ColumnLayout {
         readonly property bool requested: entry.enabled === true
         checked: requested
         enabled: view.currentPage && !backend.readOnly && !view.features.busy && (requested || entry.ready === true)
-        description: entry.ready !== true ? i18n("Unavailable on this firmware")
+        readonly property var sample: (view.features.samples || ({}))[sensorKey]
+        readonly property string report: !requested || !view.features.snapshot || view.features.busy || backend.readOnly
+                ? "" : sample ? i18n("Last report %1 · Raw value %2", sample.sequence, sample.raw)
+                              : i18n("No report in this snapshot")
+        description: statusText + (report ? "\n" + report : "")
+        readonly property string statusText: entry.ready !== true ? i18n("Unavailable on this firmware")
                    : requested && !entry.active ? i18n("Inactive. Turn off and on to rearm.")
                    : entry.active ? i18n("Stream active") : i18n("Available on demand")
         onToggled: {
@@ -70,12 +75,20 @@ ColumnLayout {
         heading: i18n("Motion and proximity")
         SafeText {
             text: i18n("Temporary sensor subscriptions")
-            description: i18n("Changes require administrator access. Motion triggers fire once. Refresh to see the current state. SAR reports proximity only.")
+            description: i18n("Switches and report reads require administrator access. Motion triggers fire once. SAR values are raw codes with no confirmed distance scale.")
         }
         FormCard.FormButtonDelegate {
             text: view.features.busy ? i18n("Checking sensors…") : i18n("Refresh sensor state")
             enabled: !view.features.busy && view.currentPage
             onClicked: backend.settings.refreshSensorFeatures()
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "ssc-read-reports"
+            text: i18n("Read latest reports")
+            description: i18n("Show the first raw value of each enabled sensor’s latest report. Refreshing or leaving this page clears the readings.")
+            enabled: view.currentPage && !backend.readOnly && !view.features.busy
+                     && Object.values(view.features.entries || ({})).some(row => row.enabled === true)
+            onClicked: backend.settings.readSensorSamples()
         }
         SettingsNote { visible: !!view.features.error; text: view.features.error || "" }
         SensorSwitch { sensorKey: "pedometer"; text: i18n("Step counter") }

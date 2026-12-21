@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "sensor-snapshot.hpp"
 #include "native.hpp"
 #include <KLocalizedString>
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <memory>
+#include <utility>
 #include <QFile>
 #include <QJsonArray>
 #include <QStandardPaths>
@@ -18,12 +20,15 @@ const QStringList sensorKeys = {
 }
 
 QVariantMap Settings::sensorFeatures() const {
-  return {{"entries", sensorEntries_}, {"busy", sensorBusy_}, {"error", sensorError_}};
+  return {{"entries", sensorEntries_}, {"busy", sensorBusy_}, {"error", sensorError_},
+          {"snapshot", sensorSnapshotReady_}, {"samples", sensorSamples_}};
 }
 
 void Settings::refreshSensorFeatures() {
   if (fixture_.enabled || sensorBusy_ || !topic_ || topic_->id != "sensors") return;
   sensorError_.clear();
+  sensorSnapshotReady_ = false;
+  sensorSamples_.clear();
   requestSensorFeatures({}, false);
 }
 
@@ -33,7 +38,52 @@ void Settings::setSensorFeature(const QString &name, bool enable) {
   const auto entry = sensorEntries_.value(name).toMap();
   if ((enable && !entry.value("ready").toBool()) || entry.value("enabled").toBool() == enable) return;
   sensorError_.clear();
+  sensorSnapshotReady_ = false;
+  sensorSamples_.clear();
   requestSensorFeatures(name, enable);
+}
+
+void Settings::readSensorSamples() {
+  if (fixture_.enabled || restricted_ || sensorBusy_ || !topic_ || topic_->id != "sensors") return;
+  bool requested = false;
+  for (const auto &entry : std::as_const(sensorEntries_))
+    requested |= entry.toMap().value("enabled").toBool();
+  if (!requested) return;
+
+  sensorBusy_ = true;
+  sensorError_.clear();
+  sensorSamples_.clear();
+  sensorSnapshotReady_ = false;
+  auto *job = new QProcess(this);
+  job->setStandardInputFile(QProcess::nullDevice());
+  job->setStandardErrorFile(QProcess::nullDevice());
+  const auto finish = [this, job, page = sensorPage_](bool ok) {
+    job->deleteLater();
+    if (page == sensorPage_ && topic_ && topic_->id == "sensors" && !restricted_) {
+      const auto result = ok ? sensorSnapshot(job->readAllStandardOutput(), sensorEntries_) : std::nullopt;
+      if (result) {
+        sensorSamples_ = *result;
+        sensorSnapshotReady_ = true;
+      } else {
+        sensorError_ = i18n("Could not read sensor reports. Refresh the switches and try again.");
+      }
+    }
+    // A trigger may have fired while the authorization dialog was open.
+    if (topic_ && topic_->id == "sensors") {
+      requestSensorFeatures({}, false);
+    } else {
+      sensorBusy_ = false;
+      emit changed();
+    }
+  };
+  connect(job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+    finish(!code && status == QProcess::NormalExit);
+  });
+  connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+    if (error == QProcess::FailedToStart) finish(false);
+  });
+  job->start("/usr/bin/pkexec", {"/usr/bin/ukectl", "sensors", "features", "samples", "--json"});
+  emit changed();
 }
 
 void Settings::requestSensorFeatures(const QString &name, bool enable) {
@@ -63,6 +113,19 @@ void Settings::requestSensorFeatures(const QString &name, bool enable) {
       }
     }
     if (entries.isEmpty()) sensorError_ = i18n("Sensor switches require a compatible kernel and Uke Control.");
+    if (sensorSnapshotReady_) {
+      for (const auto &key : sensorKeys) {
+        const auto before = sensorEntries_.value(key).toMap();
+        const auto after = entries.value(key).toMap();
+        if (before.value("enabled") != after.value("enabled") ||
+            before.value("ready") != after.value("ready")) {
+          sensorSamples_.clear();
+          sensorSnapshotReady_ = false;
+          sensorError_ = i18n("Sensor availability changed. Read the reports again.");
+          break;
+        }
+      }
+    }
     sensorEntries_ = entries;
     sensorBusy_ = false;
     emit changed();

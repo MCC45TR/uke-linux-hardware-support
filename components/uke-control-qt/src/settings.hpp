@@ -173,7 +173,9 @@ class Settings : public QObject {
   std::unique_ptr<QSocketNotifier> displayProfileNotifier_;
   SettingJob infraredJob_{nullptr, uke_qt_setting_action_drop};
   std::unique_ptr<QSocketNotifier> infraredNotifier_;
-  QVariantMap sensorEntries_;
+  QVariantMap sensorEntries_, sensorSamples_;
+  bool sensorSnapshotReady_ = false;
+  quint64 sensorPage_ = 0;
   bool sensorBusy_ = false;
   QString sensorError_;
   void requestSensorFeatures(const QString &name, bool enable);
@@ -304,6 +306,7 @@ public:
   QVariantMap hardwarePolicies() const;
   QVariantMap sensorFeatures() const;
   Q_INVOKABLE void refreshSensorFeatures();
+  Q_INVOKABLE void readSensorSamples();
   Q_INVOKABLE void setSensorFeature(const QString &name, bool enable);
   QVariantMap usbProtection() const;
   Q_INVOKABLE void loadUsbProtection();

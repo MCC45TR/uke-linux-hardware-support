@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.94.0\n"
+"Project-Id-Version: Uke Control Qt 1.95.0\n"
 "Language: tr\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"

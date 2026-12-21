@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "../src/kernel-manager.hpp"
+#include "../src/sensor-snapshot.hpp"
 #include "../src/frequency-source.hpp"
 #include "manager-fixture.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
@@ -12,6 +13,40 @@ using namespace uq;
 class ManagerTests:public QObject {
     Q_OBJECT
 private slots:
+    void sensorReports() {
+        const QVariantMap enabled{{"enabled", true}, {"ready", true}};
+        const QVariantMap entries{{"pedometer", enabled}, {"sar", enabled},
+                                  {"tilt", QVariantMap{{"enabled", false}, {"ready", true}}}};
+        const auto parse = [&](const QJsonArray &rows) {
+            return sensorSnapshot(QJsonDocument(QJsonObject{{"samples", rows}}).toJson(), entries);
+        };
+        QJsonObject step{{"name", "pedometer"}, {"sequence", 1}, {"ticks", 100}, {"value", 0}};
+        QJsonObject sar{{"name", "sar"}, {"sequence", 2}, {"ticks", 101}, {"value", -5}};
+        const auto rows = parse({step, sar});
+        QVERIFY(rows);
+        QCOMPARE(rows->size(), 2);
+        QCOMPARE(rows->value("pedometer").toMap().value("raw").toString(), QString("0"));
+        QCOMPARE(rows->value("sar").toMap().value("raw").toString(), QString("-5"));
+        QVERIFY(parse({}) && parse({})->isEmpty());
+        QVERIFY(!sensorSnapshot("{}", entries));
+        QVERIFY(!parse({step, step}));
+        for (const auto &key : step.keys()) {
+            auto incomplete = step;
+            incomplete.remove(key);
+            QVERIFY(!parse({sar, incomplete}));
+        }
+        for (const auto &name : {"tilt", "unknown", ""}) {
+            auto unexpected = step;
+            unexpected["name"] = name;
+            QVERIFY(!parse({unexpected}));
+        }
+        step["ticks"] = 0;
+        QVERIFY(!parse({step}));
+        sar["value"] = 1.5;
+        QVERIFY(!parse({sar}));
+        sar["value"] = "0";
+        QVERIFY(!parse({sar}));
+    }
     void boundsAndGovernors() {
         const auto d=managerDevice();
         QVERIFY(frequencyRefusal(d,"maximum","200000").isEmpty());

@@ -89,6 +89,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.95.0",
+      "date": "2026-12-21",
+      "summary": "Read the latest motion and SAR reports in Sensors",
+      "changes": [
+        "Request a single reading from enabled sensors and see the report number and first raw value. A zero reading is shown separately from a missing report.",
+        "Refresh the switches or leave the page to clear the readings."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.94.0",
       "date": "2026-12-20",
       "summary": "Live automatic brightness in Plasma",

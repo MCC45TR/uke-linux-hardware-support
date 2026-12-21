@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.88.3\n"
+"Project-Id-Version: uke-control-qt 1.95.0\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -4826,8 +4826,6 @@ msgstr "Hareket ve yakınlık"
 msgid "Temporary sensor subscriptions"
 msgstr "Geçici sensör abonelikleri"
 
-msgid "Changes require administrator access. Motion triggers fire once. Refresh to see the current state. SAR reports proximity only."
-msgstr "Değişiklikler yönetici izni gerektirir. Hareket tetikleyicileri bir kez çalışır. Güncel durumu görmek için yenileyin. SAR yalnızca yakınlığı bildirir."
 
 msgid "Checking sensors…"
 msgstr "Sensörler denetleniyor…"
@@ -4840,3 +4838,25 @@ msgstr "Sensör değişikliği iptal edildi veya doğrulanamadı."
 
 msgid "Sensor switches require a compatible kernel and Uke Control."
 msgstr "Sensör anahtarları için uyumlu bir çekirdek ve Uke Control gerekiyor."
+
+msgid "Switches and report reads require administrator access. Motion triggers fire once. SAR values are raw codes with no confirmed distance scale."
+msgstr "Anahtarları değiştirmek ve raporları okumak için yönetici izni gerekir. Hareket tetikleyicileri bir kez çalışır. SAR değerleri ham koddur. Hangi mesafeye karşılık geldikleri doğrulanmadı."
+
+msgid "Read latest reports"
+msgstr "Son raporları oku"
+
+msgid "Show the first raw value of each enabled sensor’s latest report. Refreshing or leaving this page clears the readings."
+msgstr "Açık sensörlerin son raporlarındaki ilk ham değeri gösterir. Sayfayı yenilediğinizde veya sayfadan ayrıldığınızda değerler temizlenir."
+
+#, kde-format
+msgid "Last report %1 · Raw value %2"
+msgstr "Son rapor %1 · Ham değer %2"
+
+msgid "No report in this snapshot"
+msgstr "Bu okumada rapor yok"
+
+msgid "Could not read sensor reports. Refresh the switches and try again."
+msgstr "Sensör raporları okunamadı. Anahtarları yenileyip yeniden deneyin."
+
+msgid "Sensor availability changed. Read the reports again."
+msgstr "Kullanılabilir sensörler değişti. Raporları yeniden okuyun."
