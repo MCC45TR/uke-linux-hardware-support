@@ -90,6 +90,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.96.2",
+      "date": "2026-12-21",
+      "summary": "Match keyboard defaults",
+      "changes": [
+        "Swipe down to hide is on by default. Key previews and corner hints are off. Hold a key to see alternate characters."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.96.1",
       "date": "2026-12-21",
       "summary": "Refresh sensors after navigation",
