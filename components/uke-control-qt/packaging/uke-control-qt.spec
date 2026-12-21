@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.95.0
+Version:        1.95.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -171,6 +171,7 @@ install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+grep -Fq "sequences: [StandardKey.Quit]; onActivated: root.close()" src/qml/Main.qml
 msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
 test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 9
 test -s %{buildroot}%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
@@ -365,6 +366,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 1.95.1-1
+- Register all standard Quit shortcuts in the main window.
+
 * Mon Dec 21 2026 Uke Maintainers - 1.95.0-1
 - Read one snapshot of enabled motion and SAR sensors on demand.
 

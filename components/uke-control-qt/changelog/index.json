@@ -89,6 +89,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.95.1",
+      "date": "2026-12-21",
+      "summary": "Use any configured Quit shortcut",
+      "changes": [
+        "Uke Control now recognises all standard Quit shortcuts while protecting running updates."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.95.0",
       "date": "2026-12-21",
       "summary": "Read the latest motion and SAR reports in Sensors",

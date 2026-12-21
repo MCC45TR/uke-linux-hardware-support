@@ -187,7 +187,7 @@ Kirigami.ApplicationWindow {
             }
         }
     }
-    Shortcut { sequence: StandardKey.Quit; onActivated: root.close() }
+    Shortcut { sequences: [StandardKey.Quit]; onActivated: root.close() }
     Shortcut { sequence: "Ctrl+K"; onActivated: root.openSearch() }
     Shortcut { sequence: "Alt+Left"; enabled: pageStack.depth > 1; onActivated: pageStack.pop() }
     onClosing: event => {
