@@ -1775,7 +1775,7 @@ dependencies = [
 
 [[package]]
 name = "uke-keyboard"
-version = "6.35.0"
+version = "6.35.1"
 dependencies = [
  "bitflags",
  "candle-core",

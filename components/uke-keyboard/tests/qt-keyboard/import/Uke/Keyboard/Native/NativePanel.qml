@@ -98,6 +98,8 @@ QtObject {
     property var submitted: []
     function listShareTargets(r, v, t, i) { offered = [r, v, t, i] }
     function shareClipboardText(r, v, t, i) { submitted.push([r, v, t, i]) }
+    property bool themeAvailable: true
+    function hasThemeIcon(name) { return themeAvailable && !name.endsWith("-symbolic") }
     signal terminalContextChanged(bool terminal)
     signal clipboardContextChanged(bool available)
     signal clipboardFiltered(int request, int revision, string query, var rows, var captions)

@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.35.0
+Version:        6.35.1
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -193,6 +193,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 6.35.1-1
+- Keep key symbols distinct when an icon theme provides only a generic keyboard.
+
 * Mon Dec 21 2026 Uke Maintainers - 6.35.0-1
 - Reopen the dock on new editor focus, follow the icon theme and show Tab and Ctrl in terminals.
 

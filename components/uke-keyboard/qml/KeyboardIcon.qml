@@ -7,7 +7,18 @@ ControlImpl.IconImage {
     objectName: "keyboard-symbol"
     source: fallback
     sourceSize: Qt.size(width, height)
+    // Qt may shorten keyboard-tab and keyboard-shift to the same keyboard
+    // icon. Require the actual action before replacing the key artwork.
+    readonly property var provider: Window.window?.nativeBridge ?? Window.window?.nativePanel
     name: {
+        if (!themeName || !provider?.hasThemeIcon)
+            return ""
+        const symbolic = themeName + "-symbolic"
+        if (provider.hasThemeIcon(symbolic))
+            return symbolic
+        return provider.hasThemeIcon(themeName) ? themeName : ""
+    }
+    readonly property string themeName: {
         const file = fallback.toString().split("/").pop()
         switch (file) {
         case "keyboard-hide.svg": return "input-keyboard-virtual-hide"
@@ -16,10 +27,10 @@ ControlImpl.IconImage {
         case "backspace.svg": return "edit-clear-locationbar-ltr"
         case "shift.svg": return "keyboard-shift"
         case "caps-lock.svg": return "keyboard-caps-locked"
-        case "globe.svg": return "preferences-desktop-locale"
+        case "globe.svg": return "globe"
         case "private-typing.svg": return "object-locked"
         case "clipboard.svg": return "edit-paste"
-        case "emoji.svg": return "ime-emoji"
+        case "emoji.svg": return "smiley"
         case "super.svg": return "start-here-kde"
         case "menu.svg": return "application-menu"
         case "volume-up.svg": return "audio-volume-high"

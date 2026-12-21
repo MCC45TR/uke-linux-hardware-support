@@ -944,6 +944,13 @@ Item {
             const hide = find("keyboard-hide-icon")
             compare(hide.name, "input-keyboard-virtual-hide")
             tryCompare(hide, "status", Image.Ready)
+            panel.nativeBridge.themeAvailable = false
+            tryCompare(symbol, "name", "")
+            tryCompare(hide, "name", "")
+            tryCompare(symbol, "status", Image.Ready)
+            tryCompare(hide, "status", Image.Ready)
+            panel.nativeBridge.themeAvailable = true
+            tryCompare(hide, "name", "input-keyboard-virtual-hide")
             mouseClick(ctrl)
             verify(ctrl.checked)
             panel.nativeBridge.terminalContextChanged(false)

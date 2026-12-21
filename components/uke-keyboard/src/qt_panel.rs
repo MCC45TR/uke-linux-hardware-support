@@ -59,6 +59,11 @@ mod ffi {
     unsafe extern "C++" {
         include!("QtCore/QThread");
         include!("QtGui/QGuiApplication");
+        include!("QtGui/QIcon");
+        type QIcon;
+        #[Self = "QIcon"]
+        #[rust_name = "has_theme_icon"]
+        fn hasThemeIcon(name: &QString) -> bool;
         include!("QtGui/QInputMethod");
         include!("QtGui/QInputMethodEvent");
         include!("QtGui/QKeyEvent");
@@ -219,6 +224,10 @@ mod ffi {
             width: i32,
             height: i32,
         ) -> bool;
+
+        #[qinvokable]
+        #[cxx_name = "hasThemeIcon"]
+        fn has_theme_icon(self: &NativePanel, name: &QString) -> bool;
 
         #[qsignal]
         #[cxx_name = "terminalContextChanged"]
@@ -886,6 +895,10 @@ impl ffi::NativePanel {
             .input
             .lock()
             .is_ok_and(|mut input| input.set_window_blur(window as usize, surface, width, height))
+    }
+
+    fn has_theme_icon(&self, name: &QString) -> bool {
+        ffi::QIcon::has_theme_icon(name)
     }
 
     fn unmap_panel(&self) {
