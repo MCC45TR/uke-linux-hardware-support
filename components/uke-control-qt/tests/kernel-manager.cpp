@@ -47,6 +47,27 @@ private slots:
         sar["value"] = "0";
         QVERIFY(!parse({sar}));
     }
+    void algorithmReports() {
+        const QVariantMap enabled{{"enabled", true}, {"ready", true}};
+        const QVariantMap entries{{"screen_down", enabled}, {"eqm", enabled}, {"amd", enabled}};
+        const auto parse = [&](const QJsonArray &rows) {
+            return sensorSnapshot(QJsonDocument(QJsonObject{{"samples", QJsonArray{}},
+                {"algorithm_samples", rows}}).toJson(), entries);
+        };
+        QJsonObject row{{"name", "screen_down"}, {"sequence", 7}, {"ticks", 123},
+                        {"values", QJsonArray{1, -0.5}}};
+        const auto parsed = parse({row});
+        QVERIFY(parsed);
+        QCOMPARE(parsed->value("screen_down").toMap().value("raw").toString(), QString("1, -0.5"));
+        QVERIFY(!parse({row, row}));
+        row["name"] = "eqm";
+        QVERIFY(!parse({row}));
+        row["name"] = "amd";
+        row["values"] = QJsonArray{3};
+        QVERIFY(!parse({row}));
+        row["values"] = QJsonArray{0};
+        QVERIFY(parse({row}));
+    }
     void boundsAndGovernors() {
         const auto d=managerDevice();
         QVERIFY(frequencyRefusal(d,"maximum","200000").isEmpty());

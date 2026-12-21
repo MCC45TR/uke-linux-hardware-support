@@ -90,6 +90,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.96.0",
+      "date": "2026-12-21",
+      "summary": "Inspect additional motion and device state reports",
+      "changes": [
+        "Request screen-down, EQM, motion state, device mode and rotation matrix reports when available with ukectl 3.94.0 or later."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.95.1",
       "date": "2026-12-21",
       "summary": "Use any configured Quit shortcut",

@@ -100,6 +100,11 @@ ColumnLayout {
         SensorSwitch { sensorKey: "sar"; text: i18n("SAR proximity") }
         SensorSwitch { sensorKey: "sar_sensor"; text: i18n("Physical SAR sensor") }
         SensorSwitch { sensorKey: "sar_algo"; text: i18n("SAR algorithm") }
+        SensorSwitch { sensorKey: "screen_down"; visible: !!view.features.entries["screen_down"]; text: i18n("Screen facing down") }
+        SensorSwitch { sensorKey: "eqm"; visible: !!view.features.entries["eqm"]; text: i18n("EQM sensor") }
+        SensorSwitch { sensorKey: "amd"; visible: !!view.features.entries["amd"]; text: i18n("Motion state (AMD)") }
+        SensorSwitch { sensorKey: "device_mode"; visible: !!view.features.entries["device_mode"]; text: i18n("Device mode") }
+        SensorSwitch { sensorKey: "gyro_rot_matrix"; visible: !!view.features.entries["gyro_rot_matrix"]; text: i18n("Gyroscope rotation matrix") }
     }
     Kirigami.Heading { level: 3; text: i18n("Readings · %1", view.catalog.length) }
     InformationGrid {

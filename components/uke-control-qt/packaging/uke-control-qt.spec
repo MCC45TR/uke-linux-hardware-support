@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.95.1
+Version:        1.96.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -366,6 +366,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 1.96.0-1
+- Offer optional motion, EQM and device state reports with compatible drivers.
+
 * Mon Dec 21 2026 Uke Maintainers - 1.95.1-1
 - Register all standard Quit shortcuts in the main window.
 

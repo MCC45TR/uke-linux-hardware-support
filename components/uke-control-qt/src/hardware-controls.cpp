@@ -15,7 +15,8 @@ namespace uq {
 namespace {
 const QStringList sensorKeys = {
     "sar", "sar_sensor", "sar_algo", "pedometer", "device_orient", "tilt",
-    "sig_motion", "persist_motion_detect", "persist_stationary_detect"
+    "sig_motion", "persist_motion_detect", "persist_stationary_detect",
+    "screen_down", "eqm", "amd", "device_mode", "gyro_rot_matrix"
 };
 }
 
@@ -101,7 +102,11 @@ void Settings::requestSensorFeatures(const QString &name, bool enable) {
     QVariantMap entries;
     if (ok) {
       const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
-      for (const auto &value : data.value("features").toArray()) {
+      auto rows = data.value("features").toArray();
+      for (const auto &item : data.value("algorithms").toArray()) {
+        if (item.toObject().value("name").toString() != "delta_angle") rows.append(item);
+      }
+      for (const auto &value : std::as_const(rows)) {
         const auto row = value.toObject();
         const auto key = row.value("name").toString();
         if (!sensorKeys.contains(key) || entries.contains(key) || !row.value("ready").isBool() ||
