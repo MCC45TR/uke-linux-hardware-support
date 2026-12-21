@@ -31,3 +31,12 @@ the ordinary live refresh for values. The build tests absent properties,
 temporarily empty properties and the Wacom fallback. The source recipe
 pins both changed files. If either changes, review the delta before
 resuming builds. Check both supplies when moving back to Fedora.
+
+For the Qualcomm battery, inspect UkeChargeMode on the system bus or run
+`upower -i /org/freedesktop/UPower/devices/battery_qcom_battmgr_bat`.
+The read-only charge-mode line uses the active kernel charge_type while
+charging. Fast describes the reported battery charging phase. Only an
+explicit Turbo value qualifies for the turbo label. Current standard
+Linux charge types have no separate Turbo value. Neither a PD supply nor
+a power rating establishes Turbo. This extension changes no charge limits.
+On stock Fedora the Plasma applet tolerates a missing property.

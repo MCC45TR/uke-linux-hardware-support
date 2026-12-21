@@ -1,0 +1,92 @@
+--- a/dbus/org.freedesktop.UPower.Device.xml
++++ b/dbus/org.freedesktop.UPower.Device.xml
+@@ -1165,6 +1165,17 @@
+         </doc:description>
+       </doc:doc>
+     </property>
++    <property name="UkeChargeMode" type="s" access="read">
++      <doc:doc>
++        <doc:description>
++          <doc:para>
++            Charging mode from the Qualcomm battery, or an empty string for other devices.
++            Values are unknown, discharging, full, not-charging, charging (unspecified),
++            trickle, standard, fast and turbo. A mode does not specify wattage or protocol.
++          </doc:para>
++        </doc:description>
++      </doc:doc>
++    </property>
+   </interface>
+ 
+ </node>
+--- a/src/linux/up-device-supply-battery.c
++++ b/src/linux/up-device-supply-battery.c
+@@ -345,6 +345,33 @@
+ 	return FALSE;
+ }
+ 
++/* Use the active type only while charging. Never infer a negotiated
++ * mode from the list of supported types, adapter limits or battery current. */
++static const gchar *
++uke_charge_mode (UpDeviceState state, const gchar *type)
++{
++	switch (state) {
++	case UP_DEVICE_STATE_DISCHARGING:
++		return "discharging";
++	case UP_DEVICE_STATE_FULLY_CHARGED:
++		return "full";
++	case UP_DEVICE_STATE_PENDING_CHARGE:
++		return "not-charging";
++	case UP_DEVICE_STATE_CHARGING:
++		if (g_strcmp0 (type, "Turbo") == 0)
++			return "turbo";
++		if (g_strcmp0 (type, "Fast") == 0)
++			return "fast";
++		if (g_strcmp0 (type, "Standard") == 0)
++			return "standard";
++		if (g_strcmp0 (type, "Trickle") == 0)
++			return "trickle";
++		return "charging";
++	default:
++		return "unknown";
++	}
++}
++
+ static gboolean
+ up_device_supply_battery_refresh (UpDevice *device,
+ 				  UpRefreshReason reason)
+@@ -372,6 +399,7 @@
+ 	if (g_udev_device_has_sysfs_attr (native, "present"))
+ 		info.present = g_udev_device_get_sysfs_attr_as_boolean_uncached (native, "present");
+ 	if (!info.present) {
++		up_exported_device_set_uke_charge_mode (UP_EXPORTED_DEVICE (device), "");
+ 		up_device_battery_update_info (battery, &info);
+ 		return TRUE;
+ 	}
+@@ -512,6 +540,15 @@
+ 		values.state = UP_DEVICE_STATE_DISCHARGING;
+ 
+ 	values.temperature = g_udev_device_get_sysfs_attr_as_double_uncached (native, "temp") / 10.0;
++
++	if (g_strcmp0 (g_udev_device_get_name (native), "qcom-battmgr-bat") == 0) {
++		g_autofree gchar *active = NULL;
++
++		if (values.state == UP_DEVICE_STATE_CHARGING)
++			active = get_sysfs_attr_uncached (native, "charge_type");
++		up_exported_device_set_uke_charge_mode (UP_EXPORTED_DEVICE (device),
++						       uke_charge_mode (values.state, active));
++	}
+ 
+ 	up_device_battery_report (battery, &values, reason);
+ 
+--- a/libupower-glib/up-device.c
++++ b/libupower-glib/up-device.c
+@@ -337,6 +337,9 @@
+ 	if (battery_level != UP_DEVICE_LEVEL_NONE)
+ 		g_string_append_printf (string, "    battery-level:       %s\n", up_device_level_to_string (battery_level));
+ 	if (kind == UP_DEVICE_KIND_BATTERY) {
++		const gchar *mode = up_exported_device_get_uke_charge_mode (priv->proxy_device);
++		if (mode && *mode)
++			g_string_append_printf (string, "    charge-mode:         %s\n", mode);
+ 		g_string_append_printf (string, "    energy:              %g Wh\n", up_exported_device_get_energy (priv->proxy_device));
+ 		if (!is_display)
+ 			g_string_append_printf (string, "    energy-empty:        %g Wh\n", up_exported_device_get_energy_empty (priv->proxy_device));

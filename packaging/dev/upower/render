@@ -24,8 +24,11 @@ test "$(grep -c '^%files -f upower.lang$' "$spec")" = 1
 ! grep -Eq '^(Patch[0-9]*:|%check)' "$spec" || exit 1
 tar -xOf "upower-v$v.tar.bz2" "upower-v$v/src/up-history.c" | sha256sum | grep -Fq e2b5387fcc2d6af8ebfb3b7f2e90b4290c14b1ee7652b4c10f6f4e821c76997b
 tar -xOf "upower-v$v.tar.bz2" "upower-v$v/src/linux/up-device-supply.c" | sha256sum | grep -Fq 8a8471d8e61b2ea382b9f755748fc93f7623ad0f372819722fa9740e11c8b6e0
+tar -xOf "upower-v$v.tar.bz2" "upower-v$v/dbus/org.freedesktop.UPower.Device.xml" | sha256sum | grep -Fq c018671665ede12f2ff1411781d005526bd927f778aa52fbc179fea1622a43d3
+tar -xOf "upower-v$v.tar.bz2" "upower-v$v/src/linux/up-device-supply-battery.c" | sha256sum | grep -Fq 470f29e5eb54bff4a978ad5b6a0e58b235f983e3eb64cddd74cb48a3c098c7df
+tar -xOf "upower-v$v.tar.bz2" "upower-v$v/libupower-glib/up-device.c" | sha256sum | grep -Fq ce9fd1148cd18184307d6da2e83e650a6bf0516befa7560982588dcbe6b84d2b
 sed -i "/^Release:/cRelease:        %{autorelease}.uke$rev" "$spec"
-sed -i '/^Source0:/a Patch100:       history.patch\nSource100:      history-test.c\nPatch101:       supply.patch\nSource101:      supply-test.c' "$spec"
+sed -i '/^Source0:/a Patch100:       history.patch\nSource100:      history-test.c\nPatch101:       supply.patch\nSource101:      supply-test.c\nPatch102:       charge-mode.patch\nSource102:      charge-mode-test.c' "$spec"
 cat >../check <<'CHECK'
 %check
 sed -n '/^static gboolean$/,/^}/p' src/linux/up-device-supply.c | sed -n '/^supply_exports_attr (/,/^}/p' | sed '1i static gboolean' >supply-detection.inc
@@ -33,6 +36,10 @@ sed -n '/^static UpDeviceKind$/,/^}/p' src/linux/up-device-supply.c >>supply-det
 %{__cc} %{build_cflags} -DUP_COMPILATION -I. -Ilibupower-glib %{SOURCE101} \
     $(pkg-config --cflags --libs glib-2.0) %{build_ldflags} -o supply-test
 ./supply-test
+sed -n '/^uke_charge_mode (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static const gchar *' >charge-mode.inc
+%{__cc} %{build_cflags} -DUP_COMPILATION -I. -Ilibupower-glib %{SOURCE102} \
+    $(pkg-config --cflags --libs glib-2.0) %{build_ldflags} -o charge-mode-test
+./charge-mode-test
 %{__cc} %{build_cflags} -I%{_vpath_builddir} -Isrc -I. -Ilibupower-glib \
     -DUP_COMPILATION -DHISTORY_DIR='"/tmp"' %{SOURCE100} \
     libupower-glib/up-types.c libupower-glib/up-history-item.c libupower-glib/up-stats-item.c \
@@ -44,7 +51,7 @@ CHECK
 sed -i -e '/^%files -f upower.lang$/e cat ../check' "$spec"
 grep -Fxq '%check' "$spec"
 SCRIPT
-for file in history.patch history-test.c supply.patch supply-test.c; do
+for file in history.patch history-test.c supply.patch supply-test.c charge-mode.patch charge-mode-test.c; do
     echo "cat >$file <<'UP_END'"
     cat "$file"
     echo UP_END
