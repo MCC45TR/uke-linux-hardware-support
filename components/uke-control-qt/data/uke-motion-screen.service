@@ -1,0 +1,15 @@
+[Unit]
+Description=Uke lift and reading posture
+PartOf=graphical-session.target
+After=plasma-powerdevil.service
+ConditionPathExists=%E/uke-control/motion-screen
+
+[Service]
+Type=dbus
+BusName=org.uke.MotionScreen
+ExecStart=/usr/libexec/uke-control-qt/motion-screen --service
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+TimeoutStartSec=10
+Restart=on-failure
+RestartSec=30

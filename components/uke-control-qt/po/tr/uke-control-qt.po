@@ -4880,3 +4880,30 @@ msgstr "Cihaz modu"
 #: src/qml/SensorView.qml
 msgid "Gyroscope rotation matrix"
 msgstr "Jiroskop dönüş matrisi"
+
+msgid "Screen gestures"
+msgstr "Ekran hareketleri"
+
+msgid "Lift to wake"
+msgstr "Kaldırınca uyandır"
+
+msgid "Lift the tablet from face up to a reading angle to turn on the screen. The lock stays on."
+msgstr "Ekranı açmak için yüzü yukarı bakan tableti okuma açısına kaldır. Ekran kilidi açılmaz."
+
+msgid "Keep awake while held"
+msgstr "Eldeyken uyanık tut"
+
+msgid "After lifting, keep the unlocked screen on for up to two minutes. Lay it flat to end early."
+msgstr "Kaldırdıktan sonra kilidi açık ekranı en fazla iki dakika açık tut. Tableti düz yatırınca süre biter."
+
+msgid "How gestures work"
+msgstr "Hareketler nasıl çalışır?"
+
+msgid "Uses tilt, so a stand can also trigger it. Requires an awake system, an open cover and no external display."
+msgstr "Eğimi kullandığı için stand üzerinde de tetiklenebilir. Sistem uyanık ve kapak açık olmalı. Harici ekran bağlıyken çalışmaz."
+
+msgid "Screen gestures are paused. Check the sensor service."
+msgstr "Ekran hareketleri duraklatıldı. Sensör hizmetini kontrol et."
+
+msgid "Could not access screen gesture settings."
+msgstr "Ekran hareketleri ayarlarına erişilemedi."

@@ -90,6 +90,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.97.0",
+      "date": "2026-12-21",
+      "summary": "Screen gestures",
+      "changes": [
+        "Under Sensors, lift the tablet from face up to a reading angle to wake the display while the system is awake. The lock stays on.",
+        "Optionally keep the unlocked display on for up to two minutes after lifting. The timer ends when you lay the tablet flat."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.96.2",
       "date": "2026-12-21",
       "summary": "Match keyboard defaults",

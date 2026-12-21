@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.96.2
+Version:        1.97.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -156,6 +156,8 @@ g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cp
 
 %install
 %cmake_install
+install -d %{buildroot}%{_prefix}/lib/systemd/user/graphical-session.target.wants
+ln -s ../uke-motion-screen.service %{buildroot}%{_prefix}/lib/systemd/user/graphical-session.target.wants/uke-motion-screen.service
 install -d %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants
 ln -s ../uke-first-apps.socket %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
 install -d %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
@@ -171,6 +173,9 @@ install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+g++ -std=c++20 -fPIC tests/motion-state.cpp $(pkg-config --cflags --libs Qt6Core) -o motion-state-check
+./motion-state-check
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/motion-screen
 grep -Fq "sequences: [StandardKey.Quit]; onActivated: root.close()" src/qml/Main.qml
 msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
 test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 14
@@ -299,6 +304,9 @@ for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}
 done
 
 %files
+%{_libexecdir}/uke-control-qt/motion-screen
+%{_prefix}/lib/systemd/user/uke-motion-screen.service
+%{_prefix}/lib/systemd/user/graphical-session.target.wants/uke-motion-screen.service
 %{_libdir}/qt6/qml/org/uke/QuickControls/
 %dir %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/
 %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/contents/
@@ -369,6 +377,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Mon Dec 21 2026 Uke Maintainers - 1.97.0-1
+- Add opt-in lift to wake and a bounded reading posture hold.
+
 * Mon Dec 21 2026 Uke Maintainers - 1.96.2-1
 - Match the keyboard defaults for sliding, previews and alternate characters.
 

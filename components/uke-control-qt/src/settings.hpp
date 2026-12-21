@@ -64,6 +64,7 @@ class Settings : public QObject {
   Q_PROPERTY(QObject* miracast READ miracast CONSTANT)
   Q_PROPERTY(QVariantMap hardwarePolicies READ hardwarePolicies NOTIFY changed)
   Q_PROPERTY(QVariantMap usbProtection READ usbProtection NOTIFY changed)
+  Q_PROPERTY(QVariantMap screenMotion READ screenMotion NOTIFY changed)
   Q_PROPERTY(QVariantMap sensorFeatures READ sensorFeatures NOTIFY changed)
   Q_PROPERTY(QVariantMap changelog READ changelog NOTIFY changelogChanged)
   Q_PROPERTY(QVariantMap systemErrors READ systemErrors NOTIFY systemErrorsChanged)
@@ -173,6 +174,8 @@ class Settings : public QObject {
   std::unique_ptr<QSocketNotifier> displayProfileNotifier_;
   SettingJob infraredJob_{nullptr, uke_qt_setting_action_drop};
   std::unique_ptr<QSocketNotifier> infraredNotifier_;
+  QVariantMap motion_;
+  void requestMotion(const QString &key, bool on);
   QVariantMap sensorEntries_, sensorSamples_;
   bool sensorSnapshotReady_ = false;
   quint64 sensorPage_ = 0;
@@ -304,6 +307,9 @@ public:
   Q_INVOKABLE bool findMiracast();
   Q_INVOKABLE bool connectMiracast(const QString &receiver, const QString &mode);
   QVariantMap hardwarePolicies() const;
+  QVariantMap screenMotion() const { return motion_; }
+  Q_INVOKABLE void refreshMotion();
+  Q_INVOKABLE void setMotion(const QString &key, bool on);
   QVariantMap sensorFeatures() const;
   Q_INVOKABLE void refreshSensorFeatures();
   Q_INVOKABLE void readSensorSamples();

@@ -27,6 +27,7 @@ ColumnLayout {
             return
         manager.selectSensor(selectedId)
         backend.settings.refreshSensorFeatures()
+        backend.settings.refreshMotion()
     }
     Layout.fillWidth: true
     spacing: Kirigami.Units.largeSpacing
@@ -55,6 +56,35 @@ ColumnLayout {
         FormCard.FormButtonDelegate { text: view.details ? i18n("Less information") : i18n("More information"); icon.name: themeIcons.names["view-list-details"]; onClicked: view.details = !view.details }
     }
     MetricChart { manager: view.manager; metric: "sensor:" + view.selectedId; heading: view.descriptor.title || i18n("Sensor history"); unit: view.descriptor.unit || ""; seconds: view.seconds }
+    readonly property var motion: backend.settings.screenMotion || ({})
+    component MotionSwitch: FormCard.FormSwitchDelegate {
+        required property string gesture
+        objectName: "motion-" + gesture
+        checked: view.motion[gesture] === true
+        enabled: view.currentPage && !backend.readOnly && view.motion.ready === true && !view.motion.busy
+        onToggled: {
+            backend.settings.setMotion(gesture, checked)
+            checked = Qt.binding(() => view.motion[gesture] === true)
+        }
+    }
+    SettingsSection {
+        heading: i18n("Screen gestures")
+        MotionSwitch {
+            gesture: "lift"
+            text: i18n("Lift to wake")
+            description: i18n("Lift the tablet from face up to a reading angle to turn on the screen. The lock stays on.")
+        }
+        MotionSwitch {
+            gesture: "hold"
+            text: i18n("Keep awake while held")
+            description: i18n("After lifting, keep the unlocked screen on for up to two minutes. Lay it flat to end early.")
+        }
+        SafeText {
+            text: i18n("How gestures work")
+            description: i18n("Uses tilt, so a stand can also trigger it. Requires an awake system, an open cover and no external display.")
+        }
+        SafeText { visible: !!view.motion.error; text: view.motion.error || "" }
+    }
     component SensorSwitch: FormCard.FormSwitchDelegate {
         required property string sensorKey
         objectName: "ssc-" + sensorKey
@@ -84,7 +114,7 @@ ColumnLayout {
         FormCard.FormButtonDelegate {
             text: view.features.busy ? i18n("Checking sensors…") : i18n("Refresh sensor state")
             enabled: !view.features.busy && view.currentPage
-            onClicked: backend.settings.refreshSensorFeatures()
+            onClicked: { backend.settings.refreshSensorFeatures(); backend.settings.refreshMotion() }
         }
         FormCard.FormButtonDelegate {
             objectName: "ssc-read-reports"
