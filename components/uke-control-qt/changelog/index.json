@@ -7,7 +7,7 @@
       "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
       "changes": [
         "Read battery and charger data on POCO Pad X1 with ukectl battery firmware, including USB connector status and depth of discharge counters.",
-        "Turn individual motion and SAR sensors on or off with ukectl sensors features on POCO Pad X1.",
+        "Switch motion and SAR sensors independently on POCO Pad X1. Read raw physical and algorithm SAR samples with ukectl sensors features samples.",
         "Fixed Bluetooth controller startup and two device link errors during USB-C and power controller initialization.",
         "Wi-Fi signal monitoring on POCO Pad X1 now reports threshold crossings and automatically rearms while power saving is enabled.",
         "Switch from Performance to Power Saver in KDE Plasma while a Vulkan app is running on POCO Pad X1.",
