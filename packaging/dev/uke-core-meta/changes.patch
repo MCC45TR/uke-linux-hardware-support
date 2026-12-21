@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.5.2
-+Version: 1.8.3
++Version: 1.8.4
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -66,7 +66,7 @@
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.5.2
-+Version: 1.8.3
++Version: 1.8.4
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
@@ -149,7 +149,7 @@
  
  %package -n uke-gnome-meta
 -Version: 1.5.2
-+Version: 1.8.3
++Version: 1.8.4
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
@@ -171,11 +171,13 @@
  meson setup --wrap-mode=nodownload --buildtype=plain --auto-features=enabled \
      -Dgpu_copy=enabled -Dfastcv=disabled video-build video-source/driver
  meson compile -C video-build -j%{_smp_build_ncpus}
-@@ -398,6 +369,17 @@
+@@ -398,6 +369,19 @@
  popd
  
  %install
 +panel=%{buildroot}%{_datadir}/senemos/uke/lockscreen
++install -d "$panel/desktop/wallpapers"
++ln -s ../../F45 "$panel/desktop/wallpapers/Fedora"
 +install -Dm0644 %{SOURCE35} %{buildroot}%{_prefix}/lib/plasmalogin/plasmalogin.conf.d/10-uke-panel.conf
 +install -Dm0644 %{SOURCE39} %{buildroot}%{_prefix}/lib/systemd/user/plasma-kactivitymanagerd.service.d/70-uke-login-order.conf
 +install -Dm0644 %{SOURCE34} %{buildroot}%{_sysconfdir}/xdg/plasma-workspace/env/uke-lockscreen-panel.sh
@@ -189,7 +191,7 @@
  install -Dm0755 %{SOURCE20} %{buildroot}%{_bindir}/uke-chrome-video
  install -Dm0644 src/profile.json %{buildroot}%{_datadir}/senemos/uke/core/profile.json
  install -Dm0644 speaker-controls/uke-speaker-controls.desktop %{buildroot}%{_datadir}/applications/org.uke.SpeakerControls.desktop
-@@ -457,6 +439,12 @@
+@@ -457,6 +441,12 @@
      done
  done
  xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
@@ -202,7 +204,7 @@
  install -m644 %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
  install -Dm644 %{SOURCE24} %{buildroot}%{_sysconfdir}/xdg/kwinrc
  install -Dm644 %{SOURCE25} %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
-@@ -469,11 +457,24 @@
+@@ -469,11 +459,24 @@
  install -Dm644 %{SOURCE31} %{buildroot}%{_datadir}/kconf_update/uke-keyboard.sh
  
  %check
@@ -228,7 +230,7 @@
      (.packages | all(. != "plasma-camera" and . != "plasma-keyboard"))' %{SOURCE23}
  grep -Fx 'InputMethod=/usr/share/applications/org.uke.PlasmaKeyboardRust.desktop' %{buildroot}%{_sysconfdir}/xdg/kwinrc
  xmllint --nonet --noout %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
-@@ -599,7 +600,8 @@
+@@ -599,7 +602,8 @@
  %postun
  %systemd_user_postun_with_restart uke-video-session.service
  
@@ -238,7 +240,7 @@
  %{_libexecdir}/uke-kernel-retention
  %{_unitdir}/uke-kernel-retention.service
  %{_unitdir}/uke-userdata-stage.service.d/
-@@ -664,21 +666,42 @@
+@@ -664,21 +668,44 @@
  
  fi
  
@@ -264,6 +266,8 @@
 +%files -n uke-kde-mobile-meta
  
  %changelog
++* Mon Dec 21 2026 Uke Maintainers - 1.8.4-1
++- Reuse panel-sized images for the default Fedora Plasma desktop wallpaper on Uke.
 +* Mon Dec 21 2026 Uke Maintainers - 1.8.3-1
 +- Use the panel-sized Fedora background in Plasma Login as well as the lock screen.
 +* Sun Dec 20 2026 Uke Maintainers - 1.8.2-1

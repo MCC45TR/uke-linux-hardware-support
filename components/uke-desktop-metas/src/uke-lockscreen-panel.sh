@@ -21,4 +21,27 @@ case ":${XDG_CONFIG_DIRS-}:" in
         fi
         ;;
 esac
-unset _uke_panel _uke_vendor
+
+# Plasma resolves a theme's default wallpaper by name. Keep explicit files,
+# the user's data directory and earlier site directories ahead of this alias.
+_uke_data=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+case ":$_uke_data:" in
+    *:"$_uke_panel/desktop":*) ;;
+    *:/usr/share:*)
+        if [ -r /proc/device-tree/compatible ] &&
+           grep -zFxq xiaomi,uke /proc/device-tree/compatible &&
+           [ "$(readlink -f /usr/share/wallpapers/Fedora)" = /usr/share/wallpapers/F45 ] &&
+           [ -s "$_uke_panel/desktop/wallpapers/Fedora/contents/images/3200x3200.png" ] &&
+           [ -s "$_uke_panel/desktop/wallpapers/Fedora/contents/images_dark/3200x3200.png" ]; then
+            _uke_data=:$_uke_data:
+            _uke_head=${_uke_data%%:/usr/share:*}
+            _uke_tail=${_uke_data#*:/usr/share:}
+            _uke_data=$_uke_head:$_uke_panel/desktop:/usr/share:$_uke_tail
+            _uke_data=${_uke_data#:}
+            XDG_DATA_DIRS=${_uke_data%:}
+            export XDG_DATA_DIRS
+            unset _uke_head _uke_tail
+        fi
+        ;;
+esac
+unset _uke_panel _uke_vendor _uke_data

@@ -7,6 +7,7 @@ base=/usr/share/senemos/uke/lockscreen
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
 export HOME=$tmp/home XDG_CONFIG_HOME=$tmp/home/.config
+export XDG_DATA_DIRS=/usr/local/share:/usr/share:/opt/site
 admin=$tmp/xdg
 vendor=$tmp/vendor
 panel=$root$base
@@ -70,3 +71,37 @@ export XDG_CONFIG_DIRS=$admin
 source "$tmp/env.sh"
 [[ $admin == "$XDG_CONFIG_DIRS" ]]
 echo "KConfig day/night resources, site and user precedence, theme migration and target checks passed"
+
+test "$(readlink "$panel/desktop/wallpapers/Fedora")" = ../../F45
+for p in images images_dark; do
+    test "$panel/desktop/wallpapers/Fedora/contents/$p/3200x3200.png" -ef "$panel/F45/contents/$p/3200x3200.png"
+done
+ln -sfn F45 "$tmp/wallpapers/Fedora"
+for dirs in /usr/share /usr/local/share:/usr/share:/opt/site /opt/usr/share:/usr/share /opt/custom /usr/share/vendor; do
+    export XDG_DATA_DIRS=$dirs
+    source "$tmp/env.sh"
+    case ":$dirs:" in
+        *:/usr/share:*)
+            expected=:${dirs}:
+            expected=${expected/":/usr/share:"/":$panel/desktop:/usr/share:"}
+            expected=${expected#:}
+            expected=${expected%:}
+            ;;
+        *) expected=$dirs ;;
+    esac
+    [[ $XDG_DATA_DIRS == "$expected" ]]
+    source "$tmp/env.sh"
+    [[ $XDG_DATA_DIRS == "$expected" ]]
+done
+unset XDG_DATA_DIRS
+source "$tmp/env.sh"
+[[ $XDG_DATA_DIRS == "/usr/local/share:$panel/desktop:/usr/share" ]]
+export XDG_DATA_DIRS=/usr/share
+printf 'other,board\0qcom,sm7675\0' >"$tmp/compatible"
+source "$tmp/env.sh"
+[[ $XDG_DATA_DIRS == /usr/share ]]
+printf 'xiaomi,uke\0qcom,sm7675\0' >"$tmp/compatible"
+ln -sfn F46 "$tmp/wallpapers/Fedora"
+source "$tmp/env.sh"
+[[ $XDG_DATA_DIRS == /usr/share ]]
+echo "Plasma wallpaper fallback, board, version, search path precedence and repeat sourcing passed"
