@@ -187,6 +187,7 @@ Kirigami.ScrollablePage {
             PreferenceSwitch { text: i18n("Show number row"); preference: "showNumbers" }
             PreferenceSwitch { text: i18n("Add Home and End to the number row"); preference: "showHomeEnd"; enabled: page.writable && !!page.preferences.showNumbers }
             PreferenceSwitch { text: i18n("Show alternate characters in key corners"); preference: "showAlternativeHints" }
+            PreferenceSwitch { text: i18n("Show Hunspell suggestions on the touch keyboard"); preference: "showWordSuggestions" }
             PreferenceSwitch { text: i18n("Replace language key with emoji"); preference: "emojiKey" }
             PreferenceSwitch { text: i18n("Split the keyboard in tablet mode"); preference: "tabletLayout" }
             PreferenceSwitch { text: i18n("Slide down to hide the docked keyboard"); preference: "slideToHide" }

@@ -49,6 +49,7 @@ constexpr KeyboardFlag keyboardFlags[] = {
     {"showNumbers", false, false},
     {"showHomeEnd", false, false},
     {"showAlternativeHints", false, false},
+    {"showWordSuggestions", false, false},
     {"emojiKey", false, false},
     {"tabletLayout", false, false},
     {"staticTouch", false, true},

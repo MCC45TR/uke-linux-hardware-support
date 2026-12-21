@@ -4907,3 +4907,6 @@ msgstr "Ekran hareketleri duraklatıldı. Sensör hizmetini kontrol et."
 
 msgid "Could not access screen gesture settings."
 msgstr "Ekran hareketleri ayarlarına erişilemedi."
+
+msgid "Show Hunspell suggestions on the touch keyboard"
+msgstr "Dokunmatik klavyede Hunspell öneri çubuğunu göster"
