@@ -5,6 +5,7 @@ root=$(realpath -e "$1")
 script=$root/usr/libexec/uke-control/audio-decoders
 units=$root/usr/lib/systemd/system
 test -d "$root/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio"
+test "$(stat -c %a "$root/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio")" = 700
 test -z "$(find "$root" -name '*_dec_module.so.1' -print -quit)"
 grep -Fxq 'DeviceAllow=/dev/disk/by-partlabel/dsp_b r' "$units/uke-audio-decoders.service"
 grep -Fxq 'BindReadOnlyPaths=-/run/uke-ssc/fedora/audio-decoders:/usr/lib/qcom/audio' "$units/uke-ssc-root.service.d/60-uke-audio-decoders.conf"

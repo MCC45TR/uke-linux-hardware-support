@@ -27,7 +27,7 @@
 +install -Dm755 %{SOURCE9961} %{buildroot}/usr/libexec/uke-control/audio-decoders
 +install -Dm644 %{SOURCE9962} %{buildroot}/usr/lib/systemd/system/uke-audio-decoders.service
 +install -Dm644 %{SOURCE9963} %{buildroot}/usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
-+install -d -m755 %{buildroot}/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio
++install -d -m700 %{buildroot}/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio
  install -Dm644 "$fastrpc_overlay/docs/FASTRPC-PROVIDER.md" %{buildroot}%{_docdir}/%{name}/FASTRPC-PROVIDER.md
  ssc=%{_builddir}/uke-control-ssc-overlay
  # UKE_FASTRPC_RETIRED_BLOCK_4
