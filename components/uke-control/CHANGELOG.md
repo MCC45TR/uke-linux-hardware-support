@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.99.0 — 2026-12-22
+
+Preview or repair Uke repositories with `update repair`. Detect additional
+Rawhide release formats, retain exclusions during migration to Dev and retry
+a failed metadata query once for transient connection errors.
+
 ## 3.98.1 — 2026-12-22
 
 Fix update checks on Fedora Rawhide desktop and mobile editions. Recognize

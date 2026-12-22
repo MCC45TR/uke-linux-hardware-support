@@ -4,7 +4,6 @@ use super::{dnf_configuration, journal::{Phase, Record}, repositories, repositor
     solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::Action, unique_ids, CHANNELS};
 use crate::{boot, output, resize::maintenance, state};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
 use std::ffi::{CStr, OsString};
 use std::fs;
 use std::io::{self, BufRead, Read, Write};
@@ -91,11 +90,8 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let group_config = dnf_configuration("--dump-repo-config=*")?;
     let repos = repositories(&group_config)?;
     let saved = saved_channel(&config.join("channel"))?;
-    let active: BTreeSet<_> = repos.iter().filter(|repo| repo.enabled).map(|repo| repo.channel()).collect();
-    let inferred = if active.len() == 1 { active.into_iter().next().flatten() } else { None };
-    let selected = pending.as_deref().or(options.channel).or(inferred)
-        .or_else(|| (!repos.iter().any(|repo| repo.enabled)).then_some(saved.as_deref()).flatten())
-        .ok_or("Cannot determine the Uke channel. Run uke-control channel status, then sudo uke-control channel select stable or dev")?;
+    let selected = pending.as_deref().or(options.channel)
+        .or_else(|| super::current_channel(&repos, saved.as_deref())).ok_or(super::CHANNEL_HINT)?;
     let project = CHANNELS.iter().find_map(|(name, project)| (*name == selected).then_some(*project)).ok_or("Unknown COPR channel")?;
     let release = repo::installed_release()?;
     let repositories = repo::plan(&repos, selected, release.target)?;
@@ -200,6 +196,9 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
 const CHANNEL_MODE: [&str; 3] = ["sync", "set", "update"];
 
 pub fn run(group: &str, words: &[OsString], as_json: bool) -> Result<String, (String, u8)> {
+    if group == "update" && words.first().is_some_and(|w| w == "repair") {
+        return repo::configure(None, &words[1..], as_json);
+    }
     let options = options(group, words, as_json).map_err(|error| (error, 2))?;
     execute(options, as_json).map_err(|error| (error, 1))
 }

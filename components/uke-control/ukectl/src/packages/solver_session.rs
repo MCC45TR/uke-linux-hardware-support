@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::{entries, repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
+use super::{repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
     CHANNELS, DOWNLOAD_ROOT, REPOSITORY_PREFIX};
 use crate::process;
 use std::cmp::Ordering;
@@ -115,6 +115,25 @@ fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String>
     Ok(())
 }
 
+// Only read-only repoquery calls can retry. Never repeat a solver transaction,
+// key import, package replay or signature check after a failure.
+fn transient_metadata_failure(error: &str) -> bool {
+    let error = error.to_ascii_lowercase();
+    !["gpg", "signature", "certificate", "checksum", "unauthorized", "forbidden"]
+        .iter().any(|marker| error.contains(marker))
+        && [6, 7, 18, 28, 52, 56].iter().any(|code| error.contains(&format!("curl error ({code})")))
+}
+
+fn metadata_query(mut query: impl FnMut(bool) -> Result<String, String>) -> Result<String, String> {
+    match query(false) {
+        Err(error) if transient_metadata_failure(&error) => {
+            std::thread::sleep(Duration::from_millis(500));
+            query(true).map_err(|last| format!("Metadata refresh failed after one retry. Check network access and try again.\n{last}"))
+        }
+        result => result,
+    }
+}
+
 fn signature_line(line: &str) -> bool {
     line.split_ascii_whitespace().any(|word| word.trim_end_matches(',').eq_ignore_ascii_case("signature"))
 }
@@ -140,7 +159,8 @@ impl Session {
             check(all.insert(id), "Duplicate effective DNF repository")?;
             if options.lines().any(|line| line == "enabled = 1") { enabled.insert(id.to_owned()); }
         }
-        for repo in repositories(config)? {
+        let repos = repositories(config)?;
+        for repo in &repos {
             enabled.remove(repo.id);
             if repo.id != repository { switches.push(format!("--disable-repo={}", repo.id).into()); }
         }
@@ -164,10 +184,8 @@ impl Session {
             common.push(format!("--setopt={repository}.{option}={value}").into());
         }
         common.push(format!("--setopt={repository}.gpgkey=file://{}", key.display()).into());
-        if let Some(selected) = repositories(config)?.into_iter().find(|repo| repo.id == repository) {
-            let excludes = entries(selected.excludes).filter(|item| !super::repository_selection::PRERELEASE.contains(item)).collect::<Vec<_>>();
-            common.push(format!("--setopt={repository}.excludepkgs=,{}", excludes.join(",")).into());
-        }
+        let excludes = super::repository_selection::exclusions(&repos, channel, &repository)?;
+        common.push(format!("--setopt={repository}.excludepkgs=,{}", excludes.join(",")).into());
         for value in ["--setopt=*.pkg_gpgcheck=1", "--setopt=best=1", "--setopt=skip_unavailable=0",
             "--setopt=installonly_limit=0", "--setopt=protect_running_kernel=1", "--setopt=clean_requirements_on_remove=0",
             "--setopt=localpkg_gpgcheck=1", "--skip-file-locks"] { common.push(value.into()); }
@@ -189,15 +207,16 @@ impl Session {
     }
 
     pub(super) fn available(&self) -> Result<String, String> {
-        let mut result = read(self.dnf(Some(&self.repository))
-            .args(["-q", "repoquery", "--available", "--queryformat", QUERY]), Duration::from_secs(180), 64 << 20)?;
+        let query = |ids: &str, official: bool| metadata_query(|refresh| {
+            let mut command = self.dnf(Some(ids));
+            if refresh { command.arg("--refresh"); }
+            command.args(["-q", "repoquery", "--available", "--queryformat", QUERY]);
+            if official { command.args(solver_policy::fedora_replacement_names()); }
+            read(&mut command, Duration::from_secs(180), if official { 32 << 20 } else { 64 << 20 })
+        });
+        let mut result = query(&self.repository, false)?;
         let official: Vec<_> = self.enabled.iter().filter(|id| matches!(id.as_str(), "fedora" | "updates" | "rawhide")).cloned().collect();
-        if !official.is_empty() {
-            let report = read(self.dnf(Some(&official.join(",")))
-                .args(["-q", "repoquery", "--available", "--queryformat", QUERY])
-                .args(solver_policy::fedora_replacement_names()), Duration::from_secs(180), 32 << 20)?;
-            result.push_str(&report);
-        }
+        if !official.is_empty() { result.push_str(&query(&official.join(","), true)?); }
         Ok(result)
     }
 
@@ -321,6 +340,23 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_is_limited_to_one_retry_for_transient_metadata_errors() {
+        let mut calls = Vec::new();
+        let response = metadata_query(|refresh| {
+            calls.push(refresh);
+            if refresh { Ok("ok".into()) } else { Err("Curl error (28): timeout".into()) }
+        });
+        assert_eq!(response.unwrap(), "ok");
+        assert_eq!(calls, [false, true]);
+        let mut attempts = 0;
+        assert!(metadata_query(|_| { attempts += 1; Err("Curl error (7)".into()) }).is_err());
+        assert_eq!(attempts, 2);
+        for reason in ["GPG signature failed", "Curl error (60)", "Curl error (6) certificate error", "dependency conflict"] {
+            assert!(metadata_query(|refresh| { assert!(!refresh); Err(reason.into()) }).is_err());
+        }
+    }
 
     #[test]
     fn dnf5_queries_and_transactions_use_exclusive_repository_options() {

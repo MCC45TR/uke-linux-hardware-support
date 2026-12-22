@@ -35,6 +35,41 @@ dnf5 --cacheonly --dump-variables | grep '^releasever '
 rpm -q uke-control
 ```
 
+## Repair Uke repositories without installing updates
+
+Uke Control 3.99.0 can restore the selected repository even when a package
+download is unavailable. First preview the channel and Fedora target.
+
+```sh
+sudo uke-control update repair --check
+sudo uke-control update repair
+```
+
+The second command asks before writing changes. It checks the effective URL,
+key location and signature settings. It keeps active package exclusions and
+disables superseded Uke aliases. It leaves installed packages and boot slots
+alone. Run `sudo uke-control update --check` afterwards to check the actual
+download and update plan.
+
+The normal update uses the same detection automatically. A single active
+channel takes precedence. If no Uke repository is enabled, Control uses the
+saved channel. The previous Unstable and uke-dev Rawhide addresses resolve
+to Dev. With conflicting or unknown channels, run `uke-control channel status`
+and explicitly select the channel you intend to use. For example, on Rawhide
+you can select Dev with `sudo uke-control channel select dev`. A pending
+package operation needs separate recovery before a repository repair.
+
+| Fedora target on AArch64 | Available channels |
+|---|---|
+| 44 or 45 | Stable |
+| Rawhide | Stable and Dev |
+
+The updater uses Fedora release data and DNF across desktop editions.
+Minimal Rawhide installations can supply the numeric version through the
+installed Fedora release RPM. Conflicting identities stop the update.
+A transient network failure during a metadata query triggers one refresh.
+Package transactions are never repeated automatically on network errors.
+
 ## Channel operations
 
 On Fedora userdata A/B installations, kernel package cleanup runs after
