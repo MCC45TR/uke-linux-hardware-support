@@ -1,0 +1,109 @@
+diff --git a/src/plasmacamera/startupexposure.h b/src/plasmacamera/startupexposure.h
+index a525816..4341e9d 100644
+--- a/src/plasmacamera/startupexposure.h
++++ b/src/plasmacamera/startupexposure.h
+@@ -60,6 +60,13 @@ public:
+             return;
+         }
+         last = ns;
++        // Reopened streams may initially report the default gain while
++        // the sensor still uses a higher value from the previous session.
++        if (gain >= 1983 || (target && gain > target + 1)) {
++            stop();
++            return;
++        }
++        if (++reports <= 5) return;
+         if (frameUs <= 0 || frameUs > 100000 || shutterUs < .8 * frameUs || shutterUs > frameUs) {
+             if (target || ++missing > 2) stop();
+             return;
+@@ -72,7 +79,7 @@ public:
+             --settling;
+             return;
+         }
+-        if (levels.luma >= 60 || levels.peak95 >= 180 || steps == 3 || gain >= 1983) {
++        if (levels.luma >= 60 || levels.peak95 >= 180 || steps == 3) {
+             stop();
+             return;
+         }
+@@ -98,7 +105,7 @@ public:
+ private:
+     qint64 start = 0, last = 0;
+     int missing = 0, target = 0, pending = 0, steps = 0;
+-    int settling = 0, ceiling = 1984;
++    int reports = 0, settling = 0, ceiling = 1984;
+     bool done = false;
+ };
+ }
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index 9108e1f..988ef6d 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -89,6 +89,18 @@ static void startup()
+         start.observe(ns, 33474, 33558, gain, levels);
+         return start.command();
+     };
++    CHECK(!frame(128, {16, 19, 50, 0}));
++    CHECK(!frame(128, {15, 19, 50, 0}));
++    start.observe(ns + 33558000, 17692, 33558, 1984, dark);
++    CHECK(!start.active() && !start.command());
++    auto reset = [&] {
++        start = {};
++        for (int i = 0; i < 5; ++i) CHECK(!frame(128, dark));
++    };
++    reset();
++    CHECK(!frame(128, dark) && frame(128, dark));
++    CHECK(!frame(800, dark) && !start.active());
++    reset();
+     CHECK(!frame(128, dark));
+     CHECK(frame(128, dark) == 512);
+     for (int i = 0; i < 6; ++i) CHECK(frame(135, dark) == 512);
+@@ -98,38 +110,38 @@ static void startup()
+     for (int i = 0; i < 4; ++i) CHECK(frame(limited, dark) == limited);
+     CHECK(!frame(limited, dark) && !start.active());
+     CHECK(!frame(128, dark));
+-    start = {};
++    reset();
+     CHECK(!frame(128, dark) && !frame(128, bright) && !start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(128, dark) && frame(128, dark));
+     ns += 1200000000;
+     CHECK(!frame(128, dark) && !start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(128, dark) && frame(128, dark));
+     CHECK(!frame(128, {95, 22, 230, 0}) && !start.active());
+-    start = {};
++    reset();
+     const PreviewLevels dim{18, 10, 30, 0};
+     CHECK(!frame(128, dim) && frame(128, dim) == 512);
+     for (int i = 0; i < 4; ++i) CHECK(frame(512, dim) == 512);
+     CHECK(frame(512, dim) == 583);
+     for (int i = 0; i < 5; ++i) CHECK(frame(583, dim) <= 583);
+     CHECK(!start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(128, {65, 0, 120, 0}) && !start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(128, {30, 2, 200, 0}) && !start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(1, dark) && !start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(NAN, dark) && !start.active());
+-    start = {};
++    reset();
+     CHECK(!frame(128, dark));
+     start.observe(ns, 33474, 33558, 128, dark);
+     CHECK(!start.active());
+-    start = {};
++    reset();
+     for (int i = 0; i < 5; ++i) start.observe(++ns, 3000, 33558, 128, dark);
+     CHECK(!start.active() && !start.command());
+-    start = {};
++    reset();
+     CHECK(!frame(128, dark) && frame(128, dark));
+     start.stop();
+     CHECK(!frame(512, dark));
