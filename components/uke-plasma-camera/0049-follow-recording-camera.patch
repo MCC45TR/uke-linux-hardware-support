@@ -1,0 +1,79 @@
+diff --git a/src/plasmacamera/videomic.h b/src/plasmacamera/videomic.h
+new file mode 100644
+index 0000000..4298707
+--- /dev/null
++++ b/src/plasmacamera/videomic.h
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <string>
++#include <string_view>
++
++// The session manager publishes paired nodes only for one fitted array in
++// automatic mode. Never select an unrelated microphone by list order.
++inline std::string videoMicrophone(std::string_view selected, std::string_view systemDefault, bool front)
++{
++    if (selected.empty() || selected != systemDefault || !selected.starts_with("alsa_input.") ||
++        selected.size() > 180 || selected.find_first_not_of(
++            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-") != std::string_view::npos) {
++        return {};
++    }
++    return std::string(front ? "uke.video.front." : "uke.video.rear.") + std::string(selected);
++}
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index c70494d..e7220fe 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "camerasettings.h"
+ #include "plasmacamera/framing.h"
++#include "plasmacamera/videomic.h"
+ #include "plasmacamera/insetvideo.h"
+ #include "plasmacamera/path.h"
+ #include "plasmacameramanager.h"
+@@ -1042,7 +1043,18 @@ void PlasmaCameraManager::prepareRecordingAudio()
+     if (m_recordingSlowMotion || !m_audioRecordingEnabled || !m_audioInput || m_audioInput->device().isNull()) {
+         return;
+     }
+-    const auto device = m_audioInput->device();
++    auto device = m_audioInput->device();
++    const auto paired = videoMicrophone(device.id().toStdString(), QMediaDevices::defaultAudioInput().id().toStdString(),
++                                        m_plasmaCamera && m_plasmaCamera->frontCamera());
++    if (m_plasmaCamera && !paired.empty()) {
++        const auto inputs = QMediaDevices::audioInputs();
++        for (const auto &candidate : inputs) {
++            if (candidate.id().toStdString() == paired && candidate.preferredFormat().isValid()) {
++                device = candidate;
++                break;
++            }
++        }
++    }
+     const auto format = device.preferredFormat();
+     if (!format.isValid()) {
+         return;
+diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
+index a20d9bd..8561257 100644
+--- a/tests/recordingtimeline.cpp
++++ b/tests/recordingtimeline.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "plasmacamera/recordingtimeline.h"
++#include "plasmacamera/videomic.h"
+ 
+ #include <cstdio>
+ #include <cstdlib>
+@@ -15,6 +16,11 @@ static void check(bool condition, const char *message)
+ 
+ int main()
+ {
++    const auto array = "alsa_input.platform-sound.HiFi";
++    check(videoMicrophone(array, array, true) == "uke.video.front.alsa_input.platform-sound.HiFi", "Front pairing");
++    check(videoMicrophone(array, array, false) == "uke.video.rear.alsa_input.platform-sound.HiFi", "Rear pairing");
++    check(videoMicrophone(array, "usb", true).empty(), "Non-default input replaced");
++    check(videoMicrophone("external", "external", false).empty(), "Unknown input replaced");
+     constexpr auto frameUs = 40000;
+     RecordingTimeline withAudio;
+     withAudio.startSegment(0, true);
