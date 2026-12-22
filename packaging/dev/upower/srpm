@@ -6,7 +6,7 @@ epoch=$(rpm -qp --qf '%{BUILDTIME}' input.rpm)
 [[ $epoch =~ ^[0-9]+$ ]]
 export SOURCE_DATE_EPOCH=$epoch
 cd result
-touch -d "@$epoch" -- history.patch history-test.c upower.spec upower-v*.tar.bz2
+touch -d "@$epoch" -- history.patch history-test.c supply.patch supply-test.c charge-mode.patch charge-mode-test.c upower.spec upower-v*.tar.bz2
 rpmbuild -bs --define "_sourcedir ." --define "_srcrpmdir $PWD/.." \
     --define '_buildhost uke-dev' --define 'use_source_date_epoch_as_buildtime 1' \
     --define 'source_date_epoch_from_changelog 0' upower.spec
