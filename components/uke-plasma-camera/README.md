@@ -122,3 +122,19 @@ pattern alone cannot establish phase autofocus or subject distance.
 in memory. Adding `--flash-on` selects flash On and allows the same guarded
 focus light, skipping the photo. Both checks release the camera without
 saving frames.
+
+### Phase-guided rear focus
+
+On a supported full-resolution OV13B10 stream, tap a textured subject to
+focus. The camera samples the paired RAW10 frame only during focus or an
+explicit diagnostic. When both phase pairs agree and measurements at two
+lens positions bracket focus, the app tests one position inside that
+interval. A fresh contrast check determines whether to lock. Weak signals,
+insufficient light or unavailable RAW leave the contrast search in control.
+
+On a uniformly illuminated matte target, `plasma-camera --rear-phase-check`
+waits for automatic exposure and reports paired frame coverage and mask
+repeatability. On a textured target, `plasma-camera --rear-focus-check`
+reports the number of phase estimates in `phaseSamples`, whether phase
+guided a lens move in `phaseGuided`, and the final lock result in `locked`.
+The checks keep images in memory.

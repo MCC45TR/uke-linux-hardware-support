@@ -1,0 +1,776 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index d8a82eb..b1017ff 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.23.0" date="2026-12-22">
++      <description>
++        <p>Use rear RAW phase measurements to guide tap-to-focus when both phase pairs agree. Verify focus with a fresh contrast measurement.</p>
++      </description>
++    </release>
+     <release version="1.22.1" date="2026-12-22">
+       <description>
+         <p>Check two consecutive dark frames and account for full-resolution processing delay before using the focus light.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index d227b28..eeff257 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -160,6 +160,10 @@ if(BUILD_TESTING AND NOT ANDROID)
+         target_link_libraries(plasma-camera-barcode-test PRIVATE Qt6::DBus)
+     endif()
+     add_test(NAME plasma-camera-barcode COMMAND plasma-camera-barcode-test)
++    add_executable(plasma-camera-phasefocus-test ../tests/phasefocus.cpp)
++    target_include_directories(plasma-camera-phasefocus-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    add_test(NAME plasma-camera-phasefocus COMMAND plasma-camera-phasefocus-test)
++
+     add_executable(plasma-camera-optics-test ../tests/optics.cpp plasmacamera/optics.cpp)
+     target_include_directories(plasma-camera-optics-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-optics-test PRIVATE Qt::Gui)
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+index a912d0a..5f5a7bb 100644
+--- a/src/plasmacamera/focussearch.h
++++ b/src/plasmacamera/focussearch.h
+@@ -60,11 +60,13 @@ public:
+ 
+     int initialPosition() const { return m_initial; }
+     bool locked() const { return m_locked; }
++    bool phaseUsed() const { return m_phaseUsed; }
+     std::size_t sampleCount() const { return m_scores.size(); }
+ 
+     // Each position must be measured with a fresh frame. The final frame
+     // verifies the chosen position and does not count as a search sample.
+-    std::optional<int> advance(int position, std::optional<double> detail, bool reserveConfirmation = false, bool shortScan = false)
++    std::optional<int> advance(int position, std::optional<double> detail, bool reserveConfirmation = false, bool shortScan = false,
++                               std::optional<int> phaseTarget = {})
+     {
+         if (detail && (!std::isfinite(*detail) || *detail < 0))
+             detail.reset();
+@@ -93,6 +95,12 @@ public:
+             return recover(true);
+         }
+         const auto next = advanceLocal(position, detail);
++        if (next && !m_confirmation && !shortScan && !reserveConfirmation && !m_phaseUsed && phaseTarget
++            && detail && *detail >= minimumDetail && *phaseTarget > m_minimum && *phaseTarget < m_maximum
++            && !m_scores.contains(*phaseTarget) && m_scores.size() >= 2 && m_scores.size() < localSamples) {
++            m_phaseUsed = true;
++            return phaseTarget;
++        }
+         if (next || (!detail && std::none_of(m_scores.begin(), m_scores.end(), [](const auto &sample) {
+                 return sample.second.has_value();
+             }))) {
+@@ -315,5 +323,6 @@ private:
+     std::optional<double> m_confirmation;
+     double m_initialDetail = 0;
+     bool m_locked = false;
++    bool m_phaseUsed = false;
+     bool m_recovering = false;
+ };
+diff --git a/src/plasmacamera/phase.cpp b/src/plasmacamera/phase.cpp
+index bfe1d5c..7e9348d 100644
+--- a/src/plasmacamera/phase.cpp
++++ b/src/plasmacamera/phase.cpp
+@@ -5,97 +5,13 @@
+ #include <QEventLoop>
+ #include <QJsonDocument>
+ #include <QJsonObject>
+-#include <condition_variable>
+ #include <cstdio>
+-#include <mutex>
+ 
+ namespace
+ {
+ using namespace libcamera;
+ 
+-struct Frames {
+-    std::mutex mutex;
+-    std::condition_variable ready;
+-    unsigned completed = 0;
+-    void done(Request *request)
+-    {
+-        if (request->status() != Request::RequestComplete) return;
+-        std::lock_guard guard(mutex);
+-        ++completed;
+-        ready.notify_one();
+-    }
+-};
+-
+-int rawCheck(const std::shared_ptr<Camera> &camera, QJsonObject &report)
+-{
+-    auto config = camera->generateConfiguration({StreamRole::Raw});
+-    if (!config || config->size() != 1) return 3;
+-    auto &cfg = config->at(0);
+-    cfg.size = {4208,3120};
+-    cfg.bufferCount = 4;
+-    if (config->validate() == CameraConfiguration::Invalid) return 3;
+-    const auto fmt = cfg.pixelFormat;
+-    report[QStringLiteral("format")] = QString::fromStdString(fmt.toString());
+-    report[QStringLiteral("width")] = int(cfg.size.width);
+-    report[QStringLiteral("height")] = int(cfg.size.height);
+-    const bool packed = fmt == formats::SGRBG10_CSI2P || fmt == formats::SRGGB10_CSI2P
+-        || fmt == formats::SGBRG10_CSI2P || fmt == formats::SBGGR10_CSI2P;
+-    if (!packed && fmt != formats::SGRBG10 && fmt != formats::SRGGB10
+-        && fmt != formats::SGBRG10 && fmt != formats::SBGGR10) return 3;
+-    if (cfg.size.width < 4100 || cfg.size.height < 3100 || cfg.bufferCount > 6 || camera->configure(config.get())) return 3;
+-    FrameBufferAllocator buffers(camera);
+-    auto *stream = cfg.stream();
+-    if (buffers.allocate(stream) < 0) return 4;
+-    std::vector<std::unique_ptr<Request>> requests;
+-    for (const auto &buffer : buffers.buffers(stream)) {
+-        auto request = camera->createRequest();
+-        if (!request || request->addBuffer(stream, buffer.get())) return 4;
+-        requests.push_back(std::move(request));
+-    }
+-    Frames frames;
+-    if (requests.size() < 3 || camera->start()) return 4;
+-    camera->requestCompleted.connect(&frames, &Frames::done);
+-    bool ok = true;
+-    for (const auto &request : requests)
+-        if (camera->queueRequest(request.get())) { ok = false; break; }
+-    if (ok) {
+-        std::unique_lock lock(frames.mutex);
+-        ok = frames.ready.wait_for(lock, std::chrono::seconds(4), [&] { return frames.completed == requests.size(); });
+-    }
+-    const int stopped = camera->stop();
+-    camera->requestCompleted.disconnect(&frames);
+-    if (!ok || stopped) return 5;
+-    int valid = 0, offset = -1, bestCoverage = 0;
+-    double minimum = 1, background = 0;
+-    bool consistent = true;
+-    for (const auto &buffer : buffers.buffers(stream)) {
+-        const auto &meta = buffer->metadata();
+-        if (meta.status != FrameMetadata::FrameSuccess || meta.planes().size() != 1) return 6;
+-        auto image = Image::fromFrameBuffer(buffer.get(), Image::MapMode::ReadOnly);
+-        const auto bytes = meta.planes()[0].bytesused;
+-        if (!image || image->numPlanes() != 1 || bytes > image->data(0).size()) return 6;
+-        const auto pattern = optics::measurePattern({image->data(0).data(),bytes},cfg.size.width,cfg.size.height,cfg.stride,packed);
+-        if (!pattern) return 6;
+-        bestCoverage = std::max(bestCoverage, pattern->cells);
+-        if (pattern->cells != 256) continue;
+-        if (valid && offset != pattern->offset) consistent = false;
+-        offset = pattern->offset;
+-        ++valid;
+-        minimum = std::min(minimum, pattern->contrast);
+-        background = std::max(background, pattern->background);
+-    }
+-    report[QStringLiteral("frames")] = int(requests.size());
+-    report[QStringLiteral("usable")] = valid;
+-    report[QStringLiteral("bestCoverageOf256")] = bestCoverage;
+-    if (valid) {
+-        report[QStringLiteral("weakestSite")] = minimum;
+-        report[QStringLiteral("strongestOther")] = background;
+-    }
+-    report[QStringLiteral("repeatablePattern")] = valid >= 3 && consistent && offset >= 0 && minimum > background;
+-    return 0;
+-}
+-
+-int focusCheck(const std::shared_ptr<Camera> &camera, bool flashOn, QJsonObject &report)
++int focusCheck(const std::shared_ptr<Camera> &camera, bool phase, bool flashOn, QJsonObject &report)
+ {
+     QEventLoop loop;
+     Worker worker;
+@@ -103,6 +19,23 @@ int focusCheck(const std::shared_ptr<Camera> &camera, bool flashOn, QJsonObject
+     settings.load(camera->controls());
+     int frames = 0;
+     bool light = false, finished = false, failed = false, locked = false;
++    int samples = 0, usable = 0, shifts = 0, best = 0, site = -1, brightness = 0;
++    bool repeatable = true, candidate = false;
++    double weakest = 1, other = 0;
++    QObject::connect(&worker, &Worker::phaseSample, &loop,
++        [&](int cells, int offset, double contrast, double background, int level, bool validShift) {
++            ++samples;
++            brightness += level;
++            best = std::max(best,cells);
++            shifts += validShift;
++            if (cells != 256) return;
++            if (usable && site != offset) repeatable = false;
++            site = offset;
++            ++usable;
++            weakest = std::min(weakest,contrast);
++            other = std::max(other,background);
++        });
++    QObject::connect(&worker, &Worker::phaseCandidate, &loop, [&] { candidate = true; });
+     QObject::connect(&worker, &Worker::errorOccurred, &loop, [&] { failed = true; loop.quit(); });
+     QObject::connect(&worker, &Worker::flashError, &loop, [&] { failed = true; loop.quit(); });
+     QObject::connect(&worker, &Worker::assistTiming, &loop,
+@@ -127,7 +60,13 @@ int focusCheck(const std::shared_ptr<Camera> &camera, bool flashOn, QJsonObject
+         loop.quit();
+     });
+     QObject::connect(&worker, &Worker::viewFinderFrame, &loop, [&] {
+-        if (++frames == 30 && !flashOn) worker.capture(PhotoMode::Standard);
++        ++frames;
++        if (phase) {
++            if (frames == 30) worker.setPhaseProbe(true);
++            if (frames == 36) { finished = samples >= 4; loop.quit(); }
++            return;
++        }
++        if (frames == 30 && !flashOn) worker.capture(PhotoMode::Standard);
+         if (frames == 45)
+             worker.focusAt(QString::fromStdString(camera->id()), 1, QPointF(.5,.5), 0, false,
+                            QDeadlineTimer(FocusSearch::maximumDurationMs, Qt::PreciseTimer));
+@@ -137,10 +76,22 @@ int focusCheck(const std::shared_ptr<Camera> &camera, bool flashOn, QJsonObject
+     worker.setCamera(camera, false, {});
+     worker.setFlashMode(flashOn ? CameraFlashMode::On : CameraFlashMode::Off);
+     worker.setFocusAssist(flashOn);
+-    worker.setPhotoBands(!flashOn);
++    worker.setPhotoBands(!phase && !flashOn);
+     QTimer::singleShot(9000, &loop, &QEventLoop::quit);
+     if (!failed) loop.exec();
+     worker.shutdown();
++    report[QStringLiteral("phaseFrames")] = samples;
++    report[QStringLiteral("phaseSamples")] = shifts;
++    report[QStringLiteral("phaseGuided")] = candidate;
++    report[QStringLiteral("bestCoverageOf256")] = best;
++    report[QStringLiteral("usable")] = usable;
++    if (samples) report[QStringLiteral("meanRaw10")] = brightness/samples;
++    if (usable) {
++        report[QStringLiteral("weakestSite")] = weakest;
++        report[QStringLiteral("strongestOther")] = other;
++    }
++    report[QStringLiteral("repeatablePattern")] = usable >= 3 && repeatable && site >= 0
++        && weakest > other + .04 && weakest > .08;
+     report[QStringLiteral("frames")] = frames;
+     report[QStringLiteral("flashOn")] = flashOn;
+     report[QStringLiteral("assistStarted")] = light;
+@@ -158,12 +109,7 @@ int optics::checkRear(bool phase, bool flashOn)
+     for (const auto &camera : manager.cameras()) {
+         if (camera->properties().get(libcamera::properties::Model).value_or("") != "ov13b10"
+             || camera->acquire()) continue;
+-        if (phase) {
+-            status = rawCheck(camera, report);
+-            if (camera->release()) status = 8;
+-        } else {
+-            status = focusCheck(camera, flashOn, report);
+-        }
++        status = focusCheck(camera, phase, !phase && flashOn, report);
+         break;
+     }
+     manager.stop();
+diff --git a/src/plasmacamera/phasefocus.h b/src/plasmacamera/phasefocus.h
+new file mode 100644
+index 0000000..27ce551
+--- /dev/null
++++ b/src/plasmacamera/phasefocus.h
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include "phase.h"
++
++namespace optics
++{
++struct Raw10 {
++    std::span<const uint8_t> data;
++    unsigned width, height, stride;
++    bool packed;
++    bool valid() const
++    {
++        return width >= 512 && width <= 4208 && width%4 == 0 && height >= 512 && height <= 3120
++            && stride >= (packed ? width*5/4 : width*2) && stride <= 16384 && data.size() == stride*height;
++    }
++    int at(int x, int y) const
++    {
++        const auto *p = data.data()+y*stride;
++        if (!packed) return p[2*x] | (p[2*x+1]<<8);
++        p += x/4*5;
++        return (p[x%4]<<2) | ((p[4]>>(2*(x%4))) & 3);
++    }
++};
++
++struct Region { int x, y, width, height; };
++struct Shift { double pixels, error; };
++
++namespace detail
++{
++// Fit masked intensity to offset + gain * (full + shift * gradient).
++// Each site gets its own response and black offset.
++struct Fit {
++    double n=0, f=0, g=0, v=0, ff=0, fg=0, fv=0, gg=0, gv=0, vv=0;
++    void sample(double full, double gradient, double value)
++    {
++        ++n;
++        f+=full; g+=gradient; v+=value;
++        ff+=full*full; fg+=full*gradient; fv+=full*value;
++        gg+=gradient*gradient; gv+=gradient*value; vv+=value*value;
++    }
++    std::optional<Shift> solve() const
++    {
++        if (n < 48) return {};
++        const double xx=ff-f*f/n, xy=fg-f*g/n, yy=gg-g*g/n;
++        const double xv=fv-f*v/n, yv=gv-g*v/n;
++        const double det=xx*yy-xy*xy;
++        if (xx < n*100 || yy < n*4 || det < .4*xx*yy) return {};
++        const double gain=(xv*yy-yv*xy)/det, slope=(yv*xx-xv*xy)/det;
++        if (gain < .15 || gain > .94) return {};
++        const double variance=std::max(1., (vv-v*v/n-gain*xv-slope*yv)/(n-3));
++        const double shift=slope/gain;
++        const double uncertainty=std::sqrt(variance*(xx+2*shift*xy+shift*shift*yy)/det)/gain;
++        if (!std::isfinite(uncertainty) || uncertainty > .4 || std::abs(shift)>2.5) return {};
++        return Shift{shift,uncertainty};
++    }
++};
++}
++
++inline std::optional<Shift> phaseShift(Raw10 raw, int site, Region area)
++{
++    if (!raw.valid() || site<0 || site>=128 || area.x<0 || area.y<0 || area.width<64 || area.height<64
++        || area.x>int(raw.width)-area.width || area.y>int(raw.height)-area.height) return {};
++    const int left=std::max(4,area.x), top=area.y;
++    const int right=std::min(int(raw.width)-4,area.x+area.width), bottom=area.y+area.height;
++    // The two pairs in a 16x16 block have opposite ordering. Reflection
++    // can invert the sign, so keep one convention for the entire scan.
++    std::array<Shift,4> fits{};
++    int index=0;
++    for (int s : {site,site+64,site^136,(site+64)^136}) {
++        detail::Fit fit;
++        const int firstX=left+(s%16+16-left%16)%16;
++        const int firstY=top+(s/16+16-top%16)%16;
++        const int dx=16*std::max(1,area.width/512), dy=16*std::max(1,area.height/512);
++        for (int y=firstY; y<bottom; y+=dy) for (int x=firstX; x<right; x+=dx) {
++            const int v=raw.at(x,y), l=raw.at(x-2,y), r=raw.at(x+2,y);
++            const int ll=raw.at(x-4,y), rr=raw.at(x+4,y);
++            if (std::max({l,r,v,ll,rr}) > 1023) return {};
++            if (v<70 || v>970 || std::min({l,r,ll,rr})<90 || std::max({l,r,ll,rr})>960) continue;
++            // Reject unresolved edges. Interpolate from the same Bayer plane.
++            if (std::abs((rr-ll)-2*(r-l)) > 60) continue;
++            fit.sample((4.*(l+r)-(ll+rr))/6.,(8.*(r-l)-(rr-ll))/24.,v);
++        }
++        auto result=fit.solve();
++        if (!result) return {};
++        fits[index++]=*result;
++    }
++    const auto pair=[&](int a,int b) {
++        return Shift{(fits[a].pixels-fits[b].pixels)/2, std::hypot(fits[a].error,fits[b].error)/2};
++    };
++    const auto first=pair(0,1), second=pair(3,2);
++    const double error=std::hypot(first.error,second.error)/2;
++    if (std::abs(first.pixels-second.pixels) > .12+4*error) return {};
++    return Shift{(first.pixels+second.pixels)/2,error};
++}
++
++// A zero crossing on this tap supplies one bounded candidate.
++// Never carry a lens coefficient, position or sign across scenes.
++class PhaseTrack {
++public:
++    std::optional<int> propose(int position, int site, Shift shift)
++    {
++        if (used || site < 0 || site>=128 || !std::isfinite(shift.pixels) || !std::isfinite(shift.error)
++            || shift.error<0 || std::abs(shift.pixels)<.08+3*shift.error) return {};
++        if (reference && site!=reference->site) {
++            used=true;
++            return {};
++        }
++        if (!reference || shift.pixels*reference->value > 0) {
++            if (!reference || std::abs(shift.pixels)<std::abs(reference->value))
++                reference=Sample{position,site,shift.pixels};
++            return {};
++        }
++        if (std::abs(position-reference->position)<6) return {};
++        const double fraction=reference->value/(reference->value-shift.pixels);
++        const int target=int(std::lround(std::lerp(double(reference->position),double(position),fraction)));
++        if (std::min(std::abs(target-position),std::abs(target-reference->position))<2) return {};
++        used=true;
++        return target;
++    }
++private:
++    struct Sample { int position, site; double value; };
++    std::optional<Sample> reference;
++    bool used=false;
++};
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index c633621..2c3760c 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -979,7 +979,12 @@ void Worker::advanceLensScan()
+     const qint64 cadence = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
+     const bool reserveConfirmation = scan.deadline.remainingTime() <= (3 * cadence + 40000) / 1000
+         || (m_assist && m_assistEnd - monotonicNanoseconds() <= 4 * cadence * 1000);
+-    const auto next = scan.search.advance(position, detail, reserveConfirmation, bool(m_assist));
++    const auto candidate = !m_assist && scan.targetTimestamp == m_captureTimestamp
++        ? scan.phaseTarget : std::nullopt;
++    const bool previouslyUsed = scan.search.phaseUsed();
++    const auto next = scan.search.advance(position, detail, reserveConfirmation, bool(m_assist), candidate);
++    if (!previouslyUsed && scan.search.phaseUsed())
++        Q_EMIT phaseCandidate();
+     if (!next && !scan.search.locked() && tryAssist()) return;
+     if (!next && !scan.search.locked() && m_flashMode == CameraFlashMode::Off
+         && !m_flashDevice.isEmpty() && m_previousLight && m_previousLight->validAt(monotonicNanoseconds())
+@@ -1313,6 +1318,10 @@ bool Worker::processRequestData()
+     }
+     Image *image = m_mappedBuffers[buffer].get();
+ 
++    if (m_rawStream && (m_phaseProbe || (m_lensScan && m_focusLens && !m_assist && !m_ambientFrames
++        && !m_photoFlash && m_mode == CaptureMode::ViewFinder && focusFrameSettled())))
++        samplePhase(request);
++
+     // Load frame into m_image
+     size_t size = buffer->metadata().planes()[0].bytesused;
+     if (getNativeFormats().contains(m_format)) {
+@@ -1369,8 +1378,16 @@ void Worker::startViewFinder()
+     m_camera->requestCompleted.connect(this, &Worker::requestComplete);
+ 
+     // Start camera
+-    if (int ret = m_camera->start(); ret < 0) {
+-        setError(ret);
++    int startResult = m_camera->start();
++    if (startResult < 0 && m_rawStream) {
++        clearBuffers();
++        m_config = m_camera->generateConfiguration({libcamera::StreamRole::Viewfinder});
++        configure(false);
++        if (!m_error && m_stream && !m_requests.empty())
++            startResult = m_camera->start();
++    }
++    if (startResult < 0) {
++        if (!m_error) setError(startResult);
+         return;
+     }
+ 
+@@ -1429,18 +1446,8 @@ void Worker::stopViewFinder()
+     }
+ 
+     // Must be cleared before following variables are cleared
+-    m_requests.clear();
+-
++    clearBuffers();
+     m_config.reset();
+-
+-    if (m_allocator) {
+-        m_allocator->free(m_stream);
+-        delete m_allocator;
+-        m_allocator = nullptr;
+-    }
+-    m_stream = nullptr;
+-
+-    m_mappedBuffers.clear();
+     m_image = QImage();
+     m_convertedImage = QImage();
+ 
+@@ -1559,7 +1566,7 @@ void Worker::setMode(CaptureMode mode)
+     }
+ }
+ 
+-void Worker::configure()
++void Worker::configure(bool allowPhase)
+ {
+     if (!m_config || !m_camera) {
+         return;
+@@ -1605,27 +1612,21 @@ void Worker::configure()
+     // TODO: it might actually be possible to quick switch the config of the camera
+     //  - m_camera->configure can be called when the camera is in the configured state so we don't have to stop all the way
+     //  - https://libcamera.org/api-html/classlibcamera_1_1Camera.html#a4c190f4c369628e5cd96770790559a26
+-    int ret = m_camera->configure(m_config.get());
+-    if (ret < 0) {
+-        setError(ret);
+-        return;
+-    }
+-
+-    m_stream = m_config->at(0).stream();
+-
+-    ret = setFormat(QSize(static_cast<int>(streamConfig.size.width), static_cast<int>(streamConfig.size.height)),
+-                    streamConfig.pixelFormat,
+-                    streamConfig.colorSpace.value_or(libcamera::ColorSpace::Sycc),
+-                    streamConfig.stride);
+-    if (ret < 0) {
+-        setError(ret);
+-        return;
+-    }
+-
+-    ret = createRequests();
+-    if (ret < 0) {
+-        setError(ret);
+-        return;
++    if (!allowPhase || !configurePhase()) {
++        int ret = m_camera->configure(m_config.get());
++        if (ret < 0) {
++            setError(ret);
++            return;
++        }
++        m_stream = streamConfig.stream();
++        ret = setFormat(QSize(int(streamConfig.size.width), int(streamConfig.size.height)),
++                        streamConfig.pixelFormat, streamConfig.colorSpace.value_or(libcamera::ColorSpace::Sycc),
++                        streamConfig.stride);
++        if (ret >= 0) ret = createRequests();
++        if (ret < 0) {
++            setError(ret);
++            return;
++        }
+     }
+     m_streamRotationDegrees = softwareRotationForFrame(m_config->orientation);
+     Q_EMIT streamRotationChanged(m_streamRotationDegrees);
+@@ -1714,13 +1715,16 @@ int Worker::createRequests()
+ 
+     const size_t allocated = m_allocator->buffers(m_stream).size();
+     qDebug() << "Allocated" << allocated << "buffers for stream";
++    if (m_rawStream && (m_allocator->allocate(m_rawStream) < 0
++        || m_allocator->buffers(m_rawStream).size() != allocated))
++        return -ENOMEM;
+ 
+     // using the created buffers we create a mapping from the buffer to an image
+     for (const std::unique_ptr<libcamera::FrameBuffer> &buffer : m_allocator->buffers(m_stream)) {
+         // Map memory buffers and cache the mappings
+         std::unique_ptr<Image> image =
+             Image::fromFrameBuffer(buffer.get(), Image::MapMode::ReadOnly);
+-        Q_ASSERT(image);
++        if (!image) return -ENOMEM;
+ 
+         m_mappedBuffers[buffer.get()] = std::move(image);
+ 
+@@ -1728,13 +1732,20 @@ int Worker::createRequests()
+         std::unique_ptr<libcamera::Request> request = m_camera->createRequest();
+         if (!request) {
+             qWarning() << "Can't create request";
+-            return ret;
++            return -ENOMEM;
+         }
+         ret = request->addBuffer(m_stream, buffer.get());
+         if (ret < 0) {
+             qWarning() << "Can't set buffer for request";
+             return ret;
+         }
++        if (m_rawStream) {
++            auto *raw = m_allocator->buffers(m_rawStream)[m_requests.size()].get();
++            auto map = Image::fromFrameBuffer(raw, Image::MapMode::ReadOnly);
++            if (!map || map->numPlanes() != 1 || request->addBuffer(m_rawStream, raw))
++                return -EINVAL;
++            m_mappedBuffers[raw] = std::move(map);
++        }
+         qDebug() << "Added new request: " << request->toString();
+ 
+         m_requests.push_back(std::move(request));
+@@ -1742,3 +1753,85 @@ int Worker::createRequests()
+ 
+     return 0;
+ }
++
++void Worker::clearBuffers()
++{
++    m_requests.clear();
++    m_mappedBuffers.clear();
++    delete m_allocator;
++    m_allocator = nullptr;
++    m_stream = nullptr;
++    m_rawStream = nullptr;
++}
++
++bool Worker::configurePhase()
++{
++    using namespace libcamera;
++    if (m_sensor != photo::Sensor::Rear || m_previewSize.isValid()
++        || m_config->at(0).size != Size(4200,3120)
++        || V4L2Focus::deviceForCamera(QString::fromStdString(m_camera->id())).isEmpty()) return false;
++    const auto &view = m_config->at(0);
++    auto paired = m_camera->generateConfiguration({StreamRole::Viewfinder, StreamRole::Raw});
++    if (!paired || paired->size() != 2) return false;
++    paired->at(0).pixelFormat = view.pixelFormat;
++    paired->at(0).size = view.size;
++    paired->at(0).bufferCount = view.bufferCount;
++    paired->at(1).size = {4208,3120};
++    paired->at(1).bufferCount = view.bufferCount;
++    if (paired->validate() == CameraConfiguration::Invalid || paired->size() != 2) return false;
++    const auto &preview = paired->at(0);
++    const auto &raw = paired->at(1);
++    if (preview.size != view.size || preview.pixelFormat != view.pixelFormat
++        || paired->orientation != m_config->orientation || preview.bufferCount != raw.bufferCount
++        || raw.bufferCount > 6 || raw.size != Size(4208,3120)
++        || (raw.pixelFormat != formats::SGRBG10_CSI2P && raw.pixelFormat != formats::SGRBG10)
++        || m_camera->configure(paired.get())) return false;
++    m_stream = preview.stream();
++    m_rawStream = raw.stream();
++    if (!m_rawStream || !m_stream || setFormat(QSize(4200,3120), preview.pixelFormat,
++        preview.colorSpace.value_or(ColorSpace::Sycc), preview.stride)
++        || createRequests() || m_requests.empty()) {
++        clearBuffers();
++        return false;
++    }
++    m_config = std::move(paired);
++    return true;
++}
++
++void Worker::samplePhase(libcamera::Request *request)
++{
++    const auto it = request->buffers().find(m_rawStream);
++    if (it == request->buffers().end()) return;
++    const auto &meta = it->second->metadata();
++    if (meta.status != libcamera::FrameMetadata::FrameSuccess || meta.planes().size() != 1
++        || m_captureTimestamp <= 0 || meta.timestamp != uint64_t(m_captureTimestamp)) return;
++    const auto &cfg = m_rawStream->configuration();
++    const auto plane = m_mappedBuffers.at(it->second)->data(0);
++    const auto bytes = meta.planes()[0].bytesused;
++    if (bytes > plane.size()) return;
++    const optics::Raw10 raw{{plane.data(),bytes},cfg.size.width,cfg.size.height,cfg.stride,
++                            cfg.pixelFormat == libcamera::formats::SGRBG10_CSI2P};
++    if (!raw.valid()) return;
++    const auto pattern = optics::measurePattern(raw.data,raw.width,raw.height,raw.stride,raw.packed);
++    if (!pattern) return;
++
++    // The full-resolution software ISP discards four columns at each side.
++    const auto crop = cameraFrameRect(m_size, m_normalFraming, m_zoom, m_frameAspectRatio);
++    const QRect area = m_lensScan ? m_lensScan->window.translated(crop.topLeft()+QPoint(4,0))
++                                  : QRect(1894,1404,420,312);
++    std::optional<optics::Shift> shift;
++    if (pattern->cells == 256 && pattern->contrast > pattern->background+.04 && pattern->contrast > .08)
++        shift = optics::phaseShift(raw,pattern->offset,{area.x(),area.y(),area.width(),area.height()});
++    if (m_phaseProbe || m_lensScan) {
++        int total = 0;
++        for (int y=0;y<16;++y)
++            for (int x=0;x<16;++x)
++                total += raw.at(1060+x*131,780+y*97);
++        Q_EMIT phaseSample(pattern->cells,pattern->offset,pattern->contrast,pattern->background,total/256,bool(shift));
++    }
++    if (shift && m_lensScan && m_focusLens && !m_assist && !m_photoFlash && focusFrameSettled()) {
++        auto &scan = *m_lensScan;
++        scan.phaseTarget = scan.phase.propose(m_focusLens->position(),pattern->offset,*shift);
++        scan.targetTimestamp = m_captureTimestamp;
++    }
++}
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 37b6cd1..5f0185a 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -7,6 +7,7 @@
+ #include <QFuture>
+ #include "rearsensors.h"
+ #include "optics.h"
++#include "phasefocus.h"
+ #include <QDeadlineTimer>
+ #include <QDebug>
+ #include <QImage>
+@@ -62,6 +63,8 @@ Q_SIGNALS:
+     void manualFocusAvailable(const QString &cameraId);
+     void manualFocusMoved(const QString &cameraId, double position);
+     void frameRateObserved(float fps);
++    void phaseSample(int cells, int offset, double weakest, double other, int level, bool validShift);
++    void phaseCandidate();
+     void assistStarted();
+     void assistTiming(qint64 frame, qint64 exposure, qint64 latency, bool recent, bool dark, int duration);
+     void bandsChecked(bool corrected);
+@@ -90,6 +93,7 @@ public Q_SLOTS:
+     void setFrameAspectRatio(double ratio);
+     void setFlashMode(CameraFlashMode mode);
+     void setFocusAssist(bool enabled);
++    void setPhaseProbe(bool enabled) { m_phaseProbe = enabled; }
+     void setPhotoBands(bool enabled) { m_photoBands = enabled; m_bands.reset(); }
+ 
+     /*!
+@@ -142,7 +146,7 @@ private:
+     void setState(State state);
+     void setMode(CaptureMode mode);
+ 
+-    void configure();
++    void configure(bool allowPhase = true);
+     void updateFocusCrop(const libcamera::ControlList &metadata);
+     void updateFocusResult(const libcamera::Request *request);
+     bool startLensScan(QPointF position, int viewRotation, bool viewMirrored, QDeadlineTimer deadline);
+@@ -271,6 +275,11 @@ private:
+     libcamera::PixelFormat m_format;
+ 
+     libcamera::Stream *m_stream{};
++    libcamera::Stream *m_rawStream{};
++    bool m_phaseProbe = false;
++    bool configurePhase();
++    void clearBuffers();
++    void samplePhase(libcamera::Request *request);
+     libcamera::FrameBufferAllocator *m_allocator{};
+     std::map<libcamera::FrameBuffer *, std::unique_ptr<Image>> m_mappedBuffers;
+     std::vector<std::unique_ptr<libcamera::Request>> m_requests;
+@@ -291,6 +300,9 @@ private:
+         FocusSearch search;
+         QDeadlineTimer deadline;
+         qint64 lastDark = 0;
++        optics::PhaseTrack phase{};
++        std::optional<int> phaseTarget{};
++        qint64 targetTimestamp = 0;
+     };
+     struct LensLock {
+         QRect window;
+diff --git a/tests/phasefocus.cpp b/tests/phasefocus.cpp
+new file mode 100644
+index 0000000..47ef876
+--- /dev/null
++++ b/tests/phasefocus.cpp
+@@ -0,0 +1,83 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/phasefocus.h"
++#include "plasmacamera/focussearch.h"
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++
++#define CHECK(x) do { if (!(x)) {std::fprintf(stderr, "failure at %d\n", __LINE__); std::abort();} } while(false)
++
++static auto frame(double shift, bool packed, bool flat = false, bool mask = true)
++{
++    const int stride = packed ? 656 : 1040;
++    std::vector<uint8_t> pixels(stride*512);
++    auto level = [=](double x,int y) {
++        if (flat) return 340.;
++        return 340. + 55*std::sin(.145*x+.037*y) + 65*std::cos(.13*x-.104*y);
++    };
++    for (int y=0; y<512; ++y) for (int x=0; x<512; ++x) {
++        const int site = y%16*16+x%16;
++        int sign = (site==27 || site==211) ? 1 : (site==91 || site==147) ? -1 : 0;
++        if (!mask) sign=0;
++        const int value=std::lround(64 + (sign ? .56 : 1.) * level(x+sign*shift, y));
++        auto *p=pixels.data()+stride*y;
++        if (packed) {
++            p += (x/4)*5;
++            p[x%4]=value>>2;
++            p[4]|=(value&3)<<(2*(x%4));
++        } else {
++            p[2*x]=value&255;
++            p[2*x+1]=value>>8;
++        }
++    }
++    return pixels;
++}
++int main()
++{
++    for (bool packed : {false,true}) {
++        const unsigned stride=packed ? 656 : 1040;
++        auto measure=[&](const auto &data, int site=27) {
++            return optics::phaseShift({data,512,512,stride,packed},site,{16,16,480,480});
++        };
++        CHECK(!measure(frame(0,packed,true)));
++        CHECK(!measure(frame(0,packed,false,false)));
++        CHECK(!measure(frame(1,packed),26));
++        CHECK(!measure(frame(1,packed),-1));
++        auto bad=frame(.9,packed);
++        bad.pop_back();
++        CHECK(!measure(bad));
++        auto flat=frame(0,packed,true);
++        auto pattern=optics::measurePattern(flat,512,512,stride,packed);
++        CHECK(pattern && pattern->offset==27);
++        optics::PhaseTrack track;
++        FocusSearch search(260,560,260);
++        for (int i=0;i<2;i++) {
++            auto textured=frame(i ? -.6 : .9,packed);
++            auto lattice=optics::measurePattern(textured,512,512,stride,packed);
++            CHECK(lattice && lattice->cells==256 && lattice->offset==27 && lattice->contrast>lattice->background+.04);
++            auto result=measure(textured,lattice->offset);
++            CHECK(result && std::abs(result->pixels-(i ? -.6 : .9))<.1);
++            auto target=track.propose(260+50*i,27,*result);
++            CHECK(bool(target)==bool(i));
++            auto next=search.advance(260+50*i,i ? .031 : .020,false,false,target);
++            CHECK(next && (i ? std::abs(*next-290)<3 : *next==310));
++            if(i) {
++                CHECK(search.phaseUsed() && !search.locked());
++                auto confirm=search.advance(*next,.055);
++                CHECK(confirm && !search.locked());
++                CHECK(!search.advance(*confirm,.055) && search.locked());
++            }
++        }
++        CHECK(!track.propose(400,27,{.5,.01}));
++    }
++    for(int sign : {-1,1}) {
++        optics::PhaseTrack t;
++        CHECK(!t.propose(300,7,{sign*.6,.02}));
++        CHECK(!t.propose(350,7,{sign*.4,.02}));
++        CHECK(!t.propose(325,8,{-sign*.3,.02}));
++    }
++    optics::PhaseTrack noisy;
++    CHECK(!noisy.propose(260,27,{.05,.05}));
++    CHECK(!noisy.propose(310,27,{-.05,.05}));
++    std::puts("phase sampling, ambiguity, actuator interpolation and contrast confirmation passed");
++}
