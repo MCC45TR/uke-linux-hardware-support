@@ -29,6 +29,17 @@ the camera's shutter range. The timed presets keep gain automatic. Manual
 shutter, sensor gain, contrast and saturation are available on cameras
 that support them. **Photo quality** sets the JPEG quality and defaults to 90.
 
+On the POCO Pad X1 rear camera, select **Pro mode → White balance → Meter
+18% gray card**. Set shutter, gain and white balance to Auto, turn flash
+off and center the evenly lit card. Keep it still until the second sample.
+The camera checks rear illuminance and any timely front color readings
+for changes. It derives white balance and exposure from the card. The
+shutter interval stays fixed. Reset the exposure preset and white balance
+to Auto to return to automatic metering. No factory data is written.
+
+Run `plasma-camera --rear-light-check` to read the separate rear light
+channel and optional raw front color value without opening a camera.
+
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
