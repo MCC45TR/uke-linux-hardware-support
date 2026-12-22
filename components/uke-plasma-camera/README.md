@@ -100,3 +100,25 @@ sharpening at edges when saving stills. HDR considers colour changes during
 motion detection. Night mode discards frames when the scene changes.
 
 The [colour profile tools](tools/quality/README.md) run on the development PC.
+
+### Rear photo lighting
+
+For standard photos with automatic exposure and flash off, open **Sensor
+modes**, turn hardware anti-flicker off and select **Automatically reduce
+bands in photos**. The camera looks for moving bands consistent with 100 or
+120 Hz light across nine consecutive frames. It leaves the image alone when
+motion, exposure or timing prevents a reliable estimate. Manual 50 and 60 Hz
+modes take precedence. The switch applies to this camera session.
+
+Select **On when taking a photo** and enable **Automatic focus light** in the
+flash menu to allow a short white pulse after an unsuccessful tap to focus
+in the dark. Aim away from people and animals. Changing the flash mode or
+leaving Photo mode clears the option. Auto flash never enables focus light.
+
+With the camera app closed, use `plasma-camera --rear-phase-check` on a
+uniform matte target for aggregate RAW10 pattern statistics. A repeatable
+pattern alone cannot establish phase autofocus or subject distance.
+`plasma-camera --rear-focus-check` checks a standard photo and center focus
+in memory. Adding `--flash-on` selects flash On and allows the same guarded
+focus light, skipping the photo. Both checks release the camera without
+saving frames.
