@@ -1,0 +1,55 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Admit just the fitted ADSP modules from the active Uke DSP partition.
+# The offsets describe verified contiguous extents, never a writable filesystem.
+set -euo pipefail
+export LC_ALL=C PATH=/usr/bin:/usr/sbin
+umask 077
+
+stage_modules() (
+    set -euo pipefail
+    local device=$1 destination=$2 tmp
+    test ! -e "$destination" && test ! -L "$destination" || exit 1
+    tmp=$(mktemp -d -- "$destination.XXXXXXXX")
+    trap 'rm -rf -- "$tmp"' EXIT
+    # Uke 4 KiB ext4 blocks 1354..1420 and 2233..2243, excluding slack.
+    dd if="$device" of="$tmp/aac_dec_module.so.1" bs=4096 skip=1354 count=271832B status=none
+    dd if="$device" of="$tmp/flac_dec_module.so.1" bs=4096 skip=2233 count=41720B status=none
+    (cd "$tmp" || exit 1; sha256sum --check --strict --status - <<'HASHES'
+b2766f17dddf0c5b1da879bff8ea5bfed5c393cd25e2e0ea72efdf9741e44591  aac_dec_module.so.1
+bef03bd6120357ec87cff893619a69261c77b5370bb2a706b2ae77175e321932  flac_dec_module.so.1
+HASHES
+    ) || exit 0
+    chmod 0400 "$tmp"/*.so.1
+    mv -T -- "$tmp" "$destination"
+    trap - EXIT
+)
+
+# No paths or overrides are accepted from the caller.
+test "$#" = 0
+grep -zFxq xiaomi,uke /sys/firmware/devicetree/base/compatible
+grep -zFxq qcom,sm7675 /sys/firmware/devicetree/base/compatible
+base=/run/uke-ssc/fedora
+findmnt -rn --mountpoint "$base" -t tmpfs -O noswap >/dev/null
+test "$(stat -c '%u:%a' "$base")" = 0:700
+out=$base/audio-decoders
+# Discard only an earlier completed cache owned by this service.
+if test -d "$out" && test ! -L "$out"; then
+    rm -f -- "$out/aac_dec_module.so.1" "$out/flac_dec_module.so.1"
+    rmdir -- "$out"
+fi
+mapfile -t slots < <(tr ' ' '\n' </proc/cmdline | grep '^androidboot.slot_suffix=')
+test "${#slots[@]}" = 1
+case "${slots[0]}" in
+    androidboot.slot_suffix=_a) device=/dev/disk/by-partlabel/dsp_a ;;
+    androidboot.slot_suffix=_b) device=/dev/disk/by-partlabel/dsp_b ;;
+    *) exit 0 ;;
+esac
+test -b "$device" || exit 0
+test "$(blockdev --getsize64 "$device")" = 67108864 || exit 0
+if ! sha256sum --check --strict --status - <<'HASHES'
+d8bf5e1f1c7795f766f22046c2d77f81f334d0035a9a494ae9d9c281bd2a6a59  /usr/lib/firmware/adsp.mdt
+a3b22b7f7da2b5c3f67b9d109ff8e61e7746bda150e32e7cad710f93a8cbf546  /usr/lib/firmware/adsp.b36
+HASHES
+then exit 0; fi
+stage_modules "$device" "$out"
