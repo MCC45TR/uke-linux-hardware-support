@@ -1,0 +1,38 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.98.0
++%global uke_control_version 3.98.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -657,6 +657,7 @@
+ Source9948: ukectl-screen.patch
+ Source9949: ukectl-kernel-install.patch
+ Source9950: ukectl-kwin-optional-boot.patch
++Source9951: ukectl-rawhide-update.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1667,6 +1668,7 @@
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9950})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9951})
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -5940,6 +5942,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.98.1-1
++- Recognize Fedora Rawhide spins and the previous signed Unstable repository.
++- Separate DNF5 repository options and recognize current RPM signature records.
++
+ * Mon Dec 21 2026 Uke Linux Maintainers - 3.98.0-1
+ - Add optional KWin window fitting and shared per-user CLI preferences.
+ - Keep explicit firmware checks strict during optional CDSP boot handling.
