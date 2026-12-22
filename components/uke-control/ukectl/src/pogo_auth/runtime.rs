@@ -12,7 +12,8 @@ static STOP_DESCRIPTOR: AtomicI32 = AtomicI32::new(-1);
 
 pub(super) fn published_unstable_release(release: &str) -> bool {
     let Some(version) = release.strip_suffix("-unstable") else { return false; };
-    let Some(revision) = version.strip_prefix("7.3.1-").or_else(|| version.strip_prefix("7.3.3-")) else { return false; };
+    let Some((family, revision)) = version.split_once('-') else { return false; };
+    if !matches!(family, "7.3.1" | "7.3.3" | "7.3.9") { return false; }
     !revision.is_empty() && !revision.starts_with('0') && revision.bytes().all(|byte| byte.is_ascii_digit())
 }
 
@@ -111,6 +112,16 @@ pub(super) fn wait(request: RawFd, stop: RawFd) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admits_current_uke_bridge_revisions_only_with_the_unstable_abi() {
+        for version in ["7.3.9-58-unstable", "7.3.9-60-unstable"] {
+            assert!(published_unstable_release(version));
+        }
+        for version in ["7.3.9-0-unstable", "7.3.9-01-unstable", "7.3.9-58", "7.3.9-58-unstable-extra", "7.4.0-1-unstable"] {
+            assert!(!published_unstable_release(version));
+        }
+    }
 
     #[test]
     fn retains_published_families_and_fails_closed_on_bridge_removal() {

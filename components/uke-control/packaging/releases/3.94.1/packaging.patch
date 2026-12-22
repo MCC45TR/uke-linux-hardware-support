@@ -1,0 +1,37 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.94.0
++%global uke_control_version 3.94.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -651,6 +651,7 @@
+ Source9943: ukectl-brightness-selection.patch
+ Source9944: ukectl-port-policy.patch
+ Source9945: ukectl-algorithms.patch
++Source9946: ukectl-pogo-current.patch
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1652,6 +1653,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9942})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9944})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9945})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9946})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ %build
+@@ -5897,6 +5899,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Dec 21 2026 Uke Linux Maintainers - 3.94.1-1
++- Handle replacement pogo authentication requests and admit the Uke 7.3.9 bridge.
++
+ * Mon Dec 21 2026 Uke Linux Maintainers - 3.94.0-1
+ - Read optional SSC algorithm reports and request supported streams on demand.
+ 

@@ -1,1 +1,6 @@
 /build*/
+/ui/target/
+/ui/Cargo.lock
+/ui/ukectl/
+/native/target/
+/native/Cargo.lock

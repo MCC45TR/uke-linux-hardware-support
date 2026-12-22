@@ -28,7 +28,9 @@ srpm:
 		exit 0
 	fi
 	if [[ "$$subdir" == components/uke-control-qt || "$$subdir" == components/uke-control-gtk ]]; then
-		dnf -y --setopt=install_weak_deps=False install make tar gzip rpm-build coreutils bash cmake-rpm-macros
+		extra=(cmake-rpm-macros)
+		if [[ "$$subdir" == components/uke-control-gtk ]]; then extra=(patch cargo-rpm-macros systemd-rpm-macros); fi
+		dnf -y --setopt=install_weak_deps=False install make tar gzip rpm-build coreutils bash "$${extra[@]}"
 		stage="$$root/$$subdir/build/copr-source"
 		$(MAKE) -C "$$root/$$subdir" srpm outdir="$$stage"
 		mkdir -p "$(outdir)"

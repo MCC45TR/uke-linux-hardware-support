@@ -1,0 +1,2 @@
+# Seat access only for the non-secure CDSP, after the system service has verified the pair.
+SUBSYSTEM=="misc", KERNEL=="fastrpc-cdsp", TEST=="/run/uke-htp/verified", TAG+="uaccess"

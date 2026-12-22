@@ -1,0 +1,50 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Take the client modules from the same checkout as the command-line backend.
+# Neither terminal rendering nor the privileged backend is linked into GTK.
+set -euo pipefail
+source_dir=$(realpath -e "$1")
+dest=$2/ukectl
+mkdir -p "$dest"/{data,src/tui}
+install -m644 "$source_dir"/ukectl/src/{actions,charge_thresholds,output,process,state}.rs "$dest/src"
+install -m644 "$source_dir"/ukectl/src/tui/{display,fixture,menu,mod,options,process,receipt,review,text}.rs "$dest/src/tui"
+sed -i '/^pub mod \(terminal\|touch\);$/d' "$dest/src/tui/mod.rs"
+# The strict JSON decoder is also used for snapshots in the full backend.
+sed -n '1p;/^use serde/p;/^use std::fmt;/p;/^const MAX_FILE:/,/^pub(crate) fn read_bounded/{ /^pub(crate) fn read_bounded/!p; }' \
+    "$source_dir/ukectl/src/overview.rs" | sed 's/{json, Map, Value}/{Map, Value}/' >"$dest/src/overview.rs"
+grep -q 'fn parse_strict(' "$dest/src/overview.rs"
+if ! grep -q '"sensor_source"' "$dest/src/actions.rs"; then
+    sed -n '/^diff --git a\/ukectl\/src\/actions.rs /,/^diff --git a\/ukectl\/src\/help.rs /{ /src\/help.rs /!p; }' \
+        "$source_dir/packaging/releases/3.47.0/uke-selected-sensor-observation.patch" |
+        patch --quiet --batch --fuzz=0 -d "$2" -p1
+fi
+# Match the desktop fixture bounds while sharing the strict decoder.
+sed -i -e "s/MAX_SIZE: usize = 1024/MAX_SIZE: usize = 2 * 1024/" -e "s/exceeds 1 MiB/exceeds 2 MiB/" -e "s/), 3000)?/), 30000)?/" -e '/let status = number/i\        if output.len() > 1024 * 1024 || error.len() > 256 * 1024 { return Err("Fixture output exceeds capture limits".into()); }' "$dest/src/tui/fixture.rs"
+# Keep all captured requests on the canonical backend executable.
+sed -i 's|"/usr/bin/uke-control"|"/usr/bin/ukectl"|g' "$dest/src/actions.rs"
+cat >"$dest/src/lib.rs" <<'RS'
+// SPDX-License-Identifier: MIT
+// The shared modules also contain command-line functions unused by GTK.
+#![allow(dead_code)]
+mod actions;
+mod charge_thresholds;
+mod overview;
+mod output;
+mod process;
+mod state;
+pub mod tui;
+RS
+version=$(awk -F '"' '/^version = / { print $2; exit }' "$source_dir/ukectl/Cargo.toml")
+cat >"$dest/Cargo.toml" <<TOML
+[package]
+name = "ukectl"
+version = "$version"
+edition = "2021"
+license = "MIT"
+publish = false
+[dependencies]
+libc = "0.2"
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+TOML
+bash src/catalog-input "$source_dir" >"$dest/data/action-catalog.json"

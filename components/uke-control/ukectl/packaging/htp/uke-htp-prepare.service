@@ -1,0 +1,18 @@
+[Unit]
+Description=Verify the Uke CDSP and prepare non-secure FastRPC
+After=uke-userdata-accept.service
+StartLimitIntervalSec=120
+StartLimitBurst=2
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/uke-control/uke-htp-prepare
+RemainAfterExit=yes
+TimeoutStartSec=45
+RuntimeDirectory=uke-htp
+RuntimeDirectoryMode=0755
+UMask=0022
+ProtectHome=yes
+ProtectSystem=full
+NoNewPrivileges=yes
+PrivateTmp=yes

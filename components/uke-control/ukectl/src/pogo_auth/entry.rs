@@ -13,7 +13,7 @@ use crate::managed_firmware::read_pogo_auth_image;
 use crate::pogo_desktop::authentication_bridge_attached;
 
 use super::bridge::{board, Bridge};
-use super::protocol::{self, require, Bridge as _};
+use super::protocol::{self, require, Bridge as _, Outcome};
 use super::runtime::{published_unstable_release, stopped, StopWakeup};
 use super::tee::Transport;
 
@@ -66,10 +66,13 @@ fn serve(release: &str, once: bool) -> io::Result<i32> {
     println!("Uke authentication provider ready; waiting for the current kernel challenge");
     while !stopped() {
         if let Some(request) = bridge.current()? {
-            let submitted = protocol::process(&request, |request| transport.issue(request), &mut bridge, Instant::now)?;
-            if submitted { println!("Current token submitted; accessory acceptance is a separate result"); }
-            else { println!("Expired or changed challenge discarded"); }
-            if once { return Ok(i32::from(!submitted)); }
+            let outcome = protocol::process(&request, |request| transport.issue(request), &mut bridge, Instant::now)?;
+            match outcome {
+                Outcome::Submitted => println!("Current token submitted; accessory acceptance is a separate result"),
+                Outcome::Replaced if !once => continue,
+                _ => println!("Expired or changed challenge discarded"),
+            }
+            if once { return Ok(i32::from(outcome != Outcome::Submitted)); }
         } else if once {
             return Err(io::Error::other("No pending kernel authentication challenge"));
         }
