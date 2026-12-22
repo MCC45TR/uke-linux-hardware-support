@@ -1,0 +1,73 @@
+diff --git a/src/bin/ukectl-cli/features.rs b/src/bin/ukectl-cli/features.rs
+--- a/src/bin/ukectl-cli/features.rs
++++ b/src/bin/ukectl-cli/features.rs
+@@ -133,7 +133,38 @@
+     }
+     Ok(report)
+ }
+-const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nAlgorithms: screen_down eqm amd device_mode gyro_rot_matrix. delta_angle discovery only.\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
++// The session owner changes these preferences without pkexec. Keep the
++// command surface narrow and never substitute a system-wide idle policy.
++fn screen_settings(args: &[&str], helper: &Path) -> io::Result<Value> {
++    match args {
++        [] | ["lift" | "hold", "on" | "off"] => (),
++        _ => return Err(usage()),
++    }
++    let result = std::process::Command::new(helper)
++        .arg("--settings").args(args)
++        .stdin(std::process::Stdio::null()).output()?;
++    if !result.status.success() {
++        return Err(io::Error::other("Screen gestures require Uke Control Qt 1.97 or later in your desktop session"));
++    }
++    let obj: Value = serde_json::from_slice(&result.stdout).map_err(|_| invalid())?;
++    if ["lift", "hold", "running"].iter().any(|k| !obj[*k].is_boolean()) {
++        return Err(invalid());
++    }
++    if let [name, state] = args {
++        if obj[*name] != (*state == "on") { return Err(invalid()); }
++    }
++    Ok(obj)
++}
++
++#[cfg(test)]
++#[test]
++fn screen_checks_arguments_before_launch() {
++    for args in [vec!["lift"], vec!["hold", "yes"], vec!["--service","off"], vec!["hold","on","x"]] {
++        let e = screen_settings(&args, Path::new("/absent-uke-helper")).unwrap_err();
++        assert_ne!(e.kind(), io::ErrorKind::NotFound);
++    }
++}
++const HELP:&str="ukectl sensors features screen [lift|hold on|off] [--json] (current desktop user)\nukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nAlgorithms: screen_down eqm amd device_mode gyro_rot_matrix. delta_angle discovery only.\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
+ const NAMES: &[&str] = &[
+     "sar",
+     "sar_sensor",
+@@ -344,6 +375,8 @@
+             return Err(usage());
+         };
+         battery(Path::new(POWER), group)?
++    } else if let ["screen", args @ ..] = words.as_slice() {
++        screen_settings(args, Path::new("/usr/libexec/uke-control-qt/motion-screen"))?
+     } else {
+         extended(Path::new(NODE), &words)?
+     };
+diff --git a/src/ssc/wire.rs b/src/ssc/wire.rs
+--- a/src/ssc/wire.rs
++++ b/src/ssc/wire.rs
+@@ -12,6 +12,7 @@
+ pub(super) fn valid_type(name: &str) -> bool {
+     ["", "accel", "gyro", "mag", "ambient_light", "ambient_light_back", "ambient_light_back_strm",
+         "rgb", "cct_front", "cct_front_strm", "proximity", "sar", "hall", "oem_hall", "flicker", "sensor_temperature",
++        "screen_down", "eqm", "amd", "device_mode", "gyro_rot_matrix", "delta_angle",
+         "sar_sensor", "sar_algo", "sar_sensor_2", "sar_algo_1", "sig_motion", "persist_motion_detect",
+         "persist_stationary_detect", "device_orient", "tilt_to_wake", "pickup", "oem_step_counter",
+         "oem_step_detector", "stationary", "activity_recognition", "free_fall", "lift_detector",
+@@ -245,6 +246,9 @@
+         ];
+         assert_eq!(lookup("accel").unwrap(), expected);
+         assert!(lookup("factory_test").is_err());
++        for kind in ["screen_down", "eqm", "amd", "device_mode", "gyro_rot_matrix", "delta_angle"] {
++            assert!(lookup(kind).is_ok());
++        }
+         assert!(tlvs(&expected).is_ok());
+         for end in 0..expected.len() { assert!(tlvs(&expected[..end]).is_err()); }
+         assert!(fields(&[0x0a, 5, 1]).is_err());

@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Emit one self-contained SRPM preparation recipe. Input authenticity is checked before pinning.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+v=$1 rel=$2 hash=$3 rev=$4
+[[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $rel =~ ^[0-9]+\.fc46$ && $hash =~ ^[0-9a-f]{64}$ && $rev =~ ^[1-9][0-9]*$ ]]
+cat <<SCRIPT
+#!/usr/bin/bash
+set -euo pipefail
+v=$v rel=$rel rev=$rev
+mkdir result
+curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --retry 3 --max-filesize 16000000 https://kojipkgs.fedoraproject.org/packages/upower/$v/$rel/data/signed/91211fce/src/upower-$v-$rel.src.rpm -o input.rpm
+echo '$hash  input.rpm' | sha256sum -c -
+SCRIPT
+cat <<'SCRIPT'
+rpm2cpio input.rpm | (cd result && cpio --quiet -idm --no-preserve-owner)
+cd result
+test "$(find . -type f |wc -l)" = 2
+spec=upower.spec
+grep -Eq '^Release: +%autorelease$' "$spec"
+grep -Fxq '%autosetup -n %{name}-v%{version} -p1 -S git' "$spec"
+test "$(grep -c '^%files -f upower.lang$' "$spec")" = 1
+! grep -Eq '^(Patch[0-9]*:|%check)' "$spec" || exit 1
+tar -xOf "upower-v$v.tar.bz2" "upower-v$v/src/up-history.c" | sha256sum | grep -Fq e2b5387fcc2d6af8ebfb3b7f2e90b4290c14b1ee7652b4c10f6f4e821c76997b
+sed -i "/^Release:/cRelease:        %{autorelease}.uke$rev" "$spec"
+sed -i '/^Source0:/a Patch100:       history.patch\nSource100:      history-test.c' "$spec"
+cat >../check <<'CHECK'
+%check
+%{__cc} %{build_cflags} -I%{_vpath_builddir} -Isrc -I. -Ilibupower-glib \
+    -DUP_COMPILATION -DHISTORY_DIR='"/tmp"' %{SOURCE100} \
+    libupower-glib/up-types.c libupower-glib/up-history-item.c libupower-glib/up-stats-item.c \
+    $(pkg-config --cflags --libs gio-2.0) -lm %{build_ldflags} -o history-test
+./history-test
+%{_vpath_builddir}/src/up_self_test -p /power/history
+
+CHECK
+sed -i -e '/^%files -f upower.lang$/e cat ../check' "$spec"
+grep -Fxq '%check' "$spec"
+SCRIPT
+for file in history.patch history-test.c; do
+    echo "cat >$file <<'UP_END'"
+    cat "$file"
+    echo UP_END
+done

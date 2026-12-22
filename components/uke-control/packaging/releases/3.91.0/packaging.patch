@@ -1,0 +1,42 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.90.0
++%global uke_control_version 3.91.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -648,6 +648,7 @@
+ Source9940: 82-uke-backlight-fade.rules
+ Source9941: ukectl-features.patch
+ Source9942: ukectl-firmware.patch
++Source9943: ukectl-brightness-selection.patch
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1612,8 +1613,11 @@
+ echo "22976b8f551fe214f437419f067047eeb1693e3f0f467e504102de4016c5edd4  %{SOURCE9936}" | sha256sum -c --strict
+ git apply --check --whitespace=error %{SOURCE9936}
+ git apply --whitespace=error %{SOURCE9936}
+-sed -i 's/brightness-curve status|queue-oss|queue-restore|cancel/brightness-curve status|dim|normal|bright|queue-oss|queue-restore|cancel/' src/help.rs
++sed -i 's/brightness-curve status|queue-oss|queue-restore|cancel/brightness-curve status|dim|normal|bright|select-dim|select-normal|select-bright|queue-oss|queue-restore|cancel/' src/help.rs
+ grep -Fq 'brightness-curve status|dim|normal|bright|' src/help.rs
++sed -i "s/Curve requests apply/Use select-dim, select-normal or select-bright to revise a pending slider choice. Curve requests apply/" src/help.rs
++grep -Fq "select-bright|" src/help.rs
++git apply --whitespace=error %{SOURCE9943}
+ sed -i "s@night-schedule on|off \\[HH:MM\\]@night-schedule on|off [HH:MM|alarm]\\\\ncharge next-alarm [HH:MM|clear]@" src/help.rs
+ grep -Fq "charge next-alarm" src/help.rs
+ sed -i 's/"stable" | "test" | "unstable"/"stable" | "dev" | "unstable"/g' src/arguments.rs
+@@ -5883,6 +5887,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 20 2026 Uke Linux Maintainers - 3.91.0-1
++- Report and update pending automatic brightness selections for the Plasma widget.
++
+ * Sun Dec 20 2026 Uke Linux Maintainers - 3.90.0-1
+ - Include charger, connector, gauge and pen telemetry and handle consumed one-shot triggers.
+ 

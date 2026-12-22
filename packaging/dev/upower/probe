@@ -1,0 +1,16 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# PC source-level behavioral test only, never build packages or run on the device.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+h=$(realpath "$2")/usr
+out=$PWD
+cd "$1"
+export LC_ALL=C
+mkdir -p "$out/cfg"
+: >"$out/cfg/config.h"
+gcc -O1 -DUP_COMPILATION -DHISTORY_DIR='"/tmp"' -I"$out/cfg" -I. -Ilibupower-glib -Isrc \
+    -I"$h/include/glib-2.0" -I"$h/lib64/glib-2.0/include" \
+    "$here/probe.c" src/up-history.c libupower-glib/{up-types,up-history-item,up-stats-item}.c \
+    -l:libglib-2.0.so.0 -l:libgobject-2.0.so.0 -l:libgio-2.0.so.0 -lm -o "$out/probe-test"
+timeout 60 "$out/probe-test"

@@ -1,0 +1,271 @@
+diff --git a/src/bin/ukectl-cli/features.rs b/src/bin/ukectl-cli/features.rs
+new file mode 100644
+--- /dev/null
++++ b/src/bin/ukectl-cli/features.rs
+@@ -0,0 +1,231 @@
++// SPDX-License-Identifier: MIT
++use serde_json::{json, Value};
++use std::{ffi::OsString, fs, io, path::Path};
++const NODE: &str = "/sys/bus/platform/drivers/uke-ssc-iio/firmware:ssc-sensors/ssc_features";
++const POWER: &str = "/sys/class/power_supply/qcom-battmgr-bat/device";
++const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg";
++const NAMES: &[&str] = &[
++    "sar",
++    "sar_sensor",
++    "sar_algo",
++    "pedometer",
++    "device_orient",
++    "tilt",
++    "sig_motion",
++    "persist_motion_detect",
++    "persist_stationary_detect",
++];
++fn invalid() -> io::Error {
++    io::Error::new(io::ErrorKind::InvalidData, "Invalid firmware record")
++}
++fn usage() -> io::Error {
++    io::Error::new(io::ErrorKind::InvalidInput, HELP)
++}
++fn parse(s: &str) -> io::Result<Vec<Value>> {
++    let mut entries = Vec::new();
++    for line in s.lines() {
++        let v: Vec<_> = line.split_ascii_whitespace().collect();
++        let [name, ready, wanted, active] = v.as_slice() else {
++            return Err(invalid());
++        };
++        if !NAMES.contains(name) || entries.iter().any(|e: &Value| e["name"] == *name) {
++            return Err(invalid());
++        }
++        let bit = |s: &str| match s {
++            "0" => Ok(false),
++            "1" => Ok(true),
++            _ => Err(invalid()),
++        };
++        entries.push(
++            json!({"name":name,"ready":bit(ready)?,"enabled":bit(wanted)?,"active":bit(active)?}),
++        );
++    }
++    if entries.is_empty() {
++        return Err(invalid());
++    }
++    Ok(entries)
++}
++fn feature(path: &Path, args: &[&str]) -> io::Result<Value> {
++    match args {
++        [] => {}
++        ["samples"] => {
++            let data = fs::read_to_string(path.with_file_name("ssc_feature_samples"))?;
++            let mut samples = Vec::new();
++            for l in data.lines() {
++                let row: Vec<_> = l.split_ascii_whitespace().collect();
++                let [name, seq, ticks, value] = row.as_slice() else {
++                    return Err(invalid());
++                };
++                if !NAMES.contains(name) {
++                    return Err(invalid());
++                }
++                samples.push(json!({"name":name,"sequence":seq.parse::<u64>().map_err(|_|invalid())?,"ticks":ticks.parse::<u64>().map_err(|_|invalid())?,"value":value.parse::<i64>().map_err(|_|invalid())?}));
++            }
++            return Ok(json!({"samples":samples}));
++        }
++        [name, mode] if NAMES.contains(name) && matches!(*mode, "on" | "off") => {
++            let prior = parse(&fs::read_to_string(path)?)?;
++            let prev = prior
++                .iter()
++                .find(|x| x["name"] == *name)
++                .ok_or_else(invalid)?;
++            if *mode == "on" && prev["ready"] != true {
++                return Err(io::Error::new(
++                    io::ErrorKind::Unsupported,
++                    "Sensor unavailable on this firmware",
++                ));
++            }
++            let enable = *mode == "on";
++            if prev["enabled"] != enable {
++                fs::write(path, format!("{} {}\n", name, u8::from(enable)))?;
++            }
++        }
++        _ => return Err(usage()),
++    }
++    let entries = parse(&fs::read_to_string(path)?)?;
++    if let [name, mode] = args {
++        if !entries.iter().any(|e| {
++            e["name"] == *name
++                && e["enabled"] == (*mode == "on")
++                && (*mode == "off" || e["active"] == true)
++        }) {
++            return Err(io::Error::other("Sensor request not confirmed"));
++        }
++    }
++    Ok(json!({"features":entries}))
++}
++fn battery(dir: &Path, group: &str) -> io::Result<Value> {
++    let fields: &[&str] = match group {
++        "fraction" => &["soc_decimal", "soc_decimal_rate"],
++        "depth" => &["dod_count", "dod_countlt"],
++        "health" => &["soh_new"],
++        "thermal_time" => &["max_temp_occur_time", "run_time", "max_temp_time"],
++        "smart_policy" => &["smart_batt", "smart_fv"],
++        "mean" => &["average_current", "average_temperature"],
++        "remaining" => &["get_remaining_time"],
++        "design" => &["fg1_get_design_capacity"],
++        "charge" => &["fg1_fast_charge", "fg1_imax"],
++        "pump" => &[
++            "bq2597x_bus_delta",
++            "bq2597x_battery_present",
++            "bq2597x_slave_battery_present",
++            "bq2597x_battery_voltage",
++        ],
++        "usb_lines" => &[
++            "lpd_sbu1", "lpd_sbu2", "lpd_cc1", "lpd_cc2", "lpd_dp", "lpd_dm",
++        ],
++        "paired_design" => &[
++            "fg1_vol",
++            "fg2_vol",
++            "fg1_get_design_capacity",
++            "fg2_get_design_capacity",
++            "fg1_soc",
++            "fg2_soc",
++            "fg2_qmax",
++        ],
++        "qbg" => &["qbg_curr"],
++        _ => return Err(usage()),
++    };
++    let line = fs::read_to_string(dir.join(format!("uke_oem_{group}_raw")))?;
++    let w: Vec<_> = line.split_ascii_whitespace().collect();
++    if w.len() != 8 + fields.len() || w[0] != "1" {
++        return Err(invalid());
++    }
++    let h = w[1..8]
++        .iter()
++        .map(|s| s.parse::<u64>())
++        .collect::<Result<Vec<_>, _>>()
++        .map_err(|_| invalid())?;
++    if h[5] > h[6] || h[1..5].iter().any(|v| *v > u32::MAX as u64) {
++        return Err(invalid());
++    }
++    let mut values = json!({});
++    for (name, n) in fields.iter().zip(&w[8..]) {
++        values[*name] = json!(n.parse::<i32>().map_err(|_| invalid())?)
++    }
++    Ok(
++        json!({"group":group,"units":"firmware-raw","instance":h[0],"generation":h[1],"firmware_generation":h[2],"source_generation":h[3],"settings_generation":h[4],"start_ns":h[5],"end_ns":h[6],"values":values}),
++    )
++}
++pub fn command(power: bool, args: &[OsString]) -> io::Result<u8> {
++    let mut words = Vec::new();
++    let mut machine = false;
++    for word in args {
++        match word.to_str().ok_or_else(usage)? {
++            "--json" if !machine => machine = true,
++            "--help" | "-h" => {
++                println!("{HELP}");
++                return Ok(0);
++            }
++            s => words.push(s),
++        }
++    }
++    let report = if power {
++        let [group] = words.as_slice() else {
++            return Err(usage());
++        };
++        battery(Path::new(POWER), group)?
++    } else {
++        feature(Path::new(NODE), &words)?
++    };
++    if machine {
++        println!("{report}")
++    } else if let Some(a) = report["features"].as_array() {
++        for row in a {
++            println!(
++                "{}  ready={}  enabled={}  active={}",
++                row["name"].as_str().unwrap_or_default(),
++                row["ready"],
++                row["enabled"],
++                row["active"]
++            )
++        }
++    } else {
++        println!("{report:#}")
++    }
++    Ok(0)
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn strict_status() {
++        assert!(parse("tilt 1 0 0\n").is_ok());
++        for bad in [
++            "",
++            "tilt 1 1",
++            "tilt -1 1 1",
++            "a 1 0 0",
++            "sar 0 0 0\nsar 1 0 0",
++        ] {
++            assert!(parse(bad).is_err())
++        }
++    }
++    #[test]
++    fn inputs() {
++        let p = Path::new("/absent");
++        assert_eq!(
++            feature(p, &["../sar", "on"]).unwrap_err().kind(),
++            io::ErrorKind::InvalidInput
++        );
++        assert_eq!(
++            battery(p, "../mean").unwrap_err().kind(),
++            io::ErrorKind::InvalidInput
++        )
++    }
++    #[test]
++    fn raw() {
++        let d = std::env::temp_dir().join(format!("uke-sensors-{}", std::process::id()));
++        fs::create_dir(&d).unwrap();
++        let path = d.join("uke_oem_mean_raw");
++        fs::write(&path, "1 3 2 5 6 7 10 11 -8 30\n").unwrap();
++        assert_eq!(
++            battery(&d, "mean").unwrap()["values"]["average_current"],
++            -8
++        );
++        fs::write(&path, "1 3 2 5 6 7 11 10 -8 30\n").unwrap();
++        assert!(battery(&d, "mean").is_err());
++        fs::remove_file(path).unwrap();
++        fs::remove_dir(d).unwrap();
++    }
++}
+diff --git a/src/ssc/wire.rs b/src/ssc/wire.rs
+--- a/src/ssc/wire.rs
++++ b/src/ssc/wire.rs
+@@ -12,6 +12,9 @@
+ pub(super) fn valid_type(name: &str) -> bool {
+     ["", "accel", "gyro", "mag", "ambient_light", "ambient_light_back", "ambient_light_back_strm",
+         "rgb", "cct_front", "cct_front_strm", "proximity", "sar", "hall", "oem_hall", "flicker", "sensor_temperature",
++        "sar_sensor", "sar_algo", "sar_sensor_2", "sar_algo_1", "sig_motion", "persist_motion_detect",
++        "persist_stationary_detect", "device_orient", "tilt_to_wake", "pickup", "oem_step_counter",
++        "oem_step_detector", "stationary", "activity_recognition", "free_fall", "lift_detector",
+         "rotv", "geomag_rv", "game_rv", "gravity", "linear_accel", "tilt", "motion_detect", "pedometer"].contains(&name)
+ }
+ 
+diff --git a/src/bin/ukectl-cli/main.rs b/src/bin/ukectl-cli/main.rs
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -3,6 +3,7 @@
+ mod terminal;
+ mod keyboard_panel;
+ mod fade;
++mod features;
+ 
+ use std::env;
+ use std::ffi::OsString;
+@@ -31,6 +32,10 @@
+         return uke_immersive::command(&words[1..]).map_err(|message| (message, false, 1));
+     }
+     if let [group, action, rest @ ..] = words.as_slice() {
++        if (group == "sensors" && action == "features") || (group == "battery" && action == "firmware") {
++            return features::command(group == "battery", rest)
++                .map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
++        }
+         if group == "display" && action == "fade" {
+             return fade::command(rest).map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
+         }

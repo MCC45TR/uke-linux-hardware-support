@@ -1,0 +1,102 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# PC only. Update existing approved Dev producers, never create one.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch
+mkdir -p "$state"
+exec 9>"$state/lock"
+flock -n 9
+work=$(mktemp -d "$state/run.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+[[ $(df -PB1 . | awk 'NR==2 {print $4}') -gt 5368709120 ]]
+api=https://copr.fedorainfracloud.org/api_3
+project=mcc45tr/uke-linux-dev
+fetch() { curl --proto '=https' --proto-redir '=https' --max-filesize 32000000 --max-time 180 --retry 2 -fsSL "$1"; }
+repo=(dnf5 --releasever=rawhide --forcearch=aarch64 --repo=rawhide)
+if [[ ${1:-} == --cacheonly ]]; then repo+=(--cacheonly); else repo+=(--refresh); fi
+"${repo[@]}" repoquery --arch=aarch64 --latest-limit=1 --queryformat='%{name} %{sourcerpm}\n' \
+    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers upower >rawhide
+check() (
+    set -e
+    pkg=$1 upstream=$2 current=$3 rev=$4
+    trap 'echo "Review required for $pkg. No fallback package will be created." >&2' ERR
+    mkdir "$pkg"
+    cd "$pkg"
+    source=$(awk -v n="$upstream" '$1==n {print $2}' ../rawhide)
+    if [[ $upstream == mesa-dri-drivers ]]; then
+        [[ $source == "mesa-$current.src.rpm" ]] || { echo "Check the dedicated Mesa workflow for $source" >&2; exit 1; }
+        echo "Mesa $current"
+        exit 0
+    fi
+    [[ $source == "$upstream-"*".src.rpm" ]]
+    evr=${source#$upstream-}
+    evr=${evr%.src.rpm}
+    [[ $evr =~ ^[0-9]+(\.[0-9]+){1,2}-[0-9]+\.fc(45|46)$ ]]
+    url="$api/package?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg"
+    fetch "$url" | jq -ej --arg n "$pkg" 'select(.name==$n and .source_type=="custom" and .auto_rebuild)|.source_dict.script' >worker
+    if [[ -s $state/$pkg.lock ]]; then
+        read -r current rev digest <"$state/$pkg.lock"
+        echo "$digest  worker"|sha256sum -c -
+    else
+        case $pkg in
+            gstreamer*) diff -Z "$here/../gstreamer-${pkg#gstreamer1-plugins-}.sh" worker;;
+            *) cmp "$here/$pkg.base" worker;;
+        esac
+    fi
+    [[ $current =~ ^[0-9.]+-[0-9]+\.fc(45|46)$ && $rev =~ ^[0-9]+$ ]]
+    if [[ $evr == "$current" ]]; then echo "$pkg tracks $source"; exit 0; fi
+    [[ $(rpm --eval "%{lua: print(rpm.vercmp('$evr','$current'))}") == 1 ]]
+    version=${evr%-*}
+    rel=${evr##*-}
+    [[ $rel == *.fc46 ]]
+    fetch "https://kojipkgs.fedoraproject.org/packages/$upstream/$version/$rel/data/signed/91211fce/src/$source" >input.rpm
+    rpmkeys --checksig --verbose input.rpm >signature
+    grep -Fq 'signature, key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature
+    [[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' input.rpm) == "$upstream-$evr-1" ]]
+    rev=$((rev+1))
+    bash "$here/render" "$pkg" "$upstream" "$version" "$rel" "$(sha256sum input.rpm|cut -d' ' -f1)" "$rev" >next
+    bash -n next
+    [[ $mode == --submit ]] || { echo "Would build $pkg from $source"; exit 0; }
+    fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
+        jq -e '(.items|length)==1 and (.items[0].state=="succeeded" or (.items[0].state=="forked" and (.items[0].id|IN(11497641,11497642,11497658,11497659,11497663))))' >/dev/null
+    fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script' | cmp - worker
+    copr-cli edit-package-custom "$project" --name "$pkg" --webhook-rebuild on --script next \
+        --script-resultdir result --script-builddeps 'curl coreutils rpm-build cpio tar xz patch' --script-chroot fedora-rawhide-x86_64
+    fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script'|cmp - next
+    copr-cli build-package --nowait --name "$pkg" "$project" | tee receipt
+    id=$(sed -nE 's/^Created builds: ([0-9]+)$/\1/p' receipt)
+    [[ $id =~ ^[0-9]+$ ]]
+    while sleep 300; do
+        status=$(fetch "$api/build/$id"|jq -er '.state')
+        echo "$pkg $id $status"
+        case $status in
+            succeeded)
+                echo "$evr $rev $(sha256sum next|cut -d' ' -f1)" >completed
+                mv completed "$state/$pkg.lock"
+                exit 0;;
+            failed|canceled|skipped) exit 1;;
+        esac
+    done
+)
+mode=${1:-preview}
+pids=()
+bash "$here/../upower/refresh" "$mode" &
+pids+=("$!")
+while read -r n up current revision; do
+    check "$n" "$up" "$current" "$revision" &
+    pids+=("$!")
+done <<'PACKAGES'
+gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 0
+gstreamer1-plugins-bad-free gstreamer1-plugins-bad-free 1.28.10-1.fc46 0
+uke-camera-pipewire-source pipewire 1.6.12-1.fc46 1
+uke-pipewire-playback-window pipewire 1.6.12-1.fc46 0
+uke-iio-sensor-proxy iio-sensor-proxy 3.9-3.fc45 30
+uke-mesa mesa-dri-drivers 26.3.2-1.fc46 2
+PACKAGES
+failed=0
+for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+exit "$failed"

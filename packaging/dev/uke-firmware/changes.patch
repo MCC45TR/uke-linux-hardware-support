@@ -1,0 +1,54 @@
+--- a/uke-firmware.spec
++++ b/uke-firmware.spec
+@@ -5,9 +5,12 @@
+ %global _build_id_links none
+ %global _binaries_in_noarch_packages_terminate_build 0
+ Obsoletes: uke-fastfetch-config <= 1.0.1-4.fc46
+-Name: uke-firmware
++Name: uke-firmware-303040
++Obsoletes: uke-firmware <= 3.0.304.0-26.fc46
+ Version: 3.0.304.0
+-Release: 26%{?dist}
++Release: 27%{?dist}
++Provides: uke-firmware = %{version}-%{release}
++Provides: config(uke-firmware) = %{version}-%{release}
+ License: LicenseRef-Proprietary AND Apache-2.0 AND MIT AND CC0-1.0
+ Summary: Consolidated Xiaomi Pad 7 and POCO Pad X1 firmware
+ AutoProv: no
+@@ -105,7 +108,7 @@
+ Provides: uke-oem-resources = 1.0.0-5%{?dist}
+ Obsoletes: uke-oem-resources <= 1.0.0-5%{?dist}
+ 
+-%description -n uke-firmware
++%description -n uke-firmware-303040
+ Pinned Uke firmware, device-local firmware selection and read-only OEM resource
+ helpers. Locally imported files remain on the device. The package carries no
+ private calibration or factory identifiers. File-level redistribution review of
+@@ -114,7 +117,7 @@
+ 
+ 
+ %prep
+-%setup -q
++%setup -q -n uke-firmware-%{version}
+ (
+ mkdir -p "%{_builddir}/uke-firmware-3.0.304.0/work/uke-firmware"
+ cd '%{_builddir}/uke-firmware-3.0.304.0/work/uke-firmware'
+@@ -306,7 +309,7 @@
+ readelf -h %{buildroot}%{_libexecdir}/uke-cdsp-pogo-firmware | grep -E 'Machine:.*AArch64'
+ )
+ 
+-%files -n uke-firmware
++%files -n uke-firmware-303040
+ %{_bindir}/uke-oem-firmware
+ %doc %{_docdir}/uke-firmware/uke-oem-firmware.md
+ %{_datadir}/libcamera/ipa/softisp/ov08d10.yaml
+@@ -425,6 +428,9 @@
+ fi
+ 
+ %changelog
++* Tue Dec 15 2026 Uke Linux Maintainers - 3.0.304.0-27
++- Name the existing global runtime profile by its stock firmware version.
++
+ * Sun Dec 13 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 3.0.304.0-26
+ - Stage the full OEM firmware set offline and compare both UFS slots.
+ 

@@ -1,0 +1,38 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.86.0
++%global uke_control_version 3.86.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -642,6 +642,7 @@
+ Source9935: touch-wake.patch
+ Source9936: oss-brightness-profiles.patch
+ Source9937: 81-uke-ssc-als.rules
++Source9938: powerdevil-lid-default.patch
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1066,6 +1067,8 @@
+ tar -xJf %{SOURCE55} -C %{_builddir}/uke-control-adaptive-overlay
+ (cd %{_builddir}/uke-control-adaptive-overlay;sha256sum -c --strict --quiet SHA256SUMS)
+ bash %{_builddir}/uke-control-adaptive-overlay/prepare-adaptive-sources.sh %{_builddir}/uke-control-2.8.1 %{_builddir}/uke-control-adaptive %{_builddir}/uke-control-adaptive-overlay/adaptive-services.json
++git -C %{_builddir}/uke-control-adaptive/runtime apply --check --whitespace=error %{SOURCE9938}
++git -C %{_builddir}/uke-control-adaptive/runtime apply --whitespace=error %{SOURCE9938}
+ printf '%%s  %%s\n' 4a3421c2dd903e397bcfab1469b7a911e2d085aceb6da6711c82d1a9879d8ada %{SOURCE147} | sha256sum -c --strict --quiet -
+ tar -xJf %{SOURCE147} -C %{_builddir}/uke-control-adaptive
+ (cd %{_builddir}/uke-control-adaptive/adreno-rust; sha256sum -c --strict --quiet SHA256SUMS)
+@@ -5856,6 +5859,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 19 2026 Uke Linux Maintainers - 3.86.1-1
++- Default to turning off the internal display when the cover closes in Plasma.
++
+ * Sat Dec 19 2026 Uke Linux Maintainers - 3.86.0-1
+ - Select the native fused light channel and offer three OSS brightness profiles for the active internal display.
+ 

@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.95.0
++%global uke_control_version 3.96.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -653,6 +653,7 @@
+ Source9945: ukectl-algorithms.patch
+ Source9946: ukectl-pogo-current.patch
+ Source9947: ukectl-htp.patch
++Source9948: ukectl-screen.patch
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+@@ -1657,6 +1658,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9945})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9946})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9947})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9948})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ %build
+@@ -2640,6 +2642,7 @@
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "second_peak pen_hall pen_tx"
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "pen_tx port_policy"
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl sensors features --help | grep -F "screen_down eqm amd device_mode gyro_rot_matrix"
++LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl sensors features --help | grep -F "ukectl sensors features screen"
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
+ grep -Fxq "ConditionPathExists=|/sys/class/uke_mifc/request/scope" "$unit"
+@@ -5920,6 +5923,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Dec 21 2026 Uke Linux Maintainers - 3.96.0-1
++- Manage per-session lift and hold preferences with Uke Control Qt.
++
+ * Mon Dec 21 2026 Uke Linux Maintainers - 3.95.0-1
+ - Prepare verified Uke FastRPC on demand for local Hexagon applications.
+ 

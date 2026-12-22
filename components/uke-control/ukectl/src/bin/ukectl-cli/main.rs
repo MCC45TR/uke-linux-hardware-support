@@ -3,6 +3,7 @@
 mod terminal;
 mod keyboard_panel;
 mod keep_windows;
+mod fade;
 
 use std::env;
 use std::ffi::OsString;
@@ -15,6 +16,13 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+    if let [group, action, file] = words.as_slice() {
+        if group == "firmware" && action == "stage" && !file.as_encoded_bytes().starts_with(b"-") {
+            let err = std::process::Command::new("/usr/libexec/uke-control/firmware-import")
+                .env_clear().arg(file).exec();
+            return Err((err.to_string(), false, 1));
+        }
+    }
     if let [group, action, rest @ ..] = words.as_slice() {
         if group == "display" && action == "keep-windows-inside" {
             return keep_windows::command(rest).map_err(|error| (error, arguments::json_requested(&words), 1));
@@ -29,6 +37,9 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
         return uke_immersive::command(&words[1..]).map_err(|message| (message, false, 1));
     }
     if let [group, action, rest @ ..] = words.as_slice() {
+        if group == "display" && action == "fade" {
+            return fade::command(rest).map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
+        }
         if group == "display" && action == "keyboard-panel" {
             return keyboard_panel::command(rest).map_err(|error| (error.to_string(), arguments::json_requested(&words), 1));
         }
@@ -513,6 +524,10 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
                 [_, operation, value] if operation == "night" => charge::set_night_mode(value),
                 [_, operation, mode, optional @ ..] if operation == "night-schedule" && optional.len() <= 1 =>
                     charge::configure_night_schedule(mode, optional.first().map(OsString::as_os_str)),
+                [_, operation, optional @ ..] if operation == "next-alarm" && optional.len() <= 1 => {
+                    let value = optional.first().map(|v| v.to_str().ok_or_else(|| usage("Use HH:MM or clear".into()))).transpose()?;
+                    return emit(ukectl::charge_backend::session_alarm_report(value).map_err(failed)?).map(|()| 0);
+                }
                 [_, operation] if operation == "night-status" =>
                     return emit(charge::night_schedule_status()).map(|()| 0),
                 [_, operation, start, end] if operation == "thresholds" =>

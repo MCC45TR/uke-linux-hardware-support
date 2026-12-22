@@ -113,11 +113,11 @@ pub(super) fn accept(
             repair.execute(state, metadata::BackupName::Maintenance, None, || Ok(()), || Ok(()), || Ok(()))?;
         }
         if let Some(next) = prior.interrupted_stage(mode, current)?.filter(|_| apply) {
-            require(Record::load(state, STATE)?.as_ref() == Some(prior), "Acceptance record changed during CRC maintenance")?;
+            require(Record::load(state, STATE)?.as_ref() == Some(prior), "Acceptance record changed during GPT maintenance")?;
             next.save(state, STATE)?;
             println!("Interrupted inactive trial record recovered; kernel health approval and slot selection unchanged");
         } else {
-            println!("Rollback off: running boot identity verified; matching-array CRC maintenance complete; health approval and slot selection unchanged");
+            println!("Rollback off: running boot identity verified; backup GPT maintenance complete; health approval and slot selection unchanged");
         }
         return Ok(());
     }

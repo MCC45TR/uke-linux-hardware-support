@@ -22,7 +22,7 @@ pub(crate) fn current(cmdline: &str) -> Result<Slot, &'static str> {
     Ok(slot)
 }
 
-pub(super) fn shared_current(cmdline: &str, bootconfig: &str) -> Result<Slot, &'static str> {
+pub(crate) fn shared_current(cmdline: &str, bootconfig: &str) -> Result<Slot, &'static str> {
     let cmdline_slot = cmdline.split_ascii_whitespace().any(|token| token.starts_with(SUFFIX))
         .then(|| current(cmdline)).transpose()?;
     let mut config_slot = None;

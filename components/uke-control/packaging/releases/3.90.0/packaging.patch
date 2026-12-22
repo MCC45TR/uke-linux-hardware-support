@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.89.0
++%global uke_control_version 3.90.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -647,6 +647,7 @@
+ Source9939: ukectl-fade.patch
+ Source9940: 82-uke-backlight-fade.rules
+ Source9941: ukectl-features.patch
++Source9942: ukectl-firmware.patch
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1642,6 +1643,7 @@
+ sed -i 's/display content-refresh idle/display fade [status|set WAKE_MS SLEEP_MS|reset] [--json]\\ndisplay content-refresh idle/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "display fade " %{_builddir}/ukectl/src/help.rs
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9941})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9942})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ %build
+@@ -2614,6 +2616,7 @@
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl display fade --help | grep -F WAKE_MS
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl sensors features --help | grep -F samples
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F paired_design
++LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "second_peak pen_hall pen_tx"
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
+ for expected in \
+@@ -5880,6 +5883,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 20 2026 Uke Linux Maintainers - 3.90.0-1
++- Include charger, connector, gauge and pen telemetry and handle consumed one-shot triggers.
++
+ * Sun Dec 20 2026 Uke Linux Maintainers - 3.89.0-1
+ - Add explicit SSC subscriptions and on-demand battery firmware groups.
+ 

@@ -1,0 +1,12 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Keep build roots out of the expanded spec and preserve the signed input epoch.
+set -euo pipefail
+epoch=$(rpm -qp --qf '%{BUILDTIME}' input.rpm)
+[[ $epoch =~ ^[0-9]+$ ]]
+export SOURCE_DATE_EPOCH=$epoch
+cd result
+touch -d "@$epoch" -- history.patch history-test.c upower.spec upower-v*.tar.bz2
+rpmbuild -bs --define "_sourcedir ." --define "_srcrpmdir $PWD/.." \
+    --define '_buildhost uke-dev' --define 'use_source_date_epoch_as_buildtime 1' \
+    --define 'source_date_epoch_from_changelog 0' upower.spec

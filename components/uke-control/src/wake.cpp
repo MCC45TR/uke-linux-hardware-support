@@ -64,11 +64,40 @@ std::vector<Source> sources(const fs::path& sys) {
     }
     admit(result[3], sys/"bus/platform/devices/a600000.ssusb/power/wakeup");
     admit(result[4], sys/"bus/platform/devices/888000.qcom,qup_uart/power/wakeup");
-    const auto touch = sys/"bus/spi/devices/spi0.0";
-    if (sysfs::driver(sys,touch)=="\"nt36532-uke-thp\"" &&
-        (sysfs::attribute(sys, touch/"gesture_wake_armed") == "\"0\"" ||
-        sysfs::attribute(sys, touch/"gesture_wake_armed") == "\"1\""))
-        admit(result[7], touch/"power/wakeup");
+    const auto spi = sys/"bus/spi";
+    const auto native = spi/"drivers/nt36532-uke-touch";
+    const auto legacy = spi/"drivers/nt36532-uke-thp";
+    bool found_touch = false;
+    for (const auto& entry : sysfs::entries(sys, spi/"devices")) {
+        const auto leaf = entry.filename().string();
+        if (!leaf.starts_with("spi") || !leaf.ends_with(".0") || leaf.size() <= 5 ||
+            leaf.substr(3, leaf.size()-5).find_first_not_of("0123456789") != leaf.npos) continue;
+        const auto touch = sysfs::resolved(*devices, entry);
+        if (!touch) continue;
+        const auto driver = sysfs::resolved(sys, *touch/"driver");
+        if (driver != native && driver != legacy) continue;
+        if (found_touch) {
+            result[7].path.clear(); result[7].enabled = false;
+            result[7].reason = "ambiguous_input_provider";
+            break;
+        }
+        found_touch = true;
+        if (driver == native) {
+            const auto file = sysfs::resolved(sys, *touch/"of_node/compatible");
+            if (!file || !fs::is_regular_file(*file)) continue;
+            constexpr char expected[] = "novatek,nt36532-uke-touch";
+            std::array<char, sizeof(expected)+1> data{};
+            std::ifstream input(*file, std::ios::binary);
+            input.read(data.data(), data.size());
+            if (input.gcount() != sizeof(expected) ||
+                !std::equal(std::begin(expected), std::end(expected), data.begin())) continue;
+        }
+        const auto armed = *touch/"gesture_wake_armed";
+        const auto permission = *touch/"power/wakeup";
+        if (sysfs::resolved(sys, armed) != armed || sysfs::resolved(sys, permission) != permission) continue;
+        const auto value = sysfs::attribute(sys, armed);
+        if (value == "\"0\"" || value == "\"1\"") admit(result[7], permission);
+    }
     admit(result[8], sys/"bus/platform/devices/hall-lid/power/wakeup");
     const auto controller = sysfs::resolved(*devices,
         sys/"bus/platform/devices/a600000.ssusb");

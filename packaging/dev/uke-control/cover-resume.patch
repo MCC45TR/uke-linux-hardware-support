@@ -1,0 +1,43 @@
+--- a/src/dock/session.rs
++++ b/src/dock/session.rs
+@@ -1,5 +1,8 @@
+ // SPDX-License-Identifier: MIT
+ 
++#[path = "cover.rs"]
++mod cover;
++
+ use std::cell::{Cell, RefCell};
+ use std::ffi::{c_char, c_int, CStr};
+ use std::fs::{self, File};
+@@ -69,6 +72,7 @@
+     system: Bus,
+     user: Bus,
+     controller: RefCell<Controller>,
++    cover: cover::Restore,
+     brightness: Option<brightness::Worker>,
+     brightness_seat: Option<LoginMonitor>,
+     plasma: bool,
+@@ -147,6 +151,7 @@
+     }
+     if let Ok(mut controller) = session.controller.try_borrow_mut() {
+         controller.evaluate(session);
++        if !controller.sleeping { session.cover.finish(session); }
+     }
+     if let Some(brightness) = session.brightness.as_ref() {
+         brightness.recheck();
+@@ -297,6 +302,7 @@
+         system: Bus::open(false).ok_or_else(|| io::Error::other("System bus unavailable"))?,
+         user: Bus::open(true).ok_or_else(|| io::Error::other("Session bus unavailable"))?,
+         controller: RefCell::new(Controller::default()),
++        cover: cover::Restore::default(),
+         brightness: auto_brightness.then(brightness::Worker::start).transpose()?,
+         brightness_seat: auto_brightness.then(LoginMonitor::open).transpose()?,
+         plasma,
+@@ -337,6 +343,7 @@
+         if message.signature_is(c"b") {
+             if let (Some(sleeping), Ok(mut controller)) = (message.basic(b'b').and_then(|value| value.as_bool()), state.controller.try_borrow_mut()) {
+                 controller.sleeping = sleeping;
++                if state.plasma { state.cover.prepare(sleeping); }
+                 if let Some(brightness) = state.brightness.as_ref() {
+                     brightness.sleep(sleeping);
+                 }

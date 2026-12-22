@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.92.0
++%global uke_control_version 3.93.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -649,6 +649,7 @@
+ Source9941: ukectl-features.patch
+ Source9942: ukectl-firmware.patch
+ Source9943: ukectl-brightness-selection.patch
++Source9944: ukectl-port-policy.patch
+ Requires: glibc-common
+ Requires: uke-oem-firmware >= 1.0.0
+ BuildRequires: fedora-gpg-keys binutils cpio glibc-common
+@@ -1648,6 +1649,7 @@
+ grep -Fq "display fade " %{_builddir}/ukectl/src/help.rs
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9941})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9942})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9944})
+ sed -i 's/display fade \[/sensors features [NAME on|off|samples] [--json]\\nbattery firmware GROUP [--json]\\ndisplay fade [/' %{_builddir}/ukectl/src/help.rs
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ %build
+@@ -2623,6 +2625,7 @@
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl sensors features --help | grep -F samples
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F paired_design
+ LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "second_peak pen_hall pen_tx"
++LD_LIBRARY_PATH="%{buildroot}%{_libdir}" %{buildroot}%{_bindir}/ukectl battery firmware --help | grep -F "pen_tx port_policy"
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
+ grep -Fxq "ConditionPathExists=|/sys/class/uke_mifc/request/scope" "$unit"
+@@ -5891,6 +5894,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Mon Dec 21 2026 Uke Linux Maintainers - 3.93.0-1
++- Read USB-C firmware status codes without changing port policy.
++
+ * Sun Dec 20 2026 Uke Linux Maintainers - 3.92.0-1
+ - Start the original MI FC2 verifier only for a live driver request on supported kernels.
+ 

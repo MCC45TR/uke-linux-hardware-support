@@ -1,0 +1,262 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.81.0
++%global uke_control_version 3.85.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -101,7 +101,7 @@
+ Requires: (pipewire-plugin-libcamera if wireplumber)
+ Requires: uke-firmware >= 3.0.304.0-21
+ Requires(pre): uke-firmware >= 3.0.304.0-21
+-Requires: (senemos-uke-linux-kernel-mainline-modules >= 7.2.9-1.53.native53 or senemos-uke-linux-kernel-mainline-unstable-modules >= 7.3.6-35)
++Requires: (senemos-uke-linux-kernel-mainline-modules >= 7.2.9-1.53.native53 or senemos-uke-linux-kernel-mainline-dev-modules >= 7.3.8 or senemos-uke-linux-kernel-mainline-unstable-modules >= 7.3.6-35)
+ Requires(pre): rpm systemd coreutils sed
+ Requires(posttrans): systemd coreutils sed
+ Provides: uke-usb-gadget-ownership-api = 2
+@@ -294,11 +294,14 @@
+ Requires: (libksysguard >= 6.8.0 if ksystemstats)
+ # Generate optional dependencies from the final Qt plugin with the build chroot RPM tools.
+ BuildRequires: rpm-build
+-%global _local_file_attrs %{?_local_file_attrs}%{?_local_file_attrs::}uke_adreno
++%global _local_file_attrs %{?_local_file_attrs}%{?_local_file_attrs::}uke_adreno:uke_waydroid_media
+ %global __uke_adreno_path ^%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so$
+ %define __uke_adreno_requires /usr/bin/bash %{SOURCE152}
+ %global __uke_adreno_provides %{_rpmconfigdir}/elfdeps --provides
+-%global __elf_exclude_path ^(/lib/modules/.*[.]ko?([.][[:alnum:]]*)?|%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so)$
++%global __uke_waydroid_media_path ^%{_libexecdir}/uke-waydroid-media-prepare$
++%define __uke_waydroid_media_requires /usr/bin/bash %{SOURCE9927}
++%global __uke_waydroid_media_provides %{_rpmconfigdir}/elfdeps --provides
++%global __elf_exclude_path ^(/lib/modules/.*[.]ko?([.][[:alnum:]]*)?|%{_libdir}/qt6/plugins/ksystemstats/libuke_adreno[.]so|%{_libexecdir}/uke-waydroid-media-prepare)$
+ %global __glibc_exclude_path %{__uke_adreno_path}
+ Source56: uke-control-ssc-services.tar.xz
+ Source57: uke-fastrpc-notify-check-1.tar.xz
+@@ -621,6 +624,28 @@
+ Requires: /usr/bin/mpv /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/timeout
+ Source9914: uke-control-battery-gauge.patch
+ Source9918: uke-control-hwkm-root.patch
++Source9920: libcbor-0.15.0-1.fc46.aarch64.rpm
++Source9921: firmware-import
++Source9922: archives
++Source9923: profiles
++Source9924: uke-dev.patch
++Source9925: dev-command
++Source9926: 76-uke-mi-fc2.rules
++Source9927: waydroid-media-requires.sh
++Source9928: unified-root.patch
++Source9929: unified.rs
++Source9930: cover-resume.patch
++Source9931: cover.rs
++Source9932: transfer.patch
++Source9933: transfer.rs
++Source9934: session-alarm.patch
++Source9935: touch-wake.patch
++Requires: glibc-common
++Requires: uke-oem-firmware >= 1.0.0
++BuildRequires: fedora-gpg-keys binutils cpio glibc-common
++Provides: uke-rawhide-libcbor015 = 0.15.0-1.fc46
++Obsoletes: uke-rawhide-libcbor015 <= 0.15.0-1.fc46
++%global compatdir %{_libdir}/uke-rawhide-libcbor015
+ Provides: uke-control(hwkm-root-v1) = 1
+ BuildRequires: pkgconfig(gstreamer-app-1.0) pkgconfig(gstreamer-video-1.0)
+ BuildRequires: pkgconfig(opencv4) pkgconfig(pam)
+@@ -1554,6 +1579,46 @@
+ grep -Fq 'led notifications --help' src/help.rs
+ grep -Fq 'pub mod led_notifications;' src/lib.rs
+ )
++(
++cd %{_builddir}/ukectl
++git apply --check %{SOURCE9924}
++git apply %{SOURCE9924}
++git apply --check --whitespace=error %{SOURCE9928}
++git apply --whitespace=error %{SOURCE9928}
++test ! -e src/install_profile/unified.rs
++install -m644 %{SOURCE9929} src/install_profile/unified.rs
++git apply --check --whitespace=error %{SOURCE9930}
++git apply --whitespace=error %{SOURCE9930}
++test ! -e src/dock/cover.rs
++install -m644 %{SOURCE9931} src/dock/cover.rs
++git apply --check --whitespace=error %{SOURCE9932}
++git apply --whitespace=error %{SOURCE9932}
++test ! -e src/dock/transfer.rs
++install -m644 %{SOURCE9933} src/dock/transfer.rs
++git apply --check --whitespace=error %{SOURCE9934}
++git apply --whitespace=error %{SOURCE9934}
++git apply --check --whitespace=error %{SOURCE9935}
++git apply --whitespace=error %{SOURCE9935}
++sed -i "s@night-schedule on|off \\[HH:MM\\]@night-schedule on|off [HH:MM|alarm]\\\\ncharge next-alarm [HH:MM|clear]@" src/help.rs
++grep -Fq "charge next-alarm" src/help.rs
++sed -i 's/"stable" | "test" | "unstable"/"stable" | "dev" | "unstable"/g' src/arguments.rs
++sed -i 's/stable|test|unstable/stable|dev/g' src/help.rs
++sed -i '/^fn run(words: Vec<OsString>)/r %{SOURCE9925}' src/bin/ukectl-cli/main.rs
++grep -Fq '/usr/libexec/uke-control/firmware-import' src/bin/ukectl-cli/main.rs
++sed -i 's/firmware status\\nfirmware cdsp-probe/firmware status\\nfirmware stage ZIP (experimental offline import, two confirmations, no flash)\\nfirmware cdsp-probe/' src/help.rs
++)
++(
++mkdir %{_builddir}/cbor
++cd %{_builddir}/cbor
++echo "69024d597d373fba9ecee8115299f7503340276374aa2bf4e616f35401efe194  %{SOURCE9920}" | sha256sum --check --strict
++mkdir trust
++rpmkeys --dbpath "$PWD/trust" --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-46-primary
++rpmkeys --dbpath "$PWD/trust" --checksig -v %{SOURCE9920} > signature.txt
++grep -F 'key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature.txt
++rpm2cpio %{SOURCE9920} | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner \
++    ./usr/lib64/libcbor.so.0.15.0 ./usr/share/licenses/libcbor/LICENSE.md
++
++)
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -1889,6 +1954,18 @@
+ 
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror $(pkg-config --cflags jsoncpp libsystemd) %{_builddir}/uke-control-brightness/src/brightness-curve.cpp %{build_ldflags} $(pkg-config --libs jsoncpp libsystemd) -o %{_builddir}/uke-control-brightness/brightness-curve
+ %install
++install -Dm755 %{SOURCE9921} %{buildroot}%{_libexecdir}/uke-control/firmware-import
++install -Dm644 %{SOURCE9922} %{buildroot}%{_datadir}/uke-control/firmware/archives
++install -Dm644 %{SOURCE9923} %{buildroot}%{_datadir}/uke-control/firmware/profiles
++(
++cd %{_builddir}/cbor
++install -Dm644 usr/share/licenses/libcbor/LICENSE.md %{buildroot}%{_licensedir}/uke-control/libcbor-LICENSE.md
++install -Dm755 usr/lib64/libcbor.so.0.15.0 %{buildroot}%{compatdir}/libcbor.so.0.15.0
++ln -s libcbor.so.0.15.0 %{buildroot}%{compatdir}/libcbor.so.0.15
++install -d %{buildroot}%{_sysconfdir}/ld.so.conf.d
++printf '%%s\n' %{_libdir} %{compatdir} > %{buildroot}%{_sysconfdir}/ld.so.conf.d/zz-uke-rawhide-libcbor015.conf
++
++)
+ install -Dm644 %{_builddir}/ukectl/notification-light/uke-control-notification-light.service %{buildroot}%{_userunitdir}/uke-control-notification-light.service
+ mkdir -p %{buildroot}%{_userunitdir}/graphical-session.target.wants
+ ln -s ../uke-control-notification-light.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/
+@@ -1925,7 +2002,7 @@
+     install -Dpm755 "$mi_fc2/$tool" "%{buildroot}%{_libexecdir}/uke-control/$tool"
+ done
+ install -Dpm644 "$mi_fc2/uke-mi-fc2.service" %{buildroot}%{_unitdir}/uke-mi-fc2.service
+-install -Dpm644 "$mi_fc2/76-uke-mi-fc2.rules" %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
++install -Dpm644 "%{SOURCE9926}" %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
+ cache=%{_builddir}/uke-shader-cache-1.8.1
+ install -Dpm755 "$cache/src/uke-shader-cache" %{buildroot}%{_bindir}/uke-shader-cache
+ install -Dpm644 "$cache/LICENSE" %{buildroot}%{_licensedir}/uke-shader-cache/LICENSE
+@@ -2408,8 +2485,38 @@
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
+ %check
+ (
++cd %{_builddir}/cbor
++installed=%{buildroot}%{compatdir}/libcbor.so.0.15.0
++cmp usr/lib64/libcbor.so.0.15.0 "$installed"
++readelf -h "$installed" | grep 'Machine:.*AArch64'
++readelf -d "$installed" | grep 'SONAME.*\[libcbor.so.0.15\]'
++test "$(readlink %{buildroot}%{compatdir}/libcbor.so.0.15)" = libcbor.so.0.15.0
++mkdir -p "$PWD/distribution"
++cp -- "$installed" "$PWD/distribution/"
++sed -e "s|^%{_libdir}$|$PWD/distribution|" -e "s|^%{compatdir}$|%{buildroot}%{compatdir}|" \
++    %{buildroot}%{_sysconfdir}/ld.so.conf.d/zz-uke-rawhide-libcbor015.conf > verify.conf
++ldconfig -C "$PWD/compat.cache" -f "$PWD/verify.conf" -X -i
++ldconfig -p -C "$PWD/compat.cache" | awk -v distribution="$PWD/distribution/libcbor.so.0.15" \
++    -v compat="%{buildroot}%{compatdir}/libcbor.so.0.15" '
++        $1 == "libcbor.so.0.15" { count++; if (count == 1 && $NF == distribution) preferred = 1; if ($NF == compat) fallback = 1 }
++        END { exit !(preferred && fallback) }'
++
++)
++(
++set -eu
++source %{buildroot}%{_libexecdir}/uke-control/firmware-import
++data=%{buildroot}%{_datadir}/uke-control/firmware
++while read -r id size sha; do
++    test "$(lookup "$sha" "$size")" = "$id"
++    profile "$id"
++    rows_for "$id" "$data/profiles" >/dev/null
++done < "$data/archives"
++if lookup invalid 1; then exit 1; fi
++)
++(
+ cd %{_builddir}/ukectl
+ cargo test --offline --release --lib led_
++cargo test --offline --release --lib wake::tests::
+ timeout 30 dbus-run-session -- cargo test --offline --release --lib notification_session -- --ignored
+ XDG_CONFIG_HOME=$PWD/notification-light/empty LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/ukectl led notifications status | jq -e '.enabled == false and .color == "accent"'
+ )
+@@ -2468,6 +2575,11 @@
+ %{buildroot}%{_libexecdir}/uke-control/face-unlock check-models %{buildroot}%{_datadir}/uke-control/face-unlock
+ nm -D --defined-only %{buildroot}%{_pam_moduledir}/pam_uke_face_unlock.so | grep -w pam_sm_authenticate
+ mi_fc2=%{_builddir}/uke-mi-fc2
++rules=%{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
++cmp %{SOURCE9926} "$rules"
++grep -F 'ENV{SYSTEMD_ALIAS}' "$rules" | grep -F 'ACTION!="remove"' | grep -F 'TAG+="systemd"'
++test "$(grep -Fc 'ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"' "$rules")" = 2
++if grep -F 'ENV{SYSTEMD_WANTS}' "$rules" | grep -Fv 'ACTION=="add"'; then exit 1; fi
+ udevadm verify --no-summary %{buildroot}%{_udevrulesdir}/76-uke-mi-fc2.rules
+ unit=%{buildroot}%{_unitdir}/uke-mi-fc2.service
+ cmp "$mi_fc2/uke-mi-fc2.service" "$unit"
+@@ -2511,6 +2623,19 @@
+ source=%{_builddir}/media-runtime
+ %{buildroot}%{_libexecdir}/uke-control/o82-factory-profile --self-test
+ (cd "$source/waydroid-source/uke-waydroid-integration-0.1.0" && sh uke-waydroid/tests/prepare.sh)
++# Make the complete Qt ABI requirements conditional only for the Waydroid hook.
++media_helper=%{buildroot}%{_libexecdir}/uke-waydroid-media-prepare
++test -x "$media_helper"
++grep -Fx 'ExecStartPre=/usr/libexec/uke-waydroid-media-prepare' %{buildroot}%{_unitdir}/waydroid-container.service.d/50-uke-waydroid.conf
++bash "%{SOURCE9927}" "$media_helper" > media-helper.requires
++grep -F ' if waydroid)' media-helper.requires
++if grep -E '^lib(Qt|KF|gtk|adwaita)' media-helper.requires; then exit 1; fi
++# Keep every versioned symbol and all non-Qt requirements.
++%{_rpmconfigdir}/elfdeps --requires "$media_helper" | LC_ALL=C sort -u > media-helper.elf
++sed -E 's/^\((libQt6(Core|Xml)[.]so[.].*) if waydroid\)$/\1/' media-helper.requires | LC_ALL=C sort -u > media-helper.restored
++cmp media-helper.elf media-helper.restored
++readelf -d %{buildroot}%{_bindir}/ukectl > ukectl-linkage.txt
++if grep -E 'NEEDED.*lib(Qt|KF|gtk|adwaita)' ukectl-linkage.txt; then exit 1; fi
+ readelf -l %{buildroot}/var/lib/waydroid/overlay/system/bin/uke-vulkan-check | grep -F /system/bin/linker64
+ while IFS= read -r path; do
+   if test -L "$source/payload$path"; then
+@@ -5326,6 +5451,12 @@
+ fi
+ 
+ %files -f %{_builddir}/media-runtime/rpm-files -f %{_builddir}/uke-offline-charge.lang
++%{_libexecdir}/uke-control/firmware-import
++%{_datadir}/uke-control/firmware/archives
++%{_datadir}/uke-control/firmware/profiles
++%license %{_licensedir}/uke-control/libcbor-LICENSE.md
++%{compatdir}/
++%{_sysconfdir}/ld.so.conf.d/zz-uke-rawhide-libcbor015.conf
+ %{_userunitdir}/uke-control-notification-light.service
+ %{_userunitdir}/graphical-session.target.wants/uke-control-notification-light.service
+ %{_libdir}/gstreamer-1.0/libgstukejoc.so
+@@ -5714,6 +5845,36 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Fri Dec 18 2026 Uke Linux Maintainers - 3.85.1-1
++- Discover the native Uke double-tap wake provider across SPI bus numbers.
++
++* Thu Dec 17 2026 Uke Linux Maintainers - 3.85.0-1
++- Follow desktop alarms and session hints for overnight charging.
++
++* Thu Dec 17 2026 Uke Linux Maintainers - 3.84.1-1
++- Ignore brief network bursts when deciding whether to inhibit idle suspend.
++
++* Thu Dec 17 2026 Uke Linux Maintainers - 3.84.0-1
++- Request temporary Plasma sleep inhibition for locked battery transfers.
++
++* Thu Dec 17 2026 Uke Linux Maintainers - 3.83.1-1
++- Restore the locked panel after a closed-cover RTC wake on Plasma.
++
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.83.0-1
++- Verify the Senemos unified Fedora root report against the live UFS device and slot.
++
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.4-1
++- Require Qt Core and XML for the Waydroid media hook only when Waydroid is installed.
++
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.3-1
++- Accept the Dev kernel module provider on a fresh installation.
++
++* Wed Dec 16 2026 Uke Linux Maintainers - 3.82.2-1
++- Keep the Type-C partner device active across PD updates during MI FC2 verification.
++
++* Tue Dec 15 2026 Uke Linux Maintainers - 3.82.1-1
++- Select Uke Dev, import verified firmware offline and supply the Rawhide CBOR ABI.
++
+ * Sun Dec 13 2026 Uke Linux Maintainers - 3.81.0-1
+ - Verify boot-admitted HWKM ext4 roots and keep managed swap inside the encrypted root.
+ 

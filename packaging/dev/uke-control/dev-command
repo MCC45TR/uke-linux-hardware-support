@@ -1,0 +1,7 @@
+    if let [group, action, file] = words.as_slice() {
+        if group == "firmware" && action == "stage" && !file.as_encoded_bytes().starts_with(b"-") {
+            let err = std::process::Command::new("/usr/libexec/uke-control/firmware-import")
+                .env_clear().arg(file).exec();
+            return Err((err.to_string(), false, 1));
+        }
+    }

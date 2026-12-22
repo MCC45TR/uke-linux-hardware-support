@@ -17,7 +17,7 @@ use std::time::Duration;
 const DNF: &str = "/usr/bin/dnf5";
 const QUERY: &str = "%{name}\x1f%{epoch}\x1f%{version}\x1f%{release}\x1f%{arch}\x1f%{repoid}\x1f%{from_repo}\x1f%{vendor}\x1f%{source_name}\x1f%{provides}\x1f%{obsoletes}\x1f%{downloadsize}\x1f%{installsize}\x1e";
 const KEYS: [&str; CHANNELS.len()] = ["30DFB81A724CE0762F9DF77F844A293E5068FAFE",
-    "2204A661EA630A5303500085538797E72A3E4ECA"];
+    "67F63EFD4602A9FC1D506C9F323C18871901F98C"];
 
 fn check(condition: bool, detail: &'static str) -> Result<(), String> {
     if condition { Ok(()) } else { Err(detail.into()) }

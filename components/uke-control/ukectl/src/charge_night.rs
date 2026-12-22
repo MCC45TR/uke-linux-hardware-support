@@ -111,7 +111,13 @@ fn manager(args: &[&str], timeout: u64) -> (u8, Vec<u8>) {
 }
 
 pub(crate) fn status() -> Value {
-    Schedule::observe().report(provider())
+    let mut report = Schedule::observe().report(provider());
+    if unsafe { libc::geteuid() } == 0 {
+        if let Ok(settings) = Settings::read() {
+            report["wake"] = json!(settings.wake.as_deref().unwrap_or("learn"));
+        }
+    }
+    report
 }
 
 fn parameters<'a>(mode: &OsStr, wake: Option<&'a OsStr>) -> Result<(bool, Option<&'a str>), String> {
@@ -120,8 +126,8 @@ fn parameters<'a>(mode: &OsStr, wake: Option<&'a OsStr>) -> Result<(bool, Option
         Some("off") => false,
         _ => return Err("Expected night-schedule on or off".into()),
     };
-    let wake = wake.map(|input| input.to_str().filter(|value| wake_minutes(value).is_some())
-        .ok_or("Use a 24-hour local wake time in HH:MM format")).transpose()?;
+    let wake = wake.map(|input| input.to_str().filter(|value| *value == "alarm" || wake_minutes(value).is_some())
+        .ok_or("Use a 24-hour local wake time in HH:MM format or alarm")).transpose()?;
     Ok((enabled, wake))
 }
 
@@ -168,6 +174,7 @@ pub(crate) fn configure(mode: &OsStr, wake: Option<&OsStr>) -> Result<(u8, Vec<u
     let verified = code == 0 && after.enabled == Some(enabled)
         && after.active == Some(enabled) && (enabled || hold_cleared == Some(true));
     let mut report = after.report(supported);
+    report["wake"] = json!(wake.unwrap_or("learn"));
     report["requested_enabled"] = json!(enabled);
     report["request_converged"] = json!(verified);
     report["owned_hold_released"] = json!(hold_cleared);

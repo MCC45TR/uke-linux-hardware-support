@@ -1,5 +1,62 @@
 # Uke Control changes
 
+## 3.93.0 — 2026-12-21
+
+Read USB-C mode, thermal removal, CC toggle and load switch codes with
+`sudo ukectl battery firmware port_policy --json` on compatible kernels.
+The firmware may return cached values. This command changes no settings.
+
+## 3.85.1 — 2026-12-18
+
+Detect double-tap wake on the native Uke touchscreen even when the SPI bus
+number changes. Report the wake permission and gesture state separately.
+
+## 3.85.0 — 2026-12-17
+
+Follow the next alarm from KClock, GNOME Clocks or a session hint set with
+`ukectl charge next-alarm HH:MM`. Use `clear` to remove the hint. It does
+not ring. Select `charge night-schedule on alarm` to use the earliest alarm
+within twelve hours, falling back to learned charging when unavailable.
+
+## 3.84.1 — 2026-12-17
+
+Let Plasma return to idle after brief background traffic. Track slower
+transfers on the same network interface and in the same direction.
+
+## 3.84.0 — 2026-12-17
+
+Ask Plasma to defer automatic sleep during sustained network transfers
+while the battery-powered tablet is locked. Leave the display policy
+unchanged and release the request after two quiet readings.
+
+## 3.83.1 — 2026-12-17
+
+Keep the locked tablet screen off after a timer wakes Plasma under a closed
+cover when the active lid action turns the display off and no external
+display is connected.
+
+## 3.83.0 — 2026-12-16
+
+Recognize a dedicated Fedora root selected by the Senemos unified
+initramfs. Check the mounted UFS partition, kernel release and boot slot
+against the current initramfs report. Shared updates still require the
+registered layout and the existing Android and Fedora checks.
+
+## 3.82.4 — 2026-12-16
+
+Install the Qt Core and XML libraries needed by Android media preparation
+when Waydroid is present. GNOME and Plasma use their own Control interfaces.
+
+## 3.82.3 — 2026-12-16
+
+Allow fresh Dev installations to use the kernel modules provided by the
+Dev kernel. Existing Stable and legacy installations remain supported.
+
+## 3.82.2 — 2026-12-16
+
+Keep the Xiaomi MI FC2 verifier running when USB-C power delivery updates
+the connected device. Unplugging the cable still stops verification.
+
 ## 3.78.0 — 2026-12-12
 
 Add an optional notification light for GNOME and Plasma. Choose the colour,

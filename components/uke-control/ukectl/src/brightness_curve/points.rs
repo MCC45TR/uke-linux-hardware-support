@@ -149,13 +149,13 @@ fn slopes() -> [f64; OEM_LUX_NITS.len()] {
     slopes
 }
 
-fn sample(slopes: &[f64], index: usize, lux: f64) -> f64 {
+fn sample(slopes: &[f64], index: usize, lux: f64, luminance_gain: f64) -> f64 {
     let (x, y) = OEM_LUX_NITS[index];
     let (next_x, next_y) = OEM_LUX_NITS[index + 1];
     let step = next_x - x;
     let t = (lux - x) / step;
     let nits = ((y * (1.0 + 2.0 * t) + step * slopes[index] * t) * (1.0 - t) * (1.0 - t)
-        + (next_y * (3.0 - 2.0 * t) + step * slopes[index + 1] * (t - 1.0)) * t * t).clamp(y, next_y);
+        + (next_y * (3.0 - 2.0 * t) + step * slopes[index + 1] * (t - 1.0)) * t * t).clamp(y, next_y) * luminance_gain;
     // The published normal/HBM boundary is 600 nit. Preserve the native normal range.
     let android = if nits <= 2.0 { 0.001709819 }
         else if nits >= 800.0 { 1.0 }
@@ -180,11 +180,11 @@ fn segment(output: &mut Vec<Point>, at: &impl Fn(f64) -> f64, x: f64, y: f64, de
     Ok(())
 }
 
-pub(super) fn curve() -> Result<Vec<Point>, String> {
+pub(super) fn curve(luminance_gain: f64) -> Result<Vec<Point>, String> {
     let slopes = slopes();
-    let mut result = vec![(0.0, sample(&slopes, 0, 0.0))];
+    let mut result = vec![(0.0, sample(&slopes, 0, 0.0, luminance_gain))];
     for (index, pair) in OEM_LUX_NITS.windows(2).enumerate() {
-        segment(&mut result, &|lux| sample(&slopes, index, lux), pair[0].0, pair[1].0, 0)?;
+        segment(&mut result, &|lux| sample(&slopes, index, lux, luminance_gain), pair[0].0, pair[1].0, 0)?;
     }
     if !result.windows(2).all(|pair| pair[0].0 < pair[1].0 && pair[0].1 <= pair[1].1) {
         return Err("Non-monotone brightness curve".into());

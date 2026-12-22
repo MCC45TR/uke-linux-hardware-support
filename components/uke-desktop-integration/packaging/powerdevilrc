@@ -1,9 +1,12 @@
 # Original PowerDevil 6.8 schema; short presses toggle the display only.
 [AC][SuspendAndShutdown]
 PowerButtonAction=128
+LidAction=64
 
 [Battery][SuspendAndShutdown]
 PowerButtonAction=128
+LidAction=64
 
 [LowBattery][SuspendAndShutdown]
 PowerButtonAction=128
+LidAction=64

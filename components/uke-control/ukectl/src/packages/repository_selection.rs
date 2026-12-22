@@ -259,7 +259,7 @@ mod tests {
         assert!(options.overrides.contains("fedora-rawhide-$basearch/"));
         assert!(options.overrides.contains(PRERELEASE[0]));
         assert_eq!(options.overrides.matches("enabled=1").count(), 1);
-        let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable", enabled: true,
+        let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-dev", enabled: true,
             baseurl: "", excludes: "local-package,senemos-uke-linux-kernel-*-*rc[0-9]*.*", gpgcheck: true, sslverify: true };
         let options = plan(&[repo], "dev", "rawhide").unwrap();
         assert!(options.overrides.contains("local-package"));

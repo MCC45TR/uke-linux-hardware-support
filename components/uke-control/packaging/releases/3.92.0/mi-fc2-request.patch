@@ -1,0 +1,133 @@
+diff -ruN parent/uke-mi-fc2/76-uke-mi-fc2.rules uke-mi-fc2/76-uke-mi-fc2.rules
+--- parent/uke-mi-fc2/76-uke-mi-fc2.rules	1970-01-01 02:00:00.000000000 +0200
++++ uke-mi-fc2/76-uke-mi-fc2.rules	2026-12-20 21:54:00.335250956 +0300
+@@ -1,3 +1,11 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+-ACTION=="add", SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/subsystem/typec/devices/port0-partner", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
++# Keep the verifier tied to the physical partner on both kernel generations.
++SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", ACTION!="remove", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/subsystem/typec/devices/port0-partner"
++
++# A request device exists only for a driver-admitted attachment.
++ACTION=="add", SUBSYSTEM=="uke_mifc", KERNEL=="request", KERNELS=="pmic_glink.ucsi.0", TEST=="scope", TAG+="systemd", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
++
++TEST=="/sys/module/typec_ucsi/parameters/uke_mifc_dispatch", GOTO="uke_mi_fc2_legacy_end"
++SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", ACTION=="add", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
+ ACTION=="add", SUBSYSTEM=="misc", KERNEL=="uke-mi-fc2", TEST=="/sys/class/typec/port0-partner", TAG+="systemd", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
++LABEL="uke_mi_fc2_legacy_end"
+diff -ruN parent/uke-mi-fc2/SHA256SUMS uke-mi-fc2/SHA256SUMS
+--- parent/uke-mi-fc2/SHA256SUMS	1970-01-01 02:00:00.000000000 +0200
++++ uke-mi-fc2/SHA256SUMS	2026-12-20 21:55:16.311292532 +0300
+@@ -1,4 +1,4 @@
+-72efaf58f08f233519f02e648ae41dfc74e639b1aa02c3a12ffdc460bc9d7a6e  76-uke-mi-fc2.rules
++16385d7571a7187a3934062a7fccbb67cea34351efd9c3ad626fc3731882efa6  76-uke-mi-fc2.rules
+ 8d0488c482ac2b10b23b8e15f0f390c9307ead7fae9f7c4e41175965757a4016  authenticator-fuse.cpp
+ 4a451a60674d9f259ea3ef3a8b79dc5aa1b704e77aaad5793caf1541794c54d6  bridge-control.hpp
+ 7297193f9c87b653a9e2e938b8f9865a68960ebe8cce9058a63692adc43c2baa  charge-demand.hpp
+@@ -9,12 +9,13 @@
+ 03682c1d9ad019f6d2ed3ad1f103244a376edf7c38cc5cd2b0959e9e401966a9  handoff.hpp
+ 2d5332bcac2fc81627809d459d4930c3c1e3d9318cdc553f4acc294fa0a69d2a  launch-root.hpp
+ 340d2dc8e2fe05f493f70c300557111fa39859199b9b031fa51d382b67b19f28  live-attachment.hpp
+-9bcca0d223ce77e3ed08011343b1fa156502327a5a9e6861408109902d49ba38  mi-fc2-launch.cpp
++9c6fe30b7fe7ea2e072206c7c5ee7e563de9e73961efe3be58198e4c07b17fd0  mi-fc2-launch.cpp
+ 2b67320600cf82f39cb3465ff0f98d18cf171e8bce2263c8ffb6e2a2a5612648  observed-session.hpp
+ bc6dd2a5137e2f876793701c77d50b4d8ae20e1b4e37a869a268416c6539e8a2  pinned-oem-image.hpp
+ ef277c818305040e292fc91512871491a26e96f9b8de2e7a116989e2b4f2fb0b  pinned-oem-runtime.hpp
+ f0951e355dcfa8ca394dc49f7928fd02166ca067a99fd93895ef16f417910d66  process-owner.hpp
+ aea65ef5dd0861f385c2193aef445b1d091d15a63d36e2e7657db5fe1ef58fe7  project-oem-runtime.hpp
+ f4623cc69fa38b382a68cfecfa7a95a011e570fc2d1ce765c969b5756d379a9b  provision-oem-runtime.hpp
++584bd5e4191496a172db3373c11a4791352b588ab9ad93eab1f2c360b79a8df6  request-test.cpp
+ c1e62f668e220d6ce2c3480948efd47ccaef58091f4c62468ca6cae203aa5337  uke-mi-fc2.h
+-c3cdf2e228275abd9d051c6e36bdac7c172a251f7a0e974475050ed5242d7d8c  uke-mi-fc2.service
++d3bd094341db07123a30d4d7b97690b55a59eb9f4370f584576e6d922922cb38  uke-mi-fc2.service
+diff -ruN parent/uke-mi-fc2/mi-fc2-launch.cpp uke-mi-fc2/mi-fc2-launch.cpp
+--- parent/uke-mi-fc2/mi-fc2-launch.cpp	1970-01-01 02:00:00.000000000 +0200
++++ uke-mi-fc2/mi-fc2-launch.cpp	2026-12-20 21:54:21.981641555 +0300
+@@ -35,6 +35,29 @@
+ constexpr char broker_path[] = "/dev/uke-mi-fc2";
+ constexpr char scratch_directory[] = "/run/uke-mi-fc2";
+ constexpr char scratch[] = "/run/uke-mi-fc2/session.XXXXXX";
++// Compare the complete canonical row. An incomplete or stale event must
++// never authorize a later cable, firmware restart or battery-manager probe.
++bool matches_request(std::string_view row, const Epoch &epoch)
++{
++    if (!epoch.instance || !epoch.firmware || !epoch.source)
++        return false;
++    std::array<char, 64> expected{};
++    const int count = std::snprintf(expected.data(), expected.size(), "%llu %u %u\n",
++        static_cast<unsigned long long>(epoch.instance), epoch.firmware, epoch.source);
++    return count > 0 && static_cast<size_t>(count) < expected.size() &&
++           row == std::string_view(expected.data(), static_cast<size_t>(count));
++}
++
++bool live_request(const Epoch &epoch)
++{
++    image::File fd(open("/sys/class/uke_mifc/request/scope", O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
++    if (fd.get() < 0 || !read_only_sysfs(fd.get()))
++        return false;
++    std::array<char, 64> data{};
++    const auto row = read_attribute(fd.get(), data);
++    return row && matches_request(*row, epoch);
++}
++
+ 
+ template<typename Integer>
+ bool parse_generation(const char *input, Integer &value)
+@@ -361,9 +384,27 @@
+     DemandInputs inputs;
+     if (provider.get() < 0 || inputs.open_from(provider.get()) != 0)
+         return 0;
+-    const auto scope = requested ? inputs.eligible_epoch() : wait_charge_demand(inputs, cancel.get());
++    // Older kernels had no dispatch marker. On newer kernels the short
++    // service runs only in response to an admitted request, never on attach.
++    struct stat marker{};
++    const bool dispatch = stat("/sys/module/typec_ucsi/parameters/uke_mifc_dispatch", &marker) == 0;
++    if (!dispatch && errno != ENOENT)
++        return 77;
++    const bool scoped = dispatch || requested.has_value();
++    if (scoped && prctl(PR_GET_NO_NEW_PRIVS, 0L, 0L, 0L, 0L) != 1)
++        return 77;
++    const auto scope = scoped ? inputs.eligible_epoch() : wait_charge_demand(inputs, cancel.get());
+     if (!scope || (requested && requested != scope))
+         return 0;
++    // Old direct invocations carry their own scope. Never accept them as
++    // a substitute for a request from the new kernel.
++    if (dispatch) {
++        const bool new_driver = stat("/sys/class/uke_mifc", &marker) == 0;
++        if (!new_driver && errno != ENOENT)
++            return 77;
++        if ((!requested || new_driver) && !live_request(*scope))
++            return 0;
++    }
+     if (requested) {
+         const int sandbox = driver_sandbox();
+         if (sandbox < 0)
+diff -ruN parent/uke-mi-fc2/request-test.cpp uke-mi-fc2/request-test.cpp
+--- parent/uke-mi-fc2/request-test.cpp	1970-01-01 02:00:00.000000000 +0200
++++ uke-mi-fc2/request-test.cpp	2026-12-20 21:55:16.205673427 +0300
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#define main launcher_main
++#include "mi-fc2-launch.cpp"
++#undef main
++#include <cassert>
++int main(){
++ const Epoch epoch{7109132183ULL,1,3};
++ assert(matches_request("7109132183 1 3\n",epoch));
++ for (const char *s: {"","7109132184 1 3\n","7109132183 2 3\n","7109132183 1 4\n","7109132183 1 3","7109132183 1 3\n4","7109132183 1 03\n","0 1 3\n"})
++    assert(!matches_request(s,epoch));
++ assert(!matches_request("0 1 3\n",Epoch{0,1,3}));
++ assert(matches_request("18446744073709551615 4294967295 4294967295\n",Epoch{UINT64_MAX,UINT32_MAX,UINT32_MAX}));
++}
+diff -ruN parent/uke-mi-fc2/uke-mi-fc2.service uke-mi-fc2/uke-mi-fc2.service
+--- parent/uke-mi-fc2/uke-mi-fc2.service	1970-01-01 02:00:00.000000000 +0200
++++ uke-mi-fc2/uke-mi-fc2.service	2026-12-20 21:54:00.343250960 +0300
+@@ -3,7 +3,8 @@
+ BindsTo=sys-subsystem-typec-devices-port0\x2dpartner.device
+ After=sys-subsystem-typec-devices-port0\x2dpartner.device
+ ConditionPathExists=/dev/uke-mi-fc2
+-ConditionPathExists=!/sys/module/typec_ucsi/parameters/uke_mifc_dispatch
++ConditionPathExists=|!/sys/module/typec_ucsi/parameters/uke_mifc_dispatch
++ConditionPathExists=|/sys/class/uke_mifc/request/scope
+ ConditionPathIsDirectory=/var/lib/uke-mi-fc2/runtime
+ 
+ [Service]

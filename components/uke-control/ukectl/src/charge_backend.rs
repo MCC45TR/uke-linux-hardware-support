@@ -5,6 +5,8 @@ mod entry;
 pub use entry::run_cli;
 mod night_alarm;
 mod night_desktop_alarm;
+mod session_alarm;
+pub use session_alarm::report as session_alarm_report;
 mod night_hold;
 mod night_schedule;
 mod night_watch;

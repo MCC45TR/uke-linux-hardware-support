@@ -1,0 +1,59 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Render a COPR source worker. The PC verifies the Fedora publisher before pinning.
+set -euo pipefail
+dir=$(dirname "$(realpath "$0")")
+pkg=$1 upstream=$2 version=$3 rel=$4 hash=$5 patchlevel=$6
+[[ $version =~ ^[0-9]+(\.[0-9]+){1,2}$ && $rel =~ ^[0-9]+\.fc46$ && $hash =~ ^[0-9a-f]{64}$ && $patchlevel =~ ^[0-9]+$ ]]
+url=https://kojipkgs.fedoraproject.org/packages/$upstream/$version/$rel/data/signed/91211fce/src/$upstream-$version-$rel.src.rpm
+case $pkg in
+    gstreamer1-plugins-good|gstreamer1-plugins-bad-free)
+        [[ $upstream == "$pkg" && $version == 1.28.* ]]
+        base=$dir/../gstreamer-${pkg#gstreamer1-plugins-}.sh
+        sed -e "4c curl -fsSL --max-time 240 --retry 3 --max-filesize 32000000 $url -o input.rpm" \
+            -e "5c echo '$hash  input.rpm' | sha256sum -c -" \
+            -e "s/^ Version:        1\.28\.10$/ Version:        $version/" \
+            -e "s/^\([-+]Release:        \)1%/\1${rel%%.*}%/" \
+            -e "s/^patch .*good.spec <<.PATCH.$/cat >..\/adapt.patch <<'PATCH'/" \
+            -e '/^ \* Fri Dec 11 2026 Gwyn Ciesla/d' \
+            -e "/^patch .*bad-free.spec/i sed -i 's/^ Version:        1\\\\.28\\\\.10\$/ Version:        $version/;s/^\\\\([-+]Release:        \\\\)1%/\\\\1${rel%%.*}%/' ../adapt.patch" "$base"
+        if [[ $pkg == gstreamer1-plugins-good ]]; then
+            cat <<'WORKER'
+sed -n "/^%changelog/{n;s/^/ /;p;q;}" gstreamer1-plugins-good.spec >>../adapt.patch
+patch --fuzz=0 --batch --forward gstreamer1-plugins-good.spec <../adapt.patch
+WORKER
+        fi
+        exit;;
+    uke-iio-sensor-proxy) [[ $upstream == iio-sensor-proxy && $version == 3.* && $patchlevel -gt 30 ]];;
+    uke-camera-pipewire-source|uke-pipewire-playback-window) [[ $upstream == pipewire && $version == 1.6.* ]];;
+    *) exit 64;;
+esac
+cat "$dir/$pkg.base"
+cat <<SCRIPT
+curl -fsSL --max-time 240 --retry 3 --max-filesize 32000000 '$url' -o input.rpm
+echo '$hash  input.rpm' | sha256sum -c -
+cd result
+SCRIPT
+if [[ $upstream == pipewire ]]; then
+    cat <<SCRIPT
+rm pipewire-1.6.12.tar.gz
+rpm2cpio ../input.rpm | cpio --quiet -idm --no-preserve-owner './pipewire-$version.tar.gz'
+test -s pipewire-$version.tar.gz
+sed -i 's/^%global pipewire_version .*/%global pipewire_version $version/;s/^Version: .*/Version:        1.1.$patchlevel/' $pkg.spec
+SCRIPT
+else
+    cat <<SCRIPT
+rpm2cpio ../input.rpm | cpio --quiet -idm --no-preserve-owner './iio-sensor-proxy-$version.tar.bz2'
+test -s iio-sensor-proxy-$version.tar.bz2
+sed -i '1,/^%changelog/{
+s/^Version: 3\.9$/Version: $version/
+s/^Release: 30%/Release: $patchlevel%/
+s/3\.9-30%/$version-$patchlevel%/g
+s/3\.9-24\.fc46/$version-$patchlevel.fc46/g
+s@/iio-sensor-proxy-3\.9@/iio-sensor-proxy-$version@g
+s@^%setup -q\$@%setup -q -n uke-iio-sensor-proxy-3.9@
+/^Source8:/a Source9: iio-sensor-proxy-$version.tar.bz2
+/^\\/usr\\/bin\\/rpmuncompress -x /c /usr/bin/rpmuncompress -x %{SOURCE9}
+}' $pkg.spec
+SCRIPT
+fi

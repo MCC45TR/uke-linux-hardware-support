@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Keep the verifier tied to the physical partner on both kernel generations.
+SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", ACTION!="remove", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/subsystem/typec/devices/port0-partner"
+
+# A request device exists only for a driver-admitted attachment.
+ACTION=="add", SUBSYSTEM=="uke_mifc", KERNEL=="request", KERNELS=="pmic_glink.ucsi.0", TEST=="scope", TAG+="systemd", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
+
+TEST=="/sys/module/typec_ucsi/parameters/uke_mifc_dispatch", GOTO="uke_mi_fc2_legacy_end"
+SUBSYSTEM=="typec", KERNEL=="port0-partner", KERNELS=="pmic_glink.ucsi.0", ACTION=="add", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
+ACTION=="add", SUBSYSTEM=="misc", KERNEL=="uke-mi-fc2", TEST=="/sys/class/typec/port0-partner", TAG+="systemd", ENV{SYSTEMD_WANTS}+="uke-mi-fc2.service"
+LABEL="uke_mi_fc2_legacy_end"

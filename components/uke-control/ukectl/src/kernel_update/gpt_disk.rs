@@ -224,7 +224,7 @@ impl Prepared<'_> {
         let after = &self.after;
         for (offset, before, planned) in [
             (0, observed.mbr.as_slice(), after.mbr.as_slice()),
-            (observed.backup_entries, observed.entries.as_slice(), after.entries.as_slice()),
+            (observed.backup_entries, observed.backup_array.as_slice(), after.backup_array.as_slice()),
             (observed.last * observed.sector, observed.backup.as_slice(), after.backup.as_slice()),
             (observed.primary_entries, observed.entries.as_slice(), after.entries.as_slice()),
             (observed.sector, observed.primary.as_slice(), after.primary.as_slice()),
@@ -378,6 +378,29 @@ size=8M,name=userdata,type=55555555-5555-5555-5555-555555555555\n";
             assert_eq!(Snapshot::read(&file, SIZE, sector, false).unwrap(), published);
             baseline.restore().unwrap();
             assert_eq!(&Snapshot::read(&file, SIZE, sector, false).unwrap(), baseline.observed());
+        }
+    }
+
+    #[test]
+    fn repairs_the_backup_retry_byte_without_changing_the_primary_partition_table() {
+        for sector in [512, 4096] {
+            let (_scratch, file, baseline) = fixture(sector);
+            let changes = [("boot_a".to_owned(), Change {
+                type_guid: baseline.parts["boot_a"].type_guid.clone(),
+                attrs: ACTIVE | PRIORITY | (6 << 51),
+            })].into_iter().collect();
+            let accepted = baseline.commit(&changes).unwrap();
+            let offset = accepted.backup_entries + (baseline.parts["boot_a"].number * 128 + 54) as u64;
+            write_checked(&file, offset, &[0x3f]).unwrap();
+            assert!(Disk::read(&file, SIZE, sector, false).is_err());
+            let disk = Disk::read(&file, SIZE, sector, true).unwrap();
+            assert_eq!(disk.observed().normalized(), accepted);
+            gpt_slots::require_selected(&disk.parts, Slot::A).unwrap();
+            write_checked(&file, offset, &[0x2f]).unwrap();
+            assert!(disk.prepare(&Changes::new()).is_err());
+            write_checked(&file, offset, &[0x3f]).unwrap();
+            assert_eq!(disk.commit(&Changes::new()).unwrap(), accepted);
+            assert_eq!(Snapshot::read(&file, SIZE, sector, false).unwrap(), accepted);
         }
     }
 }

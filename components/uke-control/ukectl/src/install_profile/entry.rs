@@ -53,7 +53,7 @@ fn parse_action(mut arguments: impl Iterator<Item = OsString>) -> io::Result<(Ac
     Ok((operation, action))
 }
 
-fn exact_board(input: &[u8]) -> bool {
+pub(super) fn exact_board(input: &[u8]) -> bool {
     let Some(compatible) = input.strip_suffix(&[0]) else {
         return false;
     };

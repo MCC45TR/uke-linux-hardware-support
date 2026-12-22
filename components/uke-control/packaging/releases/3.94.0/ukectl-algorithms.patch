@@ -1,0 +1,201 @@
+diff --git a/src/bin/ukectl-cli/features.rs b/src/bin/ukectl-cli/features.rs
+--- a/src/bin/ukectl-cli/features.rs
++++ b/src/bin/ukectl-cli/features.rs
+@@ -3,7 +3,137 @@
+ use std::{ffi::OsString, fs, io, path::Path};
+ const NODE: &str = "/sys/bus/platform/drivers/uke-ssc-iio/firmware:ssc-sensors/ssc_features";
+ const POWER: &str = "/sys/class/power_supply/qcom-battmgr-bat/device";
+-const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
++const ALGOS: &[(&str, usize)] = &[
++    ("screen_down", 2),
++    ("eqm", 16),
++    ("amd", 1),
++    ("device_mode", 9),
++    ("gyro_rot_matrix", 9),
++    ("delta_angle", 3),
++];
++fn algo_count(name: &str) -> io::Result<usize> {
++    ALGOS
++        .iter()
++        .find(|(k, _)| *k == name)
++        .map(|x| x.1)
++        .ok_or_else(invalid)
++}
++fn optional(path: &Path) -> io::Result<String> {
++    match fs::read_to_string(path) {
++        Ok(s) => Ok(s),
++        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
++        Err(e) => Err(e),
++    }
++}
++fn algorithms(data: &str, samples: bool) -> io::Result<Vec<Value>> {
++    let mut rows = Vec::new();
++    for line in data.lines() {
++        let mut fields = line.split_ascii_whitespace();
++        let name = fields.next().ok_or_else(invalid)?;
++        let count = algo_count(name)?;
++        if rows.iter().any(|r: &Value| r["name"] == name) {
++            return Err(invalid());
++        }
++        let mut next = || fields.next().ok_or_else(invalid);
++        if samples {
++            let seq = next()?.parse::<u64>().map_err(|_| invalid())?;
++            let ticks = next()?.parse::<u64>().map_err(|_| invalid())?;
++            if seq == 0 || ticks == 0 || name == "delta_angle" {
++                return Err(invalid());
++            }
++            let mut words = Vec::new();
++            for word in fields {
++                if word.len() != 8 || !word.bytes().all(|b| b.is_ascii_hexdigit()) {
++                    return Err(invalid());
++                }
++                let raw = u32::from_str_radix(word, 16).map_err(|_| invalid())?;
++                if name == "device_mode" && raw == u32::MAX {
++                    words.push(Value::Null)
++                } else if matches!(name, "device_mode" | "amd") {
++                    if raw > 2 {
++                        return Err(invalid());
++                    }
++                    words.push(json!(raw))
++                } else {
++                    let f = f32::from_bits(raw);
++                    if !f.is_finite() {
++                        return Err(invalid());
++                    }
++                    words.push(json!(f))
++                }
++            }
++            if words.len() != count {
++                return Err(invalid());
++            }
++            rows.push(json!({"name":name,"sequence":seq,"ticks":ticks,"values":words}));
++        } else {
++            let bit = |s: &str| match s {
++                "0" => Ok(false),
++                "1" => Ok(true),
++                _ => Err(invalid()),
++            };
++            let ready = bit(next()?)?;
++            let enabled = bit(next()?)?;
++            let active = bit(next()?)?;
++            let discovered = bit(next()?)?;
++            let error = next()?.parse::<i32>().map_err(|_| invalid())?;
++            let malformed = next()?.parse::<u64>().map_err(|_| invalid())?;
++            if fields.next().is_some()
++                || (ready && !discovered)
++                || (active && (!ready || !enabled))
++                || (name == "delta_angle" && (ready || enabled || active))
++            {
++                return Err(invalid());
++            }
++            rows.push(json!({"name":name,"ready":ready,"enabled":enabled,"active":active,"discovered":discovered,"error":error,"malformed":malformed}));
++        }
++    }
++    Ok(rows)
++}
++fn extended(path: &Path, args: &[&str]) -> io::Result<Value> {
++    let node = path.with_file_name("ssc_algorithms");
++    if let [name, mode] = args {
++        if algo_count(name).is_ok() {
++            if *name == "delta_angle" || !matches!(*mode, "on" | "off") {
++                return Err(usage());
++            }
++            let prior = algorithms(&fs::read_to_string(&node)?, false)?;
++            let prev = prior
++                .iter()
++                .find(|v| v["name"] == *name)
++                .ok_or_else(invalid)?;
++            let enable = *mode == "on";
++            if enable && prev["ready"] != true {
++                return Err(io::Error::new(
++                    io::ErrorKind::Unsupported,
++                    "Sensor unavailable on this firmware",
++                ));
++            }
++            if prev["enabled"] != enable {
++                fs::write(&node, format!("{} {}\n", name, u8::from(enable)))?
++            }
++            let after = algorithms(&fs::read_to_string(&node)?, false)?;
++            if !after
++                .iter()
++                .any(|r| r["name"] == *name && r["enabled"] == enable && r["active"] == enable)
++            {
++                return Err(io::Error::other("Sensor request not confirmed"));
++            }
++            return Ok(json!({"algorithms":after}));
++        }
++    }
++    let mut report = feature(path, args)?;
++    if args.is_empty() {
++        report["algorithms"] = json!(algorithms(&optional(&node)?, false)?);
++    } else if args == ["samples"] {
++        report["algorithm_samples"] = json!(algorithms(
++            &optional(&path.with_file_name("ssc_algorithm_samples"))?,
++            true
++        )?);
++    }
++    Ok(report)
++}
++const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nAlgorithms: screen_down eqm amd device_mode gyro_rot_matrix. delta_angle discovery only.\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
+ const NAMES: &[&str] = &[
+     "sar",
+     "sar_sensor",
+@@ -215,12 +345,15 @@
+         };
+         battery(Path::new(POWER), group)?
+     } else {
+-        feature(Path::new(NODE), &words)?
++        extended(Path::new(NODE), &words)?
+     };
+     if machine {
+         println!("{report}")
+     } else if let Some(a) = report["features"].as_array() {
+-        for row in a {
++        for row in a
++            .iter()
++            .chain(report["algorithms"].as_array().into_iter().flatten())
++        {
+             println!(
+                 "{}  ready={}  enabled={}  active={}",
+                 row["name"].as_str().unwrap_or_default(),
+@@ -330,3 +463,40 @@
+         fs::remove_dir(d).unwrap();
+     }
+ }
++#[cfg(test)]
++mod algorithm_tests {
++    use super::*;
++    #[test]
++    fn reports() {
++        assert!(algorithms("", false).unwrap().is_empty());
++        assert_eq!(
++            algorithms("screen_down 1 0 0 1 0 0", false).unwrap()[0]["ready"],
++            true
++        );
++        assert_eq!(
++            algorithms("screen_down 5 7 3f800000 bf800000", true).unwrap()[0]["values"],
++            json!([1.0, -1.0])
++        );
++        assert_eq!(
++            algorithms("amd 1 1 00000002", true).unwrap()[0]["values"],
++            json!([2])
++        );
++        for data in [
++            "amd 0 0 1 1 0 0",
++            "amd 1 1 1 0 0 0",
++            "amd 1 0 0 1 0 0\namd 1 0 0 1 0 0",
++            "delta_angle 1 0 0 1 0 0",
++        ] {
++            assert!(algorithms(data, false).is_err())
++        }
++        for data in [
++            "amd 1 1 00000003",
++            "eqm 1 1 00000000",
++            "screen_down 5 7 7fc00000 bf800000",
++            "amd 1 1 0000000z",
++        ] {
++            assert!(algorithms(data, true).is_err())
++        }
++        assert!(extended(Path::new("/absent"), &["delta_angle", "on"]).is_err());
++    }
++}

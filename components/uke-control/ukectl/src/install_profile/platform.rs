@@ -109,7 +109,14 @@ pub(crate) fn inspect_root() -> Result<(RootMount, Profile), &'static str> {
         && path.windows(b"/block/".len()).any(|part| part == b"/block/");
     let uevent = observation(&real.join("uevent"), 8192)?;
     let cmdline = observation(Path::new("/proc/cmdline"), 8192)?;
-    let profile = classify(&uevent, &cmdline, physical, root.filesystem)?;
+    let profile = if super::unified::requested(&cmdline) {
+        if root.device != (major, minor) || !physical {
+            return Err("Unified boot requires a directly mounted physical UFS partition");
+        }
+        super::unified::inspect(&root, &uevent, &cmdline)?
+    } else {
+        classify(&uevent, &cmdline, physical, root.filesystem)?
+    };
     Ok((root, profile))
 }
 

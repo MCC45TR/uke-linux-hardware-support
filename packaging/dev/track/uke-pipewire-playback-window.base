@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+set -euo pipefail
+curl -fsSL --max-time 600 --retry 3 --max-filesize 2789865 'https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-aarch64/Packages/u/uke-pipewire-playback-window-1.1.0-1.fc46.src.rpm' -o source.rpm
+echo 'f894b93523b4f4dec63f23c34a3648c4e1de1f8a566f525f7b99ac7f1c24c12a  source.rpm' | sha256sum -c -
+mkdir result
+rpm2cpio source.rpm | (cd result && cpio -idm --quiet --no-preserve-owner)
+test -s result/uke-pipewire-playback-window.spec

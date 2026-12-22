@@ -1,0 +1,113 @@
+diff --git a/src/bin/ukectl-cli/features.rs b/src/bin/ukectl-cli/features.rs
+--- a/src/bin/ukectl-cli/features.rs
++++ b/src/bin/ukectl-cli/features.rs
+@@ -3,7 +3,7 @@
+ use std::{ffi::OsString, fs, io, path::Path};
+ const NODE: &str = "/sys/bus/platform/drivers/uke-ssc-iio/firmware:ssc-sensors/ssc_features";
+ const POWER: &str = "/sys/class/power_supply/qcom-battmgr-bat/device";
+-const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg";
++const HELP:&str="ukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
+ const NAMES: &[&str] = &[
+     "sar",
+     "sar_sensor",
+@@ -87,7 +87,15 @@
+         if !entries.iter().any(|e| {
+             e["name"] == *name
+                 && e["enabled"] == (*mode == "on")
+-                && (*mode == "off" || e["active"] == true)
++                && (*mode == "off"
++                    || (e["ready"] == true
++                        && (e["active"] == true
++                            || matches!(
++                                *name,
++                                "sig_motion"
++                                    | "persist_motion_detect"
++                                    | "persist_stationary_detect"
++                            ))))
+         }) {
+             return Err(io::Error::other("Sensor request not confirmed"));
+         }
+@@ -123,6 +131,46 @@
+             "fg2_soc",
+             "fg2_qmax",
+         ],
++        "charger_status" => &["chip_ok", "thermal_scene", "charger_user_value_map"],
++        "ntc_parameters" => &[
++            "two_ntc_parameter1",
++            "two_ntc_parameter2",
++            "two_ntc_parameter3",
++            "two_ntc_parameter4",
++            "two_ntc_parameter5",
++            "two_ntc_parameter6",
++        ],
++        "connector_status" => &[
++            "usbinterface",
++            "cid_status",
++            "has_dp",
++            "lpd_control",
++            "calc_rvalue",
++        ],
++        "afp_temperature" => &["afp_temp"],
++        "gauge_model" => &[
++            "fg1_tsim",
++            "fg1_tambient",
++            "fg1_tremq",
++            "fg1_tfullq",
++            "fg1_ai",
++        ],
++        "second_peak" => &["fg2_temp_max"],
++        "pen_hall" => &[
++            "pen_hall3",
++            "pen_hall4",
++            "pen_hall3_s",
++            "pen_hall4_s",
++            "pen_ppe_hall_n",
++            "pen_ppe_hall_s",
++        ],
++        "pen_tx" => &[
++            "tx_iout",
++            "tx_vout",
++            "pen_soc",
++            "pen_tx_ss",
++            "pen_place_err",
++        ],
+         "qbg" => &["qbg_curr"],
+         _ => return Err(usage()),
+     };
+@@ -214,6 +262,23 @@
+         )
+     }
+     #[test]
++    fn readback() {
++        let path = std::env::temp_dir().join(format!("uke-feature-{}", std::process::id()));
++        let file = fs::File::create_new(&path).unwrap();
++        drop(file);
++        for name in NAMES {
++            fs::write(&path, format!("{name} 1 1 0\n")).unwrap();
++            let once = matches!(
++                *name,
++                "sig_motion" | "persist_motion_detect" | "persist_stationary_detect"
++            );
++            assert_eq!(feature(&path, &[name, "on"]).is_ok(), once);
++            fs::write(&path, format!("{name} 1 1 1\n")).unwrap();
++            assert!(feature(&path, &[name, "on"]).is_ok());
++        }
++        fs::remove_file(path).unwrap();
++    }
++    #[test]
+     fn raw() {
+         let d = std::env::temp_dir().join(format!("uke-sensors-{}", std::process::id()));
+         fs::create_dir(&d).unwrap();
+@@ -225,6 +290,12 @@
+         );
+         fs::write(&path, "1 3 2 5 6 7 11 10 -8 30\n").unwrap();
+         assert!(battery(&d, "mean").is_err());
++        let pen = d.join("uke_oem_pen_tx_raw");
++        fs::write(&pen, "1 3 2 5 6 7 10 11 20 21 22 23 24\n").unwrap();
++        let v = battery(&d, "pen_tx").unwrap();
++        assert_eq!(v["values"]["pen_soc"], 22);
++        assert_eq!(v["values"]["pen_place_err"], 24);
++        fs::remove_file(pen).unwrap();
+         fs::remove_file(path).unwrap();
+         fs::remove_dir(d).unwrap();
+     }
