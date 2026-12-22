@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::{dnf_configuration, journal::{self, Phase, Record}, repositories, repository_selection as repo, saved_channel,
+use super::{dnf_configuration, progress::Progress, journal::{self, Phase, Record}, repositories, repository_selection as repo, saved_channel,
     solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::{Action, Change}, unique_ids, CHANNELS};
 use crate::{boot, output, resize::maintenance, state};
 use serde_json::{json, Value};
@@ -85,6 +85,7 @@ fn kernel_state() -> Result<Option<crate::kernel_update::transaction::Update>, S
 fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     state::require_root()?;
     boot::require_board()?;
+    let ui = Progress::new(as_json);
     let state = Path::new(state::DIRECTORY);
     let config = Path::new(CONFIG);
     let _manager = state::lock(state, false)?;
@@ -98,7 +99,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         if options.mode == "set" { return Err("An interrupted channel transaction exists; run channel sync".into()); }
         let previous = operation.as_mut().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
         if previous.channel() != channel { return Err("Pending channel and operation identity differ".into()); }
-        let completed = if options.mode == "update" { previous.completed_boot()? } else { None };
+        let completed = if options.mode == "update" { ui.busy("Checking interrupted update", || previous.completed_boot())? } else { None };
         if options.dry {
             let mut report = previous.report();
             if completed.is_some() {
@@ -121,8 +122,11 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     } else if operation.as_ref().is_some_and(|record| !matches!(record.phase(), Phase::Prepared | Phase::Repositories | Phase::Complete)) {
         return Err("A package operation lost its pending marker; inspect RPM history before proceeding".into());
     }
-    let main = dnf_configuration("--dump-main-config")?;
-    let _dnf = repo::lock_dnf(&main)?;
+    let (main, _dnf) = ui.busy("Reading configuration", || {
+        let main = dnf_configuration("--dump-main-config")?;
+        let lock = repo::lock_dnf(&main)?;
+        Ok((main, lock))
+    })?;
     unique_ids(&main)?;
     let group_config = dnf_configuration("--dump-repo-config=*")?;
     let repos = repositories(&group_config)?;
@@ -133,10 +137,12 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let release = repo::installed_release()?;
     let repositories = repo::plan(&repos, selected, release.target)?;
     let scratch = Scratch::new(state)?;
-    let mut session = Session::open(&main, &group_config, release, selected, &scratch)?;
+    let mut session = ui.busy("Checking repository key", || {
+        Session::open(&main, &group_config, release, selected, &scratch)
+    })?;
     let update = options.mode == "update";
     let synchronize = options.mode == "sync";
-    let installed_text = session.installed()?;
+    let installed_text = ui.busy("Reading installed packages", || session.installed())?;
     let installed = Package::parse(&installed_text)?;
     let running = uname()?;
     let baseline = kernel_state()?;
@@ -144,11 +150,14 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     // directory alive through signature verification and the single replay.
     let (plan, recovered) = solver_session::prepare_with_recovery(|fresh| {
         let attempt = Scratch::new(scratch.path())?;
-        if fresh { session.use_private_cache(&attempt)?; }
-        let available_text = session.available()?;
+        if fresh {
+            ui.note("Retrying with a fresh package cache...");
+            session.use_private_cache(&attempt)?;
+        }
+        let available_text = ui.busy("Reading package lists", || session.available())?;
         let available = Package::parse(&available_text)?;
         let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize, baseline.as_ref())?;
-        let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize)?;
+        let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize, ui)?;
         Ok(Prepared {
             attempt, changes, kernel_release: proposal.kernel_release.map(str::to_owned),
             selected_kernel: proposal.selected_kernel, fallback: proposal.fallback,
@@ -161,7 +170,8 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let helper_required = kernel_release.is_some();
     let helper_ready = fs::symlink_metadata(UPDATER).is_ok_and(|meta| meta.is_file() && meta.uid() == 0 && meta.nlink() == 1
         && meta.mode() & 0o022 == 0 && meta.mode() & 0o111 != 0);
-    let helper_provided = changes.iter().filter_map(|change| change.rpm.as_deref()).any(|path| {
+    let helper_provided = changes.iter().filter(|change| change.nevra.starts_with("uke-control-")
+        || change.nevra.starts_with("uke-kernel-update-")).filter_map(|change| change.rpm.as_deref()).any(|path| {
         use crate::process;
         use std::process::Command;
         use std::time::Duration;
@@ -197,13 +207,16 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
             "filesystems": [solver_session::space(Path::new("/")), solver_session::space(&session.cache),
                 solver_session::space(Path::new("/usr/lib/senemos/kernel-updates")), solver_session::space(Path::new("/run"))]},
         "preview_only": options.dry, "operation_completed": false, "reboot_requested": false});
-    if options.dry { return emit(&report, as_json, "Package plan"); }
+    if options.dry {
+        return if ui.enabled { Ok(ui.review(&report)) } else { emit(&report, as_json, "Package plan") };
+    }
     let before = repo::root_read(Path::new(repo::OVERRIDES))?.unwrap_or_default();
     if changes.is_empty() && !helper_required && pending.is_none() && operation.as_ref().is_none_or(|record| record.phase() == Phase::Complete)
         && saved.as_deref() == Some(selected) && repositories.definitions.is_empty() && before == repositories.overrides
         && repo::verify(&repositories, selected, project).is_ok() {
         report["operation_completed"] = true.into();
         report["up_to_date"] = true.into();
+        if ui.enabled { return Ok(ui.review(&report)); }
         return emit(&report, as_json, "Packages are up to date");
     }
     let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
@@ -215,7 +228,11 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     if helper_required && !helper_ready && !helper_provided {
         return Err("The boot helper is missing or untrusted and this plan does not provide it. No packages changed".into());
     }
-    if !as_json { print!("{}", emit(&report, false, "Package plan")?); }
+    if ui.enabled {
+        report["repository_changes"] = (!repositories.definitions.is_empty() || before != repositories.overrides).into();
+        print!("{}", ui.review(&report));
+        io::stdout().flush().map_err(|_| "Cannot display the package plan")?;
+    } else if !as_json { print!("{}", emit(&report, false, "Package plan")?); }
     if !options.yes {
         print!("Apply these package and repository changes? [y/N] ");
         io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
@@ -223,7 +240,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled; no channel changes")?;
         if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled; no channel changes".into()); }
     }
-    if !changes.is_empty() { session.signatures(&scratch, &changes)?; }
+    if !changes.is_empty() { session.signatures(&scratch, &changes, ui)?; }
     if helper_required && kernel_state()? != baseline {
         return Err("Kernel approval changed after the preview. Run sudo uke-control update --check again".into());
     }
@@ -236,6 +253,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         repo::commit(&state.join("channel-pending"), &state_dir, &format!("{selected}\n"), 0o600)?;
     }
     record.checkpoint(Phase::Repositories, state, &state_dir)?;
+    ui.note("Applying repository settings...");
     repo::publish(&repositories, selected, project)?;
     let serialized = if changes.is_empty() { "{\"version\":\"1.0\",\"rpms\":[]}\n".into() } else {
         fs::read_to_string(staged.join("transaction.json")).map_err(|_| "Cannot retain reviewed package transaction")?
@@ -244,15 +262,23 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     if !changes.is_empty() {
         session.import_key(&changes)?;
         record.checkpoint(Phase::RpmStarted, state, &state_dir)?;
+        // DNF owns the terminal while it reports the actual RPM transaction.
+        ui.note("Installing packages...");
         session.replay(&staged, as_json, &format!("uke-control channel {selected} {}", options.mode))?;
     }
     record.checkpoint(Phase::RpmComplete, state, &state_dir)?;
+    if helper_required { ui.note("Checking kernel activation..."); }
     record.finalize(state, &state_dir, config, &config_dir, as_json)?;
     report["operation_id"] = record.id().into();
     report["operation_completed"] = true.into();
     report["retained_kernels_preserved"] = true.into();
     report["physical_boot_verified"] = Value::Null;
-    emit(&report, as_json, if synchronize { "Channel synchronized" } else if update { "Packages updated" } else { "Channel selected" })
+    let title = if synchronize { "Channel synchronized" } else if update { "Packages updated" } else { "Channel selected" };
+    if ui.enabled {
+        let next = if plan.activation_pending { " Check sudo uke-control update status before rebooting." } else { "" };
+        return Ok(format!("{title}. Operation {}.{next}\n", record.id()));
+    }
+    emit(&report, as_json, title)
 }
 
 const CHANNEL_MODE: [&str; 3] = ["sync", "set", "update"];

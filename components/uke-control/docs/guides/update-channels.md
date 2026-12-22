@@ -35,6 +35,24 @@ dnf5 --cacheonly --dump-variables | grep '^releasever '
 rpm -q uke-control
 ```
 
+## Follow an update in the terminal
+
+Uke Control 3.103.0 shows progress automatically for `sudo uke-control update`
+and `sudo uke-control update --check`. A moving bar and elapsed time indicate
+work with no known total. During downloads, `~` marks an estimate based on the
+size of the staged archives and the DNF download bound. Transaction and
+signature checks show completed items and the total for that step.
+
+Review the packages grouped by action, their repositories, the archive size
+and the change in RPM payload size. The payload estimate excludes temporary
+files and boot staging. The prompt still defaults to cancellation. After
+confirmation, DNF displays installation progress. Completion of a package
+check alone does not indicate a successful installation or boot.
+
+Use `--json` for automation. Redirecting either output stream or setting
+`TERM=dumb` keeps the plain report without terminal progress. Set `NO_COLOR=1`
+to use the interactive display without color.
+
 ## Repair Uke repositories without installing updates
 
 Uke Control 3.99.0 can restore the selected repository even when a package

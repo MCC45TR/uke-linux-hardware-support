@@ -112,7 +112,7 @@ fn profile_action(plan: &Plan<'_>, action: Action, nevra: &str) -> bool {
 }
 
 pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_>],
-    selected: &str, synchronize: bool) -> Result<Vec<Change>, String> {
+    selected: &str, synchronize: bool, ui: super::progress::Progress) -> Result<Vec<Change>, String> {
     let transaction = path.join("transaction.json");
     let metadata = safe_file(&transaction)?;
     if metadata.len() > 4 << 20 { return Err("DNF replay transaction exceeds bounds".into()); }
@@ -126,7 +126,9 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
     let mut inbound = BTreeSet::new();
     let mut outbound = BTreeSet::new();
     let mut result = Vec::new();
-    for (action, nevra, repository, relative) in documents(&payload)? {
+    let rows = documents(&payload)?;
+    let mut counter = ui.counter("Checking transaction", rows.len());
+    for (action, nevra, repository, relative) in rows {
         if !synchronize && action == Action::Downgrade { return Err(format!("An update would downgrade {nevra}; use channel sync explicitly for version synchronization")); }
         let (rpm, archive_bytes, install_bytes) = if let Some(relative) = relative {
             let rpm = path.join(relative);
@@ -157,6 +159,7 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
             (None, 0, package.size)
         };
         result.push(Change { action, nevra, repository, rpm, archive_bytes, install_bytes });
+        counter.advance();
     }
     if let Some((old, new)) = &proposal.profile_change {
         if !outbound.contains(old) || !inbound.contains(new) {

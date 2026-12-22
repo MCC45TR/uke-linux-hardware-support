@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.103.0 — 2026-12-22
+
+Show progress while checking repositories, downloading packages and verifying
+the transaction. Interactive terminals group package changes by action before
+confirmation. JSON and redirected output keep their existing format.
+
 ## 3.102.0 — 2026-12-22
 
 Automatic brightness for supported external monitors follows tablet posture

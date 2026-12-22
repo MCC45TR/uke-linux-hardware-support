@@ -2,6 +2,7 @@
 
 mod repository_selection;
 mod journal;
+mod progress;
 mod solver_policy;
 mod solver_session;
 mod stored_transaction;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::{repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
+use super::{progress::Progress, repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
     CHANNELS, DOWNLOAD_ROOT, REPOSITORY_PREFIX};
 use crate::process;
 use std::cmp::Ordering;
@@ -93,7 +93,7 @@ fn upper_size(text: &str) -> Result<u64, String> {
     Ok(bytes.ceil() as u64)
 }
 
-fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String> {
+fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<u64, String> {
     let total = text.lines().find_map(|line| line.trim().strip_prefix("Total size of inbound packages is "))
         .and_then(|line| line.split_once(". Need to download ")).map(|(total, _)| total)
         .ok_or("DNF did not provide a transaction download bound")?;
@@ -112,7 +112,7 @@ fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String>
         check(available.checked_sub(growth).is_some_and(|left| left >= 512 << 20) && inodes > 4096,
             "Package download or RPM payload could exhaust the recovery reserve. Check df -h and df -i for / and /var")?;
     }
-    Ok(())
+    Ok(download)
 }
 
 // Only DNF queries, the solver preview and --store are eligible. No key import,
@@ -266,7 +266,7 @@ impl Session {
     }
 
     pub(super) fn store<'a>(&self, path: &Path, installed: &[Package<'a>], available: &[Package<'a>], proposal: &Plan<'a>,
-        update: bool, synchronize: bool) -> Result<Vec<Change>, String> {
+        update: bool, synchronize: bool, ui: Progress) -> Result<Vec<Change>, String> {
         let jobs = self.exact_jobs(installed, proposal, update);
         if jobs.len() == 1 { return Ok(Vec::new()); }
         let mut blocked: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
@@ -293,8 +293,10 @@ impl Session {
         let options = if synchronize { "--allow-downgrade" } else { "--no-allow-downgrade" };
         let mut preview = self.dnf(None);
         preview.args(&exclusions).args(["--assumeno", "do", options]).args(&jobs);
-        let (status, text) = process::capture(&mut preview, Duration::from_secs(180), 8 << 20)
-            .map_err(|_| "Cannot budget reviewed DNF package changes")?;
+        let (status, text) = ui.busy("Resolving dependencies", || {
+            process::capture(&mut preview, Duration::from_secs(180), 8 << 20)
+                .map_err(|_| "Cannot budget reviewed DNF package changes".to_owned())
+        })?;
         let text = String::from_utf8(text).map_err(|_| "Invalid DNF preview")?;
         let all_resident = || proposal.renames.is_empty() && proposal.targets.values().all(|target| {
             installed.iter().any(|old| old.nevra() == target.nevra() && (old.protected() || old.from_repo == target.repository))
@@ -305,13 +307,13 @@ impl Session {
         if status.code() != Some(1) || !text.lines().any(|line| line.trim() == "Operation aborted by the user.") {
             return Err(format!("DNF could not prepare the reviewed transaction:\n{}", text.trim()));
         }
-        admit_storage(&text, path, &self.cache)?;
+        let bound = admit_storage(&text, path, &self.cache)?;
         let mut command = self.dnf(None);
         command.args(exclusions).args(["--setopt=cacheonly=metadata", "-y", "do", options]).args(jobs).arg(format!("--store={}", path.display()));
-        let output = read(&mut command, Duration::from_secs(900), 8 << 20)?;
+        let output = ui.download(path, bound, || read(&mut command, Duration::from_secs(900), 8 << 20))?;
         if let Ok(metadata) = fs::symlink_metadata(path.join("transaction.json")) {
             check(metadata.is_file(), "Untrusted DNF replay output")?;
-            return stored_transaction::validate(path, proposal, installed, &self.repository, synchronize);
+            return stored_transaction::validate(path, proposal, installed, &self.repository, synchronize, ui);
         }
         if output.lines().any(|line| line.trim() == "Nothing to do.") {
             return if all_resident() { Ok(Vec::new()) } else { Err("Solver omitted a required package change".into()) };
@@ -319,10 +321,11 @@ impl Session {
         Err("DNF produced no reviewed RPM transaction".into())
     }
 
-    pub(super) fn signatures(&self, scratch: &Scratch, changes: &[Change]) -> Result<(), String> {
+    pub(super) fn signatures(&self, scratch: &Scratch, changes: &[Change], ui: Progress) -> Result<(), String> {
         let db = scratch.path().join("verify-rpmdb");
         DirBuilder::new().mode(0o700).create(&db).map_err(|_| "Cannot prepare private RPM signature verification")?;
         read(command("/usr/bin/rpmkeys").arg("--dbpath").arg(&db).arg("--import").arg(&self.key), Duration::from_secs(15), 128 << 10)?;
+        let mut counter = ui.counter("Checking signatures", changes.iter().filter(|change| change.rpm.is_some()).count());
         for change in changes {
             let Some(path) = &change.rpm else { continue };
             let mut keys = command("/usr/bin/rpmkeys");
@@ -335,6 +338,7 @@ impl Session {
             } else {
                 check(result.lines().any(|line| signature_line(line) && line.ends_with(": OK")), "Missing verified repository RPM signature")?;
             }
+            counter.advance();
         }
         Ok(())
     }

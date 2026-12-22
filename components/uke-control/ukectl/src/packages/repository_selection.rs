@@ -333,8 +333,12 @@ pub(super) fn configure(requested: Option<&str>, flags: &[OsString], as_json: bo
             require(matches!(operation.phase(), Phase::Prepared | Phase::Repositories | Phase::Complete),
                 "A package operation lost its pending marker; inspect RPM history before proceeding")?;
         }
-        let config = dnf_configuration("--dump-main-config")?;
-        let _dnf = lock_dnf(&config)?;
+        let ui = super::progress::Progress::new(as_json);
+        let (config, _dnf) = ui.busy("Checking repositories", || {
+            let config = dnf_configuration("--dump-main-config")?;
+            let lock = lock_dnf(&config)?;
+            Ok((config, lock))
+        })?;
         unique_ids(&config)?;
         let definitions = dnf_configuration("--dump-repo-config=*")?;
         let repos = repositories(&definitions)?;
@@ -355,11 +359,17 @@ pub(super) fn configure(requested: Option<&str>, flags: &[OsString], as_json: bo
                 require(matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y"), "Cancelled")?;
             }
             let _signals = CriticalSignals::block()?;
+            ui.note("Applying repository settings...");
             publish(&plan, selected, project)?;
         }
         let report = json!({"schema": "org.uke.control.packages.v1", "channel": selected, "copr": project,
             "mode": if repair { "repair" } else { "repositories" }, "fedora": release.target, "dist": release.dist,
             "repository_changes": changes, "packages": [], "reboot_requested": false, "preview_only": dry, "operation_completed": !dry});
+        if ui.enabled {
+            let action = if !changes { "Repositories are up to date" } else if dry { "Repository changes available" }
+                else if repair { "Repositories repaired" } else { "Channel changed" };
+            return Ok(format!("{action}. Fedora {} / {selected} ({project}). No packages changed.\n", release.target));
+        }
         let value = output::result(report.to_string().as_bytes(), as_json)?;
         if as_json { Ok(value) } else { Ok(format!("{}\n{value}", if !changes { "Uke repositories are current" }
             else if dry { "Repository selection" } else if repair { "Uke repositories repaired" } else { "Update channel changed" })) }
