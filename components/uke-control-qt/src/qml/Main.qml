@@ -12,6 +12,7 @@ Kirigami.ApplicationWindow {
     height: Kirigami.Units.gridUnit * 42
     minimumWidth: Kirigami.Units.gridUnit * 20
     minimumHeight: Kirigami.Units.gridUnit * 24
+    property bool firstFaceSetup: false
     property bool initialized: false
     property bool changingPage: false
     property bool browsingCatalog: false
@@ -83,7 +84,10 @@ Kirigami.ApplicationWindow {
         try {
             backend.leaveGuide()
             backend.waydroid.close()
-            if (backend.settings.open(id)) pushPage(topicPage, {topicId: backend.settings.topic.id})
+            const firstFace = firstFaceSetup && id === "face-unlock"
+            firstFaceSetup = false
+            if (backend.settings.open(id))
+                pushPage(topicPage, {topicId: backend.settings.topic.id, firstFace: firstFace})
         } finally { changingPage = false }
     }
     function openSearch() {
@@ -183,7 +187,7 @@ Kirigami.ApplicationWindow {
             }
         }
     }
-    Shortcut { sequence: StandardKey.Quit; onActivated: root.close() }
+    Shortcut { sequences: [StandardKey.Quit]; onActivated: root.close() }
     Shortcut { sequence: "Ctrl+K"; onActivated: root.openSearch() }
     Shortcut { sequence: "Alt+Left"; enabled: pageStack.depth > 1; onActivated: pageStack.pop() }
     onClosing: event => {

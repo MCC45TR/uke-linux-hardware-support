@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: eu\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Prest"
+
+msgid "Not ready"
+msgstr "Ez dago prest"
+
+msgid "Unknown"
+msgstr "Ezezaguna"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Mantendu tableta konektatuta enkriptatzea amaitu arte."
+
+msgid "Battery"
+msgstr "Bateria"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · gutxienez %2%"
+
+msgid "External power"
+msgstr "Kanpoko potentzia"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Boot zirrikitua %1"
+
+msgid "Boot approval"
+msgstr "Boot onarpena"
+
+msgid "Linux storage"
+msgstr "Linux biltegiratzea"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Eskakizunak egiaztatzen…"
+
+msgid "Check requirements again"
+msgstr "Egiaztatu berriro eskakizunak"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Hardware-gakoak Linux desblokeatzen du abiaraztean. Desblokeatutako abio-kargagailu batekin, beste sistema batek eska dezake."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Gorde zure uneko kontuaren pasahitza diskoa berreskuratzeko, nahiz eta geroago aldatu."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Gorde berreskuratzeko pasahitz hau. Erabili gutxienez %1 karaktereak."
+
+msgid "Recovery password"
+msgstr "Pasahitza berreskuratzea"
+
+msgid "Confirm recovery password"
+msgstr "Berretsi berreskuratzeko pasahitza"
+
+msgid "Passwords must match"
+msgstr "Pasahitzak bat etorri behar dira"
+
+msgid "Cancel encryption"
+msgstr "Utzi enkriptatzea"
+
+msgid "Encrypt after setup"
+msgstr "Enkriptatzea konfiguratu ondoren"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Ezin izan da enkriptatzea programatu. Egiaztatu baldintzak eta saiatu berriro."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Amaitu konfigurazioa bost minutu barru. Tableta berrabiaraziko da diskoa enkriptatzeko."
+
+msgid "Set up later"
+msgstr "Konfiguratu geroago"
+
+msgid "Weak"
+msgstr "Ahula"
+
+msgid "Medium"
+msgstr "Ertaina"
+
+msgid "Strong"
+msgstr "Sendoa"

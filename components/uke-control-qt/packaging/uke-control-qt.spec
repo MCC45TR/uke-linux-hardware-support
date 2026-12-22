@@ -1,10 +1,15 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.78.1
+Version:        1.99.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
-License:        MIT
+License:        MIT AND GPL-3.0-or-later AND Apache-2.0
+BuildRequires:  libplasma
+Requires:       (libplasma if plasma-workspace)
+Provides:       uke-plasma-controls = %{version}-%{release}
+Obsoletes:      uke-plasma-controls < 1.82.0
+Conflicts:      uke-kde-plasma-meta < 1.7.0
 Source0:        %{source_name}-%{version}.tar.gz
 Source1:        uke-control-client-source.tar.gz
 Source2:        uke-control-rust-client.tar.gz
@@ -24,6 +29,9 @@ Provides:       bundled(crate(cxx-qt-lib)) = 0.10.0
 Provides:       uke-control-qt = %{version}-%{release}
 Obsoletes:      uke-control-qt < 1.0.0-3
 BuildRequires:  gcc-c++
+BuildRequires:  pam-devel
+BuildRequires:  pkgconfig(pwquality)
+BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/default)
 BuildRequires:  crate(chrono)
@@ -64,7 +72,7 @@ BuildRequires:  plasma-breeze-qt6 plasma-integration breeze-icon-theme
 BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
-Requires:       uke-control >= 3.78.0
+Requires:       ukectl >= 3.91.0
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -89,7 +97,7 @@ Requires:       kf6-kirigami
 Requires:       kf6-kirigami-addons >= 1.9
 Requires:       kf6-qqc2-desktop-style
 Requires:       konsole
-Requires:       systemd dnf5 coreutils rpm
+Requires:       systemd dnf5 coreutils rpm jq
 Requires:       NetworkManager-wifi dnsmasq firewalld
 Requires:       gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free
 Requires:       pipewire-gstreamer pulseaudio-utils
@@ -102,6 +110,7 @@ Obsoletes:      uke-waydroid-installer < 1.6.0-8%{?dist}
 Obsoletes:      uke-control-gui-qt-tests < 1.6.0-7%{?dist}
 
 %description
+The Plasma tray applet shares charging, display, flashlight and USB controls with the Qt application.
 A native Qt 6 Kirigami frontend with a shared Rust client for Uke Control.
 Daily task pages provide typed requests, asynchronous observations and explicit
 review before applying guarded operations.
@@ -109,6 +118,7 @@ The interface also includes its native Waydroid installer.
 
 %post
 %{_bindir}/systemctl daemon-reload || :
+%{_bindir}/systemctl try-restart uke-usb-protection.service || :
 
 %postun
 %{_bindir}/systemctl daemon-reload || :
@@ -119,6 +129,9 @@ printf "%%s  %%s\n" 391dc108d3e1117f51c74878dfd46e734358c50c9ca8056efa60c8f1241b
 tar -xJf "%{SOURCE5}"
 printf "%%s  %%s\n" eb54aac200acecdcb65a3eebd2a7f31c37819c82e42c43e6b93ead7cf2087fb7 "%{SOURCE2}" | sha256sum -c --strict
 tar -xzf %{SOURCE2} -C ..
+catalog=../uke-control/ukectl/data/action-catalog.json
+jq -e --slurpfile parameter packaging/channel-parameter.json -f packaging/channel-catalog.jq "$catalog" > "$catalog.tmp"
+mv "$catalog.tmp" "$catalog"
 (
 cd native
 %cargo_prep
@@ -143,24 +156,86 @@ g++ -std=c++20 %{optflags} -Wall -Wextra -Werror main.cpp profile.cpp ambient.cp
 
 %install
 %cmake_install
+install -d %{buildroot}%{_prefix}/lib/systemd/user/graphical-session.target.wants
+ln -s ../uke-motion-screen.service %{buildroot}%{_prefix}/lib/systemd/user/graphical-session.target.wants/uke-motion-screen.service
+install -d %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants
+ln -s ../uke-first-apps.socket %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
 install -d %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
 ln -s ../uke-display-white-balance.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
+ln -s ../uke-usb-protection.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-usb-protection.service
 (
 cd uke-o82-white-balance-0.3.0
 install -Dpm755 uke-o82-white-balance %{buildroot}%{_bindir}/uke-o82-white-balance
-desktop-file-install --dir=%{buildroot}%{_datadir}/applications org.uke.O82WhiteBalance.desktop
+desktop-file-install --set-key=NoDisplay --set-value=true --dir=%{buildroot}%{_datadir}/applications org.uke.O82WhiteBalance.desktop
 install -Dpm644 LICENSE %{buildroot}%{_licensedir}/uke-o82-white-balance/LICENSE
 install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 )
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+g++ -std=c++20 -fPIC tests/motion-state.cpp $(pkg-config --cflags --libs Qt6Core) -o motion-state-check
+./motion-state-check
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/motion-screen
+grep -Fq "sequences: [StandardKey.Quit]; onActivated: root.close()" src/qml/Main.qml
+msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
+test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 14
+for key in sar sar_sensor sar_algo pedometer device_orient tilt sig_motion persist_motion_detect persist_stationary_detect screen_down eqm amd device_mode gyro_rot_matrix; do
+    test "$(grep -Fc "SensorSwitch { sensorKey: \"$key\"" src/qml/SensorView.qml)" -eq 1
+done
+test -s %{buildroot}%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
+test -s %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/QuickControls/libuke_quick_controls.so
+test -s %{buildroot}%{_datadir}/locale/tr/LC_MESSAGES/plasma_applet_org.senemos.uke.controls.mo
+jq -e '.KPlugin.Id == "org.senemos.uke.controls" and .KPlugin.Version == "%{version}" and ."X-Plasma-NotificationArea"' %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/metadata.json
+msgfmt --check --check-format -o /dev/null po/tr/plasma_applet_org.senemos.uke.controls.po
+QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
+test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/metadata.json
+test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/contents/ui/main.qml
+for catalog in po/*/org.uke.plasmasetup.encryption.po po/*/org.uke.plasmasetup.apps.po po/*/org.uke.plasmasetup.face.po; do
+    locale=$(basename "$(dirname "$catalog")")
+    msgfmt --check --check-format -o /dev/null "$catalog"
+    domain=$(basename "$catalog" .po)
+    test -s "%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/$domain.mo"
+done
+face=%{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.face
+test -s "$face/contents/ui/main.qml"
+jq -e '."X-KDE-Weight" > 20 and ."X-KDE-Weight" < 30 and .KPlugin.Id == "org.uke.plasmasetup.face"' "$face/metadata.json"
+desktop-file-validate %{buildroot}%{_sysconfdir}/xdg/autostart/org.uke.FirstFace.desktop
+# Every message on this page must be present in each compiled catalog.
+sed -n 's/^.*i18nd("org.uke.plasmasetup.face", "\([^"]*\)").*$/msgid "\1"/p' "$face/contents/ui/main.qml" | LC_ALL=C sort -u > face-source.ids
+test "$(wc -l < face-source.ids)" -eq 5
+for catalog in po/*/org.uke.plasmasetup.apps.po; do
+    locale=$(basename "$(dirname "$catalog")")
+    jq -e --arg key "Name[$locale]" '.KPlugin[$key] | length > 0' "$face/metadata.json"
+    mo="%{buildroot}%{_datadir}/locale/$locale/LC_MESSAGES/org.uke.plasmasetup.face.mo"
+    msgunfmt --no-wrap "$mo" > face-translations.po
+    grep '^msgid "[^"]' face-translations.po | LC_ALL=C sort > face-translated.ids
+    test "$(cat face-source.ids)" = "$(cat face-translated.ids)"
+done
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
+test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
+test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-apps
+status=0
+%{buildroot}%{_libexecdir}/uke-control-qt/first-setup-apps </dev/null || status=$?
+test "$status" -eq 75
+jq -e '."X-KDE-Weight" < 190 and .KPlugin.Id == "org.uke.plasmasetup.apps"' %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/metadata.json
+test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/contents/ui/main.qml
+test -L %{buildroot}%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
+test ! -e %{buildroot}%{_datadir}/uke-control-qt/first-setup/kwinrulesrc
 %{buildroot}%{_bindir}/uke-o82-white-balance --self-test
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
+grep -Fx NoDisplay=true %{buildroot}%{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 for executable in %{buildroot}%{_bindir}/{uke-control-qt,uke-kernel-status} \
     %{buildroot}%{_libexecdir}/uke-control-qt/* \
     %{buildroot}%{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name; do
     test -f "$executable" || continue
+    if test "$executable" = "%{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready"; then
+        bash -n "$executable"
+        continue
+    fi
     readelf --dyn-syms -W "$executable" > installed-runtime.symbols
     if grep -E 'UND.*@GLIBC_2[.]45([[:space:]]|$)' installed-runtime.symbols; then exit 1; fi
 done
@@ -183,7 +258,7 @@ grep -Eq '[[:space:]][Tt][[:space:]]uke_qt_monitor_session_sample$' client-symbo
 grep -Fq 'RustThemeIcons::refresh()' client-symbols.txt
 grep -Fq 'TimePlot::paint(QPainter*)' client-symbols.txt
 grep -Fq 'HistoryPlot::paint(QPainter*)' client-symbols.txt
-for helper in application-control charge-thresholds display-white-balance frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
+for helper in application-control charge-thresholds display-white-balance quick-setting frequency-control kernel-information miracast-session package-task resource-control waydroid-installer wet-touch-filter; do
     readelf -d "%{buildroot}%{_libexecdir}/uke-control-qt/$helper" > helper-linkage.txt
     if grep -E 'libQt6|libstdc\+\+' helper-linkage.txt; then exit 1; fi
 done
@@ -229,11 +304,21 @@ for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}
 done
 
 %files
+%{_libexecdir}/uke-control-qt/motion-screen
+%{_prefix}/lib/systemd/user/uke-motion-screen.service
+%{_prefix}/lib/systemd/user/graphical-session.target.wants/uke-motion-screen.service
+%{_libdir}/qt6/qml/org/uke/QuickControls/
+%dir %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/
+%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/contents/
+%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/metadata.json
+%doc %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/SOURCE.md
+%{_datadir}/locale/*/LC_MESSAGES/plasma_applet_org.senemos.uke.controls.mo
+%license %{_datadir}/plasma/plasmoids/org.senemos.uke.controls/LICENSE
 %{_bindir}/uke-o82-white-balance
 %{_datadir}/applications/org.uke.O82WhiteBalance.desktop
 %license %{_licensedir}/uke-o82-white-balance/
 %doc %{_docdir}/uke-o82-white-balance/
-%license LICENSE
+%license LICENSE native/Apache-2.0.txt
 %doc README.md
 %{_bindir}/uke-control-qt
 %{_bindir}/uke-kernel-status
@@ -244,6 +329,29 @@ done
 %{_libexecdir}/uke-control-qt/frequency-control
 %{_libexecdir}/uke-control-qt/wet-touch-filter
 %{_libexecdir}/uke-control-qt/display-white-balance
+%{_libexecdir}/uke-control-qt/quick-setting
+%{_libexecdir}/uke-control-qt/usb-protection
+%{_libexecdir}/uke-control-qt/root-encryption
+%{_libexecdir}/uke-control-qt/first-setup-ready
+%{_libexecdir}/uke-control-qt/first-setup-apps
+%{_sysconfdir}/xdg/autostart/org.uke.FirstFace.desktop
+%{_datadir}/plasma/packages/org.uke.plasmasetup.face/
+%{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.face.mo
+%{_datadir}/plasma/packages/org.uke.plasmasetup.apps/
+%{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.apps.mo
+%{_prefix}/lib/systemd/system/uke-first-apps.socket
+%{_prefix}/lib/systemd/system/uke-first-apps@.service
+%{_prefix}/lib/systemd/system/plasma-setup.service.wants/uke-first-apps.socket
+%{_libdir}/qt6/qml/org/uke/FirstSetup/
+%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/
+%{_datadir}/locale/*/LC_MESSAGES/org.uke.plasmasetup.encryption.mo
+%{_prefix}/lib/systemd/system/uke-first-encryption.socket
+%{_prefix}/lib/systemd/system/uke-first-encryption@.service
+%{_datadir}/polkit-1/actions/org.senemos.uke.root-encryption.policy
+%{_prefix}/lib/pam.d/uke-root-encryption
+%{_datadir}/polkit-1/actions/org.senemos.uke.usb-protection.policy
+%{_prefix}/lib/systemd/system/uke-usb-protection.service
+%{_prefix}/lib/systemd/system/multi-user.target.wants/uke-usb-protection.service
 %{_libexecdir}/uke-control-qt/miracast-session
 %{_prefix}/lib/firewalld/zones/uke-miracast.xml
 %{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name
@@ -253,6 +361,8 @@ done
 %{_datadir}/polkit-1/actions/org.senemos.uke.frequency-control.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.wet-touch-filter.policy
 %{_datadir}/polkit-1/actions/org.senemos.uke.display-white-balance.policy
+%{_datadir}/polkit-1/actions/org.senemos.uke.quick-setting.policy
+%{_datadir}/polkit-1/rules.d/50-uke-quick-setting.rules
 %{_prefix}/lib/systemd/system/uke-display-white-balance.service
 %{_prefix}/lib/systemd/system/multi-user.target.wants/uke-display-white-balance.service
 %{_datadir}/polkit-1/actions/org.senemos.uke.qt-kernel-information.policy
@@ -267,6 +377,137 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Tue Dec 22 2026 Uke Maintainers - 1.99.1-1
+- Recognize the connected DSI panel during DPMS off for lift to wake.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.99.0-1
+- Show the battery charging mode reported by UPower in Plasma quick controls.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.98.1-1
+- Keep Kirigami slide transitions from tracking rectangle gradients.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.98.0-1
+- Add the Hunspell suggestion bar preference for the touch keyboard.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.97.0-1
+- Add opt-in lift to wake and a bounded reading posture hold.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.96.2-1
+- Match the keyboard defaults for sliding, previews and alternate characters.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.96.1-1
+- Refresh sensors after the page transition and skip a page already closed.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.96.0-1
+- Offer optional motion, EQM and device state reports with compatible drivers.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.95.1-1
+- Register all standard Quit shortcuts in the main window.
+
+* Mon Dec 21 2026 Uke Maintainers - 1.95.0-1
+- Read one snapshot of enabled motion and SAR sensors on demand.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.94.0-1
+- Apply ambient brightness choices immediately through Plasma.
+- Remove the temporary True Tone diagnostic row from the widget.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.93.1-1
+- Process queued Plasma changes after the current display notification finishes.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.93.0-1
+- Choose an automatic brightness profile and adjust warmth in five steps in Plasma.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.92.0-1
+- Keep motion and proximity controls alongside optional Plasma face setup.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.91.2-1
+- Compare each compiled face setup catalog with the installed QML messages.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.91.1-1
+- Keep face setup controls touch-sized and ignore account teardown signals.
+
+* Sun Dec 20 2026 Uke Maintainers - 1.91.0-1
+- Add firmware-aware motion and proximity switches to Sensors.
+
+* Sat Dec 19 2026 Uke Maintainers - 1.90.3-1
+- Keep the existing recovery passphrase requirement during setup.
+- Allow the signed boot acceptance tool to resolve first-boot metadata.
+
+* Sat Dec 19 2026 Uke Maintainers - 1.90.1-1
+- Keep Plasma Setup fullscreen and resize its wizard card for the keyboard.
+- Offer 30 optional applications with download and installation progress.
+- Report password strength and verify initial boot approval through the kernel updater.
+
+* Sat Dec 19 2026 Uke Maintainers - 1.89.0-1
+- Offer five optional applications at the end of Plasma Setup.
+- Resize the setup window to the available area when the on-screen keyboard opens.
+
+* Sat Dec 19 2026 Uke Maintainers - 1.88.5-1
+- Allow explicit reuse of a six-character account password for disk recovery on compatible kernels.
+- Allow decryption using the original short recovery password.
+
+* Sat Dec 19 2026 Uke Maintainers - 1.88.4-1
+- Let Plasma Setup enroll a separate disk recovery password when the account password is too short.
+- Ship the compact enrollment page and its KDE translations in the existing Qt package.
+
+* Fri Dec 18 2026 Uke Maintainers - 1.88.3-1
+- Refresh the tray icon when the desktop icon theme changes.
+
+* Fri Dec 18 2026 Uke Maintainers - 1.88.2-1
+- Use the Plasma compact representation for tray icon sizing and theme changes.
+
+* Thu Dec 17 2026 Uke Maintainers - 1.88.1-1
+- Correct stale color and keyboard feedback and report Wi-Fi Direct negotiation timeouts.
+
+* Thu Dec 17 2026 Uke Maintainers - 1.88.0-1
+- Start Wi-Fi Direct while preparing the source, update the tray icon and expose manual warmth and color sensor status.
+
+* Thu Dec 17 2026 Uke Maintainers - 1.87.1-1
+- Show the next alarm in the time editor when following alarms.
+
+* Thu Dec 17 2026 Uke Maintainers - 1.87.0-1
+- Add alarm-based overnight charging, VRR steps, Miracast media and manual keyboard mode.
+- Keep Plasma controls responsive during verified changes.
+
+* Thu Dec 17 2026 Uke Maintainers - 1.86.0-1
+- Apply scoped Plasma settings from an unlocked local administrator session.
+- Use the symbolic tablet icon and align the rotation switch with other rows.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.85.1-1
+- Stabilize VRR selector sizing in the Plasma popup.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.85.0-1
+- Select the internal display VRR policy from the Plasma applet.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.84.0-1
+- Add night charging, touch, sleep, USB access, serial and Miracast controls to Plasma.
+- Add seven white balance levels and a runtime-only VRR floor on supported kernels.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.83.1-1
+- Recognize Dev for updates and use the Stable and Dev channel choices from ukectl.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.83.0-1
+- Add paired charging limits, three flashlight levels and display and USB switches to Plasma.
+- Show the attached Pogo keyboard and connected Focus Pen.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.82.1-1
+- Keep the rotation selector stable when the tray changes width.
+
+* Wed Dec 16 2026 Uke Maintainers - 1.82.0-1
+- Ship Plasma quick controls with the Qt frontend and share its display and torch clients.
+
+* Tue Dec 15 2026 Uke Maintainers - 1.81.0-1
+- Confirm disk encryption in Plasma Setup on eligible factory images.
+
+* Sun Dec 13 2026 Uke Maintainers - 1.80.0-1
+- Offer guarded Linux root encryption and decryption on compatible kernels.
+
+* Sun Dec 13 2026 Uke Maintainers - 1.79.1-1
+- Keep the camera preview still until a frame arrives and hide the redundant white balance launcher.
+
+* Sun Dec 13 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.79.0-1
+- Add lock screen USB restrictions and charge-only mode.
+
 * Sun Dec 13 2026 Uke Maintainers <75160848+MCC45TR@users.noreply.github.com> - 1.78.1-1
 - Save notification light changes made through accessibility actions.
 

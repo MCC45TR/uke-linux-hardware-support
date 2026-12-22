@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property bool canRequest: !backend.readOnly && !backend.simulation && !operation.running && !settings.busy
     readonly property var cadence: ({
         stable: i18n("Stable is updated about once a month. Problems are rare."),
-        dev: i18n("Dev receives frequent development updates and may be less reliable.")
+        dev: i18n("Dev provides frequent development updates on Fedora Rawhide.")
     })
     property string proposedChannel: ""
     function channelTitle(value) {
@@ -77,10 +77,6 @@ ColumnLayout {
         SettingsNote {
             visible: text.length > 0 && !panel.settings.busy
             text: panel.updateChannel.kernel ? i18n("Running kernel: %1", panel.updateChannel.kernel) : ""
-        }
-        SettingsNote {
-            visible: text.length > 0 && !panel.settings.busy
-            text: panel.updateChannel.installation ? i18n("Installed image: %1", panel.updateChannel.installation) : ""
         }
         FormCard.FormButtonDelegate {
             objectName: "applyUpdateChannel"

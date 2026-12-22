@@ -98,14 +98,14 @@ extern "C" bool uke_qt_miracast_scan_can_connect(const UkeQtMiracastScan *scan, 
 extern "C" void uke_qt_miracast_scan_drop(UkeQtMiracastScan *scan);
 enum UkeQtMiracastLinkStatus : std::uint32_t {
   UkeQtMiracastLinkPending, UkeQtMiracastLinkReady, UkeQtMiracastActivationFailed,
-  UkeQtMiracastNoAddress, UkeQtMiracastLinkLost, UkeQtMiracastLinkCancelled,
+  UkeQtMiracastNoAddress, UkeQtMiracastLinkLost, UkeQtMiracastLinkCancelled, UkeQtMiracastNegotiationTimeout,
 };
 struct UkeQtMiracastLinkEvent { UkeQtMiracastLinkStatus status; std::uint32_t address; std::int32_t prefix; };
 extern "C" UkeQtMiracastLink *uke_qt_miracast_link_start(const UkeQtMiracastScan *scan, const char *peer);
 extern "C" std::int32_t uke_qt_miracast_link_fd(const UkeQtMiracastLink *link);
 extern "C" UkeQtMiracastLinkEvent uke_qt_miracast_link_take(const UkeQtMiracastLink *link);
 extern "C" void uke_qt_miracast_link_drop(UkeQtMiracastLink *link);
-extern "C" UkeQtMiracastSender *uke_qt_miracast_sender_start(const std::uint8_t *mode, std::size_t size);
+extern "C" UkeQtMiracastSender *uke_qt_miracast_sender_start(const std::uint8_t *mode, std::size_t size, const std::uint8_t *file, std::size_t bytes);
 extern "C" std::int32_t uke_qt_miracast_sender_fd(const UkeQtMiracastSender *sender);
 extern "C" UkeQtMiracastSenderEvent uke_qt_miracast_sender_take(const UkeQtMiracastSender *sender);
 extern "C" bool uke_qt_miracast_sender_reserve_link(const UkeQtMiracastSender *sender);
@@ -258,6 +258,11 @@ extern "C" std::uint32_t uke_qt_display_profiles(const std::uint8_t *name, std::
 extern "C" std::int32_t uke_qt_display_white_balance();
 extern "C" UkeQtSettingLaunch uke_qt_display_white_balance_start(const std::uint8_t *value, std::size_t size);
 extern "C" bool uke_qt_display_live_vrr();
+enum class UkeQuickSetting : std::uint32_t { Night, Vrr, Wet, Automatic, Strength, NightTarget, Warmth };
+extern "C" UkeQtSettingLaunch uke_qt_quick_setting_start(UkeQuickSetting kind, std::uint32_t value);
+extern "C" UkeQtSettingJob *uke_qt_tray_charge(std::uint32_t start, std::uint32_t end);
+extern "C" UkeQtSettingJob *uke_qt_tray_serial(bool enabled);
+extern "C" UkeQtSettingLaunch uke_qt_tray_sleep(bool enabled);
 extern "C" UkeQtSettingLaunch uke_qt_display_apply_profile(const std::uint8_t *name, std::size_t nameLength,
                                                           const std::uint8_t *profile, std::size_t profileLength,
                                                           const char *home);
@@ -293,6 +298,7 @@ extern "C" bool uke_qt_led_preview(UkeQtLedState *state, std::uint32_t rgb, std:
 extern "C" bool uke_qt_led_automatic(UkeQtLedState *state);
 extern "C" UkeQtLedCommand uke_qt_led_next(UkeQtLedState *state);
 extern "C" void uke_qt_led_complete(UkeQtLedState *state, bool confirmed);
+extern "C" UkeQtSettingLaunch uke_qt_brightness_profile_start(std::uint32_t mode);
 struct UkeQtBrightness;
 enum UkeQtBrightnessEventKind : std::uint32_t {
   UkeQtBrightnessPending, UkeQtBrightnessState, UkeQtBrightnessFailed,

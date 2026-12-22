@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: id\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Install selected apps"
+msgstr "Instal aplikasi yang dipilih"
+
+msgid "Disk encryption is pending. Cancel that request before installing apps."
+msgstr "Enkripsi disk tertunda. Batalkan permintaan sebelum menginstal aplikasi."
+
+msgid "You can install more apps later from the software store (Discover)."
+msgstr "Anda dapat menginstal lebih banyak aplikasi nanti dari toko perangkat lunak (Discover)."

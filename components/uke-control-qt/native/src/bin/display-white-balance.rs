@@ -66,9 +66,32 @@ fn save(settings: WhiteBalance) -> io::Result<()> {
     result
 }
 
-fn run(command: &str) -> io::Result<()> {
+fn run(command: &str, value: Option<&str>) -> io::Result<()> {
     let _lock = lock()?;
     display_balance::fitted()?;
+    if let Some(value) = value {
+        // Read under the same lock as save so the tray cannot overwrite manual channels.
+        let mut settings = display_balance::current()?;
+        match (command, value) {
+            ("automatic", "on" | "off") => {
+                if !settings.automatic && value == "on" && settings.strength == 0 {
+                    settings.strength = 100;
+                }
+                settings.automatic = value == "on";
+            }
+            ("warmth", value) => {
+                let position = value.parse::<u8>().ok().filter(|n| n.to_string() == value)
+                    .ok_or(io::ErrorKind::InvalidInput)?;
+                settings.set_warmth(position)?;
+            }
+            ("strength", "0" | "1" | "2" | "3" | "4" | "5" | "6") if settings.automatic => {
+                let step = u16::from(value.as_bytes()[0] - b'0');
+                settings.strength = ((step * 100 + 3) / 6) as u8;
+            }
+            _ => return Err(io::ErrorKind::InvalidInput.into()),
+        }
+        return save(settings);
+    }
     if command == "restore" {
         return match saved()? {
             Some(settings) => display_balance::apply(settings),
@@ -80,13 +103,16 @@ fn run(command: &str) -> io::Result<()> {
 
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let Some(command) = args.first().and_then(|arg| arg.to_str()).filter(|_| args.len() == 1) else {
-        return ExitCode::from(2);
+    let (command, value) = match args.as_slice() {
+        [command] => (command.to_str(), None),
+        [command, value] if value.to_str().is_some() => (command.to_str(), value.to_str()),
+        _ => return ExitCode::from(2),
     };
+    let Some(command) = command else { return ExitCode::from(2) };
     if unsafe { libc::geteuid() } != 0 {
         return ExitCode::from(2);
     }
-    if let Err(error) = run(command) {
+    if let Err(error) = run(command, value) {
         eprintln!("Display white balance: {error}");
         return ExitCode::FAILURE;
     }

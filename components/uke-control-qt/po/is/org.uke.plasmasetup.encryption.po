@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: is\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Tilbúið"
+
+msgid "Not ready"
+msgstr "Ekki tilbúið"
+
+msgid "Unknown"
+msgstr "Óþekkt"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Haltu spjaldtölvunni í sambandi þar til dulkóðun lýkur."
+
+msgid "Battery"
+msgstr "Rafhlaða"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · lágmark %2%"
+
+msgid "External power"
+msgstr "Ytra vald"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Stígvélarauf %1"
+
+msgid "Boot approval"
+msgstr "Stígvélasamþykki"
+
+msgid "Linux storage"
+msgstr "Linux geymsla"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Athugar kröfur..."
+
+msgid "Check requirements again"
+msgstr "Athugaðu kröfur aftur"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Vélbúnaðarlykillinn opnar Linux við ræsingu. Með ólæstu ræsiforriti getur annað kerfi beðið um það."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Vistaðu núverandi lykilorð reikningsins til að endurheimta diskinn, jafnvel þótt þú breytir því síðar."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Vistaðu þetta endurheimtarlykilorð. Notaðu að minnsta kosti %1 stafi."
+
+msgid "Recovery password"
+msgstr "Endurheimt lykilorð"
+
+msgid "Confirm recovery password"
+msgstr "Staðfestu endurheimtarlykilorð"
+
+msgid "Passwords must match"
+msgstr "Lykilorð verða að passa saman"
+
+msgid "Cancel encryption"
+msgstr "Hætta við dulkóðun"
+
+msgid "Encrypt after setup"
+msgstr "Dulkóða eftir uppsetningu"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Ekki var hægt að skipuleggja dulkóðun. Athugaðu kröfurnar og reyndu aftur."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Ljúktu uppsetningu innan fimm mínútna. Spjaldtölvan mun endurræsa til að dulkóða diskinn."
+
+msgid "Set up later"
+msgstr "Settu upp síðar"
+
+msgid "Weak"
+msgstr "Veikt"
+
+msgid "Medium"
+msgstr "Miðlungs"
+
+msgid "Strong"
+msgstr "Sterkt"

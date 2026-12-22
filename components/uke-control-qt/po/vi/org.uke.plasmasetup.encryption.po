@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: vi\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Sẵn sàng"
+
+msgid "Not ready"
+msgstr "Chưa sẵn sàng"
+
+msgid "Unknown"
+msgstr "Không xác định"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Luôn cắm máy tính bảng cho đến khi quá trình mã hóa hoàn tất."
+
+msgid "Battery"
+msgstr "Pin"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · %2% tối thiểu"
+
+msgid "External power"
+msgstr "Nguồn điện bên ngoài"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Khe khởi động %1"
+
+msgid "Boot approval"
+msgstr "Phê duyệt khởi động"
+
+msgid "Linux storage"
+msgstr "Lưu trữ Linux"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Đang kiểm tra yêu cầu…"
+
+msgid "Check requirements again"
+msgstr "Kiểm tra lại yêu cầu"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Khóa phần cứng mở khóa Linux khi khởi động. Với bộ nạp khởi động đã được mở khóa, một hệ thống khác có thể yêu cầu nó."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Lưu mật khẩu tài khoản hiện tại của bạn để khôi phục đĩa, ngay cả khi bạn thay đổi mật khẩu sau này."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Lưu mật khẩu khôi phục này. Sử dụng ít nhất ký tự %1."
+
+msgid "Recovery password"
+msgstr "Khôi phục mật khẩu"
+
+msgid "Confirm recovery password"
+msgstr "Xác nhận mật khẩu khôi phục"
+
+msgid "Passwords must match"
+msgstr "Mật khẩu phải trùng khớp"
+
+msgid "Cancel encryption"
+msgstr "Hủy mã hóa"
+
+msgid "Encrypt after setup"
+msgstr "Mã hóa sau khi thiết lập"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Không thể lên lịch mã hóa. Hãy kiểm tra các yêu cầu và thử lại."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Hoàn tất thiết lập trong vòng năm phút. Máy tính bảng sẽ khởi động lại để mã hóa ổ đĩa."
+
+msgid "Set up later"
+msgstr "Thiết lập sau"
+
+msgid "Weak"
+msgstr "Yếu"
+
+msgid "Medium"
+msgstr "Trung bình"
+
+msgid "Strong"
+msgstr "Mạnh"

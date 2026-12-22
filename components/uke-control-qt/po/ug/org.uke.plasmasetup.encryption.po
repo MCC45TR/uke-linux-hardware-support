@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: ug\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "تەييار"
+
+msgid "Not ready"
+msgstr "تەييار ئەمەس"
+
+msgid "Unknown"
+msgstr "نامەلۇم"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "شىفىرلاش ئاخىرلاشقۇچە تاختا كومپيۇتېرنى چېتىڭ."
+
+msgid "Battery"
+msgstr "باتارېيە"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · ئەڭ تۆۋەن %2%"
+
+msgid "External power"
+msgstr "تاشقى كۈچ"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "قوزغىتىش ئورنى %1"
+
+msgid "Boot approval"
+msgstr "قوزغىتىش تەستىق"
+
+msgid "Linux storage"
+msgstr "Linux ساقلىغۇچ"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "تەلەپلەرنى تەكشۈرۈش…"
+
+msgid "Check requirements again"
+msgstr "تەلەپلەرنى قايتا تەكشۈرۈڭ"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "قاتتىق دېتال ئاچقۇچى قوزغالغاندا Linux نىڭ قۇلۇپىنى ئاچىدۇ. قوزغاتقۇچنىڭ قۇلۇپى ئېچىۋېتىلگەن بولسا، باشقا سىستېما بۇ ئاچقۇچنى تەلەپ قىلالايدۇ."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "دىسكىنى ئەسلىگە كەلتۈرۈش ئۈچۈن نۆۋەتتىكى ھېسابات پارولىڭىزنى ساقلاڭ ، كېيىن ئۆزگەرتسىڭىزمۇ."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "بۇ ئەسلىگە كەلتۈرۈش پارولىنى ساقلاڭ. كەم دېگەندە %1 ھەرپلىرىنى ئىشلىتىڭ."
+
+msgid "Recovery password"
+msgstr "ئەسلىگە كەلتۈرۈش پارولى"
+
+msgid "Confirm recovery password"
+msgstr "ئەسلىگە كەلتۈرۈش پارولىنى جەزملەشتۈرۈڭ"
+
+msgid "Passwords must match"
+msgstr "پارول ماس كېلىشى كېرەك"
+
+msgid "Cancel encryption"
+msgstr "مەخپىيلەشتۈرۈشنى بىكار قىلىڭ"
+
+msgid "Encrypt after setup"
+msgstr "تەڭشەلگەندىن كېيىن شىفىرلاش"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "مەخپىيلەشتۈرۈشنى پىلانلىغىلى بولمىدى. تەلەپلەرنى تەكشۈرۈپ قايتا سىناڭ."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "بەش مىنۇت ئىچىدە تەڭشەشنى تاماملاڭ. بۇ تاختا كومپيۇتېر دىسكىنى مەخپىيلەشتۈرۈش ئۈچۈن قايتا قوزغىتىلىدۇ."
+
+msgid "Set up later"
+msgstr "كېيىن تەڭشەڭ"
+
+msgid "Weak"
+msgstr "ئاجىز"
+
+msgid "Medium"
+msgstr "ئوتتۇراھال"
+
+msgid "Strong"
+msgstr "كۈچلۈك"

@@ -167,6 +167,17 @@ mod tests {
     }
 
     #[test]
+    fn late_wfd_information_exposes_receiver_in_the_same_scan() {
+        let mut discovery = Discovery::default();
+        let generation = discovery.start();
+        let token = discovery.begin_peer(generation, "/peer");
+        assert!(!discovery.observe("/peer", token, "M7", &[]));
+        let token = discovery.begin_peer(generation, "/peer");
+        assert!(discovery.observe("/peer", token, "M7", AVAILABLE));
+        assert!(discovery.contains("/peer"));
+    }
+
+    #[test]
     fn keeps_last_valid_receiver_when_a_reply_is_missing_or_busy() {
         let mut discovery = Discovery::default();
         let generation = discovery.start();

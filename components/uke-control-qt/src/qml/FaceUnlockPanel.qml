@@ -16,7 +16,19 @@ SettingsSection {
     readonly property int accepted: enrollment.accepted || 0
     heading: i18n("Face unlock")
 
+    property bool enrollOnReady: false
     Component.onCompleted: settings.runFaceUnlock("status")
+    onEnrollmentChanged: {
+        if (!enrollOnReady || !enrollment || enrollment.busy || enrollment.available === undefined)
+            return
+        enrollOnReady = false
+        if (!readOnly && enrollment.available === true && enrollment.enrolled === false)
+            Qt.callLater(beginEnrollment)
+    }
+    function beginEnrollment() {
+        if (visible && !readOnly && enrollment.available === true && !enrollment.busy && enrollment.enrolled === false)
+            settings.runFaceUnlock("enroll")
+    }
     Component.onDestruction: if (settings) settings.cancelFaceEnrollment()
 
     SettingsNote {
@@ -97,10 +109,14 @@ SettingsSection {
                         }
                     }
 
-                    Controls.BusyIndicator {
+                    Kirigami.Icon {
+                        objectName: "faceWaitingIcon"
                         anchors.centerIn: parent
-                        running: preview.visible && !preview.hasFrame
-                        visible: running
+                        width: Kirigami.Units.iconSizes.large
+                        height: width
+                        source: "camera-web"
+                        visible: panel.capturing && !preview.hasFrame
+                        Accessible.ignored: true
                     }
                 }
 
@@ -147,7 +163,7 @@ SettingsSection {
                 from: 0
                 to: panel.steps
                 value: panel.accepted
-                indeterminate: panel.capturing && !preview.hasFrame
+                indeterminate: false
                 Accessible.name: i18n("Face enrollment progress")
 
                 background: Rectangle {

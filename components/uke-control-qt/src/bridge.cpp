@@ -42,13 +42,14 @@ namespace {
 struct KeyboardFlag { const char *key; bool pc; bool fallback; };
 constexpr KeyboardFlag keyboardFlags[] = {
     {"blurBackground", false, false}, {"showTab", false, false},
-    {"keyPreview", false, true},
-    {"slideToHide", false, false},
+    {"keyPreview", false, false},
+    {"slideToHide", false, true},
     {"showArrows", false, false},
     {"showModifiers", false, false},
     {"showNumbers", false, false},
     {"showHomeEnd", false, false},
-    {"showAlternativeHints", false, true},
+    {"showAlternativeHints", false, false},
+    {"showWordSuggestions", false, false},
     {"emojiKey", false, false},
     {"tabletLayout", false, false},
     {"staticTouch", false, true},

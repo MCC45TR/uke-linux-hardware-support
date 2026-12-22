@@ -14,7 +14,7 @@ fn main() -> ExitCode {
     let Some(task) = Task::from_words(&words) else {
         return ExitCode::from(64);
     };
-    let _ = Command::new("/usr/bin/uke-control").arg("--json").args(task.control_arguments()).exec();
+    let _ = Command::new("/usr/bin/ukectl").arg("--json").args(task.control_arguments()).exec();
     ExitCode::from(69)
 }
 
@@ -27,7 +27,7 @@ mod tests {
         let args = |words: &[std::ffi::OsString]| Task::from_words(words).map(Task::control_arguments);
         assert_eq!(args(&["check".into()]), Some(vec!["update", "--check"]));
         assert_eq!(args(&["update".into()]), Some(vec!["update", "--yes"]));
-        assert_eq!(args(&["channel".into(), "test".into()]), Some(vec!["channel", "select", "test", "--yes"]));
+        assert_eq!(args(&["channel".into(), "dev".into()]), Some(vec!["channel", "select", "dev", "--yes"]));
         assert!(args(&["channel".into(), "other/repo".into()]).is_none());
         assert!(args(&["update".into(), "--releasever=rawhide".into()]).is_none());
     }

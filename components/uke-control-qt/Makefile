@@ -12,7 +12,7 @@ control_source_override := $(filter-out undefined,$(origin CONTROL_SOURCE) $(ori
 signed_sources := $(CURDIR)/references/1.50.0
 CONTROL_SOURCE ?= $(CURDIR)/../uke-control
 CONTROL_VERSION ?= $(shell awk -F '"' '/^version = / {print $$2; exit}' '$(CONTROL_SOURCE)/ukectl/Cargo.toml')
-SOURCE_DATE_EPOCH ?= 1793577600
+SOURCE_DATE_EPOCH ?= 1797792872
 CXX_QT_SOURCE ?= $(outdir)/qt-binding-sources/cxx-qt-0.10.0.tar.gz
 CLANG_FORMAT_SOURCE ?= $(outdir)/qt-binding-sources/clang-format-0.3.0.crate
 $(CXX_QT_SOURCE):
@@ -54,3 +54,11 @@ srpm: validate qt-bindings
 	rpmbuild -bs --nodeps --target $(TARGET_ARCH) --define '_buildhost uke-builder' --define "_topdir $$top" "$$top/SPECS/$(package).spec"
 	mkdir -p "$(outdir)"
 	install -m644 "$$top/SRPMS/"*.src.rpm "$(outdir)/"
+.PHONY: test-applet-load
+test-applet-load:
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror $(LDFLAGS) tests/applet-load.cpp $$(pkg-config --cflags --libs Qt6Gui Qt6Qml) -o build/applet-load
+	runtime=$$(mktemp -d)
+	trap 'rm -rf -- "$$runtime"' EXIT
+	XDG_RUNTIME_DIR="$$runtime" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=generic QT_QUICK_BACKEND=software build/applet-load "$(CURDIR)/src/plasma-applet/contents/ui/main.qml"
+	bash tests/applet-cache.sh

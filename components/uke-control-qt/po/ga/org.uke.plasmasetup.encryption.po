@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: ga\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Réidh"
+
+msgid "Not ready"
+msgstr "Níl sé réidh"
+
+msgid "Unknown"
+msgstr "Anaithnid"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Coinnigh an táibléad plugáilte isteach go dtí go gcríochnóidh an criptiú."
+
+msgid "Battery"
+msgstr "Ceallraí"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · íosmhéid %2%"
+
+msgid "External power"
+msgstr "Cumhacht sheachtrach"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Sliotán tosaithe %1"
+
+msgid "Boot approval"
+msgstr "Ceadú tosaithe"
+
+msgid "Linux storage"
+msgstr "Linux a stóráil"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Riachtanais á seiceáil…"
+
+msgid "Check requirements again"
+msgstr "Seiceáil na riachtanais arís"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Díghlasálann an eochair crua-earraí Linux ag am tosaithe. Le tosaitheoir díghlasáilte, is féidir le córas eile é a iarraidh."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Sábháil do phasfhocal cuntais reatha le haghaidh aisghabháil diosca, fiú má athraíonn tú é níos déanaí."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Sábháil an pasfhocal athshlánaithe seo. Úsáid carachtair %1 ar a laghad."
+
+msgid "Recovery password"
+msgstr "Pasfhocal athshlánaithe"
+
+msgid "Confirm recovery password"
+msgstr "Deimhnigh pasfhocal athshlánaithe"
+
+msgid "Passwords must match"
+msgstr "Ní mór pasfhocail a mheaitseáil"
+
+msgid "Cancel encryption"
+msgstr "Cealaigh an criptiú"
+
+msgid "Encrypt after setup"
+msgstr "Criptigh tar éis an tsocraithe"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Níorbh fhéidir an criptiúchán a sceidealú. Seiceáil na riachtanais agus bain triail eile as."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Críochnaigh an socrú laistigh de chúig nóiméad. Atosóidh an tablet chun an diosca a chriptiú."
+
+msgid "Set up later"
+msgstr "Socraigh níos déanaí"
+
+msgid "Weak"
+msgstr "Lag"
+
+msgid "Medium"
+msgstr "Measartha"
+
+msgid "Strong"
+msgstr "Láidir"

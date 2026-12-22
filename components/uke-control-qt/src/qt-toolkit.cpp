@@ -2,6 +2,7 @@
 #include "bridge.hpp"
 #include "display-overlay.hpp"
 #include "face-enrollment-preview.hpp"
+#include "first-setup-face.hpp"
 #include "theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
 #include <KIconTheme>
@@ -90,6 +91,12 @@ std::int32_t openDesktop(void *context, const char *document, const char *action
                          const char *topic, bool readOnly, bool waydroid) noexcept {
   auto &app = *static_cast<QApplication *>(context);
   try {
+    const bool firstFace = topic && QByteArrayView(topic) == "first-face-enrollment";
+    if (firstFace) {
+      topic = "face-unlock";
+      if (document || readOnly || action || waydroid || !first_setup::firstFaceLogin())
+        return 0;
+    }
     uq::Fixture fixture;
     if (document) {
       const auto data = QJsonDocument::fromJson(QByteArray(document)).object();
@@ -110,6 +117,8 @@ std::int32_t openDesktop(void *context, const char *document, const char *action
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("themeIcons", &themeIcons);
     engine.rootContext()->setContextProperty("styleNotice", notice);
+    if (firstFace)
+      engine.setInitialProperties({{QStringLiteral("firstFaceSetup"), true}});
     engine.loadFromModule("org.uke.ControlQt", "Main");
     if (engine.rootObjects().isEmpty())
       return 70;

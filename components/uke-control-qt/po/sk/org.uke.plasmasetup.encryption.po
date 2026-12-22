@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: sk\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Pripravený"
+
+msgid "Not ready"
+msgstr "Nie som pripravený"
+
+msgid "Unknown"
+msgstr "Neznámy"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Nechajte tablet zapojený, kým sa šifrovanie nedokončí."
+
+msgid "Battery"
+msgstr "Batéria"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1 % · minimálne %2 %"
+
+msgid "External power"
+msgstr "Vonkajšie napájanie"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Bootovací slot %1"
+
+msgid "Boot approval"
+msgstr "Schválenie spustenia"
+
+msgid "Linux storage"
+msgstr "Linuxové úložisko"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Kontrolujú sa požiadavky…"
+
+msgid "Check requirements again"
+msgstr "Znova skontrolujte požiadavky"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Hardvérový kľúč odomkne Linux pri štarte. S odomknutým bootloaderom si to môže vyžiadať iný systém."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Uložte si aktuálne heslo účtu na obnovenie disku, aj keď ho neskôr zmeníte."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Uložte si toto heslo na obnovenie. Použite aspoň %1 znakov."
+
+msgid "Recovery password"
+msgstr "Heslo na obnovenie"
+
+msgid "Confirm recovery password"
+msgstr "Potvrďte heslo na obnovenie"
+
+msgid "Passwords must match"
+msgstr "Heslá sa musia zhodovať"
+
+msgid "Cancel encryption"
+msgstr "Zrušiť šifrovanie"
+
+msgid "Encrypt after setup"
+msgstr "Po nastavení šifrovať"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Šifrovanie nebolo možné naplánovať. Skontrolujte požiadavky a skúste to znova."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Dokončite nastavenie do piatich minút. Tablet sa reštartuje, aby sa zašifroval disk."
+
+msgid "Set up later"
+msgstr "Nastaviť neskôr"
+
+msgid "Weak"
+msgstr "Slabé"
+
+msgid "Medium"
+msgstr "Stredné"
+
+msgid "Strong"
+msgstr "Silné"

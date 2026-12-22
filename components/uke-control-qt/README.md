@@ -5,6 +5,48 @@ metadata, request validation, and observations with the terminal interface.
 The frontend uses original Kirigami and FormCard controls, the desktop palette,
 and inherited theme icons.
 
+## Face unlock in Plasma Setup
+
+Choose **Set up** after entering your account details to start guided face
+enrollment at your first Plasma sign-in. Authenticate when prompted and
+follow the camera instructions. Successful enrollment enables Face on the
+Plasma lock screen for that account. Your password remains available.
+Choose **Skip** or continue without opting in to use your password alone.
+You can enroll later under **System and updates → Face unlock**.
+
+## Plasma quick controls
+
+Add **Uke Control** in Plasma’s system tray settings or widget picker. The
+existing tray entry is preserved on upgrade. Drag the two charge handles in
+one-percent steps and confirm both limits with the check mark. Move the
+flashlight slider to Off, Low or High. The tablet icon next to automatic
+rotation restricts it to tablet mode. Turn on automatic brightness to choose
+**Dim**, **Normal** or **Bright**. The widget uses the current light reading to
+apply the selection immediately. Plasma learns the new level and continues
+adjusting brightness as the surroundings change. Opening the widget alone
+preserves your curve. Turning off USB
+data keeps charging available and preserves the lock-screen policy.
+
+Set True Tone strength in seven steps. Zero suspends adaptation. Switching
+True Tone off and back on at zero restores full strength. The first valid
+reading sets the reference. Adjust the manual balance in five steps from Cool to Warm,
+even when the color sensor has no reading. Reset centers the slider and
+keeps any reduction common to both channels. Night charging retains your saved
+wake time. USB serial requires an attached host and USB Device mode. Use
+Miracast to find a receiver, then mirror or extend your desktop. Selecting
+a receiver starts Wi-Fi Direct while Plasma asks for approval. Closing
+the popup keeps the stream running. Disconnect from the same widget.
+Use the wet touch filter to reduce unintended touches and the sleep switch
+to take performance cores offline during sleep.
+
+Choose **Off**, **Automatic** or **Always** under **VRR** to set the
+internal display’s variable refresh rate policy in Plasma. **Minimum VRR**
+adjusts the lower limit in Hz when the running driver supports live changes.
+Neither control changes the saved boot floor or schedules a reboot.
+
+The panel shows a Pogo keyboard while attached and a Focus Pen while
+connected over Bluetooth. The pen battery level appears when reported.
+
 ## Android applications
 
 Open **Android applications** from Settings or System and updates. Choose
@@ -36,14 +78,6 @@ and cleared on leaving the page. Account completion and game compatibility are
 separate from successful installation. Original Fedora Waydroid retains its
 upstream Python helpers under the existing distribution-package exception; no
 project Python or on-device SDK/compiler is added.
-
-## Updates and installation
-
-The update panel offers Stable and Dev. Existing unstable preferences map to
-Dev without changing the running kernel name. The installed image name comes
-from its profile when present. It describes the original installation and
-does not authorize a partition change. Keep the staging and rollback settings
-appropriate for the installed kernel.
 
 ## Everyday settings
 
@@ -185,3 +219,28 @@ Zram, uclamp, scheduler extensions, DAMON and I/O caps need corresponding kernel
 support and separately qualified controllers. An advertised suspend mode is
 not a physical suspend qualification. The interface never invents GPU load or
 starts an external scheduler automatically.
+
+### Plasma quick settings
+
+The Plasma widget uses the symbolic tablet icon. On POCO Pad X1, members
+of the wheel group can apply its device settings without a password in
+their active, unlocked local graphical session. The Polkit grant covers
+the quick-setting helper only. Other processes running as that user in
+the session can also request those same settings. The helper accepts only
+the widget operations and retains device checks and readback.
+
+### USB data restrictions
+
+Open USB management in Uke Control. Both switches default to off and
+require administrator authentication. Disconnect accessories and stop
+USB serial mode before enabling charge-only mode. This setting takes
+precedence over lock protection. Reconnect accessories after unlocking.
+
+On the POCO Pad X1 the service watches logind and USB events. A missing
+or inactive local user session is treated as locked. It applies the Linux
+USB authorization default for existing and future host controllers and
+pauses bound USB gadget functions. It preserves existing host devices on
+lock and restores the original defaults when released. Keep USBGuard and
+other USB policy managers separate. These controls do not disable charging,
+DisplayPort alternate mode, firmware interfaces or recovery. They apply
+after the service starts, with no pre-boot or hardware isolation guarantee.

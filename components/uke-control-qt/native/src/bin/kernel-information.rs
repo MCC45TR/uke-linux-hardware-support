@@ -452,11 +452,49 @@ fn charging_observations(sys: &Path) -> Value {
         "connector_temperature_mc": connector, "connector2_temperature_mc": connector2})
 }
 
+// Match the one-shot manual ACM owner and UDC used by Uke Control. Never
+// treat another gadget or a saved boot preference as an active session.
+fn serial_status() -> Value {
+    let profile = attribute(Path::new("/sys/firmware/devicetree/base/chosen/senemos,usb-profile"));
+    if profile != "typec-v1" { return Value::Null; }
+    let roles = directories(Path::new("/sys/class/usb_role"));
+    let device = matches!(roles.as_slice(), [(_, path)] if attribute(&path.join("role")) == "device");
+    let partner = Path::new("/sys/class/typec/port0-partner").exists();
+    let owner = Path::new("/run/senemos-uke/usb-gadget-profile");
+    let owned = match bounded(owner, 64) {
+        Ok(data) if data == b"manual-acm\n" => true,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        _ => return Value::Null,
+    };
+    let bound = attribute(Path::new("/sys/kernel/config/usb_gadget/uke_debug/UDC")).is_string();
+    json!({"enabled": owned && bound, "owned": owned, "ready": device && partner && !bound && !owned})
+}
+
+// Give the user an actionable hint after an in-session upgrade. Never
+// substitute this advisory for the panel broker's identity checks.
+fn stale_panel_session() -> bool {
+    let Some(uid) = env::var("PKEXEC_UID").ok().and_then(|s| s.parse::<u32>().ok()) else {
+        return false;
+    };
+    let scope = format!("/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/plasma-kwin_wayland.service/cgroup.procs");
+    let Ok(pids) = bounded(Path::new(&scope), 4096) else { return false };
+    String::from_utf8_lossy(&pids).lines().take(64).filter_map(|s| s.parse::<u32>().ok()).any(|pid| {
+        fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|path| {
+            matches!(path.to_str(), Some("/usr/bin/kwin_wayland (deleted)" | "/usr/bin/uke-plasma-keyboard-rs (deleted)"))
+        })
+    })
+}
+
 fn main() -> ExitCode {
     unsafe { libc::alarm(18) };
     let args: Vec<_> = env::args_os().skip(1).collect();
     let sys = Path::new("/sys");
     let data = match args.as_slice() {
+        [argument] if argument == "quick-status" => {
+            if unsafe { libc::geteuid() } != 0 { return ExitCode::from(77); }
+            json!({"restartSession": stale_panel_session(), "serial": serial_status(), "night": charge_helper("/usr/bin/uke-control",
+                &["--json", "charge", "night-status"])})
+        }
         [argument] if argument == "dock" => dock(sys),
         [argument] if argument == "tag" => tag(sys, Path::new("/dev/fm-ntag")),
         [argument] if argument == "display-resources" => display_resources(sys),

@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: be\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Гатовы"
+
+msgid "Not ready"
+msgstr "Не гатовы"
+
+msgid "Unknown"
+msgstr "Невядомы"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Трымайце планшэт падключаным да завяршэння шыфравання."
+
+msgid "Battery"
+msgstr "акумулятар"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · мінімум %2%"
+
+msgid "External power"
+msgstr "Знешняе харчаванне"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Загрузны слот %1"
+
+msgid "Boot approval"
+msgstr "Адабрэнне загрузкі"
+
+msgid "Linux storage"
+msgstr "Сховішча Linux"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Праверка патрабаванняў…"
+
+msgid "Check requirements again"
+msgstr "Праверце патрабаванні яшчэ раз"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Апаратны ключ разблакуе Linux пры запуску. Пры разблакіраваным загрузніку іншая сістэма можа запытаць яго."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Захавайце бягучы пароль уліковага запісу для аднаўлення дыска, нават калі вы зменіце яго пазней."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Захавайце гэты пароль аднаўлення. Выкарыстоўвайце як мінімум сімвалы %1."
+
+msgid "Recovery password"
+msgstr "Пароль для аднаўлення"
+
+msgid "Confirm recovery password"
+msgstr "Пацвердзіце пароль аднаўлення"
+
+msgid "Passwords must match"
+msgstr "Паролі павінны супадаць"
+
+msgid "Cancel encryption"
+msgstr "Адмяніць шыфраванне"
+
+msgid "Encrypt after setup"
+msgstr "Шыфраваць пасля ўстаноўкі"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Немагчыма запланаваць шыфраванне. Праверце патрабаванні і паўтарыце спробу."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Завяршыце наладку на працягу пяці хвілін. Планшэт перазагрузіцца, каб зашыфраваць дыск."
+
+msgid "Set up later"
+msgstr "Наладзіць пазней"
+
+msgid "Weak"
+msgstr "Слабы"
+
+msgid "Medium"
+msgstr "Сярэдні"
+
+msgid "Strong"
+msgstr "Моцны"

@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: sq\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Gati"
+
+msgid "Not ready"
+msgstr "Jo gati"
+
+msgid "Unknown"
+msgstr "E panjohur"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Mbajeni tabletin të lidhur derisa të përfundojë enkriptimi."
+
+msgid "Battery"
+msgstr "Bateria"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · minimumi %2%"
+
+msgid "External power"
+msgstr "Fuqia e jashtme"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Vende për çizme %1"
+
+msgid "Boot approval"
+msgstr "Miratimi i nisjes"
+
+msgid "Linux storage"
+msgstr "Ruajtja Linux"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Po kontrollon kërkesat…"
+
+msgid "Check requirements again"
+msgstr "Kontrolloni përsëri kërkesat"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Çelësi i harduerit zhbllokon Linux në fillimin. Me një bootloader të zhbllokuar, një sistem tjetër mund ta kërkojë atë."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Ruani fjalëkalimin e llogarisë tuaj aktuale për rikuperimin e diskut, edhe nëse e ndryshoni më vonë."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Ruaje këtë fjalëkalim të rikuperimit. Përdorni të paktën karaktere %1."
+
+msgid "Recovery password"
+msgstr "Fjalëkalimi i rikuperimit"
+
+msgid "Confirm recovery password"
+msgstr "Konfirmo fjalëkalimin e rikuperimit"
+
+msgid "Passwords must match"
+msgstr "Fjalëkalimet duhet të përputhen"
+
+msgid "Cancel encryption"
+msgstr "Anulo enkriptimin"
+
+msgid "Encrypt after setup"
+msgstr "Enkripto pas konfigurimit"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Kriptimi nuk mund të planifikohej. Kontrolloni kërkesat dhe provoni përsëri."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Përfundoni konfigurimin brenda pesë minutave. Tableti do të riniset për të enkriptuar diskun."
+
+msgid "Set up later"
+msgstr "Konfiguro më vonë"
+
+msgid "Weak"
+msgstr "I dobët"
+
+msgid "Medium"
+msgstr "Mesatar"
+
+msgid "Strong"
+msgstr "I fortë"

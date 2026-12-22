@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.78.1 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.99.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -20,6 +20,7 @@ find_package(KF6I18n 6.8 REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(LayerShellQt 6.6 REQUIRED)
 pkg_check_modules(DRM REQUIRED IMPORTED_TARGET libdrm)
+pkg_check_modules(PWQUALITY REQUIRED IMPORTED_TARGET pwquality)
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
@@ -53,6 +54,7 @@ set(native_helpers
   "${native_target}/release/application-control"
   "${native_target}/release/charge-thresholds"
   "${native_target}/release/display-white-balance"
+  "${native_target}/release/quick-setting"
   "${native_target}/release/frequency-control"
   "${native_target}/release/kernel-information"
   "${native_target}/release/miracast-session"
@@ -83,6 +85,7 @@ target_compile_options(uke-resource-source PRIVATE -Wall -Wextra -Wpedantic)
 add_library(uke-qt-model STATIC src/model-data.cpp src/model-data.hpp src/native-client.cpp src/native-frequency.cpp src/frequency-source.hpp src/navigation.cpp src/navigation.hpp src/bridge.cpp src/bridge.hpp src/settings.hpp src/settings.cpp src/local-ai-session.hpp src/local-ai-session.cpp src/immersive-media.hpp src/immersive-media.cpp src/hdr-conversion.hpp src/hdr-conversion.cpp src/pressure-task.hpp src/pressure-task.cpp src/miracast-discovery.cpp src/miracast-discovery.hpp src/hardware-controls.cpp src/charge-telemetry.hpp src/charge-telemetry.cpp src/device-information.cpp src/support-report.cpp src/kwin-fallback.cpp src/shader-shortcuts.cpp src/thp-shortcuts.cpp src/cpu-boost-shortcut.hpp src/cpu-boost-shortcut.cpp src/desktop-shortcut.hpp src/desktop-shortcut.cpp src/fex-shortcut.hpp src/fex-shortcut.cpp src/fex-shortcut-settings.cpp src/remote-desktop.cpp src/face-unlock.cpp src/face-enrollment-preview.hpp src/audio-outputs.cpp src/audio-outputs.hpp src/audio-priorities.hpp src/audio-priorities.cpp src/settings-packages.cpp src/changelog.cpp src/system-errors.cpp src/settings-topics.cpp src/history.cpp src/kernel-sections.cpp src/nfc-reader.hpp src/nfc-reader.cpp src/kernel-manager.hpp src/kernel-manager.cpp src/waydroid-manager.hpp src/waydroid-manager.cpp)
 target_link_libraries(uke-qt-model PUBLIC uke-resource-source Qt6::Core Qt6::Quick Qt6::Network Qt6::Nfc Qt6::Concurrent KF6::I18n Threads::Threads PRIVATE Qt6::DBus KF6::ConfigCore uke-qt-native ${CMAKE_DL_LIBS})
 target_compile_options(uke-qt-model PRIVATE -Wall -Wextra -Wpedantic)
+target_sources(uke-qt-model PRIVATE src/disk-settings.cpp)
 target_sources(uke-qt-model PRIVATE src/boot-selector-settings.cpp src/boot-selector-settings.hpp)
 set(qt_model_source "${CMAKE_CURRENT_SOURCE_DIR}/qt-model")
 set(qt_model_target "${CMAKE_CURRENT_BINARY_DIR}/qt-model-target")
@@ -131,7 +134,7 @@ add_executable(uke-control-qt "${qt_entry_object}" src/qt-toolkit.cpp src/displa
 target_compile_definitions(uke-control-qt PRIVATE UKE_CONTROL_QT_VERSION=\"${PROJECT_VERSION}\")
 target_link_libraries(uke-control-qt PRIVATE Qt6::DBus KF6::ConfigCore uke-qt-model uke-qt-icons uke-qt-plot-support Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2 KF6::IconThemes KF6::ConfigWidgets KF6::I18n KF6::I18nQml LayerShellQt::Interface)
 qt_policy(SET QTP0001 NEW)
-set(qml_files Main.qml KeyboardPage.qml AreaPage.qml TileGrid.qml TileColumns.qml SettingsTile.qml CatalogPage.qml ActionRow.qml GuidePage.qml RequestFields.qml SliderField.qml ObservationView.qml UpdateStatusView.qml ReviewSheet.qml SafeText.qml TopicPage.qml InformationCard.qml InformationFact.qml InformationGrid.qml ChargingPanel.qml FlashlightPanel.qml ColorWheel.qml NotificationLedPanel.qml InfraredPanel.qml DisplayPreferencesPanel.qml AboutUke.qml DisplayLinkPanel.qml DisplayPlanPanel.qml StoragePartitions.qml SettingsSection.qml SettingsNote.qml SelectionCard.qml SystemUpdatePanel.qml ChangelogView.qml SystemErrorsView.qml BootSelection.qml PreferenceEditor.qml BatteryHistoryView.qml SettingsSearchPage.qml NfcView.qml UsbRoleView.qml KernelManagerView.qml PerformanceView.qml FrequencyControls.qml SensorView.qml MetricChart.qml WaydroidPage.qml ResourceView.qml ApplicationProfiles.qml RuntimePowerPanel.qml ReportInspector.qml KwinFallbackPanel.qml RemoteDesktopPanel.qml AudioOutputsPanel.qml AudioPrioritiesPanel.qml ShaderShortcutPanel.qml LocalAiPanel.qml ImmersiveMediaPanel.qml HdrConversionPanel.qml PressureTaskPanel.qml FexShortcutPanel.qml FaceUnlockPanel.qml StorageCopyPanel.qml ThpShortcutPanel.qml CpuBoostShortcutPanel.qml)
+set(qml_files Main.qml PageSurface.qml KeyboardPage.qml AreaPage.qml TileGrid.qml TileColumns.qml SettingsTile.qml CatalogPage.qml ActionRow.qml GuidePage.qml RequestFields.qml SliderField.qml ObservationView.qml UpdateStatusView.qml ReviewSheet.qml SafeText.qml TopicPage.qml InformationCard.qml InformationFact.qml InformationGrid.qml ChargingPanel.qml FlashlightPanel.qml ColorWheel.qml NotificationLedPanel.qml InfraredPanel.qml DisplayPreferencesPanel.qml AboutUke.qml DisplayLinkPanel.qml DisplayPlanPanel.qml StoragePartitions.qml SettingsSection.qml SettingsNote.qml SelectionCard.qml SystemUpdatePanel.qml ChangelogView.qml SystemErrorsView.qml BootSelection.qml PreferenceEditor.qml BatteryHistoryView.qml SettingsSearchPage.qml NfcView.qml UsbRoleView.qml KernelManagerView.qml PerformanceView.qml FrequencyControls.qml SensorView.qml MetricChart.qml WaydroidPage.qml ResourceView.qml ApplicationProfiles.qml RuntimePowerPanel.qml ReportInspector.qml KwinFallbackPanel.qml RemoteDesktopPanel.qml AudioOutputsPanel.qml AudioPrioritiesPanel.qml ShaderShortcutPanel.qml LocalAiPanel.qml ImmersiveMediaPanel.qml HdrConversionPanel.qml PressureTaskPanel.qml FexShortcutPanel.qml FaceUnlockPanel.qml StorageCopyPanel.qml ThpShortcutPanel.qml CpuBoostShortcutPanel.qml)
 list(APPEND qml_files BootSelectorPanel.qml)
 list(TRANSFORM qml_files PREPEND "src/qml/")
 foreach(qml_file IN LISTS qml_files)
@@ -166,6 +169,8 @@ install(FILES data/uke-waydroid-install@.service DESTINATION ${CMAKE_INSTALL_PRE
 install(FILES data/org.senemos.uke.frequency-control.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(FILES data/org.senemos.uke.wet-touch-filter.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(FILES data/org.senemos.uke.display-white-balance.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+install(FILES data/org.senemos.uke.quick-setting.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+install(FILES data/50-uke-quick-setting.rules DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/rules.d)
 install(FILES data/uke-display-white-balance.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
 install(FILES data/org.senemos.uke.resource-control.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
 install(PROGRAMS "${kernel_status}" DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -176,7 +181,10 @@ if(BUILD_TESTING)
       -import "${CMAKE_CURRENT_SOURCE_DIR}/tests/face/mocks"
       -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/face/tst_face.qml")
   add_test(NAME qt-wet-touch-filter COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
-  set_tests_properties(qt-wet-touch-filter qt-face-enrollment-status PROPERTIES
+  add_test(NAME qt-first-face-setup COMMAND Qt6::qmltestrunner
+      -import "${CMAKE_CURRENT_SOURCE_DIR}/tests/setup/mocks"
+      -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/setup/tst_setup.qml")
+  set_tests_properties(qt-wet-touch-filter qt-face-enrollment-status qt-first-face-setup PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=org.kde.desktop"
       TIMEOUT 15)
   set(UKE_CONTROL_TEST_FIXTURE "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tui.json" CACHE FILEPATH "Bounded simulation fixture for standalone frontend tests")
@@ -248,3 +256,69 @@ if(BUILD_TESTING)
   install(FILES tests/fixtures/tui.json
           DESTINATION ${CMAKE_INSTALL_DATADIR}/uke-control-qt/tests)
 endif()
+
+pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+add_executable(root-encryption src/root-encryption.cpp)
+target_link_libraries(root-encryption PRIVATE pam)
+install(TARGETS root-encryption RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
+install(FILES data/org.senemos.uke.root-encryption.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+install(FILES data/uke-root-encryption DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/pam.d)
+add_executable(usb-protection src/usb-protection.cpp)
+target_link_libraries(usb-protection PRIVATE PkgConfig::SYSTEMD)
+install(TARGETS usb-protection RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
+install(FILES data/org.senemos.uke.usb-protection.policy DESTINATION ${CMAKE_INSTALL_DATADIR}/polkit-1/actions)
+install(FILES data/uke-usb-protection.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
+if(BUILD_TESTING)
+  add_executable(usb-protection-tests tests/usb-protection.cpp)
+  add_test(NAME usb-protection COMMAND usb-protection-tests)
+endif()
+
+# The image composer opts in only on first-run ext4 Plasma images.
+add_library(uke_first_setup MODULE src/first-setup-plugin.cpp)
+target_link_libraries(uke_first_setup PRIVATE KF6::ConfigCore Qt6::Qml Qt6::Quick PkgConfig::PWQUALITY)
+set(first_setup_dir ${CMAKE_INSTALL_LIBDIR}/qt6/qml/org/uke/FirstSetup)
+install(TARGETS uke_first_setup LIBRARY DESTINATION ${first_setup_dir})
+install(FILES data/first-setup/qmldir DESTINATION ${first_setup_dir})
+install(PROGRAMS data/first-setup/first-setup-ready DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
+set(first_setup_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.encryption)
+install(FILES data/first-setup/encryption/metadata.json DESTINATION ${first_setup_package})
+install(FILES data/first-setup/encryption/main.qml DESTINATION ${first_setup_package}/contents/ui)
+set(first_face_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.face)
+install(FILES data/first-setup/face/metadata.json DESTINATION ${first_face_package})
+install(FILES data/first-setup/face/main.qml DESTINATION ${first_face_package}/contents/ui)
+install(FILES data/first-setup/org.uke.FirstFace.desktop DESTINATION /etc/xdg/autostart)
+set(first_apps_package ${CMAKE_INSTALL_DATADIR}/plasma/packages/org.uke.plasmasetup.apps)
+install(FILES data/first-setup/apps/metadata.json DESTINATION ${first_apps_package})
+install(FILES data/first-setup/apps/main.qml DESTINATION ${first_apps_package}/contents/ui)
+add_executable(first-setup-apps src/first-setup-apps.cpp)
+install(TARGETS first-setup-apps RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
+install(FILES data/first-setup/uke-first-apps.socket data/first-setup/uke-first-apps@.service
+        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
+install(FILES data/first-setup/uke-first-encryption.socket data/first-setup/uke-first-encryption@.service
+        DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/system)
+if(BUILD_TESTING)
+  add_executable(first-setup-tests tests/first-setup.cpp)
+  target_link_libraries(first-setup-tests PRIVATE KF6::ConfigCore)
+  add_test(NAME first-setup-enrollment COMMAND first-setup-tests)
+endif()
+
+# Share native workers with the on-demand Plasma panel.
+add_library(uke_quick_controls MODULE src/quick-controls.cpp src/miracast-discovery.cpp src/miracast-discovery.hpp)
+target_link_libraries(uke_quick_controls PRIVATE KF6::IconThemes Qt6::Quick KF6::I18n Qt6::Gui Qt6::Qml Qt6::DBus uke-qt-native Threads::Threads ${CMAKE_DL_LIBS})
+target_link_options(uke_quick_controls PRIVATE "LINKER:--exclude-libs,ALL" "LINKER:--gc-sections")
+set(quick_controls_dir ${CMAKE_INSTALL_LIBDIR}/qt6/qml/org/uke/QuickControls)
+install(TARGETS uke_quick_controls LIBRARY DESTINATION ${quick_controls_dir})
+install(FILES data/quick-controls/qmldir DESTINATION ${quick_controls_dir})
+install(DIRECTORY src/plasma-applet/ DESTINATION ${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/org.senemos.uke.controls)
+if(BUILD_TESTING)
+  add_executable(panel-vrr-tests tests/panel-vrr.cpp)
+  target_link_libraries(panel-vrr-tests PRIVATE Qt6::Core)
+  add_test(NAME qt-panel-vrr COMMAND panel-vrr-tests)
+  add_test(NAME qt-plasma-controls COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/plasma")
+  set_tests_properties(qt-plasma-controls PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QPA_PLATFORMTHEME=generic")
+endif()
+
+add_executable(motion-screen src/motion-screen.cpp)
+target_link_libraries(motion-screen PRIVATE Qt6::Core Qt6::DBus)
+install(TARGETS motion-screen DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
+install(FILES data/uke-motion-screen.service DESTINATION lib/systemd/user)

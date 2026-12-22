@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 
 FormCard.FormCardPage {
+    background: PageSurface {}
     id: page
     objectName: "settingsSearchPage"
     required property var appWindow

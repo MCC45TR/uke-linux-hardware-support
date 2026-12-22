@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Uke Control
+Exec=/usr/bin/uke-control-qt --topic first-face-enrollment
+OnlyShowIn=KDE;
+NoDisplay=true
+X-KDE-autostart-condition=kdeglobals:UkeFirstSetup:EnrollFace:false
+X-KDE-StartupNotify=false

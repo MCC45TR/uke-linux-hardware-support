@@ -4,7 +4,7 @@
  %global debug_package %{nil}
  Name: uke-core-meta
 -Version: 1.5.2
-+Version: 1.6.0
++Version: 1.7.0
  Release: 1%{?dist}
  License: MIT AND GPL-2.0-or-later
  
@@ -43,31 +43,30 @@
  %package -n uke-kde-plasma-meta
  License: MIT AND GPL-2.0-or-later AND LGPL-2.0-or-later
  Requires: kwin%{?_isa} >= 6.6
-@@ -210,17 +195,20 @@
+@@ -210,17 +195,18 @@
  Obsoletes: uke-material-decoration <= 20261006.094154-8.fc46
  Obsoletes: material-decoration < 20261006.094154-7.fc46
  Conflicts: material-decoration
 -Version: 1.5.2
-+Version: 1.6.0
++Version: 1.7.0
  Release: 1%{?dist}
  Provides: kde-plasma-uke-meta = 1.0.0-23
  Obsoletes: kde-plasma-uke-meta < 1.0.0-23
  Conflicts: kde-plasma-uke-meta
  Summary: Original Fedora Plasma applications for the Uke development platform
- Requires: uke-control-gui-qt >= 1.0.0-3
+-Requires: uke-control-gui-qt >= 1.0.0-3
 -Requires: (senemos-uke-linux-kernel-mainline >= 7.2.11-16 or senemos-uke-linux-kernel-mainline-singleboot >= 7.2.11-16 or senemos-uke-linux-kernel-mainline-unstable-singleboot >= 7.3.6-35)
++Requires: uke-control-gui-qt >= 1.82.0
 +Requires: (senemos-uke-linux-kernel-mainline >= 7.2.11-16 or senemos-uke-linux-kernel-mainline-singleboot >= 7.2.11-16 or senemos-uke-linux-kernel-mainline-dev >= 7.3.8 or senemos-uke-linux-kernel-mainline-dev-singleboot >= 7.3.8 or senemos-uke-linux-kernel-mainline-unstable-singleboot >= 7.3.6-35)
  Requires(posttrans): firewalld
  Requires(postun): firewalld
 -Recommends: uke-plasma-controls >= 1.0.0
 +Requires: uke-core-meta = %{version}-%{release}
-+Provides: uke-plasma-controls = %{version}-%{release}
-+Obsoletes: uke-plasma-controls < 1.6.0
 +Requires: polkit
  
  
  Requires: PackageKit
-@@ -311,54 +299,26 @@
+@@ -311,54 +297,26 @@
  
  
  
@@ -114,7 +113,7 @@
 -
 -
 +Requires: uke-core-meta = %{version}-%{release}
-+Requires: uke-control-gui-qt uke-plasma-camera uke-plasma-keyboard-rs >= 6.32.1
++Requires: uke-control-gui-qt >= 1.82.0 uke-plasma-camera uke-plasma-keyboard-rs >= 6.32.1
 +Requires: plasma-mobile plasma-mobile-sounds plasma-workspace plasma-setup plasma-settings
 +Requires: plasma-lookandfeel-fedora-mobile plasma-login-manager kde-settings-plasmalogin
 +Requires: plasma-nm plasma-pa kio-admin xdg-desktop-portal-kde
@@ -123,7 +122,7 @@
  
  %package -n uke-gnome-meta
 -Version: 1.5.2
-+Version: 1.6.0
++Version: 1.7.0
  Release: 1%{?dist}
  Summary: Original Fedora GNOME applications and native Uke Control
  License: MIT
@@ -135,18 +134,28 @@
  Requires: uke-control-gui-gtk >= 1.0.0-3
  Requires: gnome-shell gnome-session gnome-control-center gnome-settings-daemon
  Requires: gdm gnome-keyring nautilus xdg-desktop-portal-gnome
-@@ -457,6 +417,10 @@
+@@ -457,6 +415,12 @@
      done
  done
  xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
 +rm -- %{buildroot}/usr/share/senemos/uke/desktops/cutefish.json
 +rm -- %{buildroot}/usr/share/licenses/uke-cutefish-meta/LICENSE
 +rmdir %{buildroot}/usr/share/licenses/uke-cutefish-meta
-+cat %{_builddir}/desktop-selection/uke-kde-plasma-meta.files %{_builddir}/desktop-selection/uke-plasma-controls.files > %{_builddir}/kde.files
++# The Qt frontend now owns the complete applet and its license.
++rm -r -- %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls \
++    %{buildroot}%{_docdir}/uke-plasma-controls %{buildroot}%{_licensedir}/uke-plasma-controls
  install -m644 %{SOURCE23} %{buildroot}%{_datadir}/senemos/uke/desktops/plasma.json
  install -Dm644 %{SOURCE24} %{buildroot}%{_sysconfdir}/xdg/kwinrc
  install -Dm644 %{SOURCE25} %{buildroot}%{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
-@@ -599,7 +563,8 @@
+@@ -469,6 +433,7 @@
+ install -Dm644 %{SOURCE31} %{buildroot}%{_datadir}/kconf_update/uke-keyboard.sh
+ 
+ %check
++test ! -e %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls
+ bash %{SOURCE32} %{buildroot}%{_datadir}/kconf_update
+ bash %{SOURCE29} %{buildroot}%{_libexecdir}/uke-kernel-retention
+ grep -Fx "OnSuccess=uke-kernel-retention.service" %{buildroot}%{_unitdir}/uke-userdata-stage.service.d/60-uke-retention.conf
+@@ -599,7 +564,8 @@
  %postun
  %systemd_user_postun_with_restart uke-video-session.service
  
@@ -156,7 +165,7 @@
  %{_libexecdir}/uke-kernel-retention
  %{_unitdir}/uke-kernel-retention.service
  %{_unitdir}/uke-userdata-stage.service.d/
-@@ -664,21 +629,22 @@
+@@ -664,21 +630,25 @@
  
  fi
  
@@ -166,9 +175,8 @@
  
  %files -n uke-gnome-meta -f %{_builddir}/desktop-selection/uke-gnome-meta.files
  
--%files -n uke-kde-plasma-meta -f %{_builddir}/desktop-selection/uke-kde-plasma-meta.files
+ %files -n uke-kde-plasma-meta -f %{_builddir}/desktop-selection/uke-kde-plasma-meta.files
 -%config(noreplace) %{_sysconfdir}/xdg/kwinrc
-+%files -n uke-kde-plasma-meta -f %{_builddir}/kde.files
  %{_datadir}/kconf_update/uke-keyboard.upd
  %{_datadir}/kconf_update/uke-keyboard.sh
  %{_sysconfdir}/xdg/menus/applications-merged/uke-control.menu
@@ -178,6 +186,9 @@
 +%files -n uke-kde-mobile-meta
  
  %changelog
++* Wed Dec 16 2026 Uke Maintainers - 1.7.0-1
++- Select Uke Control Qt with integrated Plasma controls on both Plasma profiles.
++
 +* Tue Dec 15 2026 Uke Maintainers - 1.6.0-1
 +- Provide Core, Plasma, Plasma Mobile and GNOME profiles for Dev.
 +

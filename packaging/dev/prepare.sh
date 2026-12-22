@@ -32,6 +32,8 @@ if [[ $name == uke-control ]]; then
     cp "$here/$name"/{dev-command,uke-dev.patch,waydroid-media-requires.sh,unified-root.patch,cover-resume.patch,transfer.patch,session-alarm.patch,touch-wake.patch} \
         "$here/../../components/uke-control/ukectl/src/install_profile/unified.rs" "$here/../../components/uke-control/ukectl/src/dock/"{cover,transfer}.rs \
         "$data"/{archives,profiles,firmware-import,76-uke-mi-fc2.rules} SOURCES/
+elif [[ $name == uke-core-meta ]]; then
+    install -m644 "$here/../../components/uke-desktop-metas/src/plasma.json" SOURCES/plasma.json
 elif [[ $name == uke-firmware ]]; then
     output=uke-firmware-303040
 fi

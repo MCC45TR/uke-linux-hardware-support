@@ -15,7 +15,8 @@ Item {
         property bool saved: false
         property int changes: 0
         property var extra: ({ dragLock: false, touchpadWidth: 56, showNumbers: false, staticPercent: 69,
-                               keyPreview: true, slideToHide: false, ansi: false, numberPad: false })
+                               keyPreview: false, slideToHide: true, showAlternativeHints: false,
+                               showWordSuggestions: false, ansi: false, numberPad: false })
         function keyboardPreferences() {
             return Object.assign({}, extra, { showTab: saved, ukeSelected: true, mode: 1,
                      vibrationEnabled: true, diacriticsPopupEnabled: true })
@@ -71,7 +72,9 @@ Item {
         function test_keyboardOptions() {
             const category = findChild(page, "keyboard-options-category")
             const initialWrites = backend.changes
-            for (const [index, key, initial] of [[0, "slideToHide", false], [1, "keyPreview", true],
+            for (const [index, key, initial] of [[0, "slideToHide", true], [1, "keyPreview", false],
+                                                 [0, "showAlternativeHints", false],
+                                                 [0, "showWordSuggestions", false],
                                                  [4, "ansi", false], [4, "numberPad", false]]) {
                 category.currentIndex = index
                 const toggle = findChild(page, "keyboard-" + key)
@@ -96,7 +99,7 @@ Item {
             category.currentIndex = 0
             category.currentIndex = 2
             compare(findChild(page, "keyboard-staticPercent").value, 70)
-            compare(backend.changes, initialWrites + 5)
+            compare(backend.changes, initialWrites + 7)
             category.currentIndex = 0
             backend.changes = 0
         }

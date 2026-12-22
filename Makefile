@@ -7,7 +7,7 @@ validate:
 	jq -e '.schema_version==1 and (.imports|length==12) and all(.imports[]; .imported_commit|test("^[a-f0-9]{40}$$"))' manifests/source-imports.json >/dev/null
 	for component in $(components); do $(MAKE) -C "components/$$component" validate; done
 test-native:
-	$(MAKE) -C components/uke-desktop-metas test-applet-load
+	$(MAKE) -C components/uke-control-qt test-applet-load
 	bash components/uke-orangefox-packaging/tests/release-contract.sh
 	$(MAKE) -C components/uke-sensors test-native
 	$(MAKE) -C components/uke-desktop-packaging test-native

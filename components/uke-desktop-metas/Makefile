@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -Eeuo pipefail -c
 .ONESHELL:
-.PHONY: validate test-native test-applet test-applet-load srpm
+.PHONY: validate test-native srpm
 version := 1.0.0
 package := $(notdir $(CURDIR))
 outdir ?= $(CURDIR)/build/srpm
@@ -14,15 +14,6 @@ validate:
 	bash tests/plasma-profile.sh
 	bash tests/cutefish-profile.sh
 test-native: validate
-test-applet:
-	node tests/applet.cjs
-test-applet-load:
-	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror $(LDFLAGS) tests/applet-load.cpp $$(pkg-config --cflags --libs Qt6Gui Qt6Qml) -o build/applet-load
-	runtime=$$(mktemp -d)
-	trap 'rm -rf -- "$$runtime"' EXIT
-	XDG_RUNTIME_DIR="$$runtime" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=generic QT_QUICK_BACKEND=software build/applet-load "$(CURDIR)/src/plasma-applet/contents/ui/main.qml"
-	bash tests/applet-cache.sh
 srpm: validate
 	top="$$(realpath -m "$(outdir)/rpmbuild")"
 	mkdir -p "$$top"/{BUILD,BUILDROOT,RPMS,SRPMS,SOURCES,SPECS}

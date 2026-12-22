@@ -9,64 +9,9 @@ Image composition controls display-manager activation and first-account setup.
 it. Default DNF weak-dependency handling installs it with KDE, while removing
 the browser no longer requires removal of the KDE meta package. Browser data
 and original Fedora packages are not modified by this metadata change.
-25 October 2026: source revision 23 requests explicit JSON from Control 2.0 and
-uses the canonical CDC/USB-role commands. The dependency/conflict pair requires
-the matching CLI/client cohort while preserving separate widget removal. Host
-command/schema and QML checks are separate from native packaging and tablet use.
 
-Chromium is recommended by default and can be removed while retaining the KDE
-meta package. This preserves the packaging correction in release 19.
-
-25 October 2026: source release `1.0.0-22` requires Control 1.13.0. Torch on/off
-and brightness use fixed unprivileged client commands. The 1–100 slider shows
-the requested percentage separately from the two physical lit steps. The
-separate widget package remains a removable KDE recommendation and is excluded
-from the GNOME selection. QML loading and command/schema fixtures pass on the host;
-signed package and tablet acceptance remain separate.
-
-25 October 2026: source release `1.0.0-21` requires Control 1.12.0. Regular
-RGB color/brightness controls are removed. One **Test colors** button requests
-the kernel's ten-second color transition without sudo or pkexec. It remains
-unavailable without the matched kernel device and confined service. Torch
-brightness is retained. The actual applet component and cache check pass on
-the host; no new RPM or tablet result is claimed for this source revision.
-
-25 October 2026: source release `1.0.0-20` requires Control 1.11.0. The widget
-adds a 0–100 torch brightness dialog and RGB components/brightness with a color
-preview. Apply sends one validated backend request. Percentages stay within
-the retained limits; hardware torch steps are 0/50/100. No package or tablet
-result is claimed for this source revision.
-
-25 October 2026: release `1.0.0-17` requires Control 1.10.2 with corrected
-original LED-class provider discovery and the bounded, suspend-aware supervisor.
-
-25 October 2026: release `1.0.0-16` requires Control 1.10.1 so the flashlight
-supervisor includes sleep ordering and a suspend-aware deadline.
-
-25 October 2026: release `1.0.0-15` adds a bounded flashlight switch and low-duty
-red/green/blue/off controls as clients of Control 1.10.0. Missing exact kernel
-providers keep the rows unavailable. The widget performs no hardware writes.
-
-24 October 2026: release `1.0.0-14` gives QML sources a distinct reproducible
-timestamp for each monotonic RPM revision. This invalidates Qt's older disk
-cache after an update. The package check covers the cached invalid-to-corrected
-transition as well as the actual applet component.
-
-24 October 2026: release `1.0.0-13` fixes widget loading on the original
-Fedora Qt 6.11 stack by sizing the USB confirmation dialog instead of its
-label's read-only implicit width. The package check and source CI compile
-the actual applet QML component with original Plasma imports. This check
-does not create the widget or invoke device commands; tablet presentation
-and physical controls remain separate validation.
-
-24 October 2026: `uke-kde-plasma-meta` recommends the separate
-`uke-plasma-controls` RPM. The Uke Tablet Controls entry appears in the original
-Plasma system tray. Every device request goes through `uke-control`; the applet
-contains no hardware backend. The recommendation installs by default with KDE
-and can be removed with `sudo dnf remove uke-plasma-controls` while retaining
-the KDE meta package. Default DNF weak-dependency policy respects prior removal.
-No GNOME dependency or integration is installed. Tablet UI acceptance remains
-separate from package and host checks.
+Uke Control Qt 1.82.0 and later supply the Plasma widget. The existing
+tray entry keeps its identifier when the Plasma profile is upgraded.
 
 `uke-desktop-metas` records the console-first desktop policy. The optional
 `uke-kde-plasma-meta` selects original Fedora Rawhide AArch64 Plasma applications.

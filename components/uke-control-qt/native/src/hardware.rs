@@ -187,13 +187,26 @@ impl Policy {
 
 #[no_mangle]
 pub extern "C" fn uke_qt_hardware_policy_start(dsc: bool, enabled: bool) -> Launch {
-    let policy = if dsc { Policy::Dsc } else { Policy::Cpu };
+    start_policy(if dsc { Policy::Dsc } else { Policy::Cpu }, enabled, false)
+}
+
+#[no_mangle]
+pub extern "C" fn uke_qt_tray_sleep(enabled: bool) -> Launch {
+    start_policy(Policy::Cpu, enabled, true)
+}
+
+fn start_policy(policy: Policy, enabled: bool, tray: bool) -> Launch {
     let root = Path::new("/");
     if !policy.admitted(&policies(root, false)) {
         return Launch::refused();
     }
     Launch::start("uke-hardware-policy", async move {
-        if exit_status(policy.command(enabled), None).await.is_ok_and(|status| status.success())
+        let command = if tray {
+            let mut command = crate::setting_actions::quick_command("cpu");
+            command.arg(if enabled { "on" } else { "off" });
+            command
+        } else { policy.command(enabled) };
+        if exit_status(command, None).await.is_ok_and(|status| status.success())
             && policy.confirmed(&policies(root, false), enabled)
         {
             Outcome::Confirmed

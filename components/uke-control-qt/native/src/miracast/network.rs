@@ -7,7 +7,7 @@ use ashpd::zbus::{
     zvariant::{OwnedObjectPath, OwnedValue, Value}, Connection, MatchRule, Message, MessageStream,
 };
 use futures_util::{stream::FuturesUnordered, StreamExt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, CStr};
 use std::io;
 use std::net::Ipv4Addr;
@@ -158,9 +158,15 @@ async fn scan(shared: &Shared, mut cancelled: oneshot::Receiver<()>) -> Notice {
             .path(device.as_str()).interface(WIFI_P2P).build().map_err(|_| Notice::StartFailed)?;
         let signals = MessageStream::for_match_rule(rule, &bus.connection, None).await
             .map_err(|_| Notice::StartFailed)?;
-        Ok::<_, Notice>((bus, device, signals))
+        // Some sinks publish their WFD information after PeerAdded.
+        let rule = MatchRule::builder().msg_type(Type::Signal).sender(bus.owner.as_str())
+            .path_namespace(PEERS.trim_end_matches('/')).interface(PROPERTIES)
+            .member("PropertiesChanged").arg(0, PEER).build().map_err(|_| Notice::StartFailed)?;
+        let changes = MessageStream::for_match_rule(rule, &bus.connection, None).await
+            .map_err(|_| Notice::StartFailed)?;
+        Ok::<_, Notice>((bus, device, signals, changes))
     };
-    let (bus, device, signals) = tokio::select! {
+    let (bus, device, signals, changes) = tokio::select! {
         biased;
         _ = &mut cancelled => return Notice::Finished,
         result = setup => match result {
@@ -185,7 +191,7 @@ async fn scan(shared: &Shared, mut cancelled: oneshot::Receiver<()>) -> Notice {
         })
     });
     let notice = if let Some(generation) = generation {
-        observe(shared, &bus, &device, generation, signals, &mut cancelled).await
+        observe(shared, &bus, &device, generation, signals, changes, &mut cancelled).await
     } else {
         Notice::StartFailed
     };
@@ -200,7 +206,7 @@ async fn scan(shared: &Shared, mut cancelled: oneshot::Receiver<()>) -> Notice {
 
 async fn observe(
     shared: &Shared, bus: &Bus, device: &OwnedObjectPath, generation: u64,
-    mut signals: MessageStream, cancelled: &mut oneshot::Receiver<()>,
+    mut signals: MessageStream, mut changes: MessageStream, cancelled: &mut oneshot::Receiver<()>,
 ) -> Notice {
     let deadline = tokio::time::sleep(Duration::from_secs(FIND_SECONDS as u64));
     tokio::pin!(deadline);
@@ -217,7 +223,10 @@ async fn observe(
         _ = &mut *cancelled => return Notice::Finished,
         peers = bus.read_peers(device) => peers,
     };
-    for peer in peers.into_iter().take(MAX_PEERS) { queue(peer, &replies); }
+    let mut known = HashSet::new();
+    for peer in peers.into_iter().take(MAX_PEERS) {
+        if numbered_path(peer.as_str(), PEERS) && known.insert(peer.clone()) { queue(peer, &replies); }
+    }
     loop {
         tokio::select! {
             biased;
@@ -229,13 +238,29 @@ async fn observe(
                 let Some(member) = header.member() else { continue };
                 let Ok(path) = signal.body().deserialize::<OwnedObjectPath>() else { continue };
                 match member.as_str() {
-                    "PeerAdded" => queue(path, &replies),
+                    "PeerAdded" if numbered_path(path.as_str(), PEERS) && known.len() < MAX_PEERS => {
+                        known.insert(path.clone());
+                        queue(path, &replies);
+                    }
                     "PeerRemoved" => {
+                        known.remove(&path);
                         if shared.results.lock().is_ok_and(|mut result| result.peers.remove(path.as_str())) {
                             shared.notify(Notice::Receivers);
                         }
                     }
                     _ => {}
+                }
+            }
+            change = changes.next() => {
+                let Some(Ok(change)) = change else { return Notice::StartFailed };
+                let header = change.header();
+                let Some(path) = header.path() else { continue };
+                // Ignore other adapters, removed peers and frequent signal-strength updates.
+                let Some(peer) = known.iter().find(|peer| peer.as_str() == path.as_str()) else { continue };
+                let Ok((_, fields, invalid)) = change.body()
+                    .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>() else { continue };
+                if fields.keys().chain(&invalid).any(|key| matches!(key.as_str(), "Name" | "WfdIEs")) {
+                    queue(peer.clone(), &replies);
                 }
             }
             Some((path, token, data)) = replies.next(), if !replies.is_empty() => {
@@ -373,7 +398,7 @@ fn address_for(interface: &str) -> Option<(Ipv4Addr, u8)> {
 
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LinkStatus { Pending, Ready, ActivationFailed, NoAddress, Lost, Cancelled }
+enum LinkStatus { Pending, Ready, ActivationFailed, NoAddress, Lost, Cancelled, NegotiationTimeout }
 
 #[repr(C)]
 pub struct LinkEvent {
@@ -382,9 +407,10 @@ pub struct LinkEvent {
     prefix: i32,
 }
 
-fn state_event(state: u32, previous: u32) -> LinkStatus {
+fn state_event(state: u32, previous: u32, reason: u32) -> LinkStatus {
     match state {
         100 => LinkStatus::Ready, // NM_DEVICE_STATE_ACTIVATED
+        120 if previous == 50 && reason == 11 => LinkStatus::NegotiationTimeout,
         120 => LinkStatus::Lost, // NM_DEVICE_STATE_FAILED
         30 if previous > 30 => LinkStatus::Lost, // NM_DEVICE_STATE_DISCONNECTED
         _ => LinkStatus::Pending,
@@ -440,7 +466,7 @@ async fn link(
     let active_state = bus.call(target.device.as_str(), PROPERTIES, "Get", &(DEVICE, "State")).await
         .and_then(|answer| answer.body().deserialize::<OwnedValue>().ok())
         .and_then(|state| u32::try_from(state).ok()).unwrap_or_default();
-    let mut event = state_event(active_state, 0);
+    let mut event = state_event(active_state, 0, 0);
     let mut announced = false;
     let terminal = loop {
         match event {
@@ -456,7 +482,7 @@ async fn link(
                 events.push(LinkEvent { status: LinkStatus::Ready, address: address.into(), prefix: prefix.into() }, |_| false);
                 announced = true;
             }
-            LinkStatus::Lost => break LinkStatus::Lost,
+            LinkStatus::Lost | LinkStatus::NegotiationTimeout => break event,
             _ => {}
         }
         event = tokio::select! {
@@ -469,7 +495,7 @@ async fn link(
             },
             state = states.next() => match state {
                 Some(Ok(message)) => message.body().deserialize::<(u32, u32, u32)>()
-                    .map_or(LinkStatus::Pending, |(state, previous, _)| state_event(state, previous)),
+                    .map_or(LinkStatus::Pending, |(state, previous, reason)| state_event(state, previous, reason)),
                 _ => break LinkStatus::Lost,
             },
         };
@@ -563,10 +589,12 @@ mod tests {
 
     #[test]
     fn only_recognizes_activated_or_lost_devices() {
-        assert_eq!(state_event(100, 70), LinkStatus::Ready);
-        assert_eq!(state_event(120, 60), LinkStatus::Lost);
-        assert_eq!(state_event(30, 100), LinkStatus::Lost);
-        assert_eq!(state_event(30, 20), LinkStatus::Pending);
-        assert_eq!(state_event(70, 60), LinkStatus::Pending);
+        assert_eq!(state_event(100, 70, 0), LinkStatus::Ready);
+        assert_eq!(state_event(120, 50, 11), LinkStatus::NegotiationTimeout);
+        assert_eq!(state_event(120, 50, 0), LinkStatus::Lost);
+        assert_eq!(state_event(120, 60, 0), LinkStatus::Lost);
+        assert_eq!(state_event(30, 100, 0), LinkStatus::Lost);
+        assert_eq!(state_event(30, 20, 0), LinkStatus::Pending);
+        assert_eq!(state_event(70, 60, 0), LinkStatus::Pending);
     }
 }

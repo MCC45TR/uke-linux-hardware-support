@@ -2,6 +2,7 @@
 #pragma once
 
 #include "native.hpp"
+#include <QElapsedTimer>
 #include <QObject>
 #include <QSocketNotifier>
 #include <QVariantList>
@@ -25,7 +26,7 @@ public:
   bool sharing() const { return sender_ != nullptr; }
 
   void start();
-  bool connectReceiver(const QString &peer, const QString &mode);
+  bool connectReceiver(const QString &peer, const QString &mode, const QString &file = {});
   Q_INVOKABLE void stop();
   Q_INVOKABLE void disconnectReceiver();
   static bool isAvailableSink(const QByteArray &informationElements);
@@ -43,6 +44,9 @@ private:
 
   std::unique_ptr<UkeQtMiracastScan, decltype(&uke_qt_miracast_scan_drop)> scan_{nullptr, uke_qt_miracast_scan_drop};
   std::unique_ptr<QSocketNotifier> scanNotifier_;
+  QElapsedTimer connectionTime_;
+  bool linkReady_ = false;
+  bool sourceReady_ = false;
   QString receiverPath_;
   QString status_;
   std::uint64_t senderGeneration_ = 0;

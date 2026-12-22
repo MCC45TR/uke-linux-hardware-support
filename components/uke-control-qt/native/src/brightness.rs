@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+mod profile;
+mod live;
 use crate::task_io::Events;
 use ashpd::zbus::{
     fdo::DBusProxy, message::Type, names::OwnedUniqueName, zvariant::OwnedValue,

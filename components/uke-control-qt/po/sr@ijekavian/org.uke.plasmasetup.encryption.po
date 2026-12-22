@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: sr@ijekavian\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Спреман"
+
+msgid "Not ready"
+msgstr "Није спреман"
+
+msgid "Unknown"
+msgstr "Непознато"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Држите таблет укључен док се шифровање не заврши."
+
+msgid "Battery"
+msgstr "Батерија"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · најмање %2%"
+
+msgid "External power"
+msgstr "Спољна снага"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Место за покретање %1"
+
+msgid "Boot approval"
+msgstr "Одобрење за покретање"
+
+msgid "Linux storage"
+msgstr "Линук складиште"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Провера захтева…"
+
+msgid "Check requirements again"
+msgstr "Поново проверите захтеве"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Хардверски кључ откључава Линук при покретању. Са откључаним боотлоадером, други систем то може затражити."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Сачувајте тренутну лозинку налога за опоравак диска, чак и ако је промените касније."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Сачувајте ову лозинку за опоравак. Користите најмање %1 знакова."
+
+msgid "Recovery password"
+msgstr "Лозинка за опоравак"
+
+msgid "Confirm recovery password"
+msgstr "Потврдите лозинку за опоравак"
+
+msgid "Passwords must match"
+msgstr "Лозинке се морају подударати"
+
+msgid "Cancel encryption"
+msgstr "Откажите шифровање"
+
+msgid "Encrypt after setup"
+msgstr "Шифрујте након подешавања"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Шифровање није могло да се закаже. Проверите услове и покушајте поново."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Завршите подешавање у року од пет минута. Таблет ће се поново покренути да би шифровао диск."
+
+msgid "Set up later"
+msgstr "Подесите касније"
+
+msgid "Weak"
+msgstr "Слаба"
+
+msgid "Medium"
+msgstr "Средња"
+
+msgid "Strong"
+msgstr "Јака"

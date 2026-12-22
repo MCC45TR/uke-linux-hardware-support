@@ -232,7 +232,7 @@ pub unsafe extern "C" fn uke_qt_display_profiles(name: *const u8, name_len: usiz
 
 #[no_mangle]
 pub extern "C" fn uke_qt_display_live_vrr() -> bool {
-    attribute(Path::new("/sys/module/msm/parameters/o82_vrr_floor_api"), b"1")
+    Path::new("/sys/class/misc/uke-keyboard-panel/vrr_floor").is_file()
 }
 
 /// # Safety
@@ -277,6 +277,26 @@ pub extern "C" fn uke_qt_display_wet_touch_start(enabled: bool) -> Launch {
 }
 
 pub type Probe = Worker<ProfileResult>;
+
+#[no_mangle]
+pub extern "C" fn uke_qt_quick_setting_start(kind: u32, value: u32) -> Launch {
+    use crate::setting_actions::quick_command;
+    let toggle = if value == 1 { "on" } else { "off" };
+    let (mut command, argument) = match (kind, value) {
+        (0, 0 | 1) => (quick_command("night"), toggle.to_owned()),
+        (1, 30..=143) => (quick_command("vrr"), value.to_string()),
+        (2, 0 | 1) => (quick_command("wet"), value.to_string()),
+        (3, 0 | 1) => (quick_command("automatic"), toggle.to_owned()),
+        (5, 0..=1439) => (quick_command("night"), format!("{:02}:{:02}", value / 60, value % 60)),
+        (5, 1440) => (quick_command("night"), "alarm".to_owned()),
+        (5, 1441) => (quick_command("night"), "learn".to_owned()),
+        (6, 0..=200) => (quick_command("warmth"), value.to_string()),
+        (4, 0..=6) => (quick_command("strength"), value.to_string()),
+        _ => return Launch::refused(),
+    };
+    command.arg(argument);
+    Launch::start("uke-quick-setting", applied(command, Duration::from_secs(150)))
+}
 
 /// # Safety
 /// The name must point to its stated length. Home is NUL-terminated.

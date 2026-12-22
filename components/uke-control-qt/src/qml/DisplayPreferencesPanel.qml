@@ -272,8 +272,7 @@ TileGrid {
         }
         FormCard.FormButtonDelegate {
             text: i18n("Minimum variable refresh rate")
-            description: panel.reading.liveVrr ? i18n("Change the driver’s refresh floor while the display is running.")
-                                               : i18n("The current display driver applies the saved minimum on the next boot.")
+            description: i18n("The current display driver applies the saved minimum on the next boot.")
             enabled: !backend.readOnly && (panel.settings.topic.changes || []).some(item => item.id === "display.vrr-set")
             onClicked: panel.appWindow.openGuide("display.vrr-set")
         }

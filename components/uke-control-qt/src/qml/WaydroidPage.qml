@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 FormCard.FormCardPage {
+    background: PageSurface {}
     id: page
     objectName: "waydroidPage"
     required property var appWindow

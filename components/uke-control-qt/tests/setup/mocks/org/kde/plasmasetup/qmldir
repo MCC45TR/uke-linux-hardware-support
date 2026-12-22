@@ -1,0 +1,2 @@
+module org.kde.plasmasetup
+singleton AccountController 1.0 AccountController.qml

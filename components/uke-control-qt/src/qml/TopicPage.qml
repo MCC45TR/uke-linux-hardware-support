@@ -6,10 +6,12 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 
 FormCard.FormCardPage {
+    background: PageSurface {}
     id: page
     objectName: "topicPage"
     required property var appWindow
     required property string topicId
+    property bool firstFace: false
     readonly property var settings: backend.settings
     readonly property var information: settings.information
     readonly property bool isCharging: topicId === "charging"
@@ -258,7 +260,7 @@ FormCard.FormCardPage {
                     FormCard.FormButtonDelegate {
                         objectName: "usbDeveloperStart"
                         text: i18n("Start serial session")
-                        enabled: developerPanel.developer.available && developerPanel.developer.readyToStart && !developerPanel.developer.busy && !backend.readOnly
+                        enabled: developerPanel.developer.available && developerPanel.developer.readyToStart && !developerPanel.developer.busy && !backend.readOnly && !page.settings.usbProtection.chargeOnly
                         onClicked: page.settings.setUsbDeveloper(true)
                     }
                     FormCard.FormButtonDelegate {
@@ -302,6 +304,7 @@ FormCard.FormCardPage {
         active: page.topicId === "face-unlock"
         sourceComponent: Component {
             FaceUnlockPanel {
+                enrollOnReady: page.firstFace
                 settings: page.settings
                 readOnly: backend.readOnly || backend.simulation
             }

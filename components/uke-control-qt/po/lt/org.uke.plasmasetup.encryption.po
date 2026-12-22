@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: lt\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Paruošta"
+
+msgid "Not ready"
+msgstr "Nepasiruošęs"
+
+msgid "Unknown"
+msgstr "Nežinoma"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Laikykite planšetinį kompiuterį prijungtą, kol baigsis šifravimas."
+
+msgid "Battery"
+msgstr "Baterija"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · minimalus %2%"
+
+msgid "External power"
+msgstr "Išorinė galia"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Įkrovos lizdas %1"
+
+msgid "Boot approval"
+msgstr "Įkrovos patvirtinimas"
+
+msgid "Linux storage"
+msgstr "Linux saugykla"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Tikrinami reikalavimai…"
+
+msgid "Check requirements again"
+msgstr "Dar kartą patikrinkite reikalavimus"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Aparatinės įrangos raktas atrakina „Linux“ paleidžiant. Jei įkrovos įkroviklis yra atrakintas, kita sistema gali to paprašyti."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Išsaugokite dabartinės paskyros slaptažodį, kad galėtumėte atkurti diską, net jei vėliau jį pakeisite."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Išsaugokite šį atkūrimo slaptažodį. Naudokite bent %1 simbolius."
+
+msgid "Recovery password"
+msgstr "Atkūrimo slaptažodis"
+
+msgid "Confirm recovery password"
+msgstr "Patvirtinkite atkūrimo slaptažodį"
+
+msgid "Passwords must match"
+msgstr "Slaptažodžiai turi sutapti"
+
+msgid "Cancel encryption"
+msgstr "Atšaukti šifravimą"
+
+msgid "Encrypt after setup"
+msgstr "Užšifruoti po sąrankos"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Šifravimo suplanuoti nepavyko. Patikrinkite reikalavimus ir bandykite dar kartą."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Užbaikite sąranką per penkias minutes. Planšetinis kompiuteris bus paleistas iš naujo, kad būtų užšifruotas diskas."
+
+msgid "Set up later"
+msgstr "Nustatykite vėliau"
+
+msgid "Weak"
+msgstr "Silpnas"
+
+msgid "Medium"
+msgstr "Vidutinis"
+
+msgid "Strong"
+msgstr "Stiprus"

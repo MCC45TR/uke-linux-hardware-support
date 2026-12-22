@@ -803,6 +803,9 @@ void Settings::stopReads() {
   emit changed();
 }
 void Settings::close() {
+  ++sensorPage_;
+  sensorSnapshotReady_ = false;
+  sensorSamples_.clear();
   ++displayPlanScenarioSerial_;
   displayPlanScenario_ = {};
   displayPlanConnectors_.clear();

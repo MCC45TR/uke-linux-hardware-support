@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt\n"
+"Language: sr@ijekavianlatin\n"
+"PO-Revision-Date: 2026-12-19 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Ready"
+msgstr "Spreman"
+
+msgid "Not ready"
+msgstr "Nije spreman"
+
+msgid "Unknown"
+msgstr "Nepoznato"
+
+msgid "Keep the tablet plugged in until encryption finishes."
+msgstr "Držite tablet uključen dok se šifrovanje ne završi."
+
+msgid "Battery"
+msgstr "Baterija"
+
+#, kde-format
+msgid "%1% · minimum %2%"
+msgstr "%1% · najmanje %2%"
+
+msgid "External power"
+msgstr "Spoljna snaga"
+
+#, kde-format
+msgid "Boot slot %1"
+msgstr "Mesto za pokretanje %1"
+
+msgid "Boot approval"
+msgstr "Odobrenje za pokretanje"
+
+msgid "Linux storage"
+msgstr "Linuk skladište"
+
+#, kde-format
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Checking requirements…"
+msgstr "Provera zahteva…"
+
+msgid "Check requirements again"
+msgstr "Ponovo proverite zahteve"
+
+msgid "The hardware key unlocks Linux at startup. With an unlocked bootloader, another system can request it."
+msgstr "Hardverski ključ otključava Linuk pri pokretanju. Sa otključanim bootloaderom, drugi sistem to može zatražiti."
+
+msgid "Save your current account password for disk recovery, even if you change it later."
+msgstr "Sačuvajte trenutnu lozinku naloga za oporavak diska, čak i ako je promenite kasnije."
+
+#, kde-format
+msgid "Save this recovery password. Use at least %1 characters."
+msgstr "Sačuvajte ovu lozinku za oporavak. Koristite najmanje %1 znakova."
+
+msgid "Recovery password"
+msgstr "Lozinka za oporavak"
+
+msgid "Confirm recovery password"
+msgstr "Potvrdite lozinku za oporavak"
+
+msgid "Passwords must match"
+msgstr "Lozinke se moraju podudarati"
+
+msgid "Cancel encryption"
+msgstr "Otkažite šifrovanje"
+
+msgid "Encrypt after setup"
+msgstr "Šifrujte nakon podešavanja"
+
+msgid "Encryption could not be scheduled. Check the requirements and try again."
+msgstr "Šifrovanje nije moglo da se zakaže. Proverite uslove i pokušajte ponovo."
+
+msgid "Finish setup within five minutes. The tablet will restart to encrypt the disk."
+msgstr "Završite podešavanje u roku od pet minuta. Tablet će se ponovo pokrenuti da bi šifrovao disk."
+
+msgid "Set up later"
+msgstr "Podesite kasnije"
+
+msgid "Weak"
+msgstr "Slaba"
+
+msgid "Medium"
+msgstr "Srednja"
+
+msgid "Strong"
+msgstr "Jaka"

@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.99.1\n"
+"Language: tr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Şarj, el feneri, ekran ve USB"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Önce USB aksesuarlarını çıkarın ve USB seri oturumlarını kapatın."
+
+msgid "Could not confirm the change."
+msgstr "Değişiklik doğrulanamadı."
+
+msgid "Charge limits"
+msgstr "Şarj sınırları"
+
+msgid "Apply charge limits"
+msgstr "Şarj sınırlarını uygula"
+
+msgid "Start at %1"
+msgstr "Başlangıç %1"
+
+msgid "Stop at %1"
+msgstr "Bitiş %1"
+
+msgid "%1%"
+msgstr "%%1"
+
+msgid "Flashlight"
+msgstr "El feneri"
+
+msgid "Off"
+msgstr "Kapalı"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "Automatic rotation"
+msgstr "Otomatik döndürme"
+
+msgid "Only in tablet mode"
+msgstr "Yalnızca tablet modunda"
+
+msgid "Automatic brightness"
+msgstr "Otomatik parlaklık"
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Beyaz dengesini ortam ışığına göre ayarla"
+
+msgid "USB data"
+msgstr "USB veri bağlantısı"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Kapalıyken USB yalnızca tableti şarj eder."
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo klavye bağlı"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen bağlı"
+
+msgid "Night charging"
+msgstr "Gece şarjı"
+
+msgid "True Tone strength"
+msgstr "True Tone yoğunluğu"
+
+msgid "Wet touch filter"
+msgstr "Islak dokunma filtresi"
+
+msgid "Minimum VRR"
+msgstr "Minimum VRR"
+
+msgid "Live change unavailable"
+msgstr "Anlık ayar desteklenmiyor"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minimum VRR (Hz)"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "Apply without restarting"
+msgstr "Yeniden başlatmadan uygula"
+
+msgid "Block new USB devices when locked"
+msgstr "USB kilit koruması"
+
+msgid "USB serial (developer)"
+msgstr "USB seri bağlantısı (geliştirici)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Seri bağlantı için tableti USB cihaz modunda bilgisayara bağlayın."
+
+msgid "Disconnect Miracast"
+msgstr "Miracast bağlantısını kes"
+
+msgid "Stop searching"
+msgstr "Aramayı durdur"
+
+msgid "Find Miracast displays"
+msgstr "Miracast ekranlarını ara"
+
+msgid "Searching for displays…"
+msgstr "Ekranlar aranıyor…"
+
+msgid "Extend desktop"
+msgstr "Masaüstünü genişlet"
+
+msgid "Disable fast cores during sleep"
+msgstr "Uykuda performans çekirdeklerini kapat"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Variable refresh rate"
+msgstr "Değişken yenileme hızı"
+
+msgid "Automatic"
+msgstr "Otomatik"
+
+msgid "Always"
+msgstr "Her zaman"
+
+msgid "Unavailable"
+msgstr "Kullanılamıyor"
+
+msgid "Finish charging by"
+msgstr "Şarj bitiş saati"
+
+msgid "Hour"
+msgstr "Saat"
+
+msgid "Minute"
+msgstr "Dakika"
+
+msgid "Use this time"
+msgstr "Bu saati kullan"
+
+msgid "Use alarm"
+msgstr "Alarma göre ayarla"
+
+msgid "Learn"
+msgstr "Öğren"
+
+msgid "Target time %1"
+msgstr "Hedef saat %1"
+
+msgid "Uses your charging history."
+msgstr "Şarj geçmişiniz kullanılıyor."
+
+msgid "Next alarm %1"
+msgstr "Sonraki alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Önümüzdeki 12 saatte alarm yok. Şarj geçmişiniz kullanılıyor."
+
+msgid "Send desktop"
+msgstr "Masaüstü gönder"
+
+msgid "Send media"
+msgstr "Medya gönder"
+
+msgid "Share a player window and system audio"
+msgstr "Oynatıcı penceresini ve sistem sesini paylaş"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Önce ekranı, ardından cihazdaki bir ses veya video dosyasını seçin."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Tablet ekranını klavyeye çevir"
+
+msgid "Check the external display and keyboard mode."
+msgstr "Harici ekranı ve klavye modunu kontrol edin."
+
+msgid "Set a manual finish time"
+msgstr "Bitiş saatini elle ayarla"
+
+msgid "Cool"
+msgstr "Soğuk"
+
+msgid "Warm"
+msgstr "Sıcak"
+
+msgid "Manual warmth"
+msgstr "Elle renk sıcaklığı ayarı"
+
+msgid "Reset warmth"
+msgstr "Renk sıcaklığını sıfırla"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Çalışmanızı kaydedip Plasma oturumunu kapatın. Klavye ve dokunmatik yüzeyi kullanmak için yeniden oturum açın."
+
+msgid "Automatic brightness profile"
+msgstr "Otomatik parlaklık profili"
+
+msgid "Dim"
+msgstr "Soluk"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Parlak"
+
+msgid "Another brightness change is pending."
+msgstr "Başka bir parlaklık değişikliği bekliyor."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Parlaklık profilleri kullanılamıyor."
+
+msgid "Turbo charging"
+msgstr "Turbo şarj"
+
+msgid "Fast charging"
+msgstr "Hızlı şarj"
+
+msgid "Standard charging"
+msgstr "Standart şarj"
+
+msgid "Trickle charging"
+msgstr "Düşük akımla şarj"
+
+msgid "Charging speed unknown"
+msgstr "Şarj oluyor, hız bilinmiyor"
+
+msgid "Fully charged"
+msgstr "Tam dolu"
+
+msgid "On battery"
+msgstr "Pille çalışıyor"
+
+msgid "Not charging"
+msgstr "Şarj olmuyor"
+
+msgid "Charging mode unavailable"
+msgstr "Şarj modu bilgisi yok"

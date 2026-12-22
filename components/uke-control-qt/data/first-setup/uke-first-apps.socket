@@ -1,0 +1,12 @@
+[Unit]
+Description=First-run Plasma application selection
+ConditionPathExists=!/etc/plasma-setup-done
+Before=plasma-setup.service
+
+[Socket]
+ListenSequentialPacket=/run/uke-first-apps.sock
+SocketUser=plasma-setup
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes

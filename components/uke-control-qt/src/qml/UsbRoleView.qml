@@ -6,6 +6,36 @@ SettingsSection {
     required property var topicPage
     Layout.fillWidth: true
     heading: i18n("USB data role")
+    id: usbPanel
+    readonly property var protection: backend.settings.usbProtection
+    readonly property bool canEdit: !backend.readOnly && protection.known && !protection.busy
+    Component.onCompleted: backend.settings.loadUsbProtection()
+    FormCard.FormSwitchDelegate {
+        objectName: "usbProtectLocked"
+        text: i18n("Block new USB devices while locked")
+        description: i18n("Keep connected accessories working. USB serial access pauses while locked. Reconnect new accessories after unlocking.")
+        checked: usbPanel.protection.locked === true
+        enabled: usbPanel.canEdit && !usbPanel.protection.chargeOnly
+        onCheckedChanged: {
+            if (enabled && checked !== usbPanel.protection.locked)
+                backend.settings.setUsbProtection(checked, false)
+        }
+    }
+    FormCard.FormSwitchDelegate {
+        objectName: "usbChargeOnly"
+        text: i18n("Charge only")
+        description: i18n("Block USB data even when unlocked. Disconnect accessories first. Charging and power negotiation stay enabled.")
+        checked: usbPanel.protection.chargeOnly === true
+        enabled: usbPanel.canEdit
+        onCheckedChanged: {
+            if (enabled && checked !== usbPanel.protection.chargeOnly)
+                backend.settings.setUsbProtection(usbPanel.protection.locked, checked)
+        }
+    }
+    SettingsNote {
+        visible: !!usbPanel.protection.error
+        text: usbPanel.protection.error || ""
+    }
         SafeText {
             text: backend.settings.usbPolicy.known && backend.settings.usbPolicy.automatic ? i18n("Automatic handling is active") : i18n("Automatic handling has not been verified")
             description: backend.settings.usbPolicy.message
@@ -16,14 +46,14 @@ SettingsSection {
             description: i18n("Read the current role and connection status.")
             icon.name: themeIcons.names["view-refresh"]
             enabled: !backend.settings.busy
-            onClicked: backend.settings.refresh()
+            onClicked: { backend.settings.loadUsbProtection(); backend.settings.refresh() }
         }
         FormCard.FormButtonDelegate {
             objectName: "usbRequestRole"
             text: i18n("Request Host or Device")
             description: i18n("A one-time role request. Active dock storage, Ethernet and displays can prevent a change.")
             icon.name: themeIcons.names["configure"]
-            enabled: !backend.readOnly
+            enabled: !backend.readOnly && !usbPanel.protection.chargeOnly
             onClicked: topicPage.edit("usb.role")
         }
 }
