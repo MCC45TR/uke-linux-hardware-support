@@ -267,3 +267,18 @@ request. The existing idle policy remains active while following, and closing
 the follower or the player releases the refresh session. The follower leaves
 mpv running when detached. Original modes are recovered unless the user has
 changed the display setting outside the session.
+
+## Automatic brightness on DisplayPort monitors
+
+Set `UKE_REAR_ALS_DDC=1` in the display dock session environment to opt in.
+Only active monitors with readable DDC/CI brightness and a unique adapter
+participate. Each keeps its own starting level. A manual change stops
+automatic adjustments for that monitor until it is disconnected.
+
+With the cover open, the front sensor controls the monitor unless the
+tablet lies face down. With the cover closed and the internal display
+disabled, the rear sensor supplies light readings unless the tablet lies
+face up. Unknown posture, a missing reading or two obstructed sensors
+leave the current level unchanged. On kernels with front-priority ambient
+light support, the rear sensor can also notify the session independently
+when the tablet lies face down with the cover open.

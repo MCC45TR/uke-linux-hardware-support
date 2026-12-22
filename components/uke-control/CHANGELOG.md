@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.102.0 — 2026-12-22
+
+Automatic brightness for supported external monitors follows tablet posture
+and cover state. It holds the last level when both sensors are covered.
+
 ## 3.101.0 — 2026-12-22
 
 Match kernel deployment packages by version and architecture. Defer an

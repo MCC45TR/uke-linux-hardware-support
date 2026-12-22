@@ -1,0 +1,38 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.101.0
++%global uke_control_version 3.102.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -661,6 +661,7 @@
+ Source9952: ukectl-update-repair.patch
+ Source9953: ukectl-preflight-recovery.patch
+ Source9954: ukectl-kernel-recovery.patch
++Source9955: ukectl-monitor-posture.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1675,6 +1676,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9952})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9953})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9954})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9955})
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -5948,6 +5950,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.102.0-1
++- Use the exposed light sensor for automatic external monitor brightness.
++- Hold brightness when the cover and table obscure both sensors.
++
+ * Tue Dec 22 2026 Uke Linux Maintainers - 3.101.0-1
+ - Match exact kernel deployment dependencies and protect installed fallback kernels.
+ - Wait for brief updater locks and keep rejected kernels out of automatic staging.
