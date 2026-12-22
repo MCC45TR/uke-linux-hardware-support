@@ -17,6 +17,15 @@
  Requires: uke-firmware(optional-cdsp-boot-v1) = 1
  Provides: uke-control(htp-launcher-v1) = 1
  Requires: glibc-common
+@@ -1703,7 +1704,7 @@
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE181} %{build_ldflags} -o %{_builddir}/uke-psi-background
+ echo 9f0f1e39ef164ac62c88a788d0aad6c850cd90dc7dc50ceeead6e8d398c201a0 "%{SOURCE155}" | sha256sum -c --strict
+ echo 5848514c2b71daa44179328f9051d92ec73797859ce1935ae657b4027a0d5dff "%{SOURCE156}" | sha256sum -c --strict
+-echo da8a335c9a42c12beb3ee15573d254847ba7c6652486978c7ce2d787da3d429b "%{SOURCE157}" | sha256sum -c --strict
++echo 321481cf066629866b843f8ffb17a86b0424bab8c157751517f7be6aabe36c90 "%{SOURCE157}" | sha256sum -c --strict
+ echo cf779090996b5be4d7abc6f153582a9775b701aefe5b14d77a86c1aded617401 "%{SOURCE158}" | sha256sum -c --strict
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=2 -C panic=abort %{SOURCE155} -o %{_builddir}/libwireplumber-module-uke-microphone-policy.so
+ echo 89ec9adee0719bce5bf171cdd6e2b055a8cc2594180b4188b52ce454a51cb3d7 "%{SOURCE153}" | sha256sum -c --strict
 @@ -2795,6 +2796,7 @@
  rustc --edition=2021 --test %{SOURCE155} -o %{_builddir}/wireplumber-microphone-test
  %{_builddir}/wireplumber-microphone-test
