@@ -1,0 +1,834 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index cfd2ae4..31d89ed 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.27.0" date="2026-12-22">
++      <description>
++        <p>Use the rear light sensor to check for flicker on camera start and lighting changes. Manual exposure and anti-flicker choices take priority.</p>
++      </description>
++    </release>
+     <release version="1.26.0" date="2026-12-22">
+       <description>
+         <p>Remember anti-flicker choices for each camera and start with 50 Hz in the Istanbul time zone on supported sensors.</p>
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index 0e4e385..e24448b 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -66,6 +66,17 @@ Kirigami.Dialog {
+                     }
+                 }
+             }
++            QQC2.CheckBox {
++                visible: !!root.frequency.sensorAvailable
++                enabled: !!root.frequency.writable
++                text: i18n("Use the flicker sensor")
++                checked: !!root.frequency.sensorEnabled
++                onToggled: {
++                    root.camera.photoBands = false;
++                    root.frequencyError = !root.camera.setPowerLineFrequency(checked ? -1 : root.frequency.current);
++                    root.frequency = root.camera.powerLineFrequency();
++                }
++            }
+             QQC2.CheckBox {
+                 visible: root.photoMode && !root.camera.frontCamera && root.frequency.current === 0 && !root.frequency.inactive
+                 text: i18n("Automatically reduce bands in photos")
+diff --git a/src/meeting/flicker-fit.h b/src/meeting/flicker-fit.h
+new file mode 100644
+index 0000000..fb8566f
+--- /dev/null
++++ b/src/meeting/flicker-fit.h
+@@ -0,0 +1,124 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <numbers>
++#include <cstddef>
++
++namespace flicker
++{
++// Never infer a local mains frequency. Select only an exposure period that
++// contains a whole number of the observed optical cycles.
++constexpr unsigned periodMode(unsigned optical)
++{
++    return optical == 100 ? 1 : optical == 120 || optical == 360 ? 2 : 0;
++}
++
++constexpr std::array<unsigned, 3> candidates{100, 120, 360};
++
++inline unsigned reported(std::int64_t value)
++{
++    for (auto hz : candidates) {
++        const std::int64_t center = hz * 1000000LL;
++        if (value >= center - 2500000 && value <= center + 2500000)
++            return hz;
++    }
++    return 0;
++}
++
++struct Wave {
++    std::array<std::int32_t, 128> values;
++    std::uint32_t count;
++    std::int32_t hardware, gain;
++    std::uint32_t status;
++    std::uint64_t tick;
++    std::array<std::byte, 488> padding;
++};
++static_assert(sizeof(Wave) == 1024 && offsetof(Wave, tick) == 528);
++
++class Fit {
++public:
++    // Discard the first two gain transients before starting this window.
++    bool add(const Wave &wave)
++    {
++        if (packets >= 36 || !wave.tick || wave.status || wave.count < 50 || wave.count > 72
++            || std::any_of(wave.values.begin() + wave.count, wave.values.end(), [](auto v) { return v != 0; }))
++            return false;
++        if (!packets) {
++            hardware = wave.hardware;
++            gain = wave.gain;
++        } else if (wave.hardware != hardware || wave.gain != gain || wave.tick <= last
++                   || wave.tick - last < 480000 || wave.tick - last > 672000) {
++            return false;
++        }
++        last = wave.tick;
++        auto &window = windows[packets / 18];
++        if (!window.n) window.start = last;
++        window.end = last;
++        window.beforeLast = window.n;
++        for (unsigned i = 0; i < wave.count; ++i) {
++            if (wave.values[i] < 0 || wave.values[i] >= 4095000) return false;
++            window.samples[window.n++] = wave.values[i];
++        }
++        ++packets;
++        return true;
++    }
++
++    unsigned confirm(unsigned optical) const
++    {
++        if (packets != 36 || !periodMode(optical)) return 0;
++        for (const auto &window : windows)
++            if (!window.matches(optical)) return 0;
++        return optical;
++    }
++
++private:
++    struct Window {
++        std::array<std::int32_t, 18 * 72> samples{};
++        unsigned n = 0, beforeLast = 0;
++        std::uint64_t start = 0, end = 0;
++
++        bool matches(unsigned optical) const
++        {
++            // SSC report ticks provide a consistency check on the firmware
++            // estimate, not an independent optical clock calibration.
++            if (end <= start || !beforeLast) return false;
++            const double rate = 19200000. * beforeLast / (end - start);
++            if (rate < 1900 || rate > 2100) return false;
++            double mean = 0, energy = 0;
++            for (unsigned i = 0; i < n; ++i) mean += samples[i];
++            mean /= n;
++            for (unsigned i = 0; i < n; ++i) {
++                const double v = samples[i] - mean;
++                energy += v*v;
++            }
++            if (mean <= 0 || energy < n * mean * mean * .0001) return false;
++            auto power = [&](double hz) {
++                const double step = 2 * std::numbers::pi * hz / rate;
++                const double c = std::cos(step), s = std::sin(step);
++                double re = 0, im = 0;
++                for (unsigned i = 0; i < n; ++i) {
++                    const double next = re*c - im*s + samples[i] - mean;
++                    im = re*s + im*c;
++                    re = next;
++                }
++                return 2*(re*re + im*im) / (energy*n);
++            };
++            const double support = power(optical);
++            if (support < .055) return false;
++            for (auto other : candidates)
++                if (other != optical && 5*power(other) >= support) return false;
++            for (int offset : {-8, -4, 4, 8})
++                if (5*power(double(optical) + offset) >= support) return false;
++            return true;
++        }
++    };
++    std::array<Window, 2> windows{};
++    unsigned packets = 0;
++    std::uint64_t last = 0;
++    std::int32_t hardware = 0, gain = 0;
++};
++}
+diff --git a/src/meeting/flicker-probe.h b/src/meeting/flicker-probe.h
+new file mode 100644
+index 0000000..2b4c334
+--- /dev/null
++++ b/src/meeting/flicker-probe.h
+@@ -0,0 +1,245 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include "flicker-fit.h"
++
++#include <cerrno>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <fcntl.h>
++#include <linux/iio/buffer.h>
++#include <sys/epoll.h>
++#include <sys/ioctl.h>
++#include <sys/stat.h>
++#include <sys/sysmacros.h>
++#include <systemd/sd-bus.h>
++#include <systemd/sd-event.h>
++#include <unistd.h>
++
++namespace flicker
++{
++// Only the existing system broker accesses the IIO buffer. The client
++// receives a validated optical family, never raw data or a device fd.
++class Probe
++{
++    static constexpr const char *summary[] = {"in_count0","in_count1","in_count2","in_count3","in_count4","in_count5","in_count6"};
++    static constexpr const char *wave[] = {"in_intensity","in_count7","in_count8","in_count9","in_count10","in_count11"};
++    static constexpr const char *types[] = {"le:s32/32X128>>0","le:u32/32>>0","le:s32/32>>0","le:s32/32>>0","le:u32/32>>0","le:u64/64>>0"};
++    std::filesystem::path dir;
++    sd_bus_message *request = nullptr;
++    sd_event_source *input = nullptr, *deadline = nullptr;
++    int buffer = -1;
++    static constexpr const char *journal = "/run/uke-camera-gyro/flicker";
++    sd_event *diagnostic = nullptr;
++    bool owned = false;
++    bool samplingWave = false, enabled = false;
++    unsigned received = 0, optical = 0, armed = 0;
++    Fit fit;
++    std::uint64_t lastStart = 0;
++
++    std::string get(const std::string &name) const
++    {
++        std::ifstream file(dir / name);
++        std::string result;
++        std::getline(file, result);
++        return result;
++    }
++
++    bool set(const std::string &name, bool value) const
++    {
++        std::ofstream file(dir / name);
++        file << (value ? "1\n" : "0\n");
++        file.close();
++        return file && get(name) == (value ? "1" : "0");
++    }
++
++    static std::string element(const char *name) { return std::string("scan_elements/") + name; }
++
++    bool claim()
++    {
++        if (dir.parent_path() != "/sys/bus/iio/devices" || get("name") != "uke-ssc-flicker"
++            || get("in_count_scale") != "0.000001" || get("buffer/watermark") != "1") return false;
++        const int node = open((std::filesystem::path("/dev") / dir.filename()).c_str(),
++                              O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
++        if (node < 0) return false;
++        struct stat info{};
++        int index = 0;
++        const bool ok = fstat(node, &info) == 0 && S_ISCHR(info.st_mode)
++            && get("dev") == std::to_string(major(info.st_rdev)) + ":" + std::to_string(minor(info.st_rdev))
++            && ioctl(node, IIO_BUFFER_GET_FD_IOCTL, &index) == 0;
++        close(node);
++        if (!ok) return false;
++        buffer = index;
++        const auto flags = fcntl(buffer, F_GETFL);
++        return flags >= 0 && fcntl(buffer, F_SETFL, flags | O_NONBLOCK) >= 0;
++    }
++
++    bool idle() const
++    {
++        if (get("buffer/enable") != "0" || get("scan_elements/in_timestamp_en") != "0") return false;
++        for (unsigned i = 0; i < std::size(summary); ++i) {
++            auto name = element(summary[i]);
++            if (get(name+"_en") != "0" || get(name+"_index") != std::to_string(i)
++                || get(name+"_type") != "le:s64/64>>0") return false;
++        }
++        for (unsigned i = 0; i < std::size(wave); ++i) {
++            auto name = element(wave[i]);
++            if (get(name+"_en") != "0" || get(name+"_index") != std::to_string(i+8)
++                || get(name+"_type") != types[i]) return false;
++        }
++        return true;
++    }
++
++    bool disarm()
++    {
++        if (enabled && !set("buffer/enable", false)) return false;
++        enabled = false;
++        while (armed) {
++            if (!set(element((samplingWave ? wave : summary)[armed-1])+"_en", false)) return false;
++            --armed;
++        }
++        return true;
++    }
++
++    bool arm(bool raw)
++    {
++        if (!idle()) return false;
++        if (!owned) {
++            const int marker = open(journal, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
++            if (marker < 0) return false;
++            const auto dev = get("dev");
++            const auto written = write(marker, dev.data(), dev.size());
++            close(marker);
++            if (dev.empty() || written != static_cast<ssize_t>(dev.size())) {
++                unlink(journal);
++                return false;
++            }
++            owned = true;
++        }
++        samplingWave = raw;
++        received = 0;
++        const unsigned count = raw ? std::size(wave) : std::size(summary);
++        const auto names = raw ? wave : summary;
++        while (armed < count) {
++            const auto entry = element(names[armed++]) + "_en";
++            if (!set(entry, true)) return false;
++        }
++        enabled = true;
++        return set("buffer/enable", true);
++    }
++
++    void finish(unsigned result)
++    {
++        input = sd_event_source_unref(input);
++        deadline = sd_event_source_unref(deadline);
++        if (!disarm()) result = 0;
++        else if (owned) {
++            unlink(journal);
++            owned = false;
++        }
++        if (buffer >= 0) close(buffer);
++        buffer = -1;
++        if (diagnostic) {
++            std::printf("optical=%u mode=%u\n", result, periodMode(result));
++            sd_event_exit(diagnostic, result ? 0 : 2);
++            diagnostic = nullptr;
++        }
++        if (request) {
++            sd_bus_reply_method_return(request, "u", result);
++            request = sd_bus_message_unref(request);
++        }
++    }
++
++    static int timedOut(sd_event_source *, std::uint64_t, void *data)
++    {
++        static_cast<Probe *>(data)->finish(0);
++        return 0;
++    }
++
++    bool receive()
++    {
++        std::array<std::int64_t,7> report{};
++        Wave data{};
++        const auto size = samplingWave ? sizeof(data) : sizeof(report);
++        const auto n = read(buffer, samplingWave ? static_cast<void*>(&data) : static_cast<void*>(&report), size);
++        if (n < 0 && (errno == EINTR || errno == EAGAIN)) return true;
++        if (n != static_cast<ssize_t>(size)) return false;
++        ++received;
++        if (!samplingWave) {
++            if (received == 1) return true;
++            const auto hz = reported(report[0]);
++            if (!hz || (optical && optical != hz)) return false;
++            optical = hz;
++            return received < 5 || (disarm() && arm(true));
++        }
++        if (received <= 2) return true;
++        if (!fit.add(data)) return false;
++        if (received == 38) finish(fit.confirm(optical));
++        return true;
++    }
++
++    static int available(sd_event_source *, int, std::uint32_t events, void *data)
++    {
++        auto &self = *static_cast<Probe *>(data);
++        if ((events & (EPOLLERR | EPOLLHUP)) || !self.receive()) self.finish(0);
++        return 0;
++    }
++
++public:
++    ~Probe() { finish(0); }
++    // Recover only our own marked, exclusive buffer after an abnormal exit.
++    bool recover(const std::filesystem::path &path)
++    {
++        if (access(journal, F_OK) < 0) return errno == ENOENT;
++        dir = path;
++        std::ifstream marker(journal);
++        std::string saved;
++        std::getline(marker, saved);
++        if (saved.empty() || saved != get("dev") || !claim()) return false;
++        if (get("scan_elements/in_timestamp_en") != "0") return false;
++        for (auto name : summary)
++            if (get(element(name)+"_en") == "1") ++armed;
++        for (auto name : wave) {
++            if (get(element(name)+"_en") == "1") {
++                if (armed && !samplingWave) { armed = 0; return false; }
++                samplingWave = true;
++                ++armed;
++            }
++        }
++        for (unsigned i = 0; i < armed; ++i) {
++            if (get(element((samplingWave ? wave : summary)[i])+"_en") != "1") {
++                armed = 0;
++                return false;
++            }
++        }
++        enabled = get("buffer/enable") == "1";
++        if (!armed && enabled) { enabled = false; return false; }
++        owned = true;
++        finish(0);
++        return !owned;
++    }
++    void disconnected(std::string_view owner)
++    {
++        if (request && owner == sd_bus_message_get_sender(request)) finish(0);
++    }
++    int start(sd_event *event, sd_bus_message *call, const std::filesystem::path &path)
++    {
++        std::uint64_t now = 0;
++        if (request || buffer >= 0 || armed || enabled || sd_event_now(event, CLOCK_MONOTONIC, &now) < 0
++            || (lastStart && now < lastStart + 4000000)) return -EBUSY;
++        lastStart = now;
++        dir = path;
++        fit = {};
++        optical = 0;
++        if (!claim() || !arm(false)
++            || sd_event_add_io(event, &input, buffer, EPOLLIN, available, this) < 0
++            || sd_event_add_time_relative(event, &deadline, CLOCK_BOOTTIME, 4000000, 10000, timedOut, this) < 0) {
++            finish(0);
++            return -EIO;
++        }
++        if (call) request = sd_bus_message_ref(call);
++        else diagnostic = event;
++        return 1;
++    }
++};
++}
+diff --git a/src/meeting/meeting-gyro-broker.cpp b/src/meeting/meeting-gyro-broker.cpp
+index a17d905..119a78e 100644
+--- a/src/meeting/meeting-gyro-broker.cpp
++++ b/src/meeting/meeting-gyro-broker.cpp
+@@ -4,6 +4,7 @@
+ #include "meeting-media-topology.h"
+ #include "eis-tuning.h"
+ #include "version.h"
++#include "flicker-probe.h"
+ 
+ #include <array>
+ #include <cerrno>
+@@ -29,7 +30,7 @@ constexpr const char *service = "org.senemos.Uke.CameraGyro1";
+ constexpr const char *path = "/org/senemos/Uke/CameraGyro1";
+ constexpr const char *action = "org.senemos.uke.camera-gyro.acquire";
+ 
+-bool authorized(sd_bus_message *call)
++bool authorized(sd_bus_message *call, const char *permission = action)
+ {
+     sd_bus_creds *raw = nullptr;
+     if (sd_bus_query_sender_creds(call, SD_BUS_CREDS_EUID, &raw) < 0) return false;
+@@ -40,7 +41,7 @@ bool authorized(sd_bus_message *call)
+     const int result = sd_bus_call_method(sd_bus_message_get_bus(call), "org.freedesktop.PolicyKit1",
+         "/org/freedesktop/PolicyKit1/Authority", "org.freedesktop.PolicyKit1.Authority", "CheckAuthorization",
+         nullptr, &answer, "(sa{sv})sa{ss}us", "system-bus-name", 1, "name", "s", sd_bus_message_get_sender(call),
+-        action, 0, 0U, "");
++        permission, 0, 0U, "");
+     const std::unique_ptr<sd_bus_message, decltype(&sd_bus_message_unref)> reply(answer, sd_bus_message_unref);
+     int allowed = 0;
+     int challenge = 0;
+@@ -61,7 +62,7 @@ bool fittedBoard()
+     return tablet && soc;
+ }
+ 
+-std::optional<std::filesystem::path> fittedGyro()
++std::optional<std::filesystem::path> fittedSensor(std::string_view wanted = "uke-ssc-gyro")
+ {
+     const std::filesystem::path root("/sys/bus/iio/devices");
+     std::error_code error;
+@@ -74,7 +75,7 @@ std::optional<std::filesystem::path> fittedGyro()
+             || name.find_first_not_of("0123456789", prefix.size()) != std::string::npos) continue;
+         std::ifstream identity(location / "name");
+         std::string sensor;
+-        if (std::getline(identity, sensor) && sensor == "uke-ssc-gyro") {
++        if (std::getline(identity, sensor) && sensor == wanted) {
+             if (result) return {};
+             result = location;
+         }
+@@ -109,12 +110,25 @@ public:
+ 
+     int recover()
+     {
+-        const auto sysfs = fittedGyro();
++        const auto sensor = fittedSensor("uke-ssc-flicker");
++        if (sensor && !m_probe.recover(*sensor)) std::fputs("Flicker recovery unavailable\n", stderr);
++        const auto sysfs = fittedSensor();
+         if (!sysfs) return -ENODEV;
+         const auto device = std::filesystem::path("/dev") / sysfs->filename();
+         return m_lease.recover(sysfs->c_str(), device.c_str());
+     }
+ 
++    static int measure(sd_bus_message *call, void *data, sd_bus_error *error)
++    {
++        auto &self = *static_cast<GyroBroker *>(data);
++        if (!self.m_owner.empty() || self.m_retry) return -EBUSY;
++        if (!authorized(call, "org.senemos.uke.camera-gyro.flicker"))
++            return sd_bus_error_set_const(error, SD_BUS_ERROR_ACCESS_DENIED, "Light metering requires an active local session");
++        const auto sensor = fittedSensor("uke-ssc-flicker");
++        if (!sensor) return -ENODEV;
++        return self.m_probe.start(self.m_event, call, *sensor);
++    }
++
+     static int acquire(sd_bus_message *call, void *data, sd_bus_error *error)
+     {
+         auto &self = *static_cast<GyroBroker *>(data);
+@@ -124,7 +138,7 @@ public:
+         if (!authorized(call))
+             return sd_bus_error_set_const(error, SD_BUS_ERROR_ACCESS_DENIED, "Camera motion requires an active local session");
+         if (!frontCapture(video)) return -ENODEV;
+-        const auto sysfs = fittedGyro();
++        const auto sysfs = fittedSensor();
+         if (!sysfs) return -ENODEV;
+         const auto device = std::filesystem::path("/dev") / sysfs->filename();
+         const auto rate = sd_bus_message_is_method_call(call, service, "AcquireFront416") > 0
+@@ -167,8 +181,10 @@ public:
+         const char *previous = nullptr;
+         const char *next = nullptr;
+         if (sd_bus_message_read(notice, "sss", &name, &previous, &next) > 0
+-            && self.m_owner == name && !*next)
+-            self.stop();
++            && !*next) {
++            self.m_probe.disconnected(name);
++            if (self.m_owner == name) self.stop();
++        }
+         return 0;
+     }
+ 
+@@ -219,6 +235,7 @@ private:
+         return stopped;
+     }
+ 
++    flicker::Probe m_probe;
+     sd_event *m_event;
+     eis::IioGyroLease m_lease{"/run/uke-camera-gyro/lease"};
+     std::string m_owner;
+@@ -240,18 +257,27 @@ int main(int argc, char **argv)
+         std::printf("uke-camera-gyro %s\n", PLASMACAMERA_VERSION_STRING);
+         return 0;
+     }
+-    if (argc != 1) return 2;
++    const bool check = argc == 2 && std::string_view(argv[1]) == "--check-flicker";
++    if (argc != 1 && !check) return 2;
+     if (geteuid() != 0 || !fittedBoard()) return 1;
+     const sd_bus_vtable methods[]{
+         SD_BUS_VTABLE_START(0),
+         SD_BUS_METHOD("Acquire", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_METHOD("AcquireFront416", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_METHOD("Release", "", "", GyroBroker::release, SD_BUS_VTABLE_UNPRIVILEGED),
++        SD_BUS_METHOD("MeasureFlicker", "", "u", GyroBroker::measure, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_VTABLE_END
+     };
+     sd_event *rawEvent = nullptr;
+     if (sd_event_new(&rawEvent) < 0) return 1;
+     const std::unique_ptr<sd_event, decltype(&sd_event_unref)> event(rawEvent, sd_event_unref);
++    if (check) {
++        const auto sensor = fittedSensor("uke-ssc-flicker");
++        if (!sensor) return 1;
++        flicker::Probe probe;
++        if (!probe.recover(*sensor) || probe.start(rawEvent, nullptr, *sensor) < 0) return 1;
++        return sd_event_loop(rawEvent);
++    }
+     sd_bus *rawBus = nullptr;
+     if (sd_bus_open_system(&rawBus) < 0) return 1;
+     const std::unique_ptr<sd_bus, decltype(&sd_bus_close_unref)> bus(rawBus, sd_bus_close_unref);
+diff --git a/src/meeting/org.senemos.Uke.CameraGyro1.conf b/src/meeting/org.senemos.Uke.CameraGyro1.conf
+index 844754c..ceb6e48 100644
+--- a/src/meeting/org.senemos.Uke.CameraGyro1.conf
++++ b/src/meeting/org.senemos.Uke.CameraGyro1.conf
+@@ -11,5 +11,7 @@
+            send_interface="org.senemos.Uke.CameraGyro1" send_member="AcquireFront416"/>
+     <allow send_destination="org.senemos.Uke.CameraGyro1"
+            send_interface="org.senemos.Uke.CameraGyro1" send_member="Release"/>
++    <allow send_destination="org.senemos.Uke.CameraGyro1"
++           send_interface="org.senemos.Uke.CameraGyro1" send_member="MeasureFlicker"/>
+   </policy>
+ </busconfig>
+diff --git a/src/meeting/org.senemos.uke.camera-gyro.policy b/src/meeting/org.senemos.uke.camera-gyro.policy
+index ff39b92..7094095 100644
+--- a/src/meeting/org.senemos.uke.camera-gyro.policy
++++ b/src/meeting/org.senemos.uke.camera-gyro.policy
+@@ -12,4 +12,13 @@
+       <allow_active>yes</allow_active>
+     </defaults>
+   </action>
++  <action id="org.senemos.uke.camera-gyro.flicker">
++    <description>Measure lighting frequency for camera exposure</description>
++    <message>An active local session is required to measure lighting frequency</message>
++    <defaults>
++      <allow_any>no</allow_any>
++      <allow_inactive>no</allow_inactive>
++      <allow_active>yes</allow_active>
++    </defaults>
++  </action>
+ </policyconfig>
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 5f991d5..7d2d8ad 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -18,6 +18,13 @@
+ #include <KConfigGroup>
+ #include <KLocalizedString>
+ #include <QTimeZone>
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++#include <QDBusPendingCallWatcher>
++#include <QDBusPendingReply>
++#include <QDBusConnection>
++#include <QDBusMessage>
++#include "meeting/flicker-fit.h"
++#endif
+ 
+ namespace
+ {
+@@ -49,14 +56,29 @@ KConfigGroup frequencyPreferences()
+ 
+ QVariantMap PlasmaCamera::powerLineFrequency() const
+ {
+-    return kernelPowerLineFrequency(m_cameraId);
++    auto control = kernelPowerLineFrequency(m_cameraId);
++    const auto key = frequencyKey(m_camera, m_cameraId);
++    if (key == QStringLiteral("Rear") && !control.isEmpty()) {
++        control.insert(QStringLiteral("sensorAvailable"), true);
++        control.insert(QStringLiteral("sensorEnabled"), frequencyPreferences().readEntry(key, -1) == -1);
++    }
++    return control;
+ }
+ 
+ bool PlasmaCamera::setPowerLineFrequency(int mode)
+ {
++    const auto key = frequencyKey(m_camera, m_cameraId);
++    if (mode == -1 && key == QStringLiteral("Rear")) {
++        auto preferences = frequencyPreferences();
++        preferences.deleteEntry(key);
++        if (!preferences.sync()) return false;
++        measureFlicker();
++        return true;
++    }
+     if (!setKernelPowerLineFrequency(m_cameraId, mode))
+         return false;
+-    const auto key = frequencyKey(m_camera, m_cameraId);
++    ++m_flickerSerial;
++    m_flickerPrevious = m_flickerApplied = -1;
+     if (key.isEmpty())
+         return true;
+     auto preferences = frequencyPreferences();
+@@ -64,6 +86,52 @@ bool PlasmaCamera::setPowerLineFrequency(int mode)
+     return preferences.sync();
+ }
+ 
++void PlasmaCamera::measureFlicker()
++{
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    const auto serial = ++m_flickerSerial;
++    const auto id = m_cameraId;
++    const auto eligible = [this, serial, id] {
++        return serial == m_flickerSerial && m_active && m_state == State::Running && id == m_cameraId
++            && frequencyKey(m_camera, id) == QStringLiteral("Rear")
++            && !m_settings.isSetExposureTime() && !m_settings.isSetGain() && !m_exposureLocked
++            && m_flashMode == FlashOff && !m_photoBands && !busy() && m_touchFocusState != Focusing;
++    };
++    if (!eligible() || frequencyPreferences().readEntry(QStringLiteral("Rear"), -1) != -1) return;
++    const auto control = kernelPowerLineFrequency(id);
++    const int before = control.value(QStringLiteral("current"), -1).toInt();
++    if (!control.value(QStringLiteral("writable")).toBool() || before < 0 || before >= 3) return;
++    m_flickerCooldown.setRemainingTime(10000, Qt::PreciseTimer);
++    const auto service = QStringLiteral("org.senemos.Uke.CameraGyro1");
++    const auto message = QDBusMessage::createMethodCall(service, QStringLiteral("/org/senemos/Uke/CameraGyro1"),
++                                                        service, QStringLiteral("MeasureFlicker"));
++    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message, 5000), this);
++    const auto age = QDeadlineTimer(5000, Qt::PreciseTimer);
++    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, eligible, before, age, id](QDBusPendingCallWatcher *done) {
++        const QDBusPendingReply<uint> reply = *done;
++        done->deleteLater();
++        if (reply.isError() || age.hasExpired() || !eligible()) return;
++        const int mode = flicker::periodMode(reply.value());
++        if (!mode || before == mode || kernelPowerLineFrequency(id).value(QStringLiteral("current"), -1).toInt() != before) return;
++        if (!setKernelPowerLineFrequency(id, mode)) return;
++        if (m_flickerPrevious < 0) m_flickerPrevious = before;
++        m_flickerApplied = mode;
++        Q_EMIT powerLineFrequencyChanged();
++    });
++#endif
++}
++
++void PlasmaCamera::releaseFlicker()
++{
++    ++m_flickerSerial;
++    if (m_camera && m_flickerPrevious >= 0) {
++        const auto id = QString::fromStdString(m_camera->id());
++        if (kernelPowerLineFrequency(id).value(QStringLiteral("current"), -1).toInt() == m_flickerApplied)
++            setKernelPowerLineFrequency(id, m_flickerPrevious);
++    }
++    m_flickerPrevious = m_flickerApplied = -1;
++}
++
+ void PlasmaCamera::setPowerLineFrequencyMonitoring(bool enabled)
+ {
+     m_powerLineFrequencyMonitoring = enabled;
+@@ -107,6 +175,9 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     connect(m_cameraWorker, &Worker::finished, m_cameraWorker, &Worker::deleteLater);
+     connect(m_cameraThread, &QThread::finished, m_cameraThread, &QThread::deleteLater);
+ 
++    connect(m_cameraWorker, &Worker::illuminationChanged, this, [this]() {
++        if (m_flickerCooldown.hasExpired()) measureFlicker();
++    });
+     // update this state as the worker updates its state
+     connect(m_cameraWorker, &Worker::ready, this, [this]() {
+         setState(State::Ready);
+@@ -127,6 +198,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         Q_EMIT sensorModesChanged();
+         setState(State::Running);
+         setBusy(false);
++        measureFlicker();
+     });
+ 
+     connect(m_cameraWorker, &Worker::touchFocusAvailabilityChanged, this, [this](const QString &cameraId, bool available) {
+@@ -227,6 +299,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+ 
+ PlasmaCamera::~PlasmaCamera()
+ {
++    releaseFlicker();
+     // Cleanup signals
+     m_cameraManager->cameraAdded.disconnect();
+     m_cameraManager->cameraRemoved.disconnect();
+@@ -1025,6 +1098,7 @@ void PlasmaCamera::startCameraInternal()
+ 
+         if (cameras.empty()) {
+             qDebug() << "Failed to find any cameras";
++            releaseFlicker();
+             m_camera.reset();
+             m_cameraId.clear();
+             return;
+@@ -1047,6 +1121,7 @@ void PlasmaCamera::startCameraInternal()
+ 
+     setInsetEnabled(false);
+     resetTouchFocus();
++    releaseFlicker();
+     m_camera = camera;
+     m_zoom = 1;
+     setFocusAssist(false);
+@@ -1070,6 +1145,7 @@ void PlasmaCamera::startCameraInternal()
+ 
+ void PlasmaCamera::stopCameraInternal()
+ {
++    releaseFlicker();
+     ++m_cardSerial;
+     setInsetEnabled(false);
+     setState(State::Stopping);
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 1da2463..eec311f 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -384,6 +384,12 @@ private:
+     std::unique_ptr<QObject> m_powerLineFrequencyMonitor;
+     MeetingCameraSettings m_meetingSettings;
+     bool m_powerLineFrequencyMonitoring = false;
++    void measureFlicker();
++    void releaseFlicker();
++    quint64 m_flickerSerial = 0;
++    QDeadlineTimer m_flickerCooldown{0};
++    int m_flickerPrevious = -1;
++    int m_flickerApplied = -1;
+     StillMode m_stillMode = StandardPhoto;
+     bool m_exposureAdjustmentAvailable = false;
+     QDeadlineTimer m_cardDebounce{0};
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 92027e5..f03554c 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -1252,6 +1252,7 @@ void Worker::processRequestDataAndEmit()
+         && !m_readPending && !m_cardSerial && (m_lastObservation == 0
+             || monotonicNanoseconds() - m_lastObservation >= 2000000000LL)
+         && rear::transition(m_image, m_previewLevel)) {
++        Q_EMIT illuminationChanged();
+         m_lightProbes = 1;
+         requestLight();
+     }
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 9a04190..261212f 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -71,6 +71,7 @@ Q_SIGNALS:
+     void assistStarted();
+     void assistTiming(qint64 frame, qint64 exposure, qint64 latency, bool recent, bool dark, int duration);
+     void bandsChecked(bool corrected);
++    void illuminationChanged();
+     void flashError(const QString &errorString, bool capture);
+     void exposureStateChanged(const QString &cameraId, bool available, bool locked, double compensation);
+     void photoModeFallback(const QString &message);
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index e424f8a..87954ac 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
++#include "meeting/flicker-fit.h"
+ #include "plasmacamera/startupexposure.h"
+ #include "plasmacamera/optics.h"
+ #include "plasmacamera/sensormodes.h"
+@@ -181,9 +182,46 @@ static void mainsSelection()
+     CHECK(!initialPowerLineFrequency({}, 1, zone));
+ }
+ 
++static void flickerSensor()
++{
++    CHECK(flicker::reported(359351989) == 360);
++    CHECK(flicker::reported(347634002) == 0);
++    CHECK(flicker::reported(-1) == 0);
++    CHECK(flicker::periodMode(100) == 1 && flicker::periodMode(120) == 2);
++    CHECK(flicker::periodMode(360) == 2 && flicker::periodMode(0) == 0);
++    const auto replay = [](unsigned source, unsigned second, int fault) {
++        flicker::Fit fit;
++        for (int frame = 0; frame < 36; ++frame) {
++            flicker::Wave wave{};
++            wave.count = 60;
++            wave.tick = (frame + 1) * 576000ULL;
++            for (int j = 0; j < 60; ++j) {
++                const double t = (60*frame + j) / 2000.;
++                const auto signal = [&](unsigned hz) { return std::sin(2 * std::numbers::pi * hz * t); };
++                wave.values[j] = qRound(500000 + 100000*signal(frame < 18 ? source : second)
++                                       + (fault == 5 ? 100000*signal(120) : 0));
++            }
++            if (frame == 20) {
++                if (fault == 1) wave.tick -= 576000;
++                if (fault == 2) wave.status = 2;
++                if (fault == 3) wave.count = 129;
++                if (fault == 4) wave.values[1] = 4095000;
++                if (fault == 6) wave.gain = 12;
++            }
++            if (!fit.add(wave)) return 0u;
++        }
++        CHECK(!fit.confirm(50));
++        return fit.confirm(source);
++    };
++    for (auto hz : flicker::candidates) CHECK(replay(hz, hz, 0) == hz);
++    CHECK(!replay(100, 120, 0));
++    CHECK(!replay(360, 0, 0));
++    for (int fault = 1; fault <= 6; ++fault) CHECK(!replay(100, 100, fault));
++}
+ int main()
+ {
+     mainsSelection();
++    flickerSensor();
+     startup();
+     CHECK(optics::exposureBound(33558, 0) == 33558);
+     CHECK(optics::exposureBound(33558, 32001) == 32001);
