@@ -85,6 +85,7 @@
     "plasma5support",
     "powerdevil",
     "pulseaudio-utils",
+    "qt6-qtimageformats",
     "spectacle",
     "system-config-printer",
     "systemd-pam",

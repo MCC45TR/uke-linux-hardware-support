@@ -1,0 +1,10 @@
+Fedora 45 Default
+Fedora Design Team
+https://src.fedoraproject.org/rpms/f45-backgrounds
+CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+
+The day and night variants in this package are scaled to 3200 by 3200
+pixels and encoded as lossless PNG by the Uke project. The same license
+applies to these variants. The original artwork ships in the Fedora
+f45-backgrounds-base package.

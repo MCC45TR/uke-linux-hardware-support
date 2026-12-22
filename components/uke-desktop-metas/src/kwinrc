@@ -1,2 +1,7 @@
 [Wayland]
 InputMethod=/usr/share/applications/org.uke.PlasmaKeyboardRust.desktop
+
+# Only the Plasma Login compositor supplies this variable. An unset value
+# selects automatic detection in KWin. Per-user settings take precedence.
+[Input]
+TabletMode[$e]=$UKE_LOGIN_TABLET_MODE

@@ -1,0 +1,5 @@
+module UkeSettingsSidebar
+import org.kde.desktop
+ItemDelegate 2.0 ItemDelegate.qml
+ItemDelegate 6.0 ItemDelegate.qml
+ItemDelegate 6.12 ItemDelegate.qml

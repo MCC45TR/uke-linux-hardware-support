@@ -19,7 +19,7 @@ jq -e '
   (.packages | length == (unique | length)) and
   all(.packages[]; test("^[A-Za-z0-9][A-Za-z0-9+_.-]*$") and
       ((test("nabu|uke|python|pypy"; "i") | not) or IN("uke-fidelityfx","uke-plasma-camera","uke-plasma-keyboard-rs"))) and
-  (["plasma-discover-packagekit", "PackageKit", "kio-admin", "dolphin-plugins", "chromium", "plasma-login-manager", "kcm-plasmalogin"] - .packages | length == 0)
+  (["qt6-qtimageformats", "spectacle", "plasma-discover-packagekit", "PackageKit", "kio-admin", "dolphin-plugins", "chromium", "plasma-login-manager", "kcm-plasmalogin"] - .packages | length == 0)
 ' "$profile" >/dev/null
 diff -u <(jq -r '.packages[]' "$profile" | LC_ALL=C sort) \
   <(awk '/^# BEGIN ORIGINAL FEDORA PLASMA PACKAGES$/ {selection=1; next}

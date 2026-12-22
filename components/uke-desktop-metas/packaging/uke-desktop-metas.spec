@@ -82,6 +82,7 @@ Requires: plasma-workspace
 Requires: plasma5support
 Requires: powerdevil
 Requires: pulseaudio-utils
+Requires: qt6-qtimageformats
 Requires: spectacle
 Requires: system-config-printer
 Requires: systemd-pam

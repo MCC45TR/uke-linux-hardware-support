@@ -34,6 +34,9 @@ if [[ $name == uke-control ]]; then
         "$data"/{archives,profiles,firmware-import,76-uke-mi-fc2.rules} SOURCES/
 elif [[ $name == uke-core-meta ]]; then
     install -m644 "$here/../../components/uke-desktop-metas/src/plasma.json" SOURCES/plasma.json
+    desktop="$here/../../components/uke-desktop-metas"
+    install -m644 "$desktop"/src/sidebar/{uke-settings-sidebar,activate,qmldir,ItemDelegate.qml} SOURCES/
+    install -m644 "$desktop"/src/{lockscreen-image.cpp,uke-lockscreen-panel.sh,uke-lockscreen.conf,uke-lockscreen.json,uke-lockscreen-attribution,uke-kicker-extra-favoritesrc,70-uke-login-order.conf,70-uke-login-tablet.conf,kwinrc} "$desktop/tests/lockscreen-panel.sh" SOURCES/
 elif [[ $name == uke-firmware ]]; then
     output=uke-firmware-303040
 fi
