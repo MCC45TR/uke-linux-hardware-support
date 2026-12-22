@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Sourced by the main System Settings desktop entry only.
+sidebar_dir=/usr/share/senemos/uke/sidebar
+if [ -z "${QT_QUICK_CONTROLS_STYLE-}" ] &&
+   [ -z "${QML_IMPORT_PATH-}" ] &&
+   [ -s "$sidebar_dir/UkeSettingsSidebar/qmldir" ] &&
+   [ -s "$sidebar_dir/UkeSettingsSidebar/ItemDelegate.qml" ] &&
+   [ "$(/usr/bin/stat -L --printf '%i:%s:%Y,' /usr/bin/systemsettings /usr/lib64/libQt6Qml.so.6 /usr/lib64/qt6/qml/org/kde/desktop/qmldir 2>/dev/null)" = "$sidebar_ids" ]; then
+    export QML_IMPORT_PATH="$sidebar_dir"
+    export QT_QUICK_CONTROLS_STYLE=UkeSettingsSidebar
+fi

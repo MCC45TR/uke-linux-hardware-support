@@ -1,0 +1,63 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Optional launcher preference. Do not edit vendor entries or session variables.
+set -eu
+data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+entry=$data/applications/systemsettings.desktop
+stock=/usr/share/applications/systemsettings.desktop
+profile=/usr/share/senemos/uke/sidebar
+usage() { echo 'Usage: uke-settings-sidebar enable|disable|status' >&2; exit 64; }
+owned() {
+    [[ -f $entry && -O $entry && ! -L $entry ]] || return 1
+    local digest
+    digest=$(tail -n +2 "$entry" | sha256sum)
+    [[ $(head -n 1 "$entry") == "# UkeSettingsSidebar ${digest%% *}" ]]
+}
+[[ $# == 1 && $data == /* ]] || usage
+case $1 in
+    status)
+        if owned; then echo enabled
+        elif [[ -e $entry || -L $entry ]]; then echo custom
+        else echo disabled; fi
+        ;;
+    disable)
+        if [[ -e $entry || -L $entry ]]; then
+            owned || { echo "Keeping custom launcher" >&2; exit 1; }
+            rm -- "$entry"
+        fi
+        ;;
+    enable)
+        if [[ -e $entry || -L $entry ]]; then
+            owned && exit 0
+            echo "Keeping custom launcher" >&2
+            exit 1
+        fi
+        [[ -x /usr/bin/systemsettings && -f $stock && -r $profile/activate ]] || exit 1
+        [[ $(rpm -q --qf '%{VERSION}' plasma-systemsettings) == 6.8.4 &&
+           $(rpm -q --qf '%{VERSION}' qt6-qtdeclarative) == 6.12.1 &&
+           $(rpm -q --qf '%{VERSION}' kf6-qqc2-desktop-style) == 6.33.0 ]] ||
+            { echo 'Unsupported System Settings or Qt version' >&2; exit 1; }
+        umask 077
+        mkdir -p "$data/applications"
+        tmp=$(mktemp -d "$data/applications/.uke-sidebar.XXXXXXXX")
+        trap 'rm -f "$tmp/body" "$tmp/entry"; rmdir "$tmp"' EXIT
+        # Store only numeric file identities. Replacements revert to stock startup.
+        ids=$(/usr/bin/stat -L --printf '%i:%s:%Y,' /usr/bin/systemsettings /usr/lib64/libQt6Qml.so.6 /usr/lib64/qt6/qml/org/kde/desktop/qmldir)
+        [[ $ids =~ ^[0-9:]+,[0-9:]+,[0-9:]+,$ ]] || exit 1
+        command="if test -r $profile/activate; then sidebar_ids=$ids; . $profile/activate; fi; exec /usr/bin/systemsettings"
+        awk -v cmd="$command" '
+            /^\[/ { main = ($0 == "[Desktop Entry]") }
+            main && /^Exec=systemsettings$/ {
+                print "Exec=/bin/sh -c \"" cmd "\""
+                changed++
+                next
+            }
+            {print}
+            END {if (changed != 1) exit 1}
+        ' "$stock" >"$tmp/body"
+        digest=$(sha256sum "$tmp/body")
+        { echo "# UkeSettingsSidebar ${digest%% *}"; cat "$tmp/body"; } >"$tmp/entry"
+        ln -T "$tmp/entry" "$entry"
+        ;;
+    *) usage ;;
+esac
