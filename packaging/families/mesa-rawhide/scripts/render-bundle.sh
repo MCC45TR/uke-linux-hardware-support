@@ -49,10 +49,11 @@ grep -Fxq '"$work/uke-tp10-color"' "$spec"
 {
     echo "%changelog"
     printf "* %s Senemos Maintainers <75160848+MCC45TR@users.noreply.github.com> - %s-%s\n" \
-        "$(date -u '+%a %b %d %Y')" "$version" "$release"
+        "$(date -u -d "@${SOURCE_DATE_EPOCH:?}" '+%a %b %d %Y')" "$version" "$release"
     printf -- "- Build Fedora Mesa %s-%s with LLVM 22 SPIR-V capabilities for %s.\n" \
         "$version" "$FEDORA_RELEASE" "$LIBCLC22_EVR"
 } >> "$spec"
+bash scripts/nv12.sh "$top"
 # Check the expanded RPM headers before allowing the workflow to submit.
 {
     for name in uke-mesa uke-mesa-{libEGL,libGL,libgbm,libOpenCL}-devel; do
@@ -65,4 +66,7 @@ rpmspec --target aarch64 -q --provides "$spec" > "$top/provides"
 for capability in libclc22-spirv 'libclc22-spirv(aarch-64)'; do
     grep -Fxq "$capability = $LIBCLC22_EVR" "$top/provides"
 done
-rpmbuild -bs --target aarch64 --define "_topdir $top" "$spec"
+# These are the private staging copies. Keep upstream file contents intact.
+touch -d "@$SOURCE_DATE_EPOCH" "$spec" "$top"/SOURCES/*
+rpmbuild -bs --target aarch64 --define "_topdir $top" \
+    --define "_buildhost uke-mesa" --define "use_source_date_epoch_as_buildtime 1" "$spec"

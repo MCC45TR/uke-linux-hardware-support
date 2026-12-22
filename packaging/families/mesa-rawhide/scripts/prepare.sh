@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export LC_ALL=C
+# Use the same clock for the changelog and SRPM on retries of this checkout.
+SOURCE_DATE_EPOCH=$(git -c safe.directory="${GITHUB_WORKSPACE:-$PWD}" log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
+[[ $SOURCE_DATE_EPOCH =~ ^[1-9][0-9]+$ ]]
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 [[ $(rpm --eval '%{_host_cpu}') == aarch64 ]]
@@ -31,46 +35,18 @@ done
 LIBCLC22_EVR=$(libclc22_evr "$stage")
 export LIBCLC22_EVR
 export FEDORA_RELEASE=$fedora_release
+source scripts/producer.sh
+mesa_builds > "$stage/builds.json"
+decision=$(mesa_decision "$stage/builds.json" "$source" "$LIBCLC22_EVR" "${RETRY_FAILED:-false}") || {
+    echo "Check Mesa Dev build history, source series, retry policy and state.json before proceeding." >&2
+    exit 1
+}
+case "$decision" in
+    current|active) echo "Mesa Dev $source with libclc22 $LIBCLC22_EVR is $decision."; exit 0 ;;
+    build) ;;
+    *) exit 1 ;;
+esac
 
-# A legacy build_id identifies split inputs, never a published runtime.
-if [[ $source == "$(jq -er .fedora_source state.json)" ]]; then
-    runtime=$(jq -er '.runtime_id // 0 | select(type=="number" and .>=0)' state.json)
-    if ((runtime > 0)); then
-        state=$(curl -fsS --proto '=https' --max-time 30 \
-            "https://copr.fedorainfracloud.org/api_3/build/$runtime" |
-            jq -er --arg version "$version" --argjson id "$runtime" '
-                select(.id==$id and .ownername=="mcc45tr" and .project_dirname=="uke-linux-unstable" and
-                .source_package.name=="uke-mesa" and (.source_package.version|startswith($version+"-"))) | .state')
-        case "$state" in
-            succeeded)
-                bound=$(jq -r '.libclc22_evr // "22.1.8-4.fc46"' state.json)
-                if [[ $bound == "$LIBCLC22_EVR" ]]; then
-                    echo "COPR $runtime already provides $source with libclc22 $bound."
-                    exit 0
-                fi
-                ;;
-            failed|canceled)
-                if [[ ${RETRY_FAILED:-false} != true ]]; then
-                    echo "COPR runtime $runtime ended in $state." >&2
-                    exit 1
-                fi
-                ;;
-            *) echo "COPR runtime $runtime is $state."; exit 0 ;;
-        esac
-    fi
-else
-    old_evr=$(jq -er '.fedora_source|sub("^mesa-";"")|sub("\\.src\\.rpm$";"")' state.json)
-    [[ $old_evr =~ ^[0-9A-Za-z._+~^-]+$ ]]
-    [[ $(rpm --eval "%{lua: print(rpm.vercmp('$version-$fedora_release', '$old_evr'))}") == 1 ]]
-fi
-
-curl --fail --silent --show-error --proto '=https' --max-time 30 \
-    'https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=uke-linux-unstable&packagename=uke-mesa&limit=100' > "$stage/builds.json"
-jq -e '.items|type=="array"' "$stage/builds.json" >/dev/null
-if jq -e 'any(.items[]; .state|IN("pending","starting","importing","waiting","running","forked"))' "$stage/builds.json" >/dev/null; then
-    echo 'COPR already has an active Mesa build; the next check will reconsider this source.'
-    exit 0
-fi
 release=$(jq -r --arg v "$version" '
     [.items[].source_package.version // "" | select(startswith($v+"-")) |
         ltrimstr($v+"-") | split(".")[0] | select(test("^[0-9]+$")) | tonumber]
@@ -140,6 +116,6 @@ srpm="out/uke-mesa-$version-$release.fc$fedora.src.rpm"
 bash scripts/consolidate.sh "$srpm" "$version" "$release.fc$fedora" "$stage"
 install -m644 "$stage/rpm/SRPMS/${srpm##*/}" "$srpm"
 jq -n --arg source "$source" --arg version "$version" --arg path "$srpm" --arg sha "$hash" \
-    --arg clc "$LIBCLC22_EVR" \
-    '{fedora_source:$source,version:$version,srpm:$path,fedora_srpm_sha256:$sha,kind:"runtime",libclc22_evr:$clc}' \
+    --argjson epoch "$SOURCE_DATE_EPOCH" --arg clc "$LIBCLC22_EVR" \
+    '{fedora_source:$source,version:$version,srpm:$path,fedora_srpm_sha256:$sha,kind:"runtime",source_epoch:$epoch,libclc22_evr:$clc}' \
     > out/submission.json

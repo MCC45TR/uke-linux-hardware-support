@@ -17,7 +17,7 @@ jobs:
   source:
     if: github.repository == 'MCC45TR/uke-linux-hardware-support' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 240
     container: registry.fedoraproject.org/fedora:rawhide
     steps:
       - name: Install Fedora source and COPR tools
@@ -35,14 +35,17 @@ jobs:
       - name: Check LLVM 22 replacement metadata
         shell: bash
         run: bash packaging/families/mesa-rawhide/tests/libclc22.sh
+      - name: Check Mesa Dev source selection
+        run: bash packaging/families/mesa-rawhide/tests/producer.sh
       - name: Prepare verified source RPM
         shell: bash
         env:
           RETRY_FAILED: ${{ inputs.retry_failed }}
         run: bash packaging/families/mesa-rawhide/scripts/prepare.sh
-      - name: Submit the combined Mesa source to Uke Unstable
+      - name: Submit the combined Mesa source to Uke Dev
         shell: bash
         env:
+          RETRY_FAILED: ${{ inputs.retry_failed }}
           COPR_CONFIG: ${{ secrets.COPR_MESA_CONFIG }}
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/families/mesa-rawhide/scripts/submit.sh

@@ -10,6 +10,7 @@ check-native-migration:
 	bash tests/native-migration.sh
 check:
 	bash mesa-rawhide/tests/libclc22.sh
+	bash mesa-rawhide/tests/producer.sh
 	bash tests/native-migration.sh
 	bash tests/split-spec.sh
 	bash tests/filelists.sh
