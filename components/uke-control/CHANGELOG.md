@@ -1,10 +1,18 @@
 # Uke Control changes
 
+## 3.105.1 — 2026-12-22
+
+Load the adaptive microphone and paired camera sources in the default desktop session.
+
 ## 3.105.0 — 2026-12-22
 
 Use the current desktop language for Uke Recovery. Session startup and
 changes to the Plasma or locale configuration refresh the preference.
 Run `ukectl recovery locale` to check the selected language.
+
+## 3.104.0 — 2026-12-22
+
+Add adaptive microphone processing for calls and separate front and back video inputs.
 
 ## 3.103.0 — 2026-12-22
 

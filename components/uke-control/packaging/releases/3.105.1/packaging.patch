@@ -1,0 +1,37 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.105.0
++%global uke_control_version 3.105.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -666,6 +666,7 @@
+ Source9957: ukectl-array.patch
+ Source9958: uke-array.rs
+ Source9959: ukectl-recovery-locale.patch
++Source9960: check-microphone-default.sh
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -2795,6 +2796,7 @@
+ rustc --edition=2021 --test %{SOURCE155} -o %{_builddir}/wireplumber-microphone-test
+ %{_builddir}/wireplumber-microphone-test
+ bash %{SOURCE158} %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so %{_libdir}/wireplumber-0.5
++bash %{SOURCE9960} %{buildroot}%{_libdir} %{_libdir}/wireplumber-0.5 %{buildroot}%{_datadir}/wireplumber
+ export UKE_SPAWN_COMPAT_OBJECT="%{_builddir}/uke-posix-spawn.o"
+ export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="%{_builddir}/uke-posix-spawn-linker"
+ find %{buildroot} -type f -perm -111 -print0 | while IFS= read -r -d "" file; do
+@@ -5972,6 +5974,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.105.1-1
++- Load adaptive capture from the normal WirePlumber policy.
++
+ * Tue Dec 22 2026 Uke Linux Maintainers - 3.105.0-1
+ - Track desktop language changes for the next Uke Recovery session.
+ 
