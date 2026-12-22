@@ -1,0 +1,191 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index bebc7a2..d8a82eb 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.22.1" date="2026-12-22">
++      <description>
++        <p>Check two consecutive dark frames and account for full-resolution processing delay before using the focus light.</p>
++      </description>
++    </release>
+     <release version="1.22.0" date="2026-12-22">
+       <description>
+         <p>Reduce moving bands in rear photos and allow a short automatic focus light when the flash is explicitly on.</p>
+diff --git a/src/main.cpp b/src/main.cpp
+index 7214b4f..438b0d4 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -41,6 +41,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     if ((argc == 2 || (argc == 3 && QByteArrayView(argv[2]) == "--flash-on"))
+         && QByteArrayView(argv[1]) == "--rear-focus-check") {
+         QCoreApplication app(argc, argv);
++        KLocalizedString::setApplicationDomain("plasma-camera");
+         return optics::checkRear(false, argc == 3);
+     }
+     if (argc == 2 && QByteArrayView(argv[1]) == "--rear-phase-check") {
+diff --git a/src/plasmacamera/optics.h b/src/plasmacamera/optics.h
+index f1907bd..7231d3a 100644
+--- a/src/plasmacamera/optics.h
++++ b/src/plasmacamera/optics.h
+@@ -28,6 +28,23 @@ private:
+     QSize size;
+ };
+ 
++// Simple pipelines can omit exposure metadata. The full frame period is
++// the conservative exposure bound used by the photo strobe.
++constexpr qint64 exposureBound(qint64 interval, qint64 reported)
++{
++    return reported == 0 ? interval : reported;
++}
++
++constexpr bool recentDarkPair(qint64 now, qint64 current, qint64 previous, qint64 intervalUs)
++{
++    if (intervalUs < 10000 || intervalUs > 40000 || previous <= 0 || current <= previous || now < current)
++        return false;
++    // Include processing latency for the full-resolution software ISP.
++    const qint64 period = intervalUs * 1000;
++    return current - previous >= period * 4 / 5 && current - previous <= period * 6 / 5
++        && now - current <= 3 * period && now - current <= 100000000;
++}
++
+ struct Assist {
+     bool allowed, rear, photo, automatic, dark, passiveFailed, fresh, cool;
+     int duration(CameraFlashMode mode, qint64 frameUs, qint64 exposureUs, qint64 remainingMs) const
+diff --git a/src/plasmacamera/phase.cpp b/src/plasmacamera/phase.cpp
+index d76849a..bfe1d5c 100644
+--- a/src/plasmacamera/phase.cpp
++++ b/src/plasmacamera/phase.cpp
+@@ -65,7 +65,7 @@ int rawCheck(const std::shared_ptr<Camera> &camera, QJsonObject &report)
+     const int stopped = camera->stop();
+     camera->requestCompleted.disconnect(&frames);
+     if (!ok || stopped) return 5;
+-    int valid = 0, offset = -1;
++    int valid = 0, offset = -1, bestCoverage = 0;
+     double minimum = 1, background = 0;
+     bool consistent = true;
+     for (const auto &buffer : buffers.buffers(stream)) {
+@@ -76,6 +76,7 @@ int rawCheck(const std::shared_ptr<Camera> &camera, QJsonObject &report)
+         if (!image || image->numPlanes() != 1 || bytes > image->data(0).size()) return 6;
+         const auto pattern = optics::measurePattern({image->data(0).data(),bytes},cfg.size.width,cfg.size.height,cfg.stride,packed);
+         if (!pattern) return 6;
++        bestCoverage = std::max(bestCoverage, pattern->cells);
+         if (pattern->cells != 256) continue;
+         if (valid && offset != pattern->offset) consistent = false;
+         offset = pattern->offset;
+@@ -85,6 +86,7 @@ int rawCheck(const std::shared_ptr<Camera> &camera, QJsonObject &report)
+     }
+     report[QStringLiteral("frames")] = int(requests.size());
+     report[QStringLiteral("usable")] = valid;
++    report[QStringLiteral("bestCoverageOf256")] = bestCoverage;
+     if (valid) {
+         report[QStringLiteral("weakestSite")] = minimum;
+         report[QStringLiteral("strongestOther")] = background;
+@@ -103,6 +105,15 @@ int focusCheck(const std::shared_ptr<Camera> &camera, bool flashOn, QJsonObject
+     bool light = false, finished = false, failed = false, locked = false;
+     QObject::connect(&worker, &Worker::errorOccurred, &loop, [&] { failed = true; loop.quit(); });
+     QObject::connect(&worker, &Worker::flashError, &loop, [&] { failed = true; loop.quit(); });
++    QObject::connect(&worker, &Worker::assistTiming, &loop,
++        [&](qint64 frame, qint64 exposure, qint64 latency, bool recent, bool dark, int duration) {
++            report[QStringLiteral("frameUs")] = frame;
++            report[QStringLiteral("exposureUs")] = exposure;
++            report[QStringLiteral("deliveryUs")] = latency;
++            report[QStringLiteral("recentDarkPair")] = recent;
++            report[QStringLiteral("darkRegion")] = dark;
++            report[QStringLiteral("requestedUs")] = duration;
++        });
+     QObject::connect(&worker, &Worker::assistStarted, &loop, [&] { light = true; });
+     QObject::connect(&worker, &Worker::bandsChecked, &loop, [&](bool corrected) {
+         report[QStringLiteral("bandsCorrected")] = corrected;
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 980ff2c..c633621 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -909,6 +909,12 @@ bool Worker::tryAssist()
+         || m_flashMode != CameraFlashMode::On || m_flashDevice.isEmpty() || m_photoFlash)
+         return false;
+     auto &scan = *m_lensScan;
++    const auto now = monotonicNanoseconds();
++    const auto exposure = optics::exposureBound(m_frameDuration, m_exposureTime);
++    const auto latency = (now - m_captureTimestamp) / 1000;
++    const bool recent = optics::recentDarkPair(now, m_captureTimestamp, scan.lastDark, m_frameDuration)
++        && m_image.size() == cameraFrameRect(m_size, m_normalFraming, m_zoom, m_frameAspectRatio).size()
++        && focusFrameSettled();
+     const optics::Assist policy{
+         m_focusAssist, m_sensor == photo::Sensor::Rear && !m_previewSize.isValid(),
+         m_mode == CaptureMode::ViewFinder && m_photoMode == PhotoMode::Standard,
+@@ -916,9 +922,10 @@ bool Worker::tryAssist()
+             && !m_settings.isSetExposureValue() && !m_exposureCompensation,
+         automaticFlashNeeded(m_image) && automaticFlashNeeded(m_image.copy(scan.window)),
+         !scan.search.locked() && scan.search.sampleCount() >= 2,
+-        freshFocusFrame(), m_assistCooldown.hasExpired()
++        recent, m_assistCooldown.hasExpired()
+     };
+-    const int duration = policy.duration(m_flashMode, m_frameDuration, m_exposureTime, scan.deadline.remainingTime());
++    const int duration = policy.duration(m_flashMode, m_frameDuration, exposure, scan.deadline.remainingTime());
++    Q_EMIT assistTiming(m_frameDuration, m_exposureTime, latency, recent, policy.dark, duration);
+     if (!duration) return false;
+     auto light = CameraFlash::open(m_flashDevice);
+     if (!light) return false;
+@@ -951,7 +958,8 @@ void Worker::advanceLensScan()
+             finishFocus(false);
+             return;
+         }
+-        if (!cameraFrameLit(m_captureTimestamp, m_frameDuration, m_exposureTime, m_assistStart, m_assistEnd))
++        if (!cameraFrameLit(m_captureTimestamp, m_frameDuration, optics::exposureBound(m_frameDuration, m_exposureTime),
++                            m_assistStart, m_assistEnd))
+             return;
+     }
+     const auto position = m_focusLens->position();
+@@ -1213,6 +1221,11 @@ void Worker::processRequestDataAndEmit()
+         --m_lensFramesToSkip;
+     if (settled)
+         advanceLensScan();
++    if (m_focusAssist && m_flashMode == CameraFlashMode::On && m_lensScan && !m_assist) {
++        // Track only the time of the last dark view. Do this after scoring
++        // so that a frame can never supply both samples by itself.
++        m_lensScan->lastDark = automaticFlashNeeded(m_image) ? m_captureTimestamp : 0;
++    }
+     if (!m_ambientFrames && m_mode == CaptureMode::StillImage && !m_focusSerial && settled && focusFrameSettled()) {
+         processStillFrame();
+     }
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index f9e3b28..37b6cd1 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -63,6 +63,7 @@ Q_SIGNALS:
+     void manualFocusMoved(const QString &cameraId, double position);
+     void frameRateObserved(float fps);
+     void assistStarted();
++    void assistTiming(qint64 frame, qint64 exposure, qint64 latency, bool recent, bool dark, int duration);
+     void bandsChecked(bool corrected);
+     void flashError(const QString &errorString, bool capture);
+     void exposureStateChanged(const QString &cameraId, bool available, bool locked, double compensation);
+@@ -289,6 +290,7 @@ private:
+         QRect window;
+         FocusSearch search;
+         QDeadlineTimer deadline;
++        qint64 lastDark = 0;
+     };
+     struct LensLock {
+         QRect window;
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index b90b613..f360054 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -73,6 +73,13 @@ static void pattern(bool packed)
+ 
+ int main()
+ {
++    CHECK(optics::exposureBound(33558, 0) == 33558);
++    CHECK(optics::exposureBound(33558, 32001) == 32001);
++    CHECK(optics::recentDarkPair(156000000, 100000000, 66442000, 33558));
++    CHECK(!optics::recentDarkPair(201000000, 100000000, 66442000, 33558));
++    CHECK(!optics::recentDarkPair(156000000, 100000000, 0, 33558));
++    CHECK(!optics::recentDarkPair(156000000, 100000000, 100000000, 33558));
++    CHECK(!optics::recentDarkPair(156000000, 100000000, 32000000, 33558));
+     pattern(true);
+     pattern(false);
+     const optics::Assist permitted{true,true,true,true,true,true,true,true};
