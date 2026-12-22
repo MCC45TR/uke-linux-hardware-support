@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.25.1
+Version:       1.25.2
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -62,6 +62,7 @@ Patch47:       0047-accelerate-rear-exposure.patch
 Patch48:       0048-bound-delayed-exposure.patch
 Patch49:       0049-follow-recording-camera.patch
 Patch50:       0050-guard-rear-reopen.patch
+Patch51:       0051-meter-short-rear-start.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -141,6 +142,9 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.25.2-1
+- Account for shutter headroom after transient rear gain metadata clears.
+
 * Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.25.1-1
 - Guard rear metering against stale gain reports on reopen.
 

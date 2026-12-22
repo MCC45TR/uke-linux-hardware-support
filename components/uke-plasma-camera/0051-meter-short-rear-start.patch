@@ -1,0 +1,76 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 2cb0a3a..ad15c09 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.25.2" date="2026-12-22">
++      <description>
++        <p>Adjust dark rear previews when the shutter starts at half the frame time and ignore stale settings on reopen.</p>
++      </description>
++    </release>
+     <release version="1.24.1" date="2026-12-22">
+       <description>
+         <p>Limit startup gain when the preview lags behind exposure updates.</p>
+diff --git a/src/plasmacamera/startupexposure.h b/src/plasmacamera/startupexposure.h
+index 4341e9d..f8ce68a 100644
+--- a/src/plasmacamera/startupexposure.h
++++ b/src/plasmacamera/startupexposure.h
+@@ -62,12 +62,12 @@ public:
+         last = ns;
+         // Reopened streams may initially report the default gain while
+         // the sensor still uses a higher value from the previous session.
++        if (++reports <= 8) return;
+         if (gain >= 1983 || (target && gain > target + 1)) {
+             stop();
+             return;
+         }
+-        if (++reports <= 5) return;
+-        if (frameUs <= 0 || frameUs > 100000 || shutterUs < .8 * frameUs || shutterUs > frameUs) {
++        if (frameUs <= 0 || frameUs > 100000 || shutterUs < .45 * frameUs || shutterUs > frameUs) {
+             if (target || ++missing > 2) stop();
+             return;
+         }
+@@ -85,8 +85,11 @@ public:
+         }
+         // Require two dark samples before each step. Leave highlight headroom
+         // and keep the dim-scene signal visible while normal AE takes over.
+-        const double factor = std::min(82. / std::max(levels.luma, 1.),
+-                                        215. / std::max(levels.peak95, 1));
++        // The rear sensor can open around half a frame of exposure.
++        // Reserve the remaining shutter headroom before raising gain.
++        const double fraction = std::min(1., double(shutterUs) / (.99 * frameUs));
++        const double factor = fraction * std::min(82. / std::max(levels.luma, 1.),
++                                                   215. / std::max(levels.peak95, 1));
+         // Bound the entire sequence by the first pair, even if the image
+         // lags the gain report by more frames than the settling interval.
+         ceiling = std::min(ceiling, qRound(gain * factor));
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index 988ef6d..4c0f826 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -91,11 +91,20 @@ static void startup()
+     };
+     CHECK(!frame(128, {16, 19, 50, 0}));
+     CHECK(!frame(128, {15, 19, 50, 0}));
+-    start.observe(ns + 33558000, 17692, 33558, 1984, dark);
++    for (int i = 0; i < 7; ++i) CHECK(!frame(1984, dark));
+     CHECK(!start.active() && !start.command());
++    start = {};
++    for (int i = 0; i < 10; ++i) {
++        ns += 33558000;
++        start.observe(ns, 18753, 33558, 128, {.3, .5, 2, 0});
++        CHECK(start.command() == (i == 9 ? 512 : 0));
++    }
++    start = {};
++    for (int i = 0; i < 8; ++i) CHECK(!frame(i < 2 || i >= 5 ? 128 : 1984, dark));
++    CHECK(!frame(135, dark) && frame(135, dark) == 540);
+     auto reset = [&] {
+         start = {};
+-        for (int i = 0; i < 5; ++i) CHECK(!frame(128, dark));
++        for (int i = 0; i < 8; ++i) CHECK(!frame(128, dark));
+     };
+     reset();
+     CHECK(!frame(128, dark) && frame(128, dark));
