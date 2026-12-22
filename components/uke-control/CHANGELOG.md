@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.105.0 — 2026-12-22
+
+Use the current desktop language for Uke Recovery. Session startup and
+changes to the Plasma or locale configuration refresh the preference.
+Run `ukectl recovery locale` to check the selected language.
+
 ## 3.103.0 — 2026-12-22
 
 Show progress while checking repositories, downloading packages and verifying
