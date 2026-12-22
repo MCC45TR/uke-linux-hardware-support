@@ -38,7 +38,7 @@ pub(super) struct Change {
 }
 
 // Only DNF's current RPM-only format can reach the privileged replay path.
-fn documents(input: &[u8]) -> Result<Vec<(Action, String, String, Option<PathBuf>)>, String> {
+pub(super) fn documents(input: &[u8]) -> Result<Vec<(Action, String, String, Option<PathBuf>)>, String> {
     let value = state::strict_json(input, 32).map_err(|_| "Malformed DNF replay transaction")?;
     let object = value.as_object().ok_or("Malformed DNF replay transaction")?;
     if value["version"] != "1.0" || object.keys().any(|key| !matches!(key.as_str(), "version" | "rpms")) {
@@ -79,7 +79,7 @@ fn documents(input: &[u8]) -> Result<Vec<(Action, String, String, Option<PathBuf
     Ok(result)
 }
 
-fn safe_file(path: &Path) -> Result<fs::Metadata, String> {
+pub(super) fn safe_file(path: &Path) -> Result<fs::Metadata, String> {
     let info = fs::symlink_metadata(path).map_err(|_| "Cannot inspect DNF replay input")?;
     if !info.is_file() || info.uid() != 0 || info.nlink() != 1 || info.mode() & 0o022 != 0 {
         return Err("Untrusted DNF replay input".into());
@@ -100,8 +100,19 @@ fn inspect(path: &Path) -> Result<String, String> {
     Ok(value)
 }
 
+// A merged kernel changes one default-profile RPM. This is never a
+// permission to erase a kernel, its modules, a deployment RPM or a profile
+// without its exact incoming successor in the same reviewed transaction.
+fn profile_action(plan: &Plan<'_>, action: Action, nevra: &str) -> bool {
+    plan.profile_change.as_ref().is_some_and(|(old, new)| match action {
+        Action::Upgrade | Action::Install => new == nevra,
+        Action::Replaced => old == nevra,
+        _ => false,
+    })
+}
+
 pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_>],
-    selected: &str, synchronize: bool) -> Result<Vec<Change>, String> {
+    selected: &str, synchronize: bool, ui: super::progress::Progress) -> Result<Vec<Change>, String> {
     let transaction = path.join("transaction.json");
     let metadata = safe_file(&transaction)?;
     if metadata.len() > 4 << 20 { return Err("DNF replay transaction exceeds bounds".into()); }
@@ -115,7 +126,9 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
     let mut inbound = BTreeSet::new();
     let mut outbound = BTreeSet::new();
     let mut result = Vec::new();
-    for (action, nevra, repository, relative) in documents(&payload)? {
+    let rows = documents(&payload)?;
+    let mut counter = ui.counter("Checking transaction", rows.len());
+    for (action, nevra, repository, relative) in rows {
         if !synchronize && action == Action::Downgrade { return Err(format!("An update would downgrade {nevra}; use channel sync explicitly for version synchronization")); }
         let (rpm, archive_bytes, install_bytes) = if let Some(relative) = relative {
             let rpm = path.join(relative);
@@ -123,7 +136,8 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
             let header = inspect(&rpm)?;
             let headers = Package::parse(&header)?;
             let [package] = headers.as_slice() else { return Err("Incomplete stored RPM identity".into()); };
-            if package.nevra() != nevra || solver_policy::private(package.name) || (package.protected() && action != Action::Install) {
+            if package.nevra() != nevra || solver_policy::private(package.name) || (package.protected() && action != Action::Install
+                && !profile_action(proposal, action, &nevra)) {
                 return Err(format!("Transaction would replace a protected or unrelated package: {nevra}"));
             }
             if proposal.retained_keys.contains(&package.key()) { return Err(format!("Transaction would alter a retained package: {nevra}")); }
@@ -135,7 +149,7 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
             (Some(rpm), file.len(), package.size)
         } else {
             let package = installed_by_name.get(&nevra).ok_or_else(|| format!("DNF replay package is not in the locked RPM database: {nevra}"))?;
-            if package.protected() || proposal.retained_keys.contains(&package.key()) {
+            if (package.protected() && !profile_action(proposal, action, &nevra)) || proposal.retained_keys.contains(&package.key()) {
                 return Err(format!("Transaction would remove or replace a protected package: {nevra}"));
             }
             if action == Action::Remove && !proposal.returns.contains(&nevra) {
@@ -145,6 +159,12 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
             (None, 0, package.size)
         };
         result.push(Change { action, nevra, repository, rpm, archive_bytes, install_bytes });
+        counter.advance();
+    }
+    if let Some((old, new)) = &proposal.profile_change {
+        if !outbound.contains(old) || !inbound.contains(new) {
+            return Err("DNF omitted a required part of the selected kernel profile upgrade".into());
+        }
     }
     for (old, replacement) in &proposal.renames {
         if !outbound.contains(old) || !inbound.contains(replacement) {
@@ -162,6 +182,24 @@ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profile_exception_cannot_erase_or_downgrade_kernel_payloads() {
+        let old = "senemos-uke-linux-kernel-mainline-dev-singleboot-7.3.9-9.fc46.aarch64";
+        let new = "senemos-uke-linux-kernel-mainline-dev-singleboot-7.3.9-44.fc46.aarch64";
+        let mut plan = Plan::default();
+        assert!(!profile_action(&plan, Action::Replaced, old));
+        plan.profile_change = Some((old.into(), new.into()));
+        assert!(profile_action(&plan, Action::Replaced, old));
+        assert!(profile_action(&plan, Action::Upgrade, new));
+        for action in [Action::Remove, Action::Downgrade, Action::Reinstall] {
+            assert!(!profile_action(&plan, action, old));
+            assert!(!profile_action(&plan, action, new));
+        }
+        for suffix in ["core", "deploy-control", "modules", "boot"] {
+            assert!(!profile_action(&plan, Action::Replaced, &old.replace("singleboot", suffix)));
+        }
+    }
 
     #[test]
     fn dnf_transaction_requires_exact_archive_paths_and_outbound_provenance() {

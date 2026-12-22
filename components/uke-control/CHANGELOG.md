@@ -1,5 +1,41 @@
 # Uke Control changes
 
+## 3.103.0 — 2026-12-22
+
+Show progress while checking repositories, downloading packages and verifying
+the transaction. Interactive terminals group package changes by action before
+confirmation. JSON and redirected output keep their existing format.
+
+## 3.102.0 — 2026-12-22
+
+Automatic brightness for supported external monitors follows tablet posture
+and cover state. It holds the last level when both sensors are covered.
+
+## 3.101.0 — 2026-12-22
+
+Match kernel deployment packages by version and architecture. Defer an
+incomplete kernel set or a failed trial while other eligible updates proceed.
+Wait briefly for the kernel updater lock. Recognize an already approved boot
+after an interrupted update and finish the remaining channel records.
+
+## 3.100.0 — 2026-12-22
+
+Wait briefly for busy package managers and retry interrupted downloads once
+with a private cache. Run `update` again to finish an interrupted update
+when package installation succeeded and no boot work remains.
+
+## 3.99.0 — 2026-12-22
+
+Preview or repair Uke repositories with `update repair`. Detect additional
+Rawhide release formats, retain exclusions during migration to Dev and retry
+a failed metadata query once for transient connection errors.
+
+## 3.98.1 — 2026-12-22
+
+Fix update checks on Fedora Rawhide desktop and mobile editions. Recognize
+the previous Unstable repository during migration to Dev. Use compatible
+DNF5 repository options and accept current RPM signature output.
+
 ## 3.93.0 — 2026-12-21
 
 Read USB-C mode, thermal removal, CC toggle and load switch codes with

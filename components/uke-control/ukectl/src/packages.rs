@@ -2,6 +2,7 @@
 
 mod repository_selection;
 mod journal;
+mod progress;
 mod solver_policy;
 mod solver_session;
 mod stored_transaction;
@@ -89,6 +90,7 @@ fn unique_ids(main: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone)]
 struct Repository<'a> {
     id: &'a str,
     enabled: bool,
@@ -96,6 +98,8 @@ struct Repository<'a> {
     excludes: &'a str,
     gpgcheck: bool,
     sslverify: bool,
+    key: &'a str,
+    redirected: bool,
 }
 
 impl Repository<'_> {
@@ -119,25 +123,40 @@ impl Repository<'_> {
     }
 
     fn channel(&self) -> Option<&'static str> {
-        if self.baseurl.is_empty() {
-            return self.identified_channel();
-        }
-        let mut selected = None;
+        let id = self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id);
+        if id == "uke-linux-test" || id.contains(":custom:") || self.redirected { return None; }
+        if self.baseurl.is_empty() { return self.identified_channel(); }
+        let mut selected = self.identified_channel();
         for url in entries(self.baseurl) {
             let (project, path) = url.strip_prefix(DOWNLOAD_ROOT)?.split_once('/')?;
             let chroot = path.strip_suffix('/').unwrap_or(path);
-            if !chroot.starts_with("fedora-") || chroot.contains('/') {
-                return None;
-            }
-            let channel = CHANNELS.iter().find_map(|(channel, expected)| (project == *expected).then_some(*channel))?;
-            if selected.is_some_and(|previous| previous != channel) {
-                return None;
-            }
+            if !chroot.starts_with("fedora-") || chroot.contains('/') { return None; }
+            let channel = match project {
+                // These aliases only identify the previous channel. Never use
+                // their URL or key as the source for the new transaction.
+                "uke-linux-unstable" | "uke-dev" if self.gpgcheck && self.sslverify
+                    && matches!(id, "uke-selected" | "uke-linux-unstable" | "uke-dev" | "uke-linux-dev")
+                    && matches!(chroot, "fedora-rawhide-aarch64" | "fedora-rawhide-$basearch"
+                        | "fedora-$releasever-$basearch" | "fedora-$releasever-aarch64") => "dev",
+                _ => CHANNELS.iter().find_map(|(channel, expected)| (project == *expected).then_some(*channel))?,
+            };
+            if selected.is_some_and(|previous| previous != channel) { return None; }
             selected = Some(channel);
         }
         selected
     }
 }
+
+// An enabled but ambiguous selection must never fall back to an older saved
+// preference. The saved record is authoritative only without enabled sources.
+fn current_channel<'a>(repos: &[Repository<'_>], saved: Option<&'a str>) -> Option<&'a str> {
+    let mut enabled = repos.iter().filter(|repo| repo.enabled);
+    let Some(first) = enabled.next() else { return saved };
+    let channel = first.channel()?;
+    enabled.all(|repo| repo.channel() == Some(channel)).then_some(channel)
+}
+
+const CHANNEL_HINT: &str = "Cannot determine the Uke channel. Run uke-control channel status, then sudo uke-control channel select stable or dev";
 
 fn repositories(config: &str) -> Result<Vec<Repository<'_>>, String> {
     let mut result = Vec::new();
@@ -149,6 +168,8 @@ fn repositories(config: &str) -> Result<Vec<Repository<'_>>, String> {
         let mut excludes = "";
         let mut gpgcheck = false;
         let mut sslverify = false;
+        let mut signing_key = "";
+        let mut redirected = false;
         for line in values.lines() {
             let Some((key, value)) = line.split_once('=') else { continue };
             match key.trim() {
@@ -157,6 +178,8 @@ fn repositories(config: &str) -> Result<Vec<Repository<'_>>, String> {
                     "0" => enabled = Some(false),
                     _ => return Err("Invalid DNF repository enablement".into()),
                 },
+                "gpgkey" => signing_key = value.trim(),
+                "metalink" | "mirrorlist" => redirected |= !value.trim().is_empty(),
                 "baseurl" => baseurl = value.trim(),
                 "excludepkgs" => excludes = value.trim(),
                 "pkg_gpgcheck" => gpgcheck = value.trim() == "1",
@@ -164,7 +187,7 @@ fn repositories(config: &str) -> Result<Vec<Repository<'_>>, String> {
                 _ => {}
             }
         }
-        let repo = Repository { id, enabled: enabled.ok_or("Missing DNF repository enablement")?, baseurl, excludes, gpgcheck, sslverify };
+        let repo = Repository { id, enabled: enabled.ok_or("Missing DNF repository enablement")?, baseurl, excludes, gpgcheck, sslverify, key: signing_key, redirected };
         if repo.managed() {
             result.push(repo);
         }
@@ -208,10 +231,8 @@ pub fn channel_status(as_json: bool) -> Result<String, String> {
     unique_ids(&dnf_configuration("--dump-main-config")?)?;
     let configuration = dnf_configuration("--dump-repo-config=*")?;
     let repos = repositories(&configuration)?;
-    let enabled: Vec<_> = repos.iter().filter(|repo| repo.enabled).collect();
-    let channels: BTreeSet<_> = enabled.iter().map(|repo| repo.channel()).collect();
-    let inferred = if channels.len() == 1 { channels.into_iter().next().flatten() } else { None };
-    let selected = inferred.or_else(|| enabled.is_empty().then_some(saved.as_deref()).flatten());
+    let selected = current_channel(&repos, saved.as_deref());
+    let inferred = repos.iter().any(|repo| repo.enabled) && selected.is_some() && selected != saved.as_deref();
     let mut uts = MaybeUninit::<libc::utsname>::uninit();
     if unsafe { libc::uname(uts.as_mut_ptr()) } != 0 {
         return Err("Cannot read running kernel identity".into());
@@ -222,7 +243,7 @@ pub fn channel_status(as_json: bool) -> Result<String, String> {
         .map(|record| record.report()) } else { None };
     let payload = json!({
         "schema": "org.uke.control.channel.v1", "selected": selected,
-        "inferred": inferred.is_some() && inferred != saved.as_deref(), "pending": pending,
+        "inferred": inferred, "pending": pending,
         "pending_readable": root, "running_kernel": kernel, "operation": journal,
         "repositories": repos.iter().map(|repo| json!({"id": repo.id, "enabled": repo.enabled})).collect::<Vec<_>>(),
     });
@@ -236,13 +257,55 @@ pub use transaction::run as run_transaction;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn repair_uses_one_channel_and_preserves_active_alias_exclusions() {
+        let old = Repository { id: "uke-dev", enabled: true, excludes: "local-a,local-b",
+            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-$releasever-$basearch/",
+            gpgcheck: true, sslverify: true, key: "", redirected: false };
+        let current = Repository { id: "uke-linux-dev", baseurl: "", excludes: "local-b local-c", ..old };
+        let stable = Repository { id: "uke-linux", baseurl: "", ..old };
+        let testing = Repository { id: "uke-linux-test", baseurl: "", ..old };
+        assert_eq!(current_channel(&[], Some("stable")), Some("stable"));
+        assert_eq!(current_channel(&[], None), None);
+        assert_eq!(current_channel(&[Repository {enabled:false, ..old}], Some("stable")), Some("stable"));
+        assert_eq!(current_channel(&[old.clone(), stable], Some("dev")), None);
+        assert_eq!(current_channel(&[testing], Some("dev")), None);
+        let active = [old, current];
+        assert_eq!(current_channel(&active, None), Some("dev"));
+        let plan = repository_selection::plan(&active, "dev", "rawhide").unwrap();
+        assert!(plan.overrides.contains("excludepkgs=,local-a local-b local-c"));
+        assert!(plan.overrides.contains("[uke-dev]\nenabled=0"));
+        assert!(!plan.overrides.contains("/uke-dev/"));
+        assert_eq!(plan.overrides.matches("enabled=1").count(), 1);
+    }
+
+    #[test]
+    fn migrate_only_the_known_unstable_rawhide_source() {
+        let legacy = Repository { id: "uke-selected", enabled: true,
+            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-aarch64/",
+            excludes: "", gpgcheck: true, sslverify: true, key: "", redirected: false };
+        assert_eq!(legacy.channel(), Some("dev"));
+        assert_eq!(Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable", ..legacy }.channel(), Some("dev"));
+        assert_eq!(Repository { id: "uke-linux", ..legacy }.channel(), None);
+        assert_eq!(Repository { sslverify: false, ..legacy }.channel(), None);
+        assert_eq!(Repository { gpgcheck: false, ..legacy }.channel(), None);
+        for url in [legacy.baseurl.replace("rawhide", "45"), legacy.baseurl.replace("unstable", "test"),
+            legacy.baseurl.replace("unstable", "unstable:custom:one"), legacy.baseurl.replace("mcc45tr", "other")] {
+            assert_eq!(Repository { baseurl: &url, ..legacy }.channel(), None);
+        }
+        let plan = repository_selection::plan(&[legacy], "dev", "rawhide").unwrap();
+        assert!(plan.overrides.contains("[uke-selected]\nenabled=0"));
+        assert!(plan.overrides.contains("uke-linux-dev/fedora-rawhide-$basearch/"));
+        assert!(!plan.overrides.contains("uke-linux-unstable/"));
+    }
+
     use super::*;
 
     #[test]
     fn recognizes_main_aliases_without_adopting_custom_build_repositories() {
         let current = Repository { id: "uke-selected", enabled: true,
             baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-$basearch/",
-            excludes: "", gpgcheck: true, sslverify: true };
+            excludes: "", gpgcheck: true, sslverify: true, key: "", redirected: false };
         assert!(current.managed());
         assert_eq!(current.channel(), Some("dev"));
         let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev:custom:fixture/fedora-rawhide-aarch64/", ..current };

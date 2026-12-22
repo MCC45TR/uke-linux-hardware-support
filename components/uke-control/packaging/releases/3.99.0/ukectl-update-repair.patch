@@ -1,0 +1,715 @@
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -21,8 +21,8 @@
+     ("roots","Read-only root candidate discovery and mounted-root inspection", "roots list\nroots inspect PARTUUID\n\nDoes not mount, repair or execute a target. Inspection requires one verified current mount."),
+     ("battery","Battery readings, pack health, cells and charging protocol", "battery status\nbattery health\nbattery cells\nbattery protocol\nbattery pen\nbattery pen-dock\nbattery gauge [--json]\n\nGauge requires root and compares a one-shot firmware FG1 sample with Linux power-supply values.\nReuses uke-battery and uke-charge-control. Reports unavailable values explicitly.\nPack health, vendor SOH and calculated retention are separate observations.\nIndividual cell health requires individual cell measurements; it is not inferred.\nA reported USB class is not a negotiated PD revision or a verified QC/MI session.\nPen dock reads privileged raw values from an explicitly enabled kernel provider."),
+     ("nfc","Linux NFC controller and radio permission", "nfc status\nnfc on|off\n\nOn/off changes only a unique NFC controller's rfkill permission and requires root.\nIt does not start tag polling or provide card emulation.\nA passive tap-to-share feature does not establish a controllable Linux reader."),
+-    ("channel","COPR channel selection and explicit version synchronization", "channel status\nchannel set stable|dev [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."),
+-    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
++    ("channel","COPR channel selection and explicit version synchronization", "channel status\nchannel select stable|dev [--dry-run] [--yes]\nchannel set stable|dev [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."),
++    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate repair [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nRepair restores the selected Uke repositories without installing packages. Use --check to preview.\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
+     ("io-budget","Run a command, copy a file or archive a directory with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopy and archive apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files. The archive uses uncompressed tar and skips the contents of mounted child filesystems.\nUse your normal account for builds, copies and archives. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
+--- a/src/packages.rs
++++ b/src/packages.rs
+@@ -91,6 +91,7 @@
+     Ok(())
+ }
+ 
++#[derive(Clone)]
+ struct Repository<'a> {
+     id: &'a str,
+     enabled: bool,
+@@ -98,6 +99,8 @@
+     excludes: &'a str,
+     gpgcheck: bool,
+     sslverify: bool,
++    key: &'a str,
++    redirected: bool,
+ }
+ 
+ impl Repository<'_> {
+@@ -121,35 +124,41 @@
+     }
+ 
+     fn channel(&self) -> Option<&'static str> {
+-        // The old Rawhide endpoint identifies the migration source only.
+-        // The solver always uses the current Dev URL and pinned Dev key.
+-        if matches!(self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id), "uke-selected" | "uke-linux-unstable")
+-            && self.gpgcheck && self.sslverify
+-            && matches!(self.baseurl.trim_end_matches('/').strip_prefix(DOWNLOAD_ROOT),
+-                Some("uke-linux-unstable/fedora-rawhide-aarch64" | "uke-linux-unstable/fedora-rawhide-$basearch"))
+-        {
+-            return Some("dev");
+-        }
+-        if self.baseurl.is_empty() {
+-            return self.identified_channel();
+-        }
+-        let mut selected = None;
++        let id = self.id.strip_prefix(REPOSITORY_PREFIX).unwrap_or(self.id);
++        if id == "uke-linux-test" || id.contains(":custom:") || self.redirected { return None; }
++        if self.baseurl.is_empty() { return self.identified_channel(); }
++        let mut selected = self.identified_channel();
+         for url in entries(self.baseurl) {
+             let (project, path) = url.strip_prefix(DOWNLOAD_ROOT)?.split_once('/')?;
+             let chroot = path.strip_suffix('/').unwrap_or(path);
+-            if !chroot.starts_with("fedora-") || chroot.contains('/') {
+-                return None;
+-            }
+-            let channel = CHANNELS.iter().find_map(|(channel, expected)| (project == *expected).then_some(*channel))?;
+-            if selected.is_some_and(|previous| previous != channel) {
+-                return None;
+-            }
++            if !chroot.starts_with("fedora-") || chroot.contains('/') { return None; }
++            let channel = match project {
++                // These aliases only identify the previous channel. Never use
++                // their URL or key as the source for the new transaction.
++                "uke-linux-unstable" | "uke-dev" if self.gpgcheck && self.sslverify
++                    && matches!(id, "uke-selected" | "uke-linux-unstable" | "uke-dev" | "uke-linux-dev")
++                    && matches!(chroot, "fedora-rawhide-aarch64" | "fedora-rawhide-$basearch"
++                        | "fedora-$releasever-$basearch" | "fedora-$releasever-aarch64") => "dev",
++                _ => CHANNELS.iter().find_map(|(channel, expected)| (project == *expected).then_some(*channel))?,
++            };
++            if selected.is_some_and(|previous| previous != channel) { return None; }
+             selected = Some(channel);
+         }
+         selected
+     }
+ }
+ 
++// An enabled but ambiguous selection must never fall back to an older saved
++// preference. The saved record is authoritative only without enabled sources.
++fn current_channel<'a>(repos: &[Repository<'_>], saved: Option<&'a str>) -> Option<&'a str> {
++    let mut enabled = repos.iter().filter(|repo| repo.enabled);
++    let Some(first) = enabled.next() else { return saved };
++    let channel = first.channel()?;
++    enabled.all(|repo| repo.channel() == Some(channel)).then_some(channel)
++}
++
++const CHANNEL_HINT: &str = "Cannot determine the Uke channel. Run uke-control channel status, then sudo uke-control channel select stable or dev";
++
+ fn repositories(config: &str) -> Result<Vec<Repository<'_>>, String> {
+     let mut result = Vec::new();
+     for section in config.split("======== \"").skip(1) {
+@@ -160,6 +169,8 @@
+         let mut excludes = "";
+         let mut gpgcheck = false;
+         let mut sslverify = false;
++        let mut signing_key = "";
++        let mut redirected = false;
+         for line in values.lines() {
+             let Some((key, value)) = line.split_once('=') else { continue };
+             match key.trim() {
+@@ -168,6 +179,8 @@
+                     "0" => enabled = Some(false),
+                     _ => return Err("Invalid DNF repository enablement".into()),
+                 },
++                "gpgkey" => signing_key = value.trim(),
++                "metalink" | "mirrorlist" => redirected |= !value.trim().is_empty(),
+                 "baseurl" => baseurl = value.trim(),
+                 "excludepkgs" => excludes = value.trim(),
+                 "pkg_gpgcheck" => gpgcheck = value.trim() == "1",
+@@ -175,7 +188,7 @@
+                 _ => {}
+             }
+         }
+-        let repo = Repository { id, enabled: enabled.ok_or("Missing DNF repository enablement")?, baseurl, excludes, gpgcheck, sslverify };
++        let repo = Repository { id, enabled: enabled.ok_or("Missing DNF repository enablement")?, baseurl, excludes, gpgcheck, sslverify, key: signing_key, redirected };
+         if repo.managed() {
+             result.push(repo);
+         }
+@@ -219,10 +232,8 @@
+     unique_ids(&dnf_configuration("--dump-main-config")?)?;
+     let configuration = dnf_configuration("--dump-repo-config=*")?;
+     let repos = repositories(&configuration)?;
+-    let enabled: Vec<_> = repos.iter().filter(|repo| repo.enabled).collect();
+-    let channels: BTreeSet<_> = enabled.iter().map(|repo| repo.channel()).collect();
+-    let inferred = if channels.len() == 1 { channels.into_iter().next().flatten() } else { None };
+-    let selected = inferred.or_else(|| enabled.is_empty().then_some(saved.as_deref()).flatten());
++    let selected = current_channel(&repos, saved.as_deref());
++    let inferred = repos.iter().any(|repo| repo.enabled) && selected.is_some() && selected != saved.as_deref();
+     let mut uts = MaybeUninit::<libc::utsname>::uninit();
+     if unsafe { libc::uname(uts.as_mut_ptr()) } != 0 {
+         return Err("Cannot read running kernel identity".into());
+@@ -233,7 +244,7 @@
+         .map(|record| record.report()) } else { None };
+     let payload = json!({
+         "schema": "org.uke.control.channel.v1", "selected": selected,
+-        "inferred": inferred.is_some() && inferred != saved.as_deref(), "pending": pending,
++        "inferred": inferred, "pending": pending,
+         "pending_readable": root, "running_kernel": kernel, "operation": journal,
+         "repositories": repos.iter().map(|repo| json!({"id": repo.id, "enabled": repo.enabled})).collect::<Vec<_>>(),
+     });
+@@ -248,10 +259,32 @@
+ #[cfg(test)]
+ mod tests {
+     #[test]
++    fn repair_uses_one_channel_and_preserves_active_alias_exclusions() {
++        let old = Repository { id: "uke-dev", enabled: true, excludes: "local-a,local-b",
++            baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-dev/fedora-$releasever-$basearch/",
++            gpgcheck: true, sslverify: true, key: "", redirected: false };
++        let current = Repository { id: "uke-linux-dev", baseurl: "", excludes: "local-b local-c", ..old };
++        let stable = Repository { id: "uke-linux", baseurl: "", ..old };
++        let testing = Repository { id: "uke-linux-test", baseurl: "", ..old };
++        assert_eq!(current_channel(&[], Some("stable")), Some("stable"));
++        assert_eq!(current_channel(&[], None), None);
++        assert_eq!(current_channel(&[Repository {enabled:false, ..old}], Some("stable")), Some("stable"));
++        assert_eq!(current_channel(&[old.clone(), stable], Some("dev")), None);
++        assert_eq!(current_channel(&[testing], Some("dev")), None);
++        let active = [old, current];
++        assert_eq!(current_channel(&active, None), Some("dev"));
++        let plan = repository_selection::plan(&active, "dev", "rawhide").unwrap();
++        assert!(plan.overrides.contains("excludepkgs=,local-a local-b local-c"));
++        assert!(plan.overrides.contains("[uke-dev]\nenabled=0"));
++        assert!(!plan.overrides.contains("/uke-dev/"));
++        assert_eq!(plan.overrides.matches("enabled=1").count(), 1);
++    }
++
++    #[test]
+     fn migrate_only_the_known_unstable_rawhide_source() {
+         let legacy = Repository { id: "uke-selected", enabled: true,
+             baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/fedora-rawhide-aarch64/",
+-            excludes: "", gpgcheck: true, sslverify: true };
++            excludes: "", gpgcheck: true, sslverify: true, key: "", redirected: false };
+         assert_eq!(legacy.channel(), Some("dev"));
+         assert_eq!(Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable", ..legacy }.channel(), Some("dev"));
+         assert_eq!(Repository { id: "uke-linux", ..legacy }.channel(), None);
+@@ -273,7 +306,7 @@
+     fn recognizes_main_aliases_without_adopting_custom_build_repositories() {
+         let current = Repository { id: "uke-selected", enabled: true,
+             baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-$basearch/",
+-            excludes: "", gpgcheck: true, sslverify: true };
++            excludes: "", gpgcheck: true, sslverify: true, key: "", redirected: false };
+         assert!(current.managed());
+         assert_eq!(current.channel(), Some("dev"));
+         let custom = Repository { baseurl: "https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev:custom:fixture/fedora-rawhide-aarch64/", ..current };
+--- a/src/packages/repository_selection.rs
++++ b/src/packages/repository_selection.rs
+@@ -27,46 +27,96 @@
+     pub dist: String,
+ }
+ 
+-fn fedora_release(input: &str, variables: &str) -> Result<FedoraRelease, String> {
+-    // VERSION is a display label. Fedora spins can replace "Rawhide" with
+-    // the edition name while retaining the same release and RPM identity.
+-    let keys = ["ID", "VERSION_ID", "VERSION", "RELEASE_TYPE", "REDHAT_BUGZILLA_PRODUCT_VERSION"];
+-    let mut fields = [None; 5];
++fn digits(value: &str) -> bool {
++    !value.is_empty() && value.len() <= 10 && value.bytes().all(|byte| byte.is_ascii_digit())
++}
++
++fn rawhide_provider(report: &str) -> Result<&str, String> {
++    let error = "Cannot verify a single Fedora Rawhide release provider. Check rpm -q fedora-release-common";
++    let mut lines = report.lines();
++    let mut header = lines.next().ok_or(error)?.split('\t');
++    require(header.next() == Some("fedora-release-common"), error)?;
++    let number = header.next().filter(|v| digits(v)).ok_or(error)?;
++    require(header.next() == Some("Fedora Project") && header.next().is_none(), error)?;
++    let mut capabilities = lines.filter(|line| line.starts_with("system-release(releasever)\t"));
++    require(capabilities.next() == Some("system-release(releasever)\trawhide") && capabilities.next().is_none(), error)?;
++    Ok(number)
++}
++
++fn rpm_release() -> Result<String, String> {
++    use std::process::Command;
++    use std::time::Duration;
++    let mut rpm = Command::new("/usr/bin/rpm");
++    rpm.args(["-q", "--whatprovides", "system-release(releasever)", "--qf",
++        "%{NAME}\t%{VERSION}\t%{VENDOR}\n[%{PROVIDENAME}\t%{PROVIDEVERSION}\n]"]);
++    let (status, bytes) = crate::process::capture(&mut rpm, Duration::from_secs(10), 65536)
++        .map_err(|_| "Cannot query the Fedora release RPM")?;
++    require(status.success(), "Cannot identify the installed Fedora release RPM")?;
++    String::from_utf8(bytes).map_err(|_| "Invalid Fedora release RPM metadata".into())
++}
++
++fn fedora_release(input: &str, variables: &str, provider: impl FnOnce() -> Result<String, String>) -> Result<FedoraRelease, String> {
++    let keys = ["ID", "VERSION_ID", "VERSION", "RELEASE_TYPE",
++        "REDHAT_BUGZILLA_PRODUCT_VERSION", "REDHAT_SUPPORT_PRODUCT_VERSION"];
++    let mut fields = [None; 6];
+     for (key, value) in input.lines().filter_map(|line| line.split_once('=')) {
+         if let Some(index) = keys.iter().position(|&name| name == key) {
+-            let value = value.strip_prefix('"').and_then(|value| value.strip_suffix('"'))
+-                .or_else(|| value.strip_prefix('\'').and_then(|value| value.strip_suffix('\''))).unwrap_or(value);
+-            require(fields[index].replace(value).is_none(), "Duplicate Fedora release field in /etc/os-release")?;
++            let value = value.strip_prefix('"').and_then(|v| v.strip_suffix('"'))
++                .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\''))).unwrap_or(value);
++            require(fields[index].replace(value).is_none(), "Duplicate Fedora release field in os-release")?;
+         }
+     }
+-    let [id, version, name, kind, product] = fields.map(Option::unwrap_or_default);
++    let [id, version, name, kind, bugs, support] = fields.map(Option::unwrap_or_default);
+     require(id == "fedora", "Uke updates require Fedora")?;
+     let mut versions = variables.lines().filter_map(|line| line.split_once('='))
+         .filter_map(|(key, value)| (key.trim() == "releasever").then(|| value.trim()));
+     let detected = versions.next().ok_or("Cannot resolve Fedora releasever")?;
+     require(versions.next().is_none(), "Ambiguous DNF releasever")?;
+-    let digits = |v: &str| !v.is_empty() && v.len() <= 10 && v.bytes().all(|byte| byte.is_ascii_digit());
+-    let rawhide_label = name == "Rawhide" || name == format!("{version} (Rawhide)")
++    require(digits(detected) || detected == "rawhide", "Invalid DNF releasever")?;
++    require(digits(version) || version == "rawhide" || fields[1].is_none(), "Invalid Fedora VERSION_ID")?;
++    let mismatch = "Fedora release data disagrees with DNF. Check /etc/os-release and dnf5 --dump-variables";
++    if digits(version) && digits(detected) { require(version == detected, mismatch)?; }
++    let label = name == "Rawhide" || name == format!("{version} (Rawhide)")
+         || name == format!("{version} (Rawhide Prerelease)");
+-    let rawhide_spin = kind == "development" && product == "rawhide" && detected == "rawhide";
++    let marker = bugs == "rawhide" || support == "rawhide";
++    if detected == "rawhide" || version == "rawhide" || label || marker {
++        require(matches!(kind, "" | "development") && matches!(bugs, "" | "rawhide")
++            && matches!(support, "" | "rawhide"), mismatch)?;
++        // Prefer the numeric spin identity. On minimal images corroborate the
++        // exact Rawhide releasever and dist number with the installed provider.
++        let number = if digits(version) && (label || (kind == "development" && marker && detected == "rawhide")) {
++            version.to_owned()
++        } else if version == "rawhide" && digits(detected) {
++            detected.to_owned()
++        } else {
++            require(detected == "rawhide" && (version == "rawhide" || kind == "development" || marker), mismatch)?;
++            let report = provider()?;
++            let rpm = rawhide_provider(&report)?;
++            require(!digits(version) || version == rpm, mismatch)?;
++            rpm.to_owned()
++        };
++        return Ok(FedoraRelease { target: "rawhide", dist: format!(".fc{number}") });
++    }
+     let target = match version {
+-        "rawhide" => "rawhide",
+-        v if digits(v) && (rawhide_label || rawhide_spin) => "rawhide",
+         "44" => "44",
+         "45" => "45",
+-        _ => return Err("Unsupported Fedora identity. Check /etc/os-release and dnf5 --dump-variables before updating".into()),
++        _ => return Err("Unsupported Fedora identity. Supported Uke targets are Fedora 44, 45 and Rawhide".into()),
+     };
+-    let number = if detected == "rawhide" && target == "rawhide" { version } else { detected };
+-    require(digits(number), "Cannot resolve the Fedora RPM dist tag")?;
+-    require(version == "rawhide" || number == version, "Installed Fedora release disagrees with DNF releasever")?;
+-    Ok(FedoraRelease { target, dist: format!(".fc{number}") })
++    Ok(FedoraRelease { target, dist: format!(".fc{version}") })
+ }
+ 
+-pub(super) fn installed_release() -> Result<FedoraRelease, String> {
+-    let os = state::read_bounded(Path::new("/etc/os-release"), (1 << 20) + 1).map_err(|_| "Cannot read Fedora release")?;
++fn read_identity(system: &Path, vendor: &Path) -> Result<String, String> {
++    let read = |path: &Path| state::read_bounded(path, (1 << 20) + 1);
++    let os = read(system).or_else(|err| {
++        if err.kind() == io::ErrorKind::NotFound { read(vendor) } else { Err(err) }
++    }).map_err(|_| "Cannot read Fedora release")?;
+     require(os.len() <= 1 << 20, "Oversized Fedora release configuration")?;
+-    let input = std::str::from_utf8(&os).map_err(|_| "Invalid Fedora release configuration")?;
+-    fedora_release(input, &dnf_configuration("--dump-variables")?)
++    String::from_utf8(os).map_err(|_| "Invalid Fedora release configuration".into())
++}
++
++pub(super) fn installed_release() -> Result<FedoraRelease, String> {
++    let input = read_identity(Path::new("/etc/os-release"), Path::new("/usr/lib/os-release"))?;
++    fedora_release(&input, &dnf_configuration("--dump-variables")?, rpm_release)
+ }
+ 
+ pub(super) fn trusted_directory(path: &Path) -> Result<File, String> {
+@@ -132,13 +182,27 @@
+     Ok(file)
+ }
+ 
+-pub(super) struct Plan { pub ids: BTreeSet<String>, pub definitions: String, pub overrides: String }
++pub(super) struct Plan { pub ids: BTreeSet<String>, pub definitions: String, pub overrides: String, release: String }
++
++// Use the same administrator exclusions in the preview, solver and published
++// configuration, including when consolidating multiple aliases of one channel.
++pub(super) fn exclusions<'a>(existing: &[Repository<'a>], channel: &str, id: &str) -> Result<Vec<&'a str>, String> {
++    let mut result = BTreeSet::new();
++    for repo in existing.iter().filter(|repo| repo.id == id || (repo.enabled && repo.channel() == Some(channel))) {
++        for value in entries(repo.excludes).filter(|item| !PRERELEASE.contains(item)) {
++            require(!value.bytes().any(|b| b.is_ascii_control()), "Invalid DNF package exclusion")?;
++            result.insert(value);
++        }
++    }
++    Ok(result.into_iter().collect())
++}
+ 
+ pub(super) fn plan(existing: &[Repository<'_>], selected: &str, release: &str) -> Result<Plan, String> {
+     require(CHANNELS.iter().any(|(name, _)| *name == selected), "Unknown channel")?;
+     require(selected != "dev" || release == "rawhide", "The Dev channel is available only on Fedora Rawhide")?;
+-    let mut plan = Plan { ids: BTreeSet::new(), definitions: String::new(), overrides: String::new() };
++    let mut plan = Plan { ids: BTreeSet::new(), definitions: String::new(), overrides: String::new(), release: release.into() };
+     for (channel, project) in CHANNELS {
++        if channel == "dev" && release != "rawhide" { continue; }
+         let id = format!("{REPOSITORY_PREFIX}{project}");
+         let prefix = format!("{DOWNLOAD_ROOT}{project}/");
+         let url = format!("{prefix}fedora-{release}-$basearch/");
+@@ -149,8 +213,7 @@
+         let enabled = u8::from(channel == selected);
+         let _ = write!(plan.overrides, "[{id}]\nenabled={enabled}\nbaseurl={url}\nmetalink=\nmirrorlist=\n\
+             gpgkey={prefix}pubkey.gpg\ngpgcheck=1\npkg_gpgcheck=1\nsslverify=1\npriority=1\nskip_if_unavailable=0\nexcludepkgs=,");
+-        for exclude in entries(saved.map_or("", |repo| repo.excludes)).filter(|expression| !PRERELEASE.contains(expression)) {
+-            require(!exclude.bytes().any(|byte| byte.is_ascii_control()), "Invalid DNF package exclusion")?;
++        for exclude in exclusions(existing, channel, &id)? {
+             let _ = write!(plan.overrides, "{exclude} ");
+         }
+         if selected != "dev" {
+@@ -170,32 +233,58 @@
+ pub(super) fn verify(plan: &Plan, selected: &str, project: &str) -> Result<(), String> {
+     unique_ids(&dnf_configuration("--dump-main-config")?)?;
+     let config = dnf_configuration("--dump-repo-config=*")?;
+-    let repos = repositories(&config)?;
++    verify_config(plan, selected, project, &config)
++}
++
++fn verify_config(plan: &Plan, selected: &str, project: &str, config: &str) -> Result<(), String> {
++    let repos = repositories(config)?;
+     let id = format!("{REPOSITORY_PREFIX}{project}");
++    require(repos.iter().filter(|repo| repo.enabled).count() == 1, "Expected one enabled Uke repository")?;
+     for expected in &plan.ids {
+         let repo = repos.iter().find(|repo| repo.id == expected).ok_or_else(|| format!("Persisted repository is missing or ambiguous: {expected}"))?;
+         require(repo.enabled == (*expected == id), "A repository override conflicts with the selected channel")?;
+         if repo.enabled {
+-            require(repo.gpgcheck && repo.sslverify && repo.channel() == Some(selected), "Repository admission policy changed")?;
++            let url = format!("{DOWNLOAD_ROOT}{project}/fedora-{}-aarch64/", plan.release);
++            let key = format!("{DOWNLOAD_ROOT}{project}/pubkey.gpg");
++            require(repo.gpgcheck && repo.sslverify && repo.channel() == Some(selected)
++                && repo.baseurl == url && repo.key == key && !repo.redirected,
++                "The effective Uke repository URL, key or verification policy conflicts with the selected channel")?;
+         }
+     }
+     Ok(())
+ }
+ 
++fn restore(path: &Path, directory: &File, before: Option<&str>, written: &str) -> Result<(), String> {
++    let current = root_read(path)?;
++    if current.as_deref() == before { return Ok(()); }
++    require(current.as_deref() == Some(written), "Repository configuration changed concurrently")?;
++    if let Some(before) = before { commit(path, directory, before, 0o644) }
++    else { fs::remove_file(path).and_then(|_| directory.sync_all()).map_err(|_| "Cannot restore repository file".into()) }
++}
++
+ pub(super) fn publish(plan: &Plan, selected: &str, project: &str) -> Result<(), String> {
+     let definitions = Path::new(DEFINITIONS);
+     let overrides = Path::new(OVERRIDES);
+     let definitions_dir = trusted_directory(definitions.parent().ok_or("Invalid repository directory")?)?;
+     let overrides_dir = trusted_directory(overrides.parent().ok_or("Invalid override directory")?)?;
+     let previous = root_read(overrides)?;
+-    if !plan.definitions.is_empty() {
+-        let contents = root_read(definitions)?.unwrap_or_default() + &plan.definitions;
+-        commit(definitions, &definitions_dir, &contents, 0o644)?;
+-    }
+-    commit(overrides, &overrides_dir, &plan.overrides, 0o644)?;
+-    if let Err(error) = verify(plan, selected, project) {
+-        if let Some(previous) = previous { commit(overrides, &overrides_dir, &previous, 0o644)?; }
+-        else { fs::remove_file(overrides).and_then(|_| overrides_dir.sync_all()).map_err(|_| "Cannot restore previous repository policy")?; }
++    let original = root_read(definitions)?;
++    let mut contents = original.clone().unwrap_or_default();
++    if !contents.is_empty() && !contents.ends_with('\n') { contents.push('\n'); }
++    contents.push_str(&plan.definitions);
++    require(contents.len() <= 1 << 20 && plan.overrides.len() <= 1 << 20, "Repository configuration would exceed the read limit")?;
++    let apply = || {
++        if !plan.definitions.is_empty() { commit(definitions, &definitions_dir, &contents, 0o644)?; }
++        if previous.as_ref() != Some(&plan.overrides) { commit(overrides, &overrides_dir, &plan.overrides, 0o644)?; }
++        verify(plan, selected, project)
++    };
++    if let Err(error) = apply() {
++        let policy = restore(overrides, &overrides_dir, previous.as_deref(), &plan.overrides);
++        let repos = if plan.definitions.is_empty() { Ok(()) }
++            else { restore(definitions, &definitions_dir, original.as_deref(), &contents) };
++        if policy.is_err() || repos.is_err() {
++            return Err(format!("{error}. Could not restore repository configuration. Inspect {DEFINITIONS} and {OVERRIDES}"));
++        }
+         return Err(error);
+     }
+     Ok(())
+@@ -204,11 +293,18 @@
+ pub fn select(arguments: &[OsString], as_json: bool) -> Result<String, (String, u8)> {
+     let usage = |text: &str| (text.into(), 2);
+     let [target, flags @ ..] = arguments else { return Err(usage("Channel selection requires stable or dev")) };
+-    let (selected, project) = CHANNELS.iter().find(|(channel, _)| target == *channel).copied()
++    let (selected, _) = CHANNELS.iter().find(|(channel, _)| target == *channel).copied()
+         .ok_or_else(|| usage("Channel selection requires stable or dev"))?;
++    configure(Some(selected), flags, as_json)
++}
++
++pub(super) fn configure(requested: Option<&str>, flags: &[OsString], as_json: bool) -> Result<String, (String, u8)> {
++    let usage = |text: &str| (text.into(), 2);
++    let repair = requested.is_none();
+     let (mut dry, mut yes) = (false, false);
+     for flag in flags {
+         match flag.to_str() {
++            Some("--check") if repair && !dry => dry = true,
+             Some("--dry-run") if !dry => dry = true,
+             Some("--yes") if !yes => yes = true,
+             Some("--dry-run") => return Err(usage("Duplicate preview option")),
+@@ -233,10 +329,18 @@
+         let _dnf = lock_dnf(&config)?;
+         unique_ids(&config)?;
+         let definitions = dnf_configuration("--dump-repo-config=*")?;
+-        let plan = plan(&repositories(&definitions)?, selected, installed_release()?.target)?;
+-        if !dry {
++        let repos = repositories(&definitions)?;
++        let saved = if repair { saved_channel(Path::new("/etc/uke-control/channel"))? } else { None };
++        let selected = requested.or_else(|| super::current_channel(&repos, saved.as_deref())).ok_or(super::CHANNEL_HINT)?;
++        let project = CHANNELS.iter().find_map(|(name, project)| (*name == selected).then_some(*project)).ok_or("Unknown channel")?;
++        let release = installed_release()?;
++        let plan = plan(&repos, selected, release.target)?;
++        let changes = !plan.definitions.is_empty() || root_read(Path::new(OVERRIDES))?.as_ref() != Some(&plan.overrides);
++        if !changes { verify(&plan, selected, project)?; }
++        if !dry && changes {
+             if !yes {
+-                print!("Switch the active Uke software repository? [y/N] ");
++                if repair { print!("Repair Uke repositories for {selected} (Fedora {}) without installing packages? [y/N] ", release.target); }
++                else { print!("Switch the active Uke software repository? [y/N] "); }
+                 io::stdout().flush().map_err(|_| "Cannot show repository confirmation")?;
+                 let mut answer = String::new();
+                 io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
+@@ -246,9 +350,11 @@
+             publish(&plan, selected, project)?;
+         }
+         let report = json!({"schema": "org.uke.control.packages.v1", "channel": selected, "copr": project,
+-            "mode": "repositories", "packages": [], "reboot_requested": false, "preview_only": dry, "operation_completed": !dry});
++            "mode": if repair { "repair" } else { "repositories" }, "fedora": release.target, "dist": release.dist,
++            "repository_changes": changes, "packages": [], "reboot_requested": false, "preview_only": dry, "operation_completed": !dry});
+         let value = output::result(report.to_string().as_bytes(), as_json)?;
+-        if as_json { Ok(value) } else { Ok(format!("{}\n{value}", if dry { "Repository selection" } else { "Update channel changed" })) }
++        if as_json { Ok(value) } else { Ok(format!("{}\n{value}", if !changes { "Uke repositories are current" }
++            else if dry { "Repository selection" } else if repair { "Uke repositories repaired" } else { "Update channel changed" })) }
+     };
+     run().map_err(|error| (error, 1))
+ }
+@@ -274,6 +380,52 @@
+ mod tests {
+     use super::*;
+ 
++    fn fedora_release(os: &str, dnf: &str) -> Result<FedoraRelease, String> {
++        super::fedora_release(os, dnf, || Err("No RPM evidence".into()))
++    }
++
++    #[test]
++    fn minimal_and_branded_rawhide_require_consistent_release_evidence() {
++        let provider = "fedora-release-common\t46\tFedora Project\nsystem-release(releasever)\trawhide\n";
++        let probe = |identity: &str, report: &str| super::fedora_release(identity, "releasever=rawhide", || Ok(report.into()));
++        for os in ["ID=fedora\nVERSION_ID=rawhide", "ID=fedora\nRELEASE_TYPE=development",
++            "ID=fedora\nVERSION_ID=46\nRELEASE_TYPE=development\nVERSION=Server",
++            "ID=fedora\nVERSION_ID=46\nREDHAT_SUPPORT_PRODUCT_VERSION=rawhide"] {
++            assert_eq!(probe(os, provider).unwrap().dist, ".fc46");
++            assert!(probe(os, &provider.repeat(2)).is_err());
++            assert!(probe(os, &provider.replace("rawhide", "46")).is_err());
++            assert!(probe(os, &provider.replace("Fedora Project", "other")).is_err());
++        }
++        for os in ["ID=fedora\nVERSION_ID=45\nRELEASE_TYPE=development", "ID=fedora\nVERSION_ID=rawhide\nRELEASE_TYPE=stable",
++            "ID=fedora\nVERSION_ID=46\nRELEASE_TYPE=development\nREDHAT_SUPPORT_PRODUCT_VERSION=45",
++            "ID=fedora\nVERSION_ID=\nRELEASE_TYPE=development", "ID=other\nVERSION_ID=rawhide"] {
++            assert!(probe(os, provider).is_err());
++        }
++        let minimal = "ID=fedora\nVERSION_ID=47\nRELEASE_TYPE=development\nREDHAT_SUPPORT_PRODUCT_VERSION=rawhide";
++        assert_eq!(fedora_release(minimal, "releasever=rawhide").unwrap().dist, ".fc47");
++        for v in ["44", "45"] {
++            let release = fedora_release(&format!("ID=fedora\nVERSION_ID={v}"), &format!("releasever={v}")).unwrap();
++            assert_eq!(release.target, v);
++            assert_eq!(release.dist, format!(".fc{v}"));
++            assert!(plan(&[], "dev", v).is_err());
++        }
++    }
++
++    #[test]
++    fn vendor_identity_is_used_only_when_system_identity_is_missing() {
++        let dir = std::env::temp_dir().join(format!("uke-os-release-{}", std::process::id()));
++        fs::create_dir(&dir).unwrap();
++        let system = dir.join("system");
++        let vendor = dir.join("vendor");
++        fs::write(&vendor, "ID=fedora").unwrap();
++        assert_eq!(read_identity(&system, &vendor).unwrap(), "ID=fedora");
++        fs::write(&system, "ID=other").unwrap();
++        assert_eq!(read_identity(&system, &vendor).unwrap(), "ID=other");
++        fs::write(&system, [0xff]).unwrap();
++        assert!(read_identity(&system, &vendor).is_err());
++        fs::remove_dir_all(dir).unwrap();
++    }
++
+     #[test]
+     fn spin_identity_requires_matching_rawhide_metadata() {
+         let mobile = "ID=fedora\nVERSION_ID=46\nVERSION=\"46 (KDE Plasma Mobile Prerelease)\"\nRELEASE_TYPE=development\nREDHAT_BUGZILLA_PRODUCT_VERSION=rawhide\n";
+@@ -299,11 +451,36 @@
+     }
+ 
+     #[test]
++    fn persisted_policy_requires_the_requested_release_and_key() {
++        let plan = plan(&[], "dev", "rawhide").unwrap();
++        let config = format!("======== \"{REPOSITORY_PREFIX}uke-linux\" repository configuration: ========\nenabled = 0\n\
++            ======== \"{REPOSITORY_PREFIX}uke-linux-dev\" repository configuration: ========\nenabled = 1\n\
++            baseurl = {DOWNLOAD_ROOT}uke-linux-dev/fedora-rawhide-aarch64/\n\
++            gpgkey = {DOWNLOAD_ROOT}uke-linux-dev/pubkey.gpg\npkg_gpgcheck = 1\nsslverify = 1\n");
++        let validate = |text: &str| verify_config(&plan, "dev", "uke-linux-dev", text);
++        validate(&config).unwrap();
++        for broken in [config.replace("fedora-rawhide", "fedora-45"), config.replace("pubkey.gpg", "other.gpg"),
++            config.replace("sslverify = 1", "sslverify = 0"), config.replace("pkg_gpgcheck = 1", "pkg_gpgcheck = 0"),
++            config.replace("enabled = 0", "enabled = 1"), format!("{config}mirrorlist = https://example.invalid/")] {
++            assert!(validate(&broken).is_err());
++        }
++    }
++
++    #[test]
++    fn repair_rejects_unsafe_and_ambiguous_cli_requests_before_accessing_system_state() {
++        for flags in [vec!["--yes", "--yes"], vec!["--check", "--dry-run"], vec!["dev"], vec!["--force"]] {
++            let flags: Vec<_> = flags.into_iter().map(OsString::from).collect();
++            assert_eq!(configure(None, &flags, false).unwrap_err().1, 2);
++        }
++        assert_eq!(configure(None, &[], true).unwrap_err().1, 2);
++    }
++
++    #[test]
+     fn repository_only_selection_preserves_local_exclusions_and_normal_copr_policy() {
+         let rawhide = "ID=fedora\nVERSION_ID=46\nVERSION=\"46 (Rawhide Prerelease)\"\n";
+         assert_eq!(fedora_release(rawhide, "releasever=46").unwrap().target, "rawhide");
+         let repo = Repository { id: "uke-selected", enabled: true, baseurl: "",
+-            excludes: "", gpgcheck: true, sslverify: true };
++            excludes: "", gpgcheck: true, sslverify: true, key: "", redirected: false };
+         assert!(plan(&[], "test", "rawhide").is_err());
+         let options = plan(&[repo], "stable", "rawhide").unwrap();
+         assert!(options.overrides.contains("[uke-selected]\nenabled=0"));
+@@ -312,7 +489,7 @@
+         assert!(options.overrides.contains(PRERELEASE[0]));
+         assert_eq!(options.overrides.matches("enabled=1").count(), 1);
+         let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-dev", enabled: true,
+-            baseurl: "", excludes: "local-package,senemos-uke-linux-kernel-*-*rc[0-9]*.*", gpgcheck: true, sslverify: true };
++            baseurl: "", excludes: "local-package,senemos-uke-linux-kernel-*-*rc[0-9]*.*", gpgcheck: true, sslverify: true, key: "", redirected: false };
+         let options = plan(&[repo], "dev", "rawhide").unwrap();
+         assert!(options.overrides.contains("local-package"));
+         assert!(!options.overrides.contains(PRERELEASE[0]));
+--- a/src/packages/solver_session.rs
++++ b/src/packages/solver_session.rs
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use super::{entries, repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
++use super::{repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
+     CHANNELS, DOWNLOAD_ROOT, REPOSITORY_PREFIX};
+ use crate::process;
+ use std::cmp::Ordering;
+@@ -115,6 +115,25 @@
+     Ok(())
+ }
+ 
++// Only read-only repoquery calls can retry. Never repeat a solver transaction,
++// key import, package replay or signature check after a failure.
++fn transient_metadata_failure(error: &str) -> bool {
++    let error = error.to_ascii_lowercase();
++    !["gpg", "signature", "certificate", "checksum", "unauthorized", "forbidden"]
++        .iter().any(|marker| error.contains(marker))
++        && [6, 7, 18, 28, 52, 56].iter().any(|code| error.contains(&format!("curl error ({code})")))
++}
++
++fn metadata_query(mut query: impl FnMut(bool) -> Result<String, String>) -> Result<String, String> {
++    match query(false) {
++        Err(error) if transient_metadata_failure(&error) => {
++            std::thread::sleep(Duration::from_millis(500));
++            query(true).map_err(|last| format!("Metadata refresh failed after one retry. Check network access and try again.\n{last}"))
++        }
++        result => result,
++    }
++}
++
+ fn signature_line(line: &str) -> bool {
+     line.split_ascii_whitespace().any(|word| word.trim_end_matches(',').eq_ignore_ascii_case("signature"))
+ }
+@@ -140,7 +159,8 @@
+             check(all.insert(id), "Duplicate effective DNF repository")?;
+             if options.lines().any(|line| line == "enabled = 1") { enabled.insert(id.to_owned()); }
+         }
+-        for repo in repositories(config)? {
++        let repos = repositories(config)?;
++        for repo in &repos {
+             enabled.remove(repo.id);
+             if repo.id != repository { switches.push(format!("--disable-repo={}", repo.id).into()); }
+         }
+@@ -164,10 +184,8 @@
+             common.push(format!("--setopt={repository}.{option}={value}").into());
+         }
+         common.push(format!("--setopt={repository}.gpgkey=file://{}", key.display()).into());
+-        if let Some(selected) = repositories(config)?.into_iter().find(|repo| repo.id == repository) {
+-            let excludes = entries(selected.excludes).filter(|item| !super::repository_selection::PRERELEASE.contains(item)).collect::<Vec<_>>();
+-            common.push(format!("--setopt={repository}.excludepkgs=,{}", excludes.join(",")).into());
+-        }
++        let excludes = super::repository_selection::exclusions(&repos, channel, &repository)?;
++        common.push(format!("--setopt={repository}.excludepkgs=,{}", excludes.join(",")).into());
+         for value in ["--setopt=*.pkg_gpgcheck=1", "--setopt=best=1", "--setopt=skip_unavailable=0",
+             "--setopt=installonly_limit=0", "--setopt=protect_running_kernel=1", "--setopt=clean_requirements_on_remove=0",
+             "--setopt=localpkg_gpgcheck=1", "--skip-file-locks"] { common.push(value.into()); }
+@@ -189,15 +207,16 @@
+     }
+ 
+     pub(super) fn available(&self) -> Result<String, String> {
+-        let mut result = read(self.dnf(Some(&self.repository))
+-            .args(["-q", "repoquery", "--available", "--queryformat", QUERY]), Duration::from_secs(180), 64 << 20)?;
++        let query = |ids: &str, official: bool| metadata_query(|refresh| {
++            let mut command = self.dnf(Some(ids));
++            if refresh { command.arg("--refresh"); }
++            command.args(["-q", "repoquery", "--available", "--queryformat", QUERY]);
++            if official { command.args(solver_policy::fedora_replacement_names()); }
++            read(&mut command, Duration::from_secs(180), if official { 32 << 20 } else { 64 << 20 })
++        });
++        let mut result = query(&self.repository, false)?;
+         let official: Vec<_> = self.enabled.iter().filter(|id| matches!(id.as_str(), "fedora" | "updates" | "rawhide")).cloned().collect();
+-        if !official.is_empty() {
+-            let report = read(self.dnf(Some(&official.join(",")))
+-                .args(["-q", "repoquery", "--available", "--queryformat", QUERY])
+-                .args(solver_policy::fedora_replacement_names()), Duration::from_secs(180), 32 << 20)?;
+-            result.push_str(&report);
+-        }
++        if !official.is_empty() { result.push_str(&query(&official.join(","), true)?); }
+         Ok(result)
+     }
+ 
+@@ -323,6 +342,23 @@
+     use super::*;
+ 
+     #[test]
++    fn refresh_is_limited_to_one_retry_for_transient_metadata_errors() {
++        let mut calls = Vec::new();
++        let response = metadata_query(|refresh| {
++            calls.push(refresh);
++            if refresh { Ok("ok".into()) } else { Err("Curl error (28): timeout".into()) }
++        });
++        assert_eq!(response.unwrap(), "ok");
++        assert_eq!(calls, [false, true]);
++        let mut attempts = 0;
++        assert!(metadata_query(|_| { attempts += 1; Err("Curl error (7)".into()) }).is_err());
++        assert_eq!(attempts, 2);
++        for reason in ["GPG signature failed", "Curl error (60)", "Curl error (6) certificate error", "dependency conflict"] {
++            assert!(metadata_query(|refresh| { assert!(!refresh); Err(reason.into()) }).is_err());
++        }
++    }
++
++    #[test]
+     fn dnf5_queries_and_transactions_use_exclusive_repository_options() {
+         let session = Session {
+             common: vec!["--setopt=*.pkg_gpgcheck=1".into()],
+--- a/src/packages/transaction.rs
++++ b/src/packages/transaction.rs
+@@ -4,7 +4,6 @@
+     solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::Action, unique_ids, CHANNELS};
+ use crate::{boot, output, resize::maintenance, state};
+ use serde_json::{json, Value};
+-use std::collections::BTreeSet;
+ use std::ffi::{CStr, OsString};
+ use std::fs;
+ use std::io::{self, BufRead, Read, Write};
+@@ -91,11 +90,8 @@
+     let group_config = dnf_configuration("--dump-repo-config=*")?;
+     let repos = repositories(&group_config)?;
+     let saved = saved_channel(&config.join("channel"))?;
+-    let active: BTreeSet<_> = repos.iter().filter(|repo| repo.enabled).map(|repo| repo.channel()).collect();
+-    let inferred = if active.len() == 1 { active.into_iter().next().flatten() } else { None };
+-    let selected = pending.as_deref().or(options.channel).or(inferred)
+-        .or_else(|| (!repos.iter().any(|repo| repo.enabled)).then_some(saved.as_deref()).flatten())
+-        .ok_or("Cannot determine the Uke channel. Run uke-control channel status, then sudo uke-control channel select stable or dev")?;
++    let selected = pending.as_deref().or(options.channel)
++        .or_else(|| super::current_channel(&repos, saved.as_deref())).ok_or(super::CHANNEL_HINT)?;
+     let project = CHANNELS.iter().find_map(|(name, project)| (*name == selected).then_some(*project)).ok_or("Unknown COPR channel")?;
+     let release = repo::installed_release()?;
+     let repositories = repo::plan(&repos, selected, release.target)?;
+@@ -200,6 +196,9 @@
+ const CHANNEL_MODE: [&str; 3] = ["sync", "set", "update"];
+ 
+ pub fn run(group: &str, words: &[OsString], as_json: bool) -> Result<String, (String, u8)> {
++    if group == "update" && words.first().is_some_and(|w| w == "repair") {
++        return repo::configure(None, &words[1..], as_json);
++    }
+     let options = options(group, words, as_json).map_err(|error| (error, 2))?;
+     execute(options, as_json).map_err(|error| (error, 1))
+ }

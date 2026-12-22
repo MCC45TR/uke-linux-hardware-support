@@ -120,17 +120,37 @@ fn shared_operation<'a>(command: Command<'a>, notified: Option<&'a str>) -> Resu
     }))
 }
 
-fn lock(state: &Directory, wait: bool) -> Result<File> {
+fn lock(state: &Directory, wait: bool, automatic: bool) -> Result<File> {
     let lock = state.file(c"lock", libc::O_RDWR | libc::O_CREAT)?;
     let flags = libc::LOCK_EX | if wait { 0 } else { libc::LOCK_NB };
+    let start = std::time::Instant::now();
     loop {
         if unsafe { libc::flock(lock.as_raw_fd(), flags) } == 0 {
             return Ok(lock);
         }
-        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
-            return Err("Another kernel update is active".into());
+        let error = io::Error::last_os_error();
+        match error.kind() {
+            io::ErrorKind::Interrupted => continue,
+            io::ErrorKind::WouldBlock if automatic && start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            io::ErrorKind::WouldBlock => return Err("Another kernel update is active. Wait for it to finish and check sudo uke-control update status before rebooting".into()),
+            _ => return Err(format!("Cannot acquire kernel update lock: {error}").into()),
         }
     }
+}
+
+// Only an implicit RPM trigger or its preview may skip a quarantined
+// default. Explicit transactions must never report a different kernel as staged.
+fn rejected_default(selected: &str, running: &str, saved: Option<&Record>, transaction: Option<&Path>) -> Result<bool> {
+    if let Some(path) = transaction {
+        require(reviewed_release(path)? == selected, "Selected boot profile differs from the reviewed kernel transaction")?;
+    }
+    let Some(saved) = saved else { return Ok(false) };
+    if saved.policy.failed.as_deref() != Some(selected) || selected == running { return Ok(false); }
+    require(transaction.is_none() && saved.approved && saved.policy.phase == Phase::Stable
+        && saved.policy.good_release == running, "Previously failed kernel cannot be activated. Inspect sudo uke-control update status")?;
+    Ok(true)
 }
 
 fn queue_deferred_staging() -> Result<()> {
@@ -231,7 +251,18 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn automatic(&self, path: &Path, preview: bool) -> Result<()> {
+    fn automatic(&self, path: &Path, preview: bool, transaction: Option<&Path>) -> Result<()> {
+        let selected = reviewed_release(path)?;
+        if rejected_default(selected, self.release, self.saved()?.as_ref(), transaction)? {
+            let current = Path::new(BUNDLES).join(self.release);
+            let signed = self.bundle(&current, false)?;
+            self.inspect_userdata(&signed)?;
+            staging::check_stable(self.state, self.mode()?, self.release, false)?;
+            let message = format!("Skipped previously failed kernel {selected}. Verified running kernel {} retained. No slot change.", self.release);
+            println!("{message}");
+            if !preview { journal_automatic_staging(libc::LOG_WARNING, &message); }
+            return Ok(());
+        }
         if self.pending_development(false)? { return Ok(()); }
         let mode = self.mode()?;
         let signed = self.bundle(path, mode == Rollback::Off)?;
@@ -436,7 +467,7 @@ fn execute(command: Command<'_>) -> Result<()> {
     if command == Command::BootStage {
         let mut waited_for_clock = false;
         loop {
-            let locked = lock(&state, true)?;
+            let locked = lock(&state, true, false)?;
             let stage = session.boot_stage();
             drop(locked);
             match stage {
@@ -455,12 +486,12 @@ fn execute(command: Command<'_>) -> Result<()> {
             }
         }
     }
-    let locked = lock(&state, watch_fallback)?;
+    let locked = lock(&state, watch_fallback, matches!(command, Command::Auto { .. }))?;
     match command {
         Command::Auto { preview, transaction } => {
             if profile == Profile::Userdata {
                 let selected = session.selected()?;
-                match session.automatic(&selected, preview) {
+                match session.automatic(&selected, preview, transaction) {
                     Err(Error::StagingPowerDeferred) if !preview => {
                         queue_deferred_staging()?;
                         println!("Userdata kernel staging deferred until sufficient power is available");
@@ -527,6 +558,21 @@ pub fn run() -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejected_default_never_authorizes_a_trial_or_an_explicit_transaction() {
+        let good = "7.3.9-9-unstable";
+        let failed = "7.3.9-42-unstable";
+        let mut saved = Record::decode(format!("format=1\ngood_slot=0\ngood_release={good}\ngood_image={}\nphase=stable\ncandidate=-\ncandidate_image=-\nfailed={failed}\nstaged_boot_id=-\n", "a".repeat(64)).as_bytes()).unwrap();
+        let target = Path::new(BUNDLES).join(failed);
+        assert!(rejected_default(failed, good, Some(&saved), None).unwrap());
+        assert!(!rejected_default("7.3.9-44-unstable", good, Some(&saved), None).unwrap());
+        assert!(rejected_default(failed, good, Some(&saved), Some(&target)).is_err());
+        assert!(rejected_default(good, good, Some(&saved), Some(&target)).is_err());
+        assert!(rejected_default(failed, "7.3.9-8-unstable", Some(&saved), None).is_err());
+        saved.approved = false;
+        assert!(rejected_default(failed, good, Some(&saved), None).is_err());
+    }
 
     #[test]
     fn shared_route_skips_legacy_watches_and_refuses_legacy_slot_writes() {

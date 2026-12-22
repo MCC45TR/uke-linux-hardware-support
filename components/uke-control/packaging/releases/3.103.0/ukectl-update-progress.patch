@@ -1,0 +1,649 @@
+--- a/src/packages.rs
++++ b/src/packages.rs
+@@ -2,6 +2,7 @@
+ 
+ mod repository_selection;
+ mod journal;
++mod progress;
+ mod solver_policy;
+ mod solver_session;
+ mod stored_transaction;
+--- /dev/null
++++ b/src/packages/progress.rs
+@@ -0,0 +1,315 @@
++// SPDX-License-Identifier: MIT
++// Terminal presentation only. Measurements must never influence the solver,
++// transaction checks, confirmation, or DNF exit status.
++
++use serde_json::Value;
++use std::fmt::Write as _;
++use std::io::{self, IsTerminal, Write};
++use std::path::Path;
++use std::time::{Duration, Instant};
++
++#[derive(Clone, Copy)]
++pub(super) struct Progress {
++    pub enabled: bool,
++    color: bool,
++}
++
++fn interactive(json: bool, stdout: bool, stderr: bool, term: Option<&str>) -> bool {
++    !json && stdout && stderr && term != Some("dumb")
++}
++
++fn columns() -> usize {
++    let mut size: libc::winsize = unsafe { std::mem::zeroed() };
++    if unsafe { libc::ioctl(libc::STDERR_FILENO, libc::TIOCGWINSZ, &mut size) } == 0 && size.ws_col > 0 {
++        usize::from(size.ws_col).min(120)
++    } else { 80 }
++}
++
++fn bytes(n: u64) -> String {
++    for (scale, unit) in [(1 << 30, "GiB"), (1 << 20, "MiB"), (1 << 10, "KiB")] {
++        if n >= scale { return format!("{:.1} {unit}", n as f64 / scale as f64); }
++    }
++    format!("{n} B")
++}
++
++#[derive(Clone, Copy)]
++enum Meter { Busy, Download(u64, u64), Count(usize, usize) }
++
++fn frame(label: &str, meter: Meter, tick: usize, width: usize, color: bool) -> String {
++    // Keep the rightmost column free to avoid wrapping the next redraw.
++    let room = width.saturating_sub(1);
++    let (percent, mut detail) = match meter {
++        Meter::Download(n, total) if n > 0 && total > 0 => {
++            let percent = (u128::from(n) * 100 / u128::from(total)).min(99) as usize;
++            (Some(percent), format!(" ~{percent}%  {}", bytes(n)))
++        }
++        Meter::Count(n, total) if total > 0 => {
++            let percent = n.min(total).saturating_mul(100) / total;
++            (Some(percent), format!(" {percent}%  {n}/{total}"))
++        }
++        _ => (None, format!(" {}s", tick / 4)),
++    };
++    if room < 12 { return label.chars().take(room).collect(); }
++    if room < label.len() + detail.len() + 10 {
++        detail = percent.map(|n| format!(" {}{n}%", if matches!(meter, Meter::Download(..)) { "~" } else { "" })).unwrap_or_default();
++    }
++    let name: String = label.chars().take(room.saturating_sub(detail.len() + 9)).collect();
++    let size = (room - name.len() - detail.len() - 4).min(52);
++    let mut bar = String::with_capacity(size);
++    if let Some(percent) = percent {
++        let filled = size * percent / 100;
++        bar.push_str(&"=".repeat(filled));
++        if filled < size { bar.push('>'); }
++        bar.push_str(&" ".repeat(size - bar.len()));
++    } else {
++        let span = size - 2;
++        let pos = span - (tick % (2 * span)).abs_diff(span);
++        bar.push_str(&" ".repeat(pos));
++        bar.push_str("==");
++        bar.push_str(&" ".repeat(size - bar.len()));
++    }
++    if color { format!("{name}  [\x1b[1;32m{bar}\x1b[0m]{detail}") }
++    else { format!("{name}  [{bar}]{detail}") }
++}
++
++// Inspect only regular files in this private DNF attempt. In particular,
++// do not walk the global DNF cache or include earlier downloads.
++fn staged_bytes(path: &Path) -> Option<u64> {
++    let dir = path.join("packages");
++    if !dir.symlink_metadata().ok()?.is_dir() { return None; }
++    let mut total = 0u64;
++    for (index, item) in dir.read_dir().ok()?.enumerate() {
++        if index >= 2048 { return None; }
++        let item = item.ok()?;
++        if item.file_type().ok()?.is_file() {
++            total = total.checked_add(item.metadata().ok()?.len())?;
++        }
++    }
++    Some(total)
++}
++
++fn draw(line: &str) {
++    let mut stderr = io::stderr().lock();
++    let _ = write!(stderr, "\r\x1b[2K{line}");
++    let _ = stderr.flush();
++}
++
++impl Progress {
++    pub fn new(json: bool) -> Self {
++        let term = std::env::var("TERM").ok();
++        let enabled = interactive(json, io::stdout().is_terminal(), io::stderr().is_terminal(), term.as_deref());
++        Self { enabled, color: enabled && std::env::var_os("NO_COLOR").is_none() }
++    }
++
++    pub fn note(self, text: &str) {
++        if self.enabled { let _ = writeln!(io::stderr().lock(), "{text}"); }
++    }
++
++    pub fn busy<T>(self, label: &str, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
++        self.watch(label, None, work)
++    }
++
++    pub fn download<T>(self, path: &Path, bound: u64, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
++        self.watch("Downloading packages", Some((path, bound)), work)
++    }
++
++    fn watch<T>(self, label: &str, download: Option<(&Path, u64)>, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
++        if !self.enabled { return work(); }
++        draw(&frame(label, Meter::Busy, 0, columns(), self.color));
++        let start = Instant::now();
++        let result = std::thread::scope(|scope| {
++            let (stop, rx) = std::sync::mpsc::channel::<()>();
++            // All package work stays on the caller thread. A missing display
++            // worker must not prevent the transaction from running.
++            let worker = std::thread::Builder::new().name("update-display".into()).spawn_scoped(scope, move || {
++                let mut meter = Meter::Busy;
++                let mut last = None;
++                let mut previous = String::new();
++                while rx.recv_timeout(Duration::from_millis(250)) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
++                    let elapsed = start.elapsed();
++                    if let Some((dir, bound)) = download {
++                        if last != Some(elapsed.as_secs()) {
++                            meter = Meter::Download(staged_bytes(dir).unwrap_or_default(), bound);
++                            last = Some(elapsed.as_secs());
++                        }
++                    }
++                    let line = frame(label, meter, (elapsed.as_millis() / 250) as usize, columns(), self.color);
++                    if line != previous {
++                        draw(&line);
++                        previous = line;
++                    }
++                }
++            });
++            let result = work();
++            drop(stop);
++            if let Ok(handle) = worker { let _ = handle.join(); }
++            result
++        });
++        draw("");
++        if result.is_ok() {
++            self.note(&format!("{label}... Done"));
++        }
++        result
++    }
++
++    pub fn counter(self, label: &'static str, total: usize) -> Counter {
++        let visible = self.enabled && total > 0;
++        if visible { draw(&frame(label, Meter::Count(0, total), 0, columns(), self.color)); }
++        Counter { visible, color: self.color, label, total, done: 0, last: Instant::now() }
++    }
++
++    pub fn review(self, report: &Value) -> String { review(report, self.color) }
++}
++
++pub(super) struct Counter {
++    visible: bool,
++    color: bool,
++    label: &'static str,
++    total: usize,
++    done: usize,
++    last: Instant,
++}
++
++impl Counter {
++    pub fn advance(&mut self) {
++        if !self.visible { return; }
++        self.done += 1;
++        if self.done == self.total || self.last.elapsed() >= Duration::from_millis(100) {
++            draw(&frame(self.label, Meter::Count(self.done, self.total), 0, columns(), self.color));
++            self.last = Instant::now();
++        }
++        if self.done == self.total {
++            let _ = writeln!(io::stderr().lock());
++            self.visible = false;
++        }
++    }
++}
++
++impl Drop for Counter {
++    fn drop(&mut self) {
++        if self.visible { draw(""); }
++    }
++}
++
++fn review(report: &Value, color: bool) -> String {
++    let (bold, reset) = if color { ("\x1b[1m", "\x1b[0m") } else { ("", "") };
++    let mut out = String::new();
++    let channel = report["channel"].as_str().unwrap_or_default();
++    let _ = writeln!(out, "\n{bold}Package plan  /  {channel}{reset}");
++    let items = report["packages"].as_array().map(Vec::as_slice).unwrap_or_default();
++    let mut counts = Vec::new();
++    for (action, title, summary) in [
++        ("Upgrade", "Upgrading", "upgraded"), ("Install", "Installing", "newly installed"),
++        ("Reinstall", "Reinstalling", "reinstalled"), ("Downgrade", "Downgrading", "downgraded"),
++        ("Remove", "Removing", "to remove"), ("Replaced", "Replacing", "replaced"),
++    ] {
++        let mut n = 0;
++        for item in items.iter().filter(|item| item["action"] == action) {
++            if n == 0 { let _ = writeln!(out, "\n{bold}{title}{reset}"); }
++            n += 1;
++            let name = item["package"].as_str().unwrap_or_default();
++            let source = item["repository"].as_str().unwrap_or_default();
++            let source = source.strip_prefix("copr:copr.fedorainfracloud.org:mcc45tr:").unwrap_or(source);
++            let _ = writeln!(out, "  {name}  ({source})");
++        }
++        if n > 0 && action != "Replaced" { counts.push(format!("{n} {summary}")); }
++    }
++    if let Some(held) = report["retained_packages"].as_array().filter(|v| !v.is_empty()) {
++        let _ = writeln!(out, "\n{bold}Kept back{reset}");
++        for item in held {
++            let reason = item["reason"].as_str().unwrap_or_default().replace('_', " ");
++            let _ = writeln!(out, "  {}  ({reason})", item["package"].as_str().unwrap_or_default());
++        }
++        counts.push(format!("{} kept back", held.len()));
++    }
++    out.push('\n');
++    if let Some(kernel) = report["selected_kernels"].as_str().filter(|s| !s.is_empty()) {
++        let _ = writeln!(out, "Kernel  {kernel}");
++    }
++    if let Some(notice) = report["kernel_update_notice"].as_str().filter(|s| !s.is_empty()) { let _ = writeln!(out, "{notice}"); }
++    if report["kernel_activation_pending"] == true { out.push_str("Kernel activation pending. Check sudo uke-control update status before rebooting.\n"); }
++    if report["boot_helper"]["required"] == true && report["boot_helper"]["ready"] != true {
++        out.push_str(if report["boot_helper"]["provided_by_transaction"] == true { "Boot helper included in this transaction.\n" }
++            else { "Required boot helper is unavailable.\n" });
++    }
++    if report["repository_changes"] == true { out.push_str("The selected Uke repository settings will be updated.\n"); }
++    if items.is_empty() { out.push_str("No package changes.\n"); }
++    else {
++        let sizes = &report["space"];
++        let archives = sizes["download_upper_bound_bytes"].as_u64().unwrap_or_default();
++        let inbound = sizes["rpm_payload_inbound_bytes"].as_u64().unwrap_or_default();
++        let outbound = sizes["rpm_payload_outbound_bytes"].as_u64().unwrap_or_default();
++        let change = if inbound >= outbound { "more" } else { "less" };
++        let _ = writeln!(out, "Archives  {}   RPM payload  {} {change}", bytes(archives), bytes(inbound.abs_diff(outbound)));
++    }
++    if !counts.is_empty() { let _ = writeln!(out, "{bold}{}{reset}.", counts.join(", ")); }
++    if report["preview_only"] == true { out.push_str("Preview only. No changes applied.\n"); }
++    out
++}
++
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use serde_json::json;
++
++    #[test]
++    fn redirected_json_and_dumb_terminals_never_get_a_bar() {
++        assert!(interactive(false, true, true, Some("xterm")));
++        assert!(!interactive(true, true, true, Some("xterm")));
++        assert!(!interactive(false, true, false, None));
++        assert!(!interactive(false, false, true, None));
++        assert!(!interactive(false, true, true, Some("dumb")));
++    }
++
++    #[test]
++    fn progress_fits_small_terminals_and_never_claims_early_completion() {
++        let label = "Downloading packages";
++        for width in 1..=180 {
++            for meter in [Meter::Busy, Meter::Download(150, 100), Meter::Count(5, 8)] {
++                let row = frame(label, meter, 21, width, false);
++                assert!(row.len() < width);
++                assert!(!row.contains("100%"));
++                assert!(row.is_ascii() && !row.contains('\x1b'));
++            }
++        }
++        let partial = frame("Checking signatures", Meter::Count(3, 4), 5, 80, false);
++        assert!(partial.contains("75%") && partial.contains("3/4") && partial.contains('['));
++        let complete = frame(label, Meter::Count(4, 4), 4, 80, false);
++        assert!(complete.contains("100%"));
++        assert!(frame(label, Meter::Download(1024, 2048), 5, 80, false).contains("~50%"));
++        assert!(!frame(label, Meter::Busy, 5, 80, false).contains('%'));
++        assert_ne!(frame(label, Meter::Busy, 1, 80, false), frame(label, Meter::Busy, 3, 80, false));
++    }
++
++    #[test]
++    fn disabled_display_preserves_the_original_result_and_runs_once() {
++        let ui = Progress::new(true);
++        let mut calls = 0;
++        let result = ui.download(Path::new("/unused"), 1024, || {
++            calls += 1;
++            Err::<(), _>("download failed".to_owned())
++        });
++        assert_eq!(calls, 1);
++        assert_eq!(result, Err("download failed".into()));
++    }
++
++    #[test]
++    fn interactive_review_preserves_every_action_and_kernel_notice() {
++        let payload = json!({"channel":"dev","kernel_update_notice":"Pending trial","selected_kernels":"kernel-1",
++            "space":{"download_upper_bound_bytes":2097152,"rpm_payload_inbound_bytes":3145728,"rpm_payload_outbound_bytes":1048576},
++            "packages":[{"action":"Upgrade","package":"uke-control-2.0","repository":"copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-dev"},
++                {"action":"Replaced","package":"uke-control-1.0","repository":"@System"},
++                {"action":"Remove","package":"old-1","repository":"@System"},
++                {"action":"Downgrade","package":"other-1","repository":"dev"}],
++            "retained_packages":[{"package":"kept","reason":"newer_installed"}]});
++        let report = review(&payload, false);
++        for text in ["uke-control-2.0  (uke-linux-dev)", "uke-control-1.0", "old-1", "other-1", "kept", "newer installed", "Pending trial",
++            "kernel-1", "2.0 MiB", "1 upgraded", "1 downgraded", "1 to remove"] {
++            assert!(report.contains(text), "{text} missing in {report}");
++        }
++        assert!(!report.contains("Item 1") && !report.contains('\x1b'));
++        let empty = review(&json!({"channel":"dev","packages":[],"retained_packages":[]}), false);
++        assert!(empty.contains("No package changes"));
++    }
++}
+--- a/src/packages/transaction.rs
++++ b/src/packages/transaction.rs
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use super::{dnf_configuration, journal::{self, Phase, Record}, repositories, repository_selection as repo, saved_channel,
++use super::{dnf_configuration, progress::Progress, journal::{self, Phase, Record}, repositories, repository_selection as repo, saved_channel,
+     solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::{Action, Change}, unique_ids, CHANNELS};
+ use crate::{boot, output, resize::maintenance, state};
+ use serde_json::{json, Value};
+@@ -85,6 +85,7 @@
+ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
+     state::require_root()?;
+     boot::require_board()?;
++    let ui = Progress::new(as_json);
+     let state = Path::new(state::DIRECTORY);
+     let config = Path::new(CONFIG);
+     let _manager = state::lock(state, false)?;
+@@ -98,7 +99,7 @@
+         if options.mode == "set" { return Err("An interrupted channel transaction exists; run channel sync".into()); }
+         let previous = operation.as_mut().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
+         if previous.channel() != channel { return Err("Pending channel and operation identity differ".into()); }
+-        let completed = if options.mode == "update" { previous.completed_boot()? } else { None };
++        let completed = if options.mode == "update" { ui.busy("Checking interrupted update", || previous.completed_boot())? } else { None };
+         if options.dry {
+             let mut report = previous.report();
+             if completed.is_some() {
+@@ -121,8 +122,11 @@
+     } else if operation.as_ref().is_some_and(|record| !matches!(record.phase(), Phase::Prepared | Phase::Repositories | Phase::Complete)) {
+         return Err("A package operation lost its pending marker; inspect RPM history before proceeding".into());
+     }
+-    let main = dnf_configuration("--dump-main-config")?;
+-    let _dnf = repo::lock_dnf(&main)?;
++    let (main, _dnf) = ui.busy("Reading configuration", || {
++        let main = dnf_configuration("--dump-main-config")?;
++        let lock = repo::lock_dnf(&main)?;
++        Ok((main, lock))
++    })?;
+     unique_ids(&main)?;
+     let group_config = dnf_configuration("--dump-repo-config=*")?;
+     let repos = repositories(&group_config)?;
+@@ -133,10 +137,12 @@
+     let release = repo::installed_release()?;
+     let repositories = repo::plan(&repos, selected, release.target)?;
+     let scratch = Scratch::new(state)?;
+-    let mut session = Session::open(&main, &group_config, release, selected, &scratch)?;
++    let mut session = ui.busy("Checking repository key", || {
++        Session::open(&main, &group_config, release, selected, &scratch)
++    })?;
+     let update = options.mode == "update";
+     let synchronize = options.mode == "sync";
+-    let installed_text = session.installed()?;
++    let installed_text = ui.busy("Reading installed packages", || session.installed())?;
+     let installed = Package::parse(&installed_text)?;
+     let running = uname()?;
+     let baseline = kernel_state()?;
+@@ -144,11 +150,14 @@
+     // directory alive through signature verification and the single replay.
+     let (plan, recovered) = solver_session::prepare_with_recovery(|fresh| {
+         let attempt = Scratch::new(scratch.path())?;
+-        if fresh { session.use_private_cache(&attempt)?; }
+-        let available_text = session.available()?;
++        if fresh {
++            ui.note("Retrying with a fresh package cache...");
++            session.use_private_cache(&attempt)?;
++        }
++        let available_text = ui.busy("Reading package lists", || session.available())?;
+         let available = Package::parse(&available_text)?;
+         let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize, baseline.as_ref())?;
+-        let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize)?;
++        let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize, ui)?;
+         Ok(Prepared {
+             attempt, changes, kernel_release: proposal.kernel_release.map(str::to_owned),
+             selected_kernel: proposal.selected_kernel, fallback: proposal.fallback,
+@@ -161,7 +170,8 @@
+     let helper_required = kernel_release.is_some();
+     let helper_ready = fs::symlink_metadata(UPDATER).is_ok_and(|meta| meta.is_file() && meta.uid() == 0 && meta.nlink() == 1
+         && meta.mode() & 0o022 == 0 && meta.mode() & 0o111 != 0);
+-    let helper_provided = changes.iter().filter_map(|change| change.rpm.as_deref()).any(|path| {
++    let helper_provided = changes.iter().filter(|change| change.nevra.starts_with("uke-control-")
++        || change.nevra.starts_with("uke-kernel-update-")).filter_map(|change| change.rpm.as_deref()).any(|path| {
+         use crate::process;
+         use std::process::Command;
+         use std::time::Duration;
+@@ -197,13 +207,16 @@
+             "filesystems": [solver_session::space(Path::new("/")), solver_session::space(&session.cache),
+                 solver_session::space(Path::new("/usr/lib/senemos/kernel-updates")), solver_session::space(Path::new("/run"))]},
+         "preview_only": options.dry, "operation_completed": false, "reboot_requested": false});
+-    if options.dry { return emit(&report, as_json, "Package plan"); }
++    if options.dry {
++        return if ui.enabled { Ok(ui.review(&report)) } else { emit(&report, as_json, "Package plan") };
++    }
+     let before = repo::root_read(Path::new(repo::OVERRIDES))?.unwrap_or_default();
+     if changes.is_empty() && !helper_required && pending.is_none() && operation.as_ref().is_none_or(|record| record.phase() == Phase::Complete)
+         && saved.as_deref() == Some(selected) && repositories.definitions.is_empty() && before == repositories.overrides
+         && repo::verify(&repositories, selected, project).is_ok() {
+         report["operation_completed"] = true.into();
+         report["up_to_date"] = true.into();
++        if ui.enabled { return Ok(ui.review(&report)); }
+         return emit(&report, as_json, "Packages are up to date");
+     }
+     let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
+@@ -215,7 +228,11 @@
+     if helper_required && !helper_ready && !helper_provided {
+         return Err("The boot helper is missing or untrusted and this plan does not provide it. No packages changed".into());
+     }
+-    if !as_json { print!("{}", emit(&report, false, "Package plan")?); }
++    if ui.enabled {
++        report["repository_changes"] = (!repositories.definitions.is_empty() || before != repositories.overrides).into();
++        print!("{}", ui.review(&report));
++        io::stdout().flush().map_err(|_| "Cannot display the package plan")?;
++    } else if !as_json { print!("{}", emit(&report, false, "Package plan")?); }
+     if !options.yes {
+         print!("Apply these package and repository changes? [y/N] ");
+         io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
+@@ -223,7 +240,7 @@
+         io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled; no channel changes")?;
+         if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled; no channel changes".into()); }
+     }
+-    if !changes.is_empty() { session.signatures(&scratch, &changes)?; }
++    if !changes.is_empty() { session.signatures(&scratch, &changes, ui)?; }
+     if helper_required && kernel_state()? != baseline {
+         return Err("Kernel approval changed after the preview. Run sudo uke-control update --check again".into());
+     }
+@@ -236,6 +253,7 @@
+         repo::commit(&state.join("channel-pending"), &state_dir, &format!("{selected}\n"), 0o600)?;
+     }
+     record.checkpoint(Phase::Repositories, state, &state_dir)?;
++    ui.note("Applying repository settings...");
+     repo::publish(&repositories, selected, project)?;
+     let serialized = if changes.is_empty() { "{\"version\":\"1.0\",\"rpms\":[]}\n".into() } else {
+         fs::read_to_string(staged.join("transaction.json")).map_err(|_| "Cannot retain reviewed package transaction")?
+@@ -244,15 +262,23 @@
+     if !changes.is_empty() {
+         session.import_key(&changes)?;
+         record.checkpoint(Phase::RpmStarted, state, &state_dir)?;
++        // DNF owns the terminal while it reports the actual RPM transaction.
++        ui.note("Installing packages...");
+         session.replay(&staged, as_json, &format!("uke-control channel {selected} {}", options.mode))?;
+     }
+     record.checkpoint(Phase::RpmComplete, state, &state_dir)?;
++    if helper_required { ui.note("Checking kernel activation..."); }
+     record.finalize(state, &state_dir, config, &config_dir, as_json)?;
+     report["operation_id"] = record.id().into();
+     report["operation_completed"] = true.into();
+     report["retained_kernels_preserved"] = true.into();
+     report["physical_boot_verified"] = Value::Null;
+-    emit(&report, as_json, if synchronize { "Channel synchronized" } else if update { "Packages updated" } else { "Channel selected" })
++    let title = if synchronize { "Channel synchronized" } else if update { "Packages updated" } else { "Channel selected" };
++    if ui.enabled {
++        let next = if plan.activation_pending { " Check sudo uke-control update status before rebooting." } else { "" };
++        return Ok(format!("{title}. Operation {}.{next}\n", record.id()));
++    }
++    emit(&report, as_json, title)
+ }
+ 
+ const CHANNEL_MODE: [&str; 3] = ["sync", "set", "update"];
+--- a/src/packages/repository_selection.rs
++++ b/src/packages/repository_selection.rs
+@@ -333,8 +333,12 @@
+             require(matches!(operation.phase(), Phase::Prepared | Phase::Repositories | Phase::Complete),
+                 "A package operation lost its pending marker; inspect RPM history before proceeding")?;
+         }
+-        let config = dnf_configuration("--dump-main-config")?;
+-        let _dnf = lock_dnf(&config)?;
++        let ui = super::progress::Progress::new(as_json);
++        let (config, _dnf) = ui.busy("Checking repositories", || {
++            let config = dnf_configuration("--dump-main-config")?;
++            let lock = lock_dnf(&config)?;
++            Ok((config, lock))
++        })?;
+         unique_ids(&config)?;
+         let definitions = dnf_configuration("--dump-repo-config=*")?;
+         let repos = repositories(&definitions)?;
+@@ -355,11 +359,17 @@
+                 require(matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y"), "Cancelled")?;
+             }
+             let _signals = CriticalSignals::block()?;
++            ui.note("Applying repository settings...");
+             publish(&plan, selected, project)?;
+         }
+         let report = json!({"schema": "org.uke.control.packages.v1", "channel": selected, "copr": project,
+             "mode": if repair { "repair" } else { "repositories" }, "fedora": release.target, "dist": release.dist,
+             "repository_changes": changes, "packages": [], "reboot_requested": false, "preview_only": dry, "operation_completed": !dry});
++        if ui.enabled {
++            let action = if !changes { "Repositories are up to date" } else if dry { "Repository changes available" }
++                else if repair { "Repositories repaired" } else { "Channel changed" };
++            return Ok(format!("{action}. Fedora {} / {selected} ({project}). No packages changed.\n", release.target));
++        }
+         let value = output::result(report.to_string().as_bytes(), as_json)?;
+         if as_json { Ok(value) } else { Ok(format!("{}\n{value}", if !changes { "Uke repositories are current" }
+             else if dry { "Repository selection" } else if repair { "Uke repositories repaired" } else { "Update channel changed" })) }
+--- a/src/packages/solver_session.rs
++++ b/src/packages/solver_session.rs
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use super::{repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
++use super::{progress::Progress, repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
+     CHANNELS, DOWNLOAD_ROOT, REPOSITORY_PREFIX};
+ use crate::process;
+ use std::cmp::Ordering;
+@@ -93,7 +93,7 @@
+     Ok(bytes.ceil() as u64)
+ }
+ 
+-fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String> {
++fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<u64, String> {
+     let total = text.lines().find_map(|line| line.trim().strip_prefix("Total size of inbound packages is "))
+         .and_then(|line| line.split_once(". Need to download ")).map(|(total, _)| total)
+         .ok_or("DNF did not provide a transaction download bound")?;
+@@ -112,7 +112,7 @@
+         check(available.checked_sub(growth).is_some_and(|left| left >= 512 << 20) && inodes > 4096,
+             "Package download or RPM payload could exhaust the recovery reserve. Check df -h and df -i for / and /var")?;
+     }
+-    Ok(())
++    Ok(download)
+ }
+ 
+ // Only DNF queries, the solver preview and --store are eligible. No key import,
+@@ -266,7 +266,7 @@
+     }
+ 
+     pub(super) fn store<'a>(&self, path: &Path, installed: &[Package<'a>], available: &[Package<'a>], proposal: &Plan<'a>,
+-        update: bool, synchronize: bool) -> Result<Vec<Change>, String> {
++        update: bool, synchronize: bool, ui: Progress) -> Result<Vec<Change>, String> {
+         let jobs = self.exact_jobs(installed, proposal, update);
+         if jobs.len() == 1 { return Ok(Vec::new()); }
+         let mut blocked: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+@@ -293,8 +293,10 @@
+         let options = if synchronize { "--allow-downgrade" } else { "--no-allow-downgrade" };
+         let mut preview = self.dnf(None);
+         preview.args(&exclusions).args(["--assumeno", "do", options]).args(&jobs);
+-        let (status, text) = process::capture(&mut preview, Duration::from_secs(180), 8 << 20)
+-            .map_err(|_| "Cannot budget reviewed DNF package changes")?;
++        let (status, text) = ui.busy("Resolving dependencies", || {
++            process::capture(&mut preview, Duration::from_secs(180), 8 << 20)
++                .map_err(|_| "Cannot budget reviewed DNF package changes".to_owned())
++        })?;
+         let text = String::from_utf8(text).map_err(|_| "Invalid DNF preview")?;
+         let all_resident = || proposal.renames.is_empty() && proposal.targets.values().all(|target| {
+             installed.iter().any(|old| old.nevra() == target.nevra() && (old.protected() || old.from_repo == target.repository))
+@@ -305,13 +307,13 @@
+         if status.code() != Some(1) || !text.lines().any(|line| line.trim() == "Operation aborted by the user.") {
+             return Err(format!("DNF could not prepare the reviewed transaction:\n{}", text.trim()));
+         }
+-        admit_storage(&text, path, &self.cache)?;
++        let bound = admit_storage(&text, path, &self.cache)?;
+         let mut command = self.dnf(None);
+         command.args(exclusions).args(["--setopt=cacheonly=metadata", "-y", "do", options]).args(jobs).arg(format!("--store={}", path.display()));
+-        let output = read(&mut command, Duration::from_secs(900), 8 << 20)?;
++        let output = ui.download(path, bound, || read(&mut command, Duration::from_secs(900), 8 << 20))?;
+         if let Ok(metadata) = fs::symlink_metadata(path.join("transaction.json")) {
+             check(metadata.is_file(), "Untrusted DNF replay output")?;
+-            return stored_transaction::validate(path, proposal, installed, &self.repository, synchronize);
++            return stored_transaction::validate(path, proposal, installed, &self.repository, synchronize, ui);
+         }
+         if output.lines().any(|line| line.trim() == "Nothing to do.") {
+             return if all_resident() { Ok(Vec::new()) } else { Err("Solver omitted a required package change".into()) };
+@@ -319,10 +321,11 @@
+         Err("DNF produced no reviewed RPM transaction".into())
+     }
+ 
+-    pub(super) fn signatures(&self, scratch: &Scratch, changes: &[Change]) -> Result<(), String> {
++    pub(super) fn signatures(&self, scratch: &Scratch, changes: &[Change], ui: Progress) -> Result<(), String> {
+         let db = scratch.path().join("verify-rpmdb");
+         DirBuilder::new().mode(0o700).create(&db).map_err(|_| "Cannot prepare private RPM signature verification")?;
+         read(command("/usr/bin/rpmkeys").arg("--dbpath").arg(&db).arg("--import").arg(&self.key), Duration::from_secs(15), 128 << 10)?;
++        let mut counter = ui.counter("Checking signatures", changes.iter().filter(|change| change.rpm.is_some()).count());
+         for change in changes {
+             let Some(path) = &change.rpm else { continue };
+             let mut keys = command("/usr/bin/rpmkeys");
+@@ -335,6 +338,7 @@
+             } else {
+                 check(result.lines().any(|line| signature_line(line) && line.ends_with(": OK")), "Missing verified repository RPM signature")?;
+             }
++            counter.advance();
+         }
+         Ok(())
+     }
+--- a/src/packages/stored_transaction.rs
++++ b/src/packages/stored_transaction.rs
+@@ -112,7 +112,7 @@
+ }
+ 
+ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_>],
+-    selected: &str, synchronize: bool) -> Result<Vec<Change>, String> {
++    selected: &str, synchronize: bool, ui: super::progress::Progress) -> Result<Vec<Change>, String> {
+     let transaction = path.join("transaction.json");
+     let metadata = safe_file(&transaction)?;
+     if metadata.len() > 4 << 20 { return Err("DNF replay transaction exceeds bounds".into()); }
+@@ -126,7 +126,9 @@
+     let mut inbound = BTreeSet::new();
+     let mut outbound = BTreeSet::new();
+     let mut result = Vec::new();
+-    for (action, nevra, repository, relative) in documents(&payload)? {
++    let rows = documents(&payload)?;
++    let mut counter = ui.counter("Checking transaction", rows.len());
++    for (action, nevra, repository, relative) in rows {
+         if !synchronize && action == Action::Downgrade { return Err(format!("An update would downgrade {nevra}; use channel sync explicitly for version synchronization")); }
+         let (rpm, archive_bytes, install_bytes) = if let Some(relative) = relative {
+             let rpm = path.join(relative);
+@@ -157,6 +159,7 @@
+             (None, 0, package.size)
+         };
+         result.push(Change { action, nevra, repository, rpm, archive_bytes, install_bytes });
++        counter.advance();
+     }
+     if let Some((old, new)) = &proposal.profile_change {
+         if !outbound.contains(old) || !inbound.contains(new) {
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -22,7 +22,7 @@
+     ("battery","Battery readings, pack health, cells and charging protocol", "battery status\nbattery health\nbattery cells\nbattery protocol\nbattery pen\nbattery pen-dock\nbattery gauge [--json]\n\nGauge requires root and compares a one-shot firmware FG1 sample with Linux power-supply values.\nReuses uke-battery and uke-charge-control. Reports unavailable values explicitly.\nPack health, vendor SOH and calculated retention are separate observations.\nIndividual cell health requires individual cell measurements; it is not inferred.\nA reported USB class is not a negotiated PD revision or a verified QC/MI session.\nPen dock reads privileged raw values from an explicitly enabled kernel provider."),
+     ("nfc","Linux NFC controller and radio permission", "nfc status\nnfc on|off\n\nOn/off changes only a unique NFC controller's rfkill permission and requires root.\nIt does not start tag polling or provide card emulation.\nA passive tap-to-share feature does not establish a controllable Linux reader."),
+     ("channel","COPR channel selection and explicit version synchronization", "channel status\nchannel select stable|dev [--dry-run] [--yes]\nchannel set stable|dev [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."),
+-    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate repair [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nUpdates retry transient downloads once with a private cache. A confirmed interrupted update can finish without RPM replay when no boot work remains.\nRepair restores the selected Uke repositories without installing packages. Use --check to preview.\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
++    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate repair [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nInteractive updates show live progress and group packages by action. Use --json for scripts.\nUpdates retry transient downloads once with a private cache. A confirmed interrupted update can finish without RPM replay when no boot work remains.\nRepair restores the selected Uke repositories without installing packages. Use --check to preview.\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
+     ("io-budget","Run a command, copy a file or archive a directory with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopy and archive apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files. The archive uses uncompressed tar and skips the contents of mounted child filesystems.\nUse your normal account for builds, copies and archives. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),

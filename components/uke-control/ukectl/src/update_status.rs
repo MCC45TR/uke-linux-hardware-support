@@ -217,7 +217,10 @@ fn policies(root: &Path, issues: &mut Vec<String>) -> Value {
     policy
 }
 
-fn inspect() -> Result<Value, String> {
+fn inspect() -> Result<Value, String> { inspect_locked().map(|(status, _)| status) }
+
+// Cleanup holds the shared slot lock through its exact DNF replay.
+pub(crate) fn inspect_locked() -> Result<(Value, fs::File), String> {
     boot::require_board()?;
     let mut uts = MaybeUninit::<libc::utsname>::uninit();
     require(unsafe { libc::uname(uts.as_mut_ptr()) } == 0, "Running kernel identity is unavailable")?;
@@ -275,7 +278,7 @@ fn inspect() -> Result<Value, String> {
         result["complete"] = false.into();
     }
     result["update_policy"] = policy;
-    Ok(result)
+    Ok((result, lock))
 }
 
 fn display(value: &Value) -> &str {

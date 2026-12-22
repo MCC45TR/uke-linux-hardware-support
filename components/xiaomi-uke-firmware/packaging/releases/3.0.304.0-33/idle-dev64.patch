@@ -1,0 +1,29 @@
+--- a/src/managed_firmware/profiles.rs
++++ b/src/managed_firmware/profiles.rs
+@@ -95,7 +95,7 @@
+         "7.3.4-4-unstable" => "4a424e96c528920d59541fa9cc2aa426a90f296e",
+         "7.3.5-38" | "7.3.5-40" | "7.3.6-35-unstable" |
+         "7.3.9-8-unstable" | "7.3.9-9-unstable" | "7.3.9-41-unstable" | "7.3.9-42-unstable" |
+-        "7.3.9-60-unstable" => "717f7d6c8fd26d3c066f936101b8c2011391cbf2",
++        "7.3.9-60-unstable" | "7.3.9-64-unstable" => "717f7d6c8fd26d3c066f936101b8c2011391cbf2",
+         _ => return false,
+     };
+     profile.source == source
+@@ -175,7 +175,7 @@
+     #[test]
+     fn accepts_only_the_reviewed_739_dev_profiles_for_idle_provisioning() {
+         let source = "717f7d6c8fd26d3c066f936101b8c2011391cbf2";
+-        for release in ["7.3.9-8-unstable", "7.3.9-9-unstable", "7.3.9-41-unstable", "7.3.9-42-unstable", "7.3.9-60-unstable"] {
++        for release in ["7.3.9-8-unstable", "7.3.9-9-unstable", "7.3.9-41-unstable", "7.3.9-42-unstable", "7.3.9-60-unstable", "7.3.9-64-unstable"] {
+             let mut profile = Profile {
+                 release: release.into(),
+                 source: source.into(),
+@@ -185,7 +185,7 @@
+             profile.source = "0000000000000000000000000000000000000000".into();
+             assert!(!qualified_idle_source(&profile));
+         }
+-        for release in ["7.3.9-8", "7.3.9-10-unstable", "7.3.9-59-unstable", "7.3.9-61-unstable"] {
++        for release in ["7.3.9-8", "7.3.9-10-unstable", "7.3.9-59-unstable", "7.3.9-61-unstable", "7.3.9-63-unstable", "7.3.9-65-unstable"] {
+             let profile = Profile {
+                 release: release.into(),
+                 source: source.into(),

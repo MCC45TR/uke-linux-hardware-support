@@ -1,0 +1,298 @@
+--- a/src/dock/brightness.rs
++++ b/src/dock/brightness.rs
+@@ -71,7 +71,7 @@
+         if self.manual {
+             return None;
+         }
+-        // Applying a relative offset preserves the brightness picked before closing the lid.
++        // Applying a relative offset preserves the brightness picked when connecting the monitor.
+         let reference = *self.reference_lux.get_or_insert(light);
+         let stops = ((light + 5.0) / (reference + 5.0)).log2();
+         let offset = (stops * 0.05).clamp(-0.20, 0.20) * f64::from(self.baseline.maximum);
+@@ -221,15 +221,63 @@
+         .collect()
+ }
+ 
+-fn rear_lux() -> Option<f64> {
+-    let mut devices = fs::read_dir(IIO)
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Source {
++    Front,
++    Rear,
++}
++
++// Flat and inclined positions are distinct SensorProxy states. Never
++// interpret missing posture or two covered sensors as zero lux.
++fn select(closed: bool, tilt: &str) -> Option<Source> {
++    match (closed, tilt) {
++        (true, "face-up") => None,
++        (_, "face-down") => Some(Source::Rear),
++        (false, "face-up") => Some(Source::Front),
++        (_, "vertical" | "tilted-up" | "tilted-down") => {
++            Some(if closed { Source::Rear } else { Source::Front })
++        }
++        _ => None,
++    }
++}
++
++fn route(system: &Bus, owner: &CStr) -> Option<(bool, Source)> {
++    let closed = lid(system)?;
++    if closed && !internal_off() {
++        return None;
++    }
++    let mut get = system.request(owner, SENSOR_PATH, c"org.freedesktop.DBus.Properties", c"Get")?;
++    get.append_string(SENSOR)?;
++    get.append_string(c"AccelerometerTilt")?;
++    let mut reply = system.send(&get, CALL_TIMEOUT)?;
++    reply.signature_is(c"v").then_some(())?;
++    let tilt = reply.variant(b's').ok()?;
++    Some((closed, select(closed, tilt.as_str()?)?))
++}
++
++fn device(root: &Path, source: Source) -> Option<PathBuf> {
++    let name = match source {
++        Source::Front => "uke-ssc-front-light",
++        Source::Rear => "uke-ssc-rear-light",
++    };
++    let mut devices = fs::read_dir(root)
+         .ok()?
+         .flatten()
+-        .filter(|entry| equals(&entry.path().join("name"), "uke-ssc-rear-light"));
++        .filter(|entry| equals(&entry.path().join("name"), name));
+     let device = devices.next()?.path();
+     if devices.next().is_some() {
+         return None;
+     }
++    Some(device)
++}
++
++pub(super) fn rear_attribute() -> Option<CString> {
++    let path = device(Path::new(IIO), Source::Rear)?.join("in_illuminance_raw");
++    CString::new(path.as_os_str().as_encoded_bytes()).ok()
++}
++
++fn sample(root: &Path, source: Source) -> Option<f64> {
++    let device = device(root, source)?;
+     lux(
+         &fs::read_to_string(device.join("in_illuminance_raw")).ok()?,
+         &fs::read_to_string(device.join("in_illuminance_scale")).ok()?,
+@@ -269,13 +317,20 @@
+     tracked: Vec<(Display, Preference)>,
+     unavailable: Vec<Display>,
+     sensor_owner: Option<CString>,
++    light_claimed: bool,
++    settling: bool,
+ }
+ 
+ impl State {
+     fn release(&mut self, system: &Bus, flags: &Flags) {
++        self.settling = false;
+         flags.armed.store(false, Release);
++        flags.open_rear.store(false, Release);
+         if let Some(owner) = self.sensor_owner.take() {
+-            let _ = sensor_call(system, &owner, c"ReleaseLight");
++            if std::mem::take(&mut self.light_claimed) {
++                let _ = sensor_call(system, &owner, c"ReleaseLight");
++            }
++            let _ = sensor_call(system, &owner, c"ReleaseAccelerometer");
+         }
+     }
+ 
+@@ -301,13 +356,8 @@
+ 
+     fn evaluate(&mut self, system: &Bus, flags: &Flags) {
+         let active = login::active_local_wayland_display() && !flags.sleeping.load(Acquire);
+-        let cover = active.then(|| lid(system)).flatten();
+-        if cover != Some(true) || !internal_off() {
++        if !active || flags.stopping.load(Acquire) {
+             self.release(system, flags);
+-            if cover.is_some() {
+-                self.restore();
+-                self.unavailable.clear();
+-            }
+             return;
+         }
+         self.tracked.retain(|(display, _)| display.present());
+@@ -340,14 +390,38 @@
+         if owner != self.sensor_owner {
+             self.release(system, flags);
+             self.sensor_owner =
+-                owner.filter(|owner| sensor_call(system, owner, c"ClaimLight").is_some());
++                owner.filter(|owner| sensor_call(system, owner, c"ClaimAccelerometer").is_some());
++            // A new owner may still expose the previous posture on its
++            // first Get. Recheck once after the claim has settled.
++            if self.sensor_owner.is_some() {
++                self.settling = true;
++                return;
++            }
+         }
+         flags.armed.store(self.sensor_owner.is_some(), Release);
+-        // The proxy is only a notification source. Its combined or cached lux
+-        // never drives the monitor.
+-        let Some(light) = self.sensor_owner.as_ref().and_then(|_| rear_lux()) else {
++        let Some(owner) = self.sensor_owner.as_ref() else { return; };
++        let Some(selected) = route(system, owner) else {
++            flags.open_rear.store(false, Release);
++            // Keep the posture subscription so uncovering wakes the worker.
++            if std::mem::take(&mut self.light_claimed) {
++                let _ = sensor_call(system, owner, c"ReleaseLight");
++            }
+             return;
+         };
++        flags.open_rear.store(selected == (false, Source::Rear), Release);
++        if !self.light_claimed {
++            self.light_claimed = sensor_call(system, owner, c"ClaimLight").is_some();
++            flags.open_rear.store(selected == (false, Source::Rear), Release);
++        if !self.light_claimed {
++                return;
++            }
++        }
++        // Only use the proxy for notifications. Read the selected side
++        // afresh and revalidate the view after potentially slow DDC calls.
++        let Some(light) = sample(Path::new(IIO), selected.1) else { return; };
++        if route(system, owner) != Some(selected) {
++            return;
++        }
+         for (display, preference) in &mut self.tracked {
+             if !display.ready() {
+                 continue;
+@@ -361,7 +435,7 @@
+             if !preference.still_ours(reported) {
+                 continue;
+             }
+-            if Self::may_write(system, flags) {
++            if Self::may_write(system, flags, owner, selected) {
+                 let adjusted = Level {
+                     value: target,
+                     maximum: reported.maximum,
+@@ -374,18 +448,21 @@
+         }
+     }
+ 
+-    fn may_write(system: &Bus, flags: &Flags) -> bool {
++    fn may_write(system: &Bus, flags: &Flags, owner: &CStr, selected: (bool, Source)) -> bool {
+         !flags.sleeping.load(Acquire)
+             && !flags.stopping.load(Acquire)
+             && login::active_local_wayland_display()
+-            && lid(system) == Some(true)
+-            && internal_off()
++            && system.owner(SENSOR, Instant::now() + CALL_TIMEOUT).as_deref() == Some(owner)
++            && route(system, owner) == Some(selected)
++            && !flags.sleeping.load(Acquire)
++            && !flags.stopping.load(Acquire)
+     }
+ }
+ 
+ #[derive(Default)]
+ struct Flags {
+     armed: AtomicBool,
++    open_rear: AtomicBool,
+     sleeping: AtomicBool,
+     stopping: AtomicBool,
+     rediscover: AtomicBool,
+@@ -410,7 +487,7 @@
+                 };
+                 let mut state = State::default();
+                 let mut next = Instant::now();
+-                while receiver.recv().is_ok() {
++                while std::mem::take(&mut state.settling) || receiver.recv().is_ok() {
+                     if life.stopping.load(Acquire) {
+                         break;
+                     }
+@@ -448,6 +525,12 @@
+         }
+     }
+ 
++    pub(super) fn rear_changed(&self) {
++        if self.flags.open_rear.load(Acquire) {
++            self.light_changed();
++        }
++    }
++
+     pub(super) fn light_changed(&self) {
+         if self.flags.armed.load(Acquire) {
+             self.notify();
+@@ -475,6 +558,43 @@
+     use super::*;
+     use std::os::unix::fs::symlink;
+ 
++    #[test]
++    fn posture_routes_only_exposed_sensors() {
++        use Source::*;
++        assert_eq!(select(true, "face-up"), None);
++        assert_eq!(select(false, "face-up"), Some(Front));
++        for closed in [true, false] {
++            assert_eq!(select(closed, "face-down"), Some(Rear));
++            for tilt in ["tilted-up", "vertical", "tilted-down"] {
++                assert_eq!(select(closed, tilt), Some(if closed { Rear } else { Front }));
++            }
++            for tilt in ["", "undefined", "normal", "unknown"] {
++                assert_eq!(select(closed, tilt), None);
++            }
++        }
++    }
++
++    #[test]
++    fn selected_side_does_not_fall_back_to_combined_or_occluded_lux() {
++        let dir = std::env::temp_dir().join(format!("uke-als-side-{}", std::process::id()));
++        fs::create_dir(&dir).unwrap();
++        let root = dir.as_path();
++        for (side, value) in [("front", "2000000"), ("rear", "900000000"), ("dual", "0")] {
++            let path = root.join(side);
++            fs::create_dir(&path).unwrap();
++            fs::write(path.join("name"), format!("uke-ssc-{side}-light")).unwrap();
++            fs::write(path.join("in_illuminance_scale"), "0.000001").unwrap();
++            fs::write(path.join("in_illuminance_raw"), value).unwrap();
++        }
++        assert_eq!(sample(root, Source::Front), Some(2.0));
++        assert_eq!(sample(root, Source::Rear), Some(900.0));
++        fs::remove_file(root.join("rear/in_illuminance_raw")).unwrap();
++        assert_eq!(sample(root, Source::Rear), None);
++        fs::write(root.join("dual/name"), "uke-ssc-front-light").unwrap();
++        assert_eq!(sample(root, Source::Front), None);
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     const BASE: Level = Level {
+         value: 52,
+         maximum: 100,
+--- a/src/dock/session.rs
++++ b/src/dock/session.rs
+@@ -128,7 +128,8 @@
+             return;
+         }
+         while message.enter(b'e', c"sv") == Ok(true) {
+-            if message.string(b's').as_deref() == Some("LightLevel") {
++            if matches!(message.string(b's').as_deref(),
++                Some("LightLevel" | "AccelerometerTilt" | "HasAccelerometer" | "HasAmbientLight")) {
+                 brightness.light_changed();
+                 return;
+             }
+@@ -168,6 +169,14 @@
+     0
+ }
+ 
++unsafe extern "C" fn rear_changed(_: Handle, _: *const libc::inotify_event, data: Handle) -> c_int {
++    let session = unsafe { &*data.cast::<Session>() };
++    if let Some(brightness) = session.brightness.as_ref() {
++        brightness.rear_changed();
++    }
++    0
++}
++
+ unsafe extern "C" fn seat_changed(_: Handle, _: c_int, _: u32, data: Handle) -> c_int {
+     let session = unsafe { &*data.cast::<Session>() };
+     if let Some(monitor) = session.brightness_seat.as_ref() {
+@@ -337,6 +346,12 @@
+         Some(session.system.subscribe(c"type='signal',sender='net.hadess.SensorProxy',path='/net/hadess/SensorProxy',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
+             move |message: &mut Message| state.light_changed(message))?)
+     } else { None };
++    // When face down with an open cover, rear-only changes need not
++    // change the desktop ALS. An inotify watch starts no sensor stream.
++    let _rear = session.brightness.as_ref().and_then(|_| brightness::rear_attribute())
++        .and_then(|path| unsafe {
++            session.event.inotify(&path, libc::IN_MODIFY, rear_changed, session.raw()).ok()
++        });
+     let _light_owner = if auto_brightness {
+         let state = Rc::clone(&session);
+         Some(session.system.subscribe(c"type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='net.hadess.SensorProxy'",

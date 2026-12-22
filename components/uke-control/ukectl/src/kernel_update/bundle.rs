@@ -191,6 +191,17 @@ pub(super) struct Validated {
     pub(super) private_color: bool,
 }
 
+// The caller holds the shared slot lock and has verified the running
+// image and approval. Check the installed default link and RPMs as well.
+pub(crate) fn verify_active(release: &str) -> Result<()> {
+    let root = Path::new("/usr/lib/senemos");
+    let selected = selected_userdata_bundle(root)?;
+    require(selected == root.join("kernel-updates").join(release), "Kernel receipt differs from the selected boot profile")?;
+    let signed = validate(&selected, Path::new("/usr/lib/modules"), Profile::Userdata, release, false, super::package::rpm)?;
+    require(signed.release == release, "Kernel receipt differs from the installed boot bundle")?;
+    Ok(())
+}
+
 pub(super) fn validate(
     bundle: &Path,
     modules: &Path,

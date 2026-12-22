@@ -1,0 +1,38 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.98.1
++%global uke_control_version 3.99.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -658,6 +658,7 @@
+ Source9949: ukectl-kernel-install.patch
+ Source9950: ukectl-kwin-optional-boot.patch
+ Source9951: ukectl-rawhide-update.patch
++Source9952: ukectl-update-repair.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1669,6 +1670,7 @@
+ grep -Fq "sensors features " %{_builddir}/ukectl/src/help.rs
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9950})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9951})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9952})
+ %build
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -5942,6 +5944,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.99.0-1
++- Add a repository-only repair command and recover minimal Fedora Rawhide identities.
++- Preserve active exclusions, verify published settings and retry transient metadata queries once.
++
+ * Tue Dec 22 2026 Uke Linux Maintainers - 3.98.1-1
+ - Recognize Fedora Rawhide spins and the previous signed Unstable repository.
+ - Separate DNF5 repository options and recognize current RPM signature records.

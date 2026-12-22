@@ -113,10 +113,39 @@ impl Record {
         Self::decode(&text).map(Some)
     }
 
+    // Ordinary updates may finish a confirmed update offline, but cannot
+    // take over a channel switch, a downgrade or a pending boot operation.
+    pub(super) fn update_can_finish(&self) -> bool {
+        self.mode == "update" && match self.phase {
+            Phase::RpmComplete | Phase::BootStarted => !self.boot_required && self.kernel.is_empty(),
+            Phase::BootComplete | Phase::Selected | Phase::Complete => true,
+            _ => false,
+        }
+    }
+
+    // RPM may have finished staging before the manager was interrupted.
+    // The guard must live until the receipt is committed under confirmation.
+    pub(super) fn completed_boot(&self) -> Result<Option<File>, String> {
+        if self.mode != "update" || !self.boot_required || !matches!(self.phase, Phase::RpmComplete | Phase::BootStarted) {
+            return Ok(None);
+        }
+        let (status, lock) = crate::update_status::inspect_locked()?;
+        if !active_target(&status, &self.kernel) { return Ok(None); }
+        crate::kernel_update::bundle::verify_active(&self.kernel)?;
+        Ok(Some(lock))
+    }
+
+    pub(super) fn acknowledge_boot(&mut self, _slot_lock: &File) {
+        self.phase = Phase::BootComplete;
+    }
+
     pub(super) fn report(&self) -> Value {
         json!({"schema": "org.uke.control.operation.v1", "operation_id": self.id, "kind": "packages",
             "phase": self.phase.name(), "needs_recovery": self.phase == Phase::RpmStarted,
-            "resume_action": self.phase.resume(), "mode": self.mode, "physical_boot_verified": null})
+            "update_can_finalize": self.update_can_finish(),
+            "resume_action": if self.update_can_finish() && matches!(self.phase, Phase::RpmComplete | Phase::BootStarted) {
+                "resume_selection_finalization"
+            } else { self.phase.resume() }, "mode": self.mode, "physical_boot_verified": null})
     }
 
     fn finish(&mut self, mut perform: impl FnMut(Finalize<'_>) -> Result<(), String>) -> Result<(), String> {
@@ -161,6 +190,17 @@ impl Record {
     }
 }
 
+fn active_target(status: &Value, target: &str) -> bool {
+    let approval = &status["kernel_approval"];
+    status["complete"] == true && status["running_kernel"] == target && status["pending_slot_switch"] == false
+        && matches!(status["current_slot"].as_str(), Some("a" | "b"))
+        && status["current_slot"] == status["next_boot_slot"] && status["current_slot"] == status["gpt_selected_slot"]
+        && approval["phase"] == "stable" && approval["accepted_slot"] == status["current_slot"]
+        && approval["running_kernel_approved"] == true && approval["accepted_kernel_verified"] == true
+        && approval["accepted_kernel"] == target && approval["last_failed_kernel"] != target
+        && approval["candidate_kernel"].is_null()
+}
+
 enum Finalize<'a> { Checkpoint(&'a Record), Boot(&'a str), Select(&'a str), Clear }
 
 fn kernel_transaction(release: &str, as_json: bool) -> Result<(), String> {
@@ -182,6 +222,8 @@ fn formatted(record: &Record, as_json: bool, title: &str) -> Result<String, Stri
     let output = output::result(record.report().to_string().as_bytes(), as_json)?;
     Ok(if as_json { output } else { format!("{title}\n{output}") })
 }
+
+pub(super) const UNKNOWN_RPM: &str = "RPM outcome is incomplete or unknown. No automatic replay. Inspect sudo dnf5 history info last and uke-control channel status before recovery";
 
 pub fn resume_sync(flags: &[OsString], as_json: bool) -> Result<Option<String>, (String, u8)> {
     let (mut dry, mut yes) = (false, false);
@@ -213,30 +255,36 @@ pub fn resume_sync(flags: &[OsString], as_json: bool) -> Result<Option<String>, 
         if dry { return formatted(&record, as_json, "Pending package operation").map(Some); }
         match record.phase {
             Phase::Prepared | Phase::Repositories => return Ok(None),
-            Phase::RpmStarted => return Err("RPM outcome is incomplete or unknown; no automatic replay. Inspect DNF history and channel status before recovery".into()),
+            Phase::RpmStarted => return Err(UNKNOWN_RPM.into()),
             _ => (),
         }
-        let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
-        for request in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request"] {
-            if Path::new(request).try_exists().map_err(|_| "Cannot inspect offline maintenance state")? {
-                return Err("Resolve prepared offline maintenance before finalizing packages".into());
-            }
-        }
-        if !yes {
-            print!("Resume verified package finalization without replaying RPM? [y/N] ");
-            io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
-            let mut answer = String::new();
-            io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
-            if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled".into()); }
-        }
-        let state_dir = trusted_directory(directory)?;
-        let config = Path::new("/etc/uke-control");
-        let config_dir = trusted_directory(config)?;
-        let _signals = CriticalSignals::block()?;
-        record.finalize(directory, &state_dir, config, &config_dir, as_json)?;
-        formatted(&record, as_json, "Package finalization completed").map(Some)
+        resume_finalization(&mut record, yes, as_json).map(Some)
     };
     resume().map_err(|error| (error, 1))
+}
+
+// Both entry points retain the manager lock while checking the receipt and finalizing.
+pub(super) fn resume_finalization(record: &mut Record, yes: bool, as_json: bool) -> Result<String, String> {
+    let directory = Path::new(state::DIRECTORY);
+    let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
+    for request in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request"] {
+        if Path::new(request).try_exists().map_err(|_| "Cannot inspect offline maintenance state")? {
+            return Err("Resolve prepared offline maintenance before finalizing packages".into());
+        }
+    }
+    if !yes {
+        print!("Resume verified package finalization without replaying RPM? [y/N] ");
+        io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
+        let mut answer = String::new();
+        io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
+        if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled".into()); }
+    }
+    let state_dir = trusted_directory(directory)?;
+    let config = Path::new("/etc/uke-control");
+    let config_dir = trusted_directory(config)?;
+    let _signals = CriticalSignals::block()?;
+    record.finalize(directory, &state_dir, config, &config_dir, as_json)?;
+    formatted(record, as_json, "Package finalization completed")
 }
 
 #[cfg(test)]
@@ -245,6 +293,47 @@ mod tests {
 
     fn record(phase: &str) -> Record {
         Record::decode(&format!("format=2\nid=0123456789abcdef0123456789abcdef\nchannel=unstable\nphase={phase}\nkernel=7.3.6-41-unstable\nboot_required=1\nmode=update\n")).unwrap()
+    }
+
+    #[test]
+    fn completed_boot_requires_exact_verified_running_and_selected_target() {
+        let target = "7.3.9-63-unstable";
+        let status = json!({"complete":true,"running_kernel":target,"current_slot":"a","next_boot_slot":"a",
+            "gpt_selected_slot":"a","pending_slot_switch":false,"kernel_approval":{"phase":"stable","accepted_slot":"a",
+            "running_kernel_approved":true,"accepted_kernel_verified":true,"accepted_kernel":target,
+            "last_failed_kernel":"7.3.9-42-unstable","candidate_kernel":null}});
+        assert!(active_target(&status, target));
+        assert!(!active_target(&status, "7.3.9-42-unstable"));
+        for key in ["current_slot", "next_boot_slot", "gpt_selected_slot", "complete", "pending_slot_switch"] {
+            let mut mismatch = status.clone();
+            mismatch[key] = Value::Null;
+            assert!(!active_target(&mismatch, target));
+        }
+        for key in ["phase", "accepted_slot", "running_kernel_approved", "accepted_kernel_verified", "accepted_kernel"] {
+            let mut mismatch = status.clone();
+            mismatch["kernel_approval"][key] = Value::Null;
+            assert!(!active_target(&mismatch, target));
+        }
+    }
+
+    #[test]
+    fn ordinary_update_only_finalizes_known_safe_receipts() {
+        for phase in Phase::ALL {
+            let mut receipt = record(phase.name());
+            assert_eq!(receipt.update_can_finish(), matches!(phase, Phase::BootComplete | Phase::Selected | Phase::Complete));
+            receipt.boot_required = false;
+            receipt.kernel.clear();
+            assert_eq!(receipt.update_can_finish(), !matches!(phase, Phase::Prepared | Phase::Repositories | Phase::RpmStarted));
+            let mut copy = Record::decode(&receipt.encode()).unwrap();
+            if copy.update_can_finish() {
+                copy.finish(|step| { assert!(!matches!(step, Finalize::Boot(_))); Ok(()) }).unwrap();
+                assert_eq!(copy.phase, Phase::Complete);
+            }
+            for mode in ["sync", "set"] {
+                receipt.mode = mode.into();
+                assert!(!receipt.update_can_finish());
+            }
+        }
     }
 
     #[test]

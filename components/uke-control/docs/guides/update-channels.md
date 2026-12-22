@@ -1,5 +1,123 @@
 # Package channels
 
+## Update a Fedora Rawhide Dev image
+
+Open a terminal and run each command on its own line. If an older Control
+reports `Unsupported Fedora release` on KDE Plasma Mobile, update Control
+first through the Dev repository included in the image.
+
+```sh
+sudo dnf upgrade --refresh uke-control
+uke-control --version
+sudo uke-control update --check
+sudo uke-control update
+```
+
+Use version 3.98.1 or later. Review the DNF transaction, including required
+firmware dependencies, before confirming. The preview can download packages.
+It leaves the selected channel, installed RPMs and boot slots unchanged.
+Review the plan before applying it.
+
+The `-unstable` suffix in `uname -r` is a kernel identifier. A saved
+`unstable` selection and a recognized signed Rawhide Unstable repository
+resolve to Dev. Control uses the Dev signing key and updates the repository
+configuration when you confirm the transaction.
+
+If DNF cannot find the update, check the enabled repositories with
+`dnf repo list` and the selected channel with `uke-control channel status`.
+If the release is still rejected, include the output of the following
+commands in the issue. Leave the Fedora release files and signature checks
+intact.
+
+```sh
+grep -E '^(ID|VERSION_ID|VERSION|RELEASE_TYPE|REDHAT_BUGZILLA_PRODUCT_VERSION)=' /etc/os-release
+dnf5 --cacheonly --dump-variables | grep '^releasever '
+rpm -q uke-control
+```
+
+## Follow an update in the terminal
+
+Uke Control 3.103.0 shows progress automatically for `sudo uke-control update`
+and `sudo uke-control update --check`. A moving bar and elapsed time indicate
+work with no known total. During downloads, `~` marks an estimate based on the
+size of the staged archives and the DNF download bound. Transaction and
+signature checks show completed items and the total for that step.
+
+Review the packages grouped by action, their repositories, the archive size
+and the change in RPM payload size. The payload estimate excludes temporary
+files and boot staging. The prompt still defaults to cancellation. After
+confirmation, DNF displays installation progress. Completion of a package
+check alone does not indicate a successful installation or boot.
+
+Use `--json` for automation. Redirecting either output stream or setting
+`TERM=dumb` keeps the plain report without terminal progress. Set `NO_COLOR=1`
+to use the interactive display without color.
+
+## Repair Uke repositories without installing updates
+
+Uke Control 3.99.0 can restore the selected repository even when a package
+download is unavailable. First preview the channel and Fedora target.
+
+```sh
+sudo uke-control update repair --check
+sudo uke-control update repair
+```
+
+The second command asks before writing changes. It checks the effective URL,
+key location and signature settings. It keeps active package exclusions and
+disables superseded Uke aliases. It leaves installed packages and boot slots
+alone. Run `sudo uke-control update --check` afterwards to check the actual
+download and update plan.
+
+The normal update uses the same detection automatically. A single active
+channel takes precedence. If no Uke repository is enabled, Control uses the
+saved channel. The previous Unstable and uke-dev Rawhide addresses resolve
+to Dev. With conflicting or unknown channels, run `uke-control channel status`
+and explicitly select the channel you intend to use. For example, on Rawhide
+you can select Dev with `sudo uke-control channel select dev`. A pending
+package operation needs separate recovery before a repository repair.
+
+| Fedora target on AArch64 | Available channels |
+|---|---|
+| 44 or 45 | Stable |
+| Rawhide | Stable and Dev |
+
+The updater uses Fedora release data and DNF across desktop editions.
+Minimal Rawhide installations can supply the numeric version through the
+installed Fedora release RPM. Conflicting identities stop the update.
+
+## Recover an interrupted update
+
+Starting with Uke Control 3.100.0, rerun the usual commands.
+
+```sh
+sudo uke-control update --check
+sudo uke-control update
+```
+
+Control waits up to five seconds for another package manager. If a download
+is interrupted, a mirror drops an RPM or cached metadata is missing, Control
+tries the plan once more with an empty private cache. It discards partial
+files from its own attempt and preserves the system cache. Review the new
+package list before confirming. JSON plans report
+`recovery_action: retried_with_private_cache` after a successful retry.
+
+If RPM completion was recorded and no boot step remains, the second command
+asks to finish the interrupted update. It can do this offline. It does not
+reinstall packages or start another upgrade. Run the preview again to check
+for newer packages.
+
+| If the update stops | What to do |
+|---|---|
+| DNF is still busy | Let the other transaction finish and rerun the preview. Leave the lock file in place. |
+| The fresh download also fails | Check connectivity and repository availability, then rerun the preview. |
+| Storage is low | Check `df -h / /var` and `df -i / /var`. Keep recovery images and both boot slots intact. |
+| The signature, key or checksum fails | Stop and check the repository and signing key. Keep verification enabled. |
+| RPM completion is unknown | Inspect `sudo dnf5 history info last` and `uke-control channel status` before deciding how to recover. Control will not replay the transaction. |
+| A boot step or channel change is pending | Inspect `sudo uke-control channel sync --dry-run` and `sudo uke-control update status` before continuing. Avoid rebooting until boot selection is verified. |
+
+## Channel operations
+
 On Fedora userdata A/B installations, kernel package cleanup runs after
 boot acceptance and automatic staging. It preserves the packages for both
 verified boot slots and waits while a new trial is pending. Cleanup removes
@@ -7,8 +125,8 @@ older Senemos mainline package pairs through DNF only if the transaction
 contains exactly those pairs.
 
 ```sh
-sudo uke-control update prune --dry-run
-sudo uke-control update prune --yes
+sudo uke-control update cleanup
+sudo uke-control update cleanup --apply PLAN
 ```
 
 4 November 2026, 2.8.1-11: `channel set`, `branch`/`brunch` and `update`
@@ -48,15 +166,6 @@ The RPM dist check uses the numeric `VERSION_ID` from os-release in this case.
 Numeric DNF and os-release versions must agree; an unresolved numeric version
 still blocks the transaction.
 
-29 October 2026: unstable uses the separate `mcc45tr/uke-linux-unstable`
-repository, available only on Fedora Rawhide AArch64. Its signing key is pinned
-independently. With `automatic=0`, package synchronization installs the matched
-kernel bundle and reports `kernel_activation_pending` without writing a boot
-slot or rebooting. Activation remains a separate guarded operation.
-
-Switching to unstable clears earlier channel RC exclusions while retaining
-unrelated custom exclusions. Stable and test retain their non-prerelease policy.
-
 29 October 2026: source routing selects Fedora 44, Fedora 45 or Rawhide from the
 installed os-release data. Channel changes stay in that release's COPR chroot;
 a distribution upgrade is a separate operation. Candidate RPM dist tags must
@@ -95,8 +204,7 @@ reviewed redistribution license. Public candidates cannot replace or remove it;
 other similarly named packages receive no exemption.
 
 21 October 2026 correction: without a saved selection, status and implicit
-operations use exactly one enabled normal stable/test/unstable COPR. They do not silently
-select stable over an enabled test repository. Missing, multiple or custom-only
+operations use exactly one enabled normal Stable or Dev COPR. Missing, multiple or custom-only
 repositories require an explicit selection. Unreadable, empty, malformed,
 symlink or hardlinked channel records are refused. Status reads no package
 metadata from the network; private pending state remains root-only.
@@ -110,8 +218,7 @@ third-party repositories retain their configuration.
 uke-control channel status
 sudo uke-control channel set stable --dry-run
 sudo uke-control channel set stable
-sudo uke-control channel set test
-sudo uke-control channel set unstable
+sudo uke-control channel set dev
 sudo uke-control channel sync
 sudo uke-control update --check
 sudo uke-control update
@@ -127,10 +234,9 @@ containing updates; it is not DNF's check-upgrade exit-code interface.
 | Selection | Enabled Uke COPR | Kernel preference |
 |---|---|---|
 | stable | mcc45tr/uke-linux | Latest non-prerelease Uke kernel in that repository |
-| test | mcc45tr/uke-linux-test | Latest non-prerelease Uke kernel in that repository |
-| unstable | mcc45tr/uke-linux-unstable | Rawhide AArch64 only; latest available Uke RC, otherwise its non-prerelease kernel |
+| dev | mcc45tr/uke-linux-dev | Rawhide AArch64 only. Prefer a newer Uke release candidate when available. |
 
-The requested unstable selection is retained when no RC exists. A later sync
+The requested Dev selection is retained when no RC exists. A later sync
 or update checks again. An RC older than or equal to the newest final package
 is superseded and does not prevent that fallback. RC versions must be valid RPM versions, for example
 `7.4~rc7` in the `senemos-uke-linux-kernel-mainline` family, with matching
@@ -138,7 +244,7 @@ core/modules/DTB/boot packages. A new package-family name requires a reviewed
 updater/selector extension. This command does not
 download an arbitrary upstream kernel: the package must carry Uke integration
 and pass the existing kernel updater. Prerelease versions are excluded from
-ordinary DNF selection in stable/test. Package selection and the running kernel
+ordinary DNF selection in Stable. Package selection and the running kernel
 are reported separately; no automatic reboot occurs.
 
 Exact synchronization (`channel sync`) covers installed packages also offered by the selected COPR,
@@ -195,28 +301,35 @@ access. Synchronization checks the persisted repository policy before running RP
 New COPR key imports accept only these reviewed fingerprints:
 
 - stable: `30DFB81A724CE0762F9DF77F844A293E5068FAFE`
-- test: `DAFC3C5A881FB49C7167EE2D6F772E3D487BD13E`
-- unstable: `2204A661EA630A5303500085538797E72A3E4ECA`
+- dev: `67F63EFD4602A9FC1D506C9F323C18871901F98C`
 
 A changed key requires review and an updated application; it is not silently
 trusted. The selected repository's canonical HTTPS metadata/key URLs are used.
 Package signatures are checked before repository policy is changed.
 
-All installed kernel tuples are retained. Same-NEVRA kernels are not reinstalled
-to change their origin. The manager explicitly retains normal kernel selection
-RPMs as installonly packages as well as the payloads carrying that capability;
-other configured installonly selectors remain in force. This also preserves an
-older singleboot profile's exact dependency without replacing its selection RPM.
-A candidate with a different RPM identity cannot
-reuse an installed `kernel-uname-r` module directory. This is a deliberate
-exception to ordinary-package replacement: the running and recovery modules
-must survive channel changes. The selected core, modules, DTBs and boot bundle
-must match exactly. On 30 October 2026, Control 2.3.2 routes successful package
-transactions through updater 1.8.7's `transaction` interface. The updater reads
-both automatic policies and the trusted selected userdata profile, retains a
-pending trial and verifies an idempotent match with any RPM hook. Installing a
-newer kernel leaves an older selected userdata profile in force. The command
-does not enable automatic updates or select another default. The
+Control 3.101.0 keeps installed kernel payloads, modules and deployment
+companions in place. A merged kernel update matches the main package, core
+and singleboot profile, plus the exact noarch deployment companion when the
+core requires one. Only the old singleboot selector may be replaced by its
+reviewed successor. The package manager checks both sides of that change in
+the stored transaction. A new RPM identity cannot reuse an installed module
+directory. Existing install-only selectors and version locks remain in force.
+
+If a repository is missing part of the kernel set, the regular update keeps
+the installed kernel and checks again on the next run. It also defers a new
+kernel while an A/B trial is pending or the candidate matches a recorded boot
+failure. Other eligible packages may still update. The plan explains the
+decision in `kernel_update_notice`. Explicit synchronization still requires a
+complete eligible set.
+
+The kernel updater waits up to five seconds for a busy automatic update lock.
+An implicit RPM trigger can skip a rejected default only after verifying the
+approved running baseline. An explicit kernel transaction must match the
+selected profile. If an update was interrupted after RPM completion and the
+exact target has since booted successfully, run `sudo uke-control update`
+again. Control checks the approved slot, boot image, default profile and
+installed bundle before offering to finish the records without staging again.
+The
 `kernel_activation_pending` field remains true while the package-selected
 kernel differs from the running kernel, including after staging. It does not
 establish that the selected boot profile changed. Updater failure keeps the channel pending and

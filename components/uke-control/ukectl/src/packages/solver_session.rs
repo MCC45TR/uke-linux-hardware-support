@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-use super::{entries, repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
+use super::{progress::Progress, repositories, solver_policy::{self, Package, Plan}, stored_transaction::{self, Change},
     CHANNELS, DOWNLOAD_ROOT, REPOSITORY_PREFIX};
 use crate::process;
 use std::cmp::Ordering;
@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 const DNF: &str = "/usr/bin/dnf5";
-const QUERY: &str = "%{name}\x1f%{epoch}\x1f%{version}\x1f%{release}\x1f%{arch}\x1f%{repoid}\x1f%{from_repo}\x1f%{vendor}\x1f%{source_name}\x1f%{provides}\x1f%{obsoletes}\x1f%{downloadsize}\x1f%{installsize}\x1e";
+const QUERY: &str = "%{name}\x1f%{epoch}\x1f%{version}\x1f%{release}\x1f%{arch}\x1f%{repoid}\x1f%{from_repo}\x1f%{vendor}\x1f%{source_name}\x1f%{provides}\x1f%{obsoletes}\x1f%{downloadsize}\x1f%{installsize}\x1f%{requires}\x1e";
 const KEYS: [&str; CHANNELS.len()] = ["30DFB81A724CE0762F9DF77F844A293E5068FAFE",
     "67F63EFD4602A9FC1D506C9F323C18871901F98C"];
 
@@ -56,6 +56,7 @@ impl Drop for Scratch { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0)
 
 pub(super) struct Session {
     common: Vec<OsString>,
+    switches: Vec<OsString>,
     enabled: BTreeSet<String>,
     pub repository: String,
     pub dist: String,
@@ -92,7 +93,7 @@ fn upper_size(text: &str) -> Result<u64, String> {
     Ok(bytes.ceil() as u64)
 }
 
-fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String> {
+fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<u64, String> {
     let total = text.lines().find_map(|line| line.trim().strip_prefix("Total size of inbound packages is "))
         .and_then(|line| line.split_once(". Need to download ")).map(|(total, _)| total)
         .ok_or("DNF did not provide a transaction download bound")?;
@@ -109,35 +110,59 @@ fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String>
     // Keep the same minimum recovery reserve used for guarded Uke maintenance.
     for (available, inodes, growth) in volumes.into_values() {
         check(available.checked_sub(growth).is_some_and(|left| left >= 512 << 20) && inodes > 4096,
-            "Package download or RPM payload could exhaust the recovery reserve")?;
+            "Package download or RPM payload could exhaust the recovery reserve. Check df -h and df -i for / and /var")?;
     }
-    Ok(())
+    Ok(download)
+}
+
+// Only DNF queries, the solver preview and --store are eligible. No key import,
+// journal update, repository publication or RPM replay belongs in this closure.
+fn recoverable_download(error: &str) -> bool {
+    let Some(detail) = error.strip_prefix("Fedora package manager failed:\n")
+        .or_else(|| error.strip_prefix("DNF could not prepare the reviewed transaction:\n"))
+        else { return false };
+    let text = detail.to_ascii_lowercase();
+    if ["gpg", "signature", "certificate", "checksum", "digest", "unauthorized", "forbidden",
+        "status code: 401", "status code: 403", "permission denied", "no space left", "read-only file system", "disk quota",
+        "conflicting requests", "nothing provides", "curl error (60)", "ssl error"]
+        .iter().any(|marker| text.contains(marker)) { return false; }
+    text.contains("cache-only enabled but no cache for repository")
+        || [6, 7, 18, 28, 52, 55, 56, 92].iter().any(|code| text.contains(&format!("curl error ({code})")))
+        || ["status code: 404", "status code: 502", "status code: 503", "status code: 504"].iter().any(|code| text.contains(code))
+        || (text.contains("failed to download packages") && text.contains("librepo error: cannot download ")
+            && text.contains(".rpm: all mirrors were tried"))
+}
+
+pub(super) fn prepare_with_recovery<T>(mut prepare: impl FnMut(bool) -> Result<T, String>) -> Result<(T, bool), String> {
+    match prepare(false) {
+        Err(error) if recoverable_download(&error) => {
+            std::thread::sleep(Duration::from_millis(500));
+            prepare(true).map(|plan| (plan, true)).map_err(|last| {
+                let hint = if recoverable_download(&last) { " Check network and repository availability." } else { "" };
+                format!("Package preparation failed after one fresh-cache retry.{hint} No RPM transaction started.\n{last}")
+            })
+        }
+        result => result.map(|plan| (plan, false)),
+    }
+}
+
+fn signature_line(line: &str) -> bool {
+    line.split_ascii_whitespace().any(|word| word.trim_end_matches(',').eq_ignore_ascii_case("signature"))
 }
 
 impl Session {
-    pub(super) fn open(main: &str, config: &str, release: &str, os: &str, channel: &str, scratch: &Scratch) -> Result<Self, String> {
+    pub(super) fn open(main: &str, config: &str, release: super::repository_selection::FedoraRelease, channel: &str, scratch: &Scratch) -> Result<Self, String> {
         let get = |name| main.lines().filter_map(|line| line.split_once('=')).find_map(|(key, value)| (key.trim() == name).then(|| value.trim()));
         let cache = PathBuf::from(get("cachedir").ok_or("DNF cache directory unavailable")?);
         check(cache.is_absolute(), "Invalid DNF cache directory")?;
-        let variables = read(command(DNF).args(["--cacheonly", "--dump-variables"]), Duration::from_secs(10), 8 << 20)?;
-        let variable = |key| variables.lines().filter_map(|line| line.split_once('=')).find_map(|(name, value)| (name.trim() == key).then(|| value.trim()));
-        let detected = variable("releasever").ok_or("Cannot resolve Fedora releasever")?;
-        let version = os.lines().filter_map(|line| line.split_once('=')).find_map(|(name, value)|
-            (name == "VERSION_ID").then(|| value.trim_matches(['"', '\'']))).ok_or("Cannot read Fedora release identity")?;
-        let digits = |value: &str| !value.is_empty() && value.len() <= 10 && value.bytes().all(|byte| byte.is_ascii_digit());
-        let dist = if detected == "rawhide" && release == "rawhide" && digits(version) { format!(".fc{version}") }
-        else {
-            check(digits(detected), "Cannot resolve the Fedora RPM dist tag")?;
-            check((!digits(version) || detected == version) && (release == "rawhide" || release == detected),
-                "Installed Fedora release disagrees with DNF releasever")?;
-            format!(".fc{detected}")
-        };
+        let super::repository_selection::FedoraRelease { target: release, dist } = release;
         let index = CHANNELS.iter().position(|(name, _)| *name == channel).ok_or("Unknown COPR signing identity")?;
         let project = CHANNELS[index].1;
         let repository = format!("{REPOSITORY_PREFIX}{project}");
         let root = format!("{DOWNLOAD_ROOT}{project}/");
         let url = format!("{root}fedora-{release}-$basearch/");
         let mut common = Vec::new();
+        let mut switches = Vec::new();
         let mut all = BTreeSet::new();
         let mut enabled = BTreeSet::new();
         for section in config.split("======== \"").skip(1) {
@@ -146,17 +171,19 @@ impl Session {
             check(all.insert(id), "Duplicate effective DNF repository")?;
             if options.lines().any(|line| line == "enabled = 1") { enabled.insert(id.to_owned()); }
         }
-        for repo in repositories(config)? {
+        let repos = repositories(config)?;
+        for repo in &repos {
             enabled.remove(repo.id);
-            if repo.id != repository { common.push(format!("--disable-repo={}", repo.id).into()); }
+            if repo.id != repository { switches.push(format!("--disable-repo={}", repo.id).into()); }
         }
         enabled.insert(repository.clone());
-        if all.contains(repository.as_str()) { common.push(format!("--enable-repo={repository}").into()); }
+        if all.contains(repository.as_str()) { switches.push(format!("--enable-repo={repository}").into()); }
         else { common.push(format!("--repofrompath={repository},{url}").into()); }
         let key = scratch.path().join("selected-key.gpg");
         let key_url = format!("{root}pubkey.gpg");
-        read(command("/usr/bin/curl").args(["-qfsSL", "--proto", "=https", "--max-time", "20", "--max-filesize", "65536", "-o"])
-            .arg(&key).arg(key_url), Duration::from_secs(25), 32_768)?;
+        read(command("/usr/bin/curl").args(["-qfsSL", "--proto", "=https", "--max-time", "20",
+            "--retry", "1", "--retry-delay", "1", "--retry-max-time", "22", "--retry-connrefused", "--max-filesize", "65536", "-o"])
+            .arg(&key).arg(key_url), Duration::from_secs(48), 32_768)?;
         let home = scratch.path().join("keyring");
         DirBuilder::new().mode(0o700).create(&home).map_err(|_| "Cannot create private signing-key inspection directory")?;
         let identities = read(command("/usr/bin/gpg").args(["--no-options", "--batch", "--homedir"]).arg(home)
@@ -170,37 +197,52 @@ impl Session {
             common.push(format!("--setopt={repository}.{option}={value}").into());
         }
         common.push(format!("--setopt={repository}.gpgkey=file://{}", key.display()).into());
-        if let Some(selected) = repositories(config)?.into_iter().find(|repo| repo.id == repository) {
-            let excludes = entries(selected.excludes).filter(|item| !super::repository_selection::PRERELEASE.contains(item)).collect::<Vec<_>>();
-            common.push(format!("--setopt={repository}.excludepkgs=,{}", excludes.join(",")).into());
-        }
+        let excludes = super::repository_selection::exclusions(&repos, channel, &repository)?;
+        common.push(format!("--setopt={repository}.excludepkgs=,{}", excludes.join(",")).into());
         for value in ["--setopt=*.pkg_gpgcheck=1", "--setopt=best=1", "--setopt=skip_unavailable=0",
             "--setopt=installonly_limit=0", "--setopt=protect_running_kernel=1", "--setopt=clean_requirements_on_remove=0",
             "--setopt=localpkg_gpgcheck=1", "--skip-file-locks"] { common.push(value.into()); }
         common.push(format!("--setopt=installonlypkgs={}", solver_policy::KERNEL).into());
-        Ok(Self { common, enabled, repository, dist, key, fingerprint, cache })
+        Ok(Self { common, switches, enabled, repository, dist, key, fingerprint, cache })
     }
 
-    fn dnf(&self) -> Command {
+    fn dnf(&self, only: Option<&str>) -> Command {
         let mut command = command(DNF);
         command.args(&self.common);
+        // DNF5 rejects --repo combined with either explicit enable/disable switch.
+        if let Some(ids) = only { command.arg(format!("--repo={ids}")); }
+        else { command.args(&self.switches); }
         command
     }
 
     pub(super) fn installed(&self) -> Result<String, String> {
-        read(self.dnf().args(["-q", "repoquery", "--installed", "--queryformat", QUERY]), Duration::from_secs(60), 48 << 20)
+        read(self.dnf(None).args(["-q", "repoquery", "--installed", "--queryformat", QUERY]), Duration::from_secs(60), 48 << 20)
+    }
+
+    // DNF5 uses system_cachedir for root. Start with an empty private cache
+    // for all queries and keep it through --store so the preview stays pinned.
+    pub(super) fn use_private_cache(&mut self, attempt: &Scratch) -> Result<(), String> {
+        let (_, bytes, inodes) = filesystem(attempt.path())?;
+        check(bytes >= 1536 << 20 && inodes > 8192,
+            "Insufficient room to refresh metadata safely. Check free space and inodes under /var/lib/uke-control")?;
+        self.cache = attempt.path().join("cache");
+        DirBuilder::new().mode(0o700).create(&self.cache).map_err(|_| "Cannot create private DNF cache")?;
+        for option in ["cachedir", "system_cachedir"] {
+            self.common.push(format!("--setopt={option}={}", self.cache.display()).into());
+        }
+        Ok(())
     }
 
     pub(super) fn available(&self) -> Result<String, String> {
-        let mut result = read(self.dnf().arg(format!("--repo={}", self.repository))
-            .args(["-q", "repoquery", "--available", "--queryformat", QUERY]), Duration::from_secs(180), 64 << 20)?;
+        let query = |ids: &str, official: bool| {
+            let mut command = self.dnf(Some(ids));
+            command.args(["-q", "repoquery", "--available", "--queryformat", QUERY]);
+            if official { command.args(solver_policy::fedora_replacement_names()); }
+            read(&mut command, Duration::from_secs(180), if official { 32 << 20 } else { 64 << 20 })
+        };
+        let mut result = query(&self.repository, false)?;
         let official: Vec<_> = self.enabled.iter().filter(|id| matches!(id.as_str(), "fedora" | "updates" | "rawhide")).cloned().collect();
-        if !official.is_empty() {
-            let report = read(self.dnf().arg(format!("--repo={}", official.join(",")))
-                .args(["-q", "repoquery", "--available", "--queryformat", QUERY])
-                .args(solver_policy::fedora_replacement_names()), Duration::from_secs(180), 32 << 20)?;
-            result.push_str(&report);
-        }
+        if !official.is_empty() { result.push_str(&query(&official.join(","), true)?); }
         Ok(result)
     }
 
@@ -224,7 +266,7 @@ impl Session {
     }
 
     pub(super) fn store<'a>(&self, path: &Path, installed: &[Package<'a>], available: &[Package<'a>], proposal: &Plan<'a>,
-        update: bool, synchronize: bool) -> Result<Vec<Change>, String> {
+        update: bool, synchronize: bool, ui: Progress) -> Result<Vec<Change>, String> {
         let jobs = self.exact_jobs(installed, proposal, update);
         if jobs.len() == 1 { return Ok(Vec::new()); }
         let mut blocked: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
@@ -249,10 +291,12 @@ impl Session {
             }
         }
         let options = if synchronize { "--allow-downgrade" } else { "--no-allow-downgrade" };
-        let mut preview = self.dnf();
+        let mut preview = self.dnf(None);
         preview.args(&exclusions).args(["--assumeno", "do", options]).args(&jobs);
-        let (status, text) = process::capture(&mut preview, Duration::from_secs(180), 8 << 20)
-            .map_err(|_| "Cannot budget reviewed DNF package changes")?;
+        let (status, text) = ui.busy("Resolving dependencies", || {
+            process::capture(&mut preview, Duration::from_secs(180), 8 << 20)
+                .map_err(|_| "Cannot budget reviewed DNF package changes".to_owned())
+        })?;
         let text = String::from_utf8(text).map_err(|_| "Invalid DNF preview")?;
         let all_resident = || proposal.renames.is_empty() && proposal.targets.values().all(|target| {
             installed.iter().any(|old| old.nevra() == target.nevra() && (old.protected() || old.from_repo == target.repository))
@@ -263,13 +307,13 @@ impl Session {
         if status.code() != Some(1) || !text.lines().any(|line| line.trim() == "Operation aborted by the user.") {
             return Err(format!("DNF could not prepare the reviewed transaction:\n{}", text.trim()));
         }
-        admit_storage(&text, path, &self.cache)?;
-        let mut command = self.dnf();
+        let bound = admit_storage(&text, path, &self.cache)?;
+        let mut command = self.dnf(None);
         command.args(exclusions).args(["--setopt=cacheonly=metadata", "-y", "do", options]).args(jobs).arg(format!("--store={}", path.display()));
-        let output = read(&mut command, Duration::from_secs(900), 8 << 20)?;
+        let output = ui.download(path, bound, || read(&mut command, Duration::from_secs(900), 8 << 20))?;
         if let Ok(metadata) = fs::symlink_metadata(path.join("transaction.json")) {
             check(metadata.is_file(), "Untrusted DNF replay output")?;
-            return stored_transaction::validate(path, proposal, installed, &self.repository, synchronize);
+            return stored_transaction::validate(path, proposal, installed, &self.repository, synchronize, ui);
         }
         if output.lines().any(|line| line.trim() == "Nothing to do.") {
             return if all_resident() { Ok(Vec::new()) } else { Err("Solver omitted a required package change".into()) };
@@ -277,10 +321,11 @@ impl Session {
         Err("DNF produced no reviewed RPM transaction".into())
     }
 
-    pub(super) fn signatures(&self, scratch: &Scratch, changes: &[Change]) -> Result<(), String> {
+    pub(super) fn signatures(&self, scratch: &Scratch, changes: &[Change], ui: Progress) -> Result<(), String> {
         let db = scratch.path().join("verify-rpmdb");
         DirBuilder::new().mode(0o700).create(&db).map_err(|_| "Cannot prepare private RPM signature verification")?;
         read(command("/usr/bin/rpmkeys").arg("--dbpath").arg(&db).arg("--import").arg(&self.key), Duration::from_secs(15), 128 << 10)?;
+        let mut counter = ui.counter("Checking signatures", changes.iter().filter(|change| change.rpm.is_some()).count());
         for change in changes {
             let Some(path) = &change.rpm else { continue };
             let mut keys = command("/usr/bin/rpmkeys");
@@ -288,11 +333,12 @@ impl Session {
             let result = read(keys.args(["--checksig", "-v"]).arg(path), Duration::from_secs(180), 128 << 10)?;
             if change.repository == self.repository {
                 let identity = self.fingerprint.to_ascii_lowercase() + ": OK";
-                check(result.lines().any(|line| line.contains("Signature") && line.ends_with(&identity)),
+                check(result.lines().any(|line| signature_line(line) && line.ends_with(&identity)),
                     "RPM signature differs from the selected COPR signing identity")?;
             } else {
-                check(result.lines().any(|line| line.contains("Signature") && line.ends_with(": OK")), "Missing verified repository RPM signature")?;
+                check(result.lines().any(|line| signature_line(line) && line.ends_with(": OK")), "Missing verified repository RPM signature")?;
             }
+            counter.advance();
         }
         Ok(())
     }
@@ -318,5 +364,67 @@ impl Session {
             return Err("RPM transaction incomplete. Automatic replay is blocked. Inspect DNF history and the private operation record".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refresh_is_limited_to_one_retry_for_transient_metadata_errors() {
+        for reason in ["Curl error (28): timeout", "Curl error (18): partial transfer", "Status code: 404",
+            "Cache-only enabled but no cache for repository uke-selected",
+            "Failed to download packages\n Librepo error: Cannot download x.rpm: All mirrors were tried"] {
+            let mut calls = Vec::new();
+            let response = prepare_with_recovery(|fresh| {
+                calls.push(fresh);
+                if fresh { Ok("ok") } else { Err(format!("Fedora package manager failed:\n{reason}")) }
+            });
+            assert_eq!(response.unwrap(), ("ok", true));
+            assert_eq!(calls, [false, true]);
+        }
+        let mut attempts = 0;
+        let failure = prepare_with_recovery::<()>(|_| {
+            attempts += 1;
+            Err("DNF could not prepare the reviewed transaction:\nCurl error (7)".into())
+        });
+        assert!(failure.unwrap_err().contains("one fresh-cache retry"));
+        assert_eq!(attempts, 2);
+    }
+
+    #[test]
+    fn never_retry_trust_storage_policy_or_replay_errors() {
+        assert_eq!(prepare_with_recovery(|fresh| Ok(fresh)).unwrap(), (false, false));
+        assert!(!recoverable_download("RPM replay failed: Curl error (7)"));
+        for reason in ["GPG signature failed", "Curl error (60)", "certificate error", "conflicting requests",
+            "checksum mismatch", "Status code: 403", "No space left on device", "permission denied"] {
+            let error = format!("Fedora package manager failed:\nCurl error (6)\n{reason}");
+            assert_eq!(prepare_with_recovery::<()>(|fresh| { assert!(!fresh); Err(error.clone()) }), Err(error));
+        }
+    }
+
+    #[test]
+    fn dnf5_queries_and_transactions_use_exclusive_repository_options() {
+        let session = Session {
+            common: vec!["--setopt=*.pkg_gpgcheck=1".into()],
+            switches: vec!["--disable-repo=uke-selected".into(), "--enable-repo=uke-linux-dev".into()],
+            enabled: BTreeSet::new(), repository: "uke-linux-dev".into(), dist: ".fc46".into(),
+            key: PathBuf::new(), fingerprint: KEYS[1], cache: PathBuf::new(),
+        };
+        for ids in ["uke-linux-dev", "fedora,updates", "rawhide"] {
+            let query = session.dnf(Some(ids));
+            assert_eq!(query.get_args().collect::<Vec<_>>(), ["--setopt=*.pkg_gpgcheck=1", &format!("--repo={ids}")]);
+        }
+        assert_eq!(session.dnf(None).get_args().collect::<Vec<_>>(),
+            ["--setopt=*.pkg_gpgcheck=1", "--disable-repo=uke-selected", "--enable-repo=uke-linux-dev"]);
+    }
+
+    #[test]
+    fn rpmkeys_recognizes_signature_records_but_not_digests() {
+        assert!(signature_line("Header OpenPGP V4 RSA/SHA256 signature, key fingerprint: abc: OK"));
+        assert!(signature_line("Header V4 RSA/SHA256 Signature, key ID abc: OK"));
+        assert!(!signature_line("Payload SHA256 digest: OK"));
+        assert!(!signature_line("Unsigned package: OK"));
     }
 }
