@@ -1,0 +1,102 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index b1017ff..30f82b1 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.23.1" date="2026-12-22">
++      <description>
++        <p>Improve phase detection near strong edges and avoid uncertain focus moves in noisy scenes.</p>
++      </description>
++    </release>
+     <release version="1.23.0" date="2026-12-22">
+       <description>
+         <p>Use rear RAW phase measurements to guide tap-to-focus when both phase pairs agree. Verify focus with a fresh contrast measurement.</p>
+diff --git a/src/plasmacamera/phase.h b/src/plasmacamera/phase.h
+index 663ae9b..d5876b3 100644
+--- a/src/plasmacamera/phase.h
++++ b/src/plasmacamera/phase.h
+@@ -43,6 +43,12 @@ inline std::optional<Pattern> measurePattern(std::span<const uint8_t> raw, unsig
+                 const unsigned x = (w/64 + col*(w/512))*16 + i%16;
+                 int l = pixel(x-2,y), r = pixel(x+2,y);
+                 const int v = pixel(x,y);
++                if (std::abs(l-r)*12 > l+r) {
++                    // The row may cross a steep edge or a masked neighbour.
++                    // Try a symmetric same-colour column before widening it.
++                    l = pixel(x,y-2);
++                    r = pixel(x,y+2);
++                }
+                 if (std::abs(l-r)*12 > l+r) {
+                     l = pixel(x-4,y);
+                     r = pixel(x+4,y);
+diff --git a/src/plasmacamera/phasefocus.h b/src/plasmacamera/phasefocus.h
+index 27ce551..ac38425 100644
+--- a/src/plasmacamera/phasefocus.h
++++ b/src/plasmacamera/phasefocus.h
+@@ -107,10 +107,15 @@ public:
+         }
+         if (!reference || shift.pixels*reference->value > 0) {
+             if (!reference || std::abs(shift.pixels)<std::abs(reference->value))
+-                reference=Sample{position,site,shift.pixels};
++                reference=Sample{position,site,shift.pixels,shift.error};
+             return {};
+         }
+         if (std::abs(position-reference->position)<6) return {};
++        // Propagate independent shift uncertainty through linear interpolation.
++        // Reject ambiguous targets even when the individual signs are clear.
++        const double span=reference->value-shift.pixels;
++        const double error=std::hypot(shift.pixels*reference->error,reference->value*shift.error)/(span*span);
++        if (error > .04) return {};
+         const double fraction=reference->value/(reference->value-shift.pixels);
+         const int target=int(std::lround(std::lerp(double(reference->position),double(position),fraction)));
+         if (std::min(std::abs(target-position),std::abs(target-reference->position))<2) return {};
+@@ -118,7 +123,7 @@ public:
+         return target;
+     }
+ private:
+-    struct Sample { int position, site; double value; };
++    struct Sample { int position, site; double value, error; };
+     std::optional<Sample> reference;
+     bool used=false;
+ };
+diff --git a/tests/phasefocus.cpp b/tests/phasefocus.cpp
+index 47ef876..f31f624 100644
+--- a/tests/phasefocus.cpp
++++ b/tests/phasefocus.cpp
+@@ -7,12 +7,13 @@
+ 
+ #define CHECK(x) do { if (!(x)) {std::fprintf(stderr, "failure at %d\n", __LINE__); std::abort();} } while(false)
+ 
+-static auto frame(double shift, bool packed, bool flat = false, bool mask = true)
++static auto frame(double shift, bool packed, bool flat = false, bool mask = true, bool strong = false)
+ {
+     const int stride = packed ? 656 : 1040;
+     std::vector<uint8_t> pixels(stride*512);
+     auto level = [=](double x,int y) {
+         if (flat) return 340.;
++        if (strong) return 320. + 98*std::cos(.135*x+.06*y) + 50*std::sin(.094*x-.15*y);
+         return 340. + 55*std::sin(.145*x+.037*y) + 65*std::cos(.13*x-.104*y);
+     };
+     for (int y=0; y<512; ++y) for (int x=0; x<512; ++x) {
+@@ -46,6 +47,9 @@ int main()
+         auto bad=frame(.9,packed);
+         bad.pop_back();
+         CHECK(!measure(bad));
++        const auto edges = frame(.75,packed,false,true,true);
++        const auto high = optics::measurePattern(edges,512,512,stride,packed);
++        CHECK(high && high->cells==256 && high->offset==27 && high->contrast>high->background+.04);
+         auto flat=frame(0,packed,true);
+         auto pattern=optics::measurePattern(flat,512,512,stride,packed);
+         CHECK(pattern && pattern->offset==27);
+@@ -76,6 +80,9 @@ int main()
+         CHECK(!t.propose(350,7,{sign*.4,.02}));
+         CHECK(!t.propose(325,8,{-sign*.3,.02}));
+     }
++    optics::PhaseTrack uncertain;
++    CHECK(!uncertain.propose(260,27,{.7,.11}));
++    CHECK(!uncertain.propose(310,27,{-.6,.11}));
+     optics::PhaseTrack noisy;
+     CHECK(!noisy.propose(260,27,{.05,.05}));
+     CHECK(!noisy.propose(310,27,{-.05,.05}));

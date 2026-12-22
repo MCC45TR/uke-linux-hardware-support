@@ -14,6 +14,15 @@ contrast near the point using the kernel's V4L2 lens control. It locks the
 lens after determining focus. Tap another point to change the target,
 including while the camera is still focusing. The front camera has fixed focus.
 
+The POCO Pad X1 rear viewfinder checks for underexposure at startup with
+flash off and automatic settings. In dim light it briefly adjusts sensor
+gain while leaving shutter speed and white balance on automatic.
+
+With the app closed, aim at a stationary target and run
+`plasma-camera --rear-startup-check` to sample nine seconds of preview
+levels and camera metadata. Add `--baseline` to skip the initial correction.
+Both commands keep the flash off and print numbers without saving images.
+
 The front camera defaults to **Normal**, a centered crop retaining about
 75% of the width and height. **Wide angle** uses the full view. The selection
 applies to preview, photos and video and is saved between sessions.
@@ -28,6 +37,17 @@ and 60 Hz indoor lighting, and low light. The available presets depend on
 the camera's shutter range. The timed presets keep gain automatic. Manual
 shutter, sensor gain, contrast and saturation are available on cameras
 that support them. **Photo quality** sets the JPEG quality and defaults to 90.
+
+On the POCO Pad X1 rear camera, select **Pro mode → White balance → Meter
+18% gray card**. Set shutter, gain and white balance to Auto, turn flash
+off and center the evenly lit card. Keep it still until the second sample.
+The camera checks rear illuminance and any timely front color readings
+for changes. It derives white balance and exposure from the card. The
+shutter interval stays fixed. Reset the exposure preset and white balance
+to Auto to return to automatic metering. No factory data is written.
+
+Run `plasma-camera --rear-light-check` to read the separate rear light
+channel and optional raw front color value without opening a camera.
 
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
@@ -64,3 +84,66 @@ to Fedora's version with `sudo dnf swap uke-plasma-camera plasma-camera`.
 The Uke package uses its own three-part application version.
 
 Run `make -f .copr/Makefile srpm outdir=/path/to/output` in this directory to prepare a source RPM. The camera patches use the upstream order in the spec file.
+
+### Meeting camera stabilization
+
+Use `/usr/libexec/uke-meeting-camera --check-eis-profile FILE` to validate a
+private managed profile without opening the camera or the motion sensor.
+The installed user service reads `senemos/uke-meeting-camera-profile.json`
+under the user's configuration directory. The package ships no calibration.
+
+For OV08D10 at 3264×1836 with a 1920×1080 crop at (672,378), a calibrated
+416 Hz profile must match the O82 front EIS tuning record, gyro fit and
+requested frequency. Older profiles retain 104 Hz. The broker acquires the
+sensor only during an active, authorized stream with EIS selected, and
+restores its previous settings on release. The profile check cannot measure
+physical alignment, sample timing or image quality.
+
+## Automatic still photos
+
+With automatic exposure, unlocked brightness and the flash off, both built-in
+cameras allow a short interval for exposure and available white balance
+readings to settle. The camera skips up to five frames and stops waiting at
+the first frame after 250 ms. It reduces noise in flat areas and limits
+sharpening at edges when saving stills. HDR considers colour changes during
+motion detection. Night mode discards frames when the scene changes.
+
+The [colour profile tools](tools/quality/README.md) run on the development PC.
+
+### Rear photo lighting
+
+For standard photos with automatic exposure and flash off, open **Sensor
+modes**, turn hardware anti-flicker off and select **Automatically reduce
+bands in photos**. The camera looks for moving bands consistent with 100 or
+120 Hz light across nine consecutive frames. It leaves the image alone when
+motion, exposure or timing prevents a reliable estimate. Manual 50 and 60 Hz
+modes take precedence. The switch applies to this camera session.
+
+Select **On when taking a photo** and enable **Automatic focus light** in the
+flash menu to allow a short white pulse after an unsuccessful tap to focus
+in the dark. Aim away from people and animals. Changing the flash mode or
+leaving Photo mode clears the option. Auto flash never enables focus light.
+
+With the camera app closed, use `plasma-camera --rear-phase-check` on a
+uniform matte target for aggregate RAW10 pattern statistics. A repeatable
+pattern alone cannot establish phase autofocus or subject distance.
+`plasma-camera --rear-focus-check` checks a standard photo and center focus
+in memory. Adding `--flash-on` selects flash On and allows the same guarded
+focus light, skipping the photo. Both checks release the camera without
+saving frames.
+
+### Phase-guided rear focus
+
+On a supported full-resolution OV13B10 stream, tap a textured subject to
+focus. The camera samples the paired RAW10 frame only during focus or an
+explicit diagnostic. When both phase pairs agree and measurements at two
+lens positions bracket focus, the app tests one position inside that
+interval. A fresh contrast check determines whether to lock. Weak signals,
+insufficient light or unavailable RAW leave the contrast search in control.
+
+On a uniformly illuminated matte target, `plasma-camera --rear-phase-check`
+waits for automatic exposure and reports paired frame coverage and mask
+repeatability. On a textured target, `plasma-camera --rear-focus-check`
+reports the number of phase estimates in `phaseSamples`, whether phase
+guided a lens move in `phaseGuided`, and the final lock result in `locked`.
+The checks keep images in memory.

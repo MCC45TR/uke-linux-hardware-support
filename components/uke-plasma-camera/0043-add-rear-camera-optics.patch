@@ -1,0 +1,1156 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 8f11ba5..bebc7a2 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.22.0" date="2026-12-22">
++      <description>
++        <p>Reduce moving bands in rear photos and allow a short automatic focus light when the flash is explicitly on.</p>
++      </description>
++    </release>
+     <release version="1.21.0" date="2026-12-22">
+       <description>
+         <p>Meter an 18% gray card with the rear camera. Check changes in ambient light before reusing exposure, white balance and focus measurements.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 827d217..d227b28 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -25,6 +25,8 @@ set(plasma-camera_SRCS
+     plasmacamera/settings.cpp
+     plasmacamera/v4l2focus.cpp
+     plasmacamera/worker.cpp
++    plasmacamera/optics.cpp
++    plasmacamera/phase.cpp
+     resources.qrc
+ )
+ 
+@@ -158,6 +160,11 @@ if(BUILD_TESTING AND NOT ANDROID)
+         target_link_libraries(plasma-camera-barcode-test PRIVATE Qt6::DBus)
+     endif()
+     add_test(NAME plasma-camera-barcode COMMAND plasma-camera-barcode-test)
++    add_executable(plasma-camera-optics-test ../tests/optics.cpp plasmacamera/optics.cpp)
++    target_include_directories(plasma-camera-optics-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-optics-test PRIVATE Qt::Gui)
++    add_test(NAME plasma-camera-optics COMMAND plasma-camera-optics-test)
++
+     add_executable(plasma-camera-rearsensors-test ../tests/rearsensors.cpp plasmacamera/rearsensors.cpp)
+     target_include_directories(plasma-camera-rearsensors-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-rearsensors-test PRIVATE Qt::Gui)
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index ced9ee1..bafc288 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -152,6 +152,14 @@ Rectangle {
+                         QQC2.ButtonGroup.group: flashModes
+                         onTriggered: root.camera.flashMode = PlasmaCamera.FlashOn
+                     }
++                    QQC2.MenuItem {
++                        text: i18n("Automatic focus light")
++                        visible: root.photoMode && root.camera.flashMode === PlasmaCamera.FlashOn
++                        height: visible ? implicitHeight : 0
++                        checkable: true
++                        checked: root.camera.focusAssist
++                        onTriggered: root.camera.focusAssist = !root.camera.focusAssist
++                    }
+                     QQC2.MenuItem {
+                         text: i18n("Continuous light")
+                         icon.name: "flashlight-on-symbolic"
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 22d10c6..d17289c 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -58,6 +58,8 @@ Kirigami.Page {
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+     onCaptureModeChanged: {
++        camera.focusAssist = false;
++        camera.photoBands = false;
+         captureController.cancelTimer();
+         captureSession.panorama.cancel();
+         selfieFill.finish();
+@@ -349,6 +351,7 @@ Kirigami.Page {
+ 
+     SensorModesDialog {
+         id: sensorModesDialog
++        photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+         camera: root.camera
+     }
+ 
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index c9593d1..0e4e385 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -8,6 +8,7 @@ import org.kde.plasmacamera
+ Kirigami.Dialog {
+     id: root
+     required property PlasmaCamera camera
++    required property bool photoMode
+     property var frequency: ({})
+     property bool frequencyError: false
+ 
+@@ -58,12 +59,21 @@ Kirigami.Dialog {
+                     currentIndex: indexOfValue(root.frequency.current)
+                     enabled: !!root.frequency.writable
+                     onActivated: {
++                        root.camera.photoBands = false;
+                         root.frequencyError = !root.camera.setPowerLineFrequency(currentValue);
+                         root.frequency = root.camera.powerLineFrequency();
+                         currentIndex = Qt.binding(() => indexOfValue(root.frequency.current));
+                     }
+                 }
+             }
++            QQC2.CheckBox {
++                visible: root.photoMode && !root.camera.frontCamera && root.frequency.current === 0 && !root.frequency.inactive
++                text: i18n("Automatically reduce bands in photos")
++                checked: root.camera.photoBands
++                onToggled: root.camera.photoBands = checked
++                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.text: i18n("Uses recent frames for automatic stills with flash off.")
++            }
+             QQC2.Label {
+                 visible: !!root.frequency.inactive
+                 text: i18n("Anti-flicker is unavailable in this sensor mode.")
+diff --git a/src/main.cpp b/src/main.cpp
+index dcc0115..7214b4f 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -16,6 +16,7 @@
+ #include "plasmacameramanager.h"
+ #include "plasmacamera/cameraflash.h"
+ #include "plasmacamera/rearsensors.h"
++#include "plasmacamera/phase.h"
+ #include "plasmacamera/documentscanner.h"
+ #include "plasmacamera/sensormodes.h"
+ #include "softwareviewfinder.h"
+@@ -37,6 +38,16 @@ constexpr auto URI = "org.kde.plasmacamera";
+ 
+ Q_DECL_EXPORT int main(int argc, char *argv[])
+ {
++    if ((argc == 2 || (argc == 3 && QByteArrayView(argv[2]) == "--flash-on"))
++        && QByteArrayView(argv[1]) == "--rear-focus-check") {
++        QCoreApplication app(argc, argv);
++        return optics::checkRear(false, argc == 3);
++    }
++    if (argc == 2 && QByteArrayView(argv[1]) == "--rear-phase-check") {
++        QCoreApplication app(argc, argv);
++        return optics::checkRear(true, false);
++    }
++
+     if (argc == 2 && QByteArrayView(argv[1]) == "--rear-light-check") {
+         return rear::checkLight();
+     }
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index b075c75..340020d 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -176,6 +176,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         if (capture) {
+             setBusy(false);
+         } else {
++            setFocusAssist(false);
+             m_flashMode = FlashOff;
+             Q_EMIT flashStateChanged();
+         }
+@@ -663,6 +664,23 @@ void PlasmaCamera::setFrameAspectRatio(double ratio)
+     Q_EMIT frameAspectRatioChanged();
+ }
+ 
++void PlasmaCamera::setPhotoBands(bool enabled)
++{
++    if (enabled == m_photoBands || (enabled && (frontCamera() || !isAvailable()))) return;
++    m_photoBands = enabled;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setPhotoBands, Qt::QueuedConnection, enabled);
++    Q_EMIT opticsChanged();
++}
++
++void PlasmaCamera::setFocusAssist(bool enabled)
++{
++    if (enabled == m_focusAssist || (enabled && (m_flashMode != FlashOn || !m_flashAvailable
++        || frontCamera() || !isAvailable() || busy() || m_stillMode != StandardPhoto))) return;
++    m_focusAssist = enabled;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setFocusAssist, Qt::QueuedConnection, enabled);
++    Q_EMIT opticsChanged();
++}
++
+ bool PlasmaCamera::flashAvailable() const
+ {
+     return m_flashAvailable;
+@@ -679,6 +697,7 @@ void PlasmaCamera::setFlashMode(FlashMode mode)
+         || (mode != FlashOff && (!isAvailable() || busy() || !m_flashAvailable || m_stillMode != StandardPhoto))) {
+         return;
+     }
++    setFocusAssist(false);
+     m_flashMode = mode;
+     QMetaObject::invokeMethod(m_cameraWorker, &Worker::setFlashMode, Qt::QueuedConnection,
+                               static_cast<CameraFlashMode>(mode));
+@@ -783,6 +802,7 @@ bool PlasmaCamera::focusAt(QPointF position, int viewRotation, bool viewMirrored
+ 
+     m_touchFocusState = Focusing;
+     if (m_manualFocus) {
++        setFocusAssist(false);
+         m_manualFocus = false;
+         Q_EMIT proControlsChanged();
+     }
+@@ -995,6 +1015,8 @@ void PlasmaCamera::startCameraInternal()
+     resetTouchFocus();
+     m_camera = camera;
+     m_zoom = 1;
++    setFocusAssist(false);
++    setPhotoBands(false);
+     m_flashMode = FlashOff;
+     m_flashAvailable = !CameraFlash::deviceForCamera(m_cameraId).isEmpty();
+     Q_EMIT flashStateChanged();
+@@ -1023,6 +1045,8 @@ void PlasmaCamera::stopCameraInternal()
+     m_cameraId.clear();
+     m_camera.reset();
+     m_flashMode = FlashOff;
++    setFocusAssist(false);
++    setPhotoBands(false);
+     m_flashAvailable = false;
+     Q_EMIT flashStateChanged();
+     Q_EMIT frontCameraChanged();
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index e5e4532..1da2463 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -60,6 +60,8 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(bool insetEnabled READ insetEnabled WRITE setInsetEnabled NOTIFY insetStateChanged)
+     Q_PROPERTY(bool insetReady READ insetReady NOTIFY insetStateChanged)
+     Q_PROPERTY(double frameAspectRatio READ frameAspectRatio WRITE setFrameAspectRatio NOTIFY frameAspectRatioChanged)
++    Q_PROPERTY(bool photoBands READ photoBands WRITE setPhotoBands NOTIFY opticsChanged)
++    Q_PROPERTY(bool focusAssist READ focusAssist WRITE setFocusAssist NOTIFY opticsChanged)
+     Q_PROPERTY(bool flashAvailable READ flashAvailable NOTIFY flashStateChanged)
+     Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
+     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
+@@ -168,6 +170,10 @@ public:
+     double frameAspectRatio() const { return m_frameAspectRatio; }
+     enum FlashMode { FlashOff, FlashAuto, FlashOn, FlashTorch };
+     Q_ENUM(FlashMode)
++    bool photoBands() const { return m_photoBands; }
++    bool focusAssist() const { return m_focusAssist; }
++    void setPhotoBands(bool enabled);
++    void setFocusAssist(bool enabled);
+     bool flashAvailable() const;
+     FlashMode flashMode() const;
+     void setFlashMode(FlashMode mode);
+@@ -240,6 +246,7 @@ Q_SIGNALS:
+     void insetFailed(const QString &message);
+     void insetFrame(const QImage &frame, int rotation, bool mirrored);
+     void frameAspectRatioChanged();
++    void opticsChanged();
+     void flashStateChanged();
+     void cameraFormatChanged();
+     void busyChanged();
+@@ -363,6 +370,8 @@ private:
+     double m_zoom = 1;
+     double m_frameAspectRatio = 0;
+     FlashMode m_flashMode = FlashOff;
++    bool m_photoBands = false;
++    bool m_focusAssist = false;
+     bool m_flashAvailable = false;
+ 
+     // The amount of degrees to rotate captured input by.
+diff --git a/src/plasmacamera/cameraflash.cpp b/src/plasmacamera/cameraflash.cpp
+index 04a23d2..56429b4 100644
+--- a/src/plasmacamera/cameraflash.cpp
++++ b/src/plasmacamera/cameraflash.cpp
+@@ -131,7 +131,7 @@ bool CameraFlash::set(unsigned int control, int value)
+ #endif
+ }
+ 
+-std::optional<int> CameraFlash::strobe(int durationUs)
++std::optional<int> CameraFlash::strobe(int durationUs, bool assist)
+ {
+ #ifdef Q_OS_LINUX
+     v4l2_queryctrl timeout{.id = V4L2_CID_FLASH_TIMEOUT};
+@@ -148,11 +148,17 @@ std::optional<int> CameraFlash::strobe(int durationUs)
+     if (duration > timeout.maximum || !previousTimeout || !previousIntensity) {
+         return {};
+     }
++    if (assist && (duration != durationUs || duration > 240000
++        || value(V4L2_CID_FLASH_FAULT) != 0 || value(V4L2_CID_FLASH_STROBE_STATUS) != 0))
++        return {};
+     m_originalTimeout = previousTimeout;
+     m_originalIntensity = previousIntensity;
+     if (set(V4L2_CID_FLASH_TIMEOUT, duration)
+         && set(V4L2_CID_FLASH_INTENSITY, intensity.minimum)
+         && set(V4L2_CID_FLASH_LED_MODE, V4L2_FLASH_LED_MODE_FLASH)
++        && (!assist || (value(V4L2_CID_FLASH_TIMEOUT) == duration
++                        && value(V4L2_CID_FLASH_INTENSITY) == intensity.minimum
++                        && value(V4L2_CID_FLASH_FAULT) == 0))
+         && set(V4L2_CID_FLASH_STROBE)) {
+         return duration;
+     }
+diff --git a/src/plasmacamera/cameraflash.h b/src/plasmacamera/cameraflash.h
+index 2f85da6..ba1a736 100644
+--- a/src/plasmacamera/cameraflash.h
++++ b/src/plasmacamera/cameraflash.h
+@@ -26,7 +26,7 @@ public:
+     CameraFlash(const CameraFlash &) = delete;
+     CameraFlash &operator=(const CameraFlash &) = delete;
+ 
+-    std::optional<int> strobe(int durationUs);
++    std::optional<int> strobe(int durationUs, bool assist = false);
+     bool torch();
+     bool stop();
+ 
+diff --git a/src/plasmacamera/focussearch.h b/src/plasmacamera/focussearch.h
+index 0c60140..a912d0a 100644
+--- a/src/plasmacamera/focussearch.h
++++ b/src/plasmacamera/focussearch.h
+@@ -64,7 +64,7 @@ public:
+ 
+     // Each position must be measured with a fresh frame. The final frame
+     // verifies the chosen position and does not count as a search sample.
+-    std::optional<int> advance(int position, std::optional<double> detail, bool reserveConfirmation = false)
++    std::optional<int> advance(int position, std::optional<double> detail, bool reserveConfirmation = false, bool shortScan = false)
+     {
+         if (detail && (!std::isfinite(*detail) || *detail < 0))
+             detail.reset();
+@@ -85,6 +85,13 @@ public:
+             return recover(reserveConfirmation);
+         }
+ 
++        // An assisted scan has a hardware deadline. Compare the first two
++        // lit positions and still require a separate confirmation frame.
++        if (shortScan && !m_scores.empty()) {
++            m_scores.try_emplace(position, detail);
++            m_recovering = true;
++            return recover(true);
++        }
+         const auto next = advanceLocal(position, detail);
+         if (next || (!detail && std::none_of(m_scores.begin(), m_scores.end(), [](const auto &sample) {
+                 return sample.second.has_value();
+diff --git a/src/plasmacamera/optics.cpp b/src/plasmacamera/optics.cpp
+new file mode 100644
+index 0000000..b2f7ed3
+--- /dev/null
++++ b/src/plasmacamera/optics.cpp
+@@ -0,0 +1,130 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "optics.h"
++
++#include <algorithm>
++#include <cmath>
++#include <numbers>
++
++namespace optics
++{
++void Bands::observe(const QImage &image, qint64 at)
++{
++    if (image.width() < columns || image.height() < rows || at <= 0) {
++        reset();
++        return;
++    }
++    if (count) {
++        const auto delta = at - history[(index + frames - 1) % frames].at;
++        if (size != image.size() || delta < 8000000 || delta > 100000000)
++            reset();
++    }
++    size = image.size();
++    auto &sample = history[index];
++    sample.at = at;
++    for (int y = 0; y < rows; ++y) {
++        for (int x = 0; x < columns; ++x) {
++            const auto pixel = image.pixel((2*x+1)*size.width()/(2*columns), (2*y+1)*size.height()/(2*rows));
++            sample.level[y][x] = qGray(pixel);
++        }
++    }
++    index = (index + 1) % frames;
++    count = std::min(count + 1, frames);
++}
++
++std::optional<Bands::Profile> Bands::estimate(int hz) const
++{
++    // Regress relative brightness at each row against the actual frame times.
++    // Remove each cell's static scene level before pooling across columns.
++    const int last = (index + frames - 1) % frames;
++    std::array<double, frames> c{}, s{};
++    double meanC = 0, meanS = 0;
++    for (int i = 0; i < frames; ++i) {
++        const double phase = 2 * std::numbers::pi * hz * (history[i].at - history[last].at) * 1e-9;
++        meanC += (c[i] = std::cos(phase)) / frames;
++        meanS += (s[i] = std::sin(phase)) / frames;
++    }
++    double cc = 0, ss = 0, cs = 0;
++    for (int i = 0; i < frames; ++i) {
++        c[i] -= meanC;
++        s[i] -= meanS;
++        cc += c[i]*c[i];
++        ss += s[i]*s[i];
++        cs += c[i]*s[i];
++    }
++    const double determinant = cc*ss - cs*cs;
++    if (determinant < frames*frames*.045) return {}; // stationary or ambiguous phase
++    Profile a{}, b{};
++    double total = 0, residual = 0;
++    for (int y = 0; y < rows; ++y) {
++        double yc = 0, ys = 0, energy = 0;
++        int used = 0;
++        for (int x = 0; x < columns; ++x) {
++            double average = 0;
++            bool valid = true;
++            for (const auto &frame : history) {
++                const int v = frame.level[y][x];
++                if (v < 24 || v > 230) valid = false;
++                average += double(v) / frames;
++            }
++            if (!valid) continue;
++            ++used;
++            for (int i = 0; i < frames; ++i) {
++                const double v = history[i].level[y][x] / average - 1;
++                yc += v*c[i];
++                ys += v*s[i];
++                energy += v*v;
++            }
++        }
++        if (used < columns/2) return {};
++        a[y] = (yc*ss - ys*cs) / (determinant*used);
++        b[y] = (ys*cc - yc*cs) / (determinant*used);
++        const auto error = energy - (yc*a[y] + ys*b[y]);
++        if (error > .30 * energy || std::hypot(a[y], b[y]) > .14) return {};
++        residual += error;
++        total += energy;
++    }
++    if (total < rows*columns*frames*.00015 || residual > total*.10) return {};
++    // Rolling bands rotate the fitted phase along the scan. Reject global
++    // exposure changes, isolated moving edges and irregular patterns.
++    double rotation = 0;
++    for (int y = 1; y < rows; ++y) {
++        const double step = std::atan2(a[y-1]*b[y] - b[y-1]*a[y], a[y-1]*a[y] + b[y-1]*b[y]);
++        if (std::abs(step) > .8 || std::hypot(a[y], b[y]) < .012) return {};
++        rotation += step;
++    }
++    if (std::abs(rotation) < 2 * std::numbers::pi) return {};
++    for (int y = 0; y < rows; ++y) {
++        // Correct against the fitted DC level even for uneven phase sampling.
++        a[y] /= 1 - a[y]*meanC - b[y]*meanS;
++        if (std::abs(a[y]) > .14) return {};
++    }
++    return a;
++}
++
++bool Bands::correct(QImage &image, qint64 at) const
++{
++    if (count != frames || size != image.size() || history[(index + frames - 1) % frames].at != at)
++        return false;
++    const auto hz100 = estimate(100);
++    const auto hz120 = estimate(120);
++    if (bool(hz100) == bool(hz120)) return false;
++    const auto &curve = hz100 ? *hz100 : *hz120;
++    QImage out = image.convertToFormat(QImage::Format_RGB32);
++    if (out.isNull() || !out.bits()) return false;
++    for (int y = 0; y < out.height(); ++y) {
++        const double r = std::clamp((y + .5) * rows / out.height() - .5, 0., double(rows - 1));
++        const int lo = int(r);
++        const int factor = qRound(4096 / (1 + std::lerp(curve[lo], curve[std::min(rows-1, lo+1)], r-lo)));
++        auto *line = reinterpret_cast<QRgb *>(out.scanLine(y));
++        for (int x = 0; x < out.width(); ++x) {
++            const QRgb p = line[x];
++            const int high = std::max({qRed(p),qGreen(p),qBlue(p)});
++            const int gain = std::min(factor, 255 * 4096 / std::max(1, high));
++            const auto apply = [gain](int v) { return (v*gain + 2048) / 4096; };
++            line[x] = qRgb(apply(qRed(p)),apply(qGreen(p)),apply(qBlue(p)));
++        }
++    }
++    image = std::move(out);
++    return true;
++}
++}
+diff --git a/src/plasmacamera/optics.h b/src/plasmacamera/optics.h
+new file mode 100644
+index 0000000..f1907bd
+--- /dev/null
++++ b/src/plasmacamera/optics.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include "cameraflash.h"
++#include <QImage>
++#include <array>
++#include <optional>
++
++namespace optics
++{
++// Store only a sparse grid. No previous image buffers or sensor subscriptions.
++class Bands
++{
++public:
++    void reset() { count = index = 0; }
++    void observe(const QImage &image, qint64 at);
++    bool correct(QImage &image, qint64 at) const;
++private:
++    static constexpr int rows = 96, columns = 12, frames = 9;
++    struct Sample {
++        qint64 at;
++        std::array<std::array<unsigned char, columns>, rows> level;
++    };
++    using Profile = std::array<double, rows>;
++    std::optional<Profile> estimate(int hz) const;
++    std::array<Sample, frames> history{};
++    int count = 0, index = 0;
++    QSize size;
++};
++
++struct Assist {
++    bool allowed, rear, photo, automatic, dark, passiveFailed, fresh, cool;
++    int duration(CameraFlashMode mode, qint64 frameUs, qint64 exposureUs, qint64 remainingMs) const
++    {
++        // One existing minimum-current hardware strobe, with a deadline
++        // independent of the camera event loop. Allow at least six frames.
++        if (mode != CameraFlashMode::On || !allowed || !rear || !photo || !automatic || !dark || !passiveFailed || !fresh || !cool
++            || frameUs < 10000 || frameUs > 40000 || exposureUs <= 0 || exposureUs > frameUs
++            || remainingMs < 300)
++            return 0;
++        return 240000;
++    }
++};
++}
+diff --git a/src/plasmacamera/phase.cpp b/src/plasmacamera/phase.cpp
+new file mode 100644
+index 0000000..d76849a
+--- /dev/null
++++ b/src/plasmacamera/phase.cpp
+@@ -0,0 +1,162 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "phase.h"
++#include "worker.h"
++
++#include <QEventLoop>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <condition_variable>
++#include <cstdio>
++#include <mutex>
++
++namespace
++{
++using namespace libcamera;
++
++struct Frames {
++    std::mutex mutex;
++    std::condition_variable ready;
++    unsigned completed = 0;
++    void done(Request *request)
++    {
++        if (request->status() != Request::RequestComplete) return;
++        std::lock_guard guard(mutex);
++        ++completed;
++        ready.notify_one();
++    }
++};
++
++int rawCheck(const std::shared_ptr<Camera> &camera, QJsonObject &report)
++{
++    auto config = camera->generateConfiguration({StreamRole::Raw});
++    if (!config || config->size() != 1) return 3;
++    auto &cfg = config->at(0);
++    cfg.size = {4208,3120};
++    cfg.bufferCount = 4;
++    if (config->validate() == CameraConfiguration::Invalid) return 3;
++    const auto fmt = cfg.pixelFormat;
++    report[QStringLiteral("format")] = QString::fromStdString(fmt.toString());
++    report[QStringLiteral("width")] = int(cfg.size.width);
++    report[QStringLiteral("height")] = int(cfg.size.height);
++    const bool packed = fmt == formats::SGRBG10_CSI2P || fmt == formats::SRGGB10_CSI2P
++        || fmt == formats::SGBRG10_CSI2P || fmt == formats::SBGGR10_CSI2P;
++    if (!packed && fmt != formats::SGRBG10 && fmt != formats::SRGGB10
++        && fmt != formats::SGBRG10 && fmt != formats::SBGGR10) return 3;
++    if (cfg.size.width < 4100 || cfg.size.height < 3100 || cfg.bufferCount > 6 || camera->configure(config.get())) return 3;
++    FrameBufferAllocator buffers(camera);
++    auto *stream = cfg.stream();
++    if (buffers.allocate(stream) < 0) return 4;
++    std::vector<std::unique_ptr<Request>> requests;
++    for (const auto &buffer : buffers.buffers(stream)) {
++        auto request = camera->createRequest();
++        if (!request || request->addBuffer(stream, buffer.get())) return 4;
++        requests.push_back(std::move(request));
++    }
++    Frames frames;
++    if (requests.size() < 3 || camera->start()) return 4;
++    camera->requestCompleted.connect(&frames, &Frames::done);
++    bool ok = true;
++    for (const auto &request : requests)
++        if (camera->queueRequest(request.get())) { ok = false; break; }
++    if (ok) {
++        std::unique_lock lock(frames.mutex);
++        ok = frames.ready.wait_for(lock, std::chrono::seconds(4), [&] { return frames.completed == requests.size(); });
++    }
++    const int stopped = camera->stop();
++    camera->requestCompleted.disconnect(&frames);
++    if (!ok || stopped) return 5;
++    int valid = 0, offset = -1;
++    double minimum = 1, background = 0;
++    bool consistent = true;
++    for (const auto &buffer : buffers.buffers(stream)) {
++        const auto &meta = buffer->metadata();
++        if (meta.status != FrameMetadata::FrameSuccess || meta.planes().size() != 1) return 6;
++        auto image = Image::fromFrameBuffer(buffer.get(), Image::MapMode::ReadOnly);
++        const auto bytes = meta.planes()[0].bytesused;
++        if (!image || image->numPlanes() != 1 || bytes > image->data(0).size()) return 6;
++        const auto pattern = optics::measurePattern({image->data(0).data(),bytes},cfg.size.width,cfg.size.height,cfg.stride,packed);
++        if (!pattern) return 6;
++        if (pattern->cells != 256) continue;
++        if (valid && offset != pattern->offset) consistent = false;
++        offset = pattern->offset;
++        ++valid;
++        minimum = std::min(minimum, pattern->contrast);
++        background = std::max(background, pattern->background);
++    }
++    report[QStringLiteral("frames")] = int(requests.size());
++    report[QStringLiteral("usable")] = valid;
++    if (valid) {
++        report[QStringLiteral("weakestSite")] = minimum;
++        report[QStringLiteral("strongestOther")] = background;
++    }
++    report[QStringLiteral("repeatablePattern")] = valid >= 3 && consistent && offset >= 0 && minimum > background;
++    return 0;
++}
++
++int focusCheck(const std::shared_ptr<Camera> &camera, bool flashOn, QJsonObject &report)
++{
++    QEventLoop loop;
++    Worker worker;
++    Settings settings;
++    settings.load(camera->controls());
++    int frames = 0;
++    bool light = false, finished = false, failed = false, locked = false;
++    QObject::connect(&worker, &Worker::errorOccurred, &loop, [&] { failed = true; loop.quit(); });
++    QObject::connect(&worker, &Worker::flashError, &loop, [&] { failed = true; loop.quit(); });
++    QObject::connect(&worker, &Worker::assistStarted, &loop, [&] { light = true; });
++    QObject::connect(&worker, &Worker::bandsChecked, &loop, [&](bool corrected) {
++        report[QStringLiteral("bandsCorrected")] = corrected;
++    });
++    QObject::connect(&worker, &Worker::viewFinderFrame, &loop, [&](const QImage &image) {
++        if (frames == 44) report[QStringLiteral("dark")] = automaticFlashNeeded(image);
++    });
++    QObject::connect(&worker, &Worker::touchFocusFinished, &loop, [&](quint64, bool success) {
++        finished = true;
++        locked = success;
++        loop.quit();
++    });
++    QObject::connect(&worker, &Worker::viewFinderFrame, &loop, [&] {
++        if (++frames == 30 && !flashOn) worker.capture(PhotoMode::Standard);
++        if (frames == 45)
++            worker.focusAt(QString::fromStdString(camera->id()), 1, QPointF(.5,.5), 0, false,
++                           QDeadlineTimer(FocusSearch::maximumDurationMs, Qt::PreciseTimer));
++    });
++    worker.init();
++    worker.setSettings(settings);
++    worker.setCamera(camera, false, {});
++    worker.setFlashMode(flashOn ? CameraFlashMode::On : CameraFlashMode::Off);
++    worker.setFocusAssist(flashOn);
++    worker.setPhotoBands(!flashOn);
++    QTimer::singleShot(9000, &loop, &QEventLoop::quit);
++    if (!failed) loop.exec();
++    worker.shutdown();
++    report[QStringLiteral("frames")] = frames;
++    report[QStringLiteral("flashOn")] = flashOn;
++    report[QStringLiteral("assistStarted")] = light;
++    report[QStringLiteral("locked")] = locked;
++    return !finished || failed ? 7 : 0;
++}
++}
++
++int optics::checkRear(bool phase, bool flashOn)
++{
++    libcamera::CameraManager manager;
++    if (manager.start()) return 1;
++    QJsonObject report;
++    int status = 2;
++    for (const auto &camera : manager.cameras()) {
++        if (camera->properties().get(libcamera::properties::Model).value_or("") != "ov13b10"
++            || camera->acquire()) continue;
++        if (phase) {
++            status = rawCheck(camera, report);
++            if (camera->release()) status = 8;
++        } else {
++            status = focusCheck(camera, flashOn, report);
++        }
++        break;
++    }
++    manager.stop();
++    report[QStringLiteral("status")] = status;
++    std::puts(QJsonDocument(report).toJson(QJsonDocument::Compact).constData());
++    return status;
++}
+diff --git a/src/plasmacamera/phase.h b/src/plasmacamera/phase.h
+new file mode 100644
+index 0000000..663ae9b
+--- /dev/null
++++ b/src/plasmacamera/phase.h
+@@ -0,0 +1,81 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <optional>
++#include <span>
++
++namespace optics
++{
++// OV13B10 full-resolution candidate lattice. These statistics cannot give
++// the sign of defocus, a distance, or a safe actuator target.
++struct Pattern {
++    int cells = 0;
++    int offset = -1;
++    double contrast = 0;
++    double background = 0;
++};
++
++inline std::optional<Pattern> measurePattern(std::span<const uint8_t> raw, unsigned w, unsigned h, unsigned stride, bool packed)
++{
++    if (w < 512 || h < 512 || w > 4208 || h > 3120 || w % 4 || h % 2
++        || stride < (packed ? w*5/4 : w*2) || stride > 16384 || raw.size() != stride*h)
++        return {};
++    auto pixel = [&](unsigned x, unsigned y) {
++        const auto *p = raw.data() + y*stride;
++        if (!packed) return p[2*x] | (p[2*x+1] << 8);
++        p += x/4 * 5;
++        return (p[x%4] << 2) | ((p[4] >> (2*(x%4))) & 3);
++    };
++
++    // Compare same-colour neighbours. Sample the same 16x16 tiles at
++    // fixed spatial intervals, ignoring edges, dark and clipped controls.
++    std::array<double, 256> depression{};
++    Pattern result;
++    for (int i = 0; i < 256; ++i) {
++        std::array<double, 256> values;
++        int n = 0;
++        for (unsigned row = 0; row < 16; ++row) {
++            const unsigned y = (h/64 + row*(h/512))*16 + i/16;
++            for (unsigned col = 0; col < 16; ++col) {
++                const unsigned x = (w/64 + col*(w/512))*16 + i%16;
++                int l = pixel(x-2,y), r = pixel(x+2,y);
++                const int v = pixel(x,y);
++                if (std::abs(l-r)*12 > l+r) {
++                    l = pixel(x-4,y);
++                    r = pixel(x+4,y);
++                }
++                if (std::max({l,r,v}) > 1023) return {};
++                if (l < 100 || r < 100 || l > 940 || r > 940 || std::abs(l-r)*12 > l+r) continue;
++                values[n++] = 1. - 2.*v/(l+r);
++            }
++        }
++        if (n < 128) continue;
++        ++result.cells;
++        std::nth_element(values.begin(), values.begin()+n/2, values.begin()+n);
++        depression[i] = values[n/2];
++    }
++    if (result.cells < 256) return result;
++    // Search over crop translations. Reflection swaps the two pairs
++    // or their order, so each distinct four-site set occurs just once.
++    for (int y = 0; y < 8; ++y) {
++        for (int x = 0; x < 16; ++x) {
++            const int a = y*16+x, b = (y+4)*16+x;
++            const double weakest = std::min({depression[a], depression[b], depression[a^136], depression[b^136]});
++            if (weakest > result.contrast) {
++                result.contrast = weakest;
++                result.offset = a;
++            }
++        }
++    }
++    for (int i = 0; i < 256; ++i) {
++        const int a = result.offset;
++        if (a >= 0 && (i == a || i == a+64 || i == (a^136) || i == ((a+64)^136))) continue;
++        result.background = std::max(result.background, depression[i]);
++    }
++    return result;
++}
++int checkRear(bool phase, bool flashOn);
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 134dcfb..980ff2c 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -8,6 +8,7 @@
+ #include <QCoreApplication>
+ #include <KLocalizedString>
+ #include "focusgeometry.h"
++#include "sensormodes.h"
+ #include "framing.h"
+ #include "photofusion.h"
+ #include <array>
+@@ -169,6 +170,7 @@ void Worker::setNormalFraming(bool normalFraming)
+ 
+ void Worker::setZoom(double zoom)
+ {
++    m_bands.reset();
+     cancelCard();
+     if (m_focusSerial) {
+         m_cancelFocus = m_pendingFocusWindow || m_focusTriggerRequest || m_focusWatching;
+@@ -180,6 +182,7 @@ void Worker::setZoom(double zoom)
+ 
+ void Worker::setFrameAspectRatio(double ratio)
+ {
++    m_bands.reset();
+     setZoom(m_zoom);
+     m_frameAspectRatio = ratio;
+ }
+@@ -192,11 +195,19 @@ void Worker::stopTorch()
+     }
+ }
+ 
++void Worker::setFocusAssist(bool enabled)
++{
++    m_focusAssist = enabled && m_flashMode == CameraFlashMode::On;
++    if (!m_focusAssist && m_assist) finishFocus(false);
++}
++
+ void Worker::setFlashMode(CameraFlashMode mode)
+ {
+     if (m_flashMode == mode) {
+         return;
+     }
++    setFocusAssist(false);
++    m_bands.reset();
+     invalidateLight();
+     m_flashMode = CameraFlashMode::Off;
+     stopTorch();
+@@ -237,6 +248,7 @@ void Worker::unsetCamera()
+ 
+ void Worker::capture(PhotoMode mode)
+ {
++    if (m_assist) finishFocus(false);
+     cancelCard();
+     requestLight();
+     m_automaticStill = m_sensor != photo::Sensor::Other && !m_settings.isSetGain()
+@@ -696,7 +708,15 @@ void Worker::processStillFrame()
+         m_photoFlash.reset();
+         qCInfo(flashLog) << "Saved frame fits the photo strobe interval";
+     }
+-    finishStill(m_image);
++    QImage result = m_image;
++    if (m_photoBands && m_automaticStill && m_sensor == photo::Sensor::Rear && m_camera) {
++        const auto mode = kernelPowerLineFrequency(QString::fromStdString(m_camera->id()));
++        if (mode.value(QStringLiteral("current"), -1).toInt() == 0 && !mode.value(QStringLiteral("inactive")).toBool()) {
++            const bool corrected = m_bands.correct(result, m_captureTimestamp);
++            Q_EMIT bandsChecked(corrected);
++        }
++    }
++    finishStill(std::move(result));
+ }
+ 
+ void Worker::setSettings(const Settings& settings)
+@@ -757,7 +777,7 @@ void Worker::unsetError()
+ 
+ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored, QDeadlineTimer deadline)
+ {
+-    if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId) {
++    if (m_ambientFrames || m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId) {
+         Q_EMIT touchFocusFinished(serial, false);
+         return;
+     }
+@@ -844,6 +864,7 @@ bool Worker::startLensScan(QPointF position, int viewRotation, bool viewMirrored
+         return false;
+     }
+ 
++    m_originalPosition = m_focusLens->position();
+     m_lensScan.emplace(QRect(window->x, window->y, window->width, window->height),
+                        FocusSearch(m_focusLens->minimum(), m_focusLens->maximum(), m_focusLens->position()), deadline);
+     return true;
+@@ -882,6 +903,39 @@ bool Worker::freshFocusFrame() const
+         && focusFrameSettled();
+ }
+ 
++bool Worker::tryAssist()
++{
++    if (m_assist || m_ambientFrames || !m_lensScan || !m_focusLens || !m_focusAssist
++        || m_flashMode != CameraFlashMode::On || m_flashDevice.isEmpty() || m_photoFlash)
++        return false;
++    auto &scan = *m_lensScan;
++    const optics::Assist policy{
++        m_focusAssist, m_sensor == photo::Sensor::Rear && !m_previewSize.isValid(),
++        m_mode == CaptureMode::ViewFinder && m_photoMode == PhotoMode::Standard,
++        !m_exposureLocked && !m_exposureAnchor && !m_settings.isSetExposureTime() && !m_settings.isSetGain()
++            && !m_settings.isSetExposureValue() && !m_exposureCompensation,
++        automaticFlashNeeded(m_image) && automaticFlashNeeded(m_image.copy(scan.window)),
++        !scan.search.locked() && scan.search.sampleCount() >= 2,
++        freshFocusFrame(), m_assistCooldown.hasExpired()
++    };
++    const int duration = policy.duration(m_flashMode, m_frameDuration, m_exposureTime, scan.deadline.remainingTime());
++    if (!duration) return false;
++    auto light = CameraFlash::open(m_flashDevice);
++    if (!light) return false;
++    const auto before = monotonicNanoseconds();
++    m_assistCooldown.setRemainingTime(5000);
++    if (light->strobe(duration, true) != duration) return false;
++    m_assistStart = monotonicNanoseconds();
++    m_assistEnd = before + qint64(duration)*1000;
++    m_assist = std::move(light);
++    Q_EMIT assistStarted();
++    m_focusTimeout->start(duration / 1000);
++    m_lastLensLock.reset();
++    invalidateLight();
++    scan.search = FocusSearch(m_focusLens->minimum(), m_focusLens->maximum(), m_focusLens->position());
++    return true;
++}
++
+ void Worker::advanceLensScan()
+ {
+     if (!m_lensScan)
+@@ -892,6 +946,14 @@ void Worker::advanceLensScan()
+         finishFocus(false);
+         return;
+     }
++    if (m_assist) {
++        if (monotonicNanoseconds() >= m_assistEnd) {
++            finishFocus(false);
++            return;
++        }
++        if (!cameraFrameLit(m_captureTimestamp, m_frameDuration, m_exposureTime, m_assistStart, m_assistEnd))
++            return;
++    }
+     const auto position = m_focusLens->position();
+     const auto detail = focusContrast(m_image, scan.window);
+     if (m_lastLensLock && scan.search.sampleCount() == 0 && freshFocusFrame()
+@@ -907,8 +969,10 @@ void Worker::advanceLensScan()
+     qCDebug(focusLog) << "Touch focus sample" << position << detail.value_or(-1);
+     // Allow time for the lens to move and for a full fresh frame to confirm it.
+     const qint64 cadence = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
+-    const bool reserveConfirmation = scan.deadline.remainingTime() <= (3 * cadence + 40000) / 1000;
+-    const auto next = scan.search.advance(position, detail, reserveConfirmation);
++    const bool reserveConfirmation = scan.deadline.remainingTime() <= (3 * cadence + 40000) / 1000
++        || (m_assist && m_assistEnd - monotonicNanoseconds() <= 4 * cadence * 1000);
++    const auto next = scan.search.advance(position, detail, reserveConfirmation, bool(m_assist));
++    if (!next && !scan.search.locked() && tryAssist()) return;
+     if (!next && !scan.search.locked() && m_flashMode == CameraFlashMode::Off
+         && !m_flashDevice.isEmpty() && m_previousLight && m_previousLight->validAt(monotonicNanoseconds())
+         && automaticFlashNeeded(m_image))
+@@ -924,6 +988,18 @@ void Worker::advanceLensScan()
+ void Worker::finishFocus(bool success, bool reused)
+ {
+     m_focusTimeout->stop();
++    const bool assisted = bool(m_assist);
++    if (m_assist) {
++        if (!m_assist->stop()) {
++            success = false;
++            m_focusAssist = false;
++            Q_EMIT flashError(i18n("Could not release the focus light."), false);
++        }
++        m_assist.reset();
++        m_ambientFrames = 3;
++        m_settling = {};
++        m_lastLensLock.reset();
++    }
+     if (m_lensScan) {
+         const auto elapsed = FocusSearch::maximumDurationMs + QDeadlineTimer::current(Qt::PreciseTimer).deadline()
+             - m_lensScan->deadline.deadline();
+@@ -931,7 +1007,7 @@ void Worker::finishFocus(bool success, bool reused)
+                          << "ms after" << m_lensScan->search.sampleCount() << "positions";
+         if (success) {
+             m_lensFocused = true;
+-            if (!reused) {
++            if (!reused && !assisted) {
+                 if (const auto contrast = focusContrast(m_image, m_lensScan->window)) {
+                     m_lastLensLock = LensLock{m_lensScan->window, focusScene(m_image, m_lensScan->window),
+                                               *contrast, m_captureTimestamp};
+@@ -939,7 +1015,7 @@ void Worker::finishFocus(bool success, bool reused)
+             }
+         } else {
+             m_lastLensLock.reset();
+-            const bool recovered = moveFocusLens(m_lensScan->search.initialPosition());
++            const bool recovered = moveFocusLens(m_originalPosition);
+             if (!m_lensFocused || !recovered) {
+                 m_focusLens.reset();
+                 m_lensFocused = false;
+@@ -1111,6 +1187,18 @@ void Worker::processRequestDataAndEmit()
+         return;
+     }
+ 
++    if (m_ambientFrames) {
++        if (m_captureTimestamp > m_assistEnd || monotonicNanoseconds() > m_assistEnd + 500000000)
++            --m_ambientFrames;
++        Q_EMIT viewFinderFrame(m_image, m_normalFraming, m_frameAspectRatio);
++        return;
++    }
++    if (m_photoBands && m_sensor == photo::Sensor::Rear && m_flashMode == CameraFlashMode::Off
++        && !m_focusSerial && !m_exposureLocked && !m_exposureAnchor && !m_settings.isSetGain()
++        && !m_settings.isSetExposureTime() && !m_settings.isSetExposureValue() && !m_previewSize.isValid())
++        m_bands.observe(m_image, m_captureTimestamp);
++    else
++        m_bands.reset();
+     if (m_sensor == photo::Sensor::Rear && !m_previewSize.isValid()
+         && m_mode == CaptureMode::ViewFinder && m_flashMode == CameraFlashMode::Off
+         && !m_readPending && !m_cardSerial && (m_lastObservation == 0
+@@ -1125,7 +1213,7 @@ void Worker::processRequestDataAndEmit()
+         --m_lensFramesToSkip;
+     if (settled)
+         advanceLensScan();
+-    if (m_mode == CaptureMode::StillImage && !m_focusSerial && settled && focusFrameSettled()) {
++    if (!m_ambientFrames && m_mode == CaptureMode::StillImage && !m_focusSerial && settled && focusFrameSettled()) {
+         processStillFrame();
+     }
+ 
+@@ -1291,6 +1379,9 @@ void Worker::startViewFinder()
+ 
+ void Worker::stopViewFinder()
+ {
++    setFocusAssist(false);
++    setPhotoBands(false);
++    m_ambientFrames = 0;
+     invalidateLight();
+     m_rateSampleCount = 0;
+     m_rateSampleTotal = 0;
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 73257db..f9e3b28 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -6,6 +6,7 @@
+ #include <QTimer>
+ #include <QFuture>
+ #include "rearsensors.h"
++#include "optics.h"
+ #include <QDeadlineTimer>
+ #include <QDebug>
+ #include <QImage>
+@@ -61,6 +62,8 @@ Q_SIGNALS:
+     void manualFocusAvailable(const QString &cameraId);
+     void manualFocusMoved(const QString &cameraId, double position);
+     void frameRateObserved(float fps);
++    void assistStarted();
++    void bandsChecked(bool corrected);
+     void flashError(const QString &errorString, bool capture);
+     void exposureStateChanged(const QString &cameraId, bool available, bool locked, double compensation);
+     void photoModeFallback(const QString &message);
+@@ -85,6 +88,8 @@ public Q_SLOTS:
+     void setZoom(double zoom);
+     void setFrameAspectRatio(double ratio);
+     void setFlashMode(CameraFlashMode mode);
++    void setFocusAssist(bool enabled);
++    void setPhotoBands(bool enabled) { m_photoBands = enabled; m_bands.reset(); }
+ 
+     /*!
+      * Remove the camera and cleanup.
+@@ -222,6 +227,15 @@ private:
+     bool m_normalFraming = false;
+     double m_zoom = 1;
+     double m_frameAspectRatio = 0;
++    bool m_photoBands = false;
++    optics::Bands m_bands;
++    bool m_focusAssist = false;
++    std::unique_ptr<CameraFlash> m_assist;
++    QDeadlineTimer m_assistCooldown{0};
++    qint64 m_assistStart = 0, m_assistEnd = 0;
++    int m_ambientFrames = 0;
++    int m_originalPosition = 0;
++    bool tryAssist();
+     QString m_flashDevice;
+     CameraFlashMode m_flashMode = CameraFlashMode::Off;
+     std::unique_ptr<CameraFlash> m_photoFlash;
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+new file mode 100644
+index 0000000..b90b613
+--- /dev/null
++++ b/tests/optics.cpp
+@@ -0,0 +1,104 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/optics.h"
++#include "plasmacamera/phase.h"
++#include "plasmacamera/focussearch.h"
++
++#include <cmath>
++#include <cstdio>
++#include <numbers>
++#include <vector>
++
++#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "Failed %s at %d\n", #expr, __LINE__); std::abort(); } } while(false)
++
++static void bands(double hz, double fps, bool motion, bool expect, int gap = 0)
++{
++    optics::Bands filter;
++    QImage frame(192, 240, QImage::Format_RGB32);
++    qint64 timestamp = 0;
++    double before = 0, after = 0;
++    for (int i = 0; i < 9; ++i) {
++        timestamp = 1000000000LL + qRound64(i * 1e9 / fps) + (i >= 5 ? gap : 0);
++        for (int y = 0; y < frame.height(); ++y) {
++            const double phase = 2 * std::numbers::pi * (hz * timestamp * 1.e-9 + 2.67 * y / frame.height());
++            for (int x = 0; x < frame.width(); ++x) {
++                const int base = 90 + (x / 20) * 5 + y / 18;
++                const int v = qRound(base * (1 + .075 * std::cos(phase)))
++                    + (motion && (x + i * 10) % 75 < 30 ? 65 : 0);
++                frame.setPixel(x, y, qRgb(v, v, v));
++            }
++        }
++        filter.observe(frame, timestamp);
++    }
++    CHECK(filter.correct(frame, timestamp) == expect);
++    if (!expect) return;
++    for (int y = 0; y < frame.height(); ++y) {
++        const int base = 90 + y / 18;
++        before += std::abs(base * .075 * std::cos(2 * std::numbers::pi * (hz * timestamp * 1.e-9 + 2.67 * y / frame.height())));
++        after += std::abs(qGreen(frame.pixel(0, y)) - base);
++    }
++    CHECK(after < before * .20);
++    CHECK(!filter.correct(frame, timestamp + 1));
++}
++
++static void pattern(bool packed)
++{
++    constexpr unsigned size = 512;
++    const int stride = (packed ? size*5/4 : size*2)+16;
++    std::vector<uint8_t> data(size*stride);
++    for (bool masked : {false, true}) {
++        for (unsigned y = 0; y < size; ++y) {
++            for (unsigned x = 0; x < size; ++x) {
++                const bool mask = ((x%16 == 3 && (y%16 == 9 || y%16 == 13))
++                    || (x%16 == 11 && (y%16 == 1 || y%16 == 5)));
++                const int v = masked && mask ? 375 : 503;
++                auto *p = data.data()+y*stride;
++                if (packed) {
++                    p += x/4 * 5;
++                    p[x%4] = v >> 2;
++                    p[4] |= (v & 3) << (2*(x%4));
++                } else {
++                    p[2*x] = v & 255;
++                    p[2*x+1] = v >> 8;
++                }
++            }
++        }
++        const auto result = optics::measurePattern(data, size, size, stride, packed);
++        CHECK(result && result->cells == 256 && result->background == 0);
++        CHECK(result->offset == (masked ? 27 : -1));
++        CHECK(std::abs(result->contrast - (masked ? 128./503 : 0.)) < 1e-6);
++    }
++    data.pop_back();
++    CHECK(!optics::measurePattern(data, size, size, stride, packed));
++}
++
++int main()
++{
++    pattern(true);
++    pattern(false);
++    const optics::Assist permitted{true,true,true,true,true,true,true,true};
++    CHECK(permitted.duration(CameraFlashMode::On, 33333, 30000, 420) == 240000);
++    CHECK(!permitted.duration(CameraFlashMode::On, 50000, 30000, 420));
++    CHECK(!permitted.duration(CameraFlashMode::On, 33333, 40000, 420));
++    CHECK(!permitted.duration(CameraFlashMode::On, 33333, 30000, 220));
++    for (auto mode : {CameraFlashMode::Off, CameraFlashMode::Auto, CameraFlashMode::Torch})
++        CHECK(!permitted.duration(mode, 33333, 30000, 420));
++    FocusSearch assisted(0, 600, 300);
++    CHECK(assisted.advance(300, .020, false, true) == 400);
++    CHECK(assisted.advance(400, .040, true, true) == 400);
++    CHECK(!assisted.locked());
++    CHECK(!assisted.advance(400, .039, true, true) && assisted.locked());
++    auto gate = permitted;
++    for (auto field : {&optics::Assist::allowed, &optics::Assist::rear, &optics::Assist::photo, &optics::Assist::automatic, &optics::Assist::dark, &optics::Assist::passiveFailed, &optics::Assist::fresh, &optics::Assist::cool}) {
++        gate = permitted;
++        gate.*field = false;
++        CHECK(!gate.duration(CameraFlashMode::On, 33333, 30000, 420));
++    }
++    bands(100, 30, false, true);
++    bands(120, 25, false, true);
++    bands(100, 29.8, false, true);
++    bands(120, 30, false, false);
++    bands(0, 30, false, false);
++    bands(100, 30, true, false);
++    bands(100, 30, false, false, 250000000);
++    bands(87, 30, false, false);
++}

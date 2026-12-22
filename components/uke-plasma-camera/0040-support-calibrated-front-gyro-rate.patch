@@ -1,0 +1,285 @@
+From a85d1229674655fe2a2b862d3e6ab642601e29dc Mon Sep 17 00:00:00 2001
+From: Uke Linux <75160848+MCC45TR@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 14:42:29 +0300
+Subject: [PATCH] Select the calibrated front gyro rate for Uke meeting
+ stabilization
+
+---
+ org.kde.plasma.camera.appdata.xml             |  5 +++
+ .../eis-motion-reference/iio-gyro-input.cpp   |  4 +-
+ src/meeting/eis-tuning.h                      | 11 +++++
+ src/meeting/meeting-camera.cpp                | 11 ++++-
+ src/meeting/meeting-eis-profile.cpp           | 16 ++++++-
+ src/meeting/meeting-gyro-broker.cpp           |  6 ++-
+ src/meeting/meeting-gyro-client.cpp           |  8 ++--
+ src/meeting/meeting-gyro-client.h             |  2 +-
+ src/meeting/org.senemos.Uke.CameraGyro1.conf  |  2 +
+ src/meeting/pipewire-eis-session.cpp          |  2 +-
+ tests/meeting-eis-profile.sh                  | 42 +++++++++++++++++++
+ 11 files changed, 100 insertions(+), 9 deletions(-)
+ create mode 100644 src/meeting/eis-tuning.h
+ create mode 100644 tests/meeting-eis-profile.sh
+
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 176e2ed..7e3935e 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.19.0" date="2026-12-13">
++      <description>
++        <p>Check front camera stabilization profiles offline and support calibrated 416 Hz gyroscope capture during meetings.</p>
++      </description>
++    </release>
+     <release version="1.18.0" date="2026-12-11">
+       <description>
+         <p>Add Breeze icons to camera modes, framing, recording, the self-timer, and QR actions.</p>
+diff --git a/src/meeting/eis-motion-reference/iio-gyro-input.cpp b/src/meeting/eis-motion-reference/iio-gyro-input.cpp
+index cb4a221..f9c3e4e 100644
+--- a/src/meeting/eis-motion-reference/iio-gyro-input.cpp
++++ b/src/meeting/eis-motion-reference/iio-gyro-input.cpp
+@@ -63,7 +63,9 @@ int IioGyroInput::drain()
+     if (m_fd < 0) {
+         return -ENODEV;
+     }
+-    std::array<std::byte, 16 * gyroScanBytes> input;
++    // One 30 fps frame can carry 15 samples at the high rate. Allow a
++    // second frame of queued scans without unbounded reads on the camera loop.
++    std::array<std::byte, 32 * gyroScanBytes> input;
+     const auto amount = read(m_fd, input.data(), input.size());
+     if (amount < 0 && (errno == EAGAIN || errno == EINTR)) {
+         return 0;
+diff --git a/src/meeting/eis-tuning.h b/src/meeting/eis-tuning.h
+new file mode 100644
+index 0000000..f620e42
+--- /dev/null
++++ b/src/meeting/eis-tuning.h
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++namespace eis
++{
++// Uke O82, OS3.0.304.0.WOZMIXM, OV08D10 eis16_sw. This is a
++// requested sampling rate. Integrate actual IIO acquisition timestamps.
++inline constexpr unsigned legacyRate = 104;
++inline constexpr unsigned frontRate = 416;
++inline constexpr char frontRecord[] = "45b3573ad195cfcd7771f3ba93816b54c8073b61aa78abb4ab50f42df2120d28";
++}
+diff --git a/src/meeting/meeting-camera.cpp b/src/meeting/meeting-camera.cpp
+index 797d0b5..a07ced9 100644
+--- a/src/meeting/meeting-camera.cpp
++++ b/src/meeting/meeting-camera.cpp
+@@ -405,8 +405,17 @@ int main(int argc, char **argv)
+         std::printf("uke-meeting-camera %s\n", PLASMACAMERA_VERSION_STRING);
+         return 0;
+     }
++    if (argc == 3 && std::strcmp(argv[1], "--check-eis-profile") == 0) {
++        MeetingEisProfile profile;
++        if (!profile.load(argv[2], true)) {
++            std::fprintf(stderr, "Invalid managed EIS capture profile\n");
++            return 2;
++        }
++        std::printf("sensor=ov08d10 requestedGyroHz=%u\n", profile.settings().gyroFrequency);
++        return 0;
++    }
+     if (argc != 3 || std::strcmp(argv[1], "--managed-device") != 0) {
+-        std::fprintf(stderr, "Usage: %s --managed-device PROFILE\n", argv[0]);
++        std::fprintf(stderr, "Usage: %s --managed-device PROFILE | --check-eis-profile PROFILE\n", argv[0]);
+         return 2;
+     }
+ #endif
+diff --git a/src/meeting/meeting-eis-profile.cpp b/src/meeting/meeting-eis-profile.cpp
+index 3fbf4a6..13a6b56 100644
+--- a/src/meeting/meeting-eis-profile.cpp
++++ b/src/meeting/meeting-eis-profile.cpp
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "meeting-eis-profile.h"
++#include "eis-tuning.h"
+ 
+ #include <QFile>
+ #include <QJsonDocument>
+@@ -67,7 +68,7 @@ bool MeetingEisProfile::load(const char *filePath, bool manageRoute)
+         {timing.value(QStringLiteral("motionHistoryNs")).toInt(), timing.value(QStringLiteral("maximumGyroGapNs")).toInt(),
+          timing.value(QStringLiteral("maximumGyroAgeNs")).toInt(), timing.value(QStringLiteral("maximumPredictionNs")).toInt()},
+         0, 0};
+-    const auto frequency = json.value(QStringLiteral("gyroFrequencyHz")).toInt();
++    auto frequency = json.value(QStringLiteral("gyroFrequencyHz")).toInt();
+     const auto bufferLength = json.value(QStringLiteral("gyroBufferLength")).toInt();
+     const auto &scheduler = settings.scheduler;
+     const auto &motion = settings.motion;
+@@ -87,6 +88,19 @@ bool MeetingEisProfile::load(const char *filePath, bool manageRoute)
+         || motion.maximumGapNs <= 0 || motion.historyNs < motion.maximumGapNs
+         || motion.maximumSampleAgeNs <= 0 || motion.maximumPredictionNs <= 0) return false;
+     if (manageRoute) {
++        // A legacy optical fit was measured with the original broker.
++        // Never select the high rate from a user preference alone.
++        const auto gyro = fit.value(QStringLiteral("gyroscope")).toObject();
++        const auto record = gyro.value(QStringLiteral("eis16Sha256"));
++        const auto fittedRate = gyro.value(QStringLiteral("requestedFrequencyHz"));
++        if (record.isUndefined() && fittedRate.isUndefined()) {
++            if (json.contains(QStringLiteral("gyroFrequencyHz")) && frequency != static_cast<int>(eis::legacyRate)) return false;
++            frequency = eis::legacyRate;
++        } else {
++            if (record.toString() != QLatin1StringView(eis::frontRecord)
++                || fittedRate.toInt() != static_cast<int>(eis::frontRate)
++                || frequency != static_cast<int>(eis::frontRate)) return false;
++        }
+         const auto geometry = fit.value(QStringLiteral("geometry")).toObject();
+         const auto hflip = geometry.value(QStringLiteral("horizontalFlip"));
+         const auto vflip = geometry.value(QStringLiteral("verticalFlip"));
+diff --git a/src/meeting/meeting-gyro-broker.cpp b/src/meeting/meeting-gyro-broker.cpp
+index ceba09a..a17d905 100644
+--- a/src/meeting/meeting-gyro-broker.cpp
++++ b/src/meeting/meeting-gyro-broker.cpp
+@@ -2,6 +2,7 @@
+ #include "eis-motion-reference/gyro-scan.h"
+ #include "eis-motion-reference/iio-gyro-lease.h"
+ #include "meeting-media-topology.h"
++#include "eis-tuning.h"
+ #include "version.h"
+ 
+ #include <array>
+@@ -126,7 +127,9 @@ public:
+         const auto sysfs = fittedGyro();
+         if (!sysfs) return -ENODEV;
+         const auto device = std::filesystem::path("/dev") / sysfs->filename();
+-        const int acquired = self.m_lease.start(sysfs->c_str(), device.c_str(), 104, 16);
++        const auto rate = sd_bus_message_is_method_call(call, service, "AcquireFront416") > 0
++            ? eis::frontRate : eis::legacyRate;
++        const int acquired = self.m_lease.start(sysfs->c_str(), device.c_str(), rate, 16);
+         if (acquired < 0) {
+             self.stop();
+             return acquired;
+@@ -242,6 +245,7 @@ int main(int argc, char **argv)
+     const sd_bus_vtable methods[]{
+         SD_BUS_VTABLE_START(0),
+         SD_BUS_METHOD("Acquire", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
++        SD_BUS_METHOD("AcquireFront416", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_METHOD("Release", "", "", GyroBroker::release, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_VTABLE_END
+     };
+diff --git a/src/meeting/meeting-gyro-client.cpp b/src/meeting/meeting-gyro-client.cpp
+index fdacd09..f8896a5 100644
+--- a/src/meeting/meeting-gyro-client.cpp
++++ b/src/meeting/meeting-gyro-client.cpp
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "meeting-gyro-client.h"
++#include "eis-tuning.h"
+ 
+ #include <cerrno>
+ #include <cmath>
+@@ -11,10 +12,10 @@ MeetingGyroClient::~MeetingGyroClient()
+     release();
+ }
+ 
+-int MeetingGyroClient::acquire(int video, Reply reply)
++int MeetingGyroClient::acquire(int video, unsigned frequency, Reply reply)
+ {
+     if (requested()) return -EBUSY;
+-    if (!m_event || video < 0 || !reply) return -EINVAL;
++    if (!m_event || video < 0 || !reply || (frequency != eis::legacyRate && frequency != eis::frontRate)) return -EINVAL;
+     int result = sd_bus_open_system(&m_bus);
+     if (result < 0) return result;
+     result = sd_bus_set_method_call_timeout(m_bus, 2'000'000);
+@@ -22,7 +23,8 @@ int MeetingGyroClient::acquire(int video, Reply reply)
+     if (result >= 0) {
+         constexpr auto name = "org.senemos.Uke.CameraGyro1";
+         result = sd_bus_call_method_async(m_bus, &m_acquire, name, "/org/senemos/Uke/CameraGyro1", name,
+-                                          "Acquire", acquired, this, "h", video);
++                                          frequency == eis::frontRate ? "AcquireFront416" : "Acquire",
++                                          acquired, this, "h", video);
+     }
+     if (result < 0) {
+         release();
+diff --git a/src/meeting/meeting-gyro-client.h b/src/meeting/meeting-gyro-client.h
+index 7e0ef68..9cbfccb 100644
+--- a/src/meeting/meeting-gyro-client.h
++++ b/src/meeting/meeting-gyro-client.h
+@@ -18,7 +18,7 @@ public:
+     MeetingGyroClient(const MeetingGyroClient &) = delete;
+     MeetingGyroClient &operator=(const MeetingGyroClient &) = delete;
+ 
+-    int acquire(int video, Reply reply);
++    int acquire(int video, unsigned frequency, Reply reply);
+     void release();
+     bool requested() const { return m_bus != nullptr; }
+ 
+diff --git a/src/meeting/org.senemos.Uke.CameraGyro1.conf b/src/meeting/org.senemos.Uke.CameraGyro1.conf
+index 2c5acef..844754c 100644
+--- a/src/meeting/org.senemos.Uke.CameraGyro1.conf
++++ b/src/meeting/org.senemos.Uke.CameraGyro1.conf
+@@ -7,6 +7,8 @@
+   <policy context="default">
+     <allow send_destination="org.senemos.Uke.CameraGyro1"
+            send_interface="org.senemos.Uke.CameraGyro1" send_member="Acquire"/>
++    <allow send_destination="org.senemos.Uke.CameraGyro1"
++           send_interface="org.senemos.Uke.CameraGyro1" send_member="AcquireFront416"/>
+     <allow send_destination="org.senemos.Uke.CameraGyro1"
+            send_interface="org.senemos.Uke.CameraGyro1" send_member="Release"/>
+   </policy>
+diff --git a/src/meeting/pipewire-eis-session.cpp b/src/meeting/pipewire-eis-session.cpp
+index 5f11813..f5677fb 100644
+--- a/src/meeting/pipewire-eis-session.cpp
++++ b/src/meeting/pipewire-eis-session.cpp
+@@ -88,7 +88,7 @@ void PipeWireEisSession::applyRequest()
+     }
+     if (m_broker) {
+         if (m_broker->requested()) return;
+-        m_status = m_broker->acquire(m_endpoints->captureFd, [this](int status, int fd, double scale) {
++        m_status = m_broker->acquire(m_endpoints->captureFd, m_settings.gyroFrequency, [this](int status, int fd, double scale) {
+             if (status >= 0 && m_active && m_enabled && eis::readCameraMode(*m_endpoints) == m_mode) {
+                 status = attachGyro(fd, scale);
+                 if (status == 0) return;
+diff --git a/tests/meeting-eis-profile.sh b/tests/meeting-eis-profile.sh
+new file mode 100644
+index 0000000..86d0560
+--- /dev/null
++++ b/tests/meeting-eis-profile.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/bash
++# SPDX-License-Identifier: GPL-2.0-or-later
++# Exercise the installed provider's offline profile checks. No device access.
++set -eu
++provider=$1
++tmp=$(mktemp -d)
++trap 'rm -- "$tmp"/{base,test,legacy}; rmdir "$tmp"' EXIT
++cat > "$tmp/base" <<'PROFILE'
++{
++  "version":1, "mediaDevice":"/dev/nonexistent", "gyroFrequencyHz":416,
++  "opticalFit":{
++    "geometry":{"sensor":"ov08d10","width":1920,"height":1080,
++      "sensorFrameSize":[3264,1836],"ispCrop":[672,378,1920,1080],
++      "rawFormat":"SRGGB10_1X10","horizontalFlip":false,"verticalFlip":false},
++    "lens":{"width":1920,"height":1080,"distortion":[0,0,0,0,0],
++      "fitRmsPixels":0.3,"verificationRmsPixels":0.4,
++      "intrinsics":{"cx":960,"cy":540,"fx":1500,"fy":1500}},
++    "gyroscope":{"signedMapping":[1,2,3],"rmsRotationErrorRadians":0.001,
++      "maximumRotationErrorRadians":0.003,
++      "requestedFrequencyHz":416,
++      "eis16Sha256":"45b3573ad195cfcd7771f3ba93816b54c8073b61aa78abb4ab50f42df2120d28"}
++  },
++  "reprojectionLimitPixels":1,"gyroRotationLimitRadians":0.012,
++  "timing":{"exposureToCompletionNs":38000000,"minimumFramePeriodNs":31000000,
++    "maximumFramePeriodNs":36000000,"submissionLeadNs":6000000,"minimumSubmissionLeadNs":1000000,
++    "motionHistoryNs":70000000,"maximumGyroGapNs":6000000,"maximumGyroAgeNs":15000000,
++    "maximumPredictionNs":45000000}
++}
++PROFILE
++check() { "$provider" --check-eis-profile "$1"; }
++test "$(check "$tmp/base")" = 'sensor=ov08d10 requestedGyroHz=416'
++sed -e '/requestedFrequencyHz/d' -e '/eis16Sha256/d' -e 's/0\.003,$/0.003}/' \
++    -e 's/"gyroFrequencyHz":416,//' "$tmp/base" > "$tmp/legacy"
++test "$(check "$tmp/legacy")" = 'sensor=ov08d10 requestedGyroHz=104'
++for edit in 's/ov08d10/ov13b10/' 's/45b3573a/00000000/' 's/672,378/670,378/' \
++            's/0\.4/8.0/' 's/416/400/g' 's/gyroFrequencyHz":416/gyroFrequencyHz":104/' \
++            's/requestedFrequencyHz":416/requestedFrequencyHz":104/' 's/38000000/0/' \
++            's/1,2,3/1,2,-3/' 's/"horizontalFlip":false/"horizontalFlip":0/'; do
++    sed "$edit" "$tmp/base" > "$tmp/test"
++    if check "$tmp/test" 2>/dev/null; then exit 1; else test "$?" -eq 2; fi
++done
++echo 'Front EIS profile and rate checks passed'

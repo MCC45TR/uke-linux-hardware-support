@@ -1,0 +1,868 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index f42ec08..8f11ba5 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.21.0" date="2026-12-22">
++      <description>
++        <p>Meter an 18% gray card with the rear camera. Check changes in ambient light before reusing exposure, white balance and focus measurements.</p>
++      </description>
++    </release>
+     <release version="1.20.0" date="2026-12-13">
+       <description>
+         <p>Allow automatic exposure and white balance to settle before a photo. Reduce noise in smooth areas, preserve edges and reject motion during HDR and Night capture.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 109d514..827d217 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -21,6 +21,7 @@ set(plasma-camera_SRCS
+     plasmacamera/panoramasession.cpp
+     plasmacamera/photofusion.cpp
+     plasmacamera/photoquality.cpp
++    plasmacamera/rearsensors.cpp
+     plasmacamera/settings.cpp
+     plasmacamera/v4l2focus.cpp
+     plasmacamera/worker.cpp
+@@ -157,6 +158,11 @@ if(BUILD_TESTING AND NOT ANDROID)
+         target_link_libraries(plasma-camera-barcode-test PRIVATE Qt6::DBus)
+     endif()
+     add_test(NAME plasma-camera-barcode COMMAND plasma-camera-barcode-test)
++    add_executable(plasma-camera-rearsensors-test ../tests/rearsensors.cpp plasmacamera/rearsensors.cpp)
++    target_include_directories(plasma-camera-rearsensors-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-rearsensors-test PRIVATE Qt::Gui)
++    add_test(NAME plasma-camera-rearsensors COMMAND plasma-camera-rearsensors-test)
++
+     add_executable(plasma-camera-photoquality-test ../tests/photoquality.cpp plasmacamera/photoquality.cpp)
+     target_include_directories(plasma-camera-photoquality-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+     target_link_libraries(plasma-camera-photoquality-test PRIVATE Qt::Gui Qt::Test)
+diff --git a/src/contents/ui/ProControlsForm.qml b/src/contents/ui/ProControlsForm.qml
+index 953f9cc..81c53d5 100644
+--- a/src/contents/ui/ProControlsForm.qml
++++ b/src/contents/ui/ProControlsForm.qml
+@@ -78,6 +78,20 @@ Kirigami.FormLayout {
+         onClicked: root.camera.sampleNeutralWhiteBalance()
+     }
+ 
++    QQC2.Button {
++        visible: !root.camera.frontCamera && root.camera.proControls.whiteBalanceRed !== undefined
++            && root.camera.proControls.gain !== undefined && root.camera.proControls.shutter !== undefined
++            && (root.selectedGroup === "" || root.selectedGroup === "whiteBalance")
++        enabled: root.camera.available && !root.camera.busy && !root.camera.exposureLocked
++            && root.camera.flashMode === PlasmaCamera.FlashOff && !root.camera.proControls.gain?.manual
++            && !root.camera.proControls.shutter?.manual && !root.camera.proControls.whiteBalanceRed?.manual
++            && !root.camera.proControls.exposureValue?.manual && root.camera.exposureCompensation === 0
++        text: i18n("Meter 18% gray card")
++        QQC2.ToolTip.visible: hovered || down
++        QQC2.ToolTip.text: i18n("Center an evenly lit gray card and hold still to set exposure and white balance.")
++        onClicked: root.camera.measureGrayCard()
++    }
++
+     Repeater {
+         model: [
+             { key: "shutter", label: i18n("Shutter time"), unit: i18nc("milliseconds", "ms"), step: 0.05, defaultLabel: i18n("Auto") },
+diff --git a/src/main.cpp b/src/main.cpp
+index 93997a6..dcc0115 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -15,6 +15,7 @@
+ #include "plasmacamera.h"
+ #include "plasmacameramanager.h"
+ #include "plasmacamera/cameraflash.h"
++#include "plasmacamera/rearsensors.h"
+ #include "plasmacamera/documentscanner.h"
+ #include "plasmacamera/sensormodes.h"
+ #include "softwareviewfinder.h"
+@@ -36,6 +37,10 @@ constexpr auto URI = "org.kde.plasmacamera";
+ 
+ Q_DECL_EXPORT int main(int argc, char *argv[])
+ {
++    if (argc == 2 && QByteArrayView(argv[1]) == "--rear-light-check") {
++        return rear::checkLight();
++    }
++
+     if (argc == 3 && QByteArrayView(argv[1]) == "--uke-camera-torch-worker") {
+         return runCameraTorch(QString::fromLocal8Bit(argv[2]));
+     }
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 1567c03..b075c75 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -135,6 +135,23 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     });
+     connect(m_cameraWorker, &Worker::photoModeFallback, this, &PlasmaCamera::photoModeFallback);
+ 
++    connect(this, &PlasmaCamera::settingsChanged, this, [this]() { ++m_cardSerial; });
++    connect(m_cameraWorker, &Worker::grayCardMeasured, this,
++            [this](quint64 serial, int time, float gain, float red, float blue) {
++        if (serial != m_cardSerial || !isAvailable() || busy() || m_flashMode != FlashOff
++            || m_touchFocusState == Focusing || m_exposureLocked || m_exposureCompensation != 0)
++            return;
++        Settings next = m_settings;
++        if (!next.trySetExposureTime(time) || !next.trySetGain(gain)
++            || !next.trySetColourGain(0, red) || !next.trySetColourGain(1, blue)) {
++            Q_EMIT photoModeFallback(i18n("Gray card correction exceeds camera limits. Settings unchanged."));
++            return;
++        }
++        m_settings = next;
++        Q_EMIT settingsChanged(m_settings);
++        Q_EMIT photoModeFallback(i18n("Gray card exposure and white balance applied. Select Auto to reset each control."));
++    });
++
+     connect(m_cameraWorker, &Worker::neutralWhiteBalanceMeasured, this,
+             [this](const QString &cameraId, float red, float blue) {
+         if (cameraId == m_cameraId && !busy() && m_settings.trySetColourGain(0, red) && m_settings.trySetColourGain(1, blue)) {
+@@ -324,6 +341,14 @@ void PlasmaCamera::setStillMode(StillMode mode)
+     Q_EMIT stillModeChanged();
+ }
+ 
++void PlasmaCamera::measureGrayCard()
++{
++    if (isAvailable() && !busy() && !frontCamera() && m_settings.colourGains() && m_cardDebounce.hasExpired()) {
++        m_cardDebounce.setRemainingTime(2200);
++        QMetaObject::invokeMethod(m_cameraWorker, &Worker::measureGrayCard, Qt::QueuedConnection, ++m_cardSerial);
++    }
++}
++
+ void PlasmaCamera::sampleNeutralWhiteBalance()
+ {
+     if (isAvailable() && !busy() && m_settings.colourGains()) {
+@@ -989,6 +1014,7 @@ void PlasmaCamera::startCameraInternal()
+ 
+ void PlasmaCamera::stopCameraInternal()
+ {
++    ++m_cardSerial;
+     setInsetEnabled(false);
+     setState(State::Stopping);
+     resetTouchFocus();
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index ebd38bc..e5e4532 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -193,6 +193,7 @@ public:
+     void setExposureCompensation(double stops);
+     Q_INVOKABLE void setExposureLock(bool locked);
+     Q_INVOKABLE void sampleNeutralWhiteBalance();
++    Q_INVOKABLE void measureGrayCard();
+ 
+     // Focus
+     QSize afWindow() const;
+@@ -376,6 +377,8 @@ private:
+     bool m_powerLineFrequencyMonitoring = false;
+     StillMode m_stillMode = StandardPhoto;
+     bool m_exposureAdjustmentAvailable = false;
++    QDeadlineTimer m_cardDebounce{0};
++    quint64 m_cardSerial = 0;
+     bool m_exposureLocked = false;
+     double m_exposureCompensation = 0;
+     bool m_touchFocusAvailable = false;
+diff --git a/src/plasmacamera/photoquality.h b/src/plasmacamera/photoquality.h
+index 7bdc4de..b5570a6 100644
+--- a/src/plasmacamera/photoquality.h
++++ b/src/plasmacamera/photoquality.h
+@@ -22,6 +22,7 @@ class Settling {
+ public:
+     void observe(Sample sample);
+     void arm(qint64 nowNs);
++    void invalidate() { matches = 0; }
+     bool wait(qint64 nowNs);
+ 
+ private:
+diff --git a/src/plasmacamera/rearsensors.cpp b/src/plasmacamera/rearsensors.cpp
+new file mode 100644
+index 0000000..5dcb639
+--- /dev/null
++++ b/src/plasmacamera/rearsensors.cpp
+@@ -0,0 +1,202 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "rearsensors.h"
++#include "captureprocessing.h"
++
++#include <QDir>
++#include <QFile>
++#include <QJsonDocument>
++#include <QJsonObject>
++
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <ctime>
++#include <limits>
++
++namespace rear
++{
++namespace
++{
++qint64 now()
++{
++    using namespace std::chrono;
++    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
++}
++
++qint64 sleepOffset()
++{
++#ifdef CLOCK_BOOTTIME
++    timespec boot{};
++    if (clock_gettime(CLOCK_BOOTTIME, &boot) != 0)
++        return -1;
++    return boot.tv_sec * 1000000000LL + boot.tv_nsec - now();
++#else
++    return 0;
++#endif
++}
++
++QByteArray read(const QString &path)
++{
++    QFile file(path);
++    return file.open(QIODevice::ReadOnly) ? file.read(512).trimmed() : QByteArray{};
++}
++
++std::optional<int> counts(const QString &path)
++{
++    bool ok = false;
++    const int n = read(path).toInt(&ok);
++    if (!ok || n < 0 || n == std::numeric_limits<int>::max())
++        return {};
++    return n;
++}
++}
++
++bool Light::validAt(qint64 frameNs) const
++{
++    // Reject pre-resume samples even if CLOCK_MONOTONIC hardly advanced.
++    return beginNs > 0 && endNs >= beginNs && frameNs >= endNs
++        && frameNs - beginNs <= 1000000000LL
++        && std::abs(sleepOffset() - sleepOffsetNs) < 10000000LL;
++}
++
++static QString findNode(const QString &root, const QByteArray &wanted)
++{
++    const QDir devices(root);
++    QString match;
++    for (const auto &entry : devices.entryList({QStringLiteral("iio:device*")}, QDir::Dirs)) {
++        const auto node = devices.filePath(entry + QStringLiteral("/"));
++        if (read(node + QStringLiteral("name")) != wanted) continue;
++        if (!match.isEmpty()) return {};
++        match = node;
++    }
++    return match;
++}
++
++static std::optional<int> readColor(const QString &root)
++{
++    const auto node = findNode(root, "uke-ssc-front-color");
++    if (node.isEmpty()) return {};
++    const auto start = now();
++    auto color = counts(node + QStringLiteral("in_count_raw"));
++    if (color == 0 || now() - start > 500000000LL
++        || read(node + QStringLiteral("name")) != "uke-ssc-front-color")
++        return {};
++    return color;
++}
++
++std::optional<Light> readLight(const QString &root, bool withColor)
++{
++    const auto back = findNode(root, "uke-ssc-rear-light");
++    if (back.isEmpty()) return {};
++    bool ok = false;
++    const double scale = read(back + QStringLiteral("in_illuminance_scale")).toDouble(&ok);
++    if (!ok || scale != 0.000001) return {};
++    const auto begin = now();
++    const auto offset = sleepOffset();
++    const auto color = withColor ? readColor(root) : std::nullopt;
++    const auto start = color ? begin : now();
++    const auto raw = counts(back + QStringLiteral("in_illuminance_raw"));
++    if (!raw || read(back + QStringLiteral("name")) != "uke-ssc-rear-light")
++        return {};
++    Light light{*raw * scale, color, start, now(), offset};
++    if (!light.validAt(now()) || light.endNs - start > 500000000LL)
++        return {};
++    return light;
++}
++
++static bool onUke()
++{
++    const auto board = read(QStringLiteral("/proc/device-tree/compatible")).split('\0');
++    return board.contains("xiaomi,uke") && board.contains("qcom,sm7675");
++}
++
++std::optional<Light> sample(bool withColor)
++{
++    if (!onUke()) return {};
++    return readLight(QStringLiteral("/sys/bus/iio/devices"), withColor);
++}
++
++std::optional<int> sampleColor()
++{
++    if (!onUke()) return {};
++    return readColor(QStringLiteral("/sys/bus/iio/devices"));
++}
++
++bool transition(const QImage &image, int &previous)
++{
++    if (image.isNull()) return false;
++    int sum = 0;
++    for (int y = 1; y <= 3; ++y)
++        for (int x = 1; x <= 3; ++x)
++            sum += qGray(image.pixel(image.width() * x / 4, image.height() * y / 4));
++    const int value = sum / 9;
++    if (previous >= 0 && std::abs(value - previous) < 32) return false;
++    const bool change = previous >= 0;
++    previous = value;
++    return change;
++}
++
++bool changed(const Light &before, const Light &after)
++{
++    // Relative rejection limits, never an absolute lux-to-exposure conversion.
++    return std::abs(before.lux - after.lux) > std::max(1., 0.20 * std::min(before.lux, after.lux))
++        || (before.color && after.color
++            && std::abs(*before.color - *after.color) > 0.08 * std::min(*before.color, *after.color));
++}
++
++int checkLight()
++{
++    const auto light = sample(true);
++    QJsonObject result;
++    result.insert(QStringLiteral("available"), bool(light));
++    if (light) {
++        result.insert(QStringLiteral("rearLux"), light->lux);
++        if (light->color) result.insert(QStringLiteral("frontColorRaw"), *light->color);
++        result.insert(QStringLiteral("readMs"), (light->endNs - light->beginNs) / 1000000.);
++    }
++    puts(QJsonDocument(result).toJson(QJsonDocument::Compact).constData());
++    return light ? 0 : 1;
++}
++
++std::optional<Card> meter(const QImage &frame, Light light, double product, std::array<float, 2> gains)
++{
++    if (!(light.lux > 0) || !std::isfinite(product) || product <= 0
++        || frame.width() < 110 || frame.height() < 110)
++        return {};
++    const auto factors = neutralBalanceFactors(frame);
++    if (!factors) return {};
++    // Meter an explicitly presented 18% grey card, never an arbitrary scene.
++    // Use green as the unchanged reference of the two-channel WB adjustment.
++    double sum = 0;
++    for (int y = 45; y <= 55; ++y) {
++        for (int x = 45; x <= 55; ++x) {
++            const auto rgb = frame.pixel(x * frame.width() / 100, y * frame.height() / 100);
++            const auto g = qGreen(rgb);
++            if (g < 30 || g > 233 || std::abs(qRed(rgb) - g) > g / 5
++                || std::abs(qBlue(rgb) - g) > g / 5)
++                return {};
++            sum += std::pow((g / 255. + 0.055) / 1.055, 2.4);
++        }
++    }
++    const double ev = std::log2(0.18 * 121 / sum);
++    if (std::abs(ev) > 1) return {};
++    for (int i = 0; i < 2; ++i) {
++        gains[i] *= (*factors)[i];
++        if (!std::isfinite(gains[i]) || gains[i] <= 0 || (*factors)[i] <= 0.72f || (*factors)[i] >= 1.38f)
++            return {};
++    }
++    return Card{light, product, ev, gains[0], gains[1]};
++}
++
++bool agree(const Card &first, const Card &second)
++{
++    const auto close = [](double a, double b) {
++        return std::min(a, b) > 0 && std::max(a, b) <= std::min(a, b) * std::exp2(0.125);
++    };
++    return second.light.beginNs > first.light.endNs
++        && first.light.validAt(second.light.endNs)
++        && !changed(first.light, second.light)
++        && close(first.product, second.product) && std::abs(first.ev - second.ev) <= 0.125
++        && close(first.red, second.red) && close(first.blue, second.blue);
++}
++}
+diff --git a/src/plasmacamera/rearsensors.h b/src/plasmacamera/rearsensors.h
+new file mode 100644
+index 0000000..58dc089
+--- /dev/null
++++ b/src/plasmacamera/rearsensors.h
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QString>
++#include <QImage>
++#include <array>
++#include <optional>
++
++namespace rear
++{
++// A sysfs read bounds the observation, not the SSC acquisition timestamp.
++// Use it only for coarse scene checks across a short burst.
++struct Light {
++    double lux;
++    std::optional<int> color; // relative front CCT reading, no assumed Kelvin scale
++    qint64 beginNs;
++    qint64 endNs;
++    qint64 sleepOffsetNs;
++
++    bool validAt(qint64 frameNs) const;
++};
++
++std::optional<Light> readLight(const QString &root, bool withColor = true);
++std::optional<Light> sample(bool withColor);
++std::optional<int> sampleColor();
++bool transition(const QImage &image, int &previous);
++bool changed(const Light &before, const Light &after);
++int checkLight();
++
++struct Card {
++    Light light;
++    double product;
++    double ev;
++    float red;
++    float blue;
++};
++std::optional<Card> meter(const QImage &frame, Light light, double product, std::array<float, 2> gains);
++bool agree(const Card &first, const Card &second);
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index e133935..134dcfb 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -4,6 +4,7 @@
+ #include "worker.h"
+ 
+ #include <QLoggingCategory>
++#include <QtConcurrentRun>
+ #include <QCoreApplication>
+ #include <KLocalizedString>
+ #include "focusgeometry.h"
+@@ -82,6 +83,10 @@ void Worker::init()
+         finishFocus(false);
+     });
+ 
++    m_cardTimer = new QTimer(this);
++    m_cardTimer->setSingleShot(true);
++    connect(m_cardTimer, &QTimer::timeout, this, &Worker::cancelCard);
++
+     m_flashTimer = new QTimer(this);
+     m_flashTimer->setSingleShot(true);
+     connect(m_flashTimer, &QTimer::timeout, this, [this]() {
+@@ -164,6 +169,7 @@ void Worker::setNormalFraming(bool normalFraming)
+ 
+ void Worker::setZoom(double zoom)
+ {
++    cancelCard();
+     if (m_focusSerial) {
+         m_cancelFocus = m_pendingFocusWindow || m_focusTriggerRequest || m_focusWatching;
+         finishFocus(false);
+@@ -191,6 +197,7 @@ void Worker::setFlashMode(CameraFlashMode mode)
+     if (m_flashMode == mode) {
+         return;
+     }
++    invalidateLight();
+     m_flashMode = CameraFlashMode::Off;
+     stopTorch();
+     if (mode == CameraFlashMode::Off) {
+@@ -230,6 +237,8 @@ void Worker::unsetCamera()
+ 
+ void Worker::capture(PhotoMode mode)
+ {
++    cancelCard();
++    requestLight();
+     m_automaticStill = m_sensor != photo::Sensor::Other && !m_settings.isSetGain()
+         && !m_settings.isSetExposureTime() && !m_exposureLocked && !m_exposureAnchor
+         && m_flashMode == CameraFlashMode::Off;
+@@ -253,6 +262,7 @@ void Worker::publishExposureState()
+ 
+ void Worker::setExposureLock(bool locked)
+ {
++    cancelCard();
+     if (locked && !m_exposureSample) {
+         publishExposureState();
+         return;
+@@ -267,6 +277,128 @@ void Worker::setExposureLock(bool locked)
+     publishExposureState();
+ }
+ 
++void Worker::requestLight()
++{
++    if (m_sensor != photo::Sensor::Rear || m_previewSize.isValid() || !m_streaming
++        || m_flashMode != CameraFlashMode::Off || m_photoFlash || m_readPending || m_lightRead.isRunning())
++        return;
++    // The task holds no camera or worker reference. There is at most one
++    // outstanding observation, and no background timer when preview is idle.
++    m_lastObservation = monotonicNanoseconds();
++    m_colorPending = !m_colorRead.isRunning();
++    if (m_colorPending) {
++        m_colorRead = QtConcurrent::run([] {
++            const auto value = rear::sampleColor();
++            return std::pair{monotonicNanoseconds(), value};
++        });
++    }
++    m_lightRead = QtConcurrent::run([] { return rear::sample(false); });
++    m_readPending = true;
++}
++
++void Worker::cancelCard()
++{
++    if (m_cardSerial) {
++        m_cardTimer->stop();
++        m_cardSerial = 0;
++        m_firstCard.reset();
++        Q_EMIT photoModeFallback(i18n("Light or framing changed. Hold the gray card steady and try again."));
++    }
++}
++
++void Worker::invalidateLight()
++{
++    m_readPending = false;
++    m_colorPending = false;
++    m_lastObservation = 0;
++    m_previewLevel = -1;
++    m_lightProbes = 0;
++    m_previousLight.reset();
++    m_firstCard.reset();
++    m_cardSerial = 0;
++    m_cardTimer->stop();
++}
++
++void Worker::measureGrayCard(quint64 serial)
++{
++    if (!m_camera || m_mode != CaptureMode::ViewFinder || !m_streaming || m_focusSerial
++        || m_flashMode != CameraFlashMode::Off || m_exposureLocked || m_exposureAnchor
++        || m_sensor != photo::Sensor::Rear || m_previewSize.isValid() || m_lightRead.isRunning()
++        || m_settings.isSetGain() || m_settings.isSetExposureTime() || m_settings.isSetExposureValue()
++        || !m_settings.colourGains() || m_settings.colourGains()->manual
++        || m_config->at(0).colorSpace != libcamera::ColorSpace::Srgb) {
++        Q_EMIT photoModeFallback(i18n("Use automatic exposure and white balance with flash off on the rear sRGB camera."));
++        return;
++    }
++    invalidateLight();
++    m_cardSerial = serial;
++    Q_EMIT photoModeFallback(i18n("Hold the gray card steady while the camera measures the light."));
++    m_cardTimer->start(2200);
++    requestLight();
++}
++
++void Worker::observeLight()
++{
++    if (!m_readPending || !m_lightRead.isFinished())
++        return;
++    auto light = m_lightRead.result();
++    const auto delay = focusFrameDelay(m_frameDuration, m_exposureTime);
++    // Simple reports completion. Allow a full readout and exposure before
++    // pairing a frame with a completed observation.
++    const auto frameStart = m_captureTimestamp - delay * 1000;
++    const auto now = monotonicNanoseconds();
++    if (light && light->validAt(now) && (!delay || frameStart < light->endNs))
++        return;
++    m_readPending = false;
++    if (!light || !delay || !light->validAt(now) || !light->validAt(frameStart)
++        || m_captureTimestamp > now || now - m_captureTimestamp > 500000000LL) {
++        cancelCard();
++        m_previousLight.reset();
++        return;
++    }
++    if (m_colorPending && m_colorRead.isFinished() && now - m_lastObservation <= 500000000LL) {
++        const auto [end, value] = m_colorRead.result();
++        if (end <= frameStart) light->color = value;
++    }
++    if (m_previousLight && m_previousLight->validAt(frameStart) && rear::changed(*m_previousLight, *light)) {
++        m_lastLensLock.reset();
++        // A light transition invalidates accumulated AE/AWB stability.
++        // Keep the existing capture timeout and maximum skipped frames.
++        m_settling.invalidate();
++    }
++    m_previousLight = light;
++    if (!m_cardSerial) {
++        if (m_lightProbes > 0) {
++            --m_lightProbes;
++            requestLight();
++        }
++        return;
++    }
++    if (!m_freshExposureSample || !m_exposureSample || !m_frameColourGains
++        || !freshFocusFrame() || m_mode != CaptureMode::ViewFinder || m_focusSerial
++        || m_exposureAnchor || m_exposureLocked || m_flashMode != CameraFlashMode::Off) {
++        cancelCard();
++        return;
++    }
++    const auto card = rear::meter(m_image, *light, m_exposureSample->product() * m_digitalGain, *m_frameColourGains);
++    if (!card || (m_firstCard && !rear::agree(*m_firstCard, *card))) {
++        cancelCard();
++        return;
++    }
++    if (!m_firstCard) {
++        m_firstCard = card;
++        requestLight();
++        return;
++    }
++    // Keep the exposure period, including any kernel flicker constraints.
++    const float gain = m_exposureSample->gain * std::exp2((m_firstCard->ev + card->ev) / 2);
++    const float red = (m_firstCard->red + card->red) / 2;
++    const float blue = (m_firstCard->blue + card->blue) / 2;
++    const auto serial = m_cardSerial;
++    invalidateLight();
++    Q_EMIT grayCardMeasured(serial, m_exposureSample->time, gain, red, blue);
++}
++
+ void Worker::sampleNeutralWhiteBalance()
+ {
+     const auto factors = freshFocusFrame() ? neutralBalanceFactors(m_image) : std::nullopt;
+@@ -282,6 +414,7 @@ void Worker::sampleNeutralWhiteBalance()
+ 
+ void Worker::setExposureCompensation(double stops)
+ {
++    cancelCard();
+     if (!m_exposureSample || !std::isfinite(stops)) {
+         return;
+     }
+@@ -568,6 +701,7 @@ void Worker::processStillFrame()
+ 
+ void Worker::setSettings(const Settings& settings)
+ {
++    cancelCard();
+     m_settings = settings;
+ }
+ 
+@@ -643,6 +777,9 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+         return;
+     }
+ 
++    cancelCard();
++    m_lightProbes = 1;
++    requestLight();
+     m_focusSerial = serial;
+     m_focusTimeout->start(m_lensScan ? int(deadline.remainingTime()) : 3000);
+     if (!m_lensScan || !lensWasOpen || !freshFocusFrame()) {
+@@ -654,6 +791,7 @@ void Worker::focusAt(const QString &cameraId, quint64 serial, QPointF position,
+ 
+ void Worker::setManualFocus(const QString &cameraId, double position, bool useCurrent)
+ {
++    cancelCard();
+     if (m_state != State::Running || !m_camera || QString::fromStdString(m_camera->id()) != cameraId
+         || m_focusSerial || m_focusLensDevice.isEmpty() || !(position >= 0 && position <= 1)) {
+         return;
+@@ -771,6 +909,10 @@ void Worker::advanceLensScan()
+     const qint64 cadence = m_frameDuration >= 10000 && m_frameDuration <= 100000 ? m_frameDuration : 50000;
+     const bool reserveConfirmation = scan.deadline.remainingTime() <= (3 * cadence + 40000) / 1000;
+     const auto next = scan.search.advance(position, detail, reserveConfirmation);
++    if (!next && !scan.search.locked() && m_flashMode == CameraFlashMode::Off
++        && !m_flashDevice.isEmpty() && m_previousLight && m_previousLight->validAt(monotonicNanoseconds())
++        && automaticFlashNeeded(m_image))
++        Q_EMIT photoModeFallback(i18n("Too dark to focus. Try continuous light or a higher-contrast edge."));
+     if (!next) {
+         finishFocus(scan.search.locked() && !scan.deadline.hasExpired());
+         return;
+@@ -969,6 +1111,15 @@ void Worker::processRequestDataAndEmit()
+         return;
+     }
+ 
++    if (m_sensor == photo::Sensor::Rear && !m_previewSize.isValid()
++        && m_mode == CaptureMode::ViewFinder && m_flashMode == CameraFlashMode::Off
++        && !m_readPending && !m_cardSerial && (m_lastObservation == 0
++            || monotonicNanoseconds() - m_lastObservation >= 2000000000LL)
++        && rear::transition(m_image, m_previewLevel)) {
++        m_lightProbes = 1;
++        requestLight();
++    }
++    observeLight();
+     const bool settled = focusFrameSettled();
+     if (m_lensFramesToSkip > 0)
+         --m_lensFramesToSkip;
+@@ -1123,6 +1274,8 @@ void Worker::startViewFinder()
+     }
+ 
+     m_streaming = true;
++    m_lightProbes = 1;
++    requestLight();
+ 
+     // Add all requests
+     for (std::unique_ptr<libcamera::Request> &request : m_requests) {
+@@ -1138,6 +1291,7 @@ void Worker::startViewFinder()
+ 
+ void Worker::stopViewFinder()
+ {
++    invalidateLight();
+     m_rateSampleCount = 0;
+     m_rateSampleTotal = 0;
+     m_reportedFrameRate = 0;
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 431f8c2..73257db 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -4,6 +4,8 @@
+ #pragma once
+ 
+ #include <QTimer>
++#include <QFuture>
++#include "rearsensors.h"
+ #include <QDeadlineTimer>
+ #include <QDebug>
+ #include <QImage>
+@@ -62,6 +64,7 @@ Q_SIGNALS:
+     void flashError(const QString &errorString, bool capture);
+     void exposureStateChanged(const QString &cameraId, bool available, bool locked, double compensation);
+     void photoModeFallback(const QString &message);
++    void grayCardMeasured(quint64 serial, int time, float gain, float red, float blue);
+     void neutralWhiteBalanceMeasured(const QString &cameraId, float red, float blue);
+ 
+     // Get frames
+@@ -94,6 +97,7 @@ public Q_SLOTS:
+     void setExposureLock(bool locked);
+     void setExposureCompensation(double stops);
+     void sampleNeutralWhiteBalance();
++    void measureGrayCard(quint64 serial);
+ 
+     void setSettings(const Settings &settings);
+     void focusAt(const QString &cameraId, quint64 serial, QPointF position, int viewRotation, bool viewMirrored, QDeadlineTimer deadline);
+@@ -198,6 +202,21 @@ private:
+     QImage m_image;
+     photo::Sensor m_sensor = photo::Sensor::Other;
+     photo::Settling m_settling;
++    void requestLight();
++    void observeLight();
++    void invalidateLight();
++    void cancelCard();
++    QFuture<std::optional<rear::Light>> m_lightRead;
++    QFuture<std::pair<qint64, std::optional<int>>> m_colorRead;
++    bool m_readPending = false;
++    bool m_colorPending = false;
++    int m_previewLevel = -1;
++    qint64 m_lastObservation = 0;
++    int m_lightProbes = 0;
++    std::optional<rear::Light> m_previousLight;
++    std::optional<rear::Card> m_firstCard;
++    quint64 m_cardSerial = 0;
++    QTimer *m_cardTimer = nullptr;
+     bool m_automaticStill = false;
+     QImage m_convertedImage;
+     bool m_normalFraming = false;
+diff --git a/tests/photoquality.cpp b/tests/photoquality.cpp
+index 5ef515f..68e314c 100644
+--- a/tests/photoquality.cpp
++++ b/tests/photoquality.cpp
+@@ -32,6 +32,18 @@ private Q_SLOTS:
+         gate.arm(110);
+         QVERIFY(!gate.wait(111));
+     }
++    void lightChangeInvalidatesStableFrames()
++    {
++        Settling gate;
++        for (int i = 0; i < 3; ++i) gate.observe({1, {}});
++        gate.arm(100);
++        gate.invalidate();
++        QVERIFY(gate.wait(110));
++        gate.observe({1, {}});
++        QVERIFY(gate.wait(120));
++        gate.observe({1, {}});
++        QVERIFY(!gate.wait(130));
++    }
+     void boundsCaptureDelay()
+     {
+         Settling gate;
+diff --git a/tests/rearsensors.cpp b/tests/rearsensors.cpp
+new file mode 100644
+index 0000000..d428a03
+--- /dev/null
++++ b/tests/rearsensors.cpp
+@@ -0,0 +1,100 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/rearsensors.h"
++#include <QImage>
++
++#include <QDir>
++#include <QFile>
++#include <QTemporaryDir>
++#include <cmath>
++
++#define CHECK(expr) do { if (!(expr)) qFatal("failed: %s at line %d", #expr, __LINE__); } while (false)
++
++int main()
++{
++    QTemporaryDir root;
++    CHECK(root.isValid());
++    auto put = [&](int id, const QString &attr, const QByteArray &val) {
++        const QString path = root.path() + QStringLiteral("/iio:device%1").arg(id);
++        CHECK(QDir().mkpath(path));
++        QFile file(path + QStringLiteral("/") + attr);
++        CHECK(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
++        CHECK(file.write(val) == val.size());
++    };
++    put(0, QStringLiteral("name"), "uke-ssc-dual-light\n");
++    put(0, QStringLiteral("in_illuminance_raw"), "20000000");
++    put(0, QStringLiteral("in_illuminance_scale"), "0.000001");
++    CHECK(!rear::readLight(root.path()));
++    put(1, QStringLiteral("name"), "uke-ssc-rear-light");
++    put(1, QStringLiteral("in_illuminance_raw"), "0");
++    CHECK(!rear::readLight(root.path()));
++    put(1, QStringLiteral("in_illuminance_scale"), "0.000001");
++    CHECK(rear::readLight(root.path())->lux == 0);
++    put(1, QStringLiteral("in_illuminance_raw"), "11659193");
++    put(2, QStringLiteral("name"), "uke-ssc-front-color");
++    put(2, QStringLiteral("in_count_raw"), "0");
++    auto light = rear::readLight(root.path());
++    CHECK(light && std::abs(light->lux - 11.659193) < 1e-8 && !light->color);
++    put(2, QStringLiteral("in_count_raw"), "6188");
++    light = rear::readLight(root.path());
++    CHECK(light && light->color == 6188);
++    for (auto invalid : {"-1", "nan", "1.5", "12x", "2147483647"}) {
++        put(1, QStringLiteral("in_illuminance_raw"), invalid);
++        CHECK(!rear::readLight(root.path()));
++    }
++    put(1, QStringLiteral("in_illuminance_raw"), "11659193");
++    CHECK(!rear::readLight(root.path(), false)->color);
++    put(3, QStringLiteral("name"), "uke-ssc-rear-light");
++    CHECK(!rear::readLight(root.path()));
++    auto start = light->endNs + 1;
++    CHECK(light->validAt(start));
++    CHECK(!light->validAt(start - 2));
++    CHECK(!light->validAt(start + 3000000000LL));
++    auto other = *light;
++    other.lux *= 3;
++    CHECK(rear::changed(*light, other));
++    other = *light;
++    other.color = 8100;
++    CHECK(rear::changed(*light, other));
++    other.color.reset();
++    CHECK(!rear::changed(*light, other));
++
++    QImage gray(200, 200, QImage::Format_RGB32);
++    gray.fill(qRgb(100, 100, 100));
++    int level = -1;
++    CHECK(!rear::transition(gray, level));
++    CHECK(!rear::transition(gray, level));
++    gray.fill(qRgb(170, 170, 170));
++    CHECK(rear::transition(gray, level));
++    gray.fill(qRgb(100, 100, 100));
++    const auto card = rear::meter(gray, *light, 20000, {1.f, 1.f});
++    CHECK(card && card->ev > 0.4 && card->ev < 0.6);
++    CHECK(card->red == 1 && card->blue == 1);
++    auto second = *card;
++    second.light.beginNs = card->light.endNs + 100000000;
++    second.light.endNs = second.light.beginNs + 100000000;
++    CHECK(rear::agree(*card, second));
++    CHECK(!rear::agree(*card, *card));
++    auto wrong = second;
++    wrong.light.lux *= 2;
++    CHECK(!rear::agree(*card, wrong));
++    wrong = second;
++    wrong.light.color = 8400;
++    CHECK(!rear::agree(*card, wrong));
++    wrong = second;
++    wrong.product *= 2;
++    CHECK(!rear::agree(*card, wrong));
++    wrong = second;
++    wrong.blue *= 1.25;
++    CHECK(!rear::agree(*card, wrong));
++    gray.fill(qRgb(118, 118, 118));
++    CHECK(std::abs(rear::meter(gray, *light, 20000, {1.f, 1.f})->ev) < 0.02);
++    gray.fill(qRgb(122, 118, 112));
++    auto tint = rear::meter(gray, *light, 20000, {1.f, 1.f});
++    CHECK(tint && tint->red < 1 && tint->blue > 1);
++    CHECK(!rear::meter(gray, *light, NAN, {1.f, 1.f}));
++    CHECK(!rear::meter(gray, *light, 20000, {NAN, 1.f}));
++    for (const auto bad : {qRgb(30,30,30), qRgb(255,255,255), qRgb(188,102,80)}) {
++        gray.fill(bad);
++        CHECK(!rear::meter(gray, *light, 20000, {1.f, 1.f}));
++    }
++}

@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.18.0
+Version:       1.26.0
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -51,6 +51,19 @@ Patch36:       0036-turn-mirrored-frames-against-the-display-rotation.patch
 Patch37:       0037-recover-touch-focus-and-add-aspect-and-timer-controls.patch
 Patch38:       0038-add-pip-slow-motion-and-panorama.patch
 Patch39:       0039-add-breeze-icons-to-camera-controls.patch
+Patch40:       0040-support-calibrated-front-gyro-rate.patch
+Patch41:       0041-improve-automatic-still-processing.patch
+Patch42:       0042-meter-rear-light-and-gray-card.patch
+Patch43:       0043-add-rear-camera-optics.patch
+Patch44:       0044-account-for-preview-delay.patch
+Patch45:       0045-phase-guided-rear-focus.patch
+Patch46:       0046-refine-phase-controls.patch
+Patch47:       0047-accelerate-rear-exposure.patch
+Patch48:       0048-bound-delayed-exposure.patch
+Patch49:       0049-follow-recording-camera.patch
+Patch50:       0050-guard-rear-reopen.patch
+Patch51:       0051-meter-short-rear-start.patch
+Patch52:       0052-remember-sensor-antiflicker.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -108,6 +121,7 @@ printf '%%s  %%s\n' '%{upstream_sha512}' '%{SOURCE0}' | sha512sum --check --stri
 
 %check
 %ctest
+bash tests/meeting-eis-profile.sh %{buildroot}%{_libexecdir}/uke-meeting-camera
 desktop-file-validate %{buildroot}%{_kf6_datadir}/applications/org.kde.plasma.camera.desktop
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/org.kde.plasma.camera.appdata.xml
 QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep -Fx 'plasma-camera %{version}'
@@ -129,6 +143,48 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.26.0-1
+- Remember sensor anti-flicker settings and default to 50 Hz in the Istanbul time zone.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.25.2-1
+- Account for shutter headroom after transient rear gain metadata clears.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.25.1-1
+- Guard rear metering against stale gain reports on reopen.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.25.0-1
+- Follow the primary camera when a matching internal video microphone is available.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.24.1-1
+- Limit startup corrections across delayed preview frames.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.24.0-1
+- Meter dim rear previews at startup and add a numeric exposure check.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.23.1-1
+- Check same-colour vertical controls near strong edges and bound focus interpolation error.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.23.0-1
+- Pair the rear preview with RAW10 for phase-guided touch focus and contrast verification.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.22.1-1
+- Correct focus light timing on delayed previews and report RAW sample coverage.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.22.0-1
+- Add optional rear photo band reduction, flash-on focus assistance and RAW pattern checks.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.21.0-1
+- Meter a neutral gray card with rear light and optional front color stability checks.
+- Invalidate stale focus and exposure decisions on changes in ambient light.
+
+* Sun Dec 13 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.20.0-1
+- Allow automatic exposure and colour to settle before a still capture.
+- Limit noise and edge corrections to automatic stills on the two Uke sensors.
+- Reject colour motion in HDR and scene changes during night stacking.
+
+* Sun Dec 13 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.19.0-1
+- Validate meeting profiles offline and support the calibrated front 416 Hz gyro request.
+
 * Fri Dec 11 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.18.0-1
 - Add Breeze icons to camera modes, framing, QR and recording actions.
 

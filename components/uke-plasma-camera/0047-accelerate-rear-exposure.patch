@@ -1,0 +1,451 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 30f82b1..fa2a27f 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.24.0" date="2026-12-22">
++      <description>
++        <p>Speed up exposure adjustment when the rear camera opens in dim light.</p>
++      </description>
++    </release>
+     <release version="1.23.1" date="2026-12-22">
+       <description>
+         <p>Improve phase detection near strong edges and avoid uncertain focus moves in noisy scenes.</p>
+diff --git a/src/main.cpp b/src/main.cpp
+index 438b0d4..177c05f 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -42,11 +42,17 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+         && QByteArrayView(argv[1]) == "--rear-focus-check") {
+         QCoreApplication app(argc, argv);
+         KLocalizedString::setApplicationDomain("plasma-camera");
+-        return optics::checkRear(false, argc == 3);
++        return optics::checkRear(optics::RearCheck::Focus, argc == 3);
++    }
++    if ((argc == 2 || (argc == 3 && QByteArrayView(argv[2]) == "--baseline"))
++        && QByteArrayView(argv[1]) == "--rear-startup-check") {
++        QCoreApplication app(argc, argv);
++        KLocalizedString::setApplicationDomain("plasma-camera");
++        return optics::checkRear(argc == 3 ? optics::RearCheck::Baseline : optics::RearCheck::Startup);
+     }
+     if (argc == 2 && QByteArrayView(argv[1]) == "--rear-phase-check") {
+         QCoreApplication app(argc, argv);
+-        return optics::checkRear(true, false);
++        return optics::checkRear(optics::RearCheck::Phase);
+     }
+ 
+     if (argc == 2 && QByteArrayView(argv[1]) == "--rear-light-check") {
+diff --git a/src/plasmacamera/phase.cpp b/src/plasmacamera/phase.cpp
+index 7e9348d..3c29315 100644
+--- a/src/plasmacamera/phase.cpp
++++ b/src/plasmacamera/phase.cpp
+@@ -3,6 +3,8 @@
+ #include "worker.h"
+ 
+ #include <QEventLoop>
++#include <QElapsedTimer>
++#include <QJsonArray>
+ #include <QJsonDocument>
+ #include <QJsonObject>
+ #include <cstdio>
+@@ -11,6 +13,41 @@ namespace
+ {
+ using namespace libcamera;
+ 
++int startupCheck(const std::shared_ptr<Camera> &camera, bool baseline, QJsonObject &report)
++{
++    QEventLoop loop;
++    Worker worker;
++    Settings settings;
++    settings.load(camera->controls());
++    QElapsedTimer timer;
++    QJsonArray samples;
++    int frames = 0;
++    bool failed = false, finished = false;
++    QObject::connect(&worker, &Worker::errorOccurred, &loop, [&] { failed = true; loop.quit(); });
++    QObject::connect(&worker, &Worker::startupSample, &loop,
++        [&](double y, double chroma, int clipped, qint64 shutter, float gain, int command,
++            float red, float blue, bool automatic) {
++            if (!frames++) timer.start();
++            const auto ms = timer.elapsed();
++            samples.append(QJsonArray{ms, y, chroma, clipped, shutter, gain, command, red, blue, automatic});
++            if (ms >= 9000 || frames >= 600) {
++                finished = ms >= 9000 && frames >= 30 && automatic;
++                loop.quit();
++            }
++        });
++    worker.init();
++    worker.probeStartup(baseline);
++    worker.setSettings(settings);
++    worker.setCamera(camera, false, {});
++    QTimer::singleShot(12000, &loop, &QEventLoop::quit);
++    if (!failed) loop.exec();
++    worker.shutdown();
++    report[QStringLiteral("baseline")] = baseline;
++    report[QStringLiteral("columns")] = QStringLiteral("ms luma chroma clipped exposureUs gain command red blue autoGain");
++    report[QStringLiteral("samples")] = samples;
++    return !finished || failed ? 7 : 0;
++}
++
+ int focusCheck(const std::shared_ptr<Camera> &camera, bool phase, bool flashOn, QJsonObject &report)
+ {
+     QEventLoop loop;
+@@ -100,7 +137,7 @@ int focusCheck(const std::shared_ptr<Camera> &camera, bool phase, bool flashOn,
+ }
+ }
+ 
+-int optics::checkRear(bool phase, bool flashOn)
++int optics::checkRear(RearCheck check, bool flashOn)
+ {
+     libcamera::CameraManager manager;
+     if (manager.start()) return 1;
+@@ -109,7 +146,10 @@ int optics::checkRear(bool phase, bool flashOn)
+     for (const auto &camera : manager.cameras()) {
+         if (camera->properties().get(libcamera::properties::Model).value_or("") != "ov13b10"
+             || camera->acquire()) continue;
+-        status = focusCheck(camera, phase, !phase && flashOn, report);
++        if (check == RearCheck::Startup || check == RearCheck::Baseline)
++            status = startupCheck(camera, check == RearCheck::Baseline, report);
++        else
++            status = focusCheck(camera, check == RearCheck::Phase, check == RearCheck::Focus && flashOn, report);
+         break;
+     }
+     manager.stop();
+diff --git a/src/plasmacamera/phase.h b/src/plasmacamera/phase.h
+index d5876b3..85d61b4 100644
+--- a/src/plasmacamera/phase.h
++++ b/src/plasmacamera/phase.h
+@@ -83,5 +83,6 @@ inline std::optional<Pattern> measurePattern(std::span<const uint8_t> raw, unsig
+     }
+     return result;
+ }
+-int checkRear(bool phase, bool flashOn);
++enum class RearCheck { Focus, Phase, Startup, Baseline };
++int checkRear(RearCheck check, bool flashOn = false);
+ }
+diff --git a/src/plasmacamera/startupexposure.h b/src/plasmacamera/startupexposure.h
+new file mode 100644
+index 0000000..e4c2211
+--- /dev/null
++++ b/src/plasmacamera/startupexposure.h
+@@ -0,0 +1,94 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QImage>
++#include <algorithm>
++#include <array>
++#include <cmath>
++
++namespace optics
++{
++struct PreviewLevels {
++    double luma = 0;
++    double chroma = 0;
++    int peak95 = 0;
++    int clipped = 0;
++    static constexpr int samples = 32 * 24;
++};
++
++inline PreviewLevels previewLevels(const QImage &image)
++{
++    PreviewLevels levels;
++    if (image.width() < 32 || image.height() < 24)
++        return levels;
++    std::array<int, 256> histogram{};
++    for (int y = 0; y < 24; ++y) {
++        for (int x = 0; x < 32; ++x) {
++            const QRgb p = image.pixel((2*x+1)*image.width()/64, (2*y+1)*image.height()/48);
++            const auto peak = std::max({qRed(p), qGreen(p), qBlue(p)});
++            levels.luma += qGray(p);
++            levels.chroma += peak - std::min({qRed(p), qGreen(p), qBlue(p)});
++            levels.clipped += peak >= 250;
++            ++histogram[peak];
++        }
++    }
++    levels.luma /= levels.samples;
++    levels.chroma /= levels.samples;
++    int count = 0;
++    while (levels.peak95 < 255 && (count += histogram[levels.peak95]) * 100 < 95 * levels.samples)
++        ++levels.peak95;
++    return levels;
++}
++
++// Short initial correction for the OV13B10 SoftISP path reporting raw Q7
++// codes. Never integrate a second correction against a stale sensor sample.
++class StartupExposure
++{
++public:
++    bool active() const { return !done; }
++    int command() const { return target; }
++    void stop() { done = true; target = 0; }
++
++    void observe(qint64 ns, qint64 shutterUs, qint64 frameUs, float gain, PreviewLevels levels)
++    {
++        if (done) return;
++        if (!start) start = ns;
++        if (ns <= last || ns - start >= 1200000000 || !std::isfinite(gain)
++            || gain < 128 || gain > 1984 || levels.clipped > levels.samples/100) {
++            stop();
++            return;
++        }
++        last = ns;
++        if (frameUs <= 0 || frameUs > 100000 || shutterUs < .8 * frameUs || shutterUs > frameUs) {
++            if (target || ++missing > 2) stop();
++            return;
++        }
++        if (target && std::abs(gain - target) > 1) {
++            if (levels.luma >= 90 || levels.peak95 >= 230) stop();
++            return;
++        }
++        if (levels.luma >= 60 || levels.peak95 >= 180 || steps == 3 || gain >= 1983) {
++            stop();
++            return;
++        }
++        // Require two dark samples before each step. Leave highlight headroom
++        // and keep the dim-scene signal visible while normal AE takes over.
++        const double factor = std::min({4., 82. / std::max(levels.luma, 1.),
++                                        215. / std::max(levels.peak95, 1)});
++        const int next = std::min(1984, qRound(gain * factor));
++        if (!pending) {
++            pending = next;
++            return;
++        }
++        target = std::min(pending, next);
++        pending = 0;
++        ++steps;
++        if (target <= gain) stop();
++    }
++
++private:
++    qint64 start = 0, last = 0;
++    int missing = 0, target = 0, pending = 0, steps = 0;
++    bool done = false;
++};
++}
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 2c3760c..92027e5 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -1108,6 +1108,33 @@ void Worker::updateFocusResult(const libcamera::Request *request)
+     }
+ }
+ 
++bool Worker::canPrimeExposure() const
++{
++    return !m_baseline && !m_startupDeadline.hasExpired()
++        && photo::gainScale(m_sensor, m_settings.minGain(), m_settings.maxGain()) == 128
++        && m_mode == CaptureMode::ViewFinder && !m_previewSize.isValid()
++        && m_flashMode == CameraFlashMode::Off && !m_photoFlash && !m_assist && !m_ambientFrames
++        && !m_cardSerial && !m_focusSerial && !m_phaseProbe && !m_burstTarget && !m_burstColourGains
++        && !m_exposureLocked && !m_exposureAnchor && !m_exposureCompensation
++        && m_settings.getAeEnable() && !m_settings.isSetExposureTime() && !m_settings.isSetGain()
++        && !m_settings.isSetExposureValue() && !m_settings.isSetContrast() && !m_settings.isSetSaturation()
++        && (!m_settings.colourGains() || !m_settings.colourGains()->manual);
++}
++
++void Worker::meterStartup(bool automatic)
++{
++    if (m_startup.active() && !canPrimeExposure()) m_startup.stop();
++    if (!m_startup.active() && !m_probeStartup) return;
++    const auto levels = optics::previewLevels(m_image);
++    const float gain = m_freshExposureSample ? m_exposureSample->gain : 0;
++    if (m_startup.active())
++        m_startup.observe(m_captureTimestamp, m_exposureTime, m_frameDuration, gain, levels);
++    if (m_probeStartup)
++        Q_EMIT startupSample(levels.luma, levels.chroma, levels.clipped, m_exposureTime,
++                             gain, m_startup.command(), m_frameColourGains ? (*m_frameColourGains)[0] : 0,
++                             m_frameColourGains ? (*m_frameColourGains)[1] : 0, automatic);
++}
++
+ void Worker::requestNextFrame()
+ {
+     if (!m_camera) {
+@@ -1149,6 +1176,14 @@ void Worker::requestNextFrame()
+     }
+ 
+     auto &controls = request->controls();
++    if (m_startup.command()) {
++        if (canPrimeExposure()) {
++            controls.set(libcamera::controls::AnalogueGainMode, libcamera::controls::AnalogueGainModeManual);
++            controls.set(libcamera::controls::AnalogueGain, float(m_startup.command()));
++        } else {
++            m_startup.stop();
++        }
++    }
+     if (m_burstFrameLimit || m_restoreFrameDuration) {
+         const std::array<int64_t, 2> durations{0, m_burstFrameLimit};
+         controls.set(libcamera::controls::FrameDurationLimits, std::span<const int64_t, 2>(durations));
+@@ -1255,6 +1290,7 @@ bool Worker::processRequestData()
+         || streamBuffer->second->metadata().status != libcamera::FrameMetadata::FrameSuccess
+         || streamBuffer->second->metadata().planes().empty()
+         || streamBuffer->second->metadata().planes().front().bytesused == 0) {
++        m_startup.stop();
+         // Return request to the free queue for new requests
+         const QMutexLocker lock(&m_freeMutex);
+         m_freeQueue.enqueue(request);
+@@ -1337,6 +1373,11 @@ bool Worker::processRequestData()
+             : m_convertedImage;
+     }
+ 
++    if (m_image.isNull())
++        m_startup.stop();
++    else if (m_startup.active() || m_probeStartup)
++        meterStartup(request->metadata().get(libcamera::controls::AnalogueGainMode) == libcamera::controls::AnalogueGainModeAuto);
++
+     {
+         // Return request to the free queue to be used for new requests
+         const QMutexLocker lock(&m_freeMutex);
+@@ -1352,6 +1393,7 @@ void Worker::startViewFinder()
+     }
+ 
+     m_sensor = photo::sensor(m_camera->properties().get(libcamera::properties::Model).value_or(""));
++    m_startup = {};
+     m_settling = {};
+     m_automaticStill = false;
+     qDebug() << "Starting view finder in worker";
+@@ -1392,6 +1434,7 @@ void Worker::startViewFinder()
+     }
+ 
+     m_streaming = true;
++    m_startupDeadline.setRemainingTime(1200, Qt::PreciseTimer);
+     m_lightProbes = 1;
+     requestLight();
+ 
+@@ -1409,6 +1452,7 @@ void Worker::startViewFinder()
+ 
+ void Worker::stopViewFinder()
+ {
++    m_startup.stop();
+     setFocusAssist(false);
+     setPhotoBands(false);
+     m_ambientFrames = 0;
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 5f0185a..9a04190 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -8,6 +8,7 @@
+ #include "rearsensors.h"
+ #include "optics.h"
+ #include "phasefocus.h"
++#include "startupexposure.h"
+ #include <QDeadlineTimer>
+ #include <QDebug>
+ #include <QImage>
+@@ -44,6 +45,7 @@ class Worker : public QObject
+ public:
+ 	explicit Worker();
+ 	~Worker() override;
++    void probeStartup(bool baseline) { m_probeStartup = true; m_baseline = baseline; }
+ 
+ Q_SIGNALS:
+ 	void ready();
+@@ -65,6 +67,7 @@ Q_SIGNALS:
+     void frameRateObserved(float fps);
+     void phaseSample(int cells, int offset, double weakest, double other, int level, bool validShift);
+     void phaseCandidate();
++    void startupSample(double luma, double chroma, int clipped, qint64 shutterUs, float gain, int command, float red, float blue, bool automatic);
+     void assistStarted();
+     void assistTiming(qint64 frame, qint64 exposure, qint64 latency, bool recent, bool dark, int duration);
+     void bandsChecked(bool corrected);
+@@ -212,6 +215,11 @@ private:
+     QImage m_image;
+     photo::Sensor m_sensor = photo::Sensor::Other;
+     photo::Settling m_settling;
++    optics::StartupExposure m_startup;
++    QDeadlineTimer m_startupDeadline;
++    bool m_probeStartup = false, m_baseline = false;
++    bool canPrimeExposure() const;
++    void meterStartup(bool automatic);
+     void requestLight();
+     void observeLight();
+     void invalidateLight();
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index f360054..22fb581 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/startupexposure.h"
+ #include "plasmacamera/optics.h"
+ #include "plasmacamera/phase.h"
+ #include "plasmacamera/focussearch.h"
+@@ -71,8 +72,63 @@ static void pattern(bool packed)
+     CHECK(!optics::measurePattern(data, size, size, stride, packed));
+ }
+ 
++static void startup()
++{
++    using namespace optics;
++    QImage image(640, 480, QImage::Format_RGB32);
++    image.fill(qRgb(12, 7, 4));
++    const auto dark = previewLevels(image);
++    CHECK(dark.chroma == 8 && dark.peak95 == 12 && dark.clipped == 0);
++    image.fill(qRgb(251, 0, 0));
++    const auto bright = previewLevels(image);
++    CHECK(bright.clipped == bright.samples);
++    StartupExposure start;
++    qint64 ns = 1000000000;
++    auto frame = [&](float gain, PreviewLevels levels) {
++        ns += 33558000;
++        start.observe(ns, 33474, 33558, gain, levels);
++        return start.command();
++    };
++    CHECK(!frame(128, dark));
++    CHECK(frame(128, dark) == 512);
++    for (int i = 0; i < 6; ++i) CHECK(frame(135, dark) == 512);
++    CHECK(frame(512, dark) == 512);
++    CHECK(frame(512, dark) == 1984);
++    CHECK(!frame(1984, dark) && !start.active());
++    CHECK(!frame(128, dark));
++    start = {};
++    CHECK(!frame(128, dark) && !frame(128, bright) && !start.active());
++    start = {};
++    CHECK(!frame(128, dark) && frame(128, dark));
++    ns += 1200000000;
++    CHECK(!frame(128, dark) && !start.active());
++    start = {};
++    CHECK(!frame(128, dark) && frame(128, dark));
++    CHECK(!frame(128, {95, 22, 230, 0}) && !start.active());
++    start = {};
++    CHECK(!frame(128, {65, 0, 120, 0}) && !start.active());
++    start = {};
++    CHECK(!frame(128, {30, 2, 200, 0}) && !start.active());
++    start = {};
++    CHECK(!frame(1, dark) && !start.active());
++    start = {};
++    CHECK(!frame(NAN, dark) && !start.active());
++    start = {};
++    CHECK(!frame(128, dark));
++    start.observe(ns, 33474, 33558, 128, dark);
++    CHECK(!start.active());
++    start = {};
++    for (int i = 0; i < 5; ++i) start.observe(++ns, 3000, 33558, 128, dark);
++    CHECK(!start.active() && !start.command());
++    start = {};
++    CHECK(!frame(128, dark) && frame(128, dark));
++    start.stop();
++    CHECK(!frame(512, dark));
++}
++
+ int main()
+ {
++    startup();
+     CHECK(optics::exposureBound(33558, 0) == 33558);
+     CHECK(optics::exposureBound(33558, 32001) == 32001);
+     CHECK(optics::recentDarkPair(156000000, 100000000, 66442000, 33558));
+diff --git a/tests/photoquality.cpp b/tests/photoquality.cpp
+index 68e314c..ce29ae1 100644
+--- a/tests/photoquality.cpp
++++ b/tests/photoquality.cpp
+@@ -14,6 +14,7 @@ private Q_SLOTS:
+         QCOMPARE(gainScale(sensor("ov13b10"), 128, 1984), 128.0f);
+         QCOMPARE(gainScale(sensor("ov13b10"), 1, 15.5), 1.0f);
+         QCOMPARE(gainScale(sensor("ov08d10"), 1, 15), 1.0f);
++        QCOMPARE(gainScale(sensor("ov08d10"), 128, 1984), 1.0f);
+         QCOMPARE(gainScale(sensor("unknown"), 128, 1984), 1.0f);
+     }
+     void followsExposureAndWhiteBalance()
