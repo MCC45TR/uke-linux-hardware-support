@@ -260,7 +260,7 @@ public:
             && QLineF(event->pos, touchStart).length() >= QGuiApplication::styleHints()->startDragDistance()) {
             forgetSearch();
         }
-        if (!keyboardTouches.contains(event->id)) {
+        if (keyboardTouches.isEmpty() || !keyboardTouches.contains(event->id)) {
             return false;
         }
         auto *seat = KWin::waylandServer()->seat();
@@ -665,6 +665,12 @@ private:
 
     void schedule()
     {
+        // Focus, dock and output changes can arrive in bursts even when
+        // there is no input panel or desktop effect to update or clear.
+        if (!KWin::kwinApp()->inputMethod()->panel() && !KWin::effects->activeFullScreenEffect()
+            && !grid && !item && !scene && !panel && points.isEmpty()) {
+            return;
+        }
         retries = 30;
         queueRefresh(0);
     }

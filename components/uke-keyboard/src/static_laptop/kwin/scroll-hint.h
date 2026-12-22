@@ -15,6 +15,7 @@ class ScrollHint final
 {
 public:
     static constexpr unsigned Floor = 410;
+    static constexpr unsigned CoastFloor = 288;
     static constexpr int QuietMs = 180;
     static constexpr int FrameGapMs = 60;
     static constexpr int CoastMs = 310;
@@ -54,7 +55,7 @@ public:
     {
         if (!tracks(id))
             return;
-        if (!boosted) {
+        if (!appliedFloor) {
             const auto delta = point - origin;
             if (qMax(qAbs(delta.x()), qAbs(delta.y())) < threshold)
                 return;
@@ -62,7 +63,7 @@ public:
                 reset();
                 return;
             }
-            boosted = true;
+            appliedFloor = Floor;
             expiry.start(QuietMs);
         }
         origin = point;
@@ -76,10 +77,14 @@ public:
         if (!tracks(id))
             return;
         contact = -1;
-        if (!boosted || !surface || elapsed.elapsed() >= QuietMs) {
+        // Once input stops, let the scheduler use the smaller cores again.
+        // Never overwrite a floor changed by the client during the drag.
+        if (!appliedFloor || !surface || elapsed.elapsed() >= QuietMs
+            || !change(Floor, CoastFloor)) {
             release();
             return;
         }
+        appliedFloor = CoastFloor;
         // Only follow an uninterrupted sequence of repaints after lift.
         // Move the deadline, without restarting a timer for each frame.
         elapsed.start();
@@ -94,6 +99,8 @@ public:
 
     void reset()
     {
+        if (handle < 0)
+            return;
         contact = -1;
         release();
     }
@@ -101,12 +108,14 @@ public:
 private:
     void release()
     {
-        QObject::disconnect(repaint);
-        repaint = {};
+        if (repaint) {
+            QObject::disconnect(repaint);
+            repaint = {};
+        }
         expiry.stop();
-        if (boosted) {
-            change(Floor, 0);
-            boosted = false;
+        if (appliedFloor) {
+            change(appliedFloor, 0);
+            appliedFloor = 0;
         }
         // A paused drag can resume. Keep its identity until lift or cancel.
         if (contact >= 0)
@@ -138,7 +147,7 @@ private:
     qint64 deadline = 0;
     QMetaObject::Connection repaint;
     int threshold = 0;
-    bool boosted = false;
+    unsigned appliedFloor = 0;
     QPointF origin;
     int contact = -1;
     pid_t pid = -1;

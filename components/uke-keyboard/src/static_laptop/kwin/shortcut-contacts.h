@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
-#include <QSet>
+#include <QVarLengthArray>
 #include <optional>
 
 // A down seen on both sides of GlobalShortcut belongs to the next filter.
@@ -10,13 +10,17 @@
 class ShortcutContacts
 {
 public:
-    void beforeDown(int id) { taken.insert(id); }
-    void afterDown(int id) { taken.remove(id); }
-    bool ownsMotion(int id) const { return taken.contains(id); }
+    void beforeDown(int id)
+    {
+        if (!ownsMotion(id))
+            taken.append(id);
+    }
+    void afterDown(int id) { taken.removeOne(id); }
+    bool ownsMotion(int id) const { return !taken.isEmpty() && taken.contains(id); }
     void beforeUp(int id)
     {
         released.reset();
-        if (taken.remove(id)) {
+        if (taken.removeOne(id)) {
             released = id;
         }
     }
@@ -28,6 +32,8 @@ public:
     }
 
 private:
-    QSet<int> taken;
+    // The ordinary down crosses both filters and leaves this list empty.
+    // Keep finger IDs inline, with room to grow for other input devices.
+    QVarLengthArray<int, 10> taken;
     std::optional<int> released;
 };

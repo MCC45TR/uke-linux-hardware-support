@@ -54,4 +54,18 @@ int main()
     contacts.reset();
     check(!contacts.ownsMotion(87) && !contacts.ownsUp(100));
     check(!contacts.ownsMotion(12));
+    // IDs may be sparse, repeated or more numerous than the inline storage.
+    for (int i = 0; i < 20; ++i) {
+        contacts.beforeDown(i * 101);
+        contacts.beforeDown(i * 101);
+    }
+    for (int i = 19; i >= 0; --i) {
+        const int id = i * 101;
+        check(contacts.ownsMotion(id));
+        if (i % 2)
+            contacts.afterDown(id);
+        contacts.beforeUp(id);
+        check(contacts.ownsUp(id) == (i % 2 == 0));
+        check(!contacts.ownsMotion(id));
+    }
 }

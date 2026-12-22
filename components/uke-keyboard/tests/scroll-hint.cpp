@@ -71,7 +71,7 @@ int main(int argc, char **argv)
         auto lift = [&] { hint.lift(7, &frames, &QTimer::timeout); };
         drag();
         lift();
-        checkFloor(ScrollHint::Floor);
+        checkFloor(ScrollHint::CoastFloor);
         wait(ScrollHint::FrameGapMs + 50);
         checkFloor(0);
         frames.start(10);
@@ -80,7 +80,7 @@ int main(int argc, char **argv)
         drag();
         lift();
         wait(ScrollHint::QuietMs + 30);
-        checkFloor(ScrollHint::Floor);
+        checkFloor(ScrollHint::CoastFloor);
         wait(ScrollHint::CoastMs - ScrollHint::QuietMs + 30);
         checkFloor(0);
         drag();
@@ -102,6 +102,23 @@ int main(int argc, char **argv)
         hint.reset();
         checkFloor(0);
         if (supported) {
+            drag();
+            check(change(211));
+            lift();
+            checkFloor(211);
+            check(change(0));
+            drag();
+            lift();
+            check(change(213));
+            hint.reset();
+            checkFloor(213);
+            check(change(0));
+            drag();
+            lift();
+            drag();
+            checkFloor(ScrollHint::Floor);
+            hint.reset();
+            checkFloor(0);
             check(change(123));
             drag();
             checkFloor(123);
