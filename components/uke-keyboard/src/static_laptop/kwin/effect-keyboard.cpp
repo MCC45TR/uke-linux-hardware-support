@@ -5,6 +5,8 @@
 #include <input.h>
 #include <touch_input.h>
 #include "shortcut-contacts.h"
+#include "scroll-hint.h"
+#include <wayland/clientconnection.h>
 #include <input_event.h>
 #include <inputmethod.h>
 #include <inputpanelv1window.h>
@@ -134,7 +136,9 @@ public:
         connect(text, &KWin::TextInputV2Interface::enabledChanged, this, &EffectKeyboard::forgetSearch);
         connect(seat, &KWin::SeatInterface::focusedTextInputSurfaceChanged, this, &EffectKeyboard::forgetSearch);
         connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, &EffectKeyboard::schedule);
+        connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, [this] { scroll.reset(); });
         connect(KWin::effects, &KWin::EffectsHandler::screenAboutToLock, this, [this] {
+            scroll.reset();
             releaseExit();
             forgetSearch();
             clearGrid();
@@ -159,6 +163,7 @@ public:
         connect(workspace, &KWin::Workspace::outputsChanged, this, &EffectKeyboard::schedule);
         connect(workspace, &KWin::Workspace::activeOutputChanged, this, &EffectKeyboard::schedule);
         const auto watchActive = [this](KWin::Window *window) {
+            scroll.reset();
             disconnect(fullscreenWatch);
             if (window) {
                 fullscreenWatch = connect(window, &KWin::Window::fullScreenChanged, this, &EffectKeyboard::schedule);
@@ -179,6 +184,7 @@ public:
         connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::visibleChanged, this, &EffectKeyboard::schedule);
         watchPanel();
         connect(KWin::kwinApp()->session(), &KWin::Session::activeChanged, this, [this] {
+            scroll.reset();
             releaseExit();
             schedule();
         });
@@ -200,12 +206,25 @@ public:
     // after the lock filter and before desktop drag and popup handling.
     bool touchDown(KWin::TouchDownEvent *event) override
     {
+        scroll.reset();
         auto *server = KWin::waylandServer();
-        if (!server || server->isScreenLocked() || !server->inputMethodConnection()
+        if (!server || server->isScreenLocked()
             || KWin::effects->activeFullScreenEffect() || !KWin::kwinApp()->session()->isActive()) {
             return false;
         }
         auto *window = KWin::input()->findToplevel(event->pos);
+        // Match the compositor's own peer credentials, never an app id
+        // supplied by a client. Do not intercept or synthesize any input.
+        if (window && window == KWin::Workspace::self()->activeWindow() && window->surface()
+            && !server->seat()->isTouchSequence()) {
+            auto *client = window->surface()->client();
+            if (client && client->userId() == getuid()
+                && client->executablePath() == QLatin1String("/usr/bin/systemsettings")) {
+                scroll.begin(event->id, event->pos, client->processId());
+            }
+        }
+        if (!server->inputMethodConnection())
+            return false;
         if (searchWindow) {
             const auto distance = QLineF(event->pos, searchPosition).length();
             const auto cursor = KWin::kwinApp()->inputMethod()->cursorRectangle();
@@ -235,6 +254,7 @@ public:
 
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
+        scroll.move(event->id, event->pos, QGuiApplication::styleHints()->startDragDistance());
         if (searchWindow && searchId == event->id
             && QLineF(event->pos, touchStart).length() >= QGuiApplication::styleHints()->startDragDistance()) {
             forgetSearch();
@@ -250,6 +270,7 @@ public:
 
     bool touchUp(KWin::TouchUpEvent *event) override
     {
+        scroll.lift(event->id);
         if (searchWindow && searchId == event->id) {
             const auto duration = event->time - downTime;
             auto *method = KWin::kwinApp()->inputMethod();
@@ -272,6 +293,7 @@ public:
 
     bool touchCancel() override
     {
+        scroll.reset();
         forgetSearch();
         keyboardTouches.clear();
         return false;
@@ -806,6 +828,7 @@ private:
     }
 
     BeforeShortcut beforeShortcut;
+    ScrollHint scroll;
     AfterShortcut afterShortcut{beforeShortcut.contacts};
     QQmlComponent component;
     QPointer<QQuickItem> grid;

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "static_laptop/kwin/scroll-hint.h"
+#include <QCoreApplication>
+#include <QEventLoop>
+#include <cstdlib>
+#include <cstdio>
+#include <sys/wait.h>
+
+static void check(bool ok)
+{
+    if (!ok)
+        std::abort();
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    const pid_t child = fork();
+    if (!child) {
+        alarm(5);
+        pause();
+        _exit(0);
+    }
+    check(child > 1);
+    auto read = [&] {
+        sched_attr state{};
+        check(sched_getattr(child, &state, sizeof(state), 0) == 0);
+        return state;
+    };
+    auto change = [&](unsigned floor) {
+        auto state = read();
+        state.sched_flags = SCHED_FLAG_KEEP_ALL | SCHED_FLAG_UTIL_CLAMP_MIN;
+        state.sched_util_min = floor;
+        return sched_setattr(child, &state, 0) == 0;
+    };
+    // Builders may deny scheduler hints. In that case the filter must
+    // leave the task untouched, including on destruction.
+    const auto before = read();
+    const bool supported = before.sched_util_min == 0 && change(ScrollHint::Floor);
+    if (supported)
+        check(change(0));
+    auto checkFloor = [&](unsigned floor) {
+        const auto state = read();
+        check(state.sched_util_min == (supported ? floor : before.sched_util_min));
+        check(state.sched_nice == before.sched_nice && state.sched_policy == before.sched_policy);
+        check(state.sched_util_max == before.sched_util_max);
+    };
+    {
+        ScrollHint hint;
+        auto drag = [&] {
+            hint.begin(7, {}, child);
+            hint.move(7, {2, -20}, 10);
+        };
+        hint.begin(7, {}, child);
+        hint.move(7, {0, 9}, 10);
+        hint.move(8, {0, 20}, 10);
+        checkFloor(0);
+        hint.move(7, {15, 1}, 10);
+        hint.move(7, {15, 30}, 10);
+        checkFloor(0);
+        drag();
+        checkFloor(ScrollHint::Floor);
+        hint.reset();
+        checkFloor(0);
+        drag();
+        hint.lift(7);
+        checkFloor(ScrollHint::Floor);
+        QEventLoop loop;
+        QTimer::singleShot(ScrollHint::QuietMs + 100, &loop, &QEventLoop::quit);
+        loop.exec();
+        checkFloor(0);
+        drag();
+        QTimer::singleShot(ScrollHint::QuietMs + 100, &loop, &QEventLoop::quit);
+        loop.exec();
+        checkFloor(0);
+        hint.move(7, {3, -40}, 10);
+        checkFloor(ScrollHint::Floor);
+        hint.reset();
+        checkFloor(0);
+        if (supported) {
+            check(change(123));
+            drag();
+            checkFloor(123);
+            check(change(0));
+            drag();
+            check(change(222));
+            hint.reset();
+            checkFloor(222);
+            check(change(0));
+        }
+        drag();
+    }
+    checkFloor(0);
+    kill(child, SIGTERM);
+    check(waitpid(child, nullptr, 0) == child);
+    std::printf("Scroll scheduling test passed (scheduler support %d)\n", supported);
+}
