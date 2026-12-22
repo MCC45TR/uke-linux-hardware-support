@@ -14,6 +14,7 @@ repository files manually during an update.
 
 - [Terminal interface](docs/guides/terminal-interface.md)
 - [Command line](docs/guides/command-line.md)
+- [Hexagon HTP launcher and offload checks](tools/npu/README.md)
 - [Rear-camera measurements and autofocus](docs/rear-camera-api.md)
 - [Charging](docs/guides/charging.md), [display and docks](docs/guides/display-and-docks.md), [sensors](docs/guides/sensors.md)
 - [Update channels](docs/guides/update-channels.md) and [boot layout](docs/guides/boot-layout.md)

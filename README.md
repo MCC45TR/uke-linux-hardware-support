@@ -48,6 +48,7 @@ uke-linux-hardware-support/
 | Boot, updates and recovery | [Boot](components/uke-boot/), [OrangeFox](components/uke-orangefox-packaging/), [image tooling](components/uke-image-tools-packaging/) |
 | Uke applications | [Keyboard](components/uke-keyboard/), [Plasma Camera](components/uke-plasma-camera/), [Plasma Keyboard Custom](components/uke-plasma-keyboard-custom/) |
 | Device controls | [Control](components/uke-control/), [GTK](components/uke-control-gtk/), [Qt](components/uke-control-qt/) |
+| Hexagon NPU | [Uke Control HTP tools and checks](components/uke-control/tools/npu/README.md) |
 | Runtime and sensors | [Platform runtime](components/uke-platform-runtime/), [sensors](components/uke-sensors/), [NFC and infrared](components/uke-nfc-ir/) |
 | Desktop | [Integration](components/uke-desktop-integration/), [packaging](components/uke-desktop-packaging/), [desktop selection](components/uke-desktop-metas/), [Plasma settings](components/plasma-uke-kcm/) |
 | Firmware and provenance | [Xiaomi firmware](components/xiaomi-uke-firmware/), [hardware provenance](components/uke-hardware-provenance/) |

@@ -218,6 +218,8 @@ check-copr-trigger:
 build/test-sensor-proxy: tests/sensor-proxy.cpp src/sensors.cpp src/front-color.cpp | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(LDFLAGS) $< src/front-color.cpp $(shell pkg-config --libs libsystemd) -o $@
 validate:
+	for script in tools/npu/*.sh; do test -x "$$script"; bash -n "$$script"; done
+	tools/npu/test-htp.sh
 	test -s src/backend.cpp -a -s src/diagnostics.cpp -a -s packaging/uke-control.spec
 	test '$(version)' = "$$(awk '/^Version:/ {print $$2}' packaging/uke-control.spec)"
 	cmp shared/ssc-discovery.cpp ../uke-sensors/src/ssc-discovery.cpp
