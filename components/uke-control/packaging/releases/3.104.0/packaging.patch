@@ -1,0 +1,77 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.103.0
++%global uke_control_version 3.104.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -663,6 +663,8 @@
+ Source9954: ukectl-kernel-recovery.patch
+ Source9955: ukectl-monitor-posture.patch
+ Source9956: ukectl-update-progress.patch
++Source9957: ukectl-array.patch
++Source9958: uke-array.rs
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1679,7 +1681,9 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9954})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9955})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9956})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9957})
+ %build
++rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+     cd %{_builddir}/uke-mi-fc2
+@@ -1696,8 +1700,8 @@
+ )
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE181} %{build_ldflags} -o %{_builddir}/uke-psi-background
+ echo 9f0f1e39ef164ac62c88a788d0aad6c850cd90dc7dc50ceeead6e8d398c201a0 "%{SOURCE155}" | sha256sum -c --strict
+-echo 86094cb500b74e4fabbbc4ce45d6982cac6c265e02346d033f82634d11801c68 "%{SOURCE156}" | sha256sum -c --strict
+-echo 5ee39ea1bda8b54f007a09bdf46e6590db7cb64c10fe49c70a40f8da5c896bd1 "%{SOURCE157}" | sha256sum -c --strict
++echo 5848514c2b71daa44179328f9051d92ec73797859ce1935ae657b4027a0d5dff "%{SOURCE156}" | sha256sum -c --strict
++echo da8a335c9a42c12beb3ee15573d254847ba7c6652486978c7ce2d787da3d429b "%{SOURCE157}" | sha256sum -c --strict
+ echo cf779090996b5be4d7abc6f153582a9775b701aefe5b14d77a86c1aded617401 "%{SOURCE158}" | sha256sum -c --strict
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=2 -C panic=abort %{SOURCE155} -o %{_builddir}/libwireplumber-module-uke-microphone-policy.so
+ echo 89ec9adee0719bce5bf171cdd6e2b055a8cc2594180b4188b52ce454a51cb3d7 "%{SOURCE153}" | sha256sum -c --strict
+@@ -2329,6 +2333,7 @@
+ # Activation is reserved for an explicitly marked fresh Plasma image.
+ test ! -e %{buildroot}/etc/uke-control/first-setup-cdc
+ # UKE_SETUP_CDC23_INSTALL_END
++install -Dm755 %{_builddir}/libuke_array.so %{buildroot}%{_libdir}/ladspa/libuke_array.so
+ install -Dm644 %{SOURCE156} %{buildroot}%{_datadir}/wireplumber/scripts/uke-microphone.lua
+ install -Dm755 %{_builddir}/libwireplumber-module-uke-microphone-policy.so %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so
+ install -Dm644 %{SOURCE157} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/96-uke-microphone-policy.conf
+@@ -2778,6 +2783,8 @@
+ %{buildroot}%{_bindir}/uke-fex-vulkan --help | grep -F -- "--workdir"
+ cmp %{SOURCE163} %{buildroot}%{_datadir}/uke-control/compat/fex-native-vulkan.json
+ jq -e '.Config.Env == "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/freedreno_icd.x86_64.json" and .ThunksDB == {Vulkan:0, WaylandClient:0, drm:0}' %{SOURCE163}
++rustc --edition=2021 --test -O %{SOURCE9958} -o %{_builddir}/uke-array-test
++%{_builddir}/uke-array-test
+ rustc --edition=2021 --test %{SOURCE155} -o %{_builddir}/wireplumber-microphone-test
+ %{_builddir}/wireplumber-microphone-test
+ bash %{SOURCE158} %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so %{_libdir}/wireplumber-0.5
+@@ -5800,6 +5807,7 @@
+ %{_datadir}/polkit-1/actions/org.senemos.uke.update-status.policy
+ %license work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/LICENSE work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/shared/recovery/LICENSE-APACHE-2.0
+ %doc work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/README.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/CHANGELOG.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/CHARGING.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/DISPLAY.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/CHANNELS.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/SENSORS.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/DESKTOP.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/HARDWARE.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/DIAGNOSTIC.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/RESIZE.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/LIGHTS.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/CLI.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/BOOT-LAYOUT.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/OVERVIEW.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/REVIEW-2026-10-30.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/TUI.md work/uke-control/uke-control-2.8.1/work/uke-control/uke-control-2.8.1/MICROPHONE.md
++%{_libdir}/ladspa/libuke_array.so
+ /usr/share/wireplumber/scripts/uke-microphone.lua
+ %{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so
+ /usr/share/wireplumber/wireplumber.conf.d/96-uke-microphone-policy.conf
+@@ -5952,6 +5960,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.104.0-1
++- Steer communication audio across the internal array and adapt to ambient noise.
++- Enable digital speech gain by default and provide paired video and passive ADC3 inputs.
++
+ * Tue Dec 22 2026 Uke Linux Maintainers - 3.103.0-1
+ - Show live terminal progress during update preparation and verification.
+ - Group the interactive package review by action and keep redirected output unchanged.

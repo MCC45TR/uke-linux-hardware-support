@@ -1,0 +1,92 @@
+--- a/src/microphone.rs
++++ b/src/microphone.rs
+@@ -10,7 +10,7 @@
+ const SELECTION: &str = "uke.microphone.selection";
+ const PROCESSING: &str = "uke.microphone.processing";
+ const AGC: &str = "uke.microphone.agc";
+-const EFFECTS: &[&str] = &["aec", "ns", "hpf", "agc"];
++const EFFECTS: &[&str] = &["aec", "ns", "hpf", "agc", "beamforming", "ambient"];
+ 
+ fn parse(data: &[u8]) -> Result<Value, String> {
+     if data.len() > 4 * 1024 * 1024 { return Err("Microphone snapshot exceeds its size limit".into()); }
+@@ -41,7 +41,9 @@
+     {
+         return Ok(false);
+     }
+-    let positions = parse(props["audio.position"].as_str().unwrap_or("[]").as_bytes())?;
++    let text = props["audio.position"].as_str().unwrap_or("");
++    if text.split_ascii_whitespace().eq(["[", "AUX0", "AUX1", "AUX2", "AUX3", "]"]) { return Ok(true); }
++    let positions = parse(text.as_bytes()).unwrap_or(Value::Null);
+     Ok(positions == json!(["AUX0", "AUX1", "AUX2", "AUX3"]))
+ }
+ 
+@@ -142,6 +144,7 @@
+     let available = supported && backend && result["processing_policy_available"] == true;
+     for effect in EFFECTS.iter().copied() {
+         let requested = available && matches!(result["processing_profile"].as_str(), Some("calls" | "all"))
++            && (!matches!(effect, "beamforming" | "ambient") || result["selection"] == "auto")
+             && (effect != "agc" || result["agc_requested"] == true);
+         let enabled = paths.iter().any(|path| path["physical_route_verified"] == true && path["state"] == "running"
+             && path["effects_configured"].as_str().is_some_and(|effects| effects.split(',').any(|item| item == effect))
+@@ -221,7 +224,7 @@
+             save(AGC, json!(enabled), "WirePlumber refused the digital AGC preference").map_err(failed)?;
+         }
+         [operation, ..] if matches!(operation.to_str(), Some("processing" | "profile")) => {
+-            return Err(failed("Unsupported processing option; beamforming and automatic acoustic profiles remain unavailable".into()));
++            return Err(failed("Use processing select calls|all|off or processing agc on|off".into()));
+         }
+         _ => return Err(usage("expected microphone status|list|streams|select ID|processing status|processing select off|calls|all|processing agc off|on")),
+     }
+@@ -238,6 +241,8 @@
+             "alsa.components":"mic:uke-4ch-v4 kernel:7.3.6-39-unstable","alsa.card_name":"POCO-Pad-X1",
+             "audio.position":"[\"AUX0\",\"AUX1\",\"AUX2\",\"AUX3\"]"});
+         assert!(admitted_array(&provider).unwrap());
++        provider["audio.position"] = json!("[ AUX0 AUX1 AUX2 AUX3 ]");
++        assert!(admitted_array(&provider).unwrap());
+         provider["alsa.components"] = json!("mic:uke-4ch-v4 kernel:7.3.6-39-unstable extra");
+         assert!(!admitted_array(&provider).unwrap());
+         assert!(!kernel_marker("mic:uke-4ch-v4 kernel:7.3-39"));
+--- a/src/microphone_engine.rs
++++ b/src/microphone_engine.rs
+@@ -178,7 +178,7 @@
+     let args = [
+         DictItem { key: c"webrtc.high_pass_filter".as_ptr(), value: c"true".as_ptr() },
+         DictItem { key: c"webrtc.noise_suppression".as_ptr(), value: c"true".as_ptr() },
+-        DictItem { key: c"webrtc.gain_control".as_ptr(), value: c"false".as_ptr() },
++        DictItem { key: c"webrtc.gain_control".as_ptr(), value: c"true".as_ptr() },
+     ];
+     let dict = Dict { flags: 0, length: args.len() as u32, items: args.as_ptr() };
+     let mut capture = RawAudio::new(&[MONO]);
+--- a/src/microphone_graph.rs
++++ b/src/microphone_graph.rs
+@@ -123,6 +123,30 @@
+                     if let Some(mic) = props(port)["audio.channel"].as_str().and_then(physical) { microphones.insert(mic); }
+                 }
+                 verified = links.len() == 1 && microphones.len() == 1 && microphones.contains(expected.as_str());
++                // The echo canceller consumes one mono port from our array filter.
++                // Follow that edge and require four distinct, correctly paired AUX links.
++                if expected == "array" && engine == "webrtc" && links.len() == 1 {
++                    let upstream = number(&links[0]["info"]["output-node-id"]);
++                    if let Some(beam) = self.nodes.get(&upstream).map(|n| props(n))
++                        .filter(|p| p["uke.microphone.processing"] == "beam"
++                            && p["uke.microphone.stage"] == "source" && yes(&p["uke.microphone.internal"]))
++                    {
++                        let upstream_path = text(&beam["uke.microphone.path"]);
++                        if let Some(input) = self.stages.get(&upstream_path)
++                            .filter(|s| !s.ambiguous).and_then(|s| s.capture)
++                        {
++                            let ports = self.inputs(input);
++                            verified = raw != 0 && ports.len() == 4 && ports.iter().all(|link| {
++                                let info = &link["info"];
++                                let from = props(self.ports[&number(&info["output-port-id"])]);
++                                let to = props(self.ports[&number(&info["input-port-id"])]);
++                                number(&info["output-node-id"]) == raw && from["audio.channel"] == to["audio.channel"]
++                                    && from["audio.channel"].as_str().and_then(physical)
++                                        .is_some_and(|mic| microphones.insert(mic))
++                            });
++                        }
++                    }
++                }
+             }
+             if let Some(reference) = stages.reference.filter(|&id| id != 0) {
+                 for link in self.inputs(reference) {
