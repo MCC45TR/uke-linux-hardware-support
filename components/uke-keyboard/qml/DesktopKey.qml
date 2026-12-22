@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic as Controls
-import QtQuick.Controls.impl as ControlImpl
 import QtQuick.Shapes
 
 Controls.Control {
@@ -111,13 +110,12 @@ Controls.Control {
             elide: Text.ElideRight
             color: key.held ? key.palette.highlightedText : key.palette.buttonText
         }
-        ControlImpl.ColorImage {
+        KeyboardIcon {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -tip.height / 2
             width: Math.min(20, Math.floor((parent.height - tip.height) * 0.68), Math.floor(parent.width * 0.68))
             height: width
-            source: key.symbol
-            sourceSize: Qt.size(width, height)
+            fallback: key.symbol
             color: key.held ? key.palette.highlightedText : key.palette.buttonText
         }
     }

@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.28.0
+Version:        6.37.6
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -10,10 +10,13 @@ Source2:        %{name}-dictation-model.tar.gz
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  gcc-c++
+BuildRequires:  hunspell
+BuildRequires:  hunspell-en-US
 BuildRequires:  libepoxy-devel
 BuildRequires:  libdrm-devel
 BuildRequires:  pkgconfig(egl)
 BuildRequires:  lld
+BuildRequires:  binutils
 BuildRequires:  qt6-linguist
 BuildRequires:  diffutils
 BuildRequires:  qt6-qtbase-private-devel
@@ -88,6 +91,7 @@ bash packaging/build-kwin-static-pointer.sh target/kwin-extension
 cargo build -j2 --release --frozen --features dictation --bin uke-keyboard-dictation
 
 %install
+install -Dpm0644 packaging/50-uke-keyboard.conf %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 bash packaging/build-translations.sh "%{buildroot}%{_datadir}/%{name}/i18n"
 install -Dpm0644 packaging/72-uke-keyboard-mouse.rules %{buildroot}%{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
 install -Dpm0755 target/release/%{name} %{buildroot}%{_bindir}/%{name}
@@ -101,7 +105,8 @@ for model in config.json tokenizer.json model.gguf model-tr.gguf melfilters.byte
 done
 install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
 install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
-install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey}.qml %{buildroot}%{_datadir}/%{name}/
+install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey,KeyboardIcon}.qml %{buildroot}%{_datadir}/%{name}/
+install -Dpm0644 qml/GridSearch.qml %{buildroot}%{_datadir}/%{name}/GridSearch.qml
 install -Dpm0644 qml/EffectKeyboardSurface.qml %{buildroot}%{_datadir}/%{name}/EffectKeyboardSurface.qml
 install -Dpm0644 qml/BackgroundBlur.qml %{buildroot}%{_datadir}/%{name}/BackgroundBlur.qml
 install -Dpm0644 qml/FloatingKeyboard.qml %{buildroot}%{_datadir}/%{name}/FloatingKeyboard.qml
@@ -115,6 +120,7 @@ install -Dpm0644 qml/LanguagePicker.qml %{buildroot}%{_datadir}/%{name}/Language
 install -Dpm0644 qml/ClipboardKeys.qml %{buildroot}%{_datadir}/%{name}/ClipboardKeys.qml
 install -Dpm0644 qml/ClipboardGallery.qml %{buildroot}%{_datadir}/%{name}/ClipboardGallery.qml
 install -Dpm0644 qml/ClipboardPicker.qml %{buildroot}%{_datadir}/%{name}/ClipboardPicker.qml
+install -Dpm0644 qml/ClipboardShare.qml %{buildroot}%{_datadir}/%{name}/ClipboardShare.qml
 install -Dpm0644 qml/GamepadNavigation.qml %{buildroot}%{_datadir}/%{name}/GamepadNavigation.qml
 install -Dpm0644 qml/PlasmaPreferences.qml %{buildroot}%{_datadir}/%{name}/PlasmaPreferences.qml
 install -Dpm0644 qml/KeyFeedback.qml %{buildroot}%{_datadir}/%{name}/KeyFeedback.qml
@@ -125,6 +131,7 @@ sox -D -n -c 1 -r 16000 -b 16 %{buildroot}%{_datadir}/%{name}/key-feedback.wav \
     synth 0.024 sine 930 fade 0.002 0.024 0.019 vol 0.09
 install -Dpm0644 qml/GlideGesture.qml %{buildroot}%{_datadir}/%{name}/GlideGesture.qml
 install -Dpm0644 qml/GlideChoices.qml %{buildroot}%{_datadir}/%{name}/GlideChoices.qml
+install -Dpm0644 qml/TouchSuggestions.qml %{buildroot}%{_datadir}/%{name}/TouchSuggestions.qml
 install -Dpm0644 qml/VoiceButton.qml %{buildroot}%{_datadir}/%{name}/VoiceButton.qml
 install -Dpm0644 qml/SuggestionBar.qml %{buildroot}%{_datadir}/%{name}/SuggestionBar.qml
 install -pm0644 qml/EmojiView.qml qml/EmojiPane.qml qml/EmojiLayout.qml qml/EmojiCatalog.qml %{buildroot}%{_datadir}/%{name}/
@@ -137,9 +144,24 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
+g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
+target/test-shortcut-contacts
+# The input filter must leave client scheduling to the kernel.
+nm -D --undefined-only target/kwin-extension/uke_effect_keyboard.so > target/effect-imports
+if grep -E ' (sched_setattr|sched_setscheduler|sched_setaffinity|setpriority)(@|$)' target/effect-imports; then
+    exit 1
+fi
+grep -A5 "^    InputTarget {" qml/KeyboardPanel.qml | grep -Fx "        parent: panel.hostWindow.contentItem"
 qt_gui="$(pkg-config --variable=includedir Qt6Gui)/QtGui/$(pkg-config --modversion Qt6Gui)/QtGui"
 g++ -fPIC -std=c++20 -Isrc -I"$qt_gui" tests/key-contacts.cpp -o target/test-key-contacts $(pkg-config --cflags --libs Qt6Quick Qt6Test)
-for scale in 1 1.5 2.5; do
+echo '{"screens":[{"name":"DP-1","width":2648,"height":1490,"dpr":2}]}' >target/panel-screen.json
+echo '{"screens":[{"name":"DSI-1","width":1208,"height":806,"dpr":2},{"name":"DP-1","x":1208,"y":0,"width":2648,"height":1490,"dpr":2}]}' >target/panel-dual.json
+for scale in 1 1.25 1.45 1.5 2 2.25 2.5 2.65; do
+    for output in DSI-1 DP-1; do
+        QT_QPA_PLATFORM="offscreen:configfile=$PWD/target/panel-dual.json" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" UKE_TEST_OUTPUT="$output" UKE_TEST_LEASE=1 target/test-key-contacts
+    done
+    QT_QPA_PLATFORM="offscreen:configfile=$PWD/target/panel-screen.json" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" UKE_TEST_LEASE=1 target/test-key-contacts
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" target/test-key-contacts
 done
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
@@ -161,6 +183,7 @@ done
 test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 
 %files
+%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/
 %{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
 %license LICENSE dictation/LICENSE-Apache-2.0 protocols/COPYING.LGPL-2.1 protocols/COPYING.MIT-CMU src/static_laptop/kwin/COPYING qml/icons/TUX-LICENSE
 %{_bindir}/%{name}
@@ -184,6 +207,111 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Tue Dec 22 2026 Uke Maintainers - 6.37.6-1
+- Avoid duplicate touch hit tests and remove application scheduling hints.
+
+* Tue Dec 22 2026 Uke Maintainers - 6.37.5-1
+- Keep the existing short scroll hint when repaints repeatedly fall behind.
+
+* Tue Dec 22 2026 Uke Maintainers - 6.37.4-1
+- Reduce the System Settings hint after release and skip redundant touch and panel work.
+
+* Tue Dec 22 2026 Uke Maintainers - 6.37.3-1
+- Keep the System Settings scroll hint active through short kinetic repaints.
+
+* Tue Dec 22 2026 Uke Maintainers - 6.37.2-1
+- Reduce pauses during vertical touch scrolling in Plasma System Settings.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.37.1-1
+- Return spelling dictionary memory to the system after a typing pause.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.37.0-1
+- Predict the next word locally, space accepted suggestions and animate fixed-width slots.
+- Stabilize text rendering while typing.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.36.1-1
+- Restore static panel on activity, select Uke at Plasma Login and slide out on focus loss.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.36.0-1
+- Offer optional on-device word completion and Hunspell spelling suggestions for touch typing.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.35.3-1
+- Keep extra fingers in a workspace gesture from reaching the focused application.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.35.2-1
+- Stabilize dock height, symbol layout and slide blur, correct Backspace and update defaults.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.35.1-1
+- Keep key symbols distinct when an icon theme provides only a generic keyboard.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.35.0-1
+- Reopen the dock on new editor focus, follow the icon theme and show Tab and Ctrl in terminals.
+
+* Mon Dec 21 2026 Uke Maintainers - 6.34.4-1
+- Map relayed key contacts using the output containing each point.
+- Check the two-screen layout with either output as the panel screen.
+
+* Sun Dec 20 2026 Uke Maintainers - 6.34.3-1
+- Keep the input target on the keyboard window when leasing the touch deck.
+- Accept all standard cancel shortcuts in the static keyboard dialog.
+
+* Sun Dec 20 2026 Uke Maintainers - 6.34.2-1
+- Keep static keyboard touches aligned when the external display is scaled.
+
+* Fri Dec 18 2026 Uke Maintainers - 6.34.1-1
+- Allow confirmed manual use of the internal keyboard panel in new Plasma sessions.
+* Thu Dec 17 2026 Uke Maintainers - 6.34.0-1
+- Accept a guarded request for the tablet keyboard from Plasma quick settings.
+
+* Tue Dec 15 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.33.0-1
+- Use a downward swipe in the locked keyboard and PIN pad.
+- Preserve reopening after an unsuccessful dismissal.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.32.1-1
+- Show quick emoji before loading categories and reclaim free pages after hiding.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.32.0-1
+- Share selected clipboard text with a paired KDE Connect device after confirmation.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.6-1
+- Align the keyboard with fullscreen applications and restore the desktop panel margins on exit.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.5-1
+- Cancel word swipes when the editor replaces text or the selection changes.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.4-1
+- Limit unused allocator arenas and avoid repeated work on text updates.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.3-1
+- Deliver a single key per mouse click when the glide handler is active.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.2-1
+- Fix key taps and holds at fractional Wayland display scales. Avoid reserving full height before the first slide frame.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.1-1
+- Keep window clearance and blur in sync with dock travel. Make the privacy icon passive and protect field transitions.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.31.0-1
+- Preserve dictionary spelling for names and abbreviations in suggestions and glide typing.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.30.0-1
+- Add optional clipboard history cleanup after inactivity and keep keyboard pins.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.3-1
+- Allow a longer recovery gap only after repeated brief contact interruptions.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.2-1
+- Keep the hinted character selected on a stationary long press until a drag begins.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.1-1
+- Prevent repeated key events during brief contact loss while typing with two fingers.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.29.0-1
+- Restore touch activation after a KRunner click and route Grid search to Overview.
+
+* Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.28.1-1
+- Drain queued touch packets before finalizing overdue key timers.
+
 * Sun Dec 13 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 6.28.0-1
 - Resolve ambiguous key boundaries from initial contact motion and keep adjacent taps distinct.
 

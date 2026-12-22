@@ -137,12 +137,12 @@ Window {
             id: contact
             enabled: tablet.protection
             acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus | PointerDevice.Mouse
-            onActiveChanged: if (active) saver.dimmed = false
+            onActiveChanged: if (active) saver.wake()
         }
         Timer {
             id: idle
             objectName: "panel-idle"
-            running: tablet.protection && !contact.active && !saver.dimmed
+            running: tablet.protection && !saver.sleeping && !contact.active && !saver.dimmed
             interval: 120000
             onTriggered: saver.dimmed = true
         }
@@ -154,9 +154,26 @@ Window {
             color: "black"
             property bool dimmed: false
             property int phase: 0
-            opacity: dimmed ? 0.74 : 0
+            property bool sleeping: false
+            function wake() {
+                dimmed = false
+                phase = 0
+                if (idle.running)
+                    idle.restart()
+            }
+            Connections {
+                target: tablet.nativePanel
+                function onPanelActivity() { saver.wake() }
+                function onPanelSleepingChanged(asleep) {
+                    saver.sleeping = asleep
+                    saver.wake()
+                }
+            }
+            opacity: sleeping ? 1 : dimmed ? fade : 0
+            property real fade: 0
+            onDimmedChanged: if (dimmed) shadeIn.restart()
+            NumberAnimation { id: shadeIn; target: saver; property: "fade"; from: 0; to: 0.74; duration: 420 }
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: saver.dimmed ? 420 : 90 } }
             Timer {
                 running: saver.dimmed
                 interval: 60000
@@ -181,6 +198,7 @@ Window {
                 Controls.ToolButton {
                     objectName: "leave-static-keyboard"
                     text: qsTr("Normal keyboard")
+                    icon.name: "input-keyboard-virtual"
                     icon.source: "icons/keyboard-dock.svg"
                     focusPolicy: Qt.NoFocus
                     onClicked: tablet.normalRequested()
@@ -218,14 +236,16 @@ Window {
                     id: settingsButton
                     objectName: "static-settings"
                     Accessible.name: qsTr("Settings")
+                    icon.name: "configure"
                     icon.source: "icons/settings.svg"
                     display: Controls.AbstractButton.IconOnly
                     focusPolicy: Qt.NoFocus
                     onClicked: tablet.settingsRequested()
                     onPressAndHold: tablet.optionsRequested(this)
-                    Image {
+                    KeyboardIcon {
                         visible: tablet.privateTyping && !tablet.touchLayout
-                        source: "icons/private-typing.svg"
+                        fallback: "icons/private-typing.svg"
+                        color: palette.buttonText
                         width: 14
                         height: width
                         anchors.top: parent.top

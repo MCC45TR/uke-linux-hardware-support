@@ -10,7 +10,7 @@ fn main() -> ExitCode {
             if argument == "--check-panel-renderer" {
                 return match uke_keyboard::check_panel_renderer() {
                     Ok(()) => {
-                        println!("Uke DMA-BUF: two 3200x2136 targets, orientation and colors verified");
+                        println!("Uke DMA-BUF: two 3200x2136 targets, orientation, colors and touch mapping verified");
                         ExitCode::SUCCESS
                     }
                     Err(error) => {
@@ -46,6 +46,13 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // Limit allocator arenas in this process before Qt creates its worker
+    // threads. With transparent huge pages each sparse arena can keep an
+    // entire large page resident after the keyboard is dismissed.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+    }
     // These are process-local settings applied before Qt starts any threads.
     let style_modules = Path::new("/usr/share/uke-plasma-keyboard-rs/plasma-style");
     let existing_imports = std::env::var_os("QML_IMPORT_PATH").unwrap_or_default();

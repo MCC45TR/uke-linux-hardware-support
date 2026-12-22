@@ -126,6 +126,7 @@ Window {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 36
                     Layout.fillHeight: true
+                    icon.name: "transform-move"
                     icon.source: "icons/drag.svg"
                     Accessible.name: qsTr("Drag to move keyboard")
                     focusPolicy: Qt.NoFocus
@@ -153,6 +154,7 @@ Window {
                     objectName: "resize-floating-keyboard"
                     Layout.fillHeight: true
                     implicitWidth: 40
+                    icon.name: "transform-scale"
                     icon.source: "icons/resize-width.svg"
                     Accessible.name: qsTr("Drag to resize keyboard")
                     focusPolicy: Qt.NoFocus
@@ -189,6 +191,7 @@ Window {
                 Controls.ToolButton {
                     Layout.fillHeight: true
                     visible: floating.desktop
+                    icon.name: "configure"
                     icon.source: "icons/settings.svg"
                     Accessible.name: qsTr("PC keyboard settings")
                     focusPolicy: Qt.NoFocus
@@ -199,6 +202,7 @@ Window {
                     objectName: "floating-options"
                     Layout.fillHeight: true
                     readonly property bool protectedLayout: floating.privateTyping && floating.desktop
+                    icon.name: protectedLayout ? "object-locked" : "configure"
                     icon.source: protectedLayout ? "icons/private-typing.svg" : "icons/settings.svg"
                     Accessible.name: protectedLayout ? qsTr("Private typing · Keyboard options") : qsTr("Keyboard options")
                     Controls.ToolTip.text: Accessible.name
@@ -209,6 +213,7 @@ Window {
                 Controls.ToolButton {
                     objectName: "dock-floating-keyboard"
                     Layout.fillHeight: true
+                    icon.name: "input-keyboard-virtual"
                     icon.source: "icons/keyboard-dock.svg"
                     Accessible.name: qsTr("Dock keyboard")
                     focusPolicy: Qt.NoFocus

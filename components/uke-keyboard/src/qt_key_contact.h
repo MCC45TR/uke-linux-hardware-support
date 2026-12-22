@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-#pragma once
+#ifndef UKE_KEYBOARD_QT_KEY_CONTACT_H
+#define UKE_KEYBOARD_QT_KEY_CONTACT_H
 #include "qt_key_boundary.h"
+#include "qt_input_scale.h"
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
@@ -9,8 +12,17 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <qpa/qwindowsysteminterface.h>
+#include <utility>
 
 namespace uke {
+
+// Keep rapidly changing key and suggestion labels out of the shared
+// distance-field glyph atlas. Set the default before loading the QML scene.
+inline void useNativeKeyText() {
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+}
+
+
 // A digitizer can briefly lose a stationary finger and assign a new tracking
 // ID. Keep one Qt contact through that gap, before either keyboard starts its
 // hold/repeat timers. No per-frame polling and no filtering of touchpad starts.
@@ -27,51 +39,75 @@ class KeyContacts final : public QObject {
         QInputDevice::Capability::Position, 16, 0};
     QHash<int, int> ids;
     int serial = 0;
+    QElapsedTimer armed;
     QTimer sample;
     KeyBoundary edge;
     Point initial;
     ulong started = 0;
     QTimer grace;
     Point pending;
+    QList<Point> peers;
+    ulong frameTime = 0;
     QPointF last;
     ulong lifted = 0;
     Qt::KeyboardModifiers mods{};
-    static constexpr int gapMs = 36;
+    static constexpr int normalGapMs = 36;
+    int gapMs = normalGapMs;
+    int resumedContact = -1;
+    ulong resumedAt = 0;
+
+    // A stalled GUI can wake up with both Wayland packets and an overdue
+    // timeout ready. Give the dispatcher one turn to drain those packets.
+    // Only the original device timestamps decide if the contacts match.
+    bool drainIfLate(QTimer &timer, int limit) {
+        if (timer.interval() != limit || armed.elapsed() <= limit)
+            return false;
+        timer.start(1);
+        return true;
+    }
 
     QQuickItem *layout() const {
         return keys->property("contactLayout").value<QQuickItem *>();
     }
 
-    bool distinctKeys(QPointF next) const {
+    bool distinctKeys(QPointF previous, QPointF next) const {
         auto *root = layout();
-        auto *a = KeyBoundary::keyAt(root, last);
+        auto *a = KeyBoundary::keyAt(root, previous);
         auto *b = KeyBoundary::keyAt(root, next);
         // Jitter right on the seam must not break a hold. Two definite
         // interior hits on opposite sides must not merge into one tap.
         return a && b && a != b
-            && KeyBoundary::box(a).adjusted(3, 3, -3, -3).contains(last)
+            && KeyBoundary::box(a).adjusted(3, 3, -3, -3).contains(previous)
             && KeyBoundary::box(b).adjusted(3, 3, -3, -3).contains(next);
     }
 
+
     void deliverStart(QPointF position) {
         sample.stop();
-        if (!window || !edge.low || !edge.high || !source || !layout()
+        if (!keys->property("joinKeyContacts").toBool() || !window || !edge.low || !edge.high || !source || !layout()
             || !edge.low->isVisible() || !edge.high->isVisible()
             || !edge.low->isEnabled() || !edge.high->isEnabled()) {
             cancel();
             return;
         }
         auto down = initial;
-        down.area.translate(edge.correction(position) * window->devicePixelRatio());
+        down.area.translate(edge.correction(position) * keyInputScale(*window));
         edge = {};
         Qpa::handleTouchEvent<Sync>(window, started, &relay, {down}, mods);
     }
 
     void finish() {
+        if (!keys->property("joinKeyContacts").toBool()) {
+            cancel();
+            return;
+        }
         grace.stop();
-        source.clear();
+        if (ids.isEmpty())
+            source.clear();
+        auto frame = std::exchange(peers, {});
+        frame.append(pending);
         if (window)
-            Qpa::handleTouchEvent<Sync>(window, lifted, &relay, {pending}, mods);
+            Qpa::handleTouchEvent<Sync>(window, frameTime, &relay, frame, mods);
     }
 
     void cancel() {
@@ -81,6 +117,8 @@ class KeyContacts final : public QObject {
         sample.stop();
         edge = {};
         grace.stop();
+        peers.clear();
+        resumedContact = -1;
         ids.clear();
         source.clear();
         if (window && !deferred)
@@ -108,6 +146,12 @@ class KeyContacts final : public QObject {
         auto *device = touch->pointingDevice();
         if (!device || device == &relay || device->type() != QInputDevice::DeviceType::TouchScreen)
             return false;
+        if (!keys->property("joinKeyContacts").toBool()) {
+            // Never replay a pending tap when a secure editor takes over.
+            if (source)
+                cancel();
+            return false;
+        }
         if (type == QEvent::TouchCancel || !touch->pointCount()) {
             if (source != device)
                 return false;
@@ -116,29 +160,63 @@ class KeyContacts final : public QObject {
             return true;
         }
         const auto &first = touch->point(0);
-        if (type == QEvent::TouchBegin) {
-            const bool inside = keys->isVisible() && keys->isEnabled()
-                && keys->property("joinKeyContacts").toBool()
-                && keys->contains(keys->mapFromScene(first.position()));
-            if (grace.isActive()) {
-                const auto delta = first.position() - last;
-                if (inside && source == device && touch->pointCount() == 1
-                    && touch->timestamp() - lifted <= gapMs
-                    && QPointF::dotProduct(delta, delta) <= 12 * 12
-                    && !distinctKeys(first.position())) {
-                    grace.stop();
-                    ids.insert(first.id(), pending.id);
-                    event->accept();
-                    return true;
-                }
+        const auto inside = [this](QPointF pos) {
+            return keys->isVisible() && keys->isEnabled()
+                && keys->contains(keys->mapFromScene(pos));
+        };
+        // A second finger can disappear and return in TouchUpdate frames
+        // while the first one remains on the surface. Reuse only the
+        // missing ID, never restart the other finger's hold timer.
+        int resumed = -1;
+        const QEventPoint *down = nullptr, *up = nullptr;
+        int changes = 0;
+        for (const auto &p : touch->points()) {
+            if (p.state() == State::Pressed) {
+                down = &p;
+                ++changes;
+            } else if (p.state() == State::Released) {
+                up = &p;
+                ++changes;
+            }
+        }
+        const auto matches = [&](QPointF previous) {
+            const auto delta = down->position() - previous;
+            return !ids.contains(down->id()) && QPointF::dotProduct(delta, delta) <= 12 * 12
+                && inside(down->position()) && !distinctKeys(previous, down->position());
+        };
+        if (grace.isActive() && source == device) {
+            if (changes == 1 && down && touch->timestamp() - lifted <= gapMs && matches(last)) {
+                grace.stop();
+                peers.clear();
+                resumed = down->id();
+                ids.insert(resumed, pending.id);
+                changes = 0;
+            } else if (changes || touch->timestamp() - lifted > gapMs) {
                 finish();
             }
-            if (!inside || source || touch->pointCount() != 1)
+        }
+        if (type == QEvent::TouchBegin && resumed < 0) {
+            if (source)
                 return false;
+            for (const auto &p : touch->points())
+                if (!inside(p.position()))
+                    return false;
             source = device;
         }
         if (device != source)
             return false;
+
+        if (changes == 2 && down && up && ids.contains(up->id())
+            && inside(up->position()) && matches(up->position())) {
+            resumed = down->id();
+            ids.insert(resumed, ids.take(up->id()));
+            changes = 0;
+        }
+
+        if (resumed >= 0) {
+            resumedContact = ids.value(resumed);
+            resumedAt = touch->timestamp();
+        }
 
         if (sample.isActive()) {
             const bool moved = touch->pointCount() == 1 && first.state() == State::Updated
@@ -149,9 +227,10 @@ class KeyContacts final : public QObject {
                 return true;
             }
         }
-        const auto scale = window->devicePixelRatio();
-        const QPointF origin = window->screen() ? window->screen()->geometry().topLeft() : QPoint();
+        const auto scale = keyInputScale(*window);
         QList<Point> points;
+        int release = -1;
+        bool moved = false;
         for (const auto &p : touch->points()) {
             if (p.state() == State::Pressed && !ids.contains(p.id()))
                 ids.insert(p.id(), serial = (serial + 1) & 0xffffff);
@@ -159,33 +238,71 @@ class KeyContacts final : public QObject {
                 continue;
             Point out;
             out.id = ids.value(p.id());
-            out.state = p.state();
+            out.state = p.id() == resumed ? State::Stationary : p.state();
+            moved |= out.state == State::Updated;
+            if (out.state == State::Released)
+                release = points.size();
             out.pressure = p.pressure();
             out.normalPosition = p.normalizedPosition();
             const auto ellipse = p.ellipseDiameters();
             out.area = QRectF(QPointF(), ellipse.isEmpty() ? QSizeF(4, 4) : ellipse * scale);
-            out.area.moveCenter(origin + (p.globalPosition() - origin) * scale);
+            out.area.moveCenter(keyNativePosition(*window, p.globalPosition(), scale));
             points.append(out);
             if (p.state() == State::Released)
                 ids.remove(p.id());
         }
         event->accept();
+        if (!changes && !moved)
+            return true;
         if (type == QEvent::TouchBegin && points.size() == 1
             && edge.locate(layout(), first.position(), first.ellipseDiameters())) {
             initial = points.first();
             started = touch->timestamp();
             mods = touch->modifiers();
-            sample.start();
+            armed.start();
+            sample.start(KeyBoundary::sampleMs);
             return true;
         }
-        if (type == QEvent::TouchEnd && points.size() == 1 && ids.isEmpty()
-            && points.first().state == State::Released) {
-            pending = points.first();
-            last = first.position();
+        if (release >= 0 && changes == 1 && inside(up->position())) {
+            pending = points.takeAt(release);
+            last = up->position();
             lifted = touch->timestamp();
+            // Only extend a run of lost tracking IDs when a replacement
+            // itself vanishes within two 60 Hz frames. Ordinary presses,
+            // deliberate re-taps and stable holds keep the usual deadline.
+            gapMs = pending.id == resumedContact && lifted - resumedAt <= 33
+                ? 2 * normalGapMs : normalGapMs;
+            resumedContact = -1;
+            armed.start();
+            grace.start(gapMs);
+        }
+        if (grace.isActive()) {
+            // Preserve the full Qt frame on timeout. Other fingers can
+            // still move during the gap without extending its deadline.
+            frameTime = touch->timestamp();
             mods = touch->modifiers();
-            grace.start();
-        } else if (!points.isEmpty()) {
+            peers = points;
+            if (!moved)
+                return true;
+            for (auto &p : peers)
+                p.state = State::Stationary;
+            points.append(pending);
+            points.last().state = State::Stationary;
+        }
+        // Qt Quick can deliver one mixed press/release frame twice to
+        // the same item. End the old contacts before starting new ones.
+        if (release >= 0 && down) {
+            auto closing = points;
+            closing.removeIf([](const Point &p) { return p.state == State::Pressed; });
+            points.removeIf([](const Point &p) { return p.state == State::Released; });
+            for (auto &p : points)
+                if (p.state == State::Updated)
+                    p.state = State::Stationary;
+            Qpa::handleTouchEvent<Sync>(window, touch->timestamp(), &relay, closing, touch->modifiers());
+            if (!source || !window)
+                return true;
+        }
+        if (!points.isEmpty()) {
             if (ids.isEmpty())
                 source.clear();
             Qpa::handleTouchEvent<Sync>(window, touch->timestamp(), &relay, points, touch->modifiers());
@@ -197,12 +314,16 @@ public:
         Qpa::registerInputDevice(&relay);
         sample.setSingleShot(true);
         sample.setTimerType(Qt::PreciseTimer);
-        sample.setInterval(KeyBoundary::sampleMs);
-        connect(&sample, &QTimer::timeout, this, [this] { deliverStart(edge.start); });
+        connect(&sample, &QTimer::timeout, this, [this] {
+            if (!drainIfLate(sample, KeyBoundary::sampleMs))
+                deliverStart(edge.start);
+        });
         grace.setSingleShot(true);
         grace.setTimerType(Qt::PreciseTimer);
-        grace.setInterval(gapMs);
-        connect(&grace, &QTimer::timeout, this, &KeyContacts::finish);
+        connect(&grace, &QTimer::timeout, this, [this] {
+            if (!drainIfLate(grace, gapMs))
+                finish();
+        });
         connect(keys, &QQuickItem::windowChanged, this, &KeyContacts::attach);
         connect(keys, &QQuickItem::visibleChanged, this, [this] {
             if (!keys->isVisible())
@@ -216,3 +337,4 @@ inline void watchKeyContacts(QQuickItem *item) {
         new KeyContacts(item);
 }
 }
+#endif

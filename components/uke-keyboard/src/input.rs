@@ -9,6 +9,7 @@ pub struct Deletion {
     pub length: u32,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct SurroundingText {
     text: String,
     cursor_bytes: usize,
@@ -23,8 +24,17 @@ impl SurroundingText {
         if !text.is_char_boundary(cursor) || !text.is_char_boundary(anchor) {
             return None;
         }
-        let cursor_units = i32::try_from(text[..cursor].encode_utf16().count()).ok()?;
-        let anchor_units = i32::try_from(text[..anchor].encode_utf16().count()).ok()?;
+        // Both Qt offsets share the same prefix. Count it once, including
+        // when the selection is collapsed (the common typing path).
+        let first = cursor.min(anchor);
+        let last = cursor.max(anchor);
+        let start = text[..first].encode_utf16().count();
+        let end = start + text[first..last].encode_utf16().count();
+        let (cursor_units, anchor_units) = if cursor <= anchor {
+            (i32::try_from(start).ok()?, i32::try_from(end).ok()?)
+        } else {
+            (i32::try_from(end).ok()?, i32::try_from(start).ok()?)
+        };
         Some(Self {
             text,
             cursor_bytes: cursor,
@@ -74,6 +84,39 @@ impl SurroundingText {
         (start < line.len()).then_some(&line[start..])
     }
 
+    // Bound work and memory even if a client sends a very long paragraph.
+    #[cfg(feature = "qt-panel")]
+    pub(crate) fn touch_context(&self) -> Option<(&str, &str)> {
+        let prefix = self.word_before_cursor(0)?;
+        let end = self.cursor_bytes - prefix.len();
+        let start = self.text.ceil_char_boundary(end.saturating_sub(512));
+        let history = self.text[start..end].rsplit(['\r', '\n']).next()?;
+        Some((history, prefix))
+    }
+
+    #[cfg(feature = "qt-panel")]
+    pub(crate) fn touch_edit(&self, word: &str) -> Option<(String, i32, i32)> {
+        let (history, prefix) = self.touch_context()?;
+        let word = word.trim();
+        if word.is_empty() || word.chars().any(char::is_control) {
+            return None;
+        }
+        let before = prefix.encode_utf16().count() as i32;
+        let next = self.text[self.cursor_bytes..].chars().next();
+        let mut commit = String::with_capacity(word.len() + 2);
+        if prefix.is_empty() && history.ends_with(['.', ',', '?', '!', ';', ':']) {
+            commit.push(' ');
+        }
+        commit.push_str(word);
+        // Advance over one existing space. Never separate the word from a
+        // following comma, period or other closing punctuation.
+        let replace_space = next == Some(' ');
+        if next.is_none() || replace_space {
+            commit.push(' ');
+        }
+        Some((commit, -before, before + i32::from(replace_space)))
+    }
+
     pub fn word_prefix(&self) -> Option<&str> {
         self.word_before_cursor(2)
     }
@@ -88,10 +131,19 @@ impl SurroundingText {
             return None;
         }
         let before = &self.text[..self.cursor_bytes];
-        let word = before.rsplit(|c: char| !c.is_alphabetic()).next()?;
-        (minimum..=32)
-            .contains(&word.chars().take(33).count())
-            .then_some(word)
+        let mut start = before.len();
+        let mut count = 0;
+        for (offset, ch) in before.char_indices().rev() {
+            if !ch.is_alphabetic() {
+                break;
+            }
+            if count == 32 {
+                return None;
+            }
+            start = offset;
+            count += 1;
+        }
+        (count >= minimum).then_some(&before[start..])
     }
 
     #[cfg(feature = "qt-panel")]
@@ -180,4 +232,22 @@ impl InputContext {
             .filter(|context| context.token == token)
             .and_then(|context| context.serial)
     }
+}
+
+#[cfg(all(test, feature = "qt-panel"))]
+#[test]
+fn touch_spaces_are_atomic_and_preserve_unicode_and_punctuation() {
+    let at = |s: &str, i: u32| SurroundingText::new(s.into(), i, i).unwrap();
+    let tr = at("😊 öğ", 9);
+    assert_eq!(tr.touch_context(), Some(("😊 ", "öğ")));
+    assert_eq!(tr.touch_edit("öğle"), Some(("öğle ".into(), -2, 2)));
+    assert_eq!(tr.replacement(-2, 2), Some(Deletion { index: -4, length: 4 }));
+    assert_eq!(at("hi ", 2).touch_edit("hill"), Some(("hill ".into(), -2, 3)));
+    assert_eq!(at("hi,", 2).touch_edit("hill"), Some(("hill".into(), -2, 2)));
+    assert_eq!(at("hi ", 3).touch_edit("there"), Some(("there ".into(), 0, 0)));
+    assert_eq!(at("hi!", 3).touch_edit("Yes"), Some((" Yes ".into(), 0, 0)));
+    assert_eq!(at("hi", 1).touch_context(), None);
+    assert_eq!(SurroundingText::new("hi".into(), 2, 1).unwrap().touch_context(), None);
+    assert_eq!(at("a", 1).touch_context(), Some(("", "a")));
+    assert_eq!(at("", 0).touch_context(), Some(("", "")));
 }

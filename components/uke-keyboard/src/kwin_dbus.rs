@@ -16,7 +16,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use crate::clipboard;
 use crate::gamepad::{GamepadEvent, Gamepads};
-use crate::glide::{self, Stroke};
+use crate::glide::Stroke;
 use crate::input::FocusToken;
 use crate::layout::{LayoutNames, plasma_locales};
 use crate::physical_keyboard::KeyboardMonitor;
@@ -40,6 +40,37 @@ const PLASMA_CONFIG: &str = "org.kde.kconfig.notify";
 const PLASMA_KEYBOARD_CONFIG: &str = "/plasmakeyboardrc";
 pub(crate) const TIMEOUT: Duration = Duration::from_millis(400);
 
+#[derive(Default)]
+struct IdleReclaim {
+    visible: bool,
+    deadline: Option<Instant>,
+}
+
+pub(crate) fn release_free_pages() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: glibc's allocator synchronizes its own arenas.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+impl IdleReclaim {
+    fn update(&mut self, visible: bool, now: Instant) {
+        if self.visible != visible {
+            self.visible = visible;
+            self.deadline = (!visible).then(|| now + Duration::from_secs(2));
+        }
+    }
+
+    fn take_due(&mut self, now: Instant, pressure: bool) -> bool {
+        if pressure || self.deadline.is_some_and(|due| due <= now) {
+            self.deadline = None;
+            return true;
+        }
+        false
+    }
+}
+
 pub(crate) enum PanelRequest {
     Refresh(FocusToken),
     Open(FocusToken),
@@ -48,6 +79,7 @@ pub(crate) enum PanelRequest {
     DismissDock(FocusToken),
     RecoverLockDock(FocusToken),
     Vibrate(u32),
+    PanelActivity,
     RefreshPresentation,
     DesktopHints(u32),
     StaticDisplayChanged,
@@ -71,6 +103,8 @@ pub(crate) enum PanelRequest {
         query: String,
     },
     CloseClipboard(u32),
+    ClipboardExpiry(u32),
+    SurfaceInUse(bool),
     ChangeClipboard {
         request: u32,
         revision: u32,
@@ -120,6 +154,8 @@ pub(crate) enum PanelUpdate {
     GamepadActive(bool),
     GamepadInput(FocusToken, GamepadEvent),
     ClipboardLoaded(ClipboardView),
+    ShareTargets(u32, u32, u32, Vec<String>, String),
+    ShareResult(u32, u32, u32, bool),
     ClipboardImages(u32, u32, Vec<(String, u32, u32)>),
     ClipboardFiltered(u32, u32, String, Vec<(usize, String)>),
     GlideAlternatives(u32, Vec<String>),
@@ -139,6 +175,8 @@ pub(crate) enum PanelUpdate {
 }
 
 pub(crate) enum ClipboardAction {
+    ShareTargets(u32, u32),
+    ShareText(u32, u32),
     PreviewImages,
     TogglePin(u32),
     ClearHistory,
@@ -157,6 +195,7 @@ pub(crate) struct ClipboardView {
 }
 
 struct ClipboardSnapshot {
+    offer: Option<crate::clipboard_share::Offer>,
     request: u32,
     revision: u32,
     editor: TextEditor,
@@ -188,7 +227,7 @@ impl ClipboardSnapshot {
             request: self.request,
             revision: self.revision,
             available: self.available || !self.pins.is_empty(),
-            can_clear: self.available && !self.history.is_empty(),
+            can_clear: self.available && (!self.history.is_empty() || !self.images.is_empty()),
             pinned_count: self.pins.len() as u32,
             has_images: !self.images.is_empty(),
             previews: self
@@ -199,7 +238,16 @@ impl ClipboardSnapshot {
         }
     }
 
+    fn cleared_view(&mut self) -> ClipboardView {
+        self.offer = None;
+        self.history.clear();
+        self.images.clear();
+        self.revision = self.revision.wrapping_add(1);
+        self.view(false)
+    }
+
     fn toggle_pin(&mut self, row: usize) -> bool {
+        self.offer = None;
         if row < self.pins.len() {
             self.pins.remove(row);
             return true;
@@ -289,6 +337,8 @@ pub(crate) fn start(
             let mut dock_requests = DockRequests::default();
             let mut lock_retry: Option<(FocusToken, Instant)> = None;
             let mut clipboard: Option<ClipboardSnapshot> = None;
+            let mut expiry = clipboard::Expiry::default();
+            let mut reclaim = IdleReclaim::default();
             let mut glide_result: Option<GlideResult> = None;
             let mut voice: Option<voice::Process> = None;
             if let Some(connection) = &bus {
@@ -309,6 +359,10 @@ pub(crate) fn start(
                 ) {
                     publish(update);
                 }
+                if session.available {
+                    static_available = true;
+                    publish(PanelUpdate::StaticAvailable(true));
+                }
             }
             loop {
                 let Ok(ready) = wait(
@@ -323,6 +377,8 @@ pub(crate) fn start(
                         .map(|(_, deadline)| deadline)
                         .into_iter()
                         .chain(lock_probe.deadline)
+                        .chain(expiry.deadline)
+                        .chain(reclaim.deadline)
                         .min(),
                 ) else {
                     break;
@@ -373,6 +429,7 @@ pub(crate) fn start(
                         .is_err()
                 {
                     bus = None;
+                    expiry = clipboard::Expiry::default();
                     suggestions = Suggestions::default();
                     lock_probe = LockProbe::default();
                     static_unlocked = false;
@@ -390,7 +447,8 @@ pub(crate) fn start(
                 }
                 if let Some(connection) = &bus {
                     let (changed, locked, activation_changed) = dispatch_messages(
-                        connection, &mut locales, &input, &mut dock_requests, &publish,
+                        connection, &mut locales, &input, &mut dock_requests, &mut expiry, &publish,
+                        || static_session.as_mut().is_some_and(|s| s.request_entry(keyboard)),
                     );
                     refresh_presentation |= changed;
                     retry_open |= activation_changed;
@@ -430,6 +488,10 @@ pub(crate) fn start(
                     break;
                 }
                 for request in receiver.try_iter() {
+                    if let PanelRequest::SurfaceInUse(visible) = request {
+                        reclaim.update(visible, Instant::now());
+                        continue;
+                    }
                     if let PanelRequest::ConfigurePad(enabled) = request {
                         if let Some(session) = &mut static_session {
                             session.configure_pad(enabled);
@@ -495,6 +557,12 @@ pub(crate) fn start(
                             refresh_layouts(connection, &mut locales, &layout_changed);
                             refresh_presentation = true;
                         }
+                    }
+                    if let PanelRequest::ClipboardExpiry(minutes) = request {
+                        if let Some(connection) = &bus && !*GREETER {
+                            expiry.configure(connection, minutes);
+                        }
+                        continue;
                     }
                     if let PanelRequest::BeginVoice { editor, locale } = request {
                         if voice.is_none() {
@@ -584,6 +652,28 @@ pub(crate) fn start(
                             && clipboard_eligible(bus, &input, &physical, snapshot.editor)
                         {
                             match action {
+                                ClipboardAction::ShareTargets(token, row) => {
+                                    snapshot.offer = None;
+                                    let Some(text) = snapshot.entries().nth(row as usize).cloned() else {
+                                        continue;
+                                    };
+                                    let offer = crate::clipboard_share::Offer::load(bus, token, row as usize);
+                                    if clipboard_eligible(bus, &input, &physical, snapshot.editor) {
+                                        let labels = offer.as_ref().map_or_else(Vec::new, |o| o.labels());
+                                        snapshot.offer = offer;
+                                        publish(PanelUpdate::ShareTargets(request, revision, token, labels, text));
+                                    }
+                                }
+                                ClipboardAction::ShareText(token, index) => {
+                                    let sent = snapshot.offer.take().is_some_and(|offer| {
+                                        offer.token == token && snapshot.entries().nth(offer.row).is_some_and(|text| {
+                                            offer.submit(bus, index, text, || {
+                                                clipboard_eligible(bus, &input, &physical, snapshot.editor)
+                                            })
+                                        })
+                                    });
+                                    publish(PanelUpdate::ShareResult(request, revision, token, sent));
+                                }
                                 ClipboardAction::PreviewImages => {
                                     let images = clipboard::history(bus)
                                         .filter(|now| now.images == snapshot.images && now.text == snapshot.history)
@@ -602,10 +692,7 @@ pub(crate) fn start(
                                 ClipboardAction::ClearHistory
                                     if snapshot.available && clipboard::clear_history(bus) =>
                                 {
-                                    snapshot.history.clear();
-                                    snapshot.images.clear();
-                                    snapshot.revision = snapshot.revision.wrapping_add(1);
-                                    publish(PanelUpdate::ClipboardLoaded(snapshot.view(false)));
+                                    publish(PanelUpdate::ClipboardLoaded(snapshot.cleared_view()));
                                 }
                                 _ => (),
                             }
@@ -626,12 +713,7 @@ pub(crate) fn start(
                             && !physical.load(Ordering::Acquire)
                             && matches!(session_lock_state(connection), Ok((false,)))
                         {
-                            let turkish = crate::suggestions::language(&locale) == Some("tr_TR");
-                            let words = stroke
-                                .candidates(suggestions.words(&locale))
-                                .into_iter()
-                                .map(|word| glide::display_word(&word, turkish, shift, caps))
-                                .collect();
+                            let words = stroke.candidates(suggestions.words(&locale), shift, caps);
                             if matches!(session_lock_state(connection), Ok((false,))) {
                                 glide_result =
                                     commit_glide(&input, &physical, request, editor, words);
@@ -669,6 +751,12 @@ pub(crate) fn start(
                             }
                         } else if matches!(request, PanelRequest::RefreshPresentation) {
                             refresh_presentation = true;
+                        } else if matches!(request, PanelRequest::PanelActivity) {
+                            if !*GREETER && static_unlocked
+                                && let Ok(message) = Message::new_signal(CONTROL_PATH, CONTROL_INTERFACE, "PanelActivity")
+                            {
+                                let _ = connection.channel().send(message);
+                            }
                         } else if let PanelRequest::Vibrate(milliseconds) = request {
                             if let Ok(message) = Message::new_method_call(
                                 "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback",
@@ -682,7 +770,7 @@ pub(crate) fn start(
                                 let _ = connection.channel().send(message);
                             }
                         } else if let PanelRequest::RecoverLockDock(focus) = request {
-                            if !dock_requests.dismissed && dock_requests.recovered != Some(focus)
+                            if !dock_requests.blocks(focus) && dock_requests.recovered != Some(focus)
                                 && !floating.load(Ordering::Acquire)
                                 && !physical.load(Ordering::Acquire)
                                 && matches!(session_lock_state(connection), Ok((true,)))
@@ -695,26 +783,20 @@ pub(crate) fn start(
                                 lock_retry = Some((focus, Instant::now() + Duration::from_millis(150)));
                             }
                         } else {
-                            if let PanelRequest::DismissDock(focus) = &request
-                                && is_current(&input, *focus, true)
-                            {
-                                dock_requests.dismissed = true;
-                                dock_requests.recovered = None;
-                                lock_retry = None;
-                            }
-                            if dock_requests.dismissed && matches!(request, PanelRequest::Open(_) | PanelRequest::OpenDock(_) | PanelRequest::OpenTools(_)) {
-                                continue;
-                            }
                             if matches!(request, PanelRequest::Open(_) | PanelRequest::OpenDock(_))
                             {
                                 refresh_presentation = true;
                             }
                             if !static_session.as_ref().is_some_and(StaticSession::active) {
-                                let _ = send_request(&proxy, &input, &physical, &floating, request);
+                                let _ = send_request(&proxy, &input, &physical, &floating, request, &mut dock_requests);
+                                if dock_requests.dismissed.is_some() {
+                                    lock_retry = None;
+                                }
                             }
                         }
                         if !connection.channel().is_connected() {
                             bus = None;
+                            expiry = clipboard::Expiry::default();
                             lock_probe = LockProbe::default();
                             static_unlocked = false;
                             revoke_desktop_input(&input);
@@ -731,6 +813,11 @@ pub(crate) fn start(
                         }
                     }
                 }
+                // Drain any reopen event before returning free pages. Keep
+                // live Qt objects and the dictionary warm across short hides.
+                if reclaim.take_due(Instant::now(), ready.memory_pressure) {
+                    release_free_pages();
+                }
                 if let Some(connection) = &bus {
                     if lock_probe.deadline.is_some_and(|due| Instant::now() >= due) {
                         let active = session_lock_state(connection).ok().map(|(active,)| active);
@@ -741,9 +828,14 @@ pub(crate) fn start(
                             refresh_presentation = true;
                         }
                     }
+                    let due = expiry.deadline.is_some_and(|t| Instant::now() >= t);
+                    let confirmed = due && static_unlocked
+                        && matches!(session_lock_state(connection), Ok((false,)));
+                    let expiring = due && expiry.pause_if_due(connection);
                     // Blocking method replies can also leave signals queued.
                     let (changed, locked, activation_changed) = dispatch_messages(
-                        connection, &mut locales, &input, &mut dock_requests, &publish,
+                        connection, &mut locales, &input, &mut dock_requests, &mut expiry, &publish,
+                        || static_session.as_mut().is_some_and(|s| s.request_entry(keyboard)),
                     );
                     refresh_presentation |= changed;
                     retry_open |= activation_changed;
@@ -757,6 +849,11 @@ pub(crate) fn start(
                         glide_result = None;
                         gamepads.release();
                         clear_voice(&mut voice, &publish);
+                    }
+                    if expiring && expiry.finish(connection, confirmed && static_unlocked)
+                        && let Some(snapshot) = &mut clipboard
+                    {
+                        publish(PanelUpdate::ClipboardLoaded(snapshot.cleared_view()));
                     }
                 }
                 if let Some(session) = &mut static_session
@@ -782,7 +879,7 @@ pub(crate) fn start(
                     publish(PanelUpdate::StaticAvailable(available));
                 }
                 if let Some(connection) = &bus {
-                    if retry_open && !dock_requests.dismissed
+                    if retry_open
                         && !static_session.as_ref().is_some_and(StaticSession::active)
                         && let Some(focus) = input.upgrade().and_then(|input| {
                             let input = input.lock().ok()?;
@@ -795,7 +892,7 @@ pub(crate) fn start(
                             PanelRequest::Open(focus)
                         };
                         let proxy = connection.with_proxy(SERVICE, PATH, TIMEOUT);
-                        let _ = send_request(&proxy, &input, &physical, &floating, request);
+                        let _ = send_request(&proxy, &input, &physical, &floating, request, &mut dock_requests);
                     }
                     if refresh_presentation {
                         refresh_dock_output(connection, &mut dock_output, &publish);
@@ -819,7 +916,7 @@ pub(crate) fn start(
                 {
                     lock_retry = None;
                     if let Some(connection) = &bus
-                        && !dock_requests.dismissed && dock_requests.recovered == Some(focus)
+                        && !dock_requests.blocks(focus) && dock_requests.recovered == Some(focus)
                         && !physical.load(Ordering::Acquire)
                         && !floating.load(Ordering::Acquire)
                         && is_current(&input, focus, true)
@@ -1110,6 +1207,34 @@ impl LockProbe {
 }
 
 #[cfg(test)]
+mod reclaim_tests {
+    use super::*;
+
+    #[test]
+    fn idle_reclaim_is_one_shot_and_reopening_cancels_it() {
+        let now = Instant::now();
+        let later = now + Duration::from_secs(2);
+        let mut reclaim = IdleReclaim::default();
+        reclaim.update(false, now);
+        assert_eq!(reclaim.deadline, None);
+        reclaim.update(true, now);
+        reclaim.update(false, now);
+        assert!(!reclaim.take_due(now, false));
+        reclaim.update(true, later);
+        assert!(!reclaim.take_due(later, false));
+        reclaim.update(false, later);
+        let due = later + Duration::from_secs(2);
+        reclaim.update(false, due);
+        assert!(reclaim.take_due(due, false));
+        assert!(!reclaim.take_due(due, false));
+        reclaim.update(true, due);
+        reclaim.update(false, due);
+        assert!(reclaim.take_due(due, true));
+        assert_eq!(reclaim.deadline, None);
+    }
+}
+
+#[cfg(test)]
 mod lock_probe_tests {
     use super::*;
 
@@ -1171,6 +1296,7 @@ fn read_clipboard(
     let available = history.is_some();
     let history = history.unwrap_or_default();
     eligible().then_some(ClipboardSnapshot {
+        offer: None,
         request,
         revision: 0,
         editor,
@@ -1520,13 +1646,44 @@ fn refresh_layouts(
     }
 }
 
-// A renewed text context is not a request to undo a manual hide. KWin
-// can still show its mapped panel on a field tap or an explicit show button.
-// The same rule applies in the desktop, effects, and lock screen.
+// A desktop dismissal belongs to one activation. The locker can create a
+// new context without a tap during authentication, so let KWin reopen it.
+enum Dismissal {
+    Editor(FocusToken),
+    LockScreen,
+}
+
 #[derive(Default)]
 struct DockRequests {
-    dismissed: bool,
+    dismissed: Option<Dismissal>,
     recovered: Option<FocusToken>,
+}
+
+impl DockRequests {
+    fn blocks(&self, focus: FocusToken) -> bool {
+        match self.dismissed {
+            Some(Dismissal::Editor(previous)) => previous == focus,
+            Some(Dismissal::LockScreen) => true,
+            None => false,
+        }
+    }
+}
+
+#[test]
+fn dismissal_expires_on_new_desktop_focus_but_not_lock_recovery() {
+    let mut input = crate::input::InputContext::default();
+    let first = input.activate();
+    let mut dock = DockRequests::default();
+    dock.dismissed = Some(Dismissal::Editor(first));
+    input.set_serial(first, 2);
+    assert!(dock.blocks(first));
+    input.deactivate(first);
+    let next = input.activate();
+    assert!(!dock.blocks(next));
+    dock.dismissed = Some(Dismissal::LockScreen);
+    assert!(dock.blocks(input.activate()));
+    dock.dismissed = None;
+    assert!(!dock.blocks(next));
 }
 
 fn dispatch_messages(
@@ -1534,7 +1691,9 @@ fn dispatch_messages(
     locales: &mut Vec<Option<&'static str>>,
     input: &Weak<Mutex<KWinInput>>,
     dock_requests: &mut DockRequests,
+    expiry: &mut clipboard::Expiry,
     publish: &impl Fn(PanelUpdate),
+    mut request_static: impl FnMut() -> bool,
 ) -> (bool, Option<bool>, bool) {
     let mut refresh = false;
     let mut refresh_mirror = false;
@@ -1542,6 +1701,7 @@ fn dispatch_messages(
     let mut activation_changed = false;
     let mut index = None;
     while let Some(signal) = bus.channel().pop_message() {
+        expiry.observe(&signal);
         if let Some(interface) = signal.interface() {
             if interface == "org.kde.PlasmaShell"
                 && signal.msg_type() == dbus::MessageType::Signal
@@ -1549,6 +1709,23 @@ fn dispatch_messages(
                 && matches!(signal.read1::<u32>(), Ok(0))
             {
                 publish(PanelUpdate::WallpaperChanged);
+                continue;
+            }
+            if interface == CONTROL_INTERFACE
+                && signal.msg_type() == dbus::MessageType::MethodCall
+                && signal.path().is_some_and(|path| path == CONTROL_PATH)
+                && signal.member().is_some_and(|member| member == "RequestStatic")
+            {
+                // This requests the same invitation as the keyboard menu.
+                // The actual lease still requires a fresh admission and confirmation.
+                let accepted = signal.iter_init().arg_type() == dbus::arg::ArgType::Invalid
+                    && !*GREETER && session_locked != Some(true)
+                    && input.upgrade().is_some_and(|input| input.lock().is_ok_and(|state| {
+                        state.active_output("DSI-1") && state.active_output("DP-1")
+                    }))
+                    && matches!(session_lock_state(bus), Ok((false,)))
+                    && request_static();
+                let _ = bus.channel().send(signal.method_return().append1(accepted));
                 continue;
             }
             if interface == CONTROL_INTERFACE
@@ -1669,7 +1846,7 @@ fn dispatch_messages(
                     let visible = panel_visible(bus);
                     dock_requests.recovered = None;
                     if visible {
-                        dock_requests.dismissed = false;
+                        dock_requests.dismissed = None;
                     }
                     publish(PanelUpdate::DockVisibility(visible));
                     refresh_mirror = true;
@@ -1765,7 +1942,14 @@ fn send_request(
     physical: &AtomicBool,
     floating: &AtomicBool,
     request: PanelRequest,
+    dock: &mut DockRequests,
 ) -> Result<(), dbus::Error> {
+    // Apply the same rule to queued requests and D-Bus activation retries.
+    match &request {
+        PanelRequest::Open(focus) | PanelRequest::OpenDock(focus) | PanelRequest::OpenTools(focus)
+            if dock.blocks(*focus) => return Ok(()),
+        _ => (),
+    }
     let current = match &request {
         PanelRequest::Refresh(focus) => is_current(input, *focus, false),
         PanelRequest::Open(focus)
@@ -1791,8 +1975,24 @@ fn send_request(
         PanelRequest::Refresh(focus) if is_current(input, focus, false) => {
             proxy.set(INTERFACE, "active", true)
         }
-        PanelRequest::DismissDock(focus) if is_current(input, focus, true) => {
-            proxy.set(INTERFACE, "active", false)
+        PanelRequest::DismissDock(focus)
+            if !floating.load(Ordering::Acquire)
+                && !physical.load(Ordering::Acquire)
+                && is_current(input, focus, true) =>
+        {
+            // A stale focus or a failed D-Bus call must not suppress recovery.
+            let dismissal = if desktop_unlocked(proxy.connection) {
+                Dismissal::Editor(focus)
+            } else {
+                Dismissal::LockScreen
+            };
+            if !is_current(input, focus, true) {
+                return Ok(());
+            }
+            proxy.set(INTERFACE, "active", false)?;
+            dock.dismissed = Some(dismissal);
+            dock.recovered = None;
+            Ok(())
         }
         PanelRequest::Open(focus)
             if prop_cast::<bool>(&properties, "visible") == Some(&false)

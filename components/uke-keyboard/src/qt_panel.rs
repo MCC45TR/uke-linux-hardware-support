@@ -59,6 +59,11 @@ mod ffi {
     unsafe extern "C++" {
         include!("QtCore/QThread");
         include!("QtGui/QGuiApplication");
+        include!("QtGui/QIcon");
+        type QIcon;
+        #[Self = "QIcon"]
+        #[rust_name = "has_theme_icon"]
+        fn hasThemeIcon(name: &QString) -> bool;
         include!("QtGui/QInputMethod");
         include!("QtGui/QInputMethodEvent");
         include!("QtGui/QKeyEvent");
@@ -71,6 +76,8 @@ mod ffi {
         #[namespace = "uke"]
         fn clipboardImageIds(path: &QString, statement: &QString) -> QStringList;
         include!("qt_key_contact.h");
+        #[namespace = "uke"]
+        fn useNativeKeyText();
         #[namespace = "uke"]
         unsafe fn watchKeyContacts(item: *mut QQuickItem);
         include!("qt_lease.h");
@@ -220,6 +227,14 @@ mod ffi {
             height: i32,
         ) -> bool;
 
+        #[qinvokable]
+        #[cxx_name = "hasThemeIcon"]
+        fn has_theme_icon(self: &NativePanel, name: &QString) -> bool;
+
+        #[qsignal]
+        #[cxx_name = "terminalContextChanged"]
+        fn terminal_context_changed(self: Pin<&mut NativePanel>, terminal: bool);
+
         #[qsignal]
         #[cxx_name = "blurCapabilityChanged"]
         fn blur_capability_changed(self: Pin<&mut NativePanel>, available: bool);
@@ -255,6 +270,10 @@ mod ffi {
         #[qinvokable]
         #[cxx_name = "previewErase"]
         fn preview_erase(self: &NativePanel, steps: u32) -> QString;
+
+        #[qinvokable]
+        #[cxx_name = "refreshErase"]
+        fn refresh_erase(self: &NativePanel) -> bool;
 
         #[qinvokable]
         #[cxx_name = "finishErase"]
@@ -374,6 +393,14 @@ mod ffi {
         fn static_output_changed(self: Pin<&mut NativePanel>, name: QString);
 
         #[qsignal]
+        #[cxx_name = "panelActivity"]
+        fn panel_activity(self: Pin<&mut NativePanel>);
+
+        #[qsignal]
+        #[cxx_name = "panelSleepingChanged"]
+        fn panel_sleeping_changed(self: Pin<&mut NativePanel>, asleep: bool);
+
+        #[qsignal]
         #[cxx_name = "panelBrightnessChanged"]
         fn panel_brightness_changed(self: Pin<&mut NativePanel>, value: i32);
 
@@ -477,6 +504,29 @@ mod ffi {
         fn preview_clipboard_images(self: &NativePanel, request: u32, revision: u32);
 
         #[qsignal]
+        #[cxx_name = "shareTargets"]
+        fn share_targets(
+            self: Pin<&mut NativePanel>,
+            request: u32,
+            revision: u32,
+            token: u32,
+            labels: QStringList,
+            text: QString,
+        );
+
+        #[qsignal]
+        #[cxx_name = "shareResult"]
+        fn share_result(self: Pin<&mut NativePanel>, request: u32, revision: u32, token: u32, sent: bool);
+
+        #[qinvokable]
+        #[cxx_name = "listShareTargets"]
+        fn list_share_targets(self: &NativePanel, request: u32, revision: u32, token: u32, row: u32);
+
+        #[qinvokable]
+        #[cxx_name = "shareClipboardText"]
+        fn share_clipboard_text(self: &NativePanel, request: u32, revision: u32, token: u32, index: u32);
+
+        #[qsignal]
         #[cxx_name = "clipboardFiltered"]
         fn clipboard_filtered(
             self: Pin<&mut NativePanel>,
@@ -494,6 +544,14 @@ mod ffi {
         #[qsignal]
         #[cxx_name = "clipboardPinsSaved"]
         fn clipboard_pins_saved(self: Pin<&mut NativePanel>, request: u32, pins: QStringList);
+
+        #[qinvokable]
+        #[cxx_name = "configureClipboardExpiry"]
+        fn configure_clipboard_expiry(self: &NativePanel, minutes: u32);
+
+        #[qinvokable]
+        #[cxx_name = "setSurfaceInUse"]
+        fn set_surface_in_use(self: &NativePanel, active: bool);
 
         #[qinvokable]
         #[cxx_name = "readClipboard"]
@@ -589,8 +647,12 @@ mod ffi {
         fn set_dictionary_locale(self: &NativePanel, locale: &QString);
 
         #[qinvokable]
+        #[cxx_name = "setTouchSuggestions"]
+        fn set_touch_suggestions(self: Pin<&mut NativePanel>, enabled: bool);
+
+        #[qinvokable]
         #[cxx_name = "suggestWords"]
-        fn suggest_words(self: &NativePanel, locale: &QString, prefix: &QString);
+        fn suggest_words(self: Pin<&mut NativePanel>, locale: &QString, prefix: &QString, limit: i32);
 
         #[qinvokable]
         #[cxx_name = "beginToolKey"]
@@ -611,6 +673,10 @@ mod ffi {
         #[qinvokable]
         #[cxx_name = "openDock"]
         fn open_dock(self: &NativePanel);
+
+        #[qinvokable]
+        #[cxx_name = "setSlideRegion"]
+        fn set_slide_region(self: &NativePanel, width: i32, height: i32, top: i32);
 
         #[qinvokable]
         #[cxx_name = "beginSlide"]
@@ -780,7 +846,10 @@ pub struct NativePanelRust {
     pending_key: Option<FocusToken>,
     pending_slide: Option<FocusToken>,
     pending_shortcut: Option<FocusToken>,
-    pending_tool: Option<(FocusToken, String)>,
+    spelling: Option<std::sync::mpsc::Sender<crate::spelling::Request>>,
+    spelling_generation: u64,
+    displayed_context: Option<(FocusToken, String)>,
+    pending_tool: Option<(FocusToken, String, u64)>,
     pending_glide: Option<crate::wayland::TextEditor>,
     pending_shift_drag: Option<FocusToken>,
     pending_erase: Option<(crate::wayland::TextEditor, i32)>,
@@ -843,6 +912,10 @@ impl ffi::NativePanel {
             .input
             .lock()
             .is_ok_and(|mut input| input.set_window_blur(window as usize, surface, width, height))
+    }
+
+    fn has_theme_icon(&self, name: &QString) -> bool {
+        ffi::QIcon::has_theme_icon(name)
     }
 
     fn unmap_panel(&self) {
@@ -1096,17 +1169,18 @@ impl ffi::NativePanel {
                             }
                         }
                         dedicated::Event::Brightness(value) => panel.panel_brightness_changed(value),
-                        dedicated::Event::Sleep => {
-                            if let Some(host) = panel.as_mut().rust_mut().dedicated.as_mut() {
-                                if let Some(display) = host.display.take()
-                                    && let Err(error) = display.power_down()
-                                {
-                                    eprintln!("Uke DSI power down: {error}");
-                                }
-                                // Return through the broker even on a revoked lease.
-                                let _ = host.signal.shutdown(std::net::Shutdown::Write);
+                        dedicated::Event::Activity => {
+                            panel.as_mut().panel_activity();
+                            if let Some(requests) = panel.session.as_ref().and_then(|s| s.requests.as_ref()) {
+                                requests.send(PanelRequest::PanelActivity);
                             }
-                            panel.normal_keyboard();
+                        }
+                        dedicated::Event::Sleeping(asleep) => {
+                            if asleep && let Some(host) = panel.as_mut().rust_mut().dedicated.as_mut() {
+                                host.scene.pin_mut().contacts(&QByteArray::default());
+                            }
+                            panel.as_mut().panel_sleeping_changed(asleep);
+                            panel.paint_panel_lease();
                         }
                         dedicated::Event::Check => {
                             if let Some(host) = panel.as_mut().rust_mut().dedicated.as_mut() {
@@ -1277,6 +1351,15 @@ impl ffi::NativePanel {
         unsafe { ffi::assign_named_screen(window, screen_name) }
     }
 
+    fn set_slide_region(&self, width: i32, height: i32, top: i32) {
+        if let Some(session) = self.rust().session.as_ref()
+            && let Some(surface) = session.surface.as_ref()
+            && let Ok(mut input) = session.input.lock()
+        {
+            input.set_dock_region(surface, width, height, top);
+        }
+    }
+
     fn begin_slide(mut self: Pin<&mut Self>) {
         let focus = self.rust().session.as_ref().and_then(|session| {
             let mut input = session.input.lock().ok()?;
@@ -1335,44 +1418,100 @@ impl ffi::NativePanel {
         }
     }
 
-    fn suggest_words(&self, locale: &QString, prefix: &QString) {
-        if let Some(requests) = self
-            .rust()
-            .session
-            .as_ref()
-            .and_then(|session| session.requests.as_ref())
+    fn set_touch_suggestions(mut self: Pin<&mut Self>, enabled: bool) {
+        if let Some(session) = &self.rust().session
+            && let Ok(mut input) = session.input.lock()
         {
-            requests.send(PanelRequest::Suggest {
-                locale: locale.to_string(),
-                prefix: prefix.to_string(),
+            input.touch_suggestions = enabled;
+        }
+        if !enabled {
+            let mut state = self.as_mut().rust_mut();
+            state.spelling_generation = state.spelling_generation.wrapping_add(1);
+            state.displayed_context = None;
+            state.spelling = None;
+        }
+    }
+
+    fn suggest_words(mut self: Pin<&mut Self>, locale: &QString, prefix: &QString, limit: i32) {
+        let Some(session) = &self.rust().session else { return };
+        let locale = locale.to_string();
+        let prefix = prefix.to_string();
+        if session.physical_keyboard.load(Ordering::Acquire) {
+            if let Some(requests) = &session.requests {
+                requests.send(PanelRequest::Suggest { locale, prefix });
+            }
+            return;
+        }
+        let context = session.input.lock().ok().and_then(|input| {
+            let (history, word) = input.touch_context()?;
+            let focus = input.current_focus()?;
+            (word == prefix).then(|| (focus, history.to_owned()))
+        });
+        let generation = self.spelling_generation.wrapping_add(1);
+        self.as_mut().rust_mut().spelling_generation = generation;
+        self.as_mut().rust_mut().displayed_context = None;
+        let Some((focus, history)) = context else {
+            self.suggestions_ready(QString::from(locale.as_str()), QString::from(prefix.as_str()), keycap_list(&[]));
+            return;
+        };
+        let limit = limit.clamp(1, 12) as usize;
+        if self.rust().spelling.is_none() {
+            let ui = self.qt_thread();
+            self.as_mut().rust_mut().spelling = crate::spelling::start(move |request, words| {
+                let _ = ui.queue(move |mut panel| {
+                    if panel.spelling_generation != request.generation { return; }
+                    let current = panel.session.as_ref().is_some_and(|session| {
+                        !session.physical_keyboard.load(Ordering::Acquire)
+                            && session.input.lock().is_ok_and(|input| {
+                                input.current_focus() == Some(request.focus)
+                                    && input.touch_context() == Some((&request.history, &request.prefix))
+                            })
+                    });
+                    if current {
+                        panel.as_mut().rust_mut().displayed_context = Some((request.focus, request.history));
+                        panel.suggestions_ready(
+                            QString::from(request.locale.as_str()),
+                            QString::from(request.prefix.as_str()),
+                            keycap_list(&words),
+                        );
+                    }
+                });
             });
+        }
+        if let Some(worker) = &self.rust().spelling {
+            let _ = worker.send(crate::spelling::Request { focus, locale, prefix, history, limit, generation });
         }
     }
 
     fn begin_tool_key(mut self: Pin<&mut Self>, prefix: &QString) {
         self.as_mut().begin_key();
         let mut state = self.as_mut().rust_mut();
-        state.pending_tool = state
-            .pending_key
-            .take()
-            .map(|focus| (focus, prefix.to_string()));
+        let generation = state.spelling_generation;
+        state.pending_tool = state.pending_key.take()
+            .map(|focus| (focus, prefix.to_string(), generation));
     }
 
     fn choose_tool_text(mut self: Pin<&mut Self>, text: &QString) {
-        let Some((focus, prefix)) = self.as_mut().rust_mut().pending_tool.take() else {
+        let Some((focus, prefix, generation)) = self.as_mut().rust_mut().pending_tool.take() else {
             return;
         };
         let Some(session) = self.rust().session.as_ref() else {
             return;
         };
-        if !session.physical_keyboard.load(Ordering::Acquire) {
-            return;
-        }
+        let hardware = session.physical_keyboard.load(Ordering::Acquire);
         let Ok(mut input) = session.input.lock() else {
             return;
         };
         if input.dispatch_pending().is_err() || input.current_focus() != Some(focus) {
             return;
+        }
+        if !hardware {
+            let Some((owner, history)) = &self.displayed_context else { return };
+            if *owner != focus || generation != self.spelling_generation
+                || input.touch_context() != Some((history, &prefix))
+            {
+                return;
+            }
         }
         let Some(editor) = input
             .editor_state()
@@ -1381,7 +1520,11 @@ impl ffi::NativePanel {
             return;
         };
         let text = text.to_string();
-        let sent = if prefix.is_empty() {
+        let sent = if !hardware {
+            let Some((commit, start, length)) = editor.surrounding.and_then(|s| s.touch_edit(&text))
+            else { return };
+            input.edit_text(focus, &commit, "", start, length)
+        } else if prefix.is_empty() {
             input.commit_text(focus, &text)
         } else if editor.surrounding.and_then(|text| text.word_prefix()) == Some(prefix.as_str()) {
             let length = prefix.encode_utf16().count() as i32;
@@ -1415,6 +1558,18 @@ impl ffi::NativePanel {
                     && input.set_private_typing(enabled)
             })
         })
+    }
+
+    fn set_surface_in_use(&self, active: bool) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::SurfaceInUse(active));
+        }
+    }
+
+    fn configure_clipboard_expiry(&self, minutes: u32) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::ClipboardExpiry(minutes));
+        }
     }
 
     fn read_clipboard(&self, request: u32, pins: &QList<QString>) -> bool {
@@ -1590,6 +1745,14 @@ impl ffi::NativePanel {
         self.change_clipboard(request, revision, ClipboardAction::PreviewImages);
     }
 
+    fn list_share_targets(&self, request: u32, revision: u32, token: u32, row: u32) {
+        self.change_clipboard(request, revision, ClipboardAction::ShareTargets(token, row));
+    }
+
+    fn share_clipboard_text(&self, request: u32, revision: u32, token: u32, index: u32) {
+        self.change_clipboard(request, revision, ClipboardAction::ShareText(token, index));
+    }
+
     fn pin_clipboard(&self, request: u32, revision: u32, row: u32) {
         self.change_clipboard(request, revision, ClipboardAction::TogglePin(row));
     }
@@ -1700,9 +1863,7 @@ impl ffi::NativePanel {
             .and_then(|(editor, cursor)| {
                 let mut input = self.rust().session.as_ref()?.input.lock().ok()?;
                 input.dispatch_pending().ok()?;
-                if input.text_editor()? != editor {
-                    return None;
-                }
+                input.watch_erase(editor)?;
                 let text = input.editor_state()?.surrounding?;
                 (text.cursor() == cursor).then_some(())?;
                 Some(QString::from(text.erase_suffix(steps)?))
@@ -1710,8 +1871,21 @@ impl ffi::NativePanel {
             .unwrap_or_default()
     }
 
+    fn refresh_erase(&self) -> bool {
+        self.rust().pending_erase.and_then(|(editor, _)| {
+            let mut input = self.rust().session.as_ref()?.input.lock().ok()?;
+            input.dispatch_pending().ok()?;
+            input.refresh_erase(editor)
+        }).is_some()
+    }
+
     fn cancel_erase(mut self: Pin<&mut Self>) {
-        self.as_mut().rust_mut().pending_erase = None;
+        if self.as_mut().rust_mut().pending_erase.take().is_some()
+            && let Some(session) = &self.rust().session
+            && let Ok(mut input) = session.input.lock()
+        {
+            input.stop_erase();
+        }
     }
 
     fn finish_erase(mut self: Pin<&mut Self>, steps: u32, preview: &QString) -> bool {
@@ -1722,7 +1896,10 @@ impl ffi::NativePanel {
         // text that differs from what was highlighted when the finger lifted.
         self.rust().session.as_ref().is_some_and(|session| {
             session.input.lock().is_ok_and(|mut input| {
-                if input.dispatch_pending().is_err() || input.text_editor() != Some(editor) {
+                let dispatched = input.dispatch_pending().is_ok();
+                if !input.stop_erase() || !dispatched
+                    || input.text_editor().map(|active| active.focus) != Some(editor.focus)
+                {
                     return false;
                 }
                 let Some(text) = input.editor_state().and_then(|state| state.surrounding) else {
@@ -2125,6 +2302,13 @@ unsafe fn attach_window(
                                 }
                             }
                         }
+                        PanelUpdate::ShareTargets(request, revision, token, devices, text) => {
+                            let labels = devices.iter().map(|name| QString::from(name.as_str())).collect();
+                            panel.share_targets(request, revision, token, labels, QString::from(text.as_str()));
+                        }
+                        PanelUpdate::ShareResult(request, revision, token, sent) => {
+                            panel.share_result(request, revision, token, sent);
+                        }
                         PanelUpdate::ClipboardFiltered(request, revision, query, matches) => {
                             let rows = matches.iter()
                                 .map(|(i, _)| QString::from(i.to_string().as_str()))
@@ -2236,9 +2420,10 @@ unsafe fn attach_window(
     let mut previous_privacy = (false, false);
     let mut previous_editor = None;
     let mut previous_glide = None;
-    let mut previous_tools = (false, String::new());
+    let mut previous_tools = (false, String::new(), None::<String>);
     let mut previous_mirrored = false;
     let mut previous_blur = false;
+    let mut previous_terminal = false;
     let fitted = crate::static_laptop::session::fitted();
     let mut previous_static_generation = (0, 0);
     let mut inspected_context = None;
@@ -2261,6 +2446,7 @@ unsafe fn attach_window(
             glide,
             static_generation,
             blur,
+            terminal,
             key_events,
         ) = {
             let Ok(mut input) = pending.lock() else {
@@ -2275,15 +2461,25 @@ unsafe fn attach_window(
                 .zip(state.as_ref())
                 .map(|(focus, state)| (focus, hardware, state.field == FocusedField::Text));
             let allowed = editor.is_some_and(|(_, hardware, text)| hardware && text);
-            let prefix = if allowed {
+            let touch = if !hardware && !session_locked { input.touch_context() } else { None };
+            let history = touch.map(|(history, _)| history);
+            let prefix = if let Some((_, word)) = touch {
+                word
+            } else if allowed {
                 state
                     .and_then(|state| state.surrounding)
                     .and_then(|text| text.word_prefix())
                     .unwrap_or_default()
-                    .to_owned()
             } else {
-                String::new()
+                ""
             };
+            // The dispatcher also runs on animation and idle wakeups. Only
+            // retain a new prefix when the editor actually changes it.
+            let tools_changed = previous_tools.0 != allowed
+                || previous_tools.1 != prefix
+                || previous_tools.2.as_deref() != history
+                || ((hardware || touch.is_some()) && previous_editor != editor);
+            let tools = tools_changed.then(|| (allowed, prefix.to_owned(), history.map(str::to_owned)));
             let labels = input.desktop_keycaps();
             (
                 changed,
@@ -2291,7 +2487,7 @@ unsafe fn attach_window(
                 input.editor_commit(),
                 input.privacy_context(),
                 editor,
-                (allowed, prefix),
+                tools,
                 labels,
                 input.is_mirrored(),
                 input
@@ -2300,6 +2496,7 @@ unsafe fn attach_window(
                     .map(|editor| editor.focus),
                 input.static_display_generation(),
                 input.blur_available(),
+                !session_locked && !hardware && input.terminal_editor(),
                 input.take_navigation_events(),
             )
         };
@@ -2316,6 +2513,10 @@ unsafe fn attach_window(
                     panel.as_mut().navigation_key(key, pressed);
                 }
             });
+        }
+        if previous_terminal != terminal {
+            previous_terminal = terminal;
+            let _ = owner.queue(move |panel| panel.terminal_context_changed(terminal));
         }
         if previous_blur != blur {
             previous_blur = blur;
@@ -2354,7 +2555,7 @@ unsafe fn attach_window(
             let _ = owner.queue(move |panel| panel.privacy_context_changed(privacy.0, privacy.1));
             previous_privacy = privacy;
         }
-        if previous_tools != tools || (hardware && previous_editor != editor) {
+        if let Some(tools) = tools {
             let allowed = tools.0;
             let prefix = QString::from(tools.1.as_str());
             let _ = owner.queue(move |panel| panel.tools_context_changed(allowed, prefix));
@@ -2462,6 +2663,7 @@ pub fn run_panel(qml: &Path) -> Result<i32, Box<dyn Error>> {
     ) {
         return Err("the Qt Wayland platform is required".into());
     }
+    ffi::useNativeKeyText();
     let mut engine = QQmlApplicationEngine::new();
     let failed = Arc::new(AtomicBool::new(false));
     let failed_signal = failed.clone();

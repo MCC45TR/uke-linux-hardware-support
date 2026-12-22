@@ -69,6 +69,7 @@ Item {
             mouseClick(emoji)
             compare(emojiSpy.count, 1)
             verify(bar.emojiOpen)
+            tryVerify(() => findChild(bar, "emoji-view").progressShown === 1)
             tryVerify(() => !!findChild(bar, "emoji-0"))
             const first = findChild(bar, "emoji-0")
             verify(first !== null)

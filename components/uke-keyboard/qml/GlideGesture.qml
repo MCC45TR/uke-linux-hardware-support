@@ -190,8 +190,12 @@ Item {
             return
         if (selecting) {
             moveErase(point)
-            if (steps && selectedText)
-                nativePanel.finishErase(steps, selectedText)
+            if (steps && selectedText && nativePanel.refreshErase()) {
+                touchId = -1
+                selecting = false
+                verifyErase.restart()
+                return
+            }
         } else if (tracking) {
             append(point.x, point.y)
             nativePanel.finishGlide(request, locale, keys, points.map(p => p.x + "," + p.y), shift, caps)
@@ -199,7 +203,19 @@ Item {
         cancel()
     }
 
+    // Let pending client updates arrive without blocking pointer delivery.
+    // Any new contact or change of editor cancels the outstanding swipe.
+    Timer {
+        id: verifyErase
+        interval: 72
+        onTriggered: {
+            gesture.nativePanel.finishErase(gesture.steps, gesture.selectedText)
+            gesture.cancel()
+        }
+    }
+
     function cancel() {
+        verifyErase.stop()
         touchId = -1
         if (erasing) {
             nativePanel.cancelErase()
@@ -221,6 +237,7 @@ Item {
     }
 
     onEnabledChanged: if (!enabled) cancel()
+    onVisibleChanged: if (!visible && erasing) cancel()
     onLocaleChanged: cancel()
     onWidthChanged: if (tracking || space || erasing) cancel()
     onHeightChanged: if (tracking || space || erasing) cancel()
@@ -262,6 +279,10 @@ Item {
 
     PointHandler {
         id: finger
+        // Observe the keyboard's own area. A handler on a child causes
+        // MultiPointTouchArea to process a mouse press twice.
+        parent: gesture.parent
+        enabled: gesture.enabled
         acceptedDevices: PointerDevice.TouchScreen
         acceptedPointerTypes: PointerDevice.Finger
         grabPermissions: PointerHandler.TakeOverForbidden

@@ -292,27 +292,6 @@ impl Display {
         })
     }
     // This fd is restricted to one validated DSI connector and one CRTC.
-    // A modeset with no FB invokes the panel driver's power-down sequence.
-    pub(crate) fn power_down(self) -> Result<()> {
-        if self.started {
-            let rc = unsafe {
-                drmModeSetCrtc(
-                    self.fd.as_raw_fd(),
-                    self.crtc,
-                    0,
-                    0,
-                    0,
-                    std::ptr::null(),
-                    0,
-                    std::ptr::null(),
-                )
-            };
-            if rc != 0 {
-                return Err(std::io::Error::last_os_error().into());
-            }
-        }
-        Ok(())
-    }
     pub(crate) fn export_targets(&self) -> Option<[(OwnedFd, i32); 2]> {
         let fd = self.fd.as_raw_fd();
         Some([self.buffers[0].export(fd)?, self.buffers[1].export(fd)?])

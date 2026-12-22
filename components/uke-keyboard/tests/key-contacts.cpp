@@ -2,9 +2,14 @@
 #include "qt_key_contact.h"
 #include <QtGui/QGuiApplication>
 #include <QtTest/QTest>
+#include <QtQuick/QQuickRenderControl>
 
 using Qpa = QWindowSystemInterface;
 using State = QEventPoint::State;
+
+static_assert(uke::keyInputScale(2.5, 2.5) == 1);
+static_assert(uke::keyInputScale(2.5, 1) == 2.5);
+static_assert(uke::keyInputScale(3.75, 2.5) == 1.5);
 
 class Keys final : public QQuickItem {
 public:
@@ -26,6 +31,73 @@ public:
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
+    if (qEnvironmentVariableIsSet("UKE_TEST_LEASE")) {
+        QQuickRenderControl control;
+        QQuickWindow panel(&control);
+        const auto name = qEnvironmentVariable("UKE_TEST_OUTPUT");
+        if (!name.isEmpty()) {
+            for (auto *screen : app.screens())
+                if (screen->name() == name)
+                    panel.setScreen(screen);
+            if (!panel.screen() || panel.screen()->name() != name
+                || panel.screen()->virtualSiblings().size() != 2)
+                return 45;
+        }
+        panel.setGeometry(0, 0, 1280, 854);
+        panel.contentItem()->setSize({1280, 854});
+        const qreal scale = qEnvironmentVariable("QT_SCALE_FACTOR").toDouble();
+        if (panel.handle() || !qFuzzyCompare(panel.devicePixelRatio(), scale * 2)
+            || !qFuzzyCompare(uke::keyInputScale(panel), scale))
+            return 31;
+        // The visual layer moves to the lease. Qt virtual keys still
+        // need the InputTarget to belong to the locally active window.
+        QQuickWindow host;
+        host.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+        QQuickItem deck(host.contentItem());
+        QQuickItem editor(host.contentItem());
+        editor.setFlag(QQuickItem::ItemAcceptsInputMethod);
+        const auto hasEditor = [&] {
+            Qpa::handleFocusWindowChanged(&host, Qt::OtherFocusReason);
+            editor.forceActiveFocus();
+            app.processEvents();
+            return app.focusObject() == &editor && editor.hasActiveFocus();
+        };
+        if (!hasEditor())
+            return 41;
+        deck.setParentItem(panel.contentItem());
+        editor.setParentItem(&deck);
+        if (hasEditor())
+            return 42;
+        editor.setParentItem(host.contentItem());
+        if (!hasEditor())
+            return 43;
+        deck.setParentItem(nullptr);
+        if (!hasEditor())
+            return 44;
+        Keys keys(panel.contentItem());
+        keys.setSize({1280, 854});
+        keys.setAcceptTouchEvents(true);
+        keys.setProperty("joinKeyContacts", true);
+        uke::watchKeyContacts(&keys);
+        QPointingDevice device("Panel", 2223, QInputDevice::DeviceType::TouchScreen,
+            QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 10, 0);
+        Qpa::registerInputDevice(&device);
+        for (auto pos : {QPointF(102, 96), QPointF(640, 427), QPointF(959.25, 213.25), QPointF(1210, 780)}) {
+            Qpa::TouchPoint p;
+            p.id = 1;
+            p.area = QRectF(0, 0, 4, 4);
+            p.area.moveCenter(pos * uke::keyInputScale(panel));
+            const auto count = keys.down.size();
+            for (auto phase : {State::Pressed, State::Released}) {
+                p.state = phase;
+                p.pressure = phase == State::Pressed ? 1 : 0;
+                Qpa::handleTouchEvent<Qpa::SynchronousDelivery>(&panel, &device, {p});
+            }
+            if (keys.down.size() != count + 1 || (keys.positions.last() - pos).manhattanLength() > 1)
+                return 32;
+        }
+        return 0;
+    }
     QQuickWindow window;
     window.setGeometry(0, 0, 640, 400);
     Keys keys(window.contentItem());
@@ -35,6 +107,11 @@ int main(int argc, char **argv) {
     uke::watchKeyContacts(&keys);
     window.show();
     QTest::qWait(40);
+    // Compositor-provided buffer DPR does not multiply QPA coordinates.
+    const qreal inputScale = qEnvironmentVariable("QT_SCALE_FACTOR", "1").toDouble();
+    const qreal outputScale = qEnvironmentVariable("UKE_TEST_OUTPUT_SCALE", "1").toDouble();
+    if (!qFuzzyCompare(window.devicePixelRatio(), inputScale * outputScale))
+        return 30;
     QPointingDevice source("Test", 2222, QInputDevice::DeviceType::TouchScreen,
         QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 10, 0);
     Qpa::registerInputDevice(&source);
@@ -43,7 +120,7 @@ int main(int argc, char **argv) {
         p.id = id;
         p.state = state;
         p.area = QRectF(0, 0, 4, 4);
-        p.area.moveCenter(window.mapToGlobal(QPointF(x, 120)) * window.devicePixelRatio());
+        p.area.moveCenter(window.mapToGlobal(QPointF(x, 120)) * inputScale);
         p.pressure = state == State::Released ? 0 : 1;
         return p;
     };
@@ -58,8 +135,8 @@ int main(int argc, char **argv) {
     }
     if (keys.down.size() != 1 || !keys.up.empty())
         return 1;
-    QTest::qWait(70);
-    if (keys.down != keys.up || (keys.positions.first() - QPointF(80, 120)).manhattanLength() > 1)
+    if (!QTest::qWaitFor([&] { return keys.down == keys.up; }, 150)
+        || (keys.positions.first() - QPointF(80, 120)).manhattanLength() > 1)
         return 2;
     // Adjacent keys even with a short gap, then a real double tap.
     frame(900, {point(30, State::Pressed, 80)});
@@ -100,7 +177,7 @@ int main(int argc, char **argv) {
         return 6;
     frame(1420, {point(35, State::Released, 104)});
     frame(1500, {point(36, State::Pressed, 75)});
-    if (keys.down.size() != 8 || keys.positions.last().x() != 75)
+    if (keys.down.size() != 8 || !qFuzzyCompare(keys.positions.last().x(), qreal(75)))
         return 7;
     frame(1512, {point(36, State::Released, 75)});
     frame(1600, {point(37, State::Pressed, 101)});
@@ -109,8 +186,8 @@ int main(int argc, char **argv) {
         return 8;
     frame(1630, {point(37, State::Released, 65)});
     frame(1700, {point(38, State::Pressed, 99)});
-    QTest::qWait(30);
-    if (keys.down.size() != 10 || keys.positions.last().x() >= 100)
+    if (!QTest::qWaitFor([&] { return keys.down.size() == 10; }, 120)
+        || keys.positions.last().x() >= 100)
         return 9;
     frame(1800, {point(38, State::Released, 99)});
     QTest::qWait(70);
@@ -144,5 +221,112 @@ int main(int argc, char **argv) {
     b.setProperty("printableContact", false);
     if (boundary.locate(&keys, {99, 120}, {}))
         return 17;
+    // A rendering stall can make the release timeout and several already
+    // timestamped contacts ready on the same turn. The queued reports win.
+    const int count = keys.down.size();
+    frame(2100, {point(41, State::Pressed, 75)});
+    frame(2105, {point(41, State::Released, 75)});
+    QTimer::singleShot(42, &window, [&] {
+        frame(2110, {point(42, State::Pressed, 75)});
+        frame(2117, {point(42, State::Released, 75)});
+    });
+    QThread::msleep(58);
+    if (!QTest::qWaitFor([&] { return keys.down == keys.up; }, 150)
+        || keys.down.size() != count + 1)
+        return 19;
+    // A genuine second tap still wins when it was made after the gap.
+    frame(2300, {point(43, State::Pressed, 75)});
+    frame(2305, {point(43, State::Released, 75)});
+    QTimer::singleShot(42, &window, [&] {
+        frame(2350, {point(44, State::Pressed, 75)});
+        frame(2360, {point(44, State::Released, 75)});
+    });
+    QThread::msleep(58);
+    QTest::qWait(85);
+    if (keys.down.size() != count + 3 || keys.down != keys.up)
+        return 20;
+    b.setProperty("printableContact", true);
+    frame(2400, {point(45, State::Pressed, 99)});
+    QTimer::singleShot(18, &window, [&] {
+        frame(2405, {point(45, State::Updated, 104)});
+        frame(2415, {point(45, State::Released, 104)});
+    });
+    QThread::msleep(32);
+    QTest::qWait(85);
+    if (keys.down.size() != count + 4 || keys.down != keys.up || keys.positions.last().x() <= 100)
+        return 21;
+    // Keep one thumb down while the other intermittently loses contact.
+    // Movement of the first thumb must not commit the second thumb early.
+    const int before = keys.down.size();
+    frame(2600, {point(50, State::Pressed, 220)});
+    for (int i = 0; i < 25; ++i) {
+        frame(2650 + i*12, {point(50, State::Stationary, 220),
+                             point(51+i, State::Pressed, 75)});
+        frame(2654 + i*12, {point(50, State::Stationary, 220),
+                             point(51+i, State::Released, 75)});
+        frame(2658 + i*12, {point(50, State::Updated, 220 + i%2)});
+    }
+    if (keys.down.size() != before + 2 || keys.up.size() != before)
+        return 22;
+    if (!QTest::qWaitFor([&] { return keys.up.size() == before + 1; }, 120)
+        || keys.up.last() != keys.down.last())
+        return 23;
+    // A third, distinct press still reaches the correct key. Lifting the
+    // first thumb while a release is pending must not lose either release.
+    frame(3050, {point(50, State::Stationary, 220), point(80, State::Pressed, 75)});
+    frame(3070, {point(50, State::Stationary, 220), point(80, State::Released, 75)});
+    frame(3075, {point(50, State::Stationary, 220), point(81, State::Pressed, 130)});
+    frame(3080, {point(50, State::Stationary, 220), point(81, State::Released, 130)});
+    frame(3085, {point(50, State::Released, 220)});
+    QTest::qWait(85);
+    if (keys.down.size() != before + 4 || keys.up.size() != keys.down.size()
+        || keys.up.last() != keys.down.at(before))
+        return 24;
+    // Some backends batch the replacement ID with the old ID's release.
+    frame(3200, {point(90, State::Pressed, 75)});
+    frame(3220, {point(90, State::Released, 75), point(91, State::Pressed, 76)});
+    frame(3240, {point(91, State::Released, 75), point(92, State::Pressed, 130)});
+    frame(3260, {point(92, State::Released, 130)});
+    QTest::qWait(85);
+    if (keys.down.size() != before + 6 || keys.up.size() != keys.down.size())
+        return 25;
+    // A simultaneous chord belongs to the relay if both began on keys.
+    frame(3400, {point(93, State::Pressed, 75), point(94, State::Pressed, 130)});
+    frame(3410, {point(93, State::Released, 75), point(94, State::Stationary, 130)});
+    frame(3420, {point(95, State::Pressed, 75), point(94, State::Stationary, 130)});
+    frame(3470, {point(95, State::Released, 75), point(94, State::Released, 130)});
+    QTest::qWait(85);
+    if (keys.down.size() != before + 8 || keys.up.size() != keys.down.size())
+        return 26;
+    // Only an already interrupted, short-lived tracking ID gets extra
+    // time to recover. A stable hold followed by a real tap stays distinct.
+    const int baseline = keys.down.size();
+    frame(3600, {point(100, State::Pressed, 75)});
+    frame(3605, {point(100, State::Released, 75)});
+    frame(3610, {point(101, State::Pressed, 75)});
+    frame(3615, {point(101, State::Released, 75)});
+    QTest::qWait(44);
+    frame(3669, {point(102, State::Pressed, 75)});
+    frame(3810, {point(102, State::Released, 75)});
+    frame(3855, {point(103, State::Pressed, 75)});
+    frame(3860, {point(103, State::Released, 75)});
+    if (!QTest::qWaitFor([&] { return keys.up.size() == baseline + 2; }, 150)
+        || keys.down.size() != baseline + 2)
+        return 27;
+    // A deferred release from the previous field must not reach a newly
+    // protected editor. Both subsequent taps are delivered natively.
+    const auto previousReleases = keys.up.size();
+    frame(4100, {point(104, State::Pressed, 75)});
+    frame(4110, {point(104, State::Released, 75)});
+    keys.setProperty("joinKeyContacts", false);
+    QTest::qWait(85);
+    if (keys.up.size() != previousReleases)
+        return 28;
+    frame(4300, {point(105, State::Pressed, 75)});
+    frame(4305, {point(105, State::Released, 75)});
+    frame(4310, {point(106, State::Pressed, 75)});
+    frame(4315, {point(106, State::Released, 75)});
+    if (keys.up.size() != previousReleases + 2)
+        return 29;
     return 0;
 }

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
 
@@ -13,6 +12,7 @@ Item {
     required property bool showArrows
     required property bool showTab
     required property bool showModifiers
+    property bool terminalEditor: false
     required property bool showHints
     required property bool blurred
     required property real keyOpacity
@@ -44,6 +44,8 @@ Item {
     property Item previewCap
     property var holdKey: null
     property int holdId: -1
+    property point holdPosition
+    property bool selecting: false
     readonly property bool choosing: choices.visible
     readonly property bool accessorySlot: normalMode && !!clipboardRow && !!backspace
     readonly property bool reserveClipboard: accessorySlot && clipboardAvailable && !privateTyping
@@ -78,9 +80,9 @@ Item {
     property bool offerPin: false
     signal pinRequested()
     readonly property bool spaceAccessories: normalMode && !!spaceKey && showArrows
-    readonly property bool reserveTab: normalMode && showTab && !!clipboardRow && !!shiftKey
+    readonly property bool reserveTab: normalMode && (showTab || terminalEditor) && !!clipboardRow && !!shiftKey
     readonly property var modifierAnchor: languageKey || spaceKey
-    readonly property bool reserveModifiers: normalMode && showModifiers && !!modifierAnchor
+    readonly property bool reserveModifiers: normalMode && (showModifiers || terminalEditor) && !!modifierAnchor
     readonly property int bottomUnit: Math.max(1, Math.round(area.width / (showModifiers && showArrows ? 15 : 12)))
 
     function collectKeys() {
@@ -181,14 +183,27 @@ Item {
     }
 
     function showChoices(key, text) {
+        selecting = false
         const list = alternatives(text, key.effectiveAlternativeKeys)
         if (list.length)
             choices.present(key, list, previewCap)
     }
 
     function dragChoice(item, x, y) {
-        if (choosing)
-            choices.track(item, x, y)
+        if (!choosing)
+            return
+        // On compact layouts the expanded grid can cover the held key.
+        // Ignore finger jitter until the user starts dragging, then track
+        // every cell, including a return to the original contact position.
+        if (!selecting) {
+            const dx = x - holdPosition.x
+            const dy = y - holdPosition.y
+            const threshold = Math.min(choices.cell / 4, Math.max(4, Qt.styleHints.startDragDistance))
+            if (dx * dx + dy * dy < threshold * threshold)
+                return
+            selecting = true
+        }
+        choices.track(item, x, y)
     }
 
     function commitChoice() {
@@ -213,6 +228,8 @@ Item {
     function cancelHold() {
         hold.stop()
         holdId = -1
+        holdPosition = Qt.point(0, 0)
+        selecting = false
         holdKey = null
         if (choices.choices.length) {
             choices.choices = []
@@ -253,6 +270,7 @@ Item {
             const key = extras.area.keyOnPoint(p.x, p.y)
             if (!key || key.functionKey || !key.text || key.text.trim().length === 0)
                 return
+            extras.holdPosition = Qt.point(p.x, p.y)
             extras.holdKey = key
             extras.holdId = p.pointId
             extras.nativePanel.beginKey()
@@ -266,6 +284,8 @@ Item {
                 extras.dragChoice(extras.area, p.x, p.y)
             else if (extras.area.keyOnPoint(p.x, p.y) !== extras.holdKey)
                 extras.cancelHold()
+            else
+                extras.holdPosition = Qt.point(p.x, p.y)
         }
         function onReleased(points) {
             // Qt commits the earlier thumb on the second press. Some touch
@@ -324,16 +344,16 @@ Item {
 
     onNormalModeChanged: if (!normalMode) { clearModifiers(); cancelHold() }
     onHoldEnabledChanged: if (!holdEnabled) cancelHold()
+    onTerminalEditorChanged: clearModifiers()
     onShowModifiersChanged: if (!showModifiers) clearModifiers()
-    Component.onCompleted: Qt.callLater(collectKeys)
+    Component.onCompleted: collectKeys()
 
     onCurrentLayoutChanged: {
         clearModifiers()
         cancelHold()
-        layoutKeys = []
-        splitKeys = []
-        clipboardRow = null
-        Qt.callLater(collectKeys)
+        // Reserve the accessory slots before Qt lays out the first frame,
+        // including the inner Loader used by the symbol pages.
+        collectKeys()
     }
 
     Repeater {
@@ -532,7 +552,7 @@ Item {
         when: extras.reserveTab
     }
 
-    PanelKey {
+    NormalKey {
         objectName: "normal-navigation-" + Qt.Key_Tab
         parent: extras.area.parent
         readonly property point origin: extras.keyPosition(extras.shiftKey, parent, extras.keyboard)
@@ -542,10 +562,10 @@ Item {
         height: extras.clipboardRow?.height ?? 0
         z: 2
         visible: extras.reserveTab
-        panelDelegate: extras.labelStyle
         text: qsTr("Tab")
-        blurred: extras.blurred
-        keyOpacity: extras.keyOpacity
+        Accessible.name: text
+        symbol: "icons/tab.svg"
+        surfaceOpacity: extras.blurred ? extras.keyOpacity : 1
         onPressed: extras.nativePanel.beginKey()
         onClicked: extras.activateKey(Qt.Key_Tab, "")
         onCanceled: extras.nativePanel.cancelKey()
@@ -570,7 +590,7 @@ Item {
     Binding {
         target: extras.modifierAnchor?.Layout ?? null
         property: "leftMargin"
-        value: 2 * extras.bottomUnit
+        value: (extras.showModifiers ? 2 : 1) * extras.bottomUnit
         when: extras.reserveModifiers
     }
     Row {
@@ -583,10 +603,12 @@ Item {
         z: 2
         visible: extras.reserveModifiers
         ModifierKey { objectName: "normal-control-key"; text: "Ctrl"; controlKey: true; checked: extras.control }
-        ModifierKey { objectName: "normal-alt-key"; text: "Alt"; controlKey: false; checked: extras.alt }
+        ModifierKey { objectName: "normal-alt-key"; visible: extras.showModifiers; text: "Alt"; controlKey: false; checked: extras.alt }
     }
 
-    NormalKey {
+    // A status icon only. Keep the row geometry stable when a field changes
+    // privacy hints without introducing a button, a grab or a tooltip window.
+    Item {
         objectName: "private-typing-indicator"
         parent: clipboardKey.parent
         x: clipboardKey.x
@@ -595,13 +617,15 @@ Item {
         height: clipboardKey.height
         z: 2
         visible: extras.reservePrivate
-        symbol: "icons/private-typing.svg"
+        Accessible.role: Accessible.Graphic
         Accessible.name: qsTr("Private typing · Suggestions, clipboard and dictation are off")
-        surfaceOpacity: clipboardKey.surfaceOpacity
-        Controls.ToolTip.text: Accessible.name
-        Controls.ToolTip.timeout: 3000
-        onClicked: Controls.ToolTip.show(Accessible.name)
-        onVisibleChanged: if (!visible) Controls.ToolTip.hide()
+        KeyboardIcon {
+            anchors.centerIn: parent
+            width: Math.min(22, parent.width * 0.6, parent.height * 0.5)
+            height: width
+            fallback: "icons/private-typing.svg"
+            color: clipboardKey.palette.buttonText
+        }
     }
 
     NormalKey {

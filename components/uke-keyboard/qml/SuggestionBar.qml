@@ -144,6 +144,7 @@ Controls.Control {
         }
         Controls.ToolButton {
             objectName: "emoji"
+            icon.name: bar.emojiOpen ? "keyboard-enter" : "smiley"
             icon.source: bar.emojiOpen ? "icons/enter.svg" : "icons/emoji.svg"
             Accessible.name: qsTr("Emoji")
             Layout.fillHeight: true

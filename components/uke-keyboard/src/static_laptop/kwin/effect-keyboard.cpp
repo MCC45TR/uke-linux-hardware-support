@@ -3,6 +3,8 @@
 #include <effect/effecthandler.h>
 #include <effect/quickeffect.h>
 #include <input.h>
+#include <touch_input.h>
+#include "shortcut-contacts.h"
 #include <input_event.h>
 #include <inputmethod.h>
 #include <inputpanelv1window.h>
@@ -10,6 +12,10 @@
 #include <plugin.h>
 #include <wayland/seat.h>
 #include <wayland/surface.h>
+#include <wayland/textinput_v2.h>
+#include <QStyleHints>
+#include <QSignalBlocker>
+#include <scene/windowitem.h>
 #include <workspace.h>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -20,6 +26,8 @@
 #include <QInputMethodEvent>
 #include <QPointer>
 #include <QQmlComponent>
+#include <QQmlContext>
+#include <QLineF>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSet>
@@ -31,6 +39,67 @@
 #endif
 
 namespace {
+// KWin 6.8.4 can finish a three-finger shortcut before a fourth or fifth
+// finger lifts. Its remaining events must not reach a client that never
+// received the down. Observe both sides without taking over the gesture.
+class BeforeShortcut final : public KWin::InputEventFilter
+{
+public:
+    BeforeShortcut() : InputEventFilter(KWin::InputFilterOrder::GlobalShortcut) {}
+
+    bool touchDown(KWin::TouchDownEvent *event) override
+    {
+        contacts.beforeDown(event->id);
+        return false;
+    }
+
+    bool touchUp(KWin::TouchUpEvent *event) override
+    {
+        contacts.beforeUp(event->id);
+        return false;
+    }
+
+    bool touchCancel() override
+    {
+        // A synthetic cancel inside GlobalShortcut leaves fingers down.
+        if (KWin::input()->touch()->touchPointCount() == 0) {
+            contacts.reset();
+        }
+        return false;
+    }
+
+    ShortcutContacts contacts;
+};
+
+class AfterShortcut final : public KWin::InputEventFilter
+{
+public:
+    explicit AfterShortcut(ShortcutContacts &state)
+        : InputEventFilter(KWin::InputFilterOrder::Effects)
+        , contacts(state)
+    {
+    }
+
+    bool touchDown(KWin::TouchDownEvent *event) override
+    {
+        contacts.afterDown(event->id);
+        return false;
+    }
+
+    bool touchMotion(KWin::TouchMotionEvent *event) override
+    {
+        return contacts.ownsMotion(event->id);
+    }
+
+    bool touchUp(KWin::TouchUpEvent *event) override
+    {
+        return contacts.ownsUp(event->id);
+    }
+
+private:
+    ShortcutContacts &contacts;
+};
+
 class EffectKeyboard final : public KWin::Plugin, public KWin::InputEventFilter
 {
     Q_OBJECT
@@ -40,10 +109,37 @@ public:
         : KWin::InputEventFilter(KWin::InputFilterOrder::ScreenEdge)
         , component(KWin::effects->qmlEngine(), QUrl::fromLocalFile(QStringLiteral(UKE_EFFECT_KEYBOARD_QML)))
     {
+        exitTimeout.setSingleShot(true);
+        connect(&exitTimeout, &QTimer::timeout, this, &EffectKeyboard::releaseExit);
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.uke.PlasmaKeyboardRust"),
+            QStringLiteral("/org/uke/PlasmaKeyboardRust"), QStringLiteral("org.uke.PlasmaKeyboardRust"),
+            QStringLiteral("PanelActivity"), this, SLOT(panelActivity()));
         KWin::input()->installInputEventFilter(this);
+        KWin::input()->installInputEventFilter(&beforeShortcut);
+        KWin::input()->installInputEventFilter(&afterShortcut);
+        auto *seat = KWin::waylandServer()->seat();
+        auto *text = seat->textInputV2();
+        connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] {
+            // Qt can send show before enable and cursor geometry in one batch.
+            auto *window = KWin::Workspace::self()->activeWindow();
+            if (window && window->resourceClass() == QLatin1String("krunner")) {
+                QTimer::singleShot(0, this, [this, target = QPointer(window)] {
+                    if (target && currentSearch(target)) {
+                        rememberSearchRequest(target);
+                    }
+                });
+            }
+        });
+        connect(text, &KWin::TextInputV2Interface::requestHideInputPanel, this, &EffectKeyboard::forgetSearch);
+        connect(text, &KWin::TextInputV2Interface::enabledChanged, this, &EffectKeyboard::forgetSearch);
+        connect(seat, &KWin::SeatInterface::focusedTextInputSurfaceChanged, this, &EffectKeyboard::forgetSearch);
         connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, &EffectKeyboard::schedule);
         connect(KWin::effects, &KWin::EffectsHandler::screenAboutToLock, this, [this] {
+            releaseExit();
+            forgetSearch();
+            clearGrid();
             keyboardTouches.clear();
+            beforeShortcut.contacts.reset();
             clear();
         });
         connect(KWin::effects, &KWin::EffectsHandler::screenLockingChanged, this, &EffectKeyboard::schedule);
@@ -54,6 +150,7 @@ public:
         });
         connect(qGuiApp, &QGuiApplication::focusObjectChanged, this, &EffectKeyboard::schedule);
         connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::panelChanged, this, [this] {
+            watchPanel();
             publishedSize = {};
             lockSpace = {};
             schedule();
@@ -61,6 +158,15 @@ public:
         auto *workspace = KWin::Workspace::self();
         connect(workspace, &KWin::Workspace::outputsChanged, this, &EffectKeyboard::schedule);
         connect(workspace, &KWin::Workspace::activeOutputChanged, this, &EffectKeyboard::schedule);
+        const auto watchActive = [this](KWin::Window *window) {
+            disconnect(fullscreenWatch);
+            if (window) {
+                fullscreenWatch = connect(window, &KWin::Window::fullScreenChanged, this, &EffectKeyboard::schedule);
+            }
+            schedule();
+        };
+        connect(workspace, &KWin::Workspace::windowActivated, this, watchActive);
+        watchActive(workspace->activeWindow());
         connect(workspace, &KWin::Workspace::windowAdded, this, &EffectKeyboard::watchDock);
         connect(workspace, &KWin::Workspace::windowRemoved, this, [this](KWin::Window *window) {
             if (window->isDock()) {
@@ -71,15 +177,21 @@ public:
             watchDock(window);
         }
         connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::visibleChanged, this, &EffectKeyboard::schedule);
-        connect(KWin::kwinApp()->session(), &KWin::Session::activeChanged, this, &EffectKeyboard::schedule);
+        watchPanel();
+        connect(KWin::kwinApp()->session(), &KWin::Session::activeChanged, this, [this] {
+            releaseExit();
+            schedule();
+        });
         schedule();
     }
 
     ~EffectKeyboard() override
     {
+        releaseExit();
         if (KWin::input()) {
             KWin::input()->uninstallInputEventFilter(this);
         }
+        clearGrid();
         clear();
     }
 
@@ -93,7 +205,31 @@ public:
             || KWin::effects->activeFullScreenEffect() || !KWin::kwinApp()->session()->isActive()) {
             return false;
         }
+        // KWin updates hover before filtering the first contact. Avoid a
+        // second stacking-order walk for ordinary application touches.
+        // Always hit-test before forwarding, and for subsequent fingers
+        // whose positions may differ from the first contact.
+        auto *touch = KWin::input()->touch();
+        if (!searchWindow && touch->touchPointCount() == 1) {
+            auto *hover = touch->hover();
+            if (!hover || !hover->surface() || hover->surface()->client() != server->inputMethodConnection()) {
+                return false;
+            }
+        }
         auto *window = KWin::input()->findToplevel(event->pos);
+        if (searchWindow) {
+            const auto distance = QLineF(event->pos, searchPosition).length();
+            const auto cursor = KWin::kwinApp()->inputMethod()->cursorRectangle();
+            if (window == searchWindow && !server->seat()->isTouchSequence()
+                && distance <= std::max<double>(cursor.height(), QGuiApplication::styleHints()->startDragDistance())
+                && currentSearch(window)) {
+                searchId = event->id;
+                touchStart = event->pos;
+                downTime = event->time;
+            } else {
+                forgetSearch();
+            }
+        }
         if (!window || !window->surface() || window->surface()->client() != server->inputMethodConnection()
             || !selectedProvider()) {
             return false;
@@ -110,7 +246,11 @@ public:
 
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
-        if (!keyboardTouches.contains(event->id)) {
+        if (searchWindow && searchId == event->id
+            && QLineF(event->pos, touchStart).length() >= QGuiApplication::styleHints()->startDragDistance()) {
+            forgetSearch();
+        }
+        if (keyboardTouches.isEmpty() || !keyboardTouches.contains(event->id)) {
             return false;
         }
         auto *seat = KWin::waylandServer()->seat();
@@ -121,6 +261,17 @@ public:
 
     bool touchUp(KWin::TouchUpEvent *event) override
     {
+        if (searchWindow && searchId == event->id) {
+            const auto duration = event->time - downTime;
+            auto *method = KWin::kwinApp()->inputMethod();
+            const bool request = duration >= std::chrono::microseconds::zero()
+                && duration < std::chrono::milliseconds(QGuiApplication::styleHints()->mousePressAndHoldInterval())
+                && method->shouldShowOnActive() && currentSearch(searchWindow);
+            forgetSearch();
+            if (request) {
+                method->show();
+            }
+        }
         if (!keyboardTouches.remove(event->id)) {
             return false;
         }
@@ -132,8 +283,33 @@ public:
 
     bool touchCancel() override
     {
+        forgetSearch();
         keyboardTouches.clear();
         return false;
+    }
+
+    Q_INVOKABLE void gridOpened(QQuickItem *entry)
+    {
+        // The client underneath may have been typing before Grid opened.
+        // Never leave that client's panel active behind the read-only view.
+        QTimer::singleShot(0, this, [this, item = QPointer(entry)] {
+            if (item && item == grid && item->isVisible() && gridActive()) {
+                auto *method = KWin::kwinApp()->inputMethod();
+                if (method->isVisible()) {
+                    method->hide();
+                }
+                clear();
+            }
+        });
+    }
+
+    Q_INVOKABLE void gridFocused(QQuickItem *entry)
+    {
+        if (!entry || entry != grid || !gridActive() || !effectEditorFocused(entry->window())) {
+            return;
+        }
+        focusEffectEditor(gridScene, entry->window(), KWin::kwinApp()->inputMethod()->shouldShowOnActive());
+        schedule();
     }
 
     Q_INVOKABLE void press(int id, qreal x, qreal y)
@@ -208,6 +384,41 @@ private:
             && KWin::effects->activeFullScreenEffect() == scene && effectEditorFocused(item->window());
     }
 
+    // KRunner's Qt text-input-v2 client can omit the second show request
+    // when a tap follows a mouse click at the same insertion point. Replay
+    // only a request actually received from this editor in touch-only mode.
+    static bool currentSearch(KWin::Window *window)
+    {
+        auto *server = KWin::waylandServer();
+        auto *method = KWin::kwinApp()->inputMethod();
+        return window && window->isActive() && window->surface() && !server->isScreenLocked()
+            && !KWin::effects->activeFullScreenEffect() && KWin::kwinApp()->session()->isActive()
+            && server->seat()->focusedTextInputSurface() == window->surface()
+            && server->seat()->focusedKeyboardSurface() == window->surface()
+            && method->mode() == KWin::InputMethod::VirtualKeyboardVisibility::NonMouseInput
+            && method->isActive() && !method->isVisible() && selectedProvider();
+    }
+
+    void forgetSearch()
+    {
+        searchWindow = nullptr;
+        searchId = -1;
+    }
+
+    void rememberSearchRequest(KWin::Window *window)
+    {
+        forgetSearch();
+        auto *seat = KWin::waylandServer()->seat();
+        auto *method = KWin::kwinApp()->inputMethod();
+        const auto cursor = method->cursorRectangle();
+        const auto position = KWin::input()->globalPointer();
+        if (!method->shouldShowOnActive() && seat->focusedPointerSurface() == window->surface()
+            && !cursor.isEmpty() && std::abs(cursor.center().y() - position.y()) <= cursor.height()) {
+            searchWindow = window;
+            searchPosition = position;
+        }
+    }
+
     static bool selectedProvider()
     {
         const KConfigGroup wayland(KWin::kwinApp()->config(), QStringLiteral("Wayland"));
@@ -226,26 +437,85 @@ private:
         return query.value(Qt::ImEnabled).toBool();
     }
 
-    void focusEffectEditor(KWin::QuickSceneEffect *effect, QQuickWindow *window)
+    void focusEffectEditor(KWin::QuickSceneEffect *effect, QQuickWindow *window, bool searchTap = false)
     {
         auto *seat = KWin::waylandServer()->seat();
-        if (!seat->focusedKeyboardSurface() || !effectEditorFocused(window)) {
+        if ((!searchTap && !seat->focusedKeyboardSurface()) || !effectEditorFocused(window)) {
             return;
         }
         auto *method = KWin::kwinApp()->inputMethod();
-        const bool requested = method->isVisible();
-        // Match the effect's hardware-keyboard routing before accepting touches.
-        seat->setFocusedKeyboardSurface(nullptr);
+        const bool requested = searchTap || method->isVisible();
+        // An old Wayland editor may still send hide/disable on focus loss.
+        // Route keys to the effect before presenting the new panel.
+        if (seat->focusedKeyboardSurface()) {
+            seat->setFocusedKeyboardSurface(nullptr);
+        }
         if (requested) {
-            QTimer::singleShot(55, this, [effect = QPointer(effect), window = QPointer(window)] {
+            QTimer::singleShot(55, this, [effect = QPointer(effect), window = QPointer(window), searchTap] {
                 auto *method = KWin::kwinApp()->inputMethod();
                 if (effect && window && selectedProvider() && KWin::effects->activeFullScreenEffect() == effect
                     && !KWin::waylandServer()->isScreenLocked() && KWin::kwinApp()->session()->isActive()
+                    && !KWin::waylandServer()->seat()->focusedKeyboardSurface()
+                    && (!searchTap || method->shouldShowOnActive())
                     && method->isActive() && !method->isVisible() && effectEditorFocused(window)) {
                     method->forceActivate();
                 }
             });
         }
+    }
+
+    // Leased contacts bypass libinput. Notify idle tracking without injecting
+    // keys, moving the cursor or acknowledging a lock screen.
+    Q_SLOT void panelActivity()
+    {
+        if (selectedProvider() && KWin::kwinApp()->session()->isActive()
+            && !KWin::waylandServer()->isScreenLocked()) {
+            KWin::input()->simulateUserActivity();
+            auto *workspace = KWin::Workspace::self();
+            if (workspace->dpmsState() != KWin::Workspace::DpmsState::On) {
+                workspace->requestDpmsState(KWin::Workspace::DpmsState::On);
+            }
+        }
+    }
+
+    void releaseExit()
+    {
+        exitTimeout.stop();
+        if (exitItem) {
+            exitItem->unrefVisible(KWin::WindowItem::PAINT_DISABLED_BY_HIDDEN);
+            exitItem = nullptr;
+        }
+    }
+
+    void watchPanel()
+    {
+        releaseExit();
+        disconnect(hiddenWatch);
+        disconnect(exitGeometry);
+        auto *dock = KWin::kwinApp()->inputMethod()->panel();
+        if (!dock) {
+            return;
+        }
+        hiddenWatch = connect(dock, &KWin::Window::hiddenChanged, this, [this, dock] {
+            releaseExit();
+            auto *server = KWin::waylandServer();
+            if (!dock->isHidden() || dock->isDeleted() || dock->height() <= 1
+                || !dock->windowItem() || !dock->surface() || server->isScreenLocked()
+                || !KWin::kwinApp()->session()->isActive() || !selectedProvider()
+                || dock->surface()->client() != server->inputMethodConnection()) {
+                return;
+            }
+            // Keep painting only. Focus, hit testing and work area already
+            // belong to the next client. Bound the hold if the IM stalls.
+            exitItem = dock->windowItem();
+            exitItem->refVisible(KWin::WindowItem::PAINT_DISABLED_BY_HIDDEN);
+            exitTimeout.start(600);
+        });
+        exitGeometry = connect(dock, &KWin::Window::frameGeometryChanged, this, [this, dock] {
+            if (dock->height() <= 1) {
+                releaseExit();
+            }
+        });
     }
 
     void watchDock(KWin::Window *window)
@@ -295,14 +565,75 @@ private:
         }
     }
 
-    void publishArea(bool fullscreen)
+    void alignDesktopPanel(KWin::InputPanelV1Window *dock, KWin::Window *fullscreen,
+                           const KWin::RectF &screen, const KWin::RectF &area, bool inEffect)
+    {
+        auto *method = KWin::kwinApp()->inputMethod();
+        const bool visible = !inEffect && method->isVisible() && method->isActive()
+            && KWin::kwinApp()->session()->isActive() && !dock->isDeleted()
+            && dock->mode() == KWin::InputPanelV1Window::Mode::VirtualKeyboard
+            && dock->surface() && dock->surface()->client() == KWin::waylandServer()->inputMethodConnection();
+        const bool restore = fullscreenDock == dock && !fullscreen;
+        auto *watched = visible && fullscreen ? dock : nullptr;
+        if (fullscreenDock != watched) {
+            disconnect(dockWatch);
+            fullscreenDock = watched;
+            if (watched) {
+                dockWatch = connect(dock, &KWin::Window::frameGeometryChanged, this, &EffectKeyboard::schedule);
+            }
+        }
+        if (!visible || (!fullscreen && !restore)) {
+            return;
+        }
+        const auto frame = dock->frameGeometry();
+        if (!screen.contains(frame.center()) || frame.isEmpty()
+            || frame.height() > area.height() || frame.width() > area.width() + 1) {
+            return;
+        }
+        const QPointF origin(area.center().x() - frame.width() / 2, area.bottom() - frame.height());
+        if (QLineF(frame.topLeft(), origin).length() < 1) {
+            return;
+        }
+        if (!fullscreen) {
+            dock->move(origin);
+            return;
+        }
+
+        // KWin 6.8 re-applies desktop struts synchronously on frameGeometryChanged
+        // via InputMethod::updateInputPanelState -> allow -> resetPosition.
+        // Limit the silent move to a translation within the same output, then
+        // synchronize rendering, client coordinates and the focused Qt editor.
+        const auto buffer = dock->bufferGeometry();
+        const auto client = dock->clientGeometry();
+        {
+            const QSignalBlocker moving(dock);
+            dock->move(origin);
+        }
+        if (auto *item = dock->windowItem()) {
+            item->setPosition(dock->pos());
+        }
+        Q_EMIT dock->bufferGeometryChanged(buffer);
+        Q_EMIT dock->clientGeometryChanged(client);
+        auto *seat = KWin::waylandServer()->seat();
+        if (fullscreen->surface() && fullscreen->surface() == seat->focusedTextInputSurface()) {
+            auto overlap = fullscreen->frameGeometry() & dock->frameGeometry();
+            overlap.moveTo(fullscreen->mapToLocal(overlap.topLeft()));
+            seat->textInputV2()->setInputPanelState(true, overlap);
+        }
+    }
+
+    void publishArea(KWin::InputPanelV1Window *dock, bool inEffect)
     {
         auto *workspace = KWin::Workspace::self();
         auto *output = workspace->activeOutput();
         if (!output) {
             return;
         }
-        const auto area = workspace->clientArea(fullscreen ? KWin::FullScreenArea : KWin::MaximizeArea, output);
+        auto *active = workspace->activeWindow();
+        auto *fullscreen = active && active->isFullScreen() && active->output() == output ? active : nullptr;
+        const auto screen = workspace->clientArea(KWin::FullScreenArea, output);
+        const auto area = fullscreen || inEffect ? screen : workspace->clientArea(KWin::MaximizeArea, output);
+        alignDesktopPanel(dock, fullscreen, screen, area, inEffect);
         const QSize size(std::floor(area.width()), std::floor(area.height()));
         if (size == publishedSize || size.isEmpty()) {
             return;
@@ -319,6 +650,12 @@ private:
 
     void schedule()
     {
+        // Focus, dock and output changes can arrive in bursts even when
+        // there is no input panel or desktop effect to update or clear.
+        if (!KWin::kwinApp()->inputMethod()->panel() && !KWin::effects->activeFullScreenEffect()
+            && !grid && !item && !scene && !panel && points.isEmpty()) {
+            return;
+        }
         retries = 30;
         queueRefresh(0);
     }
@@ -350,6 +687,56 @@ private:
         scene = nullptr;
     }
 
+    bool gridActive() const
+    {
+        return grid && gridScene && KWin::effects->activeFullScreenEffect() == gridScene
+            && !KWin::waylandServer()->isScreenLocked() && KWin::kwinApp()->session()->isActive()
+            && selectedProvider();
+    }
+
+    void clearGrid()
+    {
+        if (grid) {
+            grid->setVisible(false);
+            grid->deleteLater();
+        }
+        grid = nullptr;
+        gridScene = nullptr;
+    }
+
+    void watchGrid(KWin::QuickSceneEffect *effect, KWin::QuickSceneView *view)
+    {
+        if (grid && gridScene == effect && grid->parentItem() == view->contentItem()) {
+            return;
+        }
+        clearGrid();
+        auto *root = view->rootItem();
+        auto *context = qmlContext(root);
+        auto *editor = context ? qobject_cast<QQuickItem *>(context->objectForName(QStringLiteral("searchField"))) : nullptr;
+        if (!editor || !root->property("gridVal").isValid() || !editor->property("readOnly").isValid()) {
+            return;
+        }
+        const auto url = component.url().resolved(QUrl(QStringLiteral("GridSearch.qml")));
+        QQmlComponent loader(KWin::effects->qmlEngine(), url);
+        if (!loader.isReady()) {
+            return;
+        }
+        auto *created = loader.createWithInitialProperties({
+            {QStringLiteral("bridge"), QVariant::fromValue(static_cast<QObject *>(this))},
+            {QStringLiteral("sceneRoot"), QVariant::fromValue(root)},
+            {QStringLiteral("editor"), QVariant::fromValue(editor)},
+        });
+        grid = qobject_cast<QQuickItem *>(created);
+        if (!grid) {
+            delete created;
+            return;
+        }
+        gridScene = effect;
+        grid->setParent(view->contentItem());
+        grid->setParentItem(view->contentItem());
+        grid->setZ(9999);
+    }
+
     void refresh()
     {
         auto *method = KWin::kwinApp()->inputMethod();
@@ -360,8 +747,11 @@ private:
                 alignLockPanel(nextPanel);
             } else {
                 lockSpace = {};
-                publishArea(nextScene != nullptr);
+                publishArea(nextPanel, nextScene != nullptr);
             }
+        }
+        if (grid && !gridActive()) {
+            clearGrid();
         }
         if (!nextScene || KWin::waylandServer()->isScreenLocked()
             || !KWin::kwinApp()->session()->isActive()
@@ -386,6 +776,13 @@ private:
                 queueRefresh(16);
             }
             return;
+        }
+        if (effectName.endsWith("OverviewEffect")) {
+            watchGrid(nextScene, view);
+            if (grid && grid->isVisible()) {
+                clear();
+                return;
+            }
         }
         focusEffectEditor(nextScene, view->window());
         if (!nextPanel || !method->isVisible() || !effectEditorFocused(view->window())) {
@@ -425,15 +822,31 @@ private:
         item->setProperty("blurEnabled", panel->surface() && !panel->surface()->blurRegion().isEmpty());
     }
 
+    BeforeShortcut beforeShortcut;
+    AfterShortcut afterShortcut{beforeShortcut.contacts};
     QQmlComponent component;
+    QPointer<QQuickItem> grid;
+    QPointer<KWin::QuickSceneEffect> gridScene;
     QPointer<QQuickItem> item;
     QPointer<KWin::InputPanelV1Window> panel;
     QPointer<KWin::QuickSceneEffect> scene;
     QSize publishedSize;
+    QTimer exitTimeout;
+    QPointer<KWin::WindowItem> exitItem;
+    QMetaObject::Connection hiddenWatch;
+    QMetaObject::Connection exitGeometry;
     QSize lockSpace;
+    QPointer<KWin::InputPanelV1Window> fullscreenDock;
+    QMetaObject::Connection fullscreenWatch;
+    QMetaObject::Connection dockWatch;
     QMetaObject::Connection blurWatch;
     QMetaObject::Connection frameWatch;
     QMetaObject::Connection closeWatch;
+    QPointer<KWin::Window> searchWindow;
+    QPointF searchPosition;
+    QPointF touchStart;
+    std::chrono::microseconds downTime{};
+    int searchId = -1;
     QSet<int> keyboardTouches;
     QSet<int> points;
     int retries = 0;

@@ -9,6 +9,8 @@ QtObject {
     function beginShiftDrag() { return true }
     function finishShiftDrag(text) { if (text) typeText(text) }
     function beginErase() { return eraseAllowed }
+    property bool allowRefresh: true
+    function refreshErase() { return allowRefresh }
     function previewErase(steps) { return ["", "gün", "bir gün", "güzel bir gün"][Math.min(3, steps)] }
     function finishErase(steps, preview) { erasures = erasures.concat([[steps, preview]]); return true }
     function cancelErase() {}
@@ -49,12 +51,26 @@ QtObject {
     property int entryRequests: 0
     property bool padRequested: false
     function requestStatic() { entryRequests++ }
+    property int expiryMinutes: 0
+    function configureClipboardExpiry(minutes) { expiryMinutes = minutes }
+    property bool surfaceInUse: false
+    function setSurfaceInUse(active) { surfaceInUse = active }
     function configurePad(enabled) { padRequested = enabled }
     signal typingKeyboardChanged(bool attached)
     signal toolsContextChanged(bool allowed, string word)
     property string dictionaryLocale: ""
     function setDictionaryLocale(locale) { dictionaryLocale = locale }
-    function suggestWords(locale, word) { suggestionsReady(locale, word, [word + "bc"]) }
+    property bool touchSuggestions: false
+    property string pressedWord
+    property string chosenWord
+    function setTouchSuggestions(enabled) { touchSuggestions = enabled }
+    function beginToolKey(word) { pressedWord = word }
+    function chooseToolText(word) { chosenWord = word }
+    property int requestedSlots: 0
+    function suggestWords(locale, word, limit) {
+        requestedSlots = limit
+        suggestionsReady(locale, word, word ? [word + "bc"] : ["sonraki", "kelime"])
+    }
     signal suggestionsReady(string locale, string word, var words)
     signal floatingToggleRequested()
     signal desktopToggleRequested()
@@ -67,6 +83,8 @@ QtObject {
     function answerStatic(id, accepted) { answers = answers.concat([[id, accepted]]) }
     signal panelRefreshChanged(int mask, int hz)
     function setPanelRefresh(hz) { panelRefreshChanged(15, hz) }
+    signal panelActivity()
+    signal panelSleepingChanged(bool asleep)
     signal panelBrightnessChanged(int value)
     property var lights: []
     function setPanelBrightness(value) { lights = lights.concat([value]) }
@@ -86,6 +104,15 @@ QtObject {
         glideContextChanged(!enabled)
         return true
     }
+    signal shareTargets(int request, int revision, int token, var labels, string text)
+    signal shareResult(int request, int revision, int token, bool sent)
+    property var offered: []
+    property var submitted: []
+    function listShareTargets(r, v, t, i) { offered = [r, v, t, i] }
+    function shareClipboardText(r, v, t, i) { submitted.push([r, v, t, i]) }
+    property bool themeAvailable: true
+    function hasThemeIcon(name) { return themeAvailable && !name.endsWith("-symbolic") }
+    signal terminalContextChanged(bool terminal)
     signal clipboardContextChanged(bool available)
     signal clipboardFiltered(int request, int revision, string query, var rows, var captions)
     property var filterRequest: []
@@ -109,6 +136,14 @@ QtObject {
     function attach(panel, docked) { return true }
     property int focusSerial: 0
     property int slideSerial: -1
+    property int slideOffset: 0
+    property int slideWidth: 0
+    property int slideHeight: 0
+    function setSlideRegion(width, height, offset) {
+        slideOffset = offset
+        slideWidth = width
+        slideHeight = height - offset
+    }
     function beginSlide() { slideSerial = focusSerial }
     function finishSlide() { if (slideSerial === focusSerial) dismissDock() }
     function dismissDock() { dismissals++ }

@@ -36,30 +36,6 @@ pub(crate) struct Stroke {
     scale: f32,
 }
 
-pub(crate) fn display_word(word: &str, turkish: bool, shift: bool, caps: bool) -> String {
-    if !shift && !caps {
-        return word.to_owned();
-    }
-    if caps {
-        return if turkish {
-            word.replace('i', "İ").to_uppercase()
-        } else {
-            word.to_uppercase()
-        };
-    }
-    let mut letters = word.chars();
-    let Some(first) = letters.next() else {
-        return String::new();
-    };
-    let mut result = if turkish && first == 'i' {
-        "İ".into()
-    } else {
-        first.to_uppercase().collect::<String>()
-    };
-    result.push_str(letters.as_str());
-    result
-}
-
 impl Stroke {
     pub(crate) fn from_rows<'a>(
         keys: impl Iterator<Item = &'a str>,
@@ -96,10 +72,10 @@ impl Stroke {
         (starts_on_letter && length >= scale * 1.5).then_some(Self { keys, path, scale })
     }
 
-    pub(crate) fn candidates(&self, words: &WordIndex) -> Vec<String> {
-        let mut best = Vec::<(f32, &str)>::with_capacity(CANDIDATES);
+    pub(crate) fn candidates(&self, words: &WordIndex, shift: bool, caps: bool) -> Vec<String> {
+        let mut best = Vec::<(f32, usize)>::with_capacity(CANDIDATES);
         // Same bound as score(), applied once per initial in lexical order.
-        for word in words.starting_with(|ch| self.key(ch).is_some_and(|key| {
+        for (index, word) in words.starting_with(|ch| self.key(ch).is_some_and(|key| {
             self.path[0].distance_squared(key.center) <= (key.radius * 1.6).powi(2)
         })) {
             if let Some(cost) = self.score(word) {
@@ -108,11 +84,11 @@ impl Stroke {
                     if best.len() == CANDIDATES {
                         best.pop();
                     }
-                    best.insert(rank, (cost, word));
+                    best.insert(rank, (cost, index));
                 }
             }
         }
-        best.into_iter().map(|(_, word)| word.to_owned()).collect()
+        best.into_iter().map(|(_, i)| words.spelling(i, shift, caps)).collect()
     }
 
     fn key(&self, letter: char) -> Option<Key> {
@@ -227,11 +203,14 @@ mod tests {
         let stroke = Stroke::from_rows(keys.into_iter(), trace.into_iter()).unwrap();
         let words = WordIndex::read(&b"5\nhalo\nhell\nhello\nhelp\nhilo\n"[..], false).unwrap();
         assert_eq!(
-            stroke.candidates(&words).first().map(String::as_str),
+            stroke.candidates(&words, false, false).first().map(String::as_str),
             Some("hello")
         );
+        let named = WordIndex::read("1\nHello\n".as_bytes(), false).unwrap();
+        assert_eq!(stroke.candidates(&named, false, false), ["Hello"]);
+        assert_eq!(stroke.candidates(&named, false, true), ["HELLO"]);
         let reverse = Stroke::from_rows(keys.into_iter(), trace.into_iter().rev()).unwrap();
-        assert!(reverse.candidates(&words).is_empty());
+        assert!(reverse.candidates(&words, false, false).is_empty());
     }
 
     #[test]
@@ -247,7 +226,7 @@ mod tests {
         let stroke = Stroke::from_rows(keys.into_iter(), trace.into_iter()).unwrap();
         let words = WordIndex::read("4\nçağrı\nçarı\nçağr\nağrı\n".as_bytes(), true).unwrap();
         assert_eq!(
-            stroke.candidates(&words).first().map(String::as_str),
+            stroke.candidates(&words, false, false).first().map(String::as_str),
             Some("çağrı")
         );
         assert!(

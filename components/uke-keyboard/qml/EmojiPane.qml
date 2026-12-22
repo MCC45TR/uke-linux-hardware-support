@@ -17,7 +17,7 @@ Item {
     readonly property list<string> quick: ["😀", "😂", "🙂", "😍", "😅", "😎", "🤔", "😢",
                                            "👍", "👎", "👏", "🙏", "❤️", "🎉", "✨", "🔥",
                                            "✅", "❌", "👀", "💡", "💯", "🙌", "🤝", "☕"]
-    readonly property int categoryCount: loaded ? 1 + catalog.item.categories.length : 1
+    readonly property int categoryCount: 1 + (catalog.item?.categories.length ?? 0)
     readonly property int tabSize: layout.tabSize
     readonly property int stripSize: layout.hasStrip ? tabSize : 0
     EmojiLayout {
@@ -44,8 +44,11 @@ Item {
             return
         groupSelected()
         choosingGroup = false
-        catalog.item.group = Math.max(0, index - 1)
+        if (index)
+            catalog.item.group = index - 1
         group = index
+        if (!index)
+            catalog.item.group = -1
         grid.positionViewAtBeginning()
         if (!compact)
             tabs.positionViewAtIndex(index, ListView.Contain)
@@ -64,6 +67,10 @@ Item {
     Loader {
         id: catalog
         objectName: "emoji-catalog"
+        // Finish the outer async loader with a usable quick grid first.
+        active: false
+        Component.onCompleted: Qt.callLater(loadCategories)
+        function loadCategories() { active = true }
         asynchronous: true
         source: "EmojiCatalog.qml"
     }
@@ -115,9 +122,11 @@ Item {
     Controls.ToolButton {
         objectName: "emoji-categories"
         visible: pane.compact && pane.stripSize > 0
+        enabled: pane.categoryCount > 1
         focusPolicy: Qt.NoFocus
         width: pane.stripSize
         height: pane.height
+        icon.name: pane.choosingGroup ? "arrow-left" : "view-grid"
         icon.source: pane.choosingGroup ? "icons/arrow-left.svg" : "icons/emoji-grid.svg"
         Accessible.name: qsTr("Emoji categories")
         highlighted: pane.choosingGroup || pane.selection === grid.count
@@ -149,8 +158,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: 0
         currentIndex: -1
-        model: !pane.loaded && catalog.status !== Loader.Error ? null
-                : pane.group && pane.loaded ? catalog.item.entries : pane.quick
+        model: pane.group && pane.loaded ? catalog.item.entries : pane.quick
         delegate: GlyphButton {
             required property int index
             required property var model

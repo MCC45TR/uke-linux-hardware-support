@@ -26,6 +26,11 @@ Item {
                 findKeys(child)
         }
         function init() {
+            // Most cases drive an unpresented panel without KWin.
+            panel.slideToHide = false
+            findChild(panel.contentItem, "keyboard-slide").reset()
+            panel.keyPreview = false
+            panel.showAlternativeHints = false
             panel.showArrows = false
             panel.showModifiers = false
             panel.showNumbers = false
@@ -44,6 +49,48 @@ Item {
             id: taps
             target: InputContext.inputEngine
             signalName: "virtualKeyClicked"
+        }
+
+        function test_defaultAppearance() {
+            panel.reloadAppearance()
+            verify(panel.slideToHide)
+            verify(!panel.keyPreview)
+            verify(!panel.showWordSuggestions)
+            verify(!panel.showAlternativeHints)
+            verify(panel.plasmaPreferences.diacriticsPopupEnabled)
+            for (const percent of [20, 30, 42, 50]) {
+                compare(panel.dockSize(1280, 854, percent), Math.round(854 * percent / 100))
+                compare(panel.dockSize(854, 1280, percent), panel.dockSize(1280, 854, percent))
+            }
+        }
+
+        function test_symbolFirstFrame() {
+            panel.showNumbers = true
+            openKeyboard()
+            const kb = panel.inputPanel.keyboard
+            panel.clipboardAvailable = true
+            const clipboard = findChild(panel.contentItem, "open-keyboard-clipboard")
+            const frames = []
+            function geometry() {
+                const layout = kb.keyboardLayoutLoader.item?.item
+                if (!layout || !kb.symbolMode)
+                    return
+                frames.push(Array.from(layout.children, row => [row.x, row.y, row.width, row.height,
+                    ...Array.from(row.children, k => [k.x, k.y, k.width, k.height])]))
+            }
+            panel.frameSwapped.connect(geometry)
+            try {
+                kb.symbolMode = true
+                verify(clipboard.visible && clipboard.width > 0, "Reserve the clipboard slot synchronously")
+                tryVerify(() => frames.length > 0)
+                wait(100)
+                geometry()
+                compare(frames[0], frames[frames.length - 1])
+            } finally {
+                panel.frameSwapped.disconnect(geometry)
+                kb.symbolMode = false
+                panel.clipboardAvailable = false
+            }
         }
 
         function test_symbolDigitsOnce() {
@@ -75,6 +122,7 @@ Item {
         }
 
         function test_deferredTools() {
+            panel.showAlternativeHints = true
             compare(panel.modeMenu, null)
             compare(panel.optionsMenu, null)
             compare(panel.emojiMenu, null)
@@ -129,6 +177,26 @@ Item {
             }
         }
 
+        function test_focusExit() {
+            openKeyboard()
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            const before = panel.nativeBridge.dismissals
+            for (const gesture of [false, true]) {
+                panel.slideToHide = gesture
+                panel.nativeBridge.dockVisibilityChanged(true)
+                tryCompare(slide, "displacement", 0)
+                panel.nativeBridge.dockVisibilityChanged(false)
+                verify(slide.moving)
+                verify(!panel.nativeBridge.surfaceInUse)
+                tryVerify(() => slide.displacement > 0 && slide.displacement < 1)
+                panel.nativeBridge.dockVisibilityChanged(true)
+                tryCompare(slide, "displacement", 0)
+                panel.nativeBridge.dockVisibilityChanged(false)
+                tryCompare(slide, "displacement", 1)
+                compare(panel.nativeBridge.dismissals, before)
+            }
+        }
+
         function test_slide() {
             openKeyboard()
             const slide = findChild(panel.contentItem, "keyboard-slide")
@@ -136,7 +204,11 @@ Item {
             const before = panel.nativeBridge.dismissals
             const dockHeight = panel.height
             panel.slideToHide = true
+            slide.reset(1)
+            compare(slide.displacement, 1)
+            compare(panel.nativeBridge.slideHeight, 1)
             panel.nativeBridge.dockVisibilityChanged(true)
+            verify(panel.nativeBridge.surfaceInUse)
             verify(grip.visible)
             verify(slide.displacement > 0)
             tryCompare(slide, "displacement", 0)
@@ -154,15 +226,25 @@ Item {
             finger.press(0, grip, x, y).commit()
             finger.move(0, panel.contentItem, x, y + dockHeight * 0.22).commit()
             tryVerify(() => slide.displacement > 0.1 && slide.displacement < 0.3)
+            compare(panel.nativeBridge.slideOffset, slide.y)
+            compare(panel.nativeBridge.slideHeight, dockHeight - slide.y)
+            compare(panel.nativeBridge.slideWidth, panel.width)
+            compare(panel.height, dockHeight)
             finger.release(0, panel.contentItem, x, y + dockHeight * 0.22).commit()
             tryCompare(slide, "displacement", 0)
+            compare(panel.nativeBridge.slideOffset, 0)
             compare(panel.nativeBridge.dismissals, before)
             finger.press(0, grip, x, y).commit()
             finger.move(0, panel.contentItem, x, y + dockHeight * 0.6).commit()
             finger.release(0, panel.contentItem, x, y + dockHeight * 0.6).commit()
             tryCompare(panel.nativeBridge, "dismissals", before + 1)
             compare(slide.displacement, 1)
+            compare(panel.nativeBridge.slideHeight, 1)
             panel.nativeBridge.dockVisibilityChanged(false)
+            verify(!panel.nativeBridge.surfaceInUse)
+            wait(60)
+            compare(slide.y, dockHeight)
+            compare(panel.nativeBridge.slideHeight, 1)
             panel.nativeBridge.dockVisibilityChanged(true)
             tryCompare(slide, "displacement", 0)
             panel.hideKeyboard()
@@ -176,7 +258,8 @@ Item {
             panel.nativeBridge.dockVisibilityChanged(false)
             panel.nativeBridge.dockVisibilityChanged(true)
             panel.sessionLocked = true
-            verify(!grip.visible)
+            compare(panel.nativeBridge.slideOffset, 0)
+            verify(grip.visible)
             compare(slide.displacement, 0)
             panel.sessionLocked = false
             panel.typingKeyboard = true
@@ -187,7 +270,58 @@ Item {
             verify(!grip.visible)
         }
 
+        function test_lockSlide() {
+            openKeyboard()
+            const grip = findChild(panel.contentItem, "keyboard-slide-grip")
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            const before = panel.nativeBridge.dismissals
+            const previousPin = panel.lockPin
+            const previousSlide = panel.slideToHide
+            try {
+                panel.slideToHide = false
+                panel.nativeBridge.dockVisibilityChanged(true)
+                panel.sessionLocked = true
+                panel.lockPin = false
+                const hide = findChild(panel.contentItem, "hide-keyboard")
+                verify(!hide || (!hide.visible && !hide.enabled))
+                verify(grip.visible)
+                tryCompare(slide, "displacement", 0)
+                panel.hideKeyboard()
+                compare(panel.nativeBridge.dismissals, before)
+                for (let i = 0; i < 2; ++i) {
+                    panel.lockPin = i === 1
+                    if (panel.lockPin) {
+                        tryVerify(() => !!findChild(panel.contentItem, "lock-pin-0"))
+                        verify(!findChild(panel.contentItem, "lock-pin-hide"))
+                    }
+                    const finger = touchEvent(grip)
+                    const x = Math.round(grip.width / 2)
+                    const y = Math.round(grip.height / 2)
+                    finger.press(0, grip, x, y).commit()
+                    verify(slide.dragging)
+                    finger.move(0, panel.contentItem, x, y + panel.height * 0.6).commit()
+                    finger.release(0, panel.contentItem, x, y + panel.height * 0.6).commit()
+                    tryCompare(panel.nativeBridge, "dismissals", before + i + 1)
+                    panel.nativeBridge.dockVisibilityChanged(false)
+                    panel.nativeBridge.dockVisibilityChanged(true)
+                    tryCompare(slide, "displacement", 0)
+                    compare(panel.nativeBridge.slideOffset, 0)
+                }
+                panel.lockPin = false
+                panel.sessionLocked = false
+                verify(!grip.visible)
+                tryVerify(() => !!findChild(panel.contentItem, "hide-keyboard")?.visible)
+                compare(panel.slideToHide, false)
+            } finally {
+                panel.lockPin = previousPin
+                panel.sessionLocked = false
+                panel.nativeBridge.dockVisibilityChanged(false)
+                panel.slideToHide = previousSlide
+            }
+        }
+
         function test_stockPreview() {
+            panel.keyPreview = true
             openKeyboard()
             panel.clipboardAvailable = true
             for (const letter of ["a", "q", "z"]) {
@@ -337,6 +471,79 @@ Item {
             verify(panel.nativeBridge.tracePoints >= 2)
             panel.glideAllowed = false
         }
+        function test_touchSuggestions() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            const bar = findChild(panel.contentItem, "touch-suggestion-bar")
+            const keyHeight = panel.inputPanel.keyHeight
+            try {
+                bridge.glideContextChanged(true)
+                verify(!bridge.touchSuggestions && !bar.visible)
+                panel.showWordSuggestions = true
+                verify(!bridge.touchSuggestions)
+                bridge.dockVisibilityChanged(true)
+                tryCompare(bar, "visible", true)
+                verify(bridge.touchSuggestions)
+                compare(panel.inputPanel.keyHeight, keyHeight - bar.height)
+                bridge.toolsContextChanged(false, "me")
+                bridge.toolsContextChanged(false, "mer")
+                tryCompare(panel, "touchWords", ["merbc"])
+                bridge.suggestionsReady("xx", "mer", ["wrong"])
+                bridge.suggestionsReady(panel.suggestionLocale, "me", ["late"])
+                compare(bar.words, ["merbc"])
+                const item = findChild(bar, "touch-suggestion-0")
+                tryVerify(() => item.width > 0)
+                mouseClick(item)
+                compare(bridge.pressedWord, "mer")
+                compare(bridge.chosenWord, "merbc")
+                compare(bridge.requestedSlots, bar.capacity)
+                compare(bar.slotsForWidth(360), 3)
+                compare(bar.slotsForWidth(854), 6)
+                compare(bar.slotsForWidth(1280), 9)
+                compare(bar.slotsForWidth(5000), 12)
+                const originalWidth = item.width
+                bridge.toolsContextChanged(false, "m")
+                compare(bar.words, ["merbc"])
+                verify(bar.updating)
+                mouseClick(item)
+                compare(bridge.chosenWord, "merbc")
+                compare(bridge.pressedWord, "mer")
+                tryCompare(panel, "touchWords", ["mbc"])
+                compare(item, findChild(bar, "touch-suggestion-0"))
+                bridge.suggestionsReady(panel.suggestionLocale, "m", ["merhabalarmerhabalar", "mavi"])
+                compare(item.width, originalWidth)
+                compare(item.contentItem.renderType, Text.NativeRendering)
+                compare(item.contentItem.textFormat, Text.PlainText)
+                panel.glideWords = ["test"]
+                verify(!bar.visible)
+                panel.clearGlideChoices()
+                verify(bar.visible)
+                bridge.toolsContextChanged(false, "")
+                tryCompare(panel, "touchWords", ["sonraki", "kelime"])
+                const next = findChild(bar, "touch-suggestion-0")
+                mouseClick(next)
+                compare(bridge.pressedWord, "")
+                compare(bridge.chosenWord, "sonraki")
+                compare(panel.inputPanel.keyHeight, keyHeight - bar.height)
+                bridge.terminalContextChanged(true)
+                verify(!bar.visible && !bridge.touchSuggestions)
+                bridge.terminalContextChanged(false)
+                bridge.privacyContextChanged(false, true)
+                verify(!bar.visible && !bridge.touchSuggestions)
+                bridge.privacyContextChanged(false, false)
+                bridge.glideContextChanged(false)
+                verify(!bar.visible && !bridge.touchSuggestions)
+                compare(panel.inputPanel.keyHeight, keyHeight)
+            } finally {
+                panel.showWordSuggestions = false
+                bridge.dockVisibilityChanged(false)
+                bridge.toolsContextChanged(false, "")
+                bridge.terminalContextChanged(false)
+                bridge.privacyContextChanged(false, false)
+                bridge.glideContextChanged(false)
+            }
+        }
+
         function test_dictionary_language() {
             openKeyboard()
             const original = VirtualKeyboardSettings.locale
@@ -365,7 +572,11 @@ Item {
             tryVerify(() => !panel.modeMenu?.visible)
             compare(shield.width, slot)
             verify(panel.privateManual && !clipboard.visible)
-            mouseClick(shield)
+            verify(shield.pressed === undefined)
+            verify(shield.clicked === undefined)
+            verify(!shield.activeFocus)
+            const shared = findChild(panel.contentItem, "shared-keyboard")
+            compare(shared.joinKeyContacts, true)
             panel.showClipboard()
             verify(!panel.clipboardMenu?.visible)
             bridge.setPrivateTyping(false)
@@ -375,6 +586,18 @@ Item {
             bridge.privacyContextChanged(true, false)
             tryVerify(() => !panel.clipboardMenu?.visible)
             verify(shield.visible && !clipboard.visible)
+            compare(shared.joinKeyContacts, false)
+            compare(shared.contactLayout, null)
+            const letter = keys.find(k => k.text === "a")
+            taps.clear()
+            for (let i = 0; i < 2; ++i) {
+                const input = touchEvent(letter)
+                input.press(0, letter, letter.width / 2, letter.height / 2).commit()
+                input.release(0, letter, letter.width / 2, letter.height / 2).commit()
+            }
+            tryCompare(taps, "count", 2)
+            compare(taps.signalArguments.map(tap => tap[0]), [Qt.Key_A, Qt.Key_A])
+            verify(!shield.activeFocus && shield.visible)
             mousePress(hide)
             tryVerify(() => !!panel.modeMenu?.opened)
             mouseRelease(hide)
@@ -386,6 +609,91 @@ Item {
             verify(!shield.visible)
             bridge.clipboardContextChanged(false)
         }
+        function test_clipboard_share() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            bridge.clipboardContextChanged(true)
+            bridge.submitted = []
+            panel.showClipboard()
+            const drawer = panel.clipboardMenu
+            tryCompare(drawer, "opened", true)
+            const r = drawer.request
+            bridge.clipboardLoaded(r, 3, true, true, 1, ["pin", "other", "selected"], false)
+            const find = name => findChild(drawer.contentItem, name)
+            drawer.searching = true
+            drawer.query = "selected"
+            tryCompare(bridge, "filterRequest", [r, 3, "selected"])
+            bridge.clipboardFiltered(r, 3, "selected", ["2"], ["selected"])
+            tryVerify(() => !!find("keyboard-clipboard-share-2")?.visible)
+            waitForRendering(find("keyboard-clipboard-share-2"))
+            mouseClick(find("keyboard-clipboard-share-2"))
+            tryCompare(drawer, "sharing", true)
+            const t = drawer.shareToken
+            compare(bridge.offered, [r, 3, t, 2])
+            const sheet = find("clipboard-share")
+            bridge.shareTargets(r, 2, t, ["stale"], "stale")
+            bridge.shareTargets(r, 3, t - 1, ["old"], "old")
+            compare(sheet.phase, "loading")
+            bridge.shareTargets(r, 3, t, ["Phone", "Tablet"], "<b>selected</b>")
+            tryVerify(() => !!find("share-target-1")?.visible)
+            compare(find("share-preview").text, "<b>selected</b>")
+            compare(find("share-preview").textFormat, Text.PlainText)
+            verify(!find("share-send").enabled)
+            drawer.activateSelection()
+            verify(drawer.opened)
+            mouseClick(find("share-target-1"))
+            compare(bridge.submitted.length, 0)
+            mouseClick(find("share-send"))
+            compare(bridge.submitted, [[r, 3, t, 1]])
+            bridge.shareResult(r, 3, t, false)
+            compare(sheet.phase, "failed")
+            mouseClick(find("share-refresh"))
+            compare(bridge.offered, [r, 3, t + 1, 2])
+            bridge.shareTargets(r, 3, t + 1, [], "selected")
+            compare(sheet.phase, "empty")
+            mouseClick(find("share-back"))
+            tryCompare(drawer, "sharing", false)
+            compare(drawer.query, "selected")
+            mouseClick(find("keyboard-clipboard-share-2"))
+            tryCompare(drawer, "sharing", true)
+            bridge.clipboardContextChanged(false)
+            tryCompare(panel, "clipboardMenu", null)
+            compare(bridge.submitted.length, 1)
+        }
+        function test_clipboard_expiry() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            bridge.clipboardContextChanged(true)
+            panel.showClipboard()
+            const drawer = panel.clipboardMenu
+            tryCompare(drawer, "opened", true)
+            bridge.clipboardLoaded(drawer.request, 0, true, true, 1, ["pin", "old"], false)
+            const button = name => findChild(drawer.contentItem, name)
+            compare(drawer.expiryMinutes, 0)
+            waitForRendering(button("clipboard-expiry"))
+            mouseClick(button("clipboard-expiry"))
+            tryVerify(() => !!button("clipboard-expiry-5")?.visible)
+            mouseClick(button("clipboard-expiry-5"))
+            compare(bridge.expiryMinutes, 5)
+            compare(drawer.expiryMinutes, 5)
+            compare(drawer.previews.length, 2)
+            drawer.close()
+            tryCompare(panel, "clipboardMenu", null)
+            panel.showClipboard()
+            const again = panel.clipboardMenu
+            tryCompare(again, "opened", true)
+            compare(again.expiryMinutes, 5)
+            bridge.clipboardLoaded(again.request, 1, true, false, 1, ["pin"], false)
+            compare(again.previews.length, 1)
+            waitForRendering(again.contentItem)
+            mouseClick(findChild(again.contentItem, "clipboard-expiry"))
+            tryVerify(() => !!findChild(again.contentItem, "clipboard-expiry-0")?.visible)
+            mouseClick(findChild(again.contentItem, "clipboard-expiry-0"))
+            compare(bridge.expiryMinutes, 0)
+            bridge.clipboardContextChanged(false)
+            tryCompare(panel, "clipboardMenu", null)
+        }
+
         function test_clipboard_images() {
             openKeyboard()
             const bridge = panel.nativeBridge
@@ -536,15 +844,27 @@ Item {
             compare(firstCell.x + firstCell.width / 2, grid.x + grid.cellWidth / 2)
             compare(firstCell.y + firstCell.height / 2, grid.y + grid.cellHeight / 2)
             view.progressShown = 1
+            const catalog = findChild(pane, "emoji-catalog")
+            compare(catalog.item.entries, null)
+            catalog.active = false
+            verify(view.ready && !view.canBrowse)
+            pane.chooseGroup(1)
+            compare(pane.group, 0)
+            compare(pane.count, 24)
+            compare(pane.glyph(12), "❤️")
+            catalog.active = true
+            tryVerify(() => view.canBrowse)
             let total = 0
             for (let i = 1; i < pane.categoryCount; i++) {
                 pane.chooseGroup(i)
+                verify(!!catalog.item.entries)
                 tryVerify(() => pane.count > 0 && !!grid.itemAtIndex(0))
                 compare(grid.itemAtIndex(0).text, pane.glyph(0))
                 total += pane.count
             }
             verify(total >= 1800)
             pane.chooseGroup(0)
+            compare(catalog.item.entries, null)
             tryCompare(pane, "count", 24)
             tryVerify(() => grid.itemAtIndex(12)?.text === "❤️")
             const before = panel.nativeBridge.typed.length
@@ -669,6 +989,19 @@ Item {
             }
             compare(panel.nativeBridge.typed.slice(before), ["İ", "I", "Ğ"])
         }
+        function test_mouseLetterOnce() {
+            openKeyboard()
+            const a = keys.find(k => k.text === "a")
+            verify(!!a)
+            taps.clear()
+            for (let n = 0; n < 2; ++n) {
+                mousePress(a, a.width / 2, a.height / 2)
+                compare(taps.count, n)
+                mouseRelease(a, a.width / 2, a.height / 2)
+                compare(taps.count, n + 1)
+                compare(taps.signalArguments[n][0], Qt.Key_A)
+            }
+        }
         function test_shift() {
             openKeyboard()
             const h = InputContext.priv.shiftHandler
@@ -729,6 +1062,48 @@ Item {
                 verify(!picker.visible && !cap.active)
             }
             panel.clipboardAvailable = false
+        }
+
+        function test_terminalKeys() {
+            openKeyboard()
+            panel.showTab = false
+            panel.showModifiers = false
+            const find = name => findChild(panel.contentItem, name)
+            const tab = find("normal-navigation-" + Qt.Key_Tab)
+            const ctrl = find("normal-control-key")
+            const alt = find("normal-alt-key")
+            verify(!tab.visible && !ctrl.visible && !alt.visible)
+            panel.nativeBridge.terminalContextChanged(true)
+            tryVerify(() => tab.visible && ctrl.visible && !alt.visible)
+            verify(!panel.showModifiers && !panel.showTab)
+            panel.nativeBridge.privacyContextChanged(true, false)
+            tryVerify(() => !tab.visible && !ctrl.visible)
+            panel.nativeBridge.privacyContextChanged(false, false)
+            tryVerify(() => tab.visible && ctrl.visible)
+            const symbol = findChild(tab, "keyboard-symbol")
+            verify(symbol !== null)
+            compare(symbol.name, "keyboard-tab")
+            tryCompare(symbol, "status", Image.Ready)
+            const hide = find("keyboard-hide-icon")
+            compare(hide.name, "input-keyboard-virtual-hide")
+            tryCompare(hide, "status", Image.Ready)
+            panel.nativeBridge.themeAvailable = false
+            tryCompare(symbol, "name", "")
+            tryCompare(hide, "name", "")
+            tryCompare(symbol, "status", Image.Ready)
+            tryCompare(hide, "status", Image.Ready)
+            panel.nativeBridge.themeAvailable = true
+            tryCompare(hide, "name", "input-keyboard-virtual-hide")
+            mouseClick(ctrl)
+            verify(ctrl.checked)
+            panel.nativeBridge.terminalContextChanged(false)
+            tryVerify(() => !tab.visible && !ctrl.visible && !ctrl.checked)
+            panel.showModifiers = true
+            panel.nativeBridge.terminalContextChanged(true)
+            tryVerify(() => tab.visible && ctrl.visible && alt.visible)
+            panel.nativeBridge.terminalContextChanged(false)
+            tryVerify(() => !tab.visible && ctrl.visible && alt.visible)
+            panel.showModifiers = false
         }
 
         function test_integratedRows() {
@@ -831,6 +1206,30 @@ Item {
             panel.clipboardAvailable = false
         }
 
+        function test_stationaryHint() {
+            openKeyboard()
+            panel.clipboardAvailable = true
+            panel.keyPreview = true
+            const picker = findChild(panel.contentItem, "character-choices")
+            waitForRendering(panel.inputPanel)
+            tryVerify(() => !!findChild(panel.contentItem, "open-keyboard-clipboard"))
+            for (const [letter, symbol] of [["d", "₺"], ["f", "_"], ["h", "-"],
+                    ["j", "+"], ["k", "("], ["l", ")"]]) {
+                const key = keys.find(k => k.text === letter)
+                const input = touchEvent(key)
+                const x = Math.round(key.width / 2), y = Math.round(key.height / 2)
+                input.press(0, key, x, y).commit()
+                tryCompare(picker, "visible", true, 1200)
+                compare(picker.selected, symbol)
+                input.move(0, key, x + 1, y + 1).commit()
+                tryCompare(picker, "progress", 1)
+                input.move(0, key, x, y).commit()
+                input.release(0, key, x, y).commit()
+                compare(panel.nativeBridge.typed.slice(-1)[0], symbol, letter)
+            }
+            panel.clipboardAvailable = false
+        }
+
         function test_hold() {
             openKeyboard()
             const q = keys.find(k => k.text === "q")
@@ -881,6 +1280,19 @@ Item {
                 compare(panel.nativeBridge.erasures.length, before + (cancel ? 0 : 1))
             }
             compare(panel.nativeBridge.erasures.slice(-1)[0], [1, "gün"])
+            // A rejected refresh and an interrupted verification must never
+            // deliver a delayed erase to the editor.
+            for (const accepted of [false, true]) {
+                panel.nativeBridge.allowRefresh = accepted
+                input.press(0, key, x, y).commit()
+                input.move(0, key, x - 62, y).commit()
+                tryCompare(swipe, "selecting", true)
+                input.release(0, key, x - 62, y).commit()
+                compare(swipe.erasing, accepted)
+                swipe.cancel()
+                wait(100)
+                compare(panel.nativeBridge.erasures.length, before + 1)
+            }
             panel.nativeBridge.eraseAllowed = false
             input.press(0, key, x, y).commit()
             compare(swipe.erasing, false)

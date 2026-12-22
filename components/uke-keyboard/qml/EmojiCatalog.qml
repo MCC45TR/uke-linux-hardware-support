@@ -14,15 +14,22 @@ QtObject {
             names.unshift(names.splice(first, 1)[0])
         return names
     }
-    property int group: 0
-    readonly property Emoji.CategoryModelFilter entries: Emoji.CategoryModelFilter {
-        sourceModel: catalog.all
-        category: catalog.categories[catalog.group] ?? ""
+    property int group: -1
+    readonly property var entries: filter.item
+    readonly property Loader categoryLoader: Loader {
+        id: filter
+        active: catalog.group >= 0
+        sourceComponent: Component {
+            Emoji.CategoryModelFilter {
+                sourceModel: catalog.all
+                category: catalog.categories[catalog.group] ?? ""
+            }
+        }
     }
     function icon(index) {
         return all.findFirstEmojiForCategory(categories[index])
     }
     function glyph(index) {
-        return entries.data(entries.index(index, 0), Qt.DisplayRole)
+        return entries ? entries.data(entries.index(index, 0), Qt.DisplayRole) : ""
     }
 }

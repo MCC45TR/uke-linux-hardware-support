@@ -116,6 +116,18 @@ Item {
             compare(clock.interval, 120000)
             clock.triggered()
             tryCompare(shade, "visible", true)
+            panel.nativeBridge.panelActivity()
+            compare(shade.opacity, 0)
+            verify(clock.running)
+            panel.nativeBridge.panelSleepingChanged(true)
+            compare(shade.opacity, 1)
+            panel.nativeBridge.panelActivity()
+            compare(shade.opacity, 1)
+            panel.nativeBridge.panelSleepingChanged(false)
+            compare(shade.opacity, 0)
+            verify(clock.running)
+            clock.triggered()
+            tryCompare(shade, "visible", true)
             panel.staticProtection = false
             tryCompare(shade, "visible", false)
             panel.staticProtection = true

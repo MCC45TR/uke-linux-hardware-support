@@ -16,12 +16,27 @@ pub(crate) struct WordIndex {
     text: String,
     ends: Vec<u32>,
     initials: Vec<(char, usize)>,
+    // Two bits per entry. Only irregular spellings need another string.
+    casing: Vec<u8>,
+    mixed: Vec<(usize, Box<str>)>,
+    turkish: bool,
 }
 
 impl WordIndex {
     fn get(&self, index: usize) -> &str {
         let start = if index == 0 { 0 } else { self.ends[index - 1] };
         &self.text[start as usize..self.ends[index] as usize]
+    }
+
+    pub(crate) fn spelling(&self, i: usize, shift: bool, caps: bool) -> String {
+        let class = (self.casing[i / 4] >> (2 * (i % 4))) & 3;
+        let word = if class == 3 {
+            let pos = self.mixed.partition_point(|(index, _)| *index < i);
+            &*self.mixed[pos].1
+        } else {
+            self.get(i)
+        };
+        display_word(word, self.turkish, shift || class == 1, caps || class == 2)
     }
 
     fn lower_bound(&self, prefix: &str) -> usize {
@@ -38,14 +53,20 @@ impl WordIndex {
         lo
     }
 
+    pub(crate) fn contains(&self, word: &str) -> bool {
+        let folded = lowercase(word, self.turkish);
+        let i = self.lower_bound(&folded);
+        i < self.ends.len() && self.get(i) == folded
+    }
+
     pub(crate) fn starting_with(
         &self,
         mut accept: impl FnMut(char) -> bool,
-    ) -> impl Iterator<Item = &str> {
+    ) -> impl Iterator<Item = (usize, &str)> {
         self.initials.iter().enumerate().filter_map(move |(i, &(initial, start))| {
             let end = self.initials.get(i + 1).map_or(self.ends.len(), |&(_, n)| n);
             accept(initial).then_some(start..end)
-        }).flatten().map(move |i| self.get(i))
+        }).flatten().map(move |i| (i, self.get(i)))
     }
 
     pub(crate) fn read(mut source: impl BufRead, turkish: bool) -> io::Result<Self> {
@@ -66,28 +87,51 @@ impl WordIndex {
             if word.is_empty() || !word.chars().all(char::is_alphabetic) {
                 continue;
             }
-            let start = arena.len() as u32;
-            if word.chars().any(char::is_uppercase) {
+            let original = arena.len() as u32;
+            let start = if word.chars().any(char::is_uppercase) {
+                arena.push_str(word);
+                let start = u32::try_from(arena.len())
+                    .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
                 arena.push_str(&lowercase(word, turkish));
+                start
             } else {
                 arena.push_str(word);
-            }
+                original
+            };
             let end = u32::try_from(arena.len()).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
-            ranges.push((start, end));
+            ranges.push((start, end, original));
         }
-        let word = |&(start, end): &(u32, u32)| &arena[start as usize..end as usize];
-        ranges.sort_unstable_by(|a, b| word(a).cmp(word(b)));
+        let word = |&(start, end, _): &(u32, u32, u32)| &arena[start as usize..end as usize];
+        let original = |&(start, _, from): &(u32, u32, u32)| &arena[from as usize..start as usize];
+        // A lowercase homograph wins even when the dictionary lists it last.
+        ranges.sort_unstable_by(|a, b| word(a).cmp(word(b))
+            .then_with(|| original(a).cmp(original(b))));
         ranges.dedup_by(|a, b| word(a) == word(b));
         let mut index = Self {
-            text: String::with_capacity(ranges.iter().map(|&(a, b)| (b - a) as usize).sum()),
+            text: String::with_capacity(ranges.iter().map(|&(a, b, _)| (b - a) as usize).sum()),
             ends: Vec::with_capacity(ranges.len()),
-            initials: Vec::new(),
+            casing: vec![0; ranges.len().div_ceil(4)],
+            turkish,
+            ..Self::default()
         };
         for range in ranges {
             let value = word(&range);
             let Some(initial) = value.chars().next() else { continue };
             if index.initials.last().map(|entry| entry.0) != Some(initial) {
                 index.initials.push((initial, index.ends.len()));
+            }
+            let source = original(&range);
+            if !source.is_empty() {
+                let i = index.ends.len();
+                let class = if source == display_word(value, turkish, true, false) {
+                    1
+                } else if source == display_word(value, turkish, false, true) {
+                    2
+                } else {
+                    index.mixed.push((i, source.into()));
+                    3
+                };
+                index.casing[i / 4] |= class << (2 * (i % 4));
             }
             index.text.push_str(value);
             index.ends.push(index.text.len() as u32);
@@ -97,6 +141,10 @@ impl WordIndex {
 }
 
 impl Suggestions {
+    pub(crate) fn loaded(&self) -> bool {
+        !self.words.ends.is_empty()
+    }
+
     pub(crate) fn select_language(&mut self, locale: &str) {
         if !self.dictionary.is_empty() && language(locale) != Some(self.dictionary.as_str()) {
             *self = Self::default();
@@ -112,15 +160,20 @@ impl Suggestions {
         if prefix.chars().nth(1).is_none() {
             return Vec::new();
         }
+        self.completions(locale, prefix, 3)
+    }
+
+    pub(crate) fn completions(&mut self, locale: &str, prefix: &str, limit: usize) -> Vec<String> {
         let turkish = language(locale) == Some("tr_TR");
         let folded = lowercase(prefix, turkish);
+        let shift = prefix.starts_with(char::is_uppercase);
+        let caps = shift && prefix.chars().nth(1).is_some() && prefix.chars().all(char::is_uppercase);
         let words = self.words(locale);
         (words.lower_bound(&folded)..words.ends.len())
-            .map(|i| words.get(i))
-            .take_while(|word| word.starts_with(&folded))
-            .filter(|&word| word != folded.as_str())
-            .take(3)
-            .map(|word| match_case(word, prefix, turkish))
+            .take_while(|&i| words.get(i).starts_with(&folded))
+            .map(|i| words.spelling(i, shift, caps))
+            .filter(|candidate| candidate != prefix)
+            .take(limit)
             .collect()
     }
 
@@ -132,7 +185,7 @@ impl Suggestions {
                 .and_then(|path| File::open(path).ok())
                 .and_then(|file| WordIndex::read(BufReader::new(file), name == "tr_TR").ok())
                 .unwrap_or_default();
-            if !self.words.ends.is_empty() {
+            if self.loaded() {
                 self.pressure = pressure_watch().ok();
             }
         }
@@ -169,25 +222,28 @@ pub(crate) fn lowercase(text: &str, turkish: bool) -> String {
     }
 }
 
-fn match_case(word: &str, prefix: &str, turkish: bool) -> String {
-    let mut letters = word.chars();
-    if prefix.chars().all(char::is_uppercase) {
-        if turkish {
-            return word.replace('i', "İ").to_uppercase();
-        }
-        return word.to_uppercase();
+pub(crate) fn display_word(word: &str, turkish: bool, shift: bool, caps: bool) -> String {
+    if !shift && !caps {
+        return word.to_owned();
     }
-    if prefix.starts_with(char::is_uppercase)
-        && let Some(first) = letters.next()
-    {
-        let capital = if turkish && first == 'i' {
-            "İ".into()
+    if caps {
+        return if turkish {
+            word.replace('i', "İ").to_uppercase()
         } else {
-            first.to_uppercase().to_string()
+            word.to_uppercase()
         };
-        return capital + letters.as_str();
     }
-    word.to_owned()
+    let mut letters = word.chars();
+    let Some(first) = letters.next() else {
+        return String::new();
+    };
+    let mut result = if turkish && first == 'i' {
+        "İ".into()
+    } else {
+        first.to_uppercase().collect::<String>()
+    };
+    result.push_str(letters.as_str());
+    result
 }
 
 #[cfg(test)]
@@ -199,11 +255,14 @@ mod tests {
         let mut input = "8\nçay/xyz\r\n\nİz\tpo:noun\n3d\niz\nağaç\n".as_bytes().to_vec();
         input.extend_from_slice(b"\xff\nCat");
         let words = WordIndex::read(&input[..], true).unwrap();
-        assert_eq!(words.starting_with(|_| true).collect::<Vec<_>>(), ["ağaç", "cat", "iz", "çay"]);
-        assert_eq!(words.starting_with(|c| c == 'ç').next(), Some("çay"));
+        assert_eq!(words.starting_with(|_| true).map(|(_, word)| word).collect::<Vec<_>>(), ["ağaç", "cat", "iz", "çay"]);
+        assert_eq!(words.starting_with(|c| c == 'ç').next(), Some((3, "çay")));
         assert_eq!(words.lower_bound(""), 0);
         assert_eq!(words.lower_bound("i"), 2);
         assert_eq!(words.lower_bound("ı"), 4);
+        assert!(words.contains("iz"));
+        assert!(!words.contains("i"));
+        assert!(!words.contains("zzz"));
         assert_eq!(words.text.len(), "ağaçcatizçay".len());
         assert_eq!(words.ends.len() * size_of::<u32>(), 16);
     }
@@ -215,12 +274,34 @@ mod tests {
             words: WordIndex::read("3\nizci\nizle\nİZCİ\n".as_bytes(), true).unwrap(),
             pressure: None,
         };
+        assert!(cache.words.contains("İZCİ"));
+        assert!(!cache.words.contains("IZCI"));
         assert_eq!(cache.suggest("tr_TR@f", "iz"), ["izci", "izle"]);
         assert!(cache.suggest("en_US", "h").is_empty());
         assert!(cache.words.text.is_empty());
         assert!(cache.dictionary.is_empty());
         assert!(cache.suggest("../other", "iz").is_empty());
         assert!(cache.pressure().is_none());
+    }
+
+    #[test]
+    fn offers_dictionary_spelling_without_overriding_lowercase_homographs() {
+        let mut suggestions = Suggestions {
+            dictionary: "tr_TR".into(),
+            words: WordIndex::read(
+                "9\nİzmir\nAnkara\nTBMM\nIğdır\nİTÜ\nGül\ngül\nOpenGL\niPhone\n".as_bytes(), true,
+            ).unwrap(),
+            pressure: None,
+        };
+        for (prefix, target) in [
+            ("izm", "İzmir"), ("anka", "Ankara"), ("tb", "TBMM"), ("Tb", "TBMM"),
+            ("ığd", "Iğdır"), ("it", "İTÜ"), ("ip", "iPhone"), ("op", "OpenGL"),
+            ("gü", "gül"), ("Gü", "Gül"), ("İZM", "İZMİR"), ("tbmm", "TBMM"),
+        ] {
+            assert_eq!(suggestions.suggest("tr_TR@f", prefix), [target], "{prefix}");
+        }
+        assert!(suggestions.suggest("tr_TR", "TBMM").is_empty());
+        assert!(suggestions.suggest("tr_TR", "İzmir").is_empty());
     }
 
     #[test]

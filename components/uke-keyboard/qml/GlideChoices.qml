@@ -8,6 +8,9 @@ RowLayout {
     id: choices
 
     required property list<string> words
+    property string buttonPrefix: "glide-alternative-"
+    signal entryPressed()
+    signal entryCanceled()
     signal chosen(int index)
     spacing: 0
 
@@ -16,7 +19,7 @@ RowLayout {
         Controls.ToolButton {
             required property string modelData
             required property int index
-            objectName: "glide-alternative-" + index
+            objectName: choices.buttonPrefix + index
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumWidth: 0
@@ -29,6 +32,8 @@ RowLayout {
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
             }
+            onPressed: choices.entryPressed()
+            onCanceled: choices.entryCanceled()
             onClicked: choices.chosen(index)
         }
     }

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
-import QtQuick.Controls.impl as ControlImpl
 
 Controls.Button {
     id: key
@@ -41,12 +40,11 @@ Controls.Button {
             opacity: 0.8
             font.pixelSize: Math.max(8, Math.min(16, key.height * 0.23))
         }
-        ControlImpl.ColorImage {
+        KeyboardIcon {
             anchors.centerIn: parent
             width: Math.min(23, parent.width * 0.66, parent.height * 0.52)
             height: width
-            sourceSize: Qt.size(width, height)
-            source: key.symbol
+            fallback: key.symbol
             color: parent.foreground
         }
     }

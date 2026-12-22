@@ -8,6 +8,7 @@ Item {
 
     required property bool allowed
     required property bool presented
+    required property bool animate
     signal armed()
     signal dismissed(bool animated)
     readonly property int gripHeight: allowed ? Math.max(18, Kirigami.Units.smallSpacing * 5) : 0
@@ -17,12 +18,12 @@ Item {
     property real displacement: 0
     y: Math.round(height * displacement)
 
-    function reset() {
+    function reset(offset = 0) {
         retry.stop()
         motion.stop()
         closing = false
         dragging = false
-        displacement = 0
+        displacement = offset
     }
 
     function settle(destination) {
@@ -31,18 +32,18 @@ Item {
         const distance = Math.abs(destination - displacement)
         if (Kirigami.Units.longDuration <= 0 || distance < 0.001) {
             displacement = destination
-            if (closing)
+            if (closing && presented)
                 commit()
             return
         }
         motion.duration = Math.max(1, Math.round(Kirigami.Units.longDuration * Math.sqrt(distance)))
-        motion.easing.type = closing ? Easing.InQuad : Easing.OutCubic
+        motion.easing.type = closing ? Easing.OutQuad : Easing.OutCubic
         motion.to = destination
         motion.start()
     }
 
     function dismiss() {
-        if (!allowed || !presented) {
+        if (!animate || !presented) {
             dismissed(false)
             return
         }
@@ -67,20 +68,24 @@ Item {
         onTriggered: if (slide.presented && slide.closing) slide.settle(0)
     }
 
-    onAllowedChanged: reset()
+    onAnimateChanged: reset(animate && !presented ? 1 : 0)
     onPresentedChanged: {
-        reset()
-        if (allowed && presented) {
-            displacement = 1
+        retry.stop()
+        dragging = false
+        if (!animate)
+            reset()
+        else if (presented)
             settle(0)
-        }
+        else if (!closing)
+            // KWin has already removed focus and input. Only paint the exit.
+            settle(1)
     }
 
     NumberAnimation {
         id: motion
         target: slide
         property: "displacement"
-        onFinished: if (slide.closing && slide.allowed && slide.presented)
+        onFinished: if (slide.closing && slide.animate && slide.presented)
             slide.commit()
     }
 

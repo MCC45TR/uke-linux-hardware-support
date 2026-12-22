@@ -6,7 +6,6 @@ import "LockGeometry.js" as LockGeometry
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Controls as Platform
-import QtQuick.Controls.impl as ControlImpl
 import QtQuick.Layouts
 import QtQuick.VirtualKeyboard
 import QtQuick.VirtualKeyboard.Settings
@@ -69,21 +68,27 @@ Window {
     property bool desktopFloating: false
     property bool mirrorTouchpad: false
     property bool sessionLocked: true
+    // Never carry an in-flight drag from one input context to the other.
+    onSessionLockedChanged: dockSlide.reset()
     property bool blurBackground: false
     property int backgroundOpacity: 70
     property int keyOpacity: 20
-    property bool keyPreview: true
-    property bool slideToHide: false
+    property bool showWordSuggestions: false
+    property bool keyPreview: false
+    property bool slideToHide: true
     property bool dockPresented: false
+    readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
+    onSurfaceInUseChanged: nativePanel.setSurfaceInUse(surfaceInUse)
     property bool showArrows: false
     property bool showTab: false
+    property bool terminalEditor: false
     property bool lockPin: false
     readonly property bool pinVisible: sessionLocked && lockPin && shared.visible
     property bool showModifiers: false
     property bool touchCorrection: true
     property bool showNumbers: false
     property bool showHomeEnd: false
-    property bool showAlternativeHints: true
+    property bool showAlternativeHints: false
     property string dockOutputName: ""
     property int offeredPanel: 0
     function trackDrawer() {
@@ -165,7 +170,7 @@ Window {
             color: Kirigami.Theme.backgroundColor
             flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
             title: qsTr("Static keyboard")
-            Shortcut { sequence: StandardKey.Cancel; onActivated: panel.answerOffer(false) }
+            Shortcut { sequences: [StandardKey.Cancel]; onActivated: panel.answerOffer(false) }
             Component.onCompleted: {
                 output = nativePanel.attachStaticOutput(question, "DSI-1")
                 if (output)
@@ -224,7 +229,16 @@ Window {
     readonly property bool voiceAvailable: nativePanel.dictationInstalled()
     readonly property bool voiceBusy: voiceStatus >= 1 && voiceStatus <= 3
     readonly property bool dockToolsVisible: !sessionLocked && keyboardKnown && !typingKeyboard
-    readonly property int dockToolsHeight: dockToolsVisible && glideWords.length > 0 ? 32 : 0
+    property list<string> touchWords
+    property bool touchUpdating: false
+    readonly property bool touchBar: showWordSuggestions && surfaceInUse && dockToolsVisible && touchLayout
+        && glideAllowed && !privateTyping && !terminalEditor && nativePanel.glideSupported(suggestionLocale)
+    // Keep the keys stationary between words. Glide alternatives use the same row.
+    readonly property int dockToolsHeight: touchBar ? 36 : dockToolsVisible && glideWords.length > 0 ? 32 : 0
+    onTouchBarChanged: {
+        nativePanel.setTouchSuggestions(touchBar)
+        updateSuggestions()
+    }
     readonly property int numberRowHeight: dockToolsVisible && showNumbers
         && ["main", "symbols"].includes(keyboard.keyboard.layoutType)
         ? Math.round((shared.height - dockToolsHeight) / 5) : 0
@@ -260,10 +274,15 @@ Window {
     readonly property real availableWidth: !sessionLocked && workWidth > 1 && workWidth < dockWidth
         ? workWidth - 1 : dockWidth
     readonly property real availableHeight: !sessionLocked && workHeight > 0 ? Math.min(dockHeight, workHeight) : dockHeight
+    // Use the same logical length in both orientations. The work area
+    // only caps the result when space is needed for the editor or pad.
+    function dockSize(width, height, percent) {
+        return Math.max(150, Math.round(Math.min(width, height) * percent / 100))
+    }
     readonly property int dockKeysHeight: sessionLocked
         ? LockGeometry.height(availableHeight, lockOutputHeight, lockClearance)
         : Math.max(1, Math.round(Math.min(availableHeight * 0.55 - mirrorPad.height,
-            Math.max(150, availableHeight * dockPercent / 100))))
+            dockSize(dockWidth, dockHeight, dockPercent))))
     readonly property int desiredWidth: Math.max(1, Math.min(availableWidth,
         sessionLocked || /^(DSI|eDP)/.test(dockOutputName) ? availableWidth : 1920))
     // A zero-sized window would start at Qt's default height.
@@ -286,9 +305,9 @@ Window {
         appearance.sync()
         const rate = Number(appearance.value("staticRefresh", 60))
         staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
-        const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
+        const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "showWordSuggestions", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
         for (const name of toggles) {
-            const value = appearance.value(name, name === "touchCorrection" || name === "keyPreview" || name === "showAlternativeHints" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
+            const value = appearance.value(name, name === "touchCorrection" || name === "slideToHide" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
             panel[name] = value === true || value === "true"
         }
         for (const [name, fallback, min, max] of [["staticVolume", 35, 0, 100], ["staticTheme", 0, 0, 2], ["dockPercent", 30, 20, 50],
@@ -393,8 +412,15 @@ Window {
         objectName: "keyboard-slide"
         width: panel.width
         height: panel.height
-        allowed: panel.slideToHide && panel.dockToolsVisible && !panel.staticMode && !panel.floatingOpen
+        animate: !panel.staticMode && !panel.floatingOpen && !panel.typingKeyboard && panel.keyboardKnown
+        allowed: animate && (panel.sessionLocked || panel.slideToHide)
         presented: panel.dockPresented
+        // KWin uses the input region as the dock geometry. The buffer keeps
+        // its full size so touches remain in the same coordinate system.
+        readonly property int topInset: Math.max(0, Math.min(height - 1, y))
+        onTopInsetChanged: nativePanel.setSlideRegion(width, height, topInset)
+        onWidthChanged: if (topInset) nativePanel.setSlideRegion(width, height, topInset)
+        onHeightChanged: if (topInset) nativePanel.setSlideRegion(width, height, topInset)
         onArmed: nativePanel.beginSlide()
         onDismissed: animated => {
             if (animated)
@@ -488,7 +514,7 @@ Window {
     onTouchLayoutChanged: Qt.callLater(focusEditor)
 
     function hideKeyboard() {
-        if (staticMode)
+        if (staticMode || sessionLocked)
             return
         keyboardModes.close()
         if (floatingOpen)
@@ -691,14 +717,20 @@ Window {
             if (tools.item)
                 tools.item.emojiOpen = false
             panel.toolsAllowed = allowed
-            if (refresh)
+            if (refresh || !panel.typingKeyboard)
                 panel.updateSuggestions()
             if (!allowed && panel.typingKeyboard)
                 panel.collapseForHardware()
         }
         onSuggestionsReady: (locale, word, words) => {
-            if (tools.item && panel.toolsAllowed && locale === panel.suggestionLocale && word === panel.prefix)
+            if (locale !== panel.suggestionLocale || word !== panel.prefix || panel.privateTyping || panel.sessionLocked)
+                return
+            if (tools.item && panel.toolsAllowed)
                 tools.item.suggestions = words
+            else if (panel.touchBar) {
+                panel.touchWords = words
+                panel.touchUpdating = false
+            }
         }
         onFloatingToggleRequested: panel.toggleFloating()
         onDesktopToggleRequested: panel.toggleDesktop()
@@ -747,7 +779,10 @@ Window {
         }
         onGlideContextChanged: allowed => {
             panel.cancelDictation()
+            panel.touchWords = []
             panel.glideAllowed = allowed
+            if (panel.touchBar)
+                panel.updateSuggestions()
             glide.cancel()
             panel.clearGlideChoices()
         }
@@ -769,6 +804,7 @@ Window {
             if (gamepad.item)
                 gamepad.item.reset()
         }
+        onTerminalContextChanged: terminal => panel.terminalEditor = terminal
         onClipboardContextChanged: available => {
             if (gamepad.item)
                 gamepad.item.reset()
@@ -789,7 +825,9 @@ Window {
             const enteringLock = locked && !panel.sessionLocked
             const restoreDock = enteringLock && !panel.floatingOpen && panel.staticOutputName.length === 0
                 && panel.keyboardKnown && !panel.typingKeyboard
+            const lockChanged = panel.sessionLocked !== locked
             panel.sessionLocked = locked
+            if (lockChanged && clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             if (locked) panel.answerOffer(false)
             if (!locked) {
                 panel.lockOutputHeight = 0
@@ -822,12 +860,27 @@ Window {
         }
     }
 
+    Timer {
+        id: suggestDelay
+        interval: panel.prefix.length === 0 ? 0 : 65
+        onTriggered: if (panel.touchBar)
+            nativePanel.suggestWords(panel.suggestionLocale, panel.prefix, touchChoices.capacity)
+    }
+
     function updateSuggestions() {
+        suggestDelay.stop()
+        // Keep the last frame in place until its replacement is ready.
+        // Disable stale actions immediately, including during the debounce.
+        touchUpdating = touchBar
+        if (touchBar)
+            suggestDelay.restart()
+        else
+            touchWords = []
         if (!tools.item)
             return
         tools.item.suggestions = []
         if (toolsAllowed && prefix.length > 0)
-            nativePanel.suggestWords(suggestionLocale, prefix)
+            nativePanel.suggestWords(suggestionLocale, prefix, 3)
     }
 
     function clearGlideChoices() {
@@ -861,6 +914,7 @@ Window {
     }
 
     onSuggestionLocaleChanged: {
+        touchWords = []
         nativePanel.setDictionaryLocale(suggestionLocale)
         updateSuggestions()
         cancelDictation()
@@ -883,14 +937,16 @@ Window {
 
     InputTarget {
         id: editor
-        parent: panel.popupParent
+        // Only the visual deck moves to the offscreen render window.
+        // bindEditor activates the host for local Qt input events.
+        parent: panel.hostWindow.contentItem
         focus: true
     }
 
     Item {
         id: shared
         objectName: "shared-keyboard"
-        readonly property bool joinKeyContacts: !panel.sessionLocked
+        readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
         readonly property Item contactLayout: panel.touchCorrection && !panel.privateTyping
             && !keyboardModes.showing && !keyboardOptions.showing && !clipboardPicker.showing
             && !emojiPicker.showing && !languagePicker.showing && !extras.choosing
@@ -914,36 +970,32 @@ Window {
         sourceComponent: Item {
             id: pin
             objectName: "lock-pin-pad"
-            Component { id: hidePinStyle; SymbolPanel { symbol: "icons/keyboard-hide.svg" } }
             Repeater {
-                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "ABC", "0", "hide", "erase", "enter"]
+                model: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "ABC", "0", "erase", "enter"]
                 delegate: PanelKey {
                     required property int index
                     required property string modelData
                     objectName: "lock-pin-" + modelData
-                    readonly property int column: index >= 12 ? 3 : index % 3
-                    readonly property int row: index >= 12 ? (index - 12) * 2 : Math.floor(index / 3)
+                    readonly property int column: index >= 11 ? 3 : index % 3
+                    readonly property int row: index >= 11 ? (index - 11) * 2 : Math.floor(index / 3)
                     x: Math.round(pin.width * column / 4)
                     y: Math.round(pin.height * row / 4)
-                    width: Math.round(pin.width * (column + 1) / 4) - x
-                    height: Math.round(pin.height * (row + (index >= 12 ? 2 : 1)) / 4) - y
+                    width: Math.round(pin.width * (column + (modelData === "0" ? 2 : 1)) / 4) - x
+                    height: Math.round(pin.height * (row + (index >= 11 ? 2 : 1)) / 4) - y
                     text: modelData
                     Accessible.name: modelData === "ABC" ? qsTr("Show full keyboard")
-                        : modelData === "hide" ? qsTr("Hide keyboard")
                         : modelData === "erase" ? qsTr("Backspace")
                         : modelData === "enter" ? qsTr("Enter") : modelData
                     panelDelegate: modelData === "erase" ? eraseStyle
                         : modelData === "enter" ? returnStyle
-                        : modelData === "hide" ? hidePinStyle : compactStyle
-                    onPressed: if (modelData !== "hide" && modelData !== "ABC") nativePanel.beginKey()
+                        : compactStyle
+                    onPressed: if (modelData !== "ABC") nativePanel.beginKey()
                     onCanceled: nativePanel.cancelKey()
                     onClicked: {
                         if (!panel.pinVisible)
                             return
                         if (modelData === "ABC")
                             panel.setAppearance("lockPin", false)
-                        else if (modelData === "hide")
-                            panel.hideKeyboard()
                         else if (modelData === "erase" || modelData === "enter") {
                             nativePanel.navigateEditor(modelData === "erase" ? Qt.Key_Backspace : Qt.Key_Return, 1)
                             nativePanel.cancelKey()
@@ -1036,6 +1088,8 @@ Window {
         offerPin: panel.sessionLocked && !panel.pinVisible
         onPinRequested: panel.setAppearance("lockPin", true)
         showTab: panel.showTab && !panel.staticMode && !panel.floatingOpen
+        terminalEditor: panel.terminalEditor && !panel.sessionLocked && !panel.privateTyping
+            && panel.touchLayout
         showModifiers: panel.showModifiers
         showHints: panel.showAlternativeHints && panel.plasmaPreferences.diacriticsPopupEnabled
         blurred: panel.blurActive
@@ -1096,7 +1150,12 @@ Window {
                             nativePanel.beginKey()
                             preview.numberKey = parent
                         }
-                        onPressAndHold: if (extras.holdEnabled) extras.showChoices(parent, parent.text)
+                        onPressAndHold: mouse => {
+                            if (extras.holdEnabled) {
+                                extras.holdPosition = Qt.point(mouse.x, mouse.y)
+                                extras.showChoices(parent, parent.text)
+                            }
+                        }
                         onPositionChanged: mouse => extras.dragChoice(numberTouch, mouse.x, mouse.y)
                         onReleased: {
                             if (preview.numberKey === parent)
@@ -1144,12 +1203,11 @@ Window {
         required property url symbol
         property bool latched: false
         Item {
-            ControlImpl.ColorImage {
+            KeyboardIcon {
                 anchors.centerIn: parent
                 width: Math.min(36, parent.width * 0.64, parent.height * 0.55)
                 height: width
-                sourceSize: Qt.size(width, height)
-                source: symbolPanel.symbol
+                fallback: symbolPanel.symbol
                 color: symbolPanel.latched ? palette.highlight : palette.buttonText
                 opacity: symbolPanel.control?.enabled ? 1 : 0.4
             }
@@ -1219,19 +1277,19 @@ Window {
 
         KeyPanel {
             id: hideKey
-            visible: !panel.staticMode
+            visible: !panel.staticMode && !panel.sessionLocked
             Binding {
                 target: hideKey.control ?? null
                 property: "visible"
                 value: false
-                when: panel.staticMode && !!target
+                when: (panel.staticMode || panel.sessionLocked) && !!target
                 restoreMode: Binding.RestoreBindingOrValue
             }
             Binding {
                 target: hideKey.control ?? null
                 property: "enabled"
                 value: false
-                when: panel.staticMode && !!target
+                when: (panel.staticMode || panel.sessionLocked) && !!target
                 restoreMode: Binding.RestoreBindingOrValue
             }
             readonly property bool highlighted: hitTarget.pressed || (control && control.active)
@@ -1245,12 +1303,12 @@ Window {
                                 extras.blurred ? extras.keyOpacity : 1)
             }
 
-            ControlImpl.ColorImage {
+            KeyboardIcon {
                 anchors.centerIn: parent
                 width: Math.min(29, Math.floor(parent.height * 0.52), Math.floor(parent.width * 0.62))
                 height: width
-                source: "icons/keyboard-hide.svg"
-                sourceSize: Qt.size(width, height)
+                objectName: "keyboard-hide-icon"
+                fallback: "icons/keyboard-hide.svg"
                 color: hideKey.iconColor
             }
 
@@ -1281,8 +1339,8 @@ Window {
                 width: hideKey.width
                 height: hideKey.height
                 z: 2
-                visible: !panel.staticMode && hideKey.visible
-                enabled: !panel.staticMode && !!hideKey.control && hideKey.control.enabled
+                visible: !panel.staticMode && !panel.sessionLocked && hideKey.visible
+                enabled: !panel.staticMode && !panel.sessionLocked && !!hideKey.control && hideKey.control.enabled
                 focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("Hide keyboard")
@@ -1395,6 +1453,22 @@ Window {
         onLocaleChanged: panel.clearGlideChoices()
     }
 
+    TouchSuggestions {
+        id: touchChoices
+        parent: shared
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: panel.dockToolsHeight
+        objectName: "touch-suggestion-bar"
+        visible: panel.touchBar && !clipboardPicker.showing && panel.glideWords.length === 0
+        words: visible ? panel.touchWords : []
+        updating: panel.touchUpdating
+        onCapacityChanged: if (panel.touchBar) panel.updateSuggestions()
+        onEntryPressed: nativePanel.beginToolKey(panel.prefix)
+        onEntryCanceled: nativePanel.cancelKey()
+        onChosen: word => nativePanel.chooseToolText(word)
+    }
+
     GlideChoices {
         anchors.left: parent.left
         parent: shared
@@ -1462,12 +1536,14 @@ Window {
                         objectName: "open-floating-keyboard"
                         visible: !panel.staticMode
                         text: panel.floatingOpen ? qsTr("Dock") : qsTr("Float")
+                        icon.name: "window-restore"
                         icon.source: "icons/keyboard-float.svg"
                         onClicked: panel.toggleFloating()
                     }
                     ModeAction {
                         objectName: "open-pc-keyboard"
                         text: panel.staticMode && !panel.staticTouch ? qsTr("Touch") : qsTr("PC")
+                        icon.name: "input-keyboard"
                         icon.source: "icons/keyboard-pc.svg"
                         onClicked: panel.staticMode ? panel.setAppearance("staticTouch", !panel.staticTouch)
                             : nativePanel.requestDesktopMode()
@@ -1511,6 +1587,7 @@ Window {
                     }
                     Controls.ToolButton {
                         objectName: "private-typing-toggle"
+                        icon.name: "object-locked"
                         icon.source: "icons/private-typing.svg"
                         checked: panel.privateTyping
                         enabled: !panel.privateRequired && (panel.clipboardAvailable || panel.privateManual)
@@ -1669,6 +1746,12 @@ Window {
     Settings {
         id: clipboardSettings
         category: "Clipboard"
+        property int expiryMinutes: 0
+    }
+
+    function applyClipboardExpiry() {
+        const minutes = clipboardSettings.expiryMinutes
+        nativePanel.configureClipboardExpiry(!sessionLocked && [1, 5, 15, 60].includes(minutes) ? minutes : 0)
     }
 
     function showClipboard() {
@@ -1705,6 +1788,12 @@ Window {
             parent: panel.popupParent
             nativePanel: panel.nativeBridge
             request: clipboardPicker.request
+            expiryMinutes: clipboardSettings.expiryMinutes
+            onExpirySelected: minutes => {
+                clipboardSettings.expiryMinutes = minutes
+                clipboardSettings.sync()
+                panel.applyClipboardExpiry()
+            }
             layoutKeys: extras.layoutKeys
             keyLayout: keyboard.keyboard.keyboardLayoutLoader.item
             localeName: panel.suggestionLocale
@@ -1735,8 +1824,10 @@ Window {
         if (requestedLocale.length > 0)
             VirtualKeyboardSettings.locale = requestedLocale
         if (nativePanel.attach(panel, true)) {
+            if (clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             nativePanel.configurePad(padWithKeyboard)
             nativePanel.setKeyboardNavigation(keyboardNavigation, keyboardSelection)
+            nativePanel.setTouchSuggestions(touchBar)
             panel.visible = true
             if (nativePanel.bindEditor(panel, editor)) {
                 editor.forceActiveFocus()

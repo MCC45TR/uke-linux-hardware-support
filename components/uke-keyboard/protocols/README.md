@@ -32,3 +32,9 @@ Optional keyboard backdrop blur uses
 [`ext-background-effect-v1.xml` from Wayland Protocols](https://github.com/wayland-mirror/wayland-protocols/blob/309f384d8811c424cee01fd91612c0c1b176ae36/staging/ext-background-effect/ext-background-effect-v1.xml).
 The unmodified MIT-licensed XML has SHA-256
 `e463b7863c97d7be05489b52b15cd0b3a5d8290b51340f62023b47d03b4217e3`.
+
+Word deletion gestures use `ext-data-control-v1.xml` from the Wayland Protocols
+staging directory bundled with wayland-protocols 0.32.13. Its SHA-256 is
+`293deba5dfdb974fbcf8dcf891a30a51a36a8bba0047dc6bdf6a03194089b7fb`.
+During a swipe the keyboard checks for primary selection changes and discards
+all offers without requesting clipboard or selection data.
