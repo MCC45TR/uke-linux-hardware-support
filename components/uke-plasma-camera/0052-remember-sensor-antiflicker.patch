@@ -1,0 +1,184 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index ad15c09..cfd2ae4 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.26.0" date="2026-12-22">
++      <description>
++        <p>Remember anti-flicker choices for each camera and start with 50 Hz in the Istanbul time zone on supported sensors.</p>
++      </description>
++    </release>
+     <release version="1.25.2" date="2026-12-22">
+       <description>
+         <p>Adjust dark rear previews when the shutter starts at half the frame time and ignore stale settings on reopen.</p>
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 340020d..5f991d5 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -15,7 +15,9 @@
+ #include "plasmacamera/photoquality.h"
+ #include "camerasettings.h"
+ 
++#include <KConfigGroup>
+ #include <KLocalizedString>
++#include <QTimeZone>
+ 
+ namespace
+ {
+@@ -26,8 +28,24 @@ constexpr int rearCameraLocation = libcamera::properties::LocationBack;
+ constexpr int frontCameraLocation = libcamera::properties::CameraLocationFront;
+ constexpr int rearCameraLocation = libcamera::properties::CameraLocationBack;
+ #endif
++
++QString frequencyKey(const std::shared_ptr<libcamera::Camera> &camera, const QString &id)
++{
++    if (!camera || QString::fromStdString(camera->id()) != id)
++        return {};
++    const auto model = camera->properties().get(libcamera::properties::Model).value_or("");
++    switch (photo::sensor(model)) {
++    case photo::Sensor::Rear: return QStringLiteral("Rear");
++    case photo::Sensor::Front: return QStringLiteral("Front");
++    default: return {};
++    }
+ }
+ 
++KConfigGroup frequencyPreferences()
++{
++    return KConfigGroup(CameraSettings::self()->sharedConfig(), QStringLiteral("AntiFlicker"));
++}
++}
+ 
+ QVariantMap PlasmaCamera::powerLineFrequency() const
+ {
+@@ -36,7 +54,14 @@ QVariantMap PlasmaCamera::powerLineFrequency() const
+ 
+ bool PlasmaCamera::setPowerLineFrequency(int mode)
+ {
+-    return setKernelPowerLineFrequency(m_cameraId, mode);
++    if (!setKernelPowerLineFrequency(m_cameraId, mode))
++        return false;
++    const auto key = frequencyKey(m_camera, m_cameraId);
++    if (key.isEmpty())
++        return true;
++    auto preferences = frequencyPreferences();
++    preferences.writeEntry(key, mode);
++    return preferences.sync();
+ }
+ 
+ void PlasmaCamera::setPowerLineFrequencyMonitoring(bool enabled)
+@@ -88,6 +113,15 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         setBusy(false);
+     });
+     connect(m_cameraWorker, &Worker::running, this, [this]() {
++        // The active sensor format determines whether this control is available.
++        const auto key = frequencyKey(m_camera, m_cameraId);
++        if (!key.isEmpty() && !m_settings.isSetExposureTime()) {
++            const auto saved = frequencyPreferences().readEntry(key, -1);
++            if (const auto mode = initialPowerLineFrequency(powerLineFrequency(), saved, QTimeZone::systemTimeZoneId())) {
++                if (!setKernelPowerLineFrequency(m_cameraId, *mode))
++                    qWarning() << "Unable to apply camera anti-flicker mode" << *mode;
++            }
++        }
+         m_sensorModes = kernelSensorModes(m_cameraId);
+         setPowerLineFrequencyMonitoring(m_powerLineFrequencyMonitoring);
+         Q_EMIT sensorModesChanged();
+diff --git a/src/plasmacamera/sensormodes.cpp b/src/plasmacamera/sensormodes.cpp
+index e003a88..f926b3e 100644
+--- a/src/plasmacamera/sensormodes.cpp
++++ b/src/plasmacamera/sensormodes.cpp
+@@ -281,7 +281,7 @@ bool setKernelPowerLineFrequency(const QString &cameraId, int mode)
+     v4l2_control value{V4L2_CID_POWER_LINE_FREQUENCY, mode};
+     return queryPowerLineFrequency(fd, control) && writablePowerLineFrequency(control)
+         && queryPowerLineFrequencyMode(fd, mode) && sensorIoctl(fd, VIDIOC_S_CTRL, &value)
+-        && value.value == mode;
++        && value.value == mode && sensorIoctl(fd, VIDIOC_G_CTRL, &value) && value.value == mode;
+ #else
+     Q_UNUSED(cameraId)
+     Q_UNUSED(mode)
+diff --git a/src/plasmacamera/sensormodes.h b/src/plasmacamera/sensormodes.h
+index cb8cb59..9c725b9 100644
+--- a/src/plasmacamera/sensormodes.h
++++ b/src/plasmacamera/sensormodes.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #pragma once
+ 
++#include <optional>
+ #include <functional>
+ #include <memory>
+ 
+@@ -9,6 +10,25 @@
+ #include <QVariantList>
+ #include <QVariantMap>
+ 
++// The kernel reports V4L2 menu indices. Never replace an active selection
++// from another client or infer a frequency from an unqualified light scan.
++inline std::optional<int> initialPowerLineFrequency(const QVariantMap &control, int saved, const QByteArray &zone)
++{
++    if (!control.value(QStringLiteral("writable")).toBool() || control.value(QStringLiteral("inactive")).toBool()
++        || control.value(QStringLiteral("current"), -1).toInt() != 0)
++        return {};
++    if (saved == -1 && (zone == "Europe/Istanbul" || zone == "Asia/Istanbul" || zone == "Turkey"))
++        saved = 1;
++    if (saved < 1 || saved > 3)
++        return {}; // Includes a saved Off selection.
++    const auto modes = control.value(QStringLiteral("modes")).toList();
++    for (const auto &mode : modes) {
++        if (mode.toMap().value(QStringLiteral("value"), -1).toInt() == saved)
++            return saved;
++    }
++    return {};
++}
++
+ QVariantList kernelSensorModes(const QString &cameraId);
+ QVariantMap kernelPowerLineFrequency(const QString &cameraId);
+ bool setKernelPowerLineFrequency(const QString &cameraId, int mode);
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index 4c0f826..e424f8a 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "plasmacamera/startupexposure.h"
+ #include "plasmacamera/optics.h"
++#include "plasmacamera/sensormodes.h"
+ #include "plasmacamera/phase.h"
+ #include "plasmacamera/focussearch.h"
+ 
+@@ -156,8 +157,33 @@ static void startup()
+     CHECK(!frame(512, dark));
+ }
+ 
++static void mainsSelection()
++{
++    const QVariantList modes{QVariantMap{{QStringLiteral("value"), 1}}, QVariantMap{{QStringLiteral("value"), 2}}};
++    QVariantMap control{{QStringLiteral("writable"), true}, {QStringLiteral("current"), 0}, {QStringLiteral("modes"), modes}};
++    const QByteArray zone("Europe/Istanbul");
++    CHECK(initialPowerLineFrequency(control, -1, zone) == 1);
++    CHECK(!initialPowerLineFrequency(control, -1, "UTC"));
++    CHECK(!initialPowerLineFrequency(control, 0, zone));
++    CHECK(initialPowerLineFrequency(control, 2, zone) == 2);
++    CHECK(initialPowerLineFrequency(control, 1, "UTC") == 1);
++    CHECK(!initialPowerLineFrequency(control, 3, zone));
++    CHECK(!initialPowerLineFrequency(control, 42, zone));
++    control[QStringLiteral("current")] = 2;
++    CHECK(!initialPowerLineFrequency(control, -1, zone));
++    CHECK(!initialPowerLineFrequency(control, 1, zone));
++    control[QStringLiteral("current")] = 0;
++    control[QStringLiteral("inactive")] = true;
++    CHECK(!initialPowerLineFrequency(control, 1, zone));
++    control[QStringLiteral("inactive")] = false;
++    control[QStringLiteral("writable")] = false;
++    CHECK(!initialPowerLineFrequency(control, -1, zone));
++    CHECK(!initialPowerLineFrequency({}, 1, zone));
++}
++
+ int main()
+ {
++    mainsSelection();
+     startup();
+     CHECK(optics::exposureBound(33558, 0) == 33558);
+     CHECK(optics::exposureBound(33558, 32001) == 32001);
