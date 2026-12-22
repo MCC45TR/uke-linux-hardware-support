@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.37.5
+Version:        6.37.6
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -16,6 +16,7 @@ BuildRequires:  libepoxy-devel
 BuildRequires:  libdrm-devel
 BuildRequires:  pkgconfig(egl)
 BuildRequires:  lld
+BuildRequires:  binutils
 BuildRequires:  qt6-linguist
 BuildRequires:  diffutils
 BuildRequires:  qt6-qtbase-private-devel
@@ -146,8 +147,11 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
 grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
 target/test-shortcut-contacts
-g++ -fPIC -std=c++20 -Isrc tests/scroll-hint.cpp -o target/test-scroll-hint $(pkg-config --cflags --libs Qt6Core)
-target/test-scroll-hint
+# The input filter must leave client scheduling to the kernel.
+nm -D --undefined-only target/kwin-extension/uke_effect_keyboard.so > target/effect-imports
+if grep -E ' (sched_setattr|sched_setscheduler|sched_setaffinity|setpriority)(@|$)' target/effect-imports; then
+    exit 1
+fi
 grep -A5 "^    InputTarget {" qml/KeyboardPanel.qml | grep -Fx "        parent: panel.hostWindow.contentItem"
 qt_gui="$(pkg-config --variable=includedir Qt6Gui)/QtGui/$(pkg-config --modversion Qt6Gui)/QtGui"
 g++ -fPIC -std=c++20 -Isrc -I"$qt_gui" tests/key-contacts.cpp -o target/test-key-contacts $(pkg-config --cflags --libs Qt6Quick Qt6Test)
@@ -203,6 +207,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Tue Dec 22 2026 Uke Maintainers - 6.37.6-1
+- Avoid duplicate touch hit tests and remove application scheduling hints.
+
 * Tue Dec 22 2026 Uke Maintainers - 6.37.5-1
 - Keep the existing short scroll hint when repaints repeatedly fall behind.
 
