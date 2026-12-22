@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.24.0
+Version:       1.24.1
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -59,6 +59,7 @@ Patch44:       0044-account-for-preview-delay.patch
 Patch45:       0045-phase-guided-rear-focus.patch
 Patch46:       0046-refine-phase-controls.patch
 Patch47:       0047-accelerate-rear-exposure.patch
+Patch48:       0048-bound-delayed-exposure.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -138,6 +139,9 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.24.1-1
+- Limit startup corrections across delayed preview frames.
+
 * Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.24.0-1
 - Meter dim rear previews at startup and add a numeric exposure check.
 

@@ -1,0 +1,104 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index fa2a27f..2cb0a3a 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.24.1" date="2026-12-22">
++      <description>
++        <p>Limit startup gain when the preview lags behind exposure updates.</p>
++      </description>
++    </release>
+     <release version="1.24.0" date="2026-12-22">
+       <description>
+         <p>Speed up exposure adjustment when the rear camera opens in dim light.</p>
+diff --git a/src/plasmacamera/startupexposure.h b/src/plasmacamera/startupexposure.h
+index e4c2211..a525816 100644
+--- a/src/plasmacamera/startupexposure.h
++++ b/src/plasmacamera/startupexposure.h
+@@ -41,7 +41,8 @@ inline PreviewLevels previewLevels(const QImage &image)
+ }
+ 
+ // Short initial correction for the OV13B10 SoftISP path reporting raw Q7
+-// codes. Never integrate a second correction against a stale sensor sample.
++// codes. Never integrate a second correction from metadata alone. SoftISP can report queued gain before the
++// corresponding image arrives.
+ class StartupExposure
+ {
+ public:
+@@ -67,15 +68,22 @@ public:
+             if (levels.luma >= 90 || levels.peak95 >= 230) stop();
+             return;
+         }
++        if (settling > 0) {
++            --settling;
++            return;
++        }
+         if (levels.luma >= 60 || levels.peak95 >= 180 || steps == 3 || gain >= 1983) {
+             stop();
+             return;
+         }
+         // Require two dark samples before each step. Leave highlight headroom
+         // and keep the dim-scene signal visible while normal AE takes over.
+-        const double factor = std::min({4., 82. / std::max(levels.luma, 1.),
+-                                        215. / std::max(levels.peak95, 1)});
+-        const int next = std::min(1984, qRound(gain * factor));
++        const double factor = std::min(82. / std::max(levels.luma, 1.),
++                                        215. / std::max(levels.peak95, 1));
++        // Bound the entire sequence by the first pair, even if the image
++        // lags the gain report by more frames than the settling interval.
++        ceiling = std::min(ceiling, qRound(gain * factor));
++        const int next = std::min(ceiling, qRound(gain * 4));
+         if (!pending) {
+             pending = next;
+             return;
+@@ -83,12 +91,14 @@ public:
+         target = std::min(pending, next);
+         pending = 0;
+         ++steps;
++        settling = 3;
+         if (target <= gain) stop();
+     }
+ 
+ private:
+     qint64 start = 0, last = 0;
+     int missing = 0, target = 0, pending = 0, steps = 0;
++    int settling = 0, ceiling = 1984;
+     bool done = false;
+ };
+ }
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index 22fb581..9108e1f 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -92,9 +92,11 @@ static void startup()
+     CHECK(!frame(128, dark));
+     CHECK(frame(128, dark) == 512);
+     for (int i = 0; i < 6; ++i) CHECK(frame(135, dark) == 512);
+-    CHECK(frame(512, dark) == 512);
+-    CHECK(frame(512, dark) == 1984);
+-    CHECK(!frame(1984, dark) && !start.active());
++    for (int i = 0; i < 4; ++i) CHECK(frame(512, dark) == 512);
++    const int limited = qRound(128 * 82. / dark.luma);
++    CHECK(frame(512, dark) == limited);
++    for (int i = 0; i < 4; ++i) CHECK(frame(limited, dark) == limited);
++    CHECK(!frame(limited, dark) && !start.active());
+     CHECK(!frame(128, dark));
+     start = {};
+     CHECK(!frame(128, dark) && !frame(128, bright) && !start.active());
+@@ -106,6 +108,13 @@ static void startup()
+     CHECK(!frame(128, dark) && frame(128, dark));
+     CHECK(!frame(128, {95, 22, 230, 0}) && !start.active());
+     start = {};
++    const PreviewLevels dim{18, 10, 30, 0};
++    CHECK(!frame(128, dim) && frame(128, dim) == 512);
++    for (int i = 0; i < 4; ++i) CHECK(frame(512, dim) == 512);
++    CHECK(frame(512, dim) == 583);
++    for (int i = 0; i < 5; ++i) CHECK(frame(583, dim) <= 583);
++    CHECK(!start.active());
++    start = {};
+     CHECK(!frame(128, {65, 0, 120, 0}) && !start.active());
+     start = {};
+     CHECK(!frame(128, {30, 2, 200, 0}) && !start.active());
