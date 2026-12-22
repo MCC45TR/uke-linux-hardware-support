@@ -255,7 +255,10 @@ public:
 
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
-        scroll.move(event->id, event->pos);
+        if (scroll.move(event->id, event->pos)) {
+            auto *window = KWin::Workspace::self()->activeWindow();
+            scroll.observe(window ? window->surface() : nullptr, &KWin::SurfaceInterface::damaged);
+        }
         if (searchWindow && searchId == event->id
             && QLineF(event->pos, touchStart).length() >= QGuiApplication::styleHints()->startDragDistance()) {
             forgetSearch();
@@ -271,10 +274,7 @@ public:
 
     bool touchUp(KWin::TouchUpEvent *event) override
     {
-        if (scroll.tracks(event->id)) {
-            auto *window = KWin::Workspace::self()->activeWindow();
-            scroll.lift(event->id, window ? window->surface() : nullptr, &KWin::SurfaceInterface::damaged);
-        }
+        scroll.lift(event->id);
         if (searchWindow && searchId == event->id) {
             const auto duration = event->time - downTime;
             auto *method = KWin::kwinApp()->inputMethod();

@@ -47,9 +47,11 @@ int main(int argc, char **argv)
     };
     {
         ScrollHint hint;
+        QTimer frames;
         auto drag = [&] {
             hint.begin(7, {}, child, 10);
-            hint.move(7, {2, -20});
+            if (hint.move(7, {2, -20}))
+                hint.observe(&frames, &QTimer::timeout);
         };
         hint.begin(7, {}, child, 10);
         hint.move(7, {0, 9});
@@ -67,8 +69,25 @@ int main(int argc, char **argv)
             QTimer::singleShot(ms, Qt::PreciseTimer, &loop, &QEventLoop::quit);
             loop.exec();
         };
-        QTimer frames;
-        auto lift = [&] { hint.lift(7, &frames, &QTimer::timeout); };
+        auto lift = [&] { hint.lift(7); };
+        auto frame = [&] { check(QMetaObject::invokeMethod(&frames, "timeout")); };
+        drag();
+        frame();
+        wait(23);
+        frame();
+        lift();
+        checkFloor(ScrollHint::CoastFloor);
+        drag();
+        frame();
+        for (int i = 0; i < 2; ++i) {
+            wait(23);
+            check(!hint.move(7, {2, -30.0 - i}));
+            frame();
+        }
+        lift();
+        checkFloor(ScrollHint::Floor);
+        wait(ScrollHint::FrameGapMs + 50);
+        checkFloor(0);
         drag();
         lift();
         checkFloor(ScrollHint::CoastFloor);

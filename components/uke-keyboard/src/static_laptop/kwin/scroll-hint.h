@@ -49,19 +49,19 @@ public:
         }
     }
 
-    bool tracks(int id) const { return contact >= 0 && contact == id; }
-
-    void move(int id, QPointF point)
+    // Return true once, when the drag needs a surface observer.
+    bool move(int id, QPointF point)
     {
-        if (!tracks(id))
-            return;
-        if (!appliedFloor) {
+        if (contact < 0 || contact != id)
+            return false;
+        const bool starting = !appliedFloor;
+        if (starting) {
             const auto delta = point - origin;
             if (qMax(qAbs(delta.x()), qAbs(delta.y())) < threshold)
-                return;
+                return false;
             if (qAbs(delta.x()) >= qAbs(delta.y()) || !change(0, Floor)) {
                 reset();
-                return;
+                return false;
             }
             appliedFloor = Floor;
             expiry.start(QuietMs);
@@ -69,32 +69,55 @@ public:
         origin = point;
         elapsed.start();
         deadline = QuietMs;
+        return starting;
     }
 
     template<typename Surface, typename Signal>
-    void lift(int id, Surface *surface, Signal damaged)
+    void observe(Surface *surface, Signal damaged)
     {
-        if (!tracks(id))
+        if (!surface || !appliedFloor || repaint)
             return;
-        contact = -1;
-        // Once input stops, let the scheduler use the smaller cores again.
-        // Never overwrite a floor changed by the client during the drag.
-        if (!appliedFloor || !surface || elapsed.elapsed() >= QuietMs
-            || !change(Floor, CoastFloor)) {
-            release();
-            return;
-        }
-        appliedFloor = CoastFloor;
-        // Only follow an uninterrupted sequence of repaints after lift.
-        // Move the deadline, without restarting a timer for each frame.
-        elapsed.start();
-        deadline = FrameGapMs;
-        expiry.start(FrameGapMs);
         repaint = QObject::connect(surface, damaged, &expiry, [this] {
+            if (contact >= 0) {
+                if (slowFrames >= 2)
+                    return;
+                // Count repeated gaps over a 60 Hz frame budget. A pause
+                // between bursts is not evidence of a slow repaint.
+                if (lastFrame.isValid()) {
+                    const auto gap = lastFrame.nsecsElapsed();
+                    if (gap > 1000000000LL / 60 && gap < FrameGapMs * 1000000LL)
+                        ++slowFrames;
+                }
+                lastFrame.start();
+                return;
+            }
             const auto now = elapsed.elapsed();
             if (now < deadline)
                 deadline = qMin<qint64>(CoastMs, now + FrameGapMs);
         });
+    }
+
+    void lift(int id)
+    {
+        if (contact < 0 || contact != id)
+            return;
+        contact = -1;
+        if (!appliedFloor || !repaint || elapsed.elapsed() >= QuietMs) {
+            release();
+            return;
+        }
+        // Taper unless this drag repeatedly stalled. The bounded coast
+        // window never raises the minimum above the active drag level.
+        if (slowFrames < 2) {
+            if (!change(Floor, CoastFloor)) {
+                release();
+                return;
+            }
+            appliedFloor = CoastFloor;
+        }
+        elapsed.start();
+        deadline = FrameGapMs;
+        expiry.start(FrameGapMs);
     }
 
     void reset()
@@ -108,6 +131,8 @@ public:
 private:
     void release()
     {
+        lastFrame.invalidate();
+        slowFrames = 0;
         if (repaint) {
             QObject::disconnect(repaint);
             repaint = {};
@@ -144,6 +169,8 @@ private:
 
     QTimer expiry;
     QElapsedTimer elapsed;
+    QElapsedTimer lastFrame;
+    int slowFrames = 0;
     qint64 deadline = 0;
     QMetaObject::Connection repaint;
     int threshold = 0;
