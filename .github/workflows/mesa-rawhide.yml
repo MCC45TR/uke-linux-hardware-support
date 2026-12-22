@@ -37,6 +37,8 @@ jobs:
         run: bash packaging/families/mesa-rawhide/tests/libclc22.sh
       - name: Check Mesa Dev source selection
         run: bash packaging/families/mesa-rawhide/tests/producer.sh
+      - name: Check TP10 shader scaling against the color model
+        run: bash packaging/families/mesa-rawhide/tests/tp10-nir.sh --source-only
       - name: Prepare verified source RPM
         shell: bash
         env:

@@ -48,3 +48,10 @@ Run `bash tests/producer.sh` for offline selection and monitoring tests.
 The combined build checks the FD732 NV12 external sampler requirement
 alongside the P030 color checks. Keep the matching signed runtime and
 libclc22 available until the replacement passes the same device tests.
+
+Run `bash tests/tp10-nir.sh --source-only` to compare the P030 patch with
+the signed color model. The package check repeats the comparison against
+the patched Mesa source. It sweeps each Y, Cb and Cr axis independently at
+8, 10 and 12 bits with the other two components at midpoint. The test
+covers all 32 texture slots, including an unrelated active slot on the
+legacy path. The numeric model does not exercise the GPU or display.

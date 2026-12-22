@@ -11,6 +11,7 @@ check-native-migration:
 check:
 	bash mesa-rawhide/tests/libclc22.sh
 	bash mesa-rawhide/tests/producer.sh
+	bash mesa-rawhide/tests/tp10-nir.sh --source-only
 	bash tests/native-migration.sh
 	bash tests/split-spec.sh
 	bash tests/filelists.sh
