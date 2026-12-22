@@ -123,6 +123,22 @@ impl Record {
         }
     }
 
+    // RPM may have finished staging before the manager was interrupted.
+    // The guard must live until the receipt is committed under confirmation.
+    pub(super) fn completed_boot(&self) -> Result<Option<File>, String> {
+        if self.mode != "update" || !self.boot_required || !matches!(self.phase, Phase::RpmComplete | Phase::BootStarted) {
+            return Ok(None);
+        }
+        let (status, lock) = crate::update_status::inspect_locked()?;
+        if !active_target(&status, &self.kernel) { return Ok(None); }
+        crate::kernel_update::bundle::verify_active(&self.kernel)?;
+        Ok(Some(lock))
+    }
+
+    pub(super) fn acknowledge_boot(&mut self, _slot_lock: &File) {
+        self.phase = Phase::BootComplete;
+    }
+
     pub(super) fn report(&self) -> Value {
         json!({"schema": "org.uke.control.operation.v1", "operation_id": self.id, "kind": "packages",
             "phase": self.phase.name(), "needs_recovery": self.phase == Phase::RpmStarted,
@@ -172,6 +188,17 @@ impl Record {
             }
         })
     }
+}
+
+fn active_target(status: &Value, target: &str) -> bool {
+    let approval = &status["kernel_approval"];
+    status["complete"] == true && status["running_kernel"] == target && status["pending_slot_switch"] == false
+        && matches!(status["current_slot"].as_str(), Some("a" | "b"))
+        && status["current_slot"] == status["next_boot_slot"] && status["current_slot"] == status["gpt_selected_slot"]
+        && approval["phase"] == "stable" && approval["accepted_slot"] == status["current_slot"]
+        && approval["running_kernel_approved"] == true && approval["accepted_kernel_verified"] == true
+        && approval["accepted_kernel"] == target && approval["last_failed_kernel"] != target
+        && approval["candidate_kernel"].is_null()
 }
 
 enum Finalize<'a> { Checkpoint(&'a Record), Boot(&'a str), Select(&'a str), Clear }
@@ -266,6 +293,27 @@ mod tests {
 
     fn record(phase: &str) -> Record {
         Record::decode(&format!("format=2\nid=0123456789abcdef0123456789abcdef\nchannel=unstable\nphase={phase}\nkernel=7.3.6-41-unstable\nboot_required=1\nmode=update\n")).unwrap()
+    }
+
+    #[test]
+    fn completed_boot_requires_exact_verified_running_and_selected_target() {
+        let target = "7.3.9-63-unstable";
+        let status = json!({"complete":true,"running_kernel":target,"current_slot":"a","next_boot_slot":"a",
+            "gpt_selected_slot":"a","pending_slot_switch":false,"kernel_approval":{"phase":"stable","accepted_slot":"a",
+            "running_kernel_approved":true,"accepted_kernel_verified":true,"accepted_kernel":target,
+            "last_failed_kernel":"7.3.9-42-unstable","candidate_kernel":null}});
+        assert!(active_target(&status, target));
+        assert!(!active_target(&status, "7.3.9-42-unstable"));
+        for key in ["current_slot", "next_boot_slot", "gpt_selected_slot", "complete", "pending_slot_switch"] {
+            let mut mismatch = status.clone();
+            mismatch[key] = Value::Null;
+            assert!(!active_target(&mismatch, target));
+        }
+        for key in ["phase", "accepted_slot", "running_kernel_approved", "accepted_kernel_verified", "accepted_kernel"] {
+            let mut mismatch = status.clone();
+            mismatch["kernel_approval"][key] = Value::Null;
+            assert!(!active_target(&mismatch, target));
+        }
     }
 
     #[test]

@@ -71,6 +71,17 @@ struct Prepared {
     retained: std::collections::BTreeMap<String, &'static str>,
 }
 
+fn kernel_state() -> Result<Option<crate::kernel_update::transaction::Update>, String> {
+    use crate::{install_profile::stored::Directory, kernel_update::record};
+    let dir = match Directory::open(Path::new("/var/lib/senemos/kernel-update"), false) {
+        Ok(dir) => dir,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("Cannot verify the kernel update state directory".into()),
+    };
+    record::Record::load(&dir, c"userdata.state").map(|saved| saved.map(|record| record.policy))
+        .map_err(|_| "Cannot verify the A/B update record. Inspect sudo uke-control update status".into())
+}
+
 fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     state::require_root()?;
     boot::require_board()?;
@@ -87,7 +98,17 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         if options.mode == "set" { return Err("An interrupted channel transaction exists; run channel sync".into()); }
         let previous = operation.as_mut().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
         if previous.channel() != channel { return Err("Pending channel and operation identity differ".into()); }
-        if options.dry { return emit(&previous.report(), as_json, "Pending package operation"); }
+        let completed = if options.mode == "update" { previous.completed_boot()? } else { None };
+        if options.dry {
+            let mut report = previous.report();
+            if completed.is_some() {
+                report["update_can_finalize"] = true.into();
+                report["resume_action"] = "resume_selection_finalization".into();
+                report["kernel_already_active"] = true.into();
+            }
+            return emit(&report, as_json, "Pending package operation");
+        }
+        if let Some(lock) = &completed { previous.acknowledge_boot(lock); }
         if previous.phase() == Phase::RpmStarted { return Err(journal::UNKNOWN_RPM.into()); }
         if options.mode == "update" && previous.update_can_finish() {
             return journal::resume_finalization(previous, options.yes, as_json);
@@ -118,6 +139,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let installed_text = session.installed()?;
     let installed = Package::parse(&installed_text)?;
     let running = uname()?;
+    let baseline = kernel_state()?;
     // Drop only the failed attempt, including partial RPMs. Keep the successful
     // directory alive through signature verification and the single replay.
     let (plan, recovered) = solver_session::prepare_with_recovery(|fresh| {
@@ -125,7 +147,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         if fresh { session.use_private_cache(&attempt)?; }
         let available_text = session.available()?;
         let available = Package::parse(&available_text)?;
-        let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize)?;
+        let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize, baseline.as_ref())?;
         let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize)?;
         Ok(Prepared {
             attempt, changes, kernel_release: proposal.kernel_release.map(str::to_owned),
@@ -147,7 +169,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         rpm.args(["-qp", "--qf", "%{NAME}\n[%{FILENAMES}\n]"]).arg(path);
         process::capture(&mut rpm, Duration::from_secs(10), 8 << 20).is_ok_and(|(status, output)| {
             let mut lines = output.split(|&byte| byte == b'\n').skip_while(|line| line.starts_with(b"warning: "));
-            status.success() && lines.next() == Some(b"uke-kernel-update") && lines.any(|line| line == UPDATER.as_bytes())
+            status.success() && matches!(lines.next(), Some(b"uke-kernel-update" | b"uke-control")) && lines.any(|line| line == UPDATER.as_bytes())
         })
     });
     let sum = |bytes: Vec<u64>| bytes.into_iter().try_fold(0u64, u64::checked_add).ok_or("Package size estimate overflow");
@@ -157,6 +179,13 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         "selected_kernels": plan.selected_kernel.as_deref().unwrap_or_default(), "test_kernel_fallback": plan.fallback,
         "kernel_activation_pending": plan.activation_pending,
         "kernel_retention_reason": plan.retention_reason.unwrap_or_default(),
+        "kernel_update_notice": match plan.retention_reason {
+            Some("previously_failed_kernel") => "A failed kernel remains blocked. Keep the approved kernel until a newer build is available.",
+            Some("incomplete_kernel_set") => "Kernel packages are incomplete. The next update will check again.",
+            Some("pending_kernel_trial") => "A kernel trial is pending. Check sudo uke-control update status before rebooting.",
+            Some("protected_boot_profile") => "The current boot profile cannot be safely replaced. Check sudo uke-control update status.",
+            _ => "",
+        },
         "retained_packages": plan.retained.iter().map(|(package, reason)| json!({"package": package, "reason": reason})).collect::<Vec<_>>(),
         "packages": changes.iter().map(|change| json!({"action": change.action.text(), "package": change.nevra, "repository": change.repository})).collect::<Vec<_>>(),
         "boot_helper": {"required": helper_required, "ready": helper_ready, "provided_by_transaction": helper_provided},
@@ -195,6 +224,9 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled; no channel changes".into()); }
     }
     if !changes.is_empty() { session.signatures(&scratch, &changes)?; }
+    if helper_required && kernel_state()? != baseline {
+        return Err("Kernel approval changed after the preview. Run sudo uke-control update --check again".into());
+    }
     let config_dir = repo::trusted_directory(config)?;
     let _signals = repo::CriticalSignals::block()?;
     let mut record = Record::prepare(operation.as_ref().filter(|_| pending.is_some()), selected, options.mode, kernel_release.as_deref())?;

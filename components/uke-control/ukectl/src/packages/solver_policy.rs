@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+use crate::kernel_update::transaction::{Phase, Update};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{c_char, c_int, CString};
@@ -61,6 +62,7 @@ pub(super) struct Package<'a> {
     source: &'a str,
     provides: &'a str,
     obsoletes: &'a str,
+    requires: &'a str,
     pub download: u64,
     pub size: u64,
 }
@@ -72,6 +74,9 @@ impl<'a> Package<'a> {
         }
         text.split_terminator('\x1e').map(|line| {
             let parts: Vec<_> = line.split('\x1f').collect();
+            // DNF reports requirements. The separate RPM header check and
+            // older metadata fixtures omit this final field.
+            let (parts, requires) = if parts.len() == 14 { (&parts[..13], parts[13]) } else { (&parts[..], "") };
             let [name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size] = parts[..] else {
                 return Err("Invalid Fedora package metadata row".into());
             };
@@ -79,13 +84,13 @@ impl<'a> Package<'a> {
             if ![name, version, release, arch].into_iter().all(rpm_token) || epoch.parse::<u64>().is_err()
                 || !repo_id(repository) || (!from_repo.is_empty() && !repo_id(from_repo)) || vendor.len() > 512
                 || !vendor.bytes().all(|byte| !byte.is_ascii_control()) || (!source.is_empty() && !rpm_token(source))
-                || provides.len() > 4 << 20 || obsoletes.len() > 1 << 20
+                || requires.len() > 4 << 20 || provides.len() > 4 << 20 || obsoletes.len() > 1 << 20
             {
                 return Err("Unsafe Fedora package metadata field".into());
             }
             let download = download.parse::<u64>().map_err(|_| "Invalid package download size")?;
             let size = size.parse::<u64>().map_err(|_| "Invalid package installed size")?;
-            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size })
+            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, requires, download, size })
         }).collect()
     }
 
@@ -144,6 +149,7 @@ pub(super) struct Plan<'a> {
     pub renames: BTreeMap<String, String>,
     pub returns: BTreeSet<String>,
     pub fallback: bool,
+    pub profile_change: Option<(String, String)>,
     pub selected_kernel: Option<String>,
     pub kernel_release: Option<&'a str>,
     pub selected_release: Option<&'a str>,
@@ -179,10 +185,9 @@ impl<'a> Plan<'a> {
     }
 
     fn select_kernel(&mut self, installed: &'a [Package<'a>], candidates: &[&'a Package<'a>], unstable: bool,
-        synchronize: bool) -> Result<(), String> {
+        synchronize: bool, state: Option<&Update>) -> Result<(), String> {
         let families = [KERNEL,"senemos-uke-linux-kernel-mainline-unstable","senemos-uke-linux-kernel-mainline-dev"];
         let family = if unstable && candidates.iter().any(|p| p.name == families[2]) { families[2] } else { KERNEL };
-        let core_name = format!("{family}-core");
         let installed_cores = installed.iter().filter(|package| families.iter().any(|f| package.name == format!("{f}-core"))).collect::<Vec<_>>();
         let arches: BTreeSet<_> = installed_cores.iter().map(|package| package.arch).collect();
         let available: Vec<_> = candidates.iter().copied().filter(|package| package.name == family && arches.contains(package.arch)).collect();
@@ -191,41 +196,92 @@ impl<'a> Plan<'a> {
             && stable.is_none_or(|stable| stable.version_order(package) == Ordering::Less)));
         self.fallback = unstable && prerelease.is_none();
         let chosen = if unstable { prerelease.or(stable) } else { stable };
-        if !synchronize {
-            let existing = newest(installed.iter().filter(|package| families.contains(&package.name)))
-                .or_else(|| newest(installed_cores.iter().copied())).ok_or("Cannot identify the installed kernel selection")?;
-            if chosen.is_none_or(|chosen| existing.version_order(chosen) != Ordering::Less) {
-                self.selected_kernel = Some(existing.nevra());
-                self.kernel_retention_reason = Some(if chosen.is_none() { "no_admitted_candidate" } else { "installed_kernel_current_or_newer" });
-                if let Some(core) = installed_cores.iter().find(|core| core.version_order(existing) == Ordering::Equal) {
-                    self.selected_release = core.kernel_release()?;
-                }
-                return Ok(());
+        let existing = newest(installed.iter().filter(|package| families.contains(&package.name)))
+            .or_else(|| newest(installed_cores.iter().copied())).ok_or("Cannot identify the installed kernel selection")?;
+        let current = installed_cores.iter().find(|core| core.version_order(existing) == Ordering::Equal)
+            .map(|core| core.kernel_release()).transpose()?.flatten();
+        let retain = |plan: &mut Self, reason: &'static str| {
+            plan.selected_kernel = Some(existing.nevra());
+            plan.kernel_retention_reason = Some(reason);
+            plan.selected_release = current;
+        };
+        let defer = |plan: &mut Self, reason: &'static str| {
+            if synchronize { return Err(format!("Cannot synchronize kernel ({reason}). Inspect uke-control update status and the selected repository")); }
+            retain(plan, reason);
+            Ok(())
+        };
+        if state.is_some_and(|saved| saved.phase != Phase::Stable) {
+            return defer(self, "pending_kernel_trial");
+        }
+        let failed = state.and_then(|saved| saved.failed.as_deref());
+        if !synchronize && chosen.is_none_or(|chosen| existing.version_order(chosen) != Ordering::Less) {
+            if failed.is_some() && failed == current {
+                retain(self, "previously_failed_kernel");
+                self.selected_release = None;
+            } else {
+                retain(self, if chosen.is_none() { "no_admitted_candidate" } else { "installed_kernel_current_or_newer" });
             }
+            return Ok(());
         }
         let chosen = chosen.ok_or("Target channel has no eligible kernel")?;
-        self.selected_kernel = Some(chosen.nevra());
-        let exact = |name: &str| -> Result<&'a Package<'a>, String> {
-            let mut matches = candidates.iter().copied().filter(|package| package.name == name && package.arch == chosen.arch
+        // Assemble the whole set before admitting even one of its RPMs. A
+        // partially published mirror must not leak a kernel into upgrade '*'.
+        let exact = |suffix: &str, arch: &str| -> Result<Option<&'a Package<'a>>, String> {
+            let name = format!("{family}{suffix}");
+            let mut matches = candidates.iter().copied().filter(|package| package.name == name && package.arch == arch
                 && package.epoch == chosen.epoch && package.version == chosen.version && package.release == chosen.release);
-            match (matches.next(), matches.next()) {
-                (Some(package), None) => Ok(package), _ => Err(format!("Missing or ambiguous matched kernel part: {name} {}", chosen.nevra())),
-            }
+            let part = matches.next();
+            if matches.next().is_some() { return Err(format!("Ambiguous matched kernel part: {name} {}", chosen.nevra())); }
+            Ok(part)
         };
-        let core = exact(&core_name)?;
-        let suffixes: &[&str] = if core.provides("uke-kernel(merged-layout-v1)", Some("1")) { &["", "-core", "-singleboot"] }
-            else { &["", "-core", "-modules", "-dtbs", "-boot"] };
-        for suffix in suffixes {
-            let package = exact(&format!("{family}{suffix}"))?;
-            self.targets.insert(package.key(), package);
-            self.scope.insert(package.key());
-        }
+        let Some(core) = exact("-core", chosen.arch)? else { return defer(self, "incomplete_kernel_set") };
         let release = core.kernel_release()?.ok_or("Kernel core lacks an exact kernel-uname-r provide")?;
+        if failed == Some(release) { return defer(self, "previously_failed_kernel"); }
+        let merged = core.provides("uke-kernel(merged-layout-v1)", Some("1"));
+        let suffixes: &[&str] = if merged { &["", "-core", "-singleboot"] } else { &["", "-core", "-modules", "-dtbs", "-boot"] };
+        let mut parts = Vec::new();
+        for suffix in suffixes {
+            let Some(package) = exact(suffix, chosen.arch)? else { return defer(self, "incomplete_kernel_set") };
+            parts.push(package);
+        }
+        // Newer cores require an install-only noarch companion. Older sets
+        // predate that dependency and must not acquire unrelated packages.
+        let companion = format!("{family}-deploy-control");
+        if core.requires.lines().any(|line| line.split_ascii_whitespace().next() == Some(&companion)) {
+            let Some(control) = exact("-deploy-control", "noarch")? else { return defer(self, "incomplete_kernel_set") };
+            if !control.provides("installonlypkg(kernel)", None) {
+                return Err("Kernel deployment companion lacks install-only protection".into());
+            }
+            parts.push(control);
+        }
         for package in installed.iter().filter(|package| kernel(package.name) && package.name.ends_with("-core")) {
             if package.nevra() != core.nevra() && package.kernel_release()? == Some(release) {
                 return Err("Candidate overwrites an installed module directory; use a distinct kernel release".into());
             }
         }
+        if merged {
+            let profile = parts.iter().find(|p| p.name.ends_with("-singleboot")).ok_or("Missing boot profile")?;
+            let mut profiles = installed.iter().filter(|p| p.arch == profile.arch
+                && families.iter().any(|family| p.name == format!("{family}-singleboot")));
+            if let Some(old) = profiles.next() {
+                if profiles.next().is_some() { return Err("Multiple installed kernel boot profiles require inspection".into()); }
+                if old.nevra() != profile.nevra() {
+                    let migration = old.name == "senemos-uke-linux-kernel-mainline-unstable-singleboot"
+                        && family == families[2] && profile.provides(old.name, None)
+                        && profile.obsoletes.lines().any(|line| line.split_ascii_whitespace().next() == Some(old.name));
+                    if (old.name != profile.name && !migration) || old.provides("installonlypkg(kernel)", None)
+                        || profile.provides("installonlypkg(kernel)", None) || profile.version_order(old) != Ordering::Greater {
+                        return defer(self, "protected_boot_profile");
+                    }
+                    self.profile_change = Some((old.nevra(), profile.nevra()));
+                }
+            }
+        }
+        for package in parts {
+            self.targets.insert(package.key(), package);
+            self.scope.insert(package.key());
+        }
+        self.selected_kernel = Some(chosen.nevra());
         self.kernel_release = Some(release);
         self.selected_release = Some(release);
         Ok(())
@@ -241,7 +297,7 @@ impl<'a> Plan<'a> {
 }
 
 pub(super) fn plan<'a>(installed: &'a [Package<'a>], available: &'a [Package<'a>], managed_ids: &BTreeSet<String>,
-    repository: &str, selected: &str, dist: &str, synchronize: bool) -> Result<Plan<'a>, String> {
+    repository: &str, selected: &str, dist: &str, synchronize: bool, state: Option<&Update>) -> Result<Plan<'a>, String> {
     let source: Vec<_> = available.iter().filter(|package| package.repository == repository).collect();
     let mut plan = Plan::default();
     if selected == "dev" {
@@ -309,7 +365,7 @@ pub(super) fn plan<'a>(installed: &'a [Package<'a>], available: &'a [Package<'a>
     }
     if !missing.is_empty() { return Err(format!("Target channel {selected} is incomplete. Missing replacements:\n{}", missing.into_iter().collect::<Vec<_>>().join("\n"))); }
     if installed.iter().any(|package| [KERNEL, "senemos-uke-linux-kernel-mainline-unstable", "senemos-uke-linux-kernel-mainline-dev"].iter().any(|f| package.name == *f || package.name == format!("{f}-core"))) {
-        plan.select_kernel(installed, &source, selected == "dev", synchronize)?;
+        plan.select_kernel(installed, &source, selected == "dev", synchronize, state)?;
     }
     Ok(plan)
 }
@@ -332,9 +388,85 @@ mod tests {
         let available = record(KERNEL, "7.3.6", "40.fc46", "uke-linux-dev", "");
         let available = Package::parse(&available).unwrap();
         let repos = BTreeSet::from(["uke-linux-dev".into()]);
-        let fixed = plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", false).unwrap();
+        let fixed = plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", false, None).unwrap();
         assert_eq!(fixed.kernel_retention_reason, Some("installed_kernel_current_or_newer"));
         assert_eq!(fixed.selected_release, Some("7.3.6-41-unstable"));
-        assert!(plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", true).is_err());
+        assert!(plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", true, None).is_err());
+    }
+
+    const DEV: &str = "senemos-uke-linux-kernel-mainline-dev";
+
+    fn cohort(number: u32, repo: &str, companion: bool) -> String {
+        let release = format!("{number}.fc46");
+        let mut data = String::new();
+        for part in ["", "-core", "-singleboot", "-deploy-control"] {
+            if !companion && part == "-deploy-control" { continue; }
+            let name = format!("{DEV}{part}");
+            let provides = match part {
+                "-core" => format!("installonlypkg(kernel)\nuke-kernel(merged-layout-v1) = 1\nkernel-uname-r(7.3.9-{number}-unstable)\n"),
+                "-singleboot" => String::new(),
+                _ => "installonlypkg(kernel)\n".into(),
+            };
+            let mut row = record(&name, "7.3.9", &release, repo, &provides);
+            if part == "-deploy-control" { row = row.replace("aarch64", "noarch"); }
+            if part == "-core" {
+                row.pop();
+                row.push_str(&format!("\x1f{DEV}-deploy-control = 7.3.9-{release}\n\x1e"));
+            }
+            data.push_str(&row);
+        }
+        data
+    }
+
+    #[test]
+    fn matches_noarch_companion_and_only_replaces_the_selected_profile() {
+        let old = cohort(9, "@System", true);
+        let installed = Package::parse(&old).unwrap();
+        let next = cohort(44, "dev", true);
+        let available = Package::parse(&next).unwrap();
+        let proposal = plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", false, None).unwrap();
+        assert_eq!(proposal.kernel_release, Some("7.3.9-44-unstable"));
+        assert_eq!(proposal.targets.len(), 4);
+        assert!(proposal.targets.contains_key(&(format!("{DEV}-deploy-control").as_str(), "noarch")));
+        let (old, new) = proposal.profile_change.as_ref().unwrap();
+        assert_eq!(*old, format!("{DEV}-singleboot-7.3.9-9.fc46.aarch64"));
+        assert_eq!(*new, format!("{DEV}-singleboot-7.3.9-44.fc46.aarch64"));
+        assert!(available.iter().all(|rpm| !proposal.exclude(rpm, "dev")));
+    }
+
+    #[test]
+    fn incomplete_kernel_does_not_block_ordinary_package_updates() {
+        let old = cohort(9, "@System", true) + &record("uke-demo", "1", "1.fc46", "@System", "");
+        let installed = Package::parse(&old).unwrap();
+        let next = cohort(44, "dev", false) + &cohort(43, "dev", true) + &record("uke-demo", "2", "1.fc46", "dev", "");
+        let available = Package::parse(&next).unwrap();
+        let proposal = plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", false, None).unwrap();
+        assert_eq!(proposal.kernel_retention_reason, Some("incomplete_kernel_set"));
+        assert_eq!(proposal.targets.len(), 1);
+        assert!(proposal.targets.contains_key(&("uke-demo", "aarch64")));
+        assert!(proposal.kernel_release.is_none());
+        assert!(available.iter().filter(|rpm| kernel(rpm.name)).all(|rpm| proposal.exclude(rpm, "dev")));
+        assert!(plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", true, None).is_err());
+    }
+
+    #[test]
+    fn failed_or_pending_trial_is_never_reselected_by_update() {
+        use crate::{install_profile::Profile, kernel_update::transaction::{Phase, Slot, Update}};
+        let mut state = Update { profile: Profile::Userdata, phase: Phase::Stable, good: Slot::A,
+            good_release: "7.3.9-9-unstable".into(), failed: Some("7.3.9-42-unstable".into()), candidate: None };
+        let old = cohort(9, "@System", true);
+        let installed = Package::parse(&old).unwrap();
+        let next = cohort(42, "dev", true);
+        let available = Package::parse(&next).unwrap();
+        let check = |state: &Update| {
+            let proposal = plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", false, Some(state)).unwrap();
+            assert!(proposal.targets.is_empty() && proposal.kernel_release.is_none());
+            proposal.kernel_retention_reason
+        };
+        assert_eq!(check(&state), Some("previously_failed_kernel"));
+        assert!(plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", true, Some(&state)).is_err());
+        state.phase = Phase::Trial;
+        state.candidate = Some("7.3.9-41-unstable".into());
+        assert_eq!(check(&state), Some("pending_kernel_trial"));
     }
 }

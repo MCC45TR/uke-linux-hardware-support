@@ -289,21 +289,29 @@ A changed key requires review and an updated application; it is not silently
 trusted. The selected repository's canonical HTTPS metadata/key URLs are used.
 Package signatures are checked before repository policy is changed.
 
-All installed kernel tuples are retained. Same-NEVRA kernels are not reinstalled
-to change their origin. The manager explicitly retains normal kernel selection
-RPMs as installonly packages as well as the payloads carrying that capability;
-other configured installonly selectors remain in force. This also preserves an
-older singleboot profile's exact dependency without replacing its selection RPM.
-A candidate with a different RPM identity cannot
-reuse an installed `kernel-uname-r` module directory. This is a deliberate
-exception to ordinary-package replacement: the running and recovery modules
-must survive channel changes. The selected core, modules, DTBs and boot bundle
-must match exactly. On 30 October 2026, Control 2.3.2 routes successful package
-transactions through updater 1.8.7's `transaction` interface. The updater reads
-both automatic policies and the trusted selected userdata profile, retains a
-pending trial and verifies an idempotent match with any RPM hook. Installing a
-newer kernel leaves an older selected userdata profile in force. The command
-does not enable automatic updates or select another default. The
+Control 3.101.0 keeps installed kernel payloads, modules and deployment
+companions in place. A merged kernel update matches the main package, core
+and singleboot profile, plus the exact noarch deployment companion when the
+core requires one. Only the old singleboot selector may be replaced by its
+reviewed successor. The package manager checks both sides of that change in
+the stored transaction. A new RPM identity cannot reuse an installed module
+directory. Existing install-only selectors and version locks remain in force.
+
+If a repository is missing part of the kernel set, the regular update keeps
+the installed kernel and checks again on the next run. It also defers a new
+kernel while an A/B trial is pending or the candidate matches a recorded boot
+failure. Other eligible packages may still update. The plan explains the
+decision in `kernel_update_notice`. Explicit synchronization still requires a
+complete eligible set.
+
+The kernel updater waits up to five seconds for a busy automatic update lock.
+An implicit RPM trigger can skip a rejected default only after verifying the
+approved running baseline. An explicit kernel transaction must match the
+selected profile. If an update was interrupted after RPM completion and the
+exact target has since booted successfully, run `sudo uke-control update`
+again. Control checks the approved slot, boot image, default profile and
+installed bundle before offering to finish the records without staging again.
+The
 `kernel_activation_pending` field remains true while the package-selected
 kernel differs from the running kernel, including after staging. It does not
 establish that the selected boot profile changed. Updater failure keeps the channel pending and

@@ -1,0 +1,664 @@
+--- a/src/kernel_update/entry.rs
++++ b/src/kernel_update/entry.rs
+@@ -120,19 +120,39 @@
+     }))
+ }
+ 
+-fn lock(state: &Directory, wait: bool) -> Result<File> {
++fn lock(state: &Directory, wait: bool, automatic: bool) -> Result<File> {
+     let lock = state.file(c"lock", libc::O_RDWR | libc::O_CREAT)?;
+     let flags = libc::LOCK_EX | if wait { 0 } else { libc::LOCK_NB };
++    let start = std::time::Instant::now();
+     loop {
+         if unsafe { libc::flock(lock.as_raw_fd(), flags) } == 0 {
+             return Ok(lock);
+         }
+-        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+-            return Err("Another kernel update is active".into());
++        let error = io::Error::last_os_error();
++        match error.kind() {
++            io::ErrorKind::Interrupted => continue,
++            io::ErrorKind::WouldBlock if automatic && start.elapsed() < Duration::from_secs(5) => {
++                std::thread::sleep(Duration::from_millis(200));
++            }
++            io::ErrorKind::WouldBlock => return Err("Another kernel update is active. Wait for it to finish and check sudo uke-control update status before rebooting".into()),
++            _ => return Err(format!("Cannot acquire kernel update lock: {error}").into()),
+         }
+     }
+ }
+ 
++// Only an implicit RPM trigger or its preview may skip a quarantined
++// default. Explicit transactions must never report a different kernel as staged.
++fn rejected_default(selected: &str, running: &str, saved: Option<&Record>, transaction: Option<&Path>) -> Result<bool> {
++    if let Some(path) = transaction {
++        require(reviewed_release(path)? == selected, "Selected boot profile differs from the reviewed kernel transaction")?;
++    }
++    let Some(saved) = saved else { return Ok(false) };
++    if saved.policy.failed.as_deref() != Some(selected) || selected == running { return Ok(false); }
++    require(transaction.is_none() && saved.approved && saved.policy.phase == Phase::Stable
++        && saved.policy.good_release == running, "Previously failed kernel cannot be activated. Inspect sudo uke-control update status")?;
++    Ok(true)
++}
++
+ fn queue_deferred_staging() -> Result<()> {
+     let mut command = std::process::Command::new("/usr/bin/systemctl");
+     command.args(["--no-block", "start", "uke-userdata-stage.service"]);
+@@ -233,7 +253,18 @@
+         Ok(())
+     }
+ 
+-    fn automatic(&self, path: &Path, preview: bool) -> Result<()> {
++    fn automatic(&self, path: &Path, preview: bool, transaction: Option<&Path>) -> Result<()> {
++        let selected = reviewed_release(path)?;
++        if rejected_default(selected, self.release, self.saved()?.as_ref(), transaction)? {
++            let current = Path::new(BUNDLES).join(self.release);
++            let signed = self.bundle(&current, false)?;
++            self.inspect_userdata(&signed)?;
++            staging::check_stable(self.state, self.mode()?, self.release, false)?;
++            let message = format!("Skipped previously failed kernel {selected}. Verified running kernel {} retained. No slot change.", self.release);
++            println!("{message}");
++            if !preview { journal_automatic_staging(libc::LOG_WARNING, &message); }
++            return Ok(());
++        }
+         if self.pending_development(false)? { return Ok(()); }
+         let mode = self.mode()?;
+         self.progress.step(5, "Checking candidate RPM and modules");
+@@ -441,7 +472,7 @@
+     if command == Command::BootStage {
+         let mut waited_for_clock = false;
+         loop {
+-            let locked = lock(&state, true)?;
++            let locked = lock(&state, true, false)?;
+             session.progress.start("Checking boot staging policy");
+             let stage = session.boot_stage();
+             if stage.is_ok() { session.progress.finish("Boot staging check complete"); }
+@@ -463,13 +494,13 @@
+             }
+         }
+     }
+-    let locked = lock(&state, watch_fallback)?;
++    let locked = lock(&state, watch_fallback, matches!(command, Command::Auto { .. }))?;
+     match command {
+         Command::Auto { preview, transaction } => {
+             if profile == Profile::Userdata {
+                 session.progress.start(if preview { "Checking automatic update" } else { "Starting automatic update" });
+                 let selected = session.selected()?;
+-                match session.automatic(&selected, preview) {
++                match session.automatic(&selected, preview, transaction) {
+                     Err(Error::StagingPowerDeferred) if !preview => {
+                         session.progress.stopped("Deferred until sufficient power");
+                         queue_deferred_staging()?;
+@@ -553,6 +584,21 @@
+     use super::*;
+ 
+     #[test]
++    fn rejected_default_never_authorizes_a_trial_or_an_explicit_transaction() {
++        let good = "7.3.9-9-unstable";
++        let failed = "7.3.9-42-unstable";
++        let mut saved = Record::decode(format!("format=1\ngood_slot=0\ngood_release={good}\ngood_image={}\nphase=stable\ncandidate=-\ncandidate_image=-\nfailed={failed}\nstaged_boot_id=-\n", "a".repeat(64)).as_bytes()).unwrap();
++        let target = Path::new(BUNDLES).join(failed);
++        assert!(rejected_default(failed, good, Some(&saved), None).unwrap());
++        assert!(!rejected_default("7.3.9-44-unstable", good, Some(&saved), None).unwrap());
++        assert!(rejected_default(failed, good, Some(&saved), Some(&target)).is_err());
++        assert!(rejected_default(good, good, Some(&saved), Some(&target)).is_err());
++        assert!(rejected_default(failed, "7.3.9-8-unstable", Some(&saved), None).is_err());
++        saved.approved = false;
++        assert!(rejected_default(failed, good, Some(&saved), None).is_err());
++    }
++
++    #[test]
+     fn shared_route_skips_legacy_watches_and_refuses_legacy_slot_writes() {
+         let release = "7.3.8-32-unstable";
+         let path = Path::new("/usr/lib/senemos/kernel-updates").join(release);
+--- a/src/kernel_update/bundle.rs
++++ b/src/kernel_update/bundle.rs
+@@ -191,6 +191,17 @@
+     pub(super) private_color: bool,
+ }
+ 
++// The caller holds the shared slot lock and has verified the running
++// image and approval. Check the installed default link and RPMs as well.
++pub(crate) fn verify_active(release: &str) -> Result<()> {
++    let root = Path::new("/usr/lib/senemos");
++    let selected = selected_userdata_bundle(root)?;
++    require(selected == root.join("kernel-updates").join(release), "Kernel receipt differs from the selected boot profile")?;
++    let signed = validate(&selected, Path::new("/usr/lib/modules"), Profile::Userdata, release, false, super::package::rpm)?;
++    require(signed.release == release, "Kernel receipt differs from the installed boot bundle")?;
++    Ok(())
++}
++
+ pub(super) fn validate(
+     bundle: &Path,
+     modules: &Path,
+--- a/src/packages/journal.rs
++++ b/src/packages/journal.rs
+@@ -123,6 +123,22 @@
+         }
+     }
+ 
++    // RPM may have finished staging before the manager was interrupted.
++    // The guard must live until the receipt is committed under confirmation.
++    pub(super) fn completed_boot(&self) -> Result<Option<File>, String> {
++        if self.mode != "update" || !self.boot_required || !matches!(self.phase, Phase::RpmComplete | Phase::BootStarted) {
++            return Ok(None);
++        }
++        let (status, lock) = crate::update_status::inspect_locked()?;
++        if !active_target(&status, &self.kernel) { return Ok(None); }
++        crate::kernel_update::bundle::verify_active(&self.kernel)?;
++        Ok(Some(lock))
++    }
++
++    pub(super) fn acknowledge_boot(&mut self, _slot_lock: &File) {
++        self.phase = Phase::BootComplete;
++    }
++
+     pub(super) fn report(&self) -> Value {
+         json!({"schema": "org.uke.control.operation.v1", "operation_id": self.id, "kind": "packages",
+             "phase": self.phase.name(), "needs_recovery": self.phase == Phase::RpmStarted,
+@@ -174,6 +190,17 @@
+     }
+ }
+ 
++fn active_target(status: &Value, target: &str) -> bool {
++    let approval = &status["kernel_approval"];
++    status["complete"] == true && status["running_kernel"] == target && status["pending_slot_switch"] == false
++        && matches!(status["current_slot"].as_str(), Some("a" | "b"))
++        && status["current_slot"] == status["next_boot_slot"] && status["current_slot"] == status["gpt_selected_slot"]
++        && approval["phase"] == "stable" && approval["accepted_slot"] == status["current_slot"]
++        && approval["running_kernel_approved"] == true && approval["accepted_kernel_verified"] == true
++        && approval["accepted_kernel"] == target && approval["last_failed_kernel"] != target
++        && approval["candidate_kernel"].is_null()
++}
++
+ enum Finalize<'a> { Checkpoint(&'a Record), Boot(&'a str), Select(&'a str), Clear }
+ 
+ fn kernel_transaction(release: &str, as_json: bool) -> Result<(), String> {
+@@ -269,6 +296,27 @@
+     }
+ 
+     #[test]
++    fn completed_boot_requires_exact_verified_running_and_selected_target() {
++        let target = "7.3.9-63-unstable";
++        let status = json!({"complete":true,"running_kernel":target,"current_slot":"a","next_boot_slot":"a",
++            "gpt_selected_slot":"a","pending_slot_switch":false,"kernel_approval":{"phase":"stable","accepted_slot":"a",
++            "running_kernel_approved":true,"accepted_kernel_verified":true,"accepted_kernel":target,
++            "last_failed_kernel":"7.3.9-42-unstable","candidate_kernel":null}});
++        assert!(active_target(&status, target));
++        assert!(!active_target(&status, "7.3.9-42-unstable"));
++        for key in ["current_slot", "next_boot_slot", "gpt_selected_slot", "complete", "pending_slot_switch"] {
++            let mut mismatch = status.clone();
++            mismatch[key] = Value::Null;
++            assert!(!active_target(&mismatch, target));
++        }
++        for key in ["phase", "accepted_slot", "running_kernel_approved", "accepted_kernel_verified", "accepted_kernel"] {
++            let mut mismatch = status.clone();
++            mismatch["kernel_approval"][key] = Value::Null;
++            assert!(!active_target(&mismatch, target));
++        }
++    }
++
++    #[test]
+     fn ordinary_update_only_finalizes_known_safe_receipts() {
+         for phase in Phase::ALL {
+             let mut receipt = record(phase.name());
+--- a/src/packages/solver_policy.rs
++++ b/src/packages/solver_policy.rs
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
++use crate::kernel_update::transaction::{Phase, Update};
+ use std::cmp::Ordering;
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::ffi::{c_char, c_int, CString};
+@@ -61,6 +62,7 @@
+     source: &'a str,
+     provides: &'a str,
+     obsoletes: &'a str,
++    requires: &'a str,
+     pub download: u64,
+     pub size: u64,
+ }
+@@ -72,6 +74,9 @@
+         }
+         text.split_terminator('\x1e').map(|line| {
+             let parts: Vec<_> = line.split('\x1f').collect();
++            // DNF reports requirements. The separate RPM header check and
++            // older metadata fixtures omit this final field.
++            let (parts, requires) = if parts.len() == 14 { (&parts[..13], parts[13]) } else { (&parts[..], "") };
+             let [name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size] = parts[..] else {
+                 return Err("Invalid Fedora package metadata row".into());
+             };
+@@ -79,13 +84,13 @@
+             if ![name, version, release, arch].into_iter().all(rpm_token) || epoch.parse::<u64>().is_err()
+                 || !repo_id(repository) || (!from_repo.is_empty() && !repo_id(from_repo)) || vendor.len() > 512
+                 || !vendor.bytes().all(|byte| !byte.is_ascii_control()) || (!source.is_empty() && !rpm_token(source))
+-                || provides.len() > 4 << 20 || obsoletes.len() > 1 << 20
++                || requires.len() > 4 << 20 || provides.len() > 4 << 20 || obsoletes.len() > 1 << 20
+             {
+                 return Err("Unsafe Fedora package metadata field".into());
+             }
+             let download = download.parse::<u64>().map_err(|_| "Invalid package download size")?;
+             let size = size.parse::<u64>().map_err(|_| "Invalid package installed size")?;
+-            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size })
++            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, requires, download, size })
+         }).collect()
+     }
+ 
+@@ -144,6 +149,7 @@
+     pub renames: BTreeMap<String, String>,
+     pub returns: BTreeSet<String>,
+     pub fallback: bool,
++    pub profile_change: Option<(String, String)>,
+     pub selected_kernel: Option<String>,
+     pub kernel_release: Option<&'a str>,
+     pub selected_release: Option<&'a str>,
+@@ -179,10 +185,9 @@
+     }
+ 
+     fn select_kernel(&mut self, installed: &'a [Package<'a>], candidates: &[&'a Package<'a>], unstable: bool,
+-        synchronize: bool) -> Result<(), String> {
++        synchronize: bool, state: Option<&Update>) -> Result<(), String> {
+         let families = [KERNEL,"senemos-uke-linux-kernel-mainline-unstable","senemos-uke-linux-kernel-mainline-dev"];
+         let family = if unstable && candidates.iter().any(|p| p.name == families[2]) { families[2] } else { KERNEL };
+-        let core_name = format!("{family}-core");
+         let installed_cores = installed.iter().filter(|package| families.iter().any(|f| package.name == format!("{f}-core"))).collect::<Vec<_>>();
+         let arches: BTreeSet<_> = installed_cores.iter().map(|package| package.arch).collect();
+         let available: Vec<_> = candidates.iter().copied().filter(|package| package.name == family && arches.contains(package.arch)).collect();
+@@ -191,41 +196,92 @@
+             && stable.is_none_or(|stable| stable.version_order(package) == Ordering::Less)));
+         self.fallback = unstable && prerelease.is_none();
+         let chosen = if unstable { prerelease.or(stable) } else { stable };
+-        if !synchronize {
+-            let existing = newest(installed.iter().filter(|package| families.contains(&package.name)))
+-                .or_else(|| newest(installed_cores.iter().copied())).ok_or("Cannot identify the installed kernel selection")?;
+-            if chosen.is_none_or(|chosen| existing.version_order(chosen) != Ordering::Less) {
+-                self.selected_kernel = Some(existing.nevra());
+-                self.kernel_retention_reason = Some(if chosen.is_none() { "no_admitted_candidate" } else { "installed_kernel_current_or_newer" });
+-                if let Some(core) = installed_cores.iter().find(|core| core.version_order(existing) == Ordering::Equal) {
+-                    self.selected_release = core.kernel_release()?;
+-                }
+-                return Ok(());
++        let existing = newest(installed.iter().filter(|package| families.contains(&package.name)))
++            .or_else(|| newest(installed_cores.iter().copied())).ok_or("Cannot identify the installed kernel selection")?;
++        let current = installed_cores.iter().find(|core| core.version_order(existing) == Ordering::Equal)
++            .map(|core| core.kernel_release()).transpose()?.flatten();
++        let retain = |plan: &mut Self, reason: &'static str| {
++            plan.selected_kernel = Some(existing.nevra());
++            plan.kernel_retention_reason = Some(reason);
++            plan.selected_release = current;
++        };
++        let defer = |plan: &mut Self, reason: &'static str| {
++            if synchronize { return Err(format!("Cannot synchronize kernel ({reason}). Inspect uke-control update status and the selected repository")); }
++            retain(plan, reason);
++            Ok(())
++        };
++        if state.is_some_and(|saved| saved.phase != Phase::Stable) {
++            return defer(self, "pending_kernel_trial");
++        }
++        let failed = state.and_then(|saved| saved.failed.as_deref());
++        if !synchronize && chosen.is_none_or(|chosen| existing.version_order(chosen) != Ordering::Less) {
++            if failed.is_some() && failed == current {
++                retain(self, "previously_failed_kernel");
++                self.selected_release = None;
++            } else {
++                retain(self, if chosen.is_none() { "no_admitted_candidate" } else { "installed_kernel_current_or_newer" });
+             }
++            return Ok(());
+         }
+         let chosen = chosen.ok_or("Target channel has no eligible kernel")?;
+-        self.selected_kernel = Some(chosen.nevra());
+-        let exact = |name: &str| -> Result<&'a Package<'a>, String> {
+-            let mut matches = candidates.iter().copied().filter(|package| package.name == name && package.arch == chosen.arch
++        // Assemble the whole set before admitting even one of its RPMs. A
++        // partially published mirror must not leak a kernel into upgrade '*'.
++        let exact = |suffix: &str, arch: &str| -> Result<Option<&'a Package<'a>>, String> {
++            let name = format!("{family}{suffix}");
++            let mut matches = candidates.iter().copied().filter(|package| package.name == name && package.arch == arch
+                 && package.epoch == chosen.epoch && package.version == chosen.version && package.release == chosen.release);
+-            match (matches.next(), matches.next()) {
+-                (Some(package), None) => Ok(package), _ => Err(format!("Missing or ambiguous matched kernel part: {name} {}", chosen.nevra())),
+-            }
++            let part = matches.next();
++            if matches.next().is_some() { return Err(format!("Ambiguous matched kernel part: {name} {}", chosen.nevra())); }
++            Ok(part)
+         };
+-        let core = exact(&core_name)?;
+-        let suffixes: &[&str] = if core.provides("uke-kernel(merged-layout-v1)", Some("1")) { &["", "-core", "-singleboot"] }
+-            else { &["", "-core", "-modules", "-dtbs", "-boot"] };
++        let Some(core) = exact("-core", chosen.arch)? else { return defer(self, "incomplete_kernel_set") };
++        let release = core.kernel_release()?.ok_or("Kernel core lacks an exact kernel-uname-r provide")?;
++        if failed == Some(release) { return defer(self, "previously_failed_kernel"); }
++        let merged = core.provides("uke-kernel(merged-layout-v1)", Some("1"));
++        let suffixes: &[&str] = if merged { &["", "-core", "-singleboot"] } else { &["", "-core", "-modules", "-dtbs", "-boot"] };
++        let mut parts = Vec::new();
+         for suffix in suffixes {
+-            let package = exact(&format!("{family}{suffix}"))?;
+-            self.targets.insert(package.key(), package);
+-            self.scope.insert(package.key());
++            let Some(package) = exact(suffix, chosen.arch)? else { return defer(self, "incomplete_kernel_set") };
++            parts.push(package);
++        }
++        // Newer cores require an install-only noarch companion. Older sets
++        // predate that dependency and must not acquire unrelated packages.
++        let companion = format!("{family}-deploy-control");
++        if core.requires.lines().any(|line| line.split_ascii_whitespace().next() == Some(&companion)) {
++            let Some(control) = exact("-deploy-control", "noarch")? else { return defer(self, "incomplete_kernel_set") };
++            if !control.provides("installonlypkg(kernel)", None) {
++                return Err("Kernel deployment companion lacks install-only protection".into());
++            }
++            parts.push(control);
+         }
+-        let release = core.kernel_release()?.ok_or("Kernel core lacks an exact kernel-uname-r provide")?;
+         for package in installed.iter().filter(|package| kernel(package.name) && package.name.ends_with("-core")) {
+             if package.nevra() != core.nevra() && package.kernel_release()? == Some(release) {
+                 return Err("Candidate overwrites an installed module directory; use a distinct kernel release".into());
+             }
+         }
++        if merged {
++            let profile = parts.iter().find(|p| p.name.ends_with("-singleboot")).ok_or("Missing boot profile")?;
++            let mut profiles = installed.iter().filter(|p| p.arch == profile.arch
++                && families.iter().any(|family| p.name == format!("{family}-singleboot")));
++            if let Some(old) = profiles.next() {
++                if profiles.next().is_some() { return Err("Multiple installed kernel boot profiles require inspection".into()); }
++                if old.nevra() != profile.nevra() {
++                    let migration = old.name == "senemos-uke-linux-kernel-mainline-unstable-singleboot"
++                        && family == families[2] && profile.provides(old.name, None)
++                        && profile.obsoletes.lines().any(|line| line.split_ascii_whitespace().next() == Some(old.name));
++                    if (old.name != profile.name && !migration) || old.provides("installonlypkg(kernel)", None)
++                        || profile.provides("installonlypkg(kernel)", None) || profile.version_order(old) != Ordering::Greater {
++                        return defer(self, "protected_boot_profile");
++                    }
++                    self.profile_change = Some((old.nevra(), profile.nevra()));
++                }
++            }
++        }
++        for package in parts {
++            self.targets.insert(package.key(), package);
++            self.scope.insert(package.key());
++        }
++        self.selected_kernel = Some(chosen.nevra());
+         self.kernel_release = Some(release);
+         self.selected_release = Some(release);
+         Ok(())
+@@ -241,7 +297,7 @@
+ }
+ 
+ pub(super) fn plan<'a>(installed: &'a [Package<'a>], available: &'a [Package<'a>], managed_ids: &BTreeSet<String>,
+-    repository: &str, selected: &str, dist: &str, synchronize: bool) -> Result<Plan<'a>, String> {
++    repository: &str, selected: &str, dist: &str, synchronize: bool, state: Option<&Update>) -> Result<Plan<'a>, String> {
+     let source: Vec<_> = available.iter().filter(|package| package.repository == repository).collect();
+     let mut plan = Plan::default();
+     if selected == "dev" {
+@@ -309,7 +365,7 @@
+     }
+     if !missing.is_empty() { return Err(format!("Target channel {selected} is incomplete. Missing replacements:\n{}", missing.into_iter().collect::<Vec<_>>().join("\n"))); }
+     if installed.iter().any(|package| [KERNEL, "senemos-uke-linux-kernel-mainline-unstable", "senemos-uke-linux-kernel-mainline-dev"].iter().any(|f| package.name == *f || package.name == format!("{f}-core"))) {
+-        plan.select_kernel(installed, &source, selected == "dev", synchronize)?;
++        plan.select_kernel(installed, &source, selected == "dev", synchronize, state)?;
+     }
+     Ok(plan)
+ }
+@@ -332,9 +388,85 @@
+         let available = record(KERNEL, "7.3.6", "40.fc46", "uke-linux-dev", "");
+         let available = Package::parse(&available).unwrap();
+         let repos = BTreeSet::from(["uke-linux-dev".into()]);
+-        let fixed = plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", false).unwrap();
++        let fixed = plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", false, None).unwrap();
+         assert_eq!(fixed.kernel_retention_reason, Some("installed_kernel_current_or_newer"));
+         assert_eq!(fixed.selected_release, Some("7.3.6-41-unstable"));
+-        assert!(plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", true).is_err());
++        assert!(plan(&installed, &available, &repos, "uke-linux-dev", "dev", ".fc46", true, None).is_err());
++    }
++
++    const DEV: &str = "senemos-uke-linux-kernel-mainline-dev";
++
++    fn cohort(number: u32, repo: &str, companion: bool) -> String {
++        let release = format!("{number}.fc46");
++        let mut data = String::new();
++        for part in ["", "-core", "-singleboot", "-deploy-control"] {
++            if !companion && part == "-deploy-control" { continue; }
++            let name = format!("{DEV}{part}");
++            let provides = match part {
++                "-core" => format!("installonlypkg(kernel)\nuke-kernel(merged-layout-v1) = 1\nkernel-uname-r(7.3.9-{number}-unstable)\n"),
++                "-singleboot" => String::new(),
++                _ => "installonlypkg(kernel)\n".into(),
++            };
++            let mut row = record(&name, "7.3.9", &release, repo, &provides);
++            if part == "-deploy-control" { row = row.replace("aarch64", "noarch"); }
++            if part == "-core" {
++                row.pop();
++                row.push_str(&format!("\x1f{DEV}-deploy-control = 7.3.9-{release}\n\x1e"));
++            }
++            data.push_str(&row);
++        }
++        data
++    }
++
++    #[test]
++    fn matches_noarch_companion_and_only_replaces_the_selected_profile() {
++        let old = cohort(9, "@System", true);
++        let installed = Package::parse(&old).unwrap();
++        let next = cohort(44, "dev", true);
++        let available = Package::parse(&next).unwrap();
++        let proposal = plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", false, None).unwrap();
++        assert_eq!(proposal.kernel_release, Some("7.3.9-44-unstable"));
++        assert_eq!(proposal.targets.len(), 4);
++        assert!(proposal.targets.contains_key(&(format!("{DEV}-deploy-control").as_str(), "noarch")));
++        let (old, new) = proposal.profile_change.as_ref().unwrap();
++        assert_eq!(*old, format!("{DEV}-singleboot-7.3.9-9.fc46.aarch64"));
++        assert_eq!(*new, format!("{DEV}-singleboot-7.3.9-44.fc46.aarch64"));
++        assert!(available.iter().all(|rpm| !proposal.exclude(rpm, "dev")));
++    }
++
++    #[test]
++    fn incomplete_kernel_does_not_block_ordinary_package_updates() {
++        let old = cohort(9, "@System", true) + &record("uke-demo", "1", "1.fc46", "@System", "");
++        let installed = Package::parse(&old).unwrap();
++        let next = cohort(44, "dev", false) + &cohort(43, "dev", true) + &record("uke-demo", "2", "1.fc46", "dev", "");
++        let available = Package::parse(&next).unwrap();
++        let proposal = plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", false, None).unwrap();
++        assert_eq!(proposal.kernel_retention_reason, Some("incomplete_kernel_set"));
++        assert_eq!(proposal.targets.len(), 1);
++        assert!(proposal.targets.contains_key(&("uke-demo", "aarch64")));
++        assert!(proposal.kernel_release.is_none());
++        assert!(available.iter().filter(|rpm| kernel(rpm.name)).all(|rpm| proposal.exclude(rpm, "dev")));
++        assert!(plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", true, None).is_err());
++    }
++
++    #[test]
++    fn failed_or_pending_trial_is_never_reselected_by_update() {
++        use crate::{install_profile::Profile, kernel_update::transaction::{Phase, Slot, Update}};
++        let mut state = Update { profile: Profile::Userdata, phase: Phase::Stable, good: Slot::A,
++            good_release: "7.3.9-9-unstable".into(), failed: Some("7.3.9-42-unstable".into()), candidate: None };
++        let old = cohort(9, "@System", true);
++        let installed = Package::parse(&old).unwrap();
++        let next = cohort(42, "dev", true);
++        let available = Package::parse(&next).unwrap();
++        let check = |state: &Update| {
++            let proposal = plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", false, Some(state)).unwrap();
++            assert!(proposal.targets.is_empty() && proposal.kernel_release.is_none());
++            proposal.kernel_retention_reason
++        };
++        assert_eq!(check(&state), Some("previously_failed_kernel"));
++        assert!(plan(&installed, &available, &BTreeSet::new(), "dev", "dev", ".fc46", true, Some(&state)).is_err());
++        state.phase = Phase::Trial;
++        state.candidate = Some("7.3.9-41-unstable".into());
++        assert_eq!(check(&state), Some("pending_kernel_trial"));
+     }
+ }
+--- a/src/packages/solver_session.rs
++++ b/src/packages/solver_session.rs
+@@ -15,7 +15,7 @@
+ use std::time::Duration;
+ 
+ const DNF: &str = "/usr/bin/dnf5";
+-const QUERY: &str = "%{name}\x1f%{epoch}\x1f%{version}\x1f%{release}\x1f%{arch}\x1f%{repoid}\x1f%{from_repo}\x1f%{vendor}\x1f%{source_name}\x1f%{provides}\x1f%{obsoletes}\x1f%{downloadsize}\x1f%{installsize}\x1e";
++const QUERY: &str = "%{name}\x1f%{epoch}\x1f%{version}\x1f%{release}\x1f%{arch}\x1f%{repoid}\x1f%{from_repo}\x1f%{vendor}\x1f%{source_name}\x1f%{provides}\x1f%{obsoletes}\x1f%{downloadsize}\x1f%{installsize}\x1f%{requires}\x1e";
+ const KEYS: [&str; CHANNELS.len()] = ["30DFB81A724CE0762F9DF77F844A293E5068FAFE",
+     "67F63EFD4602A9FC1D506C9F323C18871901F98C"];
+ 
+--- a/src/packages/stored_transaction.rs
++++ b/src/packages/stored_transaction.rs
+@@ -100,6 +100,17 @@
+     Ok(value)
+ }
+ 
++// A merged kernel changes one default-profile RPM. This is never a
++// permission to erase a kernel, its modules, a deployment RPM or a profile
++// without its exact incoming successor in the same reviewed transaction.
++fn profile_action(plan: &Plan<'_>, action: Action, nevra: &str) -> bool {
++    plan.profile_change.as_ref().is_some_and(|(old, new)| match action {
++        Action::Upgrade | Action::Install => new == nevra,
++        Action::Replaced => old == nevra,
++        _ => false,
++    })
++}
++
+ pub(super) fn validate(path: &Path, proposal: &Plan<'_>, installed: &[Package<'_>],
+     selected: &str, synchronize: bool) -> Result<Vec<Change>, String> {
+     let transaction = path.join("transaction.json");
+@@ -123,7 +134,8 @@
+             let header = inspect(&rpm)?;
+             let headers = Package::parse(&header)?;
+             let [package] = headers.as_slice() else { return Err("Incomplete stored RPM identity".into()); };
+-            if package.nevra() != nevra || solver_policy::private(package.name) || (package.protected() && action != Action::Install) {
++            if package.nevra() != nevra || solver_policy::private(package.name) || (package.protected() && action != Action::Install
++                && !profile_action(proposal, action, &nevra)) {
+                 return Err(format!("Transaction would replace a protected or unrelated package: {nevra}"));
+             }
+             if proposal.retained_keys.contains(&package.key()) { return Err(format!("Transaction would alter a retained package: {nevra}")); }
+@@ -135,7 +147,7 @@
+             (Some(rpm), file.len(), package.size)
+         } else {
+             let package = installed_by_name.get(&nevra).ok_or_else(|| format!("DNF replay package is not in the locked RPM database: {nevra}"))?;
+-            if package.protected() || proposal.retained_keys.contains(&package.key()) {
++            if (package.protected() && !profile_action(proposal, action, &nevra)) || proposal.retained_keys.contains(&package.key()) {
+                 return Err(format!("Transaction would remove or replace a protected package: {nevra}"));
+             }
+             if action == Action::Remove && !proposal.returns.contains(&nevra) {
+@@ -146,6 +158,11 @@
+         };
+         result.push(Change { action, nevra, repository, rpm, archive_bytes, install_bytes });
+     }
++    if let Some((old, new)) = &proposal.profile_change {
++        if !outbound.contains(old) || !inbound.contains(new) {
++            return Err("DNF omitted a required part of the selected kernel profile upgrade".into());
++        }
++    }
+     for (old, replacement) in &proposal.renames {
+         if !outbound.contains(old) || !inbound.contains(replacement) {
+             return Err(format!("Solver omitted the complete declared rename: {old}"));
+@@ -164,6 +181,24 @@
+     use super::*;
+ 
+     #[test]
++    fn profile_exception_cannot_erase_or_downgrade_kernel_payloads() {
++        let old = "senemos-uke-linux-kernel-mainline-dev-singleboot-7.3.9-9.fc46.aarch64";
++        let new = "senemos-uke-linux-kernel-mainline-dev-singleboot-7.3.9-44.fc46.aarch64";
++        let mut plan = Plan::default();
++        assert!(!profile_action(&plan, Action::Replaced, old));
++        plan.profile_change = Some((old.into(), new.into()));
++        assert!(profile_action(&plan, Action::Replaced, old));
++        assert!(profile_action(&plan, Action::Upgrade, new));
++        for action in [Action::Remove, Action::Downgrade, Action::Reinstall] {
++            assert!(!profile_action(&plan, action, old));
++            assert!(!profile_action(&plan, action, new));
++        }
++        for suffix in ["core", "deploy-control", "modules", "boot"] {
++            assert!(!profile_action(&plan, Action::Replaced, &old.replace("singleboot", suffix)));
++        }
++    }
++
++    #[test]
+     fn dnf_transaction_requires_exact_archive_paths_and_outbound_provenance() {
+         let valid = br#"{"rpms":[{"nevra":"uke-test-2.22.0-5.fc46.noarch","action":"Downgrade","reason":"External User","repo_id":"@stored_transaction(uke-test-contract)","package_path":"./packages/uke-test-2.22.0-5.fc46.noarch.rpm"},{"nevra":"uke-test-2.22.0-6.fc46.noarch","action":"Replaced","reason":"External User","repo_id":"@System"}],"version":"1.0"}"#;
+         let items = documents(valid).unwrap();
+--- a/src/packages/transaction.rs
++++ b/src/packages/transaction.rs
+@@ -71,6 +71,17 @@
+     retained: std::collections::BTreeMap<String, &'static str>,
+ }
+ 
++fn kernel_state() -> Result<Option<crate::kernel_update::transaction::Update>, String> {
++    use crate::{install_profile::stored::Directory, kernel_update::record};
++    let dir = match Directory::open(Path::new("/var/lib/senemos/kernel-update"), false) {
++        Ok(dir) => dir,
++        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
++        Err(_) => return Err("Cannot verify the kernel update state directory".into()),
++    };
++    record::Record::load(&dir, c"userdata.state").map(|saved| saved.map(|record| record.policy))
++        .map_err(|_| "Cannot verify the A/B update record. Inspect sudo uke-control update status".into())
++}
++
+ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
+     state::require_root()?;
+     boot::require_board()?;
+@@ -87,7 +98,17 @@
+         if options.mode == "set" { return Err("An interrupted channel transaction exists; run channel sync".into()); }
+         let previous = operation.as_mut().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
+         if previous.channel() != channel { return Err("Pending channel and operation identity differ".into()); }
+-        if options.dry { return emit(&previous.report(), as_json, "Pending package operation"); }
++        let completed = if options.mode == "update" { previous.completed_boot()? } else { None };
++        if options.dry {
++            let mut report = previous.report();
++            if completed.is_some() {
++                report["update_can_finalize"] = true.into();
++                report["resume_action"] = "resume_selection_finalization".into();
++                report["kernel_already_active"] = true.into();
++            }
++            return emit(&report, as_json, "Pending package operation");
++        }
++        if let Some(lock) = &completed { previous.acknowledge_boot(lock); }
+         if previous.phase() == Phase::RpmStarted { return Err(journal::UNKNOWN_RPM.into()); }
+         if options.mode == "update" && previous.update_can_finish() {
+             return journal::resume_finalization(previous, options.yes, as_json);
+@@ -118,6 +139,7 @@
+     let installed_text = session.installed()?;
+     let installed = Package::parse(&installed_text)?;
+     let running = uname()?;
++    let baseline = kernel_state()?;
+     // Drop only the failed attempt, including partial RPMs. Keep the successful
+     // directory alive through signature verification and the single replay.
+     let (plan, recovered) = solver_session::prepare_with_recovery(|fresh| {
+@@ -125,7 +147,7 @@
+         if fresh { session.use_private_cache(&attempt)?; }
+         let available_text = session.available()?;
+         let available = Package::parse(&available_text)?;
+-        let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize)?;
++        let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize, baseline.as_ref())?;
+         let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize)?;
+         Ok(Prepared {
+             attempt, changes, kernel_release: proposal.kernel_release.map(str::to_owned),
+@@ -147,7 +169,7 @@
+         rpm.args(["-qp", "--qf", "%{NAME}\n[%{FILENAMES}\n]"]).arg(path);
+         process::capture(&mut rpm, Duration::from_secs(10), 8 << 20).is_ok_and(|(status, output)| {
+             let mut lines = output.split(|&byte| byte == b'\n').skip_while(|line| line.starts_with(b"warning: "));
+-            status.success() && lines.next() == Some(b"uke-kernel-update") && lines.any(|line| line == UPDATER.as_bytes())
++            status.success() && matches!(lines.next(), Some(b"uke-kernel-update" | b"uke-control")) && lines.any(|line| line == UPDATER.as_bytes())
+         })
+     });
+     let sum = |bytes: Vec<u64>| bytes.into_iter().try_fold(0u64, u64::checked_add).ok_or("Package size estimate overflow");
+@@ -157,6 +179,13 @@
+         "selected_kernels": plan.selected_kernel.as_deref().unwrap_or_default(), "test_kernel_fallback": plan.fallback,
+         "kernel_activation_pending": plan.activation_pending,
+         "kernel_retention_reason": plan.retention_reason.unwrap_or_default(),
++        "kernel_update_notice": match plan.retention_reason {
++            Some("previously_failed_kernel") => "A failed kernel remains blocked. Keep the approved kernel until a newer build is available.",
++            Some("incomplete_kernel_set") => "Kernel packages are incomplete. The next update will check again.",
++            Some("pending_kernel_trial") => "A kernel trial is pending. Check sudo uke-control update status before rebooting.",
++            Some("protected_boot_profile") => "The current boot profile cannot be safely replaced. Check sudo uke-control update status.",
++            _ => "",
++        },
+         "retained_packages": plan.retained.iter().map(|(package, reason)| json!({"package": package, "reason": reason})).collect::<Vec<_>>(),
+         "packages": changes.iter().map(|change| json!({"action": change.action.text(), "package": change.nevra, "repository": change.repository})).collect::<Vec<_>>(),
+         "boot_helper": {"required": helper_required, "ready": helper_ready, "provided_by_transaction": helper_provided},
+@@ -195,6 +224,9 @@
+         if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled; no channel changes".into()); }
+     }
+     if !changes.is_empty() { session.signatures(&scratch, &changes)?; }
++    if helper_required && kernel_state()? != baseline {
++        return Err("Kernel approval changed after the preview. Run sudo uke-control update --check again".into());
++    }
+     let config_dir = repo::trusted_directory(config)?;
+     let _signals = repo::CriticalSignals::block()?;
+     let mut record = Record::prepare(operation.as_ref().filter(|_| pending.is_some()), selected, options.mode, kernel_release.as_deref())?;

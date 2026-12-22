@@ -1,5 +1,12 @@
 # Uke Control changes
 
+## 3.101.0 — 2026-12-22
+
+Match kernel deployment packages by version and architecture. Defer an
+incomplete kernel set or a failed trial while other eligible updates proceed.
+Wait briefly for the kernel updater lock. Recognize an already approved boot
+after an interrupted update and finish the remaining channel records.
+
 ## 3.100.0 — 2026-12-22
 
 Wait briefly for busy package managers and retry interrupted downloads once
