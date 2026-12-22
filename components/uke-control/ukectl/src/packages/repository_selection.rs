@@ -177,9 +177,17 @@ pub(super) fn lock_dnf(main: &str) -> Result<File, String> {
     let mut lock: libc::flock = unsafe { std::mem::zeroed() };
     lock.l_type = libc::F_WRLCK as i16;
     lock.l_whence = libc::SEEK_SET as i16;
-    require(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) } == 0,
-        "Another package manager holds the system repository lock")?;
-    Ok(file)
+    // Give a short-lived metadata refresh a chance to release its lock.
+    // Never unlink the lock file or wait indefinitely on a running transaction.
+    for attempt in 0..=20 {
+        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) } == 0 { return Ok(file); }
+        let error = io::Error::last_os_error();
+        if !matches!(error.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)) {
+            return Err(format!("Cannot acquire DNF system repository lock: {error}"));
+        }
+        if attempt < 20 { std::thread::sleep(std::time::Duration::from_millis(250)); }
+    }
+    Err("Another package manager still holds the system repository lock. Wait for it to finish and retry".into())
 }
 
 pub(super) struct Plan { pub ids: BTreeSet<String>, pub definitions: String, pub overrides: String, release: String }

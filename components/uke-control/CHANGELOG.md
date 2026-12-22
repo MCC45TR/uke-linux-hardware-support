@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.100.0 — 2026-12-22
+
+Wait briefly for busy package managers and retry interrupted downloads once
+with a private cache. Run `update` again to finish an interrupted update
+when package installation succeeded and no boot work remains.
+
 ## 3.99.0 — 2026-12-22
 
 Preview or repair Uke repositories with `update repair`. Detect additional

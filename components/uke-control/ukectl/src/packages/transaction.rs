@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-use super::{dnf_configuration, journal::{Phase, Record}, repositories, repository_selection as repo, saved_channel,
-    solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::Action, unique_ids, CHANNELS};
+use super::{dnf_configuration, journal::{self, Phase, Record}, repositories, repository_selection as repo, saved_channel,
+    solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::{Action, Change}, unique_ids, CHANNELS};
 use crate::{boot, output, resize::maintenance, state};
 use serde_json::{json, Value};
 use std::ffi::{CStr, OsString};
@@ -60,6 +60,17 @@ fn uname() -> Result<String, String> {
     Ok(unsafe { CStr::from_ptr(info.release.as_ptr()) }.to_string_lossy().into_owned())
 }
 
+struct Prepared {
+    attempt: Scratch,
+    changes: Vec<Change>,
+    kernel_release: Option<String>,
+    selected_kernel: Option<String>,
+    fallback: bool,
+    activation_pending: bool,
+    retention_reason: Option<&'static str>,
+    retained: std::collections::BTreeMap<String, &'static str>,
+}
+
 fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     state::require_root()?;
     boot::require_board()?;
@@ -68,17 +79,22 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let _manager = state::lock(state, false)?;
     let state_dir = repo::trusted_directory(state)?;
     let pending = saved_channel(&state.join("channel-pending"))?;
-    let operation = Record::read(&state.join("channel-operation"))?;
+    let mut operation = Record::read(&state.join("channel-operation"))?;
     if state.join("channel-operation.new").try_exists().map_err(|_| "Cannot inspect operation record")? {
         return Err("An interrupted operation-record write exists; inspect it before another mutation".into());
     }
     if let Some(channel) = pending.as_deref() {
         if options.mode == "set" { return Err("An interrupted channel transaction exists; run channel sync".into()); }
-        let previous = operation.as_ref().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
+        let previous = operation.as_mut().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
         if previous.channel() != channel { return Err("Pending channel and operation identity differ".into()); }
         if options.dry { return emit(&previous.report(), as_json, "Pending package operation"); }
-        if !matches!(previous.phase(), Phase::Prepared | Phase::Repositories) {
-            return Err("Use channel sync to inspect or resume the existing package operation".into());
+        if previous.phase() == Phase::RpmStarted { return Err(journal::UNKNOWN_RPM.into()); }
+        if options.mode == "update" && previous.update_can_finish() {
+            return journal::resume_finalization(previous, options.yes, as_json);
+        }
+        if !matches!(previous.phase(), Phase::Prepared | Phase::Repositories)
+            || (options.mode == "update" && previous.mode() != "update") {
+            return Err("Inspect sudo uke-control channel sync --dry-run before resuming the existing operation with channel sync".into());
         }
         options.mode = CHANNEL_MODE.iter().find(|&&mode| mode == previous.mode()).copied().ok_or("Invalid package operation mode")?;
     } else if operation.as_ref().is_some_and(|record| !matches!(record.phase(), Phase::Prepared | Phase::Repositories | Phase::Complete)) {
@@ -96,17 +112,31 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let release = repo::installed_release()?;
     let repositories = repo::plan(&repos, selected, release.target)?;
     let scratch = Scratch::new(state)?;
-    let session = Session::open(&main, &group_config, release, selected, &scratch)?;
+    let mut session = Session::open(&main, &group_config, release, selected, &scratch)?;
     let update = options.mode == "update";
     let synchronize = options.mode == "sync";
     let installed_text = session.installed()?;
-    let available_text = session.available()?;
     let installed = Package::parse(&installed_text)?;
-    let available = Package::parse(&available_text)?;
-    let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize)?;
-    let staged = scratch.path().join("transaction");
-    let changes = session.store(&staged, &installed, &available, &proposal, update, synchronize)?;
-    let helper_required = proposal.kernel_release.is_some();
+    let running = uname()?;
+    // Drop only the failed attempt, including partial RPMs. Keep the successful
+    // directory alive through signature verification and the single replay.
+    let (plan, recovered) = solver_session::prepare_with_recovery(|fresh| {
+        let attempt = Scratch::new(scratch.path())?;
+        if fresh { session.use_private_cache(&attempt)?; }
+        let available_text = session.available()?;
+        let available = Package::parse(&available_text)?;
+        let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize)?;
+        let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize)?;
+        Ok(Prepared {
+            attempt, changes, kernel_release: proposal.kernel_release.map(str::to_owned),
+            selected_kernel: proposal.selected_kernel, fallback: proposal.fallback,
+            activation_pending: proposal.selected_release.is_some_and(|release| release != running),
+            retention_reason: proposal.kernel_retention_reason, retained: proposal.retained,
+        })
+    })?;
+    let Prepared { attempt, changes, kernel_release, .. } = plan;
+    let staged = attempt.path().join("transaction");
+    let helper_required = kernel_release.is_some();
     let helper_ready = fs::symlink_metadata(UPDATER).is_ok_and(|meta| meta.is_file() && meta.uid() == 0 && meta.nlink() == 1
         && meta.mode() & 0o022 == 0 && meta.mode() & 0o111 != 0);
     let helper_provided = changes.iter().filter_map(|change| change.rpm.as_deref()).any(|path| {
@@ -121,13 +151,13 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
         })
     });
     let sum = |bytes: Vec<u64>| bytes.into_iter().try_fold(0u64, u64::checked_add).ok_or("Package size estimate overflow");
-    let running = uname()?;
     let mut report = json!({"schema": "org.uke.control.packages.v1", "channel": selected, "copr": project,
-        "selected_kernels": proposal.selected_kernel.as_deref().unwrap_or_default(), "test_kernel_fallback": proposal.fallback,
-        "kernel_activation_pending": proposal.selected_release.is_some_and(|release| release != running),
         "mode": if synchronize { "synchronize" } else { "upgrade" },
-        "kernel_retention_reason": proposal.kernel_retention_reason.unwrap_or_default(),
-        "retained_packages": proposal.retained.iter().map(|(package, reason)| json!({"package": package, "reason": reason})).collect::<Vec<_>>(),
+        "recovery_action": if recovered { "retried_with_private_cache" } else { "none" },
+        "selected_kernels": plan.selected_kernel.as_deref().unwrap_or_default(), "test_kernel_fallback": plan.fallback,
+        "kernel_activation_pending": plan.activation_pending,
+        "kernel_retention_reason": plan.retention_reason.unwrap_or_default(),
+        "retained_packages": plan.retained.iter().map(|(package, reason)| json!({"package": package, "reason": reason})).collect::<Vec<_>>(),
         "packages": changes.iter().map(|change| json!({"action": change.action.text(), "package": change.nevra, "repository": change.repository})).collect::<Vec<_>>(),
         "boot_helper": {"required": helper_required, "ready": helper_ready, "provided_by_transaction": helper_provided},
         "space": {"download_upper_bound_bytes": sum(changes.iter().map(|change| change.archive_bytes).collect())?,
@@ -167,7 +197,7 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     if !changes.is_empty() { session.signatures(&scratch, &changes)?; }
     let config_dir = repo::trusted_directory(config)?;
     let _signals = repo::CriticalSignals::block()?;
-    let mut record = Record::prepare(operation.as_ref().filter(|_| pending.is_some()), selected, options.mode, proposal.kernel_release)?;
+    let mut record = Record::prepare(operation.as_ref().filter(|_| pending.is_some()), selected, options.mode, kernel_release.as_deref())?;
     record.checkpoint(Phase::Prepared, state, &state_dir)?;
     if pending.is_none() {
         repo::commit(&state.join("channel-repositories.before"), &state_dir, &before, 0o600)?;

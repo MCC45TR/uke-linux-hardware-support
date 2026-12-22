@@ -67,8 +67,36 @@ package operation needs separate recovery before a repository repair.
 The updater uses Fedora release data and DNF across desktop editions.
 Minimal Rawhide installations can supply the numeric version through the
 installed Fedora release RPM. Conflicting identities stop the update.
-A transient network failure during a metadata query triggers one refresh.
-Package transactions are never repeated automatically on network errors.
+
+## Recover an interrupted update
+
+Starting with Uke Control 3.100.0, rerun the usual commands.
+
+```sh
+sudo uke-control update --check
+sudo uke-control update
+```
+
+Control waits up to five seconds for another package manager. If a download
+is interrupted, a mirror drops an RPM or cached metadata is missing, Control
+tries the plan once more with an empty private cache. It discards partial
+files from its own attempt and preserves the system cache. Review the new
+package list before confirming. JSON plans report
+`recovery_action: retried_with_private_cache` after a successful retry.
+
+If RPM completion was recorded and no boot step remains, the second command
+asks to finish the interrupted update. It can do this offline. It does not
+reinstall packages or start another upgrade. Run the preview again to check
+for newer packages.
+
+| If the update stops | What to do |
+|---|---|
+| DNF is still busy | Let the other transaction finish and rerun the preview. Leave the lock file in place. |
+| The fresh download also fails | Check connectivity and repository availability, then rerun the preview. |
+| Storage is low | Check `df -h / /var` and `df -i / /var`. Keep recovery images and both boot slots intact. |
+| The signature, key or checksum fails | Stop and check the repository and signing key. Keep verification enabled. |
+| RPM completion is unknown | Inspect `sudo dnf5 history info last` and `uke-control channel status` before deciding how to recover. Control will not replay the transaction. |
+| A boot step or channel change is pending | Inspect `sudo uke-control channel sync --dry-run` and `sudo uke-control update status` before continuing. Avoid rebooting until boot selection is verified. |
 
 ## Channel operations
 

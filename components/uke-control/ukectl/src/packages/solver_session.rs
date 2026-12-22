@@ -110,27 +110,39 @@ fn admit_storage(text: &str, scratch: &Path, cache: &Path) -> Result<(), String>
     // Keep the same minimum recovery reserve used for guarded Uke maintenance.
     for (available, inodes, growth) in volumes.into_values() {
         check(available.checked_sub(growth).is_some_and(|left| left >= 512 << 20) && inodes > 4096,
-            "Package download or RPM payload could exhaust the recovery reserve")?;
+            "Package download or RPM payload could exhaust the recovery reserve. Check df -h and df -i for / and /var")?;
     }
     Ok(())
 }
 
-// Only read-only repoquery calls can retry. Never repeat a solver transaction,
-// key import, package replay or signature check after a failure.
-fn transient_metadata_failure(error: &str) -> bool {
-    let error = error.to_ascii_lowercase();
-    !["gpg", "signature", "certificate", "checksum", "unauthorized", "forbidden"]
-        .iter().any(|marker| error.contains(marker))
-        && [6, 7, 18, 28, 52, 56].iter().any(|code| error.contains(&format!("curl error ({code})")))
+// Only DNF queries, the solver preview and --store are eligible. No key import,
+// journal update, repository publication or RPM replay belongs in this closure.
+fn recoverable_download(error: &str) -> bool {
+    let Some(detail) = error.strip_prefix("Fedora package manager failed:\n")
+        .or_else(|| error.strip_prefix("DNF could not prepare the reviewed transaction:\n"))
+        else { return false };
+    let text = detail.to_ascii_lowercase();
+    if ["gpg", "signature", "certificate", "checksum", "digest", "unauthorized", "forbidden",
+        "status code: 401", "status code: 403", "permission denied", "no space left", "read-only file system", "disk quota",
+        "conflicting requests", "nothing provides", "curl error (60)", "ssl error"]
+        .iter().any(|marker| text.contains(marker)) { return false; }
+    text.contains("cache-only enabled but no cache for repository")
+        || [6, 7, 18, 28, 52, 55, 56, 92].iter().any(|code| text.contains(&format!("curl error ({code})")))
+        || ["status code: 404", "status code: 502", "status code: 503", "status code: 504"].iter().any(|code| text.contains(code))
+        || (text.contains("failed to download packages") && text.contains("librepo error: cannot download ")
+            && text.contains(".rpm: all mirrors were tried"))
 }
 
-fn metadata_query(mut query: impl FnMut(bool) -> Result<String, String>) -> Result<String, String> {
-    match query(false) {
-        Err(error) if transient_metadata_failure(&error) => {
+pub(super) fn prepare_with_recovery<T>(mut prepare: impl FnMut(bool) -> Result<T, String>) -> Result<(T, bool), String> {
+    match prepare(false) {
+        Err(error) if recoverable_download(&error) => {
             std::thread::sleep(Duration::from_millis(500));
-            query(true).map_err(|last| format!("Metadata refresh failed after one retry. Check network access and try again.\n{last}"))
+            prepare(true).map(|plan| (plan, true)).map_err(|last| {
+                let hint = if recoverable_download(&last) { " Check network and repository availability." } else { "" };
+                format!("Package preparation failed after one fresh-cache retry.{hint} No RPM transaction started.\n{last}")
+            })
         }
-        result => result,
+        result => result.map(|plan| (plan, false)),
     }
 }
 
@@ -169,8 +181,9 @@ impl Session {
         else { common.push(format!("--repofrompath={repository},{url}").into()); }
         let key = scratch.path().join("selected-key.gpg");
         let key_url = format!("{root}pubkey.gpg");
-        read(command("/usr/bin/curl").args(["-qfsSL", "--proto", "=https", "--max-time", "20", "--max-filesize", "65536", "-o"])
-            .arg(&key).arg(key_url), Duration::from_secs(25), 32_768)?;
+        read(command("/usr/bin/curl").args(["-qfsSL", "--proto", "=https", "--max-time", "20",
+            "--retry", "1", "--retry-delay", "1", "--retry-max-time", "22", "--retry-connrefused", "--max-filesize", "65536", "-o"])
+            .arg(&key).arg(key_url), Duration::from_secs(48), 32_768)?;
         let home = scratch.path().join("keyring");
         DirBuilder::new().mode(0o700).create(&home).map_err(|_| "Cannot create private signing-key inspection directory")?;
         let identities = read(command("/usr/bin/gpg").args(["--no-options", "--batch", "--homedir"]).arg(home)
@@ -206,14 +219,27 @@ impl Session {
         read(self.dnf(None).args(["-q", "repoquery", "--installed", "--queryformat", QUERY]), Duration::from_secs(60), 48 << 20)
     }
 
+    // DNF5 uses system_cachedir for root. Start with an empty private cache
+    // for all queries and keep it through --store so the preview stays pinned.
+    pub(super) fn use_private_cache(&mut self, attempt: &Scratch) -> Result<(), String> {
+        let (_, bytes, inodes) = filesystem(attempt.path())?;
+        check(bytes >= 1536 << 20 && inodes > 8192,
+            "Insufficient room to refresh metadata safely. Check free space and inodes under /var/lib/uke-control")?;
+        self.cache = attempt.path().join("cache");
+        DirBuilder::new().mode(0o700).create(&self.cache).map_err(|_| "Cannot create private DNF cache")?;
+        for option in ["cachedir", "system_cachedir"] {
+            self.common.push(format!("--setopt={option}={}", self.cache.display()).into());
+        }
+        Ok(())
+    }
+
     pub(super) fn available(&self) -> Result<String, String> {
-        let query = |ids: &str, official: bool| metadata_query(|refresh| {
+        let query = |ids: &str, official: bool| {
             let mut command = self.dnf(Some(ids));
-            if refresh { command.arg("--refresh"); }
             command.args(["-q", "repoquery", "--available", "--queryformat", QUERY]);
             if official { command.args(solver_policy::fedora_replacement_names()); }
             read(&mut command, Duration::from_secs(180), if official { 32 << 20 } else { 64 << 20 })
-        });
+        };
         let mut result = query(&self.repository, false)?;
         let official: Vec<_> = self.enabled.iter().filter(|id| matches!(id.as_str(), "fedora" | "updates" | "rawhide")).cloned().collect();
         if !official.is_empty() { result.push_str(&query(&official.join(","), true)?); }
@@ -343,18 +369,34 @@ mod tests {
 
     #[test]
     fn refresh_is_limited_to_one_retry_for_transient_metadata_errors() {
-        let mut calls = Vec::new();
-        let response = metadata_query(|refresh| {
-            calls.push(refresh);
-            if refresh { Ok("ok".into()) } else { Err("Curl error (28): timeout".into()) }
-        });
-        assert_eq!(response.unwrap(), "ok");
-        assert_eq!(calls, [false, true]);
+        for reason in ["Curl error (28): timeout", "Curl error (18): partial transfer", "Status code: 404",
+            "Cache-only enabled but no cache for repository uke-selected",
+            "Failed to download packages\n Librepo error: Cannot download x.rpm: All mirrors were tried"] {
+            let mut calls = Vec::new();
+            let response = prepare_with_recovery(|fresh| {
+                calls.push(fresh);
+                if fresh { Ok("ok") } else { Err(format!("Fedora package manager failed:\n{reason}")) }
+            });
+            assert_eq!(response.unwrap(), ("ok", true));
+            assert_eq!(calls, [false, true]);
+        }
         let mut attempts = 0;
-        assert!(metadata_query(|_| { attempts += 1; Err("Curl error (7)".into()) }).is_err());
+        let failure = prepare_with_recovery::<()>(|_| {
+            attempts += 1;
+            Err("DNF could not prepare the reviewed transaction:\nCurl error (7)".into())
+        });
+        assert!(failure.unwrap_err().contains("one fresh-cache retry"));
         assert_eq!(attempts, 2);
-        for reason in ["GPG signature failed", "Curl error (60)", "Curl error (6) certificate error", "dependency conflict"] {
-            assert!(metadata_query(|refresh| { assert!(!refresh); Err(reason.into()) }).is_err());
+    }
+
+    #[test]
+    fn never_retry_trust_storage_policy_or_replay_errors() {
+        assert_eq!(prepare_with_recovery(|fresh| Ok(fresh)).unwrap(), (false, false));
+        assert!(!recoverable_download("RPM replay failed: Curl error (7)"));
+        for reason in ["GPG signature failed", "Curl error (60)", "certificate error", "conflicting requests",
+            "checksum mismatch", "Status code: 403", "No space left on device", "permission denied"] {
+            let error = format!("Fedora package manager failed:\nCurl error (6)\n{reason}");
+            assert_eq!(prepare_with_recovery::<()>(|fresh| { assert!(!fresh); Err(error.clone()) }), Err(error));
         }
     }
 

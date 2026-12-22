@@ -113,10 +113,23 @@ impl Record {
         Self::decode(&text).map(Some)
     }
 
+    // Ordinary updates may finish a confirmed update offline, but cannot
+    // take over a channel switch, a downgrade or a pending boot operation.
+    pub(super) fn update_can_finish(&self) -> bool {
+        self.mode == "update" && match self.phase {
+            Phase::RpmComplete | Phase::BootStarted => !self.boot_required && self.kernel.is_empty(),
+            Phase::BootComplete | Phase::Selected | Phase::Complete => true,
+            _ => false,
+        }
+    }
+
     pub(super) fn report(&self) -> Value {
         json!({"schema": "org.uke.control.operation.v1", "operation_id": self.id, "kind": "packages",
             "phase": self.phase.name(), "needs_recovery": self.phase == Phase::RpmStarted,
-            "resume_action": self.phase.resume(), "mode": self.mode, "physical_boot_verified": null})
+            "update_can_finalize": self.update_can_finish(),
+            "resume_action": if self.update_can_finish() && matches!(self.phase, Phase::RpmComplete | Phase::BootStarted) {
+                "resume_selection_finalization"
+            } else { self.phase.resume() }, "mode": self.mode, "physical_boot_verified": null})
     }
 
     fn finish(&mut self, mut perform: impl FnMut(Finalize<'_>) -> Result<(), String>) -> Result<(), String> {
@@ -183,6 +196,8 @@ fn formatted(record: &Record, as_json: bool, title: &str) -> Result<String, Stri
     Ok(if as_json { output } else { format!("{title}\n{output}") })
 }
 
+pub(super) const UNKNOWN_RPM: &str = "RPM outcome is incomplete or unknown. No automatic replay. Inspect sudo dnf5 history info last and uke-control channel status before recovery";
+
 pub fn resume_sync(flags: &[OsString], as_json: bool) -> Result<Option<String>, (String, u8)> {
     let (mut dry, mut yes) = (false, false);
     for flag in flags {
@@ -213,30 +228,36 @@ pub fn resume_sync(flags: &[OsString], as_json: bool) -> Result<Option<String>, 
         if dry { return formatted(&record, as_json, "Pending package operation").map(Some); }
         match record.phase {
             Phase::Prepared | Phase::Repositories => return Ok(None),
-            Phase::RpmStarted => return Err("RPM outcome is incomplete or unknown; no automatic replay. Inspect DNF history and channel status before recovery".into()),
+            Phase::RpmStarted => return Err(UNKNOWN_RPM.into()),
             _ => (),
         }
-        let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
-        for request in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request"] {
-            if Path::new(request).try_exists().map_err(|_| "Cannot inspect offline maintenance state")? {
-                return Err("Resolve prepared offline maintenance before finalizing packages".into());
-            }
-        }
-        if !yes {
-            print!("Resume verified package finalization without replaying RPM? [y/N] ");
-            io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
-            let mut answer = String::new();
-            io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
-            if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled".into()); }
-        }
-        let state_dir = trusted_directory(directory)?;
-        let config = Path::new("/etc/uke-control");
-        let config_dir = trusted_directory(config)?;
-        let _signals = CriticalSignals::block()?;
-        record.finalize(directory, &state_dir, config, &config_dir, as_json)?;
-        formatted(&record, as_json, "Package finalization completed").map(Some)
+        resume_finalization(&mut record, yes, as_json).map(Some)
     };
     resume().map_err(|error| (error, 1))
+}
+
+// Both entry points retain the manager lock while checking the receipt and finalizing.
+pub(super) fn resume_finalization(record: &mut Record, yes: bool, as_json: bool) -> Result<String, String> {
+    let directory = Path::new(state::DIRECTORY);
+    let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
+    for request in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request"] {
+        if Path::new(request).try_exists().map_err(|_| "Cannot inspect offline maintenance state")? {
+            return Err("Resolve prepared offline maintenance before finalizing packages".into());
+        }
+    }
+    if !yes {
+        print!("Resume verified package finalization without replaying RPM? [y/N] ");
+        io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
+        let mut answer = String::new();
+        io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
+        if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled".into()); }
+    }
+    let state_dir = trusted_directory(directory)?;
+    let config = Path::new("/etc/uke-control");
+    let config_dir = trusted_directory(config)?;
+    let _signals = CriticalSignals::block()?;
+    record.finalize(directory, &state_dir, config, &config_dir, as_json)?;
+    formatted(record, as_json, "Package finalization completed")
 }
 
 #[cfg(test)]
@@ -245,6 +266,26 @@ mod tests {
 
     fn record(phase: &str) -> Record {
         Record::decode(&format!("format=2\nid=0123456789abcdef0123456789abcdef\nchannel=unstable\nphase={phase}\nkernel=7.3.6-41-unstable\nboot_required=1\nmode=update\n")).unwrap()
+    }
+
+    #[test]
+    fn ordinary_update_only_finalizes_known_safe_receipts() {
+        for phase in Phase::ALL {
+            let mut receipt = record(phase.name());
+            assert_eq!(receipt.update_can_finish(), matches!(phase, Phase::BootComplete | Phase::Selected | Phase::Complete));
+            receipt.boot_required = false;
+            receipt.kernel.clear();
+            assert_eq!(receipt.update_can_finish(), !matches!(phase, Phase::Prepared | Phase::Repositories | Phase::RpmStarted));
+            let mut copy = Record::decode(&receipt.encode()).unwrap();
+            if copy.update_can_finish() {
+                copy.finish(|step| { assert!(!matches!(step, Finalize::Boot(_))); Ok(()) }).unwrap();
+                assert_eq!(copy.phase, Phase::Complete);
+            }
+            for mode in ["sync", "set"] {
+                receipt.mode = mode.into();
+                assert!(!receipt.update_can_finish());
+            }
+        }
     }
 
     #[test]

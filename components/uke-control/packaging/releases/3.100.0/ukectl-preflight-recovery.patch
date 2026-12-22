@@ -1,0 +1,423 @@
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -22,7 +22,7 @@
+     ("battery","Battery readings, pack health, cells and charging protocol", "battery status\nbattery health\nbattery cells\nbattery protocol\nbattery pen\nbattery pen-dock\nbattery gauge [--json]\n\nGauge requires root and compares a one-shot firmware FG1 sample with Linux power-supply values.\nReuses uke-battery and uke-charge-control. Reports unavailable values explicitly.\nPack health, vendor SOH and calculated retention are separate observations.\nIndividual cell health requires individual cell measurements; it is not inferred.\nA reported USB class is not a negotiated PD revision or a verified QC/MI session.\nPen dock reads privileged raw values from an explicitly enabled kernel provider."),
+     ("nfc","Linux NFC controller and radio permission", "nfc status\nnfc on|off\n\nOn/off changes only a unique NFC controller's rfkill permission and requires root.\nIt does not start tag polling or provide card emulation.\nA passive tap-to-share feature does not establish a controllable Linux reader."),
+     ("channel","COPR channel selection and explicit version synchronization", "channel status\nchannel select stable|dev [--dry-run] [--yes]\nchannel set stable|dev [--dry-run] [--yes]\nchannel sync [--dry-run] [--yes]\n\nset preserves newer installed packages, unavailable extras and kernel version locks.\nsync explicitly reconciles exact target versions and can downgrade packages."),
+-    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate repair [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nRepair restores the selected Uke repositories without installing packages. Use --check to preview.\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
++    ("update","Update packages or inspect kernel and A/B boot status", "update [--check] [--yes]\nupdate repair [--check] [--yes]\nupdate status [--json]\nupdate progress [--follow]\nupdate cleanup [--apply PLAN] [--json]\nupdate health [current|previous] [--json]\n\nUpdates retry transient downloads once with a private cache. A confirmed interrupted update can finish without RPM replay when no boot work remains.\nRepair restores the selected Uke repositories without installing packages. Use --check to preview.\nProgress shows kernel update phases, elapsed time and written bytes from this boot. Use --follow for live events.\nCleanup previews older Dev kernel RPMs on approved A/B userdata installations. Run as root and review the plan before --apply.\nHealth shows observed kernel and initramfs milestones, root handoff, health outcomes and retained panic evidence. Use sudo for system journal access.\nStatus reads the current slot, both stored kernels, next boot selection and kernel approval.\nUpdates never downgrade installed packages. Unavailable channel extras and kernel version locks are retained.\nUse channel sync explicitly for exact target versions."),
+     ("io-budget","Run a command, copy a file or archive a directory with a storage I/O budget", "io-budget copy [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- SOURCE NEW-FILE\nio-budget archive [--limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS] -- DIRECTORY NEW-TAR\nio-budget run -- COMMAND [ARGUMENTS...]\nio-budget run --device /dev/DEVICE -- COMMAND [ARGUMENTS...]\nio-budget run --path FILE_OR_DIRECTORY -- COMMAND [ARGUMENTS...]\nio-budget run [--device /dev/DEVICE | --path FILE_OR_DIRECTORY] --limits READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS -- COMMAND [ARGUMENTS...]\nio-budget run --device-limits /dev/DEVICE READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--device-limits ...] -- COMMAND [ARGUMENTS...]\nio-budget run --path-limits FILE_OR_DIRECTORY READ_MB_S WRITE_MB_S READ_IOPS WRITE_IOPS [--path-limits ... | --device-limits ...] -- COMMAND [ARGUMENTS...]\n\nThe device backing the root filesystem has a shared cap of 64 MB/s and 2048 IOPS for reads, and 32 MB/s and 1024 IOPS for writes.\nUse --limits with positive whole numbers to add a cap for this command and its subprocesses. Bandwidth uses decimal MB/s.\nUse --device to set the command budget on a whole physical disk.\nAn existing file or directory selects the whole disk backing its filesystem at launch. Repeat --device-limits or --path-limits for up to eight distinct disks with separate budgets.\nCopy and archive apply the requested limits to the disks backing both paths, with one budget when they share a disk. The destination must be new and its filesystem must support unnamed temporary files. The archive uses uncompressed tar and skips the contents of mounted child filesystems.\nUse your normal account for builds, copies and archives. Run the launcher with sudo for package transactions.\nA new user manager may be needed after installation if I/O delegation has not taken effect."),
+     ("swap","Swap status and saved policy", "swap status\nswap set half|full|MiB\nswap apply"),
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
+--- a/src/packages/journal.rs
++++ b/src/packages/journal.rs
+@@ -113,10 +113,23 @@
+         Self::decode(&text).map(Some)
+     }
+ 
++    // Ordinary updates may finish a confirmed update offline, but cannot
++    // take over a channel switch, a downgrade or a pending boot operation.
++    pub(super) fn update_can_finish(&self) -> bool {
++        self.mode == "update" && match self.phase {
++            Phase::RpmComplete | Phase::BootStarted => !self.boot_required && self.kernel.is_empty(),
++            Phase::BootComplete | Phase::Selected | Phase::Complete => true,
++            _ => false,
++        }
++    }
++
+     pub(super) fn report(&self) -> Value {
+         json!({"schema": "org.uke.control.operation.v1", "operation_id": self.id, "kind": "packages",
+             "phase": self.phase.name(), "needs_recovery": self.phase == Phase::RpmStarted,
+-            "resume_action": self.phase.resume(), "mode": self.mode, "physical_boot_verified": null})
++            "update_can_finalize": self.update_can_finish(),
++            "resume_action": if self.update_can_finish() && matches!(self.phase, Phase::RpmComplete | Phase::BootStarted) {
++                "resume_selection_finalization"
++            } else { self.phase.resume() }, "mode": self.mode, "physical_boot_verified": null})
+     }
+ 
+     fn finish(&mut self, mut perform: impl FnMut(Finalize<'_>) -> Result<(), String>) -> Result<(), String> {
+@@ -183,6 +196,8 @@
+     Ok(if as_json { output } else { format!("{title}\n{output}") })
+ }
+ 
++pub(super) const UNKNOWN_RPM: &str = "RPM outcome is incomplete or unknown. No automatic replay. Inspect sudo dnf5 history info last and uke-control channel status before recovery";
++
+ pub fn resume_sync(flags: &[OsString], as_json: bool) -> Result<Option<String>, (String, u8)> {
+     let (mut dry, mut yes) = (false, false);
+     for flag in flags {
+@@ -213,32 +228,38 @@
+         if dry { return formatted(&record, as_json, "Pending package operation").map(Some); }
+         match record.phase {
+             Phase::Prepared | Phase::Repositories => return Ok(None),
+-            Phase::RpmStarted => return Err("RPM outcome is incomplete or unknown; no automatic replay. Inspect DNF history and channel status before recovery".into()),
++            Phase::RpmStarted => return Err(UNKNOWN_RPM.into()),
+             _ => (),
+         }
+-        let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
+-        for request in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request"] {
+-            if Path::new(request).try_exists().map_err(|_| "Cannot inspect offline maintenance state")? {
+-                return Err("Resolve prepared offline maintenance before finalizing packages".into());
+-            }
+-        }
+-        if !yes {
+-            print!("Resume verified package finalization without replaying RPM? [y/N] ");
+-            io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
+-            let mut answer = String::new();
+-            io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
+-            if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled".into()); }
+-        }
+-        let state_dir = trusted_directory(directory)?;
+-        let config = Path::new("/etc/uke-control");
+-        let config_dir = trusted_directory(config)?;
+-        let _signals = CriticalSignals::block()?;
+-        record.finalize(directory, &state_dir, config, &config_dir, as_json)?;
+-        formatted(&record, as_json, "Package finalization completed").map(Some)
++        resume_finalization(&mut record, yes, as_json).map(Some)
+     };
+     resume().map_err(|error| (error, 1))
+ }
+ 
++// Both entry points retain the manager lock while checking the receipt and finalizing.
++pub(super) fn resume_finalization(record: &mut Record, yes: bool, as_json: bool) -> Result<String, String> {
++    let directory = Path::new(state::DIRECTORY);
++    let _maintenance = maintenance::lock(Path::new("/run/uke-control-maintenance.lock"), true)?;
++    for request in ["/run/initramfs/etc/uke-layout/request.json", "/run/initramfs/etc/uke-resize-system.request"] {
++        if Path::new(request).try_exists().map_err(|_| "Cannot inspect offline maintenance state")? {
++            return Err("Resolve prepared offline maintenance before finalizing packages".into());
++        }
++    }
++    if !yes {
++        print!("Resume verified package finalization without replaying RPM? [y/N] ");
++        io::stdout().flush().map_err(|_| "Cannot display package confirmation")?;
++        let mut answer = String::new();
++        io::stdin().lock().take(8).read_line(&mut answer).map_err(|_| "Cancelled")?;
++        if !matches!(answer.as_str(), "y\n" | "Y\n" | "y" | "Y") { return Err("Cancelled".into()); }
++    }
++    let state_dir = trusted_directory(directory)?;
++    let config = Path::new("/etc/uke-control");
++    let config_dir = trusted_directory(config)?;
++    let _signals = CriticalSignals::block()?;
++    record.finalize(directory, &state_dir, config, &config_dir, as_json)?;
++    formatted(record, as_json, "Package finalization completed")
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -248,6 +269,26 @@
+     }
+ 
+     #[test]
++    fn ordinary_update_only_finalizes_known_safe_receipts() {
++        for phase in Phase::ALL {
++            let mut receipt = record(phase.name());
++            assert_eq!(receipt.update_can_finish(), matches!(phase, Phase::BootComplete | Phase::Selected | Phase::Complete));
++            receipt.boot_required = false;
++            receipt.kernel.clear();
++            assert_eq!(receipt.update_can_finish(), !matches!(phase, Phase::Prepared | Phase::Repositories | Phase::RpmStarted));
++            let mut copy = Record::decode(&receipt.encode()).unwrap();
++            if copy.update_can_finish() {
++                copy.finish(|step| { assert!(!matches!(step, Finalize::Boot(_))); Ok(()) }).unwrap();
++                assert_eq!(copy.phase, Phase::Complete);
++            }
++            for mode in ["sync", "set"] {
++                receipt.mode = mode.into();
++                assert!(!receipt.update_can_finish());
++            }
++        }
++    }
++
++    #[test]
+     fn finished_rpm_restarts_only_the_boot_and_selection_checkpoints() {
+         let mut operation = record("rpm_complete");
+         let mut calls = Vec::new();
+--- a/src/packages/repository_selection.rs
++++ b/src/packages/repository_selection.rs
+@@ -177,9 +177,17 @@
+     let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+     lock.l_type = libc::F_WRLCK as i16;
+     lock.l_whence = libc::SEEK_SET as i16;
+-    require(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) } == 0,
+-        "Another package manager holds the system repository lock")?;
+-    Ok(file)
++    // Give a short-lived metadata refresh a chance to release its lock.
++    // Never unlink the lock file or wait indefinitely on a running transaction.
++    for attempt in 0..=20 {
++        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &lock) } == 0 { return Ok(file); }
++        let error = io::Error::last_os_error();
++        if !matches!(error.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)) {
++            return Err(format!("Cannot acquire DNF system repository lock: {error}"));
++        }
++        if attempt < 20 { std::thread::sleep(std::time::Duration::from_millis(250)); }
++    }
++    Err("Another package manager still holds the system repository lock. Wait for it to finish and retry".into())
+ }
+ 
+ pub(super) struct Plan { pub ids: BTreeSet<String>, pub definitions: String, pub overrides: String, release: String }
+--- a/src/packages/solver_session.rs
++++ b/src/packages/solver_session.rs
+@@ -110,27 +110,39 @@
+     // Keep the same minimum recovery reserve used for guarded Uke maintenance.
+     for (available, inodes, growth) in volumes.into_values() {
+         check(available.checked_sub(growth).is_some_and(|left| left >= 512 << 20) && inodes > 4096,
+-            "Package download or RPM payload could exhaust the recovery reserve")?;
++            "Package download or RPM payload could exhaust the recovery reserve. Check df -h and df -i for / and /var")?;
+     }
+     Ok(())
+ }
+ 
+-// Only read-only repoquery calls can retry. Never repeat a solver transaction,
+-// key import, package replay or signature check after a failure.
+-fn transient_metadata_failure(error: &str) -> bool {
+-    let error = error.to_ascii_lowercase();
+-    !["gpg", "signature", "certificate", "checksum", "unauthorized", "forbidden"]
+-        .iter().any(|marker| error.contains(marker))
+-        && [6, 7, 18, 28, 52, 56].iter().any(|code| error.contains(&format!("curl error ({code})")))
++// Only DNF queries, the solver preview and --store are eligible. No key import,
++// journal update, repository publication or RPM replay belongs in this closure.
++fn recoverable_download(error: &str) -> bool {
++    let Some(detail) = error.strip_prefix("Fedora package manager failed:\n")
++        .or_else(|| error.strip_prefix("DNF could not prepare the reviewed transaction:\n"))
++        else { return false };
++    let text = detail.to_ascii_lowercase();
++    if ["gpg", "signature", "certificate", "checksum", "digest", "unauthorized", "forbidden",
++        "status code: 401", "status code: 403", "permission denied", "no space left", "read-only file system", "disk quota",
++        "conflicting requests", "nothing provides", "curl error (60)", "ssl error"]
++        .iter().any(|marker| text.contains(marker)) { return false; }
++    text.contains("cache-only enabled but no cache for repository")
++        || [6, 7, 18, 28, 52, 55, 56, 92].iter().any(|code| text.contains(&format!("curl error ({code})")))
++        || ["status code: 404", "status code: 502", "status code: 503", "status code: 504"].iter().any(|code| text.contains(code))
++        || (text.contains("failed to download packages") && text.contains("librepo error: cannot download ")
++            && text.contains(".rpm: all mirrors were tried"))
+ }
+ 
+-fn metadata_query(mut query: impl FnMut(bool) -> Result<String, String>) -> Result<String, String> {
+-    match query(false) {
+-        Err(error) if transient_metadata_failure(&error) => {
++pub(super) fn prepare_with_recovery<T>(mut prepare: impl FnMut(bool) -> Result<T, String>) -> Result<(T, bool), String> {
++    match prepare(false) {
++        Err(error) if recoverable_download(&error) => {
+             std::thread::sleep(Duration::from_millis(500));
+-            query(true).map_err(|last| format!("Metadata refresh failed after one retry. Check network access and try again.\n{last}"))
++            prepare(true).map(|plan| (plan, true)).map_err(|last| {
++                let hint = if recoverable_download(&last) { " Check network and repository availability." } else { "" };
++                format!("Package preparation failed after one fresh-cache retry.{hint} No RPM transaction started.\n{last}")
++            })
+         }
+-        result => result,
++        result => result.map(|plan| (plan, false)),
+     }
+ }
+ 
+@@ -169,8 +181,9 @@
+         else { common.push(format!("--repofrompath={repository},{url}").into()); }
+         let key = scratch.path().join("selected-key.gpg");
+         let key_url = format!("{root}pubkey.gpg");
+-        read(command("/usr/bin/curl").args(["-qfsSL", "--proto", "=https", "--max-time", "20", "--max-filesize", "65536", "-o"])
+-            .arg(&key).arg(key_url), Duration::from_secs(25), 32_768)?;
++        read(command("/usr/bin/curl").args(["-qfsSL", "--proto", "=https", "--max-time", "20",
++            "--retry", "1", "--retry-delay", "1", "--retry-max-time", "22", "--retry-connrefused", "--max-filesize", "65536", "-o"])
++            .arg(&key).arg(key_url), Duration::from_secs(48), 32_768)?;
+         let home = scratch.path().join("keyring");
+         DirBuilder::new().mode(0o700).create(&home).map_err(|_| "Cannot create private signing-key inspection directory")?;
+         let identities = read(command("/usr/bin/gpg").args(["--no-options", "--batch", "--homedir"]).arg(home)
+@@ -206,14 +219,27 @@
+         read(self.dnf(None).args(["-q", "repoquery", "--installed", "--queryformat", QUERY]), Duration::from_secs(60), 48 << 20)
+     }
+ 
++    // DNF5 uses system_cachedir for root. Start with an empty private cache
++    // for all queries and keep it through --store so the preview stays pinned.
++    pub(super) fn use_private_cache(&mut self, attempt: &Scratch) -> Result<(), String> {
++        let (_, bytes, inodes) = filesystem(attempt.path())?;
++        check(bytes >= 1536 << 20 && inodes > 8192,
++            "Insufficient room to refresh metadata safely. Check free space and inodes under /var/lib/uke-control")?;
++        self.cache = attempt.path().join("cache");
++        DirBuilder::new().mode(0o700).create(&self.cache).map_err(|_| "Cannot create private DNF cache")?;
++        for option in ["cachedir", "system_cachedir"] {
++            self.common.push(format!("--setopt={option}={}", self.cache.display()).into());
++        }
++        Ok(())
++    }
++
+     pub(super) fn available(&self) -> Result<String, String> {
+-        let query = |ids: &str, official: bool| metadata_query(|refresh| {
++        let query = |ids: &str, official: bool| {
+             let mut command = self.dnf(Some(ids));
+-            if refresh { command.arg("--refresh"); }
+             command.args(["-q", "repoquery", "--available", "--queryformat", QUERY]);
+             if official { command.args(solver_policy::fedora_replacement_names()); }
+             read(&mut command, Duration::from_secs(180), if official { 32 << 20 } else { 64 << 20 })
+-        });
++        };
+         let mut result = query(&self.repository, false)?;
+         let official: Vec<_> = self.enabled.iter().filter(|id| matches!(id.as_str(), "fedora" | "updates" | "rawhide")).cloned().collect();
+         if !official.is_empty() { result.push_str(&query(&official.join(","), true)?); }
+@@ -343,18 +369,34 @@
+ 
+     #[test]
+     fn refresh_is_limited_to_one_retry_for_transient_metadata_errors() {
+-        let mut calls = Vec::new();
+-        let response = metadata_query(|refresh| {
+-            calls.push(refresh);
+-            if refresh { Ok("ok".into()) } else { Err("Curl error (28): timeout".into()) }
+-        });
+-        assert_eq!(response.unwrap(), "ok");
+-        assert_eq!(calls, [false, true]);
++        for reason in ["Curl error (28): timeout", "Curl error (18): partial transfer", "Status code: 404",
++            "Cache-only enabled but no cache for repository uke-selected",
++            "Failed to download packages\n Librepo error: Cannot download x.rpm: All mirrors were tried"] {
++            let mut calls = Vec::new();
++            let response = prepare_with_recovery(|fresh| {
++                calls.push(fresh);
++                if fresh { Ok("ok") } else { Err(format!("Fedora package manager failed:\n{reason}")) }
++            });
++            assert_eq!(response.unwrap(), ("ok", true));
++            assert_eq!(calls, [false, true]);
++        }
+         let mut attempts = 0;
+-        assert!(metadata_query(|_| { attempts += 1; Err("Curl error (7)".into()) }).is_err());
++        let failure = prepare_with_recovery::<()>(|_| {
++            attempts += 1;
++            Err("DNF could not prepare the reviewed transaction:\nCurl error (7)".into())
++        });
++        assert!(failure.unwrap_err().contains("one fresh-cache retry"));
+         assert_eq!(attempts, 2);
+-        for reason in ["GPG signature failed", "Curl error (60)", "Curl error (6) certificate error", "dependency conflict"] {
+-            assert!(metadata_query(|refresh| { assert!(!refresh); Err(reason.into()) }).is_err());
++    }
++
++    #[test]
++    fn never_retry_trust_storage_policy_or_replay_errors() {
++        assert_eq!(prepare_with_recovery(|fresh| Ok(fresh)).unwrap(), (false, false));
++        assert!(!recoverable_download("RPM replay failed: Curl error (7)"));
++        for reason in ["GPG signature failed", "Curl error (60)", "certificate error", "conflicting requests",
++            "checksum mismatch", "Status code: 403", "No space left on device", "permission denied"] {
++            let error = format!("Fedora package manager failed:\nCurl error (6)\n{reason}");
++            assert_eq!(prepare_with_recovery::<()>(|fresh| { assert!(!fresh); Err(error.clone()) }), Err(error));
+         }
+     }
+ 
+--- a/src/packages/transaction.rs
++++ b/src/packages/transaction.rs
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use super::{dnf_configuration, journal::{Phase, Record}, repositories, repository_selection as repo, saved_channel,
+-    solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::Action, unique_ids, CHANNELS};
++use super::{dnf_configuration, journal::{self, Phase, Record}, repositories, repository_selection as repo, saved_channel,
++    solver_policy::{self, Package}, solver_session::{self, Scratch, Session}, stored_transaction::{Action, Change}, unique_ids, CHANNELS};
+ use crate::{boot, output, resize::maintenance, state};
+ use serde_json::{json, Value};
+ use std::ffi::{CStr, OsString};
+@@ -60,6 +60,17 @@
+     Ok(unsafe { CStr::from_ptr(info.release.as_ptr()) }.to_string_lossy().into_owned())
+ }
+ 
++struct Prepared {
++    attempt: Scratch,
++    changes: Vec<Change>,
++    kernel_release: Option<String>,
++    selected_kernel: Option<String>,
++    fallback: bool,
++    activation_pending: bool,
++    retention_reason: Option<&'static str>,
++    retained: std::collections::BTreeMap<String, &'static str>,
++}
++
+ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
+     state::require_root()?;
+     boot::require_board()?;
+@@ -68,17 +79,22 @@
+     let _manager = state::lock(state, false)?;
+     let state_dir = repo::trusted_directory(state)?;
+     let pending = saved_channel(&state.join("channel-pending"))?;
+-    let operation = Record::read(&state.join("channel-operation"))?;
++    let mut operation = Record::read(&state.join("channel-operation"))?;
+     if state.join("channel-operation.new").try_exists().map_err(|_| "Cannot inspect operation record")? {
+         return Err("An interrupted operation-record write exists; inspect it before another mutation".into());
+     }
+     if let Some(channel) = pending.as_deref() {
+         if options.mode == "set" { return Err("An interrupted channel transaction exists; run channel sync".into()); }
+-        let previous = operation.as_ref().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
++        let previous = operation.as_mut().ok_or("The pending transaction predates phase receipts; inspect RPM history and boot state before any retry")?;
+         if previous.channel() != channel { return Err("Pending channel and operation identity differ".into()); }
+         if options.dry { return emit(&previous.report(), as_json, "Pending package operation"); }
+-        if !matches!(previous.phase(), Phase::Prepared | Phase::Repositories) {
+-            return Err("Use channel sync to inspect or resume the existing package operation".into());
++        if previous.phase() == Phase::RpmStarted { return Err(journal::UNKNOWN_RPM.into()); }
++        if options.mode == "update" && previous.update_can_finish() {
++            return journal::resume_finalization(previous, options.yes, as_json);
++        }
++        if !matches!(previous.phase(), Phase::Prepared | Phase::Repositories)
++            || (options.mode == "update" && previous.mode() != "update") {
++            return Err("Inspect sudo uke-control channel sync --dry-run before resuming the existing operation with channel sync".into());
+         }
+         options.mode = CHANNEL_MODE.iter().find(|&&mode| mode == previous.mode()).copied().ok_or("Invalid package operation mode")?;
+     } else if operation.as_ref().is_some_and(|record| !matches!(record.phase(), Phase::Prepared | Phase::Repositories | Phase::Complete)) {
+@@ -96,17 +112,31 @@
+     let release = repo::installed_release()?;
+     let repositories = repo::plan(&repos, selected, release.target)?;
+     let scratch = Scratch::new(state)?;
+-    let session = Session::open(&main, &group_config, release, selected, &scratch)?;
++    let mut session = Session::open(&main, &group_config, release, selected, &scratch)?;
+     let update = options.mode == "update";
+     let synchronize = options.mode == "sync";
+     let installed_text = session.installed()?;
+-    let available_text = session.available()?;
+     let installed = Package::parse(&installed_text)?;
+-    let available = Package::parse(&available_text)?;
+-    let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize)?;
+-    let staged = scratch.path().join("transaction");
+-    let changes = session.store(&staged, &installed, &available, &proposal, update, synchronize)?;
+-    let helper_required = proposal.kernel_release.is_some();
++    let running = uname()?;
++    // Drop only the failed attempt, including partial RPMs. Keep the successful
++    // directory alive through signature verification and the single replay.
++    let (plan, recovered) = solver_session::prepare_with_recovery(|fresh| {
++        let attempt = Scratch::new(scratch.path())?;
++        if fresh { session.use_private_cache(&attempt)?; }
++        let available_text = session.available()?;
++        let available = Package::parse(&available_text)?;
++        let proposal = solver_policy::plan(&installed, &available, &repositories.ids, &session.repository, selected, &session.dist, synchronize)?;
++        let changes = session.store(&attempt.path().join("transaction"), &installed, &available, &proposal, update, synchronize)?;
++        Ok(Prepared {
++            attempt, changes, kernel_release: proposal.kernel_release.map(str::to_owned),
++            selected_kernel: proposal.selected_kernel, fallback: proposal.fallback,
++            activation_pending: proposal.selected_release.is_some_and(|release| release != running),
++            retention_reason: proposal.kernel_retention_reason, retained: proposal.retained,
++        })
++    })?;
++    let Prepared { attempt, changes, kernel_release, .. } = plan;
++    let staged = attempt.path().join("transaction");
++    let helper_required = kernel_release.is_some();
+     let helper_ready = fs::symlink_metadata(UPDATER).is_ok_and(|meta| meta.is_file() && meta.uid() == 0 && meta.nlink() == 1
+         && meta.mode() & 0o022 == 0 && meta.mode() & 0o111 != 0);
+     let helper_provided = changes.iter().filter_map(|change| change.rpm.as_deref()).any(|path| {
+@@ -121,13 +151,13 @@
+         })
+     });
+     let sum = |bytes: Vec<u64>| bytes.into_iter().try_fold(0u64, u64::checked_add).ok_or("Package size estimate overflow");
+-    let running = uname()?;
+     let mut report = json!({"schema": "org.uke.control.packages.v1", "channel": selected, "copr": project,
+-        "selected_kernels": proposal.selected_kernel.as_deref().unwrap_or_default(), "test_kernel_fallback": proposal.fallback,
+-        "kernel_activation_pending": proposal.selected_release.is_some_and(|release| release != running),
+         "mode": if synchronize { "synchronize" } else { "upgrade" },
+-        "kernel_retention_reason": proposal.kernel_retention_reason.unwrap_or_default(),
+-        "retained_packages": proposal.retained.iter().map(|(package, reason)| json!({"package": package, "reason": reason})).collect::<Vec<_>>(),
++        "recovery_action": if recovered { "retried_with_private_cache" } else { "none" },
++        "selected_kernels": plan.selected_kernel.as_deref().unwrap_or_default(), "test_kernel_fallback": plan.fallback,
++        "kernel_activation_pending": plan.activation_pending,
++        "kernel_retention_reason": plan.retention_reason.unwrap_or_default(),
++        "retained_packages": plan.retained.iter().map(|(package, reason)| json!({"package": package, "reason": reason})).collect::<Vec<_>>(),
+         "packages": changes.iter().map(|change| json!({"action": change.action.text(), "package": change.nevra, "repository": change.repository})).collect::<Vec<_>>(),
+         "boot_helper": {"required": helper_required, "ready": helper_ready, "provided_by_transaction": helper_provided},
+         "space": {"download_upper_bound_bytes": sum(changes.iter().map(|change| change.archive_bytes).collect())?,
+@@ -167,7 +197,7 @@
+     if !changes.is_empty() { session.signatures(&scratch, &changes)?; }
+     let config_dir = repo::trusted_directory(config)?;
+     let _signals = repo::CriticalSignals::block()?;
+-    let mut record = Record::prepare(operation.as_ref().filter(|_| pending.is_some()), selected, options.mode, proposal.kernel_release)?;
++    let mut record = Record::prepare(operation.as_ref().filter(|_| pending.is_some()), selected, options.mode, kernel_release.as_deref())?;
+     record.checkpoint(Phase::Prepared, state, &state_dir)?;
+     if pending.is_none() {
+         repo::commit(&state.join("channel-repositories.before"), &state_dir, &before, 0o600)?;
