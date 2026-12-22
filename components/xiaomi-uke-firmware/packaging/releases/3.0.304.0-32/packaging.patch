@@ -1,0 +1,21 @@
+--- a/uke-firmware-303040.spec
++++ b/uke-firmware-303040.spec
+@@ -8,7 +8,7 @@
+ Name: uke-firmware-303040
+ Obsoletes: uke-firmware <= 3.0.304.0-26.fc46
+ Version: 3.0.304.0
+-Release: 31%{?dist}
++Release: 32%{?dist}
+ Provides: uke-firmware = %{version}-%{release}
+ Provides: config(uke-firmware) = %{version}-%{release}
+ License: LicenseRef-Proprietary AND Apache-2.0 AND MIT AND CC0-1.0
+@@ -441,6 +441,9 @@
+ fi
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.0.304.0-32
++- Support initial CDSP and pogo provisioning on the signed 7.3.9-60 Dev kernel when both consumers are idle.
++
+ * Mon Dec 21 2026 Uke Linux Maintainers - 3.0.304.0-31
+ - Separate unprovisioned optional Uke CDSP firmware at boot from strict target verification.
+ 
