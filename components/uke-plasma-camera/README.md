@@ -78,6 +78,14 @@ can also show timing derived from its V4L2 pixel rate and blanking controls.
 When the selected sensor provides a power-line frequency control, use
 **Anti-flicker** in the same dialog to choose one of the modes it reports.
 
+On POCO Pad X1, **Use the flicker sensor** checks the lighting at rear camera
+startup and on substantial brightness changes with flash off. The setting
+is enabled by default. The app keeps the current exposure period when the
+light measurements disagree. The 60 Hz control also covers 360 Hz lighting
+because the 8.33 ms period includes three cycles. The displayed setting
+selects an exposure period and does not identify the electrical supply.
+Choosing a menu value manually takes priority until you re-enable the sensor.
+
 The package shares the Plasma Camera launcher, settings and application ID.
 Switch packages with `sudo dnf swap plasma-camera uke-plasma-camera` and return
 to Fedora's version with `sudo dnf swap uke-plasma-camera plasma-camera`.
