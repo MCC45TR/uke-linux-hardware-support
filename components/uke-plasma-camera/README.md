@@ -14,6 +14,15 @@ contrast near the point using the kernel's V4L2 lens control. It locks the
 lens after determining focus. Tap another point to change the target,
 including while the camera is still focusing. The front camera has fixed focus.
 
+The POCO Pad X1 rear viewfinder checks for underexposure at startup with
+flash off and automatic settings. In dim light it briefly adjusts sensor
+gain while leaving shutter speed and white balance on automatic.
+
+With the app closed, aim at a stationary target and run
+`plasma-camera --rear-startup-check` to sample nine seconds of preview
+levels and camera metadata. Add `--baseline` to skip the initial correction.
+Both commands keep the flash off and print numbers without saving images.
+
 The front camera defaults to **Normal**, a centered crop retaining about
 75% of the width and height. **Wide angle** uses the full view. The selection
 applies to preview, photos and video and is saved between sessions.
