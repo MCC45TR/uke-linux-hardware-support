@@ -64,10 +64,6 @@ fn uname() -> Result<String, String> {
 fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     state::require_root()?;
     boot::require_board()?;
-    let os = state::read_bounded(Path::new("/etc/os-release"), (1 << 20) + 1).map_err(|_| "Cannot read Fedora release")?;
-    if os.len() > 1 << 20 { return Err("Oversized Fedora release configuration".into()); }
-    let os = std::str::from_utf8(&os).map_err(|_| "Invalid Fedora release configuration")?;
-    let version = repo::fedora_target(os)?;
     let state = Path::new(state::DIRECTORY);
     let config = Path::new(CONFIG);
     let _manager = state::lock(state, false)?;
@@ -99,11 +95,12 @@ fn execute(mut options: Options<'_>, as_json: bool) -> Result<String, String> {
     let inferred = if active.len() == 1 { active.into_iter().next().flatten() } else { None };
     let selected = pending.as_deref().or(options.channel).or(inferred)
         .or_else(|| (!repos.iter().any(|repo| repo.enabled)).then_some(saved.as_deref()).flatten())
-        .ok_or("No unambiguous saved or enabled main COPR channel; choose brunch stable|dev explicitly")?;
+        .ok_or("Cannot determine the Uke channel. Run uke-control channel status, then sudo uke-control channel select stable or dev")?;
     let project = CHANNELS.iter().find_map(|(name, project)| (*name == selected).then_some(*project)).ok_or("Unknown COPR channel")?;
-    let repositories = repo::plan(&repos, selected, version)?;
+    let release = repo::installed_release()?;
+    let repositories = repo::plan(&repos, selected, release.target)?;
     let scratch = Scratch::new(state)?;
-    let session = Session::open(&main, &group_config, version, os, selected, &scratch)?;
+    let session = Session::open(&main, &group_config, release, selected, &scratch)?;
     let update = options.mode == "update";
     let synchronize = options.mode == "sync";
     let installed_text = session.installed()?;

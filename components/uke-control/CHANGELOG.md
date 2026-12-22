@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.98.1 — 2026-12-22
+
+Fix update checks on Fedora Rawhide desktop and mobile editions. Recognize
+the previous Unstable repository during migration to Dev. Use compatible
+DNF5 repository options and accept current RPM signature output.
+
 ## 3.78.0 — 2026-12-12
 
 Add an optional notification light for GNOME and Plasma. Choose the colour,

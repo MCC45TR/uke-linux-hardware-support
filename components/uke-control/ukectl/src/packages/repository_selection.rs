@@ -22,21 +22,51 @@ fn require(condition: bool, message: &'static str) -> Result<(), String> {
     if condition { Ok(()) } else { Err(message.into()) }
 }
 
-pub(super) fn fedora_target(input: &str) -> Result<&str, String> {
-    let mut values = [""; 3];
+pub(super) struct FedoraRelease {
+    pub target: &'static str,
+    pub dist: String,
+}
+
+fn fedora_release(input: &str, variables: &str) -> Result<FedoraRelease, String> {
+    // VERSION is a display label. Fedora spins can replace "Rawhide" with
+    // the edition name while retaining the same release and RPM identity.
+    let keys = ["ID", "VERSION_ID", "VERSION", "RELEASE_TYPE", "REDHAT_BUGZILLA_PRODUCT_VERSION"];
+    let mut fields = [None; 5];
     for (key, value) in input.lines().filter_map(|line| line.split_once('=')) {
-        if let Some(index) = ["ID", "VERSION_ID", "VERSION"].iter().position(|&name| name == key) {
-            values[index] = value.strip_prefix('"').and_then(|value| value.strip_suffix('"'))
+        if let Some(index) = keys.iter().position(|&name| name == key) {
+            let value = value.strip_prefix('"').and_then(|value| value.strip_suffix('"'))
                 .or_else(|| value.strip_prefix('\'').and_then(|value| value.strip_suffix('\''))).unwrap_or(value);
+            require(fields[index].replace(value).is_none(), "Duplicate Fedora release field in /etc/os-release")?;
         }
     }
-    let [id, version, name] = values;
-    require(id == "fedora", "Channel changes require Fedora")?;
-    let numbered = !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit());
-    if version == "rawhide" || (numbered && (name == "Rawhide" || name == format!("{version} (Rawhide)")
-        || name == format!("{version} (Rawhide Prerelease)"))) { return Ok("rawhide"); }
-    if matches!(version, "44" | "45") { return Ok(version); }
-    Err("Unsupported Fedora release; channel switching is not a distribution upgrade".into())
+    let [id, version, name, kind, product] = fields.map(Option::unwrap_or_default);
+    require(id == "fedora", "Uke updates require Fedora")?;
+    let mut versions = variables.lines().filter_map(|line| line.split_once('='))
+        .filter_map(|(key, value)| (key.trim() == "releasever").then(|| value.trim()));
+    let detected = versions.next().ok_or("Cannot resolve Fedora releasever")?;
+    require(versions.next().is_none(), "Ambiguous DNF releasever")?;
+    let digits = |v: &str| !v.is_empty() && v.len() <= 10 && v.bytes().all(|byte| byte.is_ascii_digit());
+    let rawhide_label = name == "Rawhide" || name == format!("{version} (Rawhide)")
+        || name == format!("{version} (Rawhide Prerelease)");
+    let rawhide_spin = kind == "development" && product == "rawhide" && detected == "rawhide";
+    let target = match version {
+        "rawhide" => "rawhide",
+        v if digits(v) && (rawhide_label || rawhide_spin) => "rawhide",
+        "44" => "44",
+        "45" => "45",
+        _ => return Err("Unsupported Fedora identity. Check /etc/os-release and dnf5 --dump-variables before updating".into()),
+    };
+    let number = if detected == "rawhide" && target == "rawhide" { version } else { detected };
+    require(digits(number), "Cannot resolve the Fedora RPM dist tag")?;
+    require(version == "rawhide" || number == version, "Installed Fedora release disagrees with DNF releasever")?;
+    Ok(FedoraRelease { target, dist: format!(".fc{number}") })
+}
+
+pub(super) fn installed_release() -> Result<FedoraRelease, String> {
+    let os = state::read_bounded(Path::new("/etc/os-release"), (1 << 20) + 1).map_err(|_| "Cannot read Fedora release")?;
+    require(os.len() <= 1 << 20, "Oversized Fedora release configuration")?;
+    let input = std::str::from_utf8(&os).map_err(|_| "Invalid Fedora release configuration")?;
+    fedora_release(input, &dnf_configuration("--dump-variables")?)
 }
 
 pub(super) fn trusted_directory(path: &Path) -> Result<File, String> {
@@ -190,8 +220,6 @@ pub fn select(arguments: &[OsString], as_json: bool) -> Result<String, (String, 
     let run = || -> Result<String, String> {
         state::require_root()?;
         boot::require_board()?;
-        let os = state::read_bounded(Path::new("/etc/os-release"), 1 << 20).map_err(|_| "Cannot read Fedora release")?;
-        let release = fedora_target(std::str::from_utf8(&os).map_err(|_| "Invalid Fedora release configuration")?)?;
         let manager = Path::new(state::DIRECTORY);
         let _manager = state::lock(manager, false)?;
         require(saved_channel(&manager.join("channel-pending"))?.is_none(), "An interrupted channel transaction exists; run channel sync")?;
@@ -205,7 +233,7 @@ pub fn select(arguments: &[OsString], as_json: bool) -> Result<String, (String, 
         let _dnf = lock_dnf(&config)?;
         unique_ids(&config)?;
         let definitions = dnf_configuration("--dump-repo-config=*")?;
-        let plan = plan(&repositories(&definitions)?, selected, release)?;
+        let plan = plan(&repositories(&definitions)?, selected, installed_release()?.target)?;
         if !dry {
             if !yes {
                 print!("Switch the active Uke software repository? [y/N] ");
@@ -247,9 +275,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn spin_identity_requires_matching_rawhide_metadata() {
+        let mobile = "ID=fedora\nVERSION_ID=46\nVERSION=\"46 (KDE Plasma Mobile Prerelease)\"\nRELEASE_TYPE=development\nREDHAT_BUGZILLA_PRODUCT_VERSION=rawhide\n";
+        let dnf = "releasever = rawhide\nreleasever_major = \n";
+        for os in [mobile.to_owned(), mobile.replace("KDE Plasma Mobile", "KDE Plasma Desktop Edition"),
+            mobile.replace("KDE Plasma Mobile", "Workstation Edition")] {
+            let release = fedora_release(&os, dnf).unwrap();
+            assert_eq!(release.target, "rawhide");
+            assert_eq!(release.dist, ".fc46");
+        }
+        for os in [mobile.replace("fedora", "other"), mobile.replace("development", "stable"),
+            mobile.replace("=rawhide", "=46"), mobile.replace("ID=46", "ID=46beta"),
+            format!("{mobile}VERSION_ID=45\n"), "ID=fedora\nVERSION_ID=46\nVERSION=\"46 (Beta)\"".into()] {
+            assert!(fedora_release(&os, dnf).is_err());
+        }
+        for vars in ["", "releasever=45", "releasever=46", "releasever=rawhide\nreleasever=46"] {
+            assert!(fedora_release(mobile, vars).is_err());
+        }
+        assert_eq!(fedora_release("ID=fedora\nVERSION_ID=45", "releasever=45").unwrap().target, "45");
+        assert!(fedora_release("ID=fedora\nVERSION_ID=45", "releasever=44").is_err());
+        assert!(fedora_release("ID=fedora\nVERSION_ID=rawhide", dnf).is_err());
+        assert_eq!(fedora_release("ID=fedora\nVERSION_ID=rawhide", "releasever=46").unwrap().dist, ".fc46");
+    }
+
+    #[test]
     fn repository_only_selection_preserves_local_exclusions_and_normal_copr_policy() {
         let rawhide = "ID=fedora\nVERSION_ID=46\nVERSION=\"46 (Rawhide Prerelease)\"\n";
-        assert_eq!(fedora_target(rawhide).unwrap(), "rawhide");
+        assert_eq!(fedora_release(rawhide, "releasever=46").unwrap().target, "rawhide");
         let repo = Repository { id: "uke-selected", enabled: true, baseurl: "",
             excludes: "", gpgcheck: true, sslverify: true };
         assert!(plan(&[], "test", "rawhide").is_err());
@@ -259,7 +311,7 @@ mod tests {
         assert!(options.overrides.contains("fedora-rawhide-$basearch/"));
         assert!(options.overrides.contains(PRERELEASE[0]));
         assert_eq!(options.overrides.matches("enabled=1").count(), 1);
-        let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-unstable", enabled: true,
+        let repo = Repository { id: "copr:copr.fedorainfracloud.org:mcc45tr:uke-linux-dev", enabled: true,
             baseurl: "", excludes: "local-package,senemos-uke-linux-kernel-*-*rc[0-9]*.*", gpgcheck: true, sslverify: true };
         let options = plan(&[repo], "dev", "rawhide").unwrap();
         assert!(options.overrides.contains("local-package"));

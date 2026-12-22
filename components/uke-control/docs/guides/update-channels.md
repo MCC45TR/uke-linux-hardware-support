@@ -1,5 +1,42 @@
 # Package channels
 
+## Update a Fedora Rawhide Dev image
+
+Open a terminal and run each command on its own line. If an older Control
+reports `Unsupported Fedora release` on KDE Plasma Mobile, update Control
+first through the Dev repository included in the image.
+
+```sh
+sudo dnf upgrade --refresh uke-control
+uke-control --version
+sudo uke-control update --check
+sudo uke-control update
+```
+
+Use version 3.98.1 or later. Review the DNF transaction, including required
+firmware dependencies, before confirming. The preview can download packages.
+It leaves the selected channel, installed RPMs and boot slots unchanged.
+Review the plan before applying it.
+
+The `-unstable` suffix in `uname -r` is a kernel identifier. A saved
+`unstable` selection and a recognized signed Rawhide Unstable repository
+resolve to Dev. Control uses the Dev signing key and updates the repository
+configuration when you confirm the transaction.
+
+If DNF cannot find the update, check the enabled repositories with
+`dnf repo list` and the selected channel with `uke-control channel status`.
+If the release is still rejected, include the output of the following
+commands in the issue. Leave the Fedora release files and signature checks
+intact.
+
+```sh
+grep -E '^(ID|VERSION_ID|VERSION|RELEASE_TYPE|REDHAT_BUGZILLA_PRODUCT_VERSION)=' /etc/os-release
+dnf5 --cacheonly --dump-variables | grep '^releasever '
+rpm -q uke-control
+```
+
+## Channel operations
+
 On Fedora userdata A/B installations, kernel package cleanup runs after
 boot acceptance and automatic staging. It preserves the packages for both
 verified boot slots and waits while a new trial is pending. Cleanup removes
@@ -7,8 +44,8 @@ older Senemos mainline package pairs through DNF only if the transaction
 contains exactly those pairs.
 
 ```sh
-sudo uke-control update prune --dry-run
-sudo uke-control update prune --yes
+sudo uke-control update cleanup
+sudo uke-control update cleanup --apply PLAN
 ```
 
 4 November 2026, 2.8.1-11: `channel set`, `branch`/`brunch` and `update`
@@ -48,15 +85,6 @@ The RPM dist check uses the numeric `VERSION_ID` from os-release in this case.
 Numeric DNF and os-release versions must agree; an unresolved numeric version
 still blocks the transaction.
 
-29 October 2026: unstable uses the separate `mcc45tr/uke-linux-unstable`
-repository, available only on Fedora Rawhide AArch64. Its signing key is pinned
-independently. With `automatic=0`, package synchronization installs the matched
-kernel bundle and reports `kernel_activation_pending` without writing a boot
-slot or rebooting. Activation remains a separate guarded operation.
-
-Switching to unstable clears earlier channel RC exclusions while retaining
-unrelated custom exclusions. Stable and test retain their non-prerelease policy.
-
 29 October 2026: source routing selects Fedora 44, Fedora 45 or Rawhide from the
 installed os-release data. Channel changes stay in that release's COPR chroot;
 a distribution upgrade is a separate operation. Candidate RPM dist tags must
@@ -95,8 +123,7 @@ reviewed redistribution license. Public candidates cannot replace or remove it;
 other similarly named packages receive no exemption.
 
 21 October 2026 correction: without a saved selection, status and implicit
-operations use exactly one enabled normal stable/test/unstable COPR. They do not silently
-select stable over an enabled test repository. Missing, multiple or custom-only
+operations use exactly one enabled normal Stable or Dev COPR. Missing, multiple or custom-only
 repositories require an explicit selection. Unreadable, empty, malformed,
 symlink or hardlinked channel records are refused. Status reads no package
 metadata from the network; private pending state remains root-only.
@@ -110,8 +137,7 @@ third-party repositories retain their configuration.
 uke-control channel status
 sudo uke-control channel set stable --dry-run
 sudo uke-control channel set stable
-sudo uke-control channel set test
-sudo uke-control channel set unstable
+sudo uke-control channel set dev
 sudo uke-control channel sync
 sudo uke-control update --check
 sudo uke-control update
@@ -127,10 +153,9 @@ containing updates; it is not DNF's check-upgrade exit-code interface.
 | Selection | Enabled Uke COPR | Kernel preference |
 |---|---|---|
 | stable | mcc45tr/uke-linux | Latest non-prerelease Uke kernel in that repository |
-| test | mcc45tr/uke-linux-test | Latest non-prerelease Uke kernel in that repository |
-| unstable | mcc45tr/uke-linux-unstable | Rawhide AArch64 only; latest available Uke RC, otherwise its non-prerelease kernel |
+| dev | mcc45tr/uke-linux-dev | Rawhide AArch64 only. Prefer a newer Uke release candidate when available. |
 
-The requested unstable selection is retained when no RC exists. A later sync
+The requested Dev selection is retained when no RC exists. A later sync
 or update checks again. An RC older than or equal to the newest final package
 is superseded and does not prevent that fallback. RC versions must be valid RPM versions, for example
 `7.4~rc7` in the `senemos-uke-linux-kernel-mainline` family, with matching
@@ -138,7 +163,7 @@ core/modules/DTB/boot packages. A new package-family name requires a reviewed
 updater/selector extension. This command does not
 download an arbitrary upstream kernel: the package must carry Uke integration
 and pass the existing kernel updater. Prerelease versions are excluded from
-ordinary DNF selection in stable/test. Package selection and the running kernel
+ordinary DNF selection in Stable. Package selection and the running kernel
 are reported separately; no automatic reboot occurs.
 
 Exact synchronization (`channel sync`) covers installed packages also offered by the selected COPR,
@@ -195,8 +220,7 @@ access. Synchronization checks the persisted repository policy before running RP
 New COPR key imports accept only these reviewed fingerprints:
 
 - stable: `30DFB81A724CE0762F9DF77F844A293E5068FAFE`
-- test: `DAFC3C5A881FB49C7167EE2D6F772E3D487BD13E`
-- unstable: `2204A661EA630A5303500085538797E72A3E4ECA`
+- dev: `67F63EFD4602A9FC1D506C9F323C18871901F98C`
 
 A changed key requires review and an updated application; it is not silently
 trusted. The selected repository's canonical HTTPS metadata/key URLs are used.
