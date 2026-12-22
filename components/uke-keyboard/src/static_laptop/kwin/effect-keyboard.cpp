@@ -220,7 +220,8 @@ public:
             auto *client = window->surface()->client();
             if (client && client->userId() == getuid()
                 && client->executablePath() == QLatin1String("/usr/bin/systemsettings")) {
-                scroll.begin(event->id, event->pos, client->processId());
+                scroll.begin(event->id, event->pos, client->processId(),
+                             QGuiApplication::styleHints()->startDragDistance());
             }
         }
         if (!server->inputMethodConnection())
@@ -254,7 +255,7 @@ public:
 
     bool touchMotion(KWin::TouchMotionEvent *event) override
     {
-        scroll.move(event->id, event->pos, QGuiApplication::styleHints()->startDragDistance());
+        scroll.move(event->id, event->pos);
         if (searchWindow && searchId == event->id
             && QLineF(event->pos, touchStart).length() >= QGuiApplication::styleHints()->startDragDistance()) {
             forgetSearch();
@@ -270,7 +271,10 @@ public:
 
     bool touchUp(KWin::TouchUpEvent *event) override
     {
-        scroll.lift(event->id);
+        if (scroll.tracks(event->id)) {
+            auto *window = KWin::Workspace::self()->activeWindow();
+            scroll.lift(event->id, window ? window->surface() : nullptr, &KWin::SurfaceInterface::damaged);
+        }
         if (searchWindow && searchId == event->id) {
             const auto duration = event->time - downTime;
             auto *method = KWin::kwinApp()->inputMethod();

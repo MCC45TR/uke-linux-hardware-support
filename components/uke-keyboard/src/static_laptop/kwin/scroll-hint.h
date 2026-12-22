@@ -16,13 +16,15 @@ class ScrollHint final
 public:
     static constexpr unsigned Floor = 410;
     static constexpr int QuietMs = 180;
+    static constexpr int FrameGapMs = 60;
+    static constexpr int CoastMs = 310;
 
     ScrollHint()
     {
         expiry.setSingleShot(true);
         expiry.setTimerType(Qt::PreciseTimer);
         QObject::connect(&expiry, &QTimer::timeout, &expiry, [this] {
-            const auto remaining = QuietMs - lastMotion.elapsed();
+            const auto remaining = deadline - elapsed.elapsed();
             if (remaining > 0)
                 expiry.start(int(remaining));
             else
@@ -32,7 +34,7 @@ public:
 
     ~ScrollHint() { reset(); }
 
-    void begin(int id, QPointF point, pid_t client)
+    void begin(int id, QPointF point, pid_t client, int dragDistance)
     {
         reset();
         if (id >= 0 && client > 1 && client != getpid()) {
@@ -42,12 +44,15 @@ public:
             contact = id;
             origin = point;
             pid = client;
+            threshold = dragDistance;
         }
     }
 
-    void move(int id, QPointF point, int threshold)
+    bool tracks(int id) const { return contact >= 0 && contact == id; }
+
+    void move(int id, QPointF point)
     {
-        if (contact < 0 || id != contact)
+        if (!tracks(id))
             return;
         if (!boosted) {
             const auto delta = point - origin;
@@ -61,17 +66,30 @@ public:
             expiry.start(QuietMs);
         }
         origin = point;
-        lastMotion.start();
+        elapsed.start();
+        deadline = QuietMs;
     }
 
-    void lift(int id)
+    template<typename Surface, typename Signal>
+    void lift(int id, Surface *surface, Signal damaged)
     {
-        if (contact != id)
+        if (!tracks(id))
             return;
         contact = -1;
-        // Keep the remaining part of the timer for kinetic scrolling.
-        if (!boosted)
-            reset();
+        if (!boosted || !surface || elapsed.elapsed() >= QuietMs) {
+            release();
+            return;
+        }
+        // Only follow an uninterrupted sequence of repaints after lift.
+        // Move the deadline, without restarting a timer for each frame.
+        elapsed.start();
+        deadline = FrameGapMs;
+        expiry.start(FrameGapMs);
+        repaint = QObject::connect(surface, damaged, &expiry, [this] {
+            const auto now = elapsed.elapsed();
+            if (now < deadline)
+                deadline = qMin<qint64>(CoastMs, now + FrameGapMs);
+        });
     }
 
     void reset()
@@ -83,6 +101,8 @@ public:
 private:
     void release()
     {
+        QObject::disconnect(repaint);
+        repaint = {};
         expiry.stop();
         if (boosted) {
             change(Floor, 0);
@@ -114,7 +134,10 @@ private:
     }
 
     QTimer expiry;
-    QElapsedTimer lastMotion;
+    QElapsedTimer elapsed;
+    qint64 deadline = 0;
+    QMetaObject::Connection repaint;
+    int threshold = 0;
     bool boosted = false;
     QPointF origin;
     int contact = -1;
