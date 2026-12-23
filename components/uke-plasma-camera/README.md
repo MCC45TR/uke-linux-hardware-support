@@ -176,3 +176,25 @@ repeatability. On a textured target, `plasma-camera --rear-focus-check`
 reports the number of phase estimates in `phaseSamples`, whether phase
 guided a lens move in `phaseGuided`, and the final lock result in `locked`.
 The checks keep images in memory.
+
+### Window controls and photo review
+
+Enable **Use in-app window controls** in preview settings for a movable
+title bar with minimize, full screen (F11) and close. The system title bar
+remains the default. Select the single-person or group icon to change
+selfie framing. Tap the last capture to review it. Pull down an unzoomed
+photo to return to the camera.
+
+### Factory corrections and video motion
+
+On the POCO Pad X1, automatic full-size sRGB stills can use a symmetric
+luminance correction from the module shading mesh. Pro white balance
+offers the fitted D50 gains. Raw calibration records remain private to
+the device. The camera service checks rear module, focus and phase
+records before supplying the derived rear profile. Phase focus still
+requires image measurements and contrast confirmation.
+
+With video stabilization enabled, the app requests the gyroscope during
+recording. Sustained rotation lets the crop follow a pan sooner. Frame
+matching supplies movement direction and works independently when motion
+samples are unavailable. Pause or stop releases the sensor.
