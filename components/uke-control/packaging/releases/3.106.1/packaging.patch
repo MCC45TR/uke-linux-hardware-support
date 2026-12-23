@@ -1,0 +1,53 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.106.0
++%global uke_control_version 3.106.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -2190,6 +2190,12 @@
+ install -Dm644 %{SOURCE9962} %{buildroot}/usr/lib/systemd/system/uke-audio-decoders.service
+ install -Dm644 %{SOURCE9963} %{buildroot}/usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
+ install -d -m700 %{buildroot}/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio
++# Compatibility with the signed -65 kernel. ALSA resolves the card long name.
++# Keep the verb definitions and calibration under the installed kernel owner.
++aliasdir="%{buildroot}%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u"
++install -d -m755 "$aliasdir"
++ln -s ../../Qualcomm/uke7_3_9-65u/POCO-Pad-X1.conf "$aliasdir/POCO Pad X1.conf"
++ln -s ../../Qualcomm/uke7_3_9-65u/POCO-Pad-X1.conf "$aliasdir/Xiaomi Pad 7.conf"
+ install -Dm644 "$fastrpc_overlay/docs/FASTRPC-PROVIDER.md" %{buildroot}%{_docdir}/%{name}/FASTRPC-PROVIDER.md
+ ssc=%{_builddir}/uke-control-ssc-overlay
+ # UKE_FASTRPC_RETIRED_BLOCK_4
+@@ -2806,6 +2812,9 @@
+ bash %{SOURCE158} %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so %{_libdir}/wireplumber-0.5
+ bash %{SOURCE9960} %{buildroot}%{_libdir} %{_libdir}/wireplumber-0.5 %{buildroot}%{_datadir}/wireplumber
+ bash %{SOURCE9964} %{buildroot}
++for card in "POCO Pad X1" "Xiaomi Pad 7"; do
++  test "$(readlink "%{buildroot}%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/$card.conf")" = ../../Qualcomm/uke7_3_9-65u/POCO-Pad-X1.conf
++done
+ export UKE_SPAWN_COMPAT_OBJECT="%{_builddir}/uke-posix-spawn.o"
+ export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="%{_builddir}/uke-posix-spawn-linker"
+ find %{buildroot} -type f -perm -111 -print0 | while IFS= read -r -d "" file; do
+@@ -5730,6 +5739,8 @@
+ /usr/lib/systemd/system/uke-ssc-cache.service
+ /usr/lib/systemd/system/uke-ssc-root.service
+ /usr/libexec/uke-control/audio-decoders
++"%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/POCO Pad X1.conf"
++"%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/Xiaomi Pad 7.conf"
+ /usr/lib/systemd/system/uke-audio-decoders.service
+ %dir /usr/lib/systemd/system/uke-ssc-root.service.d
+ /usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
+@@ -5987,6 +5998,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Wed Dec 23 2026 Uke Linux Maintainers - 3.106.1-1
++- Resolve Uke card long names for the DisplayPort UCM profiles on kernel 7.3.9-65.
++
+ * Wed Dec 23 2026 Uke Linux Maintainers - 3.106.0-1
+ - Allow the ADSP listener to read verified local AAC and FLAC modules on Uke.
+ 
