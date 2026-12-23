@@ -1,0 +1,18 @@
+--- a/src/iris_record/layers.rs
++++ b/src/iris_record/layers.rs
+@@ -195,6 +195,15 @@
+             io::ErrorKind::WouldBlock
+         );
+         File::from(write).write_all(b"1\n").unwrap();
++        // A parallel fork can keep a copy of the CLOEXEC writer until exec.
++        // Require a real hangup before reading to EOF on the nonblocking fd.
++        let mut reader = libc::pollfd {
++            fd: input.as_raw_fd(),
++            events: 0,
++            revents: 0,
++        };
++        assert_eq!(unsafe { libc::poll(&mut reader, 1, 5000) }, 1);
++        assert_eq!(reader.revents, libc::POLLHUP);
+         let mut contents = Vec::new();
+         input.read_to_end(&mut contents).unwrap();
+         assert_eq!(contents, b"1\n");

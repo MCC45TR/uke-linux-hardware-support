@@ -9,7 +9,7 @@
  Name: uke-control
  Version: %{uke_control_version}
  Release: 1%{?dist}
-@@ -671,6 +671,14 @@
+@@ -671,6 +671,15 @@
  Source9962: uke-audio-decoders.service
  Source9963: 60-uke-audio-decoders.conf
  Source9964: check-audio-decoders.sh
@@ -21,20 +21,21 @@
 +Source9970: uke-adsp-audio.service
 +Source9971: adsp-stream.cpp
 +Source9972: check-adsp-audio.sh
++Source9973: ukectl-layer-pipe-test.patch
  Requires: uke-firmware(optional-cdsp-boot-v1) = 1
  Provides: uke-control(htp-launcher-v1) = 1
  Requires: glibc-common
-@@ -1689,7 +1697,9 @@
+@@ -1689,7 +1698,9 @@
  (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9956})
  (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9957})
  (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9959})
-+(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9965})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9965} %{SOURCE9973})
  %build
 +g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
  rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
  make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
  (
-@@ -2187,6 +2197,12 @@
+@@ -2187,6 +2198,12 @@
  done
  bash "$fastrpc_overlay/packaging/stage-fastrpc-root.sh" %{buildroot}/usr/share/uke-control/fastrpc-root
  install -Dm755 %{SOURCE9961} %{buildroot}/usr/libexec/uke-control/audio-decoders
@@ -47,7 +48,7 @@
  install -Dm644 %{SOURCE9962} %{buildroot}/usr/lib/systemd/system/uke-audio-decoders.service
  install -Dm644 %{SOURCE9963} %{buildroot}/usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
  install -d -m700 %{buildroot}/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio
-@@ -2812,6 +2828,7 @@
+@@ -2812,6 +2829,7 @@
  bash %{SOURCE158} %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so %{_libdir}/wireplumber-0.5
  bash %{SOURCE9960} %{buildroot}%{_libdir} %{_libdir}/wireplumber-0.5 %{buildroot}%{_datadir}/wireplumber
  bash %{SOURCE9964} %{buildroot}
@@ -55,7 +56,7 @@
  for card in "POCO Pad X1" "Xiaomi Pad 7"; do
    test "$(readlink "%{buildroot}%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/$card.conf")" = ../../Qualcomm/uke7_3_9-65u/POCO-Pad-X1.conf
  done
-@@ -5739,6 +5756,12 @@
+@@ -5739,6 +5757,12 @@
  /usr/lib/systemd/system/uke-ssc-cache.service
  /usr/lib/systemd/system/uke-ssc-root.service
  /usr/libexec/uke-control/audio-decoders
@@ -68,12 +69,13 @@
  "%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/POCO Pad X1.conf"
  "%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/Xiaomi Pad 7.conf"
  /usr/lib/systemd/system/uke-audio-decoders.service
-@@ -5998,6 +6021,9 @@
+@@ -5998,6 +6022,10 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog
 +* Wed Dec 23 2026 Uke Linux Maintainers - 3.107.2-1
 +- Keep Audio PD out of early boot and require an accepted slot before preparing its modules.
++- Wait for the pipe hangup in the nonblocking HEVC control test.
 +
  * Wed Dec 23 2026 Uke Linux Maintainers - 3.106.1-1
  - Resolve Uke card long names for the DisplayPort UCM profiles on kernel 7.3.9-65.
