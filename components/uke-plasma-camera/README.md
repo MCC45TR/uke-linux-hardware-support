@@ -30,7 +30,11 @@ applies to preview, photos and video and is saved between sessions.
 Enable **Selfie light** in front-camera Photo mode to show a momentary white
 screen during the shot. The option uses the current display brightness.
 
-The viewfinder toolbar gives each supported Pro adjustment its own icon.
+Swipe or tap to select Panorama, Video, Photo, Night or Document. In landscape
+on tablets the shutter sits on the right, between the last capture and the
+camera switch. In portrait these controls sit below the mode strip.
+
+Tap **Pro** to show the adjustments supported by the active camera.
 The Settings menu also opens the complete set of Pro controls.
 **Pro mode** offers automatic exposure and shutter presets for motion, 50 Hz
 and 60 Hz indoor lighting, and low light. The available presets depend on
@@ -52,7 +56,8 @@ channel and optional raw front color value without opening a camera.
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
-viewfinder or use the lower slider for 1× to 4× digital zoom. Saved photos
+viewfinder or tap 1×, 2× or 4× for digital zoom. Press and hold a preset or
+tap the current preset again to adjust zoom with the slider. Saved photos
 use the selected crop, and video keeps the resolution selected at start.
 
 Use **Document** to scan pages. The app detects the page, lets you adjust
