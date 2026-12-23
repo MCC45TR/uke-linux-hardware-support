@@ -30,6 +30,11 @@ applies to preview, photos and video and is saved between sessions.
 Enable **Selfie light** in front-camera Photo mode to show a momentary white
 screen during the shot. The option uses the current display brightness.
 
+Camera uses two lightly shaded rows and leaves the shutter area clear. Enable
+**Blur the preview behind controls** in Settings to soften only these rows
+on a graphics-accelerated preview. Camera returns to plain shading on a
+software renderer. This effect is excluded from saved photos and videos.
+
 Swipe or tap to select Panorama, Video, Photo, Night or Document. In landscape
 on tablets the shutter sits on the right, between the last capture and the
 camera switch. In portrait these controls sit below the mode strip.

@@ -1,0 +1,718 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 3b41a08..72e5be8 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.30.0" date="2026-12-23">
++      <description>
++        <p>Camera keeps the shutter area clear and offers live blur behind the two control rows. Video stabilization tracks finer motion. HDR and Night reject mismatched scenes. Both cameras use their own light sensor on supported tablets.</p>
++      </description>
++    </release>
+     <release version="1.29.1" date="2026-12-23">
+       <description>
+         <p>Camera now responds to shutter presses immediately, shortens zoom and mode transitions, and saves photos in the background. Busy previews skip outdated frames.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 3794929..1a9eb17 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -830,3 +830,7 @@ msgstr "%1 / %2"
+ 
+ msgid "Could not open the gallery."
+ msgstr "Galeri açılamadı."
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "Blur the preview behind controls"
++msgstr "Düğmelerin arkasındaki önizlemeyi bulanıklaştır"
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 9e4ddf8..4a26973 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -36,6 +36,7 @@
+         <entry key="showLiveVideoFps" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="blurControls" type="Bool"><default>false</default></entry>
+         <entry key="fitPreview" type="Bool"><default>true</default></entry>
+         <entry key="frameAspectPreset" type="Int">
+             <default>0</default>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 6c5f09a..4bda2e7 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -34,6 +34,16 @@ Kirigami.MenuDialog {
+                 CameraSettings.save();
+             }
+         },
++        Kirigami.Action {
++            text: i18n("Blur the preview behind controls")
++            icon.name: "preferences-desktop-effects"
++            checkable: true
++            checked: CameraSettings.blurControls
++            onTriggered: {
++                CameraSettings.blurControls = !CameraSettings.blurControls;
++                CameraSettings.save();
++            }
++        },
+         Kirigami.Action {
+             text: i18n("Select camera")
+             icon.name: "camera-photo-symbolic"
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index 2cd9ee7..83f1d7b 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -14,6 +14,7 @@ import org.kde.plasmacamera
+ 
+ Rectangle {
+     id: root
++    property Item stripPreview
+     required property PlasmaCameraManager captureSession
+     required property CaptureController captureController
+ 
+@@ -42,27 +43,13 @@ Rectangle {
+     Kirigami.Theme.inherit: false
+     Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+ 
+-    Rectangle {
+-        anchors.bottom: parent.bottom
+-        width: root.width
+-        height: root.footer + root.unit * 3
+-        gradient: Gradient {
+-            GradientStop { position: 0; color: "transparent" }
+-            GradientStop { position: 0.43; color: Qt.rgba(0, 0, 0, root.side ? 0.52 : 0.86) }
+-            GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.98) }
+-        }
+-    }
+-    Rectangle {
+-        visible: root.side
+-        anchors.right: parent.right
+-        width: root.rail * 1.45
+-        height: root.height
+-        gradient: Gradient {
+-            orientation: Gradient.Horizontal
+-            GradientStop { position: 0; color: "transparent" }
+-            GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 0.69) }
+-            GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.94) }
+-        }
++    ControlStrip {
++        preview: root.stripPreview
++        visible: modes.visible
++        x: modes.x
++        y: modes.y
++        width: modes.width
++        height: modes.height
+     }
+ 
+     ModeStrip {
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index e656b41..e0da456 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -11,6 +11,7 @@ import ".."
+ 
+ Rectangle {
+     id: root
++    property Item stripPreview
+ 
+     property real sideInset: 0
+     required property int timerDuration
+@@ -70,6 +71,8 @@ Rectangle {
+                 anchors.centerIn: parent
+                 visible: quick.display === QQC2.ToolButton.TextOnly
+                 text: quick.text
++                style: Text.Outline
++                styleColor: "#66000000"
+                 color: "white"
+                 font: quick.font
+                 horizontalAlignment: Text.AlignHCenter
+@@ -104,15 +107,12 @@ Rectangle {
+     }
+ 
+     height: controlsLayout.implicitHeight
+-    color: Qt.rgba(0, 0, 0, proOpen || timerOpen ? 0.87 : 0.74)
+-    Rectangle {
+-        width: parent.width
+-        height: Kirigami.Units.gridUnit * 1.5
+-        anchors.top: parent.bottom
+-        gradient: Gradient {
+-            GradientStop { position: 0; color: root.color }
+-            GradientStop { position: 1; color: "transparent" }
+-        }
++    color: "transparent"
++    ControlStrip {
++        preview: root.stripPreview
++        width: controlsLayout.width
++        y: quickRow.y
++        height: quickRow.height
+     }
+ 
+     ColumnLayout {
+@@ -127,6 +127,7 @@ Rectangle {
+         Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+ 
+         RowLayout {
++            id: quickRow
+             spacing: root.compact ? 0 : Kirigami.Units.smallSpacing
+             Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 83509e9..ef8ee26 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -438,6 +438,7 @@ Kirigami.Page {
+         // Footer controls
+         CameraControls {
+             id: controlContainer
++            stripPreview: CameraSettings.blurControls && !gallery.active ? viewfinder.videoSurface : null
+             anchors.fill: parent
+             nightMode: root.captureMode === CameraPage.CaptureMode.Photo && root.camera.stillMode === PlasmaCamera.NightPhoto
+             canChangeMode: root.canChangeMode
+@@ -469,6 +470,7 @@ Kirigami.Page {
+         // Header controls
+         CameraExtraControls {
+             id: cameraExtraControls
++            stripPreview: CameraSettings.blurControls && !gallery.active ? viewfinder.videoSurface : null
+             sideInset: controlContainer.rail
+             timerDuration: root.captureController.captureTimerDuration
+             timerEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+diff --git a/src/contents/ui/camera/ControlStrip.qml b/src/contents/ui/camera/ControlStrip.qml
+new file mode 100644
+index 0000000..91ab0d0
+--- /dev/null
++++ b/src/contents/ui/camera/ControlStrip.qml
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: BSD-3-Clause
++import QtQuick
++import QtQuick.Effects
++
++Item {
++    id: strip
++    property Item preview
++
++    // The video surface is a sibling of the controls. Sample only this row,
++    // never the viewfinder tree that contains the shutter and overlays.
++    Loader {
++        id: effect
++        anchors.fill: parent
++        active: strip.visible && strip.width > 0 && strip.height > 0 && !!strip.preview
++            && strip.preview.visible && GraphicsInfo.api !== GraphicsInfo.Software
++            && Qt.application.state === Qt.ApplicationActive
++        sourceComponent: Item {
++            id: small
++            readonly property int columns: Math.max(1, Math.ceil(width / 5))
++            readonly property int rows: Math.max(1, Math.ceil(height / 5))
++            ShaderEffectSource {
++                id: pixels
++                sourceItem: strip.preview
++                sourceRect: Qt.rect(strip.x, strip.y, strip.width, strip.height)
++                width: small.columns
++                height: small.rows
++                textureSize: Qt.size(width, height)
++                smooth: true
++                visible: false
++                recursive: false
++            }
++            MultiEffect {
++                source: pixels
++                width: small.columns
++                height: small.rows
++                blurEnabled: true
++                blurMax: 8
++                blur: 0.85
++                autoPaddingEnabled: false
++                transform: Scale {
++                    xScale: small.width / small.columns
++                    yScale: small.height / small.rows
++                }
++            }
++        }
++    }
++
++    Rectangle {
++        anchors.fill: parent
++        color: Qt.rgba(0, 0, 0, effect.item ? 0.14 : 0.18)
++    }
++}
+diff --git a/src/contents/ui/camera/ModeStrip.qml b/src/contents/ui/camera/ModeStrip.qml
+index 2b68e02..8edec49 100644
+--- a/src/contents/ui/camera/ModeStrip.qml
++++ b/src/contents/ui/camera/ModeStrip.qml
+@@ -64,6 +64,8 @@ FocusScope {
+                 contentItem: Text {
+                     id: title
+                     text: entry.text
++                    style: Text.Outline
++                    styleColor: "#77000000"
+                     font.family: Kirigami.Theme.defaultFont.family
+                     font.weight: entry.selected ? Font.DemiBold : Font.Medium
+                     font.pointSize: Kirigami.Theme.defaultFont.pointSize
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index d71ff46..baeeda6 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -22,6 +22,7 @@ Rectangle {
+     property real sideMargin: 0
+     property real topControlsHeight: 0
+ 
++    readonly property Item videoSurface: viewfinder
+     property alias videoSink: viewfinder.videoSink
+ 
+     readonly property rect pictureRect: {
+diff --git a/src/plasmacamera/captureprocessing.h b/src/plasmacamera/captureprocessing.h
+index 7a0fcce..5810c56 100644
+--- a/src/plasmacamera/captureprocessing.h
++++ b/src/plasmacamera/captureprocessing.h
+@@ -16,8 +16,11 @@ inline QImage motionSample(const QImage &image)
+ }
+ 
+ // Match local gradients so that exposure changes do not dominate the search.
+-inline std::optional<QPoint> frameShift(const QImage &reference, const QImage &sample)
++inline std::optional<QPointF> frameShift(const QImage &reference, const QImage &sample)
+ {
++    if (reference.size() != QSize(72, 54) || sample.size() != reference.size()
++        || reference.format() != QImage::Format_Grayscale8 || sample.format() != reference.format()) return {};
++    std::array<int, 81> costs{};
+     int best = -1;
+     QPoint shift;
+     int detail = 0;
+@@ -28,7 +31,7 @@ inline std::optional<QPoint> frameShift(const QImage &reference, const QImage &s
+         }
+     }
+     if (detail < 700) {
+-        return QPoint{};
++        return QPointF{};
+     }
+     for (int dy = -4; dy <= 4; ++dy) {
+         for (int dx = -4; dx <= 4; ++dx) {
+@@ -42,6 +45,7 @@ inline std::optional<QPoint> frameShift(const QImage &reference, const QImage &s
+                     error += std::abs(std::clamp(first, -18, 18) - std::clamp(second, -18, 18));
+                 }
+             }
++            costs[(dy + 4) * 9 + dx + 4] = error;
+             if (best < 0 || error < best || (error == best && QPoint(dx, dy).manhattanLength() < shift.manhattanLength())) {
+                 best = error;
+                 shift = QPoint(dx, dy);
+@@ -51,7 +55,16 @@ inline std::optional<QPoint> frameShift(const QImage &reference, const QImage &s
+     if (best > 4200 || shift.manhattanLength() > 5) {
+         return std::nullopt;
+     }
+-    return shift;
++    // A sample spans dozens of recording pixels. Interpolate the cost
++    // minimum on both axes instead of snapping the crop to a sample.
++    const int center = (shift.y() + 4) * 9 + shift.x() + 4;
++    const auto refine = [&](int step, int coordinate) {
++        if (best == 0 || std::abs(coordinate) == 4) return double(coordinate);
++        const int left = costs[center - step] - best, right = costs[center + step] - best;
++        if (left <= 0 || right <= 0) return double(coordinate);
++        return coordinate + 0.5 * (left - right) / (left + right);
++    };
++    return QPointF(refine(1, shift.x()), refine(9, shift.y()));
+ }
+ 
+ inline bool automaticFlashNeeded(const QImage &image)
+diff --git a/src/plasmacamera/phase.h b/src/plasmacamera/phase.h
+index 85d61b4..f262708 100644
+--- a/src/plasmacamera/phase.h
++++ b/src/plasmacamera/phase.h
+@@ -30,17 +30,21 @@ inline std::optional<Pattern> measurePattern(std::span<const uint8_t> raw, unsig
+         return (p[x%4] << 2) | ((p[4] >> (2*(x%4))) & 3);
+     };
+ 
+-    // Compare same-colour neighbours. Sample the same 16x16 tiles at
+-    // fixed spatial intervals, ignoring edges, dark and clipped controls.
++    // Spread the same 256 tiles over the usable field. A shadow covering
++    // the focus window must not hide the sensor lattice elsewhere. Keep
++    // one tile clear at each edge for the same-colour control pixels.
++    const auto tile = [](unsigned size, unsigned index) {
++        return (1 + (2 * index + 1) * (size / 16 - 2) / 32) * 16;
++    };
+     std::array<double, 256> depression{};
+     Pattern result;
+     for (int i = 0; i < 256; ++i) {
+         std::array<double, 256> values;
+         int n = 0;
+         for (unsigned row = 0; row < 16; ++row) {
+-            const unsigned y = (h/64 + row*(h/512))*16 + i/16;
++            const unsigned y = tile(h, row) + i/16;
+             for (unsigned col = 0; col < 16; ++col) {
+-                const unsigned x = (w/64 + col*(w/512))*16 + i%16;
++                const unsigned x = tile(w, col) + i%16;
+                 int l = pixel(x-2,y), r = pixel(x+2,y);
+                 const int v = pixel(x,y);
+                 if (std::abs(l-r)*12 > l+r) {
+diff --git a/src/plasmacamera/photofusion.cpp b/src/plasmacamera/photofusion.cpp
+index 39ab4c5..2c1f9c9 100644
+--- a/src/plasmacamera/photofusion.cpp
++++ b/src/plasmacamera/photofusion.cpp
+@@ -101,8 +101,8 @@ int channelDistance(QRgb a, QRgb b)
+                      std::abs(qBlue(a) - qBlue(b))});
+ }
+ 
+-template <typename Merge>
+-std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const QImage &incoming, Merge merge, bool sameExposure = false)
++template <typename Merge, typename Agreement>
++std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const QImage &incoming, Merge merge, Agreement agrees)
+ {
+     if (reference.isNull() || reference.size() != incoming.size() || result.size() != reference.size()) {
+         return std::nullopt;
+@@ -115,7 +115,7 @@ std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const
+     const auto base = reference.convertToFormat(QImage::Format_RGB32);
+     const auto [dx, dy] = std::pair{offset->x(), offset->y()};
+     if (frame.isNull() || base.isNull()) return std::nullopt;
+-    if (sameExposure) {
++    {
+         // Test the aligned overlap before detaching the output. Uniform
+         // images may have no translation estimate at a scene change.
+         const int step = std::max(1, std::max(base.width(), base.height()) / 128);
+@@ -125,10 +125,10 @@ std::optional<bool> mergeAligned(QImage &result, const QImage &reference, const
+             const auto *b = reinterpret_cast<const QRgb *>(frame.constScanLine(y + dy));
+             for (int x = std::max(0, -dx); x < std::min(base.width(), base.width() - dx); x += step) {
+                 ++tested;
+-                if (channelDistance(a[x], b[x + dx]) < 28) ++agreeing;
++                if (agrees(a[x], b[x + dx])) ++agreeing;
+             }
+         }
+-        if (!agreeing || agreeing * 2 < tested) return std::nullopt;
++        if (!agreeing || agreeing * 2 <= tested) return std::nullopt;
+     }
+     bool changed = false;
+     result.detach();
+@@ -194,6 +194,15 @@ bool mergeBracket(QImage &result, const QImage &reference, const QImage &incomin
+                                     displayValue(normalized[qGreen(next)] * lift),
+                                     displayValue(normalized[qBlue(next)] * lift));
+         return blend(out, recovered, std::min(256, (105 - oldLight) * 5));
++    }, [&](QRgb base, QRgb next) {
++        // Reject a changed scene before writing even a small matching island.
++        // A saturated long exposure gives a lower bound, not a measured value.
++        const auto matches = [&](int a, int b) {
++            if (!shorter && b >= 250) return a >= expected[250] - 20;
++            return std::abs(a - expected[b]) <= (shorter ? 32 : 20);
++        };
++        return matches(qRed(base), qRed(next)) && matches(qGreen(base), qGreen(next))
++            && matches(qBlue(base), qBlue(next));
+     }).value_or(false);
+ }
+ 
+@@ -203,7 +212,7 @@ bool stackNightFrame(QImage &result, const QImage &reference, const QImage &inco
+     return mergeAligned(result, reference, incoming, [weight](QRgb out, QRgb base, QRgb next) {
+         const int delta = channelDistance(base, next);
+         return blend(out, next, weight * std::clamp(28 - delta, 0, 16) / 16);
+-    }, true).has_value();
++    }, [](QRgb a, QRgb b) { return channelDistance(a, b) < 28; }).has_value();
+ }
+ 
+ void liftNightShadows(QImage &image)
+diff --git a/src/plasmacamera/rearsensors.cpp b/src/plasmacamera/rearsensors.cpp
+index 5dcb639..d0a8301 100644
+--- a/src/plasmacamera/rearsensors.cpp
++++ b/src/plasmacamera/rearsensors.cpp
+@@ -84,19 +84,20 @@ static std::optional<int> readColor(const QString &root)
+     return color;
+ }
+ 
+-std::optional<Light> readLight(const QString &root, bool withColor)
++std::optional<Light> readLight(const QString &root, bool withColor, Facing facing)
+ {
+-    const auto back = findNode(root, "uke-ssc-rear-light");
+-    if (back.isEmpty()) return {};
++    const QByteArray name = facing == Facing::Front ? "uke-ssc-front-light" : "uke-ssc-rear-light";
++    const auto node = findNode(root, name);
++    if (node.isEmpty()) return {};
+     bool ok = false;
+-    const double scale = read(back + QStringLiteral("in_illuminance_scale")).toDouble(&ok);
++    const double scale = read(node + QStringLiteral("in_illuminance_scale")).toDouble(&ok);
+     if (!ok || scale != 0.000001) return {};
+     const auto begin = now();
+     const auto offset = sleepOffset();
+     const auto color = withColor ? readColor(root) : std::nullopt;
+     const auto start = color ? begin : now();
+-    const auto raw = counts(back + QStringLiteral("in_illuminance_raw"));
+-    if (!raw || read(back + QStringLiteral("name")) != "uke-ssc-rear-light")
++    const auto raw = counts(node + QStringLiteral("in_illuminance_raw"));
++    if (!raw || read(node + QStringLiteral("name")) != name)
+         return {};
+     Light light{*raw * scale, color, start, now(), offset};
+     if (!light.validAt(now()) || light.endNs - start > 500000000LL)
+@@ -110,10 +111,10 @@ static bool onUke()
+     return board.contains("xiaomi,uke") && board.contains("qcom,sm7675");
+ }
+ 
+-std::optional<Light> sample(bool withColor)
++std::optional<Light> sample(bool withColor, Facing facing)
+ {
+     if (!onUke()) return {};
+-    return readLight(QStringLiteral("/sys/bus/iio/devices"), withColor);
++    return readLight(QStringLiteral("/sys/bus/iio/devices"), withColor, facing);
+ }
+ 
+ std::optional<int> sampleColor()
+diff --git a/src/plasmacamera/rearsensors.h b/src/plasmacamera/rearsensors.h
+index 58dc089..b025a89 100644
+--- a/src/plasmacamera/rearsensors.h
++++ b/src/plasmacamera/rearsensors.h
+@@ -20,8 +20,9 @@ struct Light {
+     bool validAt(qint64 frameNs) const;
+ };
+ 
+-std::optional<Light> readLight(const QString &root, bool withColor = true);
+-std::optional<Light> sample(bool withColor);
++enum class Facing { Rear, Front };
++std::optional<Light> readLight(const QString &root, bool withColor = true, Facing facing = Facing::Rear);
++std::optional<Light> sample(bool withColor, Facing facing = Facing::Rear);
+ std::optional<int> sampleColor();
+ bool transition(const QImage &image, int &previous);
+ bool changed(const Light &before, const Light &after);
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index f03554c..0515954 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -291,7 +291,7 @@ void Worker::setExposureLock(bool locked)
+ 
+ void Worker::requestLight()
+ {
+-    if (m_sensor != photo::Sensor::Rear || m_previewSize.isValid() || !m_streaming
++    if (m_sensor == photo::Sensor::Other || m_previewSize.isValid() || !m_streaming
+         || m_flashMode != CameraFlashMode::Off || m_photoFlash || m_readPending || m_lightRead.isRunning())
+         return;
+     // The task holds no camera or worker reference. There is at most one
+@@ -304,7 +304,8 @@ void Worker::requestLight()
+             return std::pair{monotonicNanoseconds(), value};
+         });
+     }
+-    m_lightRead = QtConcurrent::run([] { return rear::sample(false); });
++    const auto facing = m_sensor == photo::Sensor::Front ? rear::Facing::Front : rear::Facing::Rear;
++    m_lightRead = QtConcurrent::run([facing] { return rear::sample(false, facing); });
+     m_readPending = true;
+ }
+ 
+@@ -359,8 +360,21 @@ void Worker::observeLight()
+     // pairing a frame with a completed observation.
+     const auto frameStart = m_captureTimestamp - delay * 1000;
+     const auto now = monotonicNanoseconds();
+-    if (light && light->validAt(now) && (!delay || frameStart < light->endNs))
+-        return;
++    if (light && light->validAt(now)) {
++        if (!delay || frameStart < light->endNs) return;
++        // The two SSC reads finish independently. Pair them with the first
++        // frame exposed after both results. Never stall the camera thread.
++        if (m_colorPending && now - m_lastObservation <= 500000000LL) {
++            if (!m_colorRead.isFinished()) return;
++            const auto [end, value] = m_colorRead.result();
++            if (value && frameStart < end) return;
++            if (value) {
++                light->beginNs = std::min(light->beginNs, m_lastObservation);
++                light->endNs = std::max(light->endNs, end);
++                light->color = value;
++            }
++        }
++    }
+     m_readPending = false;
+     if (!light || !delay || !light->validAt(now) || !light->validAt(frameStart)
+         || m_captureTimestamp > now || now - m_captureTimestamp > 500000000LL) {
+@@ -368,10 +382,6 @@ void Worker::observeLight()
+         m_previousLight.reset();
+         return;
+     }
+-    if (m_colorPending && m_colorRead.isFinished() && now - m_lastObservation <= 500000000LL) {
+-        const auto [end, value] = m_colorRead.result();
+-        if (end <= frameStart) light->color = value;
+-    }
+     if (m_previousLight && m_previousLight->validAt(frameStart) && rear::changed(*m_previousLight, *light)) {
+         m_lastLensLock.reset();
+         // A light transition invalidates accumulated AE/AWB stability.
+@@ -1247,7 +1257,7 @@ void Worker::processRequestDataAndEmit()
+         m_bands.observe(m_image, m_captureTimestamp);
+     else
+         m_bands.reset();
+-    if (m_sensor == photo::Sensor::Rear && !m_previewSize.isValid()
++    if (m_sensor != photo::Sensor::Other && !m_previewSize.isValid()
+         && m_mode == CaptureMode::ViewFinder && m_flashMode == CameraFlashMode::Off
+         && !m_readPending && !m_cardSerial && (m_lastObservation == 0
+             || monotonicNanoseconds() - m_lastObservation >= 2000000000LL)
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 5628e8d..36d8a47 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -433,6 +433,8 @@ void PlasmaCameraManager::startRecordingVideo()
+     m_videoFrameTimer.setInterval(qRound(1000.0f / m_activeRecordingFps));
+     updateRecorderSettings();
+     m_recorder->setVideoFrameRate(m_recordingSlowMotion ? m_activeRecordingFps / 2 : m_activeRecordingFps);
++    m_stabilizedFrame = {};
++    m_motionUs = -1;
+     m_previousMotionSample = QImage{};
+     m_videoShift = QPointF{};
+     prepareRecordingAudio();
+@@ -650,6 +652,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+                 Q_EMIT microphoneLevelChanged();
+             } else {
+                 m_recordingClock.invalidate();
++                m_stabilizedFrame = {};
+                 stopRecordingAudio();
+             }
+         }
+@@ -846,6 +849,7 @@ void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool norma
+         m_framingSize = framingSize;
+         Q_EMIT videoCapabilitiesChanged();
+     }
++    m_stabilizedFrame = {};
+     m_currentFrame = image;
+     m_barcodeScanner.submit(image);
+     m_panorama.submit(image);
+@@ -1094,10 +1098,18 @@ void PlasmaCameraManager::stopRecordingAudio()
+ 
+ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+ {
++    // The encoder can ask for the same camera frame twice. Do not move
++    // the crop again or run a second full-resolution rescale.
++    if (!m_stabilizedFrame.isNull()) return m_stabilizedFrame;
+     const QImage sample = motionSample(image);
+-    if (!m_previousMotionSample.isNull()) {
++    const auto nowUs = m_recordingClock.nsecsElapsed() / 1000;
++    const auto elapsedUs = nowUs - m_motionUs;
++    m_motionUs = nowUs;
++    if (m_previousMotionSample.isNull() || elapsedUs <= 0 || elapsedUs > 250000) {
++        m_videoShift = {};
++    } else {
+         const auto shift = frameShift(m_previousMotionSample, sample);
+-        m_videoShift *= 0.84;
++        m_videoShift *= std::pow(0.84, elapsedUs * 24.0 / 1000000.0);
+         if (shift) {
+             m_videoShift += QPointF(shift->x() / 72.0, shift->y() / 54.0);
+         }
+@@ -1113,6 +1125,7 @@ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+     painter.setRenderHint(QPainter::SmoothPixmapTransform);
+     painter.drawImage(stabilized.rect(), image, crop);
+     painter.end();
++    m_stabilizedFrame = stabilized;
+     return stabilized;
+ }
+ 
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 897a121..d946306 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -361,6 +361,8 @@ private:
+     double m_measuredVideoFps = 0;
+     QSize m_framingSize;
+     QImage m_previousMotionSample;
++    QImage m_stabilizedFrame;
++    qint64 m_motionUs = -1;
+     QPointF m_videoShift;
+     float m_activeRecordingFps = 24;
+     bool m_videoStabilization = false;
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 4a34763..3cea554 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -10,6 +10,7 @@
+         <file alias="ProControlsForm.qml">contents/ui/ProControlsForm.qml</file>
+         <file alias="ZoomControl.qml">contents/ui/ZoomControl.qml</file>
+ 
++        <file alias="camera/ControlStrip.qml">contents/ui/camera/ControlStrip.qml</file>
+         <file alias="camera/CameraControls.qml">contents/ui/camera/CameraControls.qml</file>
+         <file alias="camera/ModeStrip.qml">contents/ui/camera/ModeStrip.qml</file>
+         <file alias="camera/CameraExtraControls.qml">contents/ui/camera/CameraExtraControls.qml</file>
+diff --git a/tests/phasefocus.cpp b/tests/phasefocus.cpp
+index f31f624..61a14d9 100644
+--- a/tests/phasefocus.cpp
++++ b/tests/phasefocus.cpp
+@@ -53,6 +53,16 @@ int main()
+         auto flat=frame(0,packed,true);
+         auto pattern=optics::measurePattern(flat,512,512,stride,packed);
+         CHECK(pattern && pattern->offset==27);
++        // Central half too dark to classify. Admit the lattice from
++        // the surrounding field, but still refuse defocus on the dark ROI.
++        auto shaded = frame(.9,packed);
++        for (int y = 128; y < 384; ++y) {
++            const int b = packed ? 160 : 256;
++            std::fill_n(shaded.begin() + y*stride + b, 2*b, 0);
++        }
++        const auto outer = optics::measurePattern(shaded,512,512,stride,packed);
++        CHECK(outer && outer->offset == 27 && outer->cells == 256);
++        CHECK(!optics::phaseShift({shaded,512,512,stride,packed},27,{140,140,230,230}));
+         optics::PhaseTrack track;
+         FocusSearch search(260,560,260);
+         for (int i=0;i<2;i++) {
+diff --git a/tests/photofusion.cpp b/tests/photofusion.cpp
+index fd2a52c..9e1ccfd 100644
+--- a/tests/photofusion.cpp
++++ b/tests/photofusion.cpp
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "plasmacamera/photofusion.h"
++#include "plasmacamera/captureprocessing.h"
+ 
+ #include <QTest>
+ 
+@@ -9,6 +10,8 @@ class PhotoFusionTest : public QObject
+ {
+     Q_OBJECT
+ private Q_SLOTS:
++    void rejectsPartialSceneMatch();
++    void tracksMotion();
+     void recoversClippedHighlights();
+     void recoversShadows();
+     void rejectsLocalMovement();
+@@ -22,6 +25,40 @@ static QRgb gray(int value)
+     return qRgb(value, value, value);
+ }
+ 
++void PhotoFusionTest::rejectsPartialSceneMatch()
++{
++    QImage base(160,120,QImage::Format_RGB32);
++    base.fill(gray(35));
++    QImage next(base.size(),base.format());
++    next.fill(gray(205));
++    for (int y = 0; y < 40; ++y)
++        for (int x = 0; x < 160; ++x) next.setPixel(x, y, gray(74));
++    auto fused = base;
++    QVERIFY(!mergeBracket(fused, base, next, 3.0));
++    QCOMPARE(fused, base);
++    QVERIFY(!stackNightFrame(fused, base, next, 1));
++    QCOMPARE(fused, base);
++}
++
++void PhotoFusionTest::tracksMotion()
++{
++    auto sample = [](double shift) {
++        QImage field(72,54,QImage::Format_Grayscale8);
++        for (int y = 0; y < field.height(); ++y)
++            for (int x = 0; x < field.width(); ++x)
++                field.scanLine(y)[x] = qRound(120 + 22 * std::sin((x-shift)*.31 + y*.27)
++                    + 21 * std::cos((x-shift)*.26 - y*.44));
++        return field;
++    };
++    const auto still = sample(0);
++    QVERIFY(!frameShift({}, still));
++    QCOMPARE(*frameShift(still, still), QPointF());
++    for (double dx : {-2., -.4, .4, 2.}) {
++        const auto shift = frameShift(still, sample(dx));
++        QVERIFY(shift && std::abs(shift->x() - dx) < .19 && std::abs(shift->y()) < .14);
++    }
++}
++
+ void PhotoFusionTest::recoversClippedHighlights()
+ {
+     QImage base(160, 120, QImage::Format_RGB32);
+diff --git a/tests/rearsensors.cpp b/tests/rearsensors.cpp
+index d428a03..beaa93c 100644
+--- a/tests/rearsensors.cpp
++++ b/tests/rearsensors.cpp
+@@ -37,6 +37,15 @@ int main()
+     put(2, QStringLiteral("in_count_raw"), "6188");
+     light = rear::readLight(root.path());
+     CHECK(light && light->color == 6188);
++    CHECK(!rear::readLight(root.path(), true, rear::Facing::Front));
++    put(4, QStringLiteral("name"), "uke-ssc-front-light");
++    put(4, QStringLiteral("in_illuminance_raw"), "50000000");
++    put(4, QStringLiteral("in_illuminance_scale"), "0.000001");
++    const auto selfie = rear::readLight(root.path(), true, rear::Facing::Front);
++    CHECK(selfie && selfie->lux == 50 && selfie->color == 6188);
++    CHECK(rear::readLight(root.path())->lux == light->lux);
++    put(4, QStringLiteral("in_illuminance_scale"), "1");
++    CHECK(!rear::readLight(root.path(), false, rear::Facing::Front));
+     for (auto invalid : {"-1", "nan", "1.5", "12x", "2147483647"}) {
+         put(1, QStringLiteral("in_illuminance_raw"), invalid);
+         CHECK(!rear::readLight(root.path()));
