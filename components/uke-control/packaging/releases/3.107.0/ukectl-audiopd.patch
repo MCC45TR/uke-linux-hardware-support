@@ -1,0 +1,22 @@
+--- a/tools/fastrpc-integration/src/session.rs
++++ b/tools/fastrpc-integration/src/session.rs
+@@ -10,15 +10,17 @@
+ 
+ fn run(args: &[OsString]) -> u8 {
+     let [session] = args else {
+-        eprintln!("Usage: uke-fastrpc-session root|sensors");
++        eprintln!("Usage: uke-fastrpc-session root|sensors|audio");
+         return 64;
+     };
+     let (process, name) = if session == "root" {
+         (b"rootpd\0".to_vec(), "root")
+     } else if session == "sensors" {
+         (b"sensorspd\0".to_vec(), "sensors")
++    } else if session == "audio" {
++        (b"audiopd\0".to_vec(), "audio")
+     } else {
+-        eprintln!("Usage: uke-fastrpc-session root|sensors");
++        eprintln!("Usage: uke-fastrpc-session root|sensors|audio");
+         return 64;
+     };
+     if !policy::scoped() {

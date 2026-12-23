@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Read only the pinned contiguous file extents. Never mount the DSP filesystem.
+set -euo pipefail
+export LC_ALL=C PATH=/usr/bin:/usr/sbin
+umask 077
+
+stage() (
+    set -euo pipefail
+    local device=$1 list=$2 dest=$3 tmp block bytes digest file rest n=0 sum=0
+    [[ ! -e "$dest" && ! -L "$dest" ]] || exit 1
+    tmp=$(mktemp -d -- "$dest.XXXXXXXX")
+    trap 'rm -rf -- "$tmp"' EXIT
+    while read -r block bytes digest file rest; do
+        [[ $block =~ ^[1-9][0-9]{0,4}$ && $bytes =~ ^[1-9][0-9]{0,6}$ &&
+           $digest =~ ^[0-9a-f]{64}$ && $file =~ ^[A-Za-z][A-Za-z0-9+_.-]*\.so(\.1)?$ &&
+           -z $rest && ! -e "$tmp/$file" ]] || exit 1
+        (( block * 4096 + bytes <= 67108864 && bytes <= 4194304 )) || exit 1
+        (( ++n <= 50 && (sum += bytes) <= 15000000 )) || exit 1
+        dd if="$device" of="$tmp/$file" bs=4096 skip="$block" count="${bytes}B" status=none
+        [[ $(stat -c %s -- "$tmp/$file") == "$bytes" ]] || exit 1
+        printf '%s  %s\n' "$digest" "$tmp/$file" | sha256sum --check --strict --status || exit 1
+    done <"$list"
+    [[ $n == 50 && $sum == 14588888 ]] || exit 1
+    chmod 0400 "$tmp"/*
+    mv -T -- "$tmp" "$dest"
+    trap - EXIT
+)
+
+# Fixed production entry point. The systemd unit limits block access to DSP.
+[[ $# == 0 ]]
+dt=/sys/firmware/devicetree/base
+grep -zFxq xiaomi,uke "$dt/compatible"
+grep -zFxq qcom,sm7675 "$dt/compatible"
+rpc=$dt/soc/remoteproc-adsp@03000000/glink-edge/qcom,msm_fastrpc_rpmsg
+heap=$dt/reserved-memory/adsp_heap_region
+grep -zFxq qcom,fastrpc "$rpc/compatible"
+grep -zFxq adsp "$rpc/label"
+cmp "$rpc/memory-region" "$heap/phandle"
+cmp "$rpc/qcom,vmids" "$dt/soc/qcom,msm_fastrpc/qcom,adsp-remoteheap-vmid"
+[[ $(od -An -tx1 "$rpc/qcom,vmids" | tr -d ' \n') == 0000001600000025 ]]
+[[ -e "$heap/no-map" && ! -e "$heap/reusable" ]]
+base=/run/adspuke
+findmnt -rn --mountpoint "$base" -t tmpfs -O noswap,nosuid,nodev,noexec >/dev/null
+[[ $(stat -c '%u:%a' "$base") == 0:700 ]]
+mapfile -t slots < <(tr ' ' '\n' </proc/cmdline | grep '^androidboot.slot_suffix=')
+[[ ${#slots[@]} == 1 ]]
+case "${slots[0]}" in
+    androidboot.slot_suffix=_a) dev=/dev/disk/by-partlabel/dsp_a ;;
+    androidboot.slot_suffix=_b) dev=/dev/disk/by-partlabel/dsp_b ;;
+    *) exit 1 ;;
+esac
+[[ -b "$dev" && $(blockdev --getsize64 "$dev") == 67108864 ]]
+sha256sum --check --strict --status - <<'HASH'
+d8bf5e1f1c7795f766f22046c2d77f81f334d0035a9a494ae9d9c281bd2a6a59  /usr/lib/firmware/adsp.mdt
+a3b22b7f7da2b5c3f67b9d109ff8e61e7746bda150e32e7cad710f93a8cbf546  /usr/lib/firmware/adsp.b36
+HASH
+# Dedicated RAM mount. Clean only this unit's private data after restart.
+rm -rf --one-file-system -- "$base/modules" "$base"/modules.????????
+stage "$dev" /usr/share/uke-control/adsp-modules.list "$base/modules"
