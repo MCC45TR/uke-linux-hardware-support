@@ -1,0 +1,84 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.106.1
++%global uke_control_version 3.107.3
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -671,6 +671,16 @@
+ Source9962: uke-audio-decoders.service
+ Source9963: 60-uke-audio-decoders.conf
+ Source9964: check-audio-decoders.sh
++Source9965: ukectl-audiopd.patch
++Source9966: uke-adsp-prepare
++Source9967: uke-adsp-modules.list
++Source9968: run-adspuke.mount
++Source9969: uke-adsp-prepare.service
++Source9970: uke-adsp-audio.service
++Source9971: adsp-stream.cpp
++Source9972: check-adsp-audio.sh
++Source9973: ukectl-layer-pipe-test.patch
++Source9974: 70-uke-adsp-audio.conf
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1689,7 +1699,9 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9956})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9957})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9959})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9965} %{SOURCE9973})
+ %build
++g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+ (
+@@ -2187,6 +2199,13 @@
+ done
+ bash "$fastrpc_overlay/packaging/stage-fastrpc-root.sh" %{buildroot}/usr/share/uke-control/fastrpc-root
+ install -Dm755 %{SOURCE9961} %{buildroot}/usr/libexec/uke-control/audio-decoders
++install -Dm755 %{SOURCE9966} %{buildroot}/usr/libexec/uke-control/adsp-prepare
++install -Dm644 %{SOURCE9967} %{buildroot}/usr/share/uke-control/adsp-modules.list
++install -Dm644 %{SOURCE9968} %{buildroot}/usr/lib/systemd/system/run-adspuke.mount
++install -Dm644 %{SOURCE9969} %{buildroot}/usr/lib/systemd/system/uke-adsp-prepare.service
++install -Dm644 %{SOURCE9970} %{buildroot}/usr/lib/systemd/system/uke-adsp-audio.service
++install -Dm755 %{_builddir}/adsp-stream %{buildroot}/usr/libexec/uke-control/adsp-stream
++install -Dm644 %{SOURCE9974} %{buildroot}/usr/lib/systemd/system/uke-userdata-accept.service.d/70-uke-adsp-audio.conf
+ install -Dm644 %{SOURCE9962} %{buildroot}/usr/lib/systemd/system/uke-audio-decoders.service
+ install -Dm644 %{SOURCE9963} %{buildroot}/usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
+ install -d -m700 %{buildroot}/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio
+@@ -2812,6 +2831,7 @@
+ bash %{SOURCE158} %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so %{_libdir}/wireplumber-0.5
+ bash %{SOURCE9960} %{buildroot}%{_libdir} %{_libdir}/wireplumber-0.5 %{buildroot}%{_datadir}/wireplumber
+ bash %{SOURCE9964} %{buildroot}
++bash %{SOURCE9972} %{buildroot}
+ for card in "POCO Pad X1" "Xiaomi Pad 7"; do
+   test "$(readlink "%{buildroot}%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/$card.conf")" = ../../Qualcomm/uke7_3_9-65u/POCO-Pad-X1.conf
+ done
+@@ -5739,6 +5759,13 @@
+ /usr/lib/systemd/system/uke-ssc-cache.service
+ /usr/lib/systemd/system/uke-ssc-root.service
+ /usr/libexec/uke-control/audio-decoders
++/usr/libexec/uke-control/adsp-prepare
++/usr/libexec/uke-control/adsp-stream
++/usr/share/uke-control/adsp-modules.list
++/usr/lib/systemd/system/run-adspuke.mount
++/usr/lib/systemd/system/uke-adsp-prepare.service
++/usr/lib/systemd/system/uke-adsp-audio.service
++/usr/lib/systemd/system/uke-userdata-accept.service.d/70-uke-adsp-audio.conf
+ "%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/POCO Pad X1.conf"
+ "%{_datadir}/alsa/ucm2/conf.d/uke7_3_9-65u/Xiaomi Pad 7.conf"
+ /usr/lib/systemd/system/uke-audio-decoders.service
+@@ -5998,6 +6025,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Thu Dec 24 2026 Uke Linux Maintainers - 3.107.3-1
++- Start the optional audio listener after the accepted-slot monitor is ready.
++
+ * Wed Dec 23 2026 Uke Linux Maintainers - 3.106.1-1
+ - Resolve Uke card long names for the DisplayPort UCM profiles on kernel 7.3.9-65.
+ 

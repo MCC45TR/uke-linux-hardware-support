@@ -2,6 +2,14 @@
   "schema": "org.uke.control.changelog.v1",
   "kernel_releases": [
     {
+      "version": "7.3.8 → 7.3.9",
+      "date": "2026-12-24",
+      "summary": "Hardware AAC and FLAC playback on POCO Pad X1",
+      "changes": [
+        "Applications that use the compressed audio device can now play 48 kHz stereo AAC-LC (ADTS) and FLAC through the audio DSP."
+      ]
+    },
+    {
       "version": "7.3.7 → 7.3.8",
       "date": "2026-12-07",
       "summary": "Smoother native 144 Hz scanout and less GPU deadline work",
