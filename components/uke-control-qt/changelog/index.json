@@ -6,6 +6,7 @@
       "date": "2026-12-18",
       "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
       "changes": [
+        "POCO Pad X1 sends fewer duplicate battery updates to desktop services while the screen is off.",
         "Read screen-down, motion state (AMD) and gyroscope rotation matrix reports in Uke Control or with ukectl sensors features samples.",
         "Use the Qualcomm fast path for LLCC cache requests on POCO Pad X1.",
         "Check speaker DSP setup and channel acknowledgements during playback. The existing speaker gain limit stays in place.",
