@@ -1,39 +1,12 @@
-Subject: [PATCH] freedreno: require external sampling for FD732 NV12 DMA-BUFs
+Subject: [PATCH] freedreno: match single DMA-BUF queries to modifier enumeration
 
-Keep native YUV rendering and all existing modifiers. Advertise the
-sampler needed for RGB conversion separately from render support.
+Mesa 26.3.3 already reports YUV formats as external-only in the list.
+Use the same sampling rule for an individual supported modifier. Leave
+the output untouched for unsupported imports.
 
 --- a/src/gallium/drivers/freedreno/freedreno_screen.c
 +++ b/src/gallium/drivers/freedreno/freedreno_screen.c
-@@ -824,6 +824,17 @@
- }
- 
- static bool
-+fd_nv12_external_only(struct pipe_screen *pscreen, enum pipe_format format)
-+{
-+   /* NV12_4R can be a render target for EXT_YUV_target, but an ordinary
-+    * sampler2D fetch on FD732 returns YUV codes. Use the external sampler
-+    * for RGB conversion, including on linear and UBWC imports.
-+    */
-+   return format == PIPE_FORMAT_NV12 &&
-+          (fd_screen(pscreen)->chip_id & UINT64_C(0xffffffff)) == UINT64_C(0x43030b00);
-+}
-+
-+static bool
- is_rendering_supported(struct pipe_screen *pscreen, enum pipe_format format)
- {
-    return pscreen->is_format_supported(pscreen, format, PIPE_TEXTURE_2D, 0, 0, PIPE_BIND_RENDER_TARGET);
-@@ -852,7 +863,8 @@
-             modifiers[num] = all_modifiers[i];
- 
-          if (external_only)
--            external_only[num] = !is_rendering_supported(pscreen, format);
-+            external_only[num] = fd_nv12_external_only(pscreen, format) ||
-+                                 !is_rendering_supported(pscreen, format);
-       }
- 
-       num++;
-@@ -867,7 +879,12 @@
+@@ -875,7 +875,13 @@
                                         enum pipe_format format,
                                         bool *external_only)
  {
@@ -41,8 +14,9 @@ sampler needed for RGB conversion separately from render support.
 +   if (!is_format_supported(pscreen, format, modifier))
 +      return false;
 +
-+   if (external_only && fd_nv12_external_only(pscreen, format))
-+      *external_only = true;
++   if (external_only)
++      *external_only = util_format_is_yuv(format) ||
++                       !is_rendering_supported(pscreen, format);
 +   return true;
  }
  
