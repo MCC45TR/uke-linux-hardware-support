@@ -94,6 +94,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.99.2",
+      "date": "2026-12-23",
+      "summary": "Keyboard settings in narrow windows",
+      "changes": [
+        "The virtual keyboard mode and hold delay move below their labels when there is too little room to show them side by side."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.99.1",
       "date": "2026-12-22",
       "summary": "Lift to wake with the display off",

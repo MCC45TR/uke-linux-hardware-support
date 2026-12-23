@@ -114,13 +114,25 @@ Kirigami.ScrollablePage {
                 onClicked: page.launch("languages")
             }
             FormCard.FormDelegateSeparator {}
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.margins: Kirigami.Units.largeSpacing
-                Controls.Label { Layout.fillWidth: true; text: i18n("Show the virtual keyboard"); wrapMode: Text.Wrap }
+                columns: width >= modeLabel.implicitWidth + columnSpacing + modePicker.implicitWidth ? 2 : 1
+                Controls.Label {
+                    id: modeLabel
+                    objectName: "keyboard-display-label"
+                    Layout.fillWidth: true
+                    text: i18n("Show the virtual keyboard")
+                    wrapMode: Text.Wrap
+                }
                 Controls.ComboBox {
+                    id: modePicker
+                    objectName: "keyboard-display-mode"
+                    Layout.fillWidth: parent.columns === 1
+                    Layout.minimumWidth: 0
                     enabled: page.writable
-                    Accessible.name: i18n("Show the virtual keyboard")
+                    Accessible.name: modeLabel.text
                     model: [i18n("Never"), i18n("Touch and tablet"), i18n("Touch, tablet and mouse")]
                     currentIndex: page.preferences.mode ?? 1
                     onActivated: index => page.apply("mode", index)
@@ -131,13 +143,25 @@ Kirigami.ScrollablePage {
             PreferenceSwitch { text: i18n("Keyboard navigation"); preference: "keyboardNavigationEnabled" }
             PreferenceSwitch { text: i18n("Automatic capitalization"); preference: "autoCapitalizationEnabled" }
             PreferenceSwitch { text: i18n("Show alternatives on hold"); preference: "diacriticsPopupEnabled" }
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.margins: Kirigami.Units.largeSpacing
-                Controls.Label { Layout.fillWidth: true; text: i18n("Hold delay (ms)"); wrapMode: Text.Wrap }
+                columns: width >= delayLabel.implicitWidth + columnSpacing + delayPicker.implicitWidth ? 2 : 1
+                Controls.Label {
+                    id: delayLabel
+                    objectName: "keyboard-delay-label"
+                    Layout.fillWidth: true
+                    text: i18n("Hold delay (ms)")
+                    wrapMode: Text.Wrap
+                }
                 Controls.SpinBox {
+                    id: delayPicker
+                    objectName: "keyboard-hold-delay"
+                    Layout.fillWidth: parent.columns === 1
+                    Layout.minimumWidth: 0
                     enabled: page.writable && page.preferences.diacriticsPopupEnabled
-                    Accessible.name: i18n("Hold delay (ms)")
+                    Accessible.name: delayLabel.text
                     from: 100
                     to: 1500
                     stepSize: 50

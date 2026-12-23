@@ -6,7 +6,12 @@ import "../../src/qml" as App
 Item {
     width: 870
     height: 820
-    function i18n(text) { return text }
+    function i18n(text) {
+        const tr = { "Show the virtual keyboard": "Sanal klavyeyi göster",
+                     "Touch, tablet and mouse": "Dokunmatik, tablet ve fare ile",
+                     "Hold delay (ms)": "Basım gecikmesi (ms)" }
+        return tr[text] ?? text
+    }
 
     QtObject {
         id: backend
@@ -36,6 +41,39 @@ Item {
     TestCase {
         name: "TabPreference"
         when: windowShown
+        function test_adaptiveRows() {
+            const previous = page.parent.width
+            const writes = backend.changes
+            const mode = findChild(page, "keyboard-display-mode")
+            const delay = findChild(page, "keyboard-hold-delay")
+            const displayLabel = findChild(page, "keyboard-display-label")
+            const delayLabel = findChild(page, "keyboard-delay-label")
+            const size = displayLabel.font.pixelSize
+            const delaySize = delayLabel.font.pixelSize
+            try {
+                displayLabel.font.pixelSize = 22
+                delayLabel.font.pixelSize = 22
+                for (const width of [360, 870, 360]) {
+                    page.parent.width = width
+                    tryCompare(page, "width", width)
+                    for (const [label, field] of [[displayLabel, mode], [delayLabel, delay]]) {
+                        tryVerify(() => width === 360
+                                  ? field.y >= label.y + label.height
+                                  : field.y < label.y + label.height && label.y < field.y + field.height)
+                        verify(label.width >= Math.min(label.parent.width, Math.floor(label.implicitWidth)))
+                        verify(field.width > 0 && field.x >= 0 &&
+                               field.x + field.width <= label.parent.width + 1)
+                    }
+                    compare(mode.currentIndex, 1)
+                    compare(delay.value, 600)
+                    compare(backend.changes, writes)
+                }
+            } finally {
+                page.parent.width = previous
+                displayLabel.font.pixelSize = size
+                delayLabel.font.pixelSize = delaySize
+            }
+        }
 
         function test_groups() {
             const category = findChild(page, "keyboard-options-category")
