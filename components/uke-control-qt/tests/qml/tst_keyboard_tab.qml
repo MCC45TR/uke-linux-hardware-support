@@ -51,17 +51,28 @@ Item {
             const size = displayLabel.font.pixelSize
             const delaySize = delayLabel.font.pixelSize
             try {
-                displayLabel.font.pixelSize = 22
-                delayLabel.font.pixelSize = 22
-                for (const width of [360, 870, 360]) {
+                // Font metrics differ between the desktop and the ARM build root.
+                // At normal size only one row may need the full width.
+                for (const [width, large] of [[360, false], [870, false], [360, true]]) {
                     page.parent.width = width
                     tryCompare(page, "width", width)
                     for (const [label, field] of [[displayLabel, mode], [delayLabel, delay]]) {
-                        tryVerify(() => width === 360
-                                  ? field.y >= label.y + label.height
-                                  : field.y < label.y + label.height && label.y < field.y + field.height)
-                        verify(label.width >= Math.min(label.parent.width, Math.floor(label.implicitWidth)))
-                        verify(field.width > 0 && field.x >= 0 &&
+                        if (large) {
+                            // Make the label alone wider than the available space.
+                            label.font.pixelSize = Math.ceil(label.font.pixelSize * width /
+                                                           Math.max(1, label.implicitWidth)) + 4
+                            tryVerify(() => label.implicitWidth > label.parent.width)
+                        }
+                        const stacked = () => field.y >= label.y + label.height
+                        const beside = () => field.y < label.y + label.height &&
+                                             label.y < field.y + field.height
+                        tryVerify(() => {
+                            if (large) return stacked()
+                            if (width === 870) return beside()
+                            return stacked() || (beside() && label.width >= Math.floor(label.implicitWidth))
+                        }, 1500, field.objectName + " at " + width + ", large=" + large)
+                        tryVerify(() => label.width >= Math.min(label.parent.width, Math.floor(label.implicitWidth)))
+                        tryVerify(() => field.width > 0 && field.x >= 0 &&
                                field.x + field.width <= label.parent.width + 1)
                     }
                     compare(mode.currentIndex, 1)
