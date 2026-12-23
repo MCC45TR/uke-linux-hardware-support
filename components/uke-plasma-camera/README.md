@@ -56,7 +56,8 @@ channel and optional raw front color value without opening a camera.
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
-viewfinder or tap 1×, 2× or 4× for digital zoom. Press and hold a preset or
+viewfinder on the rear camera, drag across the zoom strip or tap 1×, 2×,
+3× or 4× for animated digital zoom. Press and hold a preset or
 tap the current preset again to adjust zoom with the slider. Saved photos
 use the selected crop, and video keeps the resolution selected at start.
 
@@ -67,8 +68,13 @@ writes the accumulated pages into one file.
 Use **Scan QR or barcode** in Photo mode. The camera reads the code locally
 and shows its contents. Copy the result or open an HTTP or HTTPS link.
 
-The thumbnail beside the shutter opens the most recently saved photo,
-video, or scanned PDF. From there, open it, share it, or move it to Trash.
+Use **Settings → Fit preview to window** to keep the entire frame visible.
+Turn it off to fill the window. This only changes the viewfinder.
+
+Tap the round thumbnail to open **Gallery** inside Camera. Swipe between
+items or use the grid to browse Pictures, Movies and DCIM. Double-tap
+a photo to zoom. Play a video, share the selected file or confirm moving
+it to Trash. A scanned PDF opens in the system viewer on request.
 
 In Video mode, use **Video format** to choose a resolution and frame rate
 together. The available rates reflect the active stream and sensor modes.

@@ -1,0 +1,1549 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 150bd1d..a49d71a 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.29.0" date="2026-12-23">
++      <description>
++        <p>Browse photos and play videos inside Camera. Fit the preview to the window, drag across the rear zoom presets or select normal and wide framing for selfies.</p>
++      </description>
++    </release>
+     <release version="1.28.0" date="2026-12-23">
+       <description>
+         <p>Swipe between shooting modes, tap a zoom preset or open Pro controls as needed. The shutter moves to the right in landscape on larger screens.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 4bc5b13..e251a89 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -769,3 +769,61 @@ msgstr "Titreşim sensörünü kullan"
+ 
+ msgid "Automatic focus light"
+ msgstr "Otomatik odak yardım ışığı"
++
++msgid "Fit preview to window"
++msgstr "Önizlemeyi pencereye sığdır"
++
++msgid "Gallery"
++msgstr "Galeri"
++
++msgid "Return to camera"
++msgstr "Kameraya dön"
++
++msgid "View photo"
++msgstr "Fotoğrafı göster"
++
++msgid "Show grid"
++msgstr "Izgarayı göster"
++
++msgid "Share"
++msgstr "Paylaş"
++
++msgid "Share capture"
++msgstr "Çekimi paylaş"
++
++msgid "Move to Trash"
++msgstr "Çöp Kutusuna Taşı"
++
++msgid "Move capture to Trash?"
++msgstr "Çekim çöp kutusuna taşınsın mı?"
++
++msgid "Could not move the capture to Trash."
++msgstr "Çekim çöp kutusuna taşınamadı."
++
++msgid "Play video"
++msgstr "Videoyu oynat"
++
++msgid "Pause video"
++msgstr "Videoyu duraklat"
++
++msgid "Cannot display this file"
++msgstr "Bu dosya görüntülenemiyor"
++
++msgid "Open PDF"
++msgstr "PDF’yi aç"
++
++msgid "Next"
++msgstr "Sonraki"
++
++msgid "Previous"
++msgstr "Önceki"
++
++msgid "No photos or videos"
++msgstr "Fotoğraf veya video yok"
++
++msgid "Drag to zoom"
++msgstr "Yakınlaştırmak için sürükle"
++
++msgctxt "Media position"
++msgid "%1 / %2"
++msgstr "%1 / %2"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index eeff257..8ca4570 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ set(plasma-camera_SRCS
+     main.cpp
++    cameraroll.cpp
+     plasmacamera.cpp
+     plasmacameramanager.cpp
+     softwareviewfinder.cpp
+diff --git a/src/cameraroll.cpp b/src/cameraroll.cpp
+new file mode 100644
+index 0000000..39114f3
+--- /dev/null
++++ b/src/cameraroll.cpp
+@@ -0,0 +1,148 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "cameraroll.h"
++
++#include <QDateTime>
++#include <QDir>
++#include <QImageReader>
++#include <QMimeDatabase>
++#include <QPainter>
++#include <QPainterPath>
++#include <QSet>
++#include <QStandardPaths>
++#include <QtConcurrentRun>
++#include <algorithm>
++
++namespace
++{
++enum Role { FileUrl = Qt::UserRole + 1, Name, Mime };
++
++QList<QFileInfo> scanRoll(const QUrl &latest)
++{
++    const QString pictures = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
++    const QString movies = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
++    const QString dcim = QDir::home().filePath(QStringLiteral("DCIM"));
++    QSet<QString> folders{pictures, movies, dcim, QDir(dcim).filePath(QStringLiteral("Camera"))};
++    if (!pictures.isEmpty()) {
++        folders.insert(QDir(pictures).filePath(QStringLiteral("Camera")));
++    }
++    const QStringList patterns{QStringLiteral("*.jpg"), QStringLiteral("*.jpeg"), QStringLiteral("*.png"),
++        QStringLiteral("*.webp"), QStringLiteral("*.mp4"), QStringLiteral("*.mkv"), QStringLiteral("*.webm"),
++        QStringLiteral("*.mov")};
++    QList<QFileInfo> files;
++    const QFileInfo first(latest.toLocalFile());
++    for (const auto &folder : std::as_const(folders)) {
++        if (folder.isEmpty() || folder == QDir::homePath() || QFileInfo(folder).isSymLink()) {
++            continue;
++        }
++        const auto entries = QDir(folder).entryInfoList(patterns, QDir::Files | QDir::Readable | QDir::NoSymLinks, QDir::Unsorted);
++        for (const auto &file : entries) {
++            if (file.filePath() != first.filePath()) {
++                files.append(file);
++            }
++        }
++    }
++    std::sort(files.begin(), files.end(), [](const QFileInfo &a, const QFileInfo &b) {
++        if (a.lastModified() != b.lastModified()) return a.lastModified() > b.lastModified();
++        return a.filePath() < b.filePath();
++    });
++    if (latest.isLocalFile() && first.isFile() && first.isReadable() && !first.isSymLink()) {
++        files.prepend(first);
++    }
++    return files;
++}
++}
++
++CameraRoll::CameraRoll(QObject *parent)
++    : QAbstractListModel(parent)
++{
++    connect(&m_watcher, &QFutureWatcherBase::finished, this, [this] {
++        beginResetModel();
++        m_files = m_watcher.result();
++        endResetModel();
++        m_loading = false;
++        Q_EMIT loadingChanged();
++    });
++}
++
++void CameraRoll::open(const QUrl &latest)
++{
++    if (m_loading) return;
++    m_loading = true;
++    Q_EMIT loadingChanged();
++    m_watcher.setFuture(QtConcurrent::run(scanRoll, latest));
++}
++
++int CameraRoll::rowCount(const QModelIndex &parent) const
++{
++    return parent.isValid() ? 0 : m_files.size();
++}
++
++QHash<int, QByteArray> CameraRoll::roleNames() const
++{
++    return {{FileUrl, "fileUrl"}, {Name, "fileName"}, {Mime, "mimeType"}};
++}
++
++QVariant CameraRoll::data(const QModelIndex &index, int role) const
++{
++    if (!index.isValid() || index.row() >= m_files.size()) return {};
++    const auto &file = m_files.at(index.row());
++    switch (role) {
++    case FileUrl: return QUrl::fromLocalFile(file.filePath());
++    case Name: return file.fileName();
++    case Mime: return QMimeDatabase().mimeTypeForFile(file.filePath(), QMimeDatabase::MatchExtension).name();
++    default: return {};
++    }
++}
++
++QVariantMap CameraRoll::entry(int row) const
++{
++    const auto item = index(row);
++    return {{QStringLiteral("url"), data(item, FileUrl)}, {QStringLiteral("name"), data(item, Name)},
++            {QStringLiteral("mime"), data(item, Mime)}};
++}
++
++bool CameraRoll::trash(int row, const QUrl &expected)
++{
++    if (m_loading || !expected.isLocalFile() || row < 0 || row >= m_files.size()) return false;
++    const auto &original = m_files.at(row);
++    const QFileInfo current(expected.toLocalFile());
++    if (original.filePath() != current.filePath() || current.isSymLink() || !current.isFile()
++        || original.size() != current.size() || original.lastModified() != current.lastModified()
++        || !QFile::moveToTrash(current.filePath())) return false;
++    beginRemoveRows({}, row, row);
++    m_files.removeAt(row);
++    endRemoveRows();
++    return true;
++}
++
++CaptureThumbnail::CaptureThumbnail()
++    : QQuickImageProvider(QQuickImageProvider::Image, QQuickImageProvider::ForceAsynchronousImageLoading)
++{
++}
++
++QImage CaptureThumbnail::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
++{
++    const QUrl url(QUrl::fromPercentEncoding(id.toUtf8()));
++    if (!url.isLocalFile()) return {};
++    QImageReader reader(url.toLocalFile());
++    reader.setAutoTransform(true);
++    const int edge = qBound(32, requestedSize.width(), 512);
++    const QSize native = reader.size();
++    if (!native.isValid() || native.isEmpty()) return {};
++    const QSize scaled = native.scaled(edge, edge, Qt::KeepAspectRatioByExpanding);
++    if (scaled.width() > 8192 || scaled.height() > 8192) return {};
++    reader.setScaledSize(scaled);
++    const QImage image = reader.read();
++    if (image.isNull()) return {};
++    QImage thumb(edge, edge, QImage::Format_ARGB32_Premultiplied);
++    thumb.fill(Qt::transparent);
++    QPainter painter(&thumb);
++    painter.setRenderHint(QPainter::Antialiasing);
++    QPainterPath path;
++    path.addEllipse(QRectF(thumb.rect()));
++    painter.setClipPath(path);
++    painter.drawImage((edge - image.width()) / 2, (edge - image.height()) / 2, image);
++    painter.end();
++    if (size) *size = thumb.size();
++    return thumb;
++}
+diff --git a/src/cameraroll.h b/src/cameraroll.h
+new file mode 100644
+index 0000000..145da0c
+--- /dev/null
++++ b/src/cameraroll.h
+@@ -0,0 +1,40 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QAbstractListModel>
++#include <QFileInfo>
++#include <QFutureWatcher>
++#include <QQuickImageProvider>
++#include <QUrl>
++
++class CameraRoll : public QAbstractListModel
++{
++    Q_OBJECT
++    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
++
++public:
++    explicit CameraRoll(QObject *parent = nullptr);
++    int rowCount(const QModelIndex &parent = {}) const override;
++    QVariant data(const QModelIndex &index, int role) const override;
++    QHash<int, QByteArray> roleNames() const override;
++    bool loading() const { return m_loading; }
++    Q_INVOKABLE void open(const QUrl &latest);
++    Q_INVOKABLE QVariantMap entry(int row) const;
++    Q_INVOKABLE bool trash(int row, const QUrl &expected);
++
++Q_SIGNALS:
++    void loadingChanged();
++
++private:
++    bool m_loading = false;
++    QList<QFileInfo> m_files;
++    QFutureWatcher<QList<QFileInfo>> m_watcher;
++};
++
++// A real alpha mask works on both the software and accelerated scene graphs.
++class CaptureThumbnail final : public QQuickImageProvider
++{
++public:
++    CaptureThumbnail();
++    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
++};
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 0f00e69..9e4ddf8 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -36,6 +36,7 @@
+         <entry key="showLiveVideoFps" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="fitPreview" type="Bool"><default>true</default></entry>
+         <entry key="frameAspectPreset" type="Int">
+             <default>0</default>
+         </entry>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index a1b9340..6c5f09a 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -24,6 +24,16 @@ Kirigami.MenuDialog {
+     }
+ 
+     actions: [
++        Kirigami.Action {
++            text: i18n("Fit preview to window")
++            icon.name: "zoom-fit-best-symbolic"
++            checkable: true
++            checked: CameraSettings.fitPreview
++            onTriggered: {
++                CameraSettings.fitPreview = !CameraSettings.fitPreview;
++                CameraSettings.save();
++            }
++        },
+         Kirigami.Action {
+             text: i18n("Select camera")
+             icon.name: "camera-photo-symbolic"
+diff --git a/src/contents/ui/ZoomControl.qml b/src/contents/ui/ZoomControl.qml
+index 49fafd1..33858ac 100644
+--- a/src/contents/ui/ZoomControl.qml
++++ b/src/contents/ui/ZoomControl.qml
+@@ -1,6 +1,5 @@
+ // SPDX-FileCopyrightText: 2013 Digia Plc and/or its subsidiary(-ies)
+ // SPDX-License-Identifier: BSD-3-Clause
+-
+ import QtQuick
+ import QtQuick.Controls as QQC2
+ import QtQuick.Layouts
+@@ -9,24 +8,49 @@ import org.kde.kirigami as Kirigami
+ ColumnLayout {
+     id: root
+     required property real currentZoom
++    required property bool front
++    required property bool wide
+     signal zoomTo(real value)
++    signal framingRequested(bool useWide)
+     property bool fine: false
+-    readonly property int closest: currentZoom < 1.5 ? 1 : currentZoom < 3 ? 2 : 4
+-    readonly property real diameter: Kirigami.Units.gridUnit * 2.25
++    property real animatedZoom: 1
++    readonly property int closest: Math.max(1, Math.min(4, Math.round(currentZoom)))
++    readonly property real diameter: Kirigami.Units.gridUnit * 2.4
+     spacing: Kirigami.Units.smallSpacing
+-    onVisibleChanged: if (!visible) fine = false
++
++    function cancelAnimation() {
++        travel.stop();
++    }
++    function resetControls() {
++        cancelAnimation();
++        fine = false;
++    }
++    onVisibleChanged: if (!visible) resetControls()
++    onEnabledChanged: if (!enabled) resetControls()
++    onFrontChanged: resetControls()
++    onAnimatedZoomChanged: if (visible && enabled && !front) zoomTo(animatedZoom)
++    NumberAnimation {
++        id: travel
++        target: root
++        property: "animatedZoom"
++        duration: Kirigami.Units.longDuration
++        easing.type: Easing.InOutCubic
++    }
+ 
+     QQC2.Slider {
+         Layout.alignment: Qt.AlignHCenter
+         Layout.preferredWidth: Math.min(root.width, Kirigami.Units.gridUnit * 15)
+-        visible: root.fine
++        visible: root.fine && !root.front
+         objectName: "zoomSlider"
+         Accessible.name: i18n("Zoom")
+         from: 1
+         to: 4
+         stepSize: 0.05
+         value: root.currentZoom
+-        onMoved: root.zoomTo(value)
++        onMoved: {
++            root.cancelAnimation();
++            root.zoomTo(value);
++        }
+         Keys.onEscapePressed: root.fine = false
+     }
+ 
+@@ -35,54 +59,103 @@ ColumnLayout {
+         implicitWidth: presets.implicitWidth + Kirigami.Units.smallSpacing * 2
+         implicitHeight: root.diameter + Kirigami.Units.smallSpacing * 2
+         radius: height / 2
+-        color: Qt.rgba(0, 0, 0, 0.68)
++        color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.88)
+         border.width: 1
+-        border.color: Qt.rgba(1, 1, 1, 0.16)
++        border.color: Qt.alpha(Kirigami.Theme.textColor, 0.27)
+         Row {
+             id: presets
+             anchors.centerIn: parent
+             spacing: Kirigami.Units.smallSpacing
+             Repeater {
+-                model: [1, 2, 4]
++                model: root.front ? 2 : 4
+                 delegate: QQC2.ToolButton {
+                     id: preset
+-                    required property int modelData
+-                    readonly property bool selected: root.closest === modelData
+-                    readonly property bool exact: Math.abs(root.currentZoom - modelData) < 0.01
+-                    objectName: "zoom" + modelData
+-                    width: Math.max(root.diameter, caption.implicitWidth + Kirigami.Units.smallSpacing * 2)
++                    required property int index
++                    readonly property bool selected: root.front ? root.wide === (index === 1) : root.closest === index + 1
++                    objectName: root.front ? (index === 0 ? "normalAngle" : "wideAngle") : "zoom" + (index + 1)
++                    width: root.front ? Math.min((root.width - 3 * Kirigami.Units.smallSpacing) / 2,
++                        Math.max(root.diameter * 2, implicitContentWidth + 2 * Kirigami.Units.largeSpacing))
++                        : root.diameter * 1.16
+                     height: root.diameter
+                     checked: selected
+-                    text: i18nc("Zoom factor", "%1×", modelData)
++                    display: root.front ? QQC2.AbstractButton.TextBesideIcon : QQC2.AbstractButton.TextOnly
++                    icon.name: root.front ? (index === 0 ? "user-identity-symbolic" : "system-users-symbolic") : ""
++                    icon.width: Kirigami.Units.iconSizes.smallMedium
++                    icon.height: Kirigami.Units.iconSizes.smallMedium
++                    readonly property color ink: selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
++                    font.weight: selected ? Font.DemiBold : Font.Medium
++                    text: root.front ? (index === 0 ? i18nc("front camera framing", "Normal") : i18nc("front camera framing", "Wide angle"))
++                        : i18nc("Zoom factor", "%1×", selected && Math.abs(root.currentZoom - index - 1) >= 0.05
++                            ? Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 1) : index + 1)
++                    contentItem: Item {
++                        implicitWidth: labelRow.implicitWidth
++                        implicitHeight: labelRow.implicitHeight
++                        Row {
++                            id: labelRow
++                            anchors.centerIn: parent
++                            spacing: Kirigami.Units.smallSpacing
++                            Kirigami.Icon {
++                                anchors.verticalCenter: parent.verticalCenter
++                                visible: root.front
++                                source: preset.icon.name
++                                width: Kirigami.Units.iconSizes.smallMedium
++                                height: width
++                                color: preset.ink
++                                isMask: true
++                            }
++                            Text {
++                                anchors.verticalCenter: parent.verticalCenter
++                                text: preset.text
++                                color: preset.ink
++                                font: preset.font
++                            }
++                        }
++                    }
+                     Accessible.name: text
+                     QQC2.ToolTip.visible: hovered || visualFocus
+-                    QQC2.ToolTip.text: i18n("Zoom")
++                    QQC2.ToolTip.text: root.front ? text : i18n("Drag to zoom")
+                     onClicked: {
+-                        if (exact) root.fine = !root.fine;
+-                        else root.zoomTo(modelData);
+-                    }
+-                    onPressAndHold: root.fine = true
+-                    contentItem: Text {
+-                        id: caption
+-                        text: preset.selected && !preset.exact
+-                            ? i18nc("Zoom factor", "%1×", Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 2))
+-                            : preset.text
+-                        color: preset.selected ? Kirigami.Theme.highlightedTextColor : "white"
+-                        font.weight: preset.selected ? Font.DemiBold : Font.Medium
+-                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+-                        horizontalAlignment: Text.AlignHCenter
+-                        verticalAlignment: Text.AlignVCenter
++                        if (root.front) {
++                            root.framingRequested(index === 1);
++                            return;
++                        }
++                        if (drag.active) return;
++                        travel.stop();
++                        if (Math.abs(root.currentZoom - index - 1) < 0.01) {
++                            root.fine = !root.fine;
++                            return;
++                        }
++                        travel.from = root.currentZoom;
++                        travel.to = index + 1;
++                        travel.start();
+                     }
++                    onPressAndHold: if (!root.front) root.fine = true
+                     background: Rectangle {
+                         radius: height / 2
+-                        color: preset.selected ? Kirigami.Theme.highlightColor
+-                            : preset.hovered || preset.down ? Qt.rgba(1, 1, 1, 0.18) : "transparent"
++                        color: preset.selected ? Kirigami.Theme.highlightColor : preset.hovered || preset.down
++                            ? Qt.alpha(Kirigami.Theme.hoverColor, 0.26) : "transparent"
+                         border.width: preset.visualFocus ? 2 : 0
+-                        border.color: "white"
++                        border.color: Kirigami.Theme.focusColor
+                         Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+                     }
+                 }
+             }
+         }
++        DragHandler {
++            id: drag
++            enabled: !root.front
++            target: null
++            yAxis.enabled: false
++            property real startZoom
++            onActiveChanged: if (active) {
++                root.cancelAnimation();
++                startZoom = root.currentZoom;
++            }
++            onActiveTranslationChanged: if (active) {
++                const dx = Qt.application.layoutDirection === Qt.RightToLeft ? -activeTranslation.x : activeTranslation.x;
++                const next = startZoom + dx * 4 / presets.width;
++                root.zoomTo(Math.max(1, Math.min(4, Math.round(next * 20) / 20)));
++            }
++        }
+     }
+ }
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index 1e6fad3..9a5615b 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -32,11 +32,11 @@ Rectangle {
+     readonly property real unit: Kirigami.Units.gridUnit
+     readonly property bool side: width >= unit * 31 && width > height * 1.12 && height >= unit * 13
+     readonly property real rail: side ? Math.min(width * 0.19, unit * 7.5) : 0
+-    readonly property real buttonSize: Math.min(unit * 4.6, (side ? rail : width / 3) * 0.76)
++    readonly property real buttonSize: 2 * Math.round(Math.min(unit * 4.6, (side ? rail : width / 3) * 0.76) / 2)
+     readonly property real footer: (side ? 0 : buttonSize + Kirigami.Units.largeSpacing * 2) + modes.height + Kirigami.Units.mediumSpacing
+     readonly property real centerX: (width - rail) / 2
+-    readonly property real shutterX: side ? width - rail / 2 : width / 2
+-    readonly property real shutterY: side ? height / 2 : height - buttonSize / 2 - Kirigami.Units.largeSpacing * 1.4
++    readonly property real shutterX: Math.round(side ? width - rail / 2 : width / 2)
++    readonly property real shutterY: Math.round(side ? height / 2 : height - buttonSize / 2 - Kirigami.Units.largeSpacing * 1.4)
+     readonly property real offset: Math.min((side ? height : width) * 0.31, unit * 8.5)
+     color: "transparent"
+     Kirigami.Theme.inherit: false
+@@ -88,6 +88,7 @@ Rectangle {
+         x: root.shutterX - width / 2 - (root.side ? 0 : root.offset)
+         y: root.shutterY - height / 2 - (root.side ? root.offset : 0)
+         visible: !root.captureSession.isRecordingVideo
++        enabled: root.canChangeMode
+         capture: root.captureSession.recentCapture
+         mimeType: root.captureSession.recentCaptureMimeType
+         onClicked: root.reviewRecentRequested()
+@@ -135,6 +136,17 @@ Rectangle {
+             border.color: Kirigami.Theme.focusColor
+             border.width: flip.visualFocus ? 2 : 0
+         }
+-        onClicked: root.switchCameraRequested()
++        onClicked: {
++            turn.restart();
++            root.switchCameraRequested();
++        }
++        NumberAnimation on rotation {
++            id: turn
++            running: false
++            from: 0
++            to: 360
++            duration: Kirigami.Units.veryLongDuration
++            easing.type: Easing.InOutCubic
++        }
+     }
+ }
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index b98e5c6..e656b41 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -20,7 +20,6 @@ Rectangle {
+     required property bool audioRecordingEnabled
+     required property bool audioRecordingEnabledShown
+     required property PlasmaCamera camera
+-    required property bool frontFramingEnabled
+     required property bool photoMode
+     required property bool panoramaMode
+     required property bool documentMode
+@@ -93,7 +92,6 @@ Rectangle {
+         QQC2.ToolTip.text: Accessible.name
+         QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+     }
+-    readonly property bool hasFrontFraming: camera.available && camera.frontCamera
+ 
+     Connections {
+         target: root.camera
+@@ -135,15 +133,6 @@ Rectangle {
+             Layout.maximumWidth: Kirigami.Units.gridUnit * 36
+             Layout.margins: Kirigami.Units.smallSpacing
+ 
+-            QuickButton {
+-                visible: root.hasFrontFraming && !root.recording
+-                enabled: root.frontFramingEnabled && root.camera.touchFocusState !== PlasmaCamera.Focusing
+-                icon.name: root.camera.frontWideAngle ? "zoom-in-symbolic" : "zoom-out-symbolic"
+-                text: root.camera.frontWideAngle ? i18nc("front camera framing", "Normal") : i18nc("front camera framing", "Wide angle")
+-                checked: root.camera.frontWideAngle
+-                onClicked: root.camera.frontWideAngle = !root.camera.frontWideAngle
+-            }
+-
+             QuickButton {
+                 visible: root.selfieFillAvailable
+                 enabled: root.selfieFillEnabled
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 6074773..75e1831 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -57,12 +57,12 @@ Kirigami.Page {
+ 
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+-    readonly property bool canChangeMode: !camera.busy && !selfieFill.inProgress
++    readonly property bool canChangeMode: !gallery.active && !camera.busy && !selfieFill.inProgress
+         && !captureController.captureTimerRunning && !captureSession.isRecordingVideo && !captureSession.isSavingVideo
+         && !captureSession.panorama.active && !captureSession.panorama.stitching && !captureSession.documentScanner.busy
+     onCaptureModeChanged: {
+         cameraExtraControls.closePanels();
+-        zoomControls.fine = false;
++        zoomControls.resetControls();
+         camera.focusAssist = false;
+         camera.photoBands = false;
+         captureController.cancelTimer();
+@@ -176,7 +176,7 @@ Kirigami.Page {
+             icon.name: root.captureController.intendedIcon
+             onTriggered: root.captureController.requestCapture()
+ 
+-            enabled: camera.available && !camera.busy
++            enabled: !gallery.active && camera.available && !camera.busy
+                 && !selfieFill.inProgress
+                 && !root.captureSession.barcodeScanner.active
+                 && (!root.camera.insetEnabled || root.camera.insetReady)
+@@ -191,7 +191,7 @@ Kirigami.Page {
+             text: i18n("Switch Camera")
+             icon.color: "transparent"
+             icon.name: "camera-photo-symbolic"
+-            enabled: !root.camera.busy && !selfieFill.inProgress && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
++            enabled: !gallery.active && !root.camera.busy && !selfieFill.inProgress && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 && !root.captureSession.panorama.active && !root.captureSession.panorama.stitching
+                 && root.camera.cameraDeviceIds.length > 1
+ 
+@@ -208,6 +208,8 @@ Kirigami.Page {
+                 selfieFill.finish();
+         }
+         function onCameraDeviceChanged() {
++            zoomControls.resetControls();
++            viewfinder.revealCamera();
+             root.captureController.cancelTimer();
+             root.captureSession.panorama.cancel();
+             selfieFill.finish();
+@@ -360,9 +362,25 @@ Kirigami.Page {
+         camera: root.camera
+     }
+ 
+-    RecentCaptureDialog {
+-        id: recentCaptureDialog
+-        captureSession: root.captureSession
++    onBackRequested: event => {
++        if (gallery.active && gallery.item) {
++            event.accepted = true;
++            gallery.item.back();
++        }
++    }
++
++    Loader {
++        id: gallery
++        anchors.fill: parent
++        z: 10
++        active: false
++        sourceComponent: GalleryPage {
++            captureSession: root.captureSession
++            onReturnRequested: {
++                gallery.active = false;
++                viewfinder.forceActiveFocus();
++            }
++        }
+     }
+ 
+     VideoProfileDialog {
+@@ -388,15 +406,18 @@ Kirigami.Page {
+ 
+     Viewfinder {
+         id: viewfinder
++        visible: !gallery.active
+         anchors.fill: parent
+         enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible
+-            && !recentCaptureDialog.visible && !videoProfileDialog.visible
++            && !gallery.active && !videoProfileDialog.visible
+ 
+         camera: root.camera
+         captureSession: root.captureSession
+         showGrid: CameraSettings.showGrid
+         showLevel: CameraSettings.showLevel
+-        allowZoom: root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Video
++        allowZoom: !root.camera.frontCamera && zoomControls.visible && zoomControls.enabled
++        onPinchStarted: zoomControls.cancelAnimation()
++        fitPreview: CameraSettings.fitPreview
+         bottomMargin: controlContainer.footer + zoomControls.height + scanActions.height + Kirigami.Units.largeSpacing
+         sideMargin: controlContainer.rail
+         topControlsHeight: cameraExtraControls.height
+@@ -417,11 +438,14 @@ Kirigami.Page {
+ 
+             onCaptureButtonClicked: captureAction.triggered()
+             onReviewRecentRequested: {
+-                if (root.captureSession.refreshRecentCapture()) {
+-                    recentCaptureDialog.open();
+-                } else {
+-                    showPassiveNotification(i18n("The latest capture is no longer available."));
+-                }
++                if (!root.canChangeMode) return;
++                cameraExtraControls.closePanels();
++                zoomControls.resetControls();
++                root.captureSession.barcodeScanner.active = false;
++                if (root.camera.flashMode === PlasmaCamera.FlashTorch)
++                    root.camera.flashMode = PlasmaCamera.FlashOff;
++                root.captureSession.refreshRecentCapture();
++                gallery.active = true;
+             }
+             onSwitchCameraRequested: switchCameraAction.triggered()
+             onSwitchCaptureModeRequested: (captureMode) => {
+@@ -457,9 +481,6 @@ Kirigami.Page {
+             onShowSensorModes: sensorModesDialog.open()
+             onShowVideoProfile: videoProfileDialog.open()
+             captureSession: root.captureSession
+-            frontFramingEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+-                && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+-
+             onAudioEnabledChangeRequested: (enabled) => root.captureSession.audioRecordingEnabled = enabled;
+         }
+ 
+@@ -525,8 +546,14 @@ Kirigami.Page {
+             anchors.horizontalCenterOffset: -controlContainer.rail / 2
+             width: Math.min(parent.width - controlContainer.rail - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
+             height: visible ? implicitHeight : 0
+-            visible: root.camera.available && (root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Video)
+-            enabled: !root.camera.busy && !root.captureController.captureTimerRunning
++            visible: root.camera.available && (root.camera.frontCamera
++                || root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Video)
++            front: root.camera.frontCamera
++            wide: root.camera.frontWideAngle
++            enabled: !root.camera.busy && !root.captureController.captureTimerRunning && !root.captureSession.isSavingVideo
++                && (!front || (!root.captureSession.isRecordingVideo && root.camera.touchFocusState !== PlasmaCamera.Focusing
++                    && !root.captureSession.panorama.active && !root.captureSession.panorama.stitching))
++            onFramingRequested: useWide => root.camera.frontWideAngle = useWide
+             currentZoom: root.camera.zoom
+             onZoomTo: value => root.camera.zoom = value
+             Kirigami.Theme.inherit: false
+@@ -538,7 +565,7 @@ Kirigami.Page {
+             visible: root.captureMode === CameraPage.CaptureMode.Document
+             height: visible ? implicitHeight : 0
+             anchors.bottom: parent.bottom
+-            anchors.bottomMargin: controlContainer.footer + Kirigami.Units.mediumSpacing
++            anchors.bottomMargin: controlContainer.footer + zoomControls.height + Kirigami.Units.mediumSpacing
+             anchors.horizontalCenter: parent.horizontalCenter
+             anchors.horizontalCenterOffset: -controlContainer.rail / 2
+             enabled: !root.captureSession.documentScanner.busy && !root.camera.busy
+diff --git a/src/contents/ui/camera/CaptureButton.qml b/src/contents/ui/camera/CaptureButton.qml
+index 35a237c..82cf1ff 100644
+--- a/src/contents/ui/camera/CaptureButton.qml
++++ b/src/contents/ui/camera/CaptureButton.qml
+@@ -12,8 +12,13 @@ import org.kde.kirigami as Kirigami
+ 
+ import org.kde.plasmacamera
+ 
+-QQC2.ToolButton {
++QQC2.AbstractButton {
+     id: root
++    padding: 0
++    leftInset: 0
++    rightInset: 0
++    topInset: 0
++    bottomInset: 0
+ 
+     // The current capture mode of the camera (CameraPage.CaptureMode)
+     required property int captureMode
+@@ -38,15 +43,16 @@ QQC2.ToolButton {
+         border.width: Math.max(3, Math.round(width / 23))
+         Rectangle {
+             anchors.centerIn: parent
+-            width: parent.width * (root.isRecording ? 0.38 : root.down ? 0.69 : root.hovered ? 0.84 : 0.79)
++            anchors.alignWhenCentered: false
++            width: 2 * Math.round(parent.width * (root.isRecording ? 0.38 : root.down ? 0.69 : root.hovered ? 0.84 : 0.79) / 2)
+             height: width
+             radius: root.isRecording ? Kirigami.Units.smallSpacing * 1.5 : width / 2
+             color: root.video && !root.timerRunning ? Kirigami.Theme.negativeTextColor : "white"
+             Behavior on width { NumberAnimation { duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic } }
+-            Behavior on radius { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+             Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
+             Kirigami.Icon {
+                 anchors.centerIn: parent
++                anchors.alignWhenCentered: false
+                 width: parent.width * 0.5
+                 height: width
+                 color: "#16191c"
+diff --git a/src/contents/ui/camera/GalleryPage.qml b/src/contents/ui/camera/GalleryPage.qml
+new file mode 100644
+index 0000000..27e1c45
+--- /dev/null
++++ b/src/contents/ui/camera/GalleryPage.qml
+@@ -0,0 +1,319 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
++import QtMultimedia
++import org.kde.kirigami as Kirigami
++import org.kde.purpose as Purpose
++import org.kde.plasmacamera
++
++Kirigami.Page {
++    id: root
++    required property PlasmaCameraManager captureSession
++    signal returnRequested()
++    property bool overview: false
++    readonly property bool hasItem: viewer.count > 0 && viewer.currentIndex >= 0
++    readonly property var selected: viewer.count && hasItem ? roll.entry(viewer.currentIndex) : ({})
++    readonly property bool dialogOpen: confirmTrash.visible || shareDialog.visible
++    title: i18n("Gallery")
++    padding: 0
++    globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
++    background: Rectangle { color: Kirigami.Theme.backgroundColor }
++
++    function back() {
++        if (dialogOpen) return;
++        if (overview) overview = false;
++        else returnRequested();
++    }
++    function step(delta: int) {
++        if (!dialogOpen && !overview && hasItem)
++            viewer.currentIndex = Math.min(viewer.count - 1, Math.max(0, viewer.currentIndex + delta));
++    }
++    function stopPlayback() {
++        if (viewer.currentItem) viewer.currentItem.pause();
++    }
++    onOverviewChanged: {
++        stopPlayback();
++        if (overview) grid.positionViewAtIndex(viewer.currentIndex, GridView.Contain);
++    }
++    Component.onCompleted: {
++        forceActiveFocus();
++        roll.open(captureSession.recentCapture);
++    }
++    Keys.onEscapePressed: back()
++    Keys.onLeftPressed: step(-1)
++    Keys.onRightPressed: step(1)
++    CameraRoll {
++        id: roll
++        onLoadingChanged: if (!loading && viewer.count > 0) viewer.currentIndex = 0
++    }
++
++    component Tool: QQC2.ToolButton {
++        display: QQC2.AbstractButton.IconOnly
++        implicitWidth: Kirigami.Units.gridUnit * 2.5
++        implicitHeight: implicitWidth
++        Accessible.name: text
++        QQC2.ToolTip.visible: hovered || visualFocus
++        QQC2.ToolTip.text: text
++    }
++
++    header: QQC2.ToolBar {
++        RowLayout {
++            anchors.fill: parent
++            spacing: Kirigami.Units.smallSpacing
++            Tool {
++                objectName: "returnButton"
++                text: i18n("Return to camera")
++                icon.name: "go-previous-symbolic"
++                onClicked: root.returnRequested()
++            }
++            Kirigami.Heading {
++                Layout.fillWidth: true
++                Layout.minimumWidth: 0
++                level: 3
++                text: root.overview || !root.hasItem ? root.title : (root.selected.name ?? "")
++                textFormat: Text.PlainText
++                elide: Text.ElideMiddle
++            }
++            Tool {
++                objectName: "gridButton"
++                text: root.overview ? i18n("View photo") : i18n("Show grid")
++                icon.name: root.overview ? "view-preview-symbolic" : "view-grid-symbolic"
++                enabled: root.hasItem
++                onClicked: root.overview = !root.overview
++            }
++            Tool {
++                visible: root.hasItem && !root.overview
++                text: i18n("Share")
++                icon.name: "document-share-symbolic"
++                onClicked: {
++                    root.stopPlayback();
++                    shareDialog.open();
++                }
++            }
++            Tool {
++                visible: root.hasItem && !root.overview
++                text: i18n("Move to Trash")
++                icon.name: "user-trash-symbolic"
++                onClicked: {
++                    root.stopPlayback();
++                    confirmTrash.capture = root.selected.url;
++                    confirmTrash.open();
++                }
++            }
++        }
++    }
++
++    QQC2.BusyIndicator { anchors.centerIn: parent; running: roll.loading }
++    Kirigami.PlaceholderMessage {
++        anchors.centerIn: parent
++        width: parent.width - 2 * Kirigami.Units.largeSpacing
++        visible: !roll.loading && !viewer.count
++        icon.name: "folder-pictures-symbolic"
++        text: i18n("No photos or videos")
++    }
++
++    GridView {
++        id: grid
++        objectName: "galleryGrid"
++        anchors.fill: parent
++        visible: root.overview
++        clip: true
++        model: visible ? roll : null
++        cellWidth: width / Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 8)))
++        cellHeight: cellWidth
++        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
++        delegate: QQC2.ItemDelegate {
++            required property int index
++            required property url fileUrl
++            required property string fileName
++            required property string mimeType
++            objectName: "tile" + index
++            width: grid.cellWidth
++            height: grid.cellHeight
++            highlighted: viewer.currentIndex === index
++            padding: Kirigami.Units.smallSpacing
++            Accessible.name: fileName
++            contentItem: Item {
++                clip: true
++                Image {
++                    id: tile
++                    anchors.fill: parent
++                    source: mimeType.startsWith("image/") ? fileUrl : ""
++                    sourceSize: Qt.size(Math.ceil(width * 1.5), Math.ceil(height * 1.5))
++                    asynchronous: true
++                    cache: false
++                    autoTransform: true
++                    fillMode: Image.PreserveAspectCrop
++                }
++                Kirigami.Icon {
++                    anchors.centerIn: parent
++                    width: Kirigami.Units.iconSizes.large
++                    height: width
++                    visible: tile.status !== Image.Ready
++                    source: mimeType.startsWith("video/") ? "video-x-generic"
++                        : mimeType === "application/pdf" ? "application-pdf" : "image-x-generic"
++                }
++            }
++            onClicked: {
++                viewer.currentIndex = index;
++                root.overview = false;
++            }
++        }
++    }
++
++    ListView {
++        id: viewer
++        objectName: "galleryViewer"
++        anchors.fill: parent
++        clip: true
++        visible: !root.overview
++        model: roll
++        orientation: ListView.Horizontal
++        snapMode: ListView.SnapOneItem
++        boundsBehavior: Flickable.StopAtBounds
++        highlightRangeMode: ListView.StrictlyEnforceRange
++        preferredHighlightBegin: 0
++        preferredHighlightEnd: width
++        highlightMoveDuration: Kirigami.Units.longDuration
++        interactive: !currentItem || currentItem.factor === 1
++        delegate: Item {
++            id: media
++            required property url fileUrl
++            required property string mimeType
++            required property int index
++            width: viewer.width
++            height: viewer.height
++            readonly property bool current: ListView.isCurrentItem && viewer.visible
++            readonly property bool photo: mimeType.startsWith("image/")
++            property real factor: 1
++            function pause() { if (movie.item) movie.item.pause(); }
++            onCurrentChanged: if (!current) factor = 1
++
++            Flickable {
++                id: canvas
++                anchors.fill: parent
++                visible: media.photo
++                clip: true
++                interactive: media.factor > 1
++                boundsBehavior: Flickable.StopAtBounds
++                contentWidth: width * media.factor
++                contentHeight: height * media.factor
++                Image {
++                    id: photo
++                    width: canvas.contentWidth
++                    height: canvas.contentHeight
++                    source: media.photo && viewer.visible ? media.fileUrl : ""
++                    sourceSize: Qt.size(Math.min(4096, Math.ceil(canvas.width * 2)), Math.min(4096, Math.ceil(canvas.height * 2)))
++                    fillMode: Image.PreserveAspectFit
++                    autoTransform: true
++                    asynchronous: true
++                    cache: false
++                    TapHandler {
++                        onDoubleTapped: (point, button) => {
++                            const enlarge = media.factor === 1;
++                            media.factor = enlarge ? 2 : 1;
++                            canvas.contentX = enlarge ? Math.max(0, Math.min(canvas.width, 2 * point.position.x - canvas.width / 2)) : 0;
++                            canvas.contentY = enlarge ? Math.max(0, Math.min(canvas.height, 2 * point.position.y - canvas.height / 2)) : 0;
++                        }
++                    }
++                }
++            }
++            QQC2.BusyIndicator { anchors.centerIn: parent; running: photo.status === Image.Loading }
++            Kirigami.PlaceholderMessage {
++                anchors.centerIn: parent
++                width: parent.width * 0.85
++                visible: photo.status === Image.Error || (movie.item !== null && movie.item.error !== MediaPlayer.NoError)
++                icon.name: "image-missing"
++                text: i18n("Cannot display this file")
++            }
++            Loader {
++                id: movie
++                anchors.fill: parent
++                active: media.current && media.mimeType.startsWith("video/")
++                sourceComponent: Video {
++                    id: player
++                    source: media.fileUrl
++                    fillMode: VideoOutput.PreserveAspectFit
++                    QQC2.Button {
++                        anchors.centerIn: parent
++                        icon.name: player.playbackState === MediaPlayer.PlayingState ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"
++                        text: player.playbackState === MediaPlayer.PlayingState ? i18n("Pause video") : i18n("Play video")
++                        onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play()
++                    }
++                }
++            }
++            QQC2.Button {
++                visible: media.mimeType === "application/pdf"
++                anchors.centerIn: parent
++                icon.name: "application-pdf"
++                text: i18n("Open PDF")
++                onClicked: Qt.openUrlExternally(media.fileUrl)
++            }
++        }
++    }
++
++    footer: QQC2.ToolBar {
++        visible: root.hasItem && !root.overview
++        RowLayout {
++            anchors.centerIn: parent
++            Tool {
++                text: i18n("Previous")
++                icon.name: "go-previous-symbolic"
++                enabled: viewer.currentIndex > 0
++                onClicked: root.step(-1)
++            }
++            QQC2.Label { text: i18nc("Media position", "%1 / %2", viewer.currentIndex + 1, viewer.count) }
++            Tool {
++                objectName: "nextItem"
++                text: i18n("Next")
++                icon.name: "go-next-symbolic"
++                enabled: viewer.currentIndex < viewer.count - 1
++                onClicked: root.step(1)
++            }
++        }
++    }
++    Kirigami.Dialog {
++        id: shareDialog
++        title: i18n("Share capture")
++        standardButtons: QQC2.Dialog.Close
++        preferredWidth: Kirigami.Units.gridUnit * 23
++
++        Item {
++            implicitWidth: Kirigami.Units.gridUnit * 20
++            implicitHeight: Kirigami.Units.gridUnit * 12
++            Loader {
++                active: shareDialog.visible
++                anchors.fill: parent
++                sourceComponent: Purpose.AlternativesView {
++                    pluginType: "Export"
++                    inputData: ({
++                        urls: [root.selected.url.toString()],
++                        mimeType: root.selected.mime
++                    })
++                    onFinished: (output, error, message) => {
++                        if (error) {
++                            applicationWindow().showPassiveNotification(message);
++                        }
++                        shareDialog.close();
++                    }
++                }
++            }
++        }
++    }
++
++    Kirigami.PromptDialog {
++        id: confirmTrash
++        property url capture
++        title: i18n("Move capture to Trash?")
++        subtitle: root.selected.name ?? ""
++        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
++        onAccepted: {
++            if (roll.trash(viewer.currentIndex, capture)) {
++                root.captureSession.refreshRecentCapture();
++            } else {
++                applicationWindow().showPassiveNotification(i18n("Could not move the capture to Trash."));
++            }
++        }
++    }
++}
+diff --git a/src/contents/ui/camera/PreviewArea.qml b/src/contents/ui/camera/PreviewArea.qml
+index 3322565..39c0897 100644
+--- a/src/contents/ui/camera/PreviewArea.qml
++++ b/src/contents/ui/camera/PreviewArea.qml
+@@ -7,23 +7,19 @@ import QtQuick
+ import QtQuick.Controls as QQC2
+ import org.kde.kirigami as Kirigami
+ 
+-QQC2.ToolButton {
++QQC2.AbstractButton {
+     id: preview
++    padding: 0
+ 
+     required property url capture
+     required property string mimeType
+ 
+-    text: i18n("Review latest capture")
+-    display: QQC2.ToolButton.IconOnly
+-    enabled: capture.toString().length > 0
+-    icon.name: mimeType === "application/pdf" ? "application-pdf"
+-        : mimeType.startsWith("video/") ? "video-x-generic" : "image-x-generic"
+-    icon.color: "white"
++    text: i18n("Gallery")
+     Accessible.name: text
+     implicitWidth: Kirigami.Units.gridUnit * 2.75
+     implicitHeight: implicitWidth
+     background: Rectangle {
+-        radius: Kirigami.Units.largeSpacing * 1.5
++        radius: width / 2
+         color: Qt.rgba(1, 1, 1, preview.down ? 0.28 : 0.12)
+         border.width: preview.visualFocus || preview.hovered ? 2 : 1
+         border.color: preview.visualFocus ? Kirigami.Theme.focusColor : Qt.rgba(1, 1, 1, preview.enabled ? 0.8 : 0.36)
+@@ -32,16 +28,27 @@ QQC2.ToolButton {
+     QQC2.ToolTip.visible: hovered || down || visualFocus
+     QQC2.ToolTip.text: text
+ 
+-    Image {
+-        clip: true
+-        anchors.fill: parent
+-        anchors.margins: 3
+-        source: preview.mimeType.startsWith("image/") ? preview.capture : ""
+-        sourceSize.width: Math.ceil(width * 2)
+-        sourceSize.height: Math.ceil(height * 2)
+-        fillMode: Image.PreserveAspectCrop
+-        asynchronous: true
+-        cache: false
+-        visible: status === Image.Ready
++    contentItem: Item {
++        Kirigami.Icon {
++            anchors.centerIn: parent
++            width: Kirigami.Units.iconSizes.medium
++            height: width
++            visible: !thumb.visible
++            source: preview.mimeType === "application/pdf" ? "application-pdf"
++                : preview.mimeType.startsWith("video/") ? "video-x-generic" : "folder-pictures-symbolic"
++            color: Kirigami.Theme.textColor
++        }
++        Image {
++            id: thumb
++            anchors.fill: parent
++            anchors.margins: 3
++            source: preview.mimeType.startsWith("image/") && preview.capture.toString()
++                ? "image://capturethumb/" + encodeURIComponent(preview.capture.toString()) : ""
++            sourceSize.width: Math.ceil(width * 2)
++            sourceSize.height: Math.ceil(height * 2)
++            asynchronous: true
++            cache: false
++            visible: status === Image.Ready
++        }
+     }
+ }
+diff --git a/src/contents/ui/camera/RecentCaptureDialog.qml b/src/contents/ui/camera/RecentCaptureDialog.qml
+deleted file mode 100644
+index 4033b26..0000000
+--- a/src/contents/ui/camera/RecentCaptureDialog.qml
++++ /dev/null
+@@ -1,151 +0,0 @@
+-// SPDX-License-Identifier: GPL-2.0-or-later
+-import QtQuick
+-import QtQuick.Controls as QQC2
+-import QtQuick.Layouts
+-import QtMultimedia
+-import org.kde.kirigami as Kirigami
+-import org.kde.purpose as Purpose
+-import org.kde.plasmacamera
+-
+-Kirigami.Dialog {
+-    id: root
+-
+-    required property PlasmaCameraManager captureSession
+-
+-    readonly property bool isPhoto: captureSession.recentCaptureMimeType.startsWith("image/")
+-    readonly property bool isVideo: captureSession.recentCaptureMimeType.startsWith("video/")
+-
+-    title: i18n("Latest capture")
+-    preferredWidth: Kirigami.Units.gridUnit * 26
+-    standardButtons: QQC2.Dialog.Close
+-    onClosed: player.stop()
+-
+-    ColumnLayout {
+-        implicitWidth: Kirigami.Units.gridUnit * 22
+-        spacing: Kirigami.Units.smallSpacing
+-
+-        Image {
+-            Layout.fillWidth: true
+-            Layout.preferredHeight: Kirigami.Units.gridUnit * 13
+-            source: root.visible && root.isPhoto ? root.captureSession.recentCapture : ""
+-            sourceSize.width: Math.ceil(width * 2)
+-            sourceSize.height: Math.ceil(height * 2)
+-            fillMode: Image.PreserveAspectFit
+-            asynchronous: true
+-            cache: false
+-            visible: root.isPhoto
+-        }
+-
+-        Video {
+-            id: player
+-            Layout.fillWidth: true
+-            Layout.preferredHeight: Kirigami.Units.gridUnit * 13
+-            visible: root.isVideo
+-            source: root.visible && root.isVideo ? root.captureSession.recentCapture : ""
+-            fillMode: VideoOutput.PreserveAspectFit
+-
+-            QQC2.ToolButton {
+-                anchors.centerIn: parent
+-                icon.name: player.playbackState === MediaPlayer.PlayingState ? "media-playback-pause-symbolic" : "media-playback-start-symbolic"
+-                text: player.playbackState === MediaPlayer.PlayingState ? i18n("Pause video") : i18n("Play video")
+-                display: QQC2.ToolButton.IconOnly
+-                onClicked: player.playbackState === MediaPlayer.PlayingState ? player.pause() : player.play()
+-            }
+-        }
+-
+-        Kirigami.Icon {
+-            Layout.alignment: Qt.AlignHCenter
+-            Layout.preferredWidth: Kirigami.Units.iconSizes.huge
+-            Layout.preferredHeight: Layout.preferredWidth
+-            source: "application-pdf"
+-            visible: root.captureSession.recentCaptureMimeType === "application/pdf"
+-        }
+-
+-        QQC2.Label {
+-            Layout.fillWidth: true
+-            horizontalAlignment: Text.AlignHCenter
+-            elide: Text.ElideMiddle
+-            textFormat: Text.PlainText
+-            text: root.captureSession.recentCaptureFileName
+-        }
+-    }
+-
+-    customFooterActions: [
+-        Kirigami.Action {
+-            text: i18n("Open")
+-            icon.name: "document-open-symbolic"
+-            onTriggered: {
+-                if (root.captureSession.refreshRecentCapture()) {
+-                    Qt.openUrlExternally(root.captureSession.recentCapture);
+-                } else {
+-                    root.close();
+-                }
+-            }
+-        },
+-        Kirigami.Action {
+-            text: i18n("Share")
+-            icon.name: "document-share-symbolic"
+-            onTriggered: {
+-                if (root.captureSession.refreshRecentCapture()) {
+-                    player.pause();
+-                    shareDialog.open();
+-                } else {
+-                    root.close();
+-                }
+-            }
+-        },
+-        Kirigami.Action {
+-            text: i18n("Move to Trash")
+-            icon.name: "user-trash-symbolic"
+-            onTriggered: {
+-                confirmTrash.capture = root.captureSession.recentCapture;
+-                confirmTrash.open();
+-            }
+-        }
+-    ]
+-
+-    Kirigami.Dialog {
+-        id: shareDialog
+-        title: i18n("Share capture")
+-        standardButtons: QQC2.Dialog.Close
+-        preferredWidth: Kirigami.Units.gridUnit * 23
+-
+-        Item {
+-            implicitWidth: Kirigami.Units.gridUnit * 20
+-            implicitHeight: Kirigami.Units.gridUnit * 12
+-            Loader {
+-                active: shareDialog.visible
+-                anchors.fill: parent
+-                sourceComponent: Purpose.AlternativesView {
+-                    pluginType: "Export"
+-                    inputData: ({
+-                        urls: [root.captureSession.recentCapture.toString()],
+-                        mimeType: root.captureSession.recentCaptureMimeType
+-                    })
+-                    onFinished: (output, error, message) => {
+-                        if (error) {
+-                            applicationWindow().showPassiveNotification(message);
+-                        }
+-                        shareDialog.close();
+-                    }
+-                }
+-            }
+-        }
+-    }
+-
+-    Kirigami.PromptDialog {
+-        id: confirmTrash
+-        property url capture
+-        title: i18n("Move capture to Trash?")
+-        subtitle: root.captureSession.recentCaptureFileName
+-        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+-        onAccepted: {
+-            player.stop();
+-            if (root.captureSession.trashRecentCapture(capture)) {
+-                root.close();
+-            } else {
+-                applicationWindow().showPassiveNotification(i18n("Could not move the capture to Trash."));
+-            }
+-        }
+-    }
+-}
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index 56da248..ad02352 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -35,11 +35,35 @@ Rectangle {
+         const quarterTurn = captureSession.currentFrameRotation % 180 !== 0;
+         const frameWidth = quarterTurn ? frame.height : frame.width;
+         const frameHeight = quarterTurn ? frame.width : frame.height;
+-        const scale = Math.min(width / frameWidth, height / frameHeight);
++        const scale = fitPreview ? Math.min(width / frameWidth, height / frameHeight)
++            : Math.max(width / frameWidth, height / frameHeight);
+         return Qt.rect((width - frameWidth * scale) / 2, (height - frameHeight * scale) / 2,
+                        frameWidth * scale, frameHeight * scale);
+     }
+     property bool allowZoom: true
++    property bool fitPreview: true
++    signal pinchStarted()
++    clip: true
++
++    function revealCamera() {
++        if (!visible || Kirigami.Units.longDuration === 0) return;
++        reveal.stop();
++        shade.opacity = 0.95;
++        waitForFrame.restart();
++    }
++    Timer {
++        id: waitForFrame
++        interval: 1800
++        onTriggered: reveal.restart()
++    }
++    Connections {
++        target: waitForFrame.running ? root.captureSession : null
++        function onViewfinderFrameChanged() {
++            if (!root.camera.available) return;
++            waitForFrame.stop();
++            reveal.restart();
++        }
++    }
+     property bool showGrid: false
+     property bool showLevel: false
+     property point focusPoint
+@@ -73,12 +97,29 @@ Rectangle {
+ 
+     VideoOutput {
+         id: viewfinder
++        fillMode: root.fitPreview ? VideoOutput.PreserveAspectFit : VideoOutput.PreserveAspectCrop
+ 
+         visible: root.camera.available && GraphicsInfo.api !== GraphicsInfo.Software
+         width: parent.width
+         height: parent.height
+     }
+ 
++    Rectangle {
++        anchors.fill: parent
++        color: "black"
++        id: shade
++        visible: opacity > 0
++        opacity: 0
++        NumberAnimation on opacity {
++            id: reveal
++            running: false
++            from: 0.95
++            to: 0
++            duration: Kirigami.Units.veryLongDuration
++            easing.type: Easing.OutCubic
++        }
++    }
++
+     TapHandler {
+         parent: focusArea
+         enabled: root.camera.available && !root.camera.busy && !pinchZoom.active
+@@ -133,6 +174,7 @@ Rectangle {
+ 
+         onActiveChanged: {
+             if (active) {
++                root.pinchStarted();
+                 initialZoom = root.camera.zoom;
+                 const point = focusArea.mapToItem(root, centroid.position);
+                 startedOverPicture = point.x < root.width - root.sideMargin && point.y >= root.topControlsHeight && point.y < root.height - root.bottomMargin;
+@@ -267,7 +309,10 @@ Rectangle {
+     }
+ 
+     Loader {
+-        anchors.fill: parent
++        x: root.pictureRect.x
++        y: root.pictureRect.y
++        width: root.pictureRect.width
++        height: root.pictureRect.height
+         z: -1
+ 
+         active: root.camera.available && GraphicsInfo.api === GraphicsInfo.Software
+diff --git a/src/main.cpp b/src/main.cpp
+index 177c05f..f9ac8a3 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -13,6 +13,7 @@
+ #include <KLocalizedContext>
+ 
+ #include "plasmacamera.h"
++#include "cameraroll.h"
+ #include "plasmacameramanager.h"
+ #include "plasmacamera/cameraflash.h"
+ #include "plasmacamera/rearsensors.h"
+@@ -153,6 +154,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+         QCoreApplication::instance(), [] { CameraSettings::self()->save(); });
+ 
+     // register the PlasmaCamera and PlasmaCameraManager qml types
++    qmlRegisterType<CameraRoll>(URI, 1, 0, "CameraRoll");
+     qmlRegisterType<PlasmaCamera>(URI, 1, 0,
+         "PlasmaCamera");
+     qmlRegisterType<PlasmaCameraManager>(URI, 1, 0,
+@@ -167,6 +169,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+ 
+     // load the application from a qml file
+     QQmlApplicationEngine engine;
++    engine.addImageProvider(QStringLiteral("capturethumb"), new CaptureThumbnail);
+ 
+     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
+     engine.load(QUrl(QStringLiteral("qrc:///main.qml")));
+diff --git a/src/resources.qrc b/src/resources.qrc
+index b11ac4e..4a34763 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -20,7 +20,7 @@
+         <file alias="camera/CaptureController.qml">contents/ui/camera/CaptureController.qml</file>
+         <file alias="camera/SelfieFillLight.qml">contents/ui/camera/SelfieFillLight.qml</file>
+         <file alias="camera/PreviewArea.qml">contents/ui/camera/PreviewArea.qml</file>
+-        <file alias="camera/RecentCaptureDialog.qml">contents/ui/camera/RecentCaptureDialog.qml</file>
++        <file alias="camera/GalleryPage.qml">contents/ui/camera/GalleryPage.qml</file>
+         <file alias="camera/VideoProfileDialog.qml">contents/ui/camera/VideoProfileDialog.qml</file>
+         <file alias="camera/TimerSelectStrip.qml">contents/ui/camera/TimerSelectStrip.qml</file>
+         <file alias="camera/Viewfinder.qml">contents/ui/camera/Viewfinder.qml</file>
+diff --git a/tests/qml/tst_zoomcontrol.qml b/tests/qml/tst_zoomcontrol.qml
+new file mode 100644
+index 0000000..7900d7a
+--- /dev/null
++++ b/tests/qml/tst_zoomcontrol.qml
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: BSD-3-Clause
++import QtQuick
++import QtTest
++import "../../src/contents/ui"
++
++TestCase {
++    name: "ZoomControl"
++    when: windowShown
++    width: 360
++    height: 110
++    visible: true
++
++    function i18n(source) { return source; }
++    function i18nc(context, source, value) { return value === undefined ? source : source.arg(value); }
++
++    ZoomControl {
++        id: control
++        width: parent.width
++        height: implicitHeight
++        front: false
++        wide: false
++        currentZoom: 1
++        onZoomTo: value => currentZoom = value
++        onFramingRequested: useWide => wide = useWide
++    }
++
++    function init() {
++        control.resetControls();
++        control.front = false;
++        control.currentZoom = 1;
++        control.wide = false;
++        wait(60);
++    }
++
++    function test_presetsAndDrag() {
++        for (const factor of [2, 3, 4, 1]) {
++            mouseClick(findChild(control, "zoom" + factor));
++            tryCompare(control, "currentZoom", factor);
++        }
++        const first = findChild(control, "zoom1");
++        mouseDrag(first, first.width / 2, first.height / 2, 75, 0, Qt.LeftButton, Qt.NoModifier, 20);
++        verify(control.currentZoom > 1 && control.currentZoom < 4);
++        const end = control.currentZoom;
++        wait(300);
++        compare(control.currentZoom, end);
++    }
++
++    function test_frontOnlyFraming() {
++        mouseClick(findChild(control, "zoom4"));
++        control.front = true;
++        wait(300);
++        verify(!findChild(control, "zoom3"));
++        mouseClick(findChild(control, "wideAngle"));
++        compare(control.wide, true);
++        mouseClick(findChild(control, "normalAngle"));
++        compare(control.wide, false);
++        const locked = control.currentZoom;
++        wait(100);
++        compare(control.currentZoom, locked);
++        verify(!findChild(control, "zoomSlider").visible);
++    }
++}
