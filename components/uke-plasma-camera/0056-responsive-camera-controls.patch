@@ -26,7 +26,7 @@ index e251a89..3794929 100644
 +msgid "Could not open the gallery."
 +msgstr "Galeri açılamadı."
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index 8ca4570..c388471 100644
+index 8ca4570..fa8536d 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -19,6 +19,7 @@ set(plasma-camera_SRCS
@@ -37,12 +37,13 @@ index 8ca4570..c388471 100644
      plasmacamera/panoramasession.cpp
      plasmacamera/photofusion.cpp
      plasmacamera/photoquality.cpp
-@@ -144,6 +145,12 @@ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+@@ -144,6 +145,13 @@ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
  install(FILES camerasettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME plasma-camera.kcfg)
  
  if(BUILD_TESTING AND NOT ANDROID)
 +    add_executable(plasma-camera-delivery-test ../tests/previewdelivery.cpp
 +        plasmacamera/stillwriter.cpp plasmacamera/path.cpp)
++    target_compile_options(plasma-camera-delivery-test PRIVATE -fexceptions)
 +    target_include_directories(plasma-camera-delivery-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 +    target_link_libraries(plasma-camera-delivery-test PRIVATE Qt::Gui Qt6::Concurrent Qt6::Multimedia LibExiv2::LibExiv2)
 +    add_test(NAME plasma-camera-delivery COMMAND plasma-camera-delivery-test)
