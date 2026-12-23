@@ -16,7 +16,14 @@ function chart(sensor, ct, index, change = '') {
         const fit = i % 2 === 0;
         const r = (16 + i + index) / 64, g = (12 + i * 13 % 29) / 64, b = (21 + i * 7 % 23) / 64;
         const rgb = change === 'singular' ? [r,r,r] : [r,g,b];
-        const target = !fit && change === 'bad' ? [r * 1.10 - .1 * g, g, b] : [(r+g)/2, (g+b)/2, b];
+        if (!fit && change === 'line') rgb[1] = (r + b) / 2;
+        const target = !fit && change === 'bad' ? [r * 1.10 - .1 * g, g, b] : [(r+rgb[1])/2, (rgb[1]+b)/2, b];
+        if (change === 'leak' && i === 1) {
+            // Reuse the first fitting target under a different measurement and name.
+            const first = rows[2].split(' ').slice(2).map(Number);
+            rgb.splice(0, 3, first[0]+1/1024, first[1], first[2]);
+            target.splice(0, 3, ...first.slice(3));
+        }
         if (change === 'clip') rgb[1] = 1;
         rows.push([fit ? 'fit' : 'holdout', i, ...rgb, ...target].join(' '));
     }
@@ -55,10 +62,11 @@ try {
         run(sensor, 'ct', [...files, files[0]], /duplicate colour temperature/);
         run(sensor, 'copy', [...files, chart(sensor, 3900, 0)], /Repeated chart/);
         run(sensor === rear ? front : rear, 'mix', files, /Mismatched sensor/);
-        for (const [mode, error] of [['singular', /independent color/], ['bad', /held-out/], ['clip', /clipped or duplicate/]])
+        for (const [mode, error] of [['singular', /independent color/], ['bad', /held-out/], ['clip', /clipped or duplicate/],
+            ['line', /Holdout patches/], ['leak', /holdout.*fitting colour/]])
             run(sensor, mode, [...files, chart(sensor,3900,4,mode)], error);
     }
-    console.log('Both sensor profiles and 16 failure cases passed');
+    console.log('Both sensor profiles and 20 failure cases passed');
 } finally {
     rmSync(tmp, {recursive:true, force:true});
 }

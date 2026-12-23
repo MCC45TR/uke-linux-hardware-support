@@ -28,7 +28,8 @@ split patch camera_r camera_g camera_b target_r target_g target_b
 
 Each row has a split (`fit` or `holdout`), a unique patch identifier and six
 numbers strictly between zero and one. Use at least six patches in each
-split. Reserve independent colours for validation before fitting. Supply
+split. Choose different target colours for fitting and validation. Both sets
+must span two independent directions in (red − blue, green − blue). Supply
 the measured charts for one camera at a time.
 
 ```sh

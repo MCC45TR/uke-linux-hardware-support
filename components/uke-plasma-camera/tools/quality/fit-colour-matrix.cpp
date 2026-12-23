@@ -67,34 +67,52 @@ std::vector<Patch> read_chart(std::istream &input) {
     const auto fitting = std::ranges::count_if(patches, [](const auto &patch) { return patch.fit; });
     if (fitting < 6 || patches.size() - static_cast<std::size_t>(fitting) < 6)
         throw std::runtime_error("The chart needs at least six fitting and six independent holdout patches");
+    std::set<Rgb> targets;
+    for (const auto &patch : patches)
+        if (patch.fit)
+            targets.insert(patch.reference);
+    for (const auto &patch : patches)
+        if (!patch.fit && targets.contains(patch.reference))
+            throw std::runtime_error("A holdout patch repeats a fitting colour");
     return patches;
 }
 
 Matrix fit(const std::vector<Patch> &patches) {
     // Each output row sums to one. The fit can correct hue and saturation
     // without changing a neutral provided by the upstream white balance.
-    double xx = 0, xy = 0, yy = 0;
+    struct Directions {
+        double xx = 0, xy = 0, yy = 0;
+
+        double determinant() const { return xx * yy - xy * xy; }
+        bool independent() const {
+            const auto trace = xx + yy;
+            return determinant() > trace * trace * 1e-6;
+        }
+    } fitting, holdout;
     Rgb xz{}, yz{};
     for (const auto &patch : patches) {
-        if (!patch.fit)
-            continue;
         const auto &[r, g, b] = patch.camera;
         const auto x = r - b;
         const auto y = g - b;
-        xx += x * x;
-        xy += x * y;
-        yy += y * y;
+        auto &span = patch.fit ? fitting : holdout;
+        span.xx += x * x;
+        span.xy += x * y;
+        span.yy += y * y;
+        if (!patch.fit)
+            continue;
         for (unsigned int channel = 0; channel < 3; ++channel) {
             const auto z = patch.reference[channel] - b;
             xz[channel] += x * z;
             yz[channel] += y * z;
         }
     }
-    const auto determinant = xx * yy - xy * xy;
-    const auto trace = xx + yy;
-    if (!(determinant > trace * trace * 1e-6))
+    if (!fitting.independent())
         throw std::runtime_error("Fitting patches do not span independent color directions");
+    if (!holdout.independent())
+        throw std::runtime_error("Holdout patches do not span independent color directions");
 
+    const auto determinant = fitting.determinant();
+    const auto &[xx, xy, yy] = fitting;
     Matrix result{};
     for (unsigned int i = 0; i < 3; ++i) {
         auto &[red, green, blue] = result[i];
