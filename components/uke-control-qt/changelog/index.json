@@ -6,6 +6,7 @@
       "date": "2026-12-18",
       "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
       "changes": [
+        "Fixed a Bluetooth controller timeout during suspend and resume on POCO Pad X1.",
         "Linux now reports battery depletion and three PMXR2230 battery alarm states on POCO Pad X1.",
         "POCO Pad X1 sends fewer duplicate battery updates to desktop services while the screen is off.",
         "Read screen-down, motion state (AMD) and gyroscope rotation matrix reports in Uke Control or with ukectl sensors features samples.",
