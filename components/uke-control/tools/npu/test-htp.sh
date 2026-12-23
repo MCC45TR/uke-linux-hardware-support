@@ -15,12 +15,21 @@ STUB
 cat > "$UKE_LLAMA_DIR/bin/llama-cli" <<'STUB'
 #!/usr/bin/env bash
 set -eu
+if [[ ${3:-} == --device && ${4:-} == none ]]; then
+    [[ $1 == -m && $2 == "$UKE_MODEL" && $5 == -ngl && $6 == 0 && $7 == --no-op-offload ]]
+    [[ -z ${ADSP_LIBRARY_PATH:-} && $LD_LIBRARY_PATH == "$UKE_LLAMA_DIR/lib" ]]
+    if [[ $CASE == cpu_leak ]]; then echo "offloaded 1/29 layers to GPU" >&2; fi
+    if [[ $CASE == cpu_wrong ]]; then echo Lyon; else echo Paris; fi
+    exit 0
+fi
 [[ $GGML_HEXAGON_FA_SELECT == 1 && $GGML_HEXAGON_MM_SELECT == 3 ]]
 [[ $ADSP_LIBRARY_PATH == "/usr/lib/dsp/cdsp;$UKE_LLAMA_DIR/lib" ]]
 [[ $1 == -m && $2 == "$UKE_MODEL" ]]
 shift 2
 [[ $* == "--device HTP0 -ngl 99 -t 8 -b 256 -ub 64 -fa on"* ]]
 case $CASE in
+    mixed) echo "load_tensors: offloaded 1/29 layers to GPU" >&2; echo "ggml-hex: HTP0 new session : session-id 1 domain-id 3" >&2 ;;
+    negated) echo "Not Paris"; exit 0 ;;
     cpu) echo Paris; exit 0 ;;
     missing) ;;
     *) echo "ggml-hex: HTP0 new session : session-id 1 domain-id 3" >&2 ;;
@@ -37,6 +46,12 @@ reject() {
     if "$@" >/dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi
 }
 "$run"
+"$run" --compare-cpu
+reject env CASE=cpu_wrong "$run" --compare-cpu
+reject env CASE=cpu_leak "$run" --compare-cpu
+reject env CASE=mixed "$run"
+reject env CASE=negated "$run"
+reject "$run" --unknown
 "$work/qwen-htp.sh" server --port 8181 >/dev/null
 reject env CASE=cpu "$run"
 reject env CASE=missing "$run"

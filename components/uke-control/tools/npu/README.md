@@ -41,7 +41,9 @@ these defaults.
 
 The smoke test checks the b13548 session log, full layer offload and a sample
 answer. It cannot establish numerical accuracy, throughput or absence of
-CPU work. Compare output against a CPU reference before relying on a new
+CPU work. Use `./htp-smoke-test.sh --compare-cpu` to run the same prompt and
+model a second time with device offload disabled. Both answers must contain
+the expected word on a line of its own. Check accuracy separately for a new
 runtime, model or firmware combination. Run `./test-htp.sh` on a development
 host for hardware-independent launcher tests.
 
