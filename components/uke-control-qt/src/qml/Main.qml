@@ -185,6 +185,9 @@ Kirigami.ApplicationWindow {
         isMenu: false
         modal: !root.wideScreen
         drawerOpen: !modal
+        // Kirigami changes drawerOpen internally when a modal drawer closes.
+        // Restore the persistent sidebar after returning to a wide window.
+        onModalChanged: Qt.callLater(() => { drawerOpen = !modal })
         actions: root.navigationActions
     }
     Component { id: areaPage; AreaPage { appWindow: root } }

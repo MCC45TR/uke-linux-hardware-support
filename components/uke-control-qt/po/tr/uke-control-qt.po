@@ -5375,8 +5375,14 @@ msgstr "PC klavyesinin düzenini ayarlayın."
 msgid "Check developer connection options."
 msgstr "Geliştirici bağlantı seçeneklerini inceleyin."
 
-msgid "Install Waydroid with or without Google services, or open it."
-msgstr "Waydroid’i Google hizmetleriyle veya hizmetler olmadan kurun ya da açın."
+msgid "Review options for installing or opening Waydroid."
+msgstr "Waydroid kurulumunu ve açma seçeneklerini inceleyin."
+
+msgid "Open Android applications with Waydroid."
+msgstr "Android uygulamalarını Waydroid ile açın."
+
+msgid "Review charging and data transfer options."
+msgstr "Şarj ve veri aktarımı seçeneklerini inceleyin."
 
 msgid "USB access while locked"
 msgstr "Kilitliyken USB erişimi"
@@ -5479,3 +5485,6 @@ msgstr "Bu profil yalnızca seçili uygulama kapanana kadar geçerlidir. Mevcut 
 
 msgid "One runtime setting is changed after administrator authorization and checked by reading it back. Changes are not saved for the next boot. Memory and storage controls affect the whole system. Desktop power management can subsequently replace frequency settings."
 msgstr "Yönetici onayından sonra tek bir ayar değiştirilir ve doğrulamak için yeniden okunur. Değişiklik yeniden başlatıldığında korunmaz. Bellek ve depolama ayarları tüm sistemi etkiler. Masaüstü güç yönetimi daha sonra hız ayarlarını değiştirebilir."
+
+msgid "Applying charge limits…"
+msgstr "Şarj sınırları uygulanıyor…"

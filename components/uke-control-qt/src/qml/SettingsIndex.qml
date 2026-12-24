@@ -88,7 +88,7 @@ QtObject {
         add(3, "nfc", "nfc etiket ndef")
         add(3, "infrared", "kızılötesi kumanda nec")
         add(3, "usb/developer", "usb geliştirici seri serial", i18n("USB developer mode"), i18n("Check developer connection options."))
-        add(11, "waydroid", "android uygulamaları waydroid google play gapps vanilla", i18n("Android applications"), i18n("Install Waydroid with or without Google services, or open it."), "system-software-install")
+        add(11, "waydroid", "android uygulamaları waydroid google play gapps vanilla", i18n("Android applications"), i18n("Review options for installing or opening Waydroid."), "system-software-install")
         add(11, "fex-apps", "fex x86 kısayol")
         add(11, "local-ai", "yerel yapay zeka gguf llama")
         add(12, "face-unlock", "yüz kilit açma")
