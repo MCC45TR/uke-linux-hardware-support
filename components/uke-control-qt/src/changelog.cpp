@@ -3,6 +3,7 @@
 #include <KLocalizedString>
 #include <QDate>
 #include <QFile>
+#include "changelog-policy.hpp"
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -11,6 +12,11 @@
 namespace uq {
 namespace {
 constexpr qsizetype maxChangelogBytes = 128 * 1024;
+
+// Release text shares one context, separate from commands and settings labels.
+QString releaseText(const QString &source) {
+  return i18nc("release note", source.toUtf8().constData());
+}
 
 QVariantMap readChangelog(const QByteArray &bytes) {
   const std::unique_ptr<char, decltype(&uke_qt_text_drop)> parsed(
@@ -25,7 +31,18 @@ QVariantMap readChangelog(const QByteArray &bytes) {
     for (const auto &entry : entries) {
       auto card = entry.toObject().toVariantMap();
       const auto date = QDate::fromString(card.take("date").toString(), Qt::ISODate);
-      const auto version = card.take("version").toString();
+      const auto version = card.value("version").toString();
+      QStringList source{card.value("title").toString()};
+      card["title"] = releaseText(source.first());
+      auto rows = card.value("rows").toList();
+      for (auto &item : rows) {
+        auto row = item.toMap();
+        source.append(row.value("title").toString());
+        row["title"] = releaseText(source.last());
+        item = row;
+      }
+      card["sourceText"] = source.join(' ');
+      card["rows"] = rows;
       card["message"] = i18n("%1 · %2", version, QLocale().toString(date, QLocale::ShortFormat));
       cards << card;
     }
@@ -63,14 +80,14 @@ void Settings::loadChangelog() {
     if (reply->error()==QNetworkReply::NoError) {
       collect();
       const auto remote=bytes->size()<=maxChangelogBytes ? readChangelog(*bytes) : QVariantMap{};
-      if (!remote.value("entries").toList().isEmpty()) {
-        changelog_["entries"]=remote.value("entries");
-        if (!remote.value("kernel_releases").toList().isEmpty())
-          changelog_["kernel_releases"]=remote.value("kernel_releases");
-        changelogOnline_=true;
+      for (const auto *key : {"entries", "kernel_releases"}) {
+        const auto candidate = remote.value(key).toList();
+        if (!uq::changelog::coversHistory(candidate, changelog_.value(key).toList())) continue;
+        changelog_[key] = candidate;
+        if (QLatin1StringView(key) == QLatin1StringView("entries")) changelogOnline_ = true;
       }
     }
-    changelog_["message"]=changelogOnline_ ? QString() : i18n("Showing the change log included with Uke Control. GitHub could not be read.");
+    changelog_["message"]=changelogOnline_ ? QString() : i18n("Showing the release notes included with Uke Control.");
     reply->deleteLater();
     emit changelogChanged();
   });

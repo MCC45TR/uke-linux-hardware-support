@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Deconectați mai întâi accesoriile USB și opriți sesiunile seriale USB."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Verificați modul afișajului extern și al tastaturii."
+
+msgid "Could not confirm the change."
+msgstr "Nu s-a putut confirma modificarea."
+
+msgid "Charge limits"
+msgstr "Limitele de încărcare a bateriei"
+
+msgid "Apply charge limits"
+msgstr "Aplicarea limitelor de încărcare a bateriei"
+
+msgid "Turbo charging"
+msgstr "Încărcare turbo a bateriei"
+
+msgid "Fast charging"
+msgstr "Încărcare rapidă a bateriei"
+
+msgid "Standard charging"
+msgstr "Încărcarea normală a bateriei"
+
+msgid "Trickle charging"
+msgstr "Încărcarea bateriei cu curent redus"
+
+msgid "Charging speed unknown"
+msgstr "Viteza de încărcare a bateriei este necunoscută"
+
+msgid "Fully charged"
+msgstr "Încărcat deplin"
+
+msgid "On battery"
+msgstr "Pe baterie"
+
+msgid "Not charging"
+msgstr "Nu se încarcă"
+
+msgid "Charging mode unavailable"
+msgstr "Modul de încărcare a bateriei este indisponibil"
+
+msgid "Start at %1"
+msgstr "Începe la %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Oprește la %1"
+
+msgid "Night charging"
+msgstr "Încărcare nocturnă a bateriei"
+
+msgid "Finish charging by"
+msgstr "Terminaţi încărcarea până la"
+
+msgid "Set a manual finish time"
+msgstr "Setarea unei ore de terminare manuală"
+
+msgid "Hour"
+msgstr "Oră"
+
+msgid "Minute"
+msgstr "Minute"
+
+msgid "Use this time"
+msgstr "Foloseste acest timp"
+
+msgid "Use alarm"
+msgstr "Folosește alarma"
+
+msgid "Learn"
+msgstr "Învață"
+
+msgid "Target time %1"
+msgstr "Ora ţintă %1"
+
+msgid "Uses your charging history."
+msgstr "Folosește istoricul de încărcare."
+
+msgid "Next alarm %1"
+msgstr "Următoarea alarmă %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Nu există alarmă în următoarele 12 ore. Folosind istoricul de încărcare."
+
+msgid "Flashlight"
+msgstr "Lanternă"
+
+msgid "Off"
+msgstr "Oprit"
+
+msgid "Low"
+msgstr "Mic"
+
+msgid "High"
+msgstr "Ridicat"
+
+msgid "Automatic rotation"
+msgstr "Rotație automată a ecranului"
+
+msgid "Only in tablet mode"
+msgstr "Numai în modul tabletă"
+
+msgid "Automatic brightness"
+msgstr "Reglare automată a luminozităţii"
+
+msgid "Dim"
+msgstr "Niciuna"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Luminos"
+
+msgid "Automatic brightness profile"
+msgstr "Profil automat de luminozitate"
+
+msgid "Another brightness change is pending."
+msgstr "O altă schimbare de luminozitate este în așteptare."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Profilurile de luminozitate nu sunt disponibile."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Reglaţi balanţa de alb în funcţie de lumina ambientală"
+
+msgid "True Tone strength"
+msgstr "Intensitatea True Tone"
+
+msgid "Cool"
+msgstr "Cool"
+
+msgid "Manual warmth"
+msgstr "Căldură manuală"
+
+msgid "Warm"
+msgstr "Cald"
+
+msgid "Reset warmth"
+msgstr "Resetați căldura"
+
+msgid "Wet touch filter"
+msgstr "Filtru Wet Touch"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Indisponibil"
+
+msgid "Variable refresh rate"
+msgstr "Rata de reîmprospătare variabilă"
+
+msgid "Automatic"
+msgstr "Automat"
+
+msgid "Always"
+msgstr "Întotdeauna"
+
+msgid "Minimum VRR"
+msgstr "VRR minimă"
+
+msgid "Live change unavailable"
+msgstr "Schimbare live indisponibilă"
+
+msgid "Minimum VRR in Hz"
+msgstr "VRR minim în Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB de date"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Când este dezactivat, USB încarcă doar tableta."
+
+msgid "Block new USB devices when locked"
+msgstr "Blochează dispozitive USB noi atunci când sunt blocate"
+
+msgid "USB serial (developer)"
+msgstr "Serial USB (dezvoltator)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Conectaţi un computer în modul Dispozitiv USB pentru a începe o sesiune serială."
+
+msgid "Disconnect Miracast"
+msgstr "Deconectarea dispozitivului Miracast"
+
+msgid "Stop searching"
+msgstr "Opriți căutarea"
+
+msgid "Find Miracast displays"
+msgstr "Găsirea afișajelor Miracast"
+
+msgid "Searching for displays…"
+msgstr "Se caută afișaje…"
+
+msgid "Send desktop"
+msgstr "Trimite desktopul"
+
+msgid "Send media"
+msgstr "Trimiteți media"
+
+msgid "Extend desktop"
+msgstr "Extinde desktopul"
+
+msgid "Share a player window and system audio"
+msgstr "Partajarea unei ferestre de player și a sunetului sistemului"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Alege un afișaj, apoi un fișier audio sau video local."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Utilizați ecranul tabletei ca tastatură"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Salvați-vă munca și deconectați-vă din Plasma.Autentificați-vă pentru a utiliza tastatura și touchpad-ul actualizat."
+
+msgid "Disable fast cores during sleep"
+msgstr "Dezactivați nucleele rapide în timpul somnului"
+
+msgid "Pogo keyboard connected"
+msgstr "Tastatura Pogo conectată"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen conectat"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Încărcare, lanternă, afișaj și USB"

@@ -2,6 +2,15 @@
   "schema": "org.uke.control.changelog.v1",
   "kernel_releases": [
     {
+      "version": "7.3.9 → 7.4.0",
+      "date": "2026-12-24",
+      "summary": "Camera capture and DisplayPort playback on POCO Pad X1",
+      "changes": [
+        "Capture packed RAW10 through V4L2 at 4208 × 3120 on the rear camera and 3280 × 2460 on the front camera.",
+        "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz."
+      ]
+    },
+    {
       "version": "7.3.8 → 7.3.9",
       "date": "2026-12-18",
       "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
@@ -21,7 +30,8 @@
         "Switch from Performance to Power Saver in KDE Plasma while a Vulkan app is running on POCO Pad X1.",
         "Compare full charge capacity with design capacity on POCO Pad X1 using the read-only uke_capacity_soh_bp battery attribute (10000 = 100%).",
         "Set separate backlight wake and sleep times on POCO Pad X1 with ukectl display fade.",
-        "Keep HLG colour information when encoding and decoding HEVC Main 10 video with the hardware codec and updated GStreamer on POCO Pad X1."
+        "Keep HLG colour information when encoding and decoding HEVC Main 10 video with the hardware codec and updated GStreamer on POCO Pad X1.",
+        "Applications that use the compressed audio device can now play 48 kHz stereo AAC-LC (ADTS) and FLAC through the audio DSP."
       ]
     },
     {
@@ -97,13 +107,33 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.101.0",
+      "date": "2026-12-24",
+      "summary": "Searchable release notes and more interface languages",
+      "changes": [
+        "Open System and updates, then What’s new. Search by version or keyword and show older releases without leaving the page.",
+        "Read application and kernel changes separately. The bundled history stays available offline and when the online copy is older.",
+        "Uke Control and the Plasma widget use your desktop language where a translation is available. Untranslated messages appear in English."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.100.0",
       "date": "2026-12-24",
       "summary": "Quick access and searchable settings",
       "changes": [
-        "Open charge limits, brightness, USB or the on-screen keyboard from Overview.",
-        "Find screen gestures and external displays under Display and lights. Manage USB lock protection and disk encryption under Security.",
-        "Search for individual settings, including keyboard options and Android applications, with Ctrl+K."
+        "Open charge limits, screen brightness, USB or the on-screen keyboard from the four shortcuts in Overview.",
+        "Browse eleven categories under Device, Access and applications, and Management. Widening the window restores the sidebar.",
+        "Find screen gestures and external displays under Display and lights. Open Security to review USB access while locked, face unlock and disk encryption.",
+        "Press Ctrl+K to find a setting. Press Alt+Left to return to your search and the selected result.",
+        "Open pending software updates from Overview. Use System and updates to review boot options and read release notes."
+      ]
+    },
+    {
+      "version": "Uke Control 3.107.3",
+      "date": "2026-12-24",
+      "summary": "Audio playback after startup",
+      "changes": [
+        "On POCO Pad X1, compatible applications can play 48 kHz stereo AAC-LC (ADTS) and FLAC through the audio DSP after startup is approved."
       ]
     },
     {
@@ -115,11 +145,107 @@
       ]
     },
     {
+      "version": "Uke Control 3.107.2",
+      "date": "2026-12-23",
+      "summary": "Startup without optional audio modules",
+      "changes": [
+        "The tablet can finish starting even when the optional audio processor is unavailable."
+      ]
+    },
+    {
+      "version": "Uke Control 3.107.1",
+      "date": "2026-12-23",
+      "summary": "Audio service readiness",
+      "changes": [
+        "The audio service checks that the required DSP resources are available before it starts."
+      ]
+    },
+    {
+      "version": "Uke Control 3.106.1",
+      "date": "2026-12-23",
+      "summary": "Sound card identification",
+      "changes": [
+        "Restore sound card detection on earlier 7.3.9 kernels."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.99.1",
       "date": "2026-12-22",
       "summary": "Lift to wake with the display off",
       "changes": [
         "Allow lift to wake when the built-in screen powers down. The lock screen stays locked."
+      ]
+    },
+    {
+      "version": "Uke Control 3.105.1",
+      "date": "2026-12-22",
+      "summary": "Desktop microphone and camera sources",
+      "changes": [
+        "The desktop session now loads the adaptive microphone and both camera sources by default."
+      ]
+    },
+    {
+      "version": "Uke Control 3.105.0",
+      "date": "2026-12-22",
+      "summary": "Recovery language",
+      "changes": [
+        "Uke Recovery follows your desktop language. Run ukectl recovery locale to check which language is selected."
+      ]
+    },
+    {
+      "version": "Uke Control 3.104.0",
+      "date": "2026-12-22",
+      "summary": "Microphone processing for calls",
+      "changes": [
+        "Use adaptive microphone processing and choose between front and rear video inputs."
+      ]
+    },
+    {
+      "version": "Uke Control 3.103.0",
+      "date": "2026-12-22",
+      "summary": "Update progress in the terminal",
+      "changes": [
+        "Follow repository checks, downloads and verification. Review package changes grouped by action before you confirm."
+      ]
+    },
+    {
+      "version": "Uke Control 3.102.0",
+      "date": "2026-12-22",
+      "summary": "External monitor brightness",
+      "changes": [
+        "Automatic brightness on supported monitors follows the tablet position and cover. When both sensors are covered, the last brightness level is kept."
+      ]
+    },
+    {
+      "version": "Uke Control 3.101.0",
+      "date": "2026-12-22",
+      "summary": "Incomplete kernel updates",
+      "changes": [
+        "Other eligible updates can proceed while Uke Control waits for a matching set of kernel packages."
+      ]
+    },
+    {
+      "version": "Uke Control 3.100.0",
+      "date": "2026-12-22",
+      "summary": "Interrupted downloads",
+      "changes": [
+        "The updater waits briefly for other package managers and retries interrupted downloads once."
+      ]
+    },
+    {
+      "version": "Uke Control 3.99.0",
+      "date": "2026-12-22",
+      "summary": "Repository repair",
+      "changes": [
+        "Use update repair to preview or repair Uke repositories. Package exclusions are preserved during migration to Dev."
+      ]
+    },
+    {
+      "version": "Uke Control 3.98.1",
+      "date": "2026-12-22",
+      "summary": "Fedora Rawhide update checks",
+      "changes": [
+        "Check for updates on desktop and mobile editions of Fedora Rawhide. Migration to Dev recognizes the earlier Unstable repository."
       ]
     },
     {
@@ -239,6 +365,14 @@
       ]
     },
     {
+      "version": "Uke Control Qt 1.91.1",
+      "date": "2026-12-20",
+      "summary": "Face unlock during setup",
+      "changes": [
+        "Face setup keeps its touch controls large enough to tap as you move between account setup pages."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.91.0",
       "date": "2026-12-20",
       "summary": "Motion and proximity controls",
@@ -254,6 +388,14 @@
         "Keep the setup window fullscreen and move its wizard card above the on-screen keyboard.",
         "Choose from 30 optional apps and follow download and installation progress.",
         "See recovery-password strength and request verified boot approval when the current slot and fallback are ready."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.90.1",
+      "date": "2026-12-19",
+      "summary": "More room for the setup keyboard",
+      "changes": [
+        "The setup window stays full screen. The setup card moves above the on-screen keyboard so you can still see the fields you are editing."
       ]
     },
     {
@@ -394,7 +536,9 @@
       "version": "Uke Control Qt 1.82.1",
       "date": "2026-12-16",
       "summary": "Plasma panel resizing",
-      "changes": ["Keep the automatic rotation menu stable as the panel changes width."]
+      "changes": [
+        "Keep the automatic rotation menu stable as the panel changes width."
+      ]
     },
     {
       "version": "Uke Control Qt 1.82.0",
@@ -545,6 +689,14 @@
       ]
     },
     {
+      "version": "Uke Control 3.78.0",
+      "date": "2026-12-12",
+      "summary": "Notification light on GNOME and Plasma",
+      "changes": [
+        "Choose the light colour, brightness, duration and pattern. The service sleeps between events."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.70.0",
       "date": "2026-12-11",
       "summary": "Manage the on-screen keyboard in Uke Control",
@@ -690,6 +842,32 @@
       "changes": [
         "Choose an installed Flatpak application and branch when creating a Mesa shader cache shortcut.",
         "Choose the cache size and keep separate caches across graphics runtime updates."
+      ]
+    },
+    {
+      "version": "Uke Control 3.60.0",
+      "date": "2026-12-11",
+      "summary": "Automatic GPU recording and shared PCM",
+      "changes": [
+        "Use GPU conversion automatically when recording a display or window to a file. If GPU conversion cannot start, recording can switch to CPU conversion without reopening the source chooser.",
+        "Share audio buffers automatically with compatible PipeWire sources."
+      ]
+    },
+    {
+      "version": "Uke Control 3.59.0",
+      "date": "2026-12-11",
+      "summary": "GPU display recording and shared audio buffers",
+      "changes": [
+        "Use --screen-conversion gpu to record either display through Iris while both outputs are enabled.",
+        "Use --audio-buffers shared to record from a compatible PipeWire source with shared PCM buffers."
+      ]
+    },
+    {
+      "version": "Uke Control 3.55.2",
+      "date": "2026-12-10",
+      "summary": "Restore Bluetooth after a restart",
+      "changes": [
+        "Select Restore previous status in Plasma to keep the Bluetooth power setting after a normal restart."
       ]
     },
     {
@@ -986,6 +1164,14 @@
       "summary": "Copy NFC tag contents",
       "changes": [
         "Copy text from an NFC tag or review a web address before copying it."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.20.0",
+      "date": "2026-12-03",
+      "summary": "Copy NFC text and links",
+      "changes": [
+        "Copy the text shown for an NFC tag or copy a web address after reviewing it."
       ]
     },
     {
@@ -1536,6 +1722,30 @@
       ]
     },
     {
+      "version": "Uke Control Qt 1.7.11",
+      "date": "2026-11-30",
+      "summary": "Waydroid installation status",
+      "changes": [
+        "The Android applications page uses the Rust client to start installation and check its progress."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.10",
+      "date": "2026-11-30",
+      "summary": "Battery history readings",
+      "changes": [
+        "The battery chart now processes readings in Rust and limits the number of samples it loads."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.9",
+      "date": "2026-11-30",
+      "summary": "Desktop icons",
+      "changes": [
+        "The application uses your desktop icon theme to choose the icons for each action."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.7.8",
       "date": "2026-11-30",
       "summary": "Shared Rust settings client",
@@ -1552,6 +1762,54 @@
       "changes": [
         "Let speaker provisioning finish before making the internal sound card available to the audio session.",
         "Keep Plasma display settings and adaptive refresh in a UTF-8 locale when they query or change screen settings."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.7",
+      "date": "2026-11-30",
+      "summary": "Release note handling",
+      "changes": [
+        "The Rust reader checks the release notes before the application displays them."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.6",
+      "date": "2026-11-30",
+      "summary": "Processor and graphics controls",
+      "changes": [
+        "Review supported CPU and GPU frequencies before requesting a change through the Rust client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.5",
+      "date": "2026-11-30",
+      "summary": "Reviewed terminal actions",
+      "changes": [
+        "The action catalog and the terminal now use the same Rust client to run requests you have reviewed."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.4",
+      "date": "2026-11-30",
+      "summary": "Background readings",
+      "changes": [
+        "Background readings and the preview of a requested change now use the same Control client."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.7.3",
+      "date": "2026-11-30",
+      "summary": "Device settings and software updates",
+      "changes": [
+        "The Rust client handles wet touchscreen settings, kernel readings and package operations."
+      ]
+    },
+    {
+      "version": "Uke Control 3.1.0",
+      "date": "2026-11-30",
+      "summary": "Screen recording orientation",
+      "changes": [
+        "Rotate or mirror a screen recording through the Qualcomm Iris encoder."
       ]
     },
     {
@@ -1600,6 +1858,14 @@
       ]
     },
     {
+      "version": "Uke Control Qt 1.7.1",
+      "date": "2026-11-28",
+      "summary": "USB developer sessions",
+      "changes": [
+        "Uke Control checks the connected USB device before starting a developer session and reports its own build version."
+      ]
+    },
+    {
       "version": "Uke Control 1.6.0-22",
       "date": "2026-11-27",
       "summary": "Related controls in one place",
@@ -1607,6 +1873,62 @@
         "Find charge thresholds, battery health, and battery history on one page.",
         "Manage USB accessories and external displays together.",
         "Try the notification light with a live colour preview."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.6.0",
+      "date": "2026-11-05",
+      "summary": "Resource usage and application profiles",
+      "changes": [
+        "Inspect memory pressure, disk activity and processor usage. Review resource limits for an application and check the values reported after a change."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.5.0",
+      "date": "2026-11-05",
+      "summary": "Android applications on the tablet",
+      "changes": [
+        "Choose Waydroid with or without Google services. Follow installation progress and open Android applications from Uke Control."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.4.0",
+      "date": "2026-11-05",
+      "summary": "Processor and sensor graphs",
+      "changes": [
+        "View CPU, GPU and sensor readings next to their controls in Senemos Kernel Manager. Only frequencies reported by the device can be requested."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.3.0",
+      "date": "2026-11-04",
+      "summary": "Dock, charging and NFC information",
+      "changes": [
+        "Inspect the connected dock and charging settings. Start an NFC read to view information from a tag."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.2.0",
+      "date": "2026-11-04",
+      "summary": "Battery history and grouped settings",
+      "changes": [
+        "Review battery history from UPower and use the settings tiles to find related controls."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.1.0",
+      "date": "2026-11-04",
+      "summary": "Navigation by task",
+      "changes": [
+        "Browse settings by task or filter the action catalog. Review requested changes before applying them."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.0.0",
+      "date": "2026-11-01",
+      "summary": "First Qt interface",
+      "changes": [
+        "Inspect the tablet and review requests in the native Qt application using the Breeze style."
       ]
     }
   ]

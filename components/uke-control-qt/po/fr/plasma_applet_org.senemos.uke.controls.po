@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Déconnectez les accessoires USB et arrêtez d'abord les sessions USB série."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Vérifiez le mode d'affichage externe et de clavier."
+
+msgid "Could not confirm the change."
+msgstr "Impossible de confirmer le changement."
+
+msgid "Charge limits"
+msgstr "Limites de charge"
+
+msgid "Apply charge limits"
+msgstr "Appliquer les limites de charge"
+
+msgid "Turbo charging"
+msgstr "Chargement de la batterie Turbo"
+
+msgid "Fast charging"
+msgstr "Charge rapide de la batterie"
+
+msgid "Standard charging"
+msgstr "Chargement normal de la batterie"
+
+msgid "Trickle charging"
+msgstr "Charge d’entretien"
+
+msgid "Charging speed unknown"
+msgstr "La vitesse de charge de la batterie est inconnue"
+
+msgid "Fully charged"
+msgstr "Batterie entièrement chargée"
+
+msgid "On battery"
+msgstr "Sur batterie"
+
+msgid "Not charging"
+msgstr "N'est pas en charge"
+
+msgid "Charging mode unavailable"
+msgstr "Le mode de chargement de la batterie est indisponible"
+
+msgid "Start at %1"
+msgstr "Démarrer à %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Arrêter à %1"
+
+msgid "Night charging"
+msgstr "Chargement de batterie de nuit"
+
+msgid "Finish charging by"
+msgstr "Terminer la charge par"
+
+msgid "Set a manual finish time"
+msgstr "Définir une heure de fin manuelle"
+
+msgid "Hour"
+msgstr "Heure"
+
+msgid "Minute"
+msgstr "Minute"
+
+msgid "Use this time"
+msgstr "Utilisez ce temps"
+
+msgid "Use alarm"
+msgstr "Utiliser l'alarme"
+
+msgid "Learn"
+msgstr "Apprendre"
+
+msgid "Target time %1"
+msgstr "Heure cible %1"
+
+msgid "Uses your charging history."
+msgstr "Utilise votre historique de charge."
+
+msgid "Next alarm %1"
+msgstr "Alarme suivante %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Aucune alarme dans les 12 prochaines heures. Utilisation de l'historique de charge."
+
+msgid "Flashlight"
+msgstr "Lampe de poche"
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "Low"
+msgstr "Faible"
+
+msgid "High"
+msgstr "Haute"
+
+msgid "Automatic rotation"
+msgstr "Rotation automatique"
+
+msgid "Only in tablet mode"
+msgstr "Uniquement en mode tablette"
+
+msgid "Automatic brightness"
+msgstr "Luminosité automatique"
+
+msgid "Dim"
+msgstr "Dim"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Bright"
+
+msgid "Automatic brightness profile"
+msgstr "Profil de luminosité automatique"
+
+msgid "Another brightness change is pending."
+msgstr "Un autre changement de luminosité est en attente."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Les profils de luminosité ne sont pas disponibles."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Réglage de la balance des blancs en fonction de la lumière ambiante"
+
+msgid "True Tone strength"
+msgstr "Force True Tone"
+
+msgid "Cool"
+msgstr "Cool"
+
+msgid "Manual warmth"
+msgstr "Chauffage manuel"
+
+msgid "Warm"
+msgstr "Warm"
+
+msgid "Reset warmth"
+msgstr "Réinitialiser la chaleur"
+
+msgid "Wet touch filter"
+msgstr "Filtre Wet touch"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Indisponible"
+
+msgid "Variable refresh rate"
+msgstr "Fréquence de rafraîchissement variable"
+
+msgid "Automatic"
+msgstr "Automatique"
+
+msgid "Always"
+msgstr "Toujours"
+
+msgid "Minimum VRR"
+msgstr "VRR minimum"
+
+msgid "Live change unavailable"
+msgstr "Changement en direct indisponible"
+
+msgid "Minimum VRR in Hz"
+msgstr "VRR minimal en Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "Données USB"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Lorsque désactivé, USB ne charge que la tablette."
+
+msgid "Block new USB devices when locked"
+msgstr "Bloquer les nouveaux périphériques USB lorsqu'ils sont verrouillés"
+
+msgid "USB serial (developer)"
+msgstr "USB série (développeur)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Connectez un ordinateur en mode périphérique USB pour démarrer une session série."
+
+msgid "Disconnect Miracast"
+msgstr "Déconnecter Miracast"
+
+msgid "Stop searching"
+msgstr "Arrêtez de chercher"
+
+msgid "Find Miracast displays"
+msgstr "Trouver des écrans Miracast"
+
+msgid "Searching for displays…"
+msgstr "Recherche d'affichages…"
+
+msgid "Send desktop"
+msgstr "Envoyer le bureau"
+
+msgid "Send media"
+msgstr "Envoyer des médias"
+
+msgid "Extend desktop"
+msgstr "Extender desktop"
+
+msgid "Share a player window and system audio"
+msgstr "Partager une fenêtre de lecteur et l'audio du système"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Choisissez un affichage, puis un fichier audio ou vidéo local."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Utilisez l'écran de la tablette comme clavier"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Sauvegardez votre travail et déconnectez-vous de Plasma, puis reconnectez- vous pour utiliser le clavier et le pavé tactile mis à jour."
+
+msgid "Disable fast cores during sleep"
+msgstr "Désactiver les cœurs rapides pendant le sommeil"
+
+msgid "Pogo keyboard connected"
+msgstr "Clavier Pogo connecté"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen connecté"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Chargement, lampe de poche, affichage et USB"

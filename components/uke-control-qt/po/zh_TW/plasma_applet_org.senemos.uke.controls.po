@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "首先拔下 USB 附件並停止 USB 串行會話。"
+
+msgid "Check the external display and keyboard mode."
+msgstr "檢查外部顯示器和鍵盤模式。"
+
+msgid "Could not confirm the change."
+msgstr "未能確認更改。"
+
+msgid "Charge limits"
+msgstr "電池充電限制"
+
+msgid "Apply charge limits"
+msgstr "實施電池充電限制"
+
+msgid "Turbo charging"
+msgstr "渦輪充電"
+
+msgid "Fast charging"
+msgstr "快速充電"
+
+msgid "Standard charging"
+msgstr "正常的電池充電"
+
+msgid "Trickle charging"
+msgstr "涓流充電"
+
+msgid "Charging speed unknown"
+msgstr "電池充電速度不明"
+
+msgid "Fully charged"
+msgstr "已充飽"
+
+msgid "On battery"
+msgstr "電池供電"
+
+msgid "Not charging"
+msgstr "未充電"
+
+msgid "Charging mode unavailable"
+msgstr "電池充電模式不可用"
+
+msgid "Start at %1"
+msgstr "開始於 %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "停止在 %1"
+
+msgid "Night charging"
+msgstr "夜間充電"
+
+msgid "Finish charging by"
+msgstr "完成充電"
+
+msgid "Set a manual finish time"
+msgstr "設定手動結束時間"
+
+msgid "Hour"
+msgstr "小時"
+
+msgid "Minute"
+msgstr "分鐘"
+
+msgid "Use this time"
+msgstr "利用這段時間"
+
+msgid "Use alarm"
+msgstr "使用警報"
+
+msgid "Learn"
+msgstr "學習"
+
+msgid "Target time %1"
+msgstr "目標時間 %1"
+
+msgid "Uses your charging history."
+msgstr "使用你的充電歷史"
+
+msgid "Next alarm %1"
+msgstr "下一個警報 %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "12小時內不會有警報使用充電記錄"
+
+msgid "Flashlight"
+msgstr "手電筒"
+
+msgid "Off"
+msgstr "關閉"
+
+msgid "Low"
+msgstr "低"
+
+msgid "High"
+msgstr "高"
+
+msgid "Automatic rotation"
+msgstr "自動旋轉"
+
+msgid "Only in tablet mode"
+msgstr "只在平板電腦模式下"
+
+msgid "Automatic brightness"
+msgstr "自動亮度"
+
+msgid "Dim"
+msgstr "沒有"
+
+msgid "Normal"
+msgstr "普通"
+
+msgid "Bright"
+msgstr "明亮"
+
+msgid "Automatic brightness profile"
+msgstr "自動亮度配置文件"
+
+msgid "Another brightness change is pending."
+msgstr "另一個亮度變化正在等待。"
+
+msgid "Brightness profiles are unavailable."
+msgstr "亮度檔案不存在"
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "根據環境光調整白平衡"
+
+msgid "True Tone strength"
+msgstr "True Tone · 強度"
+
+msgid "Cool"
+msgstr "很酷"
+
+msgid "Manual warmth"
+msgstr "手動加熱"
+
+msgid "Warm"
+msgstr "溫暖"
+
+msgid "Reset warmth"
+msgstr "重新設定溫度"
+
+msgid "Wet touch filter"
+msgstr "濕觸感過濾器"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "無法使用"
+
+msgid "Variable refresh rate"
+msgstr "可變刷新率"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Always"
+msgstr "總是"
+
+msgid "Minimum VRR"
+msgstr "最小的VRR"
+
+msgid "Live change unavailable"
+msgstr "實時更改不可用"
+
+msgid "Minimum VRR in Hz"
+msgstr "最小 VRR 以 Hz 表示"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB 資料"
+
+msgid "When off, USB only charges the tablet."
+msgstr "當關閉時，USB只會為平板電腦充電。"
+
+msgid "Block new USB devices when locked"
+msgstr "鎖定時阻止新的 USB 裝置"
+
+msgid "USB serial (developer)"
+msgstr "USB 串行 (開發者)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "使用 USB 裝置模式連接電腦以開始串行會話。"
+
+msgid "Disconnect Miracast"
+msgstr "斷開 Miracast 連接"
+
+msgid "Stop searching"
+msgstr "停止尋找"
+
+msgid "Find Miracast displays"
+msgstr "查找 Miracast 顯示器"
+
+msgid "Searching for displays…"
+msgstr "搜尋顯示器…"
+
+msgid "Send desktop"
+msgstr "發送桌面"
+
+msgid "Send media"
+msgstr "發送媒體"
+
+msgid "Extend desktop"
+msgstr "擴展桌面"
+
+msgid "Share a player window and system audio"
+msgstr "共享播放器窗口和系統音頻"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "選擇顯示器，然後選擇本地音頻或視頻文件。"
+
+msgid "Use tablet screen as keyboard"
+msgstr "使用平板電腦螢幕作為鍵盤"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "保存你的工作並退出 Plasma。 再次登入以使用更新的鍵盤和觸控板。"
+
+msgid "Disable fast cores during sleep"
+msgstr "睡眠時禁用快速核心"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo 鍵盤已連接"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen 已連接"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "充電、 手電筒、 顯示器和 USB"

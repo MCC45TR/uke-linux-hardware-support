@@ -43,13 +43,13 @@ fn cards(records: &Value, kernel: bool) -> Vec<Value> {
         }
         let rows: Vec<_> = record["changes"].as_array().into_iter().flatten()
             .map(|change| label(change, 240)).filter(|description| !description.is_empty())
-            .take(8).map(|description| json!({"title": description, "value": ""})).collect();
-        if rows.is_empty() || (kernel && !versions.insert(version.clone())) {
+            .take(64).map(|description| json!({"title": description, "value": ""})).collect();
+        if rows.is_empty() || !versions.insert(version.clone()) {
             return None;
         }
         Some(json!({"key": format!("{version}-{date}"), "title": summary,
                     "version": version, "date": date.to_string(), "rows": rows, "previewCount": 3}))
-    }).take(24).collect()
+    }).take(if kernel { 32 } else { 512 }).collect()
 }
 
 fn read(bytes: &[u8]) -> Option<Value> {
@@ -75,6 +75,28 @@ pub unsafe extern "C" fn uke_qt_read_changelog(data: *const u8, length: usize) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_full_shipped_history_and_all_rows() {
+        let source: Value = serde_json::from_str(include_str!("../../changelog/index.json")).unwrap();
+        let report = read(include_bytes!("../../changelog/index.json")).unwrap();
+        for key in ["entries", "kernel_releases"] {
+            let input = source[key].as_array().unwrap();
+            let output = report[key].as_array().unwrap();
+            assert_eq!(input.len(), output.len());
+            for (entry, card) in input.iter().zip(output) {
+                assert_eq!(entry["version"], card["version"]);
+                assert_eq!(entry["summary"], card["title"]);
+                let changes = entry["changes"].as_array().unwrap();
+                let rows = card["rows"].as_array().unwrap();
+                assert_eq!(changes.len(), rows.len());
+                for (change, row) in changes.iter().zip(rows) {
+                    assert_eq!(change, &row["title"]);
+                }
+            }
+        }
+        assert!(read(&vec![b' '; MAX_BYTES + 1]).is_none());
+    }
 
     #[test]
     fn keeps_one_card_per_valid_kernel_transition() {

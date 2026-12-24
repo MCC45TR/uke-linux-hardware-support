@@ -2,6 +2,7 @@
 #include "../src/face-enrollment-preview.hpp"
 #include "../src/face-preview-wire.hpp"
 #include "../src/bridge.hpp"
+#include "../src/changelog-policy.hpp"
 #include "../src/cpu-boost-shortcut.hpp"
 #include "../src/theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
@@ -116,6 +117,18 @@ private slots:
     })").object();
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
   }
+  void staleReleaseFeedsCannotReplaceTheBundledHistory() {
+    const QVariant newer = QVariantMap{{"version", "Uke Control Qt 1.101.0"}};
+    const QVariant current = QVariantMap{{"version", "Uke Control Qt 1.100.0"}};
+    const QVariant previous = QVariantMap{{"version", "Uke Control Qt 1.99.2"}};
+    const QVariantList bundled{current, previous};
+    QVERIFY(!uq::changelog::coversHistory({}, bundled));
+    QVERIFY(!uq::changelog::coversHistory({previous, current}, bundled));
+    QVERIFY(!uq::changelog::coversHistory({newer, previous}, bundled));
+    QVERIFY(uq::changelog::coversHistory(bundled, bundled));
+    QVERIFY(uq::changelog::coversHistory({newer, current, previous}, bundled));
+  }
+
   void keyboardPreferencesAreReadOnlyInSimulation() {
     Bridge bridge(fixture, false);
     QVERIFY(bridge.simulation());

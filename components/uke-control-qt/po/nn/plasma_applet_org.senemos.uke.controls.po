@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: nn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Kopla frå USB-tilbehøret og stopp serielle USB-øktar først."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Sjekk ekstern skjerm og tastaturmodus."
+
+msgid "Could not confirm the change."
+msgstr "Klarte ikkje stadfesta endringa."
+
+msgid "Charge limits"
+msgstr "Grenser for batterilading"
+
+msgid "Apply charge limits"
+msgstr "Bruk batteriladingsgrenser"
+
+msgid "Turbo charging"
+msgstr "Turbo batterilading"
+
+msgid "Fast charging"
+msgstr "Snøgg batterilading"
+
+msgid "Standard charging"
+msgstr "Normal batterilading"
+
+msgid "Trickle charging"
+msgstr "Lading av batteri med låg straum"
+
+msgid "Charging speed unknown"
+msgstr "Batteriladefarten er ukjend"
+
+msgid "Fully charged"
+msgstr "Fullt opplada"
+
+msgid "On battery"
+msgstr "På batteri"
+
+msgid "Not charging"
+msgstr "Ladar ikkje"
+
+msgid "Charging mode unavailable"
+msgstr "Batterilademodus er ikkje tilgjengeleg"
+
+msgid "Start at %1"
+msgstr "Start ved %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Stopp ved %1"
+
+msgid "Night charging"
+msgstr "Batterilading om natta"
+
+msgid "Finish charging by"
+msgstr "Slutt lading før"
+
+msgid "Set a manual finish time"
+msgstr "Vel ein manuell sluttid"
+
+msgid "Hour"
+msgstr "Time"
+
+msgid "Minute"
+msgstr "minutt"
+
+msgid "Use this time"
+msgstr "Bruk denne tida"
+
+msgid "Use alarm"
+msgstr "Bruk alarm"
+
+msgid "Learn"
+msgstr "Lær"
+
+msgid "Target time %1"
+msgstr "Måltid %1"
+
+msgid "Uses your charging history."
+msgstr "Brukar ladehistorikken din."
+
+msgid "Next alarm %1"
+msgstr "Neste alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Ingen alarm i løpet av dei neste 12 timane. Brukar ladehistorikk."
+
+msgid "Flashlight"
+msgstr "Lommelykt"
+
+msgid "Off"
+msgstr "Av"
+
+msgid "Low"
+msgstr "Låg"
+
+msgid "High"
+msgstr "Høg"
+
+msgid "Automatic rotation"
+msgstr "Automatisk rotering"
+
+msgid "Only in tablet mode"
+msgstr "Berre i nettbrettmodus"
+
+msgid "Automatic brightness"
+msgstr "Automatisk lysstyrke"
+
+msgid "Dim"
+msgstr "Ingen"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Lys"
+
+msgid "Automatic brightness profile"
+msgstr "Automatisk lysstyrkeprofil"
+
+msgid "Another brightness change is pending."
+msgstr "Ein annan lysstyrkeendring er i ferd med å verta utført."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Lysstyrkeprofilar er ikkje tilgjengelege."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Juster kvitbalansen til lyset i omgjevnadene"
+
+msgid "True Tone strength"
+msgstr "True Tone-styrke"
+
+msgid "Cool"
+msgstr "Kul"
+
+msgid "Manual warmth"
+msgstr "Manuell varme"
+
+msgid "Warm"
+msgstr "Varm"
+
+msgid "Reset warmth"
+msgstr "Tilbakestill varme"
+
+msgid "Wet touch filter"
+msgstr "Filter for våt touch"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Ikkje tilgjengeleg"
+
+msgid "Variable refresh rate"
+msgstr "Variabel oppdateringsfrekvens"
+
+msgid "Automatic"
+msgstr "Automatisk"
+
+msgid "Always"
+msgstr "Alltid"
+
+msgid "Minimum VRR"
+msgstr "Minste VRR"
+
+msgid "Live change unavailable"
+msgstr "Live-endring ikkje tilgjengeleg"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minste VRR i Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB- data"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Når av, ladar USB berre nettbrettet."
+
+msgid "Block new USB devices when locked"
+msgstr "Blokker nye USB-einingar når dei er låste"
+
+msgid "USB serial (developer)"
+msgstr "USB- seriell (utviklar)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Kopla til ein datamaskin i USB-einingsmodus for å starta ei seriell økt."
+
+msgid "Disconnect Miracast"
+msgstr "Kopla frå Miracast"
+
+msgid "Stop searching"
+msgstr "Stopp søk"
+
+msgid "Find Miracast displays"
+msgstr "Finn Miracast-skjermer"
+
+msgid "Searching for displays…"
+msgstr "Søkjer etter skjermar…"
+
+msgid "Send desktop"
+msgstr "Send skrivebord"
+
+msgid "Send media"
+msgstr "Send media"
+
+msgid "Extend desktop"
+msgstr "Utvid skrivebordet"
+
+msgid "Share a player window and system audio"
+msgstr "Del eit spelarvindauge og systemlyd"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Vel ein skjerm, og så ei lokal lyd- eller videofil."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Bruk nettbrettskjermen som tastatur"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Lagra arbeidet ditt og logg ut av Plasma. Logg inn igjen for å bruka det oppdaterte tastaturet og styreplata."
+
+msgid "Disable fast cores during sleep"
+msgstr "Slå av raske kjerner under kvilemodus"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo-tastatur kopla til"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen tilkopla"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Lading, lommelykt, skjerm og USB"

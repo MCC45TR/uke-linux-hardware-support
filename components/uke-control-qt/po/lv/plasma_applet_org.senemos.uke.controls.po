@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Vispirms atvienojiet USB piederumus un pārtrauciet USB seriālās sesijas."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Pārbaudiet ārējā displeja un tastatūras režīmu."
+
+msgid "Could not confirm the change."
+msgstr "Nevar apstiprināt izmaiņas."
+
+msgid "Charge limits"
+msgstr "Akumulatora uzlādes ierobežojumi"
+
+msgid "Apply charge limits"
+msgstr "Akumulatora uzlādes ierobežojumu piemērošana"
+
+msgid "Turbo charging"
+msgstr "Turbo akumulatora uzlāde"
+
+msgid "Fast charging"
+msgstr "Ātra akumulatora uzlāde"
+
+msgid "Standard charging"
+msgstr "Normāla akumulatora uzlāde"
+
+msgid "Trickle charging"
+msgstr "Akumulatora uzlāde ar zemu strāvu"
+
+msgid "Charging speed unknown"
+msgstr "Akumulatora uzlādes ātrums nav zināms"
+
+msgid "Fully charged"
+msgstr "Pilnībā uzlādēta"
+
+msgid "On battery"
+msgstr "Darbojas ar akumulatoru"
+
+msgid "Not charging"
+msgstr "Nelādē"
+
+msgid "Charging mode unavailable"
+msgstr "Akumulatora uzlādes režīms nav pieejams"
+
+msgid "Start at %1"
+msgstr "Sākt pie %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Apturēt pie %1"
+
+msgid "Night charging"
+msgstr "Akumulatora uzlāde naktī"
+
+msgid "Finish charging by"
+msgstr "Pabeidziet uzlādi līdz"
+
+msgid "Set a manual finish time"
+msgstr "Manuāla beigu laika iestatīšana"
+
+msgid "Hour"
+msgstr "Stunda"
+
+msgid "Minute"
+msgstr "minūte"
+
+msgid "Use this time"
+msgstr "Izmantojiet šo laiku"
+
+msgid "Use alarm"
+msgstr "Izmantot modinātāju"
+
+msgid "Learn"
+msgstr "Mācīties"
+
+msgid "Target time %1"
+msgstr "Mērķa laiks %1"
+
+msgid "Uses your charging history."
+msgstr "Izmanto jūsu uzlādes vēsturi."
+
+msgid "Next alarm %1"
+msgstr "Nākamais atgādinājums %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Nākamajās 12 stundās nav trauksmes signāla. Izmantojot uzlādes vēsturi."
+
+msgid "Flashlight"
+msgstr "Lukturītis"
+
+msgid "Off"
+msgstr "Izslēgta"
+
+msgid "Low"
+msgstr "Zems"
+
+msgid "High"
+msgstr "Augsta"
+
+msgid "Automatic rotation"
+msgstr "Automātiskā rotācija"
+
+msgid "Only in tablet mode"
+msgstr "Tikai planšetdatora režīmā"
+
+msgid "Automatic brightness"
+msgstr "Automātiskais spilgtums"
+
+msgid "Dim"
+msgstr "Nav"
+
+msgid "Normal"
+msgstr "Normāls"
+
+msgid "Bright"
+msgstr "Spilgti"
+
+msgid "Automatic brightness profile"
+msgstr "Automātiskais spilgtuma profils"
+
+msgid "Another brightness change is pending."
+msgstr "Vēl viena spilgtuma maiņa gaida."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Spilgtuma profili nav pieejami."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Baltās krāsas balansa pielāgošana apkārtējam apgaismojumam"
+
+msgid "True Tone strength"
+msgstr "True Tone stiprums"
+
+msgid "Cool"
+msgstr "Atdzesēt"
+
+msgid "Manual warmth"
+msgstr "Manuāla siltuma regulēšana"
+
+msgid "Warm"
+msgstr "Silts"
+
+msgid "Reset warmth"
+msgstr "Atiestatīt siltumu"
+
+msgid "Wet touch filter"
+msgstr "Wet touch filtrs"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Nav pieejams"
+
+msgid "Variable refresh rate"
+msgstr "Mainīgs atsvaidzes ātrums"
+
+msgid "Automatic"
+msgstr "Automātiski"
+
+msgid "Always"
+msgstr "Vienmēr"
+
+msgid "Minimum VRR"
+msgstr "Minimālais VRR"
+
+msgid "Live change unavailable"
+msgstr "Tiešsaistes izmaiņas nav pieejamas"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minimālā VRR frekvence Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB datu nesējs"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Kad USB ir izslēgts, planšetdators tiek tikai uzlādēts."
+
+msgid "Block new USB devices when locked"
+msgstr "Bloķēt jaunas USB ierīces, kad bloķēts"
+
+msgid "USB serial (developer)"
+msgstr "USB seriālais (izstrādātājs)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Pievienojiet datoru USB ierīces režīmā, lai sāktu seriālo sesiju."
+
+msgid "Disconnect Miracast"
+msgstr "Atvienot Miracast"
+
+msgid "Stop searching"
+msgstr "Pārtraukt meklēšanu"
+
+msgid "Find Miracast displays"
+msgstr "Miracast displeju atrašana"
+
+msgid "Searching for displays…"
+msgstr "Meklē displejus…"
+
+msgid "Send desktop"
+msgstr "Sūtīt darbvirsmu"
+
+msgid "Send media"
+msgstr "Sūtīt multivides failu"
+
+msgid "Extend desktop"
+msgstr "Paplašināt darbvirsmu"
+
+msgid "Share a player window and system audio"
+msgstr "Atskaņotāja loga un sistēmas audio koplietošana"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Izvēlieties displeju un pēc tam lokālo audio vai video failu."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Izmantojiet planšetdatora ekrānu kā tastatūru"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Saglabājiet savu darbu un iziet no Plasma. Piesakieties atkal, lai izmantotu atjaunināto tastatūru un skārienpaliktni."
+
+msgid "Disable fast cores during sleep"
+msgstr "Atspējot ātrus kodolus miega laikā"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo tastatūra pievienota"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen savienojums"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Uzlāde, lukturītis, displejs un USB"

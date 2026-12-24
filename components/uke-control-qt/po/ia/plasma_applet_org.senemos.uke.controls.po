@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: ia\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Disconnecte le accessorios USB e termina primo le sessiones serial USB."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Verifica le schermo externe e le modo de claviero."
+
+msgid "Could not confirm the change."
+msgstr "Impossibile confirmar le modification."
+
+msgid "Charge limits"
+msgstr "Limites de carga"
+
+msgid "Apply charge limits"
+msgstr "Applicar le limites de carga"
+
+msgid "Turbo charging"
+msgstr "Carga turbo"
+
+msgid "Fast charging"
+msgstr "Carga rapide"
+
+msgid "Standard charging"
+msgstr "Carga normal"
+
+msgid "Trickle charging"
+msgstr "Carga de mantenentia"
+
+msgid "Charging speed unknown"
+msgstr "Velocitate de carga incognite"
+
+msgid "Fully charged"
+msgstr "Completemente cargate"
+
+msgid "On battery"
+msgstr "Sur batteria"
+
+msgid "Not charging"
+msgstr "Non in carga"
+
+msgid "Charging mode unavailable"
+msgstr "Modo de carga indisponibile"
+
+msgid "Start at %1"
+msgstr "Comenciar a %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Stoppar a %1"
+
+msgid "Night charging"
+msgstr "Carga nocturne"
+
+msgid "Finish charging by"
+msgstr "Completar le carga ante"
+
+msgid "Set a manual finish time"
+msgstr "Fixar manualmente le hora de fin"
+
+msgid "Hour"
+msgstr "Hora"
+
+msgid "Minute"
+msgstr "Minuta"
+
+msgid "Use this time"
+msgstr "Usar iste hora"
+
+msgid "Use alarm"
+msgstr "Usar le alarma"
+
+msgid "Learn"
+msgstr "Apprender"
+
+msgid "Target time %1"
+msgstr "Hora previste %1"
+
+msgid "Uses your charging history."
+msgstr "Usa tu historia de carga."
+
+msgid "Next alarm %1"
+msgstr "Proxime alarma %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Necun alarma in le proxime 12 horas. Le historia de carga es usate."
+
+msgid "Flashlight"
+msgstr "Lampa de tasca"
+
+msgid "Off"
+msgstr "Disactivate"
+
+msgid "Low"
+msgstr "Basse"
+
+msgid "High"
+msgstr "Alte"
+
+msgid "Automatic rotation"
+msgstr "Rotation automatic"
+
+msgid "Only in tablet mode"
+msgstr "Solmente in modo tabletta"
+
+msgid "Automatic brightness"
+msgstr "Luminositate automatic"
+
+msgid "Dim"
+msgstr "Tenue"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Luminose"
+
+msgid "Automatic brightness profile"
+msgstr "Profilo de luminositate automatic"
+
+msgid "Another brightness change is pending."
+msgstr "Un altere cambio de luminositate es pendente."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Le profilos de luminositate non es disponibile."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Adaptar le balancia del blanco al lumine ambiental"
+
+msgid "True Tone strength"
+msgstr "Intensitate de True Tone"
+
+msgid "Cool"
+msgstr "Frigide"
+
+msgid "Manual warmth"
+msgstr "Calor manual"
+
+msgid "Warm"
+msgstr "Calide"
+
+msgid "Reset warmth"
+msgstr "Restabilir le calor"
+
+msgid "Wet touch filter"
+msgstr "Filtro de toccos con humiditate"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Indisponibile"
+
+msgid "Variable refresh rate"
+msgstr "Frequentia de refrescamento variabile"
+
+msgid "Automatic"
+msgstr "Automatic"
+
+msgid "Always"
+msgstr "Sempre"
+
+msgid "Minimum VRR"
+msgstr "VRR minime"
+
+msgid "Live change unavailable"
+msgstr "Cambio immediate indisponibile"
+
+msgid "Minimum VRR in Hz"
+msgstr "VRR minime in Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "Datos USB"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Si disactivate, USB solmente carga le tabletta."
+
+msgid "Block new USB devices when locked"
+msgstr "Blocar nove dispositivos USB quando le schermo es blocate"
+
+msgid "USB serial (developer)"
+msgstr "USB serial (disveloppator)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Connecte un computator in modo dispositivo USB pro iniciar un session serial."
+
+msgid "Disconnect Miracast"
+msgstr "Disconnecter Miracast"
+
+msgid "Stop searching"
+msgstr "Stoppar le recerca"
+
+msgid "Find Miracast displays"
+msgstr "Cercar schermos Miracast"
+
+msgid "Searching for displays…"
+msgstr "Recerca de schermos…"
+
+msgid "Send desktop"
+msgstr "Inviar le scriptorio"
+
+msgid "Send media"
+msgstr "Inviar multimedia"
+
+msgid "Extend desktop"
+msgstr "Extender le scriptorio"
+
+msgid "Share a player window and system audio"
+msgstr "Compartir un fenestra del lector e le audio del systema"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Selige un schermo e postea un file local de audio o video."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Usar le schermo del tabletta como claviero"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Salve tu travalio e termina le session de Plasma. Reconnecte te pro usar le claviero e le pannello tactile actualisate."
+
+msgid "Disable fast cores during sleep"
+msgstr "Disactivar le nucleos rapide durante le suspension"
+
+msgid "Pogo keyboard connected"
+msgstr "Claviero Pogo connectite"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen connectite"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Carga, lampa, schermo e USB"

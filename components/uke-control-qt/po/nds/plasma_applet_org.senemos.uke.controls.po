@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: nds\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Treck eerst de USB-Reedschappen af un maak de seriellen USB-Törns to."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Dat gifft en Reeg vun Tasten un Tastenknütten."
+
+msgid "Could not confirm the change."
+msgstr "De Ännern sünd nich bestätigt worrn."
+
+msgid "Charge limits"
+msgstr "Laadgrenzen"
+
+msgid "Apply charge limits"
+msgstr "Laadgrenzen bruken"
+
+msgid "Turbo charging"
+msgstr "Turbo-Opladen"
+
+msgid "Fast charging"
+msgstr "Batterie-Lade-Steed"
+
+msgid "Standard charging"
+msgstr "Normale Batterie"
+
+msgid "Trickle charging"
+msgstr "Erhollen vun de Laad"
+
+msgid "Charging speed unknown"
+msgstr "De Hööftrull speelt de unbekannte Schauspelersche."
+
+msgid "Fully charged"
+msgstr "Fullen"
+
+msgid "On battery"
+msgstr "Batterie"
+
+msgid "Not charging"
+msgstr "Nicht laden"
+
+msgid "Charging mode unavailable"
+msgstr "Batterieladen is nich möglich"
+
+msgid "Start at %1"
+msgstr "Starten bi %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Stoppen bi %1"
+
+msgid "Night charging"
+msgstr "Johrhunnert Batterien boot."
+
+msgid "Finish charging by"
+msgstr "Laden afsluuten"
+
+msgid "Set a manual finish time"
+msgstr "Enne vun de Sekunn"
+
+msgid "Hour"
+msgstr "Stünn"
+
+msgid "Minute"
+msgstr "Minuut"
+
+msgid "Use this time"
+msgstr "De Tiet is"
+
+msgid "Use alarm"
+msgstr "Alarm verwenden"
+
+msgid "Learn"
+msgstr "Lehr"
+
+msgid "Target time %1"
+msgstr "Datum un Tiet %1"
+
+msgid "Uses your charging history."
+msgstr "Dat weer de Historie vun de Kark."
+
+msgid "Next alarm %1"
+msgstr "Nächst Alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Keen Alarm in de nächsten 12 Stünnen. Laden vun de Historie warrt bruukt."
+
+msgid "Flashlight"
+msgstr "Lichtjahr"
+
+msgid "Off"
+msgstr "Ut"
+
+msgid "Low"
+msgstr "Lüüd"
+
+msgid "High"
+msgstr "Hooch"
+
+msgid "Automatic rotation"
+msgstr "Automatisch Rotatschoon"
+
+msgid "Only in tablet mode"
+msgstr "Bloots in’n Tablettbedrief"
+
+msgid "Automatic brightness"
+msgstr "Automatisch Helligkeit"
+
+msgid "Dim"
+msgstr "Nee"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Bright"
+msgstr "Licht"
+
+msgid "Automatic brightness profile"
+msgstr "Profil för automaatsche Helligkeit"
+
+msgid "Another brightness change is pending."
+msgstr "De Sitt vun de Verwalten is in Ängsjö."
+
+msgid "Brightness profiles are unavailable."
+msgstr "De Sitt vun de Verwalten is in Unna."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Wittbalanceeren anpassen an dat ümgeven Licht"
+
+msgid "True Tone strength"
+msgstr "True Tone Stärke"
+
+msgid "Cool"
+msgstr "Cool"
+
+msgid "Manual warmth"
+msgstr "Warmt vun Hand"
+
+msgid "Warm"
+msgstr "Warm"
+
+msgid "Reset warmth"
+msgstr "Warms weert"
+
+msgid "Wet touch filter"
+msgstr "Filter för naat Anrögen"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Nich verföögbor"
+
+msgid "Variable refresh rate"
+msgstr "Variabel Frequenz"
+
+msgid "Automatic"
+msgstr "Automaatsch"
+
+msgid "Always"
+msgstr "Immer"
+
+msgid "Minimum VRR"
+msgstr "MinimumVRR"
+
+msgid "Live change unavailable"
+msgstr "Live-Ännern nich verfügbar"
+
+msgid "Minimum VRR in Hz"
+msgstr "MinimumVRR inHz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB-Daten"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Wenn dat utmaakt is, laadt USB bloots dat Tablett op."
+
+msgid "Block new USB devices when locked"
+msgstr "Neue USB-Geräte blockeeren, wenn se sperrt sünd"
+
+msgid "USB serial (developer)"
+msgstr "Seriell USB (Programmschriever)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "De Reekner warrt in’n USB-Modus an’n Computer anslaten un de Serien-Session warrt anfungen."
+
+msgid "Disconnect Miracast"
+msgstr "Miracast-Verbinnen"
+
+msgid "Stop searching"
+msgstr "Suchen anhollen"
+
+msgid "Find Miracast displays"
+msgstr "Miracast Anzeigen söken"
+
+msgid "Searching for displays…"
+msgstr "Suchen na Anzeigen…"
+
+msgid "Send desktop"
+msgstr "Desktop senden"
+
+msgid "Send media"
+msgstr "Media senden"
+
+msgid "Extend desktop"
+msgstr "Desktop vergröttern"
+
+msgid "Share a player window and system audio"
+msgstr "Deelt en Player-Fenster un System-Audio"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Dat gifft ok en Video- un Audio-Anbo."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Tablet-Bildschirm as Tastatur verwenden"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Speel de Arbeit torüch un melde dich vun Plasma af. Meld dich wedder an, um de aktualiseerte Tastatur un dat Touchpad to bruken."
+
+msgid "Disable fast cores during sleep"
+msgstr "De sünd in de Tiet vun de Slacht bi Stood tostannen kamen."
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo-Tastatur ansloten"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen is verbunnen"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Dat gifft en Reeg vun Funken, de en USB-Anschluß hebbt."

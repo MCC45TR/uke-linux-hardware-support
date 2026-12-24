@@ -1,0 +1,457 @@
+# SPDX-License-Identifier: MIT
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: tok\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n == 0 ? 0 : n == 1 ? 1 : n == 2 ? 2 : 3;\n"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "%1 bit"
+msgstr "%1 bit"
+
+msgid "Unavailable"
+msgstr "lon ala"
+
+msgid "Off"
+msgstr "weka"
+
+msgid "Low"
+msgstr "lili"
+
+msgid "High"
+msgstr "suli"
+
+msgid "%1 · %2"
+msgstr "%1 · %2"
+
+msgid "Showing the release notes included with Uke Control."
+msgstr "mi pana e lipu ante pi Uke Control lon ilo ni."
+
+msgid "Normal"
+msgstr "meso"
+
+msgid "Disabled"
+msgstr "kepeken ala"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Error"
+msgstr "pakala"
+
+msgid "Automatic"
+msgstr "tan ilo"
+
+msgid "%1 ms"
+msgstr "%1 ms"
+
+msgid "RAM"
+msgstr "RAM"
+
+msgid "Orientation"
+msgstr "sewi anu anpa anu seme"
+
+msgid "Yes"
+msgstr "ni li pona tawa mi"
+
+msgctxt "percentage"
+msgid "%1%"
+msgstr "%1%"
+
+msgctxt "temperature in Celsius"
+msgid "%1 °C"
+msgstr "%1 °C"
+
+msgid "HVDCP 2.0"
+msgstr "HVDCP 2.0"
+
+msgid "HVDCP 3.0"
+msgstr "HVDCP 3.0"
+
+msgid "HVDCP 3.5"
+msgstr "HVDCP 3.5"
+
+msgid "HVDCP 3.0 Class B"
+msgstr "HVDCP 3.0 Class B"
+
+msgid "Overview"
+msgstr "lukin ale"
+
+msgid "Battery and charging"
+msgstr "poki wawa en pana wawa"
+
+msgid "Display and lights"
+msgstr "supa sitelen en suno"
+
+msgid "Connections"
+msgstr "wan ilo"
+
+msgid "Sound and video"
+msgstr "kalama en sitelen tawa"
+
+msgid "System and updates"
+msgstr "nasin ilo en ante sin"
+
+msgid "Performance and sensors"
+msgstr "wawa en ilo pilin"
+
+msgid "Information"
+msgstr "sona pona"
+
+msgid "Flashlight"
+msgstr "ilo suno"
+
+msgid "USB connection"
+msgstr "wan USB"
+
+msgid "Face unlock"
+msgstr "open kepeken sinpin"
+
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgid "Dolby Vision and Dolby Atmos"
+msgstr "Dolby Vision · Dolby Atmos"
+
+msgid "Storage"
+msgstr "poki sona"
+
+msgid "Software updates"
+msgstr "ante sin pi ilo lili"
+
+msgid "What’s new"
+msgstr "ijo sin"
+
+msgid "Read about changes in Uke Control and kernel releases."
+msgstr "o lukin e ante pi Uke Control e ante pi lawa ilo."
+
+msgid "Kernel and boot"
+msgstr "lawa ilo en open"
+
+msgid "Device information"
+msgstr "sona ilo"
+
+msgid "About Uke Control"
+msgstr "sona pi Uke Control"
+
+msgid "System errors"
+msgstr "pakala ilo"
+
+msgctxt "Voltage and current"
+msgid "%1 V · %2 A"
+msgstr "%1 V · %2 A"
+
+msgctxt "Power in watts"
+msgid "%1 W"
+msgstr "%1 W"
+
+msgid "Automatic brightness"
+msgstr "suno tan ilo"
+
+msgid "Automatic rotation"
+msgstr "ante sike tan ilo"
+
+msgid "Name"
+msgstr "nimi"
+
+msgid "Description"
+msgstr "sitelen"
+
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "External display"
+msgstr "supa sitelen ante"
+
+msgid "Failed"
+msgstr "pakala"
+
+msgctxt "before and after report"
+msgid "%1 → %2"
+msgstr "%1 → %2"
+
+msgctxt "diagnostic label and value on a line of copied text"
+msgid "%1 — %2"
+msgstr "%1 — %2"
+
+msgid "Uke Control"
+msgstr "Uke Control"
+
+msgid "Search settings"
+msgstr "o alasa e nasin ilo"
+
+msgid "Updates"
+msgstr "ante sin"
+
+msgid "Startup"
+msgstr "open"
+
+msgid "About"
+msgstr "sona ilo"
+
+msgid "Senemos Kernel Manager"
+msgstr "Senemos Kernel Manager"
+
+msgid "You can only view settings in this session."
+msgstr "tenpo ni la sina ken lukin taso e nasin ilo."
+
+msgid "Quick access"
+msgstr "open kepeken tenpo lili"
+
+msgid "Review charging and data transfer options."
+msgstr "o lukin e nasin pi pana wawa e nasin pi pana sona."
+
+msgid "Charge only"
+msgstr "pana wawa taso"
+
+msgid "Pending updates"
+msgstr "ante sin awen"
+
+msgid "Fedora"
+msgstr "Fedora"
+
+msgid "Android"
+msgstr "Android"
+
+msgid "Expert tools"
+msgstr "ilo pi jan sona"
+
+msgid "Search expert tools"
+msgstr "o alasa lon ilo pi jan sona"
+
+msgid "Search by version or keyword"
+msgstr "o alasa kepeken nanpa ante anu nimi"
+
+msgid "Search release notes"
+msgstr "o alasa lon lipu ante"
+
+msgid "No matching releases"
+msgstr "ante ni li lon ala"
+
+msgid "Clear search"
+msgstr "o weka e alasa"
+
+msgid "Uke Control changes"
+msgstr "ante pi Uke Control"
+
+msgid "Show older releases"
+msgstr "o pana e ante pini"
+
+msgid "Kernel changes"
+msgstr "ante pi lawa ilo"
+
+msgctxt "charging threshold name and percentage"
+msgid "%1, %2"
+msgstr "%1, %2"
+
+msgid "Screen brightness"
+msgstr "suno pi supa sitelen"
+
+msgid "Wireless display"
+msgstr "supa sitelen pi linja ala"
+
+msgid "Extend desktop"
+msgstr "o suli e supa pali"
+
+msgid "Stop searching"
+msgstr "o pini e alasa"
+
+msgid "Find Miracast displays"
+msgstr "o alasa e ilo sitelen Miracast"
+
+msgid "Wet touch filter"
+msgstr "o weka e pilin telo"
+
+msgid "Always"
+msgstr "lon tenpo ale"
+
+msgid "Only in tablet mode"
+msgstr "lon nasin pi ilo supa taso"
+
+msgid "Adjust white balance to ambient light"
+msgstr "o ante e walo kepeken suno lon poka"
+
+msgid "Settings"
+msgstr "nasin ilo"
+
+msgid "Videos (*.mkv *.webm *.mp4 *.mov *.MKV *.WEBM *.MP4 *.MOV)"
+msgstr "Videos (*.mkv *.webm *.mp4 *.mov *.MKV *.WEBM *.MP4 *.MOV)"
+
+msgid "Matroska (*.mkv)"
+msgstr "Matroska (*.mkv)"
+
+msgid "WebM (*.webm)"
+msgstr "WebM (*.webm)"
+
+msgid "MKV (VP9)"
+msgstr "MKV (VP9)"
+
+msgid "WebM (VP9)"
+msgstr "WebM (VP9)"
+
+msgid "MKV (Iris H.264)"
+msgstr "MKV (Iris H.264)"
+
+msgctxt "measurement label and value for screen readers"
+msgid "%1, %2"
+msgstr "%1, %2"
+
+msgid "Hide details"
+msgstr "o len e sona ante"
+
+msgid "Show details"
+msgstr "o pana e sona ante"
+
+msgid "Text reports (*.txt)"
+msgstr "Text reports (*.txt)"
+
+msgid "Keyboard and touchpad"
+msgstr "ilo sitelen luka en supa pilin"
+
+msgid "On-screen keyboard"
+msgstr "ilo sitelen lon supa"
+
+msgid "Appearance"
+msgstr "nasin lukin"
+
+msgid "Touchpad"
+msgstr "supa pilin"
+
+msgid "Unknown"
+msgstr "kule pi sona ala"
+
+msgid "Configure"
+msgstr "o ante e lawa"
+
+msgid "GGUF models (*.gguf *.GGUF)"
+msgstr "GGUF models (*.gguf *.GGUF)"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "Adreno Vulkan"
+msgstr "Adreno Vulkan"
+
+msgid "F16"
+msgstr "F16"
+
+msgid "Q8"
+msgstr "Q8"
+
+msgid "Refresh"
+msgstr "o alasa sin"
+
+msgid "Stop"
+msgstr "o pini"
+
+msgid "Start"
+msgstr "o open"
+
+msgid "Text files (*.txt)"
+msgstr "Text files (*.txt)"
+
+msgid "Access denied"
+msgstr "sina ken ala lukin e lipu"
+
+msgid "Device"
+msgstr "ilo"
+
+msgid "Access and applications"
+msgstr "nasin open en ilo lili"
+
+msgid "Management"
+msgstr "lawa"
+
+msgid "Applications"
+msgstr "ilo lili"
+
+msgid "Security"
+msgstr "awen"
+
+msgid "Diagnostics and maintenance"
+msgstr "alasa pakala en pona ilo"
+
+msgid "Charge limits"
+msgstr "nanpa pi pana wawa"
+
+msgid "Choose when charging starts and stops."
+msgstr "o anu e tenpo open e tenpo pini pi pana wawa."
+
+msgid "Night charging"
+msgstr "pana wawa lon tenpo pimeja"
+
+msgid "Adjust brightness manually or use ambient light."
+msgstr "o ante e suno kepeken luka anu suno lon poka."
+
+msgid "Colors"
+msgstr "kule"
+
+msgid "Screen gestures"
+msgstr "tawa pi supa sitelen"
+
+msgid "Choose when the keyboard appears."
+msgstr "o anu e tenpo pi kama lon pi ilo sitelen luka."
+
+msgid "Android applications"
+msgstr "ilo lili Android"
+
+msgid "USB access while locked"
+msgstr "USB lon tenpo awen"
+
+msgid "Disk encryption"
+msgstr "len pi poki sona"
+
+msgid "Startup system"
+msgstr "nasin open"
+
+msgid "Charging, keyboard, external display…"
+msgstr "pana wawa, ilo sitelen luka, supa sitelen ante…"
+
+msgid "No matching settings"
+msgstr "nasin ilo ni li lon ala"
+
+msgid "Flatpak"
+msgstr "poki Lapaku"
+
+msgctxt "setting and its selected value"
+msgid "%1 · %2"
+msgstr "%1 · %2"
+
+msgid "Waydroid"
+msgstr "Waydroid"
+
+msgctxt "release note"
+msgid "Searchable release notes and more interface languages"
+msgstr "alasa lon lipu ante en toki sin"
+
+msgctxt "release note"
+msgid "Open System and updates, then What’s new. Search by version or keyword and show older releases without leaving the page."
+msgstr "o open e nasin ilo en ante sin. o open e ijo sin. o alasa kepeken nanpa ante anu nimi. o lukin e ante pini lon lipu sama."
+
+msgctxt "release note"
+msgid "Read application and kernel changes separately. The bundled history stays available offline and when the online copy is older."
+msgstr "ante ilo en ante pi lawa ilo li lon kulupu ante. linja sona li lon ala anu lipu ona li majuna la sina ken lukin e lipu pi ilo ni."
+
+msgctxt "release note"
+msgid "Uke Control and the Plasma widget use your desktop language where a translation is available. Untranslated messages appear in English."
+msgstr "Uke Control en ilo Plasma li kepeken toki sina. toki sina li lon ala la ona li kepeken toki Inli."
+
+msgctxt "release note"
+msgid "Quick access and searchable settings"
+msgstr "open wawa en alasa pi nasin ilo"
+
+msgctxt "release note"
+msgid "Screen gestures"
+msgstr "tawa pi supa sitelen"
+
+msgctxt "release note"
+msgid "Face unlock"
+msgstr "open kepeken sinpin"
