@@ -2,6 +2,15 @@
   "schema": "org.uke.control.changelog.v1",
   "kernel_releases": [
     {
+      "version": "7.3.9 → 7.4.0",
+      "date": "2026-12-24",
+      "summary": "Camera capture and DisplayPort playback on POCO Pad X1",
+      "changes": [
+        "Capture packed RAW10 through V4L2 at 4208 × 3120 on the rear camera and 3280 × 2460 on the front camera.",
+        "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz."
+      ]
+    },
+    {
       "version": "7.3.8 → 7.3.9",
       "date": "2026-12-18",
       "summary": "Control motion sensors, inspect battery data, switch power profiles, adjust the backlight and preserve HLG in HEVC video",
