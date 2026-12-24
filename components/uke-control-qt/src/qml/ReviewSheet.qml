@@ -33,7 +33,7 @@ FormCard.FormCardDialog {
     SafeText {
         visible: (backend.review.warning || "").length > 0
         icon.name: themeIcons.names["dialog-warning"]
-        text: i18n("Access & effects")
+        text: i18n("Access and effects")
         description: backend.review.warning || ""
     }
     FormCard.FormTextFieldDelegate {
@@ -59,7 +59,7 @@ FormCard.FormCardDialog {
         Accessible.name: text
         text: i18n("Command details")
         icon.name: themeIcons.names["document-properties"]
-        Accessible.description: exact.visible ? "Arguments expanded" : "Arguments collapsed"
+        Accessible.description: exact.visible ? i18n("Details expanded") : i18n("Details collapsed")
         onClicked: exact.visible = !exact.visible
     }
     SafeText {
@@ -71,8 +71,8 @@ FormCard.FormCardDialog {
     FormCard.FormButtonDelegate {
         Accessible.name: text
         objectName: backend.review.inApp ? "applyReviewedChargingThresholds" : "launchTerminal"
-        text: backend.review.inApp ? i18n("Apply thresholds") : i18n("Continue in terminal")
-        description: backend.review.inApp ? i18n("Apply the two reviewed percentages together.")
+        text: backend.review.inApp ? i18n("Apply both limits") : i18n("Continue in terminal")
+        description: backend.review.inApp ? i18n("The start and stop percentages will change together.")
             : i18n("The terminal requests any required authentication and shows the operation's result.")
         icon.name: themeIcons.names[backend.review.inApp ? "dialog-ok-apply" : "utilities-terminal"]
         enabled: !(backend.review.blocked || false) && consent.checked && confirmation.text === (backend.review.token || "")

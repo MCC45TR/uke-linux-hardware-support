@@ -515,16 +515,18 @@ void Bridge::prepare(const Plan &request) {
       fixture_.enabled || (readOnly_ && request.effect != Effect::read);
   QString warning;
   if (request.effect == Effect::maintenance)
-    warning = "Maintenance can modify storage or prepare reboot. Preserve "
+    warning = i18n("Maintenance can modify storage or prepare reboot. Preserve "
               "backups and the documented recovery route. Existing backend "
-              "approvals remain required.";
+              "approvals remain required.");
   if (request.effect == Effect::publish)
-    warning = "This publishes externally. Review the generated summary and "
-              "exact repository before continuing.";
+    warning = i18n("This publishes externally. Review the generated summary and "
+              "exact repository before continuing.");
   const bool inApp = request.action_id == "charge.thresholds";
-  if (request.access == Access::root)
+  if (request.access == Access::root) {
+    if (!warning.isEmpty()) warning += QLatin1Char(' ');
     warning += inApp ? i18n("Administrator authentication is required to apply both thresholds.")
                      : i18n("Administrator authentication may be requested in the terminal.");
+  }
   review_ = {
       {"read", request.effect == Effect::read},
       {"inApp", inApp},
@@ -537,8 +539,8 @@ void Bridge::prepare(const Plan &request) {
       {"blocked", blocked},
       {"reason",
        fixture_.enabled
-           ? "Simulation: all real commands and terminal handoffs are blocked."
-           : "Read-only session: this change is blocked."},
+           ? i18n("Simulation: all real commands and terminal handoffs are blocked.")
+           : i18n("Read-only session: this change is blocked.")},
       {"warning", warning},
       {"command", safe(request.command)}};
   emit reviewChanged();

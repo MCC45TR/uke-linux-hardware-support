@@ -8,6 +8,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 TileGrid {
     id: panel
     required property var settings
+    property bool encryptionOnly: false
     readonly property var partitions: settings.linuxPartitions
     readonly property var rootVolume: partitions.find(part => part.root)
     readonly property var disk: settings.diskEncryption
@@ -16,7 +17,7 @@ TileGrid {
                                       && (encrypted || rootVolume.filesystem === "ext4")
     property bool offered: false
     function offerSetup() {
-        if (!offered && disk.setup && available && !encrypted) {
+        if (!encryptionOnly && !offered && disk.setup && available && !encrypted) {
             offered = true
             encryption.open()
         }
@@ -24,8 +25,10 @@ TileGrid {
     Component.onCompleted: Qt.callLater(offerSetup)
     onAvailableChanged: Qt.callLater(offerSetup)
     minimumTileWidth: Kirigami.Units.gridUnit * 24
+    maximumColumns: 1
 
     SettingsSection {
+        visible: !panel.encryptionOnly
         heading: i18n("Linux partitions")
         SafeText {
             visible: panel.partitions.length === 0
@@ -45,7 +48,8 @@ TileGrid {
         }
     }
     SettingsSection {
-        heading: i18n("Storage encryption")
+        visible: panel.encryptionOnly
+        heading: i18n("Disk encryption")
         SafeText {
             text: !panel.rootVolume ? i18n("Root encryption status is unavailable.") :
                   panel.encrypted ? i18n("The running system uses LUKS.") :
@@ -60,7 +64,7 @@ TileGrid {
         FormCard.FormButtonDelegate {
             objectName: "storageEncryption"
             text: panel.encrypted ? i18n("Decrypt") : i18n("Encrypt")
-            enabled: panel.available && !panel.disk.busy
+            enabled: panel.encryptionOnly && panel.available && !panel.disk.busy
             icon.name: themeIcons.names["security-high"]
             onClicked: encryption.open()
         }

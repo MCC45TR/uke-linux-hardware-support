@@ -78,6 +78,24 @@ TestCase {
         appWindow: test
     }
 
+    function test_routedSections() {
+        fake.requests = []
+        fake.desktopDisplay = fake.status(true, false, false)
+        fake.scanRequests = 0
+        const controls = {
+            brightness: "screenBrightness", wireless: "findMiracast", touch: "wetTouchFilter",
+            refresh: "rotationLegacy", performance: "displayOverlay"
+        }
+        for (const section of Object.keys(controls)) {
+            panel.sectionId = section
+            for (const key of Object.keys(controls))
+                tryCompare(findChild(panel, controls[key]), "visible", key === section)
+        }
+        compare(fake.requests.length, 0)
+        compare(fake.scanRequests, 0)
+        panel.sectionId = ""
+    }
+
     function test_wirelessDisplay() {
         test.backend.readOnly = false
         test.backend.simulation = false

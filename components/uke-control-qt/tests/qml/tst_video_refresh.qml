@@ -56,6 +56,16 @@ TestCase {
         settings.videoRefresh = {available: true, busy: false, error: ""}
     }
 
+    function test_videoRoute() {
+        panel.sectionId = "video"
+        verify(findChild(panel, "playVideoWithMatchedRefresh").visible)
+        verify(!findChild(panel, "screenBrightness").visible)
+        verify(!findChild(panel, "rotationLegacy").visible)
+        compare(settings.chosenFiles, [])
+        verify(!findChild(panel, "refreshVideoPicker").visible)
+        panel.sectionId = ""
+    }
+
     function test_singleVideoAndBusyState() {
         const action = findChild(panel, "playVideoWithMatchedRefresh")
         const dialog = findChild(panel, "refreshVideoPicker")

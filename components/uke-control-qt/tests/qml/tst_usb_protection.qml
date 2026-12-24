@@ -33,12 +33,23 @@ TestCase {
         const role = findChild(view, "usbRequestRole")
         verify(lock.enabled && charge.enabled)
         compare(backend.settings.calls, 0)
-        lock.checked = true
+        verify(charge.visible && !lock.visible)
+        view.lockedOnly = true
+        verify(!charge.visible && lock.visible && !role.visible)
+        compare(backend.settings.calls, 0)
+        lock.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
         verify(backend.settings.usbProtection.locked)
-        charge.checked = true
+        view.lockedOnly = false
+        charge.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
         verify(backend.settings.usbProtection.chargeOnly)
         verify(!lock.enabled && !role.enabled)
-        charge.checked = false
+        view.lockedOnly = true
+        verify(!lock.enabled && lock.checked)
+        view.lockedOnly = false
+        charge.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
         verify(lock.enabled && lock.checked && role.enabled)
         compare(backend.settings.calls, 3)
         backend.readOnly = true

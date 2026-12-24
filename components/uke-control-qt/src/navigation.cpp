@@ -30,16 +30,16 @@ QVariantList presentActions(const QJsonArray &ids) {
 QVariantList areaModel() {
   struct Area {const char *id;QString title,caption;const char *icon;};
   const QList<Area> list{
-    {"overview",i18n("Settings"),i18n("Device settings and information"),"preferences-system"},
+    {"overview",i18n("Overview"),i18n("Device settings and information"),"preferences-system"},
     {"power",i18n("Battery and charging"),i18n("Battery use, charging and health"),"battery"},
     {"display",i18n("Display and lights"),i18n("Brightness, rotation and lights"),"video-display"},
     {"connections",i18n("Connections"),i18n("USB, NFC and Ethernet"),"network-wired"},
-    {"media",i18n("Sound and video"),i18n("Audio devices, microphone and video conversion"),"audio-card"},
+    {"media",i18n("Sound and video"),i18n("Manage audio devices and video tools."),"audio-card"},
     {"storage",i18n("Storage and memory"),i18n("Available space and memory"),"drive-harddisk"},
     {"updates",i18n("System and updates"),i18n("Software, kernels and device information"),"system-software-update"},
-    {"diagnostics",i18n("Help and diagnostics"),i18n("Local reports and saved observations"),"document-properties"},
-    {"recovery",i18n("Advanced"),i18n("Specialist controls and guarded maintenance"),"security-high"},
-    {"kernel-manager",i18n("Senemos Kernel Manager"),i18n("CPU, GPU, sensors and kernel management"),"cpu"}};
+    {"diagnostics",i18n("Diagnostics and reports"),i18n("Local reports and saved measurements"),"document-properties"},
+    {"recovery",i18n("Recovery and maintenance"),i18n("Recovery, maintenance and developer tools"),"security-high"},
+    {"kernel-manager",i18n("Performance and sensors"),i18n("System activity, sensors and boot slots"),"cpu"}};
   QVariantList out;
   for(int i=0;i<list.size();++i) {const auto &a=list[i];out<<QVariantMap{{"id",a.id},{"title",a.title},{"icon",a.icon},{"caption",a.caption},{"description",a.caption},{"detail",a.caption},{"index",i},{"secondary",i==7||i==8}};}
   return out;

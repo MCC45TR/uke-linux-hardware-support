@@ -49,7 +49,7 @@ connected over Bluetooth. The pen battery level appears when reported.
 
 ## Android applications
 
-Open **Android applications** from Settings or System and updates. Choose
+Open **Android applications** from Applications. Choose
 **GAPPS — Google Play included** or **Vanilla — without Google services**, then
 select **Install Waydroid**. KDE requests administrator authorization. The
 native installer uses original Fedora DNF/Waydroid packages and official OTA
@@ -81,11 +81,20 @@ project Python or on-device SDK/compiler is added.
 
 ## Everyday settings
 
-Home contains six category tiles: Battery and charging, Display and lights,
-Connections, Sound, Storage and memory, and System and updates. Help and
-Advanced are secondary destinations. Ctrl+K searches topics, including English
-and Turkish aliases. The complete shared action catalog is searchable in
-Advanced. Back retains the category/home path and cancels owned observations.
+Overview opens charge limits, brightness, USB and the on-screen keyboard
+directly. Device, Access and applications, and Management group the main
+destinations. Narrow windows also show the categories below Quick access.
+
+Use **Display and lights** for screen gestures and both wired and wireless
+displays. **Security** contains face unlock, USB access while locked and
+disk encryption. **Applications** includes Waydroid, FEX launchers and local
+AI. Open **Performance and sensors** for Senemos Kernel Manager. Kernel
+and startup choices live under **System and updates**.
+
+Ctrl+K searches pages and individual settings using English and Turkish
+names. Back returns to the previous search. Find technical actions in
+**Diagnostics and maintenance → Expert tools** or search them directly
+from the settings search page.
 
 Topic pages show related information directly, with readable labels, units,
 availability and read times. Secondary measurements expand on request. The

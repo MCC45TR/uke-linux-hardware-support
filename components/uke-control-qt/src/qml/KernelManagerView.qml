@@ -24,18 +24,10 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: Kirigami.Units.largeSpacing
 
-    TileColumns {
-        visible: view.mode === "manager-overview"
-        items: visible ? backend.settings.topics(9).filter(topic => topic.id !== "manager-overview")
-                         .concat(backend.settings.topics(5)) : []
-        tileHeight: Kirigami.Units.gridUnit * 6
-        tile: SettingsTile {
-            compactText: true
-            text: tileData.title
-            description: tileData.description
-            icon.name: themeIcons.names[tileData.icon]
-            onClicked: if (view.appWindow) view.appWindow.openTopic(tileData.id)
-        }
+    Loader {
+        Layout.fillWidth: true
+        active: view.mode === "manager-overview"
+        sourceComponent: resourcePanel
     }
 
     SettingsSection {
@@ -82,10 +74,14 @@ ColumnLayout {
         active: view.mode === "profiles"
         sourceComponent: Component { ApplicationProfiles { manager: view.manager } }
     }
+    Component {
+        id: resourcePanel
+        ResourceView { manager: view.manager; mode: view.mode; seconds: view.seconds }
+    }
     Loader {
         Layout.fillWidth: true
-        active: view.mode !== "sensors"
-        sourceComponent: Component { ResourceView { manager: view.manager; mode: view.mode; seconds: view.seconds } }
+        active: view.mode !== "sensors" && view.mode !== "manager-overview"
+        sourceComponent: resourcePanel
     }
     Loader {
         Layout.fillWidth: true

@@ -1144,7 +1144,7 @@ private slots:
     QTRY_VERIFY(window->isActive());
     auto *settings=qobject_cast<Settings *>(bridge.settings());
     for(const auto &topic:settingTopics()) {
-      QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,topic.area)));
+      QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,topic.id=="memory"?9:topic.area)));
       if(topic.id!="charging")
         QVERIFY(QMetaObject::invokeMethod(window,"openTopic",Q_ARG(QVariant,topic.id)));
       QTRY_VERIFY_WITH_TIMEOUT(!settings->busy(),5000);
@@ -1383,9 +1383,12 @@ private slots:
     QQuickItem *grid = nullptr;
     QQuickItem *power = nullptr;
     QQuickItem *display = nullptr;
-    QTRY_VERIFY((grid = visualItem(content, "topicTiles_display")));
-    QTRY_VERIFY((power = visualItem(grid, "topic_display")));
-    QTRY_VERIFY((display = visualItem(grid, "topic_flashlight")));
+    QTRY_VERIFY((grid = visualItem(content, "quickAccess")));
+    QTRY_VERIFY((power = visualItem(grid, "topic_charging")));
+    QTRY_VERIFY((display = visualItem(grid, "topic_display")));
+    QVERIFY(visualItem(grid, "topic_usb"));
+    QVERIFY(visualItem(grid, "topic_keyboard"));
+    QVERIFY(!visualItem(grid, "topic_flashlight"));
     QTRY_COMPARE(grid->property("columns").toInt(), 1);
     const auto position=[&grid](QQuickItem *item){return item->mapToItem(grid,QPointF());};
     QTRY_VERIFY(position(display).y() >= position(power).y() + power->height());
@@ -1393,32 +1396,28 @@ private slots:
     snapshot(window, "tiles-narrow");
 
     window->resize(1440, 900);
-    QTRY_VERIFY(grid->property("columns").toInt() >= 3);
-    QTRY_VERIFY((power = visualItem(grid, "topic_display")));
-    QTRY_VERIFY((display = visualItem(grid, "topic_flashlight")));
+    QTRY_COMPARE(grid->property("columns").toInt(), 2);
     QTRY_VERIFY(position(display).x() >= position(power).x() + power->width());
     QCOMPARE(position(power).y(), position(display).y());
     QCOMPARE(power->height(),display->height());
     snapshot(window, "tiles-wide");
+    const auto previousHeight = display->height();
+    display->setProperty("description",QString("Line of explanatory text.\n").repeated(12));
+    QTRY_VERIFY(display->height() > previousHeight);
+    QTRY_COMPARE(display->height(), power->height());
+    auto *usb = visualItem(grid,"topic_usb");
+    QVERIFY(usb);
+    QTRY_VERIFY(position(usb).y() >= position(display).y() + display->height());
 
     QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,2)));
-    QTRY_VERIFY((grid=visualItem(content,"areaTopicTiles_display")) && grid->property("tileHeight").toDouble()<0);
-    QVERIFY(grid->setProperty("maximumColumns",2));
-    QTRY_COMPARE(grid->property("columns").toInt(),2);
-    QTRY_VERIFY((power = visualItem(grid, "topic_display")));
-    QTRY_VERIFY((display = visualItem(grid, "topic_flashlight")));
-    QQuickItem *light=nullptr;
-    QTRY_VERIFY((light = visualItem(grid, "topic_led")));
-    display->setProperty("description",QString("Line of explanatory text.\n").repeated(12));
-    QTRY_VERIFY(position(light).y() >= position(power).y() + power->height());
-    QTRY_VERIFY(position(light).y() < position(display).y() + display->height());
-    QCOMPARE(position(light).x(),position(power).x());
-
+    QTRY_VERIFY(visualItem(content, "topic_flashlight"));
+    QVERIFY(visualItem(content, "topic_led"));
+    QVERIFY(visualItem(content, "topic_usb/external"));
+    QVERIFY(visualItem(content, "topic_sensors/gestures"));
     window->resize(480, 760);
-    QTRY_COMPARE(grid->property("columns").toInt(), 1);
-    QTRY_VERIFY((power = visualItem(grid, "topic_display")));
-    power->forceActiveFocus(Qt::TabFocusReason);
-    QTRY_VERIFY(power->hasActiveFocus());
+    QTRY_VERIFY((display = visualItem(content, "topic_display/brightness")));
+    display->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(display->hasActiveFocus());
     QTest::keyClick(window, Qt::Key_Return);
     QTRY_COMPARE(bridge.settings()->property("topic").toMap().value("id").toString(),QString("display"));
 
@@ -1434,6 +1433,15 @@ private slots:
     QTRY_COMPARE(bridge.draftValues().value("percent").toString(), QString("50"));
     QTest::keyClick(window, Qt::Key_Right);
     QTRY_COMPARE(bridge.draftValues().value("percent").toString(), QString("100"));
+    QVERIFY(bridge.review().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(window, "openSearch"));
+    QQuickItem *field = nullptr;
+    QTRY_VERIFY((field = visualItem(content, "topicSearch")));
+    field->setProperty("text", "KALDIRINCA UYANDIR");
+    QTRY_VERIFY(visualItem(content, "result_sensors/gestures"));
+    QVERIFY(QMetaObject::invokeMethod(window, "goBack"));
+    QTRY_COMPARE(bridge.guide().value("id").toString(), QString("flashlight.level"));
+    QCOMPARE(bridge.draftValues().value("percent").toString(), QString("100"));
     QVERIFY(bridge.review().isEmpty());
 
     QVERIFY(QMetaObject::invokeMethod(window, "openGuide",
@@ -1460,7 +1468,7 @@ private slots:
     auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());QVERIFY(window);window->resize(720,960);window->show();
     auto *settings=qobject_cast<Settings *>(bridge.settings());auto *manager=qobject_cast<KernelManager *>(settings->manager());QVERIFY(manager);
     for(const auto *id:{"manager-overview","cpu","gpu","memory","storage","thermal","profiles","diagnostics"}) {
-      QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,QString(id)=="memory"||QString(id)=="storage"?5:9)));
+      QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,QString(id)=="storage"?5:9)));
       QVERIFY(QMetaObject::invokeMethod(window,"openTopic",Q_ARG(QVariant,QString(id))));
       QTRY_VERIFY_WITH_TIMEOUT(!settings->busy()&&!manager->busy(),30000);
       QTRY_VERIFY_WITH_TIMEOUT(!manager->state().value("sections").toList().isEmpty(),30000);

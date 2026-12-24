@@ -97,6 +97,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.100.0",
+      "date": "2026-12-24",
+      "summary": "Quick access and searchable settings",
+      "changes": [
+        "Open charge limits, brightness, USB or the on-screen keyboard from Overview.",
+        "Find screen gestures and external displays under Display and lights. Manage USB lock protection and disk encryption under Security.",
+        "Search for individual settings, including keyboard options and Android applications, with Ctrl+K."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.99.2",
       "date": "2026-12-23",
       "summary": "Keyboard settings in narrow windows",

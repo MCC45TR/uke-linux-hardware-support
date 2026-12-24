@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-control-qt 1.96.1\n"
+"Project-Id-Version: uke-control-qt 1.100.0\n"
 "Language: tr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -235,13 +235,13 @@ msgid "Battery pack voltage"
 msgstr "Pil paketi gerilimi"
 
 msgid "Charging stopped at the threshold."
-msgstr "Şarj eşikte durdu."
+msgstr "Şarj belirlenen sınırda durdu."
 
 msgid "The firmware reports thresholds enabled. Physical cutoff has yet to be verified."
-msgstr "Ürün yazılımı eşikleri etkin bildiriyor. Şarjın eşikte durduğu henüz doğrulanmadı."
+msgstr "Cihaz, sınırların etkin olduğunu bildirdi. Şarjın bu düzeyde durduğu henüz doğrulanmadı."
 
 msgid "The firmware reports thresholds disabled."
-msgstr "Ürün yazılımı eşikleri devre dışı bildiriyor."
+msgstr "Aygıt yazılımına göre şarj sınırları devre dışı."
 
 msgid "One boot is available in the journal."
 msgid_plural "%1 boots are available in the journal."
@@ -650,10 +650,10 @@ msgid "Reported USB type"
 msgstr "Bildirilen USB türü"
 
 msgid "Running slot"
-msgstr "Çalışan slot"
+msgstr "Kullanılan açılış yuvası"
 
 msgid "Next boot slot"
-msgstr "Sonraki açılış slotu"
+msgstr "Sonraki açılış yuvası"
 
 msgid "Microphone"
 msgstr "Mikrofon"
@@ -713,7 +713,7 @@ msgid "Simulation — sample data only. Changes are disabled."
 msgstr "Simülasyon — yalnız örnek veriler. Değişiklikler devre dışı."
 
 msgid "Read-only session"
-msgstr "Salt okunur oturum"
+msgstr "Bu oturumda ayarları yalnızca görüntüleyebilirsiniz."
 
 msgid "Read at %1"
 msgstr "Okunma zamanı: %1"
@@ -815,7 +815,7 @@ msgid "Open the original KDE settings application"
 msgstr "Özgün KDE Ayarlar uygulamasını aç"
 
 msgid "Attended diagnostic"
-msgstr "Katılımlı tanılama"
+msgstr "Kullanıcı katılımı gerektiren tanılama"
 
 msgid "Read in terminal"
 msgstr "Terminalde oku"
@@ -845,7 +845,7 @@ msgid "Standard user access"
 msgstr "Standart kullanıcı erişimi"
 
 msgid "Technical actions in this category"
-msgstr "Bu kategorideki teknik eylemler"
+msgstr "Bu kategorideki teknik işlemler"
 
 msgid "Review read access"
 msgstr "Okuma erişimini incele"
@@ -1708,7 +1708,7 @@ msgstr "Uyku gözlemleri ve uyandırma izinleri"
 
 
 msgid "Memory and swap"
-msgstr "Bellek ve swap"
+msgstr "Bellek ve takas"
 
 
 msgid "Available memory, swap usage and allocation policy"
@@ -2139,7 +2139,7 @@ msgid "Reviewed CPU sharing and memory limits for active applications"
 msgstr "Çalışan uygulamalar için gözden geçirilen CPU paylaşımı ve bellek sınırları"
 
 msgid "Kernel diagnostics"
-msgstr "Çekirdek tanılama"
+msgstr "Çekirdek tanılaması"
 
 msgid "Kernel capabilities, pressure and observed policy changes"
 msgstr "Çekirdek desteği, kaynak baskısı ve gözlenen ayar değişiklikleri"
@@ -2444,10 +2444,10 @@ msgid "Reported information"
 msgstr "Cihazın bildirdiği bilgiler"
 
 msgid "Showing the last available reading from %1."
-msgstr "%1 saatindeki son okuma gösteriliyor."
+msgstr "Son ölçüm %1. Güncel değer alınamadı."
 
 msgid "Showing the last available reading."
-msgstr "Alınabilen son okuma gösteriliyor."
+msgstr "Güncel değer alınamadı. Son ölçüm gösteriliyor."
 
 msgid "Waiting to read…"
 msgstr "Okuma sırası bekleniyor…"
@@ -2574,7 +2574,7 @@ msgid "Charging thresholds are inactive."
 msgstr "Şarj eşikleri kapalı."
 
 msgid "Charging thresholds"
-msgstr "Şarj eşikleri"
+msgstr "Şarj sınırları"
 
 msgid "Current ceiling: %1 lanes. Disconnect the display before applying a change."
 msgstr "Mevcut üst sınır %1 hat. Değişikliği uygulamadan önce ekranı ayırın."
@@ -2634,10 +2634,10 @@ msgid "No negotiated link speed reported"
 msgstr "Anlaşılan bağlantı hızı bildirilmedi"
 
 msgid "Other charging policies"
-msgstr "Diğer şarj politikaları"
+msgstr "Diğer şarj seçenekleri"
 
 msgid "Pause charging"
-msgstr "Şarjı duraklat"
+msgstr "Şarjı durdur"
 
 msgid "Preview available updates"
 msgstr "Mevcut güncellemeleri önizle"
@@ -2646,7 +2646,7 @@ msgid "Readings per cell"
 msgstr "Hücre başına ölçüm"
 
 msgid "Resume charging"
-msgstr "Şarjı yeniden başlat"
+msgstr "Şarjı başlat"
 
 msgid "Review a compression change before applying it with the display disconnected."
 msgstr "Ekran ayrıyken uygulanacak sıkıştırma ayarını inceleyin."
@@ -2655,13 +2655,13 @@ msgid "Review channel change"
 msgstr "Kanal değişikliğini incele"
 
 msgid "Review next boot slot"
-msgstr "Sonraki açılış slotunu incele"
+msgstr "Açılış yuvasını gözden geçir"
 
 msgid "Review signed updates for the selected channel."
 msgstr "Seçili kanalın imzalı güncellemelerini inceleyin."
 
 msgid "Review thresholds"
-msgstr "Eşikleri incele"
+msgstr "Sınırları gözden geçir"
 
 msgid "Root encryption status is unavailable."
 msgstr "Kök bölümün şifreleme durumu okunamadı."
@@ -2694,13 +2694,13 @@ msgid "The boot service manages fallback to the accepted kernel. The current pro
 msgstr "Onaylı çekirdeğe dönüşü önyükleme servisi yönetir. Bu sürümde elle geri dönüş modu seçilemiyor."
 
 msgid "The charging profile for this kernel only allows viewing saved thresholds."
-msgstr "Bu çekirdeğin şarj profili yalnızca kayıtlı eşikleri okumaya izin veriyor."
+msgstr "Bu çekirdeğin şarj profili yalnızca kayıtlı sınırları görüntülemeye izin veriyor."
 
 msgid "The current channel is unavailable. Refresh to check it."
 msgstr "Geçerli kanal okunamadı. Tekrar kontrol etmek için yenileyin."
 
 msgid "The device did not report saved charging thresholds."
-msgstr "Cihaz kayıtlı şarj eşiklerini bildirmedi."
+msgstr "Cihaz kayıtlı şarj sınırlarını bildirmedi."
 
 msgid "The driver negotiates the link speed automatically. This driver has no manual HBR2 or HBR3 selector."
 msgstr "Sürücü bağlantı hızını otomatik belirler. HBR2 ve HBR3 elle seçilemiyor."
@@ -2718,7 +2718,7 @@ msgid "There are no other supported threshold pairs."
 msgstr "Desteklenen başka bir eşik çifti bulunamadı."
 
 msgid "This device currently allows you to view saved thresholds only."
-msgstr "Cihaz şu anda yalnızca kayıtlı eşiklerin okunmasına izin veriyor."
+msgstr "Bu cihazda şu anda kayıtlı sınırları yalnızca görüntüleyebilirsiniz."
 
 msgid "This volume already uses LUKS. Keep an independent recovery key and a current backup."
 msgstr "Bu bölüm zaten LUKS kullanıyor. Ayrı bir kurtarma anahtarı ve güncel bir yedek saklayın."
@@ -2740,7 +2740,7 @@ msgid "Current link"
 msgstr "Geçerli bağlantı"
 
 msgid "Use accepted slot %1 on next boot"
-msgstr "Sonraki açılışta onaylı %1 slotunu kullan"
+msgstr "Sonraki açılışta onaylı %1 yuvasını kullan"
 
 msgid "Variable refresh rate settings"
 msgstr "Değişken yenileme hızı ayarları"
@@ -3523,38 +3523,38 @@ msgid "The serial connection could not be changed. Check the USB role and close 
 msgstr "Seri bağlantı değiştirilemedi. USB rolünü kontrol edin ve açık seri oturumu kapatın."
 
 msgid "Charging resumes below this level."
-msgstr "Şarj bu seviyenin altında yeniden başlar."
+msgstr "Pil bu düzeyin altına indiğinde şarj başlar."
 
 msgid "Charging stops when the battery reaches this level."
-msgstr "Batarya bu seviyeye ulaştığında şarj durur."
+msgstr "Pil bu düzeye ulaştığında şarj durur."
 
 msgid "Choose a start and stop threshold. Both are applied together."
-msgstr "Başlangıç ve bitiş eşiklerini seçin. İkisi birlikte uygulanır."
+msgstr "Şarjın başlayıp duracağı yüzdeleri seçin. İki sınır birlikte uygulanır."
 
 msgid "Choose a new charging range. The firmware has no saved thresholds."
-msgstr "Yeni bir şarj aralığı seçin. Firmware'de kayıtlı eşik yok."
+msgstr "Aygıt yazılımında kayıtlı şarj sınırı yok. Yeni bir şarj aralığı seçin."
 
 msgid "The installed charging provider does not expose the threshold editor."
-msgstr "Kurulu şarj sağlayıcısı eşik düzenlemeyi sunmuyor."
+msgstr "Kurulu şarj yazılımı sınırları düzenlemeyi desteklemiyor."
 
 msgid "Charge limit command"
 msgstr "Şarj sınırı komutu"
 
 msgid "Apply thresholds"
-msgstr "Eşikleri uygula"
+msgstr "İki sınırı uygula"
 
 msgid "Apply the two reviewed percentages together."
 msgstr "Onaylanan iki yüzdeyi birlikte uygula."
 
 msgid "Administrator authentication is required to apply both thresholds."
-msgstr "İki eşiği uygulamak için yönetici kimlik doğrulaması gerekiyor."
+msgstr "İki sınırı uygulamak için yönetici kimlik doğrulaması gerekiyor."
 
 msgid "Applying charging thresholds…"
-msgstr "Şarj eşikleri uygulanıyor…"
+msgstr "Şarj sınırları uygulanıyor…"
 
 #, kde-format
 msgid "The firmware confirmed %1% to %2%."
-msgstr "Firmware %1 ile %2 arasındaki eşikleri doğruladı."
+msgstr "Aygıt yazılımı yeni şarj sınırlarını %%1 ve %%2 olarak bildirdi."
 
 msgid "Administrator authentication was cancelled."
 msgstr "Yönetici kimlik doğrulaması iptal edildi."
@@ -3563,13 +3563,13 @@ msgid "Administrator authentication is unavailable."
 msgstr "Yönetici kimlik doğrulaması kullanılamıyor."
 
 msgid "The device’s charging protection conditions prevent changing the thresholds."
-msgstr "Cihazın şarj koruması eşiklerin değiştirilmesine izin vermiyor."
+msgstr "Cihazın şarj koruması sınırların değiştirilmesine izin vermiyor."
 
 msgid "The new charging thresholds could not be confirmed."
-msgstr "Yeni şarj eşikleri doğrulanamadı."
+msgstr "Yeni şarj sınırları doğrulanamadı."
 
 msgid "Reading the current charging thresholds."
-msgstr "Geçerli şarj eşikleri okunuyor."
+msgstr "Geçerli şarj sınırları okunuyor."
 
 msgid "Charging protection"
 msgstr "Şarj koruması"
@@ -3644,7 +3644,7 @@ msgid "Enter a 24-hour time with two digits each for hours and minutes."
 msgstr "Saat ve dakika için ikişer rakam kullanarak 24 saat biçiminde bir saat gir."
 
 msgid "The terminal is open. Complete any authentication there and check the final result before returning here."
-msgstr "Uçbirim açıldı. Gerekirse kimlik doğrulamayı orada tamamla ve dönmeden önce sonucu kontrol et."
+msgstr "Terminal açıldı. Gerekirse kimliğinizi doğrulayın. İşlemin sonucunu terminalden kontrol edin."
 
 msgid "Charge pump mode code"
 msgstr "Şarj pompası mod kodu"
@@ -4365,7 +4365,7 @@ msgid "Appearance"
 msgstr "Görünüm"
 
 msgid "Static mode"
-msgstr "Statik mod"
+msgstr "Sabit mod"
 
 msgid "Touchpad"
 msgstr "Dokunmatik yüzey"
@@ -4401,7 +4401,7 @@ msgid "Split the keyboard in tablet mode"
 msgstr "Tablet modunda klavyeyi ikiye böl"
 
 msgid "Use the touch layout in static mode"
-msgstr "Statik modda dokunmatik düzeni kullan"
+msgstr "Sabit modda dokunmatik düzeni kullan"
 
 msgid "Touchpad above keyboard"
 msgstr "Dokunmatik yüzeyi klavyenin üstüne al"
@@ -4885,13 +4885,13 @@ msgid "Screen gestures"
 msgstr "Ekran hareketleri"
 
 msgid "Lift to wake"
-msgstr "Kaldırınca uyandır"
+msgstr "Kaldırınca ekranı aç"
 
 msgid "Lift the tablet from face up to a reading angle to turn on the screen. The lock stays on."
 msgstr "Ekranı açmak için yüzü yukarı bakan tableti okuma açısına kaldır. Ekran kilidi açılmaz."
 
 msgid "Keep awake while held"
-msgstr "Eldeyken uyanık tut"
+msgstr "Elde tutarken ekranı açık tut"
 
 msgid "After lifting, keep the unlocked screen on for up to two minutes. Lay it flat to end early."
 msgstr "Kaldırdıktan sonra kilidi açık ekranı en fazla iki dakika açık tut. Tableti düz yatırınca süre biter."
@@ -4910,3 +4910,572 @@ msgstr "Ekran hareketleri ayarlarına erişilemedi."
 
 msgid "Show Hunspell suggestions on the touch keyboard"
 msgstr "Dokunmatik klavyede Hunspell öneri çubuğunu göster"
+
+msgid "Performance overview"
+msgstr "Performans özeti"
+
+msgid "Monitor CPU, memory and disk activity together."
+msgstr "İşlemci, bellek ve disk yükünü birlikte izleyin."
+
+msgid "Set charging limits and check battery health."
+msgstr "Şarj sınırlarını ayarlayın, pil sağlığını inceleyin."
+
+msgid "Display settings"
+msgstr "Ekran ayarları"
+
+msgid "Adjust brightness, colors and refresh rate."
+msgstr "Parlaklığı, renkleri ve yenileme hızını ayarlayın."
+
+msgid "Turn on the flashlight or adjust its brightness."
+msgstr "Feneri açın veya parlaklığını değiştirin."
+
+msgid "Choose the color, blink pattern and duration."
+msgstr "Rengi, yanıp sönme biçimini ve süreyi seçin."
+
+msgid "USB connection"
+msgstr "USB bağlantısı"
+
+msgid "Manage connected devices and data transfer."
+msgstr "Bağlı aygıtları ve veri aktarımını yönetin."
+
+msgid "Remote desktop"
+msgstr "Uzak masaüstü"
+
+msgid "Share your Plasma desktop for a limited time."
+msgstr "Plasma masaüstünü belirli bir süre paylaşın."
+
+msgid "Enroll or remove your face for the Plasma lock screen."
+msgstr "Plasma kilit ekranı için yüzünüzü kaydedin veya kaydı silin."
+
+msgid "Infrared test"
+msgstr "Kızılötesi testi"
+
+msgid "Send a single NEC test signal."
+msgstr "Tek bir NEC test sinyali gönderin."
+
+msgid "NFC tags"
+msgstr "NFC etiketleri"
+
+msgid "View tag contents with a connected reader."
+msgstr "Bağlı okuyucuyla etiket içeriğini görüntüleyin."
+
+msgid "Select and configure a wired network connection."
+msgstr "Kablolu ağ bağlantısını seçin ve ayarlayın."
+
+msgid "Audio output and microphone"
+msgstr "Ses çıkışı ve mikrofon"
+
+msgid "Choose a speaker, headphones or microphone."
+msgstr "Hoparlörü, kulaklığı veya mikrofonu seçin."
+
+msgid "Check and play files on this device."
+msgstr "Cihazdaki dosyaları denetleyin ve oynatın."
+
+msgid "HDR to SDR conversion"
+msgstr "HDR’den SDR’ye dönüştürme"
+
+msgid "Save HDR video in SDR format."
+msgstr "HDR videoyu SDR biçiminde kaydedin."
+
+msgid "Check free space and disk partitions."
+msgstr "Boş alanı ve disk bölümlerini inceleyin."
+
+msgid "Check RAM and swap usage."
+msgstr "RAM ve takas alanı kullanımını inceleyin."
+
+msgid "Local AI"
+msgstr "Yerel yapay zekâ"
+
+msgid "Generate responses with a GGUF model on this device."
+msgstr "Cihazdaki bir GGUF modeliyle yanıt üretin."
+
+msgid "Check for updates or change the update channel."
+msgstr "Güncellemeleri denetleyin veya kanalı değiştirin."
+
+msgid "x86 application shortcuts"
+msgstr "x86 uygulama kısayolları"
+
+msgid "Add FEX applications to the Plasma menu."
+msgstr "FEX uygulamalarını Plasma menüsüne ekleyin."
+
+msgid "Read about changes in Uke Control and kernel releases."
+msgstr "Uke Control ve çekirdek sürümlerindeki değişiklikleri okuyun."
+
+msgid "Kernel and boot"
+msgstr "Çekirdek ve açılış"
+
+msgid "Check the running kernel and the next boot slot."
+msgstr "Çalışan çekirdeği ve sonraki açılış yuvasını inceleyin."
+
+msgid "View hardware, camera and firmware information."
+msgstr "Donanım, kamera ve aygıt yazılımı bilgilerini görün."
+
+msgid "View the application version and license."
+msgstr "Uygulama sürümünü ve lisansını görüntüleyin."
+
+msgid "Support reports"
+msgstr "Destek raporları"
+
+msgid "Choose a topic and save a report to this device."
+msgstr "Bir konu seçip raporu cihazınıza kaydedin."
+
+msgid "Saved measurements"
+msgstr "Kayıtlı ölçümler"
+
+msgid "Save a component’s status or compare two records."
+msgstr "Bir bileşenin durumunu kaydedin veya iki kaydı karşılaştırın."
+
+msgid "Check errors and warnings from the last three boots."
+msgstr "Son üç açılıştaki hataları ve uyarıları inceleyin."
+
+msgid "Review pending tasks and disk maintenance options."
+msgstr "Bekleyen işleri ve disk bakım seçeneklerini inceleyin."
+
+msgid "Processor (CPU)"
+msgstr "İşlemci (CPU)"
+
+msgid "Monitor core frequencies and CPU load."
+msgstr "Çekirdeklerin hızını ve işlemci yükünü izleyin."
+
+msgid "Graphics processor (GPU)"
+msgstr "Grafik işlemcisi (GPU)"
+
+msgid "Check temperature, clock speed and frequency limits."
+msgstr "Sıcaklığı, çalışma hızını ve hız sınırlarını inceleyin."
+
+msgid "Temperature and sleep"
+msgstr "Sıcaklık ve uyku"
+
+msgid "Check temperatures and what woke the device."
+msgstr "Sıcaklıkları ve uyanma nedenlerini inceleyin."
+
+msgid "Set CPU and memory limits for a running application."
+msgstr "Açık bir uygulamanın işlemci ve bellek sınırlarını ayarlayın."
+
+msgid "Check kernel support and changes to settings."
+msgstr "Çekirdek desteğini ve ayar değişikliklerini inceleyin."
+
+msgid "Choose a sensor to plot its readings."
+msgstr "Bir sensör seçip ölçümleri grafikte izleyin."
+
+msgid "Expert tools"
+msgstr "Uzman araçları"
+
+msgid "Search technical actions by name, category or type."
+msgstr "Teknik işlemleri ada, kategoriye veya türe göre arayın."
+
+msgid "Overview"
+msgstr "Genel bakış"
+
+msgid "Sound and video"
+msgstr "Ses ve video"
+
+msgid "Manage audio devices and video tools."
+msgstr "Ses aygıtlarını ve video araçlarını yönetin."
+
+msgid "Diagnostics and reports"
+msgstr "Tanılama ve raporlar"
+
+msgid "Local reports and saved measurements"
+msgstr "Yerel raporlar ve kayıtlı ölçümler"
+
+msgid "Recovery, maintenance and developer tools"
+msgstr "Kurtarma, bakım ve geliştirici araçları"
+
+msgid "Performance and sensors"
+msgstr "Performans ve sensörler"
+
+msgid "System activity, sensors and boot slots"
+msgstr "Sistem etkinliği, sensörler ve açılış yuvaları"
+
+msgid "Name, description or action ID…"
+msgstr "Ad, açıklama veya işlem kimliği…"
+
+msgid "Search expert tools"
+msgstr "Uzman araçlarında ara"
+
+msgid "Category"
+msgstr "Kategori"
+
+msgid "All categories"
+msgstr "Tüm kategoriler"
+
+msgid "Action type"
+msgstr "İşlem türü"
+
+msgid "All types"
+msgstr "Tüm türler"
+
+msgid "Change settings or software"
+msgstr "Ayarları veya yazılımı değiştir"
+
+msgid "Files and sharing"
+msgstr "Dosyalar ve paylaşım"
+
+msgid "No matching actions"
+msgstr "Eşleşen işlem bulunamadı."
+
+msgid "Try a shorter phrase or reset the filters."
+msgstr "Daha kısa bir ifade deneyin veya filtreleri sıfırlayın."
+
+msgid "Clear search and filters"
+msgstr "Aramayı ve filtreleri temizle"
+
+msgid "Technical details & requirements"
+msgstr "Teknik ayrıntılar ve gereksinimler"
+
+msgid "The options have changed since this read. Refresh to use the current options."
+msgstr "Son okumadan bu yana seçenekler değişti. Güncel seçenekleri kullanmak için yenileyin."
+
+msgid "Raw output"
+msgstr "Ham çıktı"
+
+msgid "Error output"
+msgstr "Hata çıktısı"
+
+msgid "Access and effects"
+msgstr "Erişim ve etkiler"
+
+msgid "Apply both limits"
+msgstr "İki sınırı uygula"
+
+msgid "The start and stop percentages will change together."
+msgstr "Şarjın başlayacağı ve duracağı yüzdeler birlikte değişir."
+
+msgid "Administrator authentication may be requested in the terminal."
+msgstr "Terminalde yönetici kimlik doğrulaması istenebilir."
+
+msgid "Maintenance can modify storage or prepare reboot. Preserve backups and the documented recovery route. Existing backend approvals remain required."
+msgstr "Bakım işlemleri depolama alanını değiştirebilir veya sistemi yeniden başlatmaya hazırlayabilir. Yedeklerinizi ve belgelenen kurtarma yöntemine erişiminizi koruyun. Sistem yine gerekli onayları isteyecek."
+
+msgid "This publishes externally. Review the generated summary and exact repository before continuing."
+msgstr "Bu işlem içeriği cihaz dışında yayımlar. Devam etmeden önce oluşturulan özeti ve yayımlanacağı depoyu kontrol edin."
+
+msgid "Simulation: all real commands and terminal handoffs are blocked."
+msgstr "Benzetim sırasında gerçek komutlar çalıştırılamaz ve terminale geçilemez."
+
+msgid "You can only view settings in this session."
+msgstr "Bu oturumda ayarları yalnızca görüntüleyebilirsiniz."
+
+msgid "Read-only session: this change is blocked."
+msgstr "Bu oturumda ayarları yalnızca görüntüleyebilirsiniz. Bu değişiklik yapılamaz."
+
+msgid "The video could not be played with a matching refresh rate."
+msgstr "Video uygun yenileme hızında oynatılamadı."
+
+msgid "The video player could not be started."
+msgstr "Video oynatıcı başlatılamadı."
+
+msgid "File copied."
+msgstr "Dosya kopyalandı."
+
+msgid "Copy canceled."
+msgstr "Kopyalama iptal edildi."
+
+msgid "The file could not be copied."
+msgstr "Dosya kopyalanamadı."
+
+msgid "The Uke background copy command could not be started."
+msgstr "Uke arka planda kopyalama komutunu başlatamadı."
+
+msgid "The comparison could not be read. Check all displays before trying again."
+msgstr "Karşılaştırma sonucu okunamadı. Yeniden denemeden önce tüm ekranları kontrol edin."
+
+msgid "Built-in display"
+msgstr "Dahili ekran"
+
+msgid "Choose the source file and a new destination on this device."
+msgstr "Bu cihazda kaynak dosyayı ve kopyalanacağı yeni konumu seçin."
+
+msgid "Choose readable video files on this device."
+msgstr "Bu cihazdaki okunabilir video dosyalarını seçin."
+
+msgid "%1 matching action"
+msgid_plural "%1 matching actions"
+msgstr[0] "%1 işlem eşleşti"
+msgstr[1] "%1 işlem eşleşti"
+
+msgid "Keyboard and touchpad"
+msgstr "Klavye ve dokunmatik yüzey"
+
+msgid "On-screen keyboard"
+msgstr "Ekran klavyesi"
+
+msgid "Languages and typing"
+msgstr "Diller ve yazma"
+
+msgid "Layout and size"
+msgstr "Düzen ve boyut"
+
+msgid "Screen"
+msgstr "Ekran"
+
+msgid "Touch and motion"
+msgstr "Dokunma ve hareket"
+
+msgid "Connected displays"
+msgstr "Bağlı ekranlar"
+
+msgid "Lights"
+msgstr "Işıklar"
+
+msgid "Video and graphics"
+msgstr "Video ve grafik"
+
+msgid "Devices and networks"
+msgstr "Aygıtlar ve ağlar"
+
+msgid "Sharing and accessories"
+msgstr "Paylaşım ve aksesuarlar"
+
+msgid "Developer options"
+msgstr "Geliştirici seçenekleri"
+
+msgid "Related settings"
+msgstr "İlgili ayarlar"
+
+msgid "Audio devices"
+msgstr "Ses aygıtları"
+
+msgid "Media"
+msgstr "Medya"
+
+msgid "Updates"
+msgstr "Güncellemeler"
+
+msgid "Startup"
+msgstr "Açılış"
+
+msgid "About"
+msgstr "Hakkında"
+
+msgid "Troubleshooting"
+msgstr "Sorun giderme"
+
+msgid "Reports"
+msgstr "Raporlar"
+
+msgid "Processors and memory"
+msgstr "İşlemciler ve bellek"
+
+msgid "Device protection"
+msgstr "Cihaz koruması"
+
+msgid "Quick access"
+msgstr "Hızlı erişim"
+
+msgid "Saved limits: %1% – %2%"
+msgstr "Kayıtlı sınırlar: %%1 – %%2"
+
+msgid "Access and applications"
+msgstr "Erişim ve uygulamalar"
+
+msgid "Management"
+msgstr "Yönetim"
+
+msgid "Applications"
+msgstr "Uygulamalar"
+
+msgid "Security"
+msgstr "Güvenlik"
+
+msgid "Diagnostics and maintenance"
+msgstr "Tanılama ve bakım"
+
+msgid "Charge limits"
+msgstr "Şarj sınırları"
+
+msgid "Choose when charging starts and stops."
+msgstr "Şarjın başlayıp duracağı yüzdeleri ayarlayın."
+
+msgid "Night charging"
+msgstr "Gece şarjı"
+
+msgid "Set the charging schedule."
+msgstr "Şarj saatlerini ayarlayın."
+
+msgid "Check reported battery health and capacity."
+msgstr "Pil sağlığını ve kapasitesini inceleyin."
+
+msgid "See how the charge level changed over time."
+msgstr "Pil düzeyinin zaman içinde nasıl değiştiğini görün."
+
+msgid "Charger and power"
+msgstr "Şarj cihazı ve güç"
+
+msgid "Inspect power readings and charging protocols."
+msgstr "Güç ölçümlerini ve şarj protokollerini inceleyin."
+
+msgid "Check which sources can wake the tablet."
+msgstr "Tableti nelerin uyandırabileceğini inceleyin."
+
+msgid "Adjust brightness manually or use ambient light."
+msgstr "Parlaklığı elle veya ortam ışığına göre ayarlayın."
+
+msgid "Colors"
+msgstr "Renkler"
+
+msgid "Adjust the color profile and white balance."
+msgstr "Renk profilini ve beyaz dengesini ayarlayın."
+
+msgid "Rotation and refresh rate"
+msgstr "Döndürme ve yenileme hızı"
+
+msgid "Choose when the screen rotates and adjust refresh settings."
+msgstr "Ekranın ne zaman döneceğini ve yenileme hızını ayarlayın."
+
+msgid "Reduce accidental touches on a wet screen."
+msgstr "Ekran ıslakken yanlışlıkla yapılan dokunuşları azaltın."
+
+msgid "Turn on the screen when you lift the tablet."
+msgstr "Tableti kaldırınca ekranın açılmasını sağlayın."
+
+msgid "Mirror or extend your desktop with Miracast."
+msgstr "Miracast ile ekranı yansıtın veya masaüstünü genişletin."
+
+msgid "Check DisplayPort speeds and supported display modes."
+msgstr "DisplayPort hızını ve desteklenen ekran modlarını inceleyin."
+
+msgid "Video playback"
+msgstr "Video oynatma"
+
+msgid "Match the refresh rate to the video."
+msgstr "Ekranın yenileme hızını videoya göre ayarlayın."
+
+msgid "Inspect frame rates and display resources."
+msgstr "Kare hızını ve ekran kaynaklarını inceleyin."
+
+msgid "KWin compatibility"
+msgstr "KWin uyumluluğu"
+
+msgid "Review graphics options for the next KWin start."
+msgstr "KWin yeniden başladığında uygulanacak grafik seçeneklerini inceleyin."
+
+msgid "Choose when the keyboard appears."
+msgstr "Klavyenin ne zaman açılacağını seçin."
+
+msgid "Choose languages and typing preferences."
+msgstr "Dilleri ve yazma tercihlerini seçin."
+
+msgid "Set keyboard height and choose extra keys."
+msgstr "Klavye yüksekliğini ve ek tuşları ayarlayın."
+
+msgid "Adjust key previews and opacity."
+msgstr "Tuş önizlemelerini ve saydamlığı ayarlayın."
+
+msgid "Adjust how the keyboard and touchpad share space."
+msgstr "Klavye ve dokunmatik yüzeyin kapladığı alanı ayarlayın."
+
+msgid "Adjust pointer speed and touchpad width."
+msgstr "İmleç hızını ve dokunmatik yüzeyin genişliğini ayarlayın."
+
+msgid "Configure the PC keyboard layout."
+msgstr "PC klavyesinin düzenini ayarlayın."
+
+msgid "Check developer connection options."
+msgstr "Geliştirici bağlantı seçeneklerini inceleyin."
+
+msgid "Install Waydroid with or without Google services, or open it."
+msgstr "Waydroid’i Google hizmetleriyle veya hizmetler olmadan kurun ya da açın."
+
+msgid "USB access while locked"
+msgstr "Kilitliyken USB erişimi"
+
+msgid "Choose whether to block new USB devices while locked."
+msgstr "Kilitliyken yeni USB aygıtlarının bağlanmasına izin verip vermeyeceğinizi seçin."
+
+msgid "Disk encryption"
+msgstr "Disk şifreleme"
+
+msgid "Check encryption and review changes before restarting."
+msgstr "Şifreleme durumunu ve yeniden başlatmadan önce yapılacak değişiklikleri inceleyin."
+
+msgid "Copy files and archive folders"
+msgstr "Dosya kopyalama ve arşivleme"
+
+msgid "Run a background job with read and write limits."
+msgstr "Okuma ve yazma sınırlarıyla arka planda çalıştırın."
+
+msgid "Disk performance"
+msgstr "Disk performansı"
+
+msgid "Inspect storage activity and latency."
+msgstr "Disk etkinliğini ve gecikmeleri inceleyin."
+
+msgid "UFS error counters"
+msgstr "UFS hata sayaçları"
+
+msgid "Compare storage controller error counts."
+msgstr "Depolama denetleyicisinin hata sayılarını karşılaştırın."
+
+msgid "Startup system"
+msgstr "Başlangıç sistemi"
+
+msgid "Review Fedora and Android startup choices on supported devices."
+msgstr "Desteklenen cihazlarda Fedora ve Android açılış seçeneklerini inceleyin."
+
+msgid "Open in KDE System Settings"
+msgstr "KDE Sistem Ayarları’nda aç"
+
+msgid "Charging, keyboard, external display…"
+msgstr "Şarj, klavye, harici ekran…"
+
+msgid "Try another name or search the expert tools."
+msgstr "Başka bir ad deneyin veya uzman araçlarında arayın."
+
+msgid "Clear search"
+msgstr "Aramayı temizle"
+
+msgid "USB protection status is unavailable."
+msgstr "USB koruma durumu alınamadı."
+
+msgid "Charge only blocks USB data even when unlocked."
+msgstr "Yalnızca şarj seçeneği, kilit açıkken de USB veri aktarımını engeller."
+
+msgid "Sample error counters"
+msgstr "Hata sayaçlarını oku"
+
+msgid "Compare storage controller counters one second apart."
+msgstr "Depolama denetleyicisi sayaçlarını bir saniye arayla karşılaştırın."
+
+msgid "Startup selection is unavailable on this device."
+msgstr "Bu cihazda başlangıç sistemi seçimi kullanılamıyor."
+
+msgid "Add a video to the queue"
+msgstr "Sıraya video ekle"
+
+msgid "Choose a video"
+msgstr "Video seç"
+
+msgid "The wet touch filter is unavailable on this device."
+msgstr "Bu cihazda ıslak ekran filtresi kullanılamıyor."
+
+msgid "Playback with matched refresh rate is unavailable."
+msgstr "Yenileme hızını videoyla eşleştirme kullanılamıyor."
+
+msgid "Play queued videos with matched refresh rate"
+msgstr "Sıradaki videoları eşleşen yenileme hızıyla oynat"
+
+msgid "Play video with matched refresh rate"
+msgstr "Videoyu eşleşen yenileme hızıyla oynat"
+
+msgid "Playback restores the previous refresh rate when it ends."
+msgstr "Oynatma bitince önceki yenileme hızına dönülür."
+
+msgid "Add video to playback queue"
+msgstr "Oynatma sırasına video ekle"
+
+msgid "Remove %1 from queue"
+msgstr "%1 öğesini sıradan çıkar"
+
+msgid "Waiting for video playback to finish…"
+msgstr "Videonun bitmesi bekleniyor…"
+
+msgid "DSC %1"
+msgstr "DSC %1"
+
+msgid "This preset affects only the selected application invocation. Existing limits are replaced with the reviewed preset. The current unit and resulting limits are checked before reporting success."
+msgstr "Bu profil yalnızca seçili uygulama kapanana kadar geçerlidir. Mevcut sınırlar, gözden geçirdiğiniz değerlerle değiştirilir. İşlemin sonunda uygulama ve yeni sınırlar doğrulanır."
+
+msgid "One runtime setting is changed after administrator authorization and checked by reading it back. Changes are not saved for the next boot. Memory and storage controls affect the whole system. Desktop power management can subsequently replace frequency settings."
+msgstr "Yönetici onayından sonra tek bir ayar değiştirilir ve doğrulamak için yeniden okunur. Değişiklik yeniden başlatıldığında korunmaz. Bellek ve depolama ayarları tüm sistemi etkiler. Masaüstü güç yönetimi daha sonra hız ayarlarını değiştirebilir."

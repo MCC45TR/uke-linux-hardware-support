@@ -10,10 +10,13 @@ ColumnLayout {
     required property var settings
     required property var information
     property bool currentPage: false
+    property string sectionId: ""
+    function shows(id) { return !sectionId || sectionId === id }
+    readonly property bool watchingPower: currentPage && Qt.application.state === Qt.ApplicationActive && shows("power")
     readonly property var charger: settings.chargeTelemetry.state
-    onCurrentPageChanged: settings.setChargingVisible(currentPage)
-    Component.onCompleted: settings.setChargingVisible(currentPage)
-    Component.onDestruction: if (currentPage) settings.setChargingVisible(false)
+    onWatchingPowerChanged: settings.setChargingVisible(watchingPower)
+    Component.onCompleted: if (watchingPower) settings.setChargingVisible(true)
+    Component.onDestruction: if (watchingPower) settings.setChargingVisible(false)
     readonly property var snapshot: settings.chargingThresholds
     readonly property var nightSchedule: settings.nightChargingSchedule
     readonly property var limits: settings.chargingThresholdLimits
@@ -38,7 +41,15 @@ ColumnLayout {
 
     spacing: Kirigami.Units.largeSpacing
 
+    InformationGrid {
+        objectName: "informationTiles"
+        Layout.maximumWidth: Number.POSITIVE_INFINITY
+        Layout.margins: 0
+        sections: !panel.sectionId ? panel.information.filter(section => section.id === "battery.status") : []
+    }
+
     Kirigami.AbstractCard {
+        visible: panel.shows("limits")
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         padding: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
@@ -201,7 +212,7 @@ ColumnLayout {
         objectName: "nightChargingSchedule"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        visible: panel.nightSchedule.reported === true
+        visible: panel.shows("night") && (panel.sectionId === "night" || panel.nightSchedule.reported === true)
         padding: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
         showClickFeedback: false
         focusPolicy: Qt.NoFocus
@@ -277,7 +288,38 @@ ColumnLayout {
     InformationGrid {
         Layout.maximumWidth: Number.POSITIVE_INFINITY
         Layout.margins: 0
-        sections: [{
+        sections: panel.shows("night")
+            ? panel.information.filter(section => section.key === "charging-firmware-mode") : []
+    }
+
+    Controls.Button {
+        objectName: "reviewNightCharging"
+        Layout.alignment: Qt.AlignRight
+        visible: panel.shows("night") && !backend.readOnly && panel.information.some(section =>
+            section.key === "charging-firmware-mode" && section.nightModeAvailable)
+        text: i18n("Set firmware night mode…")
+        onClicked: panel.appWindow.openGuide("charge.night")
+    }
+
+    InformationGrid {
+        Layout.maximumWidth: Number.POSITIVE_INFINITY
+        Layout.margins: 0
+        sections: panel.shows("health") ? panel.information.filter(section =>
+            section.id === "battery.health" || section.id === "battery.cells"
+            || (panel.sectionId === "health" && section.id === "battery.status")) : []
+    }
+
+    Loader {
+        Layout.fillWidth: true
+        active: panel.shows("history")
+        visible: active
+        sourceComponent: Component { BatteryHistoryView {} }
+    }
+
+    InformationGrid {
+        Layout.maximumWidth: Number.POSITIVE_INFINITY
+        Layout.margins: 0
+        sections: panel.shows("power") ? [{
             key: "live-adapter",
             title: i18n("Battery and adapter telemetry"),
             previewCount: 5,
@@ -291,40 +333,20 @@ ColumnLayout {
                     ? i18n("This Uke version lacks the authentication support required for MI FC2.0 turbo charging.")
                     : ""
             ].filter(Boolean).join("\n")
-        }]
+        }] : []
     }
 
     InformationGrid {
         Layout.maximumWidth: Number.POSITIVE_INFINITY
         Layout.margins: 0
-        sections: panel.information.filter(section =>
-            ["charging-pd-contract", "charging-protection", "charging-firmware-mode"].includes(section.key))
-    }
-
-    Controls.Button {
-        objectName: "reviewNightCharging"
-        Layout.alignment: Qt.AlignRight
-        visible: !backend.readOnly && panel.information.some(section =>
-            section.key === "charging-firmware-mode" && section.nightModeAvailable)
-        text: i18n("Set firmware night mode…")
-        onClicked: panel.appWindow.openGuide("charge.night")
+        sections: panel.shows("power") ? panel.information.filter(section =>
+            ["charging-pd-contract", "charging-protection"].includes(section.key)) : []
     }
 
     InformationGrid {
-        objectName: "informationTiles"
         Layout.maximumWidth: Number.POSITIVE_INFINITY
         Layout.margins: 0
-        sections: panel.information
-            .filter(section => section.id.startsWith("battery.") && section.id !== "battery.protocol")
-            .map(section => section.id === "battery.status"
-                ? Object.assign({}, section, {rows: section.rows.filter(row => row.key !== "battery-state")})
-                : section)
-    }
-    BatteryHistoryView {}
-    InformationGrid {
-        Layout.maximumWidth: Number.POSITIVE_INFINITY
-        Layout.margins: 0
-        sections: panel.information.filter(section =>
-            ["overview.sleep", "wake.status"].includes(section.id))
+        sections: panel.shows("wake") ? panel.information.filter(section =>
+            ["overview.sleep", "wake.status"].includes(section.id)) : []
     }
 }

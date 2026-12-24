@@ -11,17 +11,37 @@ FormCard.FormCardPage {
     objectName: "topicPage"
     required property var appWindow
     required property string topicId
+    property string sectionId: ""
+    property string sectionTitle: ""
     property bool firstFace: false
+    readonly property bool currentTopic: appWindow.pageStack.currentItem === page && settings.topic.id === topicId
+    function shows(section) { return !sectionId || sectionId === section }
     readonly property var settings: backend.settings
-    readonly property var information: settings.information
+    readonly property var information: {
+        if (topicId === "usb") {
+            return settings.information.filter(section => {
+                const external = section.id.startsWith("display.") || (section.key || "").startsWith("display-")
+                return external ? sectionId === "external" : !sectionId
+            })
+        }
+        return settings.information
+    }
     readonly property bool isCharging: topicId === "charging"
     readonly property bool showConnectionsFirst: topicId === "usb" || topicId === "nfc"
     readonly property real readingColumnWidth: Kirigami.Units.gridUnit * 64
     readonly property bool dedicatedActions: isCharging || ["updates", "kernel", "display", "led"].includes(topicId)
     property string editAction: ""
     readonly property bool editing: editAction.length > 0 && backend.guide.id === editAction
-    readonly property var topicActions: (settings.topic.changes || []).filter(action =>
-        !["usb.role", "display.lanes", "display.compression-set"].includes(action.id))
+    readonly property var topicActions: (settings.topic.changes || []).filter(action => {
+        if (topicId === "usb") {
+            if (["usb.role", "display.lanes", "display.compression-set"].includes(action.id)) return false
+            if (action.id.startsWith("display.")) return sectionId === "external"
+            if (action.id === "cdc.persistent") return shows("developer")
+            return !sectionId
+        }
+        if (isCharging) return shows(action.id.startsWith("wake.") ? "wake" : "power")
+        return !sectionId
+    })
     function edit(id, submitWithoutOptions = false) {
         if (backend.openAction(id)) {
             editAction = id
@@ -29,7 +49,7 @@ FormCard.FormCardPage {
         }
     }
     function showSinglePreference() {
-        if (page.appWindow.changingPage || page.appWindow.pageStack.currentItem !== page || settings.topic.id !== topicId || backend.readOnly || settings.topic.canApply === false || dedicatedActions) return
+        if (sectionId || page.appWindow.changingPage || page.appWindow.pageStack.currentItem !== page || settings.topic.id !== topicId || backend.readOnly || settings.topic.canApply === false || dedicatedActions) return
         const choices = page.topicActions
         if (choices.length === 1 && !editing) edit(choices[0].id)
     }
@@ -46,7 +66,7 @@ FormCard.FormCardPage {
         Layout.margins: Kirigami.Units.largeSpacing
         visible: active
     }
-    title: settings.topic.title || ""
+    title: sectionTitle || settings.topic.title || ""
     Kirigami.InlineMessage {
         Layout.fillWidth: true
         Layout.maximumWidth: page.readingColumnWidth
@@ -66,18 +86,28 @@ FormCard.FormCardPage {
         type: Kirigami.MessageType.Warning
         text: settings.notice
     }
-    PagePanel {
-        active: page.topicId === "storage"
-        sourceComponent: Component { StoragePartitions { settings: page.settings } }
+    Loader {
+        Layout.fillWidth: true
+        active: page.topicId === "storage" && !page.sectionId && page.information.length > 0
+        sourceComponent: informationPanel
     }
     PagePanel {
-        active: page.topicId === "storage"
+        active: page.topicId === "storage" && page.shows("encryption")
+        sourceComponent: Component {
+            StoragePartitions {
+                settings: page.settings
+                encryptionOnly: page.sectionId === "encryption"
+            }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "storage" && page.shows("files")
         sourceComponent: Component {
             StorageCopyPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation }
         }
     }
     PagePanel {
-        active: page.topicId === "storage"
+        active: page.topicId === "storage" && page.shows("ufs")
         sourceComponent: Component {
             SettingsSection {
                 id: ufsPanel
@@ -209,22 +239,73 @@ FormCard.FormCardPage {
         sourceComponent: Component { RuntimePowerPanel { settings: page.settings } }
     }
     PagePanel {
-        active: ["cpu", "gpu", "sensors", "manager-overview", "memory", "storage", "thermal", "profiles", "diagnostics"].includes(page.topicId)
-        sourceComponent: Component { KernelManagerView { mode: page.topicId; appWindow: page.appWindow; currentPage: page.appWindow.pageStack.currentItem === page && settings.topic.id === page.topicId } }
+        active: page.topicId === "sensors" && page.sectionId === "gestures"
+        sourceComponent: Component {
+            SettingsSection {
+                id: gestures
+                readonly property bool currentPage: page.currentTopic
+                onCurrentPageChanged: if (currentPage) Qt.callLater(refreshGestures)
+                function refreshGestures() {
+                    if (currentPage) backend.settings.refreshMotion()
+                }
+                readonly property var motion: backend.settings.screenMotion || ({})
+                component MotionSwitch: FormCard.FormSwitchDelegate {
+                    required property string gesture
+                    objectName: "motion-" + gesture
+                    checked: gestures.motion[gesture] === true
+                    enabled: gestures.currentPage && !backend.readOnly && gestures.motion.ready === true && !gestures.motion.busy
+                    onToggled: {
+                        backend.settings.setMotion(gesture, checked)
+                        checked = Qt.binding(() => gestures.motion[gesture] === true)
+                    }
+                }
+                heading: i18n("Screen gestures")
+                MotionSwitch {
+                    gesture: "lift"
+                    text: i18n("Lift to wake")
+                    description: i18n("Lift the tablet from face up to a reading angle to turn on the screen. The lock stays on.")
+                }
+                MotionSwitch {
+                    gesture: "hold"
+                    text: i18n("Keep awake while held")
+                    description: i18n("After lifting, keep the unlocked screen on for up to two minutes. Lay it flat to end early.")
+                }
+                SafeText {
+                    text: i18n("How gestures work")
+                    description: i18n("Uses tilt, so a stand can also trigger it. Requires an awake system, an open cover and no external display.")
+                }
+                SafeText { visible: !!gestures.motion.error; text: gestures.motion.error || "" }
+            }
+        }
     }
     PagePanel {
-        active: Object.keys(settings.bootReport).length > 0
+        active: page.shows("disk") && ["cpu", "gpu", "sensors", "manager-overview", "memory", "storage", "thermal", "profiles", "diagnostics"].includes(page.topicId)
+        sourceComponent: Component { KernelManagerView { mode: page.topicId; appWindow: page.appWindow; currentPage: page.currentTopic } }
+    }
+    PagePanel {
+        active: !page.sectionId && Object.keys(settings.bootReport).length > 0
         sourceComponent: Component { UpdateStatusView { report: settings.bootReport } }
     }
     PagePanel {
-        active: page.topicId === "kernel" && Object.keys(settings.bootReport).length > 0
+        active: page.topicId === "kernel" && !page.sectionId && Object.keys(settings.bootReport).length > 0
         sourceComponent: Component { BootSelection { settings: page.settings } }
     }
     PagePanel {
         active: page.topicId === "kernel" && Object.keys(page.settings.bootSelector.preferences).length > 0
         sourceComponent: Component {
-            BootSelectorPanel { controller: page.settings.bootSelector; readOnly: backend.readOnly }
+            BootSelectorPanel { controller: page.settings.bootSelector; readOnly: backend.readOnly || backend.simulation }
         }
+    }
+    Kirigami.InlineMessage {
+        Layout.fillWidth: true
+        Layout.maximumWidth: page.readingColumnWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.margins: Kirigami.Units.largeSpacing
+        visible: page.topicId === "kernel" && page.sectionId === "startup"
+                 && page.settings.bootSelector.preferences.mode === undefined
+        type: Kirigami.MessageType.Information
+        text: page.settings.bootSelector.busy ? i18n("Reading…") :
+              page.settings.bootSelector.message || i18n("Startup selection is unavailable on this device.")
     }
     PagePanel {
         active: page.topicId === "updates"
@@ -239,13 +320,19 @@ FormCard.FormCardPage {
         sourceComponent: Component { SystemErrorsView { settings: page.settings } }
     }
     PagePanel {
-        active: page.topicId === "usb"
+        active: page.topicId === "usb" && page.sectionId !== "external"
         sourceComponent: Component {
             TileGrid {
                 minimumTileWidth: Kirigami.Units.gridUnit * 25
-                UsbRoleView { topicPage: page }
+                maximumColumns: page.sectionId ? 1 : 2
+                UsbRoleView {
+                    topicPage: page
+                    visible: page.sectionId !== "developer"
+                    lockedOnly: page.sectionId === "locked"
+                }
                 SettingsSection {
                     id: developerPanel
+                    visible: page.shows("developer")
                     readonly property var developer: page.settings.usbDeveloper
                     heading: i18n("USB developer mode")
                     SafeText {
@@ -281,6 +368,14 @@ FormCard.FormCardPage {
                         type: developerPanel.developer.failed ? Kirigami.MessageType.Warning : Kirigami.MessageType.Positive
                     }
                 }
+            }
+        }
+    }
+    PagePanel {
+        active: page.topicId === "usb" && page.sectionId === "external"
+        sourceComponent: Component {
+            TileGrid {
+                minimumTileWidth: Kirigami.Units.gridUnit * 25
                 DisplayLinkPanel { settings: page.settings; appWindow: page.appWindow }
                 DisplayPlanPanel { settings: page.settings }
             }
@@ -328,11 +423,17 @@ FormCard.FormCardPage {
         sourceComponent: Component { NotificationLedPanel { settings: page.settings; readOnly: backend.readOnly || backend.simulation } }
     }
     PagePanel {
-        active: page.topicId === "display"
-        sourceComponent: Component { DisplayPreferencesPanel { settings: page.settings; appWindow: page.appWindow } }
+        active: page.topicId === "display" && page.sectionId !== "kwin"
+        sourceComponent: Component {
+            DisplayPreferencesPanel {
+                settings: page.settings
+                appWindow: page.appWindow
+                sectionId: page.sectionId
+            }
+        }
     }
     PagePanel {
-        active: page.topicId === "display"
+        active: page.topicId === "display" && page.shows("kwin")
         sourceComponent: Component {
             KwinFallbackPanel {
                 settings: page.settings
@@ -396,8 +497,9 @@ FormCard.FormCardPage {
         sourceComponent: Component { ChargingPanel {
                 appWindow: page.appWindow
                 settings: page.settings
+                sectionId: page.sectionId
                 information: page.information
-                currentPage: page.appWindow.pageStack.currentItem === page && settings.topic.id === page.topicId
+                currentPage: page.currentTopic
             } }
     }
     Component {
@@ -422,8 +524,8 @@ FormCard.FormCardPage {
     }
     Loader {
         Layout.fillWidth: true
-        active: !page.isCharging && !page.showConnectionsFirst &&
-                !["flashlight", "updates", "about", "display", "led"].includes(page.topicId) &&
+        active: !page.sectionId && !page.isCharging && !page.showConnectionsFirst &&
+                !["flashlight", "updates", "about", "display", "led", "storage"].includes(page.topicId) &&
                 page.information.length > 0
         sourceComponent: informationPanel
     }
@@ -433,7 +535,7 @@ FormCard.FormCardPage {
     }
     Kirigami.InlineMessage {
         Layout.fillWidth: true
-        visible: !page.isCharging && !settings.busy && settings.topic.canApply === false
+        visible: !page.sectionId && !page.isCharging && !settings.busy && settings.topic.canApply === false
         type: Kirigami.MessageType.Information
         text: settings.topic.blockedReason || ""
     }
@@ -463,6 +565,15 @@ FormCard.FormCardPage {
         active: page.showConnectionsFirst && page.information.length > 0
         sourceComponent: informationPanel
     }
+    SettingsLinks {
+        Layout.maximumWidth: page.readingColumnWidth
+        Layout.alignment: Qt.AlignHCenter
+        Layout.margins: Kirigami.Units.largeSpacing
+        appWindow: page.appWindow
+        heading: i18n("KDE System Settings")
+        entries: page.isCharging && !page.sectionId
+                 ? [page.appWindow.routes.destination("kcm_powerdevilprofilesconfig")].filter(Boolean) : []
+    }
     FormCard.FormCard {
         visible: !["about-uke", "changelog", "system-errors"].includes(page.topicId)
         maximumWidth: page.readingColumnWidth
@@ -477,7 +588,39 @@ FormCard.FormCardPage {
             }
         }
         FormCard.FormButtonDelegate {
-            text: i18n("Technical tools")
+            objectName: "openScreenGestures"
+            visible: page.topicId === "sensors" && !page.sectionId
+            text: i18n("Screen gestures")
+            description: i18n("Display and lights")
+            icon.name: themeIcons.names["video-display"]
+            onClicked: page.appWindow.openSection("sensors", "gestures")
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "openExternalDisplay"
+            visible: page.topicId === "usb" && !page.sectionId
+            text: i18n("External display")
+            description: i18n("Display and lights")
+            icon.name: themeIcons.names["video-display"]
+            onClicked: page.appWindow.openSection("usb", "external")
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "openUsbProtection"
+            visible: page.topicId === "usb" && !page.sectionId
+            text: i18n("USB access while locked")
+            description: i18n("Security")
+            icon.name: themeIcons.names["security-high"]
+            onClicked: page.appWindow.openSection("usb", "locked")
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "openDiskEncryption"
+            visible: page.topicId === "storage" && !page.sectionId
+            text: i18n("Disk encryption")
+            description: i18n("Security")
+            icon.name: themeIcons.names["security-high"]
+            onClicked: page.appWindow.openSection("storage", "encryption")
+        }
+        FormCard.FormButtonDelegate {
+            text: i18n("Expert tools")
             description: i18n("Additional observations and expert actions")
             icon.name: themeIcons.names["utilities-terminal"]
             Accessible.name: text

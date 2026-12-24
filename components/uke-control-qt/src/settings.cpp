@@ -306,7 +306,7 @@ QVariantList Settings::topics(int area,const QString &search)const {
     bool matches=true;
     for(const auto &word:search.simplified().split(' ',Qt::SkipEmptyParts)) {
       QString hay=t.id+" "+t.title+" "+t.subtitle;
-      const QMap<QString,QString> aliases{{"battery","pil batarya güç geçmiş"},{"charging","pil batarya güç geçmiş sağlık şarj sınır politika uyku"},{"health","sağlık döngü kapasite"},{"kernel","çekirdek slot açılış"},{"updates","güncelleme yazılım kanal"},{"storage","depolama alan"},{"memory","bellek ram"},{"flashlight","fener ışık"},{"sound","ses mikrofon"},{"display","ekran parlaklık döndürme"}};
+      const QMap<QString,QString> aliases{{"battery","pil batarya güç geçmiş"},{"charging","pil batarya güç geçmiş sağlık şarj sınır politika uyku"},{"health","sağlık döngü kapasite"},{"kernel","çekirdek slot açılış"},{"updates","güncelleme yazılım kanal"},{"storage","depolama alan"},{"memory","bellek ram"},{"flashlight","fener ışık"},{"sound","ses mikrofon"},{"display","ekran parlaklık döndürme Miracast"}};
       hay+=' '+aliases.value(t.id);
       for(const auto &id:t.reads+t.changes)try{const auto &a=action(id.toStdString());hay+=' '+QString::fromStdString(a.id+" "+a.title.en+" "+a.title.tr+" "+a.description.en+" "+a.description.tr);}catch(const std::exception &){}
       if(!hay.contains(word,Qt::CaseInsensitive))matches=false;

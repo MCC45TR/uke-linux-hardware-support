@@ -9,6 +9,21 @@ FormCard.FormCardPage {
     id: page
     objectName: "guidePage"
     required property var appWindow
+    property string savedAction: ""
+    Component.onCompleted: savedAction = backend.guide.id || ""
+    property var savedDraft: ({})
+    function saveDraft() {
+        savedAction = backend.guide.id || ""
+        savedDraft = Object.assign({}, backend.draftValues)
+    }
+    function resumeDraft() {
+        if (!savedAction) return
+        if (backend.openAction(savedAction)) {
+            for (const key of Object.keys(savedDraft))
+                backend.setDraft(key, savedDraft[key])
+        }
+        savedDraft = {}
+    }
     readonly property bool hasOptions: (backend.guide.parameters || []).length > 0
     readonly property bool hasInspection: Boolean(backend.guide.inspect && !backend.guide.read)
     readonly property string submitText: {
@@ -39,7 +54,7 @@ FormCard.FormCardPage {
         Kirigami.Action {
             text: page.submitText
             icon.name: themeIcons.names[page.submitIcon]
-            enabled: page.validSchedule && !backend.observation.running
+            enabled: !!backend.guide.id && page.validSchedule && !backend.observation.running
                 && !(page.isChargingThresholds && page.chargingThresholds.applying)
             onTriggered: backend.submit()
         }
@@ -128,7 +143,7 @@ FormCard.FormCardPage {
             text: page.submitText
             Accessible.name: text
             icon.name: themeIcons.names[page.submitIcon]
-            enabled: page.validSchedule && !backend.observation.running
+            enabled: !!backend.guide.id && page.validSchedule && !backend.observation.running
             onClicked: backend.submit()
         }
     }

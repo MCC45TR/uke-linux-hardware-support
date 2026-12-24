@@ -10,6 +10,8 @@ TileGrid {
     id: panel
     required property var settings
     required property var appWindow
+    property string sectionId: ""
+    function shows(id) { return !sectionId || sectionId === id }
     readonly property var reading: settings.desktopDisplay
     readonly property var policy: settings.hardwarePolicies ?? ({})
     readonly property var profiles: reading.ambientProfiles ?? []
@@ -85,8 +87,10 @@ TileGrid {
         return name
     }
     minimumTileWidth: Kirigami.Units.gridUnit * 25
+    maximumColumns: shows("performance") ? 2 : 1
 
     SettingsSection {
+        visible: panel.shows("brightness")
         heading: i18n("Screen brightness")
         ColumnLayout {
             Layout.fillWidth: true
@@ -126,6 +130,7 @@ TileGrid {
     }
 
     SettingsSection {
+        visible: panel.shows("wireless")
         heading: i18n("Wireless display")
         FormCard.FormComboBoxDelegate {
             id: wirelessMode
@@ -172,13 +177,18 @@ TileGrid {
     }
 
     SettingsSection {
-        visible: panel.reading.wetTouchAvailable === true
+        visible: panel.sectionId === "touch" || (!panel.sectionId && panel.reading.wetTouchAvailable === true)
         heading: i18n("Touchscreen")
+        SettingsNote {
+            visible: panel.reading.wetTouchAvailable !== true
+            text: panel.settings.busy ? i18n("Reading…") : i18n("The wet touch filter is unavailable on this device.")
+        }
         FormCard.FormSwitchDelegate {
+            visible: panel.reading.wetTouchAvailable === true
             objectName: "wetTouchFilter"
             text: i18n("Wet touch filter")
             description: i18n("Reduce accidental touches when the screen is wet.")
-            enabled: panel.canChange
+            enabled: panel.canChange && panel.reading.wetTouchAvailable === true
             checked: panel.reading.wetTouchEnabled === true
             onToggled: if (enabled) panel.settings.setDisplayPreference("touch.wet-filter", checked ? "1" : "0")
             Accessible.onPressAction: if (enabled) panel.settings.setDisplayPreference("touch.wet-filter", checked ? "0" : "1")
@@ -187,6 +197,7 @@ TileGrid {
     }
 
     SettingsSection {
+        visible: panel.shows("refresh")
         heading: i18n("Orientation and refresh rate")
         FormCard.FormComboBoxDelegate {
             id: rotationPolicy
@@ -222,10 +233,20 @@ TileGrid {
             Accessible.onToggleAction: if (enabled) panel.settings.setDisplayPreference("desktop.rotation", checked ? "off" : "on")
         }
         FormCard.FormButtonDelegate {
-            text: i18n("Resolution, refresh rate and scaling")
-            description: i18n("Open the KDE display settings.")
-            enabled: !backend.readOnly && panel.settings.nativeLinks(2).some(item => item.id === "kcm_kscreen")
-            onClicked: panel.settings.openNative("kcm_kscreen")
+            text: i18n("Minimum variable refresh rate")
+            description: i18n("The current display driver applies the saved minimum on the next boot.")
+            enabled: !backend.readOnly && (panel.settings.topic.changes || []).some(item => item.id === "display.vrr-set")
+            onClicked: panel.appWindow.openGuide("display.vrr-set")
+        }
+    }
+
+    SettingsSection {
+        visible: panel.shows("video") && (panel.sectionId === "video" || panel.videoRefresh.available === true
+                 || panel.videoRefresh.busy === true || !!panel.videoRefresh.error)
+        heading: i18n("Video playback")
+        SettingsNote {
+            visible: !panel.videoRefresh.available && !panel.videoRefresh.busy && !panel.videoRefresh.error
+            text: i18n("Playback with matched refresh rate is unavailable.")
         }
         FormCard.FormButtonDelegate {
             objectName: "playVideoWithMatchedRefresh"
@@ -270,22 +291,17 @@ TileGrid {
             visible: panel.videoRefresh.busy || text.length > 0
             text: panel.videoRefresh.error || (panel.videoRefresh.busy ? i18n("Waiting for video playback to finish…") : "")
         }
-        FormCard.FormButtonDelegate {
-            text: i18n("Minimum variable refresh rate")
-            description: i18n("The current display driver applies the saved minimum on the next boot.")
-            enabled: !backend.readOnly && (panel.settings.topic.changes || []).some(item => item.id === "display.vrr-set")
-            onClicked: panel.appWindow.openGuide("display.vrr-set")
-        }
     }
 
     SettingsSection {
+        visible: panel.shows("performance")
         heading: i18n("Display performance")
         FormCard.FormSwitchDelegate {
             objectName: "displayOverlay"
             text: i18n("FPS and refresh overlay")
             description: i18n("Show KWin frame rate and measured DPU refresh over other windows.")
             checked: panel.reading.overlayActive === true
-            enabled: panel.canChange && panel.reading.overlayAvailable && !panel.reading.overlayPending
+            enabled: panel.canChange && panel.reading.overlayAvailable === true && !panel.reading.overlayPending
             onToggled: panel.settings.setDisplayOverlay(checked)
         }
         SettingsNote {
@@ -299,7 +315,7 @@ TileGrid {
             onClicked: panel.settings.readDisplayResources()
         }
         SettingsNote {
-            visible: panel.settings.displayResources.read && !panel.settings.displayResources.available
+            visible: panel.settings.displayResources.read === true && !panel.settings.displayResources.available
             text: i18n("The display driver did not expose a resource map.")
         }
         Repeater {
@@ -315,6 +331,7 @@ TileGrid {
     }
 
     SettingsSection {
+        visible: panel.shows("color")
         heading: i18n("Ambient colour profiles")
         SettingsNote {
             visible: panel.profiles.length > 0
@@ -371,13 +388,10 @@ TileGrid {
                 onClicked: panel.settings.setDisplayPreference("display.white-balance", panel.whiteBalanceDraft)
             }
         }
-        SettingsNote {
-            visible: panel.reading.message.length > 0
-            text: panel.reading.message
-        }
     }
 
     SettingsSection {
+        visible: panel.shows("performance")
         heading: i18n("Experiments")
         FormCard.FormSwitchDelegate {
             objectName: "dscSharing"
@@ -393,5 +407,12 @@ TileGrid {
                 ? i18n("The saved setting will take effect after restarting.")
                 : i18n("This kernel and Uke Control version do not expose the experiment control."))
         }
+    }
+
+    Kirigami.InlineMessage {
+        Layout.fillWidth: true
+        Layout.columnSpan: panel.columns
+        visible: text.length > 0
+        text: panel.reading.message || ""
     }
 }

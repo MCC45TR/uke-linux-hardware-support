@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: MIT
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 
 FormCard.FormCardPage {
     background: PageSurface {}
-    id: page
+    id: catalogPage
     objectName: "catalogPage"
     required property var appWindow
     property int initialArea: -1
+    property string initialQuery: ""
     readonly property var filteredGroups: backend.catalog(search.text, category.currentValue === undefined ? -1 : category.currentValue, kind.currentValue || "all")
     readonly property int resultCount: {
         let count = 0
         for (let group of filteredGroups) count += group.entries.length
         return count
     }
-    title: i18n("All actions")
+    title: i18n("Expert tools")
     function focusSearch() { search.forceActiveFocus() }
     Component.onCompleted: { if (initialArea < 0) Qt.callLater(focusSearch) }
     SafeText {
-        text: i18n("Find a task")
-        description: i18n("Search titles, descriptions or action identifiers. Filter by category and the kind of work you want to do.")
+        text: i18n("Search technical actions by name, category or type.")
         icon.name: themeIcons.names["edit-find"]
     }
     Kirigami.SearchField {
@@ -33,8 +32,9 @@ FormCard.FormCardPage {
         Layout.alignment: Qt.AlignHCenter
         Layout.leftMargin: Kirigami.Units.largeSpacing
         Layout.rightMargin: Kirigami.Units.largeSpacing
-        placeholderText: i18n("Search actions…")
-        Accessible.name: i18n("Search all actions")
+        text: catalogPage.initialQuery
+        placeholderText: i18n("Name, description or action ID…")
+        Accessible.name: i18n("Search expert tools")
     }
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
@@ -42,23 +42,25 @@ FormCard.FormCardPage {
             objectName: "catalogCategory"
             text: i18n("Category")
             Accessible.name: text
-            model: [{title: "All categories", value: -1}].concat(backend.areas.map(area => ({title: area.title, value: area.index})))
+            Accessible.description: currentText
+            model: [{title: i18n("All categories"), value: -1}].concat(backend.areas.map(area => ({title: area.title, value: area.index})))
             textRole: "title"
             valueRole: "value"
-            currentIndex: page.initialArea + 1
-            displayMode: page.width < Kirigami.Units.gridUnit * 35 ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
+            currentIndex: catalogPage.initialArea + 1
+            displayMode: catalogPage.width < Kirigami.Units.gridUnit * 35 ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
         }
         FormCard.FormComboBoxDelegate {
             id: kind
             objectName: "catalogKind"
             text: i18n("Action type")
             Accessible.name: text
+            Accessible.description: currentText
             model: [
-                {title: "All types", value: "all"},
-                {title: "Read information", value: "read"},
-                {title: "Change preferences & software", value: "change"},
-                {title: "Files & sharing", value: "files"},
-                {title: "Maintenance", value: "maintenance"}
+                {title: i18n("All types"), value: "all"},
+                {title: i18n("Read information"), value: "read"},
+                {title: i18n("Change settings or software"), value: "change"},
+                {title: i18n("Files and sharing"), value: "files"},
+                {title: i18n("Maintenance"), value: "maintenance"}
             ]
             textRole: "title"
             valueRole: "value"
@@ -66,9 +68,9 @@ FormCard.FormCardPage {
             displayMode: category.displayMode
         }
     }
-    FormCard.FormHeader { title: page.resultCount + (page.resultCount === 1 ? " matching action" : " matching actions") }
+    FormCard.FormHeader { title: i18np("%1 matching action", "%1 matching actions", catalogPage.resultCount) }
     FormCard.FormCard {
-        visible: page.resultCount === 0
+        visible: catalogPage.resultCount === 0
         SafeText {
             text: i18n("No matching actions")
             description: i18n("Try a shorter phrase or reset the filters.")
@@ -76,14 +78,14 @@ FormCard.FormCardPage {
         }
         FormCard.FormButtonDelegate {
             objectName: "resetCatalog"
-            text: i18n("Reset search & filters")
+            text: i18n("Clear search and filters")
             icon.name: themeIcons.names["edit-clear"]
             Accessible.name: text
             onClicked: { search.text = ""; category.currentIndex = 0; kind.currentIndex = 0; search.forceActiveFocus() }
         }
     }
     Repeater {
-        model: page.filteredGroups
+        model: catalogPage.filteredGroups
         delegate: ColumnLayout {
             id: resultGroup
             required property var modelData
@@ -96,7 +98,7 @@ FormCard.FormCardPage {
                     delegate: ActionRow {
                         required property var modelData
                         entry: modelData
-                        onClicked: page.appWindow.openGuide(entry.id)
+                        onClicked: catalogPage.appWindow.openGuide(entry.id)
                     }
                 }
             }

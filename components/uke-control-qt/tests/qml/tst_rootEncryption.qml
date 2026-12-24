@@ -22,7 +22,13 @@ TestCase {
         verify(action && !action.enabled)
         status.linuxPartitions = [{device:"/dev/example", title:"Root", root:true, filesystem:"ext4"}]
         verify(!action.enabled)
-        status.diskEncryption = {supported:true, busy:false, result:""}
+        verify(!action.visible)
+        panel.encryptionOnly = true
+        status.diskEncryption = {supported:true, busy:false, result:"", setup:true}
+        tryCompare(action, "visible", true)
+        waitForPolish(panel)
+        verify(!panel.encryption.visible)
+        verify(!panel.offered)
         compare(action.text, "Encrypt")
         verify(action.enabled)
         status.linuxPartitions = [{device:"/dev/example", title:"Root", root:true, filesystem:"f2fs"}]

@@ -9,7 +9,8 @@ Kirigami.ScrollablePage {
     background: PageSurface { form: false }
     id: page
     objectName: "keyboardPage"
-    title: i18n("Keyboard")
+    title: i18n("Keyboard and touchpad")
+    property string sectionId: ""
     property var preferences: ({})
     readonly property bool writable: !backend.readOnly && !backend.simulation
 
@@ -33,6 +34,44 @@ Kirigami.ScrollablePage {
         function onActiveChanged() {
             if (page.visible && page.Window.window.active)
                 page.refresh()
+        }
+    }
+
+    component KeyboardSection: ColumnLayout {
+        id: group
+        required property string section
+        required property Component options
+        property alias text: button.text
+        readonly property bool expanded: page.sectionId === section
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        spacing: 0
+
+        FormCard.FormButtonDelegate {
+            id: button
+            objectName: "keyboard-section-" + group.section
+            Layout.minimumHeight: Math.max(implicitHeight, Kirigami.Units.gridUnit * 2.5)
+            Accessible.expandable: true
+            Accessible.expanded: group.expanded
+            trailingLogo.direction: group.expanded ? Qt.UpArrow : Qt.DownArrow
+            onClicked: page.sectionId = group.expanded ? "" : group.section
+        }
+        FormCard.FormDelegateSeparator { visible: group.expanded }
+        Loader {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            active: group.expanded
+            visible: active
+            sourceComponent: group.options
+            onLoaded: button.forceActiveFocus()
+            onHeightChanged: if (active && height > 0) Qt.callLater(group.reveal)
+        }
+
+        function reveal() {
+            if (!expanded || !page.visible || !button.activeFocus) return
+            const view = page.flickable
+            const top = button.mapToItem(view.contentItem, 0, 0).y
+            view.contentY = Math.max(0, Math.min(top, view.contentHeight - view.height))
         }
     }
 
@@ -101,17 +140,12 @@ Kirigami.ScrollablePage {
         }
 
         SettingsSection {
-            heading: i18n("Plasma settings")
+            heading: i18n("On-screen keyboard")
 
             FormCard.FormButtonDelegate {
                 text: i18n("Choose the virtual keyboard")
                 enabled: page.writable
                 onClicked: page.launch("provider")
-            }
-            FormCard.FormButtonDelegate {
-                text: i18n("Choose on-screen keyboard languages")
-                enabled: page.writable
-                onClicked: page.launch("languages")
             }
             FormCard.FormDelegateSeparator {}
             GridLayout {
@@ -138,6 +172,32 @@ Kirigami.ScrollablePage {
                     onActivated: index => page.apply("mode", index)
                 }
             }
+        }
+
+        SettingsSection {
+            KeyboardSection { section: "languages"; text: i18n("Languages and typing"); options: languageOptions }
+            FormCard.FormDelegateSeparator {}
+            KeyboardSection { section: "layout"; text: i18n("Layout and size"); options: layoutOptions }
+            FormCard.FormDelegateSeparator {}
+            KeyboardSection { section: "appearance"; text: i18n("Appearance"); options: appearanceOptions }
+            FormCard.FormDelegateSeparator {}
+            KeyboardSection { section: "static"; text: i18n("Static mode"); options: staticOptions }
+            FormCard.FormDelegateSeparator {}
+            KeyboardSection { section: "touchpad"; text: i18n("Touchpad"); options: touchpadOptions }
+            FormCard.FormDelegateSeparator {}
+            KeyboardSection { section: "pc"; text: i18n("PC keyboard"); options: pcOptions }
+        }
+    }
+    Component {
+        id: languageOptions
+        ColumnLayout {
+            spacing: 0
+            FormCard.FormButtonDelegate {
+                text: i18n("Choose on-screen keyboard languages")
+                enabled: page.writable
+                onClicked: page.launch("languages")
+            }
+            PreferenceSwitch { text: i18n("Show Hunspell suggestions on the touch keyboard"); preference: "showWordSuggestions" }
             PreferenceSwitch { text: i18n("Key sound"); preference: "soundEnabled" }
             PreferenceSwitch { text: i18n("Key vibration"); preference: "vibrationEnabled" }
             PreferenceSwitch { text: i18n("Keyboard navigation"); preference: "keyboardNavigationEnabled" }
@@ -170,10 +230,11 @@ Kirigami.ScrollablePage {
                 }
             }
         }
-
-        SettingsSection {
-            heading: i18n("Uke keyboard")
-            PreferenceSwitch { text: i18n("Translucent blurred background"); preference: "blurBackground" }
+    }
+    Component {
+        id: layoutOptions
+        ColumnLayout {
+            spacing: 0
             PreferenceSwitch {
                 objectName: "normalTabSwitch"
                 text: i18n("Show Tab key in normal mode")
@@ -184,35 +245,11 @@ Kirigami.ScrollablePage {
                 enabled: page.writable && page.preferences.ukeSelected
                 onClicked: page.launch("float")
             }
-            FormCard.FormButtonDelegate {
-                text: i18n("Toggle PC keyboard and touchpad")
-                enabled: page.writable && page.preferences.ukeSelected
-                onClicked: page.launch("desktop")
-            }
-        }
-        Controls.ComboBox {
-            id: category
-            objectName: "keyboard-options-category"
-            Layout.fillWidth: true
-            Accessible.name: i18n("Advanced keyboard settings")
-            model: [i18n("Layout and sizes"), i18n("Appearance"), i18n("Static mode"), i18n("Touchpad"), i18n("PC keyboard")]
-        }
-        Loader {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            sourceComponent: [layoutOptions, appearanceOptions, staticOptions,
-                              touchpadOptions, pcOptions][category.currentIndex] ?? null
-        }
-    }
-    Component {
-        id: layoutOptions
-        SettingsSection {
             PreferenceSwitch { text: i18n("Show arrow keys"); preference: "showArrows" }
             PreferenceSwitch { text: i18n("Show Ctrl and Alt"); preference: "showModifiers" }
             PreferenceSwitch { text: i18n("Show number row"); preference: "showNumbers" }
             PreferenceSwitch { text: i18n("Add Home and End to the number row"); preference: "showHomeEnd"; enabled: page.writable && !!page.preferences.showNumbers }
             PreferenceSwitch { text: i18n("Show alternate characters in key corners"); preference: "showAlternativeHints" }
-            PreferenceSwitch { text: i18n("Show Hunspell suggestions on the touch keyboard"); preference: "showWordSuggestions" }
             PreferenceSwitch { text: i18n("Replace language key with emoji"); preference: "emojiKey" }
             PreferenceSwitch { text: i18n("Split the keyboard in tablet mode"); preference: "tabletLayout" }
             PreferenceSwitch { text: i18n("Slide down to hide the docked keyboard"); preference: "slideToHide" }
@@ -222,7 +259,9 @@ Kirigami.ScrollablePage {
     }
     Component {
         id: appearanceOptions
-        SettingsSection {
+        ColumnLayout {
+            spacing: 0
+            PreferenceSwitch { text: i18n("Translucent blurred background"); preference: "blurBackground" }
             PreferenceSwitch { text: i18n("Preview keys as you type"); preference: "keyPreview" }
             Percent { title: i18n("Background opacity with blur"); preference: "backgroundOpacity"; low: 10; high: 100; increment: 10; fallback: 70; enabled: page.writable && !!page.preferences.blurBackground }
             Percent { title: i18n("Key opacity with blur"); preference: "keyOpacity"; low: 10; high: 100; increment: 10; fallback: 20; enabled: page.writable && !!page.preferences.blurBackground }
@@ -230,7 +269,8 @@ Kirigami.ScrollablePage {
     }
     Component {
         id: staticOptions
-        SettingsSection {
+        ColumnLayout {
+            spacing: 0
             PreferenceSwitch { text: i18n("Use the touch layout in static mode"); preference: "staticTouch" }
             Percent { title: i18n("Keyboard share"); preference: "staticPercent"; low: 40; high: 70; increment: 1; fallback: 55 }
             PreferenceSwitch { text: i18n("Touchpad above keyboard"); preference: "padAbove" }
@@ -239,7 +279,8 @@ Kirigami.ScrollablePage {
     }
     Component {
         id: touchpadOptions
-        SettingsSection {
+        ColumnLayout {
+            spacing: 0
             Percent { title: i18n("Touchpad width"); preference: "touchpadWidth"; low: 40; high: 100; increment: 1; fallback: 56 }
             Percent { title: i18n("Pointer speed"); preference: "pointerSpeed"; low: 40; high: 300; increment: 10; fallback: 100 }
             PreferenceSwitch { text: i18n("Ignore touches while typing"); preference: "typingGuard" }
@@ -253,7 +294,13 @@ Kirigami.ScrollablePage {
     }
     Component {
         id: pcOptions
-        SettingsSection {
+        ColumnLayout {
+            spacing: 0
+            FormCard.FormButtonDelegate {
+                text: i18n("Toggle PC keyboard and touchpad")
+                enabled: page.writable && page.preferences.ukeSelected
+                onClicked: page.launch("desktop")
+            }
             PreferenceSwitch { text: i18n("Use the ANSI layout instead of ISO"); preference: "ansi" }
             PreferenceSwitch { text: i18n("Show numeric keypad"); preference: "numberPad" }
             PreferenceSwitch { text: i18n("Function keys"); preference: "functionRow" }

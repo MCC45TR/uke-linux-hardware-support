@@ -15,20 +15,37 @@ Kirigami.ApplicationWindow {
     property bool firstFaceSetup: false
     property bool initialized: false
     property bool changingPage: false
-    property bool browsingCatalog: false
+    readonly property SettingsIndex routes: SettingsIndex { settings: backend.settings }
     property bool closingAfterLight: false
     property var navigationActions: []
+    readonly property int selectedArea: {
+        const page = pageStack.currentItem
+        if (!page) return -1
+        switch (page.objectName) {
+        case "areaPage": return page.areaIndex
+        case "keyboardPage": return 10
+        case "waydroidPage": return 11
+        case "catalogPage": return 7
+        case "topicPage": {
+            const key = page.topicId + (page.sectionId ? "/" + page.sectionId : "")
+            return routes.destination(key)?.area ?? -1
+        }
+        default: return -1
+        }
+    }
     pageStack.columnView.columnResizeMode: Kirigami.ColumnView.SingleColumn
     pageStack.onCurrentItemChanged: {
         if (!initialized || changingPage) return
-        if (!pageStack.currentItem || pageStack.currentItem.objectName !== "guidePage") backend.leaveGuide()
-        backend.settings.stop()
+        if (pageStack.currentItem?.objectName === "guidePage") pageStack.currentItem.resumeDraft()
+        else backend.leaveGuide()
+        if (pageStack.currentItem?.objectName === "guidePage") backend.settings.stop()
+        else if (pageStack.currentItem?.objectName !== "topicPage") backend.settings.close()
         if (pageStack.currentItem && pageStack.currentItem.objectName === "waydroidPage") backend.waydroid.open()
         else backend.waydroid.close()
         if (pageStack.currentItem && pageStack.currentItem.objectName === "topicPage") backend.settings.open(pageStack.currentItem.topicId)
         if (pageStack.currentItem && pageStack.currentItem.objectName === "areaPage") {
-            browsingCatalog = false
-            backend.selectArea(pageStack.currentItem.areaIndex)
+            if (pageStack.currentItem.areaIndex < backend.areas.length)
+                backend.selectArea(pageStack.currentItem.areaIndex)
         }
     }
     pageStack.onPageRemoved: page => page.destroy()
@@ -39,32 +56,31 @@ Kirigami.ApplicationWindow {
             root.pageStack.push(page)
     }
     function showArea(index) {
+        const area = index === 8 ? 7 : index // Retired Advanced entry.
+        const category = routes.category(area)
         changingPage = true
         try {
-            browsingCatalog = false
             backend.settings.close()
             backend.waydroid.close()
-            backend.selectArea(index)
+            backend.selectArea(index < backend.areas.length ? index : 0)
             pageStack.clear()
             pushPage(areaPage, {areaIndex: 0})
-            if (index === 1) {
-                if (backend.settings.open("charging")) pushPage(topicPage, {topicId: "charging"})
-            } else if (index > 0) {
-                pushPage(areaPage, {areaIndex: index})
-            }
+            if (category.direct === "keyboard") pushPage(keyboardPage)
+            else if (category.direct) pushTopic(category.direct, "")
+            else if (area > 0) pushPage(areaPage, {areaIndex: area})
             if (globalDrawer.modal) globalDrawer.close()
         } finally { changingPage = false }
     }
-    function openCatalog(area = -1) {
+    function openCatalog(area = -1) { searchCatalog(area, "") }
+    function searchCatalog(area, query) {
         changingPage = true
         try {
             backend.leaveGuide()
             backend.waydroid.close()
-            backend.settings.stop()
-            if (pageStack.currentItem && pageStack.currentItem.objectName === "guidePage") pageStack.pop()
-            browsingCatalog = true
-            if (pageStack.currentItem && pageStack.currentItem.objectName === "catalogPage") pageStack.currentItem.focusSearch()
-            else pushPage(catalogPage, {initialArea: area})
+            backend.settings.close()
+            if (pageStack.currentItem?.objectName === "guidePage") pageStack.pop()
+            if (pageStack.currentItem?.objectName === "catalogPage") pageStack.currentItem.focusSearch()
+            else pushPage(catalogPage, {initialArea: area, initialQuery: query})
             if (globalDrawer.modal) globalDrawer.close()
         } finally { changingPage = false }
     }
@@ -79,15 +95,36 @@ Kirigami.ApplicationWindow {
             return true
         } finally { changingPage = false }
     }
-    function openTopic(id) {
+    function openDestination(item) {
+        if (item.id === "catalog") openCatalog(-1)
+        else if (item.id === "waydroid") openWaydroid()
+        else if (item.id.startsWith("kcm_")) {
+            if (!backend.readOnly && !backend.simulation) backend.settings.openNative(item.id)
+        } else if (item.id === "keyboard") {
+            backend.leaveGuide()
+            backend.settings.close()
+            backend.waydroid.close()
+            pushPage(keyboardPage, {sectionId: item.section})
+        } else openSection(item.id, item.section)
+    }
+    function pushTopic(id, section) {
+        const firstFace = firstFaceSetup && id === "face-unlock"
+        firstFaceSetup = false
+        if (backend.settings.open(id)) {
+            const item = routes.destination(id + "/" + section)
+            pushPage(topicPage, {topicId: backend.settings.topic.id, firstFace: firstFace,
+                                 sectionId: section, sectionTitle: item?.title ?? ""})
+        }
+    }
+    function openTopic(id) { openSection(id, "") }
+    function openSection(id, section) {
+        const current = pageStack.currentItem
+        if (current?.objectName === "topicPage" && current.topicId === id && current.sectionId === section) return
         changingPage = true
         try {
             backend.leaveGuide()
             backend.waydroid.close()
-            const firstFace = firstFaceSetup && id === "face-unlock"
-            firstFaceSetup = false
-            if (backend.settings.open(id))
-                pushPage(topicPage, {topicId: backend.settings.topic.id, firstFace: firstFace})
+            pushTopic(id, section)
         } finally { changingPage = false }
     }
     function openSearch() {
@@ -98,8 +135,9 @@ Kirigami.ApplicationWindow {
         }
         changingPage = true
         try {
+            if (pageStack.currentItem?.objectName === "guidePage") pageStack.currentItem.saveDraft()
             backend.leaveGuide()
-            backend.settings.stop()
+            backend.settings.close()
             backend.waydroid.close()
             pushPage(searchPage)
             if (globalDrawer.modal) globalDrawer.close()
@@ -110,44 +148,30 @@ Kirigami.ApplicationWindow {
         changingPage = true
         try {
             backend.leaveGuide()
-            backend.settings.stop()
+            backend.settings.close()
             if (!pageStack.currentItem || pageStack.currentItem.objectName !== "waydroidPage") pushPage(waydroidPage)
         } finally { changingPage = false }
     }
     Component {
         id: navigationAction
         Kirigami.Action {
-            required property int areaIndex
-            objectName: "navigate_" + backend.areas[areaIndex].id
-            text: backend.areas[areaIndex].title
-            icon.name: themeIcons.names[backend.areas[areaIndex].icon]
+            required property var category
+            objectName: "navigate_" + category.id
+            text: category.title
+            icon.name: themeIcons.names[category.icon] || category.icon
             checkable: true
-            checked: !root.browsingCatalog && backend.section === areaIndex
-            onTriggered: root.showArea(areaIndex)
+            checked: root.selectedArea === category.area
+            onTriggered: root.showArea(category.area)
         }
     }
-    Kirigami.Action {
-        id: keyboardAction
-        text: i18n("Keyboard")
-        icon.name: "input-keyboard-virtual"
-        checked: pageStack.currentItem && pageStack.currentItem.objectName === "keyboardPage"
-        onTriggered: {
-            if (!checked) {
-                backend.leaveGuide()
-                backend.settings.stop()
-                pushPage(keyboardPage)
-            }
-            if (globalDrawer.modal)
-                globalDrawer.close()
-        }
+    Component {
+        id: navigationSection
+        Kirigami.Action { expandible: true }
     }
-    Kirigami.Action { id: catalogSeparator; separator: true }
     Kirigami.Action {
-        id: catalogAction
+        id: searchAction
         text: i18n("Search settings")
         icon.name: themeIcons.names["edit-find"]
-        checkable: true
-        checked: root.browsingCatalog
         onTriggered: root.openSearch()
     }
     globalDrawer: Kirigami.GlobalDrawer {
@@ -189,7 +213,8 @@ Kirigami.ApplicationWindow {
     }
     Shortcut { sequences: [StandardKey.Quit]; onActivated: root.close() }
     Shortcut { sequence: "Ctrl+K"; onActivated: root.openSearch() }
-    Shortcut { sequence: "Alt+Left"; enabled: pageStack.depth > 1; onActivated: pageStack.pop() }
+    // Kirigami owns StandardKey.Back and Forward, including Alt+Left.
+    function goBack() { pageStack.goBack() }
     onClosing: event => {
         if ((backend.settings.packageOperation || {}).running || backend.settings.chargingThresholds.applying) {
             event.accepted = false
@@ -207,9 +232,14 @@ Kirigami.ApplicationWindow {
         backend.waydroid.close()
     }
     Component.onCompleted: {
-        let items = []
-        for (let area of backend.areas) items.push(navigationAction.createObject(root, {areaIndex: area.index}))
-        items.push(keyboardAction, catalogSeparator, catalogAction)
+        const items = [searchAction, navigationAction.createObject(root, {category: routes.category(0)})]
+        for (const group of routes.groups) {
+            const heading = navigationSection.createObject(root, {text: group.title})
+            heading.icon.name = group.icon
+            for (const area of group.areas)
+                heading.children.push(navigationAction.createObject(heading, {category: routes.category(area)}))
+            items.push(heading)
+        }
         navigationActions = items
         pushPage(areaPage, {areaIndex: 0})
         if (backend.guide.id !== undefined) pushPage(guidePage)
