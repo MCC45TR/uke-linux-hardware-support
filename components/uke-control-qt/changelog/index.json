@@ -4,9 +4,10 @@
     {
       "version": "7.3.9 → 7.4.0",
       "date": "2026-12-24",
-      "summary": "POCO Pad X1 device names and DisplayPort audio",
+      "summary": "POCO Pad X1 device names, factory records and DisplayPort audio",
       "changes": [
         "KDE displays the POCO Pad X1 model and POCO Focus accessory names when the bootloader reports the POCO SKU.",
+        "Administrators can read 35 factory records, including the device serial number and calibration data, through a read-only kernel interface.",
         "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz."
       ]
     },
