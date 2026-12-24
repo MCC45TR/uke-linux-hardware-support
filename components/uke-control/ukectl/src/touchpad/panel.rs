@@ -45,6 +45,29 @@ fn send(socket: BorrowedFd<'_>, data: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+// Both retail names are emitted by the fitted NT36532 driver. A matching
+// display name alone must never authorize access to an input device.
+fn fitted_touchscreen(name: &str, driver: Option<&std::path::Path>) -> bool {
+    matches!(
+        name.trim_end_matches('\n'),
+        "POCO Pad X1 Touchscreen" | "Xiaomi Pad 7 Touchscreen"
+    ) && driver == Some(std::path::Path::new("/sys/bus/spi/drivers/nt36532-uke-touch"))
+}
+
+#[test]
+fn fitted_panel_requires_nt36532_and_a_known_name() {
+    let driver = std::path::Path::new("/sys/bus/spi/drivers/nt36532-uke-touch");
+    let other = std::path::Path::new("/sys/bus/usb/drivers/usbhid");
+    for name in ["POCO Pad X1 Touchscreen\n", "Xiaomi Pad 7 Touchscreen\n"] {
+        assert!(fitted_touchscreen(name, Some(driver)));
+        assert!(!fitted_touchscreen(name, None));
+        assert!(!fitted_touchscreen(name, Some(other)));
+    }
+    for name in ["", "Xiaomi Pad 7 Touchscreen USB", "POCO Pad X1 Pen"] {
+        assert!(!fitted_touchscreen(name, Some(driver)));
+    }
+}
+
 fn touchscreen() -> io::Result<File> {
     for entry in fs::read_dir("/sys/class/input")? {
         let entry = entry?;
@@ -56,17 +79,9 @@ fn touchscreen() -> io::Result<File> {
             continue;
         }
         let path = entry.path();
-        if fs::read_to_string(path.join("device/name"))
-            .unwrap_or_default()
-            .trim()
-            != "POCO Pad X1 Touchscreen"
-            || fs::canonicalize(path.join("device/device/driver"))
-                .ok()
-                .as_deref()
-                != Some(std::path::Path::new(
-                    "/sys/bus/spi/drivers/nt36532-uke-touch",
-                ))
-        {
+        let label = fs::read_to_string(path.join("device/name")).unwrap_or_default();
+        let driver = fs::canonicalize(path.join("device/device/driver")).ok();
+        if !fitted_touchscreen(&label, driver.as_deref()) {
             continue;
         }
         let file = OpenOptions::new()
@@ -80,7 +95,10 @@ fn touchscreen() -> io::Result<File> {
             return Ok(file);
         }
     }
-    Err(denied())
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "no matching NT36532 touchscreen for the keyboard panel",
+    ))
 }
 
 impl Panel {

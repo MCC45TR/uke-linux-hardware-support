@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.107.3
++%global uke_control_version 3.107.4
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -681,6 +681,7 @@
+ Source9972: check-adsp-audio.sh
+ Source9973: ukectl-layer-pipe-test.patch
+ Source9974: 70-uke-adsp-audio.conf
++Source9975: ukectl-panel-names.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1700,6 +1701,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9957})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9959})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9965} %{SOURCE9973})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9975})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -3273,6 +3275,7 @@
+ cargo test --offline --target-dir target --lib --no-run --message-format=json > usb-rust-tests.json
+ binary=$(jq -er 'select(.reason == "compiler-artifact" and .target.name == "ukectl" and .target.kind == ["lib"] and .profile.test and .executable != null).executable' usb-rust-tests.json)
+ test -x "$binary"
++"$binary" --exact touchpad::panel::fitted_panel_requires_nt36532_and_a_known_name | grep -F "1 passed"
+ bash tests/check-usb-port.sh %{buildroot}%{_bindir}/uke-usb-port ./usb-reference "$binary" ./usb-drm-fixture.so
+ for path in %{buildroot}%{_bindir}/uke-usb-port %{buildroot}%{_bindir}/uke-nfc-tag; do
+     readelf -h "$path" | grep -E 'Machine:.*AArch64'
+@@ -6025,6 +6028,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Thu Dec 24 2026 Uke Linux Maintainers - 3.107.4-1
++- Accept both fitted NT36532 touchscreen names for the static keyboard panel.
++
+ * Thu Dec 24 2026 Uke Linux Maintainers - 3.107.3-1
+ - Start the optional audio listener after the accepted-slot monitor is ready.
+ 
