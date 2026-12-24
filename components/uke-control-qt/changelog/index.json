@@ -4,9 +4,9 @@
     {
       "version": "7.3.9 → 7.4.0",
       "date": "2026-12-24",
-      "summary": "Camera capture and DisplayPort playback on POCO Pad X1",
+      "summary": "POCO Pad X1 device names and DisplayPort audio",
       "changes": [
-        "Capture packed RAW10 through V4L2 at 4208 × 3120 on the rear camera and 3280 × 2460 on the front camera.",
+        "KDE displays the POCO Pad X1 model and POCO Focus accessory names when the bootloader reports the POCO SKU.",
         "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz."
       ]
     },
