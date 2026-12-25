@@ -36,17 +36,18 @@
  ln -s ../../bin/uke-control %{buildroot}%{_libexecdir}/uke-control/uke-iris-record
  install -Dm644 packaging/91-uke-control-layout.rules %{buildroot}/usr/lib/udev/rules.d/91-uke-control-layout.rules
  sha256sum -c --strict --quiet %{_builddir}/uke-control-boot-charge58/vrr-source.sha256
-@@ -3277,6 +3283,9 @@
+@@ -3277,6 +3283,10 @@
  cargo test --offline --target-dir target --lib --no-run --message-format=json > usb-rust-tests.json
  binary=$(jq -er 'select(.reason == "compiler-artifact" and .target.name == "ukectl" and .target.kind == ["lib"] and .profile.test and .executable != null).executable' usb-rust-tests.json)
  test -x "$binary"
 +"$binary" --exact refresh::login_display_blanks_once_per_idle_period | grep -F "1 passed"
 +test "$(readlink %{buildroot}%{_userunitdir}/plasma-login-wayland.target.wants/uke-login-display.service)" = ../uke-login-display.service
 +grep -Fx ConditionUser=plasmalogin %{buildroot}%{_userunitdir}/uke-login-display.service
++grep -Fx Environment=WAYLAND_DISPLAY=wayland-0 %{buildroot}%{_userunitdir}/uke-login-display.service
  "$binary" --exact kernel_update::guard::tests::automatic_staging_requires_one_valid_battery_at_twenty_percent | grep -F "1 passed"
  "$binary" --exact touchpad::panel::fitted_panel_requires_nt36532_and_a_known_name | grep -F "1 passed"
  bash tests/check-usb-port.sh %{buildroot}%{_bindir}/uke-usb-port ./usb-reference "$binary" ./usb-drm-fixture.so
-@@ -5678,6 +5687,8 @@
+@@ -5678,6 +5688,8 @@
  %doc %{_docdir}/uke-control/krdp-share.md
  %doc %{_docdir}/uke-control/ethernet-autosuspend.md
  %{_libexecdir}/uke-control/uke-content-refresh
@@ -55,7 +56,7 @@
  %{_libexecdir}/uke-control/uke-iris-record
  %{_datadir}/kwin/effects/uke-o82-resolution-continuity/
  %{_libexecdir}/uke-control/display-dock
-@@ -6031,6 +6042,9 @@
+@@ -6031,6 +6043,9 @@
  %doc KERNEL-CONSOLIDATION.md
  
  %changelog

@@ -9,6 +9,7 @@ StartLimitBurst=3
 
 [Service]
 Type=exec
+Environment=WAYLAND_DISPLAY=wayland-0
 ExecStart=/usr/libexec/uke-control/uke-content-refresh --login-idle
 Restart=on-failure
 RestartSec=5
