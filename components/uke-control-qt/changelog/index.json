@@ -4,8 +4,11 @@
     {
       "version": "7.3.9 → 7.4.0",
       "date": "2026-12-24",
-      "summary": "POCO Pad X1 device names, factory records and DisplayPort audio",
+      "summary": "POCO Pad X1 camera capture, video playback and DisplayPort audio",
       "changes": [
+        "Capture packed RAW10 through V4L2 at 4208 × 3120 on the rear camera and 3280 × 2460 on the front camera.",
+        "Use libcamera to capture processed frames at 4200 × 3120 on the rear camera and 3272 × 2460 on the front camera.",
+        "Pass H.264 frames from the Iris hardware decoder to Adreno graphics through DMA-BUF.",
         "KDE displays the POCO Pad X1 model and POCO Focus accessory names when the bootloader reports the POCO SKU.",
         "Administrators can read 35 factory records, including the device serial number and calibration data, through a read-only kernel interface.",
         "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz."
