@@ -3,7 +3,8 @@
 ## 3.109.0 — 2026-12-25
 
 Turn off the displays after three idle minutes at the Plasma login
-screen. KWin handles wake input. Desktop power settings and system
+screen. Keep a power key press from shutting down the tablet at the
+login screen. KWin handles wake input. Desktop power settings and system
 sleep preferences are unchanged.
 
 ## 3.108.0 — 2026-12-25
