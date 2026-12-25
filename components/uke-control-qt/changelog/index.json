@@ -110,6 +110,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control 3.109.0",
+      "date": "2026-12-25",
+      "summary": "Save power at the Plasma login screen",
+      "changes": [
+        "Turn off the displays after three minutes of inactivity at the login screen.",
+        "Press the power key briefly to wake the display without shutting down the tablet. Desktop power settings stay in effect after sign-in."
+      ]
+    },
+    {
       "version": "Uke Control 3.108.0",
       "date": "2026-12-25",
       "summary": "Automatic kernel updates at 20% battery",
