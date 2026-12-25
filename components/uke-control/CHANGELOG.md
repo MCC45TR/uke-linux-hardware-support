@@ -1,5 +1,17 @@
 # Uke Control changes
 
+## 3.108.0 — 2026-12-25
+
+Automatic A/B kernel updates can prepare the inactive slot at 20% battery
+with or without a charger. Below 20%, the updater waits for a power event
+and checks the battery again. Manual installation and rollback keep their
+existing power requirements.
+
+## 3.107.4 — 2026-12-24
+
+Recognize both supported NT36532 touchscreen names when switching the
+tablet display to the stationary keyboard.
+
 ## 3.105.1 — 2026-12-22
 
 Load the adaptive microphone and paired camera sources in the default desktop session.
