@@ -550,7 +550,72 @@ fn session(signals: &Signals, state: &mut Session, runtime: &Path, playback: Pla
     }
 }
 
+// Plasma Login has its own Wayland seat and no desktop PowerDevil process.
+// Let KWin apply idle inhibitors and handle wake input for every output.
+const LOGIN_IDLE_MS: u32 = 180_000;
+
+fn blank_login(idle: &Idle, sent: &mut bool) -> bool {
+    let blank = idle.idle && !idle.ambiguous && !*sent;
+    *sent = idle.idle;
+    blank
+}
+
+fn login_display() -> Result<u8, String> {
+    let uid = unsafe { libc::getuid() };
+    let login = unsafe { libc::getpwnam(c"plasmalogin".as_ptr()).as_ref() }.map(|user| user.pw_uid);
+    if uid == 0 || login != Some(uid) || boot::require_board().is_err() {
+        return Err("Display idle mode requires the Uke Plasma Login session".into());
+    }
+    let connection = Connection::connect_to_env().map_err(|_| "Missing Plasma Login Wayland display")?;
+    let mut queue = connection.new_event_queue();
+    let handle = queue.handle();
+    let _registry = connection.display().get_registry(&handle, ());
+    let mut idle = Idle::default();
+    queue.roundtrip(&mut idle).map_err(|e| e.to_string())?;
+    let seat = idle.seat.as_ref().ok_or("Missing login seat")?;
+    let notifier = idle.notifier.as_ref().filter(|_| !idle.ambiguous).ok_or("Missing unique idle notifier")?;
+    let _watch = notifier.1.get_idle_notification(LOGIN_IDLE_MS, &seat.1, &handle, IdleKind::Session);
+    let mut sent = false;
+    loop {
+        queue.blocking_dispatch(&mut idle).map_err(|e| e.to_string())?;
+        if idle.idle && !sent {
+            // Consume a resume already queued behind the idle event.
+            queue.roundtrip(&mut idle).map_err(|e| e.to_string())?;
+        }
+        if idle.ambiguous { return Err("Plasma Login seat changed".into()); }
+        if blank_login(&idle, &mut sent) {
+            let status = Command::new("/usr/bin/kscreen-doctor")
+                .env("QT_QPA_PLATFORM", "wayland").args(["--dpms", "off"])
+                .status().map_err(|e| e.to_string())?;
+            if !status.success() { return Err("KScreen refused to blank the login display".into()); }
+        }
+    }
+}
+
+#[test]
+fn login_display_blanks_once_per_idle_period() {
+    let mut idle = Idle::default();
+    let mut sent = false;
+    assert!(!blank_login(&idle, &mut sent));
+    for _ in 0..3 {
+        idle.notification(IdleKind::Session, true);
+        assert!(blank_login(&idle, &mut sent));
+        assert!(!blank_login(&idle, &mut sent));
+        idle.notification(IdleKind::Session, false);
+        assert!(!blank_login(&idle, &mut sent));
+    }
+    idle.notification(IdleKind::Session, true);
+    idle.notification(IdleKind::Session, false);
+    assert!(!blank_login(&idle, &mut sent));
+    idle.notification(IdleKind::Session, true);
+    idle.ambiguous = true;
+    assert!(!blank_login(&idle, &mut sent));
+}
+
 pub fn command(args: &[OsString]) -> Result<u8, (String, u8)> {
+    if matches!(args, [mode] if mode == "--login-idle") {
+        return login_display().map_err(|error| (error, 1));
+    }
     let (playback, grace) = invocation(args)?;
     let result = || -> Result<u8, String> {
         if unsafe { libc::getuid() } == 0 || boot::require_board().is_err() || env::var_os("WAYLAND_DISPLAY").is_none_or(|value| value.is_empty()) {

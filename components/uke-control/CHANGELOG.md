@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.109.0 — 2026-12-25
+
+Turn off the displays after three idle minutes at the Plasma login
+screen. KWin handles wake input. Desktop power settings and system
+sleep preferences are unchanged.
+
 ## 3.108.0 — 2026-12-25
 
 Automatic A/B kernel updates can prepare the inactive slot at 20% battery
