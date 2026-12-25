@@ -244,6 +244,7 @@ impl Session<'_> {
             return Err(Error::StagingClockDeferred);
         }
         staging::stage(self.config, self.state, staging::Request {
+            power: guard::PowerPolicy::Automatic,
             bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial,
         }, signed, |signed, running, apply| {
             firmware::prepare_userdata_stage(&signed.release, running, signed.private_color, apply, prepare_managed)
@@ -339,7 +340,9 @@ impl Session<'_> {
         match (operation, root) {
             (Update::Default, Profile::Userdata) => {
                 let signed = self.bundle(path, self.mode()? == Rollback::Off)?;
-                staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false },
+                staging::stage(self.config, self.state, staging::Request {
+                    bundle: path, apply, explicit: true, rotate: false, power: guard::PowerPolicy::Manual,
+                },
                     signed, |signed, running, apply| {
                         firmware::managed(&signed.release, apply)?;
                         firmware::color(&signed.release, running, signed.private_color, apply)?;
@@ -466,7 +469,7 @@ fn execute(command: Command<'_>) -> Result<()> {
             drop(locked);
             match stage {
                 Err(Error::StagingPowerDeferred) => {
-                    println!("Userdata kernel staging deferred until sufficient power is available");
+                    println!("Userdata kernel staging deferred until battery reaches 20%");
                     health_watch::wait_for_staging_power()?;
                 }
                 Err(Error::StagingClockDeferred) => {
@@ -488,7 +491,7 @@ fn execute(command: Command<'_>) -> Result<()> {
                 match session.automatic(&selected, preview, transaction) {
                     Err(Error::StagingPowerDeferred) if !preview => {
                         queue_deferred_staging()?;
-                        println!("Userdata kernel staging deferred until sufficient power is available");
+                        println!("Userdata kernel staging deferred until battery reaches 20%");
                     }
                     Err(Error::StagingClockDeferred) if !preview => defer_staging_for_clock()?,
                     result => result?,
