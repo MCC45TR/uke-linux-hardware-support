@@ -1,27 +1,26 @@
-diff --git a/src/kernel_update/entry.rs b/src/kernel_update/entry.rs
-index 45fd6a00..09978ff1 100644
 --- a/src/kernel_update/entry.rs
 +++ b/src/kernel_update/entry.rs
-@@ -244,6 +244,7 @@ impl Session<'_> {
+@@ -246,6 +246,7 @@
              return Err(Error::StagingClockDeferred);
          }
          staging::stage(self.config, self.state, staging::Request {
 +            power: guard::PowerPolicy::Automatic,
-             bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial,
+             bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial, stable, progress: &self.progress,
          }, signed, |signed, running, apply| {
              firmware::prepare_userdata_stage(&signed.release, running, signed.private_color, apply, prepare_managed)
-@@ -339,7 +340,9 @@ impl Session<'_> {
+@@ -344,7 +345,10 @@
          match (operation, root) {
              (Update::Default, Profile::Userdata) => {
                  let signed = self.bundle(path, self.mode()? == Rollback::Off)?;
--                staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false },
+-                staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false, stable: None, progress: &self.progress },
 +                staging::stage(self.config, self.state, staging::Request {
 +                    bundle: path, apply, explicit: true, rotate: false, power: guard::PowerPolicy::Manual,
++                    stable: None, progress: &self.progress,
 +                },
                      signed, |signed, running, apply| {
                          firmware::managed(&signed.release, apply)?;
                          firmware::color(&signed.release, running, signed.private_color, apply)?;
-@@ -466,7 +469,7 @@ fn execute(command: Command<'_>) -> Result<()> {
+@@ -480,7 +484,7 @@
              drop(locked);
              match stage {
                  Err(Error::StagingPowerDeferred) => {
@@ -30,20 +29,18 @@ index 45fd6a00..09978ff1 100644
                      health_watch::wait_for_staging_power()?;
                  }
                  Err(Error::StagingClockDeferred) => {
-@@ -488,7 +491,7 @@ fn execute(command: Command<'_>) -> Result<()> {
-                 match session.automatic(&selected, preview, transaction) {
+@@ -504,7 +508,7 @@
                      Err(Error::StagingPowerDeferred) if !preview => {
+                         session.progress.stopped("Deferred until sufficient power");
                          queue_deferred_staging()?;
 -                        println!("Userdata kernel staging deferred until sufficient power is available");
 +                        println!("Userdata kernel staging deferred until battery reaches 20%");
                      }
-                     Err(Error::StagingClockDeferred) if !preview => defer_staging_for_clock()?,
-                     result => result?,
-diff --git a/src/kernel_update/guard.rs b/src/kernel_update/guard.rs
-index 26db32d9..2ff356bd 100644
+                     Err(Error::StagingClockDeferred) if !preview => {
+                         session.progress.stopped("Deferred until clock synchronization");
 --- a/src/kernel_update/guard.rs
 +++ b/src/kernel_update/guard.rs
-@@ -42,7 +42,10 @@ fn inhibit_shutdown() -> Result<OwnedFd, &'static str> {
+@@ -42,7 +42,10 @@
      Ok(retained)
  }
  
@@ -55,7 +52,7 @@ index 26db32d9..2ff356bd 100644
      let mut battery = None;
      let mut external = false;
      for supply in fs::read_dir(sys).map_err(|error| error.to_string())? {
-@@ -51,19 +54,22 @@ fn power_ready(sys: &Path) -> Result<bool, String> {
+@@ -51,19 +54,22 @@
              require(battery.is_none(), "Multiple power supplies claim to be the battery")?;
              let value = text(&supply.join("capacity"), 64)?;
              battery = Some(decimal(value.trim_ascii_end())?);
@@ -82,7 +79,7 @@ index 26db32d9..2ff356bd 100644
      if !critical { return false; }
      // Only the verified metadata return may use this independent power source.
      let usb = sys.join("ucsi-source-psy-pmic_glink.ucsi.01");
-@@ -89,16 +95,16 @@ impl ProtectedWrite {
+@@ -89,16 +95,16 @@
          Ok(())
      }
  
@@ -96,17 +93,16 @@ index 26db32d9..2ff356bd 100644
          Ok(())
      }
  
-     pub(super) fn begin(state: &Directory, reserve: u64) -> Result<Self, String> {
+     pub(crate) fn begin(state: &Directory, reserve: u64) -> Result<Self, String> {
 -        require(staging_power_ready()?, STAGING_POWER_MESSAGE)?;
 +        require(power_ready(Path::new("/sys/class/power_supply"), PowerPolicy::Manual)?, STAGING_POWER_MESSAGE)?;
          Self::reserve(state, reserve)?;
          Self::hold()
      }
-@@ -115,6 +121,36 @@ mod tests {
-     use super::*;
+@@ -116,6 +122,36 @@
      use crate::install_profile::stored::tests::Scratch;
  
-+    #[test]
+     #[test]
 +    fn automatic_staging_requires_one_valid_battery_at_twenty_percent() {
 +        let scratch = Scratch::new();
 +        let battery = scratch.0.join("battery");
@@ -136,10 +132,11 @@ index 26db32d9..2ff356bd 100644
 +        assert!(ready().is_err());
 +    }
 +
-     #[test]
++    #[test]
      fn requires_one_valid_battery_and_external_power_below_half_charge() {
          let scratch = Scratch::new();
-@@ -127,7 +163,7 @@ mod tests {
+         let battery = scratch.0.join("battery");
+@@ -127,7 +163,7 @@
          let check = |percent, power, expected| {
              fs::write(battery.join("capacity"), percent).unwrap();
              fs::write(usb.join("online"), power).unwrap();
@@ -148,7 +145,7 @@ index 26db32d9..2ff356bd 100644
          };
          check("49\n", "0\n", false);
          check("50\n", "0\n", true);
-@@ -137,7 +173,7 @@ mod tests {
+@@ -137,7 +173,7 @@
          check("101\n", "1\n", false);
          fs::write(usb.join("type"), "Battery\n").unwrap();
          fs::write(usb.join("capacity"), "100\n").unwrap();
@@ -157,37 +154,35 @@ index 26db32d9..2ff356bd 100644
      }
  
      #[test]
-diff --git a/src/kernel_update/staging.rs b/src/kernel_update/staging.rs
-index 2a1d629a..6d895de7 100644
 --- a/src/kernel_update/staging.rs
 +++ b/src/kernel_update/staging.rs
-@@ -25,6 +25,7 @@ pub(super) struct Request<'a> {
+@@ -25,6 +25,7 @@
      pub(super) bundle: &'a Path,
      pub(super) apply: bool,
      pub(super) explicit: bool,
 +    pub(super) power: super::guard::PowerPolicy,
      pub(super) rotate: bool,
- }
- 
-@@ -218,7 +219,7 @@ pub(super) fn stage(
+     pub(super) stable: Option<StableBaseline>,
+     pub(super) progress: &'a super::progress::Progress,
+@@ -253,7 +254,7 @@
      } else { None };
      let reserve = RESERVE + recovery.map_or(0, |(_, kernel)| kernel.len() as u64 + 8192);
      if request.apply {
 -        ProtectedWrite::admit_staging(state, reserve)?;
 +        ProtectedWrite::admit_staging(state, reserve, request.power)?;
      }
+     request.progress.step(40, "Checking firmware and storage");
      prepare(&signed, &release, request.apply)?;
-     let retain_checkpoint = !baseline.approved;
-@@ -235,7 +236,7 @@ pub(super) fn stage(
+@@ -271,7 +272,7 @@
      }
  
      // Preparation can outlast a change of power source or available space.
 -    ProtectedWrite::admit_staging(state, reserve)?;
 +    ProtectedWrite::admit_staging(state, reserve, request.power)?;
+     request.progress.step(45, "Rechecking slot contents and power");
      let _guard = ProtectedWrite::hold()?;
      require(policy_store::read_rollback(config).map_err(|error| error.to_string())? == mode,
-         "Rollback policy changed during slot admission")?;
-@@ -249,12 +250,12 @@ pub(super) fn stage(
+@@ -286,12 +287,12 @@
          "Boot images changed during slot admission")?;
  
      // Inhibitor acquisition and slot readback can outlast the earlier checks.
@@ -200,5 +195,5 @@ index 2a1d629a..6d895de7 100644
 -        ProtectedWrite::admit_staging(state, RESERVE)?;
 +        ProtectedWrite::admit_staging(state, RESERVE, request.power)?;
      }
-     drop(std::mem::take(&mut images[target.index()]));
- 
+     let write = boot_write::InactiveWrite::plan(&images[target.index()], &signed.image,
+         crate::block::write_aligned(&destination, boot_image::HEADER_PAGE))?;
