@@ -110,6 +110,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control 3.108.0",
+      "date": "2026-12-25",
+      "summary": "Automatic kernel updates at 20% battery",
+      "changes": [
+        "Automatic updates can prepare the inactive boot slot at 20% battery or higher, even without a charger.",
+        "Below 20%, the updater waits for the battery level to recover. Manual installation and rollback keep their existing power requirements."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.100.0",
       "date": "2026-12-24",
       "summary": "Quick access and searchable settings",
