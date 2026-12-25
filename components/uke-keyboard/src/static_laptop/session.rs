@@ -29,6 +29,7 @@ pub(crate) struct StaticEvents {
     pub(crate) motion: bool,
 }
 
+#[cfg_attr(test, derive(Default))]
 pub(crate) struct StaticSession {
     seat: String,
     invitation: Invitation,
@@ -74,6 +75,14 @@ impl StaticSession {
 
     pub(crate) fn request_entry(&mut self, keyboard: Option<bool>) -> bool {
         if self.available && !self.dedicated && keyboard.is_some() {
+            // An earlier connection failure leaves no session fd to wake us.
+            // Retry on user action, preserving any live lease and backoff.
+            if self.local_session.is_none() {
+                self.local_attempted = false;
+            }
+            if self.motion.is_none() && self.motion_attempts == MOTION_ATTEMPTS {
+                self.motion_attempts = 0;
+            }
             self.manual_session = true;
             self.manual_pad = keyboard == Some(true);
             self.policy.request_entry();
@@ -300,6 +309,73 @@ impl Invitation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_request_retries_a_failed_session_connection() {
+        let mut session = StaticSession {
+            available: true,
+            local_attempted: true,
+            ..Default::default()
+        };
+        assert!(session.request_entry(Some(false)));
+        assert!(!session.local_attempted);
+        assert!(!session.local_active);
+        assert!(!session.invitation.approved);
+        assert!(!session.active());
+    }
+
+    #[test]
+    fn explicit_request_retries_an_exhausted_motion_claim() {
+        let mut session = StaticSession {
+            available: true,
+            motion_attempts: MOTION_ATTEMPTS,
+            ..Default::default()
+        };
+        assert!(session.request_entry(Some(false)));
+        assert_eq!(session.motion_attempts, 0);
+        assert!(session.retry_motion.is_none());
+        assert!(!session.invitation.approved);
+        assert!(!session.active());
+    }
+
+    #[test]
+    fn another_press_preserves_backoff_and_pending_consent() {
+        let deadline = Instant::now() + MOTION_RETRY;
+        let mut session = StaticSession {
+            available: true,
+            motion_attempts: 2,
+            retry_motion: Some(deadline),
+            ..Default::default()
+        };
+        let serial = session.invitation.offer().unwrap();
+        for _ in 0..4 {
+            assert!(session.request_entry(Some(true)));
+            assert_eq!(session.motion_attempts, 2);
+            assert_eq!(session.retry_motion, Some(deadline));
+            assert_eq!(session.invitation.offer(), None);
+            assert!(!session.invitation.approved);
+        }
+        assert!(session.invitation.answer(serial, false));
+    }
+
+    #[test]
+    fn ineligible_requests_cannot_restart_or_authorize_a_panel() {
+        let mut session = StaticSession {
+            local_attempted: true,
+            motion_attempts: MOTION_ATTEMPTS,
+            ..Default::default()
+        };
+        assert!(!session.request_entry(Some(true)));
+        session.available = true;
+        assert!(!session.request_entry(None));
+        session.dedicated = true;
+        assert!(!session.request_entry(Some(false)));
+        assert!(session.local_attempted);
+        assert_eq!(session.motion_attempts, MOTION_ATTEMPTS);
+        assert!(!session.manual_session);
+        assert!(!session.invitation.approved);
+    }
+
 
     #[test]
     fn no_repeated_or_stale_approval() {
