@@ -614,6 +614,7 @@ PC.ScrollView {
         PC.ComboBox {
             id: usbMode
             // Independent of the editable field and of the scrollbar width.
+            implicitHeight: view.targetSize
             implicitWidth: Kirigami.Units.gridUnit * 13
             Layout.minimumWidth: 0
             objectName: "usbMode"

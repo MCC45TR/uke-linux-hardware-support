@@ -459,12 +459,15 @@ Item {
             const saved = panel.width
             const label = box.displayText
             const natural = box.implicitWidth
+            const height = box.implicitHeight
+            compare(height, panel.targetSize)
             for (const width of [315, 400, 355, 420]) {
                 panel.width = width
                 backend.usbSession.busy = true
                 wait(2)
                 compare(box.displayText, label)
                 compare(box.implicitWidth, natural)
+                compare(box.implicitHeight, height)
                 backend.usbSession.busy = false
             }
             panel.width = saved

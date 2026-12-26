@@ -112,6 +112,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.104.2",
+      "date": "2026-12-26",
+      "summary": "Prevent the USB selector from resizing in Plasma",
+      "changes": [
+        "Match the height of the USB selector to the other touch controls when the widget opens."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.104.1",
       "date": "2026-12-26",
       "summary": "Keep USB controls steady in Plasma",
