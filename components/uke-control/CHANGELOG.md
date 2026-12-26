@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.115.0 — 2026-12-26
+
+Prepare the recognition models while the lock screen starts the camera. Use tablet orientation to find the face sooner and check identity and liveness concurrently on supported CPUs.
+
 ## 3.114.0 — 2026-12-26
 
 Keep the current USB session across screen locks or pause until unlock. Set a separate automatic USB profile for newly connected cables. Require an unlocked local seat and a fresh file grant on each new connection.

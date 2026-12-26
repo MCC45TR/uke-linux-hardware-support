@@ -88,3 +88,20 @@ unlock never accepts an unencrypted file.
 Protection covers a copied record. Matching still runs in Linux memory.
 Privileged code on the same tablet can use the vault. This interface provides
 no boot-state binding, rollback counter or erasure guarantee for old copies.
+
+## Lock-screen performance
+
+On a lock-screen request the worker prepares the models during camera startup.
+The current SensorProxy orientation selects the first view to search. All four
+views remain available. ARM64 uses a vectorized 4×4 area average for the
+localization image. The package checks this step against OpenCV. Identity
+and passive presentation checks can run concurrently on the same frame.
+A missing or failed required check cannot authorize an unlock.
+
+Run `/usr/libexec/uke-control/face-unlock benchmark /usr/share/uke-control/face-unlock`
+to measure the local CPU and optional OpenCL reduction using synthetic data.
+This command does not open the camera or read an enrollment. OpenCL is used
+only in this diagnostic. For temporary worker timings an administrator may
+create an empty root-owned file at `/run/uke-face-unlock/timing` with mode 0600.
+The worker logs stage times in milliseconds for up to 15 minutes from the
+file's modification time. Remove the file to stop collecting new timings.

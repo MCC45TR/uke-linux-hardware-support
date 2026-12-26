@@ -68,14 +68,16 @@ public:
             return;
         if (prompt_ == Framing::blink) {
             const bool forward = std::abs(yaw) <= 0.18F;
-            if (!forward || (closed_ && now - *closed_ > 2s)) {
+            if (!forward || (closed_ && now - closedAt_ > 2s)) {
                 openYaw_.reset();
-                closed_.reset();
+                closed_ = false;
             }
             if (!forward)
                 return;
-            if (eyes == Eyes::closed && openYaw_ && !closed_)
-                closed_ = now;
+            if (eyes == Eyes::closed && openYaw_ && !closed_) {
+                closedAt_ = now;
+                closed_ = true;
+            }
             if (eyes == Eyes::open) {
                 if (closed_) {
                     if (turn_) {
@@ -115,7 +117,8 @@ private:
     std::optional<Framing> turn_;
     Framing prompt_ = Framing::blink;
     std::optional<float> openYaw_;
-    std::optional<Clock::time_point> closed_;
+    Clock::time_point closedAt_{};
+    bool closed_ = false;
     unsigned steps_{};
     bool held_{};
 };
