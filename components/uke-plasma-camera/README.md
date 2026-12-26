@@ -71,8 +71,9 @@ channel and optional raw front color value without opening a camera.
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
-viewfinder on the rear camera, drag across the Kirigami zoom tabs or tap 1×, 2×,
-3× or 4× for animated digital zoom. Press and hold a preset or
+viewfinder on the rear camera, drag across the zoom strip or tap 1×, 2×,
+3× or 4× for animated digital zoom. The strip expands to show dots while
+dragging. Release to keep the exact zoom and collapse the strip. Hold a preset or
 tap the current preset again to adjust zoom with the slider. Saved photos
 use the selected crop, and video keeps the resolution selected at start.
 
@@ -184,9 +185,13 @@ The checks keep images in memory.
 
 ### Window controls and photo review
 
-The camera and gallery toolbars follow KDE’s placement and order for
-minimize, maximize and close. Drag an empty area to move the window or
-double-click it to maximize or restore. Press F11 to toggle full screen.
+The camera and gallery toolbars follow KDE’s window button order. The
+maximize button toggles full screen, as do F11 and double-clicking an empty
+area of the toolbar. Drag that area to move the window. On Plasma, you can
+pin the window above or below others, show it on all desktops or hide it
+from screen capture using the configured buttons or window menu.
+The integrated frame uses Breeze’s rounded corner setting and the Kirigami
+corner radius, including in full screen.
 Turn off **Use in-app window controls** to use the system title bar.
 Select the single-person or group icon to change
 selfie framing. Tap the last capture to review it. Pull down an unzoomed
