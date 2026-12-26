@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.120.0 — 2026-12-26
+
+Start local HTP inference from any directory, choose automatic or HVX matrix execution and read a single printed label with `uke-htp label IMAGE`. The optional models stay in the desktop account.
+
 ## 3.119.0 — 2026-12-26
 
 Check the running root mapping, hardware key device, both boot slots, kernel approval and power requirements with `uke-control test encryption`. Add `--json` for scripts.

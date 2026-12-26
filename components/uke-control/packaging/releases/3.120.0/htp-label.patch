@@ -1,0 +1,353 @@
+--- a/src/bin/uke-htp.rs
++++ b/src/bin/uke-htp.rs
+@@ -11,8 +11,31 @@
+ 
+ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+ const DIR: &str = "/run/uke-htp";
+-const USAGE: &str = "Usage: uke-htp --check | cli [OPTIONS] | server [OPTIONS] | -- PROGRAM [ARGS]";
+-fn llama(mode: &str, runtime: PathBuf, model: PathBuf) -> Result<Command> {
++const USAGE: &str =
++    "Usage: uke-htp --check | cli [OPTIONS] | server [OPTIONS] | label IMAGE | -- PROGRAM [ARGS]";
++#[path = "../sha256.rs"]
++mod sha256;
++use std::io::Read;
++use std::path::Path;
++use std::process::Stdio;
++
++fn absolute_file(path: &Path) -> Result<PathBuf> {
++    let path = path.canonicalize()?;
++    if !path.is_file() {
++        return Err("Expected a regular file".into());
++    }
++    Ok(path)
++}
++
++fn matrix(mode: Option<&str>) -> Result<&'static str> {
++    match mode {
++        None | Some("auto") => Ok("3"),
++        Some("hvx") => Ok("1"),
++        _ => Err("Use UKE_HTP_MATH=auto or hvx".into()),
++    }
++}
++
++fn runtime_command(runtime: &Path, mode: &str, mm: &str) -> Result<Command> {
+     let rt = runtime.to_str().ok_or("invalid runtime path")?;
+     let exe = runtime.join(format!("bin/llama-{mode}"));
+     if !runtime.is_absolute()
+@@ -23,22 +46,182 @@
+     {
+         return Err("Set UKE_LLAMA_DIR to a llama.cpp runtime with the Hexagon v73 backend".into());
+     }
+-    if !model.is_file() || fs::File::open(&model)?.metadata()?.len() == 0 {
++    // FastRPC 1.0.10 uses a separate, compiled search list for the shell.
++    // Only change the managed llama child. Other clients own their cwd.
++    let mut cmd = if mode == "mtmd-cli" {
++        let mut timeout = Command::new("/usr/bin/timeout");
++        timeout.args(["-k", "5", "90"]).arg(exe);
++        timeout
++    } else {
++        Command::new(exe)
++    };
++    cmd.current_dir(format!("{DIR}/cdsp"))
++        .env_remove("DSP_LIBRARY_PATH")
++        .env("LD_LIBRARY_PATH", runtime.join("lib"))
++        .env("ADSP_LIBRARY_PATH", format!("{DIR};{DIR}/cdsp;{rt}/lib"))
++        .env("GGML_HEXAGON_FA_SELECT", "1")
++        .env("GGML_HEXAGON_MM_SELECT", mm);
++    Ok(cmd)
++}
++
++fn llama(mode: &str, runtime: PathBuf, model: PathBuf) -> Result<Command> {
++    let model = absolute_file(&model)?;
++    if fs::File::open(&model)?.metadata()?.len() == 0 {
+         return Err("Set UKE_MODEL to a readable GGUF model".into());
+     }
+-    let mut cmd = Command::new(exe);
+-    cmd.arg("-m")
++    let selection = env::var("UKE_HTP_MATH").ok();
++    let mut cmd = runtime_command(&runtime, mode, matrix(selection.as_deref())?)?;
++    cmd.arg("-m").arg(model).args([
++        "--device", "HTP0", "-ngl", "99", "-t", "8", "-b", "256", "-ub", "64", "-fa", "on",
++    ]);
++    Ok(cmd)
++}
++
++fn verify_weights(path: &Path, bytes: u64, digest: &str) -> Result<()> {
++    let mut file = OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++        .open(path)?;
++    let meta = file.metadata()?;
++    if !meta.is_file() || meta.len() != bytes {
++        return Err("Wrong Granite Docling Q8_0 file size".into());
++    }
++    let mut buf = [0; 65536];
++    let mut hash = sha256::Hash::new()?;
++    loop {
++        let n = file.read(&mut buf)?;
++        if n == 0 {
++            break;
++        }
++        hash.update(&buf[..n])?;
++    }
++    if hash.finish()? != digest {
++        return Err("Wrong Granite Docling Q8_0 file digest".into());
++    }
++    Ok(())
++}
++
++fn label_command(runtime: &Path, dir: &Path, image: &Path) -> Result<Command> {
++    let image = absolute_file(image)?;
++    if fs::File::open(&image)?.metadata()?.len() == 0 {
++        return Err("Expected a nonempty local image".into());
++    }
++    let dir = dir.canonicalize()?;
++    let model = dir.join("granite-docling-258M-Q8_0.gguf");
++    let proj = dir.join("mmproj-granite-docling-258M-Q8_0.gguf");
++    let mut cmd = runtime_command(runtime, "mtmd-cli", "1")?;
++    verify_weights(
++        &model,
++        177918144,
++        "b687245c212b59da938e411e2d4485596cbaeed1ae52706582ac38ed6a970f76",
++    )?;
++    verify_weights(
++        &proj,
++        103769792,
++        "3d440e65a91e640dc0a53897ad7897700c39324802aaff2072232b6f21d0cadb",
++    )?;
++    for (key, _) in env::vars_os() {
++        if key.as_encoded_bytes().starts_with(b"LLAMA_ARG_") {
++            cmd.env_remove(key);
++        }
++    }
++    cmd.env("LC_ALL", "C")
++        .args(["--device", "HTP0", "-ngl", "99", "--no-mmproj-offload"])
++        .arg("-m")
+         .arg(model)
++        .arg("--mmproj")
++        .arg(proj)
++        .arg("--image")
++        .arg(image)
+         .args([
+-            "--device", "HTP0", "-ngl", "99", "-t", "8", "-b", "256", "-ub", "64", "-fa", "on",
++            "-p",
++            "Convert this page to docling.",
++            "--fit",
++            "off",
++            "--temp",
++            "0",
++            "-n",
++            "48",
++            "--image-max-tokens",
++            "128",
++            "--no-warmup",
++            "-c",
++            "1024",
++            "-t",
++            "6",
++            "-b",
++            "256",
++            "-ub",
++            "64",
++            "-fa",
++            "on",
++            "-lv",
++            "4",
+         ])
+-        .env("LD_LIBRARY_PATH", runtime.join("lib"))
+-        .env("ADSP_LIBRARY_PATH", format!("{DIR};{DIR}/cdsp;{rt}/lib"))
+-        .env("GGML_HEXAGON_FA_SELECT", "1")
+-        .env("GGML_HEXAGON_MM_SELECT", "3");
++        .stdin(Stdio::null());
+     Ok(cmd)
+ }
+ 
++// The single-label model may repeat a heading. Accept one complete element.
++fn first_label(output: &str) -> Option<&str> {
++    let body = output.trim_start().strip_prefix("<doctag>")?.trim_start();
++    let (tag, mut rest) = body.strip_prefix('<')?.split_once('>')?;
++    if tag != "text"
++        && !matches!(
++            tag.strip_prefix("section_header_level_"),
++            Some("1" | "2" | "3" | "4" | "5" | "6")
++        )
++    {
++        return None;
++    }
++    for _ in 0..4 {
++        let (loc, next) = rest.strip_prefix("<loc_")?.split_once('>')?;
++        if loc.is_empty() || !loc.bytes().all(|b| b.is_ascii_digit()) {
++            return None;
++        }
++        rest = next;
++    }
++    let (value, end) = rest.split_once('<')?;
++    if !end.starts_with(&format!("/{tag}>"))
++        || value.trim().is_empty()
++        || value.contains('>')
++        || value.chars().any(char::is_control)
++    {
++        return None;
++    }
++    Some(value.trim())
++}
++
++fn label_backend(log: &str) -> bool {
++    let mut sessions = log
++        .lines()
++        .filter(|l| l.contains(" new session : session-id "));
++    let mut layers = log
++        .lines()
++        .filter(|l| l.contains("offloaded ") && l.contains(" layers to GPU"));
++    sessions.next().is_some_and(|l| {
++        l.contains("HTP0 new session : ")
++            && (l.contains(" domain-id 100000 ") || l.contains(" domain-id 3 "))
++    }) && sessions.next().is_none()
++        && layers
++            .next()
++            .is_some_and(|l| l.trim_end().ends_with("offloaded 31/31 layers to GPU"))
++        && layers.next().is_none()
++        && log.contains("mtmd_backends: using CPU backend")
++        && !log.contains("failed to query HTP version")
++        && !log.contains("FastRPC capability query failed")
++}
++
++fn read_label(cmd: &mut Command) -> Result<()> {
++    let result = cmd.output()?;
++    if !result.status.success() || !label_backend(&String::from_utf8_lossy(&result.stderr)) {
++        return Err("Cannot confirm HTP0 label inference with CPU vision".into());
++    }
++    let text = std::str::from_utf8(&result.stdout)?;
++    println!("{}", first_label(text).ok_or("No complete label returned")?);
++    Ok(())
++}
++
+ fn endpoint(device: &str, sysfs: &str) -> bool {
+     let Ok(fd) = OpenOptions::new()
+         .read(true)
+@@ -82,15 +265,26 @@
+             return Ok(());
+         }
+         Some("--check") if args.len() == 0 => None,
+-        Some(mode @ ("cli" | "server")) => {
++        Some(mode @ ("cli" | "server" | "label")) => {
+             let home = PathBuf::from(env::var_os("HOME").ok_or("missing home directory")?);
+             let rt = env::var_os("UKE_LLAMA_DIR")
+                 .map(PathBuf::from)
+                 .unwrap_or_else(|| home.join("npu-runtime/llama-b13548"));
+-            let model = env::var_os("UKE_MODEL")
+-                .map(PathBuf::from)
+-                .unwrap_or_else(|| home.join("Models/Qwen3-1.7B-Q4_0.gguf"));
+-            Some(llama(mode, rt, model)?)
++            if mode == "label" {
++                let image = PathBuf::from(args.next().ok_or(USAGE)?);
++                if args.len() != 0 {
++                    return Err(USAGE.into());
++                }
++                let dir = env::var_os("UKE_OCR_DIR")
++                    .map(PathBuf::from)
++                    .unwrap_or_else(|| home.join("Models"));
++                Some(label_command(&rt, &dir, &image)?)
++            } else {
++                let model = env::var_os("UKE_MODEL")
++                    .map(PathBuf::from)
++                    .unwrap_or_else(|| home.join("Models/Qwen3-1.7B-Q4_0.gguf"));
++                Some(llama(mode, rt, model)?)
++            }
+         }
+         Some("--") => {
+             let prog = args.next().ok_or(USAGE)?;
+@@ -120,6 +314,9 @@
+     for _ in 0..20 {
+         if ready() {
+             if let Some(mut cmd) = command {
++                if mode == "label" {
++                    return read_label(&mut cmd);
++                }
+                 return Err(cmd.args(args).exec().into());
+             }
+             println!("FastRPC and DMA heap are accessible. Inference has not been tested.");
+--- a/packaging/htp/launcher.rs
++++ b/packaging/htp/launcher.rs
+@@ -18,6 +18,10 @@
+     fs::write(&model, b"GGUF").unwrap();
+     let cmd = make().unwrap();
+     assert_eq!(cmd.get_program(), rt.join("bin/llama-cli"));
++    assert_eq!(
++        cmd.get_current_dir(),
++        Some(std::path::Path::new("/run/uke-htp/cdsp"))
++    );
+     let args = cmd.get_args().collect::<Vec<_>>();
+     assert_eq!(args[1], model);
+     assert_eq!(args[3], "HTP0");
+@@ -41,3 +45,70 @@
+     fs::remove_dir_all(dir).unwrap();
+     assert!(!endpoint("/dev/null", name));
+ }
++
++#[test]
++fn relative_model_is_resolved_before_shell_lookup() {
++    let root = env::current_dir().unwrap();
++    let rel = PathBuf::from(format!("test htp {}.gguf", std::process::id()));
++    let guard = fs::File::create_new(&rel).unwrap();
++    let model = absolute_file(&rel);
++    drop(guard);
++    fs::remove_file(&rel).unwrap();
++    assert_eq!(model.unwrap(), root.canonicalize().unwrap().join(rel));
++    assert!(absolute_file(&root).is_err());
++}
++
++#[test]
++fn explicit_math_selection_is_bounded() {
++    assert_eq!(matrix(None).unwrap(), "3");
++    assert_eq!(matrix(Some("auto")).unwrap(), "3");
++    assert_eq!(matrix(Some("hvx")).unwrap(), "1");
++    assert!(matrix(Some("2")).is_err());
++}
++
++#[test]
++fn only_the_first_complete_label_is_returned() {
++    let prefix = "<doctag><text><loc_13><loc_7><loc_444><loc_461>";
++    let text = format!("{prefix}Kod 42</text>\n{prefix}Kod 42</text>");
++    assert_eq!(first_label(&text), Some("Kod 42"));
++    assert_eq!(
++        first_label(&text.replace("text>", "section_header_level_1>")),
++        Some("Kod 42")
++    );
++    assert!(first_label("<doctag></doctag>").is_none());
++    assert!(first_label(&format!("{prefix}partial")).is_none());
++    assert!(first_label(&format!("{prefix}abc</section_header_level_1>")).is_none());
++    assert!(first_label(&format!("{prefix}\x1b[2J</text>")).is_none());
++    assert!(first_label(&text.replace("<loc_7>", "")).is_none());
++}
++
++#[test]
++fn verify_model_checks_length_and_digest() {
++    let path = env::temp_dir().join(format!("uke-ocr-{}", std::process::id()));
++    fs::write(&path, b"abc").unwrap();
++    let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
++    assert!(verify_weights(&path, 3, sha).is_ok());
++    assert!(verify_weights(&path, 2, sha).is_err());
++    fs::write(&path, b"def").unwrap();
++    assert!(verify_weights(&path, 3, sha).is_err());
++    fs::remove_file(path).unwrap();
++}
++
++#[test]
++fn reject_wrong_session_partial_layers_and_failed_capabilities() {
++    let report = "ggml-hex: HTP0 allocating new session : domain 1000\nggml-hex: HTP0 new session : session-id 0 domain-id 100000 uri file\nload_tensors: offloaded 31/31 layers to GPU\nmtmd_backends: using CPU backend";
++    assert!(label_backend(report));
++    assert!(label_backend(&report.replace("100000", "3")));
++    for (from, to) in [
++        ("100000", "1"),
++        ("HTP0", "HTP1"),
++        ("31/31", "30/31"),
++        ("CPU", "HTP0"),
++    ] {
++        assert!(!label_backend(&report.replace(from, to)));
++    }
++    assert!(!label_backend(&format!("{report}\n{report}")));
++    assert!(!label_backend(&format!(
++        "FastRPC capability query failed\n{report}"
++    )));
++}
