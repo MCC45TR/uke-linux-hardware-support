@@ -112,6 +112,7 @@ impl Handoff for Boot {
             return 0;
         }
         let Some((panel, frame)) = PlymouthPanel::open() else { return 0 };
+        events::send("login");
         self.panel = Some(panel);
         frame
     }
@@ -214,4 +215,26 @@ mod tests {
         assert_eq!(finish(&mut failed), 1);
         assert_eq!(failed.calls.into_inner(), ["splash", "deactivate", "ready", "quit retain"]);
     }
+}
+
+pub mod events;
+
+// GDM owns deactivation and quit, including the fallback on failure. Observe
+// only the physical framebuffer id in a bounded, independent startup service.
+fn observe_gdm() {
+    if !crate::kernel_update::device::board(Path::new("/")) || plymouth("--ping", false) != 0 {
+        return;
+    }
+    let Some((panel, frame)) = PlymouthPanel::open() else { return };
+    if frame == 0 { return; }
+    let start = Instant::now();
+    while start.elapsed() < HANDOFF_DEADLINE {
+        std::thread::sleep(Duration::from_millis(80));
+        let next = panel.frame();
+        if next != 0 && next != frame {
+            eprintln!("Plymouth: GDM panel framebuffer changed after {} ms", start.elapsed().as_millis());
+            return;
+        }
+    }
+    eprintln!("Plymouth: no GDM framebuffer replacement observed within eight seconds");
 }

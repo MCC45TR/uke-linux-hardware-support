@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for a slow service once during startup
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Timer]
+OnBootSec=15s
+AccuracySec=1s

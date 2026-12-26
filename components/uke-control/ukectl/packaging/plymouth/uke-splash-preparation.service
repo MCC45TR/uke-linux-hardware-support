@@ -1,0 +1,7 @@
+[Unit]
+Description=Publish non-sensitive offline preparation status
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/uke-control plymouth-event preparation
+TimeoutStartSec=2s

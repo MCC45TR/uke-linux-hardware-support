@@ -1,0 +1,10 @@
+[Unit]
+Description=Measure GDM panel handoff without releasing Plymouth
+After=plymouth-start.service
+Before=gdm.service
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=simple
+ExecStart=-/usr/bin/uke-control plymouth-event gdm
+RuntimeMaxSec=12s

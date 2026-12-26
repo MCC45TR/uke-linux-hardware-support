@@ -1,0 +1,152 @@
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -833,6 +833,13 @@
+         args.insert(0, invoked_as);
+     }
+     match args.as_slice() {
++        [command, target] if command == "restart-target" => {
++            return ExitCode::from(ukectl::restart::request(target.to_str().unwrap_or_default()));
++        }
++        [command, action] if command == "plymouth-event" => {
++            plymouth::events::command(action.to_str().unwrap_or_default());
++            return ExitCode::SUCCESS;
++        }
+         [command] if command == "plymouth-handoff" => return ExitCode::from(plymouth::handoff()),
+         [command] if command == "plymouth-handoff-recover" => return ExitCode::from(plymouth::recover()),
+         _ => {}
+--- a/src/boot_notice.rs
++++ b/src/boot_notice.rs
+@@ -210,7 +210,7 @@
+         .is_some_and(|notice| notice.kernel == kernel && notice.slot == slot && notice.permits(boot, Action::Accept))
+ }
+ 
+-fn receipt_path() -> Option<PathBuf> {
++pub(crate) fn receipt_path() -> Option<PathBuf> {
+     for (key, suffix) in [("XDG_STATE_HOME", "uke-control/boot-notification"),
+         ("HOME", ".local/state/uke-control/boot-notification")]
+     {
+@@ -221,7 +221,7 @@
+     None
+ }
+ 
+-fn already_seen(path: &Path, record: &str) -> bool {
++pub(crate) fn already_seen(path: &Path, record: &str) -> bool {
+     let Ok(file) = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path) else {
+         return false;
+     };
+@@ -232,7 +232,7 @@
+     record.as_bytes().strip_suffix(b"\n") == Some(first)
+ }
+ 
+-fn remember(path: &Path, record: &str) -> io::Result<()> {
++pub(crate) fn remember(path: &Path, record: &str) -> io::Result<()> {
+     fs::create_dir_all(path.parent().ok_or_else(|| io::Error::other("Missing user state directory"))?)?;
+     let mut template = path.as_os_str().as_bytes().to_vec();
+     template.extend_from_slice(b".tmp.XXXXXX");
+@@ -282,7 +282,7 @@
+     })
+ }
+ 
+-fn wait_for_notification_server(bus: &Bus) -> Result<(), &'static str> {
++pub(crate) fn wait_for_notification_server(bus: &Bus) -> Result<(), &'static str> {
+     let appeared = Rc::new(Cell::new(false));
+     let event = Rc::clone(&appeared);
+     let _subscription = bus.subscribe(
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -143,6 +143,8 @@
+ #[cfg(feature = "backend")]
+ pub mod plymouth;
+ #[cfg(feature = "backend")]
++pub mod restart;
++#[cfg(feature = "backend")]
+ pub mod pogo_desktop;
+ #[cfg(any(all(test, feature = "backend"), feature = "pogo-auth-runtime"))]
+ pub mod pogo_auth;
+--- a/src/layout.rs
++++ b/src/layout.rs
+@@ -64,7 +64,7 @@
+     }).collect()
+ }
+ 
+-fn fastboot() -> bool {
++pub(crate) fn fastboot() -> bool {
+     let Ok(sys) = Sysfs::new(Path::new("/sys")) else { return false };
+     let directory = sys.root().join("bus/platform/drivers/nvmem-reboot-mode");
+     sys.entries(&directory).is_ok_and(|entries| entries.into_iter().any(|entry| {
+--- a/src/kernel_update/acceptance.rs
++++ b/src/kernel_update/acceptance.rs
+@@ -95,6 +95,14 @@
+     for disk in &disks { gpt_slots::require_selected(&disk.disk.parts, running)?; }
+     let trial = old.as_ref().map(|prior| prior.accepting_trial(current)).transpose()?.unwrap_or(false);
+     let suffix = ['a', 'b'][running.index()];
++    if startup && apply {
++        if trial {
++            crate::plymouth::events::kernel(if suffix == 'a' { "trial-a" } else { "trial-b" });
++        } else if old.as_ref().is_some_and(|r| r.policy.phase == super::transaction::Phase::Trial
++            && r.staged_boot.as_deref() != Some(current.boot) && r.is_running_baseline(current)) {
++            crate::plymouth::events::kernel(if suffix == 'a' { "rollback-a" } else { "rollback-b" });
++        }
++    }
+     if let Some(requested) = notified_boot {
+         require(trial, "The notified trial is no longer active")?;
+         require(boot_notice::manual_approval_allowed(requested, &boot, &release, if suffix == 'a' { "a" } else { "b" }),
+--- a/src/kernel_update/boot_write.rs
++++ b/src/kernel_update/boot_write.rs
+@@ -68,7 +68,11 @@
+     if matches(target, next).map_err(|_| "Incomplete file or block read")? {
+         return Ok(false);
+     }
+-    let written = write(target, next).is_ok() && matches(target, next).unwrap_or(false);
++    crate::plymouth::events::writing();
++    let written = write(target, next).is_ok() && {
++        crate::plymouth::events::kernel("verify");
++        matches(target, next).unwrap_or(false)
++    };
+     if !written {
+         require(matches(accepted, baseline).unwrap_or(false), "Accepted slot changed during a failed inactive write; use recovery")?;
+         return Err("Inactive boot write failed; verified accepted slot retained without selecting the candidate");
+--- a/src/kernel_update/device.rs
++++ b/src/kernel_update/device.rs
+@@ -36,7 +36,7 @@
+     value.split('\0').any(|item| item == expected)
+ }
+ 
+-pub(super) fn board(root: &Path) -> bool {
++pub(crate) fn board(root: &Path) -> bool {
+     text(&root.join("sys/firmware/devicetree/base/compatible"), 4096)
+         .is_ok_and(|value| compatible(&value, "xiaomi,uke") && compatible(&value, "qcom,sm7675"))
+ }
+--- a/src/kernel_update/entry.rs
++++ b/src/kernel_update/entry.rs
+@@ -569,7 +569,11 @@
+ 
+ pub fn run() -> u8 {
+     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+-    let (status, message) = match parse(&arguments).map_err(Error::from).and_then(execute) {
++    let result = parse(&arguments).map_err(Error::from).and_then(execute);
++    if matches!(arguments.first().and_then(|arg| arg.to_str()), Some("auto" | "transaction" | "apply")) {
++        crate::plymouth::events::kernel(if result.is_ok() { "staged" } else { "failed" });
++    }
++    let (status, message) = match result {
+         Ok(()) => return 0,
+         Err(Error::Health(failure)) => (78, format!("trial health rejected: {}; accepted rollback retained", failure.reason())),
+         Err(Error::Operation(error)) => (1, error),
+--- a/src/kernel_update/staging.rs
++++ b/src/kernel_update/staging.rs
+@@ -282,6 +282,7 @@
+         ProtectedWrite::admit_staging(state, reserve, request.power)?;
+     }
+     request.progress.step(40, "Checking firmware and storage");
++    if request.apply { crate::plymouth::events::kernel("stage"); }
+     prepare(&signed, &release, request.apply)?;
+     let retain_checkpoint = !baseline.approved;
+     let initial = if awaiting {
+@@ -371,6 +372,7 @@
+     let arm = plan(&admitted, |parts| gpt_slots::prepare(parts, running, retain_checkpoint))?;
+     require(arm.names().next().is_some(), "No consistent QTI slot metadata found after quarantine")?;
+     save(state, &expected, &staged)?;
++    crate::plymouth::events::select_slot(target.index());
+     request.progress.step(50, "Inactive slot quarantined");
+     let written_bytes = write.apply(&destination, &accepted, &images[running.index()], Some(request.progress))?;
+     // A failed Recovery write leaves the candidate quarantined and unselected.

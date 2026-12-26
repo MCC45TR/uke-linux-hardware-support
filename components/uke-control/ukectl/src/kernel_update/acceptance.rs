@@ -95,6 +95,14 @@ pub(super) fn accept(
     for disk in &disks { gpt_slots::require_selected(&disk.disk.parts, running)?; }
     let trial = old.as_ref().map(|prior| prior.accepting_trial(current)).transpose()?.unwrap_or(false);
     let suffix = ['a', 'b'][running.index()];
+    if startup && apply {
+        if trial {
+            crate::plymouth::events::kernel(if suffix == 'a' { "trial-a" } else { "trial-b" });
+        } else if old.as_ref().is_some_and(|r| r.policy.phase == super::transaction::Phase::Trial
+            && r.staged_boot.as_deref() != Some(current.boot) && r.is_running_baseline(current)) {
+            crate::plymouth::events::kernel(if suffix == 'a' { "rollback-a" } else { "rollback-b" });
+        }
+    }
     if let Some(requested) = notified_boot {
         require(trial, "The notified trial is no longer active")?;
         require(boot_notice::manual_approval_allowed(requested, &boot, &release, if suffix == 'a' { "a" } else { "b" }),

@@ -544,7 +544,11 @@ fn execute(command: Command<'_>) -> Result<()> {
 
 pub fn run() -> u8 {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
-    let (status, message) = match parse(&arguments).map_err(Error::from).and_then(execute) {
+    let result = parse(&arguments).map_err(Error::from).and_then(execute);
+    if matches!(arguments.first().and_then(|arg| arg.to_str()), Some("auto" | "transaction" | "apply")) {
+        crate::plymouth::events::kernel(if result.is_ok() { "staged" } else { "failed" });
+    }
+    let (status, message) = match result {
         Ok(()) => return 0,
         Err(Error::Health(failure)) => (78, format!("trial health rejected: {}; accepted rollback retained", failure.reason())),
         Err(Error::Operation(error)) => (1, error),

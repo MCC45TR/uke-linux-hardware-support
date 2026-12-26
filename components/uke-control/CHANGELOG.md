@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.118.0 — 2026-12-26
+
+Show verified offline update and kernel slot transitions in Plymouth and the desktop session. Observe GDM handoff and route authorized Recovery and Fastboot requests through the existing system helpers.
+
 ## 3.117.1 — 2026-12-26
 
 Return ADB shell output and forwarded data even when the computer sends no new input.

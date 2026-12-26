@@ -142,6 +142,8 @@ pub mod plasma;
 #[cfg(feature = "backend")]
 pub mod plymouth;
 #[cfg(feature = "backend")]
+pub mod restart;
+#[cfg(feature = "backend")]
 pub mod pogo_desktop;
 #[cfg(any(all(test, feature = "backend"), feature = "pogo-auth-runtime"))]
 pub mod pogo_auth;

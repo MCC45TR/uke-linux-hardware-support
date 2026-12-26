@@ -743,6 +743,13 @@ fn main() -> ExitCode {
         args.insert(0, invoked_as);
     }
     match args.as_slice() {
+        [command, target] if command == "restart-target" => {
+            return ExitCode::from(ukectl::restart::request(target.to_str().unwrap_or_default()));
+        }
+        [command, action] if command == "plymouth-event" => {
+            plymouth::events::command(action.to_str().unwrap_or_default());
+            return ExitCode::SUCCESS;
+        }
         [command] if command == "plymouth-handoff" => return ExitCode::from(plymouth::handoff()),
         [command] if command == "plymouth-handoff-recover" => return ExitCode::from(plymouth::recover()),
         _ => {}

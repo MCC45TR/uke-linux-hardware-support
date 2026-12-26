@@ -1,0 +1,70 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.117.1
++%global uke_control_version 3.118.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -700,6 +700,8 @@
+ Source9985: ukectl-kernel-abi.patch
+ Source9986: usb-lock.patch
+ Source9987: device-events.patch
++Source9988: plymouth-events.patch
++Source9989: plymouth-events.tar.xz
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1732,6 +1734,8 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9985})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9986})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9987})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9988})
++tar -xJf %{SOURCE9989} -C %{_builddir}/ukectl
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -2648,7 +2652,10 @@
+     install -Dm644 "$usb_src/uke-usb-session.$item" %{buildroot}%{_unitdir}/uke-usb-session.$item
+ done
+ install -Dm644 "$usb_src/80-uke-usb-session.preset" %{buildroot}%{_presetdir}/80-uke-usb-session.preset
++bash %{_builddir}/ukectl/packaging/plymouth/install.sh "%{buildroot}"
+ %check
++bash %{_builddir}/ukectl/packaging/plymouth/check.sh "%{buildroot}"
++(cd %{_builddir}/ukectl && cargo test --offline --target-dir target --lib restart::tests::)
+ (cd %{_builddir}/ukectl && cargo test --offline --target-dir target --bin uke-usb-session)
+ LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_libexecdir}/uke-control/usb-session capabilities | jq -e '.wireless_adb == false and (.functions | index("mtp") != null and index("adb") != null)'
+ echo "728ca6755f21362102ad56010300ffa7cfd53ce3057ec9a3159f4cff12b4a710  %{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua" | sha256sum --strict -c -
+@@ -5752,6 +5759,19 @@
+ %{_libexecdir}/uke-control/display-dock
+ %{_userunitdir}/uke-control-display-dock.service
+ %{_userunitdir}/graphical-session.target.wants/uke-control-display-dock.service
++%dir %attr(0755,root,root) /var/lib/uke-splash
++%ghost %attr(0644,root,root) /var/lib/uke-splash/result
++%{_unitdir}/uke-splash-*.service
++%{_unitdir}/uke-splash-events.path
++%{_unitdir}/uke-splash-preparation.path
++%{_unitdir}/multi-user.target.wants/uke-splash-preparation.*
++%{_unitdir}/uke-splash-wait.timer
++%{_unitdir}/*.service.d/65-uke-splash-*.conf
++%{_unitdir}/*.service.wants/uke-splash-*.service
++%{_unitdir}/plymouth-start.service.wants/uke-splash-wait.timer
++%{_unitdir}/*.target.wants/uke-splash-events.path
++%{_userunitdir}/uke-splash-notify.service
++%{_userunitdir}/graphical-session.target.wants/uke-splash-notify.service
+ %{_libexecdir}/uke-control/boot-notify
+ %{_userunitdir}/uke-boot-notify.service
+ %{_userunitdir}/uke-boot-notify.path
+@@ -6106,6 +6126,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.118.0-1
++- Report offline update outcomes and boot slot transitions through Plymouth.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.117.1-1
+ - Wait for complete ADB packets without blocking shell output on FunctionFS.
+ 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Forward Uke slot transitions while Plymouth is visible
+DefaultDependencies=no
+After=plymouth-start.service
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionKernelCommandLine=!plymouth.enable=0
+
+[Path]
+PathChanged=/run/uke-splash/event

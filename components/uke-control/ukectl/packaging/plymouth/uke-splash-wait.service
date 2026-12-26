@@ -1,0 +1,12 @@
+[Unit]
+Description=Show a slow boot only while a service is starting
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathExists=/run/plymouth/pid
+ConditionPathExists=!/run/uke-splash/transaction
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/uke-control plymouth-event wait
+TimeoutStartSec=1s

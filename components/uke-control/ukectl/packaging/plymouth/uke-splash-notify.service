@@ -1,0 +1,8 @@
+[Unit]
+Description=Show the last Uke offline update once
+PartOf=graphical-session.target
+ConditionFileNotEmpty=/var/lib/uke-splash/result
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/uke-control plymouth-event notify
