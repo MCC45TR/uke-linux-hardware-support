@@ -9,7 +9,7 @@ models=$(realpath "${3:?Verified dictation archive}")
 final="$HOME/Projeler/UKE/copr-rpms"
 name=uke-gnome-keyboard-rs
 version=$(rpmspec -q --srpm --qf '%{VERSION}' gnome/$name.spec)
-export SOURCE_DATE_EPOCH=1798315200 TZ=UTC
+export SOURCE_DATE_EPOCH=1798304400 TZ=UTC
 mkdir -p "$top"/{SOURCES,SPECS,SRPMS} "$final"
 work=$(mktemp -d "$top/input.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
