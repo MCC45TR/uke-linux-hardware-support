@@ -1,0 +1,21 @@
+Hold the pool buffer until synchronous Iris GL consumers return.
+
+--- a/sys/v4l2/gstv4l2videodec.c
++++ b/sys/v4l2/gstv4l2videodec.c
+@@ -992,2 +992,12 @@
+
++    GstV4l2Object *cap = self->v4l2capture;
++    GstBuffer *pin = NULL;
++
++    if (cap->mode == GST_V4L2_IO_DMABUF &&
++        cap->info.drm_fourcc == DRM_FORMAT_NV12 &&
++        !strcmp ((char *) cap->vcap.driver, "iris_driver") &&
++        !strcmp ((char *) cap->vcap.card, "Iris Decoder") &&
++        gst_buffer_n_memory (buffer) &&
++        gst_is_dmabuf_memory (gst_buffer_peek_memory (buffer, 0)))
++      pin = gst_buffer_ref (buffer);
+     frame->duration = self->v4l2capture->duration;
+@@ -996,2 +1006,3 @@
+     ret = gst_video_decoder_finish_frame (decoder, frame);
++    gst_clear_buffer (&pin);
+

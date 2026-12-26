@@ -1,0 +1,54 @@
+Use Qualcomm VIDC HLG 209 on Iris multi-planar 10-bit BT.2020 queues.
+Confirm support before setting the encoder format and verify readback.
+
+--- a/sys/v4l2/gstv4l2object.c
++++ b/sys/v4l2/gstv4l2object.c
+@@ -2276,2 +2276,16 @@
+
++#define IRIS_HLG 209
++
++static gboolean
++iris_hlg (GstV4l2Object * obj, guint32 pix, guint color)
++{
++  return color == V4L2_COLORSPACE_BT2020 &&
++      (pix == V4L2_PIX_FMT_P010 || pix == V4L2_PIX_FMT_QC10C) &&
++      !strcmp ((char *) obj->vcap.driver, "iris_driver") &&
++      ((obj->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE &&
++          !strcmp ((char *) obj->vcap.card, "Iris Encoder")) ||
++      (obj->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
++          !strcmp ((char *) obj->vcap.card, "Iris Decoder")));
++}
++
+ static gboolean
+@@ -2474,2 +2488,7 @@
+     default:
++      if (transfer == IRIS_HLG &&
++          iris_hlg (v4l2object, pixelformat, colorspace)) {
++        cinfo->transfer = GST_VIDEO_TRANSFER_ARIB_STD_B67;
++        break;
++      }
+       GST_WARNING ("Unknown enum v4l2_xfer_func value %d", transfer);
+@@ -4118,2 +4137,7 @@
+       break;
++    case GST_VIDEO_TRANSFER_ARIB_STD_B67:
++      if (V4L2_TYPE_IS_OUTPUT (v4l2object->type) &&
++          iris_hlg (v4l2object, pixelformat, colorspace))
++        transfer = IRIS_HLG;
++      break;
+     case GST_VIDEO_TRANSFER_SMPTE2084:
+@@ -4269,2 +4293,9 @@
+
++  if (!try_only && transfer == IRIS_HLG) {
++    struct v4l2_format probe = format;
++    if (v4l2object->ioctl (fd, VIDIOC_TRY_FMT, &probe) < 0 ||
++        probe.fmt.pix_mp.xfer_func != IRIS_HLG)
++      goto invalid_colorimetry;
++  }
++
+   if (try_only) {
+@@ -4277,2 +4308,5 @@
+
++  if (transfer == IRIS_HLG && format.fmt.pix_mp.xfer_func != IRIS_HLG)
++    goto invalid_colorimetry;
++
+   if (is_mplane) {

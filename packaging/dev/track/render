@@ -7,24 +7,36 @@ pkg=$1 upstream=$2 version=$3 rel=$4 hash=$5 patchlevel=$6
 [[ $version =~ ^[0-9]+(\.[0-9]+){1,2}$ && $rel =~ ^[0-9]+\.fc46$ && $hash =~ ^[0-9a-f]{64}$ && $patchlevel =~ ^[0-9]+$ ]]
 url=https://kojipkgs.fedoraproject.org/packages/$upstream/$version/$rel/data/signed/91211fce/src/$upstream-$version-$rel.src.rpm
 case $pkg in
-    gstreamer1-plugins-good|gstreamer1-plugins-bad-free)
+    gstreamer1-plugins-good)
+        [[ $upstream == "$pkg" && $version == 1.28.* ]]
+        # ASCII Z85 carries only unified diffs. Pad the compressed stream
+        # to a multiple of four bytes and stop at its first end marker.
+        # Keep the rendered COPR worker within 4096 bytes.
+        tmp=$(mktemp)
+        trap 'rm -f "$tmp"' EXIT
+        for patch in 0005-v4l2-pin-iris-during-push 0006-v4l2-iris-encoder-level 0007-v4l2-iris-hlg; do
+            sed -n '/^--- a\//,$p' "$dir/$patch.patch" || exit 1
+        done | xz --format=lzma --threads=1 --lzma1=preset=9e,pb=0 -c >"$tmp"
+        truncate -s %4 "$tmp"
+        data=$(basenc --z85 -w0 "$tmp")
+        sed "s/@V@/$version/g;s/@R@/$rel/g;s/@HASH@/$hash/g" "$dir/gstreamer-good.base" |
+            LC_ALL=C awk -v z="$data" '
+                { i=index($0,"@IRIS@")
+                  if(i) { $0=substr($0,1,i-1) z substr($0,i+6); patches++ }
+                  bytes+=length+1; print }
+                END{if (bytes>4096 || patches!=1) exit 65}'
+        exit;;
+    gstreamer1-plugins-bad-free)
         [[ $upstream == "$pkg" && $version == 1.28.* ]]
         base=$dir/../gstreamer-${pkg#gstreamer1-plugins-}.sh
         sed -e "4c curl -fsSL --max-time 240 --retry 3 --max-filesize 32000000 $url -o input.rpm" \
             -e "5c echo '$hash  input.rpm' | sha256sum -c -" \
             -e "s/^ Version:        1\.28\.10$/ Version:        $version/" \
             -e "s/^\([-+]Release:        \)1%/\1${rel%%.*}%/" \
-            -e "s/^patch .*good.spec <<.PATCH.$/cat >..\/adapt.patch <<'PATCH'/" \
             -e '/^ \* Fri Dec 11 2026 Gwyn Ciesla/d' \
             -e "/^patch .*bad-free.spec/i sed -i 's/^ Version:        1\\\\.28\\\\.10\$/ Version:        $version/;s/^\\\\([-+]Release:        \\\\)1%/\\\\1${rel%%.*}%/' ../adapt.patch" "$base"
-        if [[ $pkg == gstreamer1-plugins-good ]]; then
-            cat <<'WORKER'
-sed -n "/^%changelog/{n;s/^/ /;p;q;}" gstreamer1-plugins-good.spec >>../adapt.patch
-patch --fuzz=0 --batch --forward gstreamer1-plugins-good.spec <../adapt.patch
-WORKER
-        fi
         exit;;
-    uke-iio-sensor-proxy) [[ $upstream == iio-sensor-proxy && $version == 3.* && $patchlevel -gt 30 ]];;
+    uke-iio-sensor-proxy) [[ $upstream == iio-sensor-proxy && $version == 3.* && $patchlevel -gt 33 ]];;
     uke-camera-pipewire-source|uke-pipewire-playback-window) [[ $upstream == pipewire && $version == 1.6.* ]];;
     *) exit 64;;
 esac
@@ -45,15 +57,24 @@ else
     cat <<SCRIPT
 rpm2cpio ../input.rpm | cpio --quiet -idm --no-preserve-owner './iio-sensor-proxy-$version.tar.bz2'
 test -s iio-sensor-proxy-$version.tar.bz2
+test "\$(grep -c '^Source[0-9]\+:' $pkg.spec)" = 10
+grep -Fxq 'Source0: uke-iio-sensor-proxy-3.9.tar.xz' $pkg.spec
 sed -i '1,/^%changelog/{
 s/^Version: 3\.9$/Version: $version/
-s/^Release: 30%/Release: $patchlevel%/
-s/3\.9-30%/$version-$patchlevel%/g
+s/^Release: 3[03]%/Release: $patchlevel%/
+s/3\.9-33%/$version-$patchlevel%/g
+s/0\.4\.4-30%/0.4.4-$patchlevel%/g
 s/3\.9-24\.fc46/$version-$patchlevel.fc46/g
-s@/iio-sensor-proxy-3\.9@/iio-sensor-proxy-$version@g
+s@\([^[:alnum:]_-]\)iio-sensor-proxy-3\.9@\1iio-sensor-proxy-$version@g
 s@^%setup -q\$@%setup -q -n uke-iio-sensor-proxy-3.9@
-/^Source8:/a Source9: iio-sensor-proxy-$version.tar.bz2
-/^\\/usr\\/bin\\/rpmuncompress -x /c /usr/bin/rpmuncompress -x %{SOURCE9}
+/^Source9:/a Source10: iio-sensor-proxy-$version.tar.bz2
+/^\\/usr\\/bin\\/rpmuncompress -x /c /usr/bin/rpmuncompress -x %{SOURCE10}
 }' $pkg.spec
+test "\$(grep -c '^Release: $patchlevel%' $pkg.spec)" = 3
+grep -Fxq 'Source9: 0006-native-heading-single-lease.patch' $pkg.spec
+grep -Fxq 'Source10: iio-sensor-proxy-$version.tar.bz2' $pkg.spec
+grep -Fxq '/usr/bin/rpmuncompress -x %{SOURCE10}' $pkg.spec
+grep -Fxq '%setup -q -n uke-iio-sensor-proxy-3.9' $pkg.spec
+grep -Fxq 'Requires: uke-iio-sensor-proxy%{?_isa} = $version-$patchlevel%{?dist}' $pkg.spec
 SCRIPT
 fi

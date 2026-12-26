@@ -1,0 +1,24 @@
+#!/usr/bin/bash
+set -euo pipefail
+mkdir result
+p=gstreamer1-plugins-good
+g(){ curl -fsSL --retry 3 -m180 --max-filesize "$1" "$2" -o "$3"; }
+g 32000000 https://kojipkgs.fedoraproject.org/packages/$p/@V@/@R@/data/signed/91211fce/src/$p-@V@-@R@.src.rpm i
+echo '@HASH@  i'|sha256sum -c
+cd result
+rpm2cpio ../i|cpio -idm --no-preserve-owner
+u=https://raw.githubusercontent.com/MCC45TR/uke-linux-hardware-support/7e50dc2575993f24f02413bbc78c6e93e2904a5a/packaging/families/gstreamer-qcom
+g 100000 $u/$p.spec ../b
+echo '1c6811f8aab0b367bd1e9a0327deba835a677343a362964a061a2e76ebba4de7  ../b'|sha256sum -c
+sed -n '/^Source2:/,/^Patch3:/p' ../b >../a
+awk '/^(Source|Patch)/{print $2}' ../a|while read f;do g 100000 "$u/$f" "$f";done
+sha256sum 000*patch *.c|sha256sum|grep -q ^b9b17c9f0c594c16140d85aea06f378f0f09f04c6469bdc873e7b5dc70359649
+echo '@IRIS@'|basenc -d --z85|xz -dc --single-stream >h.patch
+echo 'Patch4: h.patch' >>../a
+awk '/^%check/{p=1}/^%changelog/{exit}p' ../b >../t
+s=$p.spec
+sed -i '/^Release:/s/$/.5.uke/
+ /^Source1:/r ../a
+ s/^%setup -q /%autosetup -p1 /
+ /^%changelog/e cat ../t' $s
+for a in '%autosetup -p1 ' 'Patch4: h.patch$' '%check$' 'Release:.*\.5\.uke$';do grep -q "^$a" "$s";done
