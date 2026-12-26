@@ -57,6 +57,7 @@ pub fn run() -> Result<()> {
                     >= 0,
         )?;
     }
+    trust::start()?;
     let mut seen = None;
     loop {
         if *changed {

@@ -8,7 +8,7 @@ libc=$(realpath -e "${1:?Expected a native libc rlib}")
 cd "$(dirname "$0")/.."
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
-cp ukectl/src/bin/uke-usb-session/{adb,reverse}.rs tests/usb-adb-host.rs "$temp"
+cp ukectl/src/bin/uke-usb-session/{adb,adb_shell,reverse}.rs tests/usb-adb-host.rs "$temp"
 cd "$temp"
 mkdir share
 rustc --edition=2021 --test usb-adb-host.rs --extern libc="$libc" -o client

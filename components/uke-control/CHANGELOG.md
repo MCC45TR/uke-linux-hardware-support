@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.123.0 — 2026-12-27
+
+Trust a wired ADB computer from a KDE dialog after comparing its RSA fingerprint. Forget saved keys in USB settings. Interactive ADB terminals now support resizing and true color. Shell commands report their exit status and separate error output.
+
 ## 3.122.0 — 2026-12-27
 
 Restore call processing on Stable and Dev kernels. Check both speaker monitor channels and measure echo suppression with a synthetic test that opens no devices.

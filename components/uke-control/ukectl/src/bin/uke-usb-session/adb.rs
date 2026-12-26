@@ -75,6 +75,8 @@ mod tests {
 use super::{check, denied};
 #[path = "reverse.rs"]
 mod reverse;
+#[path = "adb_shell.rs"]
+mod shell_v2;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::{
     ffi::{c_int, c_void},
@@ -262,13 +264,28 @@ impl<R: Read, W: Write> Link<R, W> {
             b"CNXN",
             0x01000000,
             MAX as u32,
-            format!("{state}::ro.product.name=uke;ro.product.model=Uke;ro.product.device=uke;\0")
+            format!("{state}::ro.product.name=uke;ro.product.model=Uke;ro.product.device=uke;features=shell_v2;\0")
                 .as_bytes(),
         )
     }
     fn pump(&mut self, ack: bool) -> io::Result<()> {
         while !self.closed {
             let p = packet(&mut self.input)?;
+            // This transport offers one channel. An unrelated OPEN (for example a
+            // desktop probe) must not tear down the interactive terminal.
+            if p.cmd == *b"OPEN" && p.a != 0 && p.b == 0 {
+                self.send(b"CLSE", 0, p.a, &[])?;
+                if !ack {
+                    return Ok(());
+                }
+                continue;
+            }
+            if p.b != self.local && matches!(&p.cmd, b"CLSE" | b"OKAY" | b"WRTE") {
+                if !ack {
+                    return Ok(());
+                }
+                continue;
+            }
             check(p.a == self.remote && p.b == self.local)?;
             match &p.cmd {
                 b"CLSE" => {
@@ -493,72 +510,15 @@ impl Link<File, File> {
         }
     }
     fn shell(&mut self, cmd: &str) -> io::Result<()> {
-        use std::os::fd::OwnedFd;
-        use std::os::unix::net::UnixStream;
-        let (local, remote) = UnixStream::pair()?;
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-        if cmd.is_empty() {
-            use std::os::unix::process::CommandExt;
-            let (mut master, mut slave) = (-1, -1);
-            let size = libc::winsize {
-                ws_row: 30,
-                ws_col: 100,
-                ws_xpixel: 0,
-                ws_ypixel: 0,
-            };
-            check(
-                unsafe {
-                    libc::openpty(
-                        &mut master,
-                        &mut slave,
-                        std::ptr::null_mut(),
-                        std::ptr::null(),
-                        &size,
-                    )
-                } == 0,
-            )?;
-            let (master, slave) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
-            unsafe {
-                libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
-                libc::fcntl(slave.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
-            }
-            let mut proc = std::process::Command::new(shell);
-            proc.env("TERM", "xterm-256color")
-                .arg("-i")
-                .stdin(slave.try_clone()?)
-                .stdout(slave.try_clone()?)
-                .stderr(slave);
-            unsafe {
-                proc.pre_exec(|| {
-                    check(
-                        libc::setsid() > 0
-                            && libc::ioctl(0, libc::TIOCSCTTY, 0) == 0
-                            && libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == 0,
-                    )
-                });
-            }
-            let mut child = proc.spawn()?;
-            drop(proc);
-            let result = self.relay(master.try_clone()?, master);
-            let _ = child.kill();
-            let _ = child.wait();
-            return result;
-        }
-        let mut proc = {
-            let mut c = std::process::Command::new("/bin/sh");
-            c.arg("-c").arg(command_line(cmd));
-            c
-        };
-        let mut child = proc
-            .stdin(OwnedFd::from(remote.try_clone()?))
-            .stdout(OwnedFd::from(remote.try_clone()?))
-            .stderr(OwnedFd::from(remote))
-            .spawn()?;
-        drop(proc);
-        let result = self.relay(local.try_clone()?, local);
-        let _ = child.kill();
-        let _ = child.wait();
-        result
+        shell_v2::run(
+            self,
+            shell_v2::Spec {
+                command: cmd,
+                pty: cmd.is_empty(),
+                term: "xterm-256color",
+            },
+            false,
+        )
     }
 }
 // FunctionFS bulk endpoints have no poll callback. The VFS consequently
@@ -636,6 +596,7 @@ pub(super) fn run(
         let service = std::str::from_utf8(&p.data)
             .map_err(|_| denied())?
             .trim_end_matches('\0');
+        let modern = shell_v2::parse(service);
         let shell = service
             .strip_prefix("shell:")
             .or_else(|| service.strip_prefix("exec:"));
@@ -647,7 +608,8 @@ pub(super) fn run(
             "reboot:bootloader" => Some(b'B'),
             _ => None,
         };
-        if shell.is_none()
+        if modern.is_none()
+            && shell.is_none()
             && tcp.is_none()
             && service != "sync:"
             && tunnel.is_none()
@@ -666,6 +628,8 @@ pub(super) fn run(
         } else if let Some(kind) = reboot {
             ipc.send(&[b'!', kind])?;
             link.write(b"Confirm restart on the tablet.\n")
+        } else if let Some(spec) = modern {
+            shell_v2::run(&mut link, spec, true)
         } else if let Some(command) = shell {
             link.shell(command)
         } else if let Some(port) = tcp {

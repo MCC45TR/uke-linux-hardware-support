@@ -270,6 +270,7 @@ struct Session {
     live: Option<gadget::Live>,
     resume: Profile,
     pending: Option<adb::Key>,
+    challenge: String,
     once: Option<adb::Key>,
     authenticated: bool,
     reboot: Option<&'static str>,
@@ -278,6 +279,7 @@ impl Session {
     fn stop(&mut self) {
         self.live.take();
         self.pending = None;
+        self.challenge.clear();
         self.authenticated = false;
         self.reboot = None;
     }
@@ -412,8 +414,21 @@ impl Session {
             adb::valid(&key) && self.pending.is_none(),
             "Invalid computer key",
         )?;
+        self.challenge = read("/proc/sys/kernel/random/uuid")?;
         self.pending = Some(key);
         Ok(())
+    }
+    fn prompt(&self) -> Option<&str> {
+        self.pending.as_ref()?;
+        (!self.owner.as_ref()?.locked && !self.challenge.is_empty()).then_some(&self.challenge)
+    }
+    fn matches_prompt(&self, hash: &str, challenge: &str) -> bool {
+        self.prompt() == Some(challenge)
+            && hash.len() == 64
+            && self
+                .pending
+                .as_ref()
+                .is_some_and(|key| adb::fingerprint(key) == hash)
     }
     fn request(&mut self, caller: Caller, args: Vec<String>) -> Result<Value> {
         self.refresh();
@@ -494,7 +509,27 @@ impl Session {
                 self.files = false;
                 save = true;
             }
-            ["trusted", "approve", hash, how] if matches!(*how, "once" | "remember") => {
+            ["trusted", "deny", hash, challenge] => {
+                ensure(
+                    self.matches_prompt(hash, challenge)
+                        && s.current()
+                        && self.owner.as_ref().is_some_and(|old| old.same(&s)),
+                    "Computer or cable changed",
+                )?;
+                let next = self.resume.toggle("adb", "off")?;
+                self.apply(&caller, &s, next)?;
+            }
+            ["trusted", "trust", hash, challenge] | ["trusted", "approve", hash, challenge] => {
+                let how = if words[1] == "trust" {
+                    ensure(self.matches_prompt(hash, challenge), "Expired ADB prompt")?;
+                    "remember"
+                } else {
+                    ensure(
+                        matches!(*challenge, "once" | "remember"),
+                        "Invalid approval",
+                    )?;
+                    *challenge
+                };
                 let k = self.pending.ok_or("No pending computer")?;
                 ensure(
                     hash.len() == 64
@@ -503,9 +538,11 @@ impl Session {
                         && self.owner.as_ref().is_some_and(|old| old.same(&s)),
                     "Computer or cable changed",
                 )?;
-                if *how == "remember" {
+                if how == "remember" {
                     ensure(s.keys()?.len() < 32, "Trusted computer limit")?;
-                    fs::write(s.path().join("keys").join(hash), k)?;
+                    let tmp = s.path().join("new-key");
+                    fs::write(&tmp, k)?;
+                    fs::rename(tmp, s.path().join("keys").join(hash))?;
                 } else {
                     self.once = Some(k)
                 }
@@ -515,6 +552,7 @@ impl Session {
                     .ok_or("ADB stopped")?
                     .send(b"Y")?;
                 self.pending = None;
+                self.challenge.clear();
             }
             ["adb", "restart", target] if self.reboot == Some(*target) && self.authenticated => {
                 ensure(
@@ -558,7 +596,7 @@ impl Session {
         Ok(
             json!({"mode":self.live.as_ref().map_or("charge".into(),|l|l.profile.name()),"profile":prefs,
         "attached":s.partner.1!=0,"permitted":allowed(),"files_unlocked":self.files,"adb_authenticated":self.authenticated,
-        "restart":self.reboot,"pending":self.pending.as_ref().map(adb::fingerprint),"trusted":s.keys()?.iter().map(adb::fingerprint).collect::<Vec<_>>(),
+        "restart":self.reboot,"challenge":self.prompt(),"pending":self.pending.as_ref().map(adb::fingerprint),"trusted":s.keys()?.iter().map(adb::fingerprint).collect::<Vec<_>>(),
         "gadget":self.live.as_ref().map(|_|"uke_session"),"video":self.live.as_ref().and_then(|l|l.video.clone()),"network":self.live.as_ref().and_then(|l|l.interface.clone()),"speed":read("/sys/class/udc/a600000.ssusb/current_speed").ok()}),
         )
     }
@@ -637,6 +675,9 @@ pub fn serve(listener: UnixListener) -> Result<()> {
     let bus = watch_bus(&mut changed)?;
     let mut events = uevents()?;
     let mut session = Session::default();
+    let mut published = None::<String>;
+    let prompt = Path::new("/run/uke-usb-events/prompt");
+    let _ = fs::remove_file(prompt);
     loop {
         loop {
             let rc = unsafe { sd_bus_process(bus, std::ptr::null_mut()) };
@@ -646,9 +687,24 @@ pub fn serve(listener: UnixListener) -> Result<()> {
             }
         }
         if *changed {
+            let old = session.owner.clone();
             session.refresh();
-            notify();
+            if old != session.owner {
+                notify();
+            }
             *changed = false;
+        }
+        // Publish no identity, key or challenge in the public event directory.
+        // Only the foreground desktop can retrieve those via a checked request.
+        if session.prompt() != published.as_deref() {
+            if session.prompt().is_some() {
+                let tmp = prompt.with_file_name(".prompt");
+                fs::write(&tmp, b"")?;
+                fs::rename(tmp, prompt)?;
+            } else {
+                let _ = fs::remove_file(prompt);
+            }
+            published = session.prompt().map(str::to_owned);
         }
         let mut fds = vec![
             watched(listener.as_raw_fd()),
@@ -736,6 +792,24 @@ mod tests {
             locked: false,
             partner: (5, 1234),
         }
+    }
+    #[test]
+    fn trust_is_bound_to_this_prompt() {
+        let key = [1; 524];
+        let hash = adb::fingerprint(&key);
+        let mut state = Session {
+            owner: Some(seat()),
+            pending: Some(key),
+            challenge: "current".into(),
+            ..Session::default()
+        };
+        assert!(state.matches_prompt(&hash, "current"));
+        assert!(!state.matches_prompt(&hash, "old"));
+        assert!(!state.matches_prompt(&adb::fingerprint(&[3; 524]), "current"));
+        state.owner.as_mut().unwrap().locked = true;
+        assert!(!state.matches_prompt(&hash, "current"));
+        state.stop();
+        assert!(state.prompt().is_none());
     }
     #[test]
     fn same_cable_only() {
