@@ -10,7 +10,7 @@ esac
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 work=$(mktemp -d)
 trap 'find "$work" -depth -delete' EXIT
-prompt=(--single-turn --simple-io --no-display-prompt --temp 0 -n 32
+prompt=(-lv 4 --fit off -c 512 --single-turn --simple-io --no-display-prompt --temp 0 -n 32
         -p 'Name the capital of France. Answer in one word. /no_think')
 run() {
     local label=$1

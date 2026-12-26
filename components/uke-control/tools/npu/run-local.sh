@@ -20,8 +20,9 @@ model=${UKE_MODEL:-$HOME/Models/Qwen3-1.7B-Q4_0.gguf}
 [[ -f $model && -s $model && -r $model ]] ||
     { echo "Set UKE_MODEL to a readable local GGUF file." >&2; exit 1; }
 if [[ $backend == htp ]]; then
-    export UKE_LLAMA_DIR="$rt" UKE_MODEL="$model"
-    exec uke-htp "$mode" "$@"
+    here=$(cd -- "$(dirname -- "$0")" && pwd -P)
+    model=$(realpath -e -- "$model")
+    exec "$here/exec-htp.sh" "$rt" "$mode" -m "$model" -t 8 -b 256 -ub 64 -fa on "$@"
 fi
 export LD_LIBRARY_PATH="$rt/lib"
 unset ADSP_LIBRARY_PATH GGML_HEXAGON_FA_SELECT GGML_HEXAGON_MM_SELECT

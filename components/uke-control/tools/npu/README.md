@@ -6,7 +6,7 @@ From a regular Fedora ARM64 desktop session, install into a new user-owned
 directory with `./prepare-llama.sh`. For offline use, pass the published
 `llama-b13548-bin-linux-arm64-snapdragon.tar.gz` as its only argument.
 Preparation verifies the pinned SHA-256 before extraction, checks ELF
-targets with binutils and refuses to replace an existing directory. The
+targets with coreutils and refuses to replace an existing directory. The
 default is `~/npu-runtime/llama-b13548`. No model or firmware is bundled.
 Use a local, compatible GGUF file and the Fedora FastRPC and OpenCL loader
 libraries. GPU use also requires a working OpenCL implementation.
@@ -15,6 +15,7 @@ libraries. GPU use also requires a working OpenCL implementation.
 export UKE_MODEL="$HOME/Models/Qwen3-1.7B-Q4_0.gguf"
 ./run-local.sh cpu cli
 ./run-local.sh opencl cli
+./run-local.sh htp cli -c 2048
 ./run-local.sh htp server --host 127.0.0.1 --port 8080
 UKE_HTP_MANAGED=1 ./htp-smoke-test.sh --compare-cpu
 ```
@@ -41,8 +42,16 @@ who will run inference.
 
 For the packaged Uke Control launcher, run `uke-htp --check` from the active
 local desktop session. It can start the CDSP and prepare a verified shell
-under `/run/uke-htp`. Use `uke-htp cli` or `uke-htp server` with the runtime
-and model variables below. The standalone scripts use the system shell
+under `/run/uke-htp`. With Fedora FastRPC 1.0.10 the shell lookup uses the
+working directory. The managed scripts run the child in `/run/uke-htp/cdsp`.
+Use absolute paths for additional inputs and outputs. With just the packaged
+launcher and the prepared model, start a local session with
+
+```sh
+uke-htp --check && (cd /run/uke-htp/cdsp && uke-htp cli -c 2048)
+```
+
+The standalone scripts use the system shell
 under `/usr/lib/dsp/cdsp` and require an already running CDSP.
 
 ## Standalone script prerequisites
@@ -83,3 +92,52 @@ host for hardware-independent launcher tests.
 
 Adapted from [saksham-991’s launcher](https://github.com/MCC45TR/uke-linux/pull/26)
 and [saksham-991's Xiaomi Pad 7 report](https://github.com/MCC45TR/uke-linux/issues/24).
+
+## Compare CPU and HTP execution
+
+Run `./prepare-model.sh` to download the optional
+[Qwen3 1.7B Q4_0 reference model](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/blob/d7f544eead698dbd1f15126ef60b45a1e1933222/Qwen3-1.7B-Q4_0.gguf).
+It uses 1,056,782,912 bytes and the download requires 4 GiB of additional
+free space. The script checks the file size and SHA-256 and leaves existing
+files in place. Use `./prepare-model.sh --verify` for offline verification.
+
+With the pinned runtime prepared, run `./compare-htp.sh` from the active
+desktop session. This requires Bash, jq, awk and coreutils. Use
+`./compare-htp.sh --cpu-only` to run the reference without starting CDSP.
+Both modes use the existing local model. Neither downloads data.
+
+Each backend must return two exact greedy completions. The HTP run requires
+a CDSP session, all 29 layers assigned to the device and timed HVX or HMX
+matrix operations. The benchmark runs separately with profiling off. It
+reports median tokens per second over three samples for a 128-token prompt
+and 16 generated tokens. Ratios divide HTP throughput by CPU throughput.
+A ratio below one means the CPU was faster in that phase. Operation counts
+do not establish sustained utilization, energy savings, numerical parity
+for other inputs or support for other models.
+
+
+Use `UKE_HTP_MATH=auto` (default) for automatic matrix selection or
+`UKE_HTP_MATH=hvx` to request HVX. Keep the same setting across runs.
+`./compare-htp.sh --accuracy` generates temporary CPU logits on the device,
+then evaluates HTP against them for two short English and Turkish text chunks.
+Allow 256 MiB of temporary space. The regression limits for this fixture are
+at least 95% top-token agreement and mean KL divergence at most 0.025.
+These limits apply only to this pinned test.
+
+## Read a short label locally
+
+Prepare the optional [Granite Docling 258M Q8_0 model and projector](https://huggingface.co/ggml-org/Granite-Docling-258M-GGUF/tree/684c1800c5fbd614e29b4d1a82177e6c122af1f3)
+once. The two files total 281,687,936 bytes in `~/Models`. Set an absolute
+`UKE_OCR_DIR` to use a different directory.
+
+```sh
+./prepare-model.sh --ocr
+./ocr-local.sh cpu label.png
+./ocr-local.sh htp label.png
+```
+
+Use a local image with one short printed line. Both routes use the CPU for
+vision. The HTP route assigns the language model to HTP0 with HVX. It
+returns the first complete heading or text element and ignores repetitions.
+This is experimental. Check the result against the original label. It can
+misread text and will omit additional lines. Images remain local.

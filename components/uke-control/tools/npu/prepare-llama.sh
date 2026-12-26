@@ -31,18 +31,20 @@ fi
 )
 rt="$work/llama-$tag"
 check_machine() {
+    # ELF magic, class, little-endian encoding, version and e_machine.
     local header
-    header=$(readelf -h "$rt/$1")
-    [[ $header == *"Machine:"*"$2"* ]] || die "Unexpected target for $1"
+    header=$(od -An -v -tx1 -N20 -- "$rt/$1" | tr -d "[:space:]")
+    [[ ${#header} == 40 && ${header:0:14} == "7f454c46${2}0101" && ${header:36} == "$3" ]] ||
+        die "Unexpected target for $1"
 }
-for bin in llama-cli llama-server; do
+for bin in llama-cli llama-server llama-bench llama-completion llama-perplexity llama-mtmd-cli; do
     [[ -x $rt/bin/$bin ]] || die "Missing executable $bin"
-    check_machine "bin/$bin" AArch64
+    check_machine "bin/$bin" 02 b700
 done
 for backend in cpu opencl hexagon; do
-    check_machine "lib/libggml-$backend.so" AArch64
+    check_machine "lib/libggml-$backend.so" 02 b700
 done
-check_machine lib/libggml-htp-v73.so 'QUALCOMM DSP6'
+check_machine lib/libggml-htp-v73.so 01 a400
 # The backend dlopens the unversioned name. Keep Fedora's library and ABI.
 if [[ -e /usr/lib64/libcdsprpc.so.1 && ! -e /usr/lib64/libcdsprpc.so ]]; then
     ln -s /usr/lib64/libcdsprpc.so.1 "$rt/lib/libcdsprpc.so"
