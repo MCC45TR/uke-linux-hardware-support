@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.115.0
++%global uke_control_version 3.116.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -699,6 +699,7 @@
+ Source9984: uke-usb-session.tar.xz
+ Source9985: ukectl-kernel-abi.patch
+ Source9986: usb-lock.patch
++Source9987: device-events.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1729,6 +1730,7 @@
+ tar -xJf %{SOURCE9984} -C %{_builddir}/ukectl/src/bin/uke-usb-session
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9985})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9986})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9987})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -2683,6 +2685,7 @@
+ (
+ cd %{_builddir}/ukectl
+ cargo test --offline --release --lib led_
++cargo test --offline --release --lib charge_notice::
+ cargo test --offline --release --lib wake::tests::
+ cargo test --offline --release --lib brightness_curve::tests::
+ timeout 30 dbus-run-session -- cargo test --offline --release --lib notification_session -- --ignored
+@@ -6102,6 +6105,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.116.0-1
++- Report display thermal limits, Focus Pen dock changes and regional PPS availability.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.115.0-1
+ - Prepare models during camera startup and run independent lock-screen checks concurrently.
+ 

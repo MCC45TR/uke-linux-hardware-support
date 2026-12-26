@@ -513,6 +513,7 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
         "charge" => {
             let report = match args.words.as_slice() {
                 [_, operation] if operation == "status" => return emit(charge::status().map_err(failed)?).map(|()| 0),
+                [_, operation] if operation == "device-status" => return emit(charge_notice::device_status()).map(|()| 0),
                 [_, operation] if operation == "notifications" => return charge_notice::run().map(|()| 0).map_err(failed),
                 [_, operation] if operation == "modes" => {
                     if !args.json { println!("Charging modes"); }
@@ -631,7 +632,7 @@ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
         "battery" => {
             if let [_, operation] = args.words.as_slice() {
                 if operation == "pen" {
-                    emit(battery::pen::snapshot().map_err(failed)?)?;
+                    emit(charge_notice::pen_snapshot().map_err(failed)?)?;
                     return Ok(0);
                 }
                 if operation == "gauge" {

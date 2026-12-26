@@ -40,6 +40,8 @@ constexpr std::uint32_t qualityShort = 270;
 constexpr std::uint32_t qualityBytes = qualityLong * qualityShort * 2; // Native RGB565.
 static_assert(sizeof(Preview) == 20);
 
+constexpr std::uint32_t fillMagic = 0x554b464c; // UKFL, never an authentication result.
+constexpr unsigned maxFillChanges = 4;
 constexpr char socketPath[] = "/run/uke-face-unlock.sock";
 constexpr char workerPath[] = "/usr/libexec/kscreenlocker_worker";
 static_assert(sizeof(Request) == 12 && sizeof(Result) == 4);

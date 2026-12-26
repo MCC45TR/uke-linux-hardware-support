@@ -2,6 +2,7 @@
 #include "protocol.hpp"
 
 #include <array>
+#include <cstdio>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
@@ -16,6 +17,33 @@
 #include <unistd.h>
 
 namespace uke::face {
+namespace {
+// Deliver only a bounded light level to the parent greeter. This optional
+// channel is write-only from PAM and cannot answer an authentication request.
+struct FillChannel {
+    int fd = -1;
+    explicit FillChannel(bool allowed)
+    {
+        if (!allowed || getuid() < 1000 || geteuid() != getuid())
+            return;
+        const auto parent = getppid();
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        std::snprintf(addr.sun_path, sizeof(addr.sun_path), "/run/user/%u/uke-fill-%d.sock", getuid(), parent);
+        int stream = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (stream < 0) return;
+        ucred peer{};
+        socklen_t length = sizeof(peer);
+        if (!connect(stream, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr))
+            && !getsockopt(stream, SOL_SOCKET, SO_PEERCRED, &peer, &length)
+            && length == sizeof(peer) && peer.uid == getuid() && peer.pid == parent && parent > 1)
+            fd = stream;
+        else
+            close(stream);
+    }
+    ~FillChannel() { if (fd >= 0) close(fd); }
+};
+}
 
 Result request(Operation operation, uid_t uid, ShowPrompt show, void *context)
 {
@@ -28,7 +56,8 @@ Result request(Operation operation, uid_t uid, ShowPrompt show, void *context)
     ucred server{};
     socklen_t size = sizeof(server);
     const timeval timeout{.tv_sec = show ? 23 : 13, .tv_usec = 0};
-    const Request message{.operation = operation, .uid = uid};
+    FillChannel fill(show && operation == Operation::verifyGuided);
+    const Request message{.version = fill.fd >= 0 ? 2U : 1U, .operation = operation, .uid = uid};
     Result result = Result::unavailable;
     const bool ok = setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0
         && setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) == 0
@@ -38,7 +67,7 @@ Result request(Operation operation, uid_t uid, ShowPrompt show, void *context)
         && send(socket, &message, sizeof(message), MSG_NOSIGNAL) == sizeof(message);
     if (ok) {
         // A guided unlock may show two placement hints and a blink prompt.
-        // Only framing codes and the final result may reach the PAM worker.
+        unsigned updates = 0;
         for (auto remaining = show ? 4 : 1; remaining > 0; --remaining) {
             std::array<std::uint32_t, 2> packet{};
             const auto bytes = recv(socket, packet.data(), sizeof(packet), MSG_TRUNC);
@@ -46,6 +75,13 @@ Result request(Operation operation, uid_t uid, ShowPrompt show, void *context)
                 if (packet[0] <= static_cast<std::uint32_t>(Result::motionSaved))
                     result = static_cast<Result>(packet[0]);
                 break;
+            }
+            if (bytes == sizeof(packet) && packet[0] == fillMagic) {
+                if (fill.fd < 0 || packet[1] > 2 || ++updates > maxFillChanges) break;
+                const unsigned char level = packet[1];
+                send(fill.fd, &level, 1, MSG_DONTWAIT | MSG_NOSIGNAL);
+                ++remaining; // independent of the existing PAM hint budget
+                continue;
             }
             const auto prompt = static_cast<Framing>(packet[1]);
             const bool allowed = (prompt >= Framing::blink && prompt <= Framing::lookForward)

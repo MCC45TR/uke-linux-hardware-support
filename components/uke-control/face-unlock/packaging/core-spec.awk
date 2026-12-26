@@ -20,13 +20,14 @@ function once(key) {
     print "Provides: uke-control(face-unlock-vault-v1) = 1"
     print "Provides: uke-control(face-unlock-low-light-v1) = 1"
     print "Provides: uke-control(face-unlock-parallel-v1) = 1"
+    print "Provides: uke-control(face-unlock-fill-v1) = 1"
     next
 }
 /^Provides: uke-control\(face-unlock-motion-v1\) = 1$/ { next }
 /^Provides: uke-control\(face-unlock-quality-v1\) = 1$/ { next }
 /^Provides: uke-control\(face-unlock-options-v1\) = 1$/ { next }
 /^Provides: uke-control\(face-unlock-vault-v1\) = 1$/ { next }
-/^Provides: uke-control\(face-unlock-(low-light|parallel)-v1\) = 1$/ { next }
+/^Provides: uke-control\(face-unlock-(low-light|parallel|fill)-v1\) = 1$/ { next }
 /^printf .*'%\{SOURCE9911\}' \| sha256sum -c --strict$/ {
     once("hash")
     sub(/[[:xdigit:]]{64}/, source_sha)
@@ -37,7 +38,7 @@ function once(key) {
     once("changelog")
     print
     print "* " date " Uke Linux Maintainers - " version "-1"
-    print "- Prepare models during camera startup and run independent lock-screen checks concurrently.\n"
+    print "- Improve dim face localization and report optional screen fill levels to Plasma.\n"
     next
 }
 { print }

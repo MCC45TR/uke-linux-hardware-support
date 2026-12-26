@@ -2,6 +2,28 @@
 
 use crate::{bus::Bus, charge, overview, signals};
 use std::ffi::CStr;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+mod devices;
+
+pub fn device_status() -> serde_json::Value {
+    let mut report = devices::status(Path::new("/sys"));
+    report["protection_cache"] = charge::query("protection-status").ok()
+        .filter(|(status, _)| *status == 0)
+        .and_then(|(_, bytes)| observation(&bytes).ok())
+        .map(|o| serde_json::json!({
+            "fresh":o.fresh, "wet_latched":o.latched, "faults":o.faults,
+            "detection_enabled":o.fresh.then_some(o.enabled),
+            "reported_moisture":o.fresh.then_some(o.wet),
+            "input_suspend_readback":o.fresh.then_some(o.inhibited)
+        })).unwrap_or_default();
+    report
+}
+
+pub fn pen_snapshot() -> Result<serde_json::Value, String> {
+    Ok(devices::with_pen(crate::battery::pen::snapshot()?, Path::new("/sys")))
+}
 
 #[derive(Default)]
 struct Observation {
@@ -100,6 +122,7 @@ pub fn run() -> Result<(), String> {
     let mut notices = Notices::default();
     let mut pending = None;
     let mut id = 0;
+    let mut devices = devices::Devices::default();
     while !signals::stopped() {
         let report = charge::query("protection-status").ok().filter(|(status, _)| *status == 0)
             .and_then(|(_, bytes)| observation(&bytes).ok()).unwrap_or_default();
@@ -114,8 +137,7 @@ pub fn run() -> Result<(), String> {
             }
         }
         if !signals::stopped() {
-            // A signal interrupts this bounded wait and the next iteration exits.
-            unsafe { libc::poll(std::ptr::null_mut(), 0, 2000); }
+            devices.wait(&bus, Instant::now() + Duration::from_secs(2));
         }
     }
     Ok(())

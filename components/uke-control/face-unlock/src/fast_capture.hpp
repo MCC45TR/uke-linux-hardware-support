@@ -27,12 +27,39 @@ constexpr std::size_t firstView(std::string_view value)
     return 0;
 }
 
-inline std::size_t displayHint()
+inline bool ambientDim(sd_bus *bus)
+{
+    constexpr auto proxy = "net.hadess.SensorProxy";
+    auto read = [&](const char *key, const char *type, auto *out) {
+        sd_bus_message *query = nullptr;
+        if (sd_bus_message_new_method_call(bus, &query, proxy, "/net/hadess/SensorProxy",
+                                          "org.freedesktop.DBus.Properties", "Get") < 0)
+            return false;
+        std::unique_ptr<sd_bus_message, decltype(&sd_bus_message_unref)> req(query, sd_bus_message_unref);
+        sd_bus_message *result = nullptr;
+        if (sd_bus_message_set_auto_start(query, 0) < 0 ||
+            sd_bus_message_append(query, "ss", proxy, key) < 0 ||
+            sd_bus_call(bus, query, 8000, nullptr, &result) < 0)
+            return false;
+        std::unique_ptr<sd_bus_message, decltype(&sd_bus_message_unref)> reply(result, sd_bus_message_unref);
+        if constexpr (std::is_same_v<decltype(out), const char **>)
+            return sd_bus_message_read(result, "v", type, out) > 0 && *out && std::string_view(*out) == "lux";
+        return sd_bus_message_read(result, "v", type, out) > 0;
+    };
+    double lux = -1;
+    int available = 0;
+    const char *unit = nullptr;
+    return read("HasAmbientLight", "b", &available) && available &&
+           read("LightLevelUnit", "s", &unit) && read("LightLevel", "d", &lux) && lux >= 0 && lux < 12;
+}
+
+inline std::size_t displayHint(bool *dim = nullptr)
 {
     sd_bus *raw = nullptr;
     if (sd_bus_open_system(&raw) < 0)
         return 0;
     std::unique_ptr<sd_bus, decltype(&sd_bus_unref)> bus(raw, sd_bus_unref);
+    if (dim) *dim = ambientDim(raw);
     sd_bus_message *query = nullptr;
     constexpr auto proxy = "net.hadess.SensorProxy";
     if (sd_bus_message_new_method_call(raw, &query, proxy, "/net/hadess/SensorProxy",

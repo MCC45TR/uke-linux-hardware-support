@@ -3,6 +3,7 @@
 #include "liveness.hpp"
 #include "lowlight.hpp"
 #include "fast_capture.hpp"
+#include "fill.hpp"
 #include <future>
 #include <thread>
 #include <opencv2/core/ocl.hpp>
@@ -590,6 +591,26 @@ void checkModels(const std::filesystem::path &models)
         dim.colRange(width / 2, width).setTo(cv::Scalar::all(34));
         const auto light = LightMeter::read(dim);
         const auto raised = localizeLight(dim, light);
+        ScreenFill fill;
+        if (fill.update({100, 32, 0}, t, true) != -1 ||
+            fill.update(light, t, false) != -1 ||
+            fill.update(light, t + 85ms, false) != 1 ||
+            fill.update(light, t + 500ms, false) != -1 ||
+            fill.update(light, t + 505ms, false) != 2 ||
+            fill.update({22, 24, 9}, t + 506ms, true) != 0 ||
+            fill.update(light, t + 600ms, true) != -1 ||
+            fill.update(light, t + 1500ms, true) != 1 ||
+            fill.update(light, t + 2100ms, true) != -1)
+            throw std::runtime_error("Screen light hysteresis changed");
+        cv::Mat scene(frame.size(), frame.type(), cv::Scalar::all(100));
+        scene(cv::Rect(10, 10, 140, 140)).setTo(cv::Scalar::all(20));
+        cv::Mat subject = cv::Mat::zeros(1, 15, CV_32F);
+        subject.at<float>(0) = subject.at<float>(1) = 10;
+        subject.at<float>(2) = subject.at<float>(3) = 140;
+        auto metered = subjectLight(scene, subject, {100, 20, 9});
+        if (metered.median != 20 || metered.highlights != 9 ||
+            !vision.locate(shadowSearch(frame), false).empty())
+            throw std::runtime_error("Invalid subject metering or shadow detection");
         if (light.median != 16 || light.spread != 18 || light.highlights ||
             raised.at<cv::Vec3b>(0, 0)[0] <= 16 || dim.at<cv::Vec3b>(0, 0)[0] != 16 ||
             localizeLight(frame, LightMeter::read(frame)).data != frame.data ||
@@ -784,7 +805,7 @@ void checkModels(const std::filesystem::path &models)
 }
 
 Result observe(const std::filesystem::path &models, Template &samples, const Template *stored, int connection,
-               Operation operation, bool requireMotion)
+               Operation operation, bool requireMotion, bool allowFill)
 {
     const bool locking = verification(operation);
     const bool quality = qualityPreview(operation);
@@ -838,7 +859,10 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     PlacementHints hints(start);
     EnrollmentHints enrollment;
     auto next = start + 250ms; // Let the stock ISP start exposure and colour adjustment.
-    auto orientation = locking ? displayHint() : std::size_t{0};
+    ScreenFill fill;
+    bool lowLux = false;
+    allowFill = allowFill && operation == Operation::verifyGuided;
+    auto orientation = locking ? displayHint(allowFill ? &lowLux : nullptr) : std::size_t{0};
     auto vision = prepare.get();
     timing.ready = timing.elapsed();
     constexpr std::array<int, 4> rotations{cv::ROTATE_180, -1, cv::ROTATE_90_CLOCKWISE, cv::ROTATE_90_COUNTERCLOCKWISE};
@@ -885,14 +909,21 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         seen = true;
         const cv::Mat captured(streamHeight, streamWidth, CV_8UC4, GST_VIDEO_FRAME_PLANE_DATA(&map.frame, 0),
                                GST_VIDEO_FRAME_PLANE_STRIDE(&map.frame, 0));
-        if (!guided && Clock::now() < next)
+        if (!guided && !allowFill && Clock::now() < next)
             continue;
         // Use a small copy only for localization, eye motion and the UI.
         quarterFrame(captured, reduced);
         cv::resize(reduced, rgba, {width, height});
         cv::cvtColor(rgba, frame, cv::COLOR_RGBA2BGR);
         const auto meter = LightMeter::read(frame);
-        exposure.meter(meter, Clock::now());
+        if (Clock::now() < next) {
+            if (allowFill && !aligned) {
+                exposure.meter(meter, Clock::now());
+                fill.notify(connection, meter, Clock::now(), lowLux);
+            } else if (guided) {
+                exposure.meter(meter, Clock::now());
+            }
+        }
         const auto visible = localizeLight(frame, meter);
         if (Clock::now() < next) {
             if (guided)
@@ -924,6 +955,18 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             if (original.rows > 1)
                 faces = original;
         }
+        if (faces.empty() && meter.median < 46 && meter.median >= 6 && meter.spread >= 6 && !checkingBlink) {
+            // Never replace a detection (including a competing face) with
+            // the enhanced search. Do not retry an identity or PAD failure.
+            if (visible.data != frame.data)
+                faces = vision.locate(image, fast);
+            if (faces.empty())
+                faces = vision.locate(shadowSearch(located), fast);
+        }
+        const auto measured = subjectLight(image, faces, meter);
+        exposure.meter(measured, Clock::now());
+        if (allowFill)
+            fill.notify(connection, measured, Clock::now(), lowLux);
         auto state = framing(image, faces);
         const auto head = checkPose && state == Framing::checking ? pose(faces.row(0)) : std::nullopt;
         const auto curve = state == Framing::checking ? shadowCurve(image, faces) : cv::Mat{};

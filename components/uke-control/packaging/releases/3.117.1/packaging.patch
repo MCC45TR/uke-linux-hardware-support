@@ -1,0 +1,21 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.117.0
++%global uke_control_version 3.117.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -6106,6 +6106,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.117.1-1
++- Wait for complete ADB packets without blocking shell output on FunctionFS.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.117.0-1
+ - Improve dim face localization and report optional screen fill levels to Plasma.
+ 
