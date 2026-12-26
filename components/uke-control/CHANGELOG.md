@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.119.0 — 2026-12-26
+
+Check the running root mapping, hardware key device, both boot slots, kernel approval and power requirements with `uke-control test encryption`. Add `--json` for scripts.
+
 ## 3.118.0 — 2026-12-26
 
 Show verified offline update and kernel slot transitions in Plymouth and the desktop session. Observe GDM handoff and route authorized Recovery and Fastboot requests through the existing system helpers.

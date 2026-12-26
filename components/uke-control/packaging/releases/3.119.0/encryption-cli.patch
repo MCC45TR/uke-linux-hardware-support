@@ -1,0 +1,36 @@
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -49,7 +49,7 @@
+     ("resize","Check or prepare offline system filesystem growth", "resize system --check\nresize system\n\nThe second form requires interactive confirmation and may request a normal reboot.\n--json is supported with --check only."),
+     ("singleboot","Restore the proven userdata allocation", "singleboot [--dry-run]\nsingleboot status\n\nRoot and an interactive terminal are required. Original GPT and ownership proof protect OEM partitions.\n--dry-run creates a private metadata journal only; it never prepares a reboot or disk write.\n--json is supported for status only."),
+     ("multiboot","Allocate volumes after userdata in its original extent", "multiboot [--dry-run]\nmultiboot status\n\nRoot and a mouse-capable dialog terminal wizard are required.\nErasing userdata or existing project volumes requires two plan-bound approvals.\nKeep a separate file backup and a durable external ext4/XFS metadata journal.\n--json is supported for status only."),
+-    ("test","Uke development diagnostics", "test display [SECONDS] [--csv]\ntest cadence [MAXIMUM-FPS] [--csv]\ntest touch /dev/input/eventN SECONDS\ntest sensors [SECONDS]\ntest desktop|hardware\ntest discover [all|DATATYPE]\ntest sample DATATYPE\n\n--json is supported for desktop and hardware snapshots. Numeric data is not physical acceptance."),
++    ("test","Uke development diagnostics", "test display [SECONDS] [--csv]\ntest cadence [MAXIMUM-FPS] [--csv]\ntest touch /dev/input/eventN SECONDS\ntest sensors [SECONDS]\ntest encryption [--json] (read-only root and A/B checks)\ntest desktop|hardware\ntest discover [all|DATATYPE]\ntest sample DATATYPE\n\n--json is supported for encryption, desktop and hardware snapshots. Numeric data is not physical acceptance."),
+     ("verify-root-capacity", "Verify the mounted ext4 Fedora root capacity", "verify-root-capacity\n\nThis read-only check requires root and a verified physical Uke Fedora installation."),
+ ];
+ 
+--- a/src/test_commands.rs
++++ b/src/test_commands.rs
+@@ -7,6 +7,8 @@
+ use std::io::{self, Write};
+ use std::path::Path;
+ use std::time::{Duration, Instant};
++
++mod encryption;
+ 
+ const SECOND: u64 = 1_000_000_000;
+ 
+@@ -108,8 +110,12 @@
+     let usage = |message: &str| (message.into(), 64);
+     let error = |message: String| (message, 1);
+     let command = args.first().and_then(|word| word.to_str()).unwrap_or("");
++    if command == "encryption" {
++        if args.len() != 1 { return Err(usage("Use test encryption [--json]")); }
++        return Ok(encryption::run(json));
++    }
+     if json && !(args.len() == 1 && matches!(command, "desktop" | "hardware")) {
+-        return Err(usage("--json supports desktop and hardware snapshots; use --csv for display measurements"));
++        return Err(usage("--json supports encryption, desktop and hardware snapshots; use --csv for display measurements"));
+     }
+     let seconds = |arg: &OsString| arg.to_str().and_then(|value| state::decimal(value).ok())
+         .filter(|value| (1..=3600).contains(value)).ok_or_else(|| ("Invalid bounded numeric argument".to_string(), 1));

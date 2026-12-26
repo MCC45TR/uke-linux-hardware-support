@@ -46,3 +46,15 @@ of a single printed line. The CPU handles vision and HTP0 handles language
 generation. Only the first complete heading or text is printed. Check it
 against the image. Other lines are ignored and recognition may be wrong.
 Set `UKE_OCR_DIR` for a different model directory.
+
+## Root encryption diagnostics
+
+Run `uke-control test encryption` on Uke or add `--json`. The existing
+read-only slot inspector may ask for administrator authentication.
+The command never enrolls a key, approves a kernel or changes the disk.
+Exit 0 means the observed checks passed. In JSON, only `active: true`
+confirms the live root is the Uke LUKS2 mapping. A plain root can pass the
+preliminary checks. Exit 1 lists blockers and exit 64 indicates invalid
+arguments. A missing or inaccessible mapping is reported as unknown.
+The conversion helper still verifies the files, filesystem and swap at
+request time. Test automatic unlock separately after reboot.
