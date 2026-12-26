@@ -38,7 +38,10 @@ These effects apply only to the interface.
 
 Settings opens a panel at the right on wide screens or at the bottom on
 narrow screens. Choose a row to see its options. Use Back to return to
-the list or Close to resume shooting. Camera menus stay inside the window.
+the list or Close to resume shooting. Flash and other
+quick menus slide down from the toolbar. Tap outside or pull up on the
+handle to dismiss a menu. The frosted background uses a reduced-size
+preview texture while the camera window is active.
 
 Drag the strip to center Panorama, Video, Photo, Night or Document.
 Swipe briefly for the adjacent mode or drag across several modes.
@@ -68,7 +71,7 @@ channel and optional raw front color value without opening a camera.
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
-viewfinder on the rear camera, drag across the zoom strip or tap 1×, 2×,
+viewfinder on the rear camera, drag across the Kirigami zoom tabs or tap 1×, 2×,
 3× or 4× for animated digital zoom. Press and hold a preset or
 tap the current preset again to adjust zoom with the slider. Saved photos
 use the selected crop, and video keeps the resolution selected at start.
@@ -181,9 +184,11 @@ The checks keep images in memory.
 
 ### Window controls and photo review
 
-Enable **Use in-app window controls** in preview settings for a movable
-title bar with minimize, full screen (F11) and close. The system title bar
-remains the default. Select the single-person or group icon to change
+The camera and gallery toolbars follow KDE’s placement and order for
+minimize, maximize and close. Drag an empty area to move the window or
+double-click it to maximize or restore. Press F11 to toggle full screen.
+Turn off **Use in-app window controls** to use the system title bar.
+Select the single-person or group icon to change
 selfie framing. Tap the last capture to review it. Pull down an unzoomed
 photo to return to the camera.
 
