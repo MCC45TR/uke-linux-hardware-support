@@ -182,7 +182,23 @@ fn worker(
     }
     Ok(())
 }
+pub fn ready() -> Result<()> {
+    session_controller()?;
+    Ok(())
+}
 impl Live {
+    pub fn access(&self, state: &str) -> Result<()> {
+        set(Path::new(NODE), "session_access", state)
+    }
+    pub fn continuation(&self, enabled: bool) -> Result<()> {
+        let p = Path::new(ROOT).join("continue");
+        if enabled {
+            fs::write(p, b"1\n")?
+        } else if p.try_exists()? {
+            fs::remove_file(p)?
+        }
+        Ok(())
+    }
     fn ffs(&mut self, seat: &Seat, kind: &str, share: &str, keys: &[adb::Key]) -> Result<()> {
         let adb_mode = kind == "adb";
         let dir = Path::new(ROOT).join(kind);
@@ -267,6 +283,7 @@ impl Live {
         share: &str,
         image: &str,
         keys: &[adb::Key],
+        continuation: bool,
     ) -> Result<Self> {
         let guard = SessionLock::open()?;
         let udc = session_controller()?;
@@ -290,6 +307,8 @@ impl Live {
         live.owned = true;
         set(node, "single_connection", "1")
             .map_err(|_| "Kernel lacks per-connection revocation")?;
+        live.access("waiting")
+            .map_err(|_| "Kernel lacks the USB session lock policy")?;
         for (key, value) in [
             ("idVendor", "0x1d6b"),
             ("idProduct", "0x0104"),
@@ -367,6 +386,8 @@ impl Live {
             seat.current() && session_controller()? == udc,
             "Session changed before binding",
         )?;
+        live.continuation(continuation)?;
+        live.access("unlocked")?;
         set(node, "UDC", &udc)?;
         ensure(
             read(node.join("UDC"))? == udc && seat.current(),
@@ -429,6 +450,7 @@ impl Drop for Live {
         }
         let node = Path::new(NODE);
         let _ = set(node, "UDC", "");
+        let _ = self.continuation(false);
         if let Some(tty) = self.tty.take() {
             let _ = output("/usr/bin/systemctl", &["stop", &tty]);
         }

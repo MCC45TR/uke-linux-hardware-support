@@ -4,6 +4,7 @@ mod gadget;
 mod manager;
 mod mtp;
 mod profile;
+mod watcher;
 use profile::{Profile, MODES};
 use serde_json::{json, Value};
 use std::{
@@ -51,6 +52,9 @@ fn output(program: &str, args: &[&str]) -> Result<String> {
 const SOCKET: &str = "/run/uke-usb-events/control";
 fn execute() -> Result<()> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--watch"] {
+        return watcher::run();
+    }
     if args == ["--serve"] {
         ensure(
             unsafe { libc::geteuid() } == 0
@@ -68,7 +72,7 @@ fn execute() -> Result<()> {
     if args == ["capabilities"] {
         println!(
             "{}",
-            json!({"functions":MODES.iter().map(|v|v.0).collect::<Vec<_>>(),"max_functions":4,"wireless_adb":false,"requires":"single_connection","availability":"validated on bind"})
+            json!({"functions":MODES.iter().map(|v|v.0).collect::<Vec<_>>(),"max_functions":4,"wireless_adb":false,"requires":"single_connection","session_access":true,"lock_policy":["continue","pause"],"availability":"validated on bind"})
         );
         return Ok(());
     }
@@ -76,6 +80,11 @@ fn execute() -> Result<()> {
         args.len() <= 4 && args.iter().all(|a| a.len() <= 128),
         "Invalid request",
     )?;
+    let v = request(args)?;
+    println!("{v}");
+    Ok(())
+}
+fn request(args: Vec<String>) -> Result<Value> {
     let mut socket = UnixStream::connect(SOCKET)?;
     socket.set_read_timeout(Some(Duration::from_secs(115)))?;
     socket.write_all(&serde_json::to_vec(&args)?)?;
@@ -84,8 +93,7 @@ fn execute() -> Result<()> {
     if let Some(err) = v["error"].as_str() {
         return Err(err.to_owned().into());
     }
-    println!("{v}");
-    Ok(())
+    Ok(v)
 }
 fn main() {
     if let Err(e) = execute() {

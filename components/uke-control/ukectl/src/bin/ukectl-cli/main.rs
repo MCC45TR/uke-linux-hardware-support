@@ -16,7 +16,7 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
     if let [group, action, ..] = words.as_slice() {
-        if group == "usb" && matches!(action.to_str(), Some("mode" | "adb" | "serial" | "profile" | "trusted" | "capabilities" | "diagnose" | "default" | "share" | "image")) {
+        if group == "usb" && matches!(action.to_str(), Some("mode" | "auto" | "lock" | "adb" | "serial" | "profile" | "trusted" | "capabilities" | "diagnose" | "default" | "share" | "image")) {
             let error = Command::new("/usr/libexec/uke-control/usb-session").args(&words[1..]).exec();
             return Err((error.to_string(), arguments::json_requested(&words), 1));
         }

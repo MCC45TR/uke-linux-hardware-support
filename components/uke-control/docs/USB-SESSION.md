@@ -29,10 +29,15 @@ transfers. Eject storage and finish writes before switching.
 
 The local unlocked session can switch modes. The first MTP, PTP or disk
 request requires account authentication. The grant stays in memory for
-this connection. Locking pauses sharing. Unplugging, changing sessions,
+this connection. By default the established session continues when the screen locks again.
+Use `ukectl usb lock pause` to pause on lock, or `ukectl usb lock continue`
+to keep transfers and enabled ADB access active. This setting can also be
+changed from Uke Control and the Plasma widget.
+
+Unplugging, changing sessions,
 restarting the service or changing the shared folder or image ends the
 grant. Leave SELinux enforcing. The service requires a kernel that
-supports the configfs single_connection attribute.
+supports the configfs single_connection and session_access attributes.
 
 **ADB gives the computer your user account's command access.** Its shell
 can read or change files outside the shared folder. Enable it only on a
@@ -46,8 +51,18 @@ cut -d' ' -f1 ~/.android/adbkey.pub | base64 -d | sha256sum
 
 The widget allows one connection. Manage remembered computers in Uke
 Control. To reject an unfamiliar key, switch off ADB. A remembered key
-does not start sharing automatically. ADB does not listen on a network
+does not select an automatic profile. ADB does not listen on a network
 address. A restart request from the computer requires approval on the tablet.
+
+## Automatic connections
+
+Select a profile in **Start after connecting and unlocking** or run
+`ukectl usb auto mtp`. Plugging in while unlocked requests that profile
+immediately. If the screen is locked, the request waits for the first unlock
+on this connection. File sharing still needs its first password. The desktop
+listener starts at sign-in. Choose `ukectl usb auto charge` to turn automatic
+connections off. Existing saved defaults remain manual. A profile including
+ADB also allows remembered computers to reconnect after the first unlock.
 
 ## Commands on the tablet
 

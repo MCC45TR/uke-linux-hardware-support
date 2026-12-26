@@ -1,5 +1,8 @@
 # Uke Control changes
 
+## 3.114.0 — 2026-12-26
+
+Keep the current USB session across screen locks or pause until unlock. Set a separate automatic USB profile for newly connected cables. Require an unlocked local seat and a fresh file grant on each new connection.
 ## 3.113.0 — 2026-12-26
 
 Recognize kernels ending in `-senemos-development` on Dev and `-senemos` on Stable. Updates and cleanup keep existing `-unstable` rollback slots protected.

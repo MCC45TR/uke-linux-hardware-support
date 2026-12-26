@@ -21,7 +21,7 @@ unsafe extern "C" fn signal(_: Bus, flag: Bus, _: Bus) -> i32 {
     0
 }
 const DATA: &str = "/var/lib/uke-usb-session";
-const PARTNER: &str = "/sys/class/typec/port0-partner";
+pub(super) const PARTNER: &str = "/sys/class/typec/port0-partner";
 const OPTIONS: &str = "/var/lib/uke-usb-policy/options";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
@@ -149,6 +149,30 @@ impl Seat {
         Ok(list)
     }
 }
+#[derive(Debug, PartialEq, Eq)]
+enum Transition {
+    Keep,
+    Pause,
+    Continue,
+    Resume,
+    Unlock,
+}
+fn transition(was_locked: bool, locked: bool, live: bool, pause: bool) -> Transition {
+    match (was_locked, locked, live, pause) {
+        (false, true, true, true) => Transition::Pause,
+        (false, true, true, false) => Transition::Continue,
+        (true, false, true, _) => Transition::Unlock,
+        (true, false, false, _) => Transition::Resume,
+        _ => Transition::Keep,
+    }
+}
+fn automatic(prefs: &Value, owned: bool, available: bool) -> Result<Option<Profile>> {
+    if owned || !available {
+        return Ok(None);
+    }
+    let p = Profile::parse(prefs["automatic"].as_str().unwrap_or("charge"))?;
+    Ok((!p.0.is_empty()).then_some(p))
+}
 fn needs_password(profile: &Profile, authorized: bool) -> bool {
     profile.files() && !authorized
 }
@@ -239,6 +263,7 @@ impl Caller {
 }
 #[derive(Default)]
 struct Session {
+    pause: bool,
     owner: Option<Seat>,
     partner: Option<File>,
     files: bool,
@@ -262,6 +287,7 @@ impl Session {
         }
         ensure(!profile.files() || self.files, "File access not authorized")?;
         let options = s.settings()?;
+        self.pause = options["lock"].as_str() == Some("pause");
         let mut keys = s.keys()?;
         if let Some(key) = self.once {
             keys.push(key)
@@ -272,6 +298,7 @@ impl Session {
             options["share"].as_str().unwrap_or("USB"),
             options["image"].as_str().unwrap_or(""),
             &keys,
+            !self.pause,
         )?);
         Ok(())
     }
@@ -287,12 +314,30 @@ impl Session {
             *self = Self::default();
             return;
         }
-        if now.locked {
-            self.stop()
-        } else if old.locked {
-            if self.launch(&now, self.resume.clone()).is_err() {
-                *self = Self::default();
-                return;
+        match transition(old.locked, now.locked, self.live.is_some(), self.pause) {
+            Transition::Keep => (),
+            Transition::Pause => {
+                if let Some(live) = &self.live {
+                    let _ = live.access("waiting");
+                }
+                self.stop();
+            }
+            Transition::Continue => {
+                if self.live.as_ref().unwrap().access("locked").is_err() {
+                    self.stop();
+                }
+            }
+            Transition::Resume => {
+                if self.launch(&now, self.resume.clone()).is_err() {
+                    *self = Self::default();
+                    return;
+                }
+            }
+            Transition::Unlock => {
+                if self.live.as_ref().unwrap().access("unlocked").is_err() {
+                    *self = Self::default();
+                    return;
+                }
             }
         }
         self.owner = Some(now)
@@ -380,9 +425,35 @@ impl Session {
         caller.authorize("change")?;
         let words: Vec<_> = args.iter().map(String::as_str).collect();
         let mut prefs = s.settings()?;
+        if prefs["lock"].is_null() {
+            prefs["lock"] = json!("continue")
+        }
+        if prefs["automatic"].is_null() {
+            prefs["automatic"] = json!("charge")
+        }
         let mut save = false;
         match words.as_slice() {
             ["mode"] | ["diagnose"] | ["trusted", "list"] | ["profile", "list"] => (),
+            ["auto"] => {
+                if let Some(profile) =
+                    automatic(&prefs, self.owner.is_some(), s.partner.1 != 0 && allowed())?
+                {
+                    gadget::ready()?;
+                    self.apply(&caller, &s, profile)?;
+                }
+            }
+            ["auto", m] => {
+                prefs["automatic"] = json!(Profile::parse(m)?.name());
+                save = true;
+            }
+            ["lock", how] if matches!(*how, "pause" | "continue") => {
+                prefs["lock"] = json!(how);
+                s.save(&prefs)?;
+                self.pause = *how == "pause";
+                if let Some(live) = &self.live {
+                    live.continuation(!self.pause)?;
+                }
+            }
             ["mode", "default"] => self.apply(
                 &caller,
                 &s,
@@ -492,7 +563,7 @@ impl Session {
         )
     }
 }
-fn watch_bus(changed: &mut bool) -> Result<Bus> {
+pub(super) fn watch_bus(changed: &mut bool) -> Result<Bus> {
     let mut bus = std::ptr::null_mut();
     check(unsafe { sd_bus_open_system(&mut bus) } >= 0)?;
     for rule in [c"type='signal',sender='org.freedesktop.login1',path_namespace='/org/freedesktop/login1'",c"type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.login1'"]{
@@ -724,5 +795,36 @@ mod tests {
     #[test]
     fn missing_state_is_not_unlock() {
         assert!(flags("Active=yes\nOtherLockedHint=no", "LockedHint").is_err());
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+    #[test]
+    fn relock_keeps_the_same_transfer() {
+        assert_eq!(transition(false, true, true, false), Transition::Continue);
+        assert_eq!(transition(true, true, true, false), Transition::Keep);
+        assert_eq!(transition(true, false, true, false), Transition::Unlock);
+        assert_eq!(transition(false, false, true, false), Transition::Keep);
+    }
+    #[test]
+    fn optional_pause_rebinds_only_after_unlock() {
+        assert_eq!(transition(false, true, true, true), Transition::Pause);
+        assert_eq!(transition(true, true, false, true), Transition::Keep);
+        assert_eq!(transition(true, false, false, true), Transition::Resume);
+        assert_eq!(transition(false, true, false, false), Transition::Keep);
+    }
+    #[test]
+    fn old_defaults_and_manual_stop_do_not_autostart() {
+        let mut v = json!({"default":"mtp+adb"});
+        assert!(automatic(&v, false, true).unwrap().is_none());
+        v["automatic"] = json!("mtp+adb");
+        assert!(automatic(&v, true, true).unwrap().is_none());
+        assert!(automatic(&v, false, false).unwrap().is_none());
+        let p = automatic(&v, false, true).unwrap().unwrap();
+        assert!(p.has("adb") && needs_password(&p, false));
+        v["automatic"] = json!("charge");
+        assert!(automatic(&v, false, true).unwrap().is_none());
     }
 }
