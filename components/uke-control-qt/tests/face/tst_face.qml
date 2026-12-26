@@ -52,6 +52,27 @@ TestCase {
             compare(state.lastAction, "")
         }
     }
+    function test_light() {
+        const light = findChild(panel, "faceLight")
+        const boost = findChild(panel, "faceBoost")
+        state.faceUnlock = {available:true}
+        verify(!light.checked && !boost.visible)
+        light.click()
+        compare(state.lastAction, "light-on")
+        state.faceUnlock = {available:true, light:true}
+        verify(boost.visible && !boost.checked)
+        boost.click()
+        compare(state.lastAction, "boost-on")
+        state.faceUnlock = {available:true, light:true, boost:true, busy:true}
+        verify(!light.enabled && !boost.enabled)
+        state.faceUnlock = {available:true, light:true, boost:true}
+        boost.click()
+        compare(state.lastAction, "boost-off")
+        light.click()
+        compare(state.lastAction, "light-off")
+        panel.readOnly = true
+        verify(!light.enabled && !boost.enabled)
+    }
     function test_movement() {
         const toggle = findChild(panel, "faceRequireMotion")
         const progress = findChild(panel, "faceEnrollmentProgress")

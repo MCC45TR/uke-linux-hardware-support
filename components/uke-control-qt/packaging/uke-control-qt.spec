@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.103.1
+Version:        1.104.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -80,6 +80,7 @@ Requires:       qt6-qtsvg
 Requires:       uke-control(io-budget-archive-v1) = 1
 Requires:       uke-control(face-unlock-quality-v1) = 1
 Requires:       uke-control(face-unlock-options-v1) = 1
+Requires:       uke-control(face-unlock-fill-v1) = 1
 Requires:       uke-control(sensor-selected-v1) = 1
 Requires:       uke-control(update-status-v1) >= 1
 Requires:       uke-control(slot-selection-v1) >= 1
@@ -174,6 +175,9 @@ install -Dpm644 README.md %{buildroot}%{_docdir}/uke-o82-white-balance/README.md
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.ControlQt.desktop
 
 %check
+test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FaceLight/libuke_face_light.so
+test -s %{buildroot}%{_datadir}/plasma/wallpapers/org.senemos.uke.facelight/contents/ui/Light.qml
+test -x %{buildroot}%{_libexecdir}/uke-control-qt/face-brightness
 g++ -std=c++20 -fPIC tests/motion-state.cpp $(pkg-config --cflags --libs Qt6Core) -o motion-state-check
 ./motion-state-check
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/motion-screen
@@ -307,6 +311,9 @@ for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}
 done
 
 %files
+%{_libdir}/qt6/qml/org/uke/FaceLight/
+%{_datadir}/plasma/wallpapers/org.senemos.uke.facelight/
+%{_libexecdir}/uke-control-qt/face-brightness
 %{_libexecdir}/uke-control-qt/motion-screen
 %{_prefix}/lib/systemd/user/uke-motion-screen.service
 %{_prefix}/lib/systemd/user/graphical-session.target.wants/uke-motion-screen.service
@@ -380,6 +387,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 26 2026 Uke Maintainers - 1.104.0-1
+- Add optional lock screen edge lighting and a temporary brightness boost for face verification.
+
 * Sat Dec 26 2026 Uke Maintainers - 1.103.1-1
 - Recognize versioned Senemos kernel names in both first-setup boot slots.
 

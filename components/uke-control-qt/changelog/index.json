@@ -112,6 +112,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.104.0",
+      "date": "2026-12-26",
+      "summary": "Help the front camera see your face in dim light",
+      "changes": [
+        "Turn on soft lighting around the lock screen edges during face verification.",
+        "Allow a temporary increase to 35% brightness if edge lighting alone is insufficient."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.103.1",
       "date": "2026-12-26",
       "summary": "Recognize Senemos kernel names during first setup",

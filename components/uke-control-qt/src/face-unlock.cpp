@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
 #include "face-preview-wire.hpp"
+#include "face-light-settings.hpp"
 
 #include <KConfig>
 #include <KConfigGroup>
@@ -77,6 +78,18 @@ void Settings::runFaceUnlock(const QString &action)
     if (restricted_ || fixture_.enabled || !plasmaSession() || !QFileInfo(helper).isExecutable()) {
         faceUnlock_ = {{"available", false},
                        {"message", i18n("Face unlock requires the Uke face verification service and Plasma.")}};
+        Q_EMIT faceUnlockChanged();
+        return;
+    }
+    if (status)
+        light::read(faceUnlock_);
+    if (faceUnlock_.value("available").toBool() && (action == "light-on" || action == "light-off"
+        || action == "boost-on" || action == "boost-off")) {
+        const bool saved = light::save(action);
+        light::read(faceUnlock_);
+        faceUnlock_["outcome"] = saved ? QStringLiteral("success") : QStringLiteral("error");
+        faceUnlock_["message"] = saved ? i18n("Face unlock setting saved.")
+                                       : i18n("Could not save the lock screen light setting.");
         Q_EMIT faceUnlockChanged();
         return;
     }
@@ -169,10 +182,12 @@ void Settings::runFaceUnlock(const QString &action)
         if (enrolled || removed || (status && code == 0))
             faceUnlock_["enrolled"] = enrolled;
         if (!status && (enrolled || removed)) {
+            const bool lightSaved = !removed || !faceUnlock_.value("light").toBool() || light::save("light-off");
+            light::read(faceUnlock_);
             KConfig config(QStringLiteral("kscreenlockerrc"), KConfig::NoGlobals);
             auto authenticators = config.group(QStringLiteral("Authenticators"));
             authenticators.writeEntry(QStringLiteral("Face"), enrolled);
-            if (!config.sync() || authenticators.readEntry(QStringLiteral("Face"), false) != enrolled) {
+            if (!config.sync() || !lightSaved || authenticators.readEntry(QStringLiteral("Face"), false) != enrolled) {
                 faceUnlock_["outcome"] = QStringLiteral("error");
                 faceUnlock_["message"] = i18n("The enrollment changed, but Plasma’s face setting could not be saved.");
             } else if (enrolled) {
