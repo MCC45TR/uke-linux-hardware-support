@@ -1,0 +1,59 @@
+--- a/src/managed_firmware/entry.rs
++++ b/src/managed_firmware/entry.rs
+@@ -63,7 +63,7 @@
+ }
+ 
+ fn import(release: &str, auth: bool) -> io::Result<()> {
+-    require(component(release) && unstable_release(release), "Firmware candidates require an -unstable kernel ABI")?;
++    require(component(release) && unstable_release(release), "Firmware candidates require a Dev kernel ABI")?;
+     require(release != current_release()?, "Only a non-running kernel may receive firmware")?;
+     require(Path::new(MODULES).join(release).is_dir(), "Target kernel modules are not installed")?;
+     let destination = Path::new(FIRMWARE).join(release).join("qcom/uke");
+--- a/src/managed_firmware/profiles.rs
++++ b/src/managed_firmware/profiles.rs
+@@ -23,8 +23,9 @@
+ }
+ 
+ fn order(release: &str) -> Option<(Order, bool)> {
+-    let normal = !release.ends_with("-unstable");
+-    let release = release.strip_suffix("-unstable").unwrap_or(release);
++    let dev = release.strip_suffix("-senemos-development").or_else(|| release.strip_suffix("-unstable"));
++    let normal = dev.is_none();
++    let release = dev.or_else(|| release.strip_suffix("-senemos")).unwrap_or(release);
+     let (version, revision) = release.split_once('-')?;
+     let mut version = version.split('.');
+     let major = number(version.next()?)?;
+@@ -138,6 +139,33 @@
+     use super::*;
+ 
+     #[test]
++    fn senemos_profiles_keep_exact_metadata_and_idle_gates() {
++        let root = Path::new("/fixture/uke");
++        let hash = "717f7d6c8fd26d3c066f936101b8c2011391cbf2";
++        for (release, stable) in [("7.4.0-16-senemos-development", false), ("7.3.9-72-senemos", true)] {
++            assert_eq!(unstable_release(release), !stable);
++            assert_eq!(source_versioned_normal(release), stable);
++            let read = |declared: &str| profile(root, release, |_| Ok(true), |path, _| {
++                assert!(path.starts_with(root.join(release)));
++                if path.ends_with("source-commit") { return Ok(format!("{hash}\n").into_bytes()); }
++                Ok(json!({"source_commit":hash, "kernel_release":declared, "cdsp_auto_boot":false,
++                    "cdsp_permanent_platform_instance":true, "cdsp_secure_policy_override":false,
++                    "cdsp_start_stop_retention":true, "pogo_mcu_firmware_distributed":false,
++                    "cdsp_context_sids":["0x0c01","0x0c02"],
++                    "publication":{"family":"senemos-uke-linux-kernel-mainline"}}).to_string().into_bytes())
++            });
++            let target = read(release).unwrap().unwrap();
++            assert_eq!(target.release, release);
++            assert!(!qualified_idle_source(&target));
++            assert!(read("7.4.0-16-unstable").is_err());
++        }
++        for bad in ["7.4.0-16-unstable-senemos", "7.4.0-16.fc46-senemos-development",
++                    "7.4.0-016-senemos-development", "7.4.0-16-senemos-development/.."] {
++            assert!(order(bad).is_none());
++        }
++    }
++
++    #[test]
+     fn orders_full_versions_and_rejects_ambiguous_release_spellings() {
+         for bad in ["7.3.1-12204", "7.3.1-012204-unstable", "7.3.1-1x-unstable", "../7.3.1-12204-unstable",
+             "7.3.1--unstable", "7.2.9-1-unstable", "7.03.3-1-unstable", "7.3.3-4294967296-unstable", "7.3.3-1/2-unstable"]
