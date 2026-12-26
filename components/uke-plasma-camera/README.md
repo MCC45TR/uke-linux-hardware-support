@@ -30,18 +30,19 @@ applies to preview, photos and video and is saved between sessions.
 Enable **Selfie light** in front-camera Photo mode to show a momentary white
 screen during the shot. The option uses the current display brightness.
 
-The top and bottom bars span the window. On an accelerated preview, live blur
-is enabled by default. In portrait layouts the bottom bar also covers the
-shutter row. Turn off **Blur the preview behind controls** in Settings to
-use the light gradient alone. A software renderer uses that gradient.
-Neither effect appears in saved photos or videos.
+The top and bottom bars, camera menus and settings use a frosted preview
+when graphics acceleration is available. In portrait the bottom bar also
+covers the shutter row. Turn off **Blur the preview behind controls** in
+Settings for a flat background. Software rendering uses the same fallback.
+These effects apply only to the interface.
 
 Settings opens a panel at the right on wide screens or at the bottom on
 narrow screens. Choose a row to see its options. Use Back to return to
 the list or Close to resume shooting. Camera menus stay inside the window.
 
-Swipe or tap to select Panorama, Video, Photo, Night or Document. In landscape
-on tablets the shutter sits on the right, between the last capture and the
+Drag the strip to center Panorama, Video, Photo, Night or Document.
+Release to select the nearest mode. The strip springs back at either end.
+You can also tap a mode or use the arrow keys. In landscape on tablets the shutter sits on the right, between the last capture and the
 camera switch. In portrait these controls sit below the mode strip.
 
 Tap **Pro** to show the adjustments supported by the active camera.
