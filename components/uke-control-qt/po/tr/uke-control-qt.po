@@ -8889,3 +8889,18 @@ msgstr "Profili ben seçeyim"
 
 msgid "After the first unlock, trusted ADB computers can run commands as you."
 msgstr "İlk kilit açılışından sonra güvenilen ADB bilgisayarları hesabınızla komut çalıştırabilir."
+
+msgid "Light my face in the dark"
+msgstr "Karanlıkta yüzümü aydınlat"
+
+msgid "Brighten the edges of the lock screen during face verification. Custom wallpapers may appear as a solid color until you turn this off."
+msgstr "Yüz doğrulaması sırasında kilit ekranının kenarlarını aydınlatır. Bu ayarı kapatana kadar özel duvar kâğıtları düz renk görünebilir."
+
+msgid "Temporarily raise screen brightness"
+msgstr "Ekran parlaklığını geçici olarak artır"
+
+msgid "If the edges do not provide enough light, raise the entire built-in screen to 35% brightness. Restore the previous level after verification unless you change it."
+msgstr "Kenar ışığı yetmezse dahili ekranın tamamının parlaklığını %35’e çıkarır. Parlaklığı elle değiştirmezseniz doğrulamadan sonra eski düzeye döner."
+
+msgid "Could not save the lock screen light setting."
+msgstr "Kilit ekranı aydınlatma ayarı kaydedilemedi."

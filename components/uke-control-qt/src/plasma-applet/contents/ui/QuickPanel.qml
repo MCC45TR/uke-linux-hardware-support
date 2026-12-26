@@ -613,6 +613,10 @@ PC.ScrollView {
         }
         PC.ComboBox {
             id: usbMode
+            // Independent of the editable field and of the scrollbar width.
+            implicitHeight: view.targetSize
+            implicitWidth: Kirigami.Units.gridUnit * 13
+            Layout.minimumWidth: 0
             objectName: "usbMode"
             Layout.fillWidth: true
             Layout.minimumHeight: view.targetSize
@@ -643,7 +647,7 @@ PC.ScrollView {
             ]
             textRole: "name"
             currentIndex: model.findIndex(row => row.key === info.mode)
-            displayText: session?.busy ? tr.i18n("Checking USB access…") : currentText || info.mode || tr.i18n("USB connection")
+            displayText: currentText || info.mode || tr.i18n("USB connection")
             Component.onCompleted: session?.refresh()
             onActivated: index => {
                 session.request(["mode",model[index].key])

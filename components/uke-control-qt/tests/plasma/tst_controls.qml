@@ -38,6 +38,14 @@ Item {
         property string chargeMode: ""
         property var charge: ({})
         property int usb: 1
+        property var usbSession: null
+        property QtObject mockUsbSession: QtObject {
+            property bool busy: false
+            property string error: ""
+            property var state: ({mode:"charge",attached:true,permitted:true,profile:{lock:"continue"}})
+            function refresh() {}
+            function request(args) {}
+        }
         property int pen: -2
         property bool keyboard: false
         property var calls: []
@@ -58,6 +66,7 @@ Item {
         when: windowShown
         function item(name) { return findChild(panel, name) }
         function init() {
+            backend.usbSession = null
             panel.width = 400
             panel.height = 890
             backend.panel = {vrrPolicy: "never", rotation: false, rotation_policy: "inTabletMode", tablet_rotation_supported: true, automatic_brightness: true, trueTone: true, strength: 100}
@@ -442,6 +451,27 @@ Item {
             compare(item("minutes").value, 50)
             item("learn").click()
             compare(backend.calls.pop(), "target 1441")
+        }
+        function test_usbStatusStable() {
+            backend.usbSession = backend.mockUsbSession
+            waitForRendering(panel)
+            const box = item("usbMode")
+            const saved = panel.width
+            const label = box.displayText
+            const natural = box.implicitWidth
+            const height = box.implicitHeight
+            compare(height, panel.targetSize)
+            for (const width of [315, 400, 355, 420]) {
+                panel.width = width
+                backend.usbSession.busy = true
+                wait(2)
+                compare(box.displayText, label)
+                compare(box.implicitWidth, natural)
+                compare(box.implicitHeight, height)
+                backend.usbSession.busy = false
+            }
+            panel.width = saved
+            verify(!panel.pending)
         }
         function test_pending() {
             backend.applying = true

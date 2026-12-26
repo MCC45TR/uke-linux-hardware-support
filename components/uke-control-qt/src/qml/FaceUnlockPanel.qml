@@ -61,6 +61,25 @@ SettingsSection {
         text: i18n("Look directly at the camera. Three matching captures are required. No blink or head turn is needed.")
     }
 
+    FormCard.FormSwitchDelegate {
+        objectName: "faceLight"
+        visible: !panel.capturing
+        text: i18n("Light my face in the dark")
+        description: i18n("Brighten the edges of the lock screen during face verification. Custom wallpapers may appear as a solid color until you turn this off.")
+        enabled: !panel.readOnly && panel.enrollment.available === true && !panel.enrollment.busy
+        checked: panel.enrollment.light === true
+        onToggled: panel.settings.runFaceUnlock(checked ? "light-on" : "light-off")
+    }
+    FormCard.FormSwitchDelegate {
+        objectName: "faceBoost"
+        visible: !panel.capturing && panel.enrollment.light === true
+        text: i18n("Temporarily raise screen brightness")
+        description: i18n("If the edges do not provide enough light, raise the entire built-in screen to 35% brightness. Restore the previous level after verification unless you change it.")
+        enabled: !panel.readOnly && panel.enrollment.available === true && !panel.enrollment.busy
+        checked: panel.enrollment.boost === true
+        onToggled: panel.settings.runFaceUnlock(checked ? "boost-on" : "boost-off")
+    }
+
     FormCard.AbstractFormDelegate {
         visible: panel.capturing
         background: null

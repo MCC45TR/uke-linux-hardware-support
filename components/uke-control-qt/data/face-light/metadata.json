@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Id": "org.senemos.uke.facelight",
+        "Name": "Uke face light",
+        "Name[tr]": "Uke yüz aydınlatması",
+        "License": "MIT",
+        "Icon": "preferences-desktop-display",
+        "EnabledByDefault": false
+    },
+    "KPackageStructure": "Plasma/Wallpaper",
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

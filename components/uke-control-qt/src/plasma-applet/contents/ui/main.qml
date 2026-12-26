@@ -20,12 +20,13 @@ PlasmoidItem {
     KLocalizedQmlContext { id: tr; translationDomain: "plasma_applet_org.senemos.uke.controls" }
     toolTipSubText: tr.i18n("Charging, flashlight, display and USB")
 
-    fullRepresentation: Loader {
+    fullRepresentation: PanelLoader {
         Layout.minimumWidth: Kirigami.Units.gridUnit * 15
         Layout.preferredWidth: Kirigami.Units.gridUnit * 21
         Layout.minimumHeight: Kirigami.Units.gridUnit * 12
         Layout.preferredHeight: Kirigami.Units.gridUnit * 37
-        active: root.casting || root.changing || (visible && (root.expanded || !root.compactRepresentationItem?.visible))
+        keepAlive: root.casting || root.changing
+        presented: visible && (root.expanded || !root.compactRepresentationItem?.visible)
         sourceComponent: QuickPanel {
             onPendingChanged: root.changing = pending || choosingFile
             onChoosingFileChanged: root.changing = pending || choosingFile
