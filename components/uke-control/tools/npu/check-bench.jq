@@ -11,5 +11,18 @@ def valid:
     (.samples_ts | type == "array" and length == 3 and all(.[]; positive));
 select(type == "array" and length == 2 and all(.[]; valid))
 | sort_by(.n_gen)
-| select(.[0].n_prompt == 128 and .[0].n_gen == 0 and .[1].n_prompt == 0 and .[1].n_gen == 16)
-| {backend: $backend, units:"median tokens/s", pp128:(.[0].samples_ts|sort|.[1]), tg16:(.[1].samples_ts|sort|.[1])}
+| select(.[0].n_gen == 0 and .[1].n_prompt == 0)
+| (.[0].samples_ts|sort|.[1]) as $pp
+| (.[1].samples_ts|sort|.[1]) as $tg
+| {backend:$backend, units:"median tokens/s"} + (
+    if $ARGS.named.cost == true then
+        select(.[0].n_prompt == 256 and .[1].n_gen == 64)
+        | $ARGS.named as $t
+        | select(($t.elapsed | positive) and
+                 ([$t.user, $t.system] | all(.[]; type == "number" and isfinite and . >= 0)) and
+                 ($t.user + $t.system | positive))
+        | {pp256:$pp, tg64:$tg, elapsed_s:$t.elapsed, cpu_s:($t.user + $t.system)}
+    else
+        select(.[0].n_prompt == 128 and .[1].n_gen == 16)
+        | {pp128:$pp, tg16:$tg}
+    end)

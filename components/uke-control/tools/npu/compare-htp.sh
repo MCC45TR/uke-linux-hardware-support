@@ -5,12 +5,16 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 die() { echo "$*" >&2; exit 1; }
-(( EUID && $# <= 1 )) || die "Usage (desktop user): $0 [--cpu-only|--accuracy]"
-case ${1:-} in
-    '') backends=(cpu htp) ;;
-    --accuracy) backends=(cpu htp) ;;
-    --cpu-only) backends=(cpu) ;;
-    *) die "Usage: $0 [--cpu-only|--accuracy]" ;;
+usage="Usage (desktop user): $0 [--accuracy|[--cpu-only] [--cost]]"
+(( EUID )) || die "$usage"
+backends=(cpu htp)
+cost=false
+case "$#:${1-}:${2-}" in
+    0::|1:--accuracy:) ;;
+    1:--cpu-only:) backends=(cpu) ;;
+    1:--cost:) cost=true ;;
+    2:--cpu-only:--cost) backends=(cpu); cost=true ;;
+    *) die "$usage" ;;
 esac
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 rt=${UKE_LLAMA_DIR:-$HOME/npu-runtime/llama-b13548}
@@ -39,8 +43,10 @@ invoke() {
         if [[ $tool == bench ]]; then cmd+=(1); fi
     fi
     # Bound a verbose profile to 64 MiB per file and disable core dumps.
-    if ! (ulimit -c 0; ulimit -f 65536; exec timeout -k 5 180 env "${envs[@]}" "${cmd[@]}" "$@") \
-        >"$work/out" 2>"$work/log"; then
+    local TIMEFORMAT="%3R %3U %3S"
+    if ! (ulimit -c 0 && ulimit -f 65536 && {
+        time timeout -k 5 180 env "${envs[@]}" "${cmd[@]}" "$@" >"$work/out" 2>"$work/log"
+    } 2>"$work/time"); then
         tail -n 8 "$work/log" >&2
         die "$backend $tool failed."
     fi
@@ -79,17 +85,29 @@ answer() {
     [[ $result == "$3 [end of text]" ]] || die "$backend failed reference question $4."
     printf '%s question %s matched %s\n' "$backend" "$4" "$3"
 }
+pp=128
+tg=16
+if $cost; then pp=256; tg=64; fi
 for backend in "${backends[@]}"; do
     profile=0
     if [[ $backend == htp ]]; then profile=1; fi
     answer 'Name the capital of France. Answer in one word.' '' Paris 1
     answer 'What is 13 plus 29?' '13 + 29 = ' '42.' 2
-    invoke bench 0 -p 128 -n 16 -r 3 -o json -v
-    jq -e --arg backend "$backend" -f "$here/check-bench.jq" "$work/out" >"$work/$backend.json" ||
+    invoke bench 0 -p "$pp" -n "$tg" -r 3 -o json -v
+    read -r elapsed user system <"$work/time"
+    jq -e --arg backend "$backend" --argjson cost "$cost" \
+        --argjson elapsed "$elapsed" --argjson user "$user" --argjson system "$system" \
+        -f "$here/check-bench.jq" "$work/out" >"$work/$backend.json" ||
         die "Unexpected $backend benchmark configuration or samples."
     cat "$work/$backend.json"
 done
 if [[ -s $work/htp.json ]]; then
-    jq -s '{prefill_ratio:(.[1].pp128 / .[0].pp128), decode_ratio:(.[1].tg16 / .[0].tg16)}' \
-        "$work/cpu.json" "$work/htp.json"
+    jq -s --argjson cost "$cost" '
+        if $cost then
+            {prefill_ratio:(.[1].pp256 / .[0].pp256), decode_ratio:(.[1].tg64 / .[0].tg64),
+             wall_ratio:(.[0].elapsed_s / .[1].elapsed_s),
+             cpu_time_saved_pct:(100 * (1 - .[1].cpu_s / .[0].cpu_s))}
+        else
+            {prefill_ratio:(.[1].pp128 / .[0].pp128), decode_ratio:(.[1].tg16 / .[0].tg16)}
+        end' "$work/cpu.json" "$work/htp.json"
 fi
