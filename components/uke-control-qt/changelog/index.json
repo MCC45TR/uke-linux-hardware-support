@@ -112,6 +112,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.103.1",
+      "date": "2026-12-26",
+      "summary": "Recognize Senemos kernel names during first setup",
+      "changes": [
+        "Check both boot slots when the new kernel and an older fallback are installed together."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.103.0",
       "date": "2026-12-26",
       "summary": "Keep USB transfers running when the screen locks",

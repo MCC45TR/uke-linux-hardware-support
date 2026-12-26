@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.103.0
+Version:        1.103.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -216,6 +216,7 @@ for catalog in po/*/org.uke.plasmasetup.apps.po; do
     test "$(cat face-source.ids)" = "$(cat face-translated.ids)"
 done
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
+bash tests/first-setup-releases.sh %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-ready
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption.socket
 test -s %{buildroot}%{_prefix}/lib/systemd/system/uke-first-encryption@.service
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/first-setup-apps
@@ -379,6 +380,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 26 2026 Uke Maintainers - 1.103.1-1
+- Recognize versioned Senemos kernel names in both first-setup boot slots.
+
 * Sat Dec 26 2026 Uke Maintainers - 1.103.0-1
 - Configure USB sharing after unlock and keep the active connection across screen locks.
 
