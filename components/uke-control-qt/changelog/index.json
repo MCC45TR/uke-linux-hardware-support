@@ -112,6 +112,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.104.1",
+      "date": "2026-12-26",
+      "summary": "Keep USB controls steady in Plasma",
+      "changes": [
+        "Keep the panel and USB selector at a stable size as connection details change.",
+        "Keep controls available during background checks and apply a selection made during a check."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.104.0",
       "date": "2026-12-26",
       "summary": "Help the front camera see your face in dim light",
