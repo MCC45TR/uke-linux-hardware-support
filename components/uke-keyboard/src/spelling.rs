@@ -7,7 +7,9 @@ use crate::suggestions::{Suggestions, dictionary_path, language};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::ptr::{self, NonNull};
-use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Condvar, Mutex};
+#[cfg(test)]
+use std::sync::mpsc;
 use std::time::Duration;
 
 pub(crate) struct Request {
@@ -19,19 +21,117 @@ pub(crate) struct Request {
     pub generation: u64,
 }
 
+// One worker owns the dictionaries. Only the latest waiting context matters,
+// even when an in-flight Hunspell call takes longer than a burst of edits.
+#[derive(Default)]
+struct Inbox {
+    next: Option<Request>,
+    reset: bool,
+    stopped: bool,
+}
+
+impl Inbox {
+    fn idle(&self) -> bool {
+        self.next.is_none() && !self.reset && !self.stopped
+    }
+}
+
+#[derive(Default)]
+struct Queue {
+    inbox: Mutex<Inbox>,
+    wake: Condvar,
+}
+
+pub(crate) struct Worker(Arc<Queue>);
+
+impl Worker {
+    pub(crate) fn send(&self, request: Request) -> Result<(), ()> {
+        let mut inbox = self.0.inbox.lock().map_err(|_| ())?;
+        let wake = inbox.idle();
+        inbox.next = Some(request);
+        if wake {
+            self.0.wake.notify_one();
+        }
+        Ok(())
+    }
+
+    // Forget queued text synchronously. The worker can only interrupt a
+    // native dictionary call when it returns, so the UI still checks focus
+    // and generation before displaying a result.
+    pub(crate) fn cancel(&self) {
+        if let Ok(mut inbox) = self.0.inbox.lock() {
+            inbox.next = None;
+            inbox.reset = true;
+            self.0.wake.notify_one();
+        }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if let Ok(mut inbox) = self.0.inbox.lock() {
+            inbox.next = None;
+            inbox.stopped = true;
+            self.0.wake.notify_one();
+        }
+    }
+}
+
+enum Action {
+    Predict(Request),
+    Release,
+}
+
+impl Queue {
+    fn current(&self) -> bool {
+        self.inbox.lock().is_ok_and(|inbox| inbox.idle())
+    }
+
+    fn receive(&self, loaded: bool) -> Option<Action> {
+        let inbox = self.inbox.lock().ok()?;
+        let mut inbox = if loaded {
+            self.wake.wait_timeout_while(inbox, Duration::from_secs(60), |s| s.idle()).ok()?.0
+        } else {
+            // A disabled or seed-only worker never arms an idle timer.
+            self.wake.wait_while(inbox, |s| s.idle()).ok()?
+        };
+        if inbox.stopped {
+            return None;
+        }
+        if std::mem::take(&mut inbox.reset) {
+            // A new request may have arrived since cancellation. Release the
+            // old dictionaries first and leave that request in the slot.
+            return Some(Action::Release);
+        }
+        Some(inbox.next.take().map_or(Action::Release, Action::Predict))
+    }
+}
+
 pub(crate) fn start(
     publish: impl Fn(Request, Vec<String>) + Send + 'static,
-) -> Option<Sender<Request>> {
-    let (tx, rx) = mpsc::channel::<Request>();
+) -> Option<Worker> {
+    let queue = Arc::new(Queue::default());
+    let worker = Worker(queue.clone());
     std::thread::Builder::new().name("keyboard-spelling".into()).spawn(move || {
-        while let Ok(first) = rx.recv() {
+        loop {
             let mut index = Suggestions::default();
             let mut checker = None;
             let mut current = String::new();
-            let mut request = first;
             loop {
-                // During a cold load, only the newest word is useful.
-                request = rx.try_iter().last().unwrap_or(request);
+                let loaded = index.loaded() || checker.is_some();
+                let action = queue.receive(loaded);
+                let Some(Action::Predict(request)) = action else {
+                    if loaded {
+                        // glibc can retain fragmented dictionary allocations.
+                        // Reclaim free pages off the UI thread after dropping both.
+                        drop((checker, index));
+                        crate::release_free_pages();
+                    }
+                    if action.is_none() {
+                        return;
+                    }
+                    break;
+                };
                 let Request { locale, prefix, .. } = &request;
                 let name = language(locale).unwrap_or_default();
                 if name != current {
@@ -41,7 +141,7 @@ pub(crate) fn start(
                 }
                 let limit = request.limit.clamp(1, 12);
                 let mut words = predict::predict(name, &request.history, prefix, limit);
-                if !prefix.is_empty() && words.len() < limit {
+                if !prefix.is_empty() && words.len() < limit && queue.current() {
                     for candidate in index.completions(locale, prefix, limit) {
                         if !words.contains(&candidate) {
                             words.push(candidate);
@@ -51,12 +151,12 @@ pub(crate) fn start(
                 }
                 // A broad prefix already offers good matches. Only pay for
                 // fuzzy search on a sparse result, regardless of screen size.
-                if words.len() < limit.div_ceil(3) && prefix.chars().nth(2).is_some()
+                if queue.current() && words.len() < limit.div_ceil(3) && prefix.chars().nth(2).is_some()
                     && !index.words(locale).contains(prefix)
                 {
                     let engine = checker.get_or_insert_with(|| dictionary_path(name)
                         .and_then(|path| Hunspell::open(&path)));
-                    if let Some(engine) = engine {
+                    if let Some(engine) = engine && queue.current() {
                         engine.complete(prefix, &mut words, limit);
                     }
                 }
@@ -64,28 +164,13 @@ pub(crate) fn start(
                 if words.is_empty() && !prefix.is_empty() && !name.is_empty() {
                     words.push(prefix.to_owned());
                 }
-                publish(request, words);
-                // Seed-only predictions have no dictionary storage. Block
-                // indefinitely in the outer loop without arming a wakeup.
-                if !index.loaded() && checker.is_none() {
-                    break;
-                }
-                match rx.recv_timeout(Duration::from_secs(60)) {
-                    Ok(next) => request = next,
-                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        // glibc can retain the large, fragmented Hunspell
-                        // allocation even after both destructors run. Release
-                        // free pages once, off the UI thread, before blocking.
-                        drop((checker, index));
-                        crate::release_free_pages();
-                        break;
-                    }
+                if queue.current() {
+                    publish(request, words);
                 }
             }
         }
     }).ok()?;
-    Some(tx)
+    Some(worker)
 }
 
 // Fedora ships the stable C interface in the existing hunspell runtime.
@@ -199,5 +284,88 @@ fn width_limits_completions_and_next_words_without_padding() {
         assert_eq!(words.len(), limit);
         assert_eq!(words.iter().collect::<std::collections::BTreeSet<_>>().len(), limit);
         if !history.is_empty() { assert_eq!(words[0], "world"); }
+    }
+}
+
+#[cfg(test)]
+mod worker_tests {
+    use super::*;
+
+    fn request(generation: u64) -> Request {
+        Request {
+            focus: crate::input::InputContext::default().activate(),
+            locale: "en_US".into(),
+            prefix: String::new(),
+            history: "hello ".into(),
+            limit: 3,
+            generation,
+        }
+    }
+
+    #[test]
+    fn replace_waiting_edits_and_clear_before_reusing_the_worker() {
+        let queue = Arc::new(Queue::default());
+        let worker = Worker(queue.clone());
+        assert!(queue.current());
+        for generation in 1..=512 {
+            worker.send(request(generation)).unwrap();
+        }
+        assert!(!queue.current());
+        assert!(matches!(queue.receive(false), Some(Action::Predict(r)) if r.generation == 512));
+        assert!(queue.current());
+        worker.send(request(513)).unwrap();
+        worker.cancel();
+        assert!(queue.inbox.lock().unwrap().next.is_none());
+        assert!(!queue.current());
+        worker.send(request(514)).unwrap();
+        assert!(matches!(queue.receive(true), Some(Action::Release)));
+        assert!(matches!(queue.receive(false), Some(Action::Predict(r)) if r.generation == 514));
+        drop(worker);
+        assert!(queue.receive(true).is_none());
+    }
+
+    #[test]
+    fn privacy_change_drops_waiting_context_and_allows_a_new_editor() {
+        let (entered, events) = mpsc::channel();
+        let (resume, gate) = mpsc::channel();
+        let worker = start(move |r, _| {
+            entered.send(r.generation).unwrap();
+            if r.generation == 1 {
+                gate.recv_timeout(Duration::from_secs(10)).unwrap();
+            }
+        }).unwrap();
+        let timeout = Duration::from_secs(10);
+        worker.send(request(1)).unwrap();
+        assert_eq!(events.recv_timeout(timeout), Ok(1));
+        worker.send(request(2)).unwrap();
+        worker.cancel();
+        worker.send(request(3)).unwrap();
+        resume.send(()).unwrap();
+        assert_eq!(events.recv_timeout(timeout), Ok(3));
+        drop(worker);
+        assert_eq!(events.recv_timeout(timeout), Err(mpsc::RecvTimeoutError::Disconnected));
+    }
+
+    #[test]
+    fn disconnect_discards_pending_text_even_during_a_slow_callback() {
+        let (entered, events) = mpsc::channel();
+        let (resume, gate) = mpsc::channel();
+        let worker = start(move |r, _| {
+            entered.send(r.generation).unwrap();
+            if r.generation == 1 {
+                gate.recv_timeout(Duration::from_secs(10)).unwrap();
+            }
+        }).unwrap();
+        worker.send(request(1)).unwrap();
+        assert_eq!(events.recv_timeout(Duration::from_secs(10)), Ok(1));
+        for generation in 2..=257 {
+            worker.send(request(generation)).unwrap();
+        }
+        drop(worker);
+        resume.send(()).unwrap();
+        assert_eq!(
+            events.recv_timeout(Duration::from_secs(10)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
     }
 }

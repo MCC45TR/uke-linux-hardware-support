@@ -185,13 +185,14 @@ class KeyContacts final : public QObject {
                 && inside(down->position()) && !distinctKeys(previous, down->position());
         };
         if (grace.isActive() && source == device) {
-            if (changes == 1 && down && touch->timestamp() - lifted <= gapMs && matches(last)) {
+            const bool withinGap = touch->timestamp() - lifted <= static_cast<quint64>(gapMs);
+            if (changes == 1 && down && withinGap && matches(last)) {
                 grace.stop();
                 peers.clear();
                 resumed = down->id();
                 ids.insert(resumed, pending.id);
                 changes = 0;
-            } else if (changes || touch->timestamp() - lifted > gapMs) {
+            } else if (changes || !withinGap) {
                 finish();
             }
         }

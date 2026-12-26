@@ -846,7 +846,7 @@ pub struct NativePanelRust {
     pending_key: Option<FocusToken>,
     pending_slide: Option<FocusToken>,
     pending_shortcut: Option<FocusToken>,
-    spelling: Option<std::sync::mpsc::Sender<crate::spelling::Request>>,
+    spelling: Option<crate::spelling::Worker>,
     spelling_generation: u64,
     displayed_context: Option<(FocusToken, String)>,
     pending_tool: Option<(FocusToken, String, u64)>,
@@ -1428,7 +1428,9 @@ impl ffi::NativePanel {
             let mut state = self.as_mut().rust_mut();
             state.spelling_generation = state.spelling_generation.wrapping_add(1);
             state.displayed_context = None;
-            state.spelling = None;
+            if let Some(worker) = &state.spelling {
+                worker.cancel();
+            }
         }
     }
 
@@ -1451,6 +1453,9 @@ impl ffi::NativePanel {
         self.as_mut().rust_mut().spelling_generation = generation;
         self.as_mut().rust_mut().displayed_context = None;
         let Some((focus, history)) = context else {
+            if let Some(worker) = &self.rust().spelling {
+                worker.cancel();
+            }
             self.suggestions_ready(QString::from(locale.as_str()), QString::from(prefix.as_str()), keycap_list(&[]));
             return;
         };
