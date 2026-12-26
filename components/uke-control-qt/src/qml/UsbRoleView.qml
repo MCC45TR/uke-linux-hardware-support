@@ -13,7 +13,7 @@ SettingsSection {
     Component.onCompleted: { backend.settings.loadUsbProtection(); if (!lockedOnly && !backend.readOnly) session?.refresh() }
     readonly property var session: backend.settings.usbSession || null
     readonly property var info: session?.state || ({})
-    readonly property bool canShare: !lockedOnly && !!session && !backend.readOnly && !session.busy && !!info.attached && info.permitted && !protection.chargeOnly
+    readonly property bool canShare: !lockedOnly && !!session && !backend.readOnly && !session.busy && !!info.attached && !!info.permitted && !protection.chargeOnly
     readonly property var modes: [
         {name: i18n("Stop sharing"), key: "charge"},
         {name: i18n("File transfer (MTP)"), key: "mtp"},
@@ -38,6 +38,13 @@ SettingsSection {
             !usbPanel.info.attached ? i18n("Connect the tablet to a computer and unlock it.") :
             usbPanel.info.adb_authenticated ? i18n("ADB connected. The computer can run commands as you.") :
             i18n("Unlock once per connection. File access also requires your password once per cable."))
+    }
+    SettingsNote {
+        objectName: "usbSpeed"
+        readonly property string rate: ({"super-speed-plus":"10 Gbit/s", "super-speed":"5 Gbit/s",
+            "high-speed":"480 Mbit/s", "full-speed":"12 Mbit/s"})[usbPanel.info.speed] || ""
+        visible: usbPicker.visible && !!usbPanel.info.attached && !!rate
+        text: rate ? i18n("USB link speed: %1", rate) : ""
     }
     FormCard.FormComboBoxDelegate {
         id: usbPicker
@@ -120,13 +127,27 @@ SettingsSection {
         visible: usbPicker.visible && !!usbPanel.info.video
         text: i18n("Choose the camera or screen explicitly.") + "\nukectl video usb-webcam uke_session " + (usbPanel.info.video || "") + " --screen"
     }
+    FormCard.FormSwitchDelegate {
+        id: home
+        objectName: "usbHome"
+        visible: usbPicker.visible
+        enabled: automatic.enabled && usbPanel.info.mode === "charge"
+        text: i18n("Share my home folder")
+        description: i18n("MTP shares visible files and folders. Hidden items and links stay private.")
+        checked: usbPanel.info.profile?.share === "~"
+        onToggled: {
+            if (enabled) usbPanel.session.request(["share", checked ? "~" : "USB"])
+            checked = Qt.binding(() => usbPanel.info.profile?.share === "~")
+        }
+    }
     FormCard.FormTextFieldDelegate {
         id: folder
-        visible: usbPicker.visible
+        objectName: "usbFolder"
+        visible: usbPicker.visible && !home.checked
         label: i18n("Shared folder in your home directory")
-        text: usbPanel.info.profile?.share || "USB"
+        text: home.checked ? "USB" : (usbPanel.info.profile?.share || "USB")
         enabled: !backend.readOnly && usbPanel.info.mode === "charge" && !usbPanel.session?.busy
-        onEditingFinished: if (enabled && text !== usbPanel.info.profile?.share) usbPanel.session.request(["share",text])
+        onEditingFinished: if (visible && enabled && text !== usbPanel.info.profile?.share) usbPanel.session.request(["share",text])
     }
     FormCard.FormTextFieldDelegate {
         visible: usbPicker.visible

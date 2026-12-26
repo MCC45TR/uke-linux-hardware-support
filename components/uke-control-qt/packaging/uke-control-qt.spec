@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.108.0
+Version:        1.109.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -75,7 +75,7 @@ BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
 Requires:       ukectl >= 3.91.0
 Requires:       uke-control(usb-session-v2) = 1
-Requires:       uke-control >= 3.123.0
+Requires:       uke-control >= 3.124.0
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -392,6 +392,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.109.0-1
+- Add home sharing controls and the negotiated USB link speed.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.108.0-1
 - Move ADB decisions to KDE and keep USB rows stationary in Plasma.
 

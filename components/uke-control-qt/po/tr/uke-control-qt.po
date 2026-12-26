@@ -9090,3 +9090,12 @@ msgstr "Güç tasarrufundan çıkınca önceki yenileme hızına dönülür."
 
 msgid "Could not change the refresh rate setting."
 msgstr "Yenileme hızı ayarı değiştirilemedi."
+
+msgid "USB link speed: %1"
+msgstr "USB bağlantı hızı: %1"
+
+msgid "Share my home folder"
+msgstr "Ev klasörümü paylaş"
+
+msgid "MTP shares visible files and folders. Hidden items and links stay private."
+msgstr "MTP ile görünür dosya ve klasörler paylaşılır. Gizli öğeler ve bağlantılar paylaşılmaz."

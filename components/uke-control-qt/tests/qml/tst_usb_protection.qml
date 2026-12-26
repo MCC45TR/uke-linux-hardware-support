@@ -76,6 +76,27 @@ TestCase {
         verify(!mode.visible && !adb.visible)
         view.lockedOnly = false
     }
+    function test_homeAndSpeed() {
+        backend.readOnly = false
+        const s = backend.settings.usbSession
+        const home = findChild(view, "usbHome")
+        const folder = findChild(view, "usbFolder")
+        const speed = findChild(view, "usbSpeed")
+        s.state = {mode:"charge", attached:true, permitted:true, profile:{share:"~"}}
+        verify(home.enabled && home.checked && !folder.visible && !speed.visible)
+        home.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        compare(s.last, ["share","USB"])
+        s.state = {mode:"mtp", attached:true, permitted:true, profile:{share:"USB"}, speed:"high-speed"}
+        verify(!home.enabled && !home.checked && folder.visible && !folder.enabled)
+        verify(speed.visible)
+        compare(speed.rate, "480 Mbit/s")
+        s.state = {mode:"mtp+adb", attached:true, permitted:true, profile:{share:"~"}, speed:"super-speed"}
+        compare(speed.rate, "5 Gbit/s")
+        s.state = {mode:"mtp", attached:true, permitted:true, profile:{share:"~"}, speed:"super-speed-plus"}
+        compare(speed.rate, "10 Gbit/s")
+        s.state = {mode:"mtp", attached:true, permitted:true, profile:{share:"USB"}}
+    }
     function test_modes() {
         const lock = findChild(view, "usbProtectLocked")
         const charge = findChild(view, "usbChargeOnly")

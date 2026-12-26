@@ -114,6 +114,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.109.0",
+      "date": "2026-12-27",
+      "summary": "Choose what to share over MTP",
+      "changes": [
+        "Share visible home files or select one folder while sharing is stopped.",
+        "See the negotiated USB link speed and identify your tablet by its model on the computer."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.108.0",
       "date": "2026-12-27",
       "summary": "Review wired ADB connections in a KDE dialog",
