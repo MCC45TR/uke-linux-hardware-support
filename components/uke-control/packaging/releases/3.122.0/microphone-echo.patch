@@ -1,0 +1,247 @@
+--- a/src/microphone.rs
++++ b/src/microphone.rs
+@@ -191,7 +191,7 @@
+         }
+         [operation, command] if operation == "processing" && command == "status" => {}
+         [operation, command] if operation == "processing" && command == "verify" => {
+-            let result = microphone_engine::verify().map_err(failed)?;
++            let result = microphone_engine::verify_echo().map_err(failed)?;
+             return Ok((u8::from(result["runnable"] != true), result));
+         }
+         [operation, command, profile] if operation == "processing" && command == "select" => {
+--- a/src/microphone_engine.rs
++++ b/src/microphone_engine.rs
+@@ -129,8 +129,23 @@
+ 
+ pub fn available() -> bool { unsafe { libc::access(BACKEND.as_ptr(), libc::R_OK) == 0 } }
+ 
+-pub fn verify() -> Result<Value, String> {
+-    let refused = |reason| Ok(decision(false, reason));
++// Two fresh AEC instances see identical microphone samples. Only the
++// second receives the corresponding far-end signal on its render ports.
++// This deterministic fixture does not access any devices or session data.
++fn probe_sample(t: usize, near: bool) -> f32 {
++    let x = t as f64 / f64::from(SAMPLE_RATE);
++    let f = if near { 218.0 } else { 149.0 };
++    let angle = std::f64::consts::TAU * f * x + 12.0 * (19.0 * x).sin();
++    let envelope = 0.6 + 0.4 * (x * 27.3).sin();
++    let mut y = 0.0;
++    for i in 1..=9 {
++        y += (i as f64 * angle).sin() / i as f64;
++    }
++    (0.085 * envelope * y) as f32
++}
++
++fn run_probe(mode: Option<bool>) -> Result<[f64; 2], &'static str> {
++    let refused = |reason| Err(reason);
+     // The distribution-provided backend is loaded from its fixed absolute path.
+     let Some(library) = NonNull::new(unsafe { libc::dlopen(BACKEND.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) }) else {
+         return refused("backend_load_failed");
+@@ -195,8 +210,8 @@
+     }
+ 
+     let mut input = [0.0f32; FRAMES];
+-    let left = [0.0f32; FRAMES];
+-    let right = [0.0f32; FRAMES];
++    let mut left = [0.0f32; FRAMES];
++    let mut right = [0.0f32; FRAMES];
+     let mut processed = [0.0f32; FRAMES];
+     let mut unexpected = [0.0f32; FRAMES];
+     let mut signal_energy = 0.0;
+@@ -231,7 +246,108 @@
+     }
+     if signal_energy < 1e-6 { return refused("backend_discarded_the_signal"); }
+     if output_energy >= input_energy * 0.1 { return refused("high_pass_response_missing"); }
+-    Ok(decision(true, "backend_processed_finite_synthetic_frames_and_removed_dc"))
++    let Some(linked) = mode else { return Ok([0.0; 2]); };
++    let mut history = [0.0f32; 4096];
++    let mut residual = 0.0;
++    let mut near_energy = 0.0;
++    for block in 0..800 {
++        for frame in 0..FRAMES {
++            let n = block * FRAMES + frame;
++            let far = if block < 600 { probe_sample(n, false) } else { 0.0 };
++            history[n % history.len()] = far;
++            let delayed = |lag: usize| history[(n + history.len() - lag) % history.len()];
++            input[frame] = 0.35 * delayed(1920) + 0.1 * delayed(2256);
++            if block >= 660 {
++                input[frame] += probe_sample(n, true);
++            }
++            left[frame] = if linked { far } else { 0.0 };
++            right[frame] = left[frame];
++        }
++        processed.fill(f32::NAN);
++        unexpected.fill(f32::NAN);
++        let mut record = [input.as_ptr()];
++        let mut render = [left.as_ptr(), right.as_ptr()];
++        let mut output = [processed.as_mut_ptr(), unexpected.as_mut_ptr()];
++        if unsafe { run(aec.interface.data, record.as_mut_ptr(), render.as_mut_ptr(), output.as_mut_ptr(), FRAMES as u32) } < 0 {
++            return refused("aec_processing_failed");
++        }
++        if unexpected.iter().any(|sample| !sample.is_nan()) {
++            return refused("backend_output_contract_mismatch");
++        }
++        for value in processed {
++            if !value.is_finite() || value.abs() > 1.0 {
++                return refused("invalid_backend_output");
++            }
++            if (400..600).contains(&block) {
++                residual += f64::from(value).powi(2);
++            }
++            if block >= 700 {
++                near_energy += f64::from(value).powi(2);
++            }
++        }
++    }
++    Ok([residual, near_energy])
++}
++fn echo_result(control: [f64; 2], linked: [f64; 2]) -> Value {
++    if control[0] < 1e-6 || control[1] < 1e-6 {
++        return decision(false, "aec_control_signal_missing");
++    }
++    // A muted or discarded microphone must not pass an echo test.
++    let reason = if linked[1] < 0.1 * control[1] {
++        Some("aec_near_end_loss")
++    } else if linked[0] > 0.25 * control[0] {
++        Some("aec_reference_did_not_reduce_echo")
++    } else {
++        None
++    };
++    let db = |ratio: f64| 10.0 * ratio.max(1e-12).log10();
++    let mut result = decision(reason.is_none(), reason.unwrap_or("reference_reduced_synthetic_echo"));
++    result["processed_frames"] = json!(2 * 900 * FRAMES);
++    result["echo_test"] = json!({
++        "delay_samples": [1920, 2256],
++        "rate": SAMPLE_RATE,
++        "reference_channels": 2,
++        "reduction_db": -db(linked[0] / control[0]),
++        "near_end_change_db": db(linked[1] / control[1]),
++        "passed": reason.is_none()
++    });
++    result
++}
++
++pub fn verify() -> Result<Value, String> {
++    Ok(match run_probe(None) {
++        Ok(_) => decision(true, "backend_processed_finite_synthetic_frames_and_removed_dc"),
++        Err(reason) => decision(false, reason),
++    })
++}
++
++pub fn verify_echo() -> Result<Value, String> {
++    let control = match run_probe(Some(false)) {
++        Ok(pair) => pair,
++        Err(reason) => return Ok(decision(false, reason)),
++    };
++    Ok(match run_probe(Some(true)) {
++        Ok(pair) => echo_result(control, pair),
++        Err(reason) => decision(false, reason),
++    })
++}
++
++#[cfg(test)]
++#[test]
++fn require_audible_control_reference_effect_and_near_end() {
++    let control = [10.0, 4.0];
++    for (baseline, measured) in [
++        ([0.0, 4.0], [0.0, 4.0]),
++        (control, control),
++        (control, [0.0, 0.0]),
++        (control, [1.0, 0.1]),
++    ] {
++        assert_eq!(echo_result(baseline, measured)["runnable"], false);
++    }
++    let test = echo_result(control, [1.0, 4.0]);
++    assert_eq!(test["runnable"], true);
++    assert_eq!(test["echo_test"]["reduction_db"], 10.0);
++    assert_eq!(test["acoustic_acceptance"], "not_measured");
+ }
+ 
+ #[cfg(test)]
+--- a/src/microphone_graph.rs
++++ b/src/microphone_graph.rs
+@@ -92,6 +92,33 @@
+         self.incoming.get(&node).map(Vec::as_slice).unwrap_or(&[])
+     }
+ 
++    // Both monitor ports must belong to one sink. A partial graph can
++    // exist during hotplug, so do not infer AEC from one active link.
++    fn stereo_reference(&self, id: u32) -> Option<(u32, bool)> {
++        let links = self.inputs(id);
++        if links.len() != 2 { return None; }
++        let mut owner = None;
++        let mut active = true;
++        let mut channels = BTreeSet::new();
++        for link in links {
++            let info = &link["info"];
++            let sink = number(&info["output-node-id"]);
++            let node = self.nodes.get(&sink)?;
++            let from = props(self.ports.get(&number(&info["output-port-id"]))?);
++            let to = props(self.ports.get(&number(&info["input-port-id"]))?);
++            let channel = from["audio.channel"].as_str()?;
++            if props(node)["media.class"] != "Audio/Sink" || !yes(&from["port.monitor"])
++                || !matches!(channel, "FL" | "FR") || to["audio.channel"] != channel
++                || !channels.insert(channel) || owner.is_some_and(|other| sink != other)
++            {
++                return None;
++            }
++            owner = Some(sink);
++            active &= info["state"] == "active" && node["info"]["state"] == "running";
++        }
++        Some((owner?, active))
++    }
++
+     pub fn source(&self, id: u32, raw: u32) -> Value {
+         let Some(object) = self.nodes.get(&id) else { return json!({"kind":"unknown"}) };
+         let p = props(object);
+@@ -149,12 +176,10 @@
+                 }
+             }
+             if let Some(reference) = stages.reference.filter(|&id| id != 0) {
+-                for link in self.inputs(reference) {
+-                    let info = &link["info"];
+-                    if self.nodes.get(&number(&info["output-node-id"])).is_some_and(|sink| props(sink)["media.class"] == "Audio/Sink") {
+-                        linked = true;
+-                        running |= info["state"] == "active";
+-                    }
++                if let Some((sink, active)) = self.stereo_reference(reference) {
++                    linked = true;
++                    running = active;
++                    result["aec_reference_sink_id"] = json!(sink);
+                 }
+             }
+         }
+@@ -206,6 +231,33 @@
+     use super::*;
+ 
+     #[test]
++    fn requires_two_distinct_monitor_channels_on_the_same_sink() {
++        let sink = |id| json!({"type":"PipeWire:Interface:Node","id":id,"info":{"state":"running","props":{"media.class":"Audio/Sink"}}});
++        let port = |id, owner, channel, monitor| json!({"type":"PipeWire:Interface:Port","id":id,"info":{"props":{"node.id":owner,"audio.channel":channel,"port.monitor":monitor}}});
++        let link = |id, from, to| json!({"type":"PipeWire:Interface:Link","id":id,"info":{"output-node-id":1,"input-node-id":2,"output-port-id":from,"input-port-id":to,"state":"active"}});
++        let check = |objects: &[Value]| Snapshot::new(objects).unwrap().stereo_reference(2);
++        let objects = vec![sink(1), sink(10), port(3,1,"FL",true), port(4,2,"FL",false),
++            port(5,1,"FR",true), port(6,2,"FR",false), link(7,3,4), link(8,5,6)];
++        assert_eq!(check(&objects), Some((1,true)));
++        assert_eq!(check(&objects[..7]), None);
++        let mut changed = objects.clone();
++        changed[7]["info"]["state"] = json!("paused");
++        assert_eq!(check(&changed), Some((1,false)));
++        changed = objects.clone();
++        changed[4]["info"]["props"]["node.id"] = json!(10);
++        changed[7]["info"]["output-node-id"] = json!(10);
++        assert_eq!(check(&changed), None);
++        changed = objects.clone();
++        changed[4]["info"]["props"]["audio.channel"] = json!("FL");
++        assert_eq!(check(&changed), None);
++        changed[5]["info"]["props"]["audio.channel"] = json!("FL");
++        assert_eq!(check(&changed), None);
++        changed = objects;
++        changed[4]["info"]["props"]["port.monitor"] = json!(false);
++        assert_eq!(check(&changed), None);
++    }
++
++    #[test]
+     fn matches_actual_port_ownership_before_attributing_physical_microphones() {
+         let node = |id, name| json!({"type":"PipeWire:Interface:Node", "id":id, "info":{"state":"running","props":{"media.class":name}}});
+         let port = |id, owner, channel| json!({"type":"PipeWire:Interface:Port","id":id,"info":{"props":{"node.id":owner,"audio.channel":channel}}});

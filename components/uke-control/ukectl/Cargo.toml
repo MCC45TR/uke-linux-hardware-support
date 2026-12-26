@@ -1,6 +1,6 @@
 [package]
 name = "ukectl"
-version = "3.121.0"
+version = "3.122.0"
 edition = "2021"
 publish = false
 license = "MIT AND Apache-2.0 AND GPL-2.0-or-later"
@@ -82,6 +82,7 @@ ashpd = { version = "0.14", features = ["screencast"], optional = true }
 futures-util = { version = "0.3", default-features = false, optional = true }
 gstreamer = { version = "0.25", optional = true }
 libc = "0.2"
+memchr = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 tokio = { version = "1", features = ["macros", "net", "rt", "time"], optional = true }

@@ -1,0 +1,54 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.121.0
++%global uke_control_version 3.122.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -706,6 +706,7 @@
+ Source9991: test-encryption.rs
+ Source9992: htp-label.patch
+ Source9993: screen-wake.patch
++Source9994: microphone-echo.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1744,6 +1745,7 @@
+ install -Dm644 %{SOURCE9991} %{_builddir}/ukectl/src/test_commands/encryption.rs
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9992})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9993})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9994})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -1763,7 +1765,7 @@
+ )
+ %{__cxx} %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE181} %{build_ldflags} -o %{_builddir}/uke-psi-background
+ echo 9f0f1e39ef164ac62c88a788d0aad6c850cd90dc7dc50ceeead6e8d398c201a0 "%{SOURCE155}" | sha256sum -c --strict
+-echo 5848514c2b71daa44179328f9051d92ec73797859ce1935ae657b4027a0d5dff "%{SOURCE156}" | sha256sum -c --strict
++echo efae35190970d27ef035babd8ab70279c1b0f3ee294449fe597ec65e6be1a67b "%{SOURCE156}" | sha256sum -c --strict
+ echo 321481cf066629866b843f8ffb17a86b0424bab8c157751517f7be6aabe36c90 "%{SOURCE157}" | sha256sum -c --strict
+ echo cf779090996b5be4d7abc6f153582a9775b701aefe5b14d77a86c1aded617401 "%{SOURCE158}" | sha256sum -c --strict
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=2 -C panic=abort %{SOURCE155} -o %{_builddir}/libwireplumber-module-uke-microphone-policy.so
+@@ -2702,6 +2704,7 @@
+ (
+ cd %{_builddir}/ukectl
+ cargo test --offline --release --lib led_
++cargo test --offline --release --lib microphone_
+ cargo test --offline --release --lib charge_notice::
+ cargo test --offline --release --lib wake::tests::
+ cargo test --offline --release --lib brightness_curve::tests::
+@@ -6135,6 +6138,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.122.0-1
++- Restore call processing on tagged kernels and verify stereo echo cancellation.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.121.0-1
+ - Offer separate screen wake settings for USB power connection and removal.
+ 

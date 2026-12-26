@@ -192,3 +192,16 @@ only for a dark built-in panel with the cover open and no connected external
 monitor. Charging limits and changes in battery percentage do not trigger it.
 Screen wake leaves the lock screen and USB suspend permissions unchanged.
 If the system is suspended, a hardware wake source must resume it first.
+
+### Check microphone echo cancellation
+
+Use `ukectl microphone processing verify --json` to test the installed
+WebRTC engine in memory. The test feeds the same delayed signal with and
+without a matching stereo reference. The echo_test section reports the
+change in echo energy and the level change of a separate near-end signal
+in decibels. This command never opens a sound device.
+
+During a call, `ukectl microphone processing status --json` shows the
+reference sink ID when both monitor channels are routed from the same
+output. Both links and the sink must be active for a running reference.
+Room acoustics, speaker volume and the application can affect actual calls.

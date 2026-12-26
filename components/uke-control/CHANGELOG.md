@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.122.0 — 2026-12-27
+
+Restore call processing on Stable and Dev kernels. Check both speaker monitor channels and measure echo suppression with a synthetic test that opens no devices.
+
 ## 3.121.0 — 2026-12-27
 
 Choose independently whether connecting or removing USB power wakes the tablet display. Both options start off under Sleep & wake in the terminal menu.
