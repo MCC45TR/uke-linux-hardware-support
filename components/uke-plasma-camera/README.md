@@ -30,13 +30,36 @@ applies to preview, photos and video and is saved between sessions.
 Enable **Selfie light** in front-camera Photo mode to show a momentary white
 screen during the shot. The option uses the current display brightness.
 
-The viewfinder toolbar gives each supported Pro adjustment its own icon.
-The Settings menu also opens the complete set of Pro controls.
+The top and bottom bars, camera menus and settings use a frosted preview
+when graphics acceleration is available. In portrait the bottom bar also
+covers the shutter row. Turn off **Blur the preview behind controls** in
+Settings for a flat background. Software rendering uses the same fallback.
+These effects apply only to the interface.
+
+Settings opens a panel at the right on wide screens or at the bottom on
+narrow screens. Choose a row to see its options. Use Back to return to
+the list or Close to resume shooting. Flash and other
+quick menus slide down from the toolbar. Tap outside or pull up on the
+handle to dismiss a menu. The frosted background uses a reduced-size
+preview texture while the camera window is active.
+
+Drag the strip to center Panorama, Video, Photo, Night or Document.
+Swipe briefly for the adjacent mode or drag across several modes.
+You can tap again while the strip moves. Both ends spring back.
+You can also tap a mode or use the arrow keys. In landscape on tablets the shutter sits on the right, between the last capture and the
+camera switch. In portrait these controls sit below the mode strip.
+
+Tap **Pro** to show the adjustments supported by the active camera.
+Use **•••** for presets, contrast, saturation, sensor modes and automatic reset.
+Tap the format indicator to set the crop, JPEG quality or video profile.
+**Framing** groups grid, level, preview fit, exposure lock and scanning.
+Switch between these panels directly from the toolbar. Toggle **Mirror
+selfies** to change the front camera preview and output together.
 **Pro mode** offers automatic exposure and shutter presets for motion, 50 Hz
 and 60 Hz indoor lighting, and low light. The available presets depend on
 the camera's shutter range. The timed presets keep gain automatic. Manual
 shutter, sensor gain, contrast and saturation are available on cameras
-that support them. **Photo quality** sets the JPEG quality and defaults to 90.
+that support them. **JPEG quality** sets the image quality and defaults to 90.
 
 On the POCO Pad X1 rear camera, select **Pro mode → White balance → Meter
 18% gray card**. Set shutter, gain and white balance to Auto, turn flash
@@ -52,18 +75,29 @@ channel and optional raw front color value without opening a camera.
 On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
-viewfinder or use the lower slider for 1× to 4× digital zoom. Saved photos
+viewfinder on the rear camera, drag across the zoom strip or tap 1×, 2×,
+3× or 4× for animated digital zoom. Hold or drag to expand a horizontal
+ruler under a fixed marker. Release to keep the exact zoom and collapse
+the ruler. Tap the current preset again to adjust zoom with the slider. Saved photos
 use the selected crop, and video keeps the resolution selected at start.
 
-Use **Document** to scan pages. The app detects the page, lets you adjust
+In **Panorama**, choose an initial sweep direction or let the first
+movement determine it. Use **Document** to scan color or grayscale pages.
+With edge detection enabled, tap the automatic capture button to capture
+one steady page for review. Tap it again to cancel. The app detects the page, lets you adjust
 each corner, and corrects perspective before adding the page. **Save PDF**
 writes the accumulated pages into one file.
 
-Use **Scan QR or barcode** in Photo mode. The camera reads the code locally
+Use **Framing → Scan with camera** in Photo mode. The camera reads the code locally
 and shows its contents. Copy the result or open an HTTP or HTTPS link.
 
-The thumbnail beside the shutter opens the most recently saved photo,
-video, or scanned PDF. From there, open it, share it, or move it to Trash.
+Use **Framing → Fit preview to window** to keep the entire frame visible.
+Turn it off to fill the window. This only changes the viewfinder.
+
+Tap the round thumbnail to open **Gallery** inside Camera. Swipe between
+items or use the grid to browse Pictures, Movies and DCIM. Double-tap
+a photo to zoom. Play a video, share the selected file or confirm moving
+it to Trash. A scanned PDF opens in the system viewer on request.
 
 In Video mode, use **Video format** to choose a resolution and frame rate
 together. The available rates reflect the active stream and sensor modes.
@@ -77,6 +111,14 @@ Frame intervals appear where the driver provides them. The active mode
 can also show timing derived from its V4L2 pixel rate and blanking controls.
 When the selected sensor provides a power-line frequency control, use
 **Anti-flicker** in the same dialog to choose one of the modes it reports.
+
+On POCO Pad X1, **Use the flicker sensor** checks the lighting at rear camera
+startup and on substantial brightness changes with flash off. The setting
+is enabled by default. The app keeps the current exposure period when the
+light measurements disagree. The 60 Hz control also covers 360 Hz lighting
+because the 8.33 ms period includes three cycles. The displayed setting
+selects an exposure period and does not identify the electrical supply.
+Choosing a menu value manually takes priority until you re-enable the sensor.
 
 The package shares the Plasma Camera launcher, settings and application ID.
 Switch packages with `sudo dnf swap plasma-camera uke-plasma-camera` and return
@@ -147,3 +189,31 @@ repeatability. On a textured target, `plasma-camera --rear-focus-check`
 reports the number of phase estimates in `phaseSamples`, whether phase
 guided a lens move in `phaseGuided`, and the final lock result in `locked`.
 The checks keep images in memory.
+
+### Window controls and photo review
+
+The camera and gallery toolbars follow KDE’s window button order. The
+maximize button toggles full screen, as do F11 and double-clicking an empty
+area of the toolbar. Drag that area to move the window. On Plasma, you can
+pin the window above or below others, show it on all desktops or hide it
+from screen capture using the configured buttons or window menu.
+The integrated frame uses Breeze’s rounded corner setting and the Kirigami
+corner radius, including in full screen.
+Turn off **Use in-app window controls** to use the system title bar.
+Select the single-person or group icon to change
+selfie framing. Tap the last capture to review it. Pull down an unzoomed
+photo to return to the camera.
+
+### Factory corrections and video motion
+
+On the POCO Pad X1, automatic full-size sRGB stills can use a symmetric
+luminance correction from the module shading mesh. Pro white balance
+offers the fitted D50 gains. Raw calibration records remain private to
+the device. The camera service checks rear module, focus and phase
+records before supplying the derived rear profile. Phase focus still
+requires image measurements and contrast confirmation.
+
+With video stabilization enabled, the app requests the gyroscope during
+recording. Sustained rotation lets the crop follow a pan sooner. Frame
+matching supplies movement direction and works independently when motion
+samples are unavailable. Pause or stop releases the sensor.

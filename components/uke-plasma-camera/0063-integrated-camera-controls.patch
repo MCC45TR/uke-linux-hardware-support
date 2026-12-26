@@ -1,0 +1,796 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 191b2ac..aea4954 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.34.0" date="2026-12-26">
++      <description>
++        <p>Choose zoom and selfie framing with Kirigami tabs. Camera menus slide down from the toolbar. Window buttons follow your KDE layout.</p>
++        <p xml:lang="tr">Yakınlaştırmayı ve özçekim kadrajını Kirigami sekmelerinden seçin. Kamera menüleri araç çubuğundan aşağı açılır. Pencere düğmeleri KDE düzeninizi izler.</p>
++      </description>
++    </release>
+     <release version="1.33.1" date="2026-12-26">
+       <description>
+         <p>Switch modes with short swipes or repeated taps, even while the strip is moving. Screen readers can activate camera settings again.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index c27a37b..34aceac 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -920,3 +920,9 @@ msgstr "Görüntülü aramalarda görüntüyü sabitle"
+ 
+ msgid "Could not change video call stabilization."
+ msgstr "Görüntülü aramalarda sabitleme ayarı değiştirilemedi."
++
++msgid "Maximize"
++msgstr "Büyüt"
++
++msgid "Restore"
++msgstr "Önceki Boyuta Dön"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index aff453d..eb025cf 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -79,7 +79,7 @@ if(ANDROID)
+         view-list-details-symbolic
+         view-statistics-symbolic
+         zoom-original-symbolic
+-        flash-symbolic
++        transform-crop-symbolic
+         flashlight-off-symbolic
+         flashlight-on-symbolic
+         dialog-error-symbolic
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 2346d3f..6dc934d 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -37,7 +37,7 @@
+             <default>false</default>
+         </entry>
+         <entry key="blurControls" type="Bool"><default>true</default></entry>
+-        <entry key="customTitleBar" type="Bool"><default>false</default></entry>
++        <entry key="customTitleBar" type="Bool"><default>true</default></entry>
+         <entry key="fitPreview" type="Bool"><default>true</default></entry>
+         <entry key="frameAspectPreset" type="Int">
+             <default>0</default>
+diff --git a/src/contents/ui/CameraWindowBar.qml b/src/contents/ui/CameraWindowBar.qml
+index 64370a2..e6a51c2 100644
+--- a/src/contents/ui/CameraWindowBar.qml
++++ b/src/contents/ui/CameraWindowBar.qml
+@@ -1,80 +1,74 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ import QtQuick
+ import QtQuick.Controls as QQC2
+-import QtQuick.Layouts
+ import org.kde.kirigami as Kirigami
++import org.kde.plasmacamera
+ 
+-QQC2.ToolBar {
++Item {
+     id: root
+-    required property Window windowHandle
+-    readonly property bool full: windowHandle.visibility === Window.FullScreen
+-    property bool wasMaximized: false
+-    implicitHeight: visible ? Kirigami.Units.gridUnit * 2.35 : 0
++    readonly property Window windowHandle: Window.window
++    readonly property bool full: windowHandle?.visibility === Window.FullScreen
++    readonly property bool maximized: windowHandle?.visibility === Window.Maximized
++    readonly property real buttonWidth: Math.min(width / 10, Kirigami.Units.gridUnit * 2.5)
++    readonly property real leftSpace: visible ? leftButtons.width : 0
++    readonly property real rightSpace: visible ? rightButtons.width : 0
++    visible: CameraSettings.customTitleBar
++    // KWin stores physical positions, independent of the application's language.
++    LayoutMirroring.enabled: false
++    LayoutMirroring.childrenInherit: true
+ 
+-    function toggleScreen() {
+-        if (full) {
+-            if (wasMaximized) windowHandle.showMaximized();
+-            else windowHandle.showNormal();
+-        } else {
+-            wasMaximized = windowHandle.visibility === Window.Maximized;
+-            windowHandle.showFullScreen();
+-        }
+-    }
+-    Shortcut { sequence: "F11"; enabled: root.visible; onActivated: root.toggleScreen() }
+-    component ActionButton: QQC2.ToolButton {
+-        Layout.fillHeight: true
+-        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
+-        display: QQC2.AbstractButton.IconOnly
+-        Accessible.name: text
+-        QQC2.ToolTip.visible: hovered || visualFocus
+-        QQC2.ToolTip.text: text
++    function maximizeOrRestore() {
++        if (full) windowHandle.toggleScreen();
++        else if (maximized) windowHandle.showNormal();
++        else windowHandle.showMaximized();
+     }
+-    RowLayout {
++
++    MouseArea {
+         anchors.fill: parent
+-        spacing: 0
+-        Item {
+-            Layout.fillWidth: true
+-            Layout.fillHeight: true
+-            Kirigami.Icon {
+-                id: logo
+-                anchors.verticalCenter: parent.verticalCenter
+-                x: Kirigami.Units.mediumSpacing
+-                source: "camera-photo-symbolic"
+-                width: Kirigami.Units.iconSizes.smallMedium
+-                height: width
+-            }
+-            QQC2.Label {
+-                anchors.verticalCenter: parent.verticalCenter
+-                anchors.left: logo.right
+-                anchors.leftMargin: Kirigami.Units.smallSpacing
+-                anchors.right: parent.right
+-                text: root.windowHandle.title
+-                elide: Text.ElideRight
+-            }
+-            DragHandler {
+-                target: null
+-                enabled: !root.full
+-                onActiveChanged: if (active) root.windowHandle.startSystemMove()
+-            }
+-            TapHandler { onDoubleTapped: root.toggleScreen() }
+-        }
+-        ActionButton {
+-            objectName: "minimizeWindow"
+-            text: i18n("Minimize")
+-            icon.name: "window-minimize-symbolic"
+-            onClicked: root.windowHandle.showMinimized()
++        enabled: !root.full
++        onDoubleClicked: root.maximizeOrRestore()
++        DragHandler {
++            target: null
++            onActiveChanged: if (active) root.windowHandle.startSystemMove()
+         }
+-        ActionButton {
+-            objectName: "toggleFullScreen"
+-            text: root.full ? i18n("Exit full screen") : i18n("Full screen")
+-            icon.name: root.full ? "view-restore-symbolic" : "view-fullscreen-symbolic"
+-            onClicked: root.toggleScreen()
+-        }
+-        ActionButton {
+-            objectName: "closeWindow"
+-            text: i18n("Close")
+-            icon.name: "window-close-symbolic"
+-            onClicked: root.windowHandle.close()
++    }
++
++    component ButtonStrip: Row {
++        required property string order
++        height: parent.height
++        Repeater {
++            model: parent.order.replace(/[^IAX]/g, "").split("")
++            delegate: QQC2.ToolButton {
++                required property string modelData
++                readonly property bool restore: root.maximized || root.full
++                objectName: modelData === "I" ? "minimizeWindow" : modelData === "A" ? "maximizeWindow" : "closeWindow"
++                width: root.buttonWidth
++                height: parent.height
++                display: QQC2.AbstractButton.IconOnly
++                icon.name: modelData === "I" ? "window-minimize-symbolic" : modelData === "X" ? "window-close-symbolic"
++                    : restore ? "window-restore-symbolic" : "window-maximize-symbolic"
++                text: modelData === "I" ? i18n("Minimize") : modelData === "X" ? i18n("Close")
++                    : restore ? i18n("Restore") : i18n("Maximize")
++                Accessible.name: text
++                QQC2.ToolTip.visible: hovered || visualFocus
++                QQC2.ToolTip.text: text
++                QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
++                onClicked: {
++                    if (modelData === "I") root.windowHandle.showMinimized();
++                    else if (modelData === "A") root.maximizeOrRestore();
++                    else root.windowHandle.close();
++                }
++            }
+         }
+     }
++    ButtonStrip {
++        id: leftButtons
++        anchors.left: parent.left
++        order: windowButtonsLeft
++    }
++    ButtonStrip {
++        id: rightButtons
++        anchors.right: parent.right
++        order: windowButtonsRight
++    }
+ }
+diff --git a/src/contents/ui/ZoomControl.qml b/src/contents/ui/ZoomControl.qml
+index a9d5a30..9d425be 100644
+--- a/src/contents/ui/ZoomControl.qml
++++ b/src/contents/ui/ZoomControl.qml
+@@ -54,94 +54,75 @@ ColumnLayout {
+         Keys.onEscapePressed: root.fine = false
+     }
+ 
+-    Rectangle {
++    Kirigami.NavigationTabBar {
++        id: presets
++        objectName: "zoomTabs"
+         Layout.alignment: Qt.AlignHCenter
+-        implicitWidth: presets.implicitWidth + Kirigami.Units.smallSpacing * 2
+-        implicitHeight: root.diameter + Kirigami.Units.smallSpacing * 2
+-        radius: height / 2
+-        color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.88)
+-        border.width: 1
+-        border.color: Qt.alpha(Kirigami.Theme.textColor, 0.27)
+-        Row {
+-            id: presets
+-            anchors.centerIn: parent
+-            spacing: Kirigami.Units.smallSpacing
+-            Repeater {
+-                model: root.front ? 2 : 4
+-                delegate: QQC2.ToolButton {
+-                    id: preset
+-                    required property int index
+-                    readonly property bool selected: root.front ? root.wide === (index === 1) : root.closest === index + 1
+-                    objectName: root.front ? (index === 0 ? "normalAngle" : "wideAngle") : "zoom" + (index + 1)
+-                    width: root.diameter * 1.16
+-                    scale: down ? 0.9 : (root.front && selected ? 1.04 : 1)
+-                    Behavior on scale { NumberAnimation { duration: Math.min(130, Kirigami.Units.longDuration); easing.type: Easing.OutCubic } }
+-                    height: root.diameter
+-                    checked: selected
+-                    display: root.front ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextOnly
+-                    icon.name: root.front ? (index === 0 ? "user-identity-symbolic" : "system-users-symbolic") : ""
+-                    icon.width: Kirigami.Units.iconSizes.smallMedium
+-                    icon.height: Kirigami.Units.iconSizes.smallMedium
+-                    readonly property color ink: selected ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+-                    font.weight: selected ? Font.DemiBold : Font.Medium
+-                    text: root.front ? (index === 0 ? i18nc("front camera framing", "Normal") : i18nc("front camera framing", "Wide angle"))
+-                        : i18nc("Zoom factor", "%1×", selected && Math.abs(root.currentZoom - index - 1) >= 0.05
+-                            ? Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 1) : index + 1)
+-                    contentItem: Item {
+-                        implicitWidth: labelRow.implicitWidth
+-                        implicitHeight: labelRow.implicitHeight
+-                        Row {
+-                            id: labelRow
+-                            anchors.centerIn: parent
+-                            spacing: Kirigami.Units.smallSpacing
+-                            Kirigami.Icon {
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                visible: root.front
+-                                source: preset.icon.name
+-                                width: Kirigami.Units.iconSizes.smallMedium
+-                                height: width
+-                                color: preset.ink
+-                                isMask: true
+-                            }
+-                            Text {
+-                                visible: !root.front
+-                                anchors.verticalCenter: parent.verticalCenter
+-                                text: preset.text
+-                                color: preset.ink
+-                                font: preset.font
+-                            }
+-                        }
+-                    }
+-                    Accessible.name: text
+-                    QQC2.ToolTip.visible: !root.front && (hovered || visualFocus)
+-                    QQC2.ToolTip.text: root.front ? text : i18n("Drag to zoom")
+-                    onClicked: {
+-                        if (root.front) {
+-                            root.framingRequested(index === 1);
+-                            return;
+-                        }
+-                        if (drag.active) return;
+-                        travel.stop();
+-                        if (Math.abs(root.currentZoom - index - 1) < 0.01) {
+-                            root.fine = !root.fine;
+-                            return;
+-                        }
+-                        travel.from = root.currentZoom;
+-                        travel.to = index + 1;
+-                        travel.start();
+-                    }
+-                    onPressAndHold: if (!root.front) root.fine = true
+-                    background: Rectangle {
+-                        radius: height / 2
+-                        color: preset.selected ? Kirigami.Theme.highlightColor : preset.hovered || preset.down
+-                            ? Qt.alpha(Kirigami.Theme.hoverColor, 0.26) : "transparent"
+-                        border.width: preset.visualFocus ? 2 : 0
+-                        border.color: Kirigami.Theme.focusColor
+-                        Behavior on color { ColorAnimation { duration: Math.min(Kirigami.Units.shortDuration, 65) } }
+-                    }
++        Layout.preferredWidth: Math.min(root.width, root.diameter * 1.32 * (root.front ? 2 : 4) + padding * 2)
++        Layout.preferredHeight: root.diameter + padding * 2
++        Kirigami.Theme.inherit: true
++        padding: Kirigami.Units.smallSpacing
++        spacing: 0
++        background: Rectangle {
++            radius: Kirigami.Units.cornerRadius + presets.padding
++            color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.9)
++            border.width: 1
++            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.22)
++        }
++
++        // The tab group can include the Repeater itself on some Kirigami versions.
++        tabGroup.buttons: contentItem.children.filter(item => item instanceof Kirigami.NavigationTabButton)
++        // Keyboard and wheel navigation can check a tab without emitting clicked.
++        onCurrentIndexChanged: Qt.callLater(applyNavigation)
++        function applyNavigation() {
++            const tab = tabGroup.checkedButton;
++            if (visible && enabled && tab && !tab.selected && !travel.running && !drag.active)
++                tab.selectPreset();
++        }
++
++        component Preset: Kirigami.NavigationTabButton {
++            id: preset
++            required property int index
++            readonly property bool selected: root.front ? root.wide === (index === 1) : root.closest === index + 1
++            objectName: root.front ? (index === 0 ? "normalAngle" : "wideAngle") : "zoom" + (index + 1)
++            Layout.fillWidth: true
++            Layout.preferredWidth: root.diameter * 1.32
++            Layout.preferredHeight: root.diameter
++            Kirigami.Theme.inherit: true
++            checked: selected
++            display: root.front ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextOnly
++            icon.name: root.front ? (index === 0 ? "user-identity-symbolic" : "system-users-symbolic") : ""
++            icon.width: Kirigami.Units.iconSizes.smallMedium
++            icon.height: Kirigami.Units.iconSizes.smallMedium
++            text: root.front ? (index === 0 ? i18nc("front camera framing", "Normal") : i18nc("front camera framing", "Wide angle"))
++                : i18nc("Zoom factor", "%1×", selected && Math.abs(root.currentZoom - index - 1) >= 0.05
++                    ? Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 1) : index + 1)
++            Accessible.name: text
++            QQC2.ToolTip.visible: !root.front && (hovered || visualFocus)
++            QQC2.ToolTip.text: root.front ? text : i18n("Drag to zoom")
++            onClicked: selectPreset()
++            function selectPreset() {
++                if (root.front) {
++                    root.framingRequested(index === 1);
++                    return;
+                 }
++                if (drag.active) return;
++                travel.stop();
++                if (Math.abs(root.currentZoom - index - 1) < 0.01) {
++                    root.fine = !root.fine;
++                    return;
++                }
++                travel.from = root.currentZoom;
++                travel.to = index + 1;
++                travel.start();
+             }
++            onPressAndHold: if (!root.front) root.fine = true
++        }
++        Repeater {
++            model: root.front ? 2 : 4
++            delegate: Preset {}
+         }
++
+         DragHandler {
+             id: drag
+             enabled: !root.front
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 74e28b4..c3fbb6b 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -38,7 +38,10 @@ Rectangle {
+     property string selectedGroup: ""
+     property bool proOpen: false
+     property bool timerOpen: false
+-    readonly property bool compact: width - 2 * sideInset < Kirigami.Units.gridUnit * 29
++    readonly property real leftSpace: Math.max(sideInset, windowBar.leftSpace)
++    readonly property real rightSpace: Math.max(sideInset, windowBar.rightSpace)
++    readonly property real toolsWidth: width - leftSpace - rightSpace
++    readonly property bool compact: toolsWidth < Kirigami.Units.gridUnit * 29
+     readonly property bool recording: captureSession.isRecordingVideo || captureSession.isSavingVideo
+     function closePanels() {
+         proOpen = false;
+@@ -114,6 +117,14 @@ Rectangle {
+         anchors.fill: parent
+     }
+ 
++    CameraWindowBar {
++        id: windowBar
++        width: parent.width
++        height: Kirigami.Units.gridUnit * 2.5 + Kirigami.Units.smallSpacing * 2
++        Kirigami.Theme.inherit: false
++        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    }
++
+     ColumnLayout {
+         id: controlsLayout
+         spacing: Kirigami.Units.smallSpacing
+@@ -131,7 +142,10 @@ Rectangle {
+             Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
+             Layout.maximumWidth: Kirigami.Units.gridUnit * 36
+-            Layout.margins: Kirigami.Units.smallSpacing
++            Layout.topMargin: Kirigami.Units.smallSpacing
++            Layout.bottomMargin: Kirigami.Units.smallSpacing
++            Layout.leftMargin: Kirigami.Units.smallSpacing + (Qt.application.layoutDirection === Qt.RightToLeft ? root.rightSpace : root.leftSpace) - root.sideInset
++            Layout.rightMargin: Kirigami.Units.smallSpacing + (Qt.application.layoutDirection === Qt.RightToLeft ? root.leftSpace : root.rightSpace) - root.sideInset
+ 
+             QuickButton {
+                 visible: root.selfieFillAvailable
+@@ -156,7 +170,7 @@ Rectangle {
+                 text: i18n("Flash")
+                 display: QQC2.ToolButton.IconOnly
+                 icon.name: root.camera.flashMode === PlasmaCamera.FlashOff ? "flashlight-off-symbolic"
+-                    : root.camera.flashMode === PlasmaCamera.FlashTorch ? "flashlight-on-symbolic" : "flash-symbolic"
++                    : root.camera.flashMode === PlasmaCamera.FlashTorch ? "flashlight-on-symbolic" : "brightness-high-symbolic"
+                 icon.color: Kirigami.Theme.textColor
+                 QQC2.ToolTip.visible: !flashMenu.visible && (hovered || visualFocus)
+                 QQC2.ToolTip.text: text
+@@ -166,12 +180,11 @@ Rectangle {
+                     id: flashMenu
+                     preview: root.stripPreview
+                     objectName: "flashMenu"
+-                    y: flashButton.height
+                     QQC2.ButtonGroup { id: flashModes }
+ 
+                     CameraMenuItem {
+                         text: i18n("Auto")
+-                        icon.name: "flash-symbolic"
++                        icon.name: "brightness-high-symbolic"
+                         visible: root.photoMode
+                         height: visible ? implicitHeight : 0
+                         checkable: true
+@@ -189,7 +202,7 @@ Rectangle {
+                     }
+                     CameraMenuItem {
+                         text: i18n("On when taking a photo")
+-                        icon.name: "flash-symbolic"
++                        icon.name: "camera-photo-symbolic"
+                         visible: root.photoMode
+                         height: visible ? implicitHeight : 0
+                         checkable: true
+@@ -249,7 +262,6 @@ Rectangle {
+                 CameraMenu {
+                     id: codeScannerMenu
+                     preview: root.stripPreview
+-                    y: codeScannerButton.height
+                     CameraMenuItem {
+                         text: i18n("Scan with camera")
+                         icon.name: "view-barcode-qr-symbolic"
+@@ -267,7 +279,7 @@ Rectangle {
+             QuickButton {
+                 id: hdr
+                 objectName: "hdrButton"
+-                visible: root.camera.available && root.photoMode && root.camera.stillMode !== PlasmaCamera.NightPhoto
++                visible: root.toolsWidth >= Kirigami.Units.gridUnit * 15 && root.camera.available && root.photoMode && root.camera.stillMode !== PlasmaCamera.NightPhoto
+                 enabled: root.camera.exposureAdjustmentAvailable && !root.camera.busy
+                 text: i18n("HDR")
+                 display: QQC2.ToolButton.TextOnly
+@@ -282,7 +294,7 @@ Rectangle {
+                 visible: root.camera.available && !root.documentMode && !root.panoramaMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+                 text: root.aspectChoices[CameraSettings.frameAspectPreset]?.label ?? i18n("Native")
+-                icon.name: "ratiocrop-symbolic"
++                icon.name: "transform-crop-symbolic"
+                 display: !root.compact && CameraSettings.frameAspectPreset >= 1 && CameraSettings.frameAspectPreset <= 4 ? QQC2.ToolButton.TextOnly : QQC2.ToolButton.IconOnly
+                 Accessible.name: i18nc("camera framing control and selected ratio", "Aspect ratio %1", text)
+                 QQC2.ToolTip.visible: !aspectMenu.visible && (hovered || visualFocus)
+@@ -292,7 +304,6 @@ Rectangle {
+                 CameraMenu {
+                     id: aspectMenu
+                     preview: root.stripPreview
+-                    y: aspectPicker.height
+ 
+                     Repeater {
+                         model: root.aspectChoices
+@@ -359,7 +370,6 @@ Rectangle {
+                     id: photoOptions
+                     preview: root.stripPreview
+                     objectName: "photoOptions"
+-                    y: cameraTools.height
+                     QQC2.ButtonGroup { id: photoModes }
+                     CameraMenuItem {
+                         visible: root.compact
+@@ -433,7 +443,6 @@ Rectangle {
+                 CameraMenu {
+                     id: videoOptions
+                     preview: root.stripPreview
+-                    y: cameraTools.height
+                     CameraMenuItem {
+                         text: i18n("Video format")
+                         icon.name: "camera-video-symbolic"
+diff --git a/src/contents/ui/camera/CameraMenu.qml b/src/contents/ui/camera/CameraMenu.qml
+index f99e4c3..1e77be0 100644
+--- a/src/contents/ui/camera/CameraMenu.qml
++++ b/src/contents/ui/camera/CameraMenu.qml
+@@ -6,14 +6,74 @@ import org.kde.kirigami as Kirigami
+ QQC2.Menu {
+     id: menu
+     property Item preview
++    property real reveal: 0
++    readonly property real handleHeight: Kirigami.Units.largeSpacing * 2
++    readonly property real slide: (reveal - 1) * height
+     Kirigami.Theme.inherit: false
+     Kirigami.Theme.colorSet: Kirigami.Theme.Window
+     margins: Kirigami.Units.largeSpacing
+     padding: Kirigami.Units.smallSpacing
++    bottomPadding: handleHeight
+     width: Math.min(Kirigami.Units.gridUnit * 18, (parent?.Window.window?.width ?? 350) - margins * 2)
+     x: (parent.width - width) / 2
++    y: parent.height + Kirigami.Units.smallSpacing
++    topMargin: parent.mapToItem(null, 0, parent.height).y + Kirigami.Units.smallSpacing
+     modal: true
+     dim: false
+-    background: CameraSurface { panel: menu; preview: menu.preview }
++    clip: true
++
++    // Slide the contents and the fixed-size glass together. Resizing the
++    // effect on each frame would keep reallocating its render targets.
++    enter: Transition {
++        NumberAnimation {
++            target: menu
++            property: "reveal"
++            to: 1
++            duration: Math.min(190, Kirigami.Units.longDuration)
++            easing.type: Easing.OutCubic
++        }
++    }
++    exit: Transition {
++        NumberAnimation {
++            target: menu
++            property: "reveal"
++            to: 0
++            duration: Math.min(120, Kirigami.Units.shortDuration)
++            easing.type: Easing.InCubic
++        }
++    }
++    contentItem: ListView {
++        transform: Translate { y: menu.slide }
++        implicitHeight: contentHeight
++        model: menu.contentModel
++        currentIndex: menu.currentIndex
++        keyNavigationWraps: true
++        interactive: contentHeight > height
++        clip: true
++        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
++    }
++    background: CameraSurface {
++        panel: menu
++        preview: menu.preview
++        transform: Translate { y: menu.slide }
++        Item {
++            anchors.bottom: parent.bottom
++            width: parent.width
++            height: menu.handleHeight
++            Rectangle {
++                anchors.centerIn: parent
++                width: Kirigami.Units.gridUnit * 2
++                height: Kirigami.Units.smallSpacing
++                radius: height / 2
++                color: Qt.alpha(Kirigami.Theme.textColor, 0.34)
++            }
++            TapHandler { onTapped: menu.close() }
++            DragHandler {
++                target: null
++                xAxis.enabled: false
++                onActiveTranslationChanged: if (activeTranslation.y < -Kirigami.Units.gridUnit) menu.close()
++            }
++        }
++    }
+     Component.onCompleted: if (menu.hasOwnProperty("popupType")) menu.popupType = QQC2.Popup.Item
+ }
+diff --git a/src/contents/ui/camera/ControlStrip.qml b/src/contents/ui/camera/ControlStrip.qml
+index 37008ff..2ad0940 100644
+--- a/src/contents/ui/camera/ControlStrip.qml
++++ b/src/contents/ui/camera/ControlStrip.qml
+@@ -25,8 +25,8 @@ Item {
+             && Qt.application.state === Qt.ApplicationActive
+         sourceComponent: Item {
+             id: small
+-            readonly property int columns: Math.max(1, Math.ceil(width / 4))
+-            readonly property int rows: Math.max(1, Math.ceil(height / 4))
++            readonly property int columns: Math.max(1, Math.ceil(width / 5))
++            readonly property int rows: Math.max(1, Math.ceil(height / 5))
+             ShaderEffectSource {
+                 id: pixels
+                 sourceItem: strip.preview
+@@ -63,8 +63,10 @@ Item {
+                 blurEnabled: true
+                 maskEnabled: mask.layer.enabled
+                 maskSource: mask
+-                saturation: 0.22
+-                blurMax: 32
++                saturation: 0.38
++                brightness: 0.035
++                blurMax: 16
++                blurMultiplier: 0.35
+                 blur: 1
+                 autoPaddingEnabled: false
+                 transform: Scale {
+@@ -78,7 +80,7 @@ Item {
+     Rectangle {
+         anchors.fill: parent
+         radius: strip.cornerRadius
+-        color: Qt.alpha(strip.tint, strip.panel ? (effect.item ? 0.83 : 1) : (effect.item ? 0.52 : 0.66))
++        color: Qt.alpha(strip.tint, strip.panel ? (effect.item ? 0.71 : 1) : (effect.item ? 0.5 : 0.66))
+     }
+ 
+     Rectangle {
+@@ -86,6 +88,6 @@ Item {
+         width: parent.width
+         height: 1
+         y: strip.lowerEdge ? 0 : parent.height - height
+-        color: Qt.rgba(1, 1, 1, 0.15)
++        color: Qt.rgba(1, 1, 1, 0.23)
+     }
+ }
+diff --git a/src/contents/ui/camera/GalleryPage.qml b/src/contents/ui/camera/GalleryPage.qml
+index fee1da6..0a9bceb 100644
+--- a/src/contents/ui/camera/GalleryPage.qml
++++ b/src/contents/ui/camera/GalleryPage.qml
+@@ -6,6 +6,7 @@ import QtMultimedia
+ import org.kde.kirigami as Kirigami
+ import org.kde.purpose as Purpose
+ import org.kde.plasmacamera
++import ".."
+ 
+ Kirigami.Page {
+     id: root
+@@ -89,8 +90,16 @@ Kirigami.Page {
+     }
+ 
+     header: QQC2.ToolBar {
++        implicitHeight: galleryTools.implicitHeight + verticalPadding * 2
++        CameraWindowBar {
++            id: windowBar
++            anchors.fill: parent
++        }
+         RowLayout {
++            id: galleryTools
+             anchors.fill: parent
++            anchors.leftMargin: Qt.application.layoutDirection === Qt.RightToLeft ? windowBar.rightSpace : windowBar.leftSpace
++            anchors.rightMargin: Qt.application.layoutDirection === Qt.RightToLeft ? windowBar.leftSpace : windowBar.rightSpace
+             spacing: Kirigami.Units.smallSpacing
+             Tool {
+                 objectName: "returnButton"
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 79abd68..19e2eea 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -17,10 +17,17 @@ Kirigami.ApplicationWindow {
+     id: root
+ 
+     flags: CameraSettings.customTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
+-    header: CameraWindowBar {
+-        visible: CameraSettings.customTitleBar
+-        windowHandle: root
++    property bool wasMaximized: false
++    function toggleScreen() {
++        if (visibility === Window.FullScreen) {
++            if (wasMaximized) showMaximized();
++            else showNormal();
++        } else {
++            wasMaximized = visibility === Window.Maximized;
++            showFullScreen();
++        }
+     }
++    Shortcut { sequence: "F11"; onActivated: root.toggleScreen() }
+     minimumWidth: 350
+     title: i18n("Camera")
+ 
+diff --git a/src/main.cpp b/src/main.cpp
+index f9ac8a3..b6bc5ed 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -9,6 +9,9 @@
+ #include <QIcon>
+ 
+ #include <KAboutData>
++#include <KConfigGroup>
++#include <KConfigWatcher>
++#include <KSharedConfig>
+ #include <KLocalizedString>
+ #include <KLocalizedContext>
+ 
+@@ -172,6 +175,17 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     engine.addImageProvider(QStringLiteral("capturethumb"), new CaptureThumbnail);
+ 
+     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
++    const auto kwin = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
++    const auto watcher = KConfigWatcher::create(kwin);
++    const auto updateButtons = [&engine, kwin]() {
++        const KConfigGroup decoration(kwin, QStringLiteral("org.kde.kdecoration2"));
++        engine.rootContext()->setContextProperty(QStringLiteral("windowButtonsLeft"),
++            decoration.readEntry("ButtonsOnLeft", QStringLiteral("MSE")));
++        engine.rootContext()->setContextProperty(QStringLiteral("windowButtonsRight"),
++            decoration.readEntry("ButtonsOnRight", QStringLiteral("HIAX")));
++    };
++    updateButtons();
++    QObject::connect(watcher.data(), &KConfigWatcher::configChanged, &engine, updateButtons);
+     engine.load(QUrl(QStringLiteral("qrc:///main.qml")));
+ 
+     if (engine.rootObjects().isEmpty()) {
+diff --git a/tests/qml/tst_cameramenu.qml b/tests/qml/tst_cameramenu.qml
+index 9179872..94aba03 100644
+--- a/tests/qml/tst_cameramenu.qml
++++ b/tests/qml/tst_cameramenu.qml
+@@ -16,7 +16,6 @@ TestCase {
+         anchors.right: parent.right
+         CameraMenu {
+             id: menu
+-            y: parent.height
+             CameraMenuItem {
+                 id: choice
+                 text: "HDR"
+@@ -34,19 +33,32 @@ TestCase {
+         property int changes: 0
+     }
+ 
++    function test_pullToDismiss() {
++        menu.open();
++        tryCompare(menu, "opened", true);
++        const panel = menu.background;
++        mouseDrag(panel, panel.width / 2, panel.height - menu.handleHeight / 2, 0, -48);
++        tryCompare(menu, "visible", false);
++        compare(menu.reveal, 0);
++    }
++
+     function test_quickAction() {
+         menu.open();
+         tryCompare(menu, "opened", true);
+         verify(menu.width <= width);
++        verify(menu.y >= menu.parent.height);
++        compare(menu.reveal, 1);
+         verify(choice.height >= 32);
+         keyClick(Qt.Key_Escape);
+         tryCompare(menu, "visible", false);
++        compare(menu.reveal, 0);
+         compare(counter.changes, 0);
+         menu.open();
+         tryCompare(menu, "opened", true);
+         mouseClick(choice);
+         tryCompare(counter, "changes", 1);
+         tryCompare(menu, "visible", false);
++        compare(menu.reveal, 0);
+         verify(choice.checked);
+     }
+ }
+diff --git a/tests/qml/tst_zoomcontrol.qml b/tests/qml/tst_zoomcontrol.qml
+index f1b5b22..f6a6326 100644
+--- a/tests/qml/tst_zoomcontrol.qml
++++ b/tests/qml/tst_zoomcontrol.qml
+@@ -39,18 +39,42 @@ TestCase {
+             tryCompare(control, "currentZoom", factor);
+         }
+         const first = findChild(control, "zoom1");
+-        mouseDrag(first, first.width / 2, first.height / 2, 75, 0, Qt.LeftButton, Qt.NoModifier, 20);
++        mouseDrag(first, first.width / 2, first.height / 2, Qt.application.layoutDirection === Qt.RightToLeft ? -75 : 75, 0, Qt.LeftButton, Qt.NoModifier, 20);
+         verify(control.currentZoom > 1 && control.currentZoom < 4);
+         const end = control.currentZoom;
+         wait(300);
+         compare(control.currentZoom, end);
+     }
+ 
++    function test_externalZoomAndRapidRetarget() {
++        const tabs = findChild(control, "zoomTabs");
++        compare(tabs.count, 4);
++        control.currentZoom = 2.6;
++        compare(tabs.currentIndex, 2);
++        mouseClick(findChild(control, "zoom4"));
++        mouseClick(findChild(control, "zoom1"));
++        tryCompare(control, "currentZoom", 1);
++        compare(tabs.currentIndex, 0);
++        mouseClick(findChild(control, "zoom1"));
++        verify(findChild(control, "zoomSlider").visible);
++        mouseClick(findChild(control, "zoom1"));
++        verify(!findChild(control, "zoomSlider").visible);
++    }
++
++    function test_tabNavigation() {
++        const tabs = findChild(control, "zoomTabs");
++        tabs.nextTab();
++        tryCompare(control, "currentZoom", 2);
++        tabs.previousTab();
++        tryCompare(control, "currentZoom", 1);
++    }
++
+     function test_frontOnlyFraming() {
+         mouseClick(findChild(control, "zoom4"));
+         control.front = true;
+         wait(300);
+         verify(!findChild(control, "zoom3"));
++        compare(findChild(control, "zoomTabs").count, 2);
+         for (const id of ["wideAngle", "normalAngle"]) {
+             const button = findChild(control, id);
+             compare(button.display, QQC2.AbstractButton.IconOnly);

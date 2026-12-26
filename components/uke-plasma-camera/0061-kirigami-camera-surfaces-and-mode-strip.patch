@@ -1,0 +1,1130 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 7deee2d..6316c81 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.33.0" date="2026-12-26">
++      <description>
++        <p>Drag the mode strip to center a capture mode. The strip springs back at either end. Camera menus and settings follow the system colors and support a frosted preview.</p>
++        <p xml:lang="tr">Çekim modunu ortalamak için şeridi kaydırın. Şerit iki uçta da esneyip geri döner. Kamera menüleri ve ayarları sistem renklerini izler ve buzlu cam görünümünü destekler.</p>
++      </description>
++    </release>
+     <release version="1.32.1" date="2026-12-26">
+       <description>
+         <p>Automatic video recording chooses a size the camera and encoder can handle. Failed starts no longer leave empty videos.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index bd7a721..c27a37b 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -271,9 +271,6 @@ msgstr "Devin Lin"
+ #~ msgid "Missing camera resource."
+ #~ msgstr "Kamera kaynağı eksik."
+ 
+-#~ msgid "Resolution"
+-#~ msgstr "Çözünürlük"
+-
+ #~ msgid "Sunlight"
+ #~ msgstr "Güneş ışığı"
+ 
+@@ -887,3 +884,39 @@ msgstr "Fabrika beyaz dengesi kullanılamıyor."
+ 
+ msgid "This camera cannot record at the selected resolution. Choose a smaller size."
+ msgstr "Bu kamera seçili çözünürlükte kayıt yapamıyor. Daha küçük bir boyut seçin."
++
++msgid "Video format"
++msgstr "Video biçimi"
++
++msgid "Resolution"
++msgstr "Çözünürlük"
++
++msgid "Use format"
++msgstr "Biçimi uygula"
++
++msgid "This format is no longer available for the active camera."
++msgstr "Etkin kamera artık bu biçimi desteklemiyor."
++
++msgid "Show measured camera FPS"
++msgstr "Ölçülen kare hızını göster"
++
++msgid "Anti-flicker"
++msgstr "Titreşim önleme"
++
++msgid "Automatically reduce bands in photos"
++msgstr "Fotoğraflarda bantları otomatik azalt"
++
++msgid "Uses recent frames for automatic stills with flash off."
++msgstr "Flaş kapalıyken otomatik fotoğraf çekiminde son kareleri kullanır."
++
++msgid "Anti-flicker is unavailable in this sensor mode."
++msgstr "Bu sensör modunda titreşim önleme kullanılamıyor."
++
++msgid "Could not change the camera’s anti-flicker setting."
++msgstr "Kameranın titreşim önleme ayarı değiştirilemedi."
++
++msgid "Stabilize video calls"
++msgstr "Görüntülü aramalarda görüntüyü sabitle"
++
++msgid "Could not change video call stabilization."
++msgstr "Görüntülü aramalarda sabitleme ayarı değiştirilemedi."
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 7b27c4a..5f7602c 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -9,11 +9,11 @@ import QtMultimedia
+ import org.kde.kirigami as Kirigami
+ import org.kde.kirigamiaddons.formcard as FormCard
+ import org.kde.plasmacamera
+-import QtQuick.Controls.Basic as Basic
+ import "camera"
+ 
+-Basic.Popup {
++QQC2.Popup {
+     id: root
++    property Item preview
+     required property PlasmaCamera camera
+     required property PlasmaCameraManager cameraManager
+ 
+@@ -31,15 +31,9 @@ Basic.Popup {
+     x: compact || mirrored ? gap : parent.width - width - gap
+     y: compact ? parent.height - height - gap : gap
+     Kirigami.Theme.inherit: false
+-    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+-    readonly property color accent: Qt.tint(Kirigami.Theme.highlightColor, "#70ffffff")
+-    readonly property color ink: "#f4f6fa"
+-    readonly property color secondary: "#bec7d0"
+-    background: CameraSurface {}
+-    QQC2.Overlay.modal: Rectangle { color: "#50070b10" }
+-    enter: Transition {
+-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.shortDuration }
+-    }
++    Kirigami.Theme.colorSet: Kirigami.Theme.Window
++    background: CameraSurface { panel: root; preview: root.preview }
++    QQC2.Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.24) }
+     Component.onCompleted: if (root.hasOwnProperty("popupType")) root.popupType = QQC2.Popup.Item
+     property Component detail: null
+     property string section: ""
+@@ -67,97 +61,72 @@ Basic.Popup {
+     closePolicy: QQC2.Popup.CloseOnPressOutside | (detail ? QQC2.Popup.NoAutoClose : QQC2.Popup.CloseOnEscape)
+ 
+     component HeaderButton: QQC2.ToolButton {
+-        id: headerButton
+         Layout.preferredWidth: root.u * 2.5
+         Layout.preferredHeight: root.u * 2.5
++        display: QQC2.AbstractButton.IconOnly
+         Accessible.name: text
+-        contentItem: Kirigami.Icon {
+-            isMask: true
+-            color: root.ink
+-            source: headerButton.icon.name
+-            implicitWidth: Kirigami.Units.iconSizes.smallMedium
+-            implicitHeight: implicitWidth
+-        }
+-        padding: Math.max(4, (root.u * 2.5 - Kirigami.Units.iconSizes.smallMedium) / 2)
+-        background: Rectangle {
+-            radius: height / 2
+-            color: headerButton.down || headerButton.hovered ? "#26ffffff" : "#10ffffff"
+-            border.width: headerButton.visualFocus ? 2 : 0
+-            border.color: root.accent
++        QQC2.ToolTip.visible: hovered || visualFocus
++        QQC2.ToolTip.text: text
++        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
++    }
++
++    component ToggleRow: QQC2.SwitchDelegate {
++        id: toggle
++        Layout.fillWidth: true
++        implicitHeight: Math.max(root.u * 2.5, implicitContentHeight + verticalPadding * 2)
++        verticalPadding: Kirigami.Units.mediumSpacing
++        contentItem: RowLayout {
++            spacing: root.gap
++            Kirigami.Icon {
++                source: toggle.icon.name
++                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
++                Layout.preferredHeight: Layout.preferredWidth
++            }
++            QQC2.Label {
++                Layout.fillWidth: true
++                text: toggle.text
++                wrapMode: Text.Wrap
++            }
+         }
+     }
+ 
+-    component RowButton: Basic.ItemDelegate {
++    component RowButton: QQC2.ItemDelegate {
+         id: row
+         property string summary: ""
+-        property bool toggle: false
+-        property bool choice: false
+-        property bool selected: false
+-        readonly property color foreground: selected && choice ? root.accent : root.ink
+         Layout.fillWidth: true
+-        implicitHeight: Math.max(root.u * 2.65, implicitContentHeight + 2 * verticalPadding)
+-        horizontalPadding: root.gap * 1.25
+-        verticalPadding: root.gap
+-        Accessible.name: text
++        implicitHeight: Math.max(root.u * 2.5, implicitContentHeight + verticalPadding * 2)
++        verticalPadding: Kirigami.Units.mediumSpacing
++        horizontalPadding: root.gap
+         Accessible.description: summary
+-        Accessible.role: toggle ? Accessible.CheckBox : choice ? Accessible.RadioButton : Accessible.Button
+-        Accessible.checkable: toggle || choice
+-        Accessible.checked: selected
+         contentItem: RowLayout {
+-            opacity: row.enabled ? 1 : 0.42
+-            spacing: root.gap * 1.25
++            spacing: root.gap
+             Kirigami.Icon {
+-                visible: row.icon.name !== ""
+                 source: row.icon.name
+-                color: root.accent
+-                isMask: true
+                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                 Layout.preferredHeight: Layout.preferredWidth
+             }
+-            Text {
++            ColumnLayout {
+                 Layout.fillWidth: true
+-                text: row.text
+-                font: row.font
+-                color: row.foreground
+-                wrapMode: Text.Wrap
+-            }
+-            Text {
+-                visible: row.summary !== ""
+-                Layout.maximumWidth: row.availableWidth * 0.33
+-                text: row.summary
+-                color: root.secondary
+-                elide: Text.ElideRight
++                spacing: 0
++                QQC2.Label {
++                    Layout.fillWidth: true
++                    text: row.text
++                    wrapMode: Text.Wrap
++                }
++                QQC2.Label {
++                    Layout.fillWidth: true
++                    visible: row.summary !== ""
++                    text: row.summary
++                    font: Kirigami.Theme.smallFont
++                    opacity: 0.8
++                    elide: Text.ElideRight
++                }
+             }
+             Kirigami.Icon {
+-                visible: !row.toggle && (!row.choice || row.selected)
+-                source: row.choice ? "emblem-ok-symbolic" : row.mirrored ? "go-previous-symbolic" : "go-next-symbolic"
+-                isMask: true
+-                color: row.choice ? root.accent : root.secondary
++                source: row.mirrored ? "go-previous-symbolic" : "go-next-symbolic"
+                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                 Layout.preferredHeight: Layout.preferredWidth
+             }
+-            Rectangle {
+-                visible: row.toggle
+-                Layout.preferredWidth: root.u * 2.1
+-                Layout.preferredHeight: root.u * 1.18
+-                radius: height / 2
+-                color: row.selected ? Kirigami.Theme.highlightColor : "#58616c"
+-                Rectangle {
+-                    width: parent.height - 4
+-                    height: width
+-                    radius: width / 2
+-                    anchors.verticalCenter: parent.verticalCenter
+-                    x: row.selected !== row.mirrored ? parent.width - width - 2 : 2
+-                    Behavior on x { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+-                }
+-            }
+-        }
+-        background: Rectangle {
+-            radius: Kirigami.Units.largeSpacing
+-            color: row.down || row.hovered ? "#1fffffff" : row.selected && row.choice
+-                ? Qt.alpha(Kirigami.Theme.highlightColor, 0.2) : "transparent"
+-            border.width: row.visualFocus ? 2 : 0
+-            border.color: root.accent
+         }
+     }
+ 
+@@ -166,24 +135,27 @@ Basic.Popup {
+         required property string title
+         default property alias rows: entries.data
+         Layout.fillWidth: true
+-        spacing: root.gap * 0.6
+-        property Item heading: Text {
++        spacing: Kirigami.Units.smallSpacing
++        property Item heading: Kirigami.Heading {
+             parent: group
+             Layout.leftMargin: root.gap
+-            color: root.secondary
+-            font.bold: true
++            Layout.rightMargin: root.gap
++            level: 3
+             text: group.title
+         }
+         property Item body: Rectangle {
+             parent: group
++            Kirigami.Theme.inherit: false
++            Kirigami.Theme.colorSet: Kirigami.Theme.View
+             Layout.fillWidth: true
+-            implicitHeight: entries.implicitHeight + 4
+-            radius: root.gap * 1.4
+-            color: "#0fffffff"
++            implicitHeight: entries.implicitHeight + 2
++            radius: Kirigami.Units.cornerRadius
++            color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.65)
++            border.color: Qt.alpha(Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+             ColumnLayout {
+                 id: entries
+                 anchors.fill: parent
+-                anchors.margins: 2
++                anchors.margins: 1
+                 spacing: 0
+             }
+         }
+@@ -198,7 +170,7 @@ Basic.Popup {
+         summary: options.find(option => option.value === value)?.name ?? ""
+         onClicked: root.show(pick, picker)
+         property Component picker: Component {
+-            Basic.ScrollView {
++            QQC2.ScrollView {
+                 id: choices
+                 implicitWidth: root.u * 18
+                 readonly property real panelHeight: list.implicitHeight + root.u * 5
+@@ -210,10 +182,11 @@ Basic.Popup {
+                     spacing: 0
+                     Repeater {
+                         model: pick.options
+-                        delegate: RowButton {
++                        delegate: QQC2.RadioDelegate {
+                             required property var modelData
+-                            choice: true
+-                            selected: pick.value === modelData.value
++                            Layout.fillWidth: true
++                            implicitHeight: Math.max(root.u * 2.5, implicitContentHeight + verticalPadding * 2)
++                            checked: pick.value === modelData.value
+                             text: modelData.name
+                             onClicked: {
+                                 pick.owner[pick.key] = modelData.value;
+@@ -233,8 +206,8 @@ Basic.Popup {
+         Keys.onBackPressed: root.goBack()
+         RowLayout {
+             Layout.fillWidth: true
+-            Layout.margins: root.gap
+-            spacing: root.gap
++            Layout.margins: Kirigami.Units.smallSpacing
++            spacing: Kirigami.Units.smallSpacing
+             HeaderButton {
+                 id: back
+                 objectName: "settingsBack"
+@@ -246,9 +219,8 @@ Basic.Popup {
+             Kirigami.Heading {
+                 Layout.leftMargin: root.detail ? 0 : root.gap
+                 Layout.fillWidth: true
+-                level: 1
++                level: 2
+                 text: root.detail ? root.section : i18n("Settings")
+-                color: root.ink
+                 elide: Text.ElideRight
+             }
+             HeaderButton {
+@@ -258,9 +230,10 @@ Basic.Popup {
+                 onClicked: root.close()
+             }
+         }
+-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#20ffffff" }
+-        Basic.ScrollView {
++        Kirigami.Separator { Layout.fillWidth: true }
++        QQC2.ScrollView {
+             id: overview
++            Layout.bottomMargin: root.gap
+             implicitWidth: root.u * 18
+             Layout.fillWidth: true
+             Layout.fillHeight: true
+@@ -269,42 +242,39 @@ Basic.Popup {
+             contentWidth: availableWidth
+             ColumnLayout {
+                 width: overview.availableWidth
+-                spacing: root.gap * 1.5
++                spacing: root.gap
+                 Group {
+-                    Layout.topMargin: root.gap * 1.5
++                    Layout.topMargin: root.gap
+                     Layout.leftMargin: root.gap
+                     Layout.rightMargin: root.gap
+                     title: i18n("Preview")
+-                    RowButton {
++                    ToggleRow {
+                         objectName: "fitToggle"
+                         text: i18n("Fit preview to window")
+                         icon.name: "zoom-fit-best-symbolic"
+-                        toggle: true
+-                        selected: CameraSettings.fitPreview
+-                        onClicked: {
+-                            CameraSettings.fitPreview = !CameraSettings.fitPreview;
++                        checked: CameraSettings.fitPreview
++                        onToggled: {
++                            CameraSettings.fitPreview = checked;
+                             CameraSettings.save();
+                         }
+                     }
+-                    RowButton {
++                    ToggleRow {
+                         objectName: "titleBarToggle"
+                         text: i18n("Use in-app window controls")
+                         icon.name: "window-duplicate-symbolic"
+-                        toggle: true
+-                        selected: CameraSettings.customTitleBar
+-                        onClicked: {
+-                            CameraSettings.customTitleBar = !CameraSettings.customTitleBar;
++                        checked: CameraSettings.customTitleBar
++                        onToggled: {
++                            CameraSettings.customTitleBar = checked;
+                             CameraSettings.save();
+                         }
+                     }
+-                    RowButton {
++                    ToggleRow {
+                         objectName: "blurToggle"
+                         text: i18n("Blur the preview behind controls")
+                         icon.name: "blur-symbolic"
+-                        toggle: true
+-                        selected: CameraSettings.blurControls
+-                        onClicked: {
+-                            CameraSettings.blurControls = !CameraSettings.blurControls;
++                        checked: CameraSettings.blurControls
++                        onToggled: {
++                            CameraSettings.blurControls = checked;
+                             CameraSettings.save();
+                         }
+                     }
+@@ -452,7 +422,7 @@ Basic.Popup {
+             readonly property real panelHeight: root.u * 9
+             RowLayout {
+                 Layout.margins: root.gap
+-                Text { Layout.fillWidth: true; color: root.ink; text: i18n("JPEG quality"); wrapMode: Text.Wrap }
++                QQC2.Label { Layout.fillWidth: true; text: i18n("JPEG quality"); wrapMode: Text.Wrap }
+                 QQC2.SpinBox {
+                     id: jpegNumber
+                     implicitHeight: Math.max(implicitContentHeight + verticalPadding * 2, root.u * 2.5)
+@@ -479,7 +449,7 @@ Basic.Popup {
+     }
+     Component {
+         id: pro
+-        Basic.ScrollView {
++        QQC2.ScrollView {
+             id: proScroll
+             implicitWidth: root.u * 18
+             clip: true
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 52394c3..74e28b4 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -158,12 +158,13 @@ Rectangle {
+                 icon.name: root.camera.flashMode === PlasmaCamera.FlashOff ? "flashlight-off-symbolic"
+                     : root.camera.flashMode === PlasmaCamera.FlashTorch ? "flashlight-on-symbolic" : "flash-symbolic"
+                 icon.color: Kirigami.Theme.textColor
+-                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.visible: !flashMenu.visible && (hovered || visualFocus)
+                 QQC2.ToolTip.text: text
+                 onClicked: flashMenu.open()
+ 
+                 CameraMenu {
+                     id: flashMenu
++                    preview: root.stripPreview
+                     objectName: "flashMenu"
+                     y: flashButton.height
+                     QQC2.ButtonGroup { id: flashModes }
+@@ -242,11 +243,12 @@ Rectangle {
+                         codeScannerMenu.open();
+                     }
+                 }
+-                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.visible: !codeScannerMenu.visible && (hovered || visualFocus)
+                 QQC2.ToolTip.text: text
+ 
+                 CameraMenu {
+                     id: codeScannerMenu
++                    preview: root.stripPreview
+                     y: codeScannerButton.height
+                     CameraMenuItem {
+                         text: i18n("Scan with camera")
+@@ -283,12 +285,13 @@ Rectangle {
+                 icon.name: "ratiocrop-symbolic"
+                 display: !root.compact && CameraSettings.frameAspectPreset >= 1 && CameraSettings.frameAspectPreset <= 4 ? QQC2.ToolButton.TextOnly : QQC2.ToolButton.IconOnly
+                 Accessible.name: i18nc("camera framing control and selected ratio", "Aspect ratio %1", text)
+-                QQC2.ToolTip.visible: hovered || down || visualFocus
++                QQC2.ToolTip.visible: !aspectMenu.visible && (hovered || visualFocus)
+                 QQC2.ToolTip.text: Accessible.name
+                 onClicked: aspectMenu.open()
+ 
+                 CameraMenu {
+                     id: aspectMenu
++                    preview: root.stripPreview
+                     y: aspectPicker.height
+ 
+                     Repeater {
+@@ -348,12 +351,13 @@ Rectangle {
+                 text: root.documentMode ? i18n("Sensor modes") : root.photoMode ? i18n("Photo mode and framing") : i18n("Video options")
+                 visible: root.camera.available && !root.panoramaMode && !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+                 enabled: !root.camera.busy
+-                QQC2.ToolTip.visible: hovered || down
++                QQC2.ToolTip.visible: !photoOptions.visible && !videoOptions.visible && (hovered || visualFocus)
+                 QQC2.ToolTip.text: text
+                 onClicked: root.documentMode ? root.showSensorModes() : root.photoMode ? photoOptions.open() : videoOptions.open()
+ 
+                 CameraMenu {
+                     id: photoOptions
++                    preview: root.stripPreview
+                     objectName: "photoOptions"
+                     y: cameraTools.height
+                     QQC2.ButtonGroup { id: photoModes }
+@@ -396,7 +400,7 @@ Rectangle {
+                         QQC2.ButtonGroup.group: photoModes
+                         onTriggered: root.camera.stillMode = PlasmaCamera.HdrPhoto
+                     }
+-                    QQC2.MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: "#27ffffff" } }
++                    QQC2.MenuSeparator {}
+                     CameraMenuItem {
+                         text: i18n("Grid")
+                         icon.name: "grid-rectangular-symbolic"
+@@ -428,6 +432,7 @@ Rectangle {
+ 
+                 CameraMenu {
+                     id: videoOptions
++                    preview: root.stripPreview
+                     y: cameraTools.height
+                     CameraMenuItem {
+                         text: i18n("Video format")
+diff --git a/src/contents/ui/camera/CameraMenu.qml b/src/contents/ui/camera/CameraMenu.qml
+index 84d06ae..f99e4c3 100644
+--- a/src/contents/ui/camera/CameraMenu.qml
++++ b/src/contents/ui/camera/CameraMenu.qml
+@@ -1,22 +1,19 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ import QtQuick
+ import QtQuick.Controls as QQC2
+-import QtQuick.Controls.Basic as Basic
+ import org.kde.kirigami as Kirigami
+ 
+-Basic.Menu {
+-    id: panel
++QQC2.Menu {
++    id: menu
++    property Item preview
+     Kirigami.Theme.inherit: false
+-    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+     margins: Kirigami.Units.largeSpacing
+-    padding: Kirigami.Units.smallSpacing * 1.5
+-    width: Math.min(Kirigami.Units.gridUnit * 17, (parent?.Window.window?.width ?? 350) - margins * 2)
++    padding: Kirigami.Units.smallSpacing
++    width: Math.min(Kirigami.Units.gridUnit * 18, (parent?.Window.window?.width ?? 350) - margins * 2)
+     x: (parent.width - width) / 2
+     modal: true
+     dim: false
+-    background: CameraSurface {}
+-    Component.onCompleted: if (panel.hasOwnProperty("popupType")) panel.popupType = QQC2.Popup.Item
+-    enter: Transition {
+-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.shortDuration }
+-    }
++    background: CameraSurface { panel: menu; preview: menu.preview }
++    Component.onCompleted: if (menu.hasOwnProperty("popupType")) menu.popupType = QQC2.Popup.Item
+ }
+diff --git a/src/contents/ui/camera/CameraMenuItem.qml b/src/contents/ui/camera/CameraMenuItem.qml
+index 1a8b303..5642faa 100644
+--- a/src/contents/ui/camera/CameraMenuItem.qml
++++ b/src/contents/ui/camera/CameraMenuItem.qml
+@@ -1,47 +1,49 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ import QtQuick
+-import QtQuick.Controls.Basic as Basic
++import QtQuick.Controls as QQC2
++import QtQuick.Templates as T
+ import QtQuick.Layouts
+ import org.kde.kirigami as Kirigami
+ 
+-Basic.MenuItem {
++T.MenuItem {
+     id: entry
+-    readonly property color accent: Qt.tint(Kirigami.Theme.highlightColor, "#70ffffff")
+-    padding: Kirigami.Units.largeSpacing
++    readonly property color ink: !enabled ? Kirigami.Theme.disabledTextColor
++        : down ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
++    horizontalPadding: Kirigami.Units.largeSpacing
++    verticalPadding: Kirigami.Units.mediumSpacing
+     implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.5, implicitContentHeight + verticalPadding * 2)
+-    indicator: null
+     contentItem: RowLayout {
+         spacing: Kirigami.Units.largeSpacing
+-        opacity: entry.enabled ? 1 : 0.48
+         Kirigami.Icon {
+             source: entry.icon.name
+             visible: entry.icon.name !== ""
+             Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+             Layout.preferredHeight: Layout.preferredWidth
+             isMask: true
+-            color: entry.checked ? entry.accent : "white"
++            color: entry.ink
+         }
+-        Text {
++        QQC2.Label {
+             Layout.fillWidth: true
+             text: entry.text
+             font: entry.font
+-            color: entry.checked ? entry.accent : "white"
++            color: entry.ink
+             wrapMode: Text.Wrap
+         }
+         Kirigami.Icon {
+             source: "emblem-ok-symbolic"
+             visible: entry.checked
+             isMask: true
+-            color: entry.accent
++            color: entry.down ? entry.ink : Kirigami.Theme.focusColor
+             Layout.preferredWidth: Kirigami.Units.iconSizes.small
+             Layout.preferredHeight: Layout.preferredWidth
+         }
+     }
+     background: Rectangle {
+-        radius: Kirigami.Units.largeSpacing
+-        color: entry.down || entry.highlighted ? "#28ffffff" : entry.checked
+-            ? Qt.alpha(Kirigami.Theme.highlightColor, 0.19) : "transparent"
++        radius: Kirigami.Units.cornerRadius
++        color: entry.down ? Kirigami.Theme.highlightColor
++            : entry.highlighted || entry.hovered ? Qt.alpha(Kirigami.Theme.hoverColor, 0.22)
++            : entry.checked ? Qt.alpha(Kirigami.Theme.highlightColor, 0.12) : "transparent"
+         border.width: entry.visualFocus ? 2 : 0
+-        border.color: entry.accent
++        border.color: Kirigami.Theme.focusColor
+     }
+ }
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index ddd4180..da741c8 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -29,6 +29,7 @@ Kirigami.Page {
+     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+ 
+     required property PlasmaCamera camera
++    readonly property Item controlPreview: CameraSettings.blurControls && !gallery.active ? viewfinder.videoSurface : null
+ 
+     enum CaptureMode {
+         Photo,
+@@ -359,6 +360,7 @@ Kirigami.Page {
+ 
+     SensorModesDialog {
+         id: sensorModesDialog
++        preview: root.controlPreview
+         photoMode: root.captureMode === CameraPage.CaptureMode.Photo
+         camera: root.camera
+     }
+@@ -399,6 +401,7 @@ Kirigami.Page {
+ 
+     VideoProfileDialog {
+         id: videoProfileDialog
++        preview: root.controlPreview
+         captureSession: root.captureSession
+     }
+ 
+@@ -439,7 +442,7 @@ Kirigami.Page {
+         // Footer controls
+         CameraControls {
+             id: controlContainer
+-            stripPreview: CameraSettings.blurControls && !gallery.active ? viewfinder.videoSurface : null
++            stripPreview: root.controlPreview
+             anchors.fill: parent
+             nightMode: root.captureMode === CameraPage.CaptureMode.Photo && root.camera.stillMode === PlasmaCamera.NightPhoto
+             canChangeMode: root.canChangeMode
+@@ -471,7 +474,7 @@ Kirigami.Page {
+         // Header controls
+         CameraExtraControls {
+             id: cameraExtraControls
+-            stripPreview: CameraSettings.blurControls && !gallery.active ? viewfinder.videoSurface : null
++            stripPreview: root.controlPreview
+             sideInset: controlContainer.rail
+             timerDuration: root.captureController.captureTimerDuration
+             timerEnabled: !root.camera.busy && !root.captureController.captureTimerRunning
+diff --git a/src/contents/ui/camera/CameraSurface.qml b/src/contents/ui/camera/CameraSurface.qml
+index 1c64484..4b16f6f 100644
+--- a/src/contents/ui/camera/CameraSurface.qml
++++ b/src/contents/ui/camera/CameraSurface.qml
+@@ -1,13 +1,30 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ import QtQuick
++import QtQuick.Templates as T
+ import org.kde.kirigami as Kirigami
+ 
+-Rectangle {
+-    radius: Kirigami.Units.largeSpacing * 2
+-    border.width: 1
+-    border.color: "#32ffffff"
+-    gradient: Gradient {
+-        GradientStop { position: 0; color: "#fa282e36" }
+-        GradientStop { position: 1; color: "#fa15191e" }
++Kirigami.ShadowedRectangle {
++    id: surface
++    property Item preview
++    property T.Popup panel
++    radius: Kirigami.Units.cornerRadius + Kirigami.Units.smallSpacing
++    color: Kirigami.Theme.backgroundColor
++    shadow.size: Kirigami.Units.largeSpacing
++    shadow.yOffset: Kirigami.Units.smallSpacing / 2
++    shadow.color: Qt.rgba(0, 0, 0, 0.24)
++
++    ControlStrip {
++        anchors.fill: parent
++        preview: surface.panel?.visible ? surface.preview : null
++        panel: surface.panel
++        cornerRadius: surface.radius
++        tint: surface.color
++    }
++
++    Rectangle {
++        anchors.fill: parent
++        radius: surface.radius
++        color: "transparent"
++        border.color: Qt.alpha(Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+     }
+ }
+diff --git a/src/contents/ui/camera/ControlStrip.qml b/src/contents/ui/camera/ControlStrip.qml
+index 3e61376..37008ff 100644
+--- a/src/contents/ui/camera/ControlStrip.qml
++++ b/src/contents/ui/camera/ControlStrip.qml
+@@ -1,18 +1,22 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ import QtQuick
+ import QtQuick.Effects
++import QtQuick.Templates as T
+ 
+ Item {
+     id: strip
+     property Item preview
+     property bool lowerEdge: false
++    property T.Popup panel
++    property real cornerRadius: 0
++    property color tint: "#11161b"
+     clip: true
+ 
+     // Sample the video only. Extend the texture into the scene so the
+     // blur kernel sees real neighbours at the inner edge of either strip.
+     Loader {
+         id: effect
+-        readonly property int overscan: Math.max(0, Math.min(48, (strip.preview?.height ?? 0) - strip.height))
++        readonly property int overscan: strip.panel ? 0 : Math.max(0, Math.min(48, (strip.preview?.height ?? 0) - strip.height))
+         y: strip.lowerEdge ? -overscan : 0
+         width: strip.width
+         height: strip.height + overscan
+@@ -26,7 +30,17 @@ Item {
+             ShaderEffectSource {
+                 id: pixels
+                 sourceItem: strip.preview
+-                sourceRect: Qt.rect(strip.x, strip.y + effect.y, small.width, small.height)
++                // Popups live in Overlay, strips in the viewfinder. Track the
++                // popup's final (possibly constrained) position and the selfie scale.
++                sourceRect: {
++                    const video = strip.preview;
++                    if (!video) return Qt.rect(0, 0, 0, 0);
++                    const panel = strip.panel;
++                    const origin = panel
++                        ? video.mapFromItem(panel.parent, panel.x, panel.y)
++                        : video.mapFromItem(strip.parent, strip.x, strip.y + effect.y);
++                    return Qt.rect(origin.x, origin.y, small.width / video.scale, small.height / video.scale);
++                }
+                 width: small.columns
+                 height: small.rows
+                 textureSize: Qt.size(width, height)
+@@ -34,12 +48,23 @@ Item {
+                 visible: false
+                 recursive: false
+             }
++            Rectangle {
++                id: mask
++                visible: false
++                layer.enabled: strip.cornerRadius > 0
++                width: small.columns
++                height: small.rows
++                radius: strip.cornerRadius * width / small.width
++            }
+             MultiEffect {
+                 source: pixels
+                 width: small.columns
+                 height: small.rows
+                 blurEnabled: true
+-                blurMax: 24
++                maskEnabled: mask.layer.enabled
++                maskSource: mask
++                saturation: 0.22
++                blurMax: 32
+                 blur: 1
+                 autoPaddingEnabled: false
+                 transform: Scale {
+@@ -51,13 +76,16 @@ Item {
+     }
+ 
+     Rectangle {
+-        id: tint
+         anchors.fill: parent
+-        readonly property color outer: Qt.rgba(0.025, 0.04, 0.06, effect.item ? 0.30 : 0.32)
+-        readonly property color inner: Qt.rgba(0.025, 0.04, 0.06, effect.item ? 0.16 : 0.18)
+-        gradient: Gradient {
+-            GradientStop { position: 0; color: strip.lowerEdge ? tint.inner : tint.outer }
+-            GradientStop { position: 1; color: strip.lowerEdge ? tint.outer : tint.inner }
+-        }
++        radius: strip.cornerRadius
++        color: Qt.alpha(strip.tint, strip.panel ? (effect.item ? 0.83 : 1) : (effect.item ? 0.52 : 0.66))
++    }
++
++    Rectangle {
++        visible: !strip.panel
++        width: parent.width
++        height: 1
++        y: strip.lowerEdge ? 0 : parent.height - height
++        color: Qt.rgba(1, 1, 1, 0.15)
+     }
+ }
+diff --git a/src/contents/ui/camera/ModeStrip.qml b/src/contents/ui/camera/ModeStrip.qml
+index 8edec49..5d374dc 100644
+--- a/src/contents/ui/camera/ModeStrip.qml
++++ b/src/contents/ui/camera/ModeStrip.qml
+@@ -12,8 +12,10 @@ FocusScope {
+ 
+     readonly property int direction: mirroredLayout ? -1 : 1
+     readonly property bool mirroredLayout: Qt.application.layoutDirection === Qt.RightToLeft
+-    readonly property var selectedButton: buttons.count && selectedIndex >= 0 ? buttons.itemAt(selectedIndex) : null
+-    readonly property real step: Math.max(Math.min(strip.width * 0.235, Kirigami.Units.gridUnit * 5.5), fontMetrics.height * 3)
++    readonly property Item selectedButton: selectedIndex >= 0 && selectedIndex < buttons.count ? buttons.itemAt(selectedIndex) : null
++    // Leave room for three complete labels when five no longer fit.
++    readonly property real cellWidth: Math.max(Kirigami.Units.gridUnit * 5.5, fontMetrics.height * 3)
++    readonly property real step: width < cellWidth * 5 ? Math.max(width / 3, fontMetrics.height * 3) : cellWidth
+     readonly property color accent: Qt.tint(Qt.lighter(Kirigami.Theme.highlightColor,
+         Math.max(1, 0.98 / Math.max(0.1, Kirigami.Theme.highlightColor.hsvValue))), "#35ffffff")
+     implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.5, fontMetrics.height + Kirigami.Units.largeSpacing * 2)
+@@ -22,20 +24,53 @@ FocusScope {
+     LayoutMirroring.childrenInherit: true
+     FontMetrics { id: fontMetrics; font: Kirigami.Theme.defaultFont }
+ 
++    onEnabledChanged: if (!enabled) swipe.tracking = false
++    onVisibleChanged: if (!visible) swipe.tracking = false
++
+     function move(delta: int) {
+         const next = Math.max(0, Math.min(labels.length - 1, selectedIndex + direction * delta));
+         if (enabled && next !== selectedIndex) requested(next);
+     }
+ 
++    function centeredX(button: Item): real {
++        return button ? (width - button.width) / 2 - button.x : 0;
++    }
++
++    function resistedX(position: real): real {
++        const first = centeredX(buttons.itemAt(0));
++        const last = centeredX(buttons.itemAt(buttons.count - 1));
++        const edge = Math.max(Math.min(first, last), Math.min(position, Math.max(first, last)));
++        const excess = position - edge;
++        // Continuous resistance outside the two end stops, capped at half a cell.
++        return edge + excess / (2 + 2 * Math.abs(excess) / step);
++    }
++
++    function nearest(position: real): int {
++        let best = selectedIndex;
++        let distance = Infinity;
++        for (let i = 0; i < buttons.count; ++i) {
++            const delta = Math.abs(centeredX(buttons.itemAt(i)) - position);
++            if (delta < distance) {
++                best = i;
++                distance = delta;
++            }
++        }
++        return best;
++    }
++
+     Row {
+         id: track
+         layoutDirection: strip.mirroredLayout ? Qt.RightToLeft : Qt.LeftToRight
+         height: strip.height
+-        x: strip.width / 2 - (strip.selectedButton ? strip.selectedButton.x + strip.selectedButton.width / 2 : 0)
+-            + (swipe.active ? swipe.activeTranslation.x : 0)
++        x: swipe.tracking ? strip.resistedX(swipe.origin + swipe.activeTranslation.x)
++                          : strip.centeredX(strip.selectedButton)
+         Behavior on x {
+-            enabled: !swipe.active && strip.visible
+-            NumberAnimation { duration: Math.min(Kirigami.Units.longDuration, 95); easing.type: Easing.OutCubic }
++            enabled: !swipe.tracking && strip.visible
++            NumberAnimation {
++                duration: Math.min(Kirigami.Units.longDuration, 210)
++                easing.type: Easing.OutBack
++                easing.overshoot: 0.85
++            }
+         }
+         Repeater {
+             id: buttons
+@@ -60,18 +95,16 @@ FocusScope {
+                 onSelectedChanged: if (selected && strip.activeFocus) forceActiveFocus()
+                 Keys.onLeftPressed: strip.move(-1)
+                 Keys.onRightPressed: strip.move(1)
+-                onClicked: if (!swipe.active && !selected) strip.requested(index)
++                onClicked: if (!swipe.tracking && !selected) strip.requested(index)
+                 contentItem: Text {
+                     id: title
+                     text: entry.text
+-                    style: Text.Outline
+-                    styleColor: "#77000000"
+                     font.family: Kirigami.Theme.defaultFont.family
+                     font.weight: entry.selected ? Font.DemiBold : Font.Medium
+                     font.pointSize: Kirigami.Theme.defaultFont.pointSize
+                     horizontalAlignment: Text.AlignHCenter
+                     verticalAlignment: Text.AlignVCenter
+-                    color: entry.selected ? strip.accent : "white"
++                    color: "white"
+                     opacity: entry.selected || entry.hovered ? 1 : 0.88
+                 }
+                 background: Rectangle {
+@@ -83,8 +116,8 @@ FocusScope {
+                         anchors.horizontalCenter: parent.horizontalCenter
+                         anchors.bottom: parent.bottom
+                         anchors.bottomMargin: Kirigami.Units.smallSpacing
+-                        width: Kirigami.Units.smallSpacing * 1.5
+-                        height: width
++                        width: Kirigami.Units.gridUnit
++                        height: Kirigami.Units.smallSpacing
+                         radius: width / 2
+                         color: strip.accent
+                         visible: entry.selected
+@@ -98,13 +131,21 @@ FocusScope {
+         id: swipe
+         target: null
+         yAxis.enabled: false
+-        property real distance: 0
+-        onActiveTranslationChanged: if (active) distance = activeTranslation.x
+-        onActiveChanged: {
+-            if (active) distance = 0;
+-            else if (Math.abs(distance) > strip.step / 3)
+-                strip.move(-Math.round(distance / strip.step) || (distance < 0 ? 1 : -1));
++        property bool tracking: false
++        property real origin: 0
++        onGrabChanged: (transition, point) => {
++            if (transition === PointerDevice.GrabExclusive) {
++                origin = track.x;
++                tracking = true;
++            } else if (transition === PointerDevice.UngrabExclusive && tracking) {
++                // Commit just once. Crossing Video or Night must not reconfigure the camera.
++                const next = strip.nearest(origin + point.position.x - point.pressPosition.x);
++                if (strip.enabled && strip.visible && next !== strip.selectedIndex)
++                    strip.requested(next);
++                tracking = false;
++            } else if (transition === PointerDevice.CancelGrabExclusive) {
++                tracking = false;
++            }
+         }
+-        onCanceled: distance = 0
+     }
+ }
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index d826400..6725c09 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -8,8 +8,9 @@ import org.kde.plasmacamera
+ Kirigami.Dialog {
+     id: root
+     Kirigami.Theme.inherit: false
+-    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+-    background: CameraSurface {}
++    Kirigami.Theme.colorSet: Kirigami.Theme.View
++    property Item preview
++    background: CameraSurface { panel: root; preview: root.preview }
+     Component.onCompleted: if (root.hasOwnProperty("popupType")) root.popupType = QQC2.Popup.Item
+     required property PlasmaCamera camera
+     required property bool photoMode
+@@ -19,6 +20,7 @@ Kirigami.Dialog {
+     title: i18n("Sensor modes")
+     preferredWidth: Kirigami.Units.gridUnit * 22
+     preferredHeight: Kirigami.Units.gridUnit * 18
++    padding: Kirigami.Units.largeSpacing
+     standardButtons: QQC2.Dialog.Close
+ 
+     onAboutToShow: {
+@@ -48,14 +50,18 @@ Kirigami.Dialog {
+         header: ColumnLayout {
+             width: modeList.width
+             height: implicitHeight
++            spacing: Kirigami.Units.mediumSpacing
+ 
+             RowLayout {
++                Layout.fillWidth: true
+                 visible: flickerModes.count > 0
+                 QQC2.Label {
+                     text: i18n("Anti-flicker")
+                 }
+                 QQC2.ComboBox {
+                     id: flickerModes
++                    Layout.fillWidth: true
++                    Layout.minimumWidth: 0
+                     Accessible.name: i18n("Anti-flicker")
+                     model: root.frequency.modes || []
+                     textRole: "label"
+@@ -71,6 +77,8 @@ Kirigami.Dialog {
+                 }
+             }
+             QQC2.CheckBox {
++                Layout.fillWidth: true
++                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                 visible: !!root.frequency.sensorAvailable
+                 enabled: !!root.frequency.writable
+                 text: i18n("Use the flicker sensor")
+@@ -82,6 +90,8 @@ Kirigami.Dialog {
+                 }
+             }
+             QQC2.CheckBox {
++                Layout.fillWidth: true
++                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                 visible: root.photoMode && !root.camera.frontCamera && root.frequency.current === 0 && !root.frequency.inactive
+                 text: i18n("Automatically reduce bands in photos")
+                 checked: root.camera.photoBands
+@@ -102,6 +112,8 @@ Kirigami.Dialog {
+                 Layout.fillWidth: true
+             }
+             QQC2.Switch {
++                Layout.fillWidth: true
++                Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+                 visible: root.camera.meetingSettings.available
+                 enabled: !root.camera.meetingSettings.pending
+                 text: i18n("Stabilize video calls")
+diff --git a/src/contents/ui/camera/VideoProfileDialog.qml b/src/contents/ui/camera/VideoProfileDialog.qml
+index d93ee45..38edc6d 100644
+--- a/src/contents/ui/camera/VideoProfileDialog.qml
++++ b/src/contents/ui/camera/VideoProfileDialog.qml
+@@ -8,8 +8,9 @@ import org.kde.plasmacamera
+ Kirigami.Dialog {
+     id: root
+     Kirigami.Theme.inherit: false
+-    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+-    background: CameraSurface {}
++    Kirigami.Theme.colorSet: Kirigami.Theme.View
++    property Item preview
++    background: CameraSurface { panel: root; preview: root.preview }
+     Component.onCompleted: if (root.hasOwnProperty("popupType")) root.popupType = QQC2.Popup.Item
+ 
+     required property PlasmaCameraManager captureSession
+@@ -18,6 +19,7 @@ Kirigami.Dialog {
+ 
+     title: i18n("Video format")
+     preferredWidth: Kirigami.Units.gridUnit * 20
++    padding: Kirigami.Units.largeSpacing
+     standardButtons: QQC2.Dialog.Cancel
+ 
+     function refreshRates(desiredRate) {
+@@ -44,13 +46,18 @@ Kirigami.Dialog {
+         QQC2.Label { text: i18n("Resolution") }
+         QQC2.ComboBox {
+             id: resolution
++            Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+             Layout.fillWidth: true
+             Accessible.name: i18n("Resolution")
+             onActivated: root.refreshRates(frameRate.currentValue)
+         }
+-        QQC2.Label { text: i18n("Frame rate") }
++        QQC2.Label {
++            Layout.topMargin: Kirigami.Units.mediumSpacing
++            text: i18n("Frame rate")
++        }
+         QQC2.ComboBox {
+             id: frameRate
++            Layout.minimumHeight: Kirigami.Units.gridUnit * 2
+             Layout.fillWidth: true
+             Accessible.name: i18n("Frame rate")
+             delegate: QQC2.ItemDelegate {
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index afb9c9e..79abd68 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -81,6 +81,7 @@ Kirigami.ApplicationWindow {
+ 
+     SettingsDialog {
+         id: settingsDialog
++        preview: cameraPage.controlPreview
+         camera: mainCamera
+         cameraManager: cameraPage.captureSession
+     }
+diff --git a/tests/qml/tst_modestrip.qml b/tests/qml/tst_modestrip.qml
+index 0cbe8eb..59d15e4 100644
+--- a/tests/qml/tst_modestrip.qml
++++ b/tests/qml/tst_modestrip.qml
+@@ -24,7 +24,12 @@ TestCase {
+         tryVerify(() => Math.abs(strip.selectedButton.mapToItem(strip, strip.selectedButton.width / 2, 0).x - strip.width / 2) < 1);
+     }
+ 
++    SignalSpy { id: changes; target: strip; signalName: "requested" }
++
+     function init() {
++        strip.labels = ["Panorama", "Video", "Fotoğraf", "Gece", "Belge"];
++        strip.width = width;
++        changes.clear();
+         strip.enabled = true;
+         strip.selectedIndex = 2;
+         centered();
+@@ -54,4 +59,63 @@ TestCase {
+         mouseDrag(strip, width / 2, strip.height / 2, strip.direction * strip.step, 0);
+         compare(strip.selectedIndex, 3);
+     }
++
++    function test_elasticEnds() {
++        for (const index of [0, 4]) {
++            strip.selectedIndex = index;
++            centered();
++            const delta = (index === 0 ? 1 : -1) * strip.direction * 150;
++            const y = strip.height / 2;
++            mousePress(strip, width / 2, y);
++            mouseMove(strip, width / 2 + delta / 3, y, 20);
++            mouseMove(strip, width / 2 + delta, y, 20);
++            const button = strip.selectedButton;
++            const shift = button.mapToItem(strip, button.width / 2, 0).x - strip.width / 2;
++            mouseRelease(strip, width / 2 + delta, y);
++            verify(shift * delta > 0 && Math.abs(shift) < strip.step, "resisted shift " + shift);
++            centered();
++            compare(strip.selectedIndex, index);
++            compare(changes.count, 0);
++        }
++    }
++
++    function test_variableWidthTouch() {
++        strip.labels = ["Panorama", "Video", "Fotoğraf", "Long exposure photography", "Document"];
++        centered();
++        const target = findChild(strip, "mode3");
++        const distance = target.mapToItem(strip, target.width / 2, 0).x - strip.width / 2;
++        const x = strip.width / 2 + distance / 2;
++        const y = strip.height / 2;
++        const touch = touchEvent(strip);
++        touch.press(0, strip, x, y).commit();
++        for (let i = 1; i <= 6; ++i)
++            touch.move(0, strip, x - distance * i / 6, y).commit();
++        compare(changes.count, 0);
++        touch.release(0, strip, x - distance, y).commit();
++        tryCompare(strip, "selectedIndex", 3);
++        compare(changes.count, 1);
++        centered();
++        strip.width = 305;
++        centered();
++    }
++
++    function test_lockDuringDrag() {
++        const x = strip.width / 2;
++        const y = strip.height / 2;
++        mousePress(strip, x, y);
++        mouseMove(strip, x + 40, y, 20);
++        mouseMove(strip, x + 110, y, 20);
++        strip.enabled = false;
++        mouseRelease(strip, x + 110, y);
++        compare(changes.count, 0);
++        centered();
++    }
++
++    function test_crossSeveralModes() {
++        const dx = strip.direction * 2 * strip.step;
++        mouseDrag(strip, width / 2 - dx / 2, strip.height / 2, dx, 0);
++        compare(strip.selectedIndex, 0);
++        compare(changes.count, 1);
++        centered();
++    }
+ }

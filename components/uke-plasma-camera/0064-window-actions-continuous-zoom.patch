@@ -1,0 +1,918 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index aea4954..8bb900b 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.35.0" date="2026-12-26">
++      <description>
++        <p>Drag the zoom strip to reveal a continuous scale. The window button now switches to full screen. KDE window actions and rounded corners follow your desktop settings.</p>
++        <p xml:lang="tr">Kesintisiz yakınlaştırma için şeridi sürükleyin. Büyüt düğmesi artık tam ekranı açar. Pencere düğmeleri ve yuvarlak köşeler KDE ayarlarını izler.</p>
++      </description>
++    </release>
+     <release version="1.34.0" date="2026-12-26">
+       <description>
+         <p>Choose zoom and selfie framing with Kirigami tabs. Camera menus slide down from the toolbar. Window buttons follow your KDE layout.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 34aceac..825428a 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -926,3 +926,24 @@ msgstr "Büyüt"
+ 
+ msgid "Restore"
+ msgstr "Önceki Boyuta Dön"
++
++msgid "Keep above other windows"
++msgstr "Diğer pencerelerin üstünde tut"
++
++msgid "Keep below other windows"
++msgstr "Diğer pencerelerin altında tut"
++
++msgid "On all desktops"
++msgstr "Tüm masaüstlerinde göster"
++
++msgid "Hide from screen capture"
++msgstr "Ekran yakalamadan gizle"
++
++msgid "Window menu"
++msgstr "Pencere menüsü"
++
++msgid "Move"
++msgstr "Taşı"
++
++msgid "Resize"
++msgstr "Yeniden boyutlandır"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index eb025cf..ff3f4f8 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ set(plasma-camera_SRCS
+     main.cpp
++    windowcorners.h
+     cameraroll.cpp
+     plasmacamera.cpp
+     plasmacameramanager.cpp
+diff --git a/src/contents/ui/CameraWindowBar.qml b/src/contents/ui/CameraWindowBar.qml
+index e6a51c2..6b8c152 100644
+--- a/src/contents/ui/CameraWindowBar.qml
++++ b/src/contents/ui/CameraWindowBar.qml
+@@ -3,32 +3,90 @@ import QtQuick
+ import QtQuick.Controls as QQC2
+ import org.kde.kirigami as Kirigami
+ import org.kde.plasmacamera
++import "camera"
+ 
+ Item {
+     id: root
++    property Item preview
+     readonly property Window windowHandle: Window.window
++    readonly property var actions: windowHandle?.windowActions
+     readonly property bool full: windowHandle?.visibility === Window.FullScreen
+-    readonly property bool maximized: windowHandle?.visibility === Window.Maximized
+     readonly property real buttonWidth: Math.min(width / 10, Kirigami.Units.gridUnit * 2.5)
+     readonly property real leftSpace: visible ? leftButtons.width : 0
+     readonly property real rightSpace: visible ? rightButtons.width : 0
+     visible: CameraSettings.customTitleBar
+-    // KWin stores physical positions, independent of the application's language.
+     LayoutMirroring.enabled: false
+     LayoutMirroring.childrenInherit: true
+ 
+-    function maximizeOrRestore() {
+-        if (full) windowHandle.toggleScreen();
+-        else if (maximized) windowHandle.showNormal();
+-        else windowHandle.showMaximized();
++    function layout(order) {
++        // H is conditional in the default KWin layout. Show it when customized.
++        let keys = order === "HIAX" ? "IAX" : order;
++        if (!actions?.multipleDesktops && order === "MSE") keys = keys.replace("S", "");
++        if (!showCaptureButton && !actions?.excluded) keys = keys.replace("E", "");
++        return keys.replace(/[^MNSHIAXFBE_]/g, "").split("");
++    }
++    function label(key) {
++        switch (key) {
++        case "I": return i18n("Minimize");
++        case "A": return full ? i18n("Exit full screen") : i18n("Full screen");
++        case "X": return i18n("Close");
++        case "F": return i18n("Keep above other windows");
++        case "B": return i18n("Keep below other windows");
++        case "S": return i18n("On all desktops");
++        case "E": return i18n("Hide from screen capture");
++        case "M": return i18n("Window menu");
++        case "N": return i18n("Settings");
++        case "H": return i18n("About");
++        case "move": return i18n("Move");
++        case "resize": return i18n("Resize");
++        default: return "";
++        }
++    }
++    function symbol(key) {
++        switch (key) {
++        case "I": return "window-minimize-symbolic";
++        case "A": return full ? "view-restore-symbolic" : "view-fullscreen-symbolic";
++        case "X": return "window-close-symbolic";
++        case "F": return "window-keep-above-symbolic";
++        case "B": return "window-keep-below-symbolic";
++        case "S": return actions?.pinned ? "window-unpin-symbolic" : "window-pin-symbolic";
++        case "E": return "view-hidden-symbolic";
++        case "M": return "camera-photo-symbolic";
++        case "N": return "application-menu-symbolic";
++        case "H": return "help-about-symbolic";
++        case "move": return "transform-move-symbolic";
++        case "resize": return "transform-scale-symbolic";
++        default: return "";
++        }
++    }
++    function active(key) {
++        return !!(key === "F" ? actions?.above : key === "B" ? actions?.below
++            : key === "S" ? actions?.pinned : key === "E" && actions?.excluded);
++    }
++    function perform(key, source) {
++        switch (key) {
++        case "I":
++            if (actions?.available) actions.invoke(key);
++            else windowHandle.showMinimized();
++            break;
++        case "A": windowHandle.toggleScreen(); break;
++        case "X": windowHandle.close(); break;
++        case "M": windowMenu.parent = source; windowMenu.open(); break;
++        case "H": windowHandle.openAbout(); break;
++        case "N": windowHandle.openSettings(); break;
++        default: actions?.invoke(key);
++        }
+     }
+ 
++    // Only empty space between the button groups can start a window drag.
+     MouseArea {
+-        anchors.fill: parent
+-        enabled: !root.full
+-        onDoubleClicked: root.maximizeOrRestore()
++        anchors.left: leftButtons.right
++        anchors.right: rightButtons.left
++        height: parent.height
++        onDoubleClicked: root.windowHandle.toggleScreen()
+         DragHandler {
+             target: null
++            enabled: !root.full
+             onActiveChanged: if (active) root.windowHandle.startSystemMove()
+         }
+     }
+@@ -37,26 +95,32 @@ Item {
+         required property string order
+         height: parent.height
+         Repeater {
+-            model: parent.order.replace(/[^IAX]/g, "").split("")
++            model: root.layout(parent.order)
+             delegate: QQC2.ToolButton {
++                id: button
+                 required property string modelData
+-                readonly property bool restore: root.maximized || root.full
+-                objectName: modelData === "I" ? "minimizeWindow" : modelData === "A" ? "maximizeWindow" : "closeWindow"
+-                width: root.buttonWidth
++                objectName: modelData === "I" ? "minimizeWindow" : modelData === "A" ? "maximizeWindow"
++                    : modelData === "X" ? "closeWindow" : "windowButton" + modelData
++                width: root.buttonWidth * (modelData === "_" ? 0.5 : 1)
+                 height: parent.height
++                opacity: modelData === "_" ? 0 : 1
++                enabled: modelData !== "_" && (!"FBSE".includes(modelData) || !!root.actions?.available)
+                 display: QQC2.AbstractButton.IconOnly
+-                icon.name: modelData === "I" ? "window-minimize-symbolic" : modelData === "X" ? "window-close-symbolic"
+-                    : restore ? "window-restore-symbolic" : "window-maximize-symbolic"
+-                text: modelData === "I" ? i18n("Minimize") : modelData === "X" ? i18n("Close")
+-                    : restore ? i18n("Restore") : i18n("Maximize")
++                icon.name: root.symbol(modelData)
++                text: root.label(modelData)
++                checked: root.active(modelData)
++                down: touch.pressed || pressed
+                 Accessible.name: text
+-                QQC2.ToolTip.visible: hovered || visualFocus
++                Accessible.ignored: modelData === "_"
++                QQC2.ToolTip.visible: (hovered || visualFocus) && !touch.pressed
+                 QQC2.ToolTip.text: text
+                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+-                onClicked: {
+-                    if (modelData === "I") root.windowHandle.showMinimized();
+-                    else if (modelData === "A") root.maximizeOrRestore();
+-                    else root.windowHandle.close();
++                onClicked: root.perform(modelData, button)
++                MouseArea {
++                    id: touch
++                    anchors.fill: parent
++                    preventStealing: true
++                    onClicked: root.perform(button.modelData, button)
+                 }
+             }
+         }
+@@ -71,4 +135,23 @@ Item {
+         anchors.right: parent.right
+         order: windowButtonsRight
+     }
++
++    CameraMenu {
++        id: windowMenu
++        preview: root.preview
++        Repeater {
++            model: ["move", "resize", "I", "A", "F", "B", "S", "E", "X"]
++            CameraMenuItem {
++                required property string modelData
++                visible: "IAX".includes(modelData) || (!!root.actions?.available
++                    && (modelData !== "S" || root.actions.multipleDesktops)
++                    && (!root.full || (modelData !== "move" && modelData !== "resize")))
++                height: visible ? implicitHeight : 0
++                text: root.label(modelData)
++                icon.name: root.symbol(modelData)
++                checked: root.active(modelData)
++                onTriggered: root.perform(modelData, null)
++            }
++        }
++    }
+ }
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 11760f7..e74076d 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -38,6 +38,10 @@ QQC2.Popup {
+     property Component detail: null
+     property string section: ""
+     property var selectedRow: null
++    function openAbout() {
++        open();
++        show(infoRow, aboutPage);
++    }
+     function show(row, page) {
+         selectedRow = row;
+         section = row.text;
+diff --git a/src/contents/ui/WindowActions.qml b/src/contents/ui/WindowActions.qml
+new file mode 100644
+index 0000000..56875c1
+--- /dev/null
++++ b/src/contents/ui/WindowActions.qml
+@@ -0,0 +1,50 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import org.kde.taskmanager as Tasks
++
++Item {
++    id: actions
++    property QtObject cameraWindow
++    readonly property bool available: !!cameraWindow
++    readonly property bool above: cameraWindow?.model.IsKeepAbove ?? false
++    readonly property bool below: cameraWindow?.model.IsKeepBelow ?? false
++    readonly property bool pinned: cameraWindow?.model.IsOnAllVirtualDesktops ?? false
++    readonly property bool excluded: cameraWindow?.model.IsExcludedFromCapture ?? false
++    readonly property bool multipleDesktops: desktops.numberOfDesktops > 1
++
++    Tasks.VirtualDesktopInfo { id: desktops }
++    Tasks.TasksModel {
++        id: tasks
++        groupMode: Tasks.TasksModel.GroupDisabled
++        sortMode: Tasks.TasksModel.SortDisabled
++    }
++    Instantiator {
++        model: tasks
++        delegate: QtObject {
++            id: entry
++            required property int index
++            required property var model
++            readonly property bool ours: model.IsWindow && !model.SkipTaskbar && Number(model.AppPid) === cameraProcessId
++            onOursChanged: {
++                if (ours) actions.cameraWindow = entry;
++                else if (actions.cameraWindow === entry) actions.cameraWindow = null;
++            }
++        }
++    }
++
++    function invoke(key) {
++        // Never send a shortcut to whichever application happens to be active.
++        const target = cameraWindow;
++        if (!target?.ours || target.index < 0) return;
++        const index = tasks.makeModelIndex(target.index);
++        switch (key) {
++        case "I": if (!target.model.IsMinimized) tasks.requestToggleMinimized(index); break;
++        case "F": tasks.requestToggleKeepAbove(index); break;
++        case "B": tasks.requestToggleKeepBelow(index); break;
++        case "S": tasks.requestVirtualDesktops(index, pinned ? [desktops.currentDesktop] : []); break;
++        case "E": tasks.requestToggleExcludeFromCapture(index); break;
++        case "move": tasks.requestMove(index); break;
++        case "resize": tasks.requestResize(index); break;
++        }
++    }
++}
+diff --git a/src/contents/ui/ZoomControl.qml b/src/contents/ui/ZoomControl.qml
+index 9d425be..18ae82e 100644
+--- a/src/contents/ui/ZoomControl.qml
++++ b/src/contents/ui/ZoomControl.qml
+@@ -3,10 +3,13 @@
+ import QtQuick
+ import QtQuick.Controls as QQC2
+ import QtQuick.Layouts
++import QtQuick.Templates as T
++import "camera"
+ import org.kde.kirigami as Kirigami
+ 
+ ColumnLayout {
+     id: root
++    property Item preview
+     required property real currentZoom
+     required property bool front
+     required property bool wide
+@@ -23,6 +26,7 @@ ColumnLayout {
+     }
+     function resetControls() {
+         cancelAnimation();
++        pointer.cancel();
+         fine = false;
+     }
+     onVisibleChanged: if (!visible) resetControls()
+@@ -54,89 +58,198 @@ ColumnLayout {
+         Keys.onEscapePressed: root.fine = false
+     }
+ 
+-    Kirigami.NavigationTabBar {
++    Item {
+         id: presets
+         objectName: "zoomTabs"
+         Layout.alignment: Qt.AlignHCenter
+-        Layout.preferredWidth: Math.min(root.width, root.diameter * 1.32 * (root.front ? 2 : 4) + padding * 2)
+-        Layout.preferredHeight: root.diameter + padding * 2
+-        Kirigami.Theme.inherit: true
+-        padding: Kirigami.Units.smallSpacing
+-        spacing: 0
+-        background: Rectangle {
+-            radius: Kirigami.Units.cornerRadius + presets.padding
+-            color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.9)
+-            border.width: 1
+-            border.color: Qt.alpha(Kirigami.Theme.textColor, 0.22)
++        Layout.preferredWidth: root.width
++        Layout.preferredHeight: root.diameter + Kirigami.Units.smallSpacing
++        readonly property int count: root.front ? 2 : 4
++        readonly property int currentIndex: root.front ? (root.wide ? 1 : 0) : root.closest - 1
++        readonly property int direction: Qt.application.layoutDirection === Qt.RightToLeft ? -1 : 1
++        readonly property real compactWidth: Math.min(width, count * root.diameter * 1.12 + 6)
++        readonly property real wideWidth: Math.min(width, root.diameter * 8)
++        readonly property real span: Math.max(1, wideWidth - root.diameter - 8)
++        readonly property real pitch: (glass.width - root.diameter - 8) / (count - 1)
++        property real expansion: pointer.dragging ? 1 : 0
++        Behavior on expansion {
++            NumberAnimation { duration: Math.min(155, Kirigami.Units.longDuration); easing.type: Easing.OutCubic }
+         }
+ 
+-        // The tab group can include the Repeater itself on some Kirigami versions.
+-        tabGroup.buttons: contentItem.children.filter(item => item instanceof Kirigami.NavigationTabButton)
+-        // Keyboard and wheel navigation can check a tab without emitting clicked.
+-        onCurrentIndexChanged: Qt.callLater(applyNavigation)
+-        function applyNavigation() {
+-            const tab = tabGroup.checkedButton;
+-            if (visible && enabled && tab && !tab.selected && !travel.running && !drag.active)
+-                tab.selectPreset();
++        function center(index) {
++            return width / 2 + direction * (index - (count - 1) / 2) * pitch;
+         }
++        function previousTab() { if (currentIndex > 0) select(currentIndex - 1); }
++        function nextTab() { if (currentIndex < count - 1) select(currentIndex + 1); }
++        function select(index) {
++            if (!root.enabled || !root.visible || index < 0 || index >= count) return;
++            if (root.front) {
++                root.framingRequested(index === 1);
++                return;
++            }
++            travel.stop();
++            if (Math.abs(root.currentZoom - index - 1) < 0.001) {
++                root.fine = !root.fine;
++                return;
++            }
++            root.fine = false;
++            travel.from = root.currentZoom;
++            travel.to = index + 1;
++            travel.start();
++        }
++        Keys.onLeftPressed: direction > 0 ? previousTab() : nextTab()
++        Keys.onRightPressed: direction > 0 ? nextTab() : previousTab()
++        LayoutMirroring.enabled: false
++        LayoutMirroring.childrenInherit: true
+ 
+-        component Preset: Kirigami.NavigationTabButton {
+-            id: preset
+-            required property int index
+-            readonly property bool selected: root.front ? root.wide === (index === 1) : root.closest === index + 1
+-            objectName: root.front ? (index === 0 ? "normalAngle" : "wideAngle") : "zoom" + (index + 1)
+-            Layout.fillWidth: true
+-            Layout.preferredWidth: root.diameter * 1.32
+-            Layout.preferredHeight: root.diameter
+-            Kirigami.Theme.inherit: true
+-            checked: selected
+-            display: root.front ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextOnly
+-            icon.name: root.front ? (index === 0 ? "user-identity-symbolic" : "system-users-symbolic") : ""
+-            icon.width: Kirigami.Units.iconSizes.smallMedium
+-            icon.height: Kirigami.Units.iconSizes.smallMedium
+-            text: root.front ? (index === 0 ? i18nc("front camera framing", "Normal") : i18nc("front camera framing", "Wide angle"))
+-                : i18nc("Zoom factor", "%1×", selected && Math.abs(root.currentZoom - index - 1) >= 0.05
+-                    ? Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 1) : index + 1)
+-            Accessible.name: text
+-            QQC2.ToolTip.visible: !root.front && (hovered || visualFocus)
+-            QQC2.ToolTip.text: root.front ? text : i18n("Drag to zoom")
+-            onClicked: selectPreset()
+-            function selectPreset() {
+-                if (root.front) {
+-                    root.framingRequested(index === 1);
+-                    return;
+-                }
+-                if (drag.active) return;
+-                travel.stop();
+-                if (Math.abs(root.currentZoom - index - 1) < 0.01) {
+-                    root.fine = !root.fine;
+-                    return;
++        ControlStrip {
++            id: glass
++            objectName: "zoomGlass"
++            anchors.centerIn: parent
++            width: presets.compactWidth + (presets.wideWidth - presets.compactWidth) * presets.expansion
++            height: parent.height
++            floating: true
++            preview: root.preview
++            textureWidth: root.front ? presets.compactWidth : presets.wideWidth
++            cornerRadius: height / 2
++            Rectangle {
++                anchors.fill: parent
++                radius: height / 2
++                color: "transparent"
++                border.color: Qt.rgba(1, 1, 1, 0.23)
++            }
++        }
++
++        // Five subdivisions per interval. The marker itself moves continuously.
++        Item {
++            objectName: "zoomScale"
++            anchors.fill: parent
++            opacity: presets.expansion
++            visible: !root.front && opacity > 0
++            Repeater {
++                model: 12
++                Rectangle {
++                    required property int index
++                    readonly property int interval: Math.floor(index / 4)
++                    readonly property real step: index % 4 + 1
++                    x: presets.center(interval) + presets.direction * (root.diameter / 2
++                        + step * (presets.pitch - root.diameter) / 5) - width / 2
++                    anchors.verticalCenter: parent.verticalCenter
++                    width: 3
++                    height: width
++                    radius: width / 2
++                    color: Qt.rgba(1, 1, 1, 0.65)
+                 }
+-                travel.from = root.currentZoom;
+-                travel.to = index + 1;
+-                travel.start();
+             }
+-            onPressAndHold: if (!root.front) root.fine = true
++            Rectangle {
++                x: presets.center(root.currentZoom - 1) - width / 2
++                y: parent.height - Kirigami.Units.mediumSpacing - height / 2
++                width: 5
++                height: width
++                radius: width / 2
++                color: "white"
++            }
+         }
++
+         Repeater {
+-            model: root.front ? 2 : 4
+-            delegate: Preset {}
++            model: presets.count
++            delegate: T.ToolButton {
++                id: preset
++                required property int index
++                readonly property bool selected: presets.currentIndex === index
++                objectName: root.front ? (index === 0 ? "normalAngle" : "wideAngle") : "zoom" + (index + 1)
++                width: root.diameter
++                height: parent.height
++                x: presets.center(index) - width / 2
++                checked: selected
++                display: root.front ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextOnly
++                icon.name: root.front ? (index === 0 ? "user-identity-symbolic" : "system-users-symbolic") : ""
++                text: root.front ? (index === 0 ? i18nc("front camera framing", "Normal") : i18nc("front camera framing", "Wide angle"))
++                    : i18nc("Zoom factor", "%1×", selected && Math.abs(root.currentZoom - index - 1) >= 0.05
++                        ? Number(root.currentZoom).toLocaleString(Qt.locale(), "f", 1) : index + 1)
++                Accessible.name: text
++                Accessible.role: Accessible.RadioButton
++                Accessible.checked: selected
++                onClicked: presets.select(index)
++                background: Rectangle {
++                    anchors.centerIn: parent
++                    width: root.diameter - Kirigami.Units.smallSpacing
++                    height: width
++                    radius: width / 2
++                    color: preset.selected ? Qt.rgba(1, 1, 1, 0.19) : "transparent"
++                    border.width: preset.visualFocus ? 2 : 0
++                    border.color: Kirigami.Theme.focusColor
++                }
++                contentItem: Item {
++                    Text {
++                        anchors.centerIn: parent
++                        visible: !root.front
++                        text: preset.text
++                        color: "white"
++                        font.weight: preset.selected ? Font.Bold : Font.Medium
++                        font.pointSize: Kirigami.Theme.defaultFont.pointSize
++                    }
++                    Kirigami.Icon {
++                        anchors.centerIn: parent
++                        visible: root.front
++                        source: preset.icon.name
++                        width: Kirigami.Units.iconSizes.smallMedium
++                        height: width
++                        color: "white"
++                        isMask: true
++                    }
++                }
++            }
+         }
+ 
+-        DragHandler {
+-            id: drag
+-            enabled: !root.front
+-            target: null
+-            yAxis.enabled: false
+-            property real startZoom
+-            onActiveChanged: if (active) {
++        MouseArea {
++            id: pointer
++            anchors.centerIn: parent
++            width: glass.width
++            height: presets.height
++            preventStealing: true
++            property bool dragging: false
++            property bool interrupted: false
++            property real initialX
++            property real initialZoom
++            property int tapped: -1
++            function cancel() { dragging = false; tapped = -1; }
++            function track(x) {
++                if (tapped < 0 || root.front) return;
++                // Always use the stationary parent, even as the pill expands.
++                const dx = presets.direction * (mapToItem(presets, x, 0).x - initialX);
++                if (!dragging && Math.abs(dx) < Math.min(7, Qt.styleHints.startDragDistance)) return;
++                root.fine = false;
++                dragging = true;
++                root.zoomTo(Math.max(1, Math.min(4, initialZoom + dx * 3 / presets.span)));
++            }
++            onPressed: mouse => {
++                interrupted = travel.running;
+                 root.cancelAnimation();
+-                startZoom = root.currentZoom;
++                initialX = mapToItem(presets, mouse.x, 0).x;
++                initialZoom = root.currentZoom;
++                tapped = Math.max(0, Math.min(presets.count - 1, Math.round(
++                    (initialX - presets.center(0)) * presets.direction / presets.pitch)));
++            }
++            onPositionChanged: mouse => { if (pressed) track(mouse.x); }
++            onReleased: mouse => {
++                track(mouse.x);
++                if (!dragging && tapped >= 0 && contains(Qt.point(mouse.x, mouse.y))
++                    && !(interrupted && Math.abs(initialZoom - tapped - 1) < 0.001)) {
++                    presets.select(tapped);
++                }
++                cancel();
++            }
++            onCanceled: cancel()
++            onPressAndHold: {
++                if (!root.front && !dragging) {
++                    root.fine = true;
++                    cancel();
++                }
+             }
+-            onActiveTranslationChanged: if (active) {
+-                const dx = Qt.application.layoutDirection === Qt.RightToLeft ? -activeTranslation.x : activeTranslation.x;
+-                const next = startZoom + dx * 4 / presets.width;
+-                root.zoomTo(Math.max(1, Math.min(4, Math.round(next * 20) / 20)));
++            onWheel: wheel => {
++                if (wheel.angleDelta.y > 0) presets.nextTab();
++                else if (wheel.angleDelta.y < 0) presets.previousTab();
+             }
+         }
+     }
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index c3fbb6b..e93e347 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -119,6 +119,7 @@ Rectangle {
+ 
+     CameraWindowBar {
+         id: windowBar
++        preview: root.stripPreview
+         width: parent.width
+         height: Kirigami.Units.gridUnit * 2.5 + Kirigami.Units.smallSpacing * 2
+         Kirigami.Theme.inherit: false
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index da741c8..efa66e2 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -474,6 +474,7 @@ Kirigami.Page {
+         // Header controls
+         CameraExtraControls {
+             id: cameraExtraControls
++            z: 2
+             stripPreview: root.controlPreview
+             sideInset: controlContainer.rail
+             timerDuration: root.captureController.captureTimerDuration
+@@ -559,6 +560,8 @@ Kirigami.Page {
+ 
+         ZoomControl {
+             id: zoomControls
++            z: 2
++            preview: root.controlPreview
+             anchors.bottom: parent.bottom
+             anchors.bottomMargin: controlContainer.footer + Kirigami.Units.mediumSpacing
+             anchors.horizontalCenter: parent.horizontalCenter
+diff --git a/src/contents/ui/camera/ControlStrip.qml b/src/contents/ui/camera/ControlStrip.qml
+index 2ad0940..c074e52 100644
+--- a/src/contents/ui/camera/ControlStrip.qml
++++ b/src/contents/ui/camera/ControlStrip.qml
+@@ -9,6 +9,8 @@ Item {
+     property bool lowerEdge: false
+     property T.Popup panel
+     property real cornerRadius: 0
++    property real textureWidth: width
++    property bool floating: false
+     property color tint: "#11161b"
+     clip: true
+ 
+@@ -16,7 +18,7 @@ Item {
+     // blur kernel sees real neighbours at the inner edge of either strip.
+     Loader {
+         id: effect
+-        readonly property int overscan: strip.panel ? 0 : Math.max(0, Math.min(48, (strip.preview?.height ?? 0) - strip.height))
++        readonly property int overscan: strip.panel || strip.floating ? 0 : Math.max(0, Math.min(48, (strip.preview?.height ?? 0) - strip.height))
+         y: strip.lowerEdge ? -overscan : 0
+         width: strip.width
+         height: strip.height + overscan
+@@ -25,7 +27,7 @@ Item {
+             && Qt.application.state === Qt.ApplicationActive
+         sourceComponent: Item {
+             id: small
+-            readonly property int columns: Math.max(1, Math.ceil(width / 5))
++            readonly property int columns: Math.max(1, Math.ceil(strip.textureWidth / 5))
+             readonly property int rows: Math.max(1, Math.ceil(height / 5))
+             ShaderEffectSource {
+                 id: pixels
+@@ -52,9 +54,10 @@ Item {
+                 id: mask
+                 visible: false
+                 layer.enabled: strip.cornerRadius > 0
+-                width: small.columns
+-                height: small.rows
+-                radius: strip.cornerRadius * width / small.width
++                width: small.width
++                height: small.height
++                layer.textureSize: strip.floating ? Qt.size(small.columns * 2, small.rows * 2) : Qt.size(small.columns, small.rows)
++                radius: strip.cornerRadius
+             }
+             MultiEffect {
+                 source: pixels
+@@ -84,7 +87,7 @@ Item {
+     }
+ 
+     Rectangle {
+-        visible: !strip.panel
++        visible: !strip.panel && !strip.floating
+         width: parent.width
+         height: 1
+         y: strip.lowerEdge ? 0 : parent.height - height
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 19e2eea..62aed00 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -17,6 +17,19 @@ Kirigami.ApplicationWindow {
+     id: root
+ 
+     flags: CameraSettings.customTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
++    color: CameraSettings.customTitleBar ? "transparent" : Kirigami.Theme.backgroundColor
++    readonly property var windowActions: actions.item
++    Loader {
++        id: actions
++        active: CameraSettings.customTitleBar && Qt.platform.os === "linux"
++        source: "WindowActions.qml"
++    }
++    WindowCorners {
++        parent: root.contentItem
++        anchors.fill: parent
++        z: 10000
++        radius: CameraSettings.customTitleBar && roundedWindowCorners ? Kirigami.Units.cornerRadius * 2 : 0
++    }
+     property bool wasMaximized: false
+     function toggleScreen() {
+         if (visibility === Window.FullScreen) {
+@@ -38,6 +51,9 @@ Kirigami.ApplicationWindow {
+         camera: mainCamera
+     }
+ 
++    function openAbout() {
++        settingsDialog.openAbout();
++    }
+     function openSettings() {
+         settingsDialog.open();
+     }
+diff --git a/src/main.cpp b/src/main.cpp
+index b6bc5ed..2751314 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -17,6 +17,8 @@
+ 
+ #include "plasmacamera.h"
+ #include "cameraroll.h"
++#include "windowcorners.h"
++#include <QQuickWindow>
+ #include "plasmacameramanager.h"
+ #include "plasmacamera/cameraflash.h"
+ #include "plasmacamera/rearsensors.h"
+@@ -175,17 +177,28 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     engine.addImageProvider(QStringLiteral("capturethumb"), new CaptureThumbnail);
+ 
+     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
++    QQuickWindow::setDefaultAlphaBuffer(true);
++    qmlRegisterType<WindowCorners>(URI, 1, 0, "WindowCorners");
++    engine.rootContext()->setContextProperty(QStringLiteral("cameraProcessId"), int(QCoreApplication::applicationPid()));
+     const auto kwin = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
++    const auto breeze = KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals);
+     const auto watcher = KConfigWatcher::create(kwin);
+-    const auto updateButtons = [&engine, kwin]() {
++    const auto styleWatcher = KConfigWatcher::create(breeze);
++    const auto updateButtons = [&engine, kwin, breeze]() {
+         const KConfigGroup decoration(kwin, QStringLiteral("org.kde.kdecoration2"));
+-        engine.rootContext()->setContextProperty(QStringLiteral("windowButtonsLeft"),
+-            decoration.readEntry("ButtonsOnLeft", QStringLiteral("MSE")));
+-        engine.rootContext()->setContextProperty(QStringLiteral("windowButtonsRight"),
+-            decoration.readEntry("ButtonsOnRight", QStringLiteral("HIAX")));
++        const auto left = decoration.readEntry("ButtonsOnLeft", QStringLiteral("MSE"));
++        const auto right = decoration.readEntry("ButtonsOnRight", QStringLiteral("HIAX"));
++        auto *context = engine.rootContext();
++        context->setContextProperty(QStringLiteral("windowButtonsLeft"), left);
++        context->setContextProperty(QStringLiteral("windowButtonsRight"), right);
++        context->setContextProperty(QStringLiteral("showCaptureButton"),
++            decoration.readEntry("AlwaysShowExcludeFromCapture", false) || (left.contains(u'E') && left != QStringLiteral("MSE")) || right.contains(u'E'));
++        context->setContextProperty(QStringLiteral("roundedWindowCorners"),
++            KConfigGroup(breeze, QStringLiteral("Common")).readEntry("RoundedCorners", true));
+     };
+     updateButtons();
+     QObject::connect(watcher.data(), &KConfigWatcher::configChanged, &engine, updateButtons);
++    QObject::connect(styleWatcher.data(), &KConfigWatcher::configChanged, &engine, updateButtons);
+     engine.load(QUrl(QStringLiteral("qrc:///main.qml")));
+ 
+     if (engine.rootObjects().isEmpty()) {
+diff --git a/src/resources.qrc b/src/resources.qrc
+index d77254d..6fee081 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -25,6 +25,7 @@
+         <file alias="camera/SelfieFillLight.qml">contents/ui/camera/SelfieFillLight.qml</file>
+         <file alias="camera/PreviewArea.qml">contents/ui/camera/PreviewArea.qml</file>
+         <file alias="camera/GalleryPage.qml">contents/ui/camera/GalleryPage.qml</file>
++        <file alias="WindowActions.qml">contents/ui/WindowActions.qml</file>
+         <file alias="CameraWindowBar.qml">contents/ui/CameraWindowBar.qml</file>
+         <file alias="camera/VideoProfileDialog.qml">contents/ui/camera/VideoProfileDialog.qml</file>
+         <file alias="camera/TimerSelectStrip.qml">contents/ui/camera/TimerSelectStrip.qml</file>
+diff --git a/src/windowcorners.h b/src/windowcorners.h
+new file mode 100644
+index 0000000..f596287
+--- /dev/null
++++ b/src/windowcorners.h
+@@ -0,0 +1,85 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QQuickItem>
++#include <QSGFlatColorMaterial>
++#include <QSGGeometryNode>
++#include <algorithm>
++#include <cmath>
++#include <numbers>
++
++// Erase only the four small regions outside the arcs. A layer-based mask
++// would copy the whole live viewfinder into a second full-size texture.
++class WindowCorners : public QQuickItem
++{
++    Q_OBJECT
++    Q_PROPERTY(qreal radius READ radius WRITE setRadius NOTIFY radiusChanged)
++
++public:
++    explicit WindowCorners(QQuickItem *parent = nullptr) : QQuickItem(parent)
++    {
++        setFlag(ItemHasContents);
++    }
++
++    qreal radius() const { return m_radius; }
++    void setRadius(qreal value)
++    {
++        if (m_radius == value) return;
++        m_radius = value;
++        Q_EMIT radiusChanged();
++        update();
++    }
++
++Q_SIGNALS:
++    void radiusChanged();
++
++protected:
++    void geometryChange(const QRectF &rect, const QRectF &oldRect) override
++    {
++        QQuickItem::geometryChange(rect, oldRect);
++        if (rect.size() != oldRect.size()) update();
++    }
++
++    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override
++    {
++        const qreal r = std::min({m_radius, width() / 2, height() / 2});
++        if (r <= 0) {
++            delete oldNode;
++            return nullptr;
++        }
++        constexpr int steps = 12;
++        auto *node = static_cast<QSGGeometryNode *>(oldNode);
++        if (!node) {
++            node = new QSGGeometryNode;
++            auto *geometry = new QSGGeometry(QSGGeometry::defaultAttributes_Point2D(), 4 * steps * 3);
++            geometry->setDrawingMode(QSGGeometry::DrawTriangles);
++            node->setGeometry(geometry);
++            node->setFlag(QSGNode::OwnsGeometry);
++            auto *clear = new QSGFlatColorMaterial;
++            clear->setColor(Qt::transparent);
++            clear->setFlag(QSGMaterial::Blending, false);
++            node->setMaterial(clear);
++            node->setFlag(QSGNode::OwnsMaterial);
++        }
++        auto *v = node->geometry()->vertexDataAsPoint2D();
++        for (int corner = 0; corner < 4; ++corner) {
++            const auto point = [&](qreal x, qreal y) {
++                (v++)->set(corner & 1 ? width() - x : x, corner & 2 ? height() - y : y);
++            };
++            qreal x = 0, y = r;
++            for (int i = 1; i <= steps; ++i) {
++                point(0, 0);
++                point(x, y);
++                const qreal a = i * (std::numbers::pi / (2 * steps));
++                x = r * (1 - std::cos(a));
++                y = r * (1 - std::sin(a));
++                point(x, y);
++            }
++        }
++        node->markDirty(QSGNode::DirtyGeometry);
++        return node;
++    }
++
++private:
++    qreal m_radius = 0;
++};
+diff --git a/tests/qml/tst_zoomcontrol.qml b/tests/qml/tst_zoomcontrol.qml
+index f6a6326..688c1e3 100644
+--- a/tests/qml/tst_zoomcontrol.qml
++++ b/tests/qml/tst_zoomcontrol.qml
+@@ -69,6 +69,46 @@ TestCase {
+         tryCompare(control, "currentZoom", 1);
+     }
+ 
++    function test_continuousDragAndCollapse() {
++        const tabs = findChild(control, "zoomTabs");
++        const glass = findChild(control, "zoomGlass");
++        const scale = findChild(control, "zoomScale");
++        tryCompare(tabs, "expansion", 0);
++        const width = glass.width;
++        const x = tabs.center(0);
++        const y = tabs.height / 2;
++        const dx = tabs.direction;
++        mousePress(tabs, x, y);
++        mouseMove(tabs, x + dx * 45, y, 20);
++        tryCompare(tabs, "expansion", 1);
++        verify(glass.width > width && scale.visible);
++        const atRest = control.currentZoom;
++        verify(Math.abs(atRest - 1 - 135 / tabs.span) < 0.001);
++        mouseMove(tabs, x + dx * 46, y, 10);
++        verify(control.currentZoom > atRest && control.currentZoom < atRest + 0.05);
++        const end = control.currentZoom;
++        mouseRelease(tabs, x + dx * 46, y);
++        tryCompare(tabs, "expansion", 0);
++        compare(glass.width, width);
++        compare(control.currentZoom, end);
++        verify(!scale.visible && !control.fine);
++    }
++
++    function test_cancelDragOnDisable() {
++        const tabs = findChild(control, "zoomTabs");
++        const x = tabs.center(1);
++        const y = tabs.height / 2;
++        mousePress(tabs, x, y);
++        mouseMove(tabs, x + tabs.direction * 42, y, 10);
++        tryCompare(tabs, "expansion", 1);
++        const end = control.currentZoom;
++        control.enabled = false;
++        mouseRelease(tabs, x, y);
++        tryCompare(tabs, "expansion", 0);
++        control.enabled = true;
++        compare(control.currentZoom, end);
++    }
++
+     function test_frontOnlyFraming() {
+         mouseClick(findChild(control, "zoom4"));
+         control.front = true;

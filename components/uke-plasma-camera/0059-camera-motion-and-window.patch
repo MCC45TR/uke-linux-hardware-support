@@ -1,0 +1,1317 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 27db5c8..6f2173c 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.32.0" date="2026-12-23">
++      <description>
++        <p>Choose in-app window controls and full screen, switch selfie framing with icons, and pull down a photo to return to the camera. Supported tablets can use factory colour and shading data and gyroscope-assisted video stabilization.</p>
++      </description>
++    </release>
+     <release version="1.31.0" date="2026-12-23">
+       <description>
+         <p>Camera now softens the full width of the top and bottom bars by default. The lower bar includes the shutter in portrait layouts. Browse and adjust settings in one panel without leaving the viewfinder.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 193d4b4..d0af31e 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -866,3 +866,21 @@ msgstr "Fotoğraf kalitesi"
+ #: src/contents/ui/SettingsDialog.qml
+ msgid "JPEG quality"
+ msgstr "JPEG kalitesi"
++
++msgid "Use in-app window controls"
++msgstr "Pencere düğmelerini uygulama içinde göster"
++
++msgid "Minimize"
++msgstr "Simge durumuna küçült"
++
++msgid "Full screen"
++msgstr "Tam ekran"
++
++msgid "Exit full screen"
++msgstr "Tam ekrandan çık"
++
++msgid "Factory white balance (D50)"
++msgstr "Fabrika beyaz dengesi (D50)"
++
++msgid "Factory white balance is unavailable."
++msgstr "Fabrika beyaz dengesi kullanılamıyor."
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index fa8536d..b36dd80 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -136,6 +136,7 @@ if(UNIX AND NOT ANDROID)
+ endif()
+ 
+ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
++    target_sources(plasma-camera PRIVATE plasmacamera/recordinggyro.cpp meeting/eis-motion-reference/gyro-scan.cpp)
+     add_subdirectory(meeting)
+ endif()
+ 
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 90bb68e..2346d3f 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -37,6 +37,7 @@
+             <default>false</default>
+         </entry>
+         <entry key="blurControls" type="Bool"><default>true</default></entry>
++        <entry key="customTitleBar" type="Bool"><default>false</default></entry>
+         <entry key="fitPreview" type="Bool"><default>true</default></entry>
+         <entry key="frameAspectPreset" type="Int">
+             <default>0</default>
+diff --git a/src/contents/ui/CameraWindowBar.qml b/src/contents/ui/CameraWindowBar.qml
+new file mode 100644
+index 0000000..64370a2
+--- /dev/null
++++ b/src/contents/ui/CameraWindowBar.qml
+@@ -0,0 +1,80 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Layouts
++import org.kde.kirigami as Kirigami
++
++QQC2.ToolBar {
++    id: root
++    required property Window windowHandle
++    readonly property bool full: windowHandle.visibility === Window.FullScreen
++    property bool wasMaximized: false
++    implicitHeight: visible ? Kirigami.Units.gridUnit * 2.35 : 0
++
++    function toggleScreen() {
++        if (full) {
++            if (wasMaximized) windowHandle.showMaximized();
++            else windowHandle.showNormal();
++        } else {
++            wasMaximized = windowHandle.visibility === Window.Maximized;
++            windowHandle.showFullScreen();
++        }
++    }
++    Shortcut { sequence: "F11"; enabled: root.visible; onActivated: root.toggleScreen() }
++    component ActionButton: QQC2.ToolButton {
++        Layout.fillHeight: true
++        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
++        display: QQC2.AbstractButton.IconOnly
++        Accessible.name: text
++        QQC2.ToolTip.visible: hovered || visualFocus
++        QQC2.ToolTip.text: text
++    }
++    RowLayout {
++        anchors.fill: parent
++        spacing: 0
++        Item {
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++            Kirigami.Icon {
++                id: logo
++                anchors.verticalCenter: parent.verticalCenter
++                x: Kirigami.Units.mediumSpacing
++                source: "camera-photo-symbolic"
++                width: Kirigami.Units.iconSizes.smallMedium
++                height: width
++            }
++            QQC2.Label {
++                anchors.verticalCenter: parent.verticalCenter
++                anchors.left: logo.right
++                anchors.leftMargin: Kirigami.Units.smallSpacing
++                anchors.right: parent.right
++                text: root.windowHandle.title
++                elide: Text.ElideRight
++            }
++            DragHandler {
++                target: null
++                enabled: !root.full
++                onActiveChanged: if (active) root.windowHandle.startSystemMove()
++            }
++            TapHandler { onDoubleTapped: root.toggleScreen() }
++        }
++        ActionButton {
++            objectName: "minimizeWindow"
++            text: i18n("Minimize")
++            icon.name: "window-minimize-symbolic"
++            onClicked: root.windowHandle.showMinimized()
++        }
++        ActionButton {
++            objectName: "toggleFullScreen"
++            text: root.full ? i18n("Exit full screen") : i18n("Full screen")
++            icon.name: root.full ? "view-restore-symbolic" : "view-fullscreen-symbolic"
++            onClicked: root.toggleScreen()
++        }
++        ActionButton {
++            objectName: "closeWindow"
++            text: i18n("Close")
++            icon.name: "window-close-symbolic"
++            onClicked: root.windowHandle.close()
++        }
++    }
++}
+diff --git a/src/contents/ui/ProControlsForm.qml b/src/contents/ui/ProControlsForm.qml
+index 81c53d5..29875f8 100644
+--- a/src/contents/ui/ProControlsForm.qml
++++ b/src/contents/ui/ProControlsForm.qml
+@@ -68,6 +68,14 @@ Kirigami.FormLayout {
+         onActivated: index => root.camera.setProControl("gain", model[index] / 100, model[index] === 0)
+     }
+ 
++    QQC2.Button {
++        visible: root.camera.proControls.whiteBalanceRed !== undefined
++            && (root.selectedGroup === "" || root.selectedGroup === "whiteBalance")
++        enabled: root.camera.available && !root.camera.busy
++        text: i18n("Factory white balance (D50)")
++        onClicked: root.camera.applyFactoryBalance()
++    }
++
+     QQC2.Button {
+         visible: root.camera.proControls.whiteBalanceRed !== undefined
+             && (root.selectedGroup === "" || root.selectedGroup === "whiteBalance")
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index ef47980..7b27c4a 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -286,6 +286,17 @@ Basic.Popup {
+                             CameraSettings.save();
+                         }
+                     }
++                    RowButton {
++                        objectName: "titleBarToggle"
++                        text: i18n("Use in-app window controls")
++                        icon.name: "window-duplicate-symbolic"
++                        toggle: true
++                        selected: CameraSettings.customTitleBar
++                        onClicked: {
++                            CameraSettings.customTitleBar = !CameraSettings.customTitleBar;
++                            CameraSettings.save();
++                        }
++                    }
+                     RowButton {
+                         objectName: "blurToggle"
+                         text: i18n("Blur the preview behind controls")
+diff --git a/src/contents/ui/ZoomControl.qml b/src/contents/ui/ZoomControl.qml
+index 03ab0ff..a9d5a30 100644
+--- a/src/contents/ui/ZoomControl.qml
++++ b/src/contents/ui/ZoomControl.qml
+@@ -73,12 +73,12 @@ ColumnLayout {
+                     required property int index
+                     readonly property bool selected: root.front ? root.wide === (index === 1) : root.closest === index + 1
+                     objectName: root.front ? (index === 0 ? "normalAngle" : "wideAngle") : "zoom" + (index + 1)
+-                    width: root.front ? Math.min((root.width - 3 * Kirigami.Units.smallSpacing) / 2,
+-                        Math.max(root.diameter * 2, implicitContentWidth + 2 * Kirigami.Units.largeSpacing))
+-                        : root.diameter * 1.16
++                    width: root.diameter * 1.16
++                    scale: down ? 0.9 : (root.front && selected ? 1.04 : 1)
++                    Behavior on scale { NumberAnimation { duration: Math.min(130, Kirigami.Units.longDuration); easing.type: Easing.OutCubic } }
+                     height: root.diameter
+                     checked: selected
+-                    display: root.front ? QQC2.AbstractButton.TextBesideIcon : QQC2.AbstractButton.TextOnly
++                    display: root.front ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextOnly
+                     icon.name: root.front ? (index === 0 ? "user-identity-symbolic" : "system-users-symbolic") : ""
+                     icon.width: Kirigami.Units.iconSizes.smallMedium
+                     icon.height: Kirigami.Units.iconSizes.smallMedium
+@@ -104,6 +104,7 @@ ColumnLayout {
+                                 isMask: true
+                             }
+                             Text {
++                                visible: !root.front
+                                 anchors.verticalCenter: parent.verticalCenter
+                                 text: preset.text
+                                 color: preset.ink
+@@ -112,7 +113,7 @@ ColumnLayout {
+                         }
+                     }
+                     Accessible.name: text
+-                    QQC2.ToolTip.visible: hovered || visualFocus
++                    QQC2.ToolTip.visible: !root.front && (hovered || visualFocus)
+                     QQC2.ToolTip.text: root.front ? text : i18n("Drag to zoom")
+                     onClicked: {
+                         if (root.front) {
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index e3aea77..0730f77 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -71,7 +71,9 @@ Rectangle {
+         }
+     }
+ 
++    readonly property point previewCenter: Qt.point(recent.x + recent.width / 2, recent.y + recent.height / 2)
+     PreviewArea {
++        id: recent
+         objectName: "recentCapture"
+         x: root.shutterX - width / 2 - (root.side ? 0 : root.offset)
+         y: root.shutterY - height / 2 - (root.side ? root.offset : 0)
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index dd27e9c..ddd4180 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -382,6 +382,7 @@ Kirigami.Page {
+         z: 10
+         active: false
+         sourceComponent: GalleryPage {
++            thumbnailCenter: controlContainer.previewCenter
+             captureSession: root.captureSession
+             onReturnRequested: {
+                 gallery.active = false;
+@@ -419,7 +420,7 @@ Kirigami.Page {
+ 
+     Viewfinder {
+         id: viewfinder
+-        visible: gallery.status !== Loader.Ready
++        visible: gallery.status !== Loader.Ready || !gallery.item || gallery.item.reveal < 1
+         anchors.fill: parent
+         enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible
+             && !gallery.active && !videoProfileDialog.visible
+diff --git a/src/contents/ui/camera/GalleryPage.qml b/src/contents/ui/camera/GalleryPage.qml
+index 86c50b7..fee1da6 100644
+--- a/src/contents/ui/camera/GalleryPage.qml
++++ b/src/contents/ui/camera/GalleryPage.qml
+@@ -9,8 +9,38 @@ import org.kde.plasmacamera
+ 
+ Kirigami.Page {
+     id: root
++    objectName: "reviewPage"
+     required property PlasmaCameraManager captureSession
+     signal returnRequested()
++    property point thumbnailCenter: Qt.point(width / 2, height)
++    property real reveal: 0
++    property bool closing: false
++    opacity: Math.min(1, reveal * 2)
++    transform: Scale {
++        origin.x: root.thumbnailCenter.x
++        origin.y: root.thumbnailCenter.y
++        xScale: 0.075 + root.reveal * 0.925
++        yScale: xScale
++    }
++    function dismiss() {
++        if (closing || dialogOpen) return;
++        stopPlayback();
++        closing = true;
++        transitionTo(0);
++    }
++    function transitionTo(value: real) {
++        motion.stop();
++        motion.to = value;
++        motion.restart();
++    }
++    NumberAnimation {
++        id: motion
++        target: root
++        property: "reveal"
++        duration: Math.min(Kirigami.Units.veryLongDuration, root.closing ? 175 : 230)
++        easing.type: root.closing ? Easing.InOutCubic : Easing.OutCubic
++        onFinished: if (root.closing) root.returnRequested()
++    }
+     property bool overview: false
+     readonly property bool hasItem: viewer.count > 0 && viewer.currentIndex >= 0
+     readonly property var selected: viewer.count && hasItem ? roll.entry(viewer.currentIndex) : ({})
+@@ -23,7 +53,7 @@ Kirigami.Page {
+     function back() {
+         if (dialogOpen) return;
+         if (overview) overview = false;
+-        else returnRequested();
++        else dismiss();
+     }
+     function step(delta: int) {
+         if (!dialogOpen && !overview && hasItem)
+@@ -39,6 +69,7 @@ Kirigami.Page {
+     Component.onCompleted: {
+         forceActiveFocus();
+         roll.open(captureSession.recentCapture);
++        transitionTo(1);
+     }
+     Keys.onEscapePressed: back()
+     Keys.onLeftPressed: step(-1)
+@@ -65,7 +96,7 @@ Kirigami.Page {
+                 objectName: "returnButton"
+                 text: i18n("Return to camera")
+                 icon.name: "go-previous-symbolic"
+-                onClicked: root.returnRequested()
++                onClicked: root.dismiss()
+             }
+             Kirigami.Heading {
+                 Layout.fillWidth: true
+@@ -190,6 +221,30 @@ Kirigami.Page {
+             function pause() { if (movie.item) movie.item.pause(); }
+             onCurrentChanged: if (!current) factor = 1
+ 
++            DragHandler {
++                id: pull
++                objectName: "pullDownPhoto"
++                target: null
++                xAxis.enabled: false
++                enabled: media.current && media.photo && media.factor === 1 && !root.dialogOpen
++                    && !root.closing && !viewer.moving && !motion.running
++                property real startY: 0
++                property real distance: 0
++                onActiveChanged: {
++                    if (active) {
++                        startY = centroid.scenePressPosition.y;
++                        distance = 0;
++                    } else if (!root.closing && root.reveal < 1) {
++                        if (distance > Math.min(root.height * 0.18, Kirigami.Units.gridUnit * 8)) root.dismiss();
++                        else root.transitionTo(1);
++                    }
++                }
++                onCentroidChanged: {
++                    if (!active) return;
++                    distance = Math.max(0, centroid.scenePosition.y - startY);
++                    root.reveal = Math.max(0.16, 1 - distance / Math.max(1, root.height * 0.75));
++                }
++            }
+             Flickable {
+                 id: canvas
+                 anchors.fill: parent
+diff --git a/src/contents/ui/camera/Viewfinder.qml b/src/contents/ui/camera/Viewfinder.qml
+index baeeda6..18bdb63 100644
+--- a/src/contents/ui/camera/Viewfinder.qml
++++ b/src/contents/ui/camera/Viewfinder.qml
+@@ -41,6 +41,15 @@ Rectangle {
+         return Qt.rect((width - frameWidth * scale) / 2, (height - frameHeight * scale) / 2,
+                        frameWidth * scale, frameHeight * scale);
+     }
++    // Match the previous crop while waiting for the first wider frame.
++    // Animate only the image, never the controls or saved picture.
++    readonly property bool front: camera.frontCamera
++    property real framingZoom: front && (!camera.frontWideAngle || captureSession.frameNormalFraming) ? 4 / 3 : 1
++    Behavior on framingZoom {
++        enabled: root.front && root.visible
++        NumberAnimation { duration: Math.min(165, Kirigami.Units.longDuration); easing.type: Easing.OutCubic }
++    }
++    readonly property real framingScale: front && !captureSession.frameNormalFraming ? framingZoom : 1
+     property bool allowZoom: true
+     property bool fitPreview: true
+     signal pinchStarted()
+@@ -98,6 +107,7 @@ Rectangle {
+ 
+     VideoOutput {
+         id: viewfinder
++        scale: root.framingScale
+         fillMode: root.fitPreview ? VideoOutput.PreserveAspectFit : VideoOutput.PreserveAspectCrop
+ 
+         visible: root.camera.available && GraphicsInfo.api !== GraphicsInfo.Software
+@@ -310,6 +320,7 @@ Rectangle {
+     }
+ 
+     Loader {
++        scale: root.framingScale
+         x: root.pictureRect.x
+         y: root.pictureRect.y
+         width: root.pictureRect.width
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 3020a45..afb9c9e 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -16,6 +16,11 @@ import "camera"
+ Kirigami.ApplicationWindow {
+     id: root
+ 
++    flags: CameraSettings.customTitleBar ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
++    header: CameraWindowBar {
++        visible: CameraSettings.customTitleBar
++        windowHandle: root
++    }
+     minimumWidth: 350
+     title: i18n("Camera")
+ 
+diff --git a/src/meeting/CMakeLists.txt b/src/meeting/CMakeLists.txt
+index 65d85ee..3735156 100644
+--- a/src/meeting/CMakeLists.txt
++++ b/src/meeting/CMakeLists.txt
+@@ -35,6 +35,7 @@ target_link_libraries(uke-meeting-camera PRIVATE Qt6::Core PkgConfig::MEETING_PI
+ 
+ add_executable(uke-camera-gyro
+     meeting-gyro-broker.cpp
++    eis-motion-reference/gyro-scan.cpp
+     meeting-media-topology.cpp
+     eis-motion-reference/iio-gyro-lease.cpp
+ )
+diff --git a/src/meeting/camera-profile.h b/src/meeting/camera-profile.h
+new file mode 100644
+index 0000000..5b39baf
+--- /dev/null
++++ b/src/meeting/camera-profile.h
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include "../plasmacamera/factoryprofile.h"
++#include <filesystem>
++#include <string_view>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <fcntl.h>
++
++namespace factory
++{
++inline std::optional<Profile> fitted(bool rear)
++{
++    namespace fs = std::filesystem;
++    const std::string_view prefix = rear ? "uke-rear-calibration" : "uke-front-calibration";
++    const fs::path expected = rear
++        ? "/sys/firmware/devicetree/base/soc/i2c@ac15000/i2c-bus@1/camera@10"
++        : "/sys/firmware/devicetree/base/soc/qcom,qupv3_1_geni_se@8c0000/i2c@880000/eeprom@51";
++    std::error_code ec;
++    fs::path path;
++    for (fs::directory_iterator it("/sys/bus/nvmem/devices",ec), end; !ec && it!=end; it.increment(ec)) {
++        const auto name = it->path().filename().string();
++        if (!name.starts_with(prefix)) continue;
++        if (!path.empty() || name.size() == prefix.size()
++            || name.find_first_not_of("0123456789",prefix.size()) != std::string::npos) return {};
++        if (fs::canonical(it->path() / "of_node",ec) != expected || ec) return {};
++        path = it->path() / "nvmem";
++    }
++    if (ec || path.empty()) return {};
++    const int fd = open(path.c_str(),O_CLOEXEC|O_RDONLY|O_NOFOLLOW);
++    if (fd < 0) return {};
++    struct stat st{};
++    std::array<std::uint8_t,4814> buffer{};
++    const std::size_t length = rear ? buffer.size() : 1870U;
++    const bool safe = !fstat(fd,&st) && S_ISREG(st.st_mode) && (st.st_mode & 0777) == 0400
++        && st.st_uid == 0 && st.st_size == (rear ? 8100 : 8192);
++    std::size_t offset = 0;
++    while (safe && offset<length) {
++        const auto n = read(fd,buffer.data()+offset,length-offset);
++        if (n<=0) break;
++        offset += n;
++    }
++    close(fd);
++    if (offset!=length) return {};
++    return decode({buffer.data(),length},rear);
++}
++}
+diff --git a/src/meeting/meeting-gyro-broker.cpp b/src/meeting/meeting-gyro-broker.cpp
+index 119a78e..dfc23a4 100644
+--- a/src/meeting/meeting-gyro-broker.cpp
++++ b/src/meeting/meeting-gyro-broker.cpp
+@@ -5,6 +5,10 @@
+ #include "eis-tuning.h"
+ #include "version.h"
+ #include "flicker-probe.h"
++#include "camera-profile.h"
++#include "../plasmacamera/capturefd.h"
++#include "../plasmacamera/motionassist.h"
++#include <poll.h>
+ 
+ #include <array>
+ #include <cerrno>
+@@ -129,6 +133,27 @@ public:
+         return self.m_probe.start(self.m_event, call, *sensor);
+     }
+ 
++    static int profile(sd_bus_message *call, void *data, sd_bus_error *error)
++    {
++        auto &self = *static_cast<GyroBroker *>(data);
++        int rear = 0;
++        if (sd_bus_message_read(call,"b",&rear)<=0) return -EINVAL;
++        if (!authorized(call,"org.senemos.uke.camera-gyro.profile"))
++            return sd_bus_error_set_const(error, SD_BUS_ERROR_ACCESS_DENIED,"An active local session is required");
++        auto &selected = self.m_profiles[rear ? 1 : 0];
++        if (!selected) {
++            if (self.m_retry || !self.m_owner.empty()) return -EBUSY;
++            selected = factory::fitted(rear);
++        }
++        if (!selected) return -ENODATA;
++        sd_bus_message *reply = nullptr;
++        int status = sd_bus_message_new_method_return(call,&reply);
++        if (status>=0) status = sd_bus_message_append_array(reply,'y',selected->data.data(),selected->data.size());
++        if (status>=0) status = sd_bus_send(nullptr,reply,nullptr);
++        sd_bus_message_unref(reply);
++        return status;
++    }
++
+     static int acquire(sd_bus_message *call, void *data, sd_bus_error *error)
+     {
+         auto &self = *static_cast<GyroBroker *>(data);
+@@ -137,7 +162,8 @@ public:
+         if (sd_bus_message_read(call, "h", &video) <= 0) return -EINVAL;
+         if (!authorized(call))
+             return sd_bus_error_set_const(error, SD_BUS_ERROR_ACCESS_DENIED, "Camera motion requires an active local session");
+-        if (!frontCapture(video)) return -ENODEV;
++        const bool recording = sd_bus_message_is_method_call(call,service,"AcquireRecording") > 0;
++        if (recording ? !recordingBuffer(video) : !frontCapture(video)) return -ENODEV;
+         const auto sysfs = fittedSensor();
+         if (!sysfs) return -ENODEV;
+         const auto device = std::filesystem::path("/dev") / sysfs->filename();
+@@ -235,6 +261,7 @@ private:
+         return stopped;
+     }
+ 
++    std::array<std::optional<factory::Profile>,2> m_profiles{};
+     flicker::Probe m_probe;
+     sd_event *m_event;
+     eis::IioGyroLease m_lease{"/run/uke-camera-gyro/lease"};
+@@ -257,11 +284,47 @@ int main(int argc, char **argv)
+         std::printf("uke-camera-gyro %s\n", PLASMACAMERA_VERSION_STRING);
+         return 0;
+     }
++    if (argc==2 && geteuid()==0 && fittedBoard()) {
++        if (std::string_view(argv[1])=="--check-optics") {
++            for (const bool rear : {false,true}) {
++                const auto profile = factory::fitted(rear);
++                if (!profile || !profile->valid(rear)) return 1;
++                std::puts(rear ? "rear factory profile ready" : "front factory profile ready");
++            }
++            return 0;
++        }
++        if (std::string_view(argv[1])=="--check-motion") {
++            const auto sysfs = fittedSensor();
++            if (!sysfs) return 1;
++            const auto device = std::filesystem::path("/dev") / sysfs->filename();
++            eis::IioGyroLease lease("/run/uke-camera-gyro/lease");
++            if (lease.start(sysfs->c_str(),device.c_str(),eis::legacyRate,16)<0) return 1;
++            RotationHistory history;
++            int accepted=0;
++            for (int n=0;n<48 && accepted<24;n++) {
++                pollfd input{lease.fd(),POLLIN,0};
++                if (poll(&input,1,250)!=1) break;
++                std::array<std::byte,eis::gyroScanBytes> raw{};
++                if (read(input.fd,raw.data(),raw.size())!=static_cast<ssize_t>(raw.size())) break;
++                const auto sample = eis::decodeGyroScan(raw,lease.scale());
++                if (!sample || !history.append(*sample)) break;
++                ++accepted;
++            }
++            timespec now{};
++            const bool fresh = !clock_gettime(CLOCK_BOOTTIME,&now)
++                && history.coherence(now.tv_sec*1000000000LL+now.tv_nsec).has_value();
++            if (lease.stop()<0) return 1;
++            std::printf("gyro samples=%d fresh=%d released=1\n",accepted,int(fresh));
++            return accepted==24 && fresh ? 0 : 1;
++        }
++    }
+     const bool check = argc == 2 && std::string_view(argv[1]) == "--check-flicker";
+     if (argc != 1 && !check) return 2;
+     if (geteuid() != 0 || !fittedBoard()) return 1;
+     const sd_bus_vtable methods[]{
+         SD_BUS_VTABLE_START(0),
++        SD_BUS_METHOD("CameraProfile", "b", "ay", GyroBroker::profile, SD_BUS_VTABLE_UNPRIVILEGED),
++        SD_BUS_METHOD("AcquireRecording", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_METHOD("Acquire", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_METHOD("AcquireFront416", "h", "hd", GyroBroker::acquire, SD_BUS_VTABLE_UNPRIVILEGED),
+         SD_BUS_METHOD("Release", "", "", GyroBroker::release, SD_BUS_VTABLE_UNPRIVILEGED),
+diff --git a/src/meeting/org.senemos.Uke.CameraGyro1.conf b/src/meeting/org.senemos.Uke.CameraGyro1.conf
+index ceb6e48..a41206e 100644
+--- a/src/meeting/org.senemos.Uke.CameraGyro1.conf
++++ b/src/meeting/org.senemos.Uke.CameraGyro1.conf
+@@ -13,5 +13,9 @@
+            send_interface="org.senemos.Uke.CameraGyro1" send_member="Release"/>
+     <allow send_destination="org.senemos.Uke.CameraGyro1"
+            send_interface="org.senemos.Uke.CameraGyro1" send_member="MeasureFlicker"/>
++    <allow send_destination="org.senemos.Uke.CameraGyro1"
++           send_interface="org.senemos.Uke.CameraGyro1" send_member="AcquireRecording"/>
++    <allow send_destination="org.senemos.Uke.CameraGyro1"
++           send_interface="org.senemos.Uke.CameraGyro1" send_member="CameraProfile"/>
+   </policy>
+ </busconfig>
+diff --git a/src/meeting/org.senemos.uke.camera-gyro.policy b/src/meeting/org.senemos.uke.camera-gyro.policy
+index 7094095..0934259 100644
+--- a/src/meeting/org.senemos.uke.camera-gyro.policy
++++ b/src/meeting/org.senemos.uke.camera-gyro.policy
+@@ -21,4 +21,13 @@
+       <allow_active>yes</allow_active>
+     </defaults>
+   </action>
++  <action id="org.senemos.uke.camera-gyro.profile">
++    <description>Use the fitted camera colour and shading correction</description>
++    <message>An active local session is required for camera correction</message>
++    <defaults>
++      <allow_any>no</allow_any>
++      <allow_inactive>no</allow_inactive>
++      <allow_active>yes</allow_active>
++    </defaults>
++  </action>
+ </policyconfig>
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 2722144..51f8091 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -258,9 +258,13 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         Q_EMIT photoModeFallback(i18n("Gray card exposure and white balance applied. Select Auto to reset each control."));
+     });
+ 
++    m_framingSave.setSingleShot(true);
++    connect(&m_framingSave, &QTimer::timeout, this, [] { CameraSettings::self()->save(); });
+     connect(m_cameraWorker, &Worker::neutralWhiteBalanceMeasured, this,
+             [this](const QString &cameraId, float red, float blue) {
+-        if (cameraId == m_cameraId && !busy() && m_settings.trySetColourGain(0, red) && m_settings.trySetColourGain(1, blue)) {
++        auto next = m_settings;
++        if (cameraId == m_cameraId && !busy() && next.trySetColourGain(0, red) && next.trySetColourGain(1, blue)) {
++            m_settings = next;
+             Q_EMIT settingsChanged(m_settings);
+         }
+     });
+@@ -303,6 +307,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+ 
+ PlasmaCamera::~PlasmaCamera()
+ {
++    if (m_framingSave.isActive()) CameraSettings::self()->save();
+     releaseFlicker();
+     // Cleanup signals
+     m_cameraManager->cameraAdded.disconnect();
+@@ -461,6 +466,12 @@ void PlasmaCamera::measureGrayCard()
+     }
+ }
+ 
++void PlasmaCamera::applyFactoryBalance()
++{
++    if (isAvailable() && !busy())
++        QMetaObject::invokeMethod(m_cameraWorker, &Worker::applyFactoryBalance, Qt::QueuedConnection);
++}
++
+ void PlasmaCamera::sampleNeutralWhiteBalance()
+ {
+     if (isAvailable() && !busy() && m_settings.colourGains()) {
+@@ -740,7 +751,7 @@ void PlasmaCamera::setFrontWideAngle(bool wide)
+         return;
+     }
+     CameraSettings::self()->setFrontWideAngle(wide);
+-    CameraSettings::self()->save();
++    m_framingSave.start(350);
+     QMetaObject::invokeMethod(m_cameraWorker, &Worker::setNormalFraming, Qt::QueuedConnection, !wide);
+     Q_EMIT frontWideAngleChanged();
+ }
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index d5d4222..b7f6a58 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -201,6 +201,7 @@ public:
+     void setExposureCompensation(double stops);
+     Q_INVOKABLE void setExposureLock(bool locked);
+     Q_INVOKABLE void sampleNeutralWhiteBalance();
++    Q_INVOKABLE void applyFactoryBalance();
+     Q_INVOKABLE void measureGrayCard();
+ 
+     // Focus
+@@ -383,6 +384,7 @@ private:
+     bool m_mirrorOutput = false;
+ 
+     QVariantList m_sensorModes;
++    QTimer m_framingSave;
+     std::unique_ptr<QObject> m_powerLineFrequencyMonitor;
+     MeetingCameraSettings m_meetingSettings;
+     bool m_powerLineFrequencyMonitoring = false;
+diff --git a/src/plasmacamera/capturefd.h b/src/plasmacamera/capturefd.h
+new file mode 100644
+index 0000000..f64259a
+--- /dev/null
++++ b/src/plasmacamera/capturefd.h
+@@ -0,0 +1,28 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <linux/videodev2.h>
++#include <sys/ioctl.h>
++#include <sys/stat.h>
++#include <sys/sysmacros.h>
++#include <cstring>
++#include <cstdio>
++
++inline bool recordingBuffer(int fd)
++{
++    struct stat info{}, node{};
++    char path[64]{};
++    if (fd < 0 || fstat(fd,&info) || !S_ISCHR(info.st_mode) || major(info.st_rdev)!=81) return false;
++    std::snprintf(path,sizeof(path),"/sys/dev/char/81:%u/device",minor(info.st_rdev));
++    struct stat isp{};
++    if (stat(path,&node) || stat("/sys/devices/platform/soc/acb6000.isp",&isp)
++        || node.st_dev!=isp.st_dev || node.st_ino!=isp.st_ino) return false;
++    v4l2_capability cap{};
++    if (ioctl(fd,VIDIOC_QUERYCAP,&cap) || std::strncmp(reinterpret_cast<const char *>(cap.driver),"qcom-camss",sizeof(cap.driver))
++        || !(cap.device_caps & V4L2_CAP_VIDEO_CAPTURE_MPLANE)) return false;
++    v4l2_buffer buffer{};
++    v4l2_plane planes[VIDEO_MAX_PLANES]{};
++    buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
++    buffer.m.planes = planes;
++    buffer.length = VIDEO_MAX_PLANES;
++    return ioctl(fd,VIDIOC_QUERYBUF,&buffer)==0 && buffer.length>0 && planes[0].length>0;
++}
+diff --git a/src/plasmacamera/factoryprofile.h b/src/plasmacamera/factoryprofile.h
+new file mode 100644
+index 0000000..ade75b8
+--- /dev/null
++++ b/src/plasmacamera/factoryprofile.h
+@@ -0,0 +1,78 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdint>
++#include <optional>
++#include <span>
++
++namespace factory
++{
++// Bounded coefficients only. Do not pass factory records, offsets, module
++// identifiers or actuator endpoints across the system bus.
++struct Profile {
++    static constexpr int columns = 9, rows = 7;
++    std::array<std::uint8_t, 4 + columns * rows> data{};
++    double red() const { return data[1] / 64.; }
++    double blue() const { return data[2] / 64.; }
++    bool valid(bool rear) const {
++        return data[0] == (rear ? 2 : 1) && data[1] && data[2] && data[3] == (rear ? 1 : 0)
++            && data[4] == 0;
++    }
++    double gain(double x, double y) const {
++        x = std::clamp(std::abs(x), 0., 1.) * (columns - 1);
++        y = std::clamp(std::abs(y), 0., 1.) * (rows - 1);
++        const int i = std::min(int(x), columns - 2), j = std::min(int(y), rows - 2);
++        const auto row = [&](int r) {
++            const int k = 4 + r * columns + i;
++            return std::lerp(double(data[k]), double(data[k+1]), x-i);
++        };
++        return 1. + std::lerp(row(j), row(j+1), y-j) / 256.;
++    }
++};
++
++inline std::optional<Profile> decode(std::span<const std::uint8_t> bytes, bool rear)
++{
++    if (bytes.size() != (rear ? 4814U : 1870U)) return {};
++    auto word = [&](int k) { return 256 * bytes[k] + bytes[k+1]; };
++    auto validCell = [&](int start, int end) {
++        unsigned sum = 0;
++        for (int i=start+1; i<end; ++i) sum += bytes[i];
++        return bytes[start] == 1 && bytes[end] == sum % 255 + 1;
++    };
++    if (!validCell(71,81) || !validCell(96,1869) || !word(75) || !word(77) || !word(79)) return {};
++    if (rear && (!validCell(0,36) || !validCell(39,67) || !validCell(3819,4813)
++        || word(45)>1023 || word(49)>1023 || word(45)==word(49)
++        || word(3823)!=17 || word(3825)!=13)) return {};
++    Profile p;
++    p.data[0] = rear ? 2 : 1;
++    for (int k=0; k<2; ++k) {
++        const auto gain = std::lround(64.*1024/word(75+2*k));
++        if (gain <= 0 || gain > 255) return {};
++        p.data[1+k] = static_cast<std::uint8_t>(gain);
++    }
++    p.data[3] = rear ? 1 : 0;
++    // Extract the even component of the response across both axes. This
++    // avoids assuming the raw plane order or flip state in the RGB output.
++    const auto response = [&](int x, int y, int plane) {
++        return word(101 + 8*(17*y+x) + 2*plane);
++    };
++    for (int j=0; j<Profile::rows; ++j) for (int i=0; i<Profile::columns; ++i) {
++        double ratio = 0;
++        for (int plane=0; plane<4; ++plane) {
++            const int center = response(8,6,plane);
++            if (!center) return {};
++            for (int y : {6-j,6+j}) for (int x : {8-i,8+i}) {
++                const int value = response(x,y,plane);
++                if (!value || (i==8 && j==6 && value>=center)) return {};
++                ratio += double(value)/center;
++            }
++        }
++        // Limit compensation to one stop. Never darken the centre.
++        const auto excess = std::clamp(16./ratio - 1., 0., 255./256.);
++        p.data[4+j*Profile::columns+i] = static_cast<std::uint8_t>(std::lround(256*excess));
++    }
++    return p;
++}
++}
+diff --git a/src/plasmacamera/factoryshade.h b/src/plasmacamera/factoryshade.h
+new file mode 100644
+index 0000000..a6237e1
+--- /dev/null
++++ b/src/plasmacamera/factoryshade.h
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include "factoryprofile.h"
++#include <QImage>
++
++namespace factory
++{
++// Full active area, before presentation rotation. Interpolate in sensor space,
++// including when the saved picture is a centre crop. Never touch raw frames.
++inline void shade(QImage &image, const Profile &profile, QSize frame, QRect crop)
++{
++    if (image.isNull() || image.size()!=crop.size() || !QRect(QPoint(),frame).contains(crop)
++        || frame.width()<2 || frame.height()<2) return;
++    static const auto lut = [] {
++        std::array<std::array<std::uint8_t,256>,256> table{};
++        for (int i=0;i<256;++i) {
++            const double v = i/255.;
++            const double linear = v<=.04045 ? v/12.92 : std::pow((v+.055)/1.055,2.4);
++            for (int level=0;level<256;++level) {
++                const double c = std::min(1.,linear*(1.+level/256.));
++                table[level][i] = std::lround(255*(c<=.0031308 ? 12.92*c : 1.055*std::pow(c,1./2.4)-.055));
++            }
++        }
++        return table;
++    }();
++    image.convertTo(QImage::Format_RGB32);
++    const double dx = 2./(frame.width()-1), dy = 2./(frame.height()-1);
++    for (int y=0;y<image.height();++y) {
++        auto line = reinterpret_cast<QRgb *>(image.scanLine(y));
++        auto level = [&](int x) { return (profile.gain((crop.x()+x)*dx-1,(crop.y()+y)*dy-1)-1)*256.; };
++        double a = level(0);
++        for (int x=0;x<image.width();) {
++            const int end = std::min(image.width(),x+16);
++            const double b = level(end), step = (b-a)/(end-x);
++            for (;x<end;++x,a+=step) {
++                const QRgb p = line[x];
++                // Fade the correction at highlights without clipping a single channel.
++                const int peak = std::max({qRed(p),qGreen(p),qBlue(p)});
++                const auto &t = lut[std::clamp(qRound(a*std::min(128,255-peak)/128.),0,255)];
++                line[x] = qRgb(t[qRed(p)], t[qGreen(p)], t[qBlue(p)]);
++            }
++            a = b;
++        }
++    }
++}
++}
+diff --git a/src/plasmacamera/motionassist.h b/src/plasmacamera/motionassist.h
+new file mode 100644
+index 0000000..ebceaea
+--- /dev/null
++++ b/src/plasmacamera/motionassist.h
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include "../meeting/eis-motion-reference/gyro-scan.h"
++#include <algorithm>
++#include <cmath>
++#include <utility>
++
++// Separate sustained rotation from hand tremor. The ratio is invariant to
++// mounting and mirroring. Image matching supplies the actual crop direction.
++class RotationHistory {
++public:
++    bool append(const eis::GyroReading &reading)
++    {
++        const auto [x,y,z] = reading.sensorRadiansPerSecond;
++        if (reading.boottimeNs<=last || !std::isfinite(std::hypot(x,y,z))) return false;
++        const auto dt = reading.boottimeNs-last;
++        if (dt>40000000 || !last) {
++            *this = {};
++            last=reading.boottimeNs;
++            return true;
++        }
++        last=reading.boottimeNs;
++        const double weight = -std::expm1(-double(dt)/100000000.);
++        for (auto [avg,rate] : {std::pair{&mean.x,x},std::pair{&mean.y,y},std::pair{&mean.z,z}})
++            *avg = std::lerp(*avg,rate,weight);
++        speed = std::lerp(speed,std::hypot(x,y,z),weight);
++        covered = std::min<std::int64_t>(covered+dt,1000000000);
++        return true;
++    }
++    std::optional<double> coherence(std::int64_t now) const
++    {
++        if (covered<80000000 || now<last || now-last>60000000 || speed<=0) return {};
++        return std::clamp(std::hypot(mean.x,mean.y,mean.z)/speed,0.,1.);
++    }
++private:
++    std::int64_t last=0, covered=0;
++    eis::AngularVelocity mean{};
++    double speed=0;
++};
+diff --git a/src/plasmacamera/recordinggyro.cpp b/src/plasmacamera/recordinggyro.cpp
+new file mode 100644
+index 0000000..dac19fe
+--- /dev/null
++++ b/src/plasmacamera/recordinggyro.cpp
+@@ -0,0 +1,66 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "recordinggyro.h"
++#include "capturefd.h"
++#include <QDBusConnection>
++#include <QDBusMessage>
++#include <QDBusPendingCallWatcher>
++#include <QDBusPendingReply>
++#include <QDir>
++#include <fcntl.h>
++#include <unistd.h>
++
++void RecordingGyro::enable(bool recording)
++{
++    ++generation;
++    pipe = QDBusUnixFileDescriptor(); // HUP releases the lease, including on pause.
++    history = {};
++    if (!recording) return;
++    const QDir dir(QStringLiteral("/proc/self/fd"));
++    for (const auto &name : dir.entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot, QDir::Unsorted)) {
++        bool ok = false;
++        const int fd = name.toInt(&ok);
++        if (!ok || !recordingBuffer(fd)) continue;
++        const QDBusUnixFileDescriptor video(fd);
++        if (!video.isValid() || !recordingBuffer(video.fileDescriptor())) continue;
++        const auto service = QStringLiteral("org.senemos.Uke.CameraGyro1");
++        auto message = QDBusMessage::createMethodCall(service,QStringLiteral("/org/senemos/Uke/CameraGyro1"),
++                                                       service,QStringLiteral("AcquireRecording"));
++        message << QVariant::fromValue(video);
++        auto *watch = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message,3000),this);
++        connect(watch,&QDBusPendingCallWatcher::finished,this,[this,serial=generation](auto *done) {
++            const QDBusPendingReply<QDBusUnixFileDescriptor,double> reply = *done;
++            done->deleteLater();
++            if (serial!=generation || reply.isError()) return;
++            auto input = reply.argumentAt<0>();
++            const int flags = fcntl(input.fileDescriptor(),F_GETFL);
++            if (flags<0 || !(flags & O_NONBLOCK)) return;
++            scale = reply.argumentAt<1>();
++            pipe = input;
++        });
++        return;
++    }
++}
++
++std::optional<double> RecordingGyro::sample()
++{
++    if (!pipe.isValid()) return {};
++    std::array<std::byte,32*eis::gyroScanBytes> scans{};
++    for (int pass=0;pass<4;pass++) {
++        const auto size = read(pipe.fileDescriptor(),scans.data(),scans.size());
++        if (size<0 && (errno==EAGAIN || errno==EINTR)) break;
++        if (size<=0 || size%eis::gyroScanBytes) {
++            enable(false);
++            return {};
++        }
++        for (std::size_t i=0;i<std::size_t(size);i+=eis::gyroScanBytes) {
++            auto sample = eis::decodeGyroScan({scans.data()+i,eis::gyroScanBytes},scale);
++            if (!sample || !history.append(*sample)) {
++                history = {};
++                return {};
++            }
++        }
++    }
++    timespec now{};
++    if (clock_gettime(CLOCK_BOOTTIME,&now)) return {};
++    return history.coherence(now.tv_sec*1000000000LL+now.tv_nsec);
++}
+diff --git a/src/plasmacamera/recordinggyro.h b/src/plasmacamera/recordinggyro.h
+new file mode 100644
+index 0000000..268e210
+--- /dev/null
++++ b/src/plasmacamera/recordinggyro.h
+@@ -0,0 +1,24 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <QObject>
++#include <optional>
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++#include <QDBusUnixFileDescriptor>
++#include "motionassist.h"
++#endif
++
++class RecordingGyro : public QObject {
++public:
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    void enable(bool recording);
++    std::optional<double> sample();
++private:
++    QDBusUnixFileDescriptor pipe;
++    quint64 generation = 0;
++    RotationHistory history;
++    double scale = 0;
++#else
++    void enable(bool) {}
++    std::optional<double> sample() { return {}; }
++#endif
++};
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 0515954..c832cdf 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -2,6 +2,14 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "worker.h"
++#include "factoryshade.h"
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++#include <QDBusConnection>
++#include <QDBusMessage>
++#include <QDBusPendingCallWatcher>
++#include <QDBusPendingReply>
++#include <cstring>
++#endif
+ 
+ #include <QLoggingCategory>
+ #include <QtConcurrentRun>
+@@ -421,6 +429,40 @@ void Worker::observeLight()
+     Q_EMIT grayCardMeasured(serial, m_exposureSample->time, gain, red, blue);
+ }
+ 
++void Worker::requestFactoryProfile()
++{
++    m_profile.reset();
++    ++m_profileRequest;
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    if (m_previewSize.isValid() || m_sensor == photo::Sensor::Other) return;
++    const bool rear = m_sensor == photo::Sensor::Rear;
++    const auto service = QStringLiteral("org.senemos.Uke.CameraGyro1");
++    auto message = QDBusMessage::createMethodCall(service, QStringLiteral("/org/senemos/Uke/CameraGyro1"),
++                                                  service, QStringLiteral("CameraProfile"));
++    message << rear;
++    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(message, 3000), this);
++    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, rear, serial=m_profileRequest](auto *done) {
++        const QDBusPendingReply<QByteArray> reply = *done;
++        done->deleteLater();
++        if (serial != m_profileRequest || reply.isError()) return;
++        const auto bytes = reply.value();
++        factory::Profile profile;
++        if (bytes.size() != qsizetype(profile.data.size())) return;
++        std::memcpy(profile.data.data(), bytes.constData(), profile.data.size());
++        if (profile.valid(rear)) m_profile = profile;
++    });
++#endif
++}
++
++void Worker::applyFactoryBalance()
++{
++    if (!m_profile || !m_camera || !m_settings.colourGains()) {
++        Q_EMIT photoModeFallback(i18n("Factory white balance is unavailable."));
++        return;
++    }
++    Q_EMIT neutralWhiteBalanceMeasured(QString::fromStdString(m_camera->id()), m_profile->red(), m_profile->blue());
++}
++
+ void Worker::sampleNeutralWhiteBalance()
+ {
+     const auto factors = freshFocusFrame() ? neutralBalanceFactors(m_image) : std::nullopt;
+@@ -500,8 +542,12 @@ void Worker::finishStill(QImage image)
+     m_flashTimer->stop();
+     clearBurst();
+     setMode(CaptureMode::ViewFinder);
+-    if (m_automaticStill)
++    if (m_automaticStill) {
++        const QSize full = m_sensor == photo::Sensor::Rear ? QSize(4200,3120) : QSize(3272,2460);
++        if (m_profile && m_size == full && m_config && m_config->at(0).colorSpace == libcamera::ColorSpace::Srgb)
++            factory::shade(image, *m_profile, full, cameraFrameRect(full, m_normalFraming, m_zoom, m_frameAspectRatio));
+         image = photo::finish(image, m_sensor);
++    }
+     m_automaticStill = false;
+     Q_EMIT stillCaptured(image, m_streamRotationDegrees);
+ }
+@@ -1404,6 +1450,7 @@ void Worker::startViewFinder()
+     }
+ 
+     m_sensor = photo::sensor(m_camera->properties().get(libcamera::properties::Model).value_or(""));
++    requestFactoryProfile();
+     m_startup = {};
+     m_settling = {};
+     m_automaticStill = false;
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 261212f..42537e1 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -32,6 +32,7 @@
+ #include "image.h"
+ #include "settings.h"
+ #include "photoquality.h"
++#include "factoryprofile.h"
+ #include "v4l2focus.h"
+ 
+ // needed to pass shared_ptr via signals
+@@ -111,6 +112,7 @@ public Q_SLOTS:
+     void setExposureLock(bool locked);
+     void setExposureCompensation(double stops);
+     void sampleNeutralWhiteBalance();
++    void applyFactoryBalance();
+     void measureGrayCard(quint64 serial);
+ 
+     void setSettings(const Settings &settings);
+@@ -165,6 +167,7 @@ private:
+     void failFlashCapture();
+     void processBurstFrame();
+     void finishStill(QImage image);
++    void requestFactoryProfile();
+     void finishBurst();
+     void clearBurst();
+     void startBurst();
+@@ -215,6 +218,8 @@ private:
+     bool m_streaming = false;
+     QImage m_image;
+     photo::Sensor m_sensor = photo::Sensor::Other;
++    std::optional<factory::Profile> m_profile;
++    quint64 m_profileRequest = 0;
+     photo::Settling m_settling;
+     optics::StartupExposure m_startup;
+     QDeadlineTimer m_startupDeadline;
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 36d8a47..8f1a7d8 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -617,6 +617,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+ 
+     m_session.setRecorder(recorder);
+     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, [this]() {
++        m_recordingGyro.enable(m_videoStabilization && m_recorder->recorderState() == QMediaRecorder::RecordingState);
+         if (m_plasmaCamera) m_plasmaCamera->setRecordingFrames(isRecordingVideo());
+         if (m_recorder->recorderState() == QMediaRecorder::RecordingState) {
+             resetMeasuredVideoFps();
+@@ -1109,7 +1110,9 @@ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+         m_videoShift = {};
+     } else {
+         const auto shift = frameShift(m_previousMotionSample, sample);
+-        m_videoShift *= std::pow(0.84, elapsedUs * 24.0 / 1000000.0);
++        const auto pan = m_recordingGyro.sample();
++        const double retained = pan ? std::lerp(0.92, 0.60, *pan) : 0.84;
++        m_videoShift *= std::pow(retained, elapsedUs * 24.0 / 1000000.0);
+         if (shift) {
+             m_videoShift += QPointF(shift->x() / 72.0, shift->y() / 54.0);
+         }
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index d946306..551d0fc 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -26,6 +26,7 @@
+ #include "plasmacamera/barcodescanner.h"
+ #include "plasmacamera/documentscanner.h"
+ #include "plasmacamera/recordingtimeline.h"
++#include "plasmacamera/recordinggyro.h"
+ 
+ class WaylandOutputOrientation;
+ 
+@@ -65,6 +66,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(bool audioRecordingEnabled READ audioRecordingEnabled WRITE setAudioRecordingEnabled NOTIFY audioRecordingEnabledChanged)
+     Q_PROPERTY(QAudioInput *audioInput READ audioInput WRITE setAudioInput NOTIFY audioInputChanged)
+     Q_PROPERTY(QImage currentFrame READ currentFrame NOTIFY viewfinderFrameChanged)
++    Q_PROPERTY(bool frameNormalFraming READ frameNormalFraming NOTIFY viewfinderFrameChanged)
+     Q_PROPERTY(QSize currentFrameSize READ currentFrameSize NOTIFY viewfinderGeometryChanged)
+     Q_PROPERTY(int currentFrameRotation READ currentFrameRotation NOTIFY viewfinderGeometryChanged)
+     Q_PROPERTY(bool currentFrameMirrored READ currentFrameMirrored NOTIFY viewfinderGeometryChanged)
+@@ -177,6 +179,7 @@ public:
+     QMediaRecorder *recorder() const;
+     QAudioInput *audioInput() const;
+     QImage currentFrame() const;
++    bool frameNormalFraming() const { return m_frameNormalFraming; }
+     QSize currentFrameSize() const;
+     int currentFrameRotation() const;
+     bool currentFrameMirrored() const;
+@@ -360,6 +363,7 @@ private:
+     int m_videoFpsSampleFrames = 0;
+     double m_measuredVideoFps = 0;
+     QSize m_framingSize;
++    RecordingGyro m_recordingGyro;
+     QImage m_previousMotionSample;
+     QImage m_stabilizedFrame;
+     qint64 m_motionUs = -1;
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 12de354..d77254d 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -25,6 +25,7 @@
+         <file alias="camera/SelfieFillLight.qml">contents/ui/camera/SelfieFillLight.qml</file>
+         <file alias="camera/PreviewArea.qml">contents/ui/camera/PreviewArea.qml</file>
+         <file alias="camera/GalleryPage.qml">contents/ui/camera/GalleryPage.qml</file>
++        <file alias="CameraWindowBar.qml">contents/ui/CameraWindowBar.qml</file>
+         <file alias="camera/VideoProfileDialog.qml">contents/ui/camera/VideoProfileDialog.qml</file>
+         <file alias="camera/TimerSelectStrip.qml">contents/ui/camera/TimerSelectStrip.qml</file>
+         <file alias="camera/Viewfinder.qml">contents/ui/camera/Viewfinder.qml</file>
+diff --git a/tests/photofusion.cpp b/tests/photofusion.cpp
+index 9e1ccfd..25ed1fb 100644
+--- a/tests/photofusion.cpp
++++ b/tests/photofusion.cpp
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "plasmacamera/photofusion.h"
++#include "plasmacamera/factoryshade.h"
++#include "plasmacamera/motionassist.h"
+ #include "plasmacamera/captureprocessing.h"
+ 
+ #include <QTest>
+@@ -10,6 +12,8 @@ class PhotoFusionTest : public QObject
+ {
+     Q_OBJECT
+ private Q_SLOTS:
++    void motionHistory();
++    void factoryProfile();
+     void rejectsPartialSceneMatch();
+     void tracksMotion();
+     void recoversClippedHighlights();
+@@ -25,6 +29,68 @@ static QRgb gray(int value)
+     return qRgb(value, value, value);
+ }
+ 
++void PhotoFusionTest::motionHistory()
++{
++    RotationHistory steady, shake;
++    constexpr qint64 period = 10000000;
++    for (int i=1;i<=24;++i) {
++        QVERIFY(steady.append({i*period,{.2,0,0}}));
++        QVERIFY(shake.append({i*period,{0,i%2 ? .2 : -.2,0}}));
++        if (i<9) QVERIFY(!steady.coherence(i*period));
++    }
++    QVERIFY(steady.coherence(24*period).value_or(0)>.99);
++    QVERIFY(shake.coherence(24*period).value_or(1)<.1);
++    QVERIFY(!steady.append({24*period,{.2,0,0}}));
++    QVERIFY(!steady.coherence(31*period));
++    QVERIFY(steady.append({33*period,{.2,0,0}}));
++    QVERIFY(!steady.coherence(33*period));
++}
++
++void PhotoFusionTest::factoryProfile()
++{
++    std::array<std::uint8_t,4814> bytes{};
++    auto word = [&](int index,int value) {
++        bytes[index] = value >> 8;
++        bytes[index+1] = value & 255;
++    };
++    auto seal = [&](int first,int last) {
++        unsigned sum = 0;
++        bytes[first] = 1;
++        for (int i=first+1;i<last;++i) sum+=bytes[i];
++        bytes[last] = sum%255+1;
++    };
++    word(75,512); word(77,1024); word(79,1024); seal(71,81);
++    for (int y=0;y<13;y++) for (int x=0;x<17;x++) for (int c=0;c<4;c++)
++        word(101+8*(17*y+x)+2*c,1024-32*(std::abs(x-8)+std::abs(y-6)));
++    seal(96,1869);
++    seal(0,36); word(45,190); word(49,560); seal(39,67);
++    word(3823,17); word(3825,13); seal(3819,4813);
++    const auto rear = factory::decode(bytes,true);
++    QVERIFY(rear && rear->valid(true) && !rear->valid(false));
++    QCOMPARE(rear->red(),2.);
++    QCOMPARE(rear->blue(),1.);
++    QImage image(129,97,QImage::Format_RGB32);
++    image.fill(gray(100));
++    image.setPixel(128,96,gray(255));
++    factory::shade(image,*rear,image.size(),image.rect());
++    QCOMPARE(image.pixel(64,48),gray(100));
++    QCOMPARE(image.pixel(128,96),gray(255));
++    QVERIFY(qRed(image.pixel(0,0))>120);
++    QImage crop(33,25,QImage::Format_RGB32);
++    crop.fill(gray(100));
++    factory::shade(crop,*rear,image.size(),QRect(48,36,33,25));
++    QCOMPARE(crop.pixel(0,0),image.pixel(48,36));
++    for (int index : {0,45,75,101,3825,4813}) {
++        bytes[index]^=1;
++        QVERIFY(!factory::decode(bytes,true));
++        bytes[index]^=1;
++    }
++    QVERIFY(factory::decode(std::span(bytes).first(1870),false));
++    QVERIFY(!factory::decode(std::span(bytes).first(1869),false));
++    word(3825,1); seal(3819,4813);
++    QVERIFY(!factory::decode(bytes,true));
++}
++
+ void PhotoFusionTest::rejectsPartialSceneMatch()
+ {
+     QImage base(160,120,QImage::Format_RGB32);
+diff --git a/tests/qml/tst_zoomcontrol.qml b/tests/qml/tst_zoomcontrol.qml
+index 7900d7a..f1b5b22 100644
+--- a/tests/qml/tst_zoomcontrol.qml
++++ b/tests/qml/tst_zoomcontrol.qml
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ import QtQuick
++import QtQuick.Controls as QQC2
+ import QtTest
+ import "../../src/contents/ui"
+ 
+@@ -50,6 +51,15 @@ TestCase {
+         control.front = true;
+         wait(300);
+         verify(!findChild(control, "zoom3"));
++        for (const id of ["wideAngle", "normalAngle"]) {
++            const button = findChild(control, id);
++            compare(button.display, QQC2.AbstractButton.IconOnly);
++            verify(button.icon.name.length > 0);
++        }
++        for (let n = 0; n < 8; n++) {
++            mouseClick(findChild(control, n % 2 ? "normalAngle" : "wideAngle"));
++            compare(control.wide, n % 2 === 0);
++        }
+         mouseClick(findChild(control, "wideAngle"));
+         compare(control.wide, true);
+         mouseClick(findChild(control, "normalAngle"));

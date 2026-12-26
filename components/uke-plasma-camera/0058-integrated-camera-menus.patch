@@ -1,0 +1,1598 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 72e5be8..27db5c8 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.31.0" date="2026-12-23">
++      <description>
++        <p>Camera now softens the full width of the top and bottom bars by default. The lower bar includes the shutter in portrait layouts. Browse and adjust settings in one panel without leaving the viewfinder.</p>
++      </description>
++    </release>
+     <release version="1.30.0" date="2026-12-23">
+       <description>
+         <p>Camera keeps the shutter area clear and offers live blur behind the two control rows. Video stabilization tracks finer motion. HDR and Night reject mismatched scenes. Both cameras use their own light sensor on supported tablets.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 1a9eb17..193d4b4 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -834,3 +834,35 @@ msgstr "Galeri açılamadı."
+ #: src/contents/ui/SettingsDialog.qml
+ msgid "Blur the preview behind controls"
+ msgstr "Düğmelerin arkasındaki önizlemeyi bulanıklaştır"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "Back"
++msgstr "Geri"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "Close"
++msgstr "Kapat"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "Preview"
++msgstr "Önizleme"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "Files"
++msgstr "Dosyalar"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "H.264 (recommended)"
++msgstr "H.264 (önerilen)"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "MPEG-2 (fastest)"
++msgstr "MPEG-2 (en hızlı)"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "Photo quality"
++msgstr "Fotoğraf kalitesi"
++
++#: src/contents/ui/SettingsDialog.qml
++msgid "JPEG quality"
++msgstr "JPEG kalitesi"
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 4a26973..90bb68e 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -36,7 +36,7 @@
+         <entry key="showLiveVideoFps" type="Bool">
+             <default>false</default>
+         </entry>
+-        <entry key="blurControls" type="Bool"><default>false</default></entry>
++        <entry key="blurControls" type="Bool"><default>true</default></entry>
+         <entry key="fitPreview" type="Bool"><default>true</default></entry>
+         <entry key="frameAspectPreset" type="Int">
+             <default>0</default>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 4bda2e7..ef47980 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -9,266 +9,216 @@ import QtMultimedia
+ import org.kde.kirigami as Kirigami
+ import org.kde.kirigamiaddons.formcard as FormCard
+ import org.kde.plasmacamera
++import QtQuick.Controls.Basic as Basic
++import "camera"
+ 
+-
+-Kirigami.MenuDialog {
++Basic.Popup {
+     id: root
+-    title: i18n("Settings")
+-
+-    property PlasmaCamera camera
+-    property PlasmaCameraManager cameraManager
+-
+-    function openProMode() {
+-        proControlsLoader.active = true;
+-        proControlsLoader.item.open();
++    required property PlasmaCamera camera
++    required property PlasmaCameraManager cameraManager
++
++    parent: QQC2.Overlay.overlay
++    modal: true
++    focus: true
++    padding: 0
++    readonly property real u: Kirigami.Units.gridUnit
++    readonly property real gap: Kirigami.Units.largeSpacing
++    readonly property bool compact: parent.width < 36 * u
++    width: Math.min(parent.width - gap * 2, compact ? parent.width : 23 * u)
++    readonly property real fullHeight: Math.min(parent.height - gap * 2, compact
++        ? Math.max(20 * u, parent.height * 0.82) : 44 * u)
++    height: Math.min(fullHeight, detailPane.item?.panelHeight ?? fullHeight)
++    x: compact || mirrored ? gap : parent.width - width - gap
++    y: compact ? parent.height - height - gap : gap
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    readonly property color accent: Qt.tint(Kirigami.Theme.highlightColor, "#70ffffff")
++    readonly property color ink: "#f4f6fa"
++    readonly property color secondary: "#bec7d0"
++    background: CameraSurface {}
++    QQC2.Overlay.modal: Rectangle { color: "#50070b10" }
++    enter: Transition {
++        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.shortDuration }
++    }
++    Component.onCompleted: if (root.hasOwnProperty("popupType")) root.popupType = QQC2.Popup.Item
++    property Component detail: null
++    property string section: ""
++    property var selectedRow: null
++    function show(row, page) {
++        selectedRow = row;
++        section = row.text;
++        detail = page;
++        back.forceActiveFocus();
++    }
++    function goBack() {
++        if (!detail) {
++            close();
++            return;
++        }
++        detail = null;
++        if (selectedRow) selectedRow.forceActiveFocus();
++        selectedRow = null;
++    }
++    onClosed: {
++        detail = null;
++        selectedRow = null;
++        overview.contentItem.contentY = 0;
++    }
++    closePolicy: QQC2.Popup.CloseOnPressOutside | (detail ? QQC2.Popup.NoAutoClose : QQC2.Popup.CloseOnEscape)
++
++    component HeaderButton: QQC2.ToolButton {
++        id: headerButton
++        Layout.preferredWidth: root.u * 2.5
++        Layout.preferredHeight: root.u * 2.5
++        Accessible.name: text
++        contentItem: Kirigami.Icon {
++            isMask: true
++            color: root.ink
++            source: headerButton.icon.name
++            implicitWidth: Kirigami.Units.iconSizes.smallMedium
++            implicitHeight: implicitWidth
++        }
++        padding: Math.max(4, (root.u * 2.5 - Kirigami.Units.iconSizes.smallMedium) / 2)
++        background: Rectangle {
++            radius: height / 2
++            color: headerButton.down || headerButton.hovered ? "#26ffffff" : "#10ffffff"
++            border.width: headerButton.visualFocus ? 2 : 0
++            border.color: root.accent
++        }
+     }
+ 
+-    actions: [
+-        Kirigami.Action {
+-            text: i18n("Fit preview to window")
+-            icon.name: "zoom-fit-best-symbolic"
+-            checkable: true
+-            checked: CameraSettings.fitPreview
+-            onTriggered: {
+-                CameraSettings.fitPreview = !CameraSettings.fitPreview;
+-                CameraSettings.save();
+-            }
+-        },
+-        Kirigami.Action {
+-            text: i18n("Blur the preview behind controls")
+-            icon.name: "preferences-desktop-effects"
+-            checkable: true
+-            checked: CameraSettings.blurControls
+-            onTriggered: {
+-                CameraSettings.blurControls = !CameraSettings.blurControls;
+-                CameraSettings.save();
+-            }
+-        },
+-        Kirigami.Action {
+-            text: i18n("Select camera")
+-            icon.name: "camera-photo-symbolic"
+-
+-            onTriggered: {
+-                selectCameraDialogLoader.active = true;
+-                selectCameraDialogLoader.item.open();
+-            }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Pro mode")
+-            icon.name: "configure-symbolic"
+-            enabled: root.camera && root.camera.available && Object.keys(root.camera.proControls).length > 0
+-            onTriggered: root.openProMode()
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Photo quality")
+-            icon.name: "photo-symbolic"
+-            onTriggered: {
+-                photoQualityLoader.active = true;
+-                photoQualityLoader.item.open();
+-            }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Video recording resolution")
+-            icon.name: 'view-fullscreen-symbolic'
+-
+-            onTriggered: {
+-                selectVideoResolutionDialogLoader.active = true;
+-                selectVideoResolutionDialogLoader.item.open();
+-            }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Video recording quality")
+-            icon.name: "video-symbolic"
+-
+-            onTriggered: {
+-                selectVideoRecordingQualityLoader.active = true;
+-                selectVideoRecordingQualityLoader.item.open();
+-            }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Video recording frame rate")
+-            icon.name: 'emblem-videos-symbolic'
+-
+-            onTriggered: {
+-                videoFpsDialogLoader.active = true;
+-                videoFpsDialogLoader.item.open();
++    component RowButton: Basic.ItemDelegate {
++        id: row
++        property string summary: ""
++        property bool toggle: false
++        property bool choice: false
++        property bool selected: false
++        readonly property color foreground: selected && choice ? root.accent : root.ink
++        Layout.fillWidth: true
++        implicitHeight: Math.max(root.u * 2.65, implicitContentHeight + 2 * verticalPadding)
++        horizontalPadding: root.gap * 1.25
++        verticalPadding: root.gap
++        Accessible.name: text
++        Accessible.description: summary
++        Accessible.role: toggle ? Accessible.CheckBox : choice ? Accessible.RadioButton : Accessible.Button
++        Accessible.checkable: toggle || choice
++        Accessible.checked: selected
++        contentItem: RowLayout {
++            opacity: row.enabled ? 1 : 0.42
++            spacing: root.gap * 1.25
++            Kirigami.Icon {
++                visible: row.icon.name !== ""
++                source: row.icon.name
++                color: root.accent
++                isMask: true
++                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
++                Layout.preferredHeight: Layout.preferredWidth
+             }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Video recording codec")
+-            icon.name: "preferences-system-symbolic"
+-
+-            onTriggered: {
+-                videoCodecDialogLoader.active = true;
+-                videoCodecDialogLoader.item.open();
++            Text {
++                Layout.fillWidth: true
++                text: row.text
++                font: row.font
++                color: row.foreground
++                wrapMode: Text.Wrap
+             }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Filename pattern")
+-            icon.name: "document-save-as-symbolic"
+-            onTriggered: {
+-                filenamePatternDialogLoader.active = true;
+-                filenamePatternDialogLoader.item.open();
++            Text {
++                visible: row.summary !== ""
++                Layout.maximumWidth: row.availableWidth * 0.33
++                text: row.summary
++                color: root.secondary
++                elide: Text.ElideRight
+             }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("Output path")
+-            icon.name: "document-open-folder-symbolic"
+-            onTriggered: {
+-                outputPathDialogLoader.active = true;
+-                outputPathDialogLoader.item.open();
++            Kirigami.Icon {
++                visible: !row.toggle && (!row.choice || row.selected)
++                source: row.choice ? "emblem-ok-symbolic" : row.mirrored ? "go-previous-symbolic" : "go-next-symbolic"
++                isMask: true
++                color: row.choice ? root.accent : root.secondary
++                Layout.preferredWidth: Kirigami.Units.iconSizes.small
++                Layout.preferredHeight: Layout.preferredWidth
+             }
+-        },
+-
+-        Kirigami.Action {
+-            text: i18n("About")
+-            icon.name: "help-about"
+-            onTriggered: {
+-                if (Kirigami.Settings.isMobile) {
+-                    applicationWindow().pageStack.push(aboutPage);
+-                } else {
+-                    // HACK: pushDialogLayer is bugged because there's no way to exit the page on mobile
+-                    applicationWindow().pageStack.pushDialogLayer(aboutPage);
++            Rectangle {
++                visible: row.toggle
++                Layout.preferredWidth: root.u * 2.1
++                Layout.preferredHeight: root.u * 1.18
++                radius: height / 2
++                color: row.selected ? Kirigami.Theme.highlightColor : "#58616c"
++                Rectangle {
++                    width: parent.height - 4
++                    height: width
++                    radius: width / 2
++                    anchors.verticalCenter: parent.verticalCenter
++                    x: row.selected !== row.mirrored ? parent.width - width - 2 : 2
++                    Behavior on x { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+                 }
+             }
+         }
+-    ]
+-
+-    property Loader proControlsDialogLoader: Loader {
+-        id: proControlsLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            title: i18n("Pro mode")
+-            parent: root.parent
+-            preferredWidth: Kirigami.Units.gridUnit * 22
+-            standardButtons: Kirigami.Dialog.Close
+-            onClosed: proControlsLoader.active = false
+-
+-            ProControlsForm {
+-                camera: root.camera
+-            }
++        background: Rectangle {
++            radius: Kirigami.Units.largeSpacing
++            color: row.down || row.hovered ? "#1fffffff" : row.selected && row.choice
++                ? Qt.alpha(Kirigami.Theme.highlightColor, 0.2) : "transparent"
++            border.width: row.visualFocus ? 2 : 0
++            border.color: root.accent
+         }
+     }
+ 
+-    property Loader photoQualityDialogLoader: Loader {
+-        id: photoQualityLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            title: i18n("Photo quality")
+-            parent: root.parent
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-            standardButtons: Kirigami.Dialog.Close
+-            onClosed: photoQualityLoader.active = false
+-
+-            Kirigami.FormLayout {
+-                QQC2.SpinBox {
+-                    Kirigami.FormData.label: i18n("JPEG quality")
+-                    from: 65
+-                    to: 100
+-                    value: root.cameraManager.photoJpegQuality
+-                    editable: true
+-                    onValueModified: root.cameraManager.photoJpegQuality = value
+-                }
+-            }
++    component Group: ColumnLayout {
++        id: group
++        required property string title
++        default property alias rows: entries.data
++        Layout.fillWidth: true
++        spacing: root.gap * 0.6
++        property Item heading: Text {
++            parent: group
++            Layout.leftMargin: root.gap
++            color: root.secondary
++            font.bold: true
++            text: group.title
+         }
+-    }
+-
+-    property Loader selectVideoResolutionDialogLoader: Loader {
+-        id: selectVideoResolutionDialogLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: selectVideoResolutionDialog
+-            title: i18n("Video Recording Resolution")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: selectVideoResolutionDialogLoader.active = false
+-
++        property Item body: Rectangle {
++            parent: group
++            Layout.fillWidth: true
++            implicitHeight: entries.implicitHeight + 4
++            radius: root.gap * 1.4
++            color: "#0fffffff"
+             ColumnLayout {
++                id: entries
++                anchors.fill: parent
++                anchors.margins: 2
+                 spacing: 0
+-
+-                Repeater {
+-                    model: [
+-                        { name: i18n("Auto"), value: PlasmaCameraManager.ResolutionAuto },
+-                        { name: "540p", value: PlasmaCameraManager.Resolution540p },
+-                        { name: "720p", value: PlasmaCameraManager.Resolution720p },
+-                        { name: "1080p", value: PlasmaCameraManager.Resolution1080p },
+-                        { name: "1440p", value: PlasmaCameraManager.Resolution1440p },
+-                        { name: "2160p", value: PlasmaCameraManager.Resolution2160p },
+-                    ]
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        id: radioDelegate
+-                        property string name: modelData.name
+-                        property int value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        visible: root.cameraManager.availableVideoResolutions.indexOf(value) !== -1
+-                        checked: value == root.cameraManager.videoResolution
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                root.cameraManager.videoResolution = radioDelegate.value;
+-                                checked = Qt.binding(() => (radioDelegate.value == root.cameraManager.videoResolution));
+-                            }
+-                        }
+-                    }
+-                }
+             }
+         }
+     }
+ 
+-    property Loader qualityLoader: Loader {
+-        id: selectVideoRecordingQualityLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: selectVideoRecordingDialog
+-            title: i18n("Video Recording Quality")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: selectVideoRecordingQualityLoader.active = false
+-
+-            ColumnLayout {
+-                spacing: 0
+-
+-                Repeater {
+-                    model: [
+-                        { name: i18n("Very low quality"), value: PlasmaCameraManager.VeryLowQuality },
+-                        { name: i18n("Low quality"), value: PlasmaCameraManager.LowQuality },
+-                        { name: i18n("Normal quality"), value: PlasmaCameraManager.NormalQuality },
+-                        { name: i18n("High quality"), value: PlasmaCameraManager.HighQuality },
+-                        { name: i18n("Very high quality"), value: PlasmaCameraManager.VeryHighQuality },
+-                    ]
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        id: radioDelegate
+-                        property string name: modelData.name
+-                        property int value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        checked: value == root.cameraManager.quality
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                root.cameraManager.quality = radioDelegate.value;
+-                                checked = Qt.binding(() => (radioDelegate.value == root.cameraManager.quality));
++    component ChoiceRow: RowButton {
++        id: pick
++        required property var options
++        required property string key
++        property var owner: root.cameraManager
++        readonly property var value: owner ? owner[key] : undefined
++        summary: options.find(option => option.value === value)?.name ?? ""
++        onClicked: root.show(pick, picker)
++        property Component picker: Component {
++            Basic.ScrollView {
++                id: choices
++                implicitWidth: root.u * 18
++                readonly property real panelHeight: list.implicitHeight + root.u * 5
++                contentWidth: availableWidth
++                clip: true
++                ColumnLayout {
++                    id: list
++                    width: choices.availableWidth
++                    spacing: 0
++                    Repeater {
++                        model: pick.options
++                        delegate: RowButton {
++                            required property var modelData
++                            choice: true
++                            selected: pick.value === modelData.value
++                            text: modelData.name
++                            onClicked: {
++                                pick.owner[pick.key] = modelData.value;
++                                if (pick.owner === CameraSettings) CameraSettings.save();
++                                root.goBack();
+                             }
+                         }
+                     }
+@@ -277,237 +227,257 @@ Kirigami.MenuDialog {
+         }
+     }
+ 
+-    property Loader videoFpsDialogLoader: Loader {
+-        id: videoFpsDialogLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: selectVideoRecordingDialog
+-            title: i18n("Video Recording Framerate")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: videoFpsDialogLoader.active = false
+-
+-            ColumnLayout {
+-                spacing: 0
+-
+-                Repeater {
+-                    model: [
+-                        { name: "15 FPS", value: 15 },
+-                        { name: "24 FPS", value: 24 },
+-                        { name: "25 FPS", value: 25 },
+-                        { name: "30 FPS", value: 30 },
+-                        { name: "50 FPS", value: 50 },
+-                        { name: "60 FPS", value: 60 },
+-                    ]
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        id: radioDelegate
+-                        property string name: modelData.name
+-                        property int value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        visible: root.cameraManager.availableVideoRates.indexOf(value) !== -1
+-                        checked: value == root.cameraManager.videoRecordingFps
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                root.cameraManager.videoRecordingFps = radioDelegate.value;
+-                                checked = Qt.binding(() => (radioDelegate.value == root.cameraManager.videoRecordingFps));
+-                            }
+-                        }
+-                    }
+-                }
++    contentItem: ColumnLayout {
++        spacing: 0
++        Keys.onEscapePressed: root.goBack()
++        Keys.onBackPressed: root.goBack()
++        RowLayout {
++            Layout.fillWidth: true
++            Layout.margins: root.gap
++            spacing: root.gap
++            HeaderButton {
++                id: back
++                objectName: "settingsBack"
++                visible: !!root.detail
++                icon.name: mirrored ? "go-next-symbolic" : "go-previous-symbolic"
++                text: i18n("Back")
++                onClicked: root.goBack()
+             }
+-        }
+-    }
+-
+-    property Loader videoCodecDialogLoader: Loader {
+-        id: videoCodecDialogLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: videoCodecDialog
+-            title: i18n("Video Recording Codec")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: videoFpsDialogLoader.active = false
+-
+-            ColumnLayout {
+-                spacing: 0
+-
+-                Repeater {
+-                    model: [
+-                        { name: 'H264 (Recommended)', value: PlasmaCameraManager.H264 },
+-                        { name: 'H265', value: PlasmaCameraManager.H265 },
+-                        { name: 'MPEG2 (Fastest)', value: PlasmaCameraManager.MPEG2 },
+-                    ]
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        id: radioDelegate
+-                        property string name: modelData.name
+-                        property int value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        checked: value == root.cameraManager.videoCodec
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                root.cameraManager.videoCodec = radioDelegate.value;
+-                                checked = Qt.binding(() => (radioDelegate.value == root.cameraManager.videoCodec));
+-                            }
+-                        }
+-                    }
+-                }
++            Kirigami.Heading {
++                Layout.leftMargin: root.detail ? 0 : root.gap
++                Layout.fillWidth: true
++                level: 1
++                text: root.detail ? root.section : i18n("Settings")
++                color: root.ink
++                elide: Text.ElideRight
++            }
++            HeaderButton {
++                objectName: "settingsClose"
++                icon.name: "window-close-symbolic"
++                text: i18n("Close")
++                onClicked: root.close()
+             }
+         }
+-    }
+-
+-    property Loader cameraDialogLoader: Loader {
+-        id: selectCameraDialogLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: selectCameraDialog
+-            title: i18n("Select Camera")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: selectCameraDialogLoader.active = false
+-
++        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#20ffffff" }
++        Basic.ScrollView {
++            id: overview
++            implicitWidth: root.u * 18
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++            visible: !root.detail
++            clip: true
++            contentWidth: availableWidth
+             ColumnLayout {
+-                spacing: 0
+-                Repeater {
+-                    model: {
+-                        let cameraIds = root.camera.cameraDeviceIds;
+-                        let cameraNames = root.camera.cameraDeviceNames;
+-
+-                        let list = [];
+-                        for (let i = 0; i < cameraIds.length; i++) {
+-                            list.push({ "value": cameraIds[i], "name": cameraNames[i] });
++                width: overview.availableWidth
++                spacing: root.gap * 1.5
++                Group {
++                    Layout.topMargin: root.gap * 1.5
++                    Layout.leftMargin: root.gap
++                    Layout.rightMargin: root.gap
++                    title: i18n("Preview")
++                    RowButton {
++                        objectName: "fitToggle"
++                        text: i18n("Fit preview to window")
++                        icon.name: "zoom-fit-best-symbolic"
++                        toggle: true
++                        selected: CameraSettings.fitPreview
++                        onClicked: {
++                            CameraSettings.fitPreview = !CameraSettings.fitPreview;
++                            CameraSettings.save();
+                         }
+-                        return list;
+                     }
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        property string name: modelData.name
+-                        property string value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        checked: value == CameraSettings.cameraDeviceId
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                CameraSettings.cameraDeviceId = value;
+-                                checked = Qt.binding(() => (value == CameraSettings.cameraDeviceId));
+-                            }
++                    RowButton {
++                        objectName: "blurToggle"
++                        text: i18n("Blur the preview behind controls")
++                        icon.name: "blur-symbolic"
++                        toggle: true
++                        selected: CameraSettings.blurControls
++                        onClicked: {
++                            CameraSettings.blurControls = !CameraSettings.blurControls;
++                            CameraSettings.save();
+                         }
+                     }
+                 }
+-            }
+-        }
+-    }
+-
+-    property Loader filenamePatternDialogLoader: Loader {
+-        id: filenamePatternDialogLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: filenamePatternDialog
+-            title: i18n("Output filename pattern")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: filenamePatternDialogLoader.active = false
+-
+-            ColumnLayout {
+-                spacing: 0
+-
+-                Repeater {
+-                    model: [
+-                        { name: 'image_0001', value: PlasmaCameraManager.FilenameNumericSequential },
+-                        { name: 'IMG(date)', value: PlasmaCameraManager.FilenameDateShort },
+-                        { name: 'IMG_(date)', value: PlasmaCameraManager.FilenameDateUnderscore },
+-                    ]
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        id: radioDelegate
+-                        property string name: modelData.name
+-                        property int value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        checked: value == root.cameraManager.filenamePattern
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                root.cameraManager.filenamePattern = value;
+-                                checked = Qt.binding(() => (value == root.cameraManager.filenamePattern));
+-                            }
+-                        }
++                Group {
++                    Layout.leftMargin: root.gap
++                    Layout.rightMargin: root.gap
++                    title: i18n("Camera")
++                    ChoiceRow {
++                        text: i18n("Select camera")
++                        icon.name: "camera-photo-symbolic"
++                        owner: CameraSettings
++                        key: "cameraDeviceId"
++                        options: root.camera ? root.camera.cameraDeviceIds.map((value, index) =>
++                            ({ value, name: root.camera.cameraDeviceNames[index] })) : []
++                        enabled: options.length > 0
++                    }
++                    RowButton {
++                        id: proRow
++                        text: i18n("Pro mode")
++                        icon.name: "configure-symbolic"
++                        enabled: root.camera && root.camera.available && Object.keys(root.camera.proControls).length > 0
++                        onClicked: root.show(proRow, pro)
++                    }
++                    RowButton {
++                        id: qualityRow
++                        objectName: "photoQuality"
++                        text: i18n("Photo quality")
++                        icon.name: "photo-symbolic"
++                        summary: root.cameraManager ? root.cameraManager.photoJpegQuality + "%" : ""
++                        onClicked: root.show(qualityRow, jpeg)
++                    }
++                }
++                Group {
++                    Layout.leftMargin: root.gap
++                    Layout.rightMargin: root.gap
++                    title: i18n("Video")
++                    ChoiceRow {
++                        objectName: "videoResolution"
++                        text: i18n("Video recording resolution")
++                        icon.name: "view-fullscreen-symbolic"
++                        key: "videoResolution"
++                        options: [
++                            { name: i18n("Auto"), value: PlasmaCameraManager.ResolutionAuto },
++                            { name: "540p", value: PlasmaCameraManager.Resolution540p },
++                            { name: "720p", value: PlasmaCameraManager.Resolution720p },
++                            { name: "1080p", value: PlasmaCameraManager.Resolution1080p },
++                            { name: "1440p", value: PlasmaCameraManager.Resolution1440p },
++                            { name: "2160p", value: PlasmaCameraManager.Resolution2160p },
++                        ].filter(o => root.cameraManager && root.cameraManager.availableVideoResolutions.indexOf(o.value) !== -1)
++                        enabled: options.length > 0
++                    }
++                    ChoiceRow {
++                        objectName: "quality"
++                        text: i18n("Video recording quality")
++                        icon.name: "video-symbolic"
++                        key: "quality"
++                        options: [
++                            { name: i18n("Very low quality"), value: PlasmaCameraManager.VeryLowQuality },
++                            { name: i18n("Low quality"), value: PlasmaCameraManager.LowQuality },
++                            { name: i18n("Normal quality"), value: PlasmaCameraManager.NormalQuality },
++                            { name: i18n("High quality"), value: PlasmaCameraManager.HighQuality },
++                            { name: i18n("Very high quality"), value: PlasmaCameraManager.VeryHighQuality },
++                        ]
++                        enabled: options.length > 0
++                    }
++                    ChoiceRow {
++                        objectName: "videoRecordingFps"
++                        text: i18n("Video recording frame rate")
++                        icon.name: "emblem-videos-symbolic"
++                        key: "videoRecordingFps"
++                        options: [
++                            { name: "15 FPS", value: 15 },
++                            { name: "24 FPS", value: 24 },
++                            { name: "25 FPS", value: 25 },
++                            { name: "30 FPS", value: 30 },
++                            { name: "50 FPS", value: 50 },
++                            { name: "60 FPS", value: 60 },
++                        ].filter(o => root.cameraManager && root.cameraManager.availableVideoRates.indexOf(o.value) !== -1)
++                        enabled: options.length > 0
++                    }
++                    ChoiceRow {
++                        objectName: "videoCodec"
++                        text: i18n("Video recording codec")
++                        icon.name: "preferences-system-symbolic"
++                        key: "videoCodec"
++                        options: [
++                            { name: i18n("H.264 (recommended)"), value: PlasmaCameraManager.H264 },
++                            { name: "H.265", value: PlasmaCameraManager.H265 },
++                            { name: i18n("MPEG-2 (fastest)"), value: PlasmaCameraManager.MPEG2 },
++                        ]
++                        enabled: options.length > 0
+                     }
+                 }
++                Group {
++                    Layout.leftMargin: root.gap
++                    Layout.rightMargin: root.gap
++                    title: i18n("Files")
++                    ChoiceRow {
++                        objectName: "filenamePattern"
++                        text: i18n("Filename pattern")
++                        icon.name: "document-save-as-symbolic"
++                        key: "filenamePattern"
++                        options: [
++                            { name: 'image_0001', value: PlasmaCameraManager.FilenameNumericSequential },
++                            { name: 'IMG(date)', value: PlasmaCameraManager.FilenameDateShort },
++                            { name: 'IMG_(date)', value: PlasmaCameraManager.FilenameDateUnderscore },
++                        ]
++                        enabled: options.length > 0
++                    }
++                    ChoiceRow {
++                        objectName: "outputPath"
++                        text: i18n("Output path")
++                        icon.name: "document-open-folder-symbolic"
++                        key: "outputPath"
++                        options: [
++                            { name: i18n("Default"), value: PlasmaCameraManager.OutputPathDefault },
++                            { name: 'DCIM', value: PlasmaCameraManager.OutputPathDCIM },
++                        ]
++                        enabled: options.length > 0
++                    }
++                    RowButton {
++                        id: infoRow
++                        text: i18n("About")
++                        icon.name: "help-about"
++                        onClicked: root.show(infoRow, aboutPage)
++                    }
++                }
++                Item { implicitHeight: 1 }
+             }
+         }
++        Loader {
++            id: detailPane
++            Layout.fillWidth: true
++            Layout.fillHeight: true
++            Layout.margins: root.gap
++            visible: !!root.detail
++            sourceComponent: root.detail
++        }
+     }
+ 
+-    property Loader outputPathDialogLoader: Loader {
+-        id: outputPathDialogLoader
+-        active: false
+-
+-        sourceComponent: Kirigami.Dialog {
+-            id: outputPathDialog
+-            title: i18n("Output path")
+-            preferredWidth: Kirigami.Units.gridUnit * 16
+-
+-            onClosed: outputPathDialogLoader.active = false
+-
+-            ColumnLayout {
+-                spacing: 0
+-
+-                Repeater {
+-                    model: [
+-                        { name: 'default', value: PlasmaCameraManager.OutputPathDefault },
+-                        { name: 'DCIM', value: PlasmaCameraManager.OutputPathDCIM },
+-                    ]
+-
+-                    delegate: QQC2.RadioDelegate {
+-                        id: radioDelegate
+-                        property string name: modelData.name
+-                        property int value: modelData.value
+-
+-                        Layout.fillWidth: true
+-                        topPadding: Kirigami.Units.smallSpacing * 2
+-                        bottomPadding: Kirigami.Units.smallSpacing * 2
+-
+-                        text: name
+-                        checked: value == root.cameraManager.outputPath
+-                        onCheckedChanged: {
+-                            if (checked) {
+-                                root.cameraManager.outputPath = value;
+-                                checked = Qt.binding(() => (value == root.cameraManager.outputPath));
+-                            }
+-                        }
+-                    }
++    Component {
++        id: jpeg
++        ColumnLayout {
++            readonly property real panelHeight: root.u * 9
++            RowLayout {
++                Layout.margins: root.gap
++                Text { Layout.fillWidth: true; color: root.ink; text: i18n("JPEG quality"); wrapMode: Text.Wrap }
++                QQC2.SpinBox {
++                    id: jpegNumber
++                    implicitHeight: Math.max(implicitContentHeight + verticalPadding * 2, root.u * 2.5)
++                    Accessible.name: i18n("JPEG quality")
++                    from: 65
++                    to: 100
++                    value: root.cameraManager.photoJpegQuality
++                    editable: true
++                    onValueModified: root.cameraManager.photoJpegQuality = value
+                 }
+             }
++            QQC2.Slider {
++                Layout.fillWidth: true
++                Layout.margins: root.gap
++                Accessible.name: i18n("JPEG quality")
++                from: jpegNumber.from
++                to: jpegNumber.to
++                stepSize: 1
++                snapMode: QQC2.Slider.SnapAlways
++                value: root.cameraManager.photoJpegQuality
++                onMoved: root.cameraManager.photoJpegQuality = Math.round(value)
++            }
+         }
+     }
+-
+-    property Component aboutPageComponent: Component {
+-        id: aboutPage
+-
+-        FormCard.AboutPage {
+-            aboutData: About
++    Component {
++        id: pro
++        Basic.ScrollView {
++            id: proScroll
++            implicitWidth: root.u * 18
++            clip: true
++            contentWidth: availableWidth
++            ProControlsForm { width: proScroll.availableWidth; camera: root.camera }
+         }
+     }
++    Component {
++        id: aboutPage
++        FormCard.AboutPage { aboutData: About }
++    }
+ }
+diff --git a/src/contents/ui/camera/CameraControls.qml b/src/contents/ui/camera/CameraControls.qml
+index 83f1d7b..e3aea77 100644
+--- a/src/contents/ui/camera/CameraControls.qml
++++ b/src/contents/ui/camera/CameraControls.qml
+@@ -44,19 +44,20 @@ Rectangle {
+     Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+ 
+     ControlStrip {
++        id: lowerStrip
++        objectName: "lowerStrip"
+         preview: root.stripPreview
+-        visible: modes.visible
+-        x: modes.x
+-        y: modes.y
+-        width: modes.width
+-        height: modes.height
++        lowerEdge: true
++        anchors.bottom: parent.bottom
++        width: root.width
++        height: modes.visible ? root.footer : (root.side ? 0 : root.footer - modes.height)
+     }
+ 
+     ModeStrip {
+         id: modes
+         objectName: "captureModes"
+-        width: root.width - root.rail
+-        y: root.height - root.footer
++        width: root.width
++        y: root.height - root.footer + Math.floor(Kirigami.Units.mediumSpacing / 2)
+         enabled: root.canChangeMode
+         visible: !root.captureSession.isRecordingVideo && !root.captureSession.isSavingVideo
+         labels: [i18n("Panorama"), i18n("Video"), i18n("Photo"), i18n("Night"), i18n("Document")]
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index e0da456..52394c3 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -38,7 +38,7 @@ Rectangle {
+     property string selectedGroup: ""
+     property bool proOpen: false
+     property bool timerOpen: false
+-    readonly property bool compact: width - sideInset < Kirigami.Units.gridUnit * 29
++    readonly property bool compact: width - 2 * sideInset < Kirigami.Units.gridUnit * 29
+     readonly property bool recording: captureSession.isRecordingVideo || captureSession.isSavingVideo
+     function closePanels() {
+         proOpen = false;
+@@ -109,10 +109,9 @@ Rectangle {
+     height: controlsLayout.implicitHeight
+     color: "transparent"
+     ControlStrip {
++        objectName: "upperStrip"
+         preview: root.stripPreview
+-        width: controlsLayout.width
+-        y: quickRow.y
+-        height: quickRow.height
++        anchors.fill: parent
+     }
+ 
+     ColumnLayout {
+@@ -122,12 +121,12 @@ Rectangle {
+         anchors.right: parent.right
+         anchors.top: parent.top
+         anchors.rightMargin: root.sideInset
++        anchors.leftMargin: root.sideInset
+ 
+         Kirigami.Theme.inherit: false
+         Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+ 
+         RowLayout {
+-            id: quickRow
+             spacing: root.compact ? 0 : Kirigami.Units.smallSpacing
+             Layout.alignment: Qt.AlignHCenter
+             Layout.fillWidth: true
+@@ -150,6 +149,7 @@ Rectangle {
+ 
+             QuickButton {
+                 id: flashButton
++                objectName: "flashButton"
+ 
+                 visible: root.camera.available && !root.documentMode && !root.panoramaMode && root.camera.flashAvailable && root.camera.stillMode === PlasmaCamera.StandardPhoto
+                 enabled: !root.camera.busy
+@@ -162,12 +162,13 @@ Rectangle {
+                 QQC2.ToolTip.text: text
+                 onClicked: flashMenu.open()
+ 
+-                QQC2.Menu {
++                CameraMenu {
+                     id: flashMenu
++                    objectName: "flashMenu"
+                     y: flashButton.height
+                     QQC2.ButtonGroup { id: flashModes }
+ 
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Auto")
+                         icon.name: "flash-symbolic"
+                         visible: root.photoMode
+@@ -177,7 +178,7 @@ Rectangle {
+                         QQC2.ButtonGroup.group: flashModes
+                         onTriggered: root.camera.flashMode = PlasmaCamera.FlashAuto
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Off")
+                         icon.name: "flashlight-off-symbolic"
+                         checkable: true
+@@ -185,7 +186,7 @@ Rectangle {
+                         QQC2.ButtonGroup.group: flashModes
+                         onTriggered: root.camera.flashMode = PlasmaCamera.FlashOff
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("On when taking a photo")
+                         icon.name: "flash-symbolic"
+                         visible: root.photoMode
+@@ -195,7 +196,7 @@ Rectangle {
+                         QQC2.ButtonGroup.group: flashModes
+                         onTriggered: root.camera.flashMode = PlasmaCamera.FlashOn
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Automatic focus light")
+                         visible: root.photoMode && root.camera.flashMode === PlasmaCamera.FlashOn
+                         height: visible ? implicitHeight : 0
+@@ -203,7 +204,7 @@ Rectangle {
+                         checked: root.camera.focusAssist
+                         onTriggered: root.camera.focusAssist = !root.camera.focusAssist
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Continuous light")
+                         icon.name: "flashlight-on-symbolic"
+                         checkable: true
+@@ -244,16 +245,16 @@ Rectangle {
+                 QQC2.ToolTip.visible: hovered || down
+                 QQC2.ToolTip.text: text
+ 
+-                QQC2.Menu {
++                CameraMenu {
+                     id: codeScannerMenu
+                     y: codeScannerButton.height
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Scan with camera")
+                         icon.name: "view-barcode-qr-symbolic"
+                         enabled: root.camera.available
+                         onTriggered: root.captureSession.barcodeScanner.active = true
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Scan from image…")
+                         icon.name: "folder-pictures-symbolic"
+                         onTriggered: root.readCodeImage()
+@@ -286,14 +287,14 @@ Rectangle {
+                 QQC2.ToolTip.text: Accessible.name
+                 onClicked: aspectMenu.open()
+ 
+-                QQC2.Menu {
++                CameraMenu {
+                     id: aspectMenu
+                     y: aspectPicker.height
+ 
+                     Repeater {
+                         model: root.aspectChoices
+ 
+-                        QQC2.MenuItem {
++                        CameraMenuItem {
+                             required property var modelData
+                             required property int index
+                             text: modelData.label
+@@ -341,6 +342,7 @@ Rectangle {
+ 
+             QuickButton {
+                 id: cameraTools
++                objectName: "cameraTools"
+                 display: QQC2.ToolButton.IconOnly
+                 icon.name: root.documentMode ? "view-list-details-symbolic" : "application-menu-symbolic"
+                 text: root.documentMode ? i18n("Sensor modes") : root.photoMode ? i18n("Photo mode and framing") : i18n("Video options")
+@@ -350,25 +352,26 @@ Rectangle {
+                 QQC2.ToolTip.text: text
+                 onClicked: root.documentMode ? root.showSensorModes() : root.photoMode ? photoOptions.open() : videoOptions.open()
+ 
+-                QQC2.Menu {
++                CameraMenu {
+                     id: photoOptions
++                    objectName: "photoOptions"
+                     y: cameraTools.height
+                     QQC2.ButtonGroup { id: photoModes }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         visible: root.compact
+                         height: visible ? implicitHeight : 0
+                         text: i18n("Scan with camera")
+                         icon.name: "view-barcode-qr-symbolic"
+                         onTriggered: root.captureSession.barcodeScanner.active = true
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         visible: root.compact
+                         height: visible ? implicitHeight : 0
+                         text: i18n("Scan from image…")
+                         icon.name: "folder-pictures-symbolic"
+                         onTriggered: root.readCodeImage()
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Standard photo")
+                         icon.name: "camera-photo-symbolic"
+                         checkable: true
+@@ -376,7 +379,7 @@ Rectangle {
+                         QQC2.ButtonGroup.group: photoModes
+                         onTriggered: root.camera.stillMode = PlasmaCamera.StandardPhoto
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Night")
+                         icon.name: "weather-clear-night-symbolic"
+                         checkable: true
+@@ -384,7 +387,7 @@ Rectangle {
+                         QQC2.ButtonGroup.group: photoModes
+                         onTriggered: root.camera.stillMode = PlasmaCamera.NightPhoto
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("HDR")
+                         icon.name: "contrast-symbolic"
+                         enabled: root.camera.exposureAdjustmentAvailable
+@@ -393,27 +396,27 @@ Rectangle {
+                         QQC2.ButtonGroup.group: photoModes
+                         onTriggered: root.camera.stillMode = PlasmaCamera.HdrPhoto
+                     }
+-                    QQC2.MenuSeparator {}
+-                    QQC2.MenuItem {
++                    QQC2.MenuSeparator { contentItem: Rectangle { implicitHeight: 1; color: "#27ffffff" } }
++                    CameraMenuItem {
+                         text: i18n("Grid")
+                         icon.name: "grid-rectangular-symbolic"
+                         checkable: true
+                         checked: CameraSettings.showGrid
+                         onTriggered: CameraSettings.showGrid = !CameraSettings.showGrid
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Level")
+                         icon.name: "align-vertical-center-symbolic"
+                         checkable: true
+                         checked: CameraSettings.showLevel
+                         onTriggered: CameraSettings.showLevel = !CameraSettings.showLevel
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Sensor modes")
+                         icon.name: "view-list-details-symbolic"
+                         onTriggered: root.showSensorModes()
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Exposure lock")
+                         icon.name: root.camera.exposureLocked ? "object-locked-symbolic" : "object-unlocked-symbolic"
+                         enabled: root.camera.exposureAdjustmentAvailable
+@@ -423,34 +426,34 @@ Rectangle {
+                     }
+                 }
+ 
+-                QQC2.Menu {
++                CameraMenu {
+                     id: videoOptions
+                     y: cameraTools.height
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Video format")
+                         icon.name: "camera-video-symbolic"
+                         onTriggered: root.showVideoProfile()
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Show measured camera FPS")
+                         icon.name: "view-statistics-symbolic"
+                         checkable: true
+                         checked: CameraSettings.showLiveVideoFps
+                         onTriggered: CameraSettings.showLiveVideoFps = checked
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Sensor modes")
+                         icon.name: "view-list-details-symbolic"
+                         onTriggered: root.showSensorModes()
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Slow motion (½×, silent)")
+                         icon.name: "chronometer-symbolic"
+                         checkable: true
+                         checked: root.captureSession.slowMotion
+                         onTriggered: root.captureSession.slowMotion = !root.captureSession.slowMotion
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Record both cameras (PiP)")
+                         icon.name: "window-restore-pip"
+                         enabled: root.camera.cameraDeviceIds.length > 1
+@@ -458,7 +461,7 @@ Rectangle {
+                         checked: root.camera.insetEnabled
+                         onTriggered: root.camera.insetEnabled = !root.camera.insetEnabled
+                     }
+-                    QQC2.MenuItem {
++                    CameraMenuItem {
+                         text: i18n("Video stabilization")
+                         icon.name: "crosshairs-symbolic"
+                         checkable: true
+@@ -512,7 +515,7 @@ Rectangle {
+             Layout.bottomMargin: Kirigami.Units.smallSpacing
+             columnSpacing: Kirigami.Units.smallSpacing
+             rowSpacing: Kirigami.Units.smallSpacing
+-            columns: Math.max(1, Math.floor((root.width - root.sideInset - Kirigami.Units.smallSpacing)
++            columns: Math.max(1, Math.floor((root.width - 2 * root.sideInset - Kirigami.Units.smallSpacing)
+                 / (root.controlSize + columnSpacing)))
+             visible: root.proOpen && root.camera.available && Object.keys(root.proControls).length > 0
+ 
+diff --git a/src/contents/ui/camera/CameraMenu.qml b/src/contents/ui/camera/CameraMenu.qml
+new file mode 100644
+index 0000000..84d06ae
+--- /dev/null
++++ b/src/contents/ui/camera/CameraMenu.qml
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: BSD-3-Clause
++import QtQuick
++import QtQuick.Controls as QQC2
++import QtQuick.Controls.Basic as Basic
++import org.kde.kirigami as Kirigami
++
++Basic.Menu {
++    id: panel
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    margins: Kirigami.Units.largeSpacing
++    padding: Kirigami.Units.smallSpacing * 1.5
++    width: Math.min(Kirigami.Units.gridUnit * 17, (parent?.Window.window?.width ?? 350) - margins * 2)
++    x: (parent.width - width) / 2
++    modal: true
++    dim: false
++    background: CameraSurface {}
++    Component.onCompleted: if (panel.hasOwnProperty("popupType")) panel.popupType = QQC2.Popup.Item
++    enter: Transition {
++        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.shortDuration }
++    }
++}
+diff --git a/src/contents/ui/camera/CameraMenuItem.qml b/src/contents/ui/camera/CameraMenuItem.qml
+new file mode 100644
+index 0000000..1a8b303
+--- /dev/null
++++ b/src/contents/ui/camera/CameraMenuItem.qml
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: BSD-3-Clause
++import QtQuick
++import QtQuick.Controls.Basic as Basic
++import QtQuick.Layouts
++import org.kde.kirigami as Kirigami
++
++Basic.MenuItem {
++    id: entry
++    readonly property color accent: Qt.tint(Kirigami.Theme.highlightColor, "#70ffffff")
++    padding: Kirigami.Units.largeSpacing
++    implicitHeight: Math.max(Kirigami.Units.gridUnit * 2.5, implicitContentHeight + verticalPadding * 2)
++    indicator: null
++    contentItem: RowLayout {
++        spacing: Kirigami.Units.largeSpacing
++        opacity: entry.enabled ? 1 : 0.48
++        Kirigami.Icon {
++            source: entry.icon.name
++            visible: entry.icon.name !== ""
++            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
++            Layout.preferredHeight: Layout.preferredWidth
++            isMask: true
++            color: entry.checked ? entry.accent : "white"
++        }
++        Text {
++            Layout.fillWidth: true
++            text: entry.text
++            font: entry.font
++            color: entry.checked ? entry.accent : "white"
++            wrapMode: Text.Wrap
++        }
++        Kirigami.Icon {
++            source: "emblem-ok-symbolic"
++            visible: entry.checked
++            isMask: true
++            color: entry.accent
++            Layout.preferredWidth: Kirigami.Units.iconSizes.small
++            Layout.preferredHeight: Layout.preferredWidth
++        }
++    }
++    background: Rectangle {
++        radius: Kirigami.Units.largeSpacing
++        color: entry.down || entry.highlighted ? "#28ffffff" : entry.checked
++            ? Qt.alpha(Kirigami.Theme.highlightColor, 0.19) : "transparent"
++        border.width: entry.visualFocus ? 2 : 0
++        border.color: entry.accent
++    }
++}
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index ef8ee26..dd27e9c 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -558,8 +558,7 @@ Kirigami.Page {
+             anchors.bottom: parent.bottom
+             anchors.bottomMargin: controlContainer.footer + Kirigami.Units.mediumSpacing
+             anchors.horizontalCenter: parent.horizontalCenter
+-            anchors.horizontalCenterOffset: -controlContainer.rail / 2
+-            width: Math.min(parent.width - controlContainer.rail - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
++            width: Math.min(parent.width - 2 * controlContainer.rail - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 20)
+             height: visible ? implicitHeight : 0
+             visible: root.camera.available && (root.camera.frontCamera
+                 || root.captureMode === CameraPage.CaptureMode.Photo || root.captureMode === CameraPage.CaptureMode.Video)
+diff --git a/src/contents/ui/camera/CameraSurface.qml b/src/contents/ui/camera/CameraSurface.qml
+new file mode 100644
+index 0000000..1c64484
+--- /dev/null
++++ b/src/contents/ui/camera/CameraSurface.qml
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: BSD-3-Clause
++import QtQuick
++import org.kde.kirigami as Kirigami
++
++Rectangle {
++    radius: Kirigami.Units.largeSpacing * 2
++    border.width: 1
++    border.color: "#32ffffff"
++    gradient: Gradient {
++        GradientStop { position: 0; color: "#fa282e36" }
++        GradientStop { position: 1; color: "#fa15191e" }
++    }
++}
+diff --git a/src/contents/ui/camera/ControlStrip.qml b/src/contents/ui/camera/ControlStrip.qml
+index 91ab0d0..3e61376 100644
+--- a/src/contents/ui/camera/ControlStrip.qml
++++ b/src/contents/ui/camera/ControlStrip.qml
+@@ -5,23 +5,28 @@ import QtQuick.Effects
+ Item {
+     id: strip
+     property Item preview
++    property bool lowerEdge: false
++    clip: true
+ 
+-    // The video surface is a sibling of the controls. Sample only this row,
+-    // never the viewfinder tree that contains the shutter and overlays.
++    // Sample the video only. Extend the texture into the scene so the
++    // blur kernel sees real neighbours at the inner edge of either strip.
+     Loader {
+         id: effect
+-        anchors.fill: parent
++        readonly property int overscan: Math.max(0, Math.min(48, (strip.preview?.height ?? 0) - strip.height))
++        y: strip.lowerEdge ? -overscan : 0
++        width: strip.width
++        height: strip.height + overscan
+         active: strip.visible && strip.width > 0 && strip.height > 0 && !!strip.preview
+             && strip.preview.visible && GraphicsInfo.api !== GraphicsInfo.Software
+             && Qt.application.state === Qt.ApplicationActive
+         sourceComponent: Item {
+             id: small
+-            readonly property int columns: Math.max(1, Math.ceil(width / 5))
+-            readonly property int rows: Math.max(1, Math.ceil(height / 5))
++            readonly property int columns: Math.max(1, Math.ceil(width / 4))
++            readonly property int rows: Math.max(1, Math.ceil(height / 4))
+             ShaderEffectSource {
+                 id: pixels
+                 sourceItem: strip.preview
+-                sourceRect: Qt.rect(strip.x, strip.y, strip.width, strip.height)
++                sourceRect: Qt.rect(strip.x, strip.y + effect.y, small.width, small.height)
+                 width: small.columns
+                 height: small.rows
+                 textureSize: Qt.size(width, height)
+@@ -34,8 +39,8 @@ Item {
+                 width: small.columns
+                 height: small.rows
+                 blurEnabled: true
+-                blurMax: 8
+-                blur: 0.85
++                blurMax: 24
++                blur: 1
+                 autoPaddingEnabled: false
+                 transform: Scale {
+                     xScale: small.width / small.columns
+@@ -46,7 +51,13 @@ Item {
+     }
+ 
+     Rectangle {
++        id: tint
+         anchors.fill: parent
+-        color: Qt.rgba(0, 0, 0, effect.item ? 0.14 : 0.18)
++        readonly property color outer: Qt.rgba(0.025, 0.04, 0.06, effect.item ? 0.30 : 0.32)
++        readonly property color inner: Qt.rgba(0.025, 0.04, 0.06, effect.item ? 0.16 : 0.18)
++        gradient: Gradient {
++            GradientStop { position: 0; color: strip.lowerEdge ? tint.inner : tint.outer }
++            GradientStop { position: 1; color: strip.lowerEdge ? tint.outer : tint.inner }
++        }
+     }
+ }
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index e24448b..d826400 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -7,6 +7,10 @@ import org.kde.plasmacamera
+ 
+ Kirigami.Dialog {
+     id: root
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    background: CameraSurface {}
++    Component.onCompleted: if (root.hasOwnProperty("popupType")) root.popupType = QQC2.Popup.Item
+     required property PlasmaCamera camera
+     required property bool photoMode
+     property var frequency: ({})
+diff --git a/src/contents/ui/camera/VideoProfileDialog.qml b/src/contents/ui/camera/VideoProfileDialog.qml
+index 6410bfc..d93ee45 100644
+--- a/src/contents/ui/camera/VideoProfileDialog.qml
++++ b/src/contents/ui/camera/VideoProfileDialog.qml
+@@ -7,6 +7,10 @@ import org.kde.plasmacamera
+ 
+ Kirigami.Dialog {
+     id: root
++    Kirigami.Theme.inherit: false
++    Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
++    background: CameraSurface {}
++    Component.onCompleted: if (root.hasOwnProperty("popupType")) root.popupType = QQC2.Popup.Item
+ 
+     required property PlasmaCameraManager captureSession
+     property var resolutionValues: []
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 3cea554..12de354 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -10,6 +10,9 @@
+         <file alias="ProControlsForm.qml">contents/ui/ProControlsForm.qml</file>
+         <file alias="ZoomControl.qml">contents/ui/ZoomControl.qml</file>
+ 
++        <file alias="camera/CameraMenu.qml">contents/ui/camera/CameraMenu.qml</file>
++        <file alias="camera/CameraMenuItem.qml">contents/ui/camera/CameraMenuItem.qml</file>
++        <file alias="camera/CameraSurface.qml">contents/ui/camera/CameraSurface.qml</file>
+         <file alias="camera/ControlStrip.qml">contents/ui/camera/ControlStrip.qml</file>
+         <file alias="camera/CameraControls.qml">contents/ui/camera/CameraControls.qml</file>
+         <file alias="camera/ModeStrip.qml">contents/ui/camera/ModeStrip.qml</file>
+diff --git a/tests/qml/tst_cameramenu.qml b/tests/qml/tst_cameramenu.qml
+new file mode 100644
+index 0000000..9179872
+--- /dev/null
++++ b/tests/qml/tst_cameramenu.qml
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: BSD-3-Clause
++import QtQuick
++import QtTest
++import "../../src/contents/ui/camera"
++
++TestCase {
++    name: "CameraMenu"
++    when: windowShown
++    width: 360
++    height: 420
++    visible: true
++
++    Item {
++        width: 44
++        height: 44
++        anchors.right: parent.right
++        CameraMenu {
++            id: menu
++            y: parent.height
++            CameraMenuItem {
++                id: choice
++                text: "HDR"
++                checkable: true
++                onTriggered: counter.changes++
++            }
++            CameraMenuItem {
++                text: "Otomatik odak aydınlatması"
++            }
++        }
++    }
++
++    QtObject {
++        id: counter
++        property int changes: 0
++    }
++
++    function test_quickAction() {
++        menu.open();
++        tryCompare(menu, "opened", true);
++        verify(menu.width <= width);
++        verify(choice.height >= 32);
++        keyClick(Qt.Key_Escape);
++        tryCompare(menu, "visible", false);
++        compare(counter.changes, 0);
++        menu.open();
++        tryCompare(menu, "opened", true);
++        mouseClick(choice);
++        tryCompare(counter, "changes", 1);
++        tryCompare(menu, "visible", false);
++        verify(choice.checked);
++    }
++}

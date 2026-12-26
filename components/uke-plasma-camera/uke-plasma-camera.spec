@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.26.0
+Version:       1.37.0
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -64,6 +64,20 @@ Patch49:       0049-follow-recording-camera.patch
 Patch50:       0050-guard-rear-reopen.patch
 Patch51:       0051-meter-short-rear-start.patch
 Patch52:       0052-remember-sensor-antiflicker.patch
+Patch53:       0053-meter-sip1328-flicker.patch
+Patch54:       0054-adapt-camera-controls.patch
+Patch55:       0055-camera-roll-zoom-and-framing.patch
+Patch56:       0056-responsive-camera-controls.patch
+Patch57:       0057-camera-metering-and-control-strips.patch
+Patch58:       0058-integrated-camera-menus.patch
+Patch59:       0059-camera-motion-and-window.patch
+Patch60:       0060-video-recording-output.patch
+Patch61:       0061-kirigami-camera-surfaces-and-mode-strip.patch
+Patch62:       0062-interruptible-mode-selection.patch
+Patch63:       0063-integrated-camera-controls.patch
+Patch64:       0064-window-actions-continuous-zoom.patch
+Patch65:       0065-separate-display-frames.patch
+Patch66:       0066-linear-zoom-capture-panel.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -143,6 +157,54 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.37.0-1
+- Combine mode-specific capture tools in one panel and animate a linear zoom scale.
+- Support front mirroring, panorama guidance and one-shot document detection.
+
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.36.0-1
+- Separate large viewfinder frames from capture and preserve camera buffer lifetimes.
+
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.35.0-1
+- Toggle full screen, support KWin actions and respect rounded corners.
+- Use an expanding frosted zoom scale with continuous drag input.
+
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.34.0-1
+- Use Kirigami tabs for zoom and framing and follow the KWin button layout.
+- Slide menus down from the toolbar and reduce blur texture sizes.
+
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.33.1-1
+- Handle short swipes and repeated taps without waiting for the previous scroll.
+- Restore accessible actions in camera settings.
+
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.33.0-1
+- Center capture modes after dragging and add elastic end stops.
+- Use Kirigami colors and controls with an optional frosted preview.
+
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.32.1-1
+- Fit automatic video to the camera and encoder and clean up empty attempts.
+
+* Wed Dec 23 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.32.0-1
+- Add factory shading, D50 white balance, motion-assisted video and in-app window controls.
+- Animate selfie framing and photo review with pull-down dismissal.
+
+* Wed Dec 23 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.31.0-1
+- Extend preview blur across both edges and integrate the camera menus and settings panel.
+
+* Wed Dec 23 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.30.0-1
+- Add optional live blur, use front and rear metering and refine stabilization, burst rejection and phase sampling.
+
+* Wed Dec 23 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.29.1-1
+- Bound preview backlog, save JPEGs off the UI thread and shorten touch feedback.
+
+* Wed Dec 23 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.29.0-1
+- Add an embedded gallery, adjustable viewfinder fit and camera-specific framing controls.
+
+* Wed Dec 23 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.28.0-1
+- Adapt the shutter to screen orientation and add a swipeable mode strip and zoom presets.
+
+* Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.27.0-1
+- Match rear exposure periods to confirmed SIP1328 lighting measurements.
+
 * Tue Dec 22 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.26.0-1
 - Remember sensor anti-flicker settings and default to 50 Hz in the Istanbul time zone.
 
