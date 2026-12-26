@@ -8904,3 +8904,12 @@ msgstr "Kenar ışığı yetmezse dahili ekranın tamamının parlaklığını %
 
 msgid "Could not save the lock screen light setting."
 msgstr "Kilit ekranı aydınlatma ayarı kaydedilemedi."
+
+msgid "Use 60 Hz in Power Saver"
+msgstr "Güç tasarrufunda 60 Hz kullan"
+
+msgid "Restore the previous refresh rate when you leave Power Saver."
+msgstr "Güç tasarrufundan çıkınca önceki yenileme hızına dönülür."
+
+msgid "Could not change the refresh rate setting."
+msgstr "Yenileme hızı ayarı değiştirilemedi."

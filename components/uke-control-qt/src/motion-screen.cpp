@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+#include "saver-refresh.hpp"
+#include <QFileSystemWatcher>
 #include "motion-state.hpp"
 #include <QCoreApplication>
 #include <QDir>
@@ -50,7 +52,7 @@ static bool panelOnly(bool blanked) {
     }
     return builtIn;
 }
-static bool localDisplay(bool &locked, bool blanked) {
+static bool localDisplay(bool &locked, bool blanked, bool singlePanel = true) {
     const auto lid = propertyOf(login, manager, login + ".Manager", "LidClosed");
     if (!lid.isValid() || lid.toBool()) return false;
     auto seat = propertyOf(login, manager + "/seat/seat0", login + ".Seat", "ActiveSession");
@@ -74,8 +76,96 @@ static bool localDisplay(bool &locked, bool blanked) {
     auto hint = get("LockedHint");
     locked = !hint.isValid() || hint.toBool();
     return uid == getuid() && get("Active").toBool() && get("Class").toString() == "user" &&
-           get("Type").toString() == "wayland" && panelOnly(blanked);
+           get("Type").toString() == "wayland" && (!singlePanel || panelOnly(blanked));
 }
+
+static const QString ppd = "org.freedesktop.UPower.PowerProfiles";
+static const QString ppdPath = "/org/freedesktop/UPower/PowerProfiles";
+
+class SaverScreen final : public QObject {
+    Q_OBJECT
+    QDBusServiceWatcher owners;
+    QFileSystemWatcher playback;
+    const QString journal;
+    const QString playbackLock = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
+                                 + "/uke-content-refresh.lock";
+    static QByteArray doctor(const QString &arg) {
+        QProcess p;
+        p.start("/usr/bin/kscreen-doctor", {arg});
+        if (!p.waitForFinished(2500) || p.exitStatus() != QProcess::NormalExit || p.exitCode()) return {};
+        return arg == "-j" ? p.readAllStandardOutput() : QByteArray("ok");
+    }
+    static uq::SaverRefresh readPanel() {
+        return uq::SaverRefresh::read(QJsonDocument::fromJson(doctor("-j")).object());
+    }
+    bool apply(bool saver) {
+        if (!saver && !QFile::exists(journal)) return true;
+        QFile board("/proc/device-tree/compatible");
+        if (!board.open(QIODevice::ReadOnly) || !board.read(1024).split(char(0)).contains("xiaomi,uke")) return false;
+        bool locked;
+        if (!localDisplay(locked, false, false)) return false;
+        QLockFile lock(playbackLock);
+        if (!lock.tryLock()) {
+            playback.addPath(playbackLock);
+            return false;
+        }
+        QFile f(journal);
+        QJsonObject record;
+        if (f.exists()) {
+            if (f.size() > 8192 || !f.open(QIODevice::ReadOnly)) return false;
+            record = QJsonDocument::fromJson(f.readAll()).object();
+            if (record.isEmpty()) return false;
+        }
+        const auto screen = readPanel();
+        if (screen.current.isEmpty()) return false;
+        if (!record.isEmpty() && record["output"].toString() != screen.connector) return false;
+        const auto target = screen.target(saver, record);
+        if (target.isEmpty()) {
+            // A manual change takes precedence. Never guess a missing original mode.
+            if (saver || record.isEmpty()) return true;
+            if (screen.matches(screen.current, record["applied"].toObject())) return false;
+            return QFile::remove(journal);
+        }
+        if (saver) {
+            QSaveFile out(journal);
+            const auto data = QJsonDocument(QJsonObject{{"output", screen.connector},
+                {"original", screen.current}, {"applied", target}}).toJson(QJsonDocument::Compact);
+            if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) return false;
+        }
+        if (doctor("output." + screen.connector + ".mode." + target["id"].toString()).isEmpty()) return false;
+        const auto after = readPanel();
+        if (after.connector != screen.connector || !screen.matches(after.current, target)) return false;
+        return saver || QFile::remove(journal);
+    }
+private slots:
+    void update() {
+        const auto profile = propertyOf(ppd, ppdPath, ppd, "ActiveProfile").toString();
+        if (!apply(profile == "power-saver")) qWarning("Could not apply power profile refresh preference");
+    }
+    void changed(const QString &iface, const QVariantMap &values, const QStringList &invalid) {
+        if ((iface == ppd && (values.contains("ActiveProfile") || invalid.contains("ActiveProfile"))) ||
+            values.contains("ActiveSession") || values.contains("LidClosed")) update();
+    }
+    void resume(bool asleep) { if (!asleep) update(); }
+public:
+    explicit SaverScreen(const QString &dir) : journal(dir + "/saver-refresh.json") {}
+    bool restore() { return apply(false); }
+    bool start() {
+        auto bus = QDBusConnection::systemBus();
+        owners.setConnection(bus);
+        owners.addWatchedService(ppd);
+        connect(&owners, &QDBusServiceWatcher::serviceOwnerChanged, this, &SaverScreen::update);
+        connect(&playback, &QFileSystemWatcher::fileChanged, this, &SaverScreen::update);
+        if (!bus.connect(ppd, ppdPath, props, "PropertiesChanged", this, SLOT(changed(QString,QVariantMap,QStringList))) ||
+            !bus.connect(login, manager + "/seat/seat0", props, "PropertiesChanged", this, SLOT(changed(QString,QVariantMap,QStringList))) ||
+            !bus.connect(login, manager, props, "PropertiesChanged", this, SLOT(changed(QString,QVariantMap,QStringList))) ||
+            !bus.connect(login, manager, login + ".Manager", "PrepareForSleep", this, SLOT(resume(bool))) ||
+            !QDBusConnection::sessionBus().connect("org.freedesktop.ScreenSaver", {}, "org.freedesktop.ScreenSaver",
+                                                  "ActiveChanged", this, SLOT(resume(bool)))) return false;
+        QTimer::singleShot(0, this, &SaverScreen::update);
+        return true;
+    }
+};
 
 class MotionScreen final : public QObject {
     Q_OBJECT
@@ -174,7 +264,7 @@ public:
             return false;
         clock.start();
         sample(tilt());
-        return session.registerService(service);
+        return true;
     }
 };
 
@@ -195,24 +285,27 @@ int main(int argc, char **argv) {
     const auto dir = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/uke-control";
     const auto file = dir + "/motion-screen";
     int flags = bytes(file).toInt();
-    if (flags < 0 || flags > 3) return 1;
+    if (flags < 0 || flags > 7) return 1;
     if (args == QStringList{"--service"}) {
         if (!flags) return 0;
         MotionScreen screen(flags & 1, flags & 2);
-        if (!screen.start()) return 1;
+        SaverScreen saver(dir);
+        if ((flags & 3) && !screen.start()) return 1;
+        if ((flags & 4) && !saver.start()) return 1;
+        if (!QDBusConnection::sessionBus().registerService(service)) return 1;
         return app.exec();
     }
     if (args.value(0) != "--settings" || (args.size() != 1 && args.size() != 3)) return 2;
     QLockFile lock(file + ".lock");
     if (args.size() == 3) {
-        const int bit = args[1] == "lift" ? 1 : args[1] == "hold" ? 2 : 0;
+        const int bit = args[1] == "lift" ? 1 : args[1] == "hold" ? 2 : args[1] == "saver60" ? 4 : 0;
         if (!bit || (args[2] != "on" && args[2] != "off")) return 2;
         if (!QDir().mkpath(dir) || !lock.tryLock()) return 1;
         const int old = bytes(file).toInt();
-        if (old < 0 || old > 3) return 1;
+        if (old < 0 || old > 7) return 1;
         flags = args[2] == "on" ? old | bit : old & ~bit;
         if (!store(file, flags)) return 1;
-        if (!configure(flags != 0)) {
+        if (!configure(flags != 0) || ((old & 4) && !(flags & 4) && !SaverScreen(dir).restore())) {
             if (store(file, old)) configure(old != 0);
             return 1;
         }
@@ -220,7 +313,7 @@ int main(int argc, char **argv) {
     const bool running = QDBusConnection::sessionBus().interface() &&
         QDBusConnection::sessionBus().interface()->isServiceRegistered(service).value();
     const auto result = QJsonDocument(QJsonObject{{"lift", bool(flags & 1)}, {"hold", bool(flags & 2)},
-                                                 {"running", running}}).toJson(QJsonDocument::Compact);
+                                                 {"saver60", bool(flags & 4)}, {"running", running}}).toJson(QJsonDocument::Compact);
     puts(result.constData());
     return 0;
 }

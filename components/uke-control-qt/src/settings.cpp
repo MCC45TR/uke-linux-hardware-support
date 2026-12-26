@@ -757,7 +757,7 @@ bool Settings::open(const QString &id) {
       id=="external"||id=="serial"?QStringLiteral("usb"):id=="display-expert"?QStringLiteral("display"):id;
   close();for(const auto &t:settingTopics())if(t.id==name){
     topic_=&t;emit changed();refresh();
-    if(name=="display") { readScreenBrightness(); watchDisplayOverlay(); }
+    if(name=="display") { readScreenBrightness(); watchDisplayOverlay(); refreshMotion(); }
     if(name=="changelog") loadChangelog();
     if(name=="system-errors" && systemErrors_.isEmpty()) scanSystemErrors();
     return true;

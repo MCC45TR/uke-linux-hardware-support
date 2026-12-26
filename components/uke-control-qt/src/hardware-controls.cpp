@@ -17,12 +17,12 @@ void Settings::refreshMotion() { requestMotion({}, false); }
 
 void Settings::setMotion(const QString &key, bool on) {
   if (restricted_ || !motion_.value("ready").toBool() ||
-      (key != "lift" && key != "hold")) return;
+      (key != "lift" && key != "hold" && key != "saver60")) return;
   requestMotion(key, on);
 }
 
 void Settings::requestMotion(const QString &key, bool on) {
-  if (fixture_.enabled || !topic_ || topic_->id != "sensors" || motion_.value("busy").toBool()) return;
+  if (fixture_.enabled || !topic_ || (topic_->id != "sensors" && topic_->id != "display") || motion_.value("busy").toBool()) return;
   motion_.insert("busy", true);
   motion_.remove("error");
   auto *job = new QProcess(this);
@@ -31,13 +31,13 @@ void Settings::requestMotion(const QString &key, bool on) {
   const auto finish = [this, job](bool ok) {
     job->deleteLater();
     const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
-    if (ok && data.value("lift").isBool() && data.value("hold").isBool() && data.value("running").isBool()) {
+    if (ok && data.value("saver60").isBool() && data.value("lift").isBool() && data.value("hold").isBool() && data.value("running").isBool()) {
       motion_ = data.toVariantMap();
       motion_.insert("ready", true);
       if ((data.value("lift").toBool() || data.value("hold").toBool()) && !data.value("running").toBool())
         motion_.insert("error", i18n("Screen gestures are paused. Check the sensor service."));
     } else {
-      motion_.insert("error", i18n("Could not access screen gesture settings."));
+      motion_.insert("error", topic_ && topic_->id == "display" ? i18n("Could not change the refresh rate setting.") : i18n("Could not access screen gesture settings."));
     }
     motion_.insert("busy", false);
     emit changed();

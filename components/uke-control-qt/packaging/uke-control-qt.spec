@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.104.2
+Version:        1.107.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -180,6 +180,8 @@ test -s %{buildroot}%{_datadir}/plasma/wallpapers/org.senemos.uke.facelight/cont
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/face-brightness
 g++ -std=c++20 -fPIC tests/motion-state.cpp $(pkg-config --cflags --libs Qt6Core) -o motion-state-check
 ./motion-state-check
+g++ -std=c++20 -fPIC tests/saver-refresh.cpp $(pkg-config --cflags --libs Qt6Core) -o saver-refresh-check
+./saver-refresh-check
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/motion-screen
 grep -Fq "sequences: [StandardKey.Quit]; onActivated: root.close()" src/qml/Main.qml
 msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
@@ -387,6 +389,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 26 2026 Uke Maintainers - 1.107.0-1
+- Optionally use 60 Hz in Power Saver and restore the previous panel mode.
+
 * Sat Dec 26 2026 Uke Maintainers - 1.104.2-1
 - Match USB row height to the panel touch target in Plasma.
 

@@ -4,7 +4,7 @@
     {
       "version": "7.3.9 → 7.4.0",
       "date": "2026-12-24",
-      "summary": "POCO Pad X1 camera capture, video playback and DisplayPort audio",
+      "summary": "POCO Pad X1 camera capture, video playback, DisplayPort audio and power profiles",
       "changes": [
         "Capture packed RAW10 through V4L2 at 4208 × 3120 on the rear camera and 3280 × 2460 on the front camera.",
         "Use libcamera to capture processed frames at 4200 × 3120 on the rear camera and 3272 × 2460 on the front camera.",
@@ -12,7 +12,8 @@
         "KDE displays the POCO Pad X1 model and POCO Focus accessory names when the bootloader reports the POCO SKU.",
         "Administrators can read 35 factory records, including the device serial number and calibration data, through a read-only kernel interface.",
         "The built-in speakers and microphone now appear in sound settings when the tablet starts without an external display.",
-        "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz."
+        "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz.",
+        "Power Saver limits peak CPU speeds across all three clusters. Balanced and Performance restore the full frequency range as thermal limits allow."
       ]
     },
     {
@@ -111,6 +112,14 @@
     }
   ],
   "entries": [
+    {
+      "version": "Uke Control Qt 1.107.0",
+      "date": "2026-12-26",
+      "summary": "Optional 60 Hz refresh rate in Power Saver",
+      "changes": [
+        "Enable 60 Hz in Display settings to lower the panel refresh rate during Power Saver. The previous rate returns when you leave the profile."
+      ]
+    },
     {
       "version": "Uke Control Qt 1.104.2",
       "date": "2026-12-26",

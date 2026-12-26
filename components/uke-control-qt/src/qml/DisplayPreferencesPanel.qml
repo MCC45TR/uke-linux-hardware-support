@@ -199,6 +199,22 @@ TileGrid {
     SettingsSection {
         visible: panel.shows("refresh")
         heading: i18n("Orientation and refresh rate")
+        FormCard.FormSwitchDelegate {
+            objectName: "saverRefresh60"
+            readonly property var stateMap: panel.settings.screenMotion ?? ({})
+            text: i18n("Use 60 Hz in Power Saver")
+            description: i18n("Restore the previous refresh rate when you leave Power Saver.")
+            enabled: panel.canChange && stateMap.ready === true && !stateMap.busy
+            checked: stateMap.saver60 === true
+            onToggled: {
+                panel.settings.setMotion("saver60", checked)
+                checked = Qt.binding(() => stateMap.saver60 === true)
+            }
+        }
+        SafeText {
+            text: panel.settings.screenMotion?.error || ""
+            visible: text.length > 0
+        }
         FormCard.FormComboBoxDelegate {
             id: rotationPolicy
             objectName: "rotationPolicy"
