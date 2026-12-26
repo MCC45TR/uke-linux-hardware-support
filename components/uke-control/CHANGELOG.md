@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.117.1 — 2026-12-26
+
+Return ADB shell output and forwarded data even when the computer sends no new input.
+
 ## 3.117.0 — 2026-12-26
 
 Meter the visible face and search dim frames with local contrast correction. Send optional screen light levels to the Plasma lock screen.

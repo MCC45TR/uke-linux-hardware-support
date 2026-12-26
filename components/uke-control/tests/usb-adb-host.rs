@@ -80,6 +80,9 @@ mod adb {
             };
             call(&["devices"]);
             assert_eq!(call(&["shell", "uname", "-s"]).stdout, b"Linux\n");
+            for _ in 0..6 {
+                assert_eq!(call(&["shell", "uname", "-r"]).stdout, std::fs::read("/proc/sys/kernel/osrelease").unwrap());
+            }
             assert!(!call(&["root"]).status.success());
             let payload = (0..1_048_619).map(|i| (i % 251) as u8).collect::<Vec<_>>();
             std::fs::write("/tmp/host", &payload).unwrap();

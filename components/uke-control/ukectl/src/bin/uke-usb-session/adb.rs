@@ -561,6 +561,30 @@ impl Link<File, File> {
         result
     }
 }
+// FunctionFS bulk endpoints have no poll callback. The VFS consequently
+// reports readable even when the next host packet has not been submitted.
+// Poll a bounded socket instead. Only this reader may block on the endpoint.
+// Keep the two USB transfers (header and payload) separate on the wire.
+fn pollable_input(mut endpoint: impl Read + Send + 'static) -> io::Result<File> {
+    use std::os::fd::OwnedFd;
+    let (rx, mut tx) = std::os::unix::net::UnixStream::pair()?;
+    std::thread::Builder::new()
+        .name("uke-adb-usb-rx".into())
+        .spawn(move || {
+            let mut buf = [0u8; 24 + MAX];
+            while endpoint.read_exact(&mut buf[..24]).is_ok() {
+                let len = u32::from_le_bytes(buf[12..16].try_into().unwrap()) as usize;
+                if len > MAX
+                    || endpoint.read_exact(&mut buf[24..24 + len]).is_err()
+                    || tx.write_all(&buf[..24 + len]).is_err()
+                {
+                    break;
+                }
+            }
+        })?;
+    Ok(File::from(OwnedFd::from(rx)))
+}
+
 pub(super) fn run(
     ep: File,
     input: File,
@@ -596,6 +620,7 @@ pub(super) fn run(
     });
     ipc.set_read_timeout(Some(std::time::Duration::from_secs(100)))?;
     link.auth(&ipc, &keys)?;
+    link.input = pollable_input(link.input)?;
     let mut reverse = reverse::Reverse::default();
     loop {
         if reverse.ready(&mut link)? {
@@ -660,5 +685,66 @@ pub(super) fn run(
             )?
         }
         link.reply(b"CLSE", &[])?;
+    }
+}
+
+#[cfg(test)]
+mod rx_tests {
+    use super::*;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+    fn file(s: UnixStream) -> File {
+        File::from(OwnedFd::from(s))
+    }
+    #[test]
+    fn complete_packets_only() {
+        let (mut host, source) = UnixStream::pair().unwrap();
+        let mut rx = pollable_input(source).unwrap();
+        let frame = wire(*b"WRTE", 7, 4, b"test").unwrap();
+        host.write_all(&frame[..24]).unwrap();
+        let mut wait = libc::pollfd {
+            fd: rx.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        assert_eq!(unsafe { libc::poll(&mut wait, 1, 40) }, 0);
+        host.write_all(&frame[24..]).unwrap();
+        assert_eq!(unsafe { libc::poll(&mut wait, 1, 2000) }, 1);
+        assert_eq!(packet(&mut rx).unwrap().data, b"test");
+        let mut bad = frame[..24].to_vec();
+        bad[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
+        host.write_all(&bad).unwrap();
+        assert_eq!(unsafe { libc::poll(&mut wait, 1, 2000) }, 1);
+        assert!(packet(&mut rx).is_err());
+    }
+    #[test]
+    fn shell_returns_without_stdin() {
+        let (mut host, endpoint) = UnixStream::pair().unwrap();
+        host.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+        let mut link = Link {
+            input: pollable_input(endpoint.try_clone().unwrap()).unwrap(),
+            output: file(endpoint),
+            local: 1,
+            remote: 2,
+            closed: false,
+            buffer: vec![],
+        };
+        let child = std::thread::spawn(move || link.shell("uname -r"));
+        let response = packet(&mut host).unwrap();
+        assert_eq!(response.cmd, *b"WRTE");
+        assert_eq!(
+            response.data,
+            std::fs::read("/proc/sys/kernel/osrelease").unwrap()
+        );
+        host.write_all(&wire(*b"OKAY", 2, 1, &[]).unwrap()).unwrap();
+        for _ in 0..200 {
+            if child.is_finished() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(child.is_finished());
+        child.join().unwrap().unwrap();
     }
 }
