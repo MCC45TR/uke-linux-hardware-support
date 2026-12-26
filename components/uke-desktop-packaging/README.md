@@ -8,13 +8,9 @@ This repository owns decoration, theme and native runtime sources for Fedora Raw
   before SRPM generation and during RPM preparation. Its GPL/LGPL source license
   is retained. The small KPlugin metadata correction is attributed to the Nabu
   reference specification at `152980fa9a4fd2d71a2825efe10411c5a8a74da7`.
-- `uke-plymonth`: removable Xiaomi/Fedora boot, shutdown and update visuals,
-  adapted from the MIT-licensed Nabu theme. Original Fedora Plymouth services
-  start the graphical theme after mounting root, with pixel scaling fixed to one.
-  The original label plugin and fonts are required for text and console rendering;
-  the package build checks actual text dimensions as well as script syntax.
-  No initramfs, boot image or slot is modified. See the
-  [source and validation record](src/plymouth-uke/README.md).
+- The [Uke Plymouth plugin](src/plymouth-uke/README.md) is a Rust module
+  packaged by `uke-core-meta`. Use `make theme-sources` to export the inputs.
+  The separate Plymouth RPM recipe is historical.
 
 `make validate` checks the source contracts. `make srpm PACKAGE=NAME` creates
 that family's complete SRPM. The repository-root `.copr/Makefile`, invoked from each package subdirectory, exports only its
@@ -28,7 +24,7 @@ results have distinct `docs/lessons/` and `reports/` records.
 Fedora's shared `powerdevil` and `plymouth` engines are dependencies. No measured
 Uke issue currently justifies replacing them with Nabu-patched generic RPMs.
 The source catalog retains those reference families for later Uke-specific work.
-Project payloads use C++ or shell. Original Fedora packages retain their
+Project payloads use Rust, C, C++ or shell. Original Fedora packages retain their
 distribution-provided helpers and dependencies on the Fedora root.
 Neither decoration compilation nor theme installation proves Uke graphics or boot.
 

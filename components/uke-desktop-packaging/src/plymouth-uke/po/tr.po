@@ -27,7 +27,7 @@
 # Volkan Gezer, 2021, 2022.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
+"Project-Id-Version: uke-plymouth 1.3.0\n"
 "PO-Revision-Date: 2026-12-02 19:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: tr\n"
@@ -47,3 +47,120 @@ msgstr "Güncelleniyor"
 
 msgid "Error"
 msgstr "Hata"
+
+msgid "Shutting down"
+msgstr "Cihaz kapatılıyor"
+
+msgid "Restarting"
+msgstr "Yeniden başlatılıyor"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora yükseltiliyor"
+
+msgid "Updating firmware"
+msgstr "Donanım yazılımı güncelleniyor"
+
+msgid "Resetting the system"
+msgstr "Sistem sıfırlanıyor"
+
+msgid "Installing updates"
+msgstr "Güncellemeler yükleniyor"
+
+msgid "Preparing first start"
+msgstr "İlk açılış hazırlanıyor"
+
+msgid "Checking the file system"
+msgstr "Dosya sistemi denetleniyor"
+
+msgid "Waiting for a service"
+msgstr "Bir hizmet bekleniyor"
+
+msgid "Entering maintenance mode"
+msgstr "Bakım moduna geçiliyor"
+
+msgid "Preparing the login screen"
+msgstr "Giriş ekranı hazırlanıyor"
+
+msgid "Restarting to install updates"
+msgstr "Güncelleme için yeniden başlatılıyor"
+
+msgid "Preparing the new kernel"
+msgstr "Yeni çekirdek hazırlanıyor"
+
+msgid "Writing the new boot image"
+msgstr "Yeni açılış imajı yazılıyor"
+
+msgid "Verifying the boot image"
+msgstr "Açılış imajı doğrulanıyor"
+
+msgid "Starting the new kernel"
+msgstr "Yeni çekirdek başlatılıyor"
+
+msgid "Starting the previous version"
+msgstr "Önceki sürümle açılıyor"
+
+msgid "Update complete"
+msgstr "Güncelleme tamamlandı"
+
+msgid "Update failed"
+msgstr "Güncelleme tamamlanamadı"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketler güncellendi. Çekirdek hazırlanamadı."
+
+msgid "Update result unavailable"
+msgstr "Güncellemenin sonucu doğrulanamadı"
+
+msgid "Restarting into recovery"
+msgstr "Kurtarma moduna geçiliyor"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot moduna geçiliyor"
+
+msgid "Restarting into fastbootd"
+msgstr "Fastbootd moduna geçiliyor"
+
+msgid "Unlock disk"
+msgstr "Disk kilidini açın"
+
+msgid "Use the built-in screen"
+msgstr "Dahili ekranı kullanın"
+
+msgid "A service failed to start"
+msgstr "Bir hizmet başlatılamadı"
+
+msgid "Waiting for the update result"
+msgstr "Kurulum sonucu bekleniyor"
+
+msgid "Keep power connected"
+msgstr "Güç bağlantısını kesmeyin"
+
+msgid "Do not switch off your device"
+msgstr "Cihazı kapatmayın"
+
+msgid "Target slot"
+msgstr "Hedef yuva"
+
+msgid "Slot"
+msgstr "Yuva"
+
+msgid "Battery"
+msgstr "Pil"
+
+msgid "Fast charging"
+msgstr "Hızlı şarj"
+
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+msgid "Fully charged"
+msgstr "Tam şarj"
+
+msgid "Low battery"
+msgstr "Pil zayıf"
+
+msgid "Running on battery"
+msgstr "Cihaz pille çalışıyor"
+
+msgid "{n}%"
+msgstr "%{n}"

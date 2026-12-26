@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+ <action id="org.uke.splash.configure">
+  <description>Configure the system boot screen</description>
+  <description xml:lang="tr">Sistem açılış ekranını yapılandır</description>
+  <message>Authentication is required to change the boot screen for all users.</message>
+  <message xml:lang="tr">Tüm kullanıcıların açılış ekranını değiştirmek için kimlik doğrulaması gerekiyor.</message>
+  <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/uke-splashctl</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">set</annotate>
+ </action>
+</policyconfig>

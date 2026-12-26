@@ -34,3 +34,11 @@ package installation.
 Use `sudo /usr/libexec/uke-kernel-retention --preview` to inspect the
 transaction without applying it. Check the result of the automatic run
 with `journalctl -u uke-kernel-retention.service`.
+
+## Experimental Rust splash
+
+Use `make splash-srpm BASE_SRPM=/path/to/uke-core-meta-1.5.2-1.fc46.src.rpm outdir=/path/to/copr-rpms`
+from this component. If the signing key is in a dedicated RPM database, pass
+`RPM_KEYDB=/path/to/keydb`. This source-only operation checks the exact parent
+digest and signature, keeps all six existing outputs and replaces the splash
+input and its build rules. It does not publish, install or update a boot image.

@@ -19,3 +19,8 @@ install -Dm644 "$source/systemd/50-uke-boot-failure.conf" "$units/service.d/50-u
 install -Dm644 "$source/systemd/uke-plymouth-failure@.service" "$units/uke-plymouth-failure@.service"
 install -Dm644 "$source/systemd/99-uke-failure-no-recursion.conf" \
     "$units/uke-plymouth-failure@.service.d/99-uke-failure-no-recursion.conf"
+install -Dm644 "$source/systemd/uke-plymouth-offline.service" "$units/uke-plymouth-offline.service"
+install -Dm644 "$source/systemd/50-uke-plymouth-offline.conf" "$units/system-update.target.d/50-uke-plymouth.conf"
+install -Dm644 "$source/systemd/uke-plymouth-offline-recover.service" "$units/uke-plymouth-offline-recover.service"
+install -Dm644 "$source/systemd/60-uke-offline-recover.conf" "$units/plymouth-start.service.d/60-uke-offline-recover.conf"
+install -Dm644 "$source/org.uke.splash.policy" "$1/usr/share/polkit-1/actions/org.uke.splash.policy"

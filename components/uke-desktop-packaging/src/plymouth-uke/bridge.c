@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Keep the public callback table, libdrm records and Cairo/Plymouth objects
+// on the C side. Rust never mirrors the versioned Plymouth plugin interface.
+#define _GNU_SOURCE
+#include <ply-boot-splash-plugin.h>
+#include <ply-label.h>
+#include <ply-image.h>
+#include <xf86drmMode.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <string.h>
+#include <libintl.h>
+typedef ply_boot_splash_plugin_t Plugin;
+typedef ply_pixel_display_t Display;
+typedef ply_event_loop_t Loop;
+typedef struct {int w,h,mmw,mmh; bool internal;} Output;
+typedef struct {int x,y,w,h;} Rect;
+typedef struct {Rect logo,fedora,bar;int font,label_y;} Layout;
+typedef struct {int offset,length;uint32_t color;float opacity;bool dots,contrast,prompt;} Frame;
+typedef struct {
+    Display *display;
+    ply_image_t *logo,*fedora;
+    ply_label_t *label;
+    Layout layout;
+    Frame frame;
+    char *text;
+    int width,height;
+} View;
+typedef struct {ply_image_t *logo,*fedora;} Art;
+
+static ply_image_t *load(const char *dir,const char *name) {
+    char *path=NULL;
+    if (asprintf(&path,"%s/%s",dir,name)<0) return NULL;
+    ply_image_t *im=ply_image_new(path);
+    free(path);
+    if (im && !ply_image_load(im)) {ply_image_free(im);return NULL;}
+    return im;
+}
+Art *uke_art(ply_key_file_t *key,int brand,double *aspect) {
+    bindtextdomain("uke-plymouth","/usr/share/locale");
+    bind_textdomain_codeset("uke-plymouth","UTF-8");
+    char *configured=key?ply_key_file_get_value(key,"uke-physical","ImageDir"):NULL;
+    const char *dir=configured?configured:"/usr/share/plymouth/themes/senemos-uke";
+    Art *a=calloc(1,sizeof *a);
+    if (a) {
+        a->fedora=load(dir,"fedora-logo.png");
+        if (!a->fedora) {free(a);a=NULL;}
+        else if (brand) {
+            a->logo=load(dir,brand==1?"poco-logo.png":"xiaomi-logo.png");
+            if (a->logo && ply_image_get_width(a->logo))
+                *aspect=(double)ply_image_get_height(a->logo)/ply_image_get_width(a->logo);
+        }
+    }
+    free(configured);
+    return a;
+}
+void uke_free_art(Art *a) {
+    if(a->logo) ply_image_free(a->logo);
+    ply_image_free(a->fedora);free(a);
+}
+// Only read cached modes. Never probe a connector or take DRM master.
+int uke_outputs(Display *d,int *w,int *h,int *scale,bool *rot,Output *out,int cap) {
+    *w=ply_pixel_display_get_width(d);*h=ply_pixel_display_get_height(d);
+    *scale=ply_pixel_display_get_device_scale(d);
+    ply_renderer_t *r=ply_pixel_display_get_renderer(d);
+    if (!r) return 0;
+    ply_pixel_buffer_t *buf=ply_renderer_get_buffer_for_head(r,ply_pixel_display_get_renderer_head(d));
+    if (!buf) return 0;
+    ply_pixel_buffer_rotation_t angle=ply_pixel_buffer_get_device_rotation(buf);
+    *rot=angle==PLY_PIXEL_BUFFER_ROTATE_CLOCKWISE||angle==PLY_PIXEL_BUFFER_ROTATE_COUNTER_CLOCKWISE;
+    const char *name=ply_renderer_get_device_name(r);
+    if (!name||ply_renderer_get_type(r)!=PLY_RENDERER_TYPE_DRM) return 0;
+    int fd=open(name,O_RDONLY|O_CLOEXEC|O_NONBLOCK|O_NOFOLLOW);
+    if(fd<0) return 0;
+    drmModeRes *res=drmModeGetResources(fd);
+    int n=0;
+    if(res && res->count_connectors<=128) for(int i=0;i<res->count_connectors;i++) {
+        drmModeConnector *c=drmModeGetConnectorCurrent(fd,res->connectors[i]);
+        if(!c) continue;
+        if(c->connection==DRM_MODE_CONNECTED){
+            drmModeEncoder *enc=c->encoder_id?drmModeGetEncoder(fd,c->encoder_id):NULL;
+            drmModeCrtc *crtc=enc&&enc->crtc_id?drmModeGetCrtc(fd,enc->crtc_id):NULL;
+            bool active=crtc&&crtc->mode_valid;
+            int count=active?1:c->count_modes;
+            bool panel=c->connector_type==DRM_MODE_CONNECTOR_DSI || c->connector_type==DRM_MODE_CONNECTOR_eDP || c->connector_type==DRM_MODE_CONNECTOR_LVDS;
+            for(int j=0;j<count && j<256;j++){
+                drmModeModeInfo m=active?crtc->mode:c->modes[j];
+                if(*scale<=0 || (*rot?m.vdisplay:m.hdisplay)/ *scale!=*w || (*rot?m.hdisplay:m.vdisplay)/ *scale!=*h)continue;
+                if(n<cap)out[n]=(Output){m.hdisplay,m.vdisplay,c->mmWidth,c->mmHeight,panel};
+                n++;
+            }
+            if(crtc)drmModeFreeCrtc(crtc);
+            if(enc)drmModeFreeEncoder(enc);
+        }
+        drmModeFreeConnector(c);
+    }
+    if(res)drmModeFreeResources(res);
+    close(fd);
+    return n<=cap?n:0;
+}
+static void image(ply_pixel_buffer_t *buf,ply_image_t *img,Rect r,ply_rectangle_t *clip,float alpha){
+    if(img)ply_pixel_buffer_fill_with_buffer_at_opacity_with_clip(buf,ply_image_get_buffer(img),r.x,r.y,clip,alpha);
+}
+static void draw(void *data,ply_pixel_buffer_t *buf,int x,int y,int w,int h,Display *d){
+    View *v=data;
+    if(w<=0||h<=0||v->display!=d)return;
+    const Layout *p=&v->layout;
+    const Frame *f=&v->frame;
+    ply_rectangle_t clip={x,y,w,h};
+    ply_pixel_buffer_push_clip_area(buf,&clip);
+    ply_pixel_buffer_fill_with_hex_color(buf,&clip,0);
+    image(buf,v->logo,p->logo,&clip,f->opacity);
+    image(buf,v->fedora,p->fedora,&clip,f->opacity);
+    Rect b=p->bar;
+    if(!f->prompt && b.h>0){
+        int count=f->dots&&b.w>=48?16:1;
+        for(int i=0;i<count;i++){
+            int start=i*b.w/count,end=(i+1)*b.w/count;
+            if(count>1)end-=(end-start)/3;
+            ply_rectangle_t r={b.x+start,b.y,end-start,b.h};
+            ply_pixel_buffer_fill_with_hex_color_at_opacity(buf,&r,f->contrast?0x606060:0x323945,f->opacity);
+            int a=start>f->offset?start:f->offset;
+            int z=end<f->offset+f->length?end:f->offset+f->length;
+            if(z>a){
+                r.x=b.x+a;r.width=z-a;
+                ply_pixel_buffer_fill_with_hex_color_at_opacity(buf,&r,f->color,f->opacity);
+            }
+        }
+    }
+    if(v->label)ply_label_draw_area(v->label,buf,x,y,w,h);
+    ply_pixel_buffer_pop_clip_area(buf);
+}
+View *uke_view(Display *d){
+    View *v=calloc(1,sizeof *v);
+    if(v){v->display=d;v->label=ply_label_new();}
+    return v;
+}
+void uke_hide(View *v){
+    ply_pixel_display_set_draw_handler(v->display,NULL,NULL);
+    if(v->label)ply_label_hide(v->label);
+    free(v->text);v->text=NULL;
+}
+void uke_free_view(View *v){
+    uke_hide(v);
+    if(v->label)ply_label_free(v->label);
+    if(v->logo)ply_image_free(v->logo);
+    if(v->fedora)ply_image_free(v->fedora);
+    free(v);
+}
+void uke_configure(View *v,Art *a,const Layout *p,int w,int h,bool logo){
+    uke_hide(v);
+    if(v->logo)ply_image_free(v->logo);
+    if(v->fedora)ply_image_free(v->fedora);
+    v->layout=*p;v->width=w;v->height=h;
+    v->logo=logo&&a->logo?ply_image_resize(a->logo,p->logo.w,p->logo.h):NULL;
+    v->fedora=ply_image_resize(a->fedora,p->fedora.w,p->fedora.h);
+    ply_pixel_display_set_draw_handler(v->display,draw,v);
+}
+void uke_frame(View *v,const Frame *f,const char *text,bool secret,bool full){
+    Rect b=v->layout.bar;
+    Frame old=v->frame;
+    v->frame=*f;
+    if(text&&v->label){
+        char *decorated=NULL;
+        if(secret){
+            ply_renderer_t *r=ply_pixel_display_get_renderer(v->display);
+            const char *layout=r?ply_renderer_get_keymap(r):NULL;
+            if(asprintf(&decorated,"%s\n%.48s%s",text,layout?layout:"",r&&ply_renderer_get_capslock_state(r)?"  ⇪":"")>=0)text=decorated;
+        }
+        if(!v->text||strcmp(v->text,text)){
+            ply_label_hide(v->label);
+            free(v->text);v->text=strdup(text);
+            ply_label_set_text(v->label,text);
+            ply_label_set_alignment(v->label,PLY_LABEL_ALIGN_CENTER);
+            ply_label_set_width(v->label,v->width*4/5);
+            int size=v->layout.font;
+            do{
+                char font[48];snprintf(font,sizeof font,"Sans %dpx",size);
+                ply_label_set_font(v->label,font);
+                if(ply_label_get_height(v->label)<=v->layout.fedora.y-v->layout.label_y)break;
+                size=size*9/10;
+            }while(size>8);
+            ply_label_set_color(v->label,1.f,1.f,1.f,1.f);
+            if(*text)ply_label_show(v->label,v->display,v->width/10,v->layout.label_y);
+            full=true;
+        }
+        free(decorated);
+    }
+    if(full||old.opacity!=f->opacity||old.prompt!=f->prompt)
+        ply_pixel_display_draw_area(v->display,0,0,v->width,v->height);
+    else if(old.offset!=f->offset ||old.length!=f->length ||old.color!=f->color)
+        ply_pixel_display_draw_area(v->display,b.x,b.y,b.w,b.h);
+}
+extern Plugin *uke_create(ply_key_file_t *);
+extern void uke_destroy(Plugin *);
+extern void uke_add(Plugin *,Display *);
+extern void uke_remove(Plugin *,Display *);
+extern bool uke_show(Plugin *,Loop *,ply_buffer_t *,int);
+static bool show(Plugin *p,Loop *l,ply_buffer_t *b,ply_boot_splash_mode_t mode){
+    switch(mode){
+#define MODE(m,id) case PLY_BOOT_SPLASH_MODE_##m: return uke_show(p,l,b,id)
+        MODE(BOOT_UP,0);MODE(SHUTDOWN,1);MODE(REBOOT,2);MODE(UPDATES,3);MODE(SYSTEM_UPGRADE,4);MODE(FIRMWARE_UPGRADE,5);MODE(SYSTEM_RESET,6);
+#undef MODE
+        default:return false;
+    }
+}
+extern void uke_update(Plugin *,int);
+extern void uke_progress(Plugin *,double,double);
+extern void uke_status(Plugin *,const char *);
+extern void uke_message(Plugin *,const char *);
+extern void uke_dismiss(Plugin *,const char *);
+extern void uke_normal(Plugin *);
+extern void uke_password(Plugin *,const char *,int);
+extern void uke_question(Plugin *,const char *,const char *);
+extern void uke_root(Plugin *);
+extern void uke_stop(Plugin *,Loop *);
+extern void uke_idle(Plugin *,ply_trigger_t *);
+static void ignore(Plugin *p,const char *s,size_t n){(void)p;(void)s;(void)n;}
+ply_boot_splash_plugin_interface_t *uke_api(void){
+    // Do not register display_prompt or validate_input. Plymouth calls
+    // display_password with a bullet count before offering the raw secret.
+    static ply_boot_splash_plugin_interface_t callbacks={
+        .create_plugin=uke_create,.destroy_plugin=uke_destroy,.add_pixel_display=uke_add,.remove_pixel_display=uke_remove,
+        .show_splash_screen=show,.hide_splash_screen=uke_stop,.on_boot_progress=uke_progress,.system_update=uke_update,
+        .on_root_mounted=uke_root,.update_status=uke_status,.on_boot_output=ignore,.display_message=uke_message,
+        .hide_message=uke_dismiss,.display_normal=uke_normal,.display_password=uke_password,
+        .display_question=uke_question,.become_idle=uke_idle};
+    return &callbacks;
+}

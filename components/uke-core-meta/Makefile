@@ -26,3 +26,8 @@ uhd-srpm: validate
 	@test -n "$(BASE_SRPM)" || { echo 'Set BASE_SRPM to the signed Core Meta 1.3.1 source RPM.' >&2; exit 2; }
 	mkdir -p -- "$(outdir)"
 	bash packaging/prepare-uhd-p010.sh "$(BASE_SRPM)" "$(outdir)/uhd"
+
+# Integrated Plymouth source update. The parent carries the remaining providers.
+.PHONY: splash-srpm
+splash-srpm: validate
+	bash packaging/prepare-splash.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"
