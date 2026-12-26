@@ -1,0 +1,13 @@
+[Unit]
+Description=Uke wired USB control requests
+ConditionPathExists=/sys/firmware/uke
+
+[Socket]
+ListenStream=/run/uke-usb-events/control
+SocketMode=0666
+DirectoryMode=0755
+RemoveOnStop=yes
+Backlog=8
+
+[Install]
+WantedBy=sockets.target

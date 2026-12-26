@@ -15,6 +15,12 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+    if let [group, action, ..] = words.as_slice() {
+        if group == "usb" && matches!(action.to_str(), Some("mode" | "adb" | "serial" | "profile" | "trusted" | "capabilities" | "diagnose" | "default" | "share" | "image")) {
+            let error = Command::new("/usr/libexec/uke-control/usb-session").args(&words[1..]).exec();
+            return Err((error.to_string(), arguments::json_requested(&words), 1));
+        }
+    }
     if let [group, action, rest @ ..] = words.as_slice() {
         if group == "display" && action == "keep-windows-inside" {
             return keep_windows::command(rest).map_err(|error| (error, arguments::json_requested(&words), 1));

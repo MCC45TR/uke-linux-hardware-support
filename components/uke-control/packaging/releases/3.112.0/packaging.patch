@@ -1,0 +1,118 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,13 +25,17 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.111.1
++%global uke_control_version 3.112.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+ License: MIT AND Apache-2.0 AND GPL-3.0-or-later AND GPL-2.0-only AND (GPL-2.0-only WITH Linux-syscall-note) AND BSD-2-Clause AND BSD-3-Clause AND GPL-2.0-or-later AND Unicode-3.0 AND Zlib
+ 
+ Summary: Native Uke settings backend and command-line client
++Provides: uke-control(usb-session-v1) = 1
++Requires: /usr/bin/pkcheck /usr/bin/loginctl /usr/bin/getent /usr/bin/timeout
++Requires: /usr/bin/mount /usr/bin/umount /usr/sbin/modprobe
++Requires: /usr/bin/nmcli
+ Provides: uke-control(frontend-v1) = 1
+ Provides: uke-control(kwin-overlays-fallback-v1) = 1
+ Provides: uke-control(sensor-selected-v1) = 1
+@@ -690,6 +694,8 @@
+ Source9980: uke-speaker.lua
+ Source9981: ukectl-recovery-ab.patch
+ Source9982: ukectl-regional-discovery.patch
++Source9983: usb-session.patch
++Source9984: uke-usb-session.tar.xz
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1714,6 +1720,9 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9977})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9981})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9982})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9983})
++mkdir %{_builddir}/ukectl/src/bin/uke-usb-session
++tar -xJf %{SOURCE9984} -C %{_builddir}/ukectl/src/bin/uke-usb-session
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -2622,7 +2631,16 @@
+ tar -xJf %{SOURCE9001} -C "$speaker_discovery"
+ bash "$speaker_discovery/install.sh" %{buildroot}
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
++usb_src=%{_builddir}/ukectl/src/bin/uke-usb-session
++install -Dm755 %{_builddir}/ukectl/target/release/uke-usb-session %{buildroot}%{_libexecdir}/uke-control/usb-session
++install -Dm644 "$usb_src/org.senemos.uke.usb.policy" %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.usb.policy
++for item in service socket; do
++    install -Dm644 "$usb_src/uke-usb-session.$item" %{buildroot}%{_unitdir}/uke-usb-session.$item
++done
++install -Dm644 "$usb_src/80-uke-usb-session.preset" %{buildroot}%{_presetdir}/80-uke-usb-session.preset
+ %check
++(cd %{_builddir}/ukectl && cargo test --offline --target-dir target --bin uke-usb-session)
++LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_libexecdir}/uke-control/usb-session capabilities | jq -e '.wireless_adb == false and (.functions | index("mtp") != null and index("adb") != null)'
+ echo "728ca6755f21362102ad56010300ffa7cfd53ce3057ec9a3159f4cff12b4a710  %{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua" | sha256sum --strict -c -
+ lua -e 'assert(loadfile("%{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua"))'
+ echo "357ac0d38758e9049ddb2452129ba3691cc8f2d4cab16c909f877de90d6616d6  %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf" | sha256sum --strict -c -
+@@ -3854,6 +3872,7 @@
+ done
+ 
+ %post -n uke-control
++%systemd_post uke-usb-session.socket
+ %systemd_post uke-touchpad.socket
+ %systemd_post uke-keyboard-panel.socket
+ %systemd_post uke-face-unlock.socket
+@@ -3948,6 +3967,14 @@
+ # UKE_CONTROL_MOTION_POLICY_INSTALL_END
+ 
+ %posttrans -n uke-control
++if test -d /run/systemd/system && test -d /sys/firmware/uke; then
++    if ! test -e /var/lib/uke-control/usb-session-preset && systemctl preset uke-usb-session.socket; then
++        touch /var/lib/uke-control/usb-session-preset || :
++    fi
++    if systemctl is-enabled --quiet uke-usb-session.socket; then
++        systemctl start uke-usb-session.socket || :
++    fi
++fi
+ touchpad_preset=%{_sharedstatedir}/uke-control/.touchpad-socket-preset-v1
+ if ! test -e "$touchpad_preset" && systemctl preset uke-touchpad.socket; then
+     install -m0600 /dev/null "$touchpad_preset" || :
+@@ -4096,6 +4123,7 @@
+ fi
+ # UKE_USB_RECOVERY31_POSTTRANS_END
+ %postun -n uke-control
++%systemd_postun uke-usb-session.socket uke-usb-session.service
+ %systemd_postun uke-touchpad.socket
+ %systemd_postun uke-keyboard-panel.socket
+ %systemd_postun uke-face-unlock.socket
+@@ -5258,6 +5286,7 @@
+ ) || exit $?
+ 
+ %preun -n uke-control
++%systemd_preun uke-usb-session.socket uke-usb-session.service
+ %systemd_preun uke-touchpad.socket
+ %systemd_preun uke-keyboard-panel.socket
+ if test "$1" -eq 0; then
+@@ -5913,6 +5942,11 @@
+ %{_unitdir}/plymouth-quit.service.d/50-uke-display-handoff.conf
+ %{_unitdir}/plymouth-quit-wait.service.d/50-uke-display-handoff.conf
+ /usr/bin/uke-control
++%{_libexecdir}/uke-control/usb-session
++%{_datadir}/polkit-1/actions/org.senemos.uke.usb.policy
++%{_unitdir}/uke-usb-session.socket
++%{_unitdir}/uke-usb-session.service
++%{_presetdir}/80-uke-usb-session.preset
+ /usr/bin/ukectl
+ %{_unitdir}/uke-background.slice
+ %{_userunitdir}/uke-background.slice
+@@ -6059,6 +6093,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.112.0-1
++- Manage wired USB profiles with per-connection file approval and ADB trust.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.111.1-1
+ - Use all four built-in speakers for mono, 2.1, 3.0 and 3.1 playback.
+ 

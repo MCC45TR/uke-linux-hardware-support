@@ -1,0 +1,26 @@
+[Unit]
+Description=Manage a local Uke USB cable session
+After=systemd-logind.service
+Requires=uke-usb-session.socket
+ConditionSecurity=selinux
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/uke-control/usb-session --serve
+StateDirectory=uke-usb-session
+RuntimeDirectory=uke-usb-session
+RuntimeDirectoryMode=0700
+StateDirectoryMode=0700
+UMask=0077
+PrivateMounts=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+KillMode=mixed
+TimeoutStopSec=20s
+TasksMax=96

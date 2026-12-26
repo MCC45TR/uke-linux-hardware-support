@@ -78,7 +78,7 @@ fn ordinary_config_file(path: &Path, owner: u32, kind: &'static str) -> Result<F
     Ok(file)
 }
 
-fn mount_configfs(allow_mount: bool) -> Result<(), String> {
+pub(super) fn mount_configfs(allow_mount: bool) -> Result<(), String> {
     let mut format = MaybeUninit::<libc::statfs>::uninit();
     if unsafe { libc::statfs(c"/sys/kernel/config".as_ptr(), format.as_mut_ptr()) } != 0 {
         return Err(io::Error::last_os_error().to_string());
