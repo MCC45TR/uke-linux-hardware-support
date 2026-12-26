@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.110.0
++%global uke_control_version 3.111.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -689,6 +689,7 @@
+ Source9979: 99-uke-speaker-balance.conf
+ Source9980: uke-speaker.lua
+ Source9981: ukectl-recovery-ab.patch
++Source9982: ukectl-regional-discovery.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1712,6 +1713,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9976})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9977})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9981})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9982})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -3350,6 +3352,7 @@
+ cargo test --offline --target-dir target --bin uke-htp --bin uke-htp-prepare
+ cargo test --offline --target-dir target --bin ukectl-cli keep_windows::
+ cargo test --offline --target-dir target --bin ukectl-cli recovery_locale::
++cargo test --offline --target-dir target --bin ukectl-cli features::metadata_only
+ jq -e '.KPlugin.Id == "keep-windows-inside" and .KPlugin.EnabledByDefault == false' %{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/metadata.json
+ cmp packaging/keep-windows-inside/contents/code/main.js %{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/contents/code/main.js
+ LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/ukectl display keep-windows-inside --help | grep -F "status|on|off"
+@@ -6056,6 +6059,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.111.0-1
++- Show optional sensor discovery and regional battery diagnostics.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.110.0-1
+ - Pair each staged kernel slot with the Recovery its kernel build pins.
+ 

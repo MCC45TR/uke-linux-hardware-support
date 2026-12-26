@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.111.0 — 2026-12-26
+
+Inspect six optional sensor providers with `ukectl sensors features discovery`. Request one by name as administrator to check its metadata without activating a stream. Query supported read-only battery groups with `ukectl battery firmware --help`. Availability depends on the running kernel and firmware.
+
 ## 3.110.0 — 2026-12-26
 
 Keep Recovery in step with the kernel on the POCO Pad X1. Each A/B kernel update now writes the Recovery its kernel build pins to the same slot, reads it back and selects the slot only after both match. The other slot keeps its kernel and Recovery as the fallback. A Recovery that is not a Uke carrier, such as the OEM image, is retained once under /var/lib/senemos/kernel-update before its first replacement. Kernels without a Recovery pin leave the slot's Recovery unchanged.

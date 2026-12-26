@@ -1,0 +1,151 @@
+--- a/src/bin/ukectl-cli/features.rs
++++ b/src/bin/ukectl-cli/features.rs
+@@ -90,7 +90,80 @@
+     }
+     Ok(rows)
+ }
++// A metadata match is not permission to subscribe or a wake guarantee.
++const DISCOVERY: [&str; 6] = [
++    "tilt_to_wake", "activity_recognition", "elevator_detection",
++    "remote_proc_state", "rmd", "lift_detector",
++];
++
++fn discovery(path: &Path, request: Option<&str>) -> io::Result<Value> {
++    let node = path.with_file_name("ssc_discovery");
++    if let Some(name) = request {
++        if !DISCOVERY.contains(&name) {
++            return Err(usage());
++        }
++        // Do not create a file if the running kernel predates this ABI.
++        use std::io::Write;
++        let mut file = fs::OpenOptions::new().write(true).open(&node)?;
++        writeln!(file, "{name}")?;
++    }
++    let text = optional(&node)?;
++    let mut rows = Vec::new();
++    if !text.is_empty() {
++        for line in text.lines() {
++            let fields: Vec<_> = line.split_ascii_whitespace().collect();
++            let [name, state, count, error] = fields.as_slice() else { return Err(invalid()) };
++            if !DISCOVERY.contains(name) || rows.iter().any(|v: &Value| v["name"] == *name)
++                || !matches!(*state, "offline" | "idle" | "pending" | "absent" |
++                    "ambiguous" | "metadata" | "incompatible" | "error") {
++                return Err(invalid());
++            }
++            let n = count.parse::<u32>().map_err(|_| invalid())?;
++            let err = error.parse::<i32>().map_err(|_| invalid())?;
++            if n > 32 || err > 0 || (*state == "metadata" && (n != 1 || err != 0)) {
++                return Err(invalid());
++            }
++            rows.push(json!({"name":name, "status":state, "providers":n,
++                "error":err, "stream_supported":false}));
++        }
++        if rows.len() != DISCOVERY.len() { return Err(invalid()); }
++    } else {
++        for name in DISCOVERY {
++            rows.push(json!({"name":name, "status":"kernel_unavailable", "stream_supported":false}));
++        }
++    }
++    Ok(json!({"discovery":rows, "requested":request}))
++}
++
++#[cfg(test)]
++#[test]
++fn metadata_only() {
++    let d = std::env::temp_dir().join(format!("uke-discovery-{}", std::process::id()));
++    fs::create_dir(&d).unwrap();
++    let p = d.join("ssc_features");
++    let node = d.join("ssc_discovery");
++    assert_eq!(discovery(&p, None).unwrap()["discovery"][0]["status"], "kernel_unavailable");
++    assert!(discovery(&p, Some("tilt_to_wake")).is_err());
++    assert!(!node.exists());
++    let rows = DISCOVERY.map(|n| format!("{n} metadata 1 0\n")).concat();
++    fs::write(&node, &rows).unwrap();
++    assert!(discovery(&p, Some("../tilt")).is_err());
++    assert_eq!(discovery(&p, None).unwrap()["discovery"][5]["stream_supported"], false);
++    for bad in [rows.repeat(2), rows.replace(" 1 ", " 2 "), rows.replace("metadata", "active")] {
++        fs::write(&node, bad).unwrap();
++        assert!(discovery(&p, None).is_err());
++    }
++    fs::write(d.join("uke_oem_absoc_raw"), "1 3 2 5 6 7 10 11 84\n").unwrap();
++    assert_eq!(battery(&d, "absoc").unwrap()["values"]["fg1_absoc"], 84);
++    fs::remove_dir_all(d).unwrap();
++}
++
+ fn extended(path: &Path, args: &[&str]) -> io::Result<Value> {
++    match args {
++        ["discovery"] => return discovery(path, None),
++        ["discovery", name] => return discovery(path, Some(name)),
++        _ => (),
++    }
+     let node = path.with_file_name("ssc_algorithms");
+     if let [name, mode] = args {
+         if algo_count(name).is_ok() {
+@@ -124,6 +197,7 @@
+     }
+     let mut report = feature(path, args)?;
+     if args.is_empty() {
++        report["discovery"] = discovery(path, None)?["discovery"].take();
+         report["algorithms"] = json!(algorithms(&optional(&node)?, false)?);
+     } else if args == ["samples"] {
+         report["algorithm_samples"] = json!(algorithms(
+@@ -164,7 +238,7 @@
+         assert_ne!(e.kind(), io::ErrorKind::NotFound);
+     }
+ }
+-const HELP:&str="ukectl sensors features screen [lift|hold on|off] [--json] (current desktop user)\nukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nAlgorithms: screen_down eqm amd device_mode gyro_rot_matrix. delta_angle discovery only.\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
++const HELP:&str="ukectl sensors features screen [lift|hold on|off] [--json] (current desktop user)\nukectl sensors features [NAME on|off] [--json]\nukectl sensors features samples [--json]\nukectl battery firmware GROUP [--json]\nukectl sensors features discovery [NAME] [--json]\nDiscovery only: tilt_to_wake activity_recognition elevator_detection remote_proc_state rmd lift_detector. NAME requests a metadata lookup as administrator. Read again for the result.\nAlgorithms: screen_down eqm amd device_mode gyro_rot_matrix. delta_angle discovery only.\nRead-only firmware units. Sensor changes require administrator privileges and last until reboot.\nGroups: absoc vendors emergency spec_enable pack_vendor cell_qmax lifetime_min fg_extrema fraction depth health thermal_time smart_policy mean remaining design charge pump usb_lines paired_design qbg charger_status ntc_parameters connector_status afp_temperature gauge_model second_peak pen_hall pen_tx port_policy\nport_policy returns cached or raw USB-C status codes. It does not set a policy or verify electrical state.\nPaired, second-gauge and Focus Pen groups require separate driver options.\nA one-shot trigger remains enabled after firing. Turn it off before rearming.";
+ const NAMES: &[&str] = &[
+     "sar",
+     "sar_sensor",
+@@ -333,6 +407,15 @@
+             "pen_place_err",
+         ],
+         "port_policy" => &["typec_mode", "thermal_remove", "cc_toggle", "open_loadsw"],
++        "absoc" => &["fg1_absoc"],
++        "vendors" => &["fg_vendor_id", "pack_vendor_id"],
++        "emergency" => &["batt_emerg"],
++        "spec_enable" => &["batt_spec_enable"],
++        "pack_vendor" => &["batt_pack_vendor_id"],
++        "cell_qmax" => &["fg1_cell_qmax", "fg1_qmax_cyclecount"],
++        "lifetime_min" => &["fg1_min_life_vol", "fg1_min_life_temp"],
++        "fg_extrema" => &["fg1_current_max", "fg1_vol_max", "fg1_temp_max", "fg1_time_ht",
++            "fg1_time_ot", "max_life_vol", "max_life_temp", "over_vol_duration"],
+         "qbg" => &["qbg_curr"],
+         _ => return Err(usage()),
+     };
+@@ -351,6 +434,10 @@
+     }
+     let mut values = json!({});
+     for (name, n) in fields.iter().zip(&w[8..]) {
++        if group == "fg_extrema" && *n == "na" {
++            values[*name] = Value::Null;
++            continue;
++        }
+         values[*name] = json!(n.parse::<i32>().map_err(|_| invalid())?)
+     }
+     Ok(
+@@ -395,6 +482,12 @@
+                 row["active"]
+             )
+         }
++        if let Some(rows) = report["discovery"].as_array() {
++            for row in rows {
++                println!("{}  discovery={}  metadata only", row["name"].as_str().unwrap_or_default(),
++                         row["status"].as_str().unwrap_or_default());
++            }
++        }
+     } else {
+         println!("{report:#}")
+     }
+--- a/src/ssc/wire.rs
++++ b/src/ssc/wire.rs
+@@ -15,7 +15,7 @@
+         "screen_down", "eqm", "amd", "device_mode", "gyro_rot_matrix", "delta_angle",
+         "sar_sensor", "sar_algo", "sar_sensor_2", "sar_algo_1", "sig_motion", "persist_motion_detect",
+         "persist_stationary_detect", "device_orient", "tilt_to_wake", "pickup", "oem_step_counter",
+-        "oem_step_detector", "stationary", "activity_recognition", "free_fall", "lift_detector",
++        "oem_step_detector", "stationary", "activity_recognition", "elevator_detection", "remote_proc_state", "rmd", "free_fall", "lift_detector",
+         "rotv", "geomag_rv", "game_rv", "gravity", "linear_accel", "tilt", "motion_detect", "pedometer"].contains(&name)
+ }
+ 
