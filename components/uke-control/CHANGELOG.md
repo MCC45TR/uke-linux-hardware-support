@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.124.2 — 2026-12-27
+
+Recognize all four speaker monitor channels when reporting the call processing status.
+
 ## 3.124.1 — 2026-12-27
 
 Keep the short microphone check compatible with earlier releases. Use `ukectl microphone processing verify-echo` for the extended check.

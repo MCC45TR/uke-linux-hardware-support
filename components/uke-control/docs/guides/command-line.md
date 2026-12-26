@@ -202,6 +202,6 @@ change in echo energy and the level change of a separate near-end signal
 in decibels. This command never opens a sound device.
 
 During a call, `ukectl microphone processing status --json` shows the
-reference sink ID when both monitor channels are routed from the same
-output. Both links and the sink must be active for a running reference.
+reference sink ID when all monitor channels are routed from the same
+output. All stereo or quad links and the sink must be active for a running reference.
 Room acoustics, speaker volume and the application can affect actual calls.
