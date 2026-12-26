@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.110.0 — 2026-12-26
+
+Keep Recovery in step with the kernel on the POCO Pad X1. Each A/B kernel update now writes the Recovery its kernel build pins to the same slot, reads it back and selects the slot only after both match. The other slot keeps its kernel and Recovery as the fallback. A Recovery that is not a Uke carrier, such as the OEM image, is retained once under /var/lib/senemos/kernel-update before its first replacement. Kernels without a Recovery pin leave the slot's Recovery unchanged.
+
 ## 3.109.2 — 2026-12-26
 
 Use all four built-in speakers for stereo playback on the POCO Pad X1. Keep left and right channels separate and respect applications that disable upmixing.

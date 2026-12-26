@@ -1,0 +1,573 @@
+From c33391ab576623a18de56411165733266f2b9a9d Mon Sep 17 00:00:00 2001
+From: MCC45TR <75160848+MCC45TR@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 13:18:54 +0300
+Subject: [PATCH] Pair each staged kernel with its pinned Recovery carrier
+
+---
+ src/kernel_update.rs               |   2 +
+ src/kernel_update/bundle.rs        |  17 +-
+ src/kernel_update/development.rs   |   3 +
+ src/kernel_update/device.rs        |   7 +
+ src/kernel_update/in_place.rs      |   3 +
+ src/kernel_update/recovery_pair.rs | 315 +++++++++++++++++++++++++++++
+ src/kernel_update/staging.rs       |  66 +++++-
+ 7 files changed, 408 insertions(+), 5 deletions(-)
+ create mode 100644 src/kernel_update/recovery_pair.rs
+
+diff --git a/src/kernel_update.rs b/src/kernel_update.rs
+index 4316110..a732d7e 100644
+--- a/src/kernel_update.rs
++++ b/src/kernel_update.rs
+@@ -53,6 +53,8 @@ pub(crate) mod record;
+ #[cfg(feature = "backend")]
+ pub(crate) mod slot;
+ #[cfg(feature = "backend")]
++mod recovery_pair;
++#[cfg(feature = "backend")]
+ mod staging;
+ #[cfg(feature = "backend")]
+ mod shared;
+diff --git a/src/kernel_update/bundle.rs b/src/kernel_update/bundle.rs
+index 39f50c3..cd6fdb6 100644
+--- a/src/kernel_update/bundle.rs
++++ b/src/kernel_update/bundle.rs
+@@ -189,6 +189,8 @@ pub(super) struct Validated {
+     pub(super) image: Vec<u8>,
+     pub(super) root_selector: Option<String>,
+     pub(super) private_color: bool,
++    // The carrier pinned by this Image, verified against its kernel and RPM.
++    pub(super) recovery: Option<Vec<u8>>,
+ }
+ 
+ // The caller holds the shared slot lock and has verified the running
+@@ -263,19 +265,30 @@ pub(super) fn validate(
+     require(profile != Profile::Userdata || manifest.linux_kernel == manifest.userdata_kernel, "A shared root-selecting Image is required")?;
+     let dtb = module_root.join("dtb/qcom/sm7675-xiaomi-uke.dtb");
+     let dtb_hash = source_hash(&dtb, None)?;
++    let mut core_files: BTreeMap<_, _> = [(core, core_hash)].into_iter().collect();
++    let recovery = match super::recovery_pair::kernel_pin(payload)? {
++        None => None,
++        Some(_) => {
++            let carrier_path = super::recovery_pair::carrier_path(manifest.release);
++            let carrier = read(&carrier_path, super::recovery_pair::CAPACITY as usize)?;
++            super::recovery_pair::verify(payload, &carrier)?;
++            core_files.insert(carrier_path, sha256(&carrier)?);
++            Some(carrier)
++        }
++    };
+     let groups: Groups = [
+         ("-boot".into(), [
+             (bundle.join("manifest"), sha256(&raw_manifest)?),
+             (bundle.join("modules.sha256"), inventory_hash),
+             (path, boot_hash),
+         ].into_iter().collect()),
+-        ("-core".into(), [(core, core_hash)].into_iter().collect()),
++        ("-core".into(), core_files),
+         ("-dtbs".into(), [(dtb, dtb_hash)].into_iter().collect()),
+         ("-modules".into(), module_files),
+     ].into_iter().collect();
+     installed_files(&groups, manifest.release, query)?;
+     Ok(Validated { release: manifest.release.into(), image: bytes,
+-        root_selector: manifest.root_selector.map(str::to_owned), private_color: manifest.private_color })
++        root_selector: manifest.root_selector.map(str::to_owned), private_color: manifest.private_color, recovery })
+ }
+ 
+ #[cfg(test)]
+diff --git a/src/kernel_update/development.rs b/src/kernel_update/development.rs
+index 1b94964..3c7c018 100644
+--- a/src/kernel_update/development.rs
++++ b/src/kernel_update/development.rs
+@@ -123,6 +123,9 @@ pub(super) fn replace(config: &Directory, state: &Directory, path: &Path, apply:
+         });
+     }
+     println!("Development candidate {target} verified in A. B image retained. Health remains unaccepted.");
++    if signed.recovery.is_some() {
++        println!("recovery_a was not changed by development replacement; ordinary A/B staging pairs Recovery with each slot.");
++    }
+     Ok(())
+ }
+ 
+diff --git a/src/kernel_update/device.rs b/src/kernel_update/device.rs
+index 313a8e2..e5c5ba5 100644
+--- a/src/kernel_update/device.rs
++++ b/src/kernel_update/device.rs
+@@ -144,6 +144,13 @@ pub(crate) fn boot_partition(part: &Partition, writable: bool) -> Result<File> {
+     Ok(file)
+ }
+ 
++// Exclusive like boot_partition: a mounted or opened Recovery is refused.
++pub(super) fn recovery_partition(part: &Partition, writable: bool) -> Result<File> {
++    let (file, capacity) = open_block(part, writable, true).map_err(|_| "Recovery partition identity/capacity differs")?;
++    require(capacity == super::recovery_pair::CAPACITY, "Recovery partition identity/capacity differs")?;
++    Ok(file)
++}
++
+ pub(super) fn readonly_partition(part: &Partition) -> io::Result<(File, u64)> {
+     open_block(part, false, false)
+ }
+diff --git a/src/kernel_update/in_place.rs b/src/kernel_update/in_place.rs
+index 2917267..ed16392 100644
+--- a/src/kernel_update/in_place.rs
++++ b/src/kernel_update/in_place.rs
+@@ -114,5 +114,8 @@ pub(super) fn update(
+     }
+     println!("boot_b updated, synced and read back. Previous image retained at /var/lib/senemos/kernel-update/{}. Reboot manually.",
+         name.to_string_lossy());
++    if signed.recovery.is_some() {
++        println!("recovery_b was not changed by this in-place update; ordinary A/B staging pairs Recovery with each slot.");
++    }
+     Ok(())
+ }
+diff --git a/src/kernel_update/recovery_pair.rs b/src/kernel_update/recovery_pair.rs
+new file mode 100644
+index 0000000..ec69893
+--- /dev/null
++++ b/src/kernel_update/recovery_pair.rs
+@@ -0,0 +1,315 @@
++// SPDX-License-Identifier: MIT
++// Stage the standalone Recovery carrier pinned by a candidate kernel into the
++// same inactive slot as its boot image, so A and B each keep a matched pair.
++// Formats: senemos-uke-kernel uke-740/recovery (change.patch, check-pair.sh).
++
++use std::ffi::CString;
++use std::fs::File;
++use std::io;
++use std::os::unix::fs::FileExt;
++use std::path::{Path, PathBuf};
++
++use crate::install_profile::stored::Directory;
++use crate::sha256::sha256;
++
++use super::boot_write;
++use super::transaction::{require, Slot};
++
++type Result<T> = std::result::Result<T, String>;
++
++pub(super) const CAPACITY: u64 = 100 * 1024 * 1024;
++const PAGE: usize = 4096;
++const CHUNK: usize = 1024 * 1024;
++const MAGIC: &[u8; 16] = b"UKE-RECOVERY-V1\0";
++const SELECTOR: &[u8] = b"Uke: verified recovery ramdisk, skipping embedded root";
++const LIMIT: usize = CAPACITY as usize - PAGE;
++
++pub(super) type Pin = (u32, String);
++
++pub(super) fn label(slot: Slot) -> &'static str {
++    ["recovery_a", "recovery_b"][slot.index()]
++}
++
++pub(super) fn carrier_path(release: &str) -> PathBuf {
++    Path::new("/usr/share/senemos/uke").join(release).join("recovery-v4.img")
++}
++
++fn hex(bytes: &[u8]) -> String {
++    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
++}
++
++fn word(bytes: &[u8], at: usize) -> usize {
++    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
++}
++
++// The final kernel link retains one record. A first-pass link without a
++// Recovery has a zero length and pins nothing.
++pub(super) fn kernel_pin(image: &[u8]) -> Result<Option<Pin>> {
++    let mut records = memchr::memmem::find_iter(image, MAGIC);
++    let Some(at) = records.next() else { return Ok(None) };
++    require(records.next().is_none(), "Ambiguous Recovery pin in the candidate Image")?;
++    require(image.len() >= at + 52, "Truncated Recovery pin in the candidate Image")?;
++    let length = word(image, at + 16);
++    if length == 0 {
++        return Ok(None);
++    }
++    require((4..=LIMIT).contains(&length) && memchr::memmem::find(image, SELECTOR).is_some(),
++        "Invalid Recovery pin in the candidate Image")?;
++    Ok(Some((length as u32, hex(&image[at + 20..at + 52]))))
++}
++
++// Android v4 header with no kernel: magic, ramdisk size, header size 1584 and
++// version 4; every other header byte, including os_version, is zero. The OEM
++// Recovery shares the layout but sets os_version and uses legacy LZ4.
++fn header_length(header: &[u8]) -> Option<usize> {
++    if header.len() != PAGE { return None; }
++    let length = word(header, 12);
++    (header.starts_with(b"ANDROID!") && word(header, 8) == 0 && word(header, 16) == 0
++        && word(header, 20) == 1584 && word(header, 40) == 4 && (4..=LIMIT).contains(&length)
++        && header[24..40].iter().chain(&header[44..]).all(|byte| *byte == 0)).then_some(length)
++}
++
++pub(super) fn carrier_pin(carrier: &[u8]) -> Result<Pin> {
++    let length = carrier.get(..PAGE).and_then(header_length).ok_or("Invalid Recovery carrier header")?;
++    require(carrier.len() == (length.div_ceil(PAGE) + 1) * PAGE, "Recovery carrier size differs from its header")?;
++    let ramdisk = &carrier[PAGE..PAGE + length];
++    require(ramdisk.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]), "Recovery ramdisk is not a zstd frame")?;
++    require(carrier[PAGE + length..].iter().all(|byte| *byte == 0), "Nonzero Recovery carrier padding")?;
++    Ok((length as u32, sha256(ramdisk)?))
++}
++
++pub(super) fn verify(kernel: &[u8], carrier: &[u8]) -> Result<()> {
++    let pin = kernel_pin(kernel)?.ok_or("Candidate Image pins no Recovery")?;
++    require(carrier_pin(carrier)? == pin, "Recovery carrier differs from the pin in its kernel")?;
++    Ok(())
++}
++
++// A Uke carrier of any build can be replaced. Anything else (OEM, OrangeFox,
++// an AVB footer or data past the ramdisk) is retained once before the first
++// write. When in doubt the partition counts as foreign.
++pub(super) fn foreign(file: &File, capacity: u64) -> io::Result<bool> {
++    let mut header = [0; PAGE];
++    file.read_exact_at(&mut header, 0)?;
++    let Some(length) = header_length(&header) else { return Ok(true) };
++    let mut magic = [0; 4];
++    file.read_exact_at(&mut magic, PAGE as u64)?;
++    if magic != [0x28, 0xb5, 0x2f, 0xfd] {
++        return Ok(true);
++    }
++    let mut block = vec![0; CHUNK];
++    let mut offset = (PAGE + length) as u64;
++    while offset < capacity {
++        let count = ((capacity - offset) as usize).min(CHUNK);
++        file.read_exact_at(&mut block[..count], offset)?;
++        if block[..count].iter().any(|byte| *byte != 0) {
++            return Ok(true);
++        }
++        offset += count as u64;
++    }
++    Ok(false)
++}
++
++fn desired(carrier: &[u8], offset: usize, out: &mut [u8]) {
++    out.fill(0);
++    if offset < carrier.len() {
++        let count = (carrier.len() - offset).min(out.len());
++        out[..count].copy_from_slice(&carrier[offset..offset + count]);
++    }
++}
++
++fn compare(file: &File, carrier: &[u8], capacity: u64, mut write: impl FnMut(&File, &[u8], u64) -> io::Result<()>)
++    -> io::Result<(bool, usize)>
++{
++    let mut wanted = vec![0; CHUNK];
++    let mut seen = vec![0; CHUNK];
++    let (mut same, mut written) = (true, 0);
++    let mut offset = 0usize;
++    while (offset as u64) < capacity {
++        let count = ((capacity - offset as u64) as usize).min(CHUNK);
++        desired(carrier, offset, &mut wanted[..count]);
++        file.read_exact_at(&mut seen[..count], offset as u64)?;
++        if seen[..count] != wanted[..count] {
++            same = false;
++            write(file, &wanted[..count], offset as u64)?;
++            written += count;
++        }
++        offset += count;
++    }
++    Ok((same, written))
++}
++
++pub(super) fn matches(file: &File, carrier: &[u8], capacity: u64) -> bool {
++    capacity == CAPACITY && compare(file, carrier, capacity, |_, _, _| Err(io::ErrorKind::InvalidData.into()))
++        .is_ok_and(|(same, _)| same)
++}
++
++pub(super) fn retain_original(state: &Directory, slot: Slot, file: &File) -> Result<()> {
++    let mut original = vec![0; CAPACITY as usize];
++    file.read_exact_at(&mut original, 0).map_err(|_| "Incomplete Recovery partition read")?;
++    let name = CString::new(format!("{}-{}.img", label(slot), sha256(&original)?)).map_err(|error| error.to_string())?;
++    let directory = state.child(c"original-recovery", Some(0o700)).map_err(|error| error.to_string())?
++        .ok_or("Missing protected Recovery backup directory")?;
++    boot_write::retain_backup(&directory, &name, &original).map_err(|error| error.to_string())?;
++    println!("Original {} retained at /var/lib/senemos/kernel-update/original-recovery/{}", label(slot), name.to_string_lossy());
++    Ok(())
++}
++
++fn replace_with(file: &File, carrier: &[u8], capacity: u64,
++    write: impl FnMut(&File, &[u8], u64) -> io::Result<()>) -> Result<usize>
++{
++    require(capacity == CAPACITY && carrier.len() <= CAPACITY as usize, "Recovery partition capacity differs")?;
++    let (_, written) = compare(file, carrier, capacity, write)
++        .map_err(|_| "Recovery write failed; candidate slot left quarantined")?;
++    file.sync_all().map_err(|_| "Recovery sync failed; candidate slot left quarantined")?;
++    require(matches(file, carrier, capacity), "Recovery readback differs; candidate slot left quarantined")?;
++    Ok(written)
++}
++
++// Rewrite only differing 1 MiB ranges, then read back the whole partition.
++pub(super) fn replace(file: &File, carrier: &[u8]) -> Result<usize> {
++    let _signals = boot_write::CriticalSignals::block()?;
++    replace_with(file, carrier, CAPACITY, |file, bytes, offset| file.write_all_at(bytes, offset))
++}
++
++#[cfg(test)]
++pub(super) mod tests {
++    use super::*;
++    use crate::install_profile::stored::tests::Scratch;
++    use std::fs::OpenOptions;
++
++    pub(crate) fn carrier(ramdisk: &[u8]) -> Vec<u8> {
++        let mut bytes = vec![0; PAGE];
++        bytes[..8].copy_from_slice(b"ANDROID!");
++        bytes[12..16].copy_from_slice(&(ramdisk.len() as u32).to_le_bytes());
++        bytes[20..24].copy_from_slice(&1584u32.to_le_bytes());
++        bytes[40..44].copy_from_slice(&4u32.to_le_bytes());
++        bytes.extend_from_slice(ramdisk);
++        bytes.resize((ramdisk.len().div_ceil(PAGE) + 1) * PAGE, 0);
++        bytes
++    }
++
++    pub(crate) fn kernel(pin: Option<(u32, &[u8])>, selector: bool) -> Vec<u8> {
++        let mut image = b"Linux version test ".to_vec();
++        if selector { image.extend_from_slice(SELECTOR); }
++        if let Some((length, digest)) = pin {
++            image.extend_from_slice(MAGIC);
++            image.extend_from_slice(&length.to_le_bytes());
++            image.extend_from_slice(digest);
++        }
++        image.extend_from_slice(&[0; 64]);
++        image
++    }
++
++    fn digest(bytes: &[u8]) -> Vec<u8> {
++        let text = sha256(bytes).unwrap();
++        (0..32).map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap()).collect()
++    }
++
++    #[test]
++    fn pairs_only_the_exact_pinned_zstd_carrier() {
++        let ramdisk = [0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3, 4, 5];
++        let good = carrier(&ramdisk);
++        let hash = digest(&ramdisk);
++        let image = kernel(Some((ramdisk.len() as u32, &hash)), true);
++        verify(&image, &good).unwrap();
++
++        assert_eq!(kernel_pin(&kernel(None, true)).unwrap(), None);
++        assert_eq!(kernel_pin(&kernel(Some((0, &[0; 32])), false)).unwrap(), None);
++        assert!(kernel_pin(&kernel(Some((ramdisk.len() as u32, &hash)), false)).is_err());
++        let mut twice = image.clone();
++        twice.extend_from_slice(&image);
++        assert!(kernel_pin(&twice).is_err());
++        assert!(verify(&kernel(Some((ramdisk.len() as u32, &[7; 32])), true), &good).is_err());
++        assert!(verify(&kernel(Some((ramdisk.len() as u32 + 1, &hash)), true), &good).is_err());
++
++        let mut padding = good.clone();
++        *padding.last_mut().unwrap() = 1;
++        assert!(carrier_pin(&padding).is_err());
++        let mut header = good.clone();
++        header[100] = 1;
++        assert!(carrier_pin(&header).is_err());
++        assert!(carrier_pin(&good[..good.len() - PAGE]).is_err());
++        let gzip = carrier(&[0x1f, 0x8b, 8, 0, 0]);
++        assert!(carrier_pin(&gzip).is_err());
++    }
++
++    fn device(root: &Scratch, name: &str, fill: u8, size: u64) -> File {
++        let file = OpenOptions::new().read(true).write(true).create_new(true).open(root.0.join(name)).unwrap();
++        file.write_all_at(&vec![fill; size as usize], 0).unwrap();
++        file
++    }
++
++    #[test]
++    fn writes_changed_ranges_reads_back_and_refuses_torn_or_wrong_capacity() {
++        let root = Scratch::new();
++        let size = 3 * CHUNK as u64 + 512;
++        let file = device(&root, "recovery", 0xaa, size);
++        assert!(foreign(&file, size).unwrap());
++        let next = carrier(&[0x28, 0xb5, 0x2f, 0xfd, 9]);
++        let plain = |file: &File, bytes: &[u8], offset: u64| file.write_all_at(bytes, offset);
++
++        let torn = |file: &File, bytes: &[u8], offset: u64| {
++            file.write_all_at(&bytes[..bytes.len() / 2], offset)?;
++            Err(io::Error::other("synthetic media failure"))
++        };
++        assert!(compare(&file, &next, size, torn).is_err());
++        assert!(!compare(&file, &next, size, |_, _, _| Ok(())).unwrap().0);
++
++        let (_, written) = compare(&file, &next, size, plain).unwrap();
++        assert_eq!(written, size as usize);
++        assert!(compare(&file, &next, size, |_, _, _| panic!("unchanged")).unwrap().0);
++        assert!(!foreign(&file, size).unwrap());
++        assert!(!matches(&file, &next, size), "only the measured 100 MiB partition is accepted");
++        assert!(replace_with(&file, &next, size, plain).is_err());
++
++        let later = carrier(&[0x28, 0xb5, 0x2f, 0xfd, 8]);
++        let (_, written) = compare(&file, &later, size, plain).unwrap();
++        assert_eq!(written, CHUNK, "a new carrier rewrites only its first range");
++    }
++
++    #[test]
++    fn treats_oem_lz4_avb_and_trailing_data_as_foreign() {
++        let root = Scratch::new();
++        let size = 2 * CHUNK as u64;
++        let zstd = [0x28, 0xb5, 0x2f, 0xfd, 7];
++        let place = |name: &str, bytes: &[u8]| {
++            let file = device(&root, name, 0, size);
++            file.write_all_at(bytes, 0).unwrap();
++            file
++        };
++        assert!(!foreign(&place("uke", &carrier(&zstd)), size).unwrap());
++
++        // Measured OEM layout: v4 without kernel, os_version set, legacy LZ4.
++        let mut oem = carrier(&[0x02, 0x21, 0x4c, 0x18, 1]);
++        oem[16..20].copy_from_slice(&0xc75d27fcu32.to_le_bytes());
++        assert!(foreign(&place("oem", &oem), size).unwrap());
++        let mut versioned = carrier(&zstd);
++        versioned[16..20].copy_from_slice(&1u32.to_le_bytes());
++        assert!(foreign(&place("versioned", &versioned), size).unwrap());
++        assert!(carrier_pin(&versioned).is_err());
++        assert!(foreign(&place("lz4", &carrier(&[0x02, 0x21, 0x4c, 0x18, 1])), size).unwrap());
++
++        let avb = place("avb", &carrier(&zstd));
++        avb.write_all_at(b"AVBf", size - 64).unwrap();
++        assert!(foreign(&avb, size).unwrap());
++        let tail = place("tail", &carrier(&zstd));
++        tail.write_all_at(&[1], (PAGE + zstd.len() + 1) as u64).unwrap();
++        assert!(foreign(&tail, size).unwrap());
++    }
++
++    #[test]
++    fn retains_each_distinct_original_once() {
++        let root = Scratch::new();
++        let state = root.directory();
++        let file = device(&root, "oem", 0x5a, CAPACITY);
++        retain_original(&state, Slot::A, &file).unwrap();
++        retain_original(&state, Slot::A, &file).unwrap();
++        let directory = state.child(c"original-recovery", None).unwrap().unwrap();
++        let name = CString::new(format!("recovery_a-{}.img", sha256(&vec![0x5a; CAPACITY as usize]).unwrap())).unwrap();
++        assert_eq!(directory.file(&name, libc::O_RDONLY).unwrap().metadata().unwrap().len(), CAPACITY);
++        let next = carrier(&[0x28, 0xb5, 0x2f, 0xfd, 1]);
++        assert!(!matches(&file, &next, CAPACITY));
++        replace(&file, &next).unwrap();
++        assert!(matches(&file, &next, CAPACITY));
++    }
++}
+diff --git a/src/kernel_update/staging.rs b/src/kernel_update/staging.rs
+index a40804f..ff05b1b 100644
+--- a/src/kernel_update/staging.rs
++++ b/src/kernel_update/staging.rs
+@@ -7,7 +7,7 @@ use std::path::Path;
+ use crate::install_profile::{stored::{bounded_read, Directory}, Profile};
+ use crate::sha256::sha256;
+ 
+-use super::{boot_image, boot_write, bundle, device, gpt_slots, metadata, package, policy_store, slot};
++use super::{boot_image, boot_write, bundle, device, gpt_slots, metadata, package, policy_store, recovery_pair, slot};
+ use super::acceptance::Error;
+ use super::device::MetadataDisk;
+ use super::gpt_snapshot::Snapshot;
+@@ -228,10 +228,33 @@ pub(super) fn stage(
+         let support = std::path::Path::new("/usr/libexec/senemos-uke").join(next_release).join("root-setup");
+         super::bundle::trusted_file(&support).map_err(|_| "Candidate lacks encrypted root support")?;
+     }
++    // Recovery follows its kernel: the carrier pinned by the candidate goes to
++    // the target slot only. The running slot's Recovery is never opened.
++    let recovery_slot = match &signed.recovery {
++        Some(carrier) => {
++            let part = device::partition(sys, recovery_pair::label(target))?;
++            let other = device::partition(sys, recovery_pair::label(running))?;
++            require(part.controller() == devices.root.controller() && part.device() != other.device()
++                && part.device() != devices.root.device() && devices.slots.iter().all(|slot| slot.device() != part.device()),
++                "Recovery slots must be distinct partitions on the Uke UFS controller")?;
++            let file = device::recovery_partition(&part, false)?;
++            let paired = recovery_pair::matches(&file, carrier, recovery_pair::CAPACITY);
++            let foreign = !paired && recovery_pair::foreign(&file, recovery_pair::CAPACITY).map_err(|_| "Incomplete Recovery partition read")?;
++            Some((part, paired, foreign))
++        }
++        None => {
++            println!("Candidate {next_release} pins no Recovery; {} unchanged", recovery_pair::label(target));
++            None
++        }
++    };
+     let awaiting = retained.awaiting_reboot(current)?;
+     if awaiting {
+         pending_trial(&disks, &lun, &retained, running, &images[target.index()])?;
+         if retained.policy.candidate.as_deref() == Some(next_release) {
++            if recovery_slot.as_ref().is_some_and(|(_, paired, _)| !paired) {
++                println!("{} is not paired with the pending trial; it pairs when this slot is next staged",
++                    recovery_pair::label(target));
++            }
+             println!("Verified userdata trial is awaiting a reboot; accepted slot retained");
+             return Ok(());
+         }
+@@ -252,7 +275,9 @@ pub(super) fn stage(
+         let image = images[original.policy.good.index()].as_slice();
+         Some((image, boot_image::kernel(image)?))
+     } else { None };
+-    let reserve = RESERVE + recovery.map_or(0, |(_, kernel)| kernel.len() as u64 + 8192);
++    let original_recovery = recovery_slot.as_ref().is_some_and(|(_, _, foreign)| *foreign);
++    let reserve = RESERVE + recovery.map_or(0, |(_, kernel)| kernel.len() as u64 + 8192)
++        + if original_recovery { recovery_pair::CAPACITY } else { 0 };
+     if request.apply {
+         ProtectedWrite::admit_staging(state, reserve, request.power)?;
+     }
+@@ -266,6 +291,11 @@ pub(super) fn stage(
+     };
+     require(initial.names().next().is_some(), "No consistent QTI slot metadata found")?;
+     if !request.apply {
++        if let Some((_, paired, foreign)) = &recovery_slot {
++            println!("{}: {}", recovery_pair::label(target), if *paired { "already paired with the candidate" }
++                else if *foreign { "non-Uke Recovery is retained once, then paired with the candidate" }
++                else { "will be paired with the candidate" });
++        }
+         println!("{}", if awaiting { "Unbooted trial can be superseded; accepted rollback verified; no hardware writes" }
+             else { "Matched userdata bundle, running Image, inactive slot, GPTs, early firmware and UFS boot LUN checks passed; no hardware writes" });
+         return Ok(());
+@@ -285,9 +315,23 @@ pub(super) fn stage(
+     require(boot_write::matches(&accepted, &images[running.index()]).unwrap_or(false)
+         && boot_write::matches(&destination, &images[target.index()]).unwrap_or(false),
+         "Boot images changed during slot admission")?;
++    let recovery_file = match (&recovery_slot, &signed.recovery) {
++        (Some((part, _, foreign)), Some(carrier)) => {
++            let file = device::recovery_partition(part, true)?;
++            let still_foreign = recovery_pair::foreign(&file, recovery_pair::CAPACITY).map_err(|_| "Incomplete Recovery partition read")?;
++            require(still_foreign == *foreign || recovery_pair::matches(&file, carrier, recovery_pair::CAPACITY),
++                "Recovery partition changed during slot admission")?;
++            Some(file)
++        }
++        _ => None,
++    };
+ 
+     // Inhibitor acquisition and slot readback can outlast the earlier checks.
+     ProtectedWrite::admit_staging(state, reserve, request.power)?;
++    if let Some(file) = recovery_file.as_ref().filter(|_| original_recovery) {
++        // Before quarantine, so a failed backup leaves both slots untouched.
++        recovery_pair::retain_original(state, target, file)?;
++    }
+     if let Some((image, kernel)) = recovery {
+         preserve_accepted(state, &original, image, kernel)?;
+         // The checkpoint already consumed its allowance. Check the remaining
+@@ -329,6 +373,18 @@ pub(super) fn stage(
+     save(state, &expected, &staged)?;
+     request.progress.step(50, "Inactive slot quarantined");
+     let written_bytes = write.apply(&destination, &accepted, &images[running.index()], Some(request.progress))?;
++    // A failed Recovery write leaves the candidate quarantined and unselected.
++    let recovery_bytes = match (&recovery_file, &signed.recovery) {
++        (Some(file), Some(carrier)) => {
++            request.progress.step(85, if target == Slot::A { "Writing recovery_a" } else { "Writing recovery_b" });
++            Some(recovery_pair::replace(file, carrier)?)
++        }
++        _ => None,
++    };
++    let recovery_ready = || match (&recovery_file, &signed.recovery) {
++        (Some(file), Some(carrier)) => recovery_pair::matches(file, carrier, recovery_pair::CAPACITY),
++        _ => true,
++    };
+     request.progress.step(90, "Readback passed, selecting verified slot");
+     let written = staged.clone();
+     staged.policy.verified()?;
+@@ -340,13 +396,17 @@ pub(super) fn stage(
+         || save(state, &verified, &staged),
+         || {
+             require(lun.query()? == target && boot_write::matches(&destination, &signed.image).unwrap_or(false)
+-                && boot_write::matches(&accepted, &images[running.index()]).unwrap_or(false),
++                && boot_write::matches(&accepted, &images[running.index()]).unwrap_or(false) && recovery_ready(),
+                 "Accepted or inactive boot changed after selection")?;
+             Ok(())
+         },
+         || restore(state, &verified, &staged, &baseline))?;
+     request.progress.finish(if target == Slot::A { "boot_a ready for next boot" } else { "boot_b ready for next boot" });
+     println!("Inactive boot slot: {written_bytes} bytes written, {} bytes verified", signed.image.len());
++    if let Some(bytes) = recovery_bytes {
++        println!("{} paired with {next_release}: {bytes} bytes written, {} bytes verified",
++            recovery_pair::label(target), recovery_pair::CAPACITY);
++    }
+     println!("Uke kernel update complete: {next_release} written to slot {}, synced, read back and selected for next boot. Baseline {release} retained in slot {}. Reboot when ready.",
+         ['a', 'b'][target.index()], ['a', 'b'][running.index()]);
+     Ok(())
