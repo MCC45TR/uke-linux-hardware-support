@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import {Media} from './media.js';
 import Adw from 'gi://Adw?version=1';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
@@ -7,6 +8,7 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import Graphene from 'gi://Graphene';
 import {preferences,languages,labels,locale,layout,emoji,modifiers,t,tr,uuid} from './model.js';
+import {actions,choices,assignments,defaults} from './actions.js';
 import {groups} from './options.js';
 import {Pipe} from './pipe.js';
 
@@ -35,6 +37,34 @@ function chooseLanguage() {
     row.connect('notify::selected',()=>settings.set_string('language',names[row.selected]));
     return row;
 }
+function assignmentGroup() {
+    const group = new Adw.PreferencesGroup({title:t('Button assignments','Düğme atamaları')});
+    const slots = defaults.map((_,i) => i < 12 ? 'F'+(i+1) :
+        (i < 15 ? t('Left button ', 'Sol düğme ') : t('Right button ', 'Sağ düğme ')) + (i%3+1));
+    const slot = new Adw.ComboRow({title:t('Button','Düğme'),model:Gtk.StringList.new(slots)});
+    const choice = new Adw.ComboRow({title:t('Action','Eylem')});
+    let updating = false;
+    const sync = () => {
+        updating = true;
+        const valid = choices.slice(0,slot.selected < 12 ? 12 : choices.length);
+        choice.model = Gtk.StringList.new(valid.map(key => actions[key][0]));
+        choice.selected = valid.indexOf(assignments(settings.get_strv('actions'))[slot.selected]);
+        updating = false;
+    };
+    slot.connect('notify::selected',sync);
+    choice.connect('notify::selected',() => {
+        if (updating || choice.selected >= choices.length) return;
+        const saved = assignments(settings.get_strv('actions'));
+        saved[slot.selected] = choices[choice.selected];
+        settings.set_strv('actions',saved);
+    });
+    const reset = new Adw.ActionRow({title:t('Reset button assignments','Düğme atamalarını sıfırla'), activatable:true});
+    reset.add_suffix(new Gtk.Image({icon_name:'edit-undo-symbolic'}));
+    reset.connect('activated',() => {settings.reset('actions');sync();});
+    sync();
+    for (const row of [slot,choice,reset]) group.add(row);
+    return group;
+}
 function preferencesWindow() {
     const win = new Adw.PreferencesWindow({application:app,title:t('Uke Keyboard','Uke Klavye'),default_width:610,default_height:700});
     const page = new Adw.PreferencesPage({title:t('Keyboard','Klavye'),icon_name:'input-keyboard-symbolic'});
@@ -43,6 +73,10 @@ function preferencesWindow() {
         t('Enable Uke Keyboard in GNOME Extensions to type in other apps.','Diğer uygulamalarda yazmak için GNOME Uzantılar’da Uke Keyboard’u etkinleştirin.')});
     page.add(general);
     general.add(chooseLanguage());
+    const theme = new Adw.ComboRow({title:t('Theme','Tema'),model:Gtk.StringList.new([
+        t('Follow system','Sistemi izle'), t('Light','Açık'), t('Dark','Koyu')]),selected:int('theme')});
+    theme.connect('notify::selected',()=>settings.set_int('theme',theme.selected));
+    general.add(theme);
     const preview = new Adw.ActionRow({title:t('Try the keyboard','Klavyeyi dene'),activatable:true});
     preview.add_suffix(new Gtk.Image({icon_name:'go-next-symbolic'}));
     preview.connect('activated',()=>new Keyboard().preview());
@@ -58,7 +92,8 @@ function preferencesWindow() {
             section.add(row);
         }
     }
-    const about = new Adw.PreferencesGroup({description:'Uke Keyboard · 1.0.0'});
+    page.add(assignmentGroup());
+    const about = new Adw.PreferencesGroup({description:'Uke Keyboard · 1.1.0'});
     page.add(about);
     win.present();
 }
@@ -76,6 +111,7 @@ class Keyboard {
         this.contacts=new Map();
         this.generation=0;
         this.clips=[];
+        this.images=[];
         this.epoch=0;
         this.mode='hide';
         this.toolbar=box();
@@ -83,7 +119,6 @@ class Keyboard {
         this.choices=box();
         this.choices.hexpand=true;
         this.choices.halign=Gtk.Align.CENTER;
-        this.choices.hexpand=true;
         this.keys=box(vertical);
         this.keys.vexpand=true;
         this.body.append(this.toolbar);
@@ -93,6 +128,13 @@ class Keyboard {
         this.style();
         if (panel) {
             this.content.append(this.body);
+            const activity = new Gtk.EventControllerLegacy({propagation_phase:Gtk.PropagationPhase.CAPTURE});
+            activity.connect('event',(_,event)=>{
+                if([Gdk.EventType.TOUCH_BEGIN,Gdk.EventType.BUTTON_PRESS,Gdk.EventType.TOUCH_UPDATE].includes(event.get_event_type()))
+                    this.wake();
+                return false;
+            });
+            this.win.add_controller(activity);
             this.win.connect('map',()=>this.send('mapped'));
             this.channel = new Pipe(new GioUnix.InputStream({fd:0}),new GioUnix.OutputStream({fd:1}),msg=>this.receive(msg),()=>this.quit());
             this.proc=Gio.Subprocess.new(['/usr/bin/uke-gnome-keyboard-rs','--engine'],flags);
@@ -101,12 +143,27 @@ class Keyboard {
         const id=settings.connect('changed',()=>{this.style();this.render();});
         this.win.connect('close-request',()=>{settings.disconnect(id);this.reset();Gtk.StyleContext.remove_provider_for_display(Gdk.Display.get_default(),this.css);return false;});
     }
+    wake() {
+        if (this.dimTimer) GLib.source_remove(this.dimTimer);
+        this.dimTimer=0;
+        this.body.opacity=1;
+        this.body.margin_top=0;
+        this.body.margin_start=0;
+        if (this.mode==='static' && on('protect-screen')) {
+            this.dimTimer=later(120000,()=>{
+                this.dimTimer=0;
+                this.body.opacity=0.45;
+                this.body.margin_top=4;
+                this.body.margin_start=4;
+            });
+        }
+    }
     style() {
         this.css.load_from_string(`
             .uke .deck {background:alpha(@window_bg_color,${int('opacity')/100});padding:5px 8px 9px;}
             .uke .tools button {min-height:25px; min-width:25px; padding:3px 6px;}
             .uke .cap {min-width:0;min-height:0;padding:0 2px;border-radius:10px;
-                background:@card_bg_color;color:@window_fg_color;box-shadow:0 1px 2px alpha(black,.17);
+                background:alpha(@card_bg_color,${int('key-opacity')/100});color:@window_fg_color;box-shadow:0 1px 2px alpha(black,.17);
                 font-weight:500;font-size:${int('font')}px;}
             .uke .cap.special {background:alpha(@window_fg_color,.09);font-size:${Math.min(15,int('font'))}px;}
             .uke .cap:hover {background:alpha(@accent_bg_color,.22);}
@@ -152,9 +209,12 @@ class Keyboard {
     }
     reset() {
         this.generation++;
+        this.media?.destroy();this.media=null;
         this.stopVoice();
+        this.png=null;
         this.before=null;this.shareText=null;
         this.page=null;
+        this.items=null;this.index=0;
         this.state.shift=false;
         this.state.symbols=false;
         for(const c of this.contacts.values()) this.cancel(c);
@@ -176,6 +236,7 @@ class Keyboard {
         if(op==='hide'||op==='show'){
             this.reset();this.epoch=id;
             this.mode=op==='hide'?'hide':a;
+            this.wake();
             this.seat();
             if(op==='hide'){this.win.visible=false;return;}
             Object.assign(this.state,c);
@@ -184,6 +245,15 @@ class Keyboard {
             this.win.set_default_size(b.w,b.h);
             this.render();
             this.win.visible=true;
+            // Mutter can retain the previous layout's minimum height on the
+            // first configure. Recheck once after GTK has allocated the new grid.
+            let allocated=false;
+            this.win.add_tick_callback(()=>{
+                if(id!==this.epoch)return false;
+                if(!allocated){allocated=true;return true;}
+                if(this.win.get_height()!==b.h || this.win.get_width()!==b.w)this.send('mapped');
+                return false;
+            });
             return;
         }
         if(id!==this.epoch || this.state.private || this.mode==='hide')return;
@@ -191,11 +261,28 @@ class Keyboard {
             this.before=a;
             this.generation++;
             clear(this.choices);
-            if(on('auto-cap') && !this.contacts.size && this.state.shift!==b && !this.state.caps){
+            if(on('auto-cap') && !this.state.desktop && !this.state.symbols && !this.contacts.size && this.state.shift!==b && !this.state.caps){
                 this.state.shift=b;this.render();
             }
             if(on('suggest') && a!==null)
                 this.engine.send('words',this.generation,locale(this.state.lang),a,Math.min(6,Math.max(2,Math.floor(this.win.get_width()/210))));
+        }
+        if(op==='png'){
+            if(this.png?.id!==a)this.png={id:a,data:''};
+            this.png.data+=b;
+            if(!c)return;
+            const bytes=GLib.base64_decode(this.png.data);
+            this.png=null;
+            try {
+                const header=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+                const width=header.getUint32(16),height=header.getUint32(20);
+                if(header.getUint32(0)!==0x89504e47 || header.getUint32(12)!==0x49484452 ||
+                    !width || !height || width>8192 || height>8192 || width*height>4194304)return;
+                const texture=Gdk.Texture.new_from_bytes(new GLib.Bytes(bytes));
+                this.images.unshift({id:a,texture});
+                this.images.length=Math.min(this.images.length,3);
+                if(this.page==='clipboard')this.clipboard();
+            }catch { /* Ignore unsupported images. */ }
         }
         if(op==='clipboard') {
             this.clips=[a,...this.clips.filter(v=>v!==a)].slice(0,50);
@@ -252,6 +339,11 @@ class Keyboard {
             const drag=new Gtk.GestureDrag();
             drag.connect('drag-update',(_,x,y)=>this.send('move',x,y));
             handle.add_controller(drag);this.toolbar.append(handle);
+            const grip=action('view-fullscreen-symbolic',t('Drag to resize','Boyutlandırmak için sürükle'),()=>{});
+            const resize=new Gtk.GestureDrag();
+            resize.connect('drag-end',(_,x,y)=>this.send('resize',x,y));
+            grip.add_controller(resize);
+            this.toolbar.append(grip);
         }
         if(!this.state.private && panel) {
             add('edit-paste-symbolic',t('Clipboard','Pano'),()=>{this.clipboard();this.send('clipboard');});
@@ -259,12 +351,17 @@ class Keyboard {
         }
         this.toolbar.append(this.choices);
         if(this.state.desktop && on('indicators')){
-            for(const icon of this.indicators??[]) if(icon)
+            for(const [i,icon] of (this.indicators??[]).entries()) if(icon && on(['wifi','bluetooth','audio'][i]))
                 add(icon,t('Quick settings','Hızlı ayarlar'),()=>this.send('quick'));
         }
         if(this.state.desktop && on('media')){
-            for(const [icon,name] of [['skip-backward','AudioPrev'],['playback-start','AudioPlay'],['skip-forward','AudioNext']])
-                add('media-'+icon+'-symbolic',name,()=>this.stroke(name));
+            if(panel && !this.state.private && (on('media-title') || on('media-seek'))){
+                this.media ??= new Media(settings);
+                this.toolbar.append(this.media.box);
+            }
+            if(on('media-buttons'))
+                for(const [icon,name] of [['skip-backward','AudioPrev'],['playback-start','AudioPlay'],['skip-forward','AudioNext']])
+                    add('media-'+icon+'-symbolic',name,()=>this.stroke(name));
         }
         add('preferences-system-symbolic',t('Settings','Ayarlar'),()=>{
             if(panel)Gio.Subprocess.new(['/usr/bin/uke-gnome-keyboard-rs','--settings'],0);
@@ -275,7 +372,9 @@ class Keyboard {
     render() {
         if(this.mode==='hide')return;
         this.page=null;
+        this.items=null;this.index=0;
         const s=this.state;
+        this.slots=assignments(settings.get_strv('actions'));
         const lang=settings.get_string('language');
         s.lang=lang==='system'?(this.systemLang??(tr?'tr':'us')):lang;
         s.desktop=['desktop','static'].includes(this.mode);
@@ -304,12 +403,28 @@ class Keyboard {
         if(pad && !on('pad-above'))this.keys.append(pad);
     }
     cap(key) {
+        const fn=this.fn && /^F([1-9]|1[0-2])$/.test(key) ? actions[this.slots[Number(key.slice(1))-1]] : null;
         const label=key==='space'?(languages[this.state.lang]??this.state.lang):labels[key]??key;
         const classes=['cap'];
-        if(key==='Return'||key==='Shift'&&(this.state.shift||this.state.caps))classes.push('accent');
+        if(key==='Return'||(key==='Fn' && this.fn)||key==='Shift'&&(this.state.shift||this.state.caps))classes.push('accent');
         if(key.length>1)classes.push('special');
         const button=new Gtk.Button({label,css_classes:classes,focusable:false,hexpand:true,vexpand:true});
-        button.get_child().ellipsize=3;
+        if(fn){
+            button.icon_name=fn[2];button.tooltip_text=fn[0];
+            if(fn[1].startsWith('MonBrightness'))button.label=fn[1].endsWith('Up')?'☀ +':'☀ −';
+        }else{
+            const text=button.get_child();
+            text.ellipsize=3;
+            const hint=this.alternatives.get(key)?.[0];
+            if(hint && on('alternate-hints') && !this.state.desktop){
+                const overlay=new Gtk.Overlay();
+                button.child=null;
+                overlay.child=text;
+                overlay.add_overlay(new Gtk.Label({label:hint,halign:Gtk.Align.END,valign:Gtk.Align.START,
+                    css_classes:['caption','dim-label']}));
+                button.child=overlay;
+            }
+        }
         this.buttons.push([key,button]);
         const drag=new Gtk.GestureDrag({propagation_phase:Gtk.PropagationPhase.CAPTURE});
         drag.connect('drag-begin',(_,x,y)=>{
@@ -380,11 +495,23 @@ class Keyboard {
         const code=Gdk.keyval_from_name(key);
         this.send('key',code,true);this.send('key',code,false);
     }
+    runAction(id){
+        const [,key]=actions[id];
+        if(['copy','paste','clipboard'].includes(id)){
+            if(this.state.private || !panel)return;
+            if(id==='clipboard'){this.clipboard();this.send('clipboard');return;}
+            this.send('key',Gdk.KEY_Control_L,true);
+            this.stroke(key);
+            this.send('key',Gdk.KEY_Control_L,false);
+        }else if(key)this.stroke(key);
+    }
     activate(key){
+        if(key==='Fn'){this.fn=!this.fn;return this.render();}
+        if(this.fn && /^F([1-9]|1[0-2])$/.test(key))return this.runAction(this.slots[Number(key.slice(1))-1]);
         const s=this.state;
         if(key==='hide')return this.send('mode','hide');
         if(key==='language')return this.list(Object.entries(languages).map(([id,name])=>[name,()=>{settings.set_string('language',id);this.render();}]));
-        if(key==='emoji')return this.emojis(0);
+        if(key==='emoji')return !s.private && !s.noEmoji && this.emojis(0);
         if(key==='symbols'||key==='abc'){s.symbols=!s.symbols;s.shift=false;return this.render();}
         if(key==='Caps_Lock'){s.caps=!s.caps;return this.render();}
         if(key==='Shift'){
@@ -408,6 +535,7 @@ class Keyboard {
     }
     list(items){
         this.page='list';this.tools();clear(this.keys);
+        this.items=[];this.index=0;
         const list=box(vertical);
         const scroll=new Gtk.ScrolledWindow({child:list,vexpand:true,hscrollbar_policy:Gtk.PolicyType.NEVER});
         if(!items.length)list.append(new Adw.StatusPage({title:t('Nothing available','Kullanılabilir öğe yok'),icon_name:'edit-paste-symbolic'}));
@@ -417,6 +545,7 @@ class Keyboard {
             btn.get_child().ellipsize=3;
             btn.connect('clicked',fn);
             line.append(btn);
+            this.items.push(btn);
             for(const e of extras)line.append(e);
             list.append(line);
         }
@@ -432,11 +561,13 @@ class Keyboard {
     }
     emojis(page){
         this.page='emoji';this.tools();clear(this.keys);
+        this.items=[];this.index=0;
         const grid=new Gtk.Grid({column_homogeneous:true,row_homogeneous:true,row_spacing:4,column_spacing:4,vexpand:true});
         emoji(page).forEach((ch,i)=>{
             const button=new Gtk.Button({label:ch,focusable:false,css_classes:['cap']});
             button.connect('clicked',()=>this.send('text',ch));
             grid.attach(button,i%10,Math.floor(i/10),1,1);
+            this.items.push(button);
         });
         this.keys.append(grid);
         const nav=box();
@@ -444,6 +575,28 @@ class Keyboard {
         nav.append(action('go-previous-symbolic',t('Previous','Önceki'),()=>this.emojis(Math.max(0,page-1))));
         nav.append(action('go-next-symbolic',t('Next','Sonraki'),()=>this.emojis(page+1)));
         this.keys.append(nav);
+    }
+    gallery(selected=null){
+        if(this.state.private)return;
+        this.page='gallery';this.tools();clear(this.keys);
+        this.items=[];this.index=0;
+        const row=box();
+        row.homogeneous=true;
+        row.vexpand=true;
+        for(const image of selected?[selected]:this.images){
+            const picture=new Gtk.Picture({paintable:image.texture,can_shrink:true,content_fit:Gtk.ContentFit.CONTAIN});
+            const item=new Gtk.Button({child:picture,focusable:false,hexpand:true});
+            item.connect('clicked',()=>this.gallery(selected?null:image));
+            row.append(item);
+            this.items.push(item);
+        }
+        this.keys.append(row);
+        if(selected){
+            const paste=new Gtk.Button({label:t('Paste image','Görseli yapıştır'),focusable:false,css_classes:['suggested-action']});
+            paste.connect('clicked',()=>{this.send('paste-image',selected.id);this.render();});
+            this.keys.append(paste);
+            this.items.push(paste);
+        }
     }
     clipboard(){
         if(this.state.private)return;
@@ -463,13 +616,19 @@ class Keyboard {
             });
             return [text.slice(0,80).replace(/\s+/g,' '),()=>{this.send('text',text);this.render();},[pin,share]];
         });
-        if(this.clips.length)items.push([t('Clear recent items','Son öğeleri temizle'),()=>{this.clips=[];this.clipboard();}]);
+        if(this.images.length)items.unshift([t('Images','Görseller')+' ('+this.images.length+')',()=>this.gallery()]);
+        if(this.clips.length || this.images.length)items.push([t('Clear recent items','Son öğeleri temizle'),()=>{
+            this.clips=[];this.images=[];this.send('clear-clips');this.clipboard();
+        }]);
         this.list(items);this.page='clipboard';
     }
     touchpad(){
         const pad=box(vertical);
         pad.halign=Gtk.Align.CENTER;
-        pad.set_size_request(Math.floor((this.win.default_width||800)*int('pad-width')/100),this.mouse && on('shrink')?58:100);
+        const available=(this.win.default_width||800)-(on("side-controls")?120:20);
+        const fit=on("side-controls") && on("fit-sides");
+        const width=Math.min(available,Math.round((this.win.default_width||800)*int("pad-width")/100));
+        pad.set_size_request(fit?available:width,this.mouse && on("shrink")?58:100);
         pad.vexpand=true;
         pad.add_css_class('pad');
         const area=new Gtk.DrawingArea({vexpand:true,hexpand:true});
@@ -513,13 +672,31 @@ class Keyboard {
         area.add_controller(drag);area.add_controller(zoom);
         const buttons=box();buttons.homogeneous=true;
         for(const [name,id] of [[t('Left','Sol'),1],[t('Middle','Orta'),2],[t('Right','Sağ'),3]]){
+            if(!on(['left-button','middle-button','right-button'][id-1]))continue;
             const btn=new Gtk.Button({label:name,focusable:false,css_classes:['flat']});
             const gesture=new Gtk.GestureClick();
             gesture.connect('pressed',()=>{this.buttonHeld=true;this.send('button',id,true);});
             for(const signal of ['released','cancel'])gesture.connect(signal,()=>{this.buttonHeld=false;this.send('button',id,false);});
             btn.add_controller(gesture);buttons.append(btn);
         }
-        pad.append(buttons);return pad;
+        if(buttons.get_first_child())pad.append(buttons);
+        if(!on('side-controls'))return pad;
+        const row=box();
+        row.halign=Gtk.Align.CENTER;
+        for(const start of [12,15]){
+            const side=box(vertical,0);
+            side.homogeneous=true;
+            for(const id of this.slots.slice(start,start+3)){
+                if(id==='hidden'||(this.state.private && ['copy','paste','clipboard'].includes(id)))continue;
+                const [title,,icon]=actions[id];
+                const btn=action(icon,title,()=>this.runAction(id));
+                btn.vexpand=true;
+                side.append(btn);
+            }
+            row.append(side);
+            if(start===12)row.append(pad);
+        }
+        return row;
     }
     endPad(){
         for(const name of ['hold','retouch','edgeTimer'])if(this[name]){GLib.source_remove(this[name]);this[name]=0;}
@@ -527,6 +704,18 @@ class Keyboard {
     }
     game(key){
         if(!on('gamepad')||!this.buttons?.length)return;
+        if(this.page){
+            if(key==="back" || key==="dismiss")this.render();
+            else if(key==="accept")this.items?.[this.index??0]?.emit("clicked");
+            else if(this.items?.length){
+                const stride=this.page==="emoji"?10:1;
+                const delta=({up:-stride,down:stride,left:-1,right:1})[key]??0;
+                this.items[this.index??0]?.remove_css_class("suggested-action");
+                this.index=((this.index??0)+delta+this.items.length)%this.items.length;
+                this.items[this.index].add_css_class("suggested-action");
+            }
+            return;
+        }
         const buttons=this.buttons;
         let index=this.index??0;
         if(!buttons[index])index=0;
@@ -583,6 +772,10 @@ class Keyboard {
 let failed=false;
 app.connect('activate',()=>{
     try {
+        const updateTheme=()=>Adw.StyleManager.get_default().color_scheme=[
+            Adw.ColorScheme.DEFAULT,Adw.ColorScheme.FORCE_LIGHT,Adw.ColorScheme.FORCE_DARK][int('theme')];
+        updateTheme();
+        settings.connect('changed::theme',updateTheme);
         if(panel){app.hold();new Keyboard();return;}
         if(check||ARGV.includes('--preview')){
             const k=new Keyboard();
@@ -594,7 +787,7 @@ app.connect('activate',()=>{
                         k.activate('ü');k.activate('ğ');k.activate('BackSpace');
                         if(k.entry.text!=='ü')throw Error('Input');
                         k.activate('symbols');k.activate('abc');k.emojis(0);k.modes();
-                        k.send('mode','desktop');k.send('mode','dock');
+                        k.send('mode','desktop');k.activate('Fn');k.activate('Fn');k.send('mode','dock');
                         preferencesWindow();
                         print('GTK 4 / libadwaita OK');
                     }catch(e){failed=true;console.error(e);}

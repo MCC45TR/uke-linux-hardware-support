@@ -2,7 +2,7 @@
 %global uuid uke-keyboard@senemos.org
 %global extdir %{_datadir}/gnome-shell/extensions/%{uuid}
 Name:           uke-gnome-keyboard-rs
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Uke on-screen keyboard for GNOME Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND Unicode-3.0 AND Zlib
@@ -85,5 +85,9 @@ bash packaging/verify-dictation.sh %{buildroot}%{_libexecdir}/uke-gnome-dictatio
 %{_datadir}/applications/org.senemos.Uke.Keyboard.desktop
 
 %changelog
+* Sat Dec 26 2026 Uke Linux <mcc45tr@users.noreply.github.com> - 1.1.0-1
+- Add desktop key assignments, touchpad options and clipboard images.
+- Restore dock geometry after the desktop layout.
+
 * Sat Dec 26 2026 Uke Linux <mcc45tr@users.noreply.github.com> - 1.0.0-1
 - Add the GTK 4 panel and GNOME Shell Wayland integration.

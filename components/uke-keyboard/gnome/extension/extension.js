@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
-import St from 'gi://St';
+import {Clipboard} from './clipboard.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getInputSourceManager} from 'resource:///org/gnome/shell/ui/status/keyboard.js';
@@ -88,6 +88,7 @@ export default class KeyboardExtension extends Extension {
         this.process = this.client.get_subprocess();
         this.pipe = new Pipe(this.process.get_stdout_pipe(),this.process.get_stdin_pipe(),
             msg => this.receive(msg),() => {this.release();this.process?.force_exit();this.mode="hide";this.barrier?.destroy();this.barrier=null;this.trackIndicators();});
+        this.clips = new Clipboard(this);
         this.api = Gio.DBusExportedObject.wrapJSObject(xml,this);
         this.api.export(Gio.DBus.session,'/org/gnome/Shell/Extensions/UkeKeyboard');
         this.monitors();
@@ -155,6 +156,7 @@ export default class KeyboardExtension extends Extension {
         publish();
     }
     invalidate() {
+        this.clips?.cancel();
         this.release();
         this.epoch++;
         this.focus=ime().currentFocus;
@@ -228,6 +230,15 @@ export default class KeyboardExtension extends Extension {
         switch(op) {
         case 'mode': this.show(a); break;
         case 'mapped': this.place(); break;
+        case 'resize':
+            if (['float','desktop'].includes(this.mode)) {
+                const m=monitor();
+                const width=Math.round(100*(this.rect.w+2*a)/m.width);
+                const height=Math.round(100*(this.rect.h-b)/m.height);
+                this.settings.set_int('float-width',Math.max(40,Math.min(100,width)));
+                this.settings.set_int('float-height',Math.max(25,Math.min(85,height)));
+            }
+            break;
         case 'move':
             if (['float','desktop'].includes(this.mode)) {
                 const m=monitor(),r=this.rect;
@@ -256,22 +267,27 @@ export default class KeyboardExtension extends Extension {
         case 'pointer': this.pointer.notify_relative_motion(now(),a,b); break;
         case 'scroll': this.pointer.notify_scroll_continuous(now(),a,b,Clutter.ScrollSource.FINGER,0); break;
         case 'clipboard':
-            if (!this.sensitive()) this.clipboard();
+            this.clips.read();
+            break;
+        case 'clear-clips':
+            this.clips.clear();
+            break;
+        case 'paste-image':
+            if (!this.keys.size && this.clips.restore(a)) {
+                this.key(Clutter.KEY_Control_L,true);
+                this.key(Clutter.KEY_v,true);
+                this.key(Clutter.KEY_v,false);
+                this.key(Clutter.KEY_Control_L,false);
+            }
             break;
         case 'quick': Main.panel.statusArea.quickSettings.menu.toggle();break;
         case 'sound': global.display.get_sound_player().play_from_theme('button-pressed','Uke',null); break;
         }
     }
-    clipboard() {
-        const epoch=this.epoch;
-            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD,(_,value)=>{
-                if (value && value.length<=60000 && epoch===this.epoch && this.pipe && !this.sensitive() && this.allowed())
-                    this.pipe.send('clipboard',epoch,value);
-            });
-    }
     disable() {
         this.mode="hide";this.trackIndicators();
         this.api?.unexport();
+        this.clips?.destroy();
         for (const [object,id] of this.signals) object.disconnect(id);
         this.barrier?.destroy();this.barrier=null;
         this.pipe?.close();this.pipe=null;

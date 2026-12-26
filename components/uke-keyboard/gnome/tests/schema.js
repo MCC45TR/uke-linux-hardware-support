@@ -7,6 +7,8 @@ for (const [,options] of groups) {
     }
 }
 print(`    <key name="language" type="s"><default>'system'</default></key>
+    <key name="theme" type="i"><range min="0" max="2"/><default>0</default></key>
     <key name="pins" type="as"><default>[]</default></key>
+    <key name="actions" type="as"><default>[]</default></key>
   </schema>
 </schemalist>`);

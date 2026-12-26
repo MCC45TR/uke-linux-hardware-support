@@ -1,3 +1,4 @@
+import {assignments,defaults,choices} from "../extension/actions.js";
 import {layout,emoji,preferences,languages,context,replacement,privateField,geometry,locale} from '../extension/model.js';
 let passed=0;
 function assert(value, label) {
@@ -19,6 +20,8 @@ for(const lang of Object.keys(languages).slice(1)){
 Object.assign(state,{lang:'tr',shift:false,symbols:false,desktop:false});
 assert(keys().slice(0,12).join('')==='qwertyuıopğü','Turkish Q');
 state.lang='tr+f';
+assert(layout(state,settings).alternatives.get("d").includes("₺"),"Turkish currency");
+assert(layout(state,settings).alternatives.get("a").includes("â"),"Turkish accents");
 assert(keys().slice(0,12).join('')==='fgğıodrnhpqw','Turkish F');
 state.shift=true;
 assert(keys().includes('İ') && keys().includes('I'),'Turkish case');
@@ -40,4 +43,9 @@ for(const mode of ['dock','float','desktop','static']){
     const {x,y,w,h}=geometry(mode,{x:30,y:40,width:1200,height:800},settings);
     assert(x>=30&&y>=40&&x+w<=1230&&y+h===840,mode);
 }
+assert(defaults.length===18 && choices.length===16,"action slots");
+assert(assignments(["copy","bad"])[0]===defaults[0] && assignments(["copy","bad"])[1]===defaults[1],"reject invalid bindings");
+assert(assignments(Array(18).fill("hidden"))[13]==="hidden","custom side button");
+Object.assign(state,{desktop:true,numeric:false});
+assert(keys().includes("Fn") && keys().includes("F12"),"function layer");
 print(passed+' checks passed');

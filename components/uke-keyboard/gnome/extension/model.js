@@ -62,6 +62,13 @@ function characters(lang, upper, symbols, alternatives) {
     if (!symbols && (lang === 'tr' || lang === 'tr+f')) {
         const rows = lang === 'tr' ? ['qwertyuıopğü','asdfghjklşi','zxcvbnmöç'] :
             ['fgğıodrnhpqw','uieaütkmlyşx','jövcçzsb'];
+        const symbols = [..."@\\|=[]<>{}°€%#₺_&-+()/~*\"':;!?\\%"];
+        const accents = {a:'âäáàåã',c:'çćč',e:'éèêë',g:'ğġ',i:'ıîíìï',ı:'iî',n:'ñń',o:'öôóòø',s:'şßśš',u:'üûúù',y:'ýÿ',z:'žź',ç:'cć',ğ:'g',ö:'oø',ş:'s',ü:'u'};
+        Array.from('qwertyuıopğüasdfghjklşizxcvbnmöç').forEach((letter,i)=>{
+            const key=upper ? letter.toLocaleUpperCase('tr') : letter;
+            const extra=accents[letter]??'';
+            alternatives.set(key,[...new Set([symbols[i],...(upper?extra.toLocaleUpperCase("tr"):extra),...(alternatives.get(key)??[])])]);
+        });
         return rows.map(row => Array.from(upper ? row.toLocaleUpperCase('tr') : row));
     }
     return result;
@@ -97,8 +104,9 @@ export function layout(s, settings) {
     if (s.url) bottom.push('/');
     bottom.push(',', 'space','.', ...(pc ? [] : ['Return']), 'hide');
     rows.push(bottom);
-    const mods = get('modifiers') || terminal ? ['Control_L','Super_L','Alt_L','Alt_R'] : [];
-    const nav = get('navigation') || terminal ? ['Home','Prior','Next','End'] : [];
+    const mods = (pc ? get('pc-modifiers') : get('modifiers') || terminal) ? ['Control_L','Super_L','Alt_L','Alt_R'] : [];
+    if (pc && get('function-row')) mods.push('Fn');
+    const nav = (pc ? get('pc-navigation') : get('navigation') || terminal) ? ['Home','Prior','Next','End'] : [];
     if (get('arrows') || terminal) {
         bottom.splice(-1,0,'Up');
         nav.push('Left','Down','Right');

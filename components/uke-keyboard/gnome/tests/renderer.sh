@@ -11,3 +11,4 @@ for i in {1..100}; do
     sleep .05
 done
 timeout 30 dbus-run-session -- gjs -m "$1" --check-panel-renderer
+timeout 15 dbus-run-session -- gjs -m "$(dirname "$0")/media.js"
