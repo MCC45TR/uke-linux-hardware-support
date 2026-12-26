@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Single initiator, one storage, no host-supplied paths. PTP/MTP over FunctionFS.
+#[cfg(test)]
+use std::fs;
 use std::{
-    fs::{self, File, OpenOptions},
+    ffi::{CStr, CString},
+    fs::File,
     io::{self, Read, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    os::fd::{AsRawFd, FromRawFd},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 const STORE: u32 = 0x10001;
@@ -55,8 +59,7 @@ fn filename(b: &[u8]) -> io::Result<String> {
 }
 fn valid_name(s: &str) -> bool {
     !s.is_empty()
-        && s != "."
-        && s != ".."
+        && !s.starts_with('.')
         && s.len() <= 254
         && !s.contains(['/', '\\', '\0'])
         && !s.chars().any(char::is_control)
@@ -71,49 +74,143 @@ fn header(len: u32, kind: u16, op: u16, tx: u32) -> Vec<u8> {
 }
 pub(super) fn descriptors() -> Vec<u8> {
     let mut d = vec![];
-    for n in [3, 80, 3, 4, 4] {
+    for n in [3, 132, 7, 4, 4, 7] {
         dword(&mut d, n)
     }
-    for size in [64, 512] {
+    for size in [64, 512, 1024] {
         d.extend([9, 4, 0, 0, 3, 6, 1, 1, 1]);
         for addr in [0x81, 0x02] {
             d.extend([7, 5, addr, 2]);
             word(&mut d, size);
-            d.push(0)
+            d.push(0);
+            if size == 1024 {
+                d.extend([6, 48, 15, 0, 0, 0]);
+            }
         }
         d.extend([7, 5, 0x83, 3, 28, 0, 6]);
+        if size == 1024 {
+            d.extend([6, 48, 0, 0, 28, 0]);
+        }
     }
     d
 }
 struct Tree {
     root: PathBuf,
     objects: Vec<(u32, PathBuf)>,
+    ids: std::collections::HashMap<PathBuf, u32>,
+}
+struct Listing(*mut libc::DIR);
+impl Drop for Listing {
+    fn drop(&mut self) {
+        unsafe {
+            libc::closedir(self.0);
+        }
+    }
 }
 impl Tree {
+    fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            objects: vec![],
+            ids: Default::default(),
+        }
+    }
+    fn clear(&mut self) {
+        self.objects.clear();
+        self.ids.clear();
+    }
     fn add(&mut self, parent: u32, path: PathBuf) -> io::Result<u32> {
-        if let Some(i) = self.objects.iter().position(|(_, p)| *p == path) {
-            return Ok(i as u32 + 1);
+        if let Some(id) = self.ids.get(&path) {
+            return Ok(*id);
         }
         if self.objects.len() >= 50000 {
             return Err(invalid());
         }
+        let id = self.objects.len() as u32 + 1;
+        self.ids.insert(path.clone(), id);
         self.objects.push((parent, path));
-        Ok(self.objects.len() as u32)
+        Ok(id)
+    }
+    // The worker is already chrooted and unprivileged. Resolve each fresh
+    // lookup under its root, including stale handles and both upload phases.
+    fn open(&self, path: &Path, flags: i32) -> io::Result<File> {
+        let rel = path.strip_prefix(&self.root).map_err(|_| invalid())?;
+        let rel = if rel.as_os_str().is_empty() {
+            "."
+        } else {
+            let rel = rel.to_str().ok_or_else(invalid)?;
+            if !rel.split('/').all(valid_name) {
+                return Err(invalid());
+            }
+            rel
+        };
+        let name = CString::new(rel).map_err(|_| invalid())?;
+        let base = File::open(&self.root)?;
+        let mut how = unsafe { std::mem::zeroed::<libc::open_how>() };
+        how.flags = (flags | libc::O_CLOEXEC) as u64;
+        how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_SYMLINKS | libc::RESOLVE_NO_XDEV;
+        if flags & libc::O_CREAT != 0 {
+            how.mode = 0o600;
+        }
+        let fd = unsafe {
+            libc::syscall(
+                libc::SYS_openat2,
+                base.as_raw_fd(),
+                name.as_ptr(),
+                &how,
+                std::mem::size_of_val(&how),
+            )
+        } as i32;
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let file = unsafe { File::from_raw_fd(fd) };
+        let m = file.metadata()?;
+        if m.uid() != unsafe { libc::geteuid() } || !(m.is_dir() || (m.is_file() && m.nlink() == 1))
+        {
+            return Err(invalid());
+        }
+        Ok(file)
+    }
+    fn parent(&self, p: &Path) -> io::Result<(File, CString)> {
+        let name = p
+            .file_name()
+            .and_then(|v| v.to_str())
+            .filter(|v| valid_name(v))
+            .ok_or_else(invalid)?;
+        let dir = self.open(
+            p.parent().ok_or_else(invalid)?,
+            libc::O_DIRECTORY | libc::O_PATH,
+        )?;
+        Ok((dir, CString::new(name).map_err(|_| invalid())?))
+    }
+    fn remove(&self, p: &Path, dir: bool) -> io::Result<()> {
+        let (base, name) = self.parent(p)?;
+        if unsafe {
+            libc::unlinkat(
+                base.as_raw_fd(),
+                name.as_ptr(),
+                if dir { libc::AT_REMOVEDIR } else { 0 },
+            )
+        } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    fn mkdir(&self, p: &Path) -> io::Result<()> {
+        let (base, name) = self.parent(p)?;
+        if unsafe { libc::mkdirat(base.as_raw_fd(), name.as_ptr(), 0o700) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
     fn object(&self, id: u32) -> io::Result<(u32, PathBuf)> {
         let (parent, p) = self
             .objects
             .get(id.wrapping_sub(1) as usize)
             .ok_or_else(invalid)?;
-        // Reject links on every lookup,
-        // including stale handles whose directories have been replaced.
-        let m = p.symlink_metadata()?;
-        if p.canonicalize()? != *p
-            || !p.starts_with(&self.root)
-            || (!m.is_dir() && (!m.is_file() || m.nlink() != 1))
-        {
-            return Err(invalid());
-        }
+        self.open(p, libc::O_PATH)?;
         Ok((*parent, p.clone()))
     }
     fn directory(&self, id: u32) -> io::Result<PathBuf> {
@@ -121,27 +218,50 @@ impl Tree {
             return Ok(self.root.clone());
         }
         let p = self.object(id)?.1;
-        if p.is_dir() {
-            Ok(p)
-        } else {
-            Err(invalid())
-        }
+        self.open(&p, libc::O_PATH | libc::O_DIRECTORY)?;
+        Ok(p)
     }
     fn list(&mut self, parent: u32, photos: bool) -> io::Result<Vec<u32>> {
         let mut result = vec![];
-        for item in fs::read_dir(self.directory(parent)?)? {
-            let item = item?;
-            let m = item.metadata()?;
-            if (photos && !m.is_dir() && !photo(&item.path()))
-                || !item.file_name().to_str().is_some_and(valid_name)
-                || (!m.is_dir() && (!m.is_file() || m.nlink() != 1))
-            {
+        let dir = self.directory(parent)?;
+        let handle = self.open(&dir, libc::O_RDONLY | libc::O_DIRECTORY)?;
+        let stream = unsafe { libc::fdopendir(handle.as_raw_fd()) };
+        if stream.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        std::mem::forget(handle); // fdopendir owns the descriptor.
+        let listing = Listing(stream);
+        loop {
+            let item = unsafe { libc::readdir(listing.0) };
+            if item.is_null() {
+                break;
+            }
+            let Ok(name) = unsafe { CStr::from_ptr((*item).d_name.as_ptr()) }.to_str() else {
+                continue;
+            };
+            if !valid_name(name) {
                 continue;
             }
-            result.push(self.add(if parent == u32::MAX { 0 } else { parent }, item.path())?);
+            let path = dir.join(name);
+            let Ok(file) = self.open(&path, libc::O_PATH) else {
+                continue;
+            };
+            if photos && !file.metadata()?.is_dir() && !photo(&path) {
+                continue;
+            }
+            result.push(self.add(if parent == u32::MAX { 0 } else { parent }, path)?);
         }
         Ok(result)
     }
+}
+fn send_data(out: &mut File, buf: &[u8], last: bool) -> io::Result<()> {
+    if !last || buf.len() % 64 != 0 {
+        return out.write_all(buf);
+    }
+    super::adb::zlp(out, true)?;
+    let sent = out.write_all(buf);
+    super::adb::zlp(out, false)?;
+    sent
 }
 fn receive(
     input: &mut impl Read,
@@ -150,7 +270,7 @@ fn receive(
     max: u32,
     writer: &mut impl Write,
 ) -> io::Result<u32> {
-    let mut buf = [0u8; 65536];
+    let mut buf = vec![0u8; 256 * 1024];
     let n = input.read(&mut buf)?;
     if n < 12 {
         return Err(invalid());
@@ -217,8 +337,12 @@ fn serve(
     let mut session = false;
     let mut pending = None;
     loop {
-        let mut command = [0u8; 512];
-        let n = input.read(&mut command)?;
+        let mut command = [0u8; 1024];
+        let mut n = input.read(&mut command)?;
+        // An aligned host upload may have ended with a separate ZLP.
+        if n == 0 {
+            n = input.read(&mut command)?;
+        }
         let c = &command[..n];
         if !(12..=32).contains(&n) || n % 4 != 0 || le(c, 0)? != n as u32 || c[4..6] != [1, 0] {
             return Err(invalid());
@@ -234,6 +358,7 @@ fn serve(
         } else {
             match op {
                 0x100b..=0x100d if readonly => code = 0x200e,
+                0x1008 | 0x1009 | 0x100b if tree.object(param(0)?).is_err() => code = 0x2009,
                 0x1001 => {
                     word(&mut data, 100);
                     dword(&mut data, if readonly { 0 } else { 6 });
@@ -257,12 +382,12 @@ fn serve(
                 0x1002 => {
                     session = true;
                     pending = None;
-                    tree.objects.clear();
+                    tree.clear();
                 }
                 0x1003 => {
                     session = false;
                     pending = None;
-                    tree.objects.clear();
+                    tree.clear();
                 }
                 0x1004 => {
                     dword(&mut data, 1);
@@ -277,10 +402,13 @@ fn serve(
                     }
                     dword(&mut data, u32::MAX);
                     string(&mut data, "USB");
-                    string(&mut data, "Uke");
+                    string(&mut data, model);
                 }
                 0x1006 | 0x1007 => {
-                    let list = tree.list(param(2).unwrap_or(u32::MAX), readonly)?;
+                    let Ok(list) = tree.list(param(2).unwrap_or(u32::MAX), readonly) else {
+                        out.write_all(&header(12, 3, 0x2009, tx))?;
+                        continue;
+                    };
                     if op == 0x1006 {
                         dword(&mut params, list.len() as u32)
                     } else {
@@ -292,7 +420,8 @@ fn serve(
                 }
                 0x1008 => {
                     let (parent, p) = tree.object(param(0)?)?;
-                    let dir = p.is_dir();
+                    let meta = tree.open(&p, libc::O_PATH)?.metadata()?;
+                    let dir = meta.is_dir();
                     dword(&mut data, STORE);
                     word(&mut data, if dir { 0x3001 } else { 0x3000 });
                     word(&mut data, 0);
@@ -301,7 +430,7 @@ fn serve(
                         if dir {
                             0
                         } else {
-                            p.metadata()?.len().min(u32::MAX as u64) as u32
+                            meta.len().min(u32::MAX as u64) as u32
                         },
                     );
                     data.resize(38, 0);
@@ -313,54 +442,56 @@ fn serve(
                         p.file_name().unwrap().to_str().ok_or_else(invalid)?,
                     );
                     data.push(0);
-                    string(&mut data, &timestamp(p.metadata()?.mtime()));
+                    string(&mut data, &timestamp(meta.mtime()));
                     data.push(0);
                 }
                 0x1009 => {
                     let (_, p) = tree.object(param(0)?)?;
-                    let mut f = OpenOptions::new()
-                        .read(true)
-                        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                        .open(&p)?;
-                    if !f.metadata()?.is_file() || f.metadata()?.nlink() != 1 {
+                    let mut f = tree.open(&p, libc::O_RDONLY | libc::O_NONBLOCK)?;
+                    let meta = f.metadata()?;
+                    let size = meta.len();
+                    if !meta.is_file() || size > u32::MAX as u64 - 12 {
                         return Err(invalid());
                     }
-                    let size = f.metadata()?.len();
-                    if !p.is_file() || size > u32::MAX as u64 - 12 {
-                        return Err(invalid());
-                    }
+                    // Keep intermediate transfers packet aligned at every bus speed.
                     let mut packet = header(size as u32 + 12, 2, op, tx);
-                    let first = size.min(65536 - 12) as usize;
-                    packet.resize(12 + first, 0);
-                    f.read_exact(&mut packet[12..])?;
-                    out.write_all(&packet)?;
-                    if io::copy(&mut f, &mut out)? != size - first as u64 {
-                        return Err(invalid());
+                    packet.resize(256 * 1024, 0);
+                    let mut left = size;
+                    let mut offset = 12;
+                    loop {
+                        let n = left.min((packet.len() - offset) as u64) as usize;
+                        f.read_exact(&mut packet[offset..offset + n])?;
+                        send_data(&mut out, &packet[..offset + n], left == n as u64)?;
+                        left -= n as u64;
+                        if left == 0 {
+                            break;
+                        }
+                        offset = 0;
                     }
                 }
                 0x100b => {
                     let (_, p) = tree.object(param(0)?)?;
-                    if p.is_dir() {
-                        fs::remove_dir(p)?
-                    } else {
-                        fs::remove_file(p)?
-                    }
+                    tree.remove(&p, tree.open(&p, libc::O_PATH)?.metadata()?.is_dir())?;
                 }
                 0x100c => {
                     let mut info = vec![];
                     receive(&mut input, op, tx, 4096, &mut info)?;
                     let parent = param(1)?;
                     let folder = tree.directory(parent)?;
-                    let name = filename(info.get(52..).ok_or_else(invalid)?)?;
+                    pending = None;
+                    let Ok(name) = filename(info.get(52..).ok_or_else(invalid)?) else {
+                        out.write_all(&header(12, 3, 0x200f, tx))?;
+                        continue;
+                    };
                     let p = folder.join(name);
-                    if p.try_exists()? {
-                        return Err(invalid());
+                    if tree.open(&p, libc::O_PATH).is_ok() {
+                        out.write_all(&header(12, 3, 0x200f, tx))?;
+                        continue;
                     }
                     let id = tree.add(if parent == u32::MAX { 0 } else { parent }, p.clone())?;
                     let len = le(&info, 8)?;
-                    pending = None;
                     if info[4..6] == [1, 0x30] {
-                        fs::create_dir(&p)?
+                        tree.mkdir(&p)?
                     } else if u64::from(len) + 1_073_741_824 < capacity(1) {
                         pending = Some((p, len))
                     } else {
@@ -375,15 +506,11 @@ fn serve(
                     if len as u64 > capacity(1) {
                         return Err(invalid());
                     }
-                    let mut f = OpenOptions::new()
-                        .write(true)
-                        .create_new(true)
-                        .mode(0o600)
-                        .open(&p)?;
+                    let mut f = tree.open(&p, libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL)?;
                     if receive(&mut input, op, tx, len, &mut f).ok() != Some(len)
                         || f.sync_all().is_err()
                     {
-                        fs::remove_file(p)?;
+                        tree.remove(&p, false)?;
                         return Err(invalid());
                     }
                 }
@@ -393,15 +520,20 @@ fn serve(
         if !data.is_empty() {
             let mut v = header(data.len() as u32 + 12, 2, op, tx);
             v.extend(data);
-            out.write_all(&v)?
+            send_data(&mut out, &v, true)?
         }
         let mut v = header(params.len() as u32 + 12, 3, code, tx);
         v.extend(params);
         out.write_all(&v)?;
     }
 }
-pub(super) fn worker(mut ep: File, input: File, out: File, readonly: bool) -> io::Result<()> {
-    let model = "Uke";
+pub(super) fn worker(
+    mut ep: File,
+    input: File,
+    out: File,
+    readonly: bool,
+    model: &str,
+) -> io::Result<()> {
     let root = Path::new("/");
     loop {
         let mut msg = [0u8; 12];
@@ -429,16 +561,7 @@ pub(super) fn worker(mut ep: File, input: File, out: File, readonly: bool) -> io
         }
         std::process::exit(0)
     });
-    serve(
-        model,
-        input,
-        out,
-        Tree {
-            root: root.into(),
-            objects: vec![],
-        },
-        readonly,
-    )
+    serve(model, input, out, Tree::new(root.into()), readonly)
 }
 #[cfg(test)]
 mod tests {
@@ -456,10 +579,7 @@ mod tests {
     fn confinement() {
         let dir = std::env::temp_dir().join(format!("uke-mtp-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
-        let mut tree = Tree {
-            root: dir.clone(),
-            objects: vec![],
-        };
+        let mut tree = Tree::new(dir.clone());
         fs::write(dir.join("normal"), b"sample").unwrap();
         std::os::unix::fs::symlink("/etc", dir.join("linked")).unwrap();
         fs::write(dir.join("hard"), b"hard").unwrap();
@@ -472,8 +592,38 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn visible_home_only() {
+        let root = std::env::temp_dir().join(format!("uke-home-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        for name in [".ssh", ".config", "İndirilenler", "Pictures"] {
+            fs::create_dir(root.join(name)).unwrap();
+        }
+        fs::write(root.join(".bashrc"), "private").unwrap();
+        fs::write(root.join("note.txt"), "visible").unwrap();
+        fs::write(root.join("İndirilenler/sample.jpg"), b"visible").unwrap();
+        fs::write(root.join("İndirilenler/.key"), b"hidden").unwrap();
+        let mut tree = Tree::new(root.clone());
+        assert_eq!(tree.list(u32::MAX, false).unwrap().len(), 3);
+        let id = tree.ids[&root.join("İndirilenler")];
+        let files = tree.list(id, false).unwrap();
+        assert_eq!(files.len(), 1);
+        assert!(tree.open(&root.join(".ssh"), libc::O_PATH).is_err());
+        assert!(tree.open(&root.join(".bashrc"), libc::O_PATH).is_err());
+        fs::rename(root.join("İndirilenler"), root.join(".moved")).unwrap();
+        std::os::unix::fs::symlink(root.join(".moved"), root.join("İndirilenler")).unwrap();
+        assert!(tree.object(files[0]).is_err());
+        assert!(tree
+            .open(
+                &root.join("İndirilenler/file"),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL
+            )
+            .is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn frames() {
-        assert_eq!(descriptors().len(), 80);
+        assert_eq!(descriptors().len(), 132);
+        assert_eq!(&descriptors()[126..], &[6, 48, 0, 0, 28, 0]);
         for s in ["../etc", "..", "a/b", "a\\b", "/", ""] {
             let mut v = vec![];
             string(&mut v, s);
@@ -507,10 +657,7 @@ fn round_trip() {
             "POCO Pad X1",
             f.try_clone().unwrap(),
             f,
-            Tree {
-                root: home,
-                objects: vec![],
-            },
+            Tree::new(home),
             false,
         )
     });
@@ -562,10 +709,7 @@ fn readonly_denies_upload_and_deletion() {
             "Uke",
             f.try_clone().unwrap(),
             f,
-            Tree {
-                root: "/".into(),
-                objects: vec![],
-            },
+            Tree::new("/".into()),
             true,
         )
     });

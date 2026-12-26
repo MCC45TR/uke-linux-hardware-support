@@ -106,6 +106,7 @@ fn worker(
     } else {
         Some(OpenOptions::new().write(true).open(dir.join("ep3"))?)
     };
+    let model = adb::product();
     let keep = [
         input.as_raw_fd(),
         out.as_raw_fd(),
@@ -178,7 +179,7 @@ fn worker(
     if adb_mode {
         adb::run(ep, input, out, channel, keys, share)?
     } else {
-        mtp::worker(ep, input, out, ptp)?
+        mtp::worker(ep, input, out, ptp, model)?
     }
     Ok(())
 }
@@ -239,7 +240,16 @@ impl Live {
             b"MTP\0"
         });
         ep.write_all(&strings)?;
-        let folder = user_file(seat, share, true)?;
+        let folder = if !adb_mode && share == "~" {
+            let home = OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+                .open(&seat.home)?;
+            ensure(home.metadata()?.uid() == seat.uid, "Unexpected home owner")?;
+            home
+        } else {
+            user_file(seat, if share == "~" { "USB" } else { share }, true)?
+        };
         let (parent, child) = UnixDatagram::pair()?;
         parent.set_read_timeout(Some(Duration::from_secs(3)))?;
         let pid = unsafe { libc::fork() };
@@ -312,11 +322,11 @@ impl Live {
         for (key, value) in [
             ("idVendor", "0x1d6b"),
             ("idProduct", "0x0104"),
-            ("bcdUSB", "0x0200"),
+            ("bcdUSB", "0x0320"),
             ("bDeviceClass", "0xEF"),
             ("bDeviceSubClass", "2"),
             ("bDeviceProtocol", "1"),
-            ("max_speed", "high-speed"),
+            ("max_speed", "super-speed-plus"),
         ] {
             set(node, key, value)?
         }
@@ -325,7 +335,7 @@ impl Live {
         }
         for (key, value) in [
             ("strings/0x409/manufacturer", "Senemos"),
-            ("strings/0x409/product", "Uke Linux"),
+            ("strings/0x409/product", adb::product()),
             ("strings/0x409/serialnumber", "UkeUSB"),
             ("configs/c.1/strings/0x409/configuration", &profile.name()),
             ("configs/c.1/MaxPower", "500"),

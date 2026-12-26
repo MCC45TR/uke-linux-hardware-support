@@ -119,9 +119,14 @@ impl Seat {
     fn settings(&self) -> Result<Value> {
         let p = self.path().join("settings");
         if p.try_exists()? {
-            Ok(serde_json::from_slice(&fs::read(p)?)?)
+            let mut prefs: Value = serde_json::from_slice(&fs::read(p)?)?;
+            // A legacy default was written even when only the lock policy changed.
+            if prefs["share"] == "USB" && prefs["share_explicit"] != true {
+                prefs["share"] = json!("~");
+            }
+            Ok(prefs)
         } else {
-            Ok(json!({"share":"USB","default":"charge","profiles":{}}))
+            Ok(json!({"share":"~","default":"charge","profiles":{}}))
         }
     }
     fn save(&self, v: &Value) -> Result<()> {
@@ -297,7 +302,7 @@ impl Session {
         self.live = Some(gadget::Live::bind(
             s,
             profile,
-            options["share"].as_str().unwrap_or("USB"),
+            options["share"].as_str().unwrap_or("~"),
             options["image"].as_str().unwrap_or(""),
             &keys,
             !self.pause,
@@ -497,8 +502,9 @@ impl Session {
                 prefs["default"] = json!(Profile::parse(m)?.name());
                 save = true;
             }
-            ["share", name] if profile::label(name) && self.live.is_none() => {
+            ["share", name] if (*name == "~" || profile::label(name)) && self.live.is_none() => {
                 prefs["share"] = json!(name);
+                prefs["share_explicit"] = json!(true);
                 self.files = false;
                 save = true;
             }

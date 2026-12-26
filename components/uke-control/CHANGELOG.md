@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.124.0 — 2026-12-27
+
+Browse visible home folders and files with MTP or select a narrower folder. Hidden paths, links and nested mounts are excluded. USB and MTP identify the tablet model. Compatible hosts can negotiate SuperSpeed or SuperSpeed Plus with a capable controller and cable.
+
 ## 3.123.0 — 2026-12-27
 
 Trust a wired ADB computer from a KDE dialog after comparing its RSA fingerprint. Forget saved keys in USB settings. Interactive ADB terminals now support resizing and true color. Shell commands report their exit status and separate error output.

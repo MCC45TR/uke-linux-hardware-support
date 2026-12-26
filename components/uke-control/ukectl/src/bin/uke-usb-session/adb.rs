@@ -6,8 +6,9 @@ mod tests {
     #[test]
     fn descriptors_and_packet_boundaries() {
         let d = descriptors();
-        assert_eq!(d.len(), 66);
-        assert_eq!(&d[25..28], &[255, 66, 1]);
+        assert_eq!(d.len(), 105);
+        assert_eq!(&d[86..92], &[6, 48, 15, 0, 0, 0]);
+        assert_eq!(&d[29..32], &[255, 66, 1]);
         let data = wire(*b"WRTE", 1, 7, b"help").unwrap();
         let mut expected = data.clone();
         let msg = packet(&mut expected.as_slice()).unwrap();
@@ -161,18 +162,39 @@ fn verified(k: &Key, token: &[u8; 20], signature: &[u8]) -> bool {
 
 pub(super) fn descriptors() -> Vec<u8> {
     let mut b = Vec::new();
-    for n in [3u32, 66, 3, 3, 3] {
+    for n in [3u32, 105, 7, 3, 3, 5] {
         b.extend(n.to_le_bytes())
     }
-    for size in [64u16, 512] {
+    for size in [64u16, 512, 1024] {
         b.extend([9, 4, 0, 0, 2, 0xff, 0x42, 1, 1]);
         for ep in [1, 0x82] {
             b.extend([7, 5, ep, 2]);
             b.extend(size.to_le_bytes());
             b.push(0);
+            if size == 1024 {
+                b.extend([6, 48, 15, 0, 0, 0]);
+            }
         }
     }
     b
+}
+
+// Never copy an unverified device-tree model or a serial number to the host.
+fn linux_name(name: &str) -> &'static str {
+    match name.trim() {
+        "POCO Pad X1" => "POCO Pad X1 Linux",
+        "Xiaomi Pad 7" => "Xiaomi Pad 7 Linux",
+        _ => "Uke Linux",
+    }
+}
+pub(super) fn product() -> &'static str {
+    linux_name(&std::fs::read_to_string("/sys/firmware/uke/product_name").unwrap_or_default())
+}
+#[test]
+fn product_identity() {
+    assert_eq!(linux_name("POCO Pad X1\n"), "POCO Pad X1 Linux");
+    assert_eq!(linux_name("Xiaomi Pad 7"), "Xiaomi Pad 7 Linux");
+    assert_eq!(linux_name("unknown"), "Uke Linux");
 }
 
 const MAX: usize = 4096;
@@ -260,11 +282,12 @@ impl<R: Read, W: Write> Link<R, W> {
         }
         ipc.send(b"A")?;
         let state = "device";
+        let name = product();
         self.send(
             b"CNXN",
             0x01000000,
             MAX as u32,
-            format!("{state}::ro.product.name=uke;ro.product.model=Uke;ro.product.device=uke;features=shell_v2;\0")
+            format!("{state}::ro.product.name=uke;ro.product.model={name};ro.product.device=uke;features=shell_v2;\0")
                 .as_bytes(),
         )
     }
@@ -473,7 +496,7 @@ fn command_line(cmd: &str) -> String {
         "logcat" | "exec logcat" => "exec /usr/bin/journalctl --user -f -n 100 --no-pager",
         "dumpsys" => "exec /usr/bin/ukectl usb status --json",
         "getprop" => "exec /usr/bin/hostnamectl",
-        "getprop ro.product.model" => "cat /sys/firmware/uke/product_model",
+        "getprop ro.product.model" => "cat /sys/firmware/uke/product_name",
         "getprop ro.build.version.release" => "uname -r",
         "screencap" | "screencap -p" => r#"d=$(mktemp -d) || exit 1; trap 'rm -f "$d/frame.png"; rmdir "$d"' EXIT; spectacle -b -f -o "$d/frame.png" && cat "$d/frame.png""#,
         "screenrecord" => "exec /usr/bin/spectacle -R s",
@@ -545,6 +568,18 @@ fn pollable_input(mut endpoint: impl Read + Send + 'static) -> io::Result<File> 
     Ok(File::from(OwnedFd::from(rx)))
 }
 
+// FunctionFS _IOW('g', 134, __u32). Terminate only the final transfer of a
+// container. Intermediate bulk chunks must never acquire short packets.
+pub(super) fn zlp(file: &File, enable: bool) -> io::Result<()> {
+    let flag = u32::from(enable);
+    if unsafe { libc::ioctl(file.as_raw_fd(), 0x40046786, &flag) } < 0 {
+        let e = io::Error::last_os_error();
+        if e.raw_os_error() != Some(libc::ENOTTY) {
+            return Err(e);
+        }
+    }
+    Ok(())
+}
 pub(super) fn run(
     ep: File,
     input: File,
@@ -579,6 +614,7 @@ pub(super) fn run(
         std::process::exit(0)
     });
     ipc.set_read_timeout(Some(std::time::Duration::from_secs(100)))?;
+    zlp(&link.output, true)?;
     link.auth(&ipc, &keys)?;
     link.input = pollable_input(link.input)?;
     let mut reverse = reverse::Reverse::default();
