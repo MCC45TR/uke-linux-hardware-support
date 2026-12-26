@@ -4,6 +4,10 @@
 
 Manage wired USB profiles with `ukectl usb mode`. File sharing requires local authorization for each attachment. ADB requires an unlocked session and a trusted computer. The new profiles need kernel support for revocation on disconnect.
 
+## 3.111.2 — 2026-12-26
+
+Prevent the crackling that could start when a microphone and the speakers or DisplayPort audio ran together on the POCO Pad X1. Playback keeps one more 10 ms period in its buffer.
+
 ## 3.111.1 — 2026-12-26
 
 Use all four built-in speakers for mono, 2.1, 3.0 and 3.1 playback on the POCO Pad X1. Channel tests, surround sound and applications that disable upmixing keep their own placement.

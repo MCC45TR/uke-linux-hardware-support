@@ -4,7 +4,7 @@
  BuildRequires: selinux-policy-devel
  BuildRequires: xfsprogs-devel
  BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
--%global uke_control_version 3.111.1
+-%global uke_control_version 3.111.2
 +%global uke_control_version 3.112.0
  Name: uke-control
  Version: %{uke_control_version}
@@ -54,7 +54,7 @@
 +LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_libexecdir}/uke-control/usb-session capabilities | jq -e '.wireless_adb == false and (.functions | index("mtp") != null and index("adb") != null)'
  echo "728ca6755f21362102ad56010300ffa7cfd53ce3057ec9a3159f4cff12b4a710  %{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua" | sha256sum --strict -c -
  lua -e 'assert(loadfile("%{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua"))'
- echo "357ac0d38758e9049ddb2452129ba3691cc8f2d4cab16c909f877de90d6616d6  %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf" | sha256sum --strict -c -
+ echo "4538399a8fa8173cb90e9688e9c2a20259fc753aa3d5fb5969c4a42908d42a6f  %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf" | sha256sum --strict -c -
 @@ -3854,6 +3872,7 @@
  done
  
@@ -113,6 +113,6 @@
 +* Sat Dec 26 2026 Uke Linux Maintainers - 3.112.0-1
 +- Manage wired USB profiles with per-connection file approval and ADB trust.
 +
- * Sat Dec 26 2026 Uke Linux Maintainers - 3.111.1-1
- - Use all four built-in speakers for mono, 2.1, 3.0 and 3.1 playback.
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.111.2-1
+ - Prevent repeated playback resynchronization that crackled on the speakers and DisplayPort.
  
