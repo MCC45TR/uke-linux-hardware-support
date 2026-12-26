@@ -1,0 +1,515 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 8bb900b..c88beb2 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.36.0" date="2026-12-26">
++      <description>
++        <p>The viewfinder now uses a smaller image for large frames while photos and recordings keep their original input resolution.</p>
++        <p xml:lang="tr">Büyük karelerde önizleme daha küçük bir görüntü kullanır. Fotoğraf ve video kaydı için kaynak çözünürlüğü korunur.</p>
++      </description>
++    </release>
+     <release version="1.35.0" date="2026-12-26">
+       <description>
+         <p>Drag the zoom strip to reveal a continuous scale. The window button now switches to full screen. KDE window actions and rounded corners follow your desktop settings.</p>
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 51f8091..11e7a0b 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -274,8 +274,8 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+         m_softwareRotationDegrees = degrees;
+     });
+     connect(m_cameraWorker, &Worker::viewFinderFrame, this, [this](const QImage &image, bool normal, double aspect) {
+-        m_previewQueue.post(this, image, normal, aspect, [this](const QImage &latest, bool framing, double ratio) {
+-            Q_EMIT viewFinderFrame(latest, framing, ratio);
++        m_previewQueue.post(this, image, normal, aspect, [this](const QImage &latest, bool framing, double ratio, const QImage &display) {
++            Q_EMIT viewFinderFrame(latest, framing, ratio, display);
+         });
+     }, Qt::DirectConnection);
+     connect(m_cameraWorker, &Worker::stillCaptured, this, &PlasmaCamera::stillCaptured);
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index b7f6a58..41a1e02 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -97,6 +97,7 @@ class PlasmaCamera : public QObject
+ public:
+     explicit PlasmaCamera(QObject *parent = nullptr);
+     ~PlasmaCamera() override;
++    void setDisplayFrames(bool active) { m_previewQueue.setDisplay(active); }
+     void setRecordingFrames(bool recording) { m_previewQueue.setRecording(recording); }
+ 
+     Q_INVOKABLE QVariantMap powerLineFrequency() const;
+@@ -265,7 +266,7 @@ Q_SIGNALS:
+      * While it would make the most sense to switch the libcamera config to StillCapture
+      * for higher quality capture it requires restarting the camera which is simply too slow
+      */
+-    void viewFinderFrame(const QImage &frame, bool normalFraming, double aspect);
++    void viewFinderFrame(const QImage &frame, bool normalFraming, double aspect, const QImage &display);
+     void stillCaptured(const QImage &frame, int cameraRotation);
+ 
+     // Focus
+diff --git a/src/plasmacamera/displayframe.h b/src/plasmacamera/displayframe.h
+new file mode 100644
+index 0000000..608b4b3
+--- /dev/null
++++ b/src/plasmacamera/displayframe.h
+@@ -0,0 +1,55 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QColorSpace>
++#include <QImage>
++#ifdef __aarch64__
++#include <arm_neon.h>
++#endif
++
++namespace preview
++{
++// Average each 2x2 block in a single pass. Both supported layouts have
++// four byte channels. Count pixels rather than pitch to skip GPU padding.
++inline void reduceRow(uchar *dst, const uchar *a, const uchar *b, int pixels)
++{
++#ifdef __aarch64__
++    while (pixels >= 4) {
++        const auto top = vld2q_u32(reinterpret_cast<const uint32_t *>(a));
++        const auto bottom = vld2q_u32(reinterpret_cast<const uint32_t *>(b));
++        const auto a0 = vreinterpretq_u8_u32(top.val[0]);
++        const auto a1 = vreinterpretq_u8_u32(top.val[1]);
++        const auto b0 = vreinterpretq_u8_u32(bottom.val[0]);
++        const auto b1 = vreinterpretq_u8_u32(bottom.val[1]);
++        const auto lo = vaddq_u16(vaddl_u8(vget_low_u8(a0), vget_low_u8(a1)),
++                                   vaddl_u8(vget_low_u8(b0), vget_low_u8(b1)));
++        const auto hi = vaddq_u16(vaddl_high_u8(a0, a1), vaddl_high_u8(b0, b1));
++        vst1q_u8(dst, vcombine_u8(vrshrn_n_u16(lo, 2), vrshrn_n_u16(hi, 2)));
++        pixels -= 4;
++        a += 32;
++        b += 32;
++        dst += 16;
++    }
++#endif
++    for (int x = 0; x < pixels; ++x, a += 8, b += 8, dst += 4)
++        for (int c = 0; c < 4; ++c)
++            dst[c] = (a[c] + a[c + 4] + b[c] + b[c + 4] + 2) / 4;
++}
++
++inline QImage displayFrame(const QImage &source)
++{
++    // Reduce only large images with an exact half-size representation.
++    // Keep at least a 1440x1080 view (or its portrait equivalent).
++    const int width = source.width(), height = source.height();
++    if (qMax(width, height) < 2880 || qMin(width, height) < 2160
++        || ((width | height) & 1)
++        || (source.format() != QImage::Format_RGBX8888 && source.format() != QImage::Format_RGB32))
++        return source;
++    QImage result(width / 2, height / 2, source.format());
++    if (result.isNull()) return source;
++    result.setColorSpace(source.colorSpace());
++    for (int y = 0; y < result.height(); ++y)
++        reduceRow(result.scanLine(y), source.constScanLine(y * 2), source.constScanLine(y * 2 + 1), result.width());
++    return result;
++}
++}
+diff --git a/src/plasmacamera/previewbuffer.h b/src/plasmacamera/previewbuffer.h
+new file mode 100644
+index 0000000..ad1c59a
+--- /dev/null
++++ b/src/plasmacamera/previewbuffer.h
+@@ -0,0 +1,50 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <QImage>
++#include <atomic>
++#include <memory>
++#include <utility>
++
++// A QImage may survive the worker, for instance in the renderer or JPEG writer.
++// Its last reader releases the mapping without calling back into the camera.
++namespace preview
++{
++using Fence = std::shared_ptr<std::atomic_bool>;
++
++struct Reader {
++    std::shared_ptr<void> mapping;
++    Fence ready;
++    ~Reader()
++    {
++        mapping.reset();
++        ready->store(true, std::memory_order_release);
++    }
++};
++
++inline bool reusable(const Fence &ready)
++{
++    return !ready || ready->load(std::memory_order_acquire);
++}
++
++inline QImage readFrame(std::shared_ptr<void> owner, const uchar *data, size_t bytes,
++                        QSize size, unsigned pitch, QImage::Format format, QRect crop,
++                        Fence &ready, bool borrow)
++{
++    if (!owner || !data || !reusable(ready) || size.isEmpty() || crop.isEmpty()
++        || !QRect(QPoint(), size).contains(crop) || !pitch || bytes / pitch < size_t(size.height()))
++        return {};
++    const QImage view(data, size.width(), size.height(), pitch, format);
++    if (view.isNull()) return {};
++    if (!borrow || crop.size() != size) return view.copy(crop);
++
++    ready = std::make_shared<std::atomic_bool>(false);
++    auto reader = std::make_unique<Reader>();
++    reader->mapping = std::move(owner);
++    reader->ready = ready;
++    QImage result(data, size.width(), size.height(), pitch, format,
++                  [](void *p) { delete static_cast<Reader *>(p); }, reader.get());
++    if (!result.isNull()) reader.release();
++    return result;
++}
++}
+diff --git a/src/plasmacamera/previewqueue.h b/src/plasmacamera/previewqueue.h
+index 37391c1..bc892d3 100644
+--- a/src/plasmacamera/previewqueue.h
++++ b/src/plasmacamera/previewqueue.h
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #pragma once
+ 
++#include "displayframe.h"
++#include <atomic>
+ #include <QImage>
+ #include <QMutex>
+ #include <QObject>
+@@ -12,6 +14,8 @@
+ class PreviewQueue
+ {
+ public:
++    void setDisplay(bool active) { m_display.store(active, std::memory_order_relaxed); }
++
+     void setRecording(bool recording)
+     {
+         QMutexLocker lock(&m_mutex);
+@@ -23,7 +27,7 @@ public:
+     template<typename Consumer>
+     void post(QObject *receiver, const QImage &image, bool normal, double aspect, Consumer consume)
+     {
+-        Frame incoming{image, normal, aspect};
++        Frame incoming{image, m_display.load(std::memory_order_relaxed) ? preview::displayFrame(image) : QImage{}, normal, aspect};
+         std::shared_ptr<Frame> slot;
+         {
+             QMutexLocker lock(&m_mutex);
+@@ -39,16 +43,18 @@ public:
+                 QMutexLocker lock(&m_mutex);
+                 if (m_pending == slot) m_pending.reset();
+             }
+-            consume(slot->image, slot->normal, slot->aspect);
++            consume(slot->image, slot->normal, slot->aspect, slot->display);
+         }, Qt::QueuedConnection);
+     }
+ 
+ private:
+     struct Frame {
+         QImage image;
++        QImage display;
+         bool normal;
+         double aspect;
+     };
++    std::atomic_bool m_display{false};
+     QMutex m_mutex;
+     std::shared_ptr<Frame> m_pending;
+     bool m_recording = false;
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index c832cdf..25f3e4c 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -24,6 +24,37 @@
+ #include <span>
+ 
+ #include <libcamera/transform.h>
++#include <algorithm>
++#include <cerrno>
++#include <linux/dma-buf.h>
++#include <sys/ioctl.h>
++
++namespace
++{
++// The CPU read interval ends on the last QImage release, which may be
++// after stream shutdown. Keep the descriptor and mapping alive together.
++struct FrameRead {
++    std::shared_ptr<Image> mapping;
++    libcamera::SharedFD fd;
++    bool started = false;
++
++    int sync(uint64_t phase) const
++    {
++        dma_buf_sync op{DMA_BUF_SYNC_READ | phase};
++        int status;
++        do {
++            status = ioctl(fd.get(), DMA_BUF_IOCTL_SYNC, &op);
++        } while (status < 0 && (errno == EINTR || errno == EAGAIN));
++        return status;
++    }
++
++    ~FrameRead()
++    {
++        if (started && sync(DMA_BUF_SYNC_END) < 0)
++            qWarning() << "Cannot finish camera buffer read" << errno;
++    }
++};
++}
+ 
+ static int softwareRotationForFrame(libcamera::Orientation orientation)
+ {
+@@ -1205,7 +1236,16 @@ void Worker::requestNextFrame()
+             return;
+         }
+ 
+-        request = m_freeQueue.dequeue();
++        // Hold requests until the last reader is done, including readers
++        // on other threads. A slow renderer must not block later requests.
++        auto available = std::find_if(m_freeQueue.cbegin(), m_freeQueue.cend(), [this](auto *candidate) {
++            const auto it = m_readers.find(candidate);
++            return it == m_readers.end() || preview::reusable(it->second);
++        });
++        if (available == m_freeQueue.cend()) return;
++        request = *available;
++        m_freeQueue.removeAt(available - m_freeQueue.cbegin());
++        m_readers.erase(request);
+     }
+ 
+     // Clear request for usage
+@@ -1418,9 +1458,26 @@ bool Worker::processRequestData()
+     // Load frame into m_image
+     size_t size = buffer->metadata().planes()[0].bytesused;
+     if (getNativeFormats().contains(m_format)) {
+-        const QImage frame(image->data(0).data(), m_size.width(), m_size.height(),
+-                           static_cast<qsizetype>(size) / m_size.height(), NATIVE_FORMATS[m_format]);
+-        m_image = frame.copy(cameraFrameRect(frame.size(), m_normalFraming, m_zoom, m_frameAspectRatio));
++        const auto crop = cameraFrameRect(m_size, m_normalFraming, m_zoom, m_frameAspectRatio);
++        const auto plane = image->data(0);
++        // Reserve at least three requests for capture. Under consumer
++        // backpressure, fall back to a private frame instead of starving ISP.
++        const auto held = std::count_if(m_readers.begin(), m_readers.end(), [](const auto &entry) {
++            return !preview::reusable(entry.second);
++        });
++        const bool borrow = m_mode == CaptureMode::ViewFinder && !m_previewSize.isValid()
++            && buffer->planes().size() == 1 && size_t(held) + 3 < m_requests.size();
++        auto read = std::make_shared<FrameRead>();
++        read->mapping = m_mappedBuffers.at(buffer);
++        read->fd = buffer->planes().front().fd;
++        read->started = read->sync(DMA_BUF_SYNC_START) == 0;
++        if (read->started || errno == ENOTTY) {
++            m_image = preview::readFrame(read, plane.data(), std::min(size, plane.size()),
++                                         m_size, m_stride, NATIVE_FORMATS[m_format], crop,
++                                         m_readers[request], borrow && read->started);
++        } else {
++            m_image = {};
++        }
+     } else {
+         // Release our previous reference before writing the conversion buffer.
+         m_image = QImage();
+@@ -1792,6 +1849,7 @@ int Worker::setFormat(const QSize &size, const libcamera::PixelFormat &format, c
+     }
+ 
+     m_format = format;
++    m_stride = stride;
+     m_size = size;
+ 
+     return 0;
+@@ -1858,6 +1916,7 @@ int Worker::createRequests()
+ 
+ void Worker::clearBuffers()
+ {
++    m_readers.clear();
+     m_requests.clear();
+     m_mappedBuffers.clear();
+     delete m_allocator;
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 42537e1..49ca8e8 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -30,6 +30,7 @@
+ #include "captureprocessing.h"
+ #include "focussearch.h"
+ #include "image.h"
++#include "previewbuffer.h"
+ #include "settings.h"
+ #include "photoquality.h"
+ #include "factoryprofile.h"
+@@ -295,7 +296,9 @@ private:
+     void clearBuffers();
+     void samplePhase(libcamera::Request *request);
+     libcamera::FrameBufferAllocator *m_allocator{};
+-    std::map<libcamera::FrameBuffer *, std::unique_ptr<Image>> m_mappedBuffers;
++    std::map<libcamera::FrameBuffer *, std::shared_ptr<Image>> m_mappedBuffers;
++    std::map<libcamera::Request *, preview::Fence> m_readers;
++    unsigned m_stride = 0;
+     std::vector<std::unique_ptr<libcamera::Request>> m_requests;
+ 
+     // Queue of finished requests with data, waiting for processing
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 9f1859e..01c15ed 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -570,6 +570,7 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+     if (plasmaCamera != m_plasmaCamera) {
+         if (m_plasmaCamera) {
+             m_plasmaCamera->setRecordingFrames(false);
++            m_plasmaCamera->setDisplayFrames(false);
+             disconnect(m_plasmaCamera, &PlasmaCamera::fpsChanged, this, &PlasmaCameraManager::videoCapabilitiesChanged);
+             disconnect(m_plasmaCamera, &PlasmaCamera::availableChanged, this, &PlasmaCameraManager::setReadyForCapture);
+             disconnect(m_plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+@@ -583,6 +584,7 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+ 
+         if (m_plasmaCamera) {
+             plasmaCamera->setRecordingFrames(isRecordingVideo());
++            plasmaCamera->setDisplayFrames(m_videoSink != nullptr);
+             connect(plasmaCamera, &PlasmaCamera::fpsChanged, this, &PlasmaCameraManager::videoCapabilitiesChanged);
+             connect(plasmaCamera, &PlasmaCamera::availableChanged, this, &PlasmaCameraManager::setReadyForCapture);
+             connect(plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+@@ -601,6 +603,8 @@ void PlasmaCameraManager::setVideoSink(QVideoSink *videoSink)
+ {
+     if (m_videoSink != videoSink) {
+         m_videoSink = videoSink;
++        if (m_plasmaCamera) m_plasmaCamera->setDisplayFrames(videoSink != nullptr);
++        if (!videoSink) m_displayFrame = {};
+         Q_EMIT videoSinkChanged();
+     }
+ }
+@@ -865,7 +869,7 @@ void PlasmaCameraManager::setIsSavingVideo(bool isSavingVideo)
+     Q_EMIT isRecordingVideoChanged();
+ }
+ 
+-void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool normalFraming, double aspect)
++void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool normalFraming, double aspect, const QImage &display)
+ {
+     if (image.isNull() || normalFraming != m_plasmaCamera->normalFraming() || aspect != m_plasmaCamera->frameAspectRatio()) {
+         return;
+@@ -881,6 +885,7 @@ void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool norma
+     }
+     m_stabilizedFrame = {};
+     m_currentFrame = image;
++    m_displayFrame = m_videoSink ? display : QImage{};
+     m_barcodeScanner.submit(image);
+     m_panorama.submit(image);
+     m_frameNormalFraming = normalFraming;
+@@ -939,12 +944,13 @@ void PlasmaCameraManager::publishViewfinderFrame()
+         return;
+     }
+ 
+-    if (m_displayRotation.value_or(0) == 0 && m_insetFrame.isNull()) {
++    if ((m_displayFrame.isNull() || m_displayFrame.constBits() == m_currentFrame.constBits())
++        && m_displayRotation.value_or(0) == 0 && m_insetFrame.isNull()) {
+         m_videoSink->setVideoFrame(m_videoFrame);
+         return;
+     }
+ 
+-    QImage image = m_currentFrame;
++    QImage image = m_displayFrame.isNull() ? m_currentFrame : m_displayFrame;
+     if (m_insetClock.isValid() && m_insetClock.elapsed() < 600) {
+         if (image.width() > 1280 || image.height() > 1280) {
+             image = image.scaled(1280, 1280, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index aad1488..431d438 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -293,7 +293,7 @@ private Q_SLOTS:
+     void setSettings(const Settings &settings);
+ 
+     // image processing
+-    void processViewfinderFrame(const QImage &image, bool normalFraming, double aspect);
++    void processViewfinderFrame(const QImage &image, bool normalFraming, double aspect, const QImage &display);
+     void publishViewfinderFrame();
+     void updateViewfinderRotation();
+     void processCaptureImage(const QImage &frame, int cameraRotation);
+@@ -352,6 +352,7 @@ private:
+     PlasmaCamera *m_plasmaCamera = nullptr;
+ 
+     QImage m_currentFrame;
++    QImage m_displayFrame;
+     QSize m_lastFrameSize;
+     int m_lastRotation = -1;
+     bool m_lastMirrored = false;
+diff --git a/tests/previewdelivery.cpp b/tests/previewdelivery.cpp
+index 1d6e125..da4e50d 100644
+--- a/tests/previewdelivery.cpp
++++ b/tests/previewdelivery.cpp
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/previewbuffer.h"
+ #include "plasmacamera/previewqueue.h"
+ #include "plasmacamera/stillwriter.h"
+ 
+@@ -16,7 +17,8 @@ int main(int argc, char **argv)
+     const auto publish = [&](int number) {
+         QImage frame(2, 2, QImage::Format_RGB32);
+         frame.fill(qRgb(number, 0, 0));
+-        queue.post(&app, frame, number % 2 != 0, number, [&](const QImage &image, bool normal, double aspect) {
++        queue.post(&app, frame, number % 2 != 0, number, [&](const QImage &image, bool normal, double aspect, const QImage &display) {
++            if (!display.isNull()) delivered.append(-1);
+             const int value = qRed(image.pixel(0, 0));
+             delivered.append(normal == (value % 2 != 0) && aspect == value ? value : -1);
+         });
+@@ -40,6 +42,61 @@ int main(int argc, char **argv)
+     publish(241);
+     QCoreApplication::sendPostedEvents(&app, QEvent::MetaCall);
+     if (delivered.last() != 241) return 4;
++    using namespace preview;
++    auto storage = std::make_shared<QByteArray>(64, char(0x24));
++    const auto *data = reinterpret_cast<const uchar *>(storage->constData());
++    const QSize size(4, 2);
++    const QRect full(QPoint(), size);
++    const auto format = QImage::Format_RGBX8888;
++    Fence ready;
++    const auto loan = [&](size_t len, unsigned pitch, QRect rect, bool borrow) {
++        return readFrame(storage, data, len, size, pitch, format, rect, ready, borrow);
++    };
++    if (!loan(63, 32, full, true).isNull() || !loan(64, 8, full, true).isNull()
++        || !loan(64, 32, QRect(1, 0, 4, 2), true).isNull()) return 10;
++    auto crop = loan(64, 32, QRect(1, 0, 2, 2), true);
++    if (crop.size() != QSize(2, 2) || crop.constBits() == data || !reusable(ready)) return 11;
++    const auto owned = loan(64, 32, full, false);
++    if (owned.isNull() || owned.constBits() == data || !reusable(ready)) return 12;
++    auto held = loan(64, 32, full, true);
++    if (held.constBits() != data || reusable(ready) || !loan(64, 32, full, true).isNull()) return 13;
++    auto reader = held;
++    held.fill(Qt::black);
++    if (reader.constBits() != data || data[0] != 0x24 || reusable(ready)) return 14;
++    std::weak_ptr<QByteArray> originalStorage(storage);
++    storage.reset();
++    if (originalStorage.expired() || reader.constScanLine(1)[1] != 0x24) return 15;
++    QtConcurrent::run([frame = std::move(reader)]() mutable { frame = {}; }).waitForFinished();
++    if (!reusable(ready) || !originalStorage.expired()) return 16;
++
++    for (int width = 1; width <= 65; ++width) {
++        QByteArray a(width * 8, 0), b(width * 8, 0), result(width * 4 + 4, char(127));
++        for (int i = 0; i < width * 8; ++i) {
++            a[i] = char(i * 19 + width);
++            b[i] = char(i * 7 - width);
++        }
++        reduceRow(reinterpret_cast<uchar *>(result.data()), reinterpret_cast<const uchar *>(a.constData()),
++                  reinterpret_cast<const uchar *>(b.constData()), width);
++        for (int i = 0; i < width * 4; ++i) {
++            const int pos = i / 4 * 8 + i % 4;
++            const int total = uchar(a[pos]) + uchar(a[pos + 4]) + uchar(b[pos]) + uchar(b[pos + 4]);
++            if (uchar(result[i]) != (total + 2) / 4) return 17;
++        }
++        if (result.right(4) != QByteArray(4, char(127))) return 18;
++    }
++    QImage small(1920, 1080, format);
++    if (displayFrame(small).constBits() != small.constBits()) return 19;
++    QImage large(4200, 3120, format);
++    large.fill(Qt::green);
++    large.setColorSpace(QColorSpace::SRgb);
++    bool received = false;
++    queue.setDisplay(true);
++    queue.post(&app, large, false, 0, [&](const QImage &photo, bool, double, const QImage &display) {
++        received = photo.constBits() == large.constBits() && display.size() == QSize(2100, 1560)
++            && display.colorSpace() == large.colorSpace() && display.pixelColor(2099, 1559) == QColor(Qt::green);
++    });
++    QCoreApplication::sendPostedEvents(&app, QEvent::MetaCall);
++    if (!received) return 20;
+ 
+     QTemporaryDir directory;
+     const auto original = QDir::currentPath();
