@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .PHONY: validate srpm theme-sources track-stable track-rawhide
 PACKAGE ?= plymouth-uke
 outdir ?= $(CURDIR)/build/srpm/$(PACKAGE)
-theme_version := 1.3.0
+theme_version := 1.3.1
 validate:
 	jq -e '.device == "uke" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '(.commit|test("^[a-f0-9]{40}$$")) and (.sha256|test("^[a-f0-9]{64}$$")) and (.version|test("^[0-9]+[.][0-9]+$$")) and .hardware_specific==false and .hardware_tested==false' manifests/material-decoration.json >/dev/null

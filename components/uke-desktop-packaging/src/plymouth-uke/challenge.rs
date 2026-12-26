@@ -12,7 +12,14 @@ use std::{
 };
 
 const DIR: &str = "/run/systemd/ask-password";
-const CRYPT: &str = "/usr/lib/systemd/systemd-cryptsetup";
+// /proc/PID/exe resolves the Fedora compatibility symlink to /usr/bin.
+// Trust only the two executable locations, never arbitrary symlink targets.
+fn expected_program(path: &Path) -> bool {
+    matches!(
+        path.to_str(),
+        Some("/usr/bin/systemd-cryptsetup" | "/usr/lib/systemd/systemd-cryptsetup")
+    )
+}
 const MAX: usize = 256;
 unsafe extern "C" {
     fn uke_locked(len: usize) -> *mut u8;
@@ -155,9 +162,14 @@ fn identity(prompt: &str) -> Option<Identity> {
         return None;
     }
     let proc = format!("/proc/{}", ask.pid);
-    let exe = fs::metadata(format!("{proc}/exe")).ok()?;
-    let known = trusted(CRYPT)?;
-    if trusted(&proc)?.uid() != 0
+    let link = format!("{proc}/exe");
+    let path = fs::read_link(&link).ok()?;
+    if !expected_program(&path) || !trusted(&proc)?.is_dir() {
+        return None;
+    }
+    let exe = fs::metadata(&link).ok()?;
+    let known = trusted(path)?;
+    if known.mode() & 0o111 == 0
         || !known.is_file()
         || exe.ino() != known.ino()
         || exe.dev() != known.dev()
@@ -201,6 +213,23 @@ impl Challenge {
 mod tests {
     use super::*;
     const RAW:&str="[Ask]\nPID=42\nEcho=0\nSilent=0\nSocket=/run/systemd/ask-password/sck.9a3\nId=cryptsetup:/dev/dm-2\nIcon=drive-harddisk\nMessage=Unlock\nNotAfter=110\n";
+    #[test]
+    fn allow_only_installed_cryptsetup_locations() {
+        for path in [
+            "/usr/bin/systemd-cryptsetup",
+            "/usr/lib/systemd/systemd-cryptsetup",
+        ] {
+            assert!(expected_program(Path::new(path)));
+        }
+        for path in [
+            "/tmp/systemd-cryptsetup",
+            "/usr/bin/systemd-cryptsetup (deleted)",
+            "/usr/bin/systemd-ask-password",
+            "/usr/bin/cryptsetup",
+        ] {
+            assert!(!expected_program(Path::new(path)));
+        }
+    }
     #[test]
     fn requires_exact_live_disk_request() {
         assert!(parse(RAW, "Unlock", 100).is_some());

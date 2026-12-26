@@ -1,4 +1,4 @@
-# Uke Plymouth 1.3.0
+# Uke Plymouth 1.3.1
 
 Fedora Plymouth loads the Rust `uke-physical.so` module through its public
 splash interface. A C adapter uses the distribution's callback table, image
