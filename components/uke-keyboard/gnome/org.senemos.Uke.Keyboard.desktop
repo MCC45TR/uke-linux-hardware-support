@@ -1,0 +1,32 @@
+[Desktop Entry]
+Type=Application
+Name=Uke Keyboard
+Name[tr]=Uke Klavye
+Comment=Configure the on-screen keyboard
+Comment[tr]=Ekran klavyesini yapılandır
+Icon=input-keyboard
+Exec=uke-gnome-keyboard-rs --settings
+Terminal=false
+Categories=GNOME;GTK;Settings;Accessibility;
+OnlyShowIn=GNOME;
+Actions=Dock;Float;Desktop;Preview;
+
+[Desktop Action Dock]
+Name=Docked keyboard
+Name[tr]=Sabit klavye
+Exec=uke-gnome-keyboard-rs --dock
+
+[Desktop Action Float]
+Name=Floating keyboard
+Name[tr]=Yüzen klavye
+Exec=uke-gnome-keyboard-rs --float
+
+[Desktop Action Desktop]
+Name=Desktop keyboard
+Name[tr]=Masaüstü klavyesi
+Exec=uke-gnome-keyboard-rs --desktop
+
+[Desktop Action Preview]
+Name=Try keyboard
+Name[tr]=Klavyeyi dene
+Exec=uke-gnome-keyboard-rs --preview

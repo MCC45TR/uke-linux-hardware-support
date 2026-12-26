@@ -17,7 +17,10 @@ use rustix::process::{Signal, getppid, set_parent_process_death_signal};
 
 use crate::decode::{Error, MAX_SAMPLES, SAMPLE_RATE};
 
-const SYSTEM_MODEL: &str = "/usr/share/uke-plasma-keyboard-rs/dictation";
+const SYSTEM_MODEL: &str = match option_env!("UKE_DICTATION_MODEL_DIR") {
+    Some(directory) => directory,
+    None => "/usr/share/uke-plasma-keyboard-rs/dictation",
+};
 const FRAME: usize = SAMPLE_RATE / 50;
 const RECORD_TIMEOUT: Duration = Duration::from_secs(23);
 const STOP_TIMEOUT: Duration = Duration::from_millis(800);

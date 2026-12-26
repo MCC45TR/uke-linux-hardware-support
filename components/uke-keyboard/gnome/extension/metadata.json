@@ -1,0 +1,9 @@
+{
+  "uuid": "uke-keyboard@senemos.org",
+  "name": "Uke Keyboard",
+  "description": "Touch, floating and desktop keyboards for Wayland",
+  "shell-version": ["51"],
+  "version": 1,
+  "version-name": "1.0.0",
+  "session-modes": ["user"]
+}

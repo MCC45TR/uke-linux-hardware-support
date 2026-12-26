@@ -1,0 +1,43 @@
+<schemalist>
+  <schema id="org.senemos.Uke.Keyboard" path="/org/senemos/uke/keyboard/">
+    <key name="suggest" type="b"><default>false</default></key>
+    <key name="glide" type="b"><default>true</default></key>
+    <key name="auto-cap" type="b"><default>true</default></key>
+    <key name="private" type="b"><default>false</default></key>
+    <key name="hold" type="i"><range min="150" max="1200"/><default>500</default></key>
+    <key name="preview" type="b"><default>true</default></key>
+    <key name="sound" type="b"><default>false</default></key>
+    <key name="haptic" type="b"><default>true</default></key>
+    <key name="gamepad" type="b"><default>false</default></key>
+    <key name="numbers" type="b"><default>false</default></key>
+    <key name="tab" type="b"><default>false</default></key>
+    <key name="modifiers" type="b"><default>false</default></key>
+    <key name="arrows" type="b"><default>false</default></key>
+    <key name="navigation" type="b"><default>false</default></key>
+    <key name="split" type="b"><default>false</default></key>
+    <key name="ansi" type="b"><default>true</default></key>
+    <key name="function-row" type="b"><default>true</default></key>
+    <key name="numpad" type="b"><default>false</default></key>
+    <key name="dock-height" type="i"><range min="25" max="65"/><default>35</default></key>
+    <key name="float-height" type="i"><range min="25" max="85"/><default>45</default></key>
+    <key name="float-width" type="i"><range min="40" max="100"/><default>75</default></key>
+    <key name="font" type="i"><range min="12" max="32"/><default>18</default></key>
+    <key name="opacity" type="i"><range min="50" max="100"/><default>96</default></key>
+    <key name="blur" type="b"><default>false</default></key>
+    <key name="slide" type="b"><default>true</default></key>
+    <key name="auto-static" type="b"><default>true</default></key>
+    <key name="with-keyboard" type="b"><default>false</default></key>
+    <key name="shrink" type="b"><default>true</default></key>
+    <key name="pad-above" type="b"><default>false</default></key>
+    <key name="pad-width" type="i"><range min="40" max="100"/><default>60</default></key>
+    <key name="pad-speed" type="i"><range min="40" max="300"/><default>100</default></key>
+    <key name="natural" type="b"><default>true</default></key>
+    <key name="guard" type="b"><default>true</default></key>
+    <key name="drag-lock" type="b"><default>false</default></key>
+    <key name="edge" type="b"><default>true</default></key>
+    <key name="media" type="b"><default>true</default></key>
+    <key name="indicators" type="b"><default>true</default></key>
+    <key name="language" type="s"><default>'system'</default></key>
+    <key name="pins" type="as"><default>[]</default></key>
+  </schema>
+</schemalist>
