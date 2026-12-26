@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.109.1 — 2026-12-26
+
+Keep the built-in speaker equalizer available after creating or restoring a user account. The rule applies to the POCO Pad X1 speaker output.
+
 ## 3.109.0 — 2026-12-25
 
 Turn off the displays after three idle minutes at the Plasma login
