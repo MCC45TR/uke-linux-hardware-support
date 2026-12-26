@@ -163,3 +163,30 @@ fn event_matrix() {
         }
     }
 }
+
+#[test]
+fn thermal_only_on_shutdown() {
+    for m in [Mode::Boot, Mode::Update, Mode::Reboot, Mode::Shutdown] {
+        let mut s = make(m);
+        s.status("uke-event:thermal", false);
+        s.status("uke-event:failure", false);
+        assert_eq!(s.text(true).contains("overheating"), m == Mode::Shutdown);
+        if m == Mode::Shutdown {
+            assert!(!s.fade());
+        }
+    }
+}
+#[test]
+fn estimate_bound_to_current_stage() {
+    let mut s = make(Mode::Update);
+    s.origin = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(20));
+    for i in 0..5 {
+        s.percent = Some(20 + i * 5);
+        s.eta.observe((20 + i * 5).into(), i as u64 * 5000);
+    }
+    assert!(s.text(true).contains("remaining"));
+    s.event("firmware");
+    assert!(!s.text(true).contains("remaining"));
+    s.update(40);
+    assert!(s.remaining().is_none());
+}

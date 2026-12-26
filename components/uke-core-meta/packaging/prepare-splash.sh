@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: MIT
 set -euo pipefail
 export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1798315200
-base=$(realpath -e "${1:?Core Meta 1.5.2 source RPM}")
+base=$(realpath -e "${1:?Core Meta 1.9.1 source RPM}")
 dest=$(realpath -m "${2:?output directory}")
 keydb=()
 if [[ -n ${3:-} ]]; then keydb=(--dbpath "$(realpath -e "$3")"); fi
 here=$(dirname "$(realpath "$0")")
-echo "df8cd08e795df194635f11231095e3e8f4c443a6dae76e5691c8b35f68486e6b  $base" | sha256sum -c --strict
+echo "c90e68628d794e9216fd4a6ff407bfa6d693cf03d092ffd41a0d72f78d39ac11  $base" | sha256sum -c --strict
 rpmkeys "${keydb[@]}" --checksig "$base"
 top=$(mktemp -d)
 trap 'find "$top" -depth -delete' EXIT
@@ -28,7 +28,7 @@ rpmbuild -bs --target aarch64 --define '_topdir .' --define 'dist .fc46' \
     --define '_buildhost uke-copr-source' --define 'use_source_date_epoch_as_buildtime 1' \
     --define 'source_date_epoch_from_changelog 0' SPECS/uke-core-meta.spec
 mkdir -p "$dest"
-rpm=uke-core-meta-1.6.0-1.fc46.src.rpm
+rpm=uke-core-meta-1.10.0-1.fc46.src.rpm
 if [[ -e "$dest/$rpm" ]]; then cmp "SRPMS/$rpm" "$dest/$rpm"; else cp -n "SRPMS/$rpm" "$dest/$rpm"; fi
 cmp "SRPMS/$rpm" "$dest/$rpm"
 sha256sum "$dest/$rpm"

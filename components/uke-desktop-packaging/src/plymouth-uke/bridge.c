@@ -11,11 +11,13 @@
 #include <fcntl.h>
 #include <string.h>
 #include <libintl.h>
+#include "touch-input.h"
 typedef ply_boot_splash_plugin_t Plugin;
 typedef ply_pixel_display_t Display;
 typedef ply_event_loop_t Loop;
 typedef struct {int w,h,mmw,mmh; bool internal;} Output;
 typedef struct {int x,y,w,h;} Rect;
+typedef struct {Rect box;ply_label_t *label;bool accent;} Key;
 typedef struct {Rect logo,fedora,bar;int font,label_y;} Layout;
 typedef struct {int offset,length;uint32_t color;float opacity;bool dots,contrast,prompt;} Frame;
 typedef struct {
@@ -25,9 +27,49 @@ typedef struct {
     Layout layout;
     Frame frame;
     char *text;
-    int width,height;
+    Key keys[56];
+    int nkeys,width,height;
 } View;
 typedef struct {ply_image_t *logo,*fedora;} Art;
+extern void uke_tap(Plugin *,int);
+extern void uke_lost(Plugin *,int);
+static void tap_ready(void *p,int fd){uke_tap(p,fd);}
+static void tap_lost(void *p,int fd){uke_lost(p,fd);}
+ply_fd_watch_t *uke_watch(Loop *loop,int fd,Plugin *p){
+    return ply_event_loop_watch_fd(loop,fd,PLY_EVENT_LOOP_FD_STATUS_HAS_DATA,tap_ready,tap_lost,p);
+}
+bool uke_pad_ready(View *v){
+    ply_renderer_t *r=ply_pixel_display_get_renderer(v->display);
+    if(!r||!v->label)return false;
+    ply_pixel_buffer_t *b=ply_renderer_get_buffer_for_head(r,ply_pixel_display_get_renderer_head(v->display));
+    return b&&ply_pixel_buffer_get_device_rotation(b)==PLY_PIXEL_BUFFER_ROTATE_UPRIGHT;
+}
+void uke_pad_clear(View *v){
+    while(v->nkeys){
+        ply_label_t *label=v->keys[--v->nkeys].label;
+        ply_label_hide(label);
+        ply_label_free(label);
+    }
+    free(v->text);v->text=NULL;
+}
+bool uke_pad_key(View *v,Rect box,const char *text,bool accent){
+    if(v->nkeys>=56)return false;
+    ply_label_t *label=ply_label_new();
+    if(!label)return false;
+    char font[48];snprintf(font,sizeof font,"Sans %dpx",box.h/3);
+    ply_label_set_font(label,font);
+    ply_label_set_width(label,box.w);
+    ply_label_set_alignment(label,PLY_LABEL_ALIGN_CENTER);
+    ply_label_set_text(label,text);
+    ply_label_set_color(label,1.f,1.f,1.f,1.f);
+    int height=ply_label_get_height(label);
+    if(!ply_label_show(label,v->display,box.x,box.y+(box.h-height)/2)){
+        ply_label_free(label);
+        return false;
+    }
+    v->keys[v->nkeys++]=(Key){box,label,accent};
+    return true;
+}
 
 static ply_image_t *load(const char *dir,const char *name) {
     char *path=NULL;
@@ -110,8 +152,17 @@ static void draw(void *data,ply_pixel_buffer_t *buf,int x,int y,int w,int h,Disp
     ply_rectangle_t clip={x,y,w,h};
     ply_pixel_buffer_push_clip_area(buf,&clip);
     ply_pixel_buffer_fill_with_hex_color(buf,&clip,0);
+    if(v->nkeys){
+        for(int i=0;i<v->nkeys;i++){
+            Key *k=&v->keys[i];
+            ply_rectangle_t r={k->box.x,k->box.y,k->box.w,k->box.h};
+            ply_pixel_buffer_fill_with_hex_color(buf,&r,k->accent?0x1756ad:0x263445);
+            ply_label_draw_area(k->label,buf,x,y,w,h);
+        }
+    }else{
     image(buf,v->logo,p->logo,&clip,f->opacity);
     image(buf,v->fedora,p->fedora,&clip,f->opacity);
+    }
     Rect b=p->bar;
     if(!f->prompt && b.h>0){
         int count=f->dots&&b.w>=48?16:1;
@@ -163,7 +214,7 @@ void uke_frame(View *v,const Frame *f,const char *text,bool secret,bool full){
     v->frame=*f;
     if(text&&v->label){
         char *decorated=NULL;
-        if(secret){
+        if(secret&&!v->nkeys){
             ply_renderer_t *r=ply_pixel_display_get_renderer(v->display);
             const char *layout=r?ply_renderer_get_keymap(r):NULL;
             if(asprintf(&decorated,"%s\n%.48s%s",text,layout?layout:"",r&&ply_renderer_get_capslock_state(r)?"  ⇪":"")>=0)text=decorated;
@@ -175,14 +226,15 @@ void uke_frame(View *v,const Frame *f,const char *text,bool secret,bool full){
             ply_label_set_alignment(v->label,PLY_LABEL_ALIGN_CENTER);
             ply_label_set_width(v->label,v->width*4/5);
             int size=v->layout.font;
+            int top=v->nkeys?v->height/11:v->layout.label_y;
             do{
                 char font[48];snprintf(font,sizeof font,"Sans %dpx",size);
                 ply_label_set_font(v->label,font);
-                if(ply_label_get_height(v->label)<=v->layout.fedora.y-v->layout.label_y)break;
+                if(ply_label_get_height(v->label)<=(v->nkeys?v->height/5:v->layout.fedora.y-top))break;
                 size=size*9/10;
             }while(size>8);
             ply_label_set_color(v->label,1.f,1.f,1.f,1.f);
-            if(*text)ply_label_show(v->label,v->display,v->width/10,v->layout.label_y);
+            if(*text)ply_label_show(v->label,v->display,v->width/10,top);
             full=true;
         }
         free(decorated);
@@ -227,4 +279,24 @@ ply_boot_splash_plugin_interface_t *uke_api(void){
         .hide_message=uke_dismiss,.display_normal=uke_normal,.display_password=uke_password,
         .display_question=uke_question,.become_idle=uke_idle};
     return &callbacks;
+}
+
+#include <sys/mman.h>
+#include <time.h>
+uint64_t uke_monotonic_usec(void) {
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC,&ts))return 0;
+    return (uint64_t)ts.tv_sec*1000000+ts.tv_nsec/1000;
+}
+void *uke_locked(size_t len){
+    void *m=mmap(NULL,len,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(m==MAP_FAILED)return NULL;
+    if(madvise(m,len,MADV_DONTDUMP)||madvise(m,len,MADV_DONTFORK)||mlock(m,len)){
+        munmap(m,len);return NULL;
+    }
+    return m;
+}
+void uke_erase(void *mem,size_t len){
+    explicit_bzero(mem,len);
+    munmap(mem,len);
 }

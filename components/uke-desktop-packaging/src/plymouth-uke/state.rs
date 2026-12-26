@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::settings::Config;
+use crate::{eta::Eta, settings::Config};
+use std::time::Instant;
+
 use std::{
     ffi::{c_char, CStr, CString},
     fs,
@@ -92,6 +94,7 @@ pub enum Phase {
     Recovery,
     Bootloader,
     Fastbootd,
+    Thermal,
 }
 use Phase::*;
 impl Phase {
@@ -121,6 +124,7 @@ impl Phase {
             "recovery" => Recovery,
             "bootloader" => Bootloader,
             "fastbootd" => Fastbootd,
+            "thermal" => Thermal,
             "cancel" | "poweroff" | "reboot" => Idle,
             _ => return None,
         })
@@ -131,6 +135,7 @@ impl Phase {
     fn allowed(self, m: Mode) -> bool {
         match self {
             Idle => true,
+            Thermal => m == Mode::Shutdown,
             Setup | Check | Waiting | Maintenance | Login | Trial(_) | Rollback(_) => {
                 m == Mode::Boot
             }
@@ -173,6 +178,7 @@ impl Phase {
             Recovery => "Restarting into recovery",
             Bootloader => "Restarting into Fastboot",
             Fastbootd => "Restarting into fastbootd",
+            Thermal => "Shutting down to prevent overheating",
         }
     }
 }
@@ -183,6 +189,8 @@ pub struct State {
     pub phase: Phase,
     pub progress: f64,
     pub percent: Option<u8>,
+    pub eta: Eta,
+    pub origin: Option<Instant>,
     pub message: String,
     pub prompt: Option<String>,
     pub secret: bool,
@@ -303,7 +311,7 @@ impl State {
     }
     pub fn event(&mut self, name: &str) {
         let Some(p) = Phase::parse(name) else { return };
-        if !p.allowed(self.mode) || p == self.phase {
+        if !p.allowed(self.mode) || p == self.phase || self.phase == Thermal {
             return;
         }
         if self.phase.final_result() && self.mode.updating() && name != "cancel" {
@@ -321,6 +329,7 @@ impl State {
             self.step = 0;
         }
         self.percent = None;
+        self.eta = Eta::default();
         self.progress = 0.;
     }
     pub fn status(&mut self, s: &str, is_message: bool) {
@@ -352,7 +361,24 @@ impl State {
             self.refresh_power();
             self.percent = (0..=100).contains(&p).then_some(p as u8);
             self.progress = self.percent.unwrap_or(0) as f64 / 100.;
+            let elapsed = self.origin.get_or_insert_with(Instant::now).elapsed();
+            if let Some(value) = self.percent {
+                self.eta.observe(value.into(), elapsed.as_millis() as u64);
+            } else {
+                self.eta = Eta::default();
+            }
         }
+    }
+    pub fn remaining(&self) -> Option<u32> {
+        if !self.mode.updating()
+            || !self.cfg.on("stages")
+            || self.cfg.get("profile") == "simple"
+            || self.prompt.is_some()
+            || self.percent? >= 100
+        {
+            return None;
+        }
+        self.eta.seconds(self.origin?.elapsed().as_millis() as u64)
     }
     pub fn boot(&mut self, p: f64) {
         if self.mode == Mode::Boot {
@@ -397,6 +423,13 @@ impl State {
                 title = tr("Waiting for the update result")
             } else if let Some(percent) = self.percent.filter(|_| self.cfg.on("percent")) {
                 title.push_str(&format!(" {}", format_percent(percent)))
+            }
+            if let Some(sec) = self.remaining() {
+                lines.push(if sec < 60 {
+                    tr("Less than a minute remaining")
+                } else {
+                    tr("About {n} min remaining").replace("{n}", &sec.div_ceil(60).to_string())
+                });
             }
             if details {
                 lines.push(tr(if p == Firmware || self.mode == Mode::Firmware {
@@ -466,10 +499,12 @@ impl State {
         self.cfg.on("motion")
             && self.prompt.is_none()
             && !self.phase.final_result()
-            && (self.moving() || self.mode == Mode::Shutdown && self.step < 24)
+            && (self.moving()
+                || self.mode == Mode::Shutdown && self.phase != Thermal && self.step < 24)
     }
     pub fn fade(&self) -> bool {
-        self.cfg.on("fade")
+        self.phase != Thermal
+            && self.cfg.on("fade")
             && self.cfg.on("motion")
             && self.prompt.is_none()
             && !self.phase.final_result()
@@ -494,7 +529,7 @@ impl State {
             return 0xffbf66;
         }
         match self.phase {
-            Failed | Partial | Maintenance => 0xff525f,
+            Failed | Partial | Maintenance | Thermal => 0xff525f,
             Success => 0x76dcaf,
             Recovery | Bootloader | Fastbootd | Rollback(_) | Verify | Write(_) | Unknown
             | Waiting | Firmware => 0xffbf66,

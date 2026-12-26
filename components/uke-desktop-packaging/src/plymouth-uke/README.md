@@ -12,9 +12,28 @@ POCO Pad X1 and Xiaomi Pad 7 use the matching logo when the device tree also
 identifies `xiaomi,uke`. Unknown models use Fedora artwork. Missing or
 ambiguous physical dimensions use 96 DPI. A display added during startup
 receives the current frame. A detected internal display takes priority for
-password prompts. Plymouth owns keyboard input and gives this module only
-the number of password bullets. Physical keyboards and console fallback
-continue to work.
+password prompts. Physical keyboard input stays with Plymouth. The module
+receives only the bullet count for that input.
+
+## Touch unlock
+
+An optional touch keyboard accompanies a single active systemd-cryptsetup
+disk prompt during boot. It requires the native SPI touchscreen, one
+identified internal panel in its native orientation and no active desktop
+seat. The systemd request, expiry, process, socket and displayed question
+must match. Only masked counts reach the label renderer. The touch agent
+builds the reply in locked, non-dumpable memory, delivers it directly to
+the original systemd request and clears it on exit. Changing displays,
+physical typing, cancellation or loss of input ends the touch session.
+The physical keyboard and console remain available.
+
+Use ABC for capitals, #+= for punctuation, the wide underline for a space,
+the left arrow to delete and OK to submit. The cross discards touch input.
+The keyboard supports printable ASCII, Turkish letters, € £ ₺ and up to
+256 UTF-8 bytes. Use a physical keyboard for other layouts. The theme
+does not change storage encryption or request a passphrase on unencrypted
+or automatically unlocked volumes. Early unlock requires an image that
+includes the module, touchscreen driver and systemd-cryptsetup.
 
 ## Configuration
 
@@ -29,6 +48,11 @@ written A/B image changes only through the existing kernel composition and
 verified delivery process. Saving a theme preference never stages a slot.
 
 ## System transitions
+
+After five consistent progress reports spanning at least eight seconds,
+the normal and technical views can show an approximate remaining time.
+A stall, irregular progress, regression or stage change clears the estimate.
+A confirmed kernel thermal shutdown has a dedicated power-off warning.
 
 The splash displays the provider's percentage within a stage. It waits for
 a separate result at 100 percent. An absent or invalid percentage selects

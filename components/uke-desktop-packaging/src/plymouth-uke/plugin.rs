@@ -2,7 +2,10 @@
 //! Uke splash. All callbacks run on Plymouth's event loop. Drawing can be
 //! synchronous, so the renderer holds its own copy of the frame (no alias
 //! back into the mutably borrowed plugin during label or display updates).
+mod challenge;
+mod eta;
 mod layout;
+mod pad;
 #[allow(dead_code)]
 mod settings;
 mod state;
@@ -54,6 +57,7 @@ struct View {
     d: Ptr,
     handle: Ptr,
     panel: bool,
+    size: (i32, i32),
     width: i32,
 }
 impl Drop for View {
@@ -64,10 +68,12 @@ impl Drop for View {
 struct Plugin {
     art: Ptr,
     aspect: f64,
+    pad: Option<pad::Pad>,
     views: Vec<View>,
     state: State,
     loop_ptr: Ptr,
     timer: bool,
+    showing_eta: bool,
     idle: bool,
 }
 fn brand(model: &str, compatible: &str) -> i32 {
@@ -99,7 +105,46 @@ fn string(p: *const c_char) -> String {
         .collect()
 }
 impl Plugin {
+    fn close_pad(&mut self) {
+        if let Some(pad) = self.pad.take() {
+            self.state.password(&pad.request.prompt, 0);
+        }
+    }
+    fn password(&mut self, prompt: &str, n: i32) {
+        if n == 0
+            && self
+                .pad
+                .as_ref()
+                .is_some_and(|p| p.request.prompt == prompt && p.request.live())
+        {
+            return;
+        }
+        self.close_pad();
+        self.state.password(prompt, n.max(0) as usize);
+        if n != 0
+            || self.state.mode != Mode::Boot
+            || self.loop_ptr.is_null()
+            || self.idle
+            || self.views.len() != 1
+            || !self.views[0].panel
+            || dt("compatible") != "xiaomi,uke"
+            || std::path::Path::new("/run/systemd/seats/seat0").exists()
+        {
+            return;
+        }
+        let v = &self.views[0];
+        let (w, h) = v.size;
+        self.pad = pad::Pad::open(
+            prompt,
+            w,
+            h,
+            v.handle,
+            self.loop_ptr,
+            (self as *mut Plugin).cast(),
+        );
+    }
     fn configure(&mut self) {
+        self.close_pad();
         if self.loop_ptr.is_null() {
             return;
         }
@@ -126,6 +171,7 @@ impl Plugin {
             let d = density(w, h, scale, rot, &out[..n as usize]);
             v.panel = d.is_some_and(|x| x.2);
             let p = layout(w, h, d, self.aspect, self.state.cfg.on("large"));
+            v.size = (w, h);
             v.width = p.bar.w;
             unsafe {
                 uke_configure(
@@ -196,11 +242,19 @@ impl Plugin {
                 )
             }
         }
+        if labels {
+            self.showing_eta = s.remaining().is_some();
+        }
         let fading = s.fade() && s.step < 5 && matches!(s.mode, Mode::Boot | Mode::Shutdown);
-        if self.idle || self.views.is_empty() || !(fading || s.animate()) {
+        if self.idle
+            || self.views.is_empty()
+            || !(fading || s.animate() || self.showing_eta || self.pad.is_some())
+        {
             self.cancel()
         } else if !self.timer {
-            let delay = if fading {
+            let delay = if self.showing_eta || self.pad.is_some() {
+                1.0
+            } else if fading {
                 if s.mode == Mode::Shutdown {
                     0.05
                 } else {
@@ -221,6 +275,7 @@ impl Plugin {
         }
     }
     fn stop(&mut self) {
+        self.close_pad();
         self.cancel();
         if !self.loop_ptr.is_null() {
             unsafe {
@@ -258,13 +313,22 @@ extern "C" fn tick(p: Ptr, l: Ptr) {
         }
         s.timer = false;
         if !s.idle {
+            if let Some(pad) = &s.pad {
+                let stale = !pad.request.live();
+                if stale {
+                    s.close_pad();
+                }
+                s.render(stale, stale);
+                return;
+            }
             s.state.step = s.state.step.wrapping_add(1);
-            s.render(false, false)
+            s.render(s.showing_eta, false)
         }
     })
 }
 extern "C" fn exited(p: Ptr, _: i32, _: Ptr) {
     guarded(p.cast(), |s| {
+        s.close_pad();
         s.loop_ptr = null_mut();
         s.timer = false;
         s.idle = true
@@ -285,10 +349,12 @@ extern "C" fn uke_create(key: Ptr) -> *mut Plugin {
         Box::into_raw(Box::new(Plugin {
             art,
             aspect,
+            pad: None,
             views: Vec::new(),
             state: State::default(),
             loop_ptr: null_mut(),
             timer: false,
+            showing_eta: false,
             idle: false,
         }))
     })
@@ -312,6 +378,7 @@ extern "C" fn uke_add(p: *mut Plugin, d: Ptr) {
                 d,
                 handle,
                 panel: false,
+                size: (0, 0),
                 width: 0,
             });
             s.configure()
@@ -321,6 +388,7 @@ extern "C" fn uke_add(p: *mut Plugin, d: Ptr) {
 #[unsafe(no_mangle)]
 extern "C" fn uke_remove(p: *mut Plugin, d: Ptr) {
     guarded(p, |s| {
+        s.close_pad();
         s.views.retain(|v| v.d != d);
         s.configure()
     })
@@ -394,6 +462,7 @@ extern "C" fn uke_dismiss(p: *mut Plugin, t: *const c_char) {
 #[unsafe(no_mangle)]
 extern "C" fn uke_normal(p: *mut Plugin) {
     guarded(p, |s| {
+        s.close_pad();
         s.state.prompt = None;
         s.state.secret = false;
         s.render(true, false)
@@ -402,13 +471,14 @@ extern "C" fn uke_normal(p: *mut Plugin) {
 #[unsafe(no_mangle)]
 extern "C" fn uke_password(p: *mut Plugin, t: *const c_char, n: i32) {
     guarded(p, |s| {
-        s.state.password(&string(t), n.max(0) as usize);
+        s.password(&string(t), n);
         s.render(true, false)
     })
 }
 #[unsafe(no_mangle)]
 extern "C" fn uke_question(p: *mut Plugin, t: *const c_char, e: *const c_char) {
     guarded(p, |s| {
+        s.close_pad();
         s.state.secret = false;
         s.state.prompt = Some(format!("{}  {}", string(t), string(e)));
         s.render(true, false)
@@ -417,6 +487,7 @@ extern "C" fn uke_question(p: *mut Plugin, t: *const c_char, e: *const c_char) {
 #[unsafe(no_mangle)]
 extern "C" fn uke_idle(p: *mut Plugin, trigger: Ptr) {
     guarded(p, |s| {
+        s.close_pad();
         s.idle = true;
         s.cancel()
     });
@@ -424,6 +495,31 @@ extern "C" fn uke_idle(p: *mut Plugin, trigger: Ptr) {
     if !trigger.is_null() {
         unsafe { ply_trigger_pull(trigger, null_mut()) }
     }
+}
+#[unsafe(no_mangle)]
+extern "C" fn uke_tap(p: *mut Plugin, fd: i32) {
+    guarded(p, |s| {
+        let Some(pad) = s.pad.as_mut().filter(|p| p.fd == fd) else {
+            return;
+        };
+        let Some(keep) = pad.input() else { return };
+        if keep {
+            s.state.password(&pad.request.prompt, pad.count());
+        } else {
+            s.close_pad();
+        }
+        s.render(true, true);
+    })
+}
+#[unsafe(no_mangle)]
+extern "C" fn uke_lost(p: *mut Plugin, fd: i32) {
+    guarded(p, |s| {
+        if let Some(pad) = s.pad.as_mut().filter(|p| p.fd == fd) {
+            pad.disconnected();
+            s.close_pad();
+            s.render(true, true);
+        }
+    })
 }
 #[cfg(test)]
 mod tests;
