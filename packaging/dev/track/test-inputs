@@ -1,0 +1,97 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Offline PC check. Supply the signed 3.9-33 source from Dev build 11566726.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+srpm=$(realpath "$1")
+sha=376bca3a17a452026f16be27f0e2a95701af720594f7ce6831164a7c742608e8
+[[ $(sha256sum <"$srpm" | cut -d' ' -f1) == "$sha" ]]
+grep -Fxq "echo '$sha  source.rpm' | sha256sum -c -" "$here/uke-iio-sensor-proxy.base"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+mkdir origin
+rpm2cpio "$srpm" | (cd origin && cpio -idm --quiet --no-preserve-owner --no-absolute-filenames)
+tar -xJf origin/uke-iio-sensor-proxy-3.9.tar.xz
+in=uke-iio-sensor-proxy-3.9/inputs/iio-sensor-proxy
+cp "$in/iio-sensor-proxy-3.9-3.fc45.src.rpm" input.rpm
+hash=$(sha256sum <input.rpm | cut -d' ' -f1)
+render() {
+    bash "$here/render" uke-iio-sensor-proxy iio-sensor-proxy "$1" 1.fc46 "$hash" "$2"
+}
+reject() {
+    if "$@" > /dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi
+}
+reject render 3.9 33
+reject render 4.0 34
+reject render 3.invalid 34
+reject bash "$here/render" uke-iio-sensor-proxy other 3.9 1.fc46 "$hash" 34
+
+spec=uke-iio-sensor-proxy.spec
+for version in 3.9 3.10; do
+    render "$version" 34 >worker
+    bash -n worker
+    [[ $(wc -c <worker) -le 4096 ]]
+    cp -r origin result
+    if [[ $version == 3.9 ]]; then
+        # Use the real Fedora archive embedded in the verified source.
+        sed -n '/^cd result/,$p' worker | bash -euo pipefail
+        cmp "$in/iio-sensor-proxy-3.9.tar.bz2" result/iio-sensor-proxy-3.9.tar.bz2
+        # Replay only patch application. Keep the native ARM64 %prep guard.
+        tar -xjf result/iio-sensor-proxy-3.9.tar.bz2
+        for patch in "$in"/000{1,2}-*.patch result/000{3,4,5,6}-*.patch; do
+            patch -d iio-sensor-proxy-3.9 -p1 --batch --forward --fuzz=0 <"$patch"
+        done
+    else
+        # Simulate version metadata only. No new upstream content is fetched.
+        sed -n '/^test .*grep -c .*Source/,$p' worker >adapt
+        (cd result && bash -euo pipefail ../adapt)
+    fi
+    rpmspec --target aarch64 --define 'dist .fc46' -q --qf '%{name} %{version}-%{release}\n' "result/$spec" >packages
+    diff -u - packages <<EOF
+uke-iio-sensor-proxy $version-34.fc46
+uke-iio-sensor-proxy-docs $version-34.fc46
+uke-libssc-devel 0.4.4-34.fc46
+EOF
+    grep -Fxq "%license work/iio-sensor-proxy/iio-sensor-proxy-$version/COPYING" "result/$spec"
+    grep -Fxq 'Source1: uke-libssc-0.4.4-26.fc46.aarch64.rpm' "result/$spec"
+    grep -Fxq 'Source9: 0006-native-heading-single-lease.patch' "result/$spec"
+    grep -Fxq "Source10: iio-sensor-proxy-$version.tar.bz2" "result/$spec"
+    grep -Fxq "Requires: uke-iio-sensor-proxy%{?_isa} = $version-34%{?dist}" "result/$spec"
+    grep -Fxq 'Provides: libssc-devel = 0.4.4-34%{?dist}' "result/$spec"
+    mv result "replay-$version"
+done
+# Never overwrite a newly added source or silently drop the heading patch.
+cp "origin/$spec" .
+echo 'Source10: unexpected' >>"$spec"
+reject bash -euo pipefail adapt
+sed 's/native-heading-single-lease/unknown/' "origin/$spec" >"$spec"
+reject bash -euo pipefail adapt
+
+mesa='mesa-26.3.3-1.fc46.src.rpm'
+clc=libclc22-22.1.8-6.fc46.src.rpm
+echo '{"fedora_source":"mesa-26.3.3-1.fc46.src.rpm","version":"26.3.3","libclc22_evr":"22.1.8-6.fc46","runtime_id":42}' >tracked
+cat >response <<'EOF'
+{"items":[{"ownername":"mcc45tr","project_dirname":"uke-linux-dev",
+"chroots":["fedora-rawhide-aarch64"],"state":"succeeded","id":42,
+"source_package":{"name":"uke-mesa","version":"26.3.3-2.fc46"}}]}
+EOF
+match() {
+    jq -er --slurpfile tracked tracked --arg src "$1" --arg clc "$2" -f "$here/mesa-check.jq" "$3"
+}
+match "$mesa" "$clc" response
+reject match mesa-26.3.4-1.fc46.src.rpm "$clc" response
+reject match "$mesa" libclc22-22.1.8-7.fc46.src.rpm response
+for change in 'id=41' 'state="running"' 'state="failed"' 'source_package.name="mesa"' \
+    'source_package.version="26.3.2-1.fc46"' 'chroots=["fedora-rawhide-x86_64"]' \
+    'project_dirname="uke-linux"' 'ownername="other"'; do
+    jq ".items[0].$change" response >bad
+    reject match "$mesa" "$clc" bad
+done
+echo '{"items":[]}' >bad
+reject match "$mesa" "$clc" bad
+: >tracked
+reject match "$mesa" "$clc" response
+echo 'Sensor source replay and Mesa input checks passed.'

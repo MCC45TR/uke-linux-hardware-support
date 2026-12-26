@@ -19,7 +19,18 @@ fetch() { curl --proto '=https' --proto-redir '=https' --max-filesize 32000000 -
 repo=(dnf5 --releasever=rawhide --forcearch=aarch64 --repo=rawhide)
 if [[ ${1:-} == --cacheonly ]]; then repo+=(--cacheonly); else repo+=(--refresh); fi
 "${repo[@]}" repoquery --arch=aarch64 --latest-limit=1 --queryformat='%{name} %{sourcerpm}\n' \
-    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers upower >rawhide
+    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers libclc22 upower >rawhide
+# Only the dedicated Mesa workflow submits this package. Check its record
+# against Rawhide and the latest Dev result instead of duplicating the pin.
+check_mesa() (
+    local record source clc
+    record="$here/../../families/mesa-rawhide/state.json"
+    [[ -f $record ]] || record="$here/mesa-state.json"
+    source=$(awk '$1=="mesa-dri-drivers" {print $2}' rawhide)
+    clc=$(awk '$1=="libclc22" {print $2}' rawhide)
+    fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=uke-mesa&limit=1&order=id&order_type=DESC" |
+        jq -er --slurpfile tracked "$record" --arg src "$source" --arg clc "$clc" -f "$here/mesa-check.jq"
+)
 check() (
     set -e
     pkg=$1 upstream=$2 current=$3 rev=$4
@@ -27,13 +38,8 @@ check() (
     mkdir "$pkg"
     cd "$pkg"
     source=$(awk -v n="$upstream" '$1==n {print $2}' ../rawhide)
-    if [[ $upstream == mesa-dri-drivers ]]; then
-        [[ $source == "mesa-$current.src.rpm" ]] || { echo "Check the dedicated Mesa workflow for $source" >&2; exit 1; }
-        echo "Mesa $current"
-        exit 0
-    fi
     [[ $source == "$upstream-"*".src.rpm" ]]
-    evr=${source#$upstream-}
+    evr=${source#"$upstream"-}
     evr=${evr%.src.rpm}
     [[ $evr =~ ^[0-9]+(\.[0-9]+){1,2}-[0-9]+\.fc(45|46)$ ]]
     url="$api/package?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg"
@@ -44,6 +50,8 @@ check() (
     else
         case $pkg in
             gstreamer*) diff -Z "$here/../gstreamer-${pkg#gstreamer1-plugins-}.sh" worker;;
+            # The signed 3.9-33 producer includes a final empty line.
+            uke-iio-sensor-proxy) { cat "$here/$pkg.base"; echo; } | cmp - worker;;
             *) cmp "$here/$pkg.base" worker;;
         esac
     fi
@@ -84,6 +92,8 @@ check() (
 )
 mode=${1:-preview}
 pids=()
+{ check_mesa || { echo 'Check the dedicated Mesa workflow and tracked inputs.' >&2; exit 1; }; } &
+pids+=("$!")
 bash "$here/../upower/refresh" "$mode" &
 pids+=("$!")
 while read -r n up current revision; do
@@ -94,8 +104,7 @@ gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 0
 gstreamer1-plugins-bad-free gstreamer1-plugins-bad-free 1.28.10-1.fc46 0
 uke-camera-pipewire-source pipewire 1.6.12-1.fc46 1
 uke-pipewire-playback-window pipewire 1.6.12-1.fc46 0
-uke-iio-sensor-proxy iio-sensor-proxy 3.9-3.fc45 30
-uke-mesa mesa-dri-drivers 26.3.2-1.fc46 2
+uke-iio-sensor-proxy iio-sensor-proxy 3.9-3.fc45 33
 PACKAGES
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
