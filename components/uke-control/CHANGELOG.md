@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.121.0 — 2026-12-27
+
+Choose independently whether connecting or removing USB power wakes the tablet display. Both options start off under Sleep & wake in the terminal menu.
+
 ## 3.120.0 — 2026-12-26
 
 Start local HTP inference from any directory, choose automatic or HVX matrix execution and read a single printed label with `uke-htp label IMAGE`. The optional models stay in the desktop account.
