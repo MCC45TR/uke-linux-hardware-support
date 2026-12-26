@@ -41,7 +41,8 @@ narrow screens. Choose a row to see its options. Use Back to return to
 the list or Close to resume shooting. Camera menus stay inside the window.
 
 Drag the strip to center Panorama, Video, Photo, Night or Document.
-Release to select the nearest mode. The strip springs back at either end.
+Swipe briefly for the adjacent mode or drag across several modes.
+You can tap again while the strip moves. Both ends spring back.
 You can also tap a mode or use the arrow keys. In landscape on tablets the shutter sits on the right, between the last capture and the
 camera switch. In portrait these controls sit below the mode strip.
 

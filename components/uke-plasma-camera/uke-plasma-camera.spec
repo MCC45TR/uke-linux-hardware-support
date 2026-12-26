@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.33.0
+Version:       1.33.1
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -73,6 +73,7 @@ Patch58:       0058-integrated-camera-menus.patch
 Patch59:       0059-camera-motion-and-window.patch
 Patch60:       0060-video-recording-output.patch
 Patch61:       0061-kirigami-camera-surfaces-and-mode-strip.patch
+Patch62:       0062-interruptible-mode-selection.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -152,6 +153,10 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.33.1-1
+- Handle short swipes and repeated taps without waiting for the previous scroll.
+- Restore accessible actions in camera settings.
+
 * Sat Dec 26 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.33.0-1
 - Center capture modes after dragging and add elastic end stops.
 - Use Kirigami colors and controls with an optional frosted preview.
