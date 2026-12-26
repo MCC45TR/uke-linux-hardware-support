@@ -1,0 +1,344 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 6f2173c..7deee2d 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,11 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.32.1" date="2026-12-26">
++      <description>
++        <p>Automatic video recording chooses a size the camera and encoder can handle. Failed starts no longer leave empty videos.</p>
++      </description>
++    </release>
+     <release version="1.32.0" date="2026-12-23">
+       <description>
+         <p>Choose in-app window controls and full screen, switch selfie framing with icons, and pull down a photo to return to the camera. Supported tablets can use factory colour and shading data and gyroscope-assisted video stabilization.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index d0af31e..bd7a721 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -884,3 +884,6 @@ msgstr "Fabrika beyaz dengesi (D50)"
+ 
+ msgid "Factory white balance is unavailable."
+ msgstr "Fabrika beyaz dengesi kullanılamıyor."
++
++msgid "This camera cannot record at the selected resolution. Choose a smaller size."
++msgstr "Bu kamera seçili çözünürlükte kayıt yapamıyor. Daha küçük bir boyut seçin."
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index b36dd80..aff453d 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -160,6 +160,7 @@ if(BUILD_TESTING AND NOT ANDROID)
+ 
+     add_executable(plasma-camera-recordingtimeline-test ../tests/recordingtimeline.cpp)
+     target_include_directories(plasma-camera-recordingtimeline-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-recordingtimeline-test PRIVATE Qt::Core)
+     add_test(NAME plasma-camera-recordingtimeline COMMAND plasma-camera-recordingtimeline-test)
+ 
+     add_executable(plasma-camera-barcode-test ../tests/barcode.cpp plasmacamera/barcodescanner.cpp)
+diff --git a/src/plasmacamera/path.h b/src/plasmacamera/path.h
+index ae49123..fb64155 100644
+--- a/src/plasmacamera/path.h
++++ b/src/plasmacamera/path.h
+@@ -8,6 +8,8 @@
+ #include <QStandardPaths>
+ #include <QDir>
+ 
++QString generateFileName(const QDir &dir, const QString &prefix, const QString &extension);
++
+ namespace PlasmaLibcameraUtils {
+     QDir defaultDirectory(QStandardPaths::StandardLocation type);
+     QString generateFileName(const QString &requestedName,
+diff --git a/src/plasmacamera/recordingoutput.h b/src/plasmacamera/recordingoutput.h
+new file mode 100644
+index 0000000..8ac19e9
+--- /dev/null
++++ b/src/plasmacamera/recordingoutput.h
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <QFile>
++#include <QSize>
++#include <sys/stat.h>
++
++inline bool fitsRecordingFrame(QSize frame, QSize output)
++{
++    if (frame.width() < frame.height()) {
++        frame.transpose();
++    }
++    return output.width() >= 128 && output.height() >= 128
++        && output.width() <= 4096 && output.height() <= 4096
++        && output.width() * output.height() <= 9437184
++        && output.width() <= frame.width() && output.height() <= frame.height();
++}
++
++// The recorder writes through the exclusively created file. A path alone
++// cannot establish ownership, even when the new occupant is also empty.
++inline bool finishRecordingFile(QFile &file)
++{
++    if (!file.isOpen()) {
++        return false;
++    }
++    const bool flushed = file.flush();
++    struct stat opened{}, named{};
++    const bool same = fstat(file.handle(), &opened) == 0 && S_ISREG(opened.st_mode)
++        && lstat(QFile::encodeName(file.fileName()).constData(), &named) == 0
++        && named.st_dev == opened.st_dev && named.st_ino == opened.st_ino;
++    if (same && flushed && named.st_size == 0) {
++        file.remove();
++        return false;
++    }
++    file.close();
++    return same && flushed && named.st_size > 0;
++}
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 8f1a7d8..9f1859e 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include "camerasettings.h"
+ #include "plasmacamera/framing.h"
++#include "plasmacamera/recordingoutput.h"
++#include "plasmacamera/path.h"
+ #include "plasmacamera/videomic.h"
+ #include "plasmacamera/insetvideo.h"
+ #include "plasmacamera/stillwriter.h"
+@@ -348,11 +350,9 @@ QList<int> PlasmaCameraManager::availableVideoRates() const
+ QList<int> PlasmaCameraManager::availableVideoResolutions() const
+ {
+     QList<int> resolutions{ResolutionAuto};
+-    const int width = std::max(m_framingSize.width(), m_framingSize.height());
+-    const int height = std::min(m_framingSize.width(), m_framingSize.height());
+     for (const auto resolution : {Resolution540p, Resolution720p, Resolution1080p, Resolution1440p, Resolution2160p}) {
+         const QSize output = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size();
+-        if (width >= output.width() && height >= output.height()) {
++        if (fitsRecordingFrame(m_framingSize, output)) {
+             resolutions.append(resolution);
+         }
+     }
+@@ -361,7 +361,11 @@ QList<int> PlasmaCameraManager::availableVideoResolutions() const
+ 
+ QList<int> PlasmaCameraManager::videoRatesForResolution(int resolution) const
+ {
+-    if (!availableVideoResolutions().contains(resolution)) {
++    const auto choices = availableVideoResolutions();
++    if (resolution == ResolutionAuto) {
++        resolution = choices.last();
++    }
++    if (!choices.contains(resolution) || resolution == ResolutionAuto) {
+         return {};
+     }
+     auto rates = availableVideoRates();
+@@ -410,7 +414,12 @@ void PlasmaCameraManager::startRecordingVideo()
+         || (m_plasmaCamera->insetEnabled() && !m_plasmaCamera->insetReady())) {
+         return;
+     }
+-    const auto resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
++    const auto choices = availableVideoResolutions();
++    const auto resolution = m_videoResolution == ResolutionAuto ? static_cast<Resolution>(choices.last()) : m_videoResolution;
++    if (resolution == ResolutionAuto || !choices.contains(resolution)) {
++        setError(0, NotSupportedFeatureError, i18n("This camera cannot record at the selected resolution. Choose a smaller size."));
++        return;
++    }
+     const auto rates = videoRatesForResolution(resolution);
+     if (rates.isEmpty()) {
+         setError(0, NotSupportedFeatureError, i18n("The selected camera has no available video frame rates."));
+@@ -430,6 +439,13 @@ void PlasmaCameraManager::startRecordingVideo()
+         }
+         m_activeRecordingFps = *measured;
+     }
++    const auto directory = PlasmaLibcameraUtils::defaultDirectory(QStandardPaths::MoviesLocation);
++    m_recordingFile.setFileName(generateFileName(directory, QStringLiteral("video_"), QStringLiteral("mp4")));
++    if (!m_recordingFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
++        setError(0, ResourceError, m_recordingFile.errorString());
++        return;
++    }
++    m_recorder->setOutputDevice(&m_recordingFile);
+     m_videoFrameTimer.setInterval(qRound(1000.0f / m_activeRecordingFps));
+     updateRecorderSettings();
+     m_recorder->setVideoFrameRate(m_recordingSlowMotion ? m_activeRecordingFps / 2 : m_activeRecordingFps);
+@@ -444,11 +460,6 @@ void PlasmaCameraManager::startRecordingVideo()
+     m_recordingTimeline = {};
+     m_lastVideoTimestamp = -1;
+     m_recordingFrameSize = m_recorder->videoResolution();
+-    if (m_recordingFrameSize.isEmpty()) {
+-        m_recordingFrameSize = m_videoFrame.size();
+-    } else if (m_videoFrame.size().height() > m_videoFrame.size().width()) {
+-        m_recordingFrameSize.transpose();
+-    }
+     m_recordingClock.start();
+ 
+     // Set the correct rotation metadata prior to recording
+@@ -458,6 +469,21 @@ void PlasmaCameraManager::startRecordingVideo()
+     m_recorder->setMetaData(metaData);
+ 
+     m_recorder->record();
++    if (m_recorder->recorderState() == QMediaRecorder::StoppedState) {
++        finishRecording();
++    }
++}
++
++void PlasmaCameraManager::finishRecording()
++{
++    if (!m_recordingFile.isOpen() || m_recorder->recorderState() != QMediaRecorder::StoppedState) {
++        return;
++    }
++    m_recorder->setOutputDevice(nullptr);
++    if (finishRecordingFile(m_recordingFile) && isSavingVideo() && m_recorder->error() == QMediaRecorder::NoError) {
++        ++m_recentRevision;
++        rememberCapture(m_recordingFile.fileName());
++    }
+ }
+ 
+ void PlasmaCameraManager::stopRecordingVideo()
+@@ -612,6 +638,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+ 
+     connect(recorder, &QMediaRecorder::errorOccurred, this, [this](QMediaRecorder::Error error, const QString &errorString) {
+         qDebug() << "Recording error:" << error << errorString;
++        finishRecording();
+         setError(0, Error::ResourceError, errorString);
+     });
+ 
+@@ -660,10 +687,7 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+ 
+         // Once the recorder changes to any state, it no longer is saving video
+         // - Saving video happens in the gap between calling m_recorder->stop() and stopping state
+-        if (isSavingVideo() && m_recorder->recorderState() == QMediaRecorder::StoppedState && m_recorder->error() == QMediaRecorder::NoError) {
+-            ++m_recentRevision;
+-            rememberCapture(m_recorder->actualLocation().toLocalFile());
+-        }
++        finishRecording();
+         setIsSavingVideo(false);
+ 
+         Q_EMIT isRecordingVideoChanged();
+@@ -722,8 +746,13 @@ void PlasmaCameraManager::updateRecorderSettings()
+     }
+ 
+     // Set the resolution
+-    const Resolution resolution = availableVideoResolutions().contains(m_videoResolution) ? m_videoResolution : ResolutionAuto;
+-    m_recorder->setVideoResolution(cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size());
++    const auto choices = availableVideoResolutions();
++    const Resolution resolution = m_videoResolution == ResolutionAuto ? static_cast<Resolution>(choices.last()) : m_videoResolution;
++    QSize size = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size();
++    if (m_videoFrame.height() > m_videoFrame.width()) {
++        size.transpose();
++    }
++    m_recorder->setVideoResolution(size);
+ 
+     // Set the frame rate (let recorder decide)
+     // m_recorder->setVideoFrameRate(m_videoRecordingFps);
+@@ -1120,13 +1149,15 @@ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+     m_previousMotionSample = sample;
+     m_videoShift.setX(std::clamp(m_videoShift.x(), -0.045, 0.045));
+     m_videoShift.setY(std::clamp(m_videoShift.y(), -0.045, 0.045));
+-    const QRect crop(qRound((0.05 + m_videoShift.x()) * image.width()), qRound((0.05 + m_videoShift.y()) * image.height()),
+-                     qRound(0.9 * image.width()), qRound(0.9 * image.height()));
++    const QSize view = m_recordingFrameSize.scaled(image.size(), Qt::KeepAspectRatio);
++    const QRectF crop((image.width() - view.width()) / 2 + (0.05 + m_videoShift.x()) * view.width(),
++                      (image.height() - view.height()) / 2 + (0.05 + m_videoShift.y()) * view.height(),
++                      0.9 * view.width(), 0.9 * view.height());
+     QImage stabilized(m_recordingFrameSize, QImage::Format_RGB32);
+     stabilized.setColorSpace(image.colorSpace());
+     QPainter painter(&stabilized);
+     painter.setRenderHint(QPainter::SmoothPixmapTransform);
+-    painter.drawImage(stabilized.rect(), image, crop);
++    painter.drawImage(QRectF(stabilized.rect()), image, crop);
+     painter.end();
+     m_stabilizedFrame = stabilized;
+     return stabilized;
+@@ -1152,8 +1183,21 @@ void PlasmaCameraManager::processVideoFrame()
+     }
+     QVideoFrame recordingFrame = m_videoFrame;
+     if (m_videoStabilization || m_recordingWithInset || recordingFrame.size() != m_recordingFrameSize) {
+-        QImage image = m_videoStabilization ? stabilizeVideoFrame(m_currentFrame)
+-            : m_currentFrame.scaled(m_recordingFrameSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
++        QImage image;
++        if (m_videoStabilization) {
++            image = stabilizeVideoFrame(m_currentFrame);
++        } else if (m_currentFrame.size() == m_recordingFrameSize) {
++            image = m_currentFrame;
++        } else {
++            image = QImage(m_recordingFrameSize, QImage::Format_RGB32);
++            image.setColorSpace(m_currentFrame.colorSpace());
++            QPainter painter(&image);
++            painter.setRenderHint(QPainter::SmoothPixmapTransform);
++            const auto view = m_recordingFrameSize.scaled(m_currentFrame.size(), Qt::KeepAspectRatio);
++            const QRect crop((m_currentFrame.width() - view.width()) / 2, (m_currentFrame.height() - view.height()) / 2,
++                             view.width(), view.height());
++            painter.drawImage(image.rect(), m_currentFrame, crop);
++        }
+         if (m_recordingWithInset) {
+             if (!m_insetClock.isValid() || m_insetClock.elapsed() >= 600) {
+                 QMetaObject::invokeMethod(this, [this]() {
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 551d0fc..aad1488 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -7,6 +7,7 @@
+ #include <KAboutData>
+ #include <QElapsedTimer>
+ #include <QImage>
++#include <QFile>
+ #include <QThreadPool>
+ #include <QTransform>
+ #include <QOrientationSensor>
+@@ -389,6 +390,8 @@ private:
+     int m_captureDisplayRotation = 0;
+     bool m_frameRecorded = false;
+ 
++    QFile m_recordingFile;
++    void finishRecording();
+     QMediaCaptureSession m_session;
+     QTimer m_videoFrameTimer;
+     QMediaFormat m_format;
+diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
+index 8561257..e899255 100644
+--- a/tests/recordingtimeline.cpp
++++ b/tests/recordingtimeline.cpp
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "plasmacamera/recordingtimeline.h"
++#include "plasmacamera/recordingoutput.h"
++#include <QTemporaryDir>
+ #include "plasmacamera/videomic.h"
+ 
+ #include <cstdio>
+@@ -16,6 +18,33 @@ static void check(bool condition, const char *message)
+ 
+ int main()
+ {
++    const auto automatic = [](QSize frame) {
++        for (auto size : {QSize(3840, 2160), QSize(2560, 1440), QSize(1920, 1080), QSize(1280, 720), QSize(960, 540)}) {
++            if (fitsRecordingFrame(frame, size)) {
++                return size;
++            }
++        }
++        return QSize{};
++    };
++    check(automatic({4208, 3120}) == QSize(3840, 2160), "Rear auto");
++    check(automatic({3272, 2460}) == QSize(2560, 1440), "Front auto");
++    check(automatic({1080, 1920}) == QSize(1920, 1080), "Portrait");
++    check(automatic({640, 480}).isEmpty(), "No suitable size");
++    check(!fitsRecordingFrame({4208, 3120}, {4208, 3120}), "Encoder width");
++    check(!fitsRecordingFrame({4096, 4096}, {4096, 4096}), "Encoder area");
++    QTemporaryDir dir;
++    check(dir.isValid(), "Temporary directory");
++    const auto path = dir.filePath(QStringLiteral("video_0014.mp4"));
++    QFile file(path);
++    const auto create = QIODevice::NewOnly | QIODevice::WriteOnly;
++    check(file.open(create) && !finishRecordingFile(file) && !file.exists(), "Empty attempt");
++    check(file.open(create) && file.write("mp4") == 3 && finishRecordingFile(file) && file.size() == 3, "Nonempty attempt");
++    check(!file.open(create) && !finishRecordingFile(file) && file.size() == 3, "Existing file");
++    file.setFileName(dir.filePath(QStringLiteral("video_0015.mp4")));
++    check(file.open(create), "Second recording");
++    QFile replacement(file.fileName());
++    check(QFile::rename(file.fileName(), dir.filePath(QStringLiteral("moved"))) && replacement.open(create), "Replace path");
++    check(!finishRecordingFile(file) && replacement.exists(), "Unrelated empty replacement");
+     const auto array = "alsa_input.platform-sound.HiFi";
+     check(videoMicrophone(array, array, true) == "uke.video.front.alsa_input.platform-sound.HiFi", "Front pairing");
+     check(videoMicrophone(array, array, false) == "uke.video.rear.alsa_input.platform-sound.HiFi", "Rear pairing");
