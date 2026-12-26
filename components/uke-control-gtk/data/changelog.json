@@ -74,6 +74,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control GTK 2.1.0",
+      "date": "2026-12-26",
+      "summary": "Customize the startup screen",
+      "changes": [
+        "Preview Plymouth settings, check the last system update and request a confirmed restart into Recovery or Fastboot."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.82.1",
       "date": "2026-12-16",
       "summary": "Plasma panel resizing",

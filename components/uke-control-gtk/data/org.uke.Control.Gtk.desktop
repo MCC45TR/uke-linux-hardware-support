@@ -9,3 +9,10 @@ Categories=GTK;Settings;HardwareSettings;
 Keywords=Battery;Charging;Display;USB;Sensors;Uke;
 StartupNotify=true
 DBusActivatable=false
+Actions=Splash;
+
+[Desktop Action Splash]
+Name=Startup screen and last update
+Name[tr]=Açılış ekranı ve son güncelleme
+Exec=uke-control-gtk --start splash
+Icon=system-reboot

@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 2.0.1 is written in Rust with GTK 4 and libadwaita. The package is
+Uke Control GTK 2.1.0 is written in Rust with GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
@@ -91,3 +91,12 @@ Run with `--read-only` to block changes. For a device-free rehearsal use
 `--fixture ../uke-control/tests/fixtures/tui.json`. The simulation disables
 all external tools. Review and terminal launch do not establish that the
 device accepted an operation.
+
+## Startup screen
+
+Open **System and updates → Startup screen** or run
+`uke-control-gtk --start splash`. Check the last system update and
+preview the system-wide Plymouth preferences. Saving requires authorization.
+The early startup screen changes when a new boot image includes these
+preferences. Saving leaves both boot slots untouched. Recovery and bootloader
+Fastboot require a separate confirmation and a supported Uke reboot helper.

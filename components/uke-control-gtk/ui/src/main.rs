@@ -14,6 +14,7 @@ mod limits;
 #[path = "../../native/src/live_floor.rs"]
 mod live_floor;
 mod refresh;
+mod splash;
 use adw::{glib, gtk, prelude::*};
 use serde_json::Value;
 use std::io::Read;

@@ -286,6 +286,9 @@ impl View {
         heading(&body, name, summary);
         let fixture = self.client.mode == Mode::Fixture;
         let restricted = self.client.mode != Mode::Live;
+        if n == 10 {
+            splash::append(&body, window.upcast_ref(), fixture, restricted, self.pending.clone());
+        }
         if n == 0 {
             let card = adw::ActionRow::builder()
                 .title(tr("Device status", "Cihaz durumu"))
@@ -814,6 +817,7 @@ fn window(app: &adw::Application, client: Rc<Client>, start: Option<&str>) -> Rc
     });
     let section = start
         .map(|id| {
+            if id == "splash" { return 10; }
             view.client
                 .sections
                 .iter()
@@ -823,7 +827,7 @@ fn window(app: &adw::Application, client: Rc<Client>, start: Option<&str>) -> Rc
         .unwrap_or(0);
     sidebar.select_row(sidebar.row_at_index(section as i32).as_ref());
     view.section.set(section);
-    if let Some(id) = start {
+    if let Some(id) = start.filter(|id| *id != "splash") {
         view.open(id, false)
     } else {
         view.section(section)
@@ -838,7 +842,7 @@ pub(super) fn run(
     smoke: bool,
 ) -> Result<u8, String> {
     let client = Rc::new(Client::new(path, read_only)?);
-    if let Some(id) = &start {
+    if let Some(id) = start.as_deref().filter(|id| *id != "splash") {
         client.catalog.action(id)?;
     }
     let app = adw::Application::builder()
