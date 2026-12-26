@@ -147,13 +147,35 @@ uses the bounded org.uke.control.tui-fixture.v1 file, never falls through to rea
 queries and blocks all real mutations, native settings launches and handoffs.
 Read-only mode independently refuses writes. Control characters remain escaped.
 
+## Release history and translations
+
+Open **System and updates → What’s new** to search titles, changes, dates and
+version numbers. The application shows the latest twelve entries first.
+Select **Show older releases** for the next twelve. Search covers the full
+history and both the original and translated text. Kernel changes are grouped
+by base-version transition.
+
+The [release feed](https://raw.githubusercontent.com/MCC45TR/uke-linux-hardware-support/control-changelog/uke-control-qt/changelog/index.json)
+uses the same schema as [the bundled history](changelog/index.json).
+Uke Control loads its bundled copy first. For each section it accepts online
+data only if it covers the bundled versions and starts at least as recently.
+The reader accepts up to 128 KiB, 512 application entries, 32 kernel
+transitions and 64 changes per entry.
+
+The application and Plasma widget follow the desktop language. Translation
+coverage varies by language. Some messages use machine translation. Missing
+messages use the normal KDE language fallback. Release titles and changes use
+the KI18n context `release note`. Keep product names, version numbers, units,
+command arguments and numbered substitutions intact when translating.
+
 ## Packaging and validation
 
 On POCO Pad X1, compile through COPR and install the signed application
 through DNF. The RPM requires the matched Control frontend capabilities and
 original Fedora Qt/KDE packages, including Kirigami Addons 1.9 or newer for the
-native file/folder delegates. Turkish messages use the application's KI18n
-translation domain.
+native file/folder delegates. The existing RPM contains the application, widget
+and three Plasma Setup catalogs. Run `bash tests/check-languages.sh` with GNU
+gettext and jq to validate the catalogs before packaging.
 
 The build-time suites cover every catalog guide, all topics, typed validation,
 discrete controls, history ordering/gaps, zero/negative/unknown values, review

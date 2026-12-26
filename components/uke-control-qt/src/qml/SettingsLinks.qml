@@ -33,7 +33,15 @@ ColumnLayout {
                 required property var modelData
                 objectName: links.prefix + modelData.key
                 text: modelData.title
-                description: links.showPath ? modelData.path : modelData.description
+                description: {
+                    if (links.showPath) return modelData.path
+                    if (modelData.id === "waydroid") {
+                        const state = backend.waydroid.state || {}
+                        if (state.ready && state.kernel_ready)
+                            return i18n("Open Android applications with Waydroid.")
+                    }
+                    return modelData.description
+                }
                 icon.name: themeIcons.names[modelData.icon] || modelData.icon
                 Accessible.name: text
                 Accessible.description: description

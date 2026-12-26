@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "USB एक्सेसरीज़ को डिस्कनेक्ट करें तथा पहलेUSBसीरियल सत्रों को रोकें."
+
+msgid "Check the external display and keyboard mode."
+msgstr "बाहरी डिस्प्ले तथा कुंजीपट मोड जाँचें."
+
+msgid "Could not confirm the change."
+msgstr "परिवर्तन की पुष्टि नहीं कर सका."
+
+msgid "Charge limits"
+msgstr "बैटरी चार्ज सीमा"
+
+msgid "Apply charge limits"
+msgstr "बैटरी चार्जिंग सीमा लागू करें"
+
+msgid "Turbo charging"
+msgstr "टर्बो बैटरी चार्जिंग"
+
+msgid "Fast charging"
+msgstr "बैटरी चार्जिंग"
+
+msgid "Standard charging"
+msgstr "सामान्य बैटरी चार्जिंग"
+
+msgid "Trickle charging"
+msgstr "कम- वर्तमान बैटरी चार्जिंग"
+
+msgid "Charging speed unknown"
+msgstr "बैटरी चार्जिंग गति अज्ञात है"
+
+msgid "Fully charged"
+msgstr "पूर्णतया चार्ज"
+
+msgid "On battery"
+msgstr "बैटरी पर"
+
+msgid "Not charging"
+msgstr "चार्ज नहीं हो रहा है"
+
+msgid "Charging mode unavailable"
+msgstr "बैटरी चार्जिंग मोड उपलब्ध नहीं है"
+
+msgid "Start at %1"
+msgstr "%1 पर प्रारंभ करें"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "%1 पर रोकें"
+
+msgid "Night charging"
+msgstr "रात के समय बैटरी चार्जिंग"
+
+msgid "Finish charging by"
+msgstr "चार्जिंग को इस द्वारा समाप्त करें"
+
+msgid "Set a manual finish time"
+msgstr "मेनुअल समाप्ति समय सेट करें"
+
+msgid "Hour"
+msgstr "घंटे"
+
+msgid "Minute"
+msgstr "मिनट"
+
+msgid "Use this time"
+msgstr "इस समय का प्रयोग करें"
+
+msgid "Use alarm"
+msgstr "अलार्म इस्तेमाल करें"
+
+msgid "Learn"
+msgstr "सीखें"
+
+msgid "Target time %1"
+msgstr "लक्ष्य समय %1"
+
+msgid "Uses your charging history."
+msgstr "चार्जिंग इतिहास का उपयोग करता है."
+
+msgid "Next alarm %1"
+msgstr "अगला अलार्म %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "अगले 12 घंटों में कोई अलार्म नहीं. चार्जिंग इतिहास का उपयोग कर रहा है."
+
+msgid "Flashlight"
+msgstr "फ्लैश"
+
+msgid "Off"
+msgstr "बंद"
+
+msgid "Low"
+msgstr "कम"
+
+msgid "High"
+msgstr "उच्च"
+
+msgid "Automatic rotation"
+msgstr "स्वचालित घुमाना"
+
+msgid "Only in tablet mode"
+msgstr "टैबलेट मोड में सिर्फ"
+
+msgid "Automatic brightness"
+msgstr "स्वचालित चमकीलापन"
+
+msgid "Dim"
+msgstr "कोई नहीं"
+
+msgid "Normal"
+msgstr "सामान्य"
+
+msgid "Bright"
+msgstr "चमकीला"
+
+msgid "Automatic brightness profile"
+msgstr "स्वचालित चमकीलापन प्रोफ़ाइल"
+
+msgid "Another brightness change is pending."
+msgstr "इसका एक और रूप वायुमण्डलीय परिवर्तन है।"
+
+msgid "Brightness profiles are unavailable."
+msgstr "चमकीलापन प्रोफ़ाइल उपलब्ध नहीं है."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "वातावरणीय प्रकाश के लिए श्वेत संतुलन समायोजित करें"
+
+msgid "True Tone strength"
+msgstr "True Tone घनत्व"
+
+msgid "Cool"
+msgstr "ठंडा"
+
+msgid "Manual warmth"
+msgstr "मैनुअल गर्मी"
+
+msgid "Warm"
+msgstr "गर्म"
+
+msgid "Reset warmth"
+msgstr "तापमान रीसेट करें"
+
+msgid "Wet touch filter"
+msgstr "गीला टच फ़िल्टर"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "अनुपलब्ध"
+
+msgid "Variable refresh rate"
+msgstr "वेरिएबल ताज़ा करने की दर"
+
+msgid "Automatic"
+msgstr "स्वचालित"
+
+msgid "Always"
+msgstr "हमेशा"
+
+msgid "Minimum VRR"
+msgstr "न्यूनतमVRR"
+
+msgid "Live change unavailable"
+msgstr "लाइव परिवर्तन उपलब्ध नहीं"
+
+msgid "Minimum VRR in Hz"
+msgstr "न्यूनतम VRR Hz में"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB डाटा"
+
+msgid "When off, USB only charges the tablet."
+msgstr "जब बंद हो जाता है, USB केवल टैबलेट को चार्ज करता है।"
+
+msgid "Block new USB devices when locked"
+msgstr "स्क्रीन लॉक होने पर नए USB उपकरणों को रोकें"
+
+msgid "USB serial (developer)"
+msgstr "USB सीरियल (डेवलपर)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "सीरियल सत्र शुरू करने के लिए USB डिवाइस मोड में कंप्यूटर जोड़ें।"
+
+msgid "Disconnect Miracast"
+msgstr "डिस्कनेक्टMiracast"
+
+msgid "Stop searching"
+msgstr "खोज रोकें"
+
+msgid "Find Miracast displays"
+msgstr "Miracast डिस्प्ले ढूंढें"
+
+msgid "Searching for displays…"
+msgstr "डिस्प्ले के लिए खोज रहा है…"
+
+msgid "Send desktop"
+msgstr "डेस्कटॉप भेजें"
+
+msgid "Send media"
+msgstr "मीडिया भेजें"
+
+msgid "Extend desktop"
+msgstr "डेस्कटॉप विस्तारित करें"
+
+msgid "Share a player window and system audio"
+msgstr "प्लेयर विंडो तथा तंत्र ऑडियो साझा करें"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "एक प्रदर्शक चुनें, फिर स्थानीय ऑडियो या वीडियो फ़ाइल."
+
+msgid "Use tablet screen as keyboard"
+msgstr "कुंजीपटल के रूप में टैबलेट स्क्रीन का प्रयोग करें"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "अपना काम सहेजें और Plasma से साइन आउट करें। कीबोर्ड और टचपैड की नई सेटिंग इस्तेमाल करने के लिए फिर से साइन इन करें।"
+
+msgid "Disable fast cores during sleep"
+msgstr "स्लीप के दौरान तेज कोर अक्षम करें"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo · कुंजीपटल कनेक्टेड है"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen कनेक्टेड"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "चार्जिंग, फ्लैशलाइट, डिस्प्ले तथाUSB"

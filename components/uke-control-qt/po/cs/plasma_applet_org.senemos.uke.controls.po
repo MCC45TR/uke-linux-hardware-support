@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Nejprve odpojte příslušenství USB a zastavte sériové relace USB."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Zkontrolujte režim externího displeje a klávesnice."
+
+msgid "Could not confirm the change."
+msgstr "Změnu nelze potvrdit."
+
+msgid "Charge limits"
+msgstr "Limity nabíjení baterie"
+
+msgid "Apply charge limits"
+msgstr "Použití limitů nabíjení baterie"
+
+msgid "Turbo charging"
+msgstr "Turbo nabíjení baterie"
+
+msgid "Fast charging"
+msgstr "Rychlé nabíjení baterie"
+
+msgid "Standard charging"
+msgstr "Normální nabíjení baterie"
+
+msgid "Trickle charging"
+msgstr "Nízkoproudové nabíjení baterie"
+
+msgid "Charging speed unknown"
+msgstr "Rychlost nabíjení baterie není známa"
+
+msgid "Fully charged"
+msgstr "Plně nabitá"
+
+msgid "On battery"
+msgstr "Na baterii"
+
+msgid "Not charging"
+msgstr "Nenabíjí se"
+
+msgid "Charging mode unavailable"
+msgstr "Režim nabíjení baterie není k dispozici"
+
+msgid "Start at %1"
+msgstr "Začít na %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Zastavit na %1"
+
+msgid "Night charging"
+msgstr "Noční nabíjení baterie"
+
+msgid "Finish charging by"
+msgstr "Dokončete nabíjení"
+
+msgid "Set a manual finish time"
+msgstr "Nastavení ručního času ukončení"
+
+msgid "Hour"
+msgstr "Hodina"
+
+msgid "Minute"
+msgstr "Minuta"
+
+msgid "Use this time"
+msgstr "Využijte tento čas"
+
+msgid "Use alarm"
+msgstr "Použít alarm"
+
+msgid "Learn"
+msgstr "Učte se"
+
+msgid "Target time %1"
+msgstr "Cílový čas %1"
+
+msgid "Uses your charging history."
+msgstr "Používá historii nabíjení."
+
+msgid "Next alarm %1"
+msgstr "Další alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Žádný alarm v příštích 12 hodinách. Použití historie nabíjení."
+
+msgid "Flashlight"
+msgstr "Svítilna"
+
+msgid "Off"
+msgstr "Vypnuto"
+
+msgid "Low"
+msgstr "Nízká"
+
+msgid "High"
+msgstr "Vysoká"
+
+msgid "Automatic rotation"
+msgstr "Automatické otáčení"
+
+msgid "Only in tablet mode"
+msgstr "Pouze v režimu tabletu"
+
+msgid "Automatic brightness"
+msgstr "Automatická regulace jasu"
+
+msgid "Dim"
+msgstr "Žádný"
+
+msgid "Normal"
+msgstr "Normální"
+
+msgid "Bright"
+msgstr "Bright"
+
+msgid "Automatic brightness profile"
+msgstr "Automatický profil jasu"
+
+msgid "Another brightness change is pending."
+msgstr "Další změna jasu je v přípravě."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Profily jasu nejsou k dispozici."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Nastavení vyvážení bílé podle okolního světla"
+
+msgid "True Tone strength"
+msgstr "Síla True Tone"
+
+msgid "Cool"
+msgstr "Cool"
+
+msgid "Manual warmth"
+msgstr "Manuální teplo"
+
+msgid "Warm"
+msgstr "Teplo"
+
+msgid "Reset warmth"
+msgstr "Resetovat teplo"
+
+msgid "Wet touch filter"
+msgstr "Mokrý dotykový filtr"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Nedostupný"
+
+msgid "Variable refresh rate"
+msgstr "Variabilní obnovovací frekvence"
+
+msgid "Automatic"
+msgstr "Automaticky"
+
+msgid "Always"
+msgstr "Vždy"
+
+msgid "Minimum VRR"
+msgstr "Minimální VRR"
+
+msgid "Live change unavailable"
+msgstr "Živá změna není k dispozici"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minimální VRR v Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB datový kabel"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Když je vypnuto, USB pouze nabíjí tablet."
+
+msgid "Block new USB devices when locked"
+msgstr "Blokovat nová USB zařízení při zamknutí"
+
+msgid "USB serial (developer)"
+msgstr "USB sériový (vývojář)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Připojte počítač v režimu USB zařízení pro zahájení sériové relace."
+
+msgid "Disconnect Miracast"
+msgstr "Odpojení zařízení Miracast"
+
+msgid "Stop searching"
+msgstr "Přestaň hledat"
+
+msgid "Find Miracast displays"
+msgstr "Vyhledat displeje Miracast"
+
+msgid "Searching for displays…"
+msgstr "Hledání displejů…"
+
+msgid "Send desktop"
+msgstr "Odeslat plochu"
+
+msgid "Send media"
+msgstr "Odeslat média"
+
+msgid "Extend desktop"
+msgstr "Rozšíření plochy"
+
+msgid "Share a player window and system audio"
+msgstr "Sdílení okna přehrávače a zvuku systému"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Vyberte displej a poté místní zvukový nebo video soubor."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Použití obrazovky tabletu jako klávesnice"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Uložte svou práci a odhlaste se z Plasma. Přihlaste se opět, abyste mohli používat aktualizovanou klávesnici a touchpad."
+
+msgid "Disable fast cores during sleep"
+msgstr "Zakázat rychlá jádra během spánku"
+
+msgid "Pogo keyboard connected"
+msgstr "Připojení klávesnice Pogo"
+
+msgid "Focus Pen connected"
+msgstr "Připojení Focus Pen"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Nabíjení, svítilna, displej a USB"

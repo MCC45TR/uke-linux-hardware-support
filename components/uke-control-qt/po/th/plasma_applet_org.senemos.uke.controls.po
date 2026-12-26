@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "ถอดอุปกรณ์ USB และหยุดการใช้งาน USB ก่อน"
+
+msgid "Check the external display and keyboard mode."
+msgstr "ตรวจสอบโหมดการแสดงผลและคีย์บอร์ดภายนอก"
+
+msgid "Could not confirm the change."
+msgstr "ไม่สามารถยืนยันการเปลี่ยนแปลงได้"
+
+msgid "Charge limits"
+msgstr "ค่าจำกัดการชาร์จแบตเตอรี่"
+
+msgid "Apply charge limits"
+msgstr "ปรับใช้การจำกัดการชาร์จแบตเตอรี่"
+
+msgid "Turbo charging"
+msgstr "กำลังชาร์จแบตเตอรี่"
+
+msgid "Fast charging"
+msgstr "ชาร์ตแบตเตอรี่เร็ว"
+
+msgid "Standard charging"
+msgstr "กำลังชาร์จแบตเตอรี่ปกติ"
+
+msgid "Trickle charging"
+msgstr "กำลังชาร์จแบตเตอรี่ที่กำลังทำงานต่ำ"
+
+msgid "Charging speed unknown"
+msgstr "ไม่รู้ว่ากำลังชาร์จแบตเตอรี่อยู่หรือไม่"
+
+msgid "Fully charged"
+msgstr "ชาร์ตเต็ม"
+
+msgid "On battery"
+msgstr "ใช้แบตเตอรี่"
+
+msgid "Not charging"
+msgstr "ยังไม่ชาร์จ"
+
+msgid "Charging mode unavailable"
+msgstr "โหมดการชาร์จแบตเตอรี่ไม่สามารถใช้ได้"
+
+msgid "Start at %1"
+msgstr "เริ่มที่ %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "หยุดที่ %1"
+
+msgid "Night charging"
+msgstr "ชาร์จแบตเตอรี่ในเวลากลางคืน"
+
+msgid "Finish charging by"
+msgstr "เสร็จสิ้นการชาร์จภายใน"
+
+msgid "Set a manual finish time"
+msgstr "ตั้งค่าเวลาจบโดยอัตโนมัติ"
+
+msgid "Hour"
+msgstr "ชั่วโมง"
+
+msgid "Minute"
+msgstr "นาที"
+
+msgid "Use this time"
+msgstr "ใช้เวลานี้"
+
+msgid "Use alarm"
+msgstr "ใช้การแจ้งเตือน"
+
+msgid "Learn"
+msgstr "เรียนรู้"
+
+msgid "Target time %1"
+msgstr "เวลาเป้าหมาย %1"
+
+msgid "Uses your charging history."
+msgstr "ใช้ประวัติการชาร์จของคุณ"
+
+msgid "Next alarm %1"
+msgstr "แจ้งเตือนต่อไป %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "ไม่มีสัญญาณเตือนใน 12 ชั่วโมงข้างหน้า ใช้ประวัติการชาร์จ"
+
+msgid "Flashlight"
+msgstr "กระพริบไฟ"
+
+msgid "Off"
+msgstr "ปิด"
+
+msgid "Low"
+msgstr "ระดับต่ำ"
+
+msgid "High"
+msgstr "สูง"
+
+msgid "Automatic rotation"
+msgstr "หมุนอัตโนมัติ"
+
+msgid "Only in tablet mode"
+msgstr "ในโหมดแท็บเล็ตเท่านั้น"
+
+msgid "Automatic brightness"
+msgstr "ปรับความสว่างอัตโนมัติ"
+
+msgid "Dim"
+msgstr "ไม่มี"
+
+msgid "Normal"
+msgstr "ปกติ"
+
+msgid "Bright"
+msgstr "สว่าง"
+
+msgid "Automatic brightness profile"
+msgstr "โพรไฟล์ความสว่างอัตโนมัติ"
+
+msgid "Another brightness change is pending."
+msgstr "กำลังรอการเปลี่ยนแปลงความสว่างอีกครั้ง"
+
+msgid "Brightness profiles are unavailable."
+msgstr "ไม่สามารถใช้โปรไฟล์ความสว่างได้"
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "ปรับสมดุลสีขาวให้เหมาะสมกับแสงรอบตัว"
+
+msgid "True Tone strength"
+msgstr "ความเข้ม True Tone"
+
+msgid "Cool"
+msgstr "เยี่ยม"
+
+msgid "Manual warmth"
+msgstr "ปรับความร้อนเอง"
+
+msgid "Warm"
+msgstr "ร้อน"
+
+msgid "Reset warmth"
+msgstr "ตั้งค่าความร้อนใหม่"
+
+msgid "Wet touch filter"
+msgstr "ตัวกรองการสัมผัสแบบชุ่มชื้น"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "ไม่มี"
+
+msgid "Variable refresh rate"
+msgstr "อัตราการปรับปรุงที่แปรผันได้"
+
+msgid "Automatic"
+msgstr "ปรับแต่งอัตโนมัติ"
+
+msgid "Always"
+msgstr "ทุกเมื่อ"
+
+msgid "Minimum VRR"
+msgstr "ค่า VRR น้อยสุด"
+
+msgid "Live change unavailable"
+msgstr "ไม่มีการเปลี่ยนแปลงสด"
+
+msgid "Minimum VRR in Hz"
+msgstr "จำนวนน้อยสุดVRR ในHz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "ข้อมูล USB"
+
+msgid "When off, USB only charges the tablet."
+msgstr "เมื่อปิด USB เพียงชาร์จแท็บเล็ต"
+
+msgid "Block new USB devices when locked"
+msgstr "บล็อกอุปกรณ์ USB ใหม่เมื่อล็อค"
+
+msgid "USB serial (developer)"
+msgstr "ช่องเชื่อมต่อ USB แบบต่อเนื่อง (ผู้พัฒนา)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "เชื่อมต่อคอมพิวเตอร์ในโหมดอุปกรณ์ USB เพื่อเริ่มวาระงานแบบต่อเนื่อง"
+
+msgid "Disconnect Miracast"
+msgstr "ยกเลิกการเชื่อมต่อ Miracast"
+
+msgid "Stop searching"
+msgstr "หยุดค้นหา"
+
+msgid "Find Miracast displays"
+msgstr "ค้นหาจอภาพ Miracast"
+
+msgid "Searching for displays…"
+msgstr "กำลังค้นหาตัวแสดงผล…"
+
+msgid "Send desktop"
+msgstr "ส่งพื้นที่ทำงาน"
+
+msgid "Send media"
+msgstr "ส่งสื่อ"
+
+msgid "Extend desktop"
+msgstr "ขยายพื้นที่ทำงาน"
+
+msgid "Share a player window and system audio"
+msgstr "แบ่งปันหน้าต่างผู้เล่นและเสียงของระบบ"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "เลือกเครื่องแสดงผล แล้วเลือกแฟ้มเสียงหรือวิดีโอภายในเครื่อง"
+
+msgid "Use tablet screen as keyboard"
+msgstr "ใช้จอภาพแท็บเล็ตเป็นคียาร์บอร์ด"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "บันทึกงานแล้วออกจากระบบ Plasma จากนั้นเข้าสู่ระบบอีกครั้งเพื่อใช้การตั้งค่าแป้นพิมพ์และทัชแพดใหม่"
+
+msgid "Disable fast cores during sleep"
+msgstr "ปิดการใช้งานคอนโซลที่ทำงานเร็ว ระหว่างนอนหลับ"
+
+msgid "Pogo keyboard connected"
+msgstr "ใช้คีย์บอร์ดPogo"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen เชื่อมต่อแล้ว"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "ชาร์ตไฟ, กระพริบไฟ, การแสดงผลและ USB"

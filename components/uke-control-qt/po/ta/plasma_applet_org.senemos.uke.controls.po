@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: ta\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "USB பொருட்களை பிரித்து USB தொடர் அமர்வுகளை முதலில் நிறுத்து."
+
+msgid "Check the external display and keyboard mode."
+msgstr "வெளி காட்சி மற்றும் விசைப்பலகை பாங்கை சரிபார்."
+
+msgid "Could not confirm the change."
+msgstr "மாற்றத்தை உறுதிப்படுத்த முடியவில்லை."
+
+msgid "Charge limits"
+msgstr "மின்கல மின்னேற்ற வரம்புகள்"
+
+msgid "Apply charge limits"
+msgstr "மின்னேற்ற வரம்புகளைப் பயன்படுத்து"
+
+msgid "Turbo charging"
+msgstr "டார்ப் பேட்டரி சார்ஜ்"
+
+msgid "Fast charging"
+msgstr "வேகமான மின்கல சார்ஜிங்"
+
+msgid "Standard charging"
+msgstr "இயல்பான மின்கலத்தை சார்ஜ் செய்"
+
+msgid "Trickle charging"
+msgstr "குறைந்த-அளவு மின்கல சார்ஜிங்"
+
+msgid "Charging speed unknown"
+msgstr "மின்கலத்தின் சார்ஜிங் வேகம் தெரியவில்லை"
+
+msgid "Fully charged"
+msgstr "முழு ஆற்றல் உள்ளது"
+
+msgid "On battery"
+msgstr "பேட்டரியில்"
+
+msgid "Not charging"
+msgstr "ஆற்றல் ஏறவில்லை"
+
+msgid "Charging mode unavailable"
+msgstr "பேட்டரி சார்ஜ் வகை கிடைக்கவில்லை"
+
+msgid "Start at %1"
+msgstr "%1ல் தொடங்கு"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "%1 இல் நிறுத்து"
+
+msgid "Night charging"
+msgstr "இரவு நேர மின்கல சார்ஜிங்"
+
+msgid "Finish charging by"
+msgstr "சார்ஜிங் முடிக்க"
+
+msgid "Set a manual finish time"
+msgstr "கைமுறை முடிவு நேரத்தை அமை"
+
+msgid "Hour"
+msgstr "மணி"
+
+msgid "Minute"
+msgstr "நிமிடங்கள்"
+
+msgid "Use this time"
+msgstr "இந்த நேரத்தை பயன்படுத்து"
+
+msgid "Use alarm"
+msgstr "அலாரத்தை பயன்படுத்து"
+
+msgid "Learn"
+msgstr "கற்றுக்கொள்ளவும்"
+
+msgid "Target time %1"
+msgstr "இலக்கு நேரம் %1"
+
+msgid "Uses your charging history."
+msgstr "உங்கள் சார்ஜிங் வரலாற்றை பயன்படுத்துகிறது."
+
+msgid "Next alarm %1"
+msgstr "அடுத்த அலாரத்தை காட்டு %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "அடுத்த 12 மணி நேரத்தில் அலாரம் இல்லை. சார்ஜ் வரலாறு பயன்படுத்தப்படுகிறது."
+
+msgid "Flashlight"
+msgstr "மின்னணு விளக்கு"
+
+msgid "Off"
+msgstr "முடக்கத்தில்"
+
+msgid "Low"
+msgstr "குறைந்த"
+
+msgid "High"
+msgstr "அதிக"
+
+msgid "Automatic rotation"
+msgstr "தானியக்க சுழற்சி"
+
+msgid "Only in tablet mode"
+msgstr "தட்டு வகையில் மட்டும்"
+
+msgid "Automatic brightness"
+msgstr "தானியக்க ஒளிர்மை"
+
+msgid "Dim"
+msgstr "& பெயர்:"
+
+msgid "Normal"
+msgstr "இயல்பான"
+
+msgid "Bright"
+msgstr "பிரகாசமான"
+
+msgid "Automatic brightness profile"
+msgstr "தானியக்க வெளிச்சம் பண்பு"
+
+msgid "Another brightness change is pending."
+msgstr "மற்றொரு ஒளிர்மை மாற்றம் காத்திருக்கிறது."
+
+msgid "Brightness profiles are unavailable."
+msgstr "ஒளிர்மை பண்புகள் கிடைக்கவில்லை."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "சூழல் ஒளிக்கு வெள்ளை சமநிலையை சரிசெய்"
+
+msgid "True Tone strength"
+msgstr "True Tone வலிமை"
+
+msgid "Cool"
+msgstr "குளிர்"
+
+msgid "Manual warmth"
+msgstr "கைமுறை வெப்பம்"
+
+msgid "Warm"
+msgstr "வெப்பமான"
+
+msgid "Reset warmth"
+msgstr "வெப்பத்தை மீட்டமை"
+
+msgid "Wet touch filter"
+msgstr "நுண்ணுயிரி வடிகட்டி"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "பயன்படுத்த முடியாது"
+
+msgid "Variable refresh rate"
+msgstr "மாறுபட்ட புதுப்பிப்பு விகிதம்"
+
+msgid "Automatic"
+msgstr "தானியக்கம்"
+
+msgid "Always"
+msgstr "எப்போதும்"
+
+msgid "Minimum VRR"
+msgstr "குறைந்தபட்ச VRR"
+
+msgid "Live change unavailable"
+msgstr "நேரடி மாற்றம் இல்லை"
+
+msgid "Minimum VRR in Hz"
+msgstr "Hz இல் குறைந்தபட்ச VRR"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB தரவு"
+
+msgid "When off, USB only charges the tablet."
+msgstr "USB ஐ திறக்க முடியவில்லை"
+
+msgid "Block new USB devices when locked"
+msgstr "புதிய USB சாதனங்களை பூட்டும்போது தடு"
+
+msgid "USB serial (developer)"
+msgstr "USB தொடர் (வடிவமைப்பாளர்)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "தொடர் அமர்வை துவக்க USB சாதன முறையில் ஒரு கணினியை இணைக்கவும்."
+
+msgid "Disconnect Miracast"
+msgstr "Miracast இணைப்பை துண்டி"
+
+msgid "Stop searching"
+msgstr "தேடலை நிறுத்து"
+
+msgid "Find Miracast displays"
+msgstr "Miracast காட்சிகளை கண்டுபிடி"
+
+msgid "Searching for displays…"
+msgstr "காட்சிகளுக்கான தேடல்…"
+
+msgid "Send desktop"
+msgstr "மேல்மேசை அனுப்பு"
+
+msgid "Send media"
+msgstr "ஊடகத்தை அனுப்பு"
+
+msgid "Extend desktop"
+msgstr "மேல்மேசை"
+
+msgid "Share a player window and system audio"
+msgstr "இயக்கி சாளரத்தையும் அமைப்பு ஒலியையும் பகிர்ந்து கொள்ளவும்"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "ஒரு காட்சியை தேர்ந்தெடு, பின்னர் உள்ளமை ஒலி அல்லது வீடியோ கோப்பு."
+
+msgid "Use tablet screen as keyboard"
+msgstr "தட்டுத் திரையை விசைப்பலகையாக பயன்படுத்து"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "உங்கள் வேலையைச் சேமித்து Plasma அமர்விலிருந்து வெளியேறவும். புதிய விசைப்பலகை மற்றும் தொடுபலகை அமைப்புகளைப் பயன்படுத்த மீண்டும் உள்நுழையவும்."
+
+msgid "Disable fast cores during sleep"
+msgstr "நித்திரை நிலையிலும் வேகமான உள்கருவை செயல் நீக்கு"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo விசைப்பலகை இணைக்கப்பட்டது"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen இணைக்கப்பட்டது"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "சார்ஜ் செய்வது, ஃபிளாஷ்லைட், காட்சி மற்றும்USB"

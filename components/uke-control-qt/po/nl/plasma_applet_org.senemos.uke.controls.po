@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Koppel USB-accessoires los en stop eerst USB-seriële sessies."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Controleer de externe beeldscherm- en toetsenbordmodus."
+
+msgid "Could not confirm the change."
+msgstr "De wijziging kon niet worden bevestigd."
+
+msgid "Charge limits"
+msgstr "Limieten voor batterijlading"
+
+msgid "Apply charge limits"
+msgstr "Limieten voor batterijlading toepassen"
+
+msgid "Turbo charging"
+msgstr "Turbo accu opladen"
+
+msgid "Fast charging"
+msgstr "Snel batterij opladen"
+
+msgid "Standard charging"
+msgstr "Normaal batterij opladen"
+
+msgid "Trickle charging"
+msgstr "Laagstroom accu opladen"
+
+msgid "Charging speed unknown"
+msgstr "De laadsnelheid van de batterij is onbekend"
+
+msgid "Fully charged"
+msgstr "Volledig opgeladen"
+
+msgid "On battery"
+msgstr "Op batterij"
+
+msgid "Not charging"
+msgstr "Niet bezig met laden"
+
+msgid "Charging mode unavailable"
+msgstr "De batterijlaadmodus is niet beschikbaar"
+
+msgid "Start at %1"
+msgstr "Start op %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Stoppen bij %1"
+
+msgid "Night charging"
+msgstr "Nachtelijke batterij opladen"
+
+msgid "Finish charging by"
+msgstr "Het opladen beëindigen door"
+
+msgid "Set a manual finish time"
+msgstr "Een handmatige eindtijd instellen"
+
+msgid "Hour"
+msgstr "Uur"
+
+msgid "Minute"
+msgstr "minuut"
+
+msgid "Use this time"
+msgstr "Gebruik deze tijd"
+
+msgid "Use alarm"
+msgstr "Alarm gebruiken"
+
+msgid "Learn"
+msgstr "Leren"
+
+msgid "Target time %1"
+msgstr "Doeltijd %1"
+
+msgid "Uses your charging history."
+msgstr "Gebruikt uw oplaadgeschiedenis."
+
+msgid "Next alarm %1"
+msgstr "Volgende alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Geen alarm in de komende 12 uur. Gebruik van de oplaadgeschiedenis."
+
+msgid "Flashlight"
+msgstr "Zaklamp"
+
+msgid "Off"
+msgstr "Uit"
+
+msgid "Low"
+msgstr "Laag"
+
+msgid "High"
+msgstr "Hoog"
+
+msgid "Automatic rotation"
+msgstr "Automatische rotatie van de camera"
+
+msgid "Only in tablet mode"
+msgstr "Alleen in tabletmodus"
+
+msgid "Automatic brightness"
+msgstr "Automatische helderheid van de display"
+
+msgid "Dim"
+msgstr "Geen"
+
+msgid "Normal"
+msgstr "Normaal"
+
+msgid "Bright"
+msgstr "Heldere"
+
+msgid "Automatic brightness profile"
+msgstr "Automatisch helderheidsprofiel"
+
+msgid "Another brightness change is pending."
+msgstr "Een andere helderheidswijziging is in behandeling."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Helderheidsprofielen zijn niet beschikbaar."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Witbalans aanpassen aan omgevingslicht"
+
+msgid "True Tone strength"
+msgstr "True Tone-sterkte"
+
+msgid "Cool"
+msgstr "Cool"
+
+msgid "Manual warmth"
+msgstr "Handmatige warmte instellen"
+
+msgid "Warm"
+msgstr "Warm"
+
+msgid "Reset warmth"
+msgstr "Reset warmte opnieuw"
+
+msgid "Wet touch filter"
+msgstr "Wet touch filter"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Niet beschikbaar"
+
+msgid "Variable refresh rate"
+msgstr "Variabele verversingsfrequentie"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Always"
+msgstr "Altijd"
+
+msgid "Minimum VRR"
+msgstr "Minimale VRR"
+
+msgid "Live change unavailable"
+msgstr "Live wijziging niet beschikbaar"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minimale VRR in Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB-gegevens"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Als USB is uitgeschakeld, wordt de tablet alleen opgeladen."
+
+msgid "Block new USB devices when locked"
+msgstr "Nieuwe USB-apparaten blokkeren wanneer deze zijn vergrendeld"
+
+msgid "USB serial (developer)"
+msgstr "USB seriële (ontwikkelaar)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Sluit een computer aan in de USB-apparaatmodus om een seriële sessie te starten."
+
+msgid "Disconnect Miracast"
+msgstr "Verbinding met Miracast verbreken"
+
+msgid "Stop searching"
+msgstr "Stop met zoeken"
+
+msgid "Find Miracast displays"
+msgstr "Miracast-beeldschermen zoeken"
+
+msgid "Searching for displays…"
+msgstr "Zoeken naar displays…"
+
+msgid "Send desktop"
+msgstr "Stuur desktop"
+
+msgid "Send media"
+msgstr "Media verzenden"
+
+msgid "Extend desktop"
+msgstr "Bureaublad uitbreiden"
+
+msgid "Share a player window and system audio"
+msgstr "Een spelervenster en systeemaudio delen"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Kies een beeldscherm en kies vervolgens een lokaal audio- of videobestand."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Tabletscherm als toetsenbord gebruiken"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Sla uw werk op en log uit bij Plasma, log dan weer in om het bijgewerkte toetsenbord en touchpad te gebruiken."
+
+msgid "Disable fast cores during sleep"
+msgstr "Snelle kernen uitschakelen tijdens slaap"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo-toetsenbord aangesloten"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen aangesloten"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Opladen, zaklamp, display en USB"

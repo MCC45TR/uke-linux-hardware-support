@@ -2,6 +2,7 @@
 #include "../src/face-enrollment-preview.hpp"
 #include "../src/face-preview-wire.hpp"
 #include "../src/bridge.hpp"
+#include "../src/changelog-policy.hpp"
 #include "../src/cpu-boost-shortcut.hpp"
 #include "../src/theme-icons.hpp"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
@@ -18,6 +19,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QTemporaryDir>
 #include <QLocale>
 #include <QMimeData>
@@ -115,6 +117,18 @@ private slots:
     })").object();
     fixture.results.insert("update.status", QJsonObject{{"data",boot}});
   }
+  void staleReleaseFeedsCannotReplaceTheBundledHistory() {
+    const QVariant newer = QVariantMap{{"version", "Uke Control Qt 1.101.0"}};
+    const QVariant current = QVariantMap{{"version", "Uke Control Qt 1.100.0"}};
+    const QVariant previous = QVariantMap{{"version", "Uke Control Qt 1.99.2"}};
+    const QVariantList bundled{current, previous};
+    QVERIFY(!uq::changelog::coversHistory({}, bundled));
+    QVERIFY(!uq::changelog::coversHistory({previous, current}, bundled));
+    QVERIFY(!uq::changelog::coversHistory({newer, previous}, bundled));
+    QVERIFY(uq::changelog::coversHistory(bundled, bundled));
+    QVERIFY(uq::changelog::coversHistory({newer, current, previous}, bundled));
+  }
+
   void keyboardPreferencesAreReadOnlyInSimulation() {
     Bridge bridge(fixture, false);
     QVERIFY(bridge.simulation());
@@ -1143,12 +1157,21 @@ private slots:
     window->resize(480,800);window->show();window->requestActivate();
     QTRY_VERIFY(window->isActive());
     auto *settings=qobject_cast<Settings *>(bridge.settings());
+    // The visual category is independent of the SDK's action area.
+    // In particular, opening area 5 immediately pushes the storage page.
+    const QHash<QString,int> moved{
+        {"face-unlock",12}, {"memory",9}, {"local-ai",11}, {"fex-apps",11},
+        {"kernel",6}, {"system-errors",7}, {"recovery",7}, {"diagnostics",7}};
     for(const auto &topic:settingTopics()) {
-      QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,topic.id=="memory"?9:topic.area)));
-      if(topic.id!="charging")
+      const int category = moved.value(topic.id, topic.area);
+      QVERIFY(QMetaObject::invokeMethod(window,"showArea",Q_ARG(QVariant,category)));
+      if(topic.id!="charging" && topic.id!="storage")
         QVERIFY(QMetaObject::invokeMethod(window,"openTopic",Q_ARG(QVariant,topic.id)));
       QTRY_VERIFY_WITH_TIMEOUT(!settings->busy(),5000);
-      QQuickItem *page=nullptr;QTRY_VERIFY((page=visualItem(window->contentItem(),"topicPage")));
+      QTRY_COMPARE(window->property("selectedArea").toInt(),category);
+      QQuickItem *page=nullptr;
+      QTRY_VERIFY((page=visualItem(window->contentItem(),"topicPage")) &&
+                  page->property("topicId").toString()==topic.id);
       QCOMPARE(page->property("topicId").toString(),topic.id);
       QVERIFY(bridge.review().isEmpty());
       if(topic.id=="charging") {
@@ -1394,12 +1417,23 @@ private slots:
     QTRY_VERIFY(position(display).y() >= position(power).y() + power->height());
     QCOMPARE(power->width(), display->width());
     snapshot(window, "tiles-narrow");
+    auto *drawer = window->findChild<QObject *>("navigationDrawer");
+    QVERIFY(drawer);
+    QTRY_VERIFY(drawer->property("modal").toBool());
+    QTRY_VERIFY(drawer->property("position").toReal() < 0.01);
 
     window->resize(1440, 900);
     QTRY_COMPARE(grid->property("columns").toInt(), 2);
     QTRY_VERIFY(position(display).x() >= position(power).x() + power->width());
     QCOMPARE(position(power).y(), position(display).y());
     QCOMPARE(power->height(),display->height());
+    QTRY_VERIFY(!drawer->property("modal").toBool());
+    QTRY_VERIFY(drawer->property("position").toReal() > 0.99);
+    window->resize(360, 760);
+    QTRY_VERIFY(drawer->property("position").toReal() < 0.01);
+    window->resize(1440, 900);
+    QTRY_VERIFY(drawer->property("position").toReal() > 0.99);
+    QTRY_COMPARE(grid->property("columns").toInt(), 2);
     snapshot(window, "tiles-wide");
     const auto previousHeight = display->height();
     display->setProperty("description",QString("Line of explanatory text.\n").repeated(12));

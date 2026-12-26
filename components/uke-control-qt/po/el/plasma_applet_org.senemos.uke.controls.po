@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Αποσυνδέστε πρώτα τα εξαρτήματα USB και τερματίστε τις σειριακές συνδέσεις USB."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Ελέγξτε τη λειτουργία εξωτερικής οθόνης και πληκτρολογίου."
+
+msgid "Could not confirm the change."
+msgstr "Δεν ήταν δυνατή η επιβεβαίωση της αλλαγής."
+
+msgid "Charge limits"
+msgstr "Όρια φόρτισης"
+
+msgid "Apply charge limits"
+msgstr "Εφαρμογή ορίων φόρτισης"
+
+msgid "Turbo charging"
+msgstr "Στροβιλοφόρτιση μπαταρίας"
+
+msgid "Fast charging"
+msgstr "Γρήγορη φόρτιση μπαταρίας"
+
+msgid "Standard charging"
+msgstr "Κανονική φόρτιση μπαταρίας"
+
+msgid "Trickle charging"
+msgstr "Χαμηλής τάσης φόρτιση μπαταρίας"
+
+msgid "Charging speed unknown"
+msgstr "Η ταχύτητα φόρτισης της μπαταρίας είναι άγνωστη"
+
+msgid "Fully charged"
+msgstr "Πλήρως φορτισμένη"
+
+msgid "On battery"
+msgstr "Στην μπαταρία"
+
+msgid "Not charging"
+msgstr "Εκτός φόρτισης"
+
+msgid "Charging mode unavailable"
+msgstr "Η λειτουργία φόρτισης μπαταρίας δεν είναι διαθέσιμη"
+
+msgid "Start at %1"
+msgstr "Έναρξη στο %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Διακοπή στο %1"
+
+msgid "Night charging"
+msgstr "Νυχτερινή φόρτιση μπαταρίας"
+
+msgid "Finish charging by"
+msgstr "Τελειώστε τη χρέωση από"
+
+msgid "Set a manual finish time"
+msgstr "Ορισμός μη αυτόματης ώρας λήξης"
+
+msgid "Hour"
+msgstr "Ώρα"
+
+msgid "Minute"
+msgstr "Λεπτό"
+
+msgid "Use this time"
+msgstr "Χρησιμοποιήστε αυτή τη φορά"
+
+msgid "Use alarm"
+msgstr "Χρήση συναγερμού"
+
+msgid "Learn"
+msgstr "Μάθετε"
+
+msgid "Target time %1"
+msgstr "Ώρα προορισμού %1"
+
+msgid "Uses your charging history."
+msgstr "Χρησιμοποιεί το ιστορικό φόρτισης."
+
+msgid "Next alarm %1"
+msgstr "Επόμενη ειδοποίηση %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Δεν υπάρχει συναγερμός για τις επόμενες 12 ώρες. Χρησιμοποιώντας το ιστορικό φόρτισης."
+
+msgid "Flashlight"
+msgstr "Φακός"
+
+msgid "Off"
+msgstr "Ανενεργό"
+
+msgid "Low"
+msgstr "Χαμηλό"
+
+msgid "High"
+msgstr "Υψηλή"
+
+msgid "Automatic rotation"
+msgstr "Αυτόματη περιστροφή"
+
+msgid "Only in tablet mode"
+msgstr "Μόνο σε λειτουργία δισκίου"
+
+msgid "Automatic brightness"
+msgstr "Αυτόματη φωτεινότητα"
+
+msgid "Dim"
+msgstr "Κανένα"
+
+msgid "Normal"
+msgstr "Κανονική"
+
+msgid "Bright"
+msgstr "Φωτεινό"
+
+msgid "Automatic brightness profile"
+msgstr "Αυτόματο προφίλ φωτεινότητας"
+
+msgid "Another brightness change is pending."
+msgstr "Μια άλλη αλλαγή φωτεινότητας εκκρεμεί."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Τα προφίλ φωτεινότητας δεν είναι διαθέσιμα."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Προσαρμογή της ισορροπίας λευκού στο φως περιβάλλοντος"
+
+msgid "True Tone strength"
+msgstr "True Tone ισχύς"
+
+msgid "Cool"
+msgstr "- Καλά."
+
+msgid "Manual warmth"
+msgstr "Χειροκίνητη ρύθμιση θερμότητας"
+
+msgid "Warm"
+msgstr "Ζεστό"
+
+msgid "Reset warmth"
+msgstr "Επαναφορά της ζεστασιάς"
+
+msgid "Wet touch filter"
+msgstr "Υγρό φίλτρο αφής"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Μη διαθέσιμο"
+
+msgid "Variable refresh rate"
+msgstr "Μεταβλητός ρυθμός ανανέωσης"
+
+msgid "Automatic"
+msgstr "Αυτόματα"
+
+msgid "Always"
+msgstr "Πάντα"
+
+msgid "Minimum VRR"
+msgstr "Ελάχιστη τιμή VRR"
+
+msgid "Live change unavailable"
+msgstr "Ζωντανή αλλαγή μη διαθέσιμη"
+
+msgid "Minimum VRR in Hz"
+msgstr "ΕλάχιστοVRR σεHz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "Δεδομένα USB"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Όταν είναι ανενεργό, το USB φορτίζει μόνο το τάμπλετ."
+
+msgid "Block new USB devices when locked"
+msgstr "Αποκλεισμός νέων συσκευών USB όταν η οθόνη είναι κλειδωμένη"
+
+msgid "USB serial (developer)"
+msgstr "USB σειριακός (προγραμματιστής)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Συνδέστε έναν υπολογιστή σε λειτουργία συσκευής USB για να ξεκινήσετε μια σειριακή συνεδρία."
+
+msgid "Disconnect Miracast"
+msgstr "Αποσύνδεση του Miracast"
+
+msgid "Stop searching"
+msgstr "Σταματήστε την αναζήτηση"
+
+msgid "Find Miracast displays"
+msgstr "ΕύρεσηMiracast οθονών"
+
+msgid "Searching for displays…"
+msgstr "Αναζήτηση για οθόνες…"
+
+msgid "Send desktop"
+msgstr "Αποστολή επιφάνειας εργασίας"
+
+msgid "Send media"
+msgstr "Αποστολή μέσων ενημέρωσης"
+
+msgid "Extend desktop"
+msgstr "Επέκταση της επιφάνειας εργασίας"
+
+msgid "Share a player window and system audio"
+msgstr "Κοινή χρήση παραθύρου αναπαραγωγής και ήχου συστήματος"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Επιλέξτε μια οθόνη και, στη συνέχεια, ένα τοπικό αρχείο ήχου ή βίντεο."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Χρησιμοποιήστε την οθόνη ως πληκτρολόγιο"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Αποθηκεύστε την εργασία σας και αποσυνδεθείτε από το Plasma. Συνδεθείτε ξανά για να χρησιμοποιήσετε τις νέες ρυθμίσεις πληκτρολογίου και επιφάνειας αφής."
+
+msgid "Disable fast cores during sleep"
+msgstr "Απενεργοποίηση γρήγορων πυρήνων κατά τη διάρκεια του ύπνου"
+
+msgid "Pogo keyboard connected"
+msgstr "Συνδέθηκε το πληκτρολόγιοPogo"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen συνδεδεμένος"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Φόρτιση, φακός, οθόνη καιUSB"

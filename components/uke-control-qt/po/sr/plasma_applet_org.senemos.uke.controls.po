@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: sr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Искључите додаткеUSB и прво зауставите серијске сесијеUSB."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Проверите спољашњи приказ и режим тастатуре."
+
+msgid "Could not confirm the change."
+msgstr "Није могао да потврди промену."
+
+msgid "Charge limits"
+msgstr "Границе пуњења"
+
+msgid "Apply charge limits"
+msgstr "Примени границе пуњења"
+
+msgid "Turbo charging"
+msgstr "Турбо пуњење батерије"
+
+msgid "Fast charging"
+msgstr "Брзо пуњење батерије"
+
+msgid "Standard charging"
+msgstr "Нормално пуњење батерије"
+
+msgid "Trickle charging"
+msgstr "Ниско струјно пуњење батерије"
+
+msgid "Charging speed unknown"
+msgstr "Брзина пуњења батерије је непозната"
+
+msgid "Fully charged"
+msgstr "Скроз пуна"
+
+msgid "On battery"
+msgstr "На батерији"
+
+msgid "Not charging"
+msgstr "Не пуни се"
+
+msgid "Charging mode unavailable"
+msgstr "Режим пуњења батерије није доступан"
+
+msgid "Start at %1"
+msgstr "Почетак на %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Заустави на %1"
+
+msgid "Night charging"
+msgstr "Ноћно пуњење батерије"
+
+msgid "Finish charging by"
+msgstr "Заврши пуњење за"
+
+msgid "Set a manual finish time"
+msgstr "Постави ручно време завршетка"
+
+msgid "Hour"
+msgstr "Час"
+
+msgid "Minute"
+msgstr "минута"
+
+msgid "Use this time"
+msgstr "Користи ово време"
+
+msgid "Use alarm"
+msgstr "Употреба аларма"
+
+msgid "Learn"
+msgstr "Научи"
+
+msgid "Target time %1"
+msgstr "Циљно време %1"
+
+msgid "Uses your charging history."
+msgstr "Користи историју пуњења."
+
+msgid "Next alarm %1"
+msgstr "Следећи аларм %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Нема аларма у наредних 12 сати."
+
+msgid "Flashlight"
+msgstr "Батерија"
+
+msgid "Off"
+msgstr "искључено"
+
+msgid "Low"
+msgstr "Ниско"
+
+msgid "High"
+msgstr "Високо"
+
+msgid "Automatic rotation"
+msgstr "Аутоматско ротирање"
+
+msgid "Only in tablet mode"
+msgstr "Само у режиму таблет"
+
+msgid "Automatic brightness"
+msgstr "Аутоматска светлост"
+
+msgid "Dim"
+msgstr "Нема"
+
+msgid "Normal"
+msgstr "Нормална"
+
+msgid "Bright"
+msgstr "Светло"
+
+msgid "Automatic brightness profile"
+msgstr "Аутоматски профил светлости"
+
+msgid "Another brightness change is pending."
+msgstr "Уследила је још једна промена у раду."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Профили светлости су недоступни."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Подешавање баланса беле боје на околно светло"
+
+msgid "True Tone strength"
+msgstr "јачинаTrue Tone"
+
+msgid "Cool"
+msgstr "Кул"
+
+msgid "Manual warmth"
+msgstr "Ручно загревање"
+
+msgid "Warm"
+msgstr "Топло"
+
+msgid "Reset warmth"
+msgstr "Ресетирај топлоту"
+
+msgid "Wet touch filter"
+msgstr "Филтер за влажни додир"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Недоступно"
+
+msgid "Variable refresh rate"
+msgstr "Променљива брзина освежавања"
+
+msgid "Automatic"
+msgstr "аутоматски"
+
+msgid "Always"
+msgstr "Увек"
+
+msgid "Minimum VRR"
+msgstr "Минимални VRR"
+
+msgid "Live change unavailable"
+msgstr "Промена у живо није доступна"
+
+msgid "Minimum VRR in Hz"
+msgstr "Минимални VRR у Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB подаци"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Када је искључен, USB само напаја таблет."
+
+msgid "Block new USB devices when locked"
+msgstr "Блокирај нове USB уређаје када су закључани"
+
+msgid "USB serial (developer)"
+msgstr "USB серијални (развијени)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Повезивање рачунара у USB уређај режиму за покретање серијске сесије."
+
+msgid "Disconnect Miracast"
+msgstr "Прекид повезивања Miracast"
+
+msgid "Stop searching"
+msgstr "Престани са претрагом"
+
+msgid "Find Miracast displays"
+msgstr "Пронађи Miracast дисплеје"
+
+msgid "Searching for displays…"
+msgstr "Претрага за приказе…"
+
+msgid "Send desktop"
+msgstr "Пошаљи површину"
+
+msgid "Send media"
+msgstr "Пошаљи медијум"
+
+msgid "Extend desktop"
+msgstr "Продужи површину"
+
+msgid "Share a player window and system audio"
+msgstr "Дели прозор плејер и системски звук"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Изаберите приказ, затим локалну аудио или видео фајл."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Користи екран таблета као тастатуру"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Сачувајте рад и одјавите се из окружења Plasma. Пријавите се поново да бисте користили нове поставке тастатуре и додирне табле."
+
+msgid "Disable fast cores during sleep"
+msgstr "Оневољавање брзих језгара током спавања"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo тастатура повезана"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen повезан"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Пуњење, флеш светло, приказ и USB"

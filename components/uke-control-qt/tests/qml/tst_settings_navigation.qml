@@ -29,6 +29,13 @@ Item {
             compare(routes.destination("usb/locked").area, 12)
             compare(routes.destination("storage/encryption").area, 12)
             compare(routes.destination("memory").area, 9)
+            compare(routes.destination("local-ai").area, 11)
+            compare(routes.destination("fex-apps").area, 11)
+            compare(routes.destination("face-unlock").area, 12)
+            compare(routes.destination("kernel").area, 6)
+            compare(routes.destination("diagnostics").area, 7)
+            compare(routes.destination("recovery").area, 7)
+            compare(routes.destination("system-errors").area, 7)
         }
         function test_search_data() {
             return [

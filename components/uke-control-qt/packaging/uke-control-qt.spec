@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.100.0
+Version:        1.101.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -188,6 +188,7 @@ test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/QuickControls/libuke_quick_contro
 test -s %{buildroot}%{_datadir}/locale/tr/LC_MESSAGES/plasma_applet_org.senemos.uke.controls.mo
 jq -e '.KPlugin.Id == "org.senemos.uke.controls" and .KPlugin.Version == "%{version}" and ."X-Plasma-NotificationArea"' %{buildroot}%{_datadir}/plasma/plasmoids/org.senemos.uke.controls/metadata.json
 msgfmt --check --check-format -o /dev/null po/tr/plasma_applet_org.senemos.uke.controls.po
+bash tests/check-languages.sh "%{buildroot}"
 QML_IMPORT_PATH=%{buildroot}%{_libdir}/qt6/qml make test-applet-load
 test -s %{buildroot}%{_libdir}/qt6/qml/org/uke/FirstSetup/libuke_first_setup.so
 test -s %{buildroot}%{_datadir}/plasma/packages/org.uke.plasmasetup.encryption/metadata.json
@@ -377,6 +378,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Thu Dec 24 2026 Uke Maintainers - 1.101.0-1
+- Restore the complete release history and support release searches.
+- Add localized control and Plasma widget catalogs and validate installed translations.
+
 * Thu Dec 24 2026 Uke Maintainers - 1.100.0-1
 - Organize settings by task and open individual controls from search.
 - Clarify Turkish navigation, review prompts and keyboard settings.

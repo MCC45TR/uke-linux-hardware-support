@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: sl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Najprej odklopite dodatne naprave USB in ustavite serije USB."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Preverite način zunanjega zaslona in tipkovnice."
+
+msgid "Could not confirm the change."
+msgstr "Spremembe ni bilo mogoče potrditi."
+
+msgid "Charge limits"
+msgstr "Omejitve polnjenja baterije"
+
+msgid "Apply charge limits"
+msgstr "Uporaba omejitev polnjenja baterije"
+
+msgid "Turbo charging"
+msgstr "Turbo polnjenje baterije"
+
+msgid "Fast charging"
+msgstr "Hitro polnjenje baterije"
+
+msgid "Standard charging"
+msgstr "Normalno polnjenje baterije"
+
+msgid "Trickle charging"
+msgstr "Nizkotokovna baterija za polnjenje"
+
+msgid "Charging speed unknown"
+msgstr "Hitrost polnjenja baterije ni znana"
+
+msgid "Fully charged"
+msgstr "Popolnoma napolnjena baterija"
+
+msgid "On battery"
+msgstr "Na baterijo"
+
+msgid "Not charging"
+msgstr "Se ne polni"
+
+msgid "Charging mode unavailable"
+msgstr "Način polnjenja baterije ni na voljo"
+
+msgid "Start at %1"
+msgstr "Začni na %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Ustavi se pri %1"
+
+msgid "Night charging"
+msgstr "Nočno polnjenje baterije"
+
+msgid "Finish charging by"
+msgstr "Končajte polnjenje"
+
+msgid "Set a manual finish time"
+msgstr "Nastavitev ročnega končnega časa"
+
+msgid "Hour"
+msgstr "Ura"
+
+msgid "Minute"
+msgstr "Minuta"
+
+msgid "Use this time"
+msgstr "Uporabite ta čas"
+
+msgid "Use alarm"
+msgstr "Uporabi alarm"
+
+msgid "Learn"
+msgstr "Nauči se"
+
+msgid "Target time %1"
+msgstr "Ciljni čas %1"
+
+msgid "Uses your charging history."
+msgstr "Uporablja zgodovino polnjenja."
+
+msgid "Next alarm %1"
+msgstr "Naslednji alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "V naslednjih 12 urah ni alarmov. Uporaba zgodovine polnjenja."
+
+msgid "Flashlight"
+msgstr "Svetilka"
+
+msgid "Off"
+msgstr "Izklopljeno"
+
+msgid "Low"
+msgstr "Nizka"
+
+msgid "High"
+msgstr "Visoka"
+
+msgid "Automatic rotation"
+msgstr "Samodejno vrtenje"
+
+msgid "Only in tablet mode"
+msgstr "Samo v načinu tabličnega računalnika"
+
+msgid "Automatic brightness"
+msgstr "Samodejna nastavitev svetlosti"
+
+msgid "Dim"
+msgstr "Nič"
+
+msgid "Normal"
+msgstr "Normalno"
+
+msgid "Bright"
+msgstr "Svetlo"
+
+msgid "Automatic brightness profile"
+msgstr "Profil samodejne svetlosti"
+
+msgid "Another brightness change is pending."
+msgstr "Še ena sprememba svetlosti je v teku."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Profili svetlosti niso na voljo."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Prilagajanje nastavitve beline svetlobi okolja"
+
+msgid "True Tone strength"
+msgstr "Moč True Tone"
+
+msgid "Cool"
+msgstr "Kul."
+
+msgid "Manual warmth"
+msgstr "Ročna nastavitev toplote"
+
+msgid "Warm"
+msgstr "Toplo"
+
+msgid "Reset warmth"
+msgstr "Ponastavi toploto"
+
+msgid "Wet touch filter"
+msgstr "Filter za mokro dotik"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Ni na voljo"
+
+msgid "Variable refresh rate"
+msgstr "Spremenljiva hitrost osveževanja"
+
+msgid "Automatic"
+msgstr "Samodejno"
+
+msgid "Always"
+msgstr "Vedno"
+
+msgid "Minimum VRR"
+msgstr "Najmanjša vrednost VRR"
+
+msgid "Live change unavailable"
+msgstr "Sprememba v živo ni na voljo"
+
+msgid "Minimum VRR in Hz"
+msgstr "Najmanjša VRR v Hz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "Podatkovni USB priključek"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Ko je izklopljen, USB samo polni tablični računalnik."
+
+msgid "Block new USB devices when locked"
+msgstr "Blokiranje novih naprav USB, ko so zaklenjene"
+
+msgid "USB serial (developer)"
+msgstr "USB serijski (razvijalec)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Priključite računalnik v načinu naprave USB, da začnete serijsko sejo."
+
+msgid "Disconnect Miracast"
+msgstr "Prekinitev povezave Miracast"
+
+msgid "Stop searching"
+msgstr "Nehaj iskati"
+
+msgid "Find Miracast displays"
+msgstr "Poiščite zaslone Miracast"
+
+msgid "Searching for displays…"
+msgstr "Iskanje zaslonov…"
+
+msgid "Send desktop"
+msgstr "Pošlji namizje"
+
+msgid "Send media"
+msgstr "Pošlji medije"
+
+msgid "Extend desktop"
+msgstr "Razširi namizje"
+
+msgid "Share a player window and system audio"
+msgstr "Skupna raba okna predvajalnika in zvoka sistema"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Izberite zaslon in nato lokalno zvočno ali video datoteko."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Uporaba zaslona tabličnega računalnika kot tipkovnice"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Shranite delo in se odjavite iz okolja Plasma. Za uporabo novih nastavitev tipkovnice in sledilne ploščice se znova prijavite."
+
+msgid "Disable fast cores during sleep"
+msgstr "Onemogoči hitra jedra med spanjem"
+
+msgid "Pogo keyboard connected"
+msgstr "Povezana tipkovnica Pogo"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen povezan"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Polnjenje, svetilka, zaslon in USB"

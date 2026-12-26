@@ -108,11 +108,13 @@ FormCard.FormCardPage {
                     required property var modelData
                     objectName: "topic_" + modelData.id
                     text: modelData.title
-                    description: modelData.description
+                    description: modelData.id === "usb"
+                                 ? i18n("Review charging and data transfer options.") : modelData.description
                     icon.name: themeIcons.names[modelData.icon] || modelData.icon
                     status: {
                         if (modelData.id === "charging") {
                             const value = backend.settings.chargingThresholds
+                            if (value.applying) return i18n("Applying charge limits…")
                             if (value.available && !value.stale && value.enabled === true)
                                 return i18n("Saved limits: %1% – %2%", value.start, value.stop)
                         }
@@ -125,6 +127,21 @@ FormCard.FormCardPage {
                     }
                     onClicked: page.appWindow.openDestination(modelData)
                 }
+            }
+        }
+        FormCard.FormCard {
+            id: updatesCard
+            readonly property var operation: backend.settings.packageOperation || {}
+            visible: page.overview && (operation.running === true || (operation.packages || []).length > 0)
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            maximumWidth: Number.POSITIVE_INFINITY
+            FormCard.FormButtonDelegate {
+                objectName: "pendingUpdates"
+                text: updatesCard.operation.running ? i18n("Software updates") : i18n("Pending updates")
+                description: updatesCard.operation.message || ""
+                icon.name: "system-software-update"
+                onClicked: page.appWindow.openDestination(page.routes.destination("updates"))
             }
         }
         Repeater {

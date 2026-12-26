@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "USB დანამატების გაწყვეტა და USB სერიული სეანსების შეჩერება."
+
+msgid "Check the external display and keyboard mode."
+msgstr "ექსტერნული ეკრანის და კლავიატურის რეჟიმის შემოწმება."
+
+msgid "Could not confirm the change."
+msgstr "ცვლილებები ვერ დადასტურდა."
+
+msgid "Charge limits"
+msgstr "ბატარეის დამუხტვის საზღვრები"
+
+msgid "Apply charge limits"
+msgstr "ბატარეის დამუხტვის საზღვრების გამოყენება"
+
+msgid "Turbo charging"
+msgstr "ბარაპთწრა ჟვ ჱაპაბჲრწგა."
+
+msgid "Fast charging"
+msgstr "ბატარეის სწრაფი დატენვა"
+
+msgid "Standard charging"
+msgstr "ბატარეის ჩვეულებრივი დატენვა"
+
+msgid "Trickle charging"
+msgstr "ბატარეის დაბალი ენერგიის დამუხტვა"
+
+msgid "Charging speed unknown"
+msgstr "ბატარეის დამტენების სიჩქარე უცნობია"
+
+msgid "Fully charged"
+msgstr "სრულად დატენილი"
+
+msgid "On battery"
+msgstr "ბატარეაზე"
+
+msgid "Not charging"
+msgstr "არ იტენება"
+
+msgid "Charging mode unavailable"
+msgstr "ბატარეის დამტენებელი რეჟიმი არ არის ხელმისაწვდომი"
+
+msgid "Start at %1"
+msgstr "დაიწყეთ %1- დან"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "შეჩერება %1- ზე"
+
+msgid "Night charging"
+msgstr "ბატარეის ღამის ჩატვირთვა"
+
+msgid "Finish charging by"
+msgstr "დატვირთვის დასრულება"
+
+msgid "Set a manual finish time"
+msgstr "დასრულების დროის ხელით მითითება"
+
+msgid "Hour"
+msgstr "საათი"
+
+msgid "Minute"
+msgstr "წუთი"
+
+msgid "Use this time"
+msgstr "გამოიყენეთ ეს დრო"
+
+msgid "Use alarm"
+msgstr "განგაშის გამოყენება"
+
+msgid "Learn"
+msgstr "სწავლა"
+
+msgid "Target time %1"
+msgstr "დროის პარამეტრები %1"
+
+msgid "Uses your charging history."
+msgstr "თჱოჲლჱგა თჟრჲპთწრა ნა ჱაპაზეანვრჲ გთ."
+
+msgid "Next alarm %1"
+msgstr "შემდეგი შემხსენებელი %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "ნწმა ეა ჟვ ჟლსფთ ჱაჟრპანწგაŒვ ჱა ჟლვეგაღთრვ 12 ფაჟა."
+
+msgid "Flashlight"
+msgstr "ფანჯარა"
+
+msgid "Off"
+msgstr "გამორთული"
+
+msgid "Low"
+msgstr "დაბალი"
+
+msgid "High"
+msgstr "მაღალი"
+
+msgid "Automatic rotation"
+msgstr "ავტომატური გადაადგილება"
+
+msgid "Only in tablet mode"
+msgstr "მხოლოდ ტაბლეტის რეჟიმში"
+
+msgid "Automatic brightness"
+msgstr "ავტომატური სიკაშკაშე"
+
+msgid "Dim"
+msgstr "არა"
+
+msgid "Normal"
+msgstr "ჩვეულებრივი"
+
+msgid "Bright"
+msgstr "ნათელი"
+
+msgid "Automatic brightness profile"
+msgstr "ავტომატური სინათლის პროფილი"
+
+msgid "Another brightness change is pending."
+msgstr "ჲღვ ვენა ოპჲმვნწ ნა ჟგვრლჲჟრრა ჲფაკგა."
+
+msgid "Brightness profiles are unavailable."
+msgstr "სიკაშკაშის პროფილები არ არის ხელმისაწვდომი."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "შავი ფერის ბალანსის დაყენება გარე სინათლის მიხედვით"
+
+msgid "True Tone strength"
+msgstr "True Tone · ინტენსივობა"
+
+msgid "Cool"
+msgstr "ჟსოვპ."
+
+msgid "Manual warmth"
+msgstr "ხელით გათბობა"
+
+msgid "Warm"
+msgstr "თჱდლვზეა თჱგთნვნჲ."
+
+msgid "Reset warmth"
+msgstr "თჱგპართ ჟთ რჲოლთნარა."
+
+msgid "Wet touch filter"
+msgstr "ფილტრი"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "მიუწვდომელია"
+
+msgid "Variable refresh rate"
+msgstr "განახლების ცვლადი სიხშირე"
+
+msgid "Automatic"
+msgstr "ავტომატური"
+
+msgid "Always"
+msgstr "ყოველთვის"
+
+msgid "Minimum VRR"
+msgstr "მინიმალური VRR"
+
+msgid "Live change unavailable"
+msgstr "ცვლილებები ხელმისაწვდომი არ არის"
+
+msgid "Minimum VRR in Hz"
+msgstr "მინიმალური VRR Hz- ში"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB მონაცემები"
+
+msgid "When off, USB only charges the tablet."
+msgstr "USB-ს გამოყენებით, აპლიკაცია იღებს ვიდეოებს."
+
+msgid "Block new USB devices when locked"
+msgstr "ახალი USB მოწყობილობების ბლოკირება დაბლოკვისას"
+
+msgid "USB serial (developer)"
+msgstr "USB სერიული (განვითარებადი)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "სერიული სესიის დასაწყებად USB მოწყობილობის რეჟიმში კომპიუტერის დაკავშირება."
+
+msgid "Disconnect Miracast"
+msgstr "Miracast- ის გაწყვეტა"
+
+msgid "Stop searching"
+msgstr "ძიების შეწყვეტა"
+
+msgid "Find Miracast displays"
+msgstr "Miracast დისპლეების პოვნა"
+
+msgid "Searching for displays…"
+msgstr "დისპლეების ძიება…"
+
+msgid "Send desktop"
+msgstr "სამუშაო დაფა"
+
+msgid "Send media"
+msgstr "მედია ფაილის გაგზავნა"
+
+msgid "Extend desktop"
+msgstr "სამუშაო დაფის გაფართოება"
+
+msgid "Share a player window and system audio"
+msgstr "დამკვეთის ფანჯრისა და სისტემური ხმების გაზიარება"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "დისპლეის არჩევა, შემდეგ ლოკალური აუდიო ან ვიდეო ფაილი."
+
+msgid "Use tablet screen as keyboard"
+msgstr "კლავიატურის გამოყენება"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "შეინახეთ ნამუშევარი და გამოდით Plasma-ს სესიიდან. კლავიატურისა და სენსორული პანელის ახალი პარამეტრების გამოსაყენებლად ხელახლა შედით."
+
+msgid "Disable fast cores during sleep"
+msgstr "სწრაფი ბირთვების გამორთვა ძილის დროს"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo · კლავიატურა დაკავშირებულია"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen დაკავშირებულია"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "დამუხტვა, ფანჯარა, ეკრანის და USB"

@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Húzza ki az USB-tartozékokat, és először állítsa le az USB soros munkameneteket."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Ellenőrizze a külső kijelző és a billentyűzet üzemmódját."
+
+msgid "Could not confirm the change."
+msgstr "Nem sikerült megerősíteni a változást."
+
+msgid "Charge limits"
+msgstr "Akkumulátor töltöttségi korlátai"
+
+msgid "Apply charge limits"
+msgstr "Akkumulátortöltési korlátok alkalmazása"
+
+msgid "Turbo charging"
+msgstr "Turbo akkumulátor töltés"
+
+msgid "Fast charging"
+msgstr "Gyors akkumulátortöltés"
+
+msgid "Standard charging"
+msgstr "Normál akkumulátor töltés"
+
+msgid "Trickle charging"
+msgstr "Alacsony áramerősségű akkumulátortöltés"
+
+msgid "Charging speed unknown"
+msgstr "Az akkumulátor töltési sebessége ismeretlen"
+
+msgid "Fully charged"
+msgstr "Teljesen feltöltött"
+
+msgid "On battery"
+msgstr "Akkumulátorról működtetve"
+
+msgid "Not charging"
+msgstr "Nincs töltés"
+
+msgid "Charging mode unavailable"
+msgstr "Az akkumulátortöltési mód nem érhető el"
+
+msgid "Start at %1"
+msgstr "Kezdés: %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Leállítás itt: %1"
+
+msgid "Night charging"
+msgstr "Éjszakai akkumulátortöltés"
+
+msgid "Finish charging by"
+msgstr "Fejezze be a töltést"
+
+msgid "Set a manual finish time"
+msgstr "Manuális befejezési idő beállítása"
+
+msgid "Hour"
+msgstr "Óra"
+
+msgid "Minute"
+msgstr "Perc"
+
+msgid "Use this time"
+msgstr "Használd ezt az időt"
+
+msgid "Use alarm"
+msgstr "Ébresztő használata"
+
+msgid "Learn"
+msgstr "Tanulás"
+
+msgid "Target time %1"
+msgstr "Célidőszak: %1"
+
+msgid "Uses your charging history."
+msgstr "Használja a töltési előzményeket."
+
+msgid "Next alarm %1"
+msgstr "Következő ébresztés %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Nincs riasztás a következő 12 órában. A töltési előzmények használata."
+
+msgid "Flashlight"
+msgstr "Zseblámpa"
+
+msgid "Off"
+msgstr "Ki"
+
+msgid "Low"
+msgstr "Alacsony"
+
+msgid "High"
+msgstr "Magas"
+
+msgid "Automatic rotation"
+msgstr "Automatikus forgatás"
+
+msgid "Only in tablet mode"
+msgstr "Csak tablet módban"
+
+msgid "Automatic brightness"
+msgstr "Automatikus fényerő beállítás"
+
+msgid "Dim"
+msgstr "Nincs"
+
+msgid "Normal"
+msgstr "Normál"
+
+msgid "Bright"
+msgstr "Fényes"
+
+msgid "Automatic brightness profile"
+msgstr "Automatikus fényerő profil"
+
+msgid "Another brightness change is pending."
+msgstr "Egy másik fényerő változás van folyamatban."
+
+msgid "Brightness profiles are unavailable."
+msgstr "A fényerőprofilok nem érhetők el."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "A fehéregyensúly beállítása a környezeti fényhez"
+
+msgid "True Tone strength"
+msgstr "True Tone erősség"
+
+msgid "Cool"
+msgstr "- Jól van."
+
+msgid "Manual warmth"
+msgstr "Manuális melegítés"
+
+msgid "Warm"
+msgstr "Meleg"
+
+msgid "Reset warmth"
+msgstr "Meleg színárnyalat visszaállítása"
+
+msgid "Wet touch filter"
+msgstr "Nedves érintés szűrő"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Nem érhető el"
+
+msgid "Variable refresh rate"
+msgstr "Változtatható frissítési frekvencia"
+
+msgid "Automatic"
+msgstr "Automatikus"
+
+msgid "Always"
+msgstr "Mindig"
+
+msgid "Minimum VRR"
+msgstr "Minimális VRR érték"
+
+msgid "Live change unavailable"
+msgstr "Élő változás nem elérhető"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minimális VRR Hz-ben"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB adat átvitel"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Ha ki van kapcsolva, az USB csak a táblagépet tölti."
+
+msgid "Block new USB devices when locked"
+msgstr "Új USB-eszközök blokkolása zároláskor"
+
+msgid "USB serial (developer)"
+msgstr "USB soros (fejlesztő)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Csatlakoztasson egy számítógépet USB eszköz módban a soros munkamenet elindításához."
+
+msgid "Disconnect Miracast"
+msgstr "A Miracast leválasztása"
+
+msgid "Stop searching"
+msgstr "Ne keress tovább!"
+
+msgid "Find Miracast displays"
+msgstr "Miracast-kijelzők keresése"
+
+msgid "Searching for displays…"
+msgstr "Kijelzők keresése…"
+
+msgid "Send desktop"
+msgstr "Az asztal küldése"
+
+msgid "Send media"
+msgstr "Média küldése"
+
+msgid "Extend desktop"
+msgstr "Az asztal kiterjesztése"
+
+msgid "Share a player window and system audio"
+msgstr "Lejátszóablak és rendszerhang megosztása"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Válasszon ki egy kijelzőt, majd egy helyi hang- vagy videofájlt."
+
+msgid "Use tablet screen as keyboard"
+msgstr "A táblagép képernyőjének használata billentyűzetként"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Mentse a munkáját, majd jelentkezzen ki a Plasma munkamenetből. Az új billentyűzet- és érintőtábla-beállítások használatához jelentkezzen be újra."
+
+msgid "Disable fast cores during sleep"
+msgstr "Gyors magok letiltása alvás közben"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo billentyűzet csatlakoztatva"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen csatlakoztatva"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Töltés, zseblámpa, kijelző és USB"

@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || n%10>=5 && n%10<=9 || n%100>=11 && n%100<=14 ? 2 : 3);\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Адключыце USB- прылады і спачатку спыніце сеансы USB- паслядоўнасці."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Праверце рэжым знешняга экрана і клавіятуры."
+
+msgid "Could not confirm the change."
+msgstr "Немагчыма пацвердзіць змены."
+
+msgid "Charge limits"
+msgstr "Абмежаванні зарада батарэі"
+
+msgid "Apply charge limits"
+msgstr "Ужыць абмежаванні зарада батарэі"
+
+msgid "Turbo charging"
+msgstr "Турбо- зарадка акумулятара"
+
+msgid "Fast charging"
+msgstr "Хуткае зарадка батарэі"
+
+msgid "Standard charging"
+msgstr "Звычайная зарадка батарэі"
+
+msgid "Trickle charging"
+msgstr "Зарадка батарэі"
+
+msgid "Charging speed unknown"
+msgstr "Name=Праграма зарадкі акумулятара"
+
+msgid "Fully charged"
+msgstr "Поўнасцю зараджана"
+
+msgid "On battery"
+msgstr "На батарэі"
+
+msgid "Not charging"
+msgstr "Не зараджаецца"
+
+msgid "Charging mode unavailable"
+msgstr "Рэжым зарадкі батарэі недаступны"
+
+msgid "Start at %1"
+msgstr "Пачаць з %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Спыніць на %1"
+
+msgid "Night charging"
+msgstr "Ноч зарадкі акумулятара"
+
+msgid "Finish charging by"
+msgstr "Скончыць зарадку праз"
+
+msgid "Set a manual finish time"
+msgstr "Вызначыць час заканчэння ўручную"
+
+msgid "Hour"
+msgstr "Гадзіна"
+
+msgid "Minute"
+msgstr "хвілін"
+
+msgid "Use this time"
+msgstr "Выкарыстоўваць гэты час"
+
+msgid "Use alarm"
+msgstr "Выкарыстоўваць напамінак"
+
+msgid "Learn"
+msgstr "Вывучыць"
+
+msgid "Target time %1"
+msgstr "Час прызначэння %1"
+
+msgid "Uses your charging history."
+msgstr "Выкарыстоўваць гісторыю зарадкі."
+
+msgid "Next alarm %1"
+msgstr "Наступны напамінак %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Няма напамінку на наступныя 12 гадзін. Выкарыстанне гісторыі зарадкі."
+
+msgid "Flashlight"
+msgstr "Фільтры"
+
+msgid "Off"
+msgstr "Адключана"
+
+msgid "Low"
+msgstr "Нізкі"
+
+msgid "High"
+msgstr "Вышэй"
+
+msgid "Automatic rotation"
+msgstr "Аўтаматычнае вяртанне"
+
+msgid "Only in tablet mode"
+msgstr "Толькі ў рэжыме таблеткі"
+
+msgid "Automatic brightness"
+msgstr "Аўтаматычная яскравасць"
+
+msgid "Dim"
+msgstr "& Не"
+
+msgid "Normal"
+msgstr "Звычайны"
+
+msgid "Bright"
+msgstr "Яркія"
+
+msgid "Automatic brightness profile"
+msgstr "Аўтаматычны профіль яркасці"
+
+msgid "Another brightness change is pending."
+msgstr "У выніку змяняецца геаграфія."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Недаступны профіль яркасці."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Наладзіць баланс белага колеру ў адпаведнасці з асяроддзем"
+
+msgid "True Tone strength"
+msgstr "True Tone · Інтэнсіўнасць"
+
+msgid "Cool"
+msgstr "Халодны"
+
+msgid "Manual warmth"
+msgstr "Ручная тэмпература"
+
+msgid "Warm"
+msgstr "Цёплае"
+
+msgid "Reset warmth"
+msgstr "Скінуць цяпло"
+
+msgid "Wet touch filter"
+msgstr "Фільтр \"мокрага дакранання\""
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Недаступна"
+
+msgid "Variable refresh rate"
+msgstr "Зменная частата абнаўлення"
+
+msgid "Automatic"
+msgstr "Аўтаматычна"
+
+msgid "Always"
+msgstr "Заўсёды"
+
+msgid "Minimum VRR"
+msgstr "Мінімум VRR"
+
+msgid "Live change unavailable"
+msgstr "Змена ў рэжыме рэальнага часу недаступная"
+
+msgid "Minimum VRR in Hz"
+msgstr "МінімальныVRR уHz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB- дадзеныя"
+
+msgid "When off, USB only charges the tablet."
+msgstr "У выпадку адсутнасці USB-порта, карыстацца USB-кабель."
+
+msgid "Block new USB devices when locked"
+msgstr "Блакаваць новыя прылады USB пры блакаванні"
+
+msgid "USB serial (developer)"
+msgstr "USB паслядоўны (распрацоўшчык)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Падлучыць камп' ютэр у рэжыме USB- прылады для запуску паслядоўнага сеансу."
+
+msgid "Disconnect Miracast"
+msgstr "Адлучыцца ад Miracast"
+
+msgid "Stop searching"
+msgstr "Спыніць пошук"
+
+msgid "Find Miracast displays"
+msgstr "Пошук экранаў Miracast"
+
+msgid "Searching for displays…"
+msgstr "Пошук манітораў…"
+
+msgid "Send desktop"
+msgstr "Паказаць працоўны стол"
+
+msgid "Send media"
+msgstr "Даслаць носьбіт"
+
+msgid "Extend desktop"
+msgstr "Павялічыць працоўны стол"
+
+msgid "Share a player window and system audio"
+msgstr "Падзяліць акно прайгравальніка і сістэмны гук"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Вылучыце дысплей, затым мясцовы аўдыё- або відэафайл."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Выкарыстаць экран планшэта як клавіятуру"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Захаваць працу і выйсці з Plasma. Увайдзіце зноў, каб выкарыстоўваць абноўленую клавіятуру і тачпад."
+
+msgid "Disable fast cores during sleep"
+msgstr "Выключаць хуткія ядры падчас сну"
+
+msgid "Pogo keyboard connected"
+msgstr "Клавіятура Pogo падлучаная"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen злучаны"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Зарадка, лямпачка, дысплей і USB"

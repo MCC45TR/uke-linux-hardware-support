@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: tg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Отключить USB- аксессуары и остановить сеансы USB- сетей."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Санҷиши ҳолати экрани берунӣ ва клавиатура."
+
+msgid "Could not confirm the change."
+msgstr "Тасдиқоти тағйиротро натавонистам."
+
+msgid "Charge limits"
+msgstr "Маҳдудияти пуркунии батарея"
+
+msgid "Apply charge limits"
+msgstr "Истифодаи маҳдудиятҳои пуркунии батарея"
+
+msgid "Turbo charging"
+msgstr "Пуркунии турбои батарея"
+
+msgid "Fast charging"
+msgstr "Пуркунии тез"
+
+msgid "Standard charging"
+msgstr "Пуркунии оддии батарея"
+
+msgid "Trickle charging"
+msgstr "Батареяи пуркунандаи камқувват"
+
+msgid "Charging speed unknown"
+msgstr "Суръати пуркунии батарея номаълум аст"
+
+msgid "Fully charged"
+msgstr "Пурборкунии пурра"
+
+msgid "On battery"
+msgstr "Дар батарея"
+
+msgid "Not charging"
+msgstr "Пурборкунӣ"
+
+msgid "Charging mode unavailable"
+msgstr "Ҳолати пуркунии батарея дастрас нест"
+
+msgid "Start at %1"
+msgstr "Оғоз аз %1"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Боздоштан дар %1"
+
+msgid "Night charging"
+msgstr "Пуркунии батарея дар шаб"
+
+msgid "Finish charging by"
+msgstr "Пурборкуниро ба итмом расонед"
+
+msgid "Set a manual finish time"
+msgstr "Вақти анҷоми дастӣ"
+
+msgid "Hour"
+msgstr "Соат"
+
+msgid "Minute"
+msgstr "дақиқа"
+
+msgid "Use this time"
+msgstr "Истифодаи ин вақт"
+
+msgid "Use alarm"
+msgstr "Истифодаи хотиррасонӣ"
+
+msgid "Learn"
+msgstr "Омӯхтани"
+
+msgid "Target time %1"
+msgstr "Вақти ҳадаф %1"
+
+msgid "Uses your charging history."
+msgstr "Таърихи пурборкунии шуморо истифода мебарад."
+
+msgid "Next alarm %1"
+msgstr "Хотиррасонии навбатӣ %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Дар давоми 12 соат хотиррасонӣ нест. Истифодаи таърихи пурборкунӣ."
+
+msgid "Flashlight"
+msgstr "Батарея"
+
+msgid "Off"
+msgstr "Хомӯш"
+
+msgid "Low"
+msgstr "Низ"
+
+msgid "High"
+msgstr "Баланд"
+
+msgid "Automatic rotation"
+msgstr "& Гардиш"
+
+msgid "Only in tablet mode"
+msgstr "Танҳо дар ҳолати планшет"
+
+msgid "Automatic brightness"
+msgstr "Равшании худкор"
+
+msgid "Dim"
+msgstr "Хира"
+
+msgid "Normal"
+msgstr "& Оддӣ"
+
+msgid "Bright"
+msgstr "Равшан"
+
+msgid "Automatic brightness profile"
+msgstr "Тахассуси равшании худкор"
+
+msgid "Another brightness change is pending."
+msgstr "Дигар тағйироти равшанӣ дар ҳоли интизорӣ аст."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Тахассусҳои равшанӣ дастрас нестанд."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Танзими баланси сафед ба равшании атроф"
+
+msgid "True Tone strength"
+msgstr "True Tone сония"
+
+msgid "Cool"
+msgstr "хунук"
+
+msgid "Manual warmth"
+msgstr "Гӯшаи дастӣ"
+
+msgid "Warm"
+msgstr "Гарм"
+
+msgid "Reset warmth"
+msgstr "Бозсозии гармӣ"
+
+msgid "Wet touch filter"
+msgstr "Филтри ангуштзании намӣ"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Дастрас нест"
+
+msgid "Variable refresh rate"
+msgstr "Зуддии навсозӣ"
+
+msgid "Automatic"
+msgstr "Худкор"
+
+msgid "Always"
+msgstr "Ҳамеша"
+
+msgid "Minimum VRR"
+msgstr "VRR- и камтарин"
+
+msgid "Live change unavailable"
+msgstr "Тағйироти зинда дастрас нест"
+
+msgid "Minimum VRR in Hz"
+msgstr "МинимумVRR дарHz"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "Иттилооти USB"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Дар ин ҳолат, USB танҳо планшетро пур мекунад."
+
+msgid "Block new USB devices when locked"
+msgstr "Ҳангоми қулфкунӣ дастгоҳҳои USB- и навро маҳдуд мекунад"
+
+msgid "USB serial (developer)"
+msgstr "USB- и қаторӣ (эҷодкунанда)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Барои оғози сеанси қаторӣ компютерро дар ҳолати дастгоҳи USB пайваст кунед."
+
+msgid "Disconnect Miracast"
+msgstr "Ҷудо карданMiracast"
+
+msgid "Stop searching"
+msgstr "Ҷустуҷӯиро қатъ кунед"
+
+msgid "Find Miracast displays"
+msgstr "Ҷустуҷӯи экранҳои Miracast"
+
+msgid "Searching for displays…"
+msgstr "Ҷустуҷӯи экранҳо…"
+
+msgid "Send desktop"
+msgstr "Фиристодани мизи корӣ"
+
+msgid "Send media"
+msgstr "Фиристодани медиа"
+
+msgid "Extend desktop"
+msgstr "Мизи кории васеъшуда"
+
+msgid "Share a player window and system audio"
+msgstr "Мубодилаи тирезаи плеер ва садои система"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Намоишгарро интихоб кунед, баъд файли аудио ё видеои маҳалӣ."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Истифодаи экрани планшет ҳамчун клавиатура"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Захиракунии кор ва баромадан аз Plasma. Барои истифодабарии клавиатура ва панели сенсорӣ ба система ворид шавед."
+
+msgid "Disable fast cores during sleep"
+msgstr "Ғайрифаъол сохтани ядроҳои тез ҳангоми хоб"
+
+msgid "Pogo keyboard connected"
+msgstr "Клавиатураи Pogo пайваст карда шудааст"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen пайваст шуд"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Зарядкунӣ, чароғаки барқӣ, экран ва USB"

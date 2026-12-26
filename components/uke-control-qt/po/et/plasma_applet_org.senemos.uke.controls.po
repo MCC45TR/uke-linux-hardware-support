@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"PO-Revision-Date: 2026-12-24 00:00+0000\n"
+"Last-Translator: Uke Maintainers\n"
+"Language-Team: Uke Maintainers\n"
+"Language: et\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Disconnect USB accessories and stop USB serial sessions first."
+msgstr "Eemaldage USB-tarvikud ja peatage esmalt USB-jadate seansid."
+
+msgid "Check the external display and keyboard mode."
+msgstr "Kontrollige välise ekraani ja klaviatuuri režiimi."
+
+msgid "Could not confirm the change."
+msgstr "Muudatust ei saa kinnitada."
+
+msgid "Charge limits"
+msgstr "Aku laadimise piirangud"
+
+msgid "Apply charge limits"
+msgstr "Aku laadimispiirangute rakendamine"
+
+msgid "Turbo charging"
+msgstr "Turbo aku laadimine"
+
+msgid "Fast charging"
+msgstr "Kiire aku laadimine"
+
+msgid "Standard charging"
+msgstr "Tavaline aku laadimine"
+
+msgid "Trickle charging"
+msgstr "Madalvooluga aku laadimine"
+
+msgid "Charging speed unknown"
+msgstr "Aku laadimise kiirus on teadmata"
+
+msgid "Fully charged"
+msgstr "Täielikult laetud"
+
+msgid "On battery"
+msgstr "Akuga"
+
+msgid "Not charging"
+msgstr "Ei laeta"
+
+msgid "Charging mode unavailable"
+msgstr "Aku laadimisrežiim pole saadaval"
+
+msgid "Start at %1"
+msgstr "Alusta %1- st"
+
+msgid "%1%"
+msgstr "%1%"
+
+msgid "Stop at %1"
+msgstr "Peatu %1 juures"
+
+msgid "Night charging"
+msgstr "Öine aku laadimine"
+
+msgid "Finish charging by"
+msgstr "Laadimise lõpetamine"
+
+msgid "Set a manual finish time"
+msgstr "Manuaalse lõpuaja määramine"
+
+msgid "Hour"
+msgstr "Tund"
+
+msgid "Minute"
+msgstr "minutit"
+
+msgid "Use this time"
+msgstr "Kasutage seda aega"
+
+msgid "Use alarm"
+msgstr "Kasuta alarmi"
+
+msgid "Learn"
+msgstr "Õpi"
+
+msgid "Target time %1"
+msgstr "Sihtkoht %1"
+
+msgid "Uses your charging history."
+msgstr "Kasutab teie laadimise ajalugu."
+
+msgid "Next alarm %1"
+msgstr "Järgmine alarm %1"
+
+msgid "No alarm in the next 12 hours. Using charging history."
+msgstr "Järgmise 12 tunni jooksul ei ole alarmi. Laadimisajalugu kasutamine."
+
+msgid "Flashlight"
+msgstr "Taskulamp"
+
+msgid "Off"
+msgstr "Väljas"
+
+msgid "Low"
+msgstr "Madal"
+
+msgid "High"
+msgstr "Kõrge"
+
+msgid "Automatic rotation"
+msgstr "Automaatne pööramine"
+
+msgid "Only in tablet mode"
+msgstr "Ainult tahvelarvuti režiimis"
+
+msgid "Automatic brightness"
+msgstr "Automaatne heledus"
+
+msgid "Dim"
+msgstr "Ei"
+
+msgid "Normal"
+msgstr "Tavaline"
+
+msgid "Bright"
+msgstr "Hele"
+
+msgid "Automatic brightness profile"
+msgstr "Automaatne heledusprofiil"
+
+msgid "Another brightness change is pending."
+msgstr "Teine heleduse muutus on ootel."
+
+msgid "Brightness profiles are unavailable."
+msgstr "Heledusprofiilid pole saadaval."
+
+msgid "True Tone"
+msgstr "True Tone"
+
+msgid "Adjust white balance to ambient light"
+msgstr "Valge tasakaalu reguleerimine vastavalt ümbritseva valguse tasemele"
+
+msgid "True Tone strength"
+msgstr "True Tone tugevus"
+
+msgid "Cool"
+msgstr "Lahe."
+
+msgid "Manual warmth"
+msgstr "Manuaalne soojus"
+
+msgid "Warm"
+msgstr "Soe"
+
+msgid "Reset warmth"
+msgstr "Lähtesta soojus"
+
+msgid "Wet touch filter"
+msgstr "Märgpuutetundlik filter"
+
+msgid "VRR"
+msgstr "VRR"
+
+msgid "Unavailable"
+msgstr "Pole kättesaadav"
+
+msgid "Variable refresh rate"
+msgstr "Muutuv värskendussagedus"
+
+msgid "Automatic"
+msgstr "Automaatne"
+
+msgid "Always"
+msgstr "Alati"
+
+msgid "Minimum VRR"
+msgstr "Minimaalne VRR"
+
+msgid "Live change unavailable"
+msgstr "Live muutus ei ole saadaval"
+
+msgid "Minimum VRR in Hz"
+msgstr "Minimaalne VRR Hz-is"
+
+msgid "%1 Hz"
+msgstr "%1 Hz"
+
+msgid "USB data"
+msgstr "USB andmeside"
+
+msgid "When off, USB only charges the tablet."
+msgstr "Kui USB on välja lülitatud, laeb see ainult tahvelarvutit."
+
+msgid "Block new USB devices when locked"
+msgstr "Blokeeri uusi USB-seadmeid, kui need on lukustatud"
+
+msgid "USB serial (developer)"
+msgstr "USB serial (arendaja)"
+
+msgid "Connect a computer in USB Device mode to start a serial session."
+msgstr "Ühendage arvuti USB-seadme režiimis, et alustada jadaseanssi."
+
+msgid "Disconnect Miracast"
+msgstr "Miracasti ühenduse katkestamine"
+
+msgid "Stop searching"
+msgstr "Lõpeta otsimine"
+
+msgid "Find Miracast displays"
+msgstr "Miracasti kuvarite otsimine"
+
+msgid "Searching for displays…"
+msgstr "Ekraanide otsimine…"
+
+msgid "Send desktop"
+msgstr "Saada töölaud"
+
+msgid "Send media"
+msgstr "Meedia saatmine"
+
+msgid "Extend desktop"
+msgstr "Laienda töölaud"
+
+msgid "Share a player window and system audio"
+msgstr "Mängija akna ja süsteemi heli jagamine"
+
+msgid "Choose a display, then a local audio or video file."
+msgstr "Valige kuva, seejärel valige kohalik heli- või videofail."
+
+msgid "Use tablet screen as keyboard"
+msgstr "Kasutage tahvelarvuti ekraani klaviatuurina"
+
+msgid "Save your work and sign out of Plasma. Sign back in to use the updated keyboard and touchpad."
+msgstr "Salvesta oma töö ja logi Plasmast välja. Logi uuendatud klaviatuuri ja puuteplaadiga uuesti sisse."
+
+msgid "Disable fast cores during sleep"
+msgstr "Keela kiired tuumad une ajal"
+
+msgid "Pogo keyboard connected"
+msgstr "Pogo klaviatuur ühendatud"
+
+msgid "Focus Pen connected"
+msgstr "Focus Pen ühendatud"
+
+msgid "Charging, flashlight, display and USB"
+msgstr "Laadimine, taskulamp, ekraan ja USB"
