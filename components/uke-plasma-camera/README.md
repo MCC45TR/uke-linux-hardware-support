@@ -50,12 +50,16 @@ You can also tap a mode or use the arrow keys. In landscape on tablets the shutt
 camera switch. In portrait these controls sit below the mode strip.
 
 Tap **Pro** to show the adjustments supported by the active camera.
-The Settings menu also opens the complete set of Pro controls.
+Use **•••** for presets, contrast, saturation, sensor modes and automatic reset.
+Tap the format indicator to set the crop, JPEG quality or video profile.
+**Framing** groups grid, level, preview fit, exposure lock and scanning.
+Switch between these panels directly from the toolbar. Toggle **Mirror
+selfies** to change the front camera preview and output together.
 **Pro mode** offers automatic exposure and shutter presets for motion, 50 Hz
 and 60 Hz indoor lighting, and low light. The available presets depend on
 the camera's shutter range. The timed presets keep gain automatic. Manual
 shutter, sensor gain, contrast and saturation are available on cameras
-that support them. **Photo quality** sets the JPEG quality and defaults to 90.
+that support them. **JPEG quality** sets the image quality and defaults to 90.
 
 On the POCO Pad X1 rear camera, select **Pro mode → White balance → Meter
 18% gray card**. Set shutter, gain and white balance to Auto, turn flash
@@ -72,19 +76,22 @@ On POCO Pad X1 the rear camera flash menu offers Auto, Off, On when taking
 a photo, and Continuous light. Timed shots use the V4L2 flash controller and
 save a frame whose capture interval fits within the strobe. Pinch on the
 viewfinder on the rear camera, drag across the zoom strip or tap 1×, 2×,
-3× or 4× for animated digital zoom. The strip expands to show dots while
-dragging. Release to keep the exact zoom and collapse the strip. Hold a preset or
-tap the current preset again to adjust zoom with the slider. Saved photos
+3× or 4× for animated digital zoom. Hold or drag to expand a horizontal
+ruler under a fixed marker. Release to keep the exact zoom and collapse
+the ruler. Tap the current preset again to adjust zoom with the slider. Saved photos
 use the selected crop, and video keeps the resolution selected at start.
 
-Use **Document** to scan pages. The app detects the page, lets you adjust
+In **Panorama**, choose an initial sweep direction or let the first
+movement determine it. Use **Document** to scan color or grayscale pages.
+With edge detection enabled, tap the automatic capture button to capture
+one steady page for review. Tap it again to cancel. The app detects the page, lets you adjust
 each corner, and corrects perspective before adding the page. **Save PDF**
 writes the accumulated pages into one file.
 
-Use **Scan QR or barcode** in Photo mode. The camera reads the code locally
+Use **Framing → Scan with camera** in Photo mode. The camera reads the code locally
 and shows its contents. Copy the result or open an HTTP or HTTPS link.
 
-Use **Settings → Fit preview to window** to keep the entire frame visible.
+Use **Framing → Fit preview to window** to keep the entire frame visible.
 Turn it off to fill the window. This only changes the viewfinder.
 
 Tap the round thumbnail to open **Gallery** inside Camera. Swipe between
