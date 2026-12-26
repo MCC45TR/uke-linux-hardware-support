@@ -195,7 +195,7 @@ If the system is suspended, a hardware wake source must resume it first.
 
 ### Check microphone echo cancellation
 
-Use `ukectl microphone processing verify --json` to test the installed
+Use `ukectl microphone processing verify-echo --json` to test the installed
 WebRTC engine in memory. The test feeds the same delayed signal with and
 without a matching stereo reference. The echo_test section reports the
 change in echo energy and the level change of a separate near-end signal

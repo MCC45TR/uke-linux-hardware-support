@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.124.1 — 2026-12-27
+
+Keep the short microphone check compatible with earlier releases. Use `ukectl microphone processing verify-echo` for the extended check.
+
 ## 3.124.0 — 2026-12-27
 
 Browse visible home folders and files with MTP or select a narrower folder. Hidden paths, links and nested mounts are excluded. USB and MTP identify the tablet model. Compatible hosts can negotiate SuperSpeed or SuperSpeed Plus with a capable controller and cable.

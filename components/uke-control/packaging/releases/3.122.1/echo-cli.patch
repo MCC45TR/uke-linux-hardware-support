@@ -1,0 +1,33 @@
+--- a/src/microphone.rs
++++ b/src/microphone.rs
+@@ -191,6 +191,10 @@
+         }
+         [operation, command] if operation == "processing" && command == "status" => {}
+         [operation, command] if operation == "processing" && command == "verify" => {
++            let result = microphone_engine::verify().map_err(failed)?;
++            return Ok((u8::from(result["runnable"] != true), result));
++        }
++        [operation, command] if operation == "processing" && command == "verify-echo" => {
+             let result = microphone_engine::verify_echo().map_err(failed)?;
+             return Ok((u8::from(result["runnable"] != true), result));
+         }
+@@ -226,7 +230,7 @@
+         [operation, ..] if matches!(operation.to_str(), Some("processing" | "profile")) => {
+             return Err(failed("Use processing select calls|all|off or processing agc on|off".into()));
+         }
+-        _ => return Err(usage("expected microphone status|list|streams|select ID|processing status|processing select off|calls|all|processing agc off|on")),
++        _ => return Err(usage("expected microphone status|list|streams|select ID|processing status|processing verify|processing verify-echo|processing select off|calls|all|processing agc off|on")),
+     }
+     snapshot().map(|status| (0, status)).map_err(failed)
+ }
+--- a/tests/check-installed-cli.sh
++++ b/tests/check-installed-cli.sh
+@@ -79,6 +79,8 @@
+ "$native" --json --self-test | jq -e '.backend_self_test_passed and (.device_access | not)' >/dev/null
+ "$native" --json microphone processing verify |
+     jq -e '.runnable and .processed_frames == 48000 and .input == "synthetic_memory_only"' >/dev/null
++"$native" --json microphone processing verify-echo |
++    jq -e '.runnable and .processed_frames == 864000 and .input == "synthetic_memory_only" and .echo_test.passed and .echo_test.reduction_db >= 6 and .echo_test.near_end_change_db >= -10 and .acoustic_acceptance == "not_measured"' >/dev/null
+ "$native" --json actions | jq -S . > "$work/native-catalog.json"
+ legacy_cli --json actions | jq -S . > "$work/legacy-catalog.json"
+ jq -e '[.actions[] | select(.id == "charge.thresholds")] | length == 1' "$work/native-catalog.json" >/dev/null
