@@ -1,0 +1,29 @@
+[Unit]
+Description=Prepare verified Uke ADSP audio decoders in volatile memory
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+Requires=run-uke\x2dssc-fedora.mount
+After=run-uke\x2dssc-fedora.mount uke-ssc-cache.service
+Before=uke-ssc-root.service
+PartOf=uke-ssc-root.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/uke-control/audio-decoders
+TimeoutStartSec=8
+DevicePolicy=closed
+DeviceAllow=/dev/disk/by-partlabel/dsp_a r
+DeviceAllow=/dev/disk/by-partlabel/dsp_b r
+ProtectSystem=strict
+ReadWritePaths=/run/uke-ssc/fedora
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+MemorySwapMax=0
+LimitCORE=0

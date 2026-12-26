@@ -1,0 +1,77 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.108.0
++%global uke_control_version 3.109.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -290,6 +290,7 @@
+ Requires: systemd >= 256
+ Requires: (powerdevil >= 6.8.0 if plasma-workspace)
+ Requires: (kscreen >= 6.8.0 if plasma-workspace)
++Requires: (systemd-tools if plasma-workspace)
+ Requires: (ksystemstats >= 6.8.0 if plasma-workspace)
+ Requires: (libksysguard >= 6.8.0 if ksystemstats)
+ # Generate optional dependencies from the final Qt plugin with the build chroot RPM tools.
+@@ -683,6 +684,8 @@
+ Source9974: 70-uke-adsp-audio.conf
+ Source9975: ukectl-panel-names.patch
+ Source9976: ukectl-automatic-power.patch
++Source9977: ukectl-login-display.patch
++Source9978: uke-login-display.service
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1704,6 +1707,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9965} %{SOURCE9973})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9975})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9976})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9977})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -2401,6 +2405,9 @@
+ install -Dm755 %{_builddir}/ukectl/target/release/resize-system %{buildroot}/usr/libexec/uke-control/resize-system
+ install -Dm755 %{_builddir}/ukectl/target/release/layout-manager %{buildroot}/usr/libexec/uke-control/layout-manager
+ ln -s ../../bin/uke-control %{buildroot}%{_libexecdir}/uke-control/uke-content-refresh
++install -Dm644 %{SOURCE9978} %{buildroot}%{_userunitdir}/uke-login-display.service
++install -d %{buildroot}%{_userunitdir}/plasma-login-wayland.target.wants
++ln -s ../uke-login-display.service %{buildroot}%{_userunitdir}/plasma-login-wayland.target.wants/uke-login-display.service
+ ln -s ../../bin/uke-control %{buildroot}%{_libexecdir}/uke-control/uke-iris-record
+ install -Dm644 packaging/91-uke-control-layout.rules %{buildroot}/usr/lib/udev/rules.d/91-uke-control-layout.rules
+ sha256sum -c --strict --quiet %{_builddir}/uke-control-boot-charge58/vrr-source.sha256
+@@ -3277,6 +3284,11 @@
+ cargo test --offline --target-dir target --lib --no-run --message-format=json > usb-rust-tests.json
+ binary=$(jq -er 'select(.reason == "compiler-artifact" and .target.name == "ukectl" and .target.kind == ["lib"] and .profile.test and .executable != null).executable' usb-rust-tests.json)
+ test -x "$binary"
++"$binary" --exact refresh::login_display_blanks_once_per_idle_period | grep -F "1 passed"
++test "$(readlink %{buildroot}%{_userunitdir}/plasma-login-wayland.target.wants/uke-login-display.service)" = ../uke-login-display.service
++grep -Fx ConditionUser=plasmalogin %{buildroot}%{_userunitdir}/uke-login-display.service
++grep -Fx Environment=WAYLAND_DISPLAY=wayland-0 %{buildroot}%{_userunitdir}/uke-login-display.service
++grep -F -- "--what=handle-power-key --mode=block" %{buildroot}%{_userunitdir}/uke-login-display.service
+ "$binary" --exact kernel_update::guard::tests::automatic_staging_requires_one_valid_battery_at_twenty_percent | grep -F "1 passed"
+ "$binary" --exact touchpad::panel::fitted_panel_requires_nt36532_and_a_known_name | grep -F "1 passed"
+ bash tests/check-usb-port.sh %{buildroot}%{_bindir}/uke-usb-port ./usb-reference "$binary" ./usb-drm-fixture.so
+@@ -5678,6 +5690,8 @@
+ %doc %{_docdir}/uke-control/krdp-share.md
+ %doc %{_docdir}/uke-control/ethernet-autosuspend.md
+ %{_libexecdir}/uke-control/uke-content-refresh
++%{_userunitdir}/uke-login-display.service
++%{_userunitdir}/plasma-login-wayland.target.wants/uke-login-display.service
+ %{_libexecdir}/uke-control/uke-iris-record
+ %{_datadir}/kwin/effects/uke-o82-resolution-continuity/
+ %{_libexecdir}/uke-control/display-dock
+@@ -6031,6 +6045,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Fri Dec 25 2026 Uke Linux Maintainers - 3.109.0-1
++- Blank idle Plasma Login displays after three minutes through KWin and KScreen.
++
+ * Fri Dec 25 2026 Uke Linux Maintainers - 3.108.0-1
+ - Allow automatic A/B kernel staging at 20 percent battery with or without external power.
+ 

@@ -311,3 +311,23 @@ mod tests {
         assert!(Action::parse(["manual-on", "other"].map(OsString::from).into_iter()).is_none());
     }
 }
+
+/// Session gadgets share the existing device identity and Type-C gates.
+pub fn session_controller() -> Result<String, String> {
+    gadget::mount_configfs(true)?;
+    let sysfs = Sysfs::new(Path::new("/"))?;
+    admission::native_device_ready(&sysfs).map_err(|e| e.name().to_string())?;
+    let provider = admission::ready(&sysfs, true, tool::boot_status).map_err(|e| e.name().to_string())?;
+    if Gadget::real().exists() || Path::new(LEGACY_ACM).exists() {
+        return Err("Stop the existing USB gadget first".into());
+    }
+    Ok(provider.udc)
+}
+pub fn session_camera(path: &Path, setup: bool) -> Result<(), String> {
+    if setup { webcam::configure(path) } else { webcam::remove(path) }
+}
+pub use crate::usb_inhibit::GadgetLock as SessionLock;
+
+pub fn session_video(udc: &str) -> Result<String, String> {
+    uvc_webcam::managed_device("uke_session", udc)
+}

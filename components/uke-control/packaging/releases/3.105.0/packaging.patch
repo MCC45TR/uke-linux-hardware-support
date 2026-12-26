@@ -1,0 +1,68 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.104.0
++%global uke_control_version 3.105.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -665,6 +665,7 @@
+ Source9956: ukectl-update-progress.patch
+ Source9957: ukectl-array.patch
+ Source9958: uke-array.rs
++Source9959: ukectl-recovery-locale.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1682,6 +1683,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9955})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9956})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9957})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9959})
+ %build
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+ make -C %{_builddir}/uke-face-unlock %{?_smp_mflags} CXXFLAGS='%{optflags} -std=c++20 -Wall -Wextra -Wpedantic -Werror' LDFLAGS='%{build_ldflags}'
+@@ -2134,6 +2136,11 @@
+ install -d %{buildroot}%{_userunitdir}/graphical-session.target.wants
+ ln -s ../uke-boot-notify.service %{buildroot}%{_userunitdir}/graphical-session.target.wants/uke-boot-notify.service
+ ln -s ../uke-boot-notify.path %{buildroot}%{_userunitdir}/graphical-session.target.wants/uke-boot-notify.path
++for suffix in path service; do
++    unit=uke-recovery-locale.$suffix
++    install -Dm644 %{_builddir}/ukectl/packaging/$unit %{buildroot}%{_userunitdir}/$unit
++    ln -s ../$unit %{buildroot}%{_userunitdir}/graphical-session.target.wants/$unit
++done
+ install -Dm644 "$notice/packaging/50-uke-boot-notify.conf" %{buildroot}%{_unitdir}/uke-userdata-fallback.service.d/50-uke-boot-notify.conf
+ install -Dm644 "$notice/packaging/org.senemos.uke.kernel-notification.policy" %{buildroot}%{_datadir}/polkit-1/actions/org.senemos.uke.kernel-notification.policy
+ install -dm755 %{buildroot}%{_sharedstatedir}/senemos/kernel-notifications
+@@ -3275,6 +3282,7 @@
+ cargo test --offline --target-dir target --lib pogo_auth:: -- --nocapture
+ cargo test --offline --target-dir target --bin uke-htp --bin uke-htp-prepare
+ cargo test --offline --target-dir target --bin ukectl-cli keep_windows::
++cargo test --offline --target-dir target --bin ukectl-cli recovery_locale::
+ jq -e '.KPlugin.Id == "keep-windows-inside" and .KPlugin.EnabledByDefault == false' %{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/metadata.json
+ cmp packaging/keep-windows-inside/contents/code/main.js %{buildroot}%{_datadir}/kwin/scripts/keep-windows-inside/contents/code/main.js
+ LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}/usr/bin/ukectl display keep-windows-inside --help | grep -F "status|on|off"
+@@ -5632,6 +5640,10 @@
+ %{_libexecdir}/uke-control/boot-notify
+ %{_userunitdir}/uke-boot-notify.service
+ %{_userunitdir}/uke-boot-notify.path
++%{_userunitdir}/uke-recovery-locale.path
++%{_userunitdir}/uke-recovery-locale.service
++%{_userunitdir}/graphical-session.target.wants/uke-recovery-locale.path
++%{_userunitdir}/graphical-session.target.wants/uke-recovery-locale.service
+ %{_userunitdir}/graphical-session.target.wants/uke-boot-notify.service
+ %{_userunitdir}/graphical-session.target.wants/uke-boot-notify.path
+ %{_unitdir}/uke-userdata-fallback.service.d/50-uke-boot-notify.conf
+@@ -5960,6 +5972,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Tue Dec 22 2026 Uke Linux Maintainers - 3.105.0-1
++- Track desktop language changes for the next Uke Recovery session.
++
+ * Tue Dec 22 2026 Uke Linux Maintainers - 3.104.0-1
+ - Steer communication audio across the internal array and adapt to ambient noise.
+ - Enable digital speech gain by default and provide paired video and passive ADC3 inputs.

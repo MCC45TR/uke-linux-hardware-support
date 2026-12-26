@@ -1,5 +1,77 @@
 # Uke Control changes
 
+## 3.115.0 — 2026-12-26
+
+Prepare the recognition models while the lock screen starts the camera. Use tablet orientation to find the face sooner and check identity and liveness concurrently on supported CPUs.
+
+## 3.114.0 — 2026-12-26
+
+Keep the current USB session across screen locks or pause until unlock. Set a separate automatic USB profile for newly connected cables. Require an unlocked local seat and a fresh file grant on each new connection.
+## 3.113.0 — 2026-12-26
+
+Recognize kernels ending in `-senemos-development` on Dev and `-senemos` on Stable. Updates and cleanup keep existing `-unstable` rollback slots protected.
+
+## 3.112.0 — 2026-12-26
+
+Manage wired USB profiles with `ukectl usb mode`. File sharing requires local authorization for each attachment. ADB requires an unlocked session and a trusted computer. The new profiles need kernel support for revocation on disconnect.
+
+## 3.111.2 — 2026-12-26
+
+Prevent the crackling that could start when a microphone and the speakers or DisplayPort audio ran together on the POCO Pad X1. Playback keeps one more 10 ms period in its buffer.
+
+## 3.111.1 — 2026-12-26
+
+Use all four built-in speakers for mono, 2.1, 3.0 and 3.1 playback on the POCO Pad X1. Channel tests, surround sound and applications that disable upmixing keep their own placement.
+
+## 3.111.0 — 2026-12-26
+
+Inspect six optional sensor providers with `ukectl sensors features discovery`. Request one by name as administrator to check its metadata without activating a stream. Query supported read-only battery groups with `ukectl battery firmware --help`. Availability depends on the running kernel and firmware.
+
+## 3.110.0 — 2026-12-26
+
+Keep Recovery in step with the kernel on the POCO Pad X1. Each A/B kernel update now writes the Recovery its kernel build pins to the same slot, reads it back and selects the slot only after both match. The other slot keeps its kernel and Recovery as the fallback. A Recovery that is not a Uke carrier, such as the OEM image, is retained once under /var/lib/senemos/kernel-update before its first replacement. Kernels without a Recovery pin leave the slot's Recovery unchanged.
+
+## 3.109.2 — 2026-12-26
+
+Use all four built-in speakers for stereo playback on the POCO Pad X1. Keep left and right channels separate and respect applications that disable upmixing.
+
+## 3.109.1 — 2026-12-26
+
+Keep the built-in speaker equalizer available after creating or restoring a user account. The rule applies to the POCO Pad X1 speaker output.
+
+## 3.109.0 — 2026-12-25
+
+Turn off the displays after three idle minutes at the Plasma login
+screen. Keep a power key press from shutting down the tablet at the
+login screen. KWin handles wake input. Desktop power settings and system
+sleep preferences are unchanged.
+
+## 3.108.0 — 2026-12-25
+
+Automatic A/B kernel updates can prepare the inactive slot at 20% battery
+with or without a charger. Below 20%, the updater waits for a power event
+and checks the battery again. Manual installation and rollback keep their
+existing power requirements.
+
+## 3.107.4 — 2026-12-24
+
+Recognize both supported NT36532 touchscreen names when switching the
+tablet display to the stationary keyboard.
+
+## 3.105.1 — 2026-12-22
+
+Load the adaptive microphone and paired camera sources in the default desktop session.
+
+## 3.105.0 — 2026-12-22
+
+Use the current desktop language for Uke Recovery. Session startup and
+changes to the Plasma or locale configuration refresh the preference.
+Run `ukectl recovery locale` to check the selected language.
+
+## 3.104.0 — 2026-12-22
+
+Add adaptive microphone processing for calls and separate front and back video inputs.
+
 ## 3.103.0 — 2026-12-22
 
 Show progress while checking repositories, downloading packages and verifying

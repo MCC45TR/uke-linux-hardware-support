@@ -1,0 +1,17 @@
+[Unit]
+Description=Blank idle Uke Plasma Login displays
+ConditionUser=plasmalogin
+ConditionPathExists=/usr/bin/kscreen-doctor
+PartOf=plasma-login-wayland.target
+After=plasma-login-kwin_wayland.service plasma-login.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStart=/usr/bin/systemd-inhibit --what=handle-power-key --mode=block --who=UkeGreeter --why=DisplayWake /usr/libexec/uke-control/uke-content-refresh --login-idle
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX

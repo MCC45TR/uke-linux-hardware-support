@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <vendor>Uke Linux</vendor>
+  <action id="org.senemos.uke.usb.change">
+    <description>Change the tablet's USB mode</description>
+    <message>Use the unlocked local session to change USB mode.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>yes</allow_active></defaults>
+  </action>
+  <action id="org.senemos.uke.usb.files">
+    <description>Share files over this USB connection</description>
+    <description xml:lang="tr">Bu USB bağlantısında dosya paylaş</description>
+    <message>Enter your password to allow USB file access until the cable is disconnected.</message>
+    <message xml:lang="tr">Kablo çıkarılana kadar USB dosya erişimine izin vermek için parolanızı girin.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_self</allow_active></defaults>
+  </action>
+  <action id="org.senemos.uke.usb.restart">
+    <description>Confirm a USB restart request</description>
+    <message>Authenticate to restart the tablet at the request of an ADB computer.</message>
+    <message xml:lang="tr">ADB üzerinden istenen yeniden başlatmayı onaylamak için kimliğinizi doğrulayın.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
+</policyconfig>

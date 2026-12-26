@@ -1,0 +1,158 @@
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+ mod terminal;
++mod recovery_locale;
+ mod keyboard_panel;
+ mod keep_windows;
+ mod fade;
+@@ -17,6 +18,11 @@
+     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
+ 
+ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
++    if let [group, action] = words.as_slice() {
++        if group == "recovery" && (action == "locale" || action == "locale-changed") {
++            return recovery_locale::command(action == "locale-changed").map(|_| 0).map_err(|err| (err.to_string(),false,1));
++        }
++    }
+     if let [group, action, rest @ ..] = words.as_slice() {
+         if group == "display" && action == "keep-windows-inside" {
+             return keep_windows::command(rest).map_err(|error| (error, arguments::json_requested(&words), 1));
+--- /dev/null
++++ b/src/bin/ukectl-cli/recovery_locale.rs
+@@ -0,0 +1,112 @@
++// SPDX-License-Identifier: MIT
++//! Locale selection for a pre-login session. Configuration is data, never shell input.
++use std::{
++    env, fs,
++    io::{self, Read, Write},
++    os::unix::fs::OpenOptionsExt,
++    path::Path,
++};
++
++fn read(path: &Path) -> String {
++    let mut s = String::new();
++    if let Ok(file) = fs::OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++        .open(path)
++    {
++        if file
++            .metadata()
++            .is_ok_and(|m| m.is_file() && m.len() <= 65536)
++            && file.take(65537).read_to_string(&mut s).is_ok()
++            && s.len() <= 65536
++        {
++            return s;
++        }
++    }
++    String::new()
++}
++fn language(s: &str) -> Option<&'static str> {
++    let s = s.trim().trim_matches(['\'', '"']);
++    if s.len() > 192
++        || !s
++            .bytes()
++            .all(|b| b.is_ascii_alphanumeric() || b"_.:@-".contains(&b))
++    {
++        return None;
++    }
++    s.split(':')
++        .find_map(|val| match val.split(['_', '-', '.', '@']).next()? {
++            "tr" | "TR" => Some("tr"),
++            "en" | "EN" | "C" | "POSIX" => Some("en"),
++            _ => None,
++        })
++        .or_else(|| (!s.is_empty()).then_some("en"))
++}
++fn choose(files: &[&str]) -> &'static str {
++    for text in files {
++        for key in ["LC_ALL", "LANGUAGE", "LC_MESSAGES", "LANG"] {
++            if let Some(value) = text
++                .lines()
++                .rev()
++                .filter_map(|line| line.trim().split_once('='))
++                .find_map(|(k, v)| (k.trim() == key).then(|| language(v)).flatten())
++            {
++                return value;
++            }
++        }
++    }
++    "en"
++}
++pub fn command(update: bool) -> io::Result<()> {
++    let home = env::var_os("HOME").unwrap_or_default();
++    let config = Path::new(&home).join(".config");
++    let profile = read(&config.join("plasma-localerc"));
++    let personal = read(&config.join("locale.conf"));
++    let system = read(Path::new("/etc/locale.conf"));
++    let lang = choose(&[&profile, &personal, &system]);
++    if update {
++        let uid = unsafe { libc::getuid() };
++        if uid < 1000 {
++            return Err(io::ErrorKind::PermissionDenied.into());
++        }
++        let dir = std::path::PathBuf::from(format!("/run/user/{uid}"));
++        let file = dir.join("uke-recovery-language");
++        if read(&file) != lang {
++            let tmp = dir.join(format!(".uke-language-{}", std::process::id()));
++            let mut f = fs::OpenOptions::new()
++                .write(true)
++                .create_new(true)
++                .mode(0o600)
++                .open(&tmp)?;
++            let result = f
++                .write_all(lang.as_bytes())
++                .and_then(|_| fs::rename(&tmp, file));
++            if result.is_err() {
++                let _ = fs::remove_file(tmp);
++            }
++            result?;
++        }
++    } else {
++        println!("{lang}");
++    }
++    Ok(())
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn priorities() {
++        assert_eq!(
++            choose(&[
++                "[Formats]\nLANG=tr_TR.UTF-8\n[Translations]\nLANGUAGE=en_US:tr",
++                "LANG=tr"
++            ]),
++            "en"
++        );
++        assert_eq!(choose(&["LANGUAGE=de:tr:en", "LANG=en"]), "tr");
++        assert_eq!(choose(&["", "LC_MESSAGES=\"tr_TR.UTF-8\""]), "tr");
++        assert_eq!(choose(&["LANG=$(false)", "LANG=tr"]), "tr");
++        assert_eq!(choose(&["LANG=trick"]), "en");
++        assert_eq!(choose(&[]), "en");
++    }
++}
+--- /dev/null
++++ b/packaging/uke-recovery-locale.path
+@@ -0,0 +1,7 @@
++[Unit]
++Description=Watch language settings for Uke Recovery
++PartOf=graphical-session.target
++[Path]
++PathChanged=%h/.config/plasma-localerc
++PathChanged=%h/.config/locale.conf
++PathChanged=/etc/locale.conf
+--- /dev/null
++++ b/packaging/uke-recovery-locale.service
+@@ -0,0 +1,8 @@
++[Unit]
++Description=Select the Uke Recovery language
++PartOf=graphical-session.target
++[Service]
++Type=oneshot
++ExecStart=/usr/bin/ukectl recovery locale-changed
++NoNewPrivileges=yes
++TimeoutStartSec=5s

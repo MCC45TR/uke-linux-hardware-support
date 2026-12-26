@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "recognition.hpp"
 #include "liveness.hpp"
+#include "lowlight.hpp"
+#include "fast_capture.hpp"
+#include <future>
+#include <thread>
+#include <opencv2/core/ocl.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -169,8 +174,10 @@ cv::Mat shadowCurve(const cv::Mat &image, const cv::Mat &face)
         return mean[0] * 0.114 + mean[1] * 0.587 + mean[2] * 0.299;
     };
     const double level = luminance(image(region));
-    if (level >= 100 || level < 12 || (level >= 70 && luminance(image) < level + 12))
+    if (level >= 100 || level < 10 || (level >= 70 && luminance(image) < level + 12))
         return {};
+    if (level < 55)
+        return dimCurve(level);
     const auto lift = std::min(0.85, (100 - level) / (level * (1 - level / 255)));
     cv::Mat table(1, 256, CV_8U);
     for (int i = 0; i < 256; ++i)
@@ -327,6 +334,26 @@ struct Vision {
         std::copy_n(features.ptr<float>(), output.size(), output.begin());
     }
 
+    void classify(std::optional<Embedding> &output, const cv::Mat &frame, const cv::Mat &face,
+                  int rotation, const cv::Mat &curve, bool passive, bool concurrent)
+    {
+        if (!passive || !concurrent) {
+            if (!passive || liveProbability(frame, face, rotation, curve) >= liveThreshold)
+                sample(output, frame, face, curve);
+            return;
+        }
+        // Independent networks read the same mapped, immutable frame. Join
+        // even on exceptions before the caller clears output or unmaps it.
+        auto presentation = std::async(std::launch::async, [&] {
+            return liveProbability(frame, face, rotation, curve) >= liveThreshold;
+        });
+        sample(output, frame, face, curve);
+        if (!presentation.get() && output) {
+            explicit_bzero(output->data(), sizeof(Embedding));
+            output.reset();
+        }
+    }
+
     cv::Ptr<cv::FaceDetectorYN> detector;
     cv::Ptr<cv::FaceRecognizerSF> recognizer;
     cv::dnn::Net liveness;
@@ -464,14 +491,122 @@ private:
 };
 }
 
+// Direct, synthetic-only diagnostic. The authentication worker never sends a
+// camera buffer, enrollment or embedding to the OpenCL device.
+void benchmark(const std::filesystem::path &models)
+{
+    cv::setNumThreads(2);
+    checkCapturePath();
+    cv::Mat input(captureHeight, captureWidth, CV_8UC4), expected, result;
+    cv::RNG rng(42);
+    rng.fill(input, cv::RNG::UNIFORM, 0, 256);
+    const cv::Size size(captureWidth / 4, captureHeight / 4);
+    auto measure = [](auto run) {
+        std::array<long, 5> times{};
+        for (auto &time : times) {
+            const auto start = Clock::now();
+            run();
+            time = std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
+        }
+        std::sort(times.begin(), times.end());
+        return times[2];
+    };
+    auto before = measure([&] { cv::resize(input, expected, size, 0, 0, cv::INTER_AREA); });
+    auto after = measure([&] { quarterFrame(input, result); });
+    if (cv::norm(expected, result, cv::NORM_INF) != 0)
+        throw std::runtime_error("Unexpected full-frame output");
+    std::printf("Synthetic RGBx, median us: reference=%ld optimized=%ld exact=1\n", before, after);
+    auto start = Clock::now();
+    Vision vision(models);
+    std::printf("Model setup us=%ld\n", static_cast<long>(
+        std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count()));
+    const cv::Mat face = (cv::Mat_<float>(1, 15) <<
+        200, 120, 180, 210, 240, 180, 340, 180, 320, 240, 255, 280, 325, 280, 1);
+    const auto native = nativeFace(face, -1);
+    cv::Mat blank(height, width, CV_8UC3, cv::Scalar{});
+    for (int threads : {1, 2, 3, 4}) {
+        cv::setNumThreads(threads);
+        auto detect = measure([&] { vision.detect(blank, false); });
+        auto serial = measure([&] {
+            std::optional<Embedding> tmp;
+            vision.liveProbability(input, native);
+            vision.sample(tmp, input, native, {});
+        });
+        auto parallel = measure([&] {
+            std::optional<Embedding> tmp;
+            vision.classify(tmp, input, native, -1, {}, true, true);
+        });
+        std::printf("Synthetic median us: threads=%d detect=%ld serial=%ld parallel=%ld\n",
+                    threads, detect, serial, parallel);
+    }
+    std::fflush(stdout);
+    if (!cv::ocl::haveOpenCL() || !cv::ocl::useOpenCL() ||
+        !(cv::ocl::Device::getDefault().type() & cv::ocl::Device::TYPE_GPU)) {
+        std::puts("OpenCL GPU unavailable");
+        return;
+    }
+    const cv::ocl::ProgramSource src("uke", "quarter", R"CLC(
+        __kernel void quarter(__global const uchar4 *src, int stride,
+                              __global uchar4 *dst, int pitch) {
+            int x = get_global_id(0), y = get_global_id(1);
+            uint4 sum = (uint4)(0);
+            for (int j=0;j<4;++j)
+                for (int i=0;i<4;++i)
+                    sum += convert_uint4(src[(4*y+j)*stride+4*x+i]);
+            dst[y*pitch+x] = convert_uchar4((sum+7u+((sum>>4)&1u))>>4);
+        }
+    )CLC", "");
+    cv::ocl::Kernel kernel("quarter", src);
+    if (kernel.empty())
+        throw std::runtime_error("OpenCL reduction kernel unavailable");
+    cv::UMat in, out(size, CV_8UC4);
+    const auto gpu = measure([&] {
+        input.copyTo(in);
+        size_t grid[] = {static_cast<size_t>(size.width), static_cast<size_t>(size.height)};
+        kernel.args(cv::ocl::KernelArg::PtrReadOnly(in), static_cast<int>(in.step / 4),
+                    cv::ocl::KernelArg::PtrWriteOnly(out), static_cast<int>(out.step / 4));
+        if (!kernel.run_(2, grid, nullptr, true))
+            throw std::runtime_error("OpenCL reduction failed");
+        out.copyTo(result);
+    });
+    if (cv::norm(expected, result, cv::NORM_INF) != 0)
+        throw std::runtime_error("OpenCL output mismatch");
+    std::printf("Synthetic OpenCL including transfers, median us=%ld exact=1\n", gpu);
+}
+
 void checkModels(const std::filesystem::path &models)
 {
     cv::setNumThreads(1);
+    checkCapturePath();
     Vision vision(models);
     cv::Mat faces, frame(height, width, CV_8UC3, cv::Scalar{});
     vision.detector->detect(frame, faces);
     if (!faces.empty())
         throw std::runtime_error("Face detector accepted a blank fixture");
+    {
+        FaceExposure exposure;
+        const Clock::time_point t{};
+        cv::Mat dim(frame.size(), frame.type(), cv::Scalar::all(16));
+        dim.colRange(width / 2, width).setTo(cv::Scalar::all(34));
+        const auto light = LightMeter::read(dim);
+        const auto raised = localizeLight(dim, light);
+        if (light.median != 16 || light.spread != 18 || light.highlights ||
+            raised.at<cv::Vec3b>(0, 0)[0] <= 16 || dim.at<cv::Vec3b>(0, 0)[0] != 16 ||
+            localizeLight(frame, LightMeter::read(frame)).data != frame.data ||
+            exposure.meter(light, t) || exposure.meter(light, t + 70ms) ||
+            exposure.meter(light, t + 80ms) != 1 || exposure.meter(light, t + 400ms) != 1 ||
+            exposure.meter(light, t + 430ms) != 2 || exposure.meter(light, t + 1s) != 2 ||
+            exposure.meter({30, 22, 10}, t + 1010ms) || exposure.meter(light, t + 1200ms) ||
+            exposure.meter({80, 50, 0}, t + 1600ms))
+            throw std::runtime_error("Invalid dim-scene metering or exposure hysteresis");
+        const auto lut = dimCurve(10);
+        if (lut.at<uchar>(0) || lut.at<uchar>(255) != 255 ||
+            !std::is_sorted(lut.ptr<uchar>(), lut.ptr<uchar>() + 256))
+            throw std::runtime_error("Invalid dim-scene tone curve");
+        dim.setTo(cv::Scalar::all(118));
+        if (localizeLight(dim, LightMeter::read(dim)).data != dim.data)
+            throw std::runtime_error("Daylight localization changed");
+    }
     cv::Mat features;
     vision.recognizer->feature(cv::Mat(112, 112, CV_8UC3, cv::Scalar{}), features);
     if (features.type() != CV_32F || features.total() != Embedding{}.size() || !cv::checkRange(features))
@@ -517,6 +652,15 @@ void checkModels(const std::filesystem::path &models)
             || mapped.at<float>(14) != 1.0F)
             throw std::runtime_error("Invalid native camera landmark mapping");
     }
+    std::optional<Embedding> serial, parallel;
+    vision.classify(serial, frame, landmarks, -1, {}, true, false);
+    vision.classify(parallel, frame, landmarks, -1, {}, true, true);
+    if (serial || parallel)
+        throw std::runtime_error("Blank frame passed presentation checks");
+    vision.classify(serial, frame, landmarks, -1, {}, false, false);
+    vision.classify(parallel, frame, landmarks, -1, {}, false, true);
+    if (!serial || !parallel || !matching(*serial, *parallel))
+        throw std::runtime_error("Identity fixture changed");
     const auto tilted = pose(landmarks);
     if (!tilted || !readyForCapture(*tilted, false) || readyForCapture(*tilted, true))
         throw std::runtime_error("Passive alignment incorrectly requires a motion baseline");
@@ -651,11 +795,29 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     // resampling at enrollment and unlock, including on the CPU debayer.
     constexpr int streamWidth = captureWidth;
     constexpr int streamHeight = captureHeight;
-    cv::setNumThreads(2);
+    CaptureTiming timing(locking);
+    const auto cores = std::thread::hardware_concurrency();
+    const bool concurrent = locking && cores >= 4;
+    cv::setNumThreads(cores && cores < 4 ? 1 : 2);
+    // Load only public weights in parallel with GStreamer initialization.
+    // The worker and all its model state die with this single request.
+    auto prepare = std::async(concurrent ? std::launch::async : std::launch::deferred,
+                              [&models, challenge, concurrent] {
+        Vision loaded(models, challenge);
+        if (concurrent) {
+            // Allocate the first-pass networks during camera startup. Never
+            // feed these synthetic outputs into the capture state machine.
+            loaded.detect(cv::Mat::zeros(height, width, CV_8UC3), false);
+            cv::Mat discarded;
+            loaded.recognizer->feature(cv::Mat::zeros(112, 112, CV_8UC3), discarded);
+        }
+        return loaded;
+    });
     gst_init(nullptr, nullptr);
     // Request the fitted front camera and keep only its latest frame.
     // Keep native RGBx until after each crop to avoid full-frame color conversion.
-    const std::string description = std::string("libcamerasrc camera-name=") + camera
+    FaceExposure exposure; // Outlives the pipeline and its streaming callback.
+    const std::string description = std::string("libcamerasrc name=face_sensor camera-name=") + camera
         + " ! video/x-raw,format=RGBx,width=" + std::to_string(streamWidth) + ",height=" + std::to_string(streamHeight)
         + ",framerate=30/1 ! appsink name=capture max-buffers=1 drop=true sync=false enable-last-sample=false";
     GError *failure = nullptr;
@@ -666,6 +828,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     }
     if (!pipeline || !GST_IS_BIN(pipeline.get()))
         return Result::unavailable;
+    exposure.attach(pipeline.get());
     std::unique_ptr<GstElement, decltype(&gst_object_unref)> sink(
         gst_bin_get_by_name(GST_BIN(pipeline.get()), "capture"), gst_object_unref);
     if (!sink || gst_element_set_state(pipeline.get(), GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
@@ -675,10 +838,12 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     PlacementHints hints(start);
     EnrollmentHints enrollment;
     auto next = start + 250ms; // Let the stock ISP start exposure and colour adjustment.
-    Vision vision(models, challenge);
+    auto orientation = locking ? displayHint() : std::size_t{0};
+    auto vision = prepare.get();
+    timing.ready = timing.elapsed();
     constexpr std::array<int, 4> rotations{cv::ROTATE_180, -1, cv::ROTATE_90_CLOCKWISE, cv::ROTATE_90_COUNTERCLOCKWISE};
-    std::size_t orientation = 0;
-    int previewRotation = rotations.front();
+
+    int previewRotation = rotations[orientation];
     bool aligned = false;
     bool close = false;
     unsigned misses = 0;
@@ -693,6 +858,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
     bool seen = false;
     GstClockTime lastTimestamp = GST_CLOCK_TIME_NONE;
     const auto deadline = start + (guided ? 28s : locking ? 17s : collectionTime);
+    cv::Mat reduced, rgba, frame, upright, corrected;
     while (Clock::now() < deadline && requestPending(connection)) {
         std::unique_ptr<GstSample, decltype(&gst_sample_unref)> sample(
             gst_app_sink_try_pull_sample(GST_APP_SINK(sink.get()), 225 * GST_MSECOND), gst_sample_unref);
@@ -714,22 +880,25 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             || (GST_CLOCK_TIME_IS_VALID(lastTimestamp) && timestamp <= lastTimestamp))
             return Result::unavailable;
         lastTimestamp = timestamp;
+        if (!seen)
+            timing.first = timing.elapsed();
         seen = true;
         const cv::Mat captured(streamHeight, streamWidth, CV_8UC4, GST_VIDEO_FRAME_PLANE_DATA(&map.frame, 0),
                                GST_VIDEO_FRAME_PLANE_STRIDE(&map.frame, 0));
         if (!guided && Clock::now() < next)
             continue;
         // Use a small copy only for localization, eye motion and the UI.
-        cv::Mat reduced, frame;
-        cv::resize(captured, reduced, {captureWidth / 4, captureHeight / 4}, 0, 0, cv::INTER_AREA);
-        cv::resize(reduced, frame, {width, height});
-        cv::cvtColor(frame, frame, cv::COLOR_RGBA2BGR);
+        quarterFrame(captured, reduced);
+        cv::resize(reduced, rgba, {width, height});
+        cv::cvtColor(rgba, frame, cv::COLOR_RGBA2BGR);
+        const auto meter = LightMeter::read(frame);
+        exposure.meter(meter, Clock::now());
+        const auto visible = localizeLight(frame, meter);
         if (Clock::now() < next) {
             if (guided)
-                preview(connection, frame, previewRotation, lastFraming, progress, quality);
+                preview(connection, visible, previewRotation, lastFraming, progress, quality);
             continue;
         }
-        cv::Mat upright;
         const int rotation = rotations[orientation];
         if (rotation >= 0)
             cv::rotate(frame, upright, rotation);
@@ -737,7 +906,24 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         // During a blink, run localization more frequently at half size.
         const bool checkingBlink = motion && !motion->finished() && motion->prompt() == Framing::blink;
         const auto measurementStart = Clock::now();
-        const auto faces = vision.locate(image, checkingBlink || (aligned && close));
+        // Only localization and preview use the scene correction. Compute the
+        // single classifier curve below from the original face pixels.
+        cv::Mat located;
+        if (visible.data == frame.data)
+            located = image;
+        else if (rotation >= 0) {
+            cv::rotate(visible, corrected, rotation);
+            located = corrected;
+        } else
+            located = visible;
+        const bool fast = checkingBlink || (aligned && close);
+        auto faces = vision.locate(located, fast);
+        if (visible.data != frame.data && faces.rows == 1) {
+            // Never suppress a competing detection in the unmodified scene.
+            auto original = vision.locate(image, fast);
+            if (original.rows > 1)
+                faces = original;
+        }
         auto state = framing(image, faces);
         const auto head = checkPose && state == Framing::checking ? pose(faces.row(0)) : std::nullopt;
         const auto curve = state == Framing::checking ? shadowCurve(image, faces) : cv::Mat{};
@@ -751,7 +937,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             const bool changed = eyes != Eyes::unknown && eyes != lastMatchedEyes;
             if (!changed && Clock::now() - lastMatched < blinkIdentitySpacing) {
                 if (guided)
-                    preview(connection, frame, rotation, lastFraming, progress, quality);
+                    preview(connection, visible, rotation, lastFraming, progress, quality);
                 continue;
             }
         }
@@ -767,8 +953,9 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
         } clearSample{embedding};
         if (inGuide && singleFace && inPosition) {
             const auto native = nativeFace(faces, rotation);
-            if (!requirePassive || vision.liveProbability(captured, native, rotation, curve) >= liveThreshold)
-                vision.sample(embedding, captured, native, curve);
+            if (timing.locate < 0)
+                timing.locate = timing.elapsed();
+            vision.classify(embedding, captured, native, rotation, curve, requirePassive, concurrent);
         }
         if (quality || (operation == Operation::verifyGuided && !motion)) {
             if ((state == Framing::searching || (inGuide && !embedding)) && dark(image, faces))
@@ -821,6 +1008,8 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             } else {
                 const bool complete = captures.add(samples, *embedding, timestamp);
                 state = Framing::holdStill;
+                if (complete && timing.sequence < 0)
+                    timing.sequence = timing.elapsed();
                 if (complete && !challenge)
                     return stored ? Result::verified : Result::enrolled;
                 if (complete) {
@@ -855,7 +1044,7 @@ Result observe(const std::filesystem::path &models, Template &samples, const Tem
             const auto movements = motion ? std::min(motion->completed(), 1U) : 0U;
             lastFraming = enrollment.update(state, now);
             progress = accepted + movements;
-            preview(connection, frame, previewRotation, lastFraming, progress, quality);
+            preview(connection, visible, previewRotation, lastFraming, progress, quality);
         }
         if (operation == Operation::verifyGuided && !motion && hints.due(state, now)
             && !showPrompt(connection, state))

@@ -25,6 +25,7 @@ pub(super) struct Request<'a> {
     pub(super) bundle: &'a Path,
     pub(super) apply: bool,
     pub(super) explicit: bool,
+    pub(super) power: super::guard::PowerPolicy,
     pub(super) rotate: bool,
 }
 
@@ -218,7 +219,7 @@ pub(super) fn stage(
     } else { None };
     let reserve = RESERVE + recovery.map_or(0, |(_, kernel)| kernel.len() as u64 + 8192);
     if request.apply {
-        ProtectedWrite::admit_staging(state, reserve)?;
+        ProtectedWrite::admit_staging(state, reserve, request.power)?;
     }
     prepare(&signed, &release, request.apply)?;
     let retain_checkpoint = !baseline.approved;
@@ -235,7 +236,7 @@ pub(super) fn stage(
     }
 
     // Preparation can outlast a change of power source or available space.
-    ProtectedWrite::admit_staging(state, reserve)?;
+    ProtectedWrite::admit_staging(state, reserve, request.power)?;
     let _guard = ProtectedWrite::hold()?;
     require(policy_store::read_rollback(config).map_err(|error| error.to_string())? == mode,
         "Rollback policy changed during slot admission")?;
@@ -249,12 +250,12 @@ pub(super) fn stage(
         "Boot images changed during slot admission")?;
 
     // Inhibitor acquisition and slot readback can outlast the earlier checks.
-    ProtectedWrite::admit_staging(state, reserve)?;
+    ProtectedWrite::admit_staging(state, reserve, request.power)?;
     if let Some((image, kernel)) = recovery {
         preserve_accepted(state, &original, image, kernel)?;
         // The checkpoint already consumed its allowance. Check the remaining
         // transaction reserve and power before writing slot metadata.
-        ProtectedWrite::admit_staging(state, RESERVE)?;
+        ProtectedWrite::admit_staging(state, RESERVE, request.power)?;
     }
     drop(std::mem::take(&mut images[target.index()]));
 

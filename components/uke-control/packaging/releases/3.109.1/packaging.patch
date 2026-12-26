@@ -1,0 +1,53 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.109.0
++%global uke_control_version 3.109.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -686,6 +686,7 @@
+ Source9976: ukectl-automatic-power.patch
+ Source9977: ukectl-login-display.patch
+ Source9978: uke-login-display.service
++Source9979: 99-uke-speaker-balance.conf
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -2123,6 +2124,7 @@
+ install -Dpm644 %{SOURCE164} %{buildroot}%{_docdir}/uke-control/fex-vulkan.md
+ install -Dpm644 %{SOURCE165} %{buildroot}%{_datadir}/wireplumber/scripts/uke-playback-fallback.lua
+ install -Dpm644 %{SOURCE166} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
++install -Dpm644 %{SOURCE9979} %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf
+ install -Dpm644 %{SOURCE168} %{buildroot}%{_docdir}/uke-control/audio-fallback.md
+ install -Dpm755 %{SOURCE175} %{buildroot}%{_bindir}/uke-zram-recompress
+ install -Dpm644 %{SOURCE177} %{buildroot}%{_docdir}/uke-control/zram-recompression.md
+@@ -2615,6 +2617,7 @@
+ bash "$speaker_discovery/install.sh" %{buildroot}
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
+ %check
++echo "a73bad85fb839ea3bd758dd8107302b1edf342785ac58af1f27f083be89f382a  %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf" | sha256sum --strict -c -
+ (
+ cd %{_builddir}/cbor
+ installed=%{buildroot}%{compatdir}/libcbor.so.0.15.0
+@@ -5675,6 +5678,7 @@
+ %doc %{_docdir}/uke-control/fex-vulkan.md
+ %{_datadir}/wireplumber/scripts/uke-playback-fallback.lua
+ %{_datadir}/wireplumber/wireplumber.conf.d/97-uke-playback-fallback.conf
++%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf
+ %doc %{_docdir}/uke-control/audio-fallback.md
+ %{_bindir}/uke-zram-recompress
+ %doc %{_docdir}/uke-control/zram-recompression.md
+@@ -6045,6 +6049,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.109.1-1
++- Keep speaker equalization available when a home directory is recreated.
++
+ * Fri Dec 25 2026 Uke Linux Maintainers - 3.109.0-1
+ - Blank idle Plasma Login displays after three minutes through KWin and KScreen.
+ 

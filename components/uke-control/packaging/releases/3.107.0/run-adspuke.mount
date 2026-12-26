@@ -1,0 +1,12 @@
+[Unit]
+Description=Volatile Uke Audio PD module storage
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+ConditionPathExists=/sys/firmware/devicetree/base/soc/remoteproc-adsp@03000000/glink-edge/qcom,msm_fastrpc_rpmsg/memory-region
+StopWhenUnneeded=yes
+
+[Mount]
+What=tmpfs
+Where=/run/adspuke
+Type=tmpfs
+DirectoryMode=0700
+Options=size=16M,nr_inodes=128,mode=0700,noswap,nosuid,nodev,noexec

@@ -1,0 +1,30 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.111.1
++%global uke_control_version 3.111.2
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -2625,7 +2625,7 @@
+ %check
+ echo "728ca6755f21362102ad56010300ffa7cfd53ce3057ec9a3159f4cff12b4a710  %{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua" | sha256sum --strict -c -
+ lua -e 'assert(loadfile("%{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua"))'
+-echo "357ac0d38758e9049ddb2452129ba3691cc8f2d4cab16c909f877de90d6616d6  %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf" | sha256sum --strict -c -
++echo "4538399a8fa8173cb90e9688e9c2a20259fc753aa3d5fb5969c4a42908d42a6f  %{buildroot}%{_datadir}/wireplumber/wireplumber.conf.d/99-uke-speaker-balance.conf" | sha256sum --strict -c -
+ (
+ cd %{_builddir}/cbor
+ installed=%{buildroot}%{compatdir}/libcbor.so.0.15.0
+@@ -6059,6 +6059,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.111.2-1
++- Prevent repeated playback resynchronization that crackled on the speakers and DisplayPort.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.111.1-1
+ - Use all four built-in speakers for mono, 2.1, 3.0 and 3.1 playback.
+ 

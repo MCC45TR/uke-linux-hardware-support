@@ -42,7 +42,10 @@ fn inhibit_shutdown() -> Result<OwnedFd, &'static str> {
     Ok(retained)
 }
 
-fn power_ready(sys: &Path) -> Result<bool, String> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PowerPolicy { Automatic, Manual }
+
+fn power_ready(sys: &Path, policy: PowerPolicy) -> Result<bool, String> {
     let mut battery = None;
     let mut external = false;
     for supply in fs::read_dir(sys).map_err(|error| error.to_string())? {
@@ -51,19 +54,22 @@ fn power_ready(sys: &Path) -> Result<bool, String> {
             require(battery.is_none(), "Multiple power supplies claim to be the battery")?;
             let value = text(&supply.join("capacity"), 64)?;
             battery = Some(decimal(value.trim_ascii_end())?);
-        } else if !external {
+        } else if policy == PowerPolicy::Manual && !external {
             external = text(&supply.join("online"), 64).as_deref() == Ok("1\n");
         }
     }
-    Ok(battery.is_some_and(|value| (50..=100).contains(&value) || (30..50).contains(&value) && external))
+    Ok(battery.is_some_and(|value| match policy {
+        PowerPolicy::Automatic => (20..=100).contains(&value),
+        PowerPolicy::Manual => (50..=100).contains(&value) || (30..50).contains(&value) && external,
+    }))
 }
 
 pub(super) fn staging_power_ready() -> Result<bool, String> {
-    power_ready(Path::new("/sys/class/power_supply"))
+    power_ready(Path::new("/sys/class/power_supply"), PowerPolicy::Automatic)
 }
 
 pub(super) fn fallback_power(sys: &Path, critical: bool) -> bool {
-    if power_ready(sys).unwrap_or(false) { return true; }
+    if power_ready(sys, PowerPolicy::Manual).unwrap_or(false) { return true; }
     if !critical { return false; }
     // Only the verified metadata return may use this independent power source.
     let usb = sys.join("ucsi-source-psy-pmic_glink.ucsi.01");
@@ -89,16 +95,16 @@ impl ProtectedWrite {
         Ok(())
     }
 
-    pub(super) fn admit_staging(state: &Directory, reserve: u64) -> Result<(), Error> {
+    pub(super) fn admit_staging(state: &Directory, reserve: u64, policy: PowerPolicy) -> Result<(), Error> {
         Self::reserve(state, reserve)?;
-        if !staging_power_ready()? {
+        if !power_ready(Path::new("/sys/class/power_supply"), policy)? {
             return Err(Error::StagingPowerDeferred);
         }
         Ok(())
     }
 
     pub(super) fn begin(state: &Directory, reserve: u64) -> Result<Self, String> {
-        require(staging_power_ready()?, STAGING_POWER_MESSAGE)?;
+        require(power_ready(Path::new("/sys/class/power_supply"), PowerPolicy::Manual)?, STAGING_POWER_MESSAGE)?;
         Self::reserve(state, reserve)?;
         Self::hold()
     }
@@ -116,6 +122,36 @@ mod tests {
     use crate::install_profile::stored::tests::Scratch;
 
     #[test]
+    fn automatic_staging_requires_one_valid_battery_at_twenty_percent() {
+        let scratch = Scratch::new();
+        let battery = scratch.0.join("battery");
+        let usb = scratch.0.join("usb");
+        fs::create_dir(&usb).unwrap();
+        fs::write(usb.join("type"), "USB\n").unwrap();
+        fs::write(usb.join("online"), "1\n").unwrap();
+        let ready = || power_ready(&scratch.0, PowerPolicy::Automatic);
+        assert_eq!(ready(), Ok(false));
+        fs::create_dir(&battery).unwrap();
+        fs::write(battery.join("type"), "Battery\n").unwrap();
+        assert!(ready().is_err());
+        for power in ["0\n", "1\n"] {
+            fs::write(usb.join("online"), power).unwrap();
+            for (level, expected) in [(0, false), (19, false), (20, true), (21, true),
+                                      (29, true), (49, true), (100, true), (101, false)] {
+                fs::write(battery.join("capacity"), format!("{level}\n")).unwrap();
+                assert_eq!(ready(), Ok(expected), "level {level}, USB {power}");
+            }
+        }
+        fs::write(battery.join("capacity"), "unknown\n").unwrap();
+        assert!(ready().is_err());
+        fs::write(battery.join("capacity"), "20\n").unwrap();
+        assert!(!fallback_power(&scratch.0, false));
+        fs::write(usb.join("type"), "Battery\n").unwrap();
+        fs::write(usb.join("capacity"), "100\n").unwrap();
+        assert!(ready().is_err());
+    }
+
+    #[test]
     fn requires_one_valid_battery_and_external_power_below_half_charge() {
         let scratch = Scratch::new();
         let battery = scratch.0.join("battery");
@@ -127,7 +163,7 @@ mod tests {
         let check = |percent, power, expected| {
             fs::write(battery.join("capacity"), percent).unwrap();
             fs::write(usb.join("online"), power).unwrap();
-            assert_eq!(power_ready(&scratch.0), Ok(expected));
+            assert_eq!(power_ready(&scratch.0, PowerPolicy::Manual), Ok(expected));
         };
         check("49\n", "0\n", false);
         check("50\n", "0\n", true);
@@ -137,7 +173,7 @@ mod tests {
         check("101\n", "1\n", false);
         fs::write(usb.join("type"), "Battery\n").unwrap();
         fs::write(usb.join("capacity"), "100\n").unwrap();
-        assert!(power_ready(&scratch.0).is_err());
+        assert!(power_ready(&scratch.0, PowerPolicy::Manual).is_err());
     }
 
     #[test]

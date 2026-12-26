@@ -1,0 +1,46 @@
+[Unit]
+Description=Uke Audio PD with the Fedora FastRPC listener
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+ConditionPathExists=/sys/firmware/devicetree/base/soc/remoteproc-adsp@03000000/glink-edge/qcom,msm_fastrpc_rpmsg/memory-region
+ConditionPathExists=/sys/firmware/devicetree/base/soc/remoteproc-adsp@03000000/glink-edge/qcom,msm_fastrpc_rpmsg/compute-cb@4/reg
+ConditionPathExists=/run/adspuke/modules/aac_dec_module.so.1
+Requires=uke-adsp-prepare.service
+After=uke-adsp-prepare.service uke-ssc-root.service uke-ssc-sensors.service
+Requisite=uke-userdata-accept.service
+After=uke-userdata-accept.service
+BindsTo=uke-ssc-root.service uke-ssc-sensors.service
+PartOf=uke-ssc-root.service uke-ssc-sensors.service
+StartLimitIntervalSec=120
+StartLimitBurst=2
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/libexec/uke-control/fastrpc-session audio
+Environment=UKE_FASTRPC_NOTIFY=listener-v1 LD_PRELOAD=/usr/lib64/uke-control/libuke-fastrpc-notify.so ADSP_LIBRARY_PATH=/usr/lib/qcom/audio DSP_LIBRARY_PATH=/usr/lib/qcom/audio
+RootDirectory=/usr/share/uke-control/fastrpc-root
+WorkingDirectory=/
+BindReadOnlyPaths=/usr/lib64 /usr/lib/ld-linux-aarch64.so.1 /usr/libexec/uke-control/fastrpc-session /run/systemd/notify /run/adspuke/modules:/usr/lib/qcom/audio
+BindPaths=/dev/fastrpc-adsp /dev/dma_heap/system
+TemporaryFileSystem=/sys:ro /proc:ro
+MountAPIVFS=no
+BindLogSockets=no
+PrivateMounts=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+MemorySwapMax=0
+DevicePolicy=closed
+DeviceAllow=/dev/fastrpc-adsp rw
+DeviceAllow=/dev/dma_heap/system rw
+Restart=no
+TimeoutStartSec=30
+TimeoutStopSec=10
+LimitCORE=0
+StandardOutput=null
+StandardError=null

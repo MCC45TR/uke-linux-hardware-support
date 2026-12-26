@@ -1,0 +1,30 @@
+[Unit]
+Description=Validate local modules for Uke Audio PD
+ConditionFirmware=device-tree-compatible(xiaomi,uke)
+ConditionPathExists=/sys/firmware/devicetree/base/soc/remoteproc-adsp@03000000/glink-edge/qcom,msm_fastrpc_rpmsg/memory-region
+ConditionPathExists=/sys/firmware/devicetree/base/soc/remoteproc-adsp@03000000/glink-edge/qcom,msm_fastrpc_rpmsg/compute-cb@4/reg
+Requires=run-adspuke.mount
+After=run-adspuke.mount
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/uke-control/adsp-prepare
+TimeoutStartSec=25
+DevicePolicy=closed
+DeviceAllow=/dev/disk/by-partlabel/dsp_a r
+DeviceAllow=/dev/disk/by-partlabel/dsp_b r
+ProtectSystem=strict
+ReadWritePaths=/run/adspuke
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+MemorySwapMax=0
+LimitCORE=0

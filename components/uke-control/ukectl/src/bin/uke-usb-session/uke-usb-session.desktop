@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Uke USB connection preferences
+Name[tr]=Uke USB bağlantı tercihleri
+Exec=/usr/libexec/uke-control/usb-session --watch
+TryExec=/usr/libexec/uke-control/usb-session
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

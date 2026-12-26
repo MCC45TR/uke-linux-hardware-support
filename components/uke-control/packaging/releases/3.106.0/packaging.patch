@@ -1,0 +1,62 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.105.1
++%global uke_control_version 3.106.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -667,6 +667,10 @@
+ Source9958: uke-array.rs
+ Source9959: ukectl-recovery-locale.patch
+ Source9960: check-microphone-default.sh
++Source9961: uke-audio-decoders
++Source9962: uke-audio-decoders.service
++Source9963: 60-uke-audio-decoders.conf
++Source9964: check-audio-decoders.sh
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -2182,6 +2186,10 @@
+  install -Dm644 "$unit_file" "%{buildroot}/usr/lib/systemd/system/$(basename "$unit_file")"
+ done
+ bash "$fastrpc_overlay/packaging/stage-fastrpc-root.sh" %{buildroot}/usr/share/uke-control/fastrpc-root
++install -Dm755 %{SOURCE9961} %{buildroot}/usr/libexec/uke-control/audio-decoders
++install -Dm644 %{SOURCE9962} %{buildroot}/usr/lib/systemd/system/uke-audio-decoders.service
++install -Dm644 %{SOURCE9963} %{buildroot}/usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
++install -d -m700 %{buildroot}/usr/share/uke-control/fastrpc-root/usr/lib/qcom/audio
+ install -Dm644 "$fastrpc_overlay/docs/FASTRPC-PROVIDER.md" %{buildroot}%{_docdir}/%{name}/FASTRPC-PROVIDER.md
+ ssc=%{_builddir}/uke-control-ssc-overlay
+ # UKE_FASTRPC_RETIRED_BLOCK_4
+@@ -2797,6 +2805,7 @@
+ %{_builddir}/wireplumber-microphone-test
+ bash %{SOURCE158} %{buildroot}%{_libdir}/wireplumber-0.5/libwireplumber-module-uke-microphone-policy.so %{_libdir}/wireplumber-0.5
+ bash %{SOURCE9960} %{buildroot}%{_libdir} %{_libdir}/wireplumber-0.5 %{buildroot}%{_datadir}/wireplumber
++bash %{SOURCE9964} %{buildroot}
+ export UKE_SPAWN_COMPAT_OBJECT="%{_builddir}/uke-posix-spawn.o"
+ export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="%{_builddir}/uke-posix-spawn-linker"
+ find %{buildroot} -type f -perm -111 -print0 | while IFS= read -r -d "" file; do
+@@ -5720,6 +5729,10 @@
+ /usr/lib64/uke-control/libuke-fastrpc-notify.so
+ /usr/lib/systemd/system/uke-ssc-cache.service
+ /usr/lib/systemd/system/uke-ssc-root.service
++/usr/libexec/uke-control/audio-decoders
++/usr/lib/systemd/system/uke-audio-decoders.service
++%dir /usr/lib/systemd/system/uke-ssc-root.service.d
++/usr/lib/systemd/system/uke-ssc-root.service.d/60-uke-audio-decoders.conf
+ /usr/lib/systemd/system/uke-ssc-sensors.service
+ /usr/lib/systemd/system/iio-sensor-proxy.service.d/uke-ssc.conf
+ /usr/lib/udev/rules.d/70-uke-ssc.rules
+@@ -5974,6 +5987,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Wed Dec 23 2026 Uke Linux Maintainers - 3.106.0-1
++- Allow the ADSP listener to read verified local AAC and FLAC modules on Uke.
++
+ * Tue Dec 22 2026 Uke Linux Maintainers - 3.105.1-1
+ - Load adaptive capture from the normal WirePlumber policy.
+ 

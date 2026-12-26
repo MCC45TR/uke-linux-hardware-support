@@ -1,0 +1,199 @@
+--- a/src/kernel_update/entry.rs
++++ b/src/kernel_update/entry.rs
+@@ -246,6 +246,7 @@
+             return Err(Error::StagingClockDeferred);
+         }
+         staging::stage(self.config, self.state, staging::Request {
++            power: guard::PowerPolicy::Automatic,
+             bundle: path, apply, explicit: mode == Rollback::Off, rotate: plan == SeamlessStage::RotateTrial, stable, progress: &self.progress,
+         }, signed, |signed, running, apply| {
+             firmware::prepare_userdata_stage(&signed.release, running, signed.private_color, apply, prepare_managed)
+@@ -344,7 +345,10 @@
+         match (operation, root) {
+             (Update::Default, Profile::Userdata) => {
+                 let signed = self.bundle(path, self.mode()? == Rollback::Off)?;
+-                staging::stage(self.config, self.state, staging::Request { bundle: path, apply, explicit: true, rotate: false, stable: None, progress: &self.progress },
++                staging::stage(self.config, self.state, staging::Request {
++                    bundle: path, apply, explicit: true, rotate: false, power: guard::PowerPolicy::Manual,
++                    stable: None, progress: &self.progress,
++                },
+                     signed, |signed, running, apply| {
+                         firmware::managed(&signed.release, apply)?;
+                         firmware::color(&signed.release, running, signed.private_color, apply)?;
+@@ -480,7 +484,7 @@
+             drop(locked);
+             match stage {
+                 Err(Error::StagingPowerDeferred) => {
+-                    println!("Userdata kernel staging deferred until sufficient power is available");
++                    println!("Userdata kernel staging deferred until battery reaches 20%");
+                     health_watch::wait_for_staging_power()?;
+                 }
+                 Err(Error::StagingClockDeferred) => {
+@@ -504,7 +508,7 @@
+                     Err(Error::StagingPowerDeferred) if !preview => {
+                         session.progress.stopped("Deferred until sufficient power");
+                         queue_deferred_staging()?;
+-                        println!("Userdata kernel staging deferred until sufficient power is available");
++                        println!("Userdata kernel staging deferred until battery reaches 20%");
+                     }
+                     Err(Error::StagingClockDeferred) if !preview => {
+                         session.progress.stopped("Deferred until clock synchronization");
+--- a/src/kernel_update/guard.rs
++++ b/src/kernel_update/guard.rs
+@@ -42,7 +42,10 @@
+     Ok(retained)
+ }
+ 
+-fn power_ready(sys: &Path) -> Result<bool, String> {
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(super) enum PowerPolicy { Automatic, Manual }
++
++fn power_ready(sys: &Path, policy: PowerPolicy) -> Result<bool, String> {
+     let mut battery = None;
+     let mut external = false;
+     for supply in fs::read_dir(sys).map_err(|error| error.to_string())? {
+@@ -51,19 +54,22 @@
+             require(battery.is_none(), "Multiple power supplies claim to be the battery")?;
+             let value = text(&supply.join("capacity"), 64)?;
+             battery = Some(decimal(value.trim_ascii_end())?);
+-        } else if !external {
++        } else if policy == PowerPolicy::Manual && !external {
+             external = text(&supply.join("online"), 64).as_deref() == Ok("1\n");
+         }
+     }
+-    Ok(battery.is_some_and(|value| (50..=100).contains(&value) || (30..50).contains(&value) && external))
++    Ok(battery.is_some_and(|value| match policy {
++        PowerPolicy::Automatic => (20..=100).contains(&value),
++        PowerPolicy::Manual => (50..=100).contains(&value) || (30..50).contains(&value) && external,
++    }))
+ }
+ 
+ pub(super) fn staging_power_ready() -> Result<bool, String> {
+-    power_ready(Path::new("/sys/class/power_supply"))
++    power_ready(Path::new("/sys/class/power_supply"), PowerPolicy::Automatic)
+ }
+ 
+ pub(super) fn fallback_power(sys: &Path, critical: bool) -> bool {
+-    if power_ready(sys).unwrap_or(false) { return true; }
++    if power_ready(sys, PowerPolicy::Manual).unwrap_or(false) { return true; }
+     if !critical { return false; }
+     // Only the verified metadata return may use this independent power source.
+     let usb = sys.join("ucsi-source-psy-pmic_glink.ucsi.01");
+@@ -89,16 +95,16 @@
+         Ok(())
+     }
+ 
+-    pub(super) fn admit_staging(state: &Directory, reserve: u64) -> Result<(), Error> {
++    pub(super) fn admit_staging(state: &Directory, reserve: u64, policy: PowerPolicy) -> Result<(), Error> {
+         Self::reserve(state, reserve)?;
+-        if !staging_power_ready()? {
++        if !power_ready(Path::new("/sys/class/power_supply"), policy)? {
+             return Err(Error::StagingPowerDeferred);
+         }
+         Ok(())
+     }
+ 
+     pub(crate) fn begin(state: &Directory, reserve: u64) -> Result<Self, String> {
+-        require(staging_power_ready()?, STAGING_POWER_MESSAGE)?;
++        require(power_ready(Path::new("/sys/class/power_supply"), PowerPolicy::Manual)?, STAGING_POWER_MESSAGE)?;
+         Self::reserve(state, reserve)?;
+         Self::hold()
+     }
+@@ -116,6 +122,36 @@
+     use crate::install_profile::stored::tests::Scratch;
+ 
+     #[test]
++    fn automatic_staging_requires_one_valid_battery_at_twenty_percent() {
++        let scratch = Scratch::new();
++        let battery = scratch.0.join("battery");
++        let usb = scratch.0.join("usb");
++        fs::create_dir(&usb).unwrap();
++        fs::write(usb.join("type"), "USB\n").unwrap();
++        fs::write(usb.join("online"), "1\n").unwrap();
++        let ready = || power_ready(&scratch.0, PowerPolicy::Automatic);
++        assert_eq!(ready(), Ok(false));
++        fs::create_dir(&battery).unwrap();
++        fs::write(battery.join("type"), "Battery\n").unwrap();
++        assert!(ready().is_err());
++        for power in ["0\n", "1\n"] {
++            fs::write(usb.join("online"), power).unwrap();
++            for (level, expected) in [(0, false), (19, false), (20, true), (21, true),
++                                      (29, true), (49, true), (100, true), (101, false)] {
++                fs::write(battery.join("capacity"), format!("{level}\n")).unwrap();
++                assert_eq!(ready(), Ok(expected), "level {level}, USB {power}");
++            }
++        }
++        fs::write(battery.join("capacity"), "unknown\n").unwrap();
++        assert!(ready().is_err());
++        fs::write(battery.join("capacity"), "20\n").unwrap();
++        assert!(!fallback_power(&scratch.0, false));
++        fs::write(usb.join("type"), "Battery\n").unwrap();
++        fs::write(usb.join("capacity"), "100\n").unwrap();
++        assert!(ready().is_err());
++    }
++
++    #[test]
+     fn requires_one_valid_battery_and_external_power_below_half_charge() {
+         let scratch = Scratch::new();
+         let battery = scratch.0.join("battery");
+@@ -127,7 +163,7 @@
+         let check = |percent, power, expected| {
+             fs::write(battery.join("capacity"), percent).unwrap();
+             fs::write(usb.join("online"), power).unwrap();
+-            assert_eq!(power_ready(&scratch.0), Ok(expected));
++            assert_eq!(power_ready(&scratch.0, PowerPolicy::Manual), Ok(expected));
+         };
+         check("49\n", "0\n", false);
+         check("50\n", "0\n", true);
+@@ -137,7 +173,7 @@
+         check("101\n", "1\n", false);
+         fs::write(usb.join("type"), "Battery\n").unwrap();
+         fs::write(usb.join("capacity"), "100\n").unwrap();
+-        assert!(power_ready(&scratch.0).is_err());
++        assert!(power_ready(&scratch.0, PowerPolicy::Manual).is_err());
+     }
+ 
+     #[test]
+--- a/src/kernel_update/staging.rs
++++ b/src/kernel_update/staging.rs
+@@ -25,6 +25,7 @@
+     pub(super) bundle: &'a Path,
+     pub(super) apply: bool,
+     pub(super) explicit: bool,
++    pub(super) power: super::guard::PowerPolicy,
+     pub(super) rotate: bool,
+     pub(super) stable: Option<StableBaseline>,
+     pub(super) progress: &'a super::progress::Progress,
+@@ -253,7 +254,7 @@
+     } else { None };
+     let reserve = RESERVE + recovery.map_or(0, |(_, kernel)| kernel.len() as u64 + 8192);
+     if request.apply {
+-        ProtectedWrite::admit_staging(state, reserve)?;
++        ProtectedWrite::admit_staging(state, reserve, request.power)?;
+     }
+     request.progress.step(40, "Checking firmware and storage");
+     prepare(&signed, &release, request.apply)?;
+@@ -271,7 +272,7 @@
+     }
+ 
+     // Preparation can outlast a change of power source or available space.
+-    ProtectedWrite::admit_staging(state, reserve)?;
++    ProtectedWrite::admit_staging(state, reserve, request.power)?;
+     request.progress.step(45, "Rechecking slot contents and power");
+     let _guard = ProtectedWrite::hold()?;
+     require(policy_store::read_rollback(config).map_err(|error| error.to_string())? == mode,
+@@ -286,12 +287,12 @@
+         "Boot images changed during slot admission")?;
+ 
+     // Inhibitor acquisition and slot readback can outlast the earlier checks.
+-    ProtectedWrite::admit_staging(state, reserve)?;
++    ProtectedWrite::admit_staging(state, reserve, request.power)?;
+     if let Some((image, kernel)) = recovery {
+         preserve_accepted(state, &original, image, kernel)?;
+         // The checkpoint already consumed its allowance. Check the remaining
+         // transaction reserve and power before writing slot metadata.
+-        ProtectedWrite::admit_staging(state, RESERVE)?;
++        ProtectedWrite::admit_staging(state, RESERVE, request.power)?;
+     }
+     let write = boot_write::InactiveWrite::plan(&images[target.index()], &signed.image,
+         crate::block::write_aligned(&destination, boot_image::HEADER_PAGE))?;

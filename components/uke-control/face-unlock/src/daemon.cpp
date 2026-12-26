@@ -360,9 +360,13 @@ int main(int argc, char **argv)
         return static_cast<int>(request(Operation::status));
     if (argc == 2 && std::string_view(argv[1]) == "settings")
         return static_cast<int>(request(Operation::settings));
-    if (direct && argc == 3 && std::string_view(argv[1]) == "check-models") {
+    if (direct && argc == 3 && (std::string_view(argv[1]) == "check-models"
+                                || std::string_view(argv[1]) == "benchmark")) {
         try {
-            checkModels(argv[2]);
+            if (std::string_view(argv[1]) == "benchmark")
+                benchmark(argv[2]);
+            else
+                checkModels(argv[2]);
             return 0;
         } catch (const std::exception &error) {
             std::fprintf(stderr, "%s\n", error.what());
