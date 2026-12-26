@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.111.1 — 2026-12-26
+
+Use all four built-in speakers for mono, 2.1, 3.0 and 3.1 playback on the POCO Pad X1. Channel tests, surround sound and applications that disable upmixing keep their own placement.
+
 ## 3.111.0 — 2026-12-26
 
 Inspect six optional sensor providers with `ukectl sensors features discovery`. Request one by name as administrator to check its metadata without activating a stream. Query supported read-only battery groups with `ukectl battery firmware --help`. Availability depends on the running kernel and firmware.
