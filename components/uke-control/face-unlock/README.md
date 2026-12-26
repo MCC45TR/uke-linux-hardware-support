@@ -105,3 +105,19 @@ only in this diagnostic. For temporary worker timings an administrator may
 create an empty root-owned file at `/run/uke-face-unlock/timing` with mode 0600.
 The worker logs stage times in milliseconds for up to 15 minutes from the
 file's modification time. Remove the file to stop collecting new timings.
+
+## Low-light assistance
+
+The worker meters a visible face while retaining scene-wide highlight limits.
+When the normal search misses a dark scene, the detector can search a
+noise-filtered image with local contrast enhancement. This cannot retry a
+rejected identity or presentation check. The original crops, thresholds,
+multi-face rejection and movement policy still apply.
+
+A Plasma greeter with screen light enabled listens at
+`/run/user/<uid>/uke-fill-<greeter-pid>.sock` during the lock session.
+Only the guided PAM worker may negotiate request version 2. Its side channel
+is output-only. At most four UKFL packets can carry a single level each
+(0 off, 1 soft, 2 stronger). Only the level byte reaches the greeter.
+A missing listener uses version 1 as before. The stream closes on completion,
+cancellation or worker exit. No authentication data travels over this channel.

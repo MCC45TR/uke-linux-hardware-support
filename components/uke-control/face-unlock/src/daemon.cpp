@@ -180,7 +180,8 @@ bool migrate(uid_t uid, int directory, int vault)
 
 Result serve(const Request &request, const ucred &peer)
 {
-    if (request.version != 1 || request.operation < Operation::status || request.operation > Operation::verifyGuided)
+    const bool fill = request.version == 2 && request.operation == Operation::verifyGuided;
+    if ((request.version != 1 && !fill) || request.operation < Operation::status || request.operation > Operation::verifyGuided)
         return Result::denied;
     // A worker already running during the upgrade can try the old protocol.
     // Reject the obsolete operation without support for prompts.
@@ -278,7 +279,7 @@ Result serve(const Request &request, const ucred &peer)
     }
 
     auto &samples = memory->samples;
-    const auto result = observe(modelDirectory, samples, verifying ? &record.samples : nullptr, STDIN_FILENO, request.operation, requireMotion);
+    const auto result = observe(modelDirectory, samples, verifying ? &record.samples : nullptr, STDIN_FILENO, request.operation, requireMotion, fill);
     if (result != Result::verified && result != Result::enrolled)
         return result;
     if (!requestPending(STDIN_FILENO) || !activeLocalSession(uid, verifying) || localAccount(uid) != account)

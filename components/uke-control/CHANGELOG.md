@@ -1,5 +1,13 @@
 # Uke Control changes
 
+## 3.117.0 — 2026-12-26
+
+Meter the visible face and search dim frames with local contrast correction. Send optional screen light levels to the Plasma lock screen.
+
+## 3.116.0 — 2026-12-26
+
+Report panel limits and Focus Pen connections.
+
 ## 3.115.0 — 2026-12-26
 
 Prepare the recognition models while the lock screen starts the camera. Use tablet orientation to find the face sooner and check identity and liveness concurrently on supported CPUs.
