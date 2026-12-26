@@ -1,6 +1,40 @@
 # Hexagon HTP on Uke
 
-These optional scripts run an existing Snapdragon build of llama.cpp on the
+## Prepare the official runtime
+
+From a regular Fedora ARM64 desktop session, install into a new user-owned
+directory with `./prepare-llama.sh`. For offline use, pass the published
+`llama-b13548-bin-linux-arm64-snapdragon.tar.gz` as its only argument.
+Preparation verifies the pinned SHA-256 before extraction, checks ELF
+targets with binutils and refuses to replace an existing directory. The
+default is `~/npu-runtime/llama-b13548`. No model or firmware is bundled.
+Use a local, compatible GGUF file and the Fedora FastRPC and OpenCL loader
+libraries. GPU use also requires a working OpenCL implementation.
+
+```sh
+export UKE_MODEL="$HOME/Models/Qwen3-1.7B-Q4_0.gguf"
+./run-local.sh cpu cli
+./run-local.sh opencl cli
+./run-local.sh htp server --host 127.0.0.1 --port 8080
+UKE_HTP_MANAGED=1 ./htp-smoke-test.sh --compare-cpu
+```
+
+The CPU and OpenCL routes do not request CDSP startup. OpenCL requires
+an enumerated device. The HTP route uses the packaged `uke-htp` launcher
+and its verified demand-start service. A list containing HTP0 can result
+from a failed capability query. The managed smoke test rejects that case
+and requires session creation, layer offload and the expected answer.
+
+For another FastRPC client, use `./run-local.sh -- /absolute/path/to/client`
+with its own arguments and any application-specific DSP library paths in
+`ADSP_LIBRARY_PATH`. This route needs no llama.cpp runtime or model. It
+preserves the application's libraries and relies on the same active-seat
+access to `/dev/fastrpc-cdsp` and `/dev/dma_heap/system`. Applications
+need their own compatible Hexagon backend. No automatic partitioning of
+a model across CPU, GPU and CDSP is implied. Close file and buffer
+descriptors when finished so the shared DSP can idle between requests.
+
+The standalone scripts below run an existing Snapdragon build of llama.cpp on the
 POCO Pad X1 or Xiaomi Pad 7. They do not install firmware or change permissions,
 modules or remote processor state. Run them from this directory as the user
 who will run inference.

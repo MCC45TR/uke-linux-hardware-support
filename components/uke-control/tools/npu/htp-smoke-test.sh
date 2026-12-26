@@ -23,7 +23,15 @@ run() {
     grep -Eixq '[[:space:]]*Paris[.!]?[[:space:]]*' "$work/$label.answer" ||
         { echo "Expected a one-word answer from $label." >&2; exit 1; }
 }
-run htp "$here/qwen-htp.sh" cli
+if [[ ${UKE_HTP_MANAGED:-0} == 1 ]]; then
+    run htp "$here/run-local.sh" htp cli
+else
+    run htp "$here/qwen-htp.sh" cli
+fi
+if grep -Eq "FastRPC capability query failed|failed to query HTP version" "$work/htp.log"; then
+    echo "HTP capability detection failed." >&2
+    exit 1
+fi
 grep -Eq 'ggml-hex: HTP0 new session : ' "$work/htp.log" ||
     { echo "Missing HTP0 session evidence." >&2; exit 1; }
 awk '/offloaded .* layers to GPU/ {
