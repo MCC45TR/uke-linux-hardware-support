@@ -101,7 +101,13 @@ fn parse(raw: &str, prompt: &str, now: u64) -> Option<Ask> {
         }
     }
     let get = |k: &str| fields.get(k).copied();
-    let suffix = get("Socket")?.strip_prefix("/run/systemd/ask-password/sck.")?;
+    // systemd 263 appends "/sck." to a directory that can already end
+    // in '/'. Only allow the two observed separators and a hex basename.
+    let file = get("Socket")?.strip_prefix("/run/systemd/ask-password/")?;
+    let suffix = file
+        .strip_prefix('/')
+        .unwrap_or(file)
+        .strip_prefix("sck.")?;
     let dev = get("Id")?.strip_prefix("cryptsetup:/dev/")?;
     let pid = get("PID")?.parse().ok()?;
     let until = get("NotAfter")?.parse().ok()?;
@@ -233,6 +239,10 @@ mod tests {
     #[test]
     fn requires_exact_live_disk_request() {
         assert!(parse(RAW, "Unlock", 100).is_some());
+        assert!(parse(&RAW.replace("/sck.", "//sck."), "Unlock", 100).is_some());
+        for invalid in ["///sck.", "/./sck.", "/../sck.", "/child/sck.", "/sck./"] {
+            assert!(parse(&RAW.replace("/sck.", invalid), "Unlock", 100).is_none());
+        }
         assert!(parse(RAW, "Unlock", 110).is_none());
         assert!(parse(RAW, "Other", 100).is_none());
         for (from, to) in [
