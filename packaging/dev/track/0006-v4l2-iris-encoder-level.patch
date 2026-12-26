@@ -1,0 +1,114 @@
+Derive Annex A levels in V4L2 order, using AVC macroblocks or HEVC luma
+samples. Explicit levels constrain geometry and throughput.
+
+--- a/sys/v4l2/gstv4l2videoenc.c
++++ b/sys/v4l2/gstv4l2videoenc.c
+@@ -363,2 +363,3 @@
+   outcaps = gst_caps_make_writable (outcaps);
++  self->input_depth = GST_VIDEO_INFO_COMP_DEPTH (&state->info, 0);
+   output = gst_video_encoder_set_output_state (encoder, outcaps, state);
+@@ -389,4 +390,40 @@
+   const gchar *level;
++  gint minimum, automatic;
+ };
+
++static gint
++iris_min_level (const GstVideoInfo * info, gboolean hevc, guint bitrate)
++{
++  static const struct Limit { guint frame, rate, kbps; } avc[] = {
++    {99, 1485, 64}, {99, 1485, 128}, {396, 3000, 192}, {396, 6000, 384},
++    {396, 11880, 768}, {396, 11880, 2000}, {792, 19800, 4000}, {1620, 20250, 4000},
++    {1620, 40500, 10000}, {3600, 108000, 14000}, {5120, 216000, 20000},
++    {8192, 245760, 20000}, {8192, 245760, 50000}, {8704, 522240, 50000},
++    {22080, 589824, 135000}, {36864, 983040, 240000}, {36864, 2073600, 240000}
++  }, hevc_main[] = {
++    {36864, 552960, 128}, {122880, 3686400, 1500}, {245760, 7372800, 3000},
++    {552960, 16588800, 6000}, {983040, 33177600, 10000}, {2228224, 66846720, 12000},
++    {2228224, 133693440, 20000}, {8912896, 267386880, 25000}, {8912896, 534773760, 40000}
++  };
++  guint64 w = info->width, h = info->height;
++  const struct Limit *limits = hevc ? hevc_main : avc;
++  guint i;
++
++  if (!hevc) {
++    w = (w + 15) / 16;
++    h = (h + 15) / 16;
++  }
++  for (i = 0; i < (hevc ? G_N_ELEMENTS (hevc_main) : G_N_ELEMENTS (avc)); i++) {
++    guint64 size = limits[i].frame;
++    guint64 rate = limits[i].rate;
++    guint kbps = limits[i].kbps;
++
++    if (w && h && w * h <= size && MAX (w, h) * MAX (w, h) <= 8 * size &&
++        info->fps_d > 0 && w * h * info->fps_n <= rate * info->fps_d &&
++        bitrate <= kbps * 1000)
++      return i;
++  }
++  return G_MAXINT;
++}
++
+ static gboolean
+@@ -432,2 +469,5 @@
+
++  if (ctx->minimum >= 0)
++    ctx->level = ctx->profile = NULL;
++
+   if (codec->profile_cid && get_string_list (s, "profile", &profiles)) {
+@@ -442,2 +482,7 @@
+
++      if (ctx->minimum >= 0 && codec->level_cid == V4L2_CID_MPEG_VIDEO_HEVC_LEVEL &&
++          ctx->self->input_depth && (ctx->self->input_depth == 10) !=
++          g_str_equal (profile, "main-10"))
++        continue;
++
+       control.id = codec->profile_cid;
+@@ -462,3 +507,3 @@
+
+-      if (g_list_find_custom (l, profile, g_str_equal)) {
++      if (ctx->minimum < 0 && g_list_find_custom (l, profile, g_str_equal)) {
+         ctx->profile = profile;
+@@ -488,3 +533,4 @@
+
+-      if (control.value < 0)
++      if (control.value < 0 || control.value <
++          (levels.length > 1 ? ctx->automatic : ctx->minimum))
+         continue;
+@@ -504,3 +550,3 @@
+
+-      if (g_list_find_custom (l, level, g_str_equal)) {
++      if (ctx->minimum < 0 && g_list_find_custom (l, level, g_str_equal)) {
+         ctx->level = level;
+@@ -548,3 +594,3 @@
+   GstCaps *allowed_caps;
+-  struct ProfileLevelCtx ctx = { self, NULL, NULL };
++  struct ProfileLevelCtx ctx = { self, NULL, NULL, -1, -1 };
+   GstVideoCodecState *state;
+@@ -563,2 +609,17 @@
+
++  if ((codec->level_cid == V4L2_CID_MPEG_VIDEO_H264_LEVEL ||
++          codec->level_cid == V4L2_CID_MPEG_VIDEO_HEVC_LEVEL) &&
++      !strcmp ((char *) v4l2object->vcap.driver, "iris_driver") &&
++      !strcmp ((char *) v4l2object->vcap.card, "Iris Encoder")) {
++    gboolean hevc = codec->level_cid == V4L2_CID_MPEG_VIDEO_HEVC_LEVEL;
++    struct v4l2_control target = { .id = V4L2_CID_MPEG_VIDEO_BITRATE };
++
++    if (v4l2object->ioctl (v4l2object->video_fd, VIDIOC_G_CTRL, &target) < 0)
++      target.value = 0;
++    state = gst_video_encoder_get_output_state (encoder);
++    ctx.minimum = iris_min_level (&state->info, hevc, 0);
++    ctx.automatic = iris_min_level (&state->info, hevc, target.value);
++    gst_video_codec_state_unref (state);
++  }
++
+   allowed_caps = gst_pad_get_allowed_caps (GST_VIDEO_ENCODER_SRC_PAD (encoder));
+@@ -602,2 +663,4 @@
+
++    if (control.value < ctx.automatic)
++      goto no_profile_level;
+     ctx.level = codec->level_to_string (control.value);
+--- a/sys/v4l2/gstv4l2videoenc.h
++++ b/sys/v4l2/gstv4l2videoenc.h
+@@ -64,2 +64,3 @@
+   GstVideoCodecState *input_state;
++  guint input_depth;
+   gboolean active;
