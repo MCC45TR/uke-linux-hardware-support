@@ -158,6 +158,19 @@ reject bench '.[1].samples_ts[0]="4"'
 reject bench '.[1]=.[0]'
 reject bench '.[0].devices="auto"'
 reject bench '.[1].no_op_offload=1'
+cost_bench() {
+    jq '.[0].n_prompt=256 | .[1].n_gen=64' "$work/bench" |
+        jq -e --arg backend htp --argjson cost true --argjson elapsed "$1" \
+            --argjson user "$2" --argjson system "$3" -f check-bench.jq |
+        jq -e '.pp256 == 3 and .tg64 == 3 and .elapsed_s == 2 and .cpu_s == 5' >/dev/null
+}
+cost_bench 2 4 1
+reject cost_bench 2 6 -1
+reject cost_bench 0 4 1
+reject cost_bench 2 0 0
+reject jq -e --arg backend htp --argjson cost true --argjson elapsed 2 \
+    --argjson user 4 --argjson system 1 -f check-bench.jq "$work/bench"
+reject ./compare-htp.sh --accuracy --cost
 echo "Reference model, matrix profile and benchmark checks passed"
 
 # Verify the OCR command offline with a stub model verifier and DocTags.

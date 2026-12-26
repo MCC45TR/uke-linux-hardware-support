@@ -115,6 +115,15 @@ A ratio below one means the CPU was faster in that phase. Operation counts
 do not establish sustained utilization, energy savings, numerical parity
 for other inputs or support for other models.
 
+Use `./compare-htp.sh --cost` for a 256-token prompt and 64 generated
+tokens. Use `--cpu-only --cost` for a local baseline. The reported
+`cpu_s` is combined user and system CPU time across the timed benchmark
+and its child processes. The elapsed time includes startup, warmup,
+three samples per phase and teardown. The two correctness checks run
+outside that interval. The wall ratio divides CPU elapsed time by HTP
+elapsed time. A negative `cpu_time_saved_pct` means HTP used more host
+CPU time. These figures exclude work done by separate services and
+cannot determine DSP occupancy or battery consumption.
 
 Use `UKE_HTP_MATH=auto` (default) for automatic matrix selection or
 `UKE_HTP_MATH=hvx` to request HVX. Keep the same setting across runs.
