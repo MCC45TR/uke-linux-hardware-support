@@ -85,7 +85,6 @@ impl SurroundingText {
     }
 
     // Bound work and memory even if a client sends a very long paragraph.
-    #[cfg(feature = "qt-panel")]
     pub(crate) fn touch_context(&self) -> Option<(&str, &str)> {
         let prefix = self.word_before_cursor(0)?;
         let end = self.cursor_bytes - prefix.len();
@@ -94,7 +93,6 @@ impl SurroundingText {
         Some((history, prefix))
     }
 
-    #[cfg(feature = "qt-panel")]
     pub(crate) fn touch_edit(&self, word: &str) -> Option<(String, i32, i32)> {
         let (history, prefix) = self.touch_context()?;
         let word = word.trim();
@@ -146,7 +144,6 @@ impl SurroundingText {
         (count >= minimum).then_some(&before[start..])
     }
 
-    #[cfg(feature = "qt-panel")]
     pub(crate) fn ends_at_cursor(&self, suffix: &str, cursor: i32) -> bool {
         self.cursor_units == cursor
             && self.anchor_units == cursor
@@ -234,7 +231,7 @@ impl InputContext {
     }
 }
 
-#[cfg(all(test, feature = "qt-panel"))]
+#[cfg(test)]
 #[test]
 fn touch_spaces_are_atomic_and_preserve_unicode_and_punctuation() {
     let at = |s: &str, i: u32| SurroundingText::new(s.into(), i, i).unwrap();

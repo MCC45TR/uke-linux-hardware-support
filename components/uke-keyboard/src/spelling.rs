@@ -1,5 +1,6 @@
 //! Local touch suggestions. Keep dictionary initialization and spelling searches
 //! off both the Qt thread and the KWin request loop.
+#[path = "spelling/predict.rs"]
 mod predict;
 use crate::input::FocusToken;
 use crate::suggestions::{Suggestions, dictionary_path, language};
@@ -77,7 +78,7 @@ pub(crate) fn start(
                         // allocation even after both destructors run. Release
                         // free pages once, off the UI thread, before blocking.
                         drop((checker, index));
-                        crate::kwin_dbus::release_free_pages();
+                        crate::release_free_pages();
                         break;
                     }
                 }

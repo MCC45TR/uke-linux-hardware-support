@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.37.6
+Version:        6.37.7
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -207,6 +207,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Fri Dec 25 2026 Uke Maintainers - 6.37.7-1
+- Retry failed seat and posture connections on a new static keyboard request.
+
 * Tue Dec 22 2026 Uke Maintainers - 6.37.6-1
 - Avoid duplicate touch hit tests and remove application scheduling hints.
 

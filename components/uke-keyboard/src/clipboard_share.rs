@@ -1,5 +1,5 @@
 //! Explicit, single-recipient text sharing. Never change the system clipboard.
-use crate::kwin_dbus::TIMEOUT;
+use crate::TIMEOUT;
 use dbus::blocking::Connection;
 use std::collections::HashMap;
 use std::time::Instant;

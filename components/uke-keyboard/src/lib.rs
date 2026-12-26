@@ -39,3 +39,6 @@ pub const APPLICATION_VERSION: &str = include_str!("../VERSION");
 
 #[cfg(feature = "qt-panel")]
 pub use qt_panel::{check_panel_renderer, run_panel};
+
+#[cfg(feature = "qt-panel")]
+use kwin_dbus::{TIMEOUT, release_free_pages};
