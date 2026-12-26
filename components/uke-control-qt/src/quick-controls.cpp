@@ -2,6 +2,7 @@
 #include "native.hpp"
 #include "panel-vrr.hpp"
 #include "miracast-discovery.hpp"
+#include "usb-session.hpp"
 #include <KIconLoader>
 #include <QPointer>
 #include <QQuickItem>
@@ -34,6 +35,9 @@ using Devices = QMap<QDBusObjectPath, Interfaces>;
 // until readback, even if the popup loses focus.
 class QuickControls : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject *usbSession READ usbSession CONSTANT)
+    UsbSessionModel usbSession_;
+
     Q_PROPERTY(QVariantMap options READ get_options NOTIFY optionsChanged)
     Q_PROPERTY(QVariantMap sessionState READ get_session NOTIFY changed)
     Q_PROPERTY(bool sessionBusy READ sessionBusy NOTIFY changed)
@@ -467,6 +471,7 @@ private:
         emit changed();
     }
 public:
+    QObject *usbSession() { return &usbSession_; }
     QVariantMap get_options() const { return options; }
     QVariantMap get_session() const { return sessionState; }
     bool sessionBusy() const { return bool(session); }

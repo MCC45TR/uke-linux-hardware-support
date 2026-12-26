@@ -10,7 +10,158 @@ SettingsSection {
     id: usbPanel
     readonly property var protection: backend.settings.usbProtection
     readonly property bool canEdit: !backend.readOnly && protection.known && !protection.busy
-    Component.onCompleted: backend.settings.loadUsbProtection()
+    Component.onCompleted: { backend.settings.loadUsbProtection(); if (!lockedOnly && !backend.readOnly) session?.refresh() }
+    readonly property var session: backend.settings.usbSession || null
+    readonly property var info: session?.state || ({})
+    readonly property bool canShare: !lockedOnly && !!session && !backend.readOnly && !session.busy && !!info.attached && info.permitted && !protection.chargeOnly
+    readonly property var modes: [
+        {name: i18n("Stop sharing"), key: "charge"},
+        {name: i18n("File transfer (MTP)"), key: "mtp"},
+        {name: i18n("Photos and videos (PTP)"), key: "ptp"},
+        {name: "ADB", key: "adb"}, {name: "MTP + ADB", key: "mtp+adb"},
+        {name: "MTP + Serial", key: "mtp+serial"}, {name: "ADB + Serial", key: "serial+adb"},
+        {name: "MTP + ADB + Serial", key: "mtp+serial+adb"},
+        {name: i18n("USB serial"), key: "serial"},
+        {name: "USB Ethernet", key: "ethernet"}, {name: "Ethernet + ADB", key: "ethernet+adb"},
+        {name: "Ethernet + Serial", key: "ethernet+serial"},
+        {name: "Ethernet + MTP + ADB", key: "mtp+ethernet+adb"},
+        {name: i18n("Share internet"), key: "tether"},
+        {name: "MIDI", key: "midi"}, {name: "USB Audio", key: "audio"},
+        {name: "MIDI + Audio", key: "midi+audio"},
+        {name: i18n("Webcam"), key: "webcam"}, {name: "Webcam + Audio", key: "audio+webcam"},
+        {name: "HID", key: "hid"}, {name: "HID + ADB", key: "hid+adb"},
+        {name: i18n("Read-only ISO"), key: "disk"}
+    ]
+    SettingsNote {
+        visible: !usbPanel.lockedOnly && !!usbPanel.session
+        text: usbPanel.session?.error || (usbPanel.session?.busy ? i18n("Checking USB access…") :
+            !usbPanel.info.attached ? i18n("Connect the tablet to a computer and unlock it.") :
+            usbPanel.info.adb_authenticated ? i18n("ADB connected. The computer can run commands as you.") :
+            i18n("File access requires your password once per cable connection. Locking pauses sharing."))
+    }
+    FormCard.FormComboBoxDelegate {
+        id: usbPicker
+        objectName: "usbMode"
+        visible: !usbPanel.lockedOnly && !!usbPanel.session
+        text: i18n("USB connection")
+        model: usbPanel.modes
+        textRole: "name"
+        currentIndex: usbPanel.modes.findIndex(m => m.key === usbPanel.info.mode)
+        enabled: usbPanel.canShare
+        onActivated: index => {
+            usbPanel.session.request(["mode", model[index].key])
+            currentIndex = Qt.binding(() => usbPanel.modes.findIndex(m => m.key === usbPanel.info.mode))
+        }
+    }
+    FormCard.FormSwitchDelegate {
+        visible: usbPicker.visible
+        objectName: "usbDebug"
+        text: i18n("Wired ADB")
+        description: i18n("A trusted computer can access your account, including files outside the shared folder.")
+        enabled: usbPanel.canShare && usbPanel.info.mode !== "disk"
+        checked: (usbPanel.info.mode || "").split("+").includes("adb")
+        onToggled: {
+            if (enabled) usbPanel.session.request(["adb", checked ? "on" : "off"])
+            checked = Qt.binding(() => (usbPanel.info.mode || "").split("+").includes("adb"))
+        }
+    }
+    SettingsNote {
+        visible: usbPicker.visible && !!usbPanel.info.pending
+        text: i18n("Check this computer’s fingerprint before granting terminal access.") + "\n" + (usbPanel.info.pending || "").match(/.{1,16}/g)?.join(" ")
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible && !!usbPanel.info.pending
+        text: i18n("Allow once")
+        enabled: usbPanel.canShare
+        onClicked: usbPanel.session.request(["trusted","approve",usbPanel.info.pending,"once"])
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible && !!usbPanel.info.pending
+        text: i18n("Always trust this computer")
+        enabled: usbPanel.canShare
+        onClicked: usbPanel.session.request(["trusted","approve",usbPanel.info.pending,"remember"])
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible && (usbPanel.info.trusted || []).length > 0
+        text: i18n("Forget all trusted computers")
+        enabled: !backend.readOnly && !usbPanel.session?.busy
+        onClicked: usbPanel.session.request(["trusted","revoke","all"])
+    }
+    FormCard.FormComboBoxDelegate {
+        id: computers
+        visible: usbPicker.visible && (usbPanel.info.trusted || []).length > 0
+        text: i18n("Trusted computers")
+        model: usbPanel.info.trusted || []
+        currentIndex: 0
+        enabled: !backend.readOnly && !usbPanel.session?.busy
+    }
+    FormCard.FormButtonDelegate {
+        visible: computers.visible
+        enabled: computers.enabled && computers.currentIndex >= 0
+        text: i18n("Forget selected computer")
+        onClicked: usbPanel.session.request(["trusted","revoke",computers.model[computers.currentIndex]])
+    }
+    SettingsNote {
+        visible: usbPicker.visible && !!usbPanel.info.video
+        text: i18n("Choose the camera or screen explicitly.") + "\nukectl video usb-webcam uke_session " + (usbPanel.info.video || "") + " --screen"
+    }
+    FormCard.FormTextFieldDelegate {
+        id: folder
+        visible: usbPicker.visible
+        label: i18n("Shared folder in your home directory")
+        text: usbPanel.info.profile?.share || "USB"
+        enabled: !backend.readOnly && usbPanel.info.mode === "charge" && !usbPanel.session?.busy
+        onEditingFinished: if (enabled && text !== usbPanel.info.profile?.share) usbPanel.session.request(["share",text])
+    }
+    FormCard.FormTextFieldDelegate {
+        visible: usbPicker.visible
+        label: i18n("ISO file in your home directory")
+        text: usbPanel.info.profile?.image || ""
+        enabled: folder.enabled
+        onEditingFinished: if (enabled && text && text !== usbPanel.info.profile?.image) usbPanel.session.request(["image",text])
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible
+        text: i18n("Refresh USB status")
+        enabled: !usbPanel.session?.busy
+        onClicked: usbPanel.session.refresh()
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible && !!usbPanel.info.restart
+        enabled: usbPanel.canShare
+        text: i18n("Review ADB restart request")
+        description: usbPanel.info.restart || ""
+        onClicked: usbPanel.session.request(["adb","restart",usbPanel.info.restart])
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible
+        text: i18n("Use the saved profile")
+        description: usbPanel.info.profile?.default || ""
+        enabled: usbPanel.canShare
+        onClicked: usbPanel.session.request(["mode","default"])
+    }
+    FormCard.FormButtonDelegate {
+        visible: usbPicker.visible
+        text: i18n("Save this profile as default")
+        description: i18n("Connect the cable and choose the saved profile to start sharing.")
+        enabled: usbPanel.canShare && usbPanel.info.mode !== usbPanel.info.profile?.default
+        onClicked: usbPanel.session.request(["default",usbPanel.info.mode])
+    }
+    FormCard.FormTextFieldDelegate {
+        id: custom
+        visible: usbPicker.visible
+        label: i18n("Custom USB profile")
+        placeholderText: "mtp+adb+serial"
+        enabled: usbPanel.canShare
+        validator: RegularExpressionValidator { regularExpression: /[a-z]+(\+[a-z]+){0,3}/ }
+        onAccepted: if (enabled && text) usbPanel.session.request(["mode",text])
+    }
+    FormCard.FormButtonDelegate {
+        visible: custom.visible && !!custom.text
+        text: i18n("Apply custom profile")
+        enabled: usbPanel.canShare
+        onClicked: usbPanel.session.request(["mode",custom.text])
+    }
     SettingsNote {
         visible: !usbPanel.protection.known && !usbPanel.protection.error
         text: usbPanel.protection.busy ? i18n("Reading…") : i18n("USB protection status is unavailable.")

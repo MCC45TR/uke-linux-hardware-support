@@ -18,6 +18,14 @@ TestCase {
             property bool busy: false
             property var usbPolicy: ({known: false, message: ""})
             property var usbProtection: ({known: true, busy: false, locked: false, chargeOnly: false, error: ""})
+            property QtObject usbSession: QtObject {
+                property var state: ({mode:"mtp", attached:true, permitted:true, profile:{share:"USB"}})
+                property bool busy: false
+                property string error: ""
+                property var last: []
+                function request(args) { last = args }
+                function refresh() {}
+            }
             property int calls: 0
             function loadUsbProtection() {}
             function setUsbProtection(locked, chargeOnly) {
@@ -27,6 +35,25 @@ TestCase {
         }
     }
     Uke.UsbRoleView { id: view; width: parent.width; topicPage: root }
+    function test_usbSession() {
+        backend.readOnly = false
+        const session = backend.settings.usbSession
+        const mode = findChild(view, "usbMode")
+        const adb = findChild(view, "usbDebug")
+        verify(mode.enabled && adb.enabled)
+        mode.activated(4)
+        compare(session.last, ["mode","mtp+adb"])
+        session.state = {mode:"mtp+adb",attached:true,permitted:true}
+        verify(adb.checked)
+        session.busy = true
+        verify(!mode.enabled && !adb.enabled)
+        session.busy = false
+        session.state = {mode:"charge",attached:false,permitted:true}
+        verify(!mode.enabled && !adb.enabled)
+        view.lockedOnly = true
+        verify(!mode.visible && !adb.visible)
+        view.lockedOnly = false
+    }
     function test_modes() {
         const lock = findChild(view, "usbProtectLocked")
         const charge = findChild(view, "usbChargeOnly")

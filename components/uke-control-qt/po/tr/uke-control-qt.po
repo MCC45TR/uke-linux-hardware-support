@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 msgid ""
 msgstr ""
-"Project-Id-Version: Uke Control Qt 1.101.0\n"
+"Project-Id-Version: Uke Control Qt 1.102.0\n"
 "PO-Revision-Date: 2026-12-24 00:00+0000\n"
 "Last-Translator: Uke Maintainers\n"
 "Language-Team: Uke Maintainers\n"
@@ -8790,3 +8790,87 @@ msgstr "Uyumlu sistemlerde Depolama bölümünden kök bölümü şifreleyebilir
 
 msgid "Preparing media…"
 msgstr "Medya hazırlanıyor…"
+
+msgid "File transfer (MTP)"
+msgstr "Dosya aktarımı (MTP)"
+
+msgid "Photos and videos (PTP)"
+msgstr "Fotoğraf ve video aktarımı (PTP)"
+
+msgid "USB serial"
+msgstr "USB seri bağlantı"
+
+msgid "Share internet"
+msgstr "İnterneti paylaş"
+
+msgid "Webcam"
+msgstr "Web kamerası"
+
+msgid "Read-only ISO"
+msgstr "Salt okunur ISO"
+
+msgid "Checking USB access…"
+msgstr "USB erişimi denetleniyor…"
+
+msgid "Connect the tablet to a computer and unlock it."
+msgstr "Tableti bilgisayara bağlayıp ekran kilidini açın."
+
+msgid "ADB connected. The computer can run commands as you."
+msgstr "ADB bağlı. Bilgisayar hesabınızla komut çalıştırabilir."
+
+msgid "File access requires your password once per cable connection. Locking pauses sharing."
+msgstr "Her kablo bağlantısında ilk dosya erişimi için parolanız gerekir. Ekran kilitlenince paylaşım duraklar."
+
+msgid "Wired ADB"
+msgstr "Kablolu ADB"
+
+msgid "A trusted computer can access your account, including files outside the shared folder."
+msgstr "Güvenilen bilgisayar hesabınıza ve paylaşılan klasörün dışındaki dosyalara erişebilir."
+
+msgid "Check this computer’s fingerprint before granting terminal access."
+msgstr "Terminal erişimine izin vermeden önce bilgisayarın anahtar parmak izini doğrulayın."
+
+msgid "Allow once"
+msgstr "Bir kez izin ver"
+
+msgid "Always trust this computer"
+msgstr "Bu bilgisayara her zaman güven"
+
+msgid "Forget all trusted computers"
+msgstr "Güvenilen tüm bilgisayarları unut"
+
+msgid "Shared folder in your home directory"
+msgstr "Ev dizininizdeki paylaşım klasörü"
+
+msgid "ISO file in your home directory"
+msgstr "Ev dizininizdeki ISO dosyası"
+
+msgid "Refresh USB status"
+msgstr "USB durumunu yenile"
+
+msgid "Review ADB restart request"
+msgstr "ADB yeniden başlatma isteğini incele"
+
+msgid "Use the saved profile"
+msgstr "Kayıtlı profili kullan"
+
+msgid "Save this profile as default"
+msgstr "Bu profili varsayılan olarak kaydet"
+
+msgid "Connect the cable and choose the saved profile to start sharing."
+msgstr "Paylaşımı başlatmak için kabloyu bağlayıp kayıtlı profili seçin."
+
+msgid "Custom USB profile"
+msgstr "Özel USB profili"
+
+msgid "Apply custom profile"
+msgstr "Özel profili uygula"
+
+msgid "Trusted computers"
+msgstr "Güvenilen bilgisayarlar"
+
+msgid "Forget selected computer"
+msgstr "Seçili bilgisayarı unut"
+
+msgid "Choose the camera or screen explicitly."
+msgstr "Kamera veya ekran kaynağını kendiniz seçin."

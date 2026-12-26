@@ -19,6 +19,7 @@
 #include "pressure-task.hpp"
 #include "fex-shortcut.hpp"
 #include "miracast-discovery.hpp"
+#include "usb-session.hpp"
 #include "boot-selector-settings.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
@@ -37,6 +38,9 @@ QVariantMap normaliseHistory(const QVariantList &records, qint64 start, qint64 e
 QByteArray readDiagnosticResult(const QStringList &arguments);
 class Settings : public QObject {
   Q_OBJECT
+    Q_PROPERTY(QObject *usbSession READ usbSession CONSTANT)
+    UsbSessionModel usbSession_;
+
   Q_PROPERTY(QVariantMap topic READ topic NOTIFY changed)
   Q_PROPERTY(QVariantList information READ information NOTIFY changed)
   Q_PROPERTY(QVariantMap history READ history NOTIFY historyChanged)
@@ -267,6 +271,7 @@ class Settings : public QObject {
   void finish(const Result &result);
   void stopHistoryRead();
 public:
+    QObject *usbSession() { return &usbSession_; }
   QObject *bootSelector() { return &bootSelector_; }
   explicit Settings(Fixture fixture, QObject *parent = nullptr, bool restricted = false);
   ~Settings() override;

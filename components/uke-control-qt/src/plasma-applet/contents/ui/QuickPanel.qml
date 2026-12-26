@@ -15,7 +15,7 @@ PC.ScrollView {
     property var queue: []
     property var running: null
     property string lastError: ""
-    readonly property bool pending: running !== null || queue.length > 0
+    readonly property bool pending: running !== null || queue.length > 0 || !!control.usbSession?.busy
     readonly property bool busy: control.applying || control.displayBusy || control.sessionBusy
     readonly property bool choosingFile: filePicker.active
     function shown(key, actual) {
@@ -611,15 +611,104 @@ PC.ScrollView {
             checked: view.shown("usbLock", view.control.locked)
             onToggled: view.request("usbLock", checked, v => view.control.setLocked(v))
         }
+        PC.ComboBox {
+            id: usbMode
+            objectName: "usbMode"
+            Layout.fillWidth: true
+            Layout.minimumHeight: view.targetSize
+            readonly property var session: view.control.usbSession || null
+            readonly property var info: session?.state || ({})
+            readonly property bool available: !!session && !!info.mode
+            visible: !!session
+            enabled: available && !session.busy && !!info.attached && !!info.permitted && view.control.usb === 1
+            Accessible.name: tr.i18n("USB connection")
+            model: [
+                {key: "charge", name: tr.i18n("Stop sharing")},
+                {key: "mtp", name: tr.i18n("File transfer (MTP)")},
+                {key: "ptp", name: tr.i18n("Photos and videos (PTP)")},
+                {key: "adb", name: "ADB"}, {key: "mtp+adb", name: "MTP + ADB"},
+                {key: "serial", name: tr.i18n("USB serial")},
+                {key: "serial+adb", name: "ADB + Serial"},
+                {key: "mtp+serial", name: "MTP + Serial"},
+                {key: "mtp+serial+adb", name: "MTP + ADB + Serial"},
+                {key: "ethernet", name: "USB Ethernet"}, {key: "ethernet+adb", name: "Ethernet + ADB"},
+                {key: "ethernet+serial", name: "Ethernet + Serial"},
+                {key: "mtp+ethernet+adb", name: "Ethernet + MTP + ADB"},
+                {key: "tether", name: tr.i18n("Share internet")},
+                {key: "midi", name: "MIDI"}, {key: "audio", name: "USB Audio"},
+                {key: "midi+audio", name: "MIDI + Audio"},
+                {key: "webcam", name: tr.i18n("Webcam")}, {key: "audio+webcam", name: "Webcam + Audio"},
+                {key: "hid", name: "HID"}, {key: "hid+adb", name: "HID + ADB"},
+                {key: "disk", name: tr.i18n("Read-only ISO")}
+            ]
+            textRole: "name"
+            currentIndex: model.findIndex(row => row.key === info.mode)
+            displayText: session?.busy ? tr.i18n("Checking USB access…") : currentText || info.mode || tr.i18n("USB connection")
+            Component.onCompleted: session?.refresh()
+            onActivated: index => {
+                session.request(["mode",model[index].key])
+                currentIndex = Qt.binding(() => usbMode.model.findIndex(row => row.key === usbMode.info.mode))
+            }
+        }
+        Toggle {
+            objectName: "wiredAdb"
+            visible: usbMode.available
+            text: tr.i18n("Wired ADB")
+            icon.name: "utilities-terminal"
+            enabled: usbMode.enabled && usbMode.info.mode !== "disk"
+            checked: (usbMode.info.mode || "").split("+").includes("adb")
+            onToggled: {
+                if (enabled) usbMode.session.request(["adb",checked ? "on" : "off"])
+                checked = Qt.binding(() => (usbMode.info.mode || "").split("+").includes("adb"))
+            }
+        }
+        PC.Label {
+            Layout.fillWidth: true
+            visible: !!text
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAnywhere
+            text: usbMode.session?.error || (usbMode.info.pending
+                ? tr.i18n("Check this computer’s fingerprint before granting terminal access.") + "\n" + usbMode.info.pending
+                : usbMode.info.adb_authenticated ? tr.i18n("ADB connected. The computer can run commands as you.") : "")
+        }
+        PC.Button {
+            Layout.fillWidth: true
+            visible: !!usbMode.info.pending
+            text: tr.i18n("Allow once")
+            enabled: usbMode.enabled
+            onClicked: usbMode.session.request(["trusted","approve",usbMode.info.pending,"once"])
+        }
+        PC.Button {
+            Layout.fillWidth: true
+            visible: !!usbMode.session?.error
+            text: tr.i18n("Refresh USB status")
+            onClicked: usbMode.session.refresh()
+        }
+        PC.Button {
+            Layout.fillWidth: true
+            visible: !!usbMode.info.restart
+            text: tr.i18n("Review ADB restart request") + " (" + (usbMode.info.restart || "") + ")"
+            enabled: usbMode.enabled
+            onClicked: usbMode.session.request(["adb","restart",usbMode.info.restart])
+        }
         Toggle {
             objectName: "serial"
             text: tr.i18n("USB serial (developer)")
             icon.name: "utilities-terminal"
-            enabled: (view.control.sessionState.owned === true || (view.control.usb === 1 && view.control.sessionState.ready === true))
-            checked: view.shown("serial", view.control.sessionState.owned === true)
+            readonly property bool managed: usbMode.available && usbMode.info.mode !== "charge" && view.control.sessionState.owned !== true
+            enabled: managed ? usbMode.enabled && usbMode.info.mode !== "disk"
+                : (view.control.sessionState.owned === true || (view.control.usb === 1 && view.control.sessionState.ready === true))
+            function selected() {
+                return managed ? usbMode.info.mode.split("+").includes("serial") : view.shown("serial", view.control.sessionState.owned === true)
+            }
+            checked: selected()
             QQC.ToolTip.text: tr.i18n("Connect a computer in USB Device mode to start a serial session.")
             QQC.ToolTip.visible: hovered
-            onToggled: view.request("serial", checked, v => view.control.setSerial(v))
+            onToggled: {
+                if (managed) usbMode.session.request(["serial", checked ? "on" : "off"])
+                else view.request("serial", checked, v => view.control.setSerial(v))
+                checked = Qt.binding(selected)
+            }
         }
         Kirigami.Separator { Layout.fillWidth: true }
         PC.ItemDelegate {

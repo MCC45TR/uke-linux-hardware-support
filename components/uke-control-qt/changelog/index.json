@@ -112,6 +112,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.102.0",
+      "date": "2026-12-26",
+      "summary": "Wired USB profiles and trusted computers",
+      "changes": [
+        "Choose file transfer, USB serial, ADB or a combined profile in Uke Control or Plasma.",
+        "Authorize file access once per cable connection. Review the computer fingerprint before allowing ADB terminal access.",
+        "USB sessions require a kernel with disconnect revocation support."
+      ]
+    },
+    {
       "version": "Uke Control 3.109.0",
       "date": "2026-12-25",
       "summary": "Save power at the Plasma login screen",
