@@ -1,0 +1,306 @@
+diff --git a/src/bin/uke-boot-status.rs b/src/bin/uke-boot-status.rs
+index 92effc2..43c63d6 100644
+--- a/src/bin/uke-boot-status.rs
++++ b/src/bin/uke-boot-status.rs
+@@ -101,10 +101,10 @@ fn version_revision(release: &str) -> Option<[u32; 3]> {
+ 
+ fn selected_kernel(release: &str) -> bool {
+     if release.len() >= 128 { return false; }
+-    if let Some(unstable) = release.strip_suffix("-unstable") {
++    if let Some(unstable) = ukectl::kernel_abi::development(release) {
+         return version_revision(unstable).is_some_and(|parts| parts >= [7, 3, 1]);
+     }
+-    if version_revision(release).is_some_and(|parts| parts >= [7, 3, 5]) || matches!(release,
++    if version_revision(ukectl::kernel_abi::version(release)).is_some_and(|parts| parts >= [7, 3, 5]) || matches!(release,
+         "7.4.5-senemos" | "7.4.6-senemos" | "7.4.7-senemos" | "7.4.8-senemos" |
+         "7.4.9-senemos" | "7.4.10-senemos" | "7.4.11-senemos" | "7.2.9-senemos-uke" | "7.2.10-senemos-uke")
+     {
+diff --git a/src/bin/uke-htp-prepare.rs b/src/bin/uke-htp-prepare.rs
+index 9199897..b7c3006 100644
+--- a/src/bin/uke-htp-prepare.rs
++++ b/src/bin/uke-htp-prepare.rs
+@@ -18,7 +18,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+ // The firmware provider is authoritative for the release family and manifest.
+ // Accept only a single versioned path component before consulting that provider.
+ fn versioned(release: &str) -> bool {
+-    let release = release.strip_suffix("-unstable").unwrap_or(release);
++    let release = ukectl::kernel_abi::version(release);
+     let Some((base, revision)) = release.split_once('-') else {
+         return false;
+     };
+diff --git a/src/iris_record/layers.rs b/src/iris_record/layers.rs
+index 6458b51..973f56d 100644
+--- a/src/iris_record/layers.rs
++++ b/src/iris_record/layers.rs
+@@ -74,9 +74,7 @@ impl Layers {
+ }
+ 
+ fn live_kernel(release: &str) -> bool {
+-    let Some((base, revision)) = release
+-        .trim()
+-        .strip_suffix("-unstable")
++    let Some((base, revision)) = crate::kernel_abi::development(release.trim())
+         .and_then(|s| s.split_once('-'))
+     else {
+         return false;
+diff --git a/src/kernel_abi.rs b/src/kernel_abi.rs
+new file mode 100644
+index 0000000..e01c528
+--- /dev/null
++++ b/src/kernel_abi.rs
+@@ -0,0 +1,27 @@
++// SPDX-License-Identifier: MIT
++// Strip a single channel tag for comparison only. Files and RPM capabilities
++// always use the complete, unmodified running or candidate release.
++pub const DEV: &str = "-senemos-development";
++pub const LEGACY_DEV: &str = "-unstable";
++pub const STABLE: &str = "-senemos";
++
++pub fn development(release: &str) -> Option<&str> {
++    release.strip_suffix(DEV).or_else(|| release.strip_suffix(LEGACY_DEV))
++}
++
++pub fn version(release: &str) -> &str {
++    development(release).or_else(|| release.strip_suffix(STABLE)).unwrap_or(release)
++}
++
++#[test]
++fn senemos_channel_tags() {
++    for tag in [DEV, LEGACY_DEV] {
++        let id = format!("7.4.0-16{tag}");
++        assert_eq!(development(&id), Some("7.4.0-16"));
++        assert_eq!(version(&id), "7.4.0-16");
++    }
++    assert_eq!(version("7.3.9-72-senemos"), "7.3.9-72");
++    assert_eq!(development("7.3.9-72-senemos"), None);
++    assert_eq!(version("7.3.9-72"), "7.3.9-72");
++    assert_eq!(version("7.4.0-16-senemos-development-extra"), "7.4.0-16-senemos-development-extra");
++}
+diff --git a/src/kernel_update/firmware.rs b/src/kernel_update/firmware.rs
+index aa93892..c8bbd01 100644
+--- a/src/kernel_update/firmware.rs
++++ b/src/kernel_update/firmware.rs
+@@ -30,9 +30,9 @@ fn remaining(deadline: Option<Instant>, limit: Duration) -> Result<Duration> {
+ }
+ 
+ fn required(release: &str) -> Result<bool> {
+-    let Some(release) = release.strip_suffix("-unstable") else { return Ok(false) };
+-    require(release.len() + "-unstable".len() <= 96, "Managed-firmware kernel version is too long")?;
+-    let (version, revision) = release.split_once('-').ok_or("Managed-firmware kernel revision is missing")?;
++    let Some(base) = crate::kernel_abi::development(release) else { return Ok(false) };
++    require(release.len() <= 96, "Managed-firmware kernel version is too long")?;
++    let (version, revision) = base.split_once('-').ok_or("Managed-firmware kernel revision is missing")?;
+     let number = |value: &str| -> Result<u32> {
+         require(!value.is_empty() && (value.len() == 1 || !value.starts_with('0'))
+             && value.bytes().all(|byte| byte.is_ascii_digit()), "Invalid managed-firmware kernel version")?;
+diff --git a/src/kernel_update/package.rs b/src/kernel_update/package.rs
+index 11f0d95..ebf0e8c 100644
+--- a/src/kernel_update/package.rs
++++ b/src/kernel_update/package.rs
+@@ -78,7 +78,8 @@ pub(crate) fn rpm(args: &[OsString]) -> Result<Vec<u8>> {
+ }
+ 
+ fn family(release: &str) -> &'static str {
+-    if release.ends_with("-unstable") { UNSTABLE }
++    if release.ends_with(crate::kernel_abi::DEV) { DEV }
++    else if release.ends_with(crate::kernel_abi::LEGACY_DEV) { UNSTABLE }
+     else if release.ends_with("-kvm") { KVM }
+     else { BASE }
+ }
+@@ -142,10 +143,10 @@ pub(crate) fn installed_files(
+         if normal && !owner.merged_layout {
+             return Err("Normal publication requires exact merged ownership".into());
+         }
+-        if exact_normal {
++        if exact_normal || fallback == DEV {
+             let revision = owner.release.split('.').next().unwrap_or_default();
+-            if format!("{}-{revision}", owner.version) != release {
+-                return Err("Normal kernel release differs from the owning RPM version".into());
++            if format!("{}-{revision}", owner.version) != crate::kernel_abi::version(release) {
++                return Err("Kernel release differs from the owning RPM version".into());
+             }
+         }
+         if previous.as_ref().is_some_and(|earlier| earlier.merged_layout != owner.merged_layout) {
+@@ -254,6 +255,26 @@ mod tests {
+         assert!(installed_files(&files, "7.3.6-48", query(true, 48, true)).is_err());
+     }
+ 
++    #[test]
++    fn senemos_channel_owners_and_capabilities_must_match() {
++        for (id, core) in [("7.3.6-48-senemos", NORMAL_CORE), ("7.3.6-48-senemos-development", DEV_CORE)] {
++            let check = |name: &str, abi: &str, rev| installed_files(&groups(), id, |args| {
++                if args[0] == "-qf" {
++                    let file = args.last().unwrap().to_str().unwrap();
++                    return Ok(format!("{}{file}\t{HASH}\n", header(name, rev)).into_bytes());
++                }
++                let mut caps = format!("kernel-uname-r({abi})\n").into_bytes();
++                caps.extend_from_slice(LAYOUT);
++                caps.push(b'\n');
++                Ok(caps)
++            });
++            assert!(check(core, id, 48).unwrap().merged_layout);
++            assert!(check(core, id, 47).is_err());
++            assert!(check(core, "7.3.6-48-unstable", 48).is_err());
++            assert!(check(if core == DEV_CORE { NORMAL_CORE } else { DEV_CORE }, id, 48).is_err());
++        }
++    }
++
+     #[test]
+     fn split_unstable_owners_keep_rollback_tuple_and_require_clean_verify() {
+         let files = groups();
+diff --git a/src/kernel_update/policy.rs b/src/kernel_update/policy.rs
+index d3f88bc..7373d24 100644
+--- a/src/kernel_update/policy.rs
++++ b/src/kernel_update/policy.rs
+@@ -62,7 +62,7 @@ pub(crate) enum SeamlessStage {
+ }
+ 
+ fn kernel_version(release: &str) -> Result<[u64; 4], &'static str> {
+-    let release = release.strip_suffix("-unstable").or_else(|| release.strip_suffix("-kvm")).unwrap_or(release);
++    let release = release.strip_suffix("-kvm").unwrap_or_else(|| crate::kernel_abi::version(release));
+     let mut fields = [0; 4];
+     let mut value = release;
+     for (index, delimiter) in ['.', '.', '-'].into_iter().enumerate() {
+@@ -76,6 +76,14 @@ fn kernel_version(release: &str) -> Result<[u64; 4], &'static str> {
+     Ok(fields)
+ }
+ 
++#[test]
++fn senemos_version_order() {
++    assert_eq!(kernel_version("7.4.0-16-senemos-development"), Ok([7, 4, 0, 16]));
++    assert_eq!(kernel_version("7.3.9-72-senemos"), Ok([7, 3, 9, 72]));
++    assert!(kernel_version("7.4.0-15-unstable").unwrap() < kernel_version("7.4.0-16-senemos-development").unwrap());
++    assert!(kernel_version("7.4.0-16-unstable-senemos-development").is_err());
++}
++
+ fn version_number(value: &str) -> Result<u64, &'static str> {
+     const INVALID: &str = "Malformed automatic kernel number";
+     require(value.bytes().all(|byte| byte.is_ascii_digit()), INVALID)?;
+diff --git a/src/kernel_update/record.rs b/src/kernel_update/record.rs
+index 141e37d..0d10918 100644
+--- a/src/kernel_update/record.rs
++++ b/src/kernel_update/record.rs
+@@ -238,9 +238,9 @@ impl Record {
+         self.validate()?;
+         require(current.slot == Slot::A && self.policy.good == Slot::B && self.policy.phase == Phase::Trial,
+             "Replacement requires a running A trial with a recorded B baseline")?;
+-        require(current.release.ends_with("-unstable") && self.booted_trial(current)? && retained_image == self.good_image,
++        require(crate::kernel_abi::development(current.release).is_some() && self.booted_trial(current)? && retained_image == self.good_image,
+             "Running trial or retained B image differs from the protected record")?;
+-        require(release_token(release) && release.ends_with("-unstable") && release != current.release
++        require(release_token(release) && crate::kernel_abi::development(release).is_some() && release != current.release
+             && self.policy.failed.as_deref() != Some(release) && self.policy.good_release != release
+             && digest(image) && image != current.image && image != retained_image,
+             "A distinct, nonfailed unstable candidate is required")?;
+diff --git a/src/lib.rs b/src/lib.rs
+index ddc78bc..686f561 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
++pub mod kernel_abi;
+ pub mod actions;
+ mod charge_thresholds;
+ pub mod offline_boot;
+diff --git a/src/managed_firmware/profiles.rs b/src/managed_firmware/profiles.rs
+index 8901db7..e705896 100644
+--- a/src/managed_firmware/profiles.rs
++++ b/src/managed_firmware/profiles.rs
+@@ -23,8 +23,8 @@ fn number(text: &str) -> Option<u32> {
+ }
+ 
+ fn order(release: &str) -> Option<(Order, bool)> {
+-    let normal = !release.ends_with("-unstable");
+-    let release = release.strip_suffix("-unstable").unwrap_or(release);
++    let normal = crate::kernel_abi::development(release).is_none();
++    let release = crate::kernel_abi::version(release);
+     let (version, revision) = release.split_once('-')?;
+     let mut version = version.split('.');
+     let major = number(version.next()?)?;
+diff --git a/src/microphone.rs b/src/microphone.rs
+index d891c3e..c35721b 100644
+--- a/src/microphone.rs
++++ b/src/microphone.rs
+@@ -26,7 +26,7 @@ fn parse(data: &[u8]) -> Result<Value, String> {
+ 
+ fn kernel_marker(components: &str) -> bool {
+     let Some(release) = components.strip_prefix("mic:uke-4ch-v4 kernel:") else { return false };
+-    let release = release.strip_suffix("-unstable").unwrap_or(release);
++    let release = crate::kernel_abi::version(release);
+     let Some((base, build)) = release.split_once('-') else { return false };
+     let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+     digits(build) && base.split('.').count() == 3 && base.split('.').all(digits)
+diff --git a/src/packages/kernel_cleanup.rs b/src/packages/kernel_cleanup.rs
+index 8194b89..2f7b786 100644
+--- a/src/packages/kernel_cleanup.rs
++++ b/src/packages/kernel_cleanup.rs
+@@ -79,13 +79,23 @@ fn plan(status: &Value, input: &str, dist: &str, checkpoints: &BTreeSet<String>)
+     let mut keep = protected(status)?;
+     keep.extend(checkpoints.iter().cloned());
+     let running = status["running_kernel"].as_str().ok_or("No running kernel")?;
+-    let (base, number) = running.strip_suffix("-unstable").and_then(|v| v.rsplit_once('-'))
++    let dev = crate::kernel_abi::development(running)
++        .ok_or("Cleanup supports the Dev kernel on userdata only")?;
++    let tag = &running[dev.len()..];
++    let (base, number) = dev.rsplit_once('-')
+         .ok_or("Cleanup supports the Dev kernel on userdata only")?;
+     check(base.split('.').count() == 3 && base.split('.').all(|n| n.parse::<u32>().is_ok()), "Invalid kernel base")?;
+     let current = revision(number)?;
+     let all = inventory(input, base, dist)?;
+     check(all.get(&current).is_some_and(|set| set.len() == 3), "Incomplete running Dev kernel package set")?;
+-    let release = |n: u32| format!("{base}-{n}-unstable");
++    // An RPM revision has one identity even if the ABI tag changed.
++    let mut names = BTreeMap::new();
++    for name in &keep {
++        if let Some((version, rev)) = crate::kernel_abi::development(name).and_then(|s| s.rsplit_once('-')) {
++            if version == base { names.insert(revision(rev)?, name.clone()); }
++        }
++    }
++    let release = |n: u32| names.get(&n).cloned().unwrap_or_else(|| format!("{base}-{n}{tag}"));
+     // Keep the original installation and the newest three complete generations.
+     for (&n, _) in all.iter().take(1).chain(all.iter().rev().filter(|(_, set)| set.len() == 3).take(3)) {
+         keep.insert(release(n));
+@@ -277,6 +287,16 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn senemos_cleanup_retains_mixed_abi_slots_and_checkpoints() {
++        let state = serde_json::from_str(&status().to_string().replace("60-unstable", "60-senemos-development")).unwrap();
++        let result = plan(&state, &fixture(), "fc46", &["7.3.9-56-unstable".into()].into()).unwrap();
++        assert_eq!(result.remove.len(), 6);
++        assert!(result.remove.iter().all(|v| v.contains("-54.fc46.") || v.contains("-57.fc46.")));
++        assert!(result.keep.contains("7.3.9-47-unstable"));
++        assert!(result.keep.contains("7.3.9-60-senemos-development"));
++    }
++
+     #[test]
+     fn refuses_unconfirmed_switched_incomplete_and_duplicate_inputs() {
+         let mut bad = status();
+diff --git a/src/pogo_auth/runtime.rs b/src/pogo_auth/runtime.rs
+index 3dd5a81..7827256 100644
+--- a/src/pogo_auth/runtime.rs
++++ b/src/pogo_auth/runtime.rs
+@@ -11,7 +11,7 @@ static STOPPED: AtomicBool = AtomicBool::new(false);
+ static STOP_DESCRIPTOR: AtomicI32 = AtomicI32::new(-1);
+ 
+ pub(super) fn published_unstable_release(release: &str) -> bool {
+-    let Some(version) = release.strip_suffix("-unstable") else { return false; };
++    let Some(version) = crate::kernel_abi::development(release) else { return false; };
+     let Some((family, revision)) = version.split_once('-') else { return false; };
+     if !matches!(family, "7.3.1" | "7.3.3" | "7.3.9") { return false; }
+     !revision.is_empty() && !revision.starts_with('0') && revision.bytes().all(|byte| byte.is_ascii_digit())
+diff --git a/src/speaker_preflight.rs b/src/speaker_preflight.rs
+index ceb3be1..6644b0b 100644
+--- a/src/speaker_preflight.rs
++++ b/src/speaker_preflight.rs
+@@ -18,7 +18,7 @@ fn query(program: &str, arguments: &[&str], status: i32, limit: usize) -> Option
+ 
+ fn release(value: &[u8]) -> &str {
+     let value = std::str::from_utf8(value).unwrap_or_default().trim_end_matches('\n');
+-    let recognized = value.strip_suffix("-unstable").unwrap_or(value);
++    let recognized = crate::kernel_abi::version(value);
+     let numeric = |field: &str| !field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit());
+     if let Some((base, revision)) = recognized.split_once('-') {
+         let components: Vec<_> = base.split('.').collect();

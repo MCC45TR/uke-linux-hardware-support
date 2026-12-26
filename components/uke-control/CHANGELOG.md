@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.113.0 — 2026-12-26
+
+Recognize kernels ending in `-senemos-development` on Dev and `-senemos` on Stable. Updates and cleanup keep existing `-unstable` rollback slots protected.
+
 ## 3.112.0 — 2026-12-26
 
 Manage wired USB profiles with `ukectl usb mode`. File sharing requires local authorization for each attachment. ADB requires an unlocked session and a trusted computer. The new profiles need kernel support for revocation on disconnect.

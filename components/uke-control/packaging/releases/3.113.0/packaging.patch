@@ -1,0 +1,45 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.112.0
++%global uke_control_version 3.113.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -696,6 +696,7 @@
+ Source9982: ukectl-regional-discovery.patch
+ Source9983: usb-session.patch
+ Source9984: uke-usb-session.tar.xz
++Source9985: ukectl-kernel-abi.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1723,6 +1724,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9983})
+ mkdir %{_builddir}/ukectl/src/bin/uke-usb-session
+ tar -xJf %{SOURCE9984} -C %{_builddir}/ukectl/src/bin/uke-usb-session
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9985})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -3160,6 +3162,7 @@
+ grep -Fx 'ExecStart=/usr/bin/uke-kernel-update fallback-watch' %{buildroot}%{_unitdir}/uke-userdata-fallback.service.d/50-uke-boot-notify.conf
+ cd %{_builddir}/ukectl
+ cargo test --offline --target-dir target --lib kernel_update:: -- --nocapture
++cargo test --offline --target-dir target --lib kernel_abi::
+ cargo test --offline --target-dir target --lib packages::kernel_cleanup:: -- --nocapture
+ cargo test --offline --target-dir target --lib root_capacity:: -- --nocapture
+ cargo test --offline --target-dir target --lib swap:: -- --nocapture
+@@ -6093,6 +6096,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sat Dec 26 2026 Uke Linux Maintainers - 3.113.0-1
++- Recognize Senemos Dev and Stable kernel releases and retain legacy rollback.
++
+ * Sat Dec 26 2026 Uke Linux Maintainers - 3.112.0-1
+ - Manage wired USB profiles with per-connection file approval and ADB trust.
+ 
