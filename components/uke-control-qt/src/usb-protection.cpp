@@ -53,7 +53,7 @@ struct Monitor {
     sd_event *loop = nullptr;
     bool refresh() const {
         try {
-            policy.apply(restrictData(bits, bits == "10" && unlocked(query)));
+            policy.apply(restrictData(bits, bits == "10" && unlocked(query)), bits == "10");
             return true;
         } catch (const std::exception &e) {
             std::cerr << e.what() << '\n';

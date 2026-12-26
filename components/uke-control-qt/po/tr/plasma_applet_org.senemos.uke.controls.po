@@ -295,3 +295,12 @@ msgstr "USB durumunu yenile"
 
 msgid "Review ADB restart request"
 msgstr "ADB yeniden başlatma isteğini incele"
+
+msgid "Continue sharing when locked"
+msgstr "Ekran kilitlenince paylaşıma devam et"
+
+msgid "Keep the current USB session active until you unplug. This also keeps ADB active if enabled."
+msgstr "Kablo çıkarılana kadar USB oturumu sürer. ADB açıksa o da etkin kalır."
+
+msgid "Start this profile after unlock"
+msgstr "Kilit açılınca bu profili başlat"

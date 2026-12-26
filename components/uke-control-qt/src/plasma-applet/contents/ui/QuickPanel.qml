@@ -651,6 +651,35 @@ PC.ScrollView {
             }
         }
         Toggle {
+            objectName: "usbContinue"
+            visible: !!usbMode.session
+            text: tr.i18n("Continue sharing when locked")
+            icon.name: "object-unlocked"
+            QQC.ToolTip.text: tr.i18n("Keep the current USB session active until you unplug. This also keeps ADB active if enabled.")
+            QQC.ToolTip.visible: hovered
+            enabled: usbMode.available && !usbMode.session.busy
+            checked: usbMode.info.profile?.lock !== "pause"
+            onToggled: {
+                if (enabled) usbMode.session.request(["lock",checked ? "continue" : "pause"])
+                checked = Qt.binding(() => usbMode.info.profile?.lock !== "pause")
+            }
+        }
+        Toggle {
+            objectName: "usbAutoStart"
+            visible: !!usbMode.session
+            text: tr.i18n("Start this profile after unlock")
+            icon.name: "drive-removable-media-usb"
+            readonly property string saved: usbMode.info.profile?.automatic || "charge"
+            QQC.ToolTip.text: saved === "charge" ? text : saved
+            QQC.ToolTip.visible: hovered
+            enabled: usbMode.available && !usbMode.session.busy && (saved !== "charge" || usbMode.info.mode !== "charge")
+            checked: saved !== "charge" && (saved === usbMode.info.mode || usbMode.info.mode === "charge")
+            onToggled: {
+                if (enabled) usbMode.session.request(["auto",checked ? usbMode.info.mode : "charge"])
+                checked = Qt.binding(() => saved !== "charge" && (saved === usbMode.info.mode || usbMode.info.mode === "charge"))
+            }
+        }
+        Toggle {
             objectName: "wiredAdb"
             visible: usbMode.available
             text: tr.i18n("Wired ADB")

@@ -8818,8 +8818,8 @@ msgstr "Tableti bilgisayara bağlayıp ekran kilidini açın."
 msgid "ADB connected. The computer can run commands as you."
 msgstr "ADB bağlı. Bilgisayar hesabınızla komut çalıştırabilir."
 
-msgid "File access requires your password once per cable connection. Locking pauses sharing."
-msgstr "Her kablo bağlantısında ilk dosya erişimi için parolanız gerekir. Ekran kilitlenince paylaşım duraklar."
+msgid "Unlock once per connection. File access also requires your password once per cable."
+msgstr "Her bağlantıda ekran kilidini bir kez açın. Dosya erişimi için de kablo başına bir kez parola gerekir."
 
 msgid "Wired ADB"
 msgstr "Kablolu ADB"
@@ -8874,3 +8874,18 @@ msgstr "Seçili bilgisayarı unut"
 
 msgid "Choose the camera or screen explicitly."
 msgstr "Kamera veya ekran kaynağını kendiniz seçin."
+
+msgid "Continue sharing when locked"
+msgstr "Ekran kilitlenince paylaşıma devam et"
+
+msgid "Keep the current USB session active until you unplug. This also keeps ADB active if enabled."
+msgstr "Kablo çıkarılana kadar USB oturumu sürer. ADB açıksa o da etkin kalır."
+
+msgid "Start after connecting and unlocking"
+msgstr "Kablo takılıp kilit açılınca başlat"
+
+msgid "Ask me to choose"
+msgstr "Profili ben seçeyim"
+
+msgid "After the first unlock, trusted ADB computers can run commands as you."
+msgstr "İlk kilit açılışından sonra güvenilen ADB bilgisayarları hesabınızla komut çalıştırabilir."

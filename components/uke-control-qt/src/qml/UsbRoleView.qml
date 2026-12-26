@@ -37,7 +37,7 @@ SettingsSection {
         text: usbPanel.session?.error || (usbPanel.session?.busy ? i18n("Checking USB access…") :
             !usbPanel.info.attached ? i18n("Connect the tablet to a computer and unlock it.") :
             usbPanel.info.adb_authenticated ? i18n("ADB connected. The computer can run commands as you.") :
-            i18n("File access requires your password once per cable connection. Locking pauses sharing."))
+            i18n("Unlock once per connection. File access also requires your password once per cable."))
     }
     FormCard.FormComboBoxDelegate {
         id: usbPicker
@@ -51,6 +51,37 @@ SettingsSection {
         onActivated: index => {
             usbPanel.session.request(["mode", model[index].key])
             currentIndex = Qt.binding(() => usbPanel.modes.findIndex(m => m.key === usbPanel.info.mode))
+        }
+    }
+    FormCard.FormComboBoxDelegate {
+        id: automatic
+        objectName: "usbAutomaticProfile"
+        visible: usbPicker.visible
+        text: i18n("Start after connecting and unlocking")
+        model: [{key:"charge", name:i18n("Ask me to choose")}].concat(usbPanel.modes.slice(1))
+        textRole: "name"
+        readonly property string saved: usbPanel.info.profile?.automatic || "charge"
+        currentIndex: model.findIndex(m => m.key === saved)
+        enabled: !backend.readOnly && !!usbPanel.info.profile && !usbPanel.session?.busy
+        onActivated: index => {
+            usbPanel.session.request(["auto",model[index].key])
+            currentIndex = Qt.binding(() => automatic.model.findIndex(m => m.key === automatic.saved))
+        }
+    }
+    SettingsNote {
+        visible: automatic.visible && automatic.saved.split("+").includes("adb")
+        text: i18n("After the first unlock, trusted ADB computers can run commands as you.")
+    }
+    FormCard.FormSwitchDelegate {
+        objectName: "usbContinue"
+        visible: usbPicker.visible
+        enabled: automatic.enabled
+        text: i18n("Continue sharing when locked")
+        description: i18n("Keep the current USB session active until you unplug. This also keeps ADB active if enabled.")
+        checked: usbPanel.info.profile?.lock !== "pause"
+        onToggled: {
+            if (enabled) usbPanel.session.request(["lock",checked ? "continue" : "pause"])
+            checked = Qt.binding(() => usbPanel.info.profile?.lock !== "pause")
         }
     }
     FormCard.FormSwitchDelegate {

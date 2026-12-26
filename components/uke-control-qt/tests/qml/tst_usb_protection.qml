@@ -35,6 +35,28 @@ TestCase {
         }
     }
     Uke.UsbRoleView { id: view; width: parent.width; topicPage: root }
+    function test_continueAndAuto() {
+        backend.readOnly = false
+        const s = backend.settings.usbSession
+        s.state = {mode:"charge", attached:false, permitted:true, profile:{automatic:"charge"}}
+        const keep = findChild(view, "usbContinue")
+        const auto = findChild(view, "usbAutomaticProfile")
+        verify(keep.checked && keep.enabled && auto.enabled)
+        keep.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        compare(s.last, ["lock","pause"])
+        s.state = {mode:"mtp", attached:true, permitted:true, profile:{lock:"pause",automatic:"mtp"}}
+        verify(!keep.checked)
+        compare(auto.currentIndex,1)
+        auto.activated(4)
+        compare(s.last, ["auto","mtp+adb"])
+        auto.activated(0)
+        compare(s.last, ["auto","charge"])
+        s.busy=true
+        verify(!auto.enabled && !keep.enabled)
+        s.busy=false
+        s.state={mode:"mtp",attached:true,permitted:true,profile:{share:"USB"}}
+    }
     function test_usbSession() {
         backend.readOnly = false
         const session = backend.settings.usbSession

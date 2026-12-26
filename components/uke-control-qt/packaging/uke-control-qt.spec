@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.102.0
+Version:        1.103.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -73,7 +73,7 @@ BuildRequires:  adwaita-icon-theme
 BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
 Requires:       ukectl >= 3.91.0
-Requires:       uke-control(usb-session-v1) = 1
+Requires:       uke-control(usb-session-v2) = 1
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -379,6 +379,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sat Dec 26 2026 Uke Maintainers - 1.103.0-1
+- Configure USB sharing after unlock and keep the active connection across screen locks.
+
 * Sat Dec 26 2026 Uke Maintainers - 1.102.0-1
 - Add wired USB profiles, file access and computer approval to Settings and Plasma.
 

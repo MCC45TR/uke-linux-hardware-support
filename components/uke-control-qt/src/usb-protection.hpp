@@ -61,7 +61,22 @@ struct Policy {
         if (mode(path) != value) write(path, value);
         if (mode(path) != value) throw std::runtime_error("USB authorization readback failed");
     }
-    void apply(bool block) const {
+    // Preserve only a broker-approved session on this controller. The kernel
+    // rejects a fresh configuration after disconnect even before user space runs.
+    bool continuing() const {
+        const auto session = sys / "kernel/config/usb_gadget/uke_session";
+        const auto flag = run.parent_path() / "uke-usb-session/continue";
+        try {
+            if (!fs::exists(flag) || read(flag) != "1" ||
+                read(session / "UDC") != udc().filename().string() ||
+                read(session / "single_connection") != "1") return false;
+            const auto state = read(session / "session_access");
+            return state == "unlocked" || state == "locked";
+        } catch (const std::exception &) {
+            return false;
+        }
+    }
+    void apply(bool block, bool lockOnly = false) const {
         const auto original = run / "original";
         const auto gadget = run / "gadget";
         if (!block && !fs::exists(original)) return;
@@ -85,6 +100,7 @@ struct Policy {
             if (block || mode(path) == "0") change(path, block ? "0" : previous);
         }
         const auto function = fs::exists(udc()) ? read(udc() / "function") : "";
+        if (block && lockOnly && continuing()) return;
         if (block && !function.empty()) {
             if (!fs::exists(gadget) || read(gadget) != function || read(udc() / "state") != "not attached") {
                 write(udc() / "soft_connect", "disconnect");

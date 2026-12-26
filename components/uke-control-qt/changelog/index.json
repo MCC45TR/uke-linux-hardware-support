@@ -112,6 +112,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.103.0",
+      "date": "2026-12-26",
+      "summary": "Keep USB transfers running when the screen locks",
+      "changes": [
+        "Choose a USB profile to start when the cable is connected and the tablet is unlocked.",
+        "Continue the same session when locking again, or choose to pause it in Uke Control or Plasma.",
+        "Each new cable connection requires an unlocked screen and separate authentication for file sharing."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.102.0",
       "date": "2026-12-26",
       "summary": "Wired USB profiles and trusted computers",
