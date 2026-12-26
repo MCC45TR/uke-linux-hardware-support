@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.109.2 — 2026-12-26
+
+Use all four built-in speakers for stereo playback on the POCO Pad X1. Keep left and right channels separate and respect applications that disable upmixing.
+
 ## 3.109.1 — 2026-12-26
 
 Keep the built-in speaker equalizer available after creating or restoring a user account. The rule applies to the POCO Pad X1 speaker output.
