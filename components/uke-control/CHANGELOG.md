@@ -3,6 +3,7 @@
 ## 3.118.0 — 2026-12-26
 
 Show verified offline update and kernel slot transitions in Plymouth and the desktop session. Observe GDM handoff and route authorized Recovery and Fastboot requests through the existing system helpers.
+Report thermal shutdown only when the kernel explicitly confirms the cause.
 
 ## 3.117.1 — 2026-12-26
 

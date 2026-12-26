@@ -3,6 +3,7 @@
 # Install observer hooks only. Never change a provider's command, failure
 # policy or timeout and never allow a missing splash to block the provider.
 set -euo pipefail
+umask 022
 here=$(dirname "$0")
 root=${1:?buildroot required}
 system="$root/usr/lib/systemd/system"
@@ -20,7 +21,7 @@ for provider in packagekit-offline-update:pk dnf5-offline-transaction:dnf; do
 done
 for power in reboot poweroff halt kexec; do
     action=$power
-    case $power in halt) action=poweroff;; kexec) action=cancel;; esac
+    case $power in kexec) action=cancel;; esac
     hook "plymouth-$power" ExecStartPre "$action"
 done
 for unit in systemd-fsck@ systemd-fsck-root systemd-firstboot; do

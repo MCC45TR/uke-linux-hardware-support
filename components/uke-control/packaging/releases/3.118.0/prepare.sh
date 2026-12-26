@@ -16,5 +16,5 @@ mv SOURCES/uke-control.spec SPECS/
 (cd SPECS && git apply --whitespace=error "$here/packaging.patch")
 install -m644 "$here/plymouth-events.patch" SOURCES/
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@1798243200 -C "$component/ukectl" \
-    -cJf SOURCES/plymouth-events.tar.xz src/restart.rs src/plymouth.rs src/plymouth/events.rs packaging/plymouth
+    -cJf SOURCES/plymouth-events.tar.xz src/restart.rs src/plymouth.rs src/plymouth/events.rs src/plymouth/thermal.rs packaging/plymouth
 rpmspec --target aarch64 -P SPECS/uke-control.spec >/dev/null

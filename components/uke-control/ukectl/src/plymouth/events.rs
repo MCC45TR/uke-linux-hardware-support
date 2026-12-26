@@ -453,6 +453,10 @@ fn metadata(bus: &Bus) -> Option<String> {
 }
 
 fn power(action: &str) {
+    if action == "poweroff" && super::thermal::shutdown() {
+        event("thermal");
+        return;
+    }
     if action == "cancel" {
         event("cancel");
         return;
@@ -520,7 +524,7 @@ pub fn command(action: &str) {
         "begin-dnf" => begin("dnf", &id),
         "end-pk" => end("pk", &id),
         "end-dnf" => end("dnf", &id),
-        "poweroff" | "reboot" | "cancel" => power(action),
+        "poweroff" | "halt" | "reboot" | "cancel" => power(action),
         "dispatch" => {
             if let Some((value, _)) = read(format!("{RUN}/event"), 32) {
                 let name = value.trim();

@@ -39,3 +39,10 @@ route. Both require root and a verified Uke board. Recovery uses the installed
 `uke-recoveryctl reboot recovery` command and its firmware and slot checks.
 Bootloader mode requires the kernel's bound reboot-mode provider and honors
 shutdown inhibitors. A missing provider never triggers an alternative reboot.
+
+## Thermal shutdown
+
+The power-off screen can show a thermal protection message only after an
+explicit, recent kernel shutdown report for the current boot. An ordinary
+temperature warning, throttling, a missing journal or a restart keeps the
+normal screen. Emergency power loss may leave no time to display a message.

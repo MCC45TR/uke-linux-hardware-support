@@ -218,6 +218,7 @@ mod tests {
 }
 
 pub mod events;
+mod thermal;
 
 // GDM owns deactivation and quit, including the fallback on failure. Observe
 // only the physical framebuffer id in a bounded, independent startup service.
