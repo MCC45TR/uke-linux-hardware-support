@@ -96,7 +96,9 @@ device accepted an operation.
 
 Open **System and updates → Startup screen** or run
 `uke-control-gtk --start splash`. Check the last system update and
-preview the system-wide Plymouth preferences. Saving requires authorization.
+preview the system-wide Plymouth preferences. Try the demonstration keyboard
+with random taps. It keeps only a count. Time and thermal shutdown samples
+use simulated values. Saving requires authorization.
 The early startup screen changes when a new boot image includes these
 preferences. Saving leaves both boot slots untouched. Recovery and bootloader
 Fastboot require a separate confirmation and a supported Uke reboot helper.

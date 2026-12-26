@@ -78,7 +78,8 @@
       "date": "2026-12-26",
       "summary": "Customize the startup screen",
       "changes": [
-        "Preview Plymouth settings, check the last system update and request a confirmed restart into Recovery or Fastboot."
+        "Preview Plymouth settings, check the last system update and request a confirmed restart into Recovery or Fastboot.",
+        "Try touch keys with a masked counter and preview update estimates and thermal shutdown warnings."
       ]
     },
     {

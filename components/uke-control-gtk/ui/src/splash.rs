@@ -92,9 +92,12 @@ fn preview(state: &Settings, sample: u32, device: u32) -> String {
         0 => tr("Starting Fedora", "Fedora başlatılıyor"),
         1 => tr("Installing updates", "Güncellemeler yükleniyor"),
         2 => tr("Waiting for result", "Kurulum sonucu bekleniyor"),
+        4 => tr("Touch demo · Tap random keys. Never enter a real password. Only the count is shown.", "Dokunma denemesi · Rastgele tuşlara dokunun. Gerçek parolanızı girmeyin. Yalnızca dokunma sayısı gösterilir."),
+        5 => tr("Simulation · Installing updates", "Benzetim · Güncellemeler yükleniyor"),
+        6 => tr("Simulation · Shutting down to prevent overheating", "Benzetim · Aşırı ısınmayı önlemek için kapatılıyor"),
         _ => tr("Update failed", "Güncelleme tamamlanamadı"),
     };
-    let percent = if sample == 1 && state["percent"] == "1" {
+    let percent = if matches!(sample, 1 | 5) && state["percent"] == "1" {
         tr(" 64%", " %64")
     } else {
         ""
@@ -102,7 +105,7 @@ fn preview(state: &Settings, sample: u32, device: u32) -> String {
     let accent = match (sample, state["accent"]) {
         _ if state["contrast"] == "1" => "#ffffff",
         (2, _) => "#ffbf66",
-        (3, _) => "#ff525f",
+        (3 | 6, _) => "#ff525f",
         (_, "teal") => "#45dfce",
         (_, "violet") => "#ba9bff",
         _ => "#76bbff",
@@ -110,15 +113,16 @@ fn preview(state: &Settings, sample: u32, device: u32) -> String {
     let progress = match (sample, state["bar"]) {
         (0, "dots") => "○ ○ ○ ○ ● ○ ○ ○ ○",
         (0, _) => "────●────",
-        (1, "dots") => "● ● ● ● ● ● ● ○ ○ ○ ○",
-        (1, _) => "━━━━━━━────",
+        (1 | 5, "dots") => "● ● ● ● ● ● ● ○ ○ ○ ○",
+        (1 | 5, _) => "━━━━━━━────",
         (3, _) if state["errors"] == "1" => {
             tr("Check the update log.", "Güncelleme kaydını inceleyin.")
         }
         _ => "",
     };
-    let hint = if state["stages"] == "1" && state["profile"] != "simple" && matches!(sample, 1 | 2)
-    {
+    let hint = if sample == 5 {
+        tr("\nAbout 2 min remaining", "\nYaklaşık 2 dk kaldı")
+    } else if state["stages"] == "1" && state["profile"] != "simple" && matches!(sample, 1 | 2) {
         tr("\nDo not switch off your device", "\nCihazı kapatmayın")
     } else {
         ""
@@ -148,6 +152,105 @@ fn combo(title: &str, names: &[&str]) -> adw::ComboRow {
         .build()
 }
 
+// A layout demonstration only. All character buttons have the same callback.
+// No text field, key sequence, authentication request or persistent value.
+fn demo_pad(sample: &adw::ComboRow) -> gtk::Box {
+    let pad = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    pad.set_visible(false);
+    let mask = gtk::Label::new(None);
+    let count = Rc::new(Cell::new(0usize));
+    let adjust = {
+        let mask = mask.clone();
+        move |delta: i8| {
+            let next = if delta == 0 {
+                0
+            } else {
+                count.get().saturating_add_signed(delta.into()).min(32)
+            };
+            count.set(next);
+            mask.set_label(&"•".repeat(next));
+        }
+    };
+    pad.append(&mask);
+    let pages = gtk::Stack::new();
+    for (id, rows) in [
+        (
+            "lower",
+            ["1234567890", "qwertyuiopğü", "asdfghjklşi", "zxcvbnmöçı"],
+        ),
+        (
+            "upper",
+            ["1234567890", "QWERTYUIOPĞÜ", "ASDFGHJKLŞİ", "ZXCVBNMÖÇI"],
+        ),
+        (
+            "symbols",
+            ["!@#$%^&*()", "-_=+[]{}<>", ";:'\"\\|~`", ",./?€£₺:"],
+        ),
+    ] {
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        for text in rows {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+            row.set_homogeneous(true);
+            for c in text.chars() {
+                let key = gtk::Button::with_label(&c.to_string());
+                key.add_css_class("flat");
+                let tap = adjust.clone();
+                key.connect_clicked(move |_| tap(1));
+                row.append(&key);
+            }
+            page.append(&row);
+        }
+        pages.add_named(&page, Some(id));
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&pages)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    pad.append(&scroll);
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    controls.set_homogeneous(true);
+    for (text, delta) in [
+        ("×", 0),
+        ("ABC", 0),
+        ("#+=", 0),
+        ("___", 1),
+        ("←", -1),
+        ("OK", 0),
+    ] {
+        let tap = adjust.clone();
+        let stack = pages.clone();
+        let key = gtk::Button::with_label(text);
+        key.connect_clicked(move |_| {
+            if matches!(text, "ABC" | "#+=") {
+                let target = if text == "ABC" { "upper" } else { "symbols" };
+                stack.set_visible_child_name(
+                    if stack.visible_child_name().as_deref() == Some(target) {
+                        "lower"
+                    } else {
+                        target
+                    },
+                );
+            } else {
+                tap(delta);
+                if delta == 0 {
+                    stack.set_visible_child_name("lower")
+                }
+            }
+        });
+        controls.append(&key);
+    }
+    pad.append(&controls);
+    let weak = pad.downgrade();
+    sample.connect_selected_notify(move |choice| {
+        adjust(0);
+        pages.set_visible_child_name("lower");
+        if let Some(pad) = weak.upgrade() {
+            pad.set_visible(choice.selected() == 4);
+        }
+    });
+    pad
+}
+
 pub fn append(
     body: &gtk::Box,
     owner: &gtk::Widget,
@@ -172,6 +275,9 @@ pub fn append(
             tr("Installing updates", "Güncellemeler yükleniyor"),
             tr("Waiting for result", "Kurulum sonucu bekleniyor"),
             tr("Update failed", "Güncelleme tamamlanamadı"),
+            tr("Touch keyboard demo", "Dokunmatik klavye denemesi"),
+            tr("Update time demo", "Güncelleme süresi denemesi"),
+            tr("Thermal shutdown demo", "Termal kapanış denemesi"),
         ],
     );
     sample.set_selected(1);
@@ -194,6 +300,7 @@ pub fn append(
         .style_context()
         .add_provider(&css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     group.add(&label);
+    group.add(&demo_pad(&sample));
     let state = Rc::new(RefCell::new(defaults()));
     let saved = Rc::new(RefCell::new(None::<Settings>));
     let save_button = gtk::Button::builder()
@@ -468,6 +575,13 @@ pub fn append(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn demo_status_is_separate_from_real_result() {
+        let s = defaults();
+        assert!(preview(&s, 5, 0).contains("2 "));
+        assert!(!preview(&s, 6, 0).contains("64"));
+        assert!(!preview(&s, 4, 0).contains("64"));
+    }
     #[test]
     fn complete_valid_settings_required() {
         let text = defaults()
