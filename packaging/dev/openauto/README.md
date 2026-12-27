@@ -1,6 +1,8 @@
 # OpenAuto for Uke
 
 The Dev package runs in the desktop session. It starts no system service.
+It uses Fedora Qt 6. If Bluetooth pairing is requested, use the desktop
+agent to confirm the phone. The receiver does not make the adapter discoverable.
 Run `ukectl projection android-auto` or use the Wireless display section in
 Uke Control. The standalone program is `autoapp`.
 

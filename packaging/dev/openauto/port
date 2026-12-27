@@ -39,3 +39,25 @@ s/    return SSL_CTX_new(method);/    SSL_CTX *ctx = SSL_CTX_new(method);\n    i
 sed -i '/^int USBWrapper::open(libusb_device \*dev, DeviceHandle\& dev_handle)/,+1{
 /^{/r usb.inc
 }' aasdk/src/USB/USBWrapper.cpp
+# Fedora KDE uses Qt 6. Leave Bluetooth confirmation to the desktop agent.
+includes=openauto/include/f1x/openauto/autoapp/Projection
+sources=openauto/src/autoapp/Projection
+sed -i -e 's/QAudioOutput/QAudioSink/g' -e 's/QAudioInput/QAudioSource/g' \
+    "$includes"/QtAudio{Input,Output}.hpp "$sources"/QtAudio{Input,Output}.cpp
+sed -i '1i #include <QMediaDevices>\n#include <QAudioDevice>
+/audioFormat_\.setCodec/d
+/audioFormat_\.setByteOrder/d
+/audioFormat_\.setSampleType/d
+s/audioFormat_\.setSampleSize(sampleSize);/if (sampleSize != 16) throw std::invalid_argument("Unsupported PCM sample size");\n    audioFormat_.setSampleFormat(QAudioFormat::Int16);/
+s/audioFormat_\.sampleSize()/audioFormat_.bytesPerSample() * 8/
+s/QAudioDeviceInfo::defaultOutputDevice()/QMediaDevices::defaultAudioOutput()/
+s/QAudioDeviceInfo::defaultInputDevice()/QMediaDevices::defaultAudioInput()/' "$sources"/QtAudio{Input,Output}.cpp
+sed -i 's/std::make_unique<QMediaPlayer>(nullptr, QMediaPlayer::StreamPlayback)/std::make_unique<QMediaPlayer>()/
+s/mediaPlayer_->setMedia(QMediaContent(), \&videoBuffer_);/mediaPlayer_->setSourceDevice(\&videoBuffer_, QUrl(QStringLiteral("projection.h264")));/' "$sources/QtVideoOutput.cpp"
+sed -i '/onPairingDisplayConfirmation/d; /onPairingDisplayPinCode/d' "$includes/LocalBluetoothDevice.hpp"
+sed -i '/connect(.*pairingDisplay/d
+/void LocalBluetoothDevice::onPairingDisplayConfirmation/,/^}/d
+/void LocalBluetoothDevice::onPairingDisplayPinCode/,/^}/d
+/localDevice_->setHostMode(QBluetoothLocalDevice::HostDiscoverable);/d
+s/QBluetoothLocalDevice::error,/QBluetoothLocalDevice::errorOccurred,/
+s/QBluetoothLocalDevice::AuthorizedPaired/QBluetoothLocalDevice::Paired/' "$sources/LocalBluetoothDevice.cpp"
