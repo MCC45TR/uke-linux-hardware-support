@@ -30,11 +30,27 @@ Uke.KeyboardPanel {
         onTriggered: {
             const window = panel.floatingWindow
             if (!window || !window.visible) {
-                const button = panel.locate(panel.contentItem, item => item.objectName === "open-floating-keyboard")
-                if (button && panel.inputPanel.active && previous !== "dock") {
-                    previous = "dock"
+                const slide = panel.locate(panel.contentItem, item => item.objectName === "keyboard-slide")
+                if (!panel.dockPresented || !slide || slide.moving || slide.y !== 0)
+                    return
+                const button = panel.locate(panel.contentItem, item => item.objectName ===
+                    (panel.modeMenu?.opened ? "open-floating-keyboard" : "hide-keyboard"))
+                if (button && panel.inputPanel.active && previous !== button.objectName) {
+                    previous = button.objectName
                     const center = button.mapToItem(panel.contentItem, button.width / 2, button.height / 2)
-                    console.warn("UKE_DOCK_FLOAT", Math.round(center.x), Math.round(center.y + panel.screen.height - panel.height))
+                    console.warn(panel.modeMenu?.opened ? "UKE_DOCK_FLOAT" : "UKE_DOCK_HIDE", Math.round(center.x), Math.round(center.y + panel.screen.height - panel.height))
+                }
+                return
+            }
+            if (window.progress < 1 || window.dismissing || window.moving)
+                return
+            if (window.resizing) {
+                const edge = panel.locate(window.contentItem, item => item.objectName === "resize-edge-" + Qt.RightEdge)
+                const accept = panel.locate(window.contentItem, item => item.objectName === "accept-floating-resize")
+                const cancel = panel.locate(window.contentItem, item => item.objectName === "cancel-floating-resize")
+                if (edge && accept && cancel && previous !== "resize") {
+                    previous = "resize"
+                    console.warn("UKE_FLOAT_RESIZE", [...panel.point(edge), ...panel.point(accept), ...panel.point(cancel)].join(" "))
                 }
                 return
             }

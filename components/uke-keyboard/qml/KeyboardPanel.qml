@@ -80,6 +80,33 @@ Window {
     property bool slideToHide: true
     property bool dockPresented: false
     property bool dockIdle: false
+    property bool sleeping: false
+    readonly property bool canSleep: dockIdle && !surfaceInUse && !openDockOnFrame && !dockSlide.moving
+    onCanSleepChanged: if (!canSleep) sleeping = false
+    Timer {
+        objectName: "keyboard-deep-sleep"
+        interval: 30000
+        running: panel.canSleep && !panel.sleeping
+        onTriggered: {
+            if (!panel.canSleep)
+                return
+            panel.sleeping = true
+            Qt.callLater(() => {
+                if (panel.sleeping)
+                    nativePanel.reclaimIdleMemory()
+            })
+        }
+    }
+
+    // Keep the editor, input method and locale. Rebuild only the key delegates.
+    Binding {
+        target: keyboard.keyboard.keyboardLayoutLoader
+        property: "active"
+        when: panel.sleeping
+        value: false
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
     readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
     onSurfaceInUseChanged: {
         if (surfaceInUse)
@@ -511,6 +538,9 @@ Window {
     }
 
     function detachDock() {
+        // A fading modal popup would follow the shared keyboard onto the new
+        // window and intercept its first key. Drop it before changing parents.
+        keyboardModes.active = false
         restoreTimer.stop()
         restoreTimer.pending = false
         closeTools()
@@ -573,12 +603,17 @@ Window {
         detached = true
     }
 
-    function leaveFloating(restoreDock) {
+    function leaveFloating(restoreDock, immediate = false) {
         if (!floatingOpen)
             return
         cancelDictation()
         languagePicker.close()
         clipboardPicker.close()
+        if (!immediate && floatingWindow) {
+            closePopups()
+            floatingWindow.dismiss(restoreDock)
+            return
+        }
         openDockOnFrame = restoreDock
         panel.visible = false
         if (desktopFloating)
@@ -683,6 +718,7 @@ Window {
             if (panel.surfaceInUse || panel.dockIdle || panel.openDockOnFrame || dockSlide.moving)
                 return
             const mapped = panel.visible && panel.keyboardKnown && !panel.typingKeyboard && panel.height > 1
+            panel.clearWarmSurface()
             panel.dockIdle = true
             // An invisible surface may never receive another frame callback.
             // A resize alone can retain both old buffers until the next tap.
@@ -720,7 +756,7 @@ Window {
         onStaticAvailableChanged: available => panel.staticAvailable = available
         onTypingKeyboardChanged: attached => {
             if (attached)
-                panel.leaveFloating(false)
+                panel.leaveFloating(false, true)
             if (panel.typingKeyboard !== attached && panel.staticMode) {
                 panel.closePopups()
                 clipboardPicker.close()
@@ -842,6 +878,10 @@ Window {
         }
         onTerminalContextChanged: terminal => panel.terminalEditor = terminal
         onClipboardContextChanged: available => {
+            // The bridge announces an eligible text editor before the dock is
+            // presented. Warm just the layout without fetching any clipboard data.
+            if (available && panel.sleeping && panel.dockToolsVisible && !panel.privateTyping)
+                panel.sleeping = false
             if (gamepad.item)
                 gamepad.item.reset()
             clipboardPicker.close()
@@ -862,6 +902,7 @@ Window {
             const restoreDock = enteringLock && !panel.floatingOpen && panel.staticOutputName.length === 0
                 && panel.keyboardKnown && !panel.typingKeyboard
             const lockChanged = panel.sessionLocked !== locked
+            if (locked) panel.clearWarmSurface()
             panel.sessionLocked = locked
             if (lockChanged && clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             if (locked) panel.answerOffer(false)
@@ -879,7 +920,7 @@ Window {
             panel.clearGlideChoices()
             panel.cancelDictation()
             clipboardPicker.close()
-            panel.leaveFloating(false)
+            panel.leaveFloating(false, true)
             panel.setStaticOutput("", false)
             if (restoreDock) {
                 panel.visible = false
@@ -1574,10 +1615,27 @@ Window {
         onLoaded: item.closed.connect(() => Qt.callLater(release))
     }
 
+    // Compile the common surface for Float and PC while the user chooses.
+    // The loader uses the same URL and engine cache, without creating a window here.
+    property var warmSurface: null
+    function prepareSurface() {
+        if (!warmSurface && dockToolsVisible && !privateTyping && !floatingOpen && !staticMode && !sleeping)
+            warmSurface = Qt.createComponent(floatingKeyboard.file, Component.Asynchronous, panel)
+    }
+    function clearWarmSurface() {
+        if (warmSurface) {
+            warmSurface.destroy()
+            warmSurface = null
+        }
+    }
+    onPrivateTypingChanged: if (privateTyping) clearWarmSurface()
+
     PopupSlot {
         id: keyboardModes
+        onShowingChanged: if (!showing) panel.clearWarmSurface()
         sourceComponent: KeyboardPopup {
             id: menu
+            onAboutToShow: panel.prepareSurface()
             objectName: "keyboard-mode-menu"
             parent: panel.popupParent
             width: Math.min(Kirigami.Units.gridUnit * 22, parent.width - 2 * padding)
@@ -1716,7 +1774,7 @@ Window {
         // Defer destroying the window until the shared keyboard has moved home.
         onStatusChanged: {
             if (status === Loader.Error)
-                panel.leaveFloating(true)
+                panel.leaveFloating(true, true)
         }
         file: "FloatingKeyboard.qml"
         initialProperties: () => ({
@@ -1735,7 +1793,7 @@ Window {
             item.optionsRequested.connect(key => keyboardModes.obtain()?.present(key))
             item.settingsRequested.connect(() => panel.showSettings())
             item.dockRequested.connect(() => panel.leaveFloating(true))
-            item.surfaceClosed.connect(() => Qt.callLater(() => panel.leaveFloating(false)))
+            item.dismissed.connect(restoreDock => panel.leaveFloating(restoreDock, true))
         }
     }
 

@@ -10,11 +10,17 @@ Open **Uke Keyboard Settings** from the application launcher, use the settings b
 
 The settings application ships in the keyboard RPM. To run it from a checkout with the Qt 6 development tools and Kirigami installed, use `bash packaging/build-settings.sh target/settings "$PWD/qml"` and launch `target/settings/uke-keyboard-settings`.
 
+## Floating keyboard
+
+Hold **Hide** and choose **Float**, or run `uke-plasma-keyboard-rs --float`. Drag the top handle to move the keyboard. Tap **Resize keyboard** and drag any edge or corner. **Done** saves the size and position. **Cancel** restores both. The compact and PC keyboards remember their placements separately.
+
 ## Rendering and memory
 
 The panel loads the clipboard, language picker, gamepad controls, physical keyboard suggestions, touchpad and extra keyboard windows on demand. The login screen and PCs without the Uke dedicated display use Qt Quick software rendering by default. The Uke tablet desktop keeps OpenGL available for the dedicated display, including displays connected after startup. Explicit Qt Quick backend settings take precedence.
 
-The dock allocates full-size drawing buffers on first use. After two seconds hidden it returns to a minimal surface while keeping the key layout and input connection ready. A quick reopen reuses the existing buffers.
+The dock allocates full-size drawing buffers on first use. After two seconds hidden it returns to a minimal surface while keeping the key layout and input connection ready. A quick reopen reuses the existing buffers. After another 30 seconds idle, the dock unloads the keys while keeping the input connection and locale. Focusing an eligible editor prepares the layout again. The mode menu preloads the floating component without opening a window. Private fields and the lock screen skip speculative loading.
+
+Moving the floating keyboard reuses one temporary image for the drag. Glide trails update in short segments as the finger moves.
 
 ## Touch gestures
 

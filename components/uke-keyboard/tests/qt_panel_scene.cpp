@@ -50,7 +50,7 @@ StaticKeyboard {
         function cancelDesktopTouch() {}
         function startPanelLease(a) {}
         function paintPanelLease() {}
-        function setBackgroundBlur(a,b,c) {return false}
+        function setBackgroundBlur(a,b,c,d) {return false}
     }
 })", QUrl::fromLocalFile(QString::fromUtf8(argv[1])+"/Test.qml"));
     std::unique_ptr<QObject> obj(c.create());

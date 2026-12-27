@@ -488,6 +488,8 @@ Item {
             mousePress(hide, hide.width / 2, hide.height / 2)
             tryVerify(() => !!panel.modeMenu?.opened)
             const menu = panel.modeMenu
+            tryVerify(() => panel.warmSurface?.status === Component.Ready)
+            verify(!panel.floatingWindow)
             mouseRelease(hide, hide.width / 2, hide.height / 2)
             compare(panel.nativeBridge.dismissals, before)
             verify(findChild(menu.contentItem, "open-pc-keyboard").visible)
@@ -498,6 +500,7 @@ Item {
             mouseClick(findChild(menu.contentItem, "open-keyboard-options"))
             compare(panel.nativeBridge.settingsRequests, ["typing"])
             tryVerify(() => !panel.modeMenu)
+            compare(panel.warmSurface, null)
             const lang = keys.find(key => key.objectName === "changeLanguageKey")
             mouseClick(lang)
             tryCompare(panel.languageSelector, "opened", true)
@@ -564,7 +567,16 @@ Item {
             tryCompare(trail, "active", true)
             verify(trail.z > panel.inputPanel.keyboard.keyboardInputArea.z)
             verify(trail.parent === panel.inputPanel.keyboard.keyboardInputArea.parent)
-            input.release(0, e, e.width / 2, e.height / 2).commit()
+            const firstSegment = trail.item.children.find(child => child.span > 0)
+            verify(!!firstSegment)
+            const length = firstSegment.span
+            const count = trail.item.children.length
+            const r = keys.find(key => key.text === "r")
+            input.move(0, r, r.width / 2, r.height / 2).commit()
+            tryVerify(() => trail.item.children.length > count)
+            compare(firstSegment.span, length)
+            input.release(0, r, r.width / 2, r.height / 2).commit()
+            tryCompare(trail, "item", null)
             verify(panel.nativeBridge.tracePoints >= 2)
             panel.glideAllowed = false
         }
@@ -1020,6 +1032,94 @@ Item {
             }
             bridge.allowScreen = false
         }
+        function test_deep_sleep() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            const layout = panel.inputPanel.keyboard.keyboardLayoutLoader
+            const timer = findChild(panel.contentItem, "keyboard-deep-sleep")
+            const locale = VirtualKeyboardSettings.locale
+            const trims = bridge.idleTrims
+            bridge.dockVisibilityChanged(true)
+            bridge.dockVisibilityChanged(false)
+            tryCompare(findChild(panel.contentItem, "keyboard-slide"), "moving", false)
+            bridge.dockBuffersIdle()
+            tryVerify(() => timer.running)
+            timer.triggered()
+            tryCompare(bridge, "idleTrims", trims + 1)
+            compare(layout.item, null)
+            verify(!timer.running)
+            bridge.clipboardContextChanged(true)
+            tryVerify(() => !!layout.item)
+            verify(timer.running && !panel.surfaceInUse)
+            timer.triggered()
+            compare(layout.item, null)
+            bridge.dockVisibilityChanged(true)
+            tryVerify(() => !!layout.item)
+            compare(VirtualKeyboardSettings.locale, locale)
+            timer.triggered()
+            verify(!panel.sleeping)
+            keys = []
+            findKeys(layout.item)
+            const key = keys.find(key => key.text === "ğ")
+            verify(!!key)
+            tryCompare(findChild(panel.contentItem, "keyboard-slide"), "moving", false)
+            taps.clear()
+            mouseClick(key)
+            compare(taps.count, 1)
+            bridge.clipboardContextChanged(false)
+            bridge.dockVisibilityChanged(false)
+        }
+
+        function test_floating_resize() {
+            openKeyboard()
+            panel.toggleFloating()
+            const surface = panel.floatingWindow
+            tryCompare(surface, "progress", 1)
+            const button = name => findChild(surface.contentItem, name)
+            const snapshot = () => Qt.rect(surface.marginLeft, surface.marginTop, surface.width, surface.height)
+            const original = snapshot()
+            try {
+                mouseClick(button("resize-floating-keyboard"))
+                verify(surface.resizing)
+                taps.clear()
+                mouseClick(keys.find(key => key.text === "ğ"))
+                compare(taps.count, 0)
+                for (const edge of [Qt.LeftEdge, Qt.RightEdge, Qt.TopEdge, Qt.BottomEdge]) {
+                    verify(button("resize-edge-" + edge).visible)
+                    surface.resizeFrom(original, edge, 12, 12)
+                    const rect = surface.bounds
+                    if (edge === Qt.LeftEdge || edge === Qt.TopEdge) {
+                        compare(rect.x + rect.width, original.x + original.width)
+                        compare(rect.y + rect.height, original.y + original.height)
+                    } else {
+                        compare(rect.x, original.x)
+                        compare(rect.y, original.y)
+                    }
+                    compare(surface.resting, original)
+                }
+                surface.resizeFrom(original, Qt.TopEdge | Qt.LeftEdge, -45, -35)
+                compare(surface.width, original.width + 45)
+                compare(surface.height, original.height + 35)
+                mouseClick(button("cancel-floating-resize"))
+                compare(surface.bounds, original)
+                mouseClick(button("resize-floating-keyboard"))
+                surface.resizeFrom(original, Qt.BottomEdge | Qt.RightEdge, 30, 20)
+                const result = snapshot()
+                mouseClick(button("accept-floating-resize"))
+                verify(!surface.resizing)
+                compare(surface.resting, result)
+                compare(surface.keyboardHost.width, result.width - 2 * surface.gutter)
+                surface.beginResize()
+                surface.resizeFrom(result, Qt.TopEdge | Qt.LeftEdge, -9999, -9999)
+                verify(surface.bounds.x >= surface.inset && surface.bounds.y >= surface.inset)
+                surface.finishResize(false)
+                compare(surface.bounds, result)
+            } finally {
+                panel.leaveFloating(true)
+                tryVerify(() => !panel.floatingOpen)
+            }
+        }
+
         function test_window_exclusivity() {
             openKeyboard()
             panel.showNumbers = true

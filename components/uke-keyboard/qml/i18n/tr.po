@@ -388,8 +388,16 @@ msgid "Drag to move keyboard"
 msgstr "Klavyeyi taşımak için sürükle"
 
 msgctxt "FloatingKeyboard|"
-msgid "Drag to resize keyboard"
-msgstr "Klavyeyi yeniden boyutlandırmak için sürükle"
+msgid "Resize keyboard"
+msgstr "Klavyeyi yeniden boyutlandır"
+
+msgctxt "FloatingKeyboard|"
+msgid "Cancel"
+msgstr "İptal"
+
+msgctxt "FloatingKeyboard|"
+msgid "Done"
+msgstr "Tamam"
 
 msgctxt "FloatingKeyboard|"
 msgid "PC keyboard settings"

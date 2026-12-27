@@ -89,7 +89,7 @@ use background_effect::{
 struct SurfaceBlur {
     surface: WlSurface,
     effect: ExtBackgroundEffectSurfaceV1,
-    size: (i32, i32),
+    shape: (i32, i32, i32),
 }
 
 #[cfg(feature = "qt-panel")]
@@ -277,6 +277,7 @@ impl KWinInput {
         surface: Option<WlSurface>,
         width: i32,
         height: i32,
+        radius: i32,
     ) -> bool {
         let old = self.blurred_windows.remove(&window);
         let mut keep = None;
@@ -305,17 +306,28 @@ impl KWinInput {
         let mut blur = keep.unwrap_or_else(|| SurfaceBlur {
             effect: manager.get_background_effect(&surface, &handle, ()),
             surface,
-            size: (0, 0),
+            shape: (0, 0, 0),
         });
-        if blur.size != (width, height) {
+        let radius = radius.clamp(0, width.min(height) / 2);
+        if blur.shape != (width, height, radius) {
             let region = compositor.create_region(&handle, ());
             // KWin clips the effect to the input panel's moving frame.
             // Applying the buffer's slide inset here as well would move
             // the blur edge twice as far as the keys.
-            region.add(0, 0, width, height);
+            if height > 2 * radius {
+                region.add(0, radius, width, height - 2 * radius);
+            }
+            // Keep the background effect out of transparent floating corners.
+            let r = f64::from(radius);
+            for y in 0..radius {
+                let dy = r - f64::from(y) - 0.5;
+                let inset = (r - (r * r - dy * dy).sqrt()).round() as i32;
+                region.add(inset, y, width - 2 * inset, 1);
+                region.add(inset, height - y - 1, width - 2 * inset, 1);
+            }
             blur.effect.set_blur_region(Some(&region));
             region.destroy();
-            blur.size = (width, height);
+            blur.shape = (width, height, radius);
         }
         // Qt sends the Wayland surface commit with the corresponding visual update.
         self.blurred_windows.insert(window, blur);

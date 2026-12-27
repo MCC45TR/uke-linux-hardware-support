@@ -156,6 +156,9 @@ mod ffi {
         fn destroy(self: Pin<&mut QWindow>);
         fn screen(self: &QWindow) -> *mut QScreen;
         #[namespace = "uke"]
+        #[rust_name = "key_input_scale"]
+        fn keyInputScale(window: &QWindow) -> f64;
+        #[namespace = "uke"]
         #[rust_name = "release_hidden_resources"]
         unsafe fn releaseHiddenResources(window: *mut QWindow);
         #[namespace = "uke"]
@@ -228,6 +231,7 @@ mod ffi {
             window: *mut QWindow,
             width: i32,
             height: i32,
+            radius: i32,
         ) -> bool;
 
         #[qinvokable]
@@ -578,6 +582,10 @@ mod ffi {
         fn set_surface_in_use(self: &NativePanel, active: bool);
 
         #[qinvokable]
+        #[cxx_name = "reclaimIdleMemory"]
+        fn reclaim_idle_memory(self: &NativePanel);
+
+        #[qinvokable]
         #[cxx_name = "readClipboard"]
         fn read_clipboard(self: &NativePanel, request: u32, pins: &QStringList) -> bool;
 
@@ -921,6 +929,7 @@ impl ffi::NativePanel {
         window: *mut ffi::QWindow,
         width: i32,
         height: i32,
+        radius: i32,
     ) -> bool {
         let Some(session) = self.rust().session.as_ref() else {
             return false;
@@ -934,10 +943,18 @@ impl ffi::NativePanel {
         } else {
             None
         };
-        session
-            .input
-            .lock()
-            .is_ok_and(|mut input| input.set_window_blur(window as usize, surface, width, height))
+        // Use surface coordinates, excluding the compositor's buffer scale.
+        let scale = ffi::key_input_scale(unsafe { &*window });
+        let native = |value: i32| (f64::from(value) * scale).round() as i32;
+        session.input.lock().is_ok_and(|mut input| {
+            input.set_window_blur(
+                window as usize,
+                surface,
+                native(width),
+                native(height),
+                native(radius),
+            )
+        })
     }
 
     fn has_theme_icon(&self, name: &QString) -> bool {
@@ -966,7 +983,7 @@ impl ffi::NativePanel {
         // Recreate its platform window while keeping the input-method connection.
         let window = session.window;
         if let Ok(mut input) = session.input.lock() {
-            input.set_window_blur(window as usize, None, 0, 0);
+            input.set_window_blur(window as usize, None, 0, 0, 0);
         }
         unsafe { Pin::new_unchecked(&mut *window) }.destroy();
         let result = unsafe { dock_resources(window) }.and_then(|(_, surface, output)| {
@@ -1454,7 +1471,18 @@ impl ffi::NativePanel {
     }
 
     fn floating_margins(&self, left: i32, top: i32) -> QMargins {
-        QMargins::new(left, top, 0, 0)
+        // LayerShellQt forwards margins in compositor coordinates while Qt
+        // scales the window size. Apply only Qt's additional coordinate scale.
+        let scale = self.rust().session.as_ref().map_or(1.0, |session| {
+            // SAFETY: the dock owns this window and supplies the floating screen.
+            ffi::key_input_scale(unsafe { &*session.window })
+        });
+        QMargins::new(
+            (f64::from(left) * scale).round() as i32,
+            (f64::from(top) * scale).round() as i32,
+            0,
+            0,
+        )
     }
 
     fn floating_screen(&self) -> *mut ffi::QScreen {
@@ -1618,6 +1646,16 @@ impl ffi::NativePanel {
                     && input.set_private_typing(enabled)
             })
         })
+    }
+
+    fn reclaim_idle_memory(&self) {
+        if let Some(session) = &self.rust().session {
+            // SAFETY: invoked on the owning Qt thread with a live panel.
+            unsafe { ffi::release_hidden_resources(session.window) };
+            if let Some(requests) = &session.requests {
+                requests.send(PanelRequest::TrimHiddenPages);
+            }
+        }
     }
 
     fn set_surface_in_use(&self, active: bool) {
@@ -2440,15 +2478,7 @@ unsafe fn attach_window(
                         PanelUpdate::UkePreferencesChanged => panel.uke_preferences_changed(),
                         PanelUpdate::ReleaseHiddenResources => {
                             panel.as_mut().dock_buffers_idle();
-                            if let Some(session) = &panel.session {
-                                let window = session.window;
-                                let requests = session.requests.clone();
-                                // SAFETY: queued on the owning Qt thread with a live panel.
-                                unsafe { ffi::release_hidden_resources(window) };
-                                if let Some(requests) = requests {
-                                    requests.send(PanelRequest::TrimHiddenPages);
-                                }
-                            }
+                            panel.reclaim_idle_memory();
                         }
                         PanelUpdate::RecoverLockDock(focus) => {
                             let current = panel.session.as_ref().is_some_and(|session| {

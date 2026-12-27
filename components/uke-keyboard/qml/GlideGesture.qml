@@ -216,8 +216,8 @@ Item {
             points = points.filter((_, index) => index % 2 === 0)
         }
         points.push(Qt.point(x, y))
-        if (trail.item)
-            trail.item.requestPaint()
+        if (previous && trail.item)
+            trail.item.add(previous, x, y)
     }
 
     function release(touchPoints) {
@@ -351,22 +351,42 @@ Item {
         height: gesture.height
         z: 5
         active: gesture.tracking
-        sourceComponent: Canvas {
-            id: canvas
-            onPaint: {
-                const context = getContext("2d")
-                context.reset()
-                if (gesture.points.length < 2)
-                    return
-                context.beginPath()
-                context.lineWidth = Math.max(3, gesture.radius / 4)
-                context.lineCap = "round"
-                context.lineJoin = "round"
-                context.strokeStyle = Qt.alpha(gesture.accent, 0.94)
-                context.moveTo(gesture.points[0].x, gesture.points[0].y)
-                for (let index = 1; index < gesture.points.length; ++index)
-                    context.lineTo(gesture.points[index].x, gesture.points[index].y)
-                context.stroke()
+        // Each sample dirties only the new segment. Retire the oldest one
+        // independently of the thinned recognition path on long strokes.
+        sourceComponent: Item {
+            id: trace
+            readonly property real thickness: Math.max(3, gesture.radius / 4)
+            ListModel { id: segments }
+
+            function add(from, x, y) {
+                const dx = x - from.x, dy = y - from.y
+                if (segments.count >= 96)
+                    segments.remove(0)
+                segments.append({sx: from.x, sy: from.y, span: Math.hypot(dx, dy),
+                                 direction: Math.atan2(dy, dx) * 180 / Math.PI})
+            }
+
+            Repeater {
+                model: segments
+                delegate: Rectangle {
+                    id: stroke
+                    required property real sx
+                    required property real sy
+                    required property real span
+                    required property real direction
+                    height: trace.thickness
+                    width: span + height
+                    radius: height / 2
+                    x: sx - radius
+                    y: sy - radius
+                    transform: Rotation {
+                        origin.x: stroke.radius
+                        origin.y: stroke.radius
+                        angle: stroke.direction
+                    }
+                    color: gesture.accent
+                    antialiasing: true
+                }
             }
         }
     }
