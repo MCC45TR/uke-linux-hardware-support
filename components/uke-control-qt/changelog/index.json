@@ -114,6 +114,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.109.3",
+      "date": "2026-12-27",
+      "summary": "Miracast audio and video startup",
+      "changes": [
+        "Wait for both audio and video before starting a live stream so the receiver can recognize both tracks from the start."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.109.2",
       "date": "2026-12-27",
       "summary": "Miracast connection and playback fixes",

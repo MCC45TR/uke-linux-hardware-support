@@ -28,11 +28,14 @@ const PORT: u16 = 7236;
 const SOURCE_RTP: u16 = 19000;
 const HANDSHAKE: Duration = Duration::from_secs(20);
 
-struct Media(gst::Pipeline);
+struct Media {
+    pipeline: gst::Pipeline,
+    held_tracks: Vec<(gst::Pad, gst::PadProbeId)>,
+}
 
 impl Drop for Media {
     fn drop(&mut self) {
-        let _ = self.0.set_state(gst::State::Null);
+        let _ = self.pipeline.set_state(gst::State::Null);
     }
 }
 
@@ -106,6 +109,28 @@ fn video_path(live: bool, fps: u8) -> String {
 }
 
 impl Media {
+    // A live aggregator can time out with just the audio caps negotiated.
+    // Allow both sets of caps through before the first program map. The
+    // first IDR stays queued. The startup timer can still abort both pads.
+    fn prime_tracks(&mut self) -> Result<()> {
+        let mux = self.pipeline.by_name("mux").ok_or("Missing transport multiplexer")?;
+        for pid in [VIDEO_PID, AUDIO_PID] {
+            let pad = mux.static_pad(&format!("sink_{pid}")).ok_or("Missing Miracast track")?;
+            let id = pad.add_probe(gst::PadProbeType::BUFFER | gst::PadProbeType::BLOCK,
+                |_, _| gst::PadProbeReturn::Ok).ok_or("Cannot hold the first media buffer")?;
+            self.held_tracks.push((pad, id));
+        }
+        Ok(())
+    }
+
+    fn release_if_ready(&mut self) {
+        if self.held_tracks.iter().all(|(pad, _)| pad.is_blocking() && pad.current_caps().is_some()) {
+            for (pad, id) in self.held_tracks.drain(..) {
+                pad.remove_probe(id);
+            }
+        }
+    }
+
     fn start(input: &Input, local: Ipv4Addr, peer: Ipv4Addr, offer: &ReceiverOffer) -> Result<Self> {
         if offer.audio != Some(AudioMode::Aac) {
             return Err("This receiver did not offer a compatible AAC audio mode".into());
@@ -151,30 +176,32 @@ impl Media {
              ! udpsink name=transport qos-dscp={dscp} host={peer} port={} bind-address={local} bind-port={SOURCE_RTP} sync=true async=false {file} {source} {audio}",
             offer.rtp_port
         );
-        let media = Self(gst::parse::launch(&description)?.downcast::<gst::Pipeline>()
-            .map_err(|_| "The Miracast media graph is not a pipeline")?);
+        let pipeline = gst::parse::launch(&description)?.downcast::<gst::Pipeline>()
+            .map_err(|_| "The Miracast media graph is not a pipeline")?;
+        let mut media = Self { pipeline, held_tracks: Vec::new() };
         match input {
             Input::Portal(remote, node) => {
-                let desktop = media.0.by_name("desktop").ok_or("PipeWire capture is unavailable")?;
+                let desktop = media.pipeline.by_name("desktop").ok_or("PipeWire capture is unavailable")?;
                 desktop.set_property("fd", *remote);
                 desktop.set_property("path", node.to_string());
-                let audio = media.0.by_name("system_audio").ok_or("Desktop audio capture is unavailable")?;
+                let audio = media.pipeline.by_name("system_audio").ok_or("Desktop audio capture is unavailable")?;
                 audio.set_property("device", default_audio_monitor()?);
             }
             Input::File { path, .. } => {
-                media.0.by_name("input").ok_or("Missing media input")?.set_property("location", path.as_str());
+                media.pipeline.by_name("input").ok_or("Missing media input")?.set_property("location", path.as_str());
             }
         }
-        media.0.set_state(gst::State::Playing)?;
+        if live { media.prime_tracks()?; }
+        media.pipeline.set_state(gst::State::Playing)?;
         Ok(media)
     }
 
     fn bytes_sent(&self) -> u64 {
-        self.0.by_name("transport").expect("named UDP sink").property("bytes-served")
+        self.pipeline.by_name("transport").expect("named UDP sink").property("bytes-served")
     }
 
     fn request_keyframe(&self) {
-        if let Some(pad) = self.0.by_name("encoder").and_then(|encoder| encoder.static_pad("src")) {
+        if let Some(pad) = self.pipeline.by_name("encoder").and_then(|encoder| encoder.static_pad("src")) {
             let event = gst::event::CustomUpstream::new(gst::Structure::builder("GstForceKeyUnit")
                 .field("running-time", u64::MAX).field("all-headers", true).field("count", 0u32).build());
             pad.send_event(event);
@@ -349,13 +376,13 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
         return Err("The receiver did not start the negotiated playback session".into());
     }
     control.respond(play.sequence, &header).await?;
-    let media = Media::start(&input, *local.ip(), *peer.ip(), &offer)?;
+    let mut media = Media::start(&input, *local.ip(), *peer.ip(), &offer)?;
     // Playing is asynchronous. Do not claim streaming when the encoder
     // has failed to negotiate or the transport has not sent any data.
     let mut sent = 0;
     let start = time::Instant::now();
-    let mut first_packet = time::interval(Duration::from_millis(100));
-    let bus = media.0.bus().ok_or("The media graph has no event bus")?;
+    let mut first_packet = time::interval(Duration::from_millis(25));
+    let bus = media.pipeline.bus().ok_or("The media graph has no event bus")?;
     let events = media_events(&bus)?;
     let interval = Duration::from_secs(12);
     let mut keepalive = time::interval_at(time::Instant::now() + interval, interval);
@@ -390,6 +417,7 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
                 }
             }
             _ = first_packet.tick(), if sent == 0 => {
+                media.release_if_ready();
                 sent = media.bytes_sent();
                 if sent != 0 {
                     println!("streaming {} {} {}", offer.video.width, offer.video.height, offer.video.fps);
@@ -414,7 +442,7 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
                     match message.view() {
                         gst::MessageView::Eos(_) if media.bytes_sent() == 0 => return Err("No media was sent".into()),
                         gst::MessageView::Eos(_) => return Ok(()),
-                        gst::MessageView::Latency(_) => { media.0.recalculate_latency()?; }
+                        gst::MessageView::Latency(_) => { media.pipeline.recalculate_latency()?; }
                         gst::MessageView::Error(error) => return Err(format!("Media stream: {}", error.error()).into()),
                         _ => (),
                     }
@@ -454,6 +482,34 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn live_mux_waits_for_both_first_buffers_and_releases_once() {
+        gst::init().unwrap();
+        // Use core elements to exercise the same probes without an encoder.
+        let description = format!(
+            "funnel name=mux ! fakesink sync=false async=false \
+             fakesrc is-live=true num-buffers=1 sizetype=fixed sizemax=64 ! application/octet-stream ! mux.sink_{VIDEO_PID} \
+             fakesrc is-live=true num-buffers=1 sizetype=fixed sizemax=64 ! application/octet-stream ! mux.sink_{AUDIO_PID}"
+        );
+        let pipeline = gst::parse::launch(&description).unwrap().downcast::<gst::Pipeline>().unwrap();
+        let mut media = Media { pipeline, held_tracks: Vec::new() };
+        media.prime_tracks().unwrap();
+        media.release_if_ready();
+        assert_eq!(media.held_tracks.len(), 2);
+        let bus = media.pipeline.bus().unwrap();
+        media.pipeline.set_state(gst::State::Playing).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while !media.held_tracks.is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+            media.release_if_ready();
+        }
+        assert!(media.held_tracks.is_empty());
+        media.release_if_ready();
+        let result = bus.timed_pop_filtered(gst::ClockTime::from_seconds(3),
+            &[gst::MessageType::Eos, gst::MessageType::Error]).unwrap();
+        assert!(matches!(result.view(), gst::MessageView::Eos(_)));
+    }
+
     use super::*;
 
     #[test]
