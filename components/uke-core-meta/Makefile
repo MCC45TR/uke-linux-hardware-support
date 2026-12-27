@@ -7,6 +7,7 @@ package := $(notdir $(CURDIR))
 outdir ?= $(CURDIR)/build/srpm
 validate:
 	bash -n packaging/prepare-uhd-p010.sh
+	bash -n packaging/prepare-chrome-cast.sh
 	jq -e '.schema_version == 1 and .device == "uke" and .soc == "SM7675" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '.device == "uke" and .hardware_tested == false and .boot_tested == false' src/profile.json >/dev/null
 	! grep -Eq '^(Requires|Recommends):.*(python|pypy|libpython|nabu)' packaging/*.spec
@@ -30,3 +31,7 @@ uhd-srpm: validate
 .PHONY: iris-srpm
 iris-srpm: validate
 	bash packaging/prepare-iris.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"
+
+.PHONY: chrome-cast-srpm
+chrome-cast-srpm: validate
+	bash packaging/prepare-chrome-cast.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"

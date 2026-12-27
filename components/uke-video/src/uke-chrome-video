@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: MIT
-# Per-user desktop entry for Chrome stable. Leave the vendor RPM and
-# browser settings alone. Configuration never stops or launches Chrome.
+# Per-user desktop entry for Chrome stable. Keep the vendor RPM and
+# user profiles unchanged. A separate opt-in command pins the Cast icon.
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 2
 set -Eeuo pipefail
 vendor=/usr/share/applications/google-chrome.desktop
@@ -36,16 +36,73 @@ export LC_ALL=C
 # Exact unmarked entry from the first SDR deployment, including translations.
 legacy=377372414e1d38b9da8848d1c008e82e2338d0f1839c610133d5643cd2e421bd
 fail() { echo "uke-chrome-video: $*" >&2; exit 1; }
+# Chrome's Cast menu discovers Google Cast receivers. Miracast instead
+# uses the Plasma chooser in the local Uke display panel.
+policy_base=/etc
+display=/usr/bin/uke-control-qt
+policy() (
+    export PATH=/usr/bin:/usr/sbin
+    local path="$policy_base" part file tmp other
+    local payload='{"ShowCastIconInToolbar":true}'
+    local owner=0
+    (( EUID == owner )) || fail 'This command changes a system Chrome policy. Run it as root.'
+    for part in . opt chrome policies managed; do
+        if [[ $part != . ]]; then path+=/"$part"; fi
+        if [[ ! -e $path && ! -L $path ]]; then
+            if [[ $1 != cast-pin ]]; then echo default; exit 0; fi
+            mkdir -m 0755 -- "$path"
+        fi
+        [[ -d $path && ! -L $path && -O $path ]] || fail 'Unsafe Chrome policy directory.'
+        (( (8#$(stat -c %a -- "$path") & 0022) == 0 )) || fail 'Writable Chrome policy directory.'
+    done
+    exec 8<"$path"
+    flock -w 4 8 || fail 'Chrome policy update already in progress.'
+    file=$path/uke-cast-toolbar.json
+    if [[ -e $file || -L $file ]]; then
+        [[ -f $file && ! -L $file && -O $file && $(stat -c '%a:%h' -- "$file") == 644:1 ]] &&
+            printf '%s\n' "$payload" | cmp -s - "$file" || fail 'Preserving a modified Cast policy.'
+        if [[ $1 == cast-unpin ]]; then
+            rm -- "$file"
+            echo default
+            exit 0
+        fi
+    elif [[ $1 != cast-pin ]]; then
+        echo default
+        exit 0
+    fi
+    for other in "$path"/*.json; do
+        [[ $other != "$file" ]] || continue
+        [[ -e $other || -L $other ]] || continue
+        [[ -f $other && ! -L $other ]] && jq -se '
+            length == 1 and (.[0] | type == "object" and
+                (has("ShowCastIconInToolbar") | not) and
+                ((has("EnableMediaRouter") | not) or .EnableMediaRouter == true))
+        ' "$other" >/dev/null || fail 'Check existing Chrome policy before pinning Cast.'
+    done
+    if [[ ! -e $file ]]; then
+        [[ -x $binary ]] || fail 'Google Chrome stable is unavailable.'
+        tmp=$(mktemp "$path/.uke-cast.XXXXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        printf '%s\n' "$payload" >"$tmp"
+        chmod 0644 "$tmp"
+        ln -T -- "$tmp" "$file"
+    fi
+    echo pinned
+)
 usage() {
-    echo 'Usage: uke-chrome-video status|enable|efficient|disable'
+    echo 'Usage: uke-chrome-video status|enable|efficient|shortcut|disable'
     echo 'Enable the sRGB video profile for future Chrome desktop launches.'
     echo 'Efficient also places the whole new Chrome instance on Uke CPUs 3-6.'
+    echo 'Shortcut adds a Miracast action to the Chrome desktop launcher.'
+    echo 'As root, cast-pin, cast-unpin and cast-status manage the Google Cast button for all profiles.'
+    echo 'Chrome shows a managed policy until removal. Restart Chrome normally after changes.'
     echo 'Disable removes only the Uke entry and restores the system launcher.'
 }
 (( $# == 1 )) || { usage >&2; exit 2; }
 case $1 in
     --help|-h) usage; exit ;;
-    status|enable|efficient|disable) action=$1 ;;
+    cast-pin|cast-unpin|cast-status) policy "$1"; exit ;;
+    status|enable|efficient|shortcut|disable) action=$1 ;;
     *) usage >&2; exit 2 ;;
 esac
 (( EUID != 0 )) || fail 'Run this as the desktop user.'
@@ -61,11 +118,16 @@ digest() { sha256sum | cut -d' ' -f1; }
 # Require each stock action exactly once. Preserve the URL placeholder,
 # translations, MIME handlers, icon and private-window argument verbatim.
 render() {
-    local line section='' main=0 normal=0 private=0 prefix="$binary $flags"
+    local line section='' main=0 normal=0 private=0 actions=0 prefix="$binary $flags"
+    if [[ $1 == system ]]; then prefix=$binary; fi
     if [[ $1 == efficient ]]; then prefix='/usr/bin/uke-chrome-video --start-efficient'; fi
     while IFS= read -r line || [[ -n $line ]]; do
         if [[ $line == '['* ]]; then
             section=$line
+        elif (( shortcut )) && [[ $section == "[Desktop Entry]" && $line == Actions=* ]]; then
+            [[ $line == "Actions=new-window;new-private-window;" ]] || return 1
+            actions=$((actions+1))
+            line+="uke-miracast;"
         elif [[ $line =~ ^[[:space:]]*Exec[[:space:]]*= ]]; then
             case "$section:$line" in
                 "[Desktop Entry]:Exec=$binary %U") main=$((main+1)) ;;
@@ -79,7 +141,18 @@ render() {
         fi
         printf '%s\n' "$line"
     done <"$vendor"
-    ((main == 1 && normal == 1 && private == 1))
+    ((main == 1 && normal == 1 && private == 1)) || return 1
+    if (( shortcut )); then
+        (( actions == 1 )) || return 1
+        cat <<'ENTRY'
+
+[Desktop Action uke-miracast]
+Name=Share a window with Miracast
+Name[tr]=Miracast ile pencere yansıt
+Icon=video-display
+Exec=/usr/bin/uke-control-qt --topic display
+ENTRY
+    fi
 }
 
 # A local edit invalidates the content stamp. Never replace an unrelated
@@ -99,7 +172,7 @@ current() {
     echo "$hash"
 }
 
-if [[ $action =~ ^(enable|efficient)$ && ! -e $apps && ! -L $apps ]]; then mkdir -p -- "$apps"; fi
+if [[ $action =~ ^(enable|efficient|shortcut)$ && ! -e $apps && ! -L $apps ]]; then mkdir -p -- "$apps"; fi
 if [[ -e $apps || -L $apps ]]; then
     [[ -d $apps && ! -L $apps && -O $apps ]] || fail 'Unsafe applications directory.'
     exec 9<"$apps"
@@ -114,17 +187,34 @@ fi
 if [[ $action == status && $old == system ]]; then echo system; exit; fi
 [[ -f $vendor && -r $vendor ]] || fail 'Google Chrome stable is unavailable.'
 profile=sdr
-if [[ $action == efficient ]]; then profile=efficient; fi
+shortcut=0
+if [[ $old != system && $old != legacy ]] && grep -Fxq '[Desktop Action uke-miracast]' "$entry"; then
+    shortcut=1
+fi
+if [[ $action == shortcut ]]; then
+    [[ -x $display ]] || fail 'Install Uke Control Qt to share a window.'
+    if [[ $old == system ]]; then profile=system
+    elif [[ $old == legacy || $old == "$(render sdr | digest)" ]]; then profile=sdr
+    elif [[ $old == "$(render efficient | digest)" ]]; then profile=efficient
+    elif (( shortcut )) && [[ $old == "$(render system | digest)" ]]; then profile=system
+    else fail 'Refresh the current Chrome launcher before adding Miracast.'
+    fi
+    shortcut=1
+elif [[ $action == efficient ]]; then profile=efficient
+fi
 wanted=$(render "$profile" | digest) || fail 'Unsupported Chrome desktop actions.'
 if [[ $action == status ]]; then
     if [[ $old == legacy ]]; then old=$legacy; fi
     if [[ $old == "$wanted" ]]; then echo sdr
     elif [[ $old == "$(render efficient | digest)" ]]; then echo efficient
+    elif (( shortcut )) && [[ $old == "$(render system | digest)" ]]; then echo miracast
     else echo refresh
     fi
     exit
 fi
-if [[ $old == "$wanted" ]]; then echo "$profile"; exit; fi
+label=$profile
+if [[ $profile == system ]]; then label=miracast; fi
+if [[ $old == "$wanted" ]]; then echo "$label"; exit; fi
 tmp=$(mktemp -d -- "$apps/.uke-chrome.XXXXXXXX")
 file=$tmp/google-chrome.desktop
 trap 'rm -f -- "$file"; rmdir -- "$tmp"' EXIT
@@ -138,4 +228,4 @@ if [[ $old == system ]]; then
 else
     mv -T -- "$file" "$entry"
 fi
-echo "$profile"
+echo "$label"
