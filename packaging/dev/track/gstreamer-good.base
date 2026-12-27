@@ -14,5 +14,5 @@ rpm2cpio input.rpm | (cd result && cpio -idm --quiet --no-preserve-owner --no-ab
 test -f "result/$p.spec"
 test -f "result/gst-plugins-good-@V@.tar.xz"
 test -f result/iris-qc10c-test.c
-test "$(grep -Ec '^Patch[0-9]+:' "result/$p.spec")" = 6
+test "$(grep -Ec '^Patch[0-9]+:' "result/$p.spec")" = @PATCHES@
 test "$(grep -c '^%check$' "result/$p.spec")" = 1
