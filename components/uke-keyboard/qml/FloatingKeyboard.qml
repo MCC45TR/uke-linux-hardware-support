@@ -18,6 +18,7 @@ Window {
     required property var keyboardScreen
     property bool desktop: false
     property bool touchCorrection: true
+    property bool sarGrip: false
     property list<string> keycaps
     property list<string> glideWords
     property bool voiceAvailable: false
@@ -409,6 +410,7 @@ Window {
                         nativePanel: floating.nativePanel
                         keycaps: floating.keycaps
                         touchCorrection: floating.touchCorrection && !floating.privateTyping
+                        sarGrip: floating.sarGrip && !floating.resizing && !floating.dismissing
                     }
                 }
             }

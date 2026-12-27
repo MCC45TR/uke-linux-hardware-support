@@ -5,6 +5,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QFile>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QSettings>
@@ -28,6 +29,7 @@ class Settings : public QObject
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.uke.KeyboardSettings")
+    Q_PROPERTY(bool supportsGrip READ supportsGrip CONSTANT)
 
 public:
     Settings()
@@ -42,6 +44,13 @@ public:
                     if (!owner.isEmpty())
                         refresh();
                 });
+    }
+
+    bool supportsGrip() const
+    {
+        QFile compatible(QStringLiteral("/sys/firmware/devicetree/base/compatible"));
+        return compatible.open(QIODevice::ReadOnly)
+            && compatible.read(4096).split('\0').contains("xiaomi,uke");
     }
 
     Q_INVOKABLE void refresh()

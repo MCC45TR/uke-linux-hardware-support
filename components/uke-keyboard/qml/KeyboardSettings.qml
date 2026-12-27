@@ -221,7 +221,21 @@ Controls.ApplicationWindow {
                     ColumnLayout {
                         visible: settings.page === "typing"
                         spacing: 0
-                        Toggle { text: qsTr("Correct touches between keys"); name: "touchCorrection" }
+                        Toggle { text: qsTr("Dynamic key boundaries"); name: "touchCorrection" }
+                        Toggle {
+                            text: qsTr("Adapt to my grip using the SAR sensor")
+                            name: "sarGrip"
+                            visible: !!settings.backend?.supportsGrip
+                            enabled: settings.values.touchCorrection
+                        }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            wrapMode: Text.Wrap
+                            visible: settings.values.touchCorrection
+                            text: qsTr("Learns from steady taps without saving text. Turn off dynamic boundaries to clear the profile.")
+                        }
+                        Kirigami.Separator { Layout.fillWidth: true }
                         Toggle { text: qsTr("Show Hunspell suggestions on the touch keyboard"); name: "showWordSuggestions" }
                         Toggle { text: qsTr("Key preview"); name: "keyPreview" }
                         Toggle { text: qsTr("Swipe down to hide"); name: "slideToHide" }

@@ -234,7 +234,8 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 * Sun Dec 27 2026 Uke Maintainers - 6.38.0-1
 - Open Uke Keyboard Settings from the launcher or keyboard in a separate window.
 - Share preferences across modes and retain live tablet controls in static mode.
-- Adapt touch targets and separate two-thumb typing from continuous swipes.
+- Adapt shared key edges to local taps and optional SAR grip profiles on Uke.
+- Separate two-thumb typing from continuous swipes.
 - Configure vertical cursor movement on Space and word deletion on Backspace.
 - Precompile the panel, release idle caches and align animations with the display.
 - Load optional tools on demand and reduce memory use on PCs and at login.

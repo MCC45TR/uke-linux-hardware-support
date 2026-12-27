@@ -3,58 +3,165 @@
 #define UKE_KEYBOARD_QT_KEY_BOUNDARY_H
 #include <QtCore/QPointer>
 #include <QtQuick/QQuickItem>
+#include <array>
+#include <memory>
 
 namespace uke {
-// Learn only a short running mean of normalized offsets, never key identities
-// or text. Only brief, steady taps well inside printable keys are evidence.
+// Treat the touch surface as a set of overlapping scales. The two halves
+// never teach each other. A well sampled key can depart from the regional
+// estimate, but a few accidental taps cannot pull a whole row with it.
 class TapBias {
-    QPointer<QQuickItem> layout;
-    QSizeF size;
-    QPointF mean;
-    int count = 0;
+    struct Moment {
+        float mean = 0, variance = 0;
+        void add(qreal value, int count) {
+            const auto delta = value - mean;
+            const auto step = count > 6 ? qBound(-0.16, delta, 0.16) : delta;
+            mean += step / count;
+            variance += (delta * delta * (1.0 - 1.0 / count) - variance) / count;
+        }
+    };
+    struct Cell {
+        Moment x, y;
+        int count = 0;
+        void add(QPointF offset) {
+            count = qMin(count + 1, 24);
+            x.add(offset.x(), count);
+            y.add(offset.y(), count);
+        }
+        void refine(bool horizontal, qreal &value, qreal &confidence) const {
+            if (count < 8)
+                return;
+            const auto &axis = horizontal ? x : y;
+            const qreal consistency = qBound(0.0, 1.0 - axis.variance / 0.0225, 1.0);
+            const qreal weight = consistency * qMin(1.0, (count - 7) / 5.0);
+            const auto significant = axis.mean * axis.mean * count >= 4 * axis.variance;
+            value += weight * ((significant ? axis.mean : 0) - value);
+            confidence += weight * (1 - confidence);
+        }
+    };
+    struct Address {
+        int half, region, key;
+    };
+    struct Map {
+        std::array<Cell, 2> halves;
+        std::array<Cell, 8> regions;
+        std::array<Cell, 128> cells;
+        void add(Address at, QPointF value) {
+            halves[at.half].add(value);
+            regions[at.region].add(value);
+            cells[at.key].add(value);
+        }
+        void estimate(Address at, bool horizontal, qreal &value, qreal &confidence) const {
+            halves[at.half].refine(horizontal, value, confidence);
+            regions[at.region].refine(horizontal, value, confidence);
+            cells[at.key].refine(horizontal, value, confidence);
+        }
+    };
+    // One touch-only map plus two maps for independently confirmed SAR levels.
+    // No key labels, words, contact history or hardware samples go to disk.
+    struct Bank {
+        QString context;
+        QSizeF size;
+        std::array<Map, 3> maps{};
+    };
+    // Keep the three most recently used layouts, including orientation
+    // and floating size. The common single-layout case allocates one bank.
+    std::array<std::unique_ptr<Bank>, 3> banks;
+    QString context;
+    void select(const QSizeF &size) {
+        for (int i = 0; i < int(banks.size()); ++i) {
+            if (banks[i] && banks[i]->size == size && banks[i]->context == context) {
+                for (; i > 0; --i)
+                    banks[i].swap(banks[i - 1]);
+                return;
+            }
+        }
+        banks[2] = std::move(banks[1]);
+        banks[1] = std::move(banks[0]);
+        banks[0] = std::make_unique<Bank>();
+        banks[0]->context = context;
+        banks[0]->size = size;
+    }
+    QRectF surface;
+    Address target{};
+    int grip = 0;
     QPointF origin, offset;
     ulong began = 0;
     bool pending = false;
 
+    Address address(QPointF center) const {
+        const int x = qBound(0, int(16 * (center.x() - surface.x()) / surface.width()), 15);
+        const int y = qBound(0, int(8 * (center.y() - surface.y()) / surface.height()), 7);
+        return {x / 8, (y / 4) * 4 + x / 4, y * 16 + x};
+    }
+
 public:
-    void begin(QQuickItem *root, const QRectF &box, QPointF pos, ulong timestamp) {
+    void cancel() { pending = false; }
+    void setContext(const QString &name) {
+        cancel();
+        context = name;
+        surface = {};
+    }
+
+    void begin(QQuickItem *root, const QRectF &box, QPointF pos, ulong timestamp, int level = 0) {
         pending = false;
-        if (!root || root != layout || size != root->size()) {
-            mean = {};
-            count = 0;
-            layout = root;
-            size = root ? root->size() : QSizeF();
+        if (!root) {
+            *this = {};
+            return;
         }
-        if (box.width() < 12 || box.height() < 12)
+        const auto area = root->mapRectToScene(QRectF(QPointF(), root->size()));
+        if (!area.isEmpty() && area.size() != surface.size())
+            select(area.size());
+        surface = area;
+        grip = level >= 1 && level <= 2 ? level : 0;
+        if (surface.isEmpty() || box.width() < 12 || box.height() < 12)
             return;
         const auto delta = pos - box.center();
         offset = {delta.x() / box.width(), delta.y() / box.height()};
         if (qAbs(offset.x()) > 0.29 || qAbs(offset.y()) > 0.29)
             return;
+        target = address(box.center());
         origin = pos;
         began = timestamp;
         pending = true;
     }
 
-    void observe(QPointF pos, ulong timestamp, bool released) {
+    bool observe(QPointF pos, ulong timestamp, bool released) {
         if (!pending)
-            return;
+            return false;
         const auto drift = pos - origin;
         if (timestamp - began > 240 || QPointF::dotProduct(drift, drift) > 36) {
             pending = false;
         } else if (released) {
             pending = false;
-            count = qMin(count + 1, 16);
-            mean += (offset - mean) / count;
+            if (timestamp - began < 16)
+                return false;
+            banks[0]->maps[0].add(target, offset);
+            if (grip)
+                banks[0]->maps[grip].add(target, offset);
+            return true;
         }
+        return false;
     }
 
-    qreal correction(bool horizontal, qreal unit) const {
-        if (count < 8)
+    qreal correction(bool horizontal, qreal unit, const QRectF &a, const QRectF &b) const {
+        if (surface.isEmpty())
             return 0;
-        const qreal bias = horizontal ? mean.x() : mean.y();
-        const qreal limit = qMin(3.0, unit * 0.06);
-        return qAbs(bias) < 0.04 ? 0 : qBound(-limit, bias * unit * 0.5, limit);
+        qreal sum = 0, total = 0;
+        for (auto center : {a.center(), b.center()}) {
+            const auto at = address(center);
+            qreal value = 0, confidence = 0;
+            banks[0]->maps[0].estimate(at, horizontal, value, confidence);
+            if (grip)
+                banks[0]->maps[grip].estimate(at, horizontal, value, confidence);
+            sum += value * confidence;
+            total += confidence;
+        }
+        // Shrink uncertain estimates toward the geometric midpoint. A shift
+        // moves one shared seam, so enlarging both neighbours is impossible.
+        const qreal bias = sum / qMax(1.0, total);
+        const qreal limit = qMin(4.0, unit * 0.08);
+        return qAbs(bias) < 0.035 ? 0 : qBound(-limit, bias * unit * 0.55, limit);
     }
 };
 
@@ -94,11 +201,18 @@ struct KeyBoundary {
     }
 
     bool locate(QQuickItem *layout, QPointF center, QSizeF ellipse, TapBias *profile = nullptr,
-                ulong timestamp = 0) {
+                ulong timestamp = 0, int grip = 0) {
+        *this = {};
         auto *hit = keyAt(layout, center);
         const auto bounds = hit ? box(hit) : QRectF();
-        if (profile)
-            profile->begin(layout, bounds, center, timestamp);
+        if (profile) {
+            profile->begin(layout, bounds, center, timestamp, grip);
+            if (hit && !ellipse.isEmpty() && (ellipse.width() > 1.5 * bounds.width()
+                || ellipse.height() > 1.5 * bounds.height())) {
+                profile->cancel();
+                return false;
+            }
+        }
         if (!layout || (hit && bounds.adjusted(5, 5, -5, -5).contains(center)))
             return false;
         for (bool x : {true, false}) {
@@ -115,10 +229,12 @@ struct KeyBoundary {
             const auto begin = x ? s.left() : s.top();
             const auto p = x ? center.x() : center.y();
             const auto across = x ? center.y() : center.x();
-            const auto diameter = x ? ellipse.width() : ellipse.height();
+            const auto diameter = ellipse.isEmpty() ? 0.0 : (x ? ellipse.width() : ellipse.height());
+            if (!qIsFinite(diameter) || diameter < 0 || diameter > 1.5 * unit)
+                continue;
             // Where no major/minor axes are reported, rely on key pitch.
             // Bound the uncertainty even for very broad contacts.
-            const qreal shift = profile ? profile->correction(x, unit) : 0;
+            const qreal shift = profile ? profile->correction(x, unit, r, s) : 0;
             const qreal band = qBound(1.0, qMax(0.055 * unit, diameter * 0.20) + qAbs(shift),
                                       qMin(5.0, unit * 0.12));
             if (begin < end - 0.01 || begin - end > qMin(6.0, unit * 0.22)
@@ -126,6 +242,8 @@ struct KeyBoundary {
                 || across < (x ? qMax(r.top(), s.top()) : qMax(r.left(), s.left())) + band
                 || across > (x ? qMin(r.bottom(), s.bottom()) : qMin(r.right(), s.right())) - band)
                 continue;
+            if (profile)
+                profile->cancel();
             low = a;
             high = b;
             start = center;

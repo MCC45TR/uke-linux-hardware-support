@@ -9,6 +9,7 @@ Item {
         property var desktop: ({})
         property int writes: 0
         property bool writable: true
+        property bool supportsGrip: false
         property int invitations: 0
         signal activated(string name)
         signal requestFailed()
@@ -37,6 +38,7 @@ Item {
             window.width = 900
             window.height = 750
             store.writable = true
+            store.supportsGrip = false
             store.appearance = {}
             store.desktop = {}
             store.writes = 0
@@ -62,6 +64,23 @@ Item {
             mouseClick(tab)
             tryCompare(tab, "checked", false)
             verify(part("save-error").visible)
+        }
+        function test_grip_preferences() {
+            const dynamic = part("keyboard-setting-touchCorrection")
+            const sensor = part("keyboard-setting-sarGrip")
+            verify(dynamic.checked && !sensor.visible)
+            store.supportsGrip = true
+            verify(sensor.visible && sensor.enabled && sensor.checked)
+            sensor.click()
+            compare(store.appearance.sarGrip, false)
+            dynamic.click()
+            verify(!sensor.enabled)
+            compare(store.appearance.touchCorrection, false)
+            dynamic.click()
+            verify(sensor.enabled && !sensor.checked)
+            store.activated("typing")
+            verify(!sensor.checked)
+            compare(store.writes, 3)
         }
         function test_gesture_preferences() {
             const vertical = part("keyboard-setting-verticalSpaceCursor")

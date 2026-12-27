@@ -577,8 +577,16 @@ msgid "%1%"
 msgstr "%%1"
 
 msgctxt "KeyboardSettings|"
-msgid "Correct touches between keys"
-msgstr "Tuşlar arasındaki dokunuşları düzelt"
+msgid "Dynamic key boundaries"
+msgstr "Dinamik tuş sınırları"
+
+msgctxt "KeyboardSettings|"
+msgid "Adapt to my grip using the SAR sensor"
+msgstr "SAR sensörüyle tutuşuma uyum sağla"
+
+msgctxt "KeyboardSettings|"
+msgid "Learns from steady taps without saving text. Turn off dynamic boundaries to clear the profile."
+msgstr "Metni kaydetmeden kısa ve sabit dokunuşlardan öğrenir. Profili silmek için dinamik tuş sınırlarını kapatın."
 
 msgctxt "KeyboardSettings|"
 msgid "Show Hunspell suggestions on the touch keyboard"

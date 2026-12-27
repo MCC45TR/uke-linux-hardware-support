@@ -11,6 +11,7 @@ Item {
     required property list<string> keycaps
     property bool touchLayout: false
     property bool touchCorrection: true
+    property bool sarGrip: false
     property real keyboardFraction: 0
     readonly property alias keyboardHost: touchHost
     readonly property alias pcSettings: preferences
@@ -188,7 +189,12 @@ Item {
         id: keys
         objectName: "pc-keys"
         readonly property bool joinKeyContacts: !deck.touchLayout
-        readonly property Item contactLayout: deck.touchCorrection && !deck.touchLayout ? keys : null
+        readonly property bool contactSafe: deck.touchCorrection && !deck.touchLayout
+        readonly property bool contactUseSar: deck.sarGrip
+        readonly property bool contactSar: contactSafe && contactUseSar && visible
+        readonly property string contactContext: [preferences.ansi, preferences.numberPad,
+            preferences.functionRow, preferences.navigation].join("/")
+        readonly property Item contactLayout: contactSafe ? keys : null
         Component.onCompleted: deck.nativePanel?.watchKeyContacts?.(keys)
         visible: !deck.padOnly
         y: deck.reversed ? touchpad.height + divider.height : 0

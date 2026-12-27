@@ -1032,6 +1032,28 @@ Item {
             }
             bridge.allowScreen = false
         }
+        function test_contact_privacy() {
+            openKeyboard()
+            const shared = findChild(panel.contentItem, "shared-keyboard")
+            const bridge = panel.nativeBridge
+            bridge.dockVisibilityChanged(true)
+            verify(shared.contactSafe && shared.contactSar && !!shared.contactLayout)
+            bridge.privacyContextChanged(false, true)
+            verify(!shared.contactSar && !shared.contactSafe && !shared.contactLayout)
+            bridge.privacyContextChanged(false, false)
+            panel.sarGrip = false
+            verify(!shared.contactSar && !!shared.contactLayout)
+            panel.sarGrip = true
+            panel.touchCorrection = false
+            verify(!shared.contactSar && !shared.contactLayout)
+            panel.touchCorrection = true
+            bridge.sessionLockChanged(true)
+            verify(!shared.contactSar && !shared.contactLayout)
+            bridge.sessionLockChanged(false)
+            bridge.dockVisibilityChanged(false)
+            verify(!shared.contactSar)
+        }
+
         function test_deep_sleep() {
             openKeyboard()
             const bridge = panel.nativeBridge

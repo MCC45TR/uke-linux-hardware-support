@@ -79,7 +79,7 @@ mod ffi {
         #[namespace = "uke"]
         fn configureKeyRendering(raster: bool);
         #[namespace = "uke"]
-        unsafe fn watchKeyContacts(item: *mut QQuickItem);
+        unsafe fn watchKeyContacts(item: *mut QQuickItem, fitted: bool);
         include!("qt_lease.h");
         #[namespace = "uke"]
         type PanelScene;
@@ -1163,7 +1163,8 @@ impl ffi::NativePanel {
 
     unsafe fn watch_key_contacts(&self, item: *mut ffi::QQuickItem) {
         // The filter is owned by this QML item and follows its window.
-        unsafe { ffi::watchKeyContacts(item) };
+        let fitted = !*GREETER && crate::static_laptop::session::fitted();
+        unsafe { ffi::watchKeyContacts(item, fitted) };
     }
 
     unsafe fn start_panel_lease(mut self: Pin<&mut Self>, item: *mut ffi::QQuickItem) {

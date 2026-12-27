@@ -22,9 +22,17 @@ The dock allocates full-size drawing buffers on first use. After two seconds hid
 
 Moving the floating keyboard reuses one temporary image for the drag. Glide trails update in short segments as the finger moves.
 
+## Dynamic key boundaries
+
+In **Typing**, enable **Dynamic key boundaries** to adjust the shared edges of printable keys. Short, steady taps teach independent horizontal and vertical offsets for each half of the keyboard, smaller regions and individual key positions. Consistent local taps receive more weight. A boundary moves by at most 8% of the smaller key dimension, capped at four logical pixels. Key labels and visual positions stay fixed.
+
+On POCO Pad X1, **Adapt to my grip using the SAR sensor** can select between two personal profiles when the physical SAR signal repeatedly settles in two distinct ranges. Only a steady tap can request a reading. Busy, missing, ambiguous or stale readings leave the keyboard using touch alone. The sensor never assigns a hand or chooses a letter.
+
+Both options default to enabled on the tablet. The keyboard keeps aggregate offsets for up to three recent layouts per keyboard surface in memory. It saves no text or sensor readings. Turning off dynamic boundaries clears the profile. Private typing and the lock screen disable learning and sensor requests.
+
 ## Touch gestures
 
-- **Correct touches between keys** adjusts ambiguous edges using a short average of steady taps. It runs locally, stores no text and skips private fields. Use one continuous finger to glide. Overlapping thumbs keep typing individual keys.
+- Use one continuous finger to glide. Overlapping thumbs keep typing individual keys.
 - Hold **Space** for 300 ms and slide horizontally to move the cursor. Enable **Hold space and slide up or down to move between lines** in Typing for vertical movement. The first direction sets the axis until you lift your finger.
 - Slide left from **Backspace** to preview words for deletion. Slide back to cancel or release to delete. This is enabled by default and can be turned off in Typing.
 

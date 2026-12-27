@@ -7,7 +7,7 @@ function appearance(read) {
     values.staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
     const toggles = {
         verticalSpaceCursor: false, swipeToErase: true,
-        touchCorrection: true, padWithKeyboard: false, shrinkWithMouse: true,
+        touchCorrection: true, sarGrip: true, padWithKeyboard: false, shrinkWithMouse: true,
         staticProtection: true, staticSound: false, showMedia: false, mediaButtons: true,
         mediaTitle: true, mediaSeek: true, lockPin: false, showWordSuggestions: false,
         keyPreview: false, slideToHide: true, blurBackground: false, showArrows: false,

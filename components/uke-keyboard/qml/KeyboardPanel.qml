@@ -122,6 +122,7 @@ Window {
     readonly property bool pinVisible: sessionLocked && lockPin && shared.visible
     property bool showModifiers: false
     property bool touchCorrection: true
+    property bool sarGrip: true
     property bool verticalSpaceCursor: false
     property bool swipeToErase: true
     property bool showNumbers: false
@@ -1025,7 +1026,13 @@ Window {
         objectName: "shared-keyboard"
         property bool contactInterrupted: false
         readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
-        readonly property Item contactLayout: panel.touchCorrection && !panel.privateTyping
+        readonly property bool contactSafe: panel.touchCorrection && !panel.sessionLocked && !panel.privateTyping
+        readonly property bool contactUseSar: panel.sarGrip
+        readonly property bool contactSar: contactSafe && contactUseSar && panel.surfaceInUse && !panel.typingKeyboard
+        readonly property string contactContext: [panel.suggestionLocale, keyboard.keyboard.layoutType,
+            panel.split, panel.floatingOpen, panel.staticMode].join("/")
+        readonly property Item contactLayout: contactSafe && !panel.floatingWindow?.resizing
+            && !panel.floatingWindow?.dismissing
             && !keyboardModes.showing && !clipboardPicker.showing
             && !emojiPicker.showing && !languagePicker.showing && !extras.choosing
             ? keyboard.keyboard.keyboardLayoutLoader : null
@@ -1783,7 +1790,8 @@ Window {
             heightPercent: Qt.binding(() => panel.floatPercent),
             keyboardScreen: Qt.binding(() => panel.screen),
             desktop: Qt.binding(() => panel.desktopFloating),
-            touchCorrection: Qt.binding(() => panel.touchCorrection),
+            touchCorrection: Qt.binding(() => panel.touchCorrection && !panel.sessionLocked && !panel.privateTyping),
+            sarGrip: Qt.binding(() => panel.sarGrip),
             keycaps: Qt.binding(() => panel.desktopKeycaps),
             blurEnabled: Qt.binding(() => panel.blurBackground && !panel.sessionLocked),
             blurOpacity: Qt.binding(() => panel.backgroundOpacity / 100),

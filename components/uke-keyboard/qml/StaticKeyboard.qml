@@ -265,6 +265,7 @@ Window {
                 compactPad: tablet.compactPad
                 touchLayout: tablet.touchLayout
                 touchCorrection: !!tablet.preferences?.touchCorrection && !tablet.privateTyping
+                sarGrip: tablet.leased && !!tablet.preferences?.sarGrip
                 letterScale: tablet.letterScale
                 keyboardFraction: tablet.keyboardFraction
                 clipboardAvailable: tablet.clipboardAvailable
