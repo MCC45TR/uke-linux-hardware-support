@@ -53,6 +53,27 @@ fn default_audio_monitor() -> Result<String> {
     Ok(format!("{name}.monitor"))
 }
 
+// On Uke both H.264 decoders have the same autoplug rank. decodebin
+// can expose DMA_DRM from the raw V4L2 decoder before the software
+// scaler has advertised its required memory type. The Iris VA frontend
+// negotiates linear NV12, keeping decode and encode on the same VPU.
+// Only this file sender process changes its in-memory plugin registry.
+fn file_decoder_ranks(compatible: &[u8], va: bool, direct: bool) -> Option<(i32, i32)> {
+    (va && direct && compatible.split(|&c| c == 0).any(|board| board == b"xiaomi,uke"))
+        .then_some((512, 0))
+}
+
+fn prefer_iris_file_decoder() {
+    let Some(va) = gst::ElementFactory::find("vah264dec") else { return; };
+    let Some(direct) = gst::ElementFactory::find("v4l2h264dec") else { return; };
+    let Ok(compatible) = std::fs::read("/proc/device-tree/compatible") else { return; };
+    if let Some((va_rank, direct_rank)) = file_decoder_ranks(&compatible,
+        va.rank() > gst::Rank::NONE, direct.rank() > gst::Rank::NONE) {
+        va.set_rank(va_rank.into());
+        direct.set_rank(direct_rank.into());
+    }
+}
+
 enum Input {
     Portal(RawFd, u32),
     File { path: String, video: bool, audio: bool, duration_ms: u64 },
@@ -60,6 +81,7 @@ enum Input {
 
 impl Input {
     fn file(path: String) -> Result<Self> {
+        prefer_iris_file_decoder();
         let file = std::path::Path::new(&path);
         if !file.is_absolute() || !file.is_file() {
             return Err("Choose a local media file".into());
@@ -586,6 +608,16 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn file_decoder_selection_requires_the_board_and_both_frontends() {
+        let board = b"xiaomi,uke\0qcom,sm7675\0";
+        assert_eq!(file_decoder_ranks(board, true, true), Some((512, 0)));
+        assert_eq!(file_decoder_ranks(board, false, true), None);
+        assert_eq!(file_decoder_ranks(board, true, false), None);
+        assert_eq!(file_decoder_ranks(b"xiaomi,uke-other\0qcom,sm7675", true, true), None);
+        assert_eq!(file_decoder_ranks(b"", true, true), None);
+    }
+
 
     #[test]
     fn transport_requires_the_advertised_unicast_port_and_valid_pair() {
