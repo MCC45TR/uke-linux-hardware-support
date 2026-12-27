@@ -28,7 +28,7 @@ tar -xOf "upower-v$v.tar.bz2" "upower-v$v/dbus/org.freedesktop.UPower.Device.xml
 tar -xOf "upower-v$v.tar.bz2" "upower-v$v/src/linux/up-device-supply-battery.c" | sha256sum | grep -Fq 470f29e5eb54bff4a978ad5b6a0e58b235f983e3eb64cddd74cb48a3c098c7df
 tar -xOf "upower-v$v.tar.bz2" "upower-v$v/libupower-glib/up-device.c" | sha256sum | grep -Fq ce9fd1148cd18184307d6da2e83e650a6bf0516befa7560982588dcbe6b84d2b
 sed -i "/^Release:/cRelease:        %{autorelease}.uke$rev" "$spec"
-sed -i '/^Source0:/a Patch100:       history.patch\nSource100:      history-test.c\nPatch101:       supply.patch\nSource101:      supply-test.c\nPatch102:       charge-mode.patch\nSource102:      charge-mode-test.c' "$spec"
+sed -i '/^Source0:/a Patch100:       history.patch\nSource100:      history-test.c\nPatch101:       supply.patch\nSource101:      supply-test.c\nPatch102:       charge-mode.patch\nSource102:      charge-mode-test.c\nPatch103:       meter.patch\nSource103:      meter-test.c' "$spec"
 cat >../check <<'CHECK'
 %check
 sed -n '/^static gboolean$/,/^}/p' src/linux/up-device-supply.c | sed -n '/^supply_exports_attr (/,/^}/p' | sed '1i static gboolean' >supply-detection.inc
@@ -40,6 +40,12 @@ sed -n '/^uke_charge_mode (/,/^}/p' src/linux/up-device-supply-battery.c | sed '
 %{__cc} %{build_cflags} -DUP_COMPILATION -I. -Ilibupower-glib %{SOURCE102} \
     $(pkg-config --cflags --libs glib-2.0) %{build_ldflags} -o charge-mode-test
 ./charge-mode-test
+sed -n '/^typedef enum {$/,/^} UpBatteryInfo;/p' src/up-device-battery.h >battery-types.inc
+sed -n '/^up_device_supply_battery_get_design_voltage (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static gdouble' >battery-refresh.inc
+sed -n '/^up_device_supply_battery_refresh (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static gboolean' >>battery-refresh.inc
+%{__cc} %{build_cflags} -DUP_COMPILATION -I. -Ilibupower-glib %{SOURCE103} \
+    $(pkg-config --cflags --libs glib-2.0) -lm %{build_ldflags} -o meter-test
+./meter-test
 %{__cc} %{build_cflags} -I%{_vpath_builddir} -Isrc -I. -Ilibupower-glib \
     -DUP_COMPILATION -DHISTORY_DIR='"/tmp"' %{SOURCE100} \
     libupower-glib/up-types.c libupower-glib/up-history-item.c libupower-glib/up-stats-item.c \
@@ -51,7 +57,7 @@ CHECK
 sed -i -e '/^%files -f upower.lang$/e cat ../check' "$spec"
 grep -Fxq '%check' "$spec"
 SCRIPT
-for file in history.patch history-test.c supply.patch supply-test.c charge-mode.patch charge-mode-test.c; do
+for file in history.patch history-test.c supply.patch supply-test.c charge-mode.patch charge-mode-test.c meter.patch meter-test.c; do
     echo "cat >$file <<'UP_END'"
     cat "$file"
     echo UP_END

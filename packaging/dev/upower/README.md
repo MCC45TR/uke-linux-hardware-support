@@ -25,6 +25,12 @@ The render script takes the upstream version, Fedora release, signed SRPM
 SHA-256 and Uke revision. Run its output in a clean directory and run
 the srpm script there. All checks run inside the UPower build.
 
+For automatic submissions put the absolute path to the existing private
+SRPM archive in the single-line file
+`${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch/upower.srpm-dir`.
+The watcher checks the archived source package and uploads that copy.
+It refuses to replace a different file with the same release name.
+
 USB and wireless supplies can be enumerated before their first online
 reading succeeds. Classify the exported attributes at coldplug and keep
 the ordinary live refresh for values. The build tests absent properties,
@@ -40,3 +46,11 @@ explicit Turbo value qualifies for the turbo label. Current standard
 Linux charge types have no separate Turbo value. Neither a PD supply nor
 a power rating establishes Turbo. This extension changes no charge limits.
 On stock Fedora the Plasma applet tolerates a missing property.
+
+Each Qualcomm battery refresh reuses a valid live voltage if the device
+lacks a design voltage. On charge-based packs the same signed current
+reading supplies the direction check and the rate. Zero or unavailable
+readings retain the normal retry. No sample persists into the next refresh.
+The build exercises changing readings, full and absent packs, energy units,
+other battery names, and invalid values. Check meter behavior alongside
+history and supply detection when returning to Fedora.

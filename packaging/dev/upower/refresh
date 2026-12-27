@@ -71,9 +71,27 @@ bash "$here/srpm"
 srpm="upower-$evr.uke$rev.src.rpm"
 test -f "$srpm"
 if [[ $mode != --submit ]]; then echo "Would build $srpm"; exit 0; fi
+# Preserve the exact upload outside the watcher's disposable build tree.
+read -r archive <"$state/upower.srpm-dir"
+[[ $archive == /* && -d $archive && -O $archive && ! -L $archive ]]
+dest=$archive/$srpm
+if [[ ! -e $dest && ! -L $dest ]]; then
+    tmp=$(mktemp "$archive/.upower.XXXXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    cp --reflink=auto -- "$srpm" "$tmp"
+    cmp "$srpm" "$tmp"
+    ln -T -- "$tmp" "$dest"
+    rm -- "$tmp"
+    trap - EXIT
+fi
+[[ -f $dest && -O $dest && ! -L $dest ]]
+cmp "$srpm" "$dest"
+rpmkeys --checksig --nosignature "$dest"
+[[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' "$dest") == "upower-$evr.uke$rev-1" ]]
+sha256sum "$dest"
 fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=upower&limit=1&order=id&order_type=DESC" |
     jq -e --argjson id "$id" '.items[0] | .state=="succeeded" and .id==$id' >/dev/null
-copr-cli build --nowait -r fedora-rawhide-aarch64 "$project" "$srpm" |tee receipt
+copr-cli build --nowait -r fedora-rawhide-aarch64 "$project" "$dest" |tee receipt
 next=$(sed -nE 's/^Created builds: ([0-9]+)$/\1/p' receipt)
 [[ $next =~ ^[0-9]+$ ]]
 while sleep 300; do

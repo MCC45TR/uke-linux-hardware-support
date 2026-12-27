@@ -1,0 +1,96 @@
+--- a/src/linux/up-device-supply-battery.c
++++ b/src/linux/up-device-supply-battery.c
+@@ -60,7 +60,8 @@
+ 
+ static gdouble
+ up_device_supply_battery_get_design_voltage (UpDeviceSupplyBattery *self,
+-					     GUdevDevice *native)
++					     GUdevDevice *native,
++					     gdouble *sample)
+ {
+ 	gdouble voltage;
+ 	const gchar *device_type = NULL;
+@@ -81,7 +82,9 @@
+ 
+ 	/* current voltage, alternate form */
+ 	voltage = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_now") / 1000000.0;
+-	if (voltage > 1.00f) {
++	if (voltage > 1.00f && (!sample || isfinite (voltage))) {
++		if (sample)
++			*sample = voltage;
+ 		g_debug ("using present voltage (alternate)");
+ 		return voltage;
+ 	}
+@@ -381,6 +384,8 @@
+ 	GUdevDevice *native;
+ 	UpBatteryInfo info = { 0 };
+ 	UpBatteryValues values = { 0 };
++	gboolean qcom;
++	gdouble voltage = 0.0, current = 0.0;
+ 	const gchar *sys_vendor = NULL;
+ 	g_autofree gchar *vendor = NULL;
+ 	g_autofree gchar *model = NULL;
+@@ -412,7 +417,10 @@
+ 	info.model = model;
+ 	info.serial = serial;
+ 
+-	info.voltage_design = up_device_supply_battery_get_design_voltage (self, native);
++	/* Each live Qualcomm meter read can require a firmware transaction.
++	 * Only share successful samples within this refresh. */
++	qcom = g_strcmp0 (g_udev_device_get_name (native), "qcom-battmgr-bat") == 0;
++	info.voltage_design = up_device_supply_battery_get_design_voltage (self, native, qcom ? &voltage : NULL);
+ 	info.charge_cycles = g_udev_device_get_sysfs_attr_as_int_uncached (native, "cycle_count");
+ 
+ 	if (g_udev_device_has_sysfs_attr (native, "energy_full")) {
+@@ -484,9 +492,13 @@
+ 	 */
+ 	values.units = info.units;
+ 
+-	values.voltage = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_now") / 1000000.0;
+-	if (values.voltage < 0.01)
++	values.voltage = voltage;
++	if (values.voltage == 0.0)
++		values.voltage = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_now") / 1000000.0;
++	if (values.voltage < 0.01 || (qcom && !isfinite (values.voltage)))
+ 		values.voltage = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_avg") / 1000000.0;
++	if (qcom && !isfinite (values.voltage))
++		values.voltage = 0.0;
+ 
+ 	switch (values.units) {
+ 	case UP_BATTERY_UNIT_CHARGE:
+@@ -500,7 +512,9 @@
+ 		 * which's reports energy_now of 15.05 Wh while our calculation
+ 		 * will be ~16.4Wh by multiplying charge with voltage).
+ 		 */
+-		values.energy.rate = fabs (g_udev_device_get_sysfs_attr_as_double_uncached (native, "current_now") / 1000000.0);
++		current = g_udev_device_get_sysfs_attr_as_double_uncached (native, "current_now");
++		if (!qcom)
++			values.energy.rate = fabs (current / 1000000.0);
+ 		values.energy.cur = fabs (g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_now") / 1000000.0);
+ 		break;
+ 	case UP_BATTERY_UNIT_ENERGY:
+@@ -535,13 +549,20 @@
+ 	 * found and is a negative value as long as the battery isn't fully charged.*/
+ 	values.state = up_device_supply_get_state (native);
+ 
+-	if (values.state != UP_DEVICE_STATE_FULLY_CHARGED &&
+-	    g_udev_device_get_sysfs_attr_as_double_uncached (native, "current_now") < 0.0)
+-		values.state = UP_DEVICE_STATE_DISCHARGING;
++	if (values.state != UP_DEVICE_STATE_FULLY_CHARGED) {
++		/* Zero can also mean a failed read. Keep the original retry and
++		 * use its sign and magnitude together on charge-based packs. */
++		if (!qcom || current == 0.0 || !isfinite (current))
++			current = g_udev_device_get_sysfs_attr_as_double_uncached (native, "current_now");
++		if (current < 0.0 && (!qcom || isfinite (current)))
++			values.state = UP_DEVICE_STATE_DISCHARGING;
++	}
++	if (qcom && values.units == UP_BATTERY_UNIT_CHARGE && isfinite (current))
++		values.energy.rate = fabs (current / 1000000.0);
+ 
+ 	values.temperature = g_udev_device_get_sysfs_attr_as_double_uncached (native, "temp") / 10.0;
+ 
+-	if (g_strcmp0 (g_udev_device_get_name (native), "qcom-battmgr-bat") == 0) {
++	if (qcom) {
+ 		g_autofree gchar *active = NULL;
+ 
+ 		if (values.state == UP_DEVICE_STATE_CHARGING)
