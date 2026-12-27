@@ -3,41 +3,71 @@ use crate::{eta::Eta, settings::Config};
 use std::time::Instant;
 
 use std::{
-    ffi::{c_char, CStr, CString},
+    ffi::{c_char, c_void, CStr, CString},
     fs,
     path::Path,
 };
 unsafe extern "C" {
-    fn dgettext(domain: *const c_char, msg: *const c_char) -> *const c_char;
+    fn uke_open_locale(name: *const c_char) -> *mut c_void;
+    fn uke_close_locale(locale: *mut c_void);
+    fn uke_translate(locale: *mut c_void, key: *const c_char) -> *const c_char;
 }
-fn tr(s: &str) -> String {
-    if s.is_empty() {
-        return String::new();
+#[derive(Default)]
+pub struct Messages(*mut c_void);
+impl Drop for Messages {
+    fn drop(&mut self) {
+        unsafe { uke_close_locale(self.0) }
     }
-    let Ok(key) = CString::new(s) else {
-        return String::new();
+}
+fn message_locale(config: &str) -> Option<CString> {
+    let setting = |key| {
+        config.lines().rev().find_map(|line| {
+            let (name, value) = line.trim().split_once('=')?;
+            let value = value.trim().trim_matches(['"', '\'']);
+            (name.trim() == key
+                && !value.is_empty()
+                && value.len() <= 96
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-@".contains(&b)))
+            .then_some(value)
+        })
     };
-    // GNU gettext borrows the fallback string. Copy it before dropping the key.
-    let text = unsafe {
-        CStr::from_ptr(dgettext(c"uke-plymouth".as_ptr(), key.as_ptr()))
+    CString::new(setting("LC_MESSAGES").or_else(|| setting("LANG"))?).ok()
+}
+impl Messages {
+    fn load() -> Self {
+        let config = crate::settings::read("/etc/locale.conf", 4096).unwrap_or_default();
+        message_locale(&config)
+            .map(|name| Self(unsafe { uke_open_locale(name.as_ptr()) }))
+            .unwrap_or_default()
+    }
+    fn tr(&self, s: &str) -> String {
+        if s.is_empty() {
+            return String::new();
+        }
+        let Ok(key) = CString::new(s) else {
+            return String::new();
+        };
+        // The untranslated fallback borrows key. Copy it before dropping key.
+        unsafe { CStr::from_ptr(uke_translate(self.0, key.as_ptr())) }
             .to_string_lossy()
             .into_owned()
-    };
-    // Reuse shipped translations until a locale has the longer status form.
-    if text == s {
-        let short = match s {
-            "Shutting down" => "Shut Down",
-            "Restarting" => "Restart",
-            "Installing updates" => "Updating",
-            "A service failed to start" => "Error",
-            _ => return text,
-        };
-        let fallback = tr(short);
-        if fallback != short {
-            return fallback;
-        }
     }
-    text
+    fn percent(&self, v: u8) -> String {
+        self.tr("{n}%").replace("{n}", &v.to_string())
+    }
+}
+#[test]
+fn system_messages() {
+    let cfg = "LANG=en_US.UTF-8\nLC_MESSAGES=\"tr_TR.UTF-8\"\n";
+    assert_eq!(message_locale(cfg).unwrap().as_bytes(), b"tr_TR.UTF-8");
+    assert_eq!(
+        message_locale("LANG=sr_RS.UTF-8@latin").unwrap().as_bytes(),
+        b"sr_RS.UTF-8@latin"
+    );
+    assert!(message_locale("LANG=../../tmp").is_none());
+    assert!(message_locale("# LANG=fr\nLANG=$USER").is_none());
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Mode {
@@ -185,6 +215,7 @@ impl Phase {
 #[derive(Default)]
 pub struct State {
     pub cfg: Config,
+    pub messages: Messages,
     pub mode: Mode,
     pub phase: Phase,
     pub progress: f64,
@@ -212,9 +243,6 @@ fn value(p: &Path) -> Option<String> {
             .into(),
     )
 }
-fn format_percent(v: u8) -> String {
-    tr("{n}%").replace("{n}", &v.to_string())
-}
 fn battery_state(status: &str, level: &str, charge: &str, updating: bool) -> &'static str {
     match (status, level, charge) {
         ("Charging", _, "Fast") => "Fast charging",
@@ -225,7 +253,7 @@ fn battery_state(status: &str, level: &str, charge: &str, updating: bool) -> &'s
         _ => "Battery",
     }
 }
-fn battery(updating: bool) -> Option<String> {
+fn battery(updating: bool, messages: &Messages) -> Option<String> {
     let mut found = None;
     for d in fs::read_dir("/sys/class/power_supply")
         .ok()?
@@ -258,13 +286,18 @@ fn battery(updating: bool) -> Option<String> {
             String::new()
         };
         let state = battery_state(&status, &attr("capacity_level"), &charge, updating);
-        found = Some(format!("{} {}", tr(state), format_percent(percent)));
+        found = Some(format!(
+            "{} {}",
+            messages.tr(state),
+            messages.percent(percent)
+        ));
     }
     found
 }
 impl State {
     pub fn refresh(&mut self) {
         self.cfg = Config::load();
+        self.messages = Messages::load();
         self.last_power = None;
         self.refresh_power();
         self.kernel = if self.cfg.on("kernel") || self.technical() {
@@ -297,7 +330,7 @@ impl State {
             return;
         }
         self.last_power = Some(std::time::Instant::now());
-        self.battery = battery(self.mode.updating()).unwrap_or_default();
+        self.battery = battery(self.mode.updating(), &self.messages).unwrap_or_default();
     }
     pub fn start(&mut self, m: Mode) {
         *self = Self {
@@ -397,7 +430,7 @@ impl State {
         self.prompt = Some(format!(
             "{}  {}",
             if p.is_empty() {
-                tr("Unlock disk")
+                self.messages.tr("Unlock disk")
             } else {
                 p.into()
             },
@@ -412,38 +445,43 @@ impl State {
             return if private {
                 p.clone()
             } else {
-                tr("Use the built-in screen")
+                self.messages.tr("Use the built-in screen")
             };
         }
         let mut lines = Vec::new();
         let details = self.cfg.get("profile") != "simple" && self.cfg.on("stages");
         let p = self.phase;
-        let mut title = tr(p.title(self.mode));
+        let mut title = self.messages.tr(p.title(self.mode));
 
         if !self.failed.is_empty() {
-            title = tr("A service failed to start");
+            title = self.messages.tr("A service failed to start");
             if self.technical() && private {
                 lines.push(self.failed.clone())
             }
         } else if self.mode.updating() && !p.final_result() {
             if self.percent == Some(100) {
-                title = tr("Waiting for the update result")
+                title = self.messages.tr("Waiting for the update result")
             } else if let Some(percent) = self.percent.filter(|_| self.cfg.on("percent")) {
-                title.push_str(&format!(" {}", format_percent(percent)))
+                title.push_str(&format!(" {}", self.messages.percent(percent)))
             }
             if let Some(sec) = self.remaining() {
                 lines.push(if sec < 60 {
-                    tr("Less than a minute remaining")
+                    self.messages.tr("Less than a minute remaining")
                 } else {
-                    tr("About {n} min remaining").replace("{n}", &sec.div_ceil(60).to_string())
+                    self.messages
+                        .tr("About {n} min remaining")
+                        .replace("{n}", &sec.div_ceil(60).to_string())
                 });
             }
             if details {
-                lines.push(tr(if p == Firmware || self.mode == Mode::Firmware {
-                    "Keep power connected"
-                } else {
-                    "Do not switch off your device"
-                }))
+                lines.push(
+                    self.messages
+                        .tr(if p == Firmware || self.mode == Mode::Firmware {
+                            "Keep power connected"
+                        } else {
+                            "Do not switch off your device"
+                        }),
+                )
             }
         } else if self.mode == Mode::Boot {
             if !details && matches!(p, Setup | Login) {
@@ -453,7 +491,7 @@ impl State {
                 title = self.message.clone()
             }
         } else if p.final_result() && matches!(self.mode, Mode::Reboot | Mode::Shutdown) {
-            lines.push(tr(Idle.title(self.mode)))
+            lines.push(self.messages.tr(Idle.title(self.mode)))
         }
         if !title.is_empty() {
             lines.insert(0, title)
@@ -480,7 +518,7 @@ impl State {
                 if let Some(c) = slot {
                     detail.push(format!(
                         "{} {c}",
-                        tr(if matches!(p, Write(_)) {
+                        self.messages.tr(if matches!(p, Write(_)) {
                             "Target slot"
                         } else {
                             "Slot"

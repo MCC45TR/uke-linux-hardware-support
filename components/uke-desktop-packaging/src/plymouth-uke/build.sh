@@ -4,6 +4,7 @@ set -euo pipefail
 src=$(realpath "$(dirname "$0")")
 read -ra cflags <<<"${PLY_CFLAGS:-$(pkg-config --cflags ply-splash-graphics libdrm)}"
 read -ra libs <<<"${PLY_LIBS:-$(pkg-config --libs ply-splash-graphics libdrm)}"
+libs+=(-lm)
 read -ra extra <<<"${CFLAGS:-}"
 read -ra ld <<<"${LDFLAGS:-}"
 cc=(-std=c11 -fno-math-errno -fPIC -fvisibility=hidden -Wall -Wextra -Werror "${cflags[@]}")

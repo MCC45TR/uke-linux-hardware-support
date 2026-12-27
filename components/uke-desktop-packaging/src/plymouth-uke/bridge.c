@@ -6,6 +6,8 @@
 #include <ply-label.h>
 #include <ply-image.h>
 #include <xf86drmMode.h>
+#include <xf86drm.h>
+#include <locale.h>
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -80,6 +82,20 @@ static ply_image_t *load(const char *dir,const char *name) {
     if (im && !ply_image_load(im)) {ply_image_free(im);return NULL;}
     return im;
 }
+// Plymouth can keep the initramfs locale after switching to the real root.
+// Scope the system message locale to gettext, leaving the daemon unchanged.
+locale_t uke_open_locale(const char *name) {
+    return newlocale(LC_MESSAGES_MASK, name, (locale_t)0);
+}
+void uke_close_locale(locale_t locale) {
+    if (locale) freelocale(locale);
+}
+const char *uke_translate(locale_t locale, const char *key) {
+    locale_t previous = locale ? uselocale(locale) : (locale_t)0;
+    const char *text = dgettext("uke-plymouth", key);
+    if (previous) uselocale(previous);
+    return text;
+}
 Art *uke_art(ply_key_file_t *key,int brand,double *aspect) {
     bindtextdomain("uke-plymouth","/usr/share/locale");
     bind_textdomain_codeset("uke-plymouth","UTF-8");
@@ -121,6 +137,14 @@ int uke_outputs(Display *d,int *w,int *h,int *scale,bool *rot,Output *out,int ca
     if(res && res->count_connectors<=128) for(int i=0;i<res->count_connectors;i++) {
         drmModeConnector *c=drmModeGetConnectorCurrent(fd,res->connectors[i]);
         if(!c) continue;
+        // simpledrm can manufacture millimetres at 96 DPI. It does not
+        // identify a physical panel and cannot authorize a private prompt.
+        if(c->connector_type==DRM_MODE_CONNECTOR_Unknown){
+            drmVersionPtr version=drmGetVersion(fd);
+            bool simple=version && version->name && !strcmp(version->name,"simpledrm");
+            if(version)drmFreeVersion(version);
+            if(simple){drmModeFreeConnector(c);continue;}
+        }
         if(c->connection==DRM_MODE_CONNECTED){
             drmModeEncoder *enc=c->encoder_id?drmModeGetEncoder(fd,c->encoder_id):NULL;
             drmModeCrtc *crtc=enc&&enc->crtc_id?drmModeGetCrtc(fd,enc->crtc_id):NULL;

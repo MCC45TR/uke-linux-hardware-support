@@ -76,8 +76,9 @@ sanitizer runtimes. No Cargo registry access is required.
 The `uke-plymouth` gettext domain includes every locale from KDE Plasma
 Workspace 6.8.3 at `4302f699329ebb155097beaab2d5aabbb21e33b3`. Catalog comments
 credit the upstream translators. All 97 catalogs cover 46 messages. Uke adds translations where the source
-catalogs lack a string. Locale and font selection follow the system's
-Plymouth environment. The early initramfs can use a smaller set of fonts.
+catalogs lack a string. The theme re-reads LC_MESSAGES or LANG from the system
+locale configuration when the root changes. Without a usable locale it retains
+Plymouth’s language. The early initramfs can use a smaller set of fonts.
 
 Xiaomi and Fedora artwork comes from the
 [Nabu theme](https://github.com/MCC45TR/Nabu-Fedora-Rawhide-Builder/tree/67b6bb2398195bd026dae7e6258681a9c3420f08/packaging/copr/senemos-nabu-plymouth/source)
