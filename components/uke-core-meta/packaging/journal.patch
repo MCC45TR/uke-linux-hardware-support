@@ -1,0 +1,25 @@
+--- a/uke-core-meta.spec
++++ b/uke-core-meta.spec
+@@ -3 +3 @@
+-Version: 1.15.2
++Version: 1.15.3
+@@ -142,0 +143 @@
++Source52: 60-uke-journal.conf
+@@ -222 +223 @@
+-Version: 1.15.2
++Version: 1.15.3
+@@ -338 +339 @@
+-Version: 1.15.2
++Version: 1.15.3
+@@ -386,0 +388 @@
++install -Dm0644 %{SOURCE52} %{buildroot}%{_prefix}/lib/systemd/journald.conf.d/60-uke-journal.conf
+@@ -487,0 +490,3 @@
++journal=%{buildroot}%{_prefix}/lib/systemd/journald.conf.d/60-uke-journal.conf
++printf '[Journal]\nSystemMaxFileSize=1536K\n' | cmp - "$journal"
++test "$(stat -c %%a "$journal")" = 644
+@@ -640,0 +646 @@
++%{_prefix}/lib/systemd/journald.conf.d/60-uke-journal.conf
+@@ -730,0 +737,3 @@
++* Mon Dec 28 2026 Uke contributors - 1.15.3-1
++- Limit individual persistent journal files to reduce storage writes.
++

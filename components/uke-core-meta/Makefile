@@ -11,6 +11,8 @@ validate:
 	bash -n packaging/prepare-iris-capture.sh
 	bash -n packaging/prepare-iris-packets.sh
 	bash -n packaging/prepare-retention.sh
+	bash -n packaging/prepare-journal.sh
+	printf '[Journal]\nSystemMaxFileSize=1536K\n' | cmp - src/60-uke-journal.conf
 	bash tests/kernel-retention.sh src/uke-kernel-retention
 	jq -e '.schema_version == 1 and .device == "uke" and .soc == "SM7675" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '.device == "uke" and .hardware_tested == false and .boot_tested == false' src/profile.json >/dev/null
@@ -51,3 +53,7 @@ iris-packets-srpm: validate
 .PHONY: retention-srpm
 retention-srpm: validate
 	bash packaging/prepare-retention.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"
+
+.PHONY: journal-srpm
+journal-srpm: validate
+	bash packaging/prepare-journal.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"
