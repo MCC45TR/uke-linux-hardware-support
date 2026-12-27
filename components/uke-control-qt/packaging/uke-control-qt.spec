@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.109.0
+Version:        1.109.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -39,7 +39,7 @@ BuildRequires:  crate(futures-util/std)
 BuildRequires:  crate(sha2/default) >= 0.11
 BuildRequires:  crate(ashpd/default) crate(ashpd/screencast) crate(gstreamer/default)
 BuildRequires:  crate(zbus/service) >= 6.3 crate(zbus/tokio) >= 6.3
-BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) crate(tokio/rt) crate(tokio/time)
+BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) >= 1.53.3 crate(tokio/rt) crate(tokio/time)
 BuildRequires:  crate(tokio/process) crate(tokio/sync)
 BuildRequires:  pkgconfig(gstreamer-1.0)
 BuildRequires:  crate(serde/default) crate(serde/derive) crate(serde_json/float_roundtrip) crate(serde_json/preserve_order)
@@ -392,6 +392,11 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.109.1-1
+- Bound helper output in Settings and Plasma and validate USB status before display.
+- Update D-Bus and descriptor handling for the charge and casting monitors.
+- Make source package timestamps and permissions reproducible.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.109.0-1
 - Add home sharing controls and the negotiated USB link speed.
 

@@ -3,7 +3,9 @@
 #include "../src/sensor-snapshot.hpp"
 #include "../src/frequency-source.hpp"
 #include "manager-fixture.hpp"
+#include "uke-control-qt-model/time-plot-qt.h"
 #include "uke-control-qt-model/src/time_plot.cxxqt.h"
+#include <KLocalizedString>
 #include <QImage>
 #include <QPainter>
 #include <QQuickWindow>
@@ -13,6 +15,37 @@ using namespace uq;
 class ManagerTests:public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase() {
+        KLocalizedString::setApplicationDomain("uke-control-qt");
+    }
+
+    void chartsRepaintAfterPaletteChanges() {
+        struct Probe final : QQuickPaintedItem {
+            std::atomic<int> paints{0};
+            void paint(QPainter *) override { ++paints; }
+        };
+        QQuickWindow window;
+        window.resize(240, 120);
+        Probe chart, history;
+        uq::chart::configure(chart);
+        uq::chart::configure_history(history);
+        for (auto *item : {&chart, &history}) {
+            item->setParentItem(window.contentItem());
+            item->setSize({120, 120});
+        }
+        history.setX(120);
+        window.show();
+        QTRY_VERIFY(chart.paints.load() && history.paints.load());
+        for (auto type : {QEvent::ApplicationPaletteChange, QEvent::PaletteChange}) {
+            const int before = chart.paints.load(), previous = history.paints.load();
+            for (auto *item : {&chart, &history}) {
+                QEvent event(type);
+                QCoreApplication::sendEvent(item, &event);
+            }
+            QTRY_VERIFY(chart.paints.load() > before && history.paints.load() > previous);
+        }
+    }
+
     void sensorReports() {
         const QVariantMap enabled{{"enabled", true}, {"ready", true}};
         const QVariantMap entries{{"pedometer", enabled}, {"sar", enabled},

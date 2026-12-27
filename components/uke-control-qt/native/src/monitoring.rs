@@ -2,7 +2,7 @@
 
 use crate::task_io::Events;
 use crate::timeline::Timeline;
-use ashpd::zbus::{zvariant::OwnedValue, Connection};
+use ashpd::zbus::{OwnedVariant, Connection};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, VecDeque};
 use std::ffi::{c_char, CStr, CString};
@@ -145,7 +145,7 @@ async fn active_power_profile(connection: &mut Option<Connection>) -> Option<Str
     };
     let reply = connection.call_method(Some(SERVICE), "/net/hadess/PowerProfiles",
         Some("org.freedesktop.DBus.Properties"), "Get", &(SERVICE, "ActiveProfile")).await.ok()?;
-    String::try_from(reply.body().deserialize::<OwnedValue>().ok()?).ok()
+    String::try_from(reply.body().deserialize::<OwnedVariant>().ok()?).ok()
 }
 
 async fn sample(plan: SamplePlan, connection: &mut Option<Connection>) -> Option<CString> {

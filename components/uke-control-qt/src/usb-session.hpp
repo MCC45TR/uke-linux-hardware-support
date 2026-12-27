@@ -3,7 +3,7 @@
 #include <QFileSystemWatcher>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
+#include "helper-process.hpp"
 #include <QTimer>
 
 // Initial and event-driven reads must never pin the Plasma popup. Only a
@@ -44,8 +44,7 @@ private:
     void start(const QStringList &args, bool write) {
         writing_ = write;
         if (watch_.directories().isEmpty()) watch_.addPath("/run/uke-usb-events");
-        auto *job = job_ = new QProcess(this);
-        job->setStandardInputFile(QProcess::nullDevice());
+        auto *job = job_ = new uq::HelperProcess(this, 300);
         auto finish = [this, job](bool ok) {
             if (job_ != job) return;
             job_ = nullptr;
@@ -57,12 +56,12 @@ private:
                 start(next, true);
                 return;
             }
-            const auto result = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+            const auto result = QJsonDocument::fromJson(job->output()).object();
             QVariantMap nextState;
             QString nextError;
             if (ok && result["mode"].isString()) nextState = result.toVariantMap();
             else {
-                nextError = QString::fromUtf8(job->readAllStandardError().left(300)).trimmed();
+                nextError = QString::fromUtf8(job->diagnostic()).trimmed();
                 if (nextError.isEmpty()) nextError = QStringLiteral("USB service unavailable");
             }
             const bool wasWriting = writing_;
@@ -83,10 +82,9 @@ private:
         connect(job, &QProcess::errorOccurred, this, [finish](auto error) {
             if (error == QProcess::FailedToStart) finish(false);
         });
-        QTimer::singleShot(120000, job, &QProcess::kill);
-        job->start("/usr/bin/ukectl", QStringList{"usb"} + args + QStringList{"--json"});
+        job->run("/usr/bin/ukectl", QStringList{"usb"} + args + QStringList{"--json"}, 1024 * 1024, 120000);
     }
-    QProcess *job_ = nullptr;
+    uq::HelperProcess *job_ = nullptr;
     QFileSystemWatcher watch_;
     QTimer settle_;
     QVariantMap state_;

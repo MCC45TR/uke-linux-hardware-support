@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
 #include "sensor-snapshot.hpp"
+#include "helper-process.hpp"
+#include "usb-protection-status.hpp"
 #include "native.hpp"
 #include <KLocalizedString>
 #include <QCoreApplication>
@@ -25,12 +27,10 @@ void Settings::requestMotion(const QString &key, bool on) {
   if (fixture_.enabled || !topic_ || (topic_->id != "sensors" && topic_->id != "display") || motion_.value("busy").toBool()) return;
   motion_.insert("busy", true);
   motion_.remove("error");
-  auto *job = new QProcess(this);
-  job->setStandardInputFile(QProcess::nullDevice());
-  job->setStandardErrorFile(QProcess::nullDevice());
+  auto *job = new HelperProcess(this);
   const auto finish = [this, job](bool ok) {
     job->deleteLater();
-    const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+    const auto data = QJsonDocument::fromJson(job->output()).object();
     if (ok && data.value("saver60").isBool() && data.value("lift").isBool() && data.value("hold").isBool() && data.value("running").isBool()) {
       motion_ = data.toVariantMap();
       motion_.insert("ready", true);
@@ -50,7 +50,7 @@ void Settings::requestMotion(const QString &key, bool on) {
   });
   QStringList args{"--settings"};
   if (!key.isEmpty()) args << key << (on ? "on" : "off");
-  job->start("/usr/libexec/uke-control-qt/motion-screen", args);
+  job->run("/usr/libexec/uke-control-qt/motion-screen", args, 4096, key.isEmpty() ? 5000 : 0);
   emit changed();
 }
 namespace {
@@ -96,13 +96,11 @@ void Settings::readSensorSamples() {
   sensorError_.clear();
   sensorSamples_.clear();
   sensorSnapshotReady_ = false;
-  auto *job = new QProcess(this);
-  job->setStandardInputFile(QProcess::nullDevice());
-  job->setStandardErrorFile(QProcess::nullDevice());
+  auto *job = new HelperProcess(this);
   const auto finish = [this, job, page = sensorPage_](bool ok) {
     job->deleteLater();
     if (page == sensorPage_ && topic_ && topic_->id == "sensors" && !restricted_) {
-      const auto result = ok ? sensorSnapshot(job->readAllStandardOutput(), sensorEntries_) : std::nullopt;
+      const auto result = ok ? sensorSnapshot(job->output(), sensorEntries_) : std::nullopt;
       if (result) {
         sensorSamples_ = *result;
         sensorSnapshotReady_ = true;
@@ -124,15 +122,13 @@ void Settings::readSensorSamples() {
   connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
     if (error == QProcess::FailedToStart) finish(false);
   });
-  job->start("/usr/bin/pkexec", {"/usr/bin/ukectl", "sensors", "features", "samples", "--json"});
+  job->run("/usr/bin/pkexec", {"/usr/bin/ukectl", "sensors", "features", "samples", "--json"}, 256 * 1024);
   emit changed();
 }
 
 void Settings::requestSensorFeatures(const QString &name, bool enable) {
   sensorBusy_ = true;
-  auto *job = new QProcess(this);
-  job->setStandardInputFile(QProcess::nullDevice());
-  job->setStandardErrorFile(QProcess::nullDevice());
+  auto *job = new HelperProcess(this);
   const auto finish = [this, job, name](bool ok) {
     job->deleteLater();
     if (!name.isEmpty()) {
@@ -142,7 +138,7 @@ void Settings::requestSensorFeatures(const QString &name, bool enable) {
     }
     QVariantMap entries;
     if (ok) {
-      const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+      const auto data = QJsonDocument::fromJson(job->output()).object();
       auto rows = data.value("features").toArray();
       for (const auto &item : data.value("algorithms").toArray()) {
         if (item.toObject().value("name").toString() != "delta_angle") rows.append(item);
@@ -183,8 +179,8 @@ void Settings::requestSensorFeatures(const QString &name, bool enable) {
     if (error == QProcess::FailedToStart) finish(false);
   });
   const QString cli = QStringLiteral("/usr/bin/ukectl");
-  if (name.isEmpty()) job->start(cli, {"sensors", "features", "--json"});
-  else job->start("/usr/bin/pkexec", {cli, "sensors", "features", name, enable ? "on" : "off", "--json"});
+  if (name.isEmpty()) job->run(cli, {"sensors", "features", "--json"}, 256 * 1024, 10000);
+  else job->run("/usr/bin/pkexec", {cli, "sensors", "features", name, enable ? "on" : "off", "--json"}, 0);
   emit changed();
 }
 QVariantMap Settings::usbProtection() const {
@@ -209,11 +205,12 @@ void Settings::setUsbProtection(bool locked, bool chargeOnly) {
 
 void Settings::runUsbProtection(const QString &next) {
   usbProtectionBusy_ = true;
-  auto *job = new QProcess(QCoreApplication::instance());
-  job->setStandardInputFile(QProcess::nullDevice());
-  job->setStandardErrorFile(QProcess::nullDevice());
+  auto *job = new HelperProcess(QCoreApplication::instance());
+  // The settings page may go away before the authorized operation finishes.
+  connect(job, &QProcess::stateChanged, job, [job](QProcess::ProcessState state) {
+    if (state == QProcess::NotRunning) job->deleteLater();
+  });
   const auto finish = [this, job, next](int code) {
-    job->deleteLater();
     if (!next.isEmpty()) {
       if (code == 75) usbProtectionError_ = i18n("Disconnect USB accessories and stop USB serial sessions before trying again.");
       else if (code == 76) usbProtectionError_ = i18n("USBGuard already manages device access.");
@@ -221,11 +218,12 @@ void Settings::runUsbProtection(const QString &next) {
       runUsbProtection({});
       return;
     }
-    const auto fields = job->readAllStandardOutput().trimmed().split(' ');
+    const auto status = usbProtectionStatus(job->output());
     usbProtectionBits_.clear();
-    if (!code && fields.size() == 3 && fields[0].size() == 2) {
-      usbProtectionBits_ = QString::fromLatin1(fields[0]);
-      usbProtectionRunning_ = fields[2] == "1";
+    usbProtectionRunning_ = false;
+    if (!code && status) {
+      usbProtectionBits_ = status->bits;
+      usbProtectionRunning_ = status->running;
       if (!usbProtectionRunning_) usbProtectionError_ = i18n("USB protection is not running.");
     } else usbProtectionError_ = i18n("USB protection is unavailable.");
     usbProtectionBusy_ = false;
@@ -238,8 +236,8 @@ void Settings::runUsbProtection(const QString &next) {
     if (error == QProcess::FailedToStart) finish(1);
   });
   const QString tool = QStringLiteral("/usr/libexec/uke-control-qt/usb-protection");
-  if (next.isEmpty()) job->start(tool, {"status"});
-  else job->start("/usr/bin/pkexec", {tool, "set", usbProtectionBits_, next});
+  if (next.isEmpty()) job->run(tool, {"status"}, 16, 5000);
+  else job->run("/usr/bin/pkexec", {tool, "set", usbProtectionBits_, next}, 0);
   emit changed();
 }
 
@@ -307,11 +305,9 @@ void Settings::runLedRule(const QStringList &arguments) {
   ledRuleBusy_ = true;
   ledRuleError_.clear();
   // Let an in-flight save finish even if the user changes the settings page.
-  auto *job = new QProcess(QCoreApplication::instance());
-  job->setStandardInputFile(QProcess::nullDevice());
-  job->setStandardErrorFile(QProcess::nullDevice());
+  auto *job = new HelperProcess(QCoreApplication::instance());
   const auto finish = [this, job, preview = arguments.first() == "preview"](bool success) {
-    const auto rule = QJsonDocument::fromJson(job->readAllStandardOutput()).toVariant().toMap();
+    const auto rule = QJsonDocument::fromJson(job->output()).toVariant().toMap();
     if (success && rule.contains("enabled") && rule.contains("pattern") && rule.contains("color")
         && rule.contains("level") && rule.contains("seconds")) {
       ledRule_ = rule;
@@ -332,7 +328,7 @@ void Settings::runLedRule(const QStringList &arguments) {
   connect(job, &QProcess::errorOccurred, job, [job](QProcess::ProcessError error) {
     if (error == QProcess::FailedToStart) job->deleteLater();
   });
-  job->start("/usr/bin/ukectl", QStringList{"led", "notifications"} + arguments);
+  job->run("/usr/bin/ukectl", QStringList{"led", "notifications"} + arguments, 64 * 1024);
   emit changed();
 }
 void Settings::previewLed(const QColor &color,int percent) {

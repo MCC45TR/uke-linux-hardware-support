@@ -4,7 +4,7 @@ use super::{desktop::Discovery, valid_link, CaptureMode};
 use crate::{client::text, task_io::Events};
 use ashpd::zbus::{
     fdo::DBusProxy, message::Type, names::OwnedUniqueName,
-    zvariant::{OwnedObjectPath, OwnedValue, Value}, Connection, MatchRule, Message, MessageStream,
+    OwnedObjectPath, OwnedVariant, Variant, Connection, MatchRule, Message, MessageStream,
 };
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use std::collections::{HashMap, HashSet};
@@ -57,14 +57,14 @@ impl Bus {
 
     async fn call(
         &self, path: &str, interface: &str, method: &str,
-        arguments: &(impl serde::Serialize + ashpd::zbus::zvariant::DynamicType),
+        arguments: &(impl serde::Serialize + ashpd::zbus::DynamicType),
     ) -> Option<Message> {
         tokio::time::timeout(TIMEOUT, self.connection.call_method(
             Some(self.owner.as_str()), path, Some(interface), method, arguments,
         )).await.ok()?.ok()
     }
 
-    async fn get_all(&self, path: &str, interface: &str) -> Option<HashMap<String, OwnedValue>> {
+    async fn get_all(&self, path: &str, interface: &str) -> Option<HashMap<String, OwnedVariant>> {
         self.call(path, PROPERTIES, "GetAll", &(interface,)).await?.body().deserialize().ok()
     }
 
@@ -88,7 +88,7 @@ impl Bus {
 
     async fn read_peers(&self, device: &OwnedObjectPath) -> Vec<OwnedObjectPath> {
         self.call(device.as_str(), PROPERTIES, "Get", &(WIFI_P2P, "Peers")).await
-            .and_then(|reply| reply.body().deserialize::<OwnedValue>().ok())
+            .and_then(|reply| reply.body().deserialize::<OwnedVariant>().ok())
             .and_then(|value| Vec::try_from(value).ok()).unwrap_or_default()
     }
 
@@ -112,8 +112,8 @@ fn peer_name(name: &str) -> String {
     }).collect()
 }
 
-fn find_options() -> HashMap<&'static str, OwnedValue> {
-    HashMap::from([("timeout", OwnedValue::from(FIND_SECONDS))])
+fn find_options() -> HashMap<&'static str, OwnedVariant> {
+    HashMap::from([("timeout", OwnedVariant::from(FIND_SECONDS))])
 }
 
 #[repr(u32)]
@@ -258,7 +258,7 @@ async fn observe(
                 // Ignore other adapters, removed peers and frequent signal-strength updates.
                 let Some(peer) = known.iter().find(|peer| peer.as_str() == path.as_str()) else { continue };
                 let Ok((_, fields, invalid)) = change.body()
-                    .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>() else { continue };
+                    .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>() else { continue };
                 if fields.keys().chain(&invalid).any(|key| matches!(key.as_str(), "Name" | "WfdIEs")) {
                     queue(peer.clone(), &replies);
                 }
@@ -342,20 +342,20 @@ pub unsafe extern "C" fn uke_qt_miracast_scan_drop(scan: *mut Scan) {
     if !scan.is_null() { drop(unsafe { Box::from_raw(scan) }); }
 }
 
-type Profile = HashMap<&'static str, HashMap<&'static str, Value<'static>>>;
+type Profile = HashMap<&'static str, HashMap<&'static str, Variant<'static>>>;
 
 fn profile() -> Profile {
     HashMap::from([
-        ("connection", HashMap::from([("id", Value::from("Uke Miracast")),
-            ("zone", Value::from("uke-miracast")), ("autoconnect", Value::from(false))])),
-        ("wifi-p2p", HashMap::from([("wfd-ies", Value::new(vec![0u8, 0, 6, 0, 0x90, 0x1c, 0x44, 0, 0xc8]))])),
-        ("ipv4", HashMap::from([("method", Value::from("auto")), ("never-default", Value::from(true))])),
-        ("ipv6", HashMap::from([("method", Value::from("disabled"))])),
+        ("connection", HashMap::from([("id", Variant::from("Uke Miracast")),
+            ("zone", Variant::from("uke-miracast")), ("autoconnect", Variant::from(false))])),
+        ("wifi-p2p", HashMap::from([("wfd-ies", Variant::new(vec![0u8, 0, 6, 0, 0x90, 0x1c, 0x44, 0, 0xc8]))])),
+        ("ipv4", HashMap::from([("method", Variant::from("auto")), ("never-default", Variant::from(true))])),
+        ("ipv6", HashMap::from([("method", Variant::from("disabled"))])),
     ])
 }
 
-fn activation_options() -> HashMap<&'static str, Value<'static>> {
-    HashMap::from([("persist", Value::from("volatile")), ("bind-activation", Value::from("dbus-client"))])
+fn activation_options() -> HashMap<&'static str, Variant<'static>> {
+    HashMap::from([("persist", Variant::from("volatile")), ("bind-activation", Variant::from("dbus-client"))])
 }
 
 fn prefix_length(mask: u32) -> Option<u8> {
@@ -456,7 +456,7 @@ async fn link(
     let result = bus.call(ROOT, NM, "AddAndActivateConnection2",
         &(profile(), &target.device, &target.peer, activation_options())).await;
     let Some((_, active, _)) = result.and_then(|reply| reply.body()
-        .deserialize::<(OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedValue>)>().ok()) else {
+        .deserialize::<(OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedVariant>)>().ok()) else {
         return LinkStatus::ActivationFailed;
     };
     if !numbered_path(active.as_str(), ACTIVE) {
@@ -464,7 +464,7 @@ async fn link(
         return LinkStatus::ActivationFailed;
     }
     let active_state = bus.call(target.device.as_str(), PROPERTIES, "Get", &(DEVICE, "State")).await
-        .and_then(|answer| answer.body().deserialize::<OwnedValue>().ok())
+        .and_then(|answer| answer.body().deserialize::<OwnedVariant>().ok())
         .and_then(|state| u32::try_from(state).ok()).unwrap_or_default();
     let mut event = state_event(active_state, 0, 0);
     let mut announced = false;
@@ -472,11 +472,11 @@ async fn link(
         match event {
             LinkStatus::Ready if !announced => {
                 let owning_link = bus.call(target.device.as_str(), PROPERTIES, "Get", &(DEVICE, "ActiveConnection")).await
-                    .and_then(|answer| answer.body().deserialize::<OwnedValue>().ok())
+                    .and_then(|answer| answer.body().deserialize::<OwnedVariant>().ok())
                     .and_then(|value| OwnedObjectPath::try_from(value).ok());
                 if owning_link.as_ref() != Some(&active) { break LinkStatus::Lost; }
                 let interface = bus.call(target.device.as_str(), PROPERTIES, "Get", &(DEVICE, "IpInterface")).await
-                    .and_then(|answer| answer.body().deserialize::<OwnedValue>().ok())
+                    .and_then(|answer| answer.body().deserialize::<OwnedVariant>().ok())
                     .and_then(|value| String::try_from(value).ok());
                 let Some((address, prefix)) = interface.as_deref().and_then(address_for) else { break LinkStatus::NoAddress };
                 events.push(LinkEvent { status: LinkStatus::Ready, address: address.into(), prefix: prefix.into() }, |_| false);
@@ -576,12 +576,12 @@ mod tests {
     #[test]
     fn activation_retains_volatile_client_bound_profile_and_validates_prefixes() {
         let settings = profile();
-        assert_eq!(settings["connection"]["zone"], Value::from("uke-miracast"));
-        assert_eq!(settings["ipv4"]["never-default"], Value::from(true));
-        assert_eq!(settings["ipv6"]["method"], Value::from("disabled"));
+        assert_eq!(settings["connection"]["zone"], Variant::from("uke-miracast"));
+        assert_eq!(settings["ipv4"]["never-default"], Variant::from(true));
+        assert_eq!(settings["ipv6"]["method"], Variant::from("disabled"));
         let options = activation_options();
-        assert_eq!(options["persist"], Value::from("volatile"));
-        assert_eq!(options["bind-activation"], Value::from("dbus-client"));
+        assert_eq!(options["persist"], Variant::from("volatile"));
+        assert_eq!(options["bind-activation"], Variant::from("dbus-client"));
         assert_eq!(prefix_length(0xffff_ff00), Some(24));
         assert_eq!(prefix_length(0xff00_ff00), None);
         assert!(address_for("wlan0").is_none());

@@ -114,6 +114,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.109.1",
+      "date": "2026-12-27",
+      "summary": "More reliable status checks in Settings and Plasma",
+      "changes": [
+        "Limit memory use when a device or display helper returns an unusually large reply.",
+        "Show USB protection as unavailable when a status check returns incomplete or invalid data.",
+        "Stop waiting for an unresponsive startup settings reader."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.109.0",
       "date": "2026-12-27",
       "summary": "Choose what to share over MTP",

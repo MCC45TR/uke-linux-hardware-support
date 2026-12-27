@@ -335,7 +335,9 @@ QVariantMap KernelManager::plot(const QString &metric, int seconds, double maxim
 }
 void KernelManager::dismissReview(){review_.clear();emit reviewChanged();}
 bool KernelManager::prepare(const QString &id,const QString &field,const QString &value) {
-    if(write_)return false;outcome_.clear();QVariantMap d;
+    if (write_) return false;
+    outcome_.clear();
+    QVariantMap d;
     for(const auto &v:devices_)if(v.toMap().value("id").toString()==id)d=v.toMap();
     const auto error=frequencyRefusal(QJsonObject::fromVariantMap(d),field,value);
     if(!error.isEmpty()){message_=reason(error);emit changed();return false;}
@@ -409,7 +411,8 @@ void KernelManager::finishWrite(UkeQtKernelSettingOutcome outcome, const QString
     emit changed();
 }
 bool KernelManager::prepareResource(const QString &id,const QString &value) {
-    if(write_)return false;QJsonObject setting;
+    if (write_) return false;
+    QJsonObject setting;
     for(const auto &v:state_.value("controls").toList())if(v.toMap().value("id").toString()==id)setting=QJsonObject::fromVariantMap(v.toMap());
     const auto error=resourceRefusal(setting,value);
     if(!error.isEmpty()){message_=i18n("The requested value is unavailable or outside the advertised limits.");emit changed();return false;}

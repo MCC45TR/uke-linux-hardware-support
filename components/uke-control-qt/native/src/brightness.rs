@@ -4,7 +4,7 @@ mod profile;
 mod live;
 use crate::task_io::Events;
 use ashpd::zbus::{
-    fdo::DBusProxy, message::Type, names::OwnedUniqueName, zvariant::OwnedValue,
+    fdo::DBusProxy, message::Type, names::OwnedUniqueName, OwnedVariant,
     Connection, MatchRule, Message, MessageStream,
 };
 use futures_util::{future::join_all, StreamExt};
@@ -38,7 +38,7 @@ struct Panel {
 }
 
 impl Panel {
-    fn from_properties(name: String, properties: &HashMap<String, OwnedValue>) -> Option<Self> {
+    fn from_properties(name: String, properties: &HashMap<String, OwnedVariant>) -> Option<Self> {
         if properties.get("IsInternal").and_then(|v| bool::try_from(v).ok()) != Some(true) {
             return None;
         }
@@ -62,7 +62,7 @@ fn valid_range(value: i32, maximum: i32) -> bool {
 
 async fn bus_call(
     bus: &Connection, owner: &OwnedUniqueName, path: &str, interface: &str, method: &str,
-    args: &(impl serde::Serialize + ashpd::zbus::zvariant::DynamicType),
+    args: &(impl serde::Serialize + ashpd::zbus::DynamicType),
 ) -> Option<Message> {
     tokio::time::timeout(TIMEOUT, bus.call_method(Some(owner.as_str()), path, Some(interface), method, args))
         .await.ok()?.ok()
@@ -74,7 +74,7 @@ async fn owner(proxy: &DBusProxy<'_>) -> Option<OwnedUniqueName> {
 
 async fn discover(bus: &Connection, owner: &OwnedUniqueName) -> Option<Panel> {
     let reply = bus_call(bus, owner, PATH, PROPERTIES, "Get", &(SERVICE, "DisplaysDBusNames")).await?;
-    let names = Vec::<String>::try_from(reply.body().deserialize::<OwnedValue>().ok()?).ok()?;
+    let names = Vec::<String>::try_from(reply.body().deserialize::<OwnedVariant>().ok()?).ok()?;
     let mut names: Vec<_> = names.into_iter().filter(|name| valid_name(name)).collect();
     if names.is_empty() || names.len() > MAX_DISPLAYS {
         return None;
@@ -84,7 +84,7 @@ async fn discover(bus: &Connection, owner: &OwnedUniqueName) -> Option<Panel> {
     let replies = join_all(names.into_iter().map(|name| async move {
         let path = format!("{PATH}/{name}");
         let reply = bus_call(bus, owner, &path, PROPERTIES, "GetAll", &(DISPLAY,)).await?;
-        Some((name, reply.body().deserialize::<HashMap<String, OwnedValue>>().ok()?))
+        Some((name, reply.body().deserialize::<HashMap<String, OwnedVariant>>().ok()?))
     })).await;
     let mut selected = None;
     for reply in replies {
@@ -312,17 +312,17 @@ mod tests {
             assert!(!valid_name(name));
         }
         let mut properties = HashMap::from([
-            ("IsInternal".into(), OwnedValue::from(true)),
-            ("Brightness".into(), OwnedValue::from(510i32)),
-            ("MaxBrightness".into(), OwnedValue::from(1020i32)),
+            ("IsInternal".into(), OwnedVariant::from(true)),
+            ("Brightness".into(), OwnedVariant::from(510i32)),
+            ("MaxBrightness".into(), OwnedVariant::from(1020i32)),
         ]);
         let panel = Panel::from_properties("display1".into(), &properties).unwrap();
         assert_eq!(panel.percent(), 50);
         assert_eq!(panel.requested_value(1), 10);
         assert_eq!(panel.requested_value(100), 1020);
-        properties.insert("MaxBrightness".into(), OwnedValue::from(509i32));
+        properties.insert("MaxBrightness".into(), OwnedVariant::from(509i32));
         assert!(Panel::from_properties("display1".into(), &properties).is_none());
-        properties.insert("IsInternal".into(), OwnedValue::from(false));
+        properties.insert("IsInternal".into(), OwnedVariant::from(false));
         assert!(Panel::from_properties("display1".into(), &properties).is_none());
     }
 }

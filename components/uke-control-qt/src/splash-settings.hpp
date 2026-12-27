@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include <QProcess>
+#include "helper-process.hpp"
 #include <QVariantMap>
 
 namespace uq {
@@ -32,7 +32,7 @@ private:
     void finish(bool success);
     bool simulation_, restricted_, ready_ = false;
     Operation operation_ = Idle;
-    QProcess process_;
+    HelperProcess process_;
     QVariantMap preferences_, requested_;
     QString result_, message_;
 };

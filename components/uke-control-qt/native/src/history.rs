@@ -2,7 +2,7 @@
 
 use crate::client;
 use crate::task_io::Worker;
-use ashpd::zbus::{zvariant::{OwnedObjectPath, OwnedValue}, Connection, Message};
+use ashpd::zbus::{OwnedObjectPath, OwnedVariant, Connection, Message};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::ffi::c_char;
@@ -78,7 +78,7 @@ fn plausible_device(path: &str) -> bool {
         name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
 }
 
-fn has_local_battery_history(properties: &HashMap<String, OwnedValue>) -> bool {
+fn has_local_battery_history(properties: &HashMap<String, OwnedVariant>) -> bool {
     properties.get("Type").and_then(|value| u32::try_from(value).ok()) == Some(2)
         && properties.get("PowerSupply").and_then(|value| bool::try_from(value).ok()) == Some(true)
         && properties.get("HasHistory").and_then(|value| bool::try_from(value).ok()) == Some(true)
@@ -86,7 +86,7 @@ fn has_local_battery_history(properties: &HashMap<String, OwnedValue>) -> bool {
 
 async fn call(
     bus: &Connection, path: &str, interface: &str, method: &str,
-    args: &(impl serde::Serialize + ashpd::zbus::zvariant::DynamicType),
+    args: &(impl serde::Serialize + ashpd::zbus::DynamicType),
 ) -> Option<Message> {
     tokio::time::timeout(REQUEST_TIMEOUT, bus.call_method(Some(SERVICE), path, Some(interface), method, args))
         .await.ok()?.ok()
@@ -111,7 +111,7 @@ async fn read_history(seconds: u32) -> Readback {
     let mut found = None;
     for path in paths.iter().map(|path| path.as_str()).filter(|path| plausible_device(path)).take(MAX_DEVICES) {
         let properties = call(&bus, path, "org.freedesktop.DBus.Properties", "GetAll", &(DEVICE_INTERFACE,)).await
-            .and_then(|message| message.body().deserialize::<HashMap<String, OwnedValue>>().ok());
+            .and_then(|message| message.body().deserialize::<HashMap<String, OwnedVariant>>().ok());
         if properties.as_ref().is_some_and(has_local_battery_history) {
             if found.replace(path).is_some() {
                 return Readback::Multiple;
@@ -214,12 +214,12 @@ mod tests {
             assert!(!plausible_device(path));
         }
         let mut properties = HashMap::from([
-            ("Type".to_owned(), OwnedValue::from(2u32)),
-            ("PowerSupply".to_owned(), OwnedValue::from(true)),
-            ("HasHistory".to_owned(), OwnedValue::from(true)),
+            ("Type".to_owned(), OwnedVariant::from(2u32)),
+            ("PowerSupply".to_owned(), OwnedVariant::from(true)),
+            ("HasHistory".to_owned(), OwnedVariant::from(true)),
         ]);
         assert!(has_local_battery_history(&properties));
-        properties.insert("HasHistory".into(), OwnedValue::from(false));
+        properties.insert("HasHistory".into(), OwnedVariant::from(false));
         assert!(!has_local_battery_history(&properties));
     }
 

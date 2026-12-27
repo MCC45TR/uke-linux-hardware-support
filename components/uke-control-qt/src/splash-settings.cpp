@@ -59,7 +59,8 @@ bool SplashSettings::canRestart(const QString &target) const {
 void SplashSettings::run(Operation op, const QStringList &arguments) {
     operation_ = op;
     emit changed();
-    process_.start(op == Write || op == Restart ? pkexec : helper, arguments);
+    if (op == Write || op == Restart) process_.run(pkexec, arguments, 0);
+    else process_.run(helper, arguments, op == Result ? 2048 : 4096, 5000);
 }
 
 void SplashSettings::refresh() {
@@ -92,8 +93,8 @@ void SplashSettings::restart(const QString &target) {
 }
 
 void SplashSettings::finish(bool success) {
-    const auto output = process_.readAllStandardOutput();
-    process_.readAllStandardError();
+    const auto output = process_.output();
+    success = success && process_.complete();
     if (operation_ == Read || operation_ == Verify) {
         const auto values = success ? parse(output) : QVariantMap{};
         ready_ = !values.isEmpty();

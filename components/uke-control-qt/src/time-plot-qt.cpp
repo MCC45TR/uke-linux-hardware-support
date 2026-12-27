@@ -3,6 +3,7 @@
 
 #include <KLocalizedString>
 #include <QDateTime>
+#include <QEvent>
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -12,15 +13,31 @@
 #include <algorithm>
 
 namespace uq::chart {
+namespace {
+class PaletteUpdates final : public QObject {
+public:
+    explicit PaletteUpdates(QQuickPaintedItem &item) : QObject(&item) {
+        item.installEventFilter(this);
+    }
+private:
+    bool eventFilter(QObject *target, QEvent *event) override {
+        if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange)
+            static_cast<QQuickPaintedItem *>(target)->update();
+        return false;
+    }
+};
+}
+
 void configure(QQuickPaintedItem &item) {
     item.setAntialiasing(true);
+    new PaletteUpdates(item);
     item.setAcceptHoverEvents(true);
     item.setAcceptedMouseButtons(Qt::LeftButton);
 }
 
 void configure_history(QQuickPaintedItem &item) {
     item.setAntialiasing(true);
-    QObject::connect(qGuiApp, &QGuiApplication::paletteChanged, &item, [&item] { item.update(); });
+    new PaletteUpdates(item);
 }
 
 void redraw(QQuickPaintedItem &item) { item.update(); }
