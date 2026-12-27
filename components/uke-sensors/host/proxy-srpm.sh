@@ -5,14 +5,35 @@ set -euo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
 dest=$(realpath -m "${1:?output directory required}")
 srpm=referances/uke-iio-sensor-proxy-3.9-33.fc46.src.rpm
-patch=0006-native-heading-single-lease.patch
+patch=0007-route-sensor-updates-to-subscribers.patch
 sha256sum --check --strict packaging/iio-sensor-proxy/retained.sha256
 top=$(mktemp -d)
-trap 'rm -rf -- "$top"' EXIT
+staged=
+trap 'rm -rf -- "$top"; if [[ -n $staged ]]; then rm -f -- "$staged"; fi' EXIT
 mkdir -p "$top"/{SPECS,SOURCES,SRPMS} "$dest"
 rpm2cpio "$srpm" | (cd "$top/SOURCES" && cpio -idm --quiet --no-absolute-filenames --no-preserve-owner)
 spec=uke-iio-sensor-proxy.spec
 mv "$top/SOURCES/$spec" "$top/SPECS/"
-cp "patches/iio-sensor-proxy/$patch" "$top/SOURCES/"
-rpmbuild -bs --nodeps --target aarch64 --define "_topdir $top" "$top/SPECS/$spec"
-install -m644 "$top/SRPMS/"*.src.rpm "$dest/"
+prev=0006-native-heading-single-lease.patch
+cmp "patches/iio-sensor-proxy/$prev" "$top/SOURCES/$prev"
+install -m644 "patches/iio-sensor-proxy/$patch" "$top/SOURCES/"
+patch -d "$top/SPECS" -p1 --fuzz=0 --no-backup-if-mismatch -f \
+    <packaging/iio-sensor-proxy/3.9-34.spec.patch
+
+# Keep the release independent of the checkout time, permissions and hostname.
+export SOURCE_DATE_EPOCH=1798329600
+chmod 0644 "$top"/{SOURCES,SPECS}/*
+touch -d "@$SOURCE_DATE_EPOCH" "$top"/{SOURCES,SPECS}/*
+(
+    cd "$top"
+    rpmbuild -bs --nodeps --target aarch64 --define '_topdir .' \
+        --define '_buildhost uke-dev' --define 'source_date_epoch_from_changelog 0' \
+        --define 'use_source_date_epoch_as_buildtime 1' "SPECS/$spec"
+)
+rpm=uke-iio-sensor-proxy-3.9-34.fc46.src.rpm
+staged=$(mktemp "$dest/.proxy.XXXXXXXX")
+install -m644 "$top/SRPMS/$rpm" "$staged"
+if ! ln -T -- "$staged" "$dest/$rpm" 2>/dev/null; then
+    [[ -f $dest/$rpm && ! -L $dest/$rpm ]]
+    cmp "$staged" "$dest/$rpm"
+fi
