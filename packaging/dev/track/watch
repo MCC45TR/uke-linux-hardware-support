@@ -66,16 +66,21 @@ check() (
     grep -Fq 'signature, key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature
     [[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' input.rpm) == "$upstream-$evr-1" ]]
     rev=$((rev+1))
-    bash "$here/render" "$pkg" "$upstream" "$version" "$rel" "$(sha256sum input.rpm|cut -d' ' -f1)" "$rev" >next
-    bash -n next
-    [[ $mode == --submit ]] || { echo "Would build $pkg from $source"; exit 0; }
-    fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
-        jq -e '(.items|length)==1 and (.items[0].state=="succeeded" or (.items[0].state=="forked" and (.items[0].id|IN(11497641,11497642,11497658,11497659,11497663))))' >/dev/null
-    fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script' | cmp - worker
-    copr-cli edit-package-custom "$project" --name "$pkg" --webhook-rebuild on --script next \
-        --script-resultdir result --script-builddeps 'curl coreutils rpm-build cpio tar xz patch' --script-chroot fedora-rawhide-x86_64
-    fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script'|cmp - next
-    copr-cli build-package --nowait --name "$pkg" "$project" | tee receipt
+    if [[ $pkg == gstreamer1-plugins-good ]]; then
+        source "$here/gstreamer-good-update"
+        gst_submit
+    else
+        bash "$here/render" "$pkg" "$upstream" "$version" "$rel" "$(sha256sum input.rpm|cut -d' ' -f1)" "$rev" >next
+        bash -n next
+        [[ $mode == --submit ]] || { echo "Would build $pkg from $source"; exit 0; }
+        fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
+            jq -e '(.items|length)==1 and (.items[0].state=="succeeded" or (.items[0].state=="forked" and (.items[0].id|IN(11497641,11497642,11497658,11497659,11497663))))' >/dev/null
+        fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script' | cmp - worker
+        copr-cli edit-package-custom "$project" --name "$pkg" --webhook-rebuild on --script next \
+            --script-resultdir result --script-builddeps 'curl coreutils rpm-build cpio tar xz patch' --script-chroot fedora-rawhide-x86_64
+        fetch "$url" | jq -ej 'select(.auto_rebuild)|.source_dict.script'|cmp - next
+        copr-cli build-package --nowait --name "$pkg" "$project" | tee receipt
+    fi
     id=$(sed -nE 's/^Created builds: ([0-9]+)$/\1/p' receipt)
     [[ $id =~ ^[0-9]+$ ]]
     while sleep 300; do
@@ -83,10 +88,11 @@ check() (
         echo "$pkg $id $status"
         case $status in
             succeeded)
+                if [[ $pkg == gstreamer1-plugins-good ]]; then gst_pin; fi
                 echo "$evr $rev $(sha256sum next|cut -d' ' -f1)" >completed
                 mv completed "$state/$pkg.lock"
                 exit 0;;
-            failed|canceled|skipped) exit 1;;
+            failed|canceled|cancelled|skipped) exit 1;;
         esac
     done
 )
@@ -104,7 +110,7 @@ while read -r n up current revision; do
     check "$n" "$up" "$current" "$revision" &
     pids+=("$!")
 done <<'PACKAGES'
-gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 0
+gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 6
 gstreamer1-plugins-bad-free gstreamer1-plugins-bad-free 1.28.10-1.fc46 0
 uke-camera-pipewire-source pipewire 1.6.12-1.fc46 1
 uke-pipewire-playback-window pipewire 1.6.12-1.fc46 0

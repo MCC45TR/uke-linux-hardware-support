@@ -1,0 +1,75 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Prepare the existing Fedora split in an empty PC work directory.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+p=gstreamer1-plugins-good
+v=$1 rel=$2 hash=$3 revision=$4
+[[ $v =~ ^1\.28\.[0-9]+$ && $rel =~ ^[0-9]+\.fc46$ ]]
+[[ $hash =~ ^[0-9a-f]{64}$ && $revision =~ ^[0-9]+$ && $revision -ge 6 ]]
+[[ -f input.rpm && ! -L input.rpm && ! -e result ]]
+echo "$hash  input.rpm" | sha256sum -c -
+rpmkeys -Kv input.rpm >signature
+grep -Fq 'signature, key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature
+[[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' input.rpm) == "$p-$v-$rel-1" ]]
+epoch=$(rpm -qp --qf '%{BUILDTIME}' input.rpm)
+[[ $epoch =~ ^[0-9]+$ ]]
+export SOURCE_DATE_EPOCH=$epoch
+mkdir result
+rpm2cpio input.rpm | (cd result && cpio --quiet -idm --no-absolute-filenames --no-preserve-owner)
+family="$here/../../families/gstreamer-qcom"
+if [[ ! -d $family ]]; then family="$here/gstreamer-qcom"; fi
+(
+    cd "$family"
+    echo "1c6811f8aab0b367bd1e9a0327deba835a677343a362964a061a2e76ebba4de7  $p.spec" | sha256sum -c -
+    sha256sum 000*patch *.c | sha256sum | grep -q '^b9b17c9f0c594c16140d85aea06f378f0f09f04c6469bdc873e7b5dc70359649 '
+)
+spec=$p.spec
+# Stock now providing the feature or changing the recipe requires review.
+[[ $(grep -Ec '^Source[0-9]+:' result/"$spec") == 3 ]]
+if grep -Eq '^(Patch[0-9]*:|%check|%autosetup)' result/"$spec"; then exit 1; fi
+grep -Fxq 'Source1:        gstreamer-good.appdata.xml' result/"$spec"
+grep -Fxq "Release:        ${rel%%.*}%{?dist}" result/"$spec"
+grep -Fxq '%setup -q -n gst-plugins-good-%{version}' result/"$spec"
+test -f "result/gst-plugins-good-$v.tar.xz"
+install -m644 "$family"/000*patch "$family"/*.c "$here/iris-qc10c-test.c" result/
+sed -n '/^Source2:/,/^Patch3:/p' "$family/$spec" >changes
+cat >>changes <<'HEAD'
+Source4:        iris-qc10c-test.c
+Patch4:         h.patch
+Patch5:         0008-v4l2-match-iris-qc10c-input.patch
+HEAD
+for patch in 0005-v4l2-pin-iris-during-push 0006-v4l2-iris-encoder-level 0007-v4l2-iris-hlg; do
+    sed -n '/^--- a\//,$p' "$here/$patch.patch"
+done >result/h.patch
+echo '85d97b1100073096a37fd63dd0c7f6cc9e217d8a89053f43d4e5ff26b8c0aac3  result/h.patch' | sha256sum -c -
+install -m644 "$here/0008-v4l2-match-iris-qc10c-input.patch" result/
+sed -n '/^%check$/,/^%changelog$/ { /^%changelog$/!p; }' "$family/$spec" >checks
+cat >>checks <<'CHECK'
+# Link the production layout helper to the mock ioctl and real GStreamer buffers.
+%{__cc} %{optflags} -std=gnu11 -fno-lto -UNDEBUG -D_GNU_SOURCE -DGST_USE_UNSTABLE_API \
+    -DGETTEXT_PACKAGE='"gst-plugins-good"' -ffunction-sections -fdata-sections \
+    -Wl,--gc-sections -Isys/v4l2 %{SOURCE4} -o iris-qc10c-test \
+    $(pkg-config --cflags --libs gstreamer-video-1.0 gstreamer-allocators-1.0) -lm
+GST_PLUGIN_SYSTEM_PATH_1_0= GST_PLUGIN_PATH_1_0= GST_REGISTRY="$PWD/iris-registry" ./iris-qc10c-test
+
+CHECK
+sed -i "/^Release:/s/$/.$revision.uke/
+ /^Source1:/r changes
+ s/^%setup -q /%autosetup -p1 /
+ /^%changelog/e cat checks" "result/$spec"
+(
+    cd result
+    [[ $(grep -c '^%check$' "$spec") == 1 ]]
+    [[ $(grep -Ec '^Patch[0-9]+:' "$spec") == 6 ]]
+    touch -d "@$epoch" -- *
+    rpmbuild -bs --define "_topdir ." --define "_sourcedir ." --define "_srcrpmdir .." \
+        --define '_buildhost uke-dev' --define 'use_source_date_epoch_as_buildtime 1' \
+        --define 'source_date_epoch_from_changelog 0' "$spec"
+    rmdir BUILD RPMS
+)
+srpm="$p-$v-$rel.$revision.uke.src.rpm"
+rpmkeys --checksig --nosignature "$srpm"
+sha256sum "$srpm"

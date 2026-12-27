@@ -1,0 +1,152 @@
+Honor the producer layout on QC10C DMA-BUF import. Keep the crop visible and
+do not change live queues. Other devices and formats keep their current path.
+
+--- a/sys/v4l2/gstv4l2object.h
++++ b/sys/v4l2/gstv4l2object.h
+@@ -157,6 +157,7 @@
+   /* Features */
+   gboolean need_video_meta;
+   gboolean qcom_compressed;
++  gboolean iris_needs_format;
+   gboolean has_alpha_component;
+ 
+   /* only used if the device supports MPLANE
+@@ -316,6 +317,10 @@
+ 
+ gboolean     gst_v4l2_object_acquire_format (GstV4l2Object * v4l2object, GstVideoInfoDmaDrm * info);
+ 
++gboolean     gst_v4l2_object_match_iris_input (GstV4l2Object * obj,
++                                                GstBuffer * buffer,
++                                                gboolean active);
++
+ gboolean     gst_v4l2_object_setup_padding (GstV4l2Object * obj);
+ 
+ gboolean     gst_v4l2_object_decide_allocation (GstV4l2Object * v4l2object, GstQuery * query);
+--- a/sys/v4l2/gstv4l2object.c
++++ b/sys/v4l2/gstv4l2object.c
+@@ -3804,6 +3804,7 @@
+ 
+ store_info:
+   v4l2object->qcom_compressed = qcom_compressed;
++  v4l2object->iris_needs_format = FALSE;
+   GST_DEBUG_OBJECT (v4l2object->dbg_obj, "Got sizeimage %" G_GSIZE_FORMAT,
+       info->vinfo.size);
+ 
+@@ -3836,6 +3837,96 @@
+     v4l2object->duration = GST_CLOCK_TIME_NONE;
+   }
+   return TRUE;
++}
++
++/* The decoder exports two DRM planes in one UBWC allocation. The input
++ * caps describe the visible area, but Iris locates the second plane from
++ * the raw height. Negotiate that height before allocating the queues. */
++gboolean
++gst_v4l2_object_match_iris_input (GstV4l2Object * obj, GstBuffer * buffer,
++    gboolean active)
++{
++  const struct v4l2_pix_format_mplane *pix = &obj->format.fmt.pix_mp;
++  const GstVideoCropMeta *crop;
++  const GstVideoMeta *meta;
++  GstMemory *mem;
++  gsize size, offset, capacity;
++  guint32 uv, pitch, rows;
++  guint width, height;
++  struct v4l2_format fmt;
++  struct v4l2_selection sel = { 0, };
++
++  if (!obj->qcom_compressed || obj->mode != GST_V4L2_IO_DMABUF_IMPORT ||
++      obj->type != V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE ||
++      pix->pixelformat != V4L2_PIX_FMT_QC10C ||
++      strcmp ((char *) obj->vcap.driver, "iris_driver") ||
++      strcmp ((char *) obj->vcap.card, "Iris Encoder"))
++    return TRUE;
++
++  if (obj->iris_needs_format || !buffer || gst_buffer_n_memory (buffer) != 1)
++    return FALSE;
++  width = GST_V4L2_WIDTH (obj);
++  height = GST_V4L2_HEIGHT (obj);
++  mem = gst_buffer_peek_memory (buffer, 0);
++  size = gst_memory_get_sizes (mem, &offset, &capacity);
++  crop = gst_buffer_get_video_crop_meta (buffer);
++  if (!gst_is_dmabuf_memory (mem) || offset || capacity > G_MAXUINT32 ||
++      (crop && (crop->x || crop->y || crop->width != width ||
++              crop->height != height)))
++    return FALSE;
++
++  /* Without plane metadata only accept the exact negotiated allocation. */
++  meta = gst_buffer_get_video_meta (buffer);
++  if (!meta)
++    return size == pix->plane_fmt[0].sizeimage;
++
++  pitch = pix->plane_fmt[0].bytesperline;
++  if (meta->format != GST_VIDEO_FORMAT_DMA_DRM || meta->n_planes != 2 ||
++      (meta->width != width && meta->width != pix->width) ||
++      meta->height < height || meta->offset[0] ||
++      meta->stride[0] != (gint) pitch || meta->stride[1] != (gint) pitch ||
++      meta->alignment.padding_left || meta->alignment.padding_top ||
++      (guint64) meta->height + meta->alignment.padding_bottom > GST_V4L2_MAX_SIZE)
++    return FALSE;
++
++  rows = gst_v4l2_qcom_align (meta->height + meta->alignment.padding_bottom, 16);
++  if (rows == pix->height)
++    return meta->offset[1] == obj->info.vinfo.offset[1] &&
++        size >= pix->plane_fmt[0].sizeimage;
++
++  /* Never reconfigure live queues or guess the layout from the byte count. */
++  if (active || !gst_v4l2_qcom_layout (true, width, rows, pitch, size, &uv) ||
++      uv != meta->offset[1])
++    return FALSE;
++
++  fmt = obj->format;
++  fmt.fmt.pix_mp.width = width;
++  fmt.fmt.pix_mp.height = rows;
++  if (obj->ioctl (obj->video_fd, VIDIOC_S_FMT, &fmt) < 0)
++    return FALSE;
++
++  /* On a partial setup the previous format no longer describes the device.
++   * Require fresh negotiation before another buffer can be imported. */
++  obj->iris_needs_format = TRUE;
++  pix = &fmt.fmt.pix_mp;
++  if (pix->pixelformat != V4L2_PIX_FMT_QC10C || pix->num_planes != 1 ||
++      pix->width != obj->format.fmt.pix_mp.width || pix->height != rows ||
++      pix->field != V4L2_FIELD_NONE || pix->plane_fmt[0].bytesperline != pitch ||
++      pix->plane_fmt[0].sizeimage > size ||
++      !gst_v4l2_qcom_layout (true, pix->width, rows, pitch,
++          pix->plane_fmt[0].sizeimage, &uv) || uv != meta->offset[1])
++    return FALSE;
++
++  sel.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
++  sel.target = V4L2_SEL_TGT_CROP;
++  sel.r.width = width;
++  sel.r.height = height;
++  if (obj->ioctl (obj->video_fd, VIDIOC_S_SELECTION, &sel) < 0 ||
++      sel.r.left || sel.r.top || sel.r.width != width || sel.r.height != height)
++    return FALSE;
++
++  return gst_v4l2_object_save_format (obj, obj->fmtdesc, &fmt, &obj->info,
++      &obj->align);
+ }
+ 
+ static enum v4l2_field
+--- a/sys/v4l2/gstv4l2videoenc.c
++++ b/sys/v4l2/gstv4l2videoenc.c
+@@ -845,7 +845,17 @@
+   {
+     /* Ensure input internal output pool is active */
+     GstBufferPool *opool = gst_v4l2_object_get_buffer_pool (self->v4l2output);
+-    if (!gst_buffer_pool_is_active (opool)) {
++    gboolean started = gst_buffer_pool_is_active (opool);
++
++    if (!gst_v4l2_object_match_iris_input (self->v4l2output,
++            frame->input_buffer, started)) {
++      gst_object_unref (opool);
++      GST_ELEMENT_ERROR (self, STREAM, FORMAT,
++          ("Incompatible Iris compressed input layout"), (NULL));
++      ret = GST_FLOW_NOT_NEGOTIATED;
++      goto drop;
++    }
++    if (!started) {
+       GstStructure *config = gst_buffer_pool_get_config (opool);
+       guint min = MAX (self->v4l2output->min_buffers,
+           GST_V4L2_MIN_BUFFERS (self->v4l2output));

@@ -1,0 +1,49 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Offline. Supply the retained 1.28.10-1.fc46.6.uke upload and the Fedora source.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+export upload
+upload=$(realpath "$1")
+upstream=$(realpath "$2")
+hash=91822ddb3f1c028de8f4e0c2e2abd1ac2f9153c761780207f2fcf0ada40f9251
+fedora=8971252bd770d4bb1f51494c695ab4ef9b8e8065a4b2dc2dde360b395bc6d6ee
+echo "$hash  $upload" | sha256sum -c --strict -
+p=gstreamer1-plugins-good
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+cp --reflink=auto "$upstream" input.rpm
+bash "$here/gstreamer-good-srpm" 1.28.10 1.fc46 "$fedora" 6
+cmp "$upload" "$p-1.28.10-1.fc46.6.uke.src.rpm"
+render() {
+    bash "$here/render" "$p" "$p" 1.28.10 1.fc46 "$@"
+}
+reject() {
+    if "$@" > /dev/null 2>&1; then echo "Unexpected success $*" >&2; exit 1; fi
+}
+reject render "$hash" 6
+reject render "$hash" 6 ../11602132
+reject render "$hash" 5 11602132
+reject render "invalid" 6 11602132
+render "$hash" 6 11602132 >worker
+cmp worker "$here/../gstreamer-good.sh"
+bash -n worker
+mkdir mock replay mismatch
+cat >mock/curl <<'MOCK'
+#!/usr/bin/bash
+set -eu
+[[ ${@: -3:1} == https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/srpm-builds/11602132/gstreamer1-plugins-good-1.28.10-1.fc46.6.uke.src.rpm ]]
+[[ ${@: -2:1} == -o && ${@: -1} == input.rpm ]]
+cp "$upload" input.rpm
+MOCK
+chmod 700 mock/curl
+export PATH="$PWD/mock:$PATH"
+(cd replay && bash ../worker)
+diff -qr result replay/result
+render "$fedora" 6 11602132 >wrong
+(cd mismatch && reject bash ../wrong)
+[[ ! -e mismatch/result ]]
+echo "GStreamer source, replay and rejection checks passed"
