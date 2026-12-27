@@ -19,7 +19,7 @@ fetch() { curl --proto '=https' --proto-redir '=https' --max-filesize 32000000 -
 repo=(dnf5 --releasever=rawhide --forcearch=aarch64 --repo=rawhide)
 if [[ ${1:-} == --cacheonly ]]; then repo+=(--cacheonly); else repo+=(--refresh); fi
 "${repo[@]}" repoquery --arch=aarch64 --latest-limit=1 --queryformat='%{name} %{sourcerpm}\n' \
-    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers libclc22 upower >rawhide
+    gstreamer1-plugins-good gstreamer1-plugins-bad-free pipewire iio-sensor-proxy mesa-dri-drivers libclc22 upower wpa_supplicant >rawhide
 # Only the dedicated Mesa workflow submits this package. Check its record
 # against Rawhide and the latest Dev result instead of duplicating the pin.
 check_mesa() (
@@ -93,6 +93,8 @@ check() (
 mode=${1:-preview}
 pids=()
 { check_mesa || { echo 'Check the dedicated Mesa workflow and tracked inputs.' >&2; exit 1; }; } &
+pids+=("$!")
+bash "$here/../wpa_supplicant/refresh" "$mode" &
 pids+=("$!")
 bash "$here/../upower/refresh" "$mode" &
 pids+=("$!")

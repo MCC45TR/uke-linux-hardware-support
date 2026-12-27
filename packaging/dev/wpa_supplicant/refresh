@@ -1,0 +1,105 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Child of the PC-only Rawhide watcher. Never install remotely.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+state=${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch
+pkg=wpa_supplicant
+api=https://copr.fedorainfracloud.org/api_3
+mode=$1
+alert() {
+    echo "$*" >&2
+    printf '%s %s\n' "$(date -Is)" "$*" >"$state/$pkg.notice"
+    if command -v notify-send >/dev/null; then notify-send 'Uke Dev · Wi-Fi Direct' "$*" || :; fi
+}
+trap 'alert "Review wpa_supplicant source, tests or build. See uke-dev-watch.service."' ERR
+[[ $mode == preview || $mode == --submit || $mode == --cacheonly || $mode == --check ]]
+if [[ -s $state/$pkg.stock ]]; then
+    echo "Stock Fedora selected for $pkg"
+    exit 0
+fi
+read -r current revision previous <"$state/$pkg.lock"
+[[ $current =~ ^[0-9.]+-[0-9]+\.fc(45|46)$ && $revision =~ ^[1-9][0-9]*$ && $previous =~ ^[0-9]+$ ]]
+source=$(awk '$1=="wpa_supplicant" {print $2}' rawhide)
+[[ $source =~ ^wpa_supplicant-([0-9]+\.[0-9]+(\.[0-9]+)?)-([0-9]+\.fc(45|46))\.src\.rpm$ ]]
+v=${BASH_REMATCH[1]} rel=${BASH_REMATCH[3]}
+evr=$v-$rel
+if [[ $current == "$evr" ]]; then
+    echo "$pkg tracks $source ($previous)"
+    exit 0
+fi
+[[ $(rpm --eval "%{lua: print(rpm.vercmp('$evr','$current.uke$revision'))}") == 1 ]]
+fetch() { curl -fsSL --proto '=https' --proto-redir '=https' --max-time 150 --retry 2 --max-filesize 20000000 "$1"; }
+mkdir "$pkg"
+cd "$pkg"
+fetch "https://kojipkgs.fedoraproject.org/packages/$pkg/$v/$rel/data/signed/91211fce/src/$source" >input.rpm
+rpmkeys -Kv input.rpm >signature
+grep -Fq 'key fingerprint: d924b10d3e810dabdd8b56b596e7e91491211fce: OK' signature
+[[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' input.rpm) == "$pkg-$evr-1" ]]
+digest=$(sha256sum input.rpm|cut -d' ' -f1)
+mkdir stock
+rpm2cpio input.rpm | (cd stock && cpio --quiet -idm --no-preserve-owner --no-absolute-filenames)
+prep() { rpmbuild -bp --nodeps --define "_topdir $PWD/$1" --define "_sourcedir $PWD/$2" "$2/$pkg.spec"; }
+prep original stock
+tree=$(find original/BUILD -type f -path '*/wpa_supplicant/wpa_supplicant.c')
+[[ -f $tree ]]
+# Do not patch twice. Require review of any new handling on the external
+# MAC notification path before moving devices back to stock.
+if awk '/^int wpa_supplicant_update_mac_addr\(/ {inside=1}
+        inside && /p2p_.*(addr|mac)/ {found=1}
+        /^}/ {inside=0} END {exit !found}' "$tree"; then
+    alert "Check Fedora $evr for native P2P address handling before retiring the Dev overlay."
+    exit 1
+fi
+rev=$((revision+1))
+for dir in a b; do
+    mkdir "$dir"
+    (cd "$dir" && bash "$here/prepare" ../input.rpm "$rev")
+done
+srpm="$pkg-$evr.uke$rev.src.rpm"
+cmp "a/$srpm" "b/$srpm"
+prep patched a/result
+src=$(find patched/BUILD -type f -path '*/wpa_supplicant/wpa_supplicant.c')
+[[ -f $src ]]
+testfile=$PWD/a/result/owner-test.c
+(cd "${src%/wpa_supplicant/wpa_supplicant.c}" && bash "$here/check" "$testfile")
+if [[ $mode != --submit ]]; then echo "Would build $srpm"; exit 0; fi
+read -r archive <"$state/$pkg.srpm-dir"
+[[ $archive == /* && -d $archive && -O $archive && ! -L $archive ]]
+dest=$archive/$srpm
+if [[ ! -e $dest && ! -L $dest ]]; then
+    tmp=$(mktemp "$archive/.wpa_supplicant.XXXXXXXX")
+    trap 'unlink "$tmp"' EXIT
+    cp --reflink=auto -- "a/$srpm" "$tmp"
+    cmp "a/$srpm" "$tmp"
+    ln -T -- "$tmp" "$dest"
+    unlink "$tmp"
+    trap - EXIT
+fi
+[[ -f $dest && -O $dest && ! -L $dest ]]
+cmp "a/$srpm" "$dest"
+rpmkeys --checksig --nosignature "$dest"
+[[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' "$dest") == "$pkg-$evr.uke$rev-1" ]]
+sha256sum "$dest"
+fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
+    jq -e --argjson id "$previous" '.items[0] | .state=="succeeded" and .id==$id and .source_package.name=="wpa_supplicant"' >/dev/null
+fetch "$api/package?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg" |
+    jq -e '.name=="wpa_supplicant" and .source_type=="upload" and .auto_rebuild==false' >/dev/null
+copr-cli build --nowait -r fedora-rawhide-aarch64 mcc45tr/uke-linux-dev "$dest" |tee receipt
+id=$(sed -nE 's/^Created builds: ([0-9]+)$/\1/p' receipt)
+[[ $id =~ ^[1-9][0-9]*$ ]]
+while sleep 300; do
+    result=$(fetch "$api/build/$id" | jq -er --argjson id "$id" 'select(.id==$id and .ownername=="mcc45tr" and .projectname=="uke-linux-dev")|.state')
+    echo "$pkg $id $result"
+    case "$result" in
+        succeeded)
+            printf '%s %s %s\n' "$id" "$source" "$digest" >last
+            printf '%s %s %s\n' "$evr" "$rev" "$id" >completed
+            mv last "$state/$pkg.last"
+            mv completed "$state/$pkg.lock"
+            exit 0;;
+        failed|canceled|cancelled|skipped) false;;
+    esac
+done
