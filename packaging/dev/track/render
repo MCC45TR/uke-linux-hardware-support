@@ -36,7 +36,7 @@ case $pkg in
             -e '/^ \* Fri Dec 11 2026 Gwyn Ciesla/d' \
             -e "/^patch .*bad-free.spec/i sed -i 's/^ Version:        1\\\\.28\\\\.10\$/ Version:        $version/;s/^\\\\([-+]Release:        \\\\)1%/\\\\1${rel%%.*}%/' ../adapt.patch" "$base"
         exit;;
-    uke-iio-sensor-proxy) [[ $upstream == iio-sensor-proxy && $version == 3.* && $patchlevel -gt 33 ]];;
+    uke-iio-sensor-proxy) [[ $upstream == iio-sensor-proxy && $version == 3.* && $patchlevel -gt 34 ]];;
     uke-camera-pipewire-source|uke-pipewire-playback-window) [[ $upstream == pipewire && $version == 1.6.* ]];;
     *) exit 64;;
 esac
@@ -57,23 +57,27 @@ else
     cat <<SCRIPT
 rpm2cpio ../input.rpm | cpio --quiet -idm --no-preserve-owner './iio-sensor-proxy-$version.tar.bz2'
 test -s iio-sensor-proxy-$version.tar.bz2
-test "\$(grep -c '^Source[0-9]\+:' $pkg.spec)" = 10
+test "\$(grep -c '^Source[0-9]\+:' $pkg.spec)" = 11
 grep -Fxq 'Source0: uke-iio-sensor-proxy-3.9.tar.xz' $pkg.spec
 sed -i '1,/^%changelog/{
 s/^Version: 3\.9$/Version: $version/
-s/^Release: 3[03]%/Release: $patchlevel%/
-s/3\.9-33%/$version-$patchlevel%/g
-s/0\.4\.4-30%/0.4.4-$patchlevel%/g
+s/^Release: 34%/Release: $patchlevel%/
+s/3\.9-34%/$version-$patchlevel%/g
+s/0\.4\.4-34%/0.4.4-$patchlevel%/g
 s/3\.9-24\.fc46/$version-$patchlevel.fc46/g
 s@\([^[:alnum:]_-]\)iio-sensor-proxy-3\.9@\1iio-sensor-proxy-$version@g
 s@^%setup -q\$@%setup -q -n uke-iio-sensor-proxy-3.9@
-/^Source9:/a Source10: iio-sensor-proxy-$version.tar.bz2
-/^\\/usr\\/bin\\/rpmuncompress -x /c /usr/bin/rpmuncompress -x %{SOURCE10}
+/^Source10:/a Source11: iio-sensor-proxy-$version.tar.bz2
+/^\\/usr\\/bin\\/rpmuncompress -x /c /usr/bin/rpmuncompress -x %{SOURCE11}
 }' $pkg.spec
 test "\$(grep -c '^Release: $patchlevel%' $pkg.spec)" = 3
 grep -Fxq 'Source9: 0006-native-heading-single-lease.patch' $pkg.spec
-grep -Fxq 'Source10: iio-sensor-proxy-$version.tar.bz2' $pkg.spec
-grep -Fxq '/usr/bin/rpmuncompress -x %{SOURCE10}' $pkg.spec
+grep -Fxq 'Source10: 0007-route-sensor-updates-to-subscribers.patch' $pkg.spec
+grep -Fxq '/usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE10}' $pkg.spec
+grep -Fxq 'bash src/uke-client-test.sh redhat-linux-build' $pkg.spec
+grep -Fxq 'Provides: libssc-devel = 0.4.4-$patchlevel%{?dist}' $pkg.spec
+grep -Fxq 'Source11: iio-sensor-proxy-$version.tar.bz2' $pkg.spec
+grep -Fxq '/usr/bin/rpmuncompress -x %{SOURCE11}' $pkg.spec
 grep -Fxq '%setup -q -n uke-iio-sensor-proxy-3.9' $pkg.spec
 grep -Fxq 'Requires: uke-iio-sensor-proxy%{?_isa} = $version-$patchlevel%{?dist}' $pkg.spec
 SCRIPT

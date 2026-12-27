@@ -1,12 +1,12 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: MIT
-# Offline PC check. Supply the signed 3.9-33 source from Dev build 11566726.
+# Offline PC check. Supply the signed 3.9-34 source from Dev build 11599702.
 set -euo pipefail
 umask 077
 export LC_ALL=C
 here=$(dirname "$(realpath "$0")")
 srpm=$(realpath "$1")
-sha=376bca3a17a452026f16be27f0e2a95701af720594f7ce6831164a7c742608e8
+sha=512d900139c9b555c401bb8f9fd356482ba206cba8ea3e6588eaa974efb435b2
 [[ $(sha256sum <"$srpm" | cut -d' ' -f1) == "$sha" ]]
 grep -Fxq "echo '$sha  source.rpm' | sha256sum -c -" "$here/uke-iio-sensor-proxy.base"
 tmp=$(mktemp -d)
@@ -24,14 +24,14 @@ render() {
 reject() {
     if "$@" > /dev/null 2>&1; then echo "Unexpected success: $*" >&2; exit 1; fi
 }
-reject render 3.9 33
-reject render 4.0 34
-reject render 3.invalid 34
-reject bash "$here/render" uke-iio-sensor-proxy other 3.9 1.fc46 "$hash" 34
+reject render 3.9 34
+reject render 4.0 35
+reject render 3.invalid 35
+reject bash "$here/render" uke-iio-sensor-proxy other 3.9 1.fc46 "$hash" 35
 
 spec=uke-iio-sensor-proxy.spec
 for version in 3.9 3.10; do
-    render "$version" 34 >worker
+    render "$version" 35 >worker
     bash -n worker
     [[ $(wc -c <worker) -le 4096 ]]
     cp -r origin result
@@ -41,7 +41,7 @@ for version in 3.9 3.10; do
         cmp "$in/iio-sensor-proxy-3.9.tar.bz2" result/iio-sensor-proxy-3.9.tar.bz2
         # Replay only patch application. Keep the native ARM64 %prep guard.
         tar -xjf result/iio-sensor-proxy-3.9.tar.bz2
-        for patch in "$in"/000{1,2}-*.patch result/000{3,4,5,6}-*.patch; do
+        for patch in "$in"/000{1,2}-*.patch result/000{3,4,5,6,7}-*.patch; do
             patch -d iio-sensor-proxy-3.9 -p1 --batch --forward --fuzz=0 <"$patch"
         done
     else
@@ -51,24 +51,32 @@ for version in 3.9 3.10; do
     fi
     rpmspec --target aarch64 --define 'dist .fc46' -q --qf '%{name} %{version}-%{release}\n' "result/$spec" >packages
     diff -u - packages <<EOF
-uke-iio-sensor-proxy $version-34.fc46
-uke-iio-sensor-proxy-docs $version-34.fc46
-uke-libssc-devel 0.4.4-34.fc46
+uke-iio-sensor-proxy $version-35.fc46
+uke-iio-sensor-proxy-docs $version-35.fc46
+uke-libssc-devel 0.4.4-35.fc46
 EOF
     grep -Fxq "%license work/iio-sensor-proxy/iio-sensor-proxy-$version/COPYING" "result/$spec"
     grep -Fxq 'Source1: uke-libssc-0.4.4-26.fc46.aarch64.rpm' "result/$spec"
     grep -Fxq 'Source9: 0006-native-heading-single-lease.patch' "result/$spec"
-    grep -Fxq "Source10: iio-sensor-proxy-$version.tar.bz2" "result/$spec"
-    grep -Fxq "Requires: uke-iio-sensor-proxy%{?_isa} = $version-34%{?dist}" "result/$spec"
-    grep -Fxq 'Provides: libssc-devel = 0.4.4-34%{?dist}' "result/$spec"
+    grep -Fxq 'Source10: 0007-route-sensor-updates-to-subscribers.patch' "result/$spec"
+    grep -Fxq '/usr/bin/rpmuncompress -x %{SOURCE11}' "result/$spec"
+    grep -Fxq 'bash src/uke-client-test.sh redhat-linux-build' "result/$spec"
+    grep -Fxq "Source11: iio-sensor-proxy-$version.tar.bz2" "result/$spec"
+    grep -Fxq "Requires: uke-iio-sensor-proxy%{?_isa} = $version-35%{?dist}" "result/$spec"
+    grep -Fxq 'Provides: libssc-devel = 0.4.4-35%{?dist}' "result/$spec"
     mv result "replay-$version"
 done
-# Never overwrite a newly added source or silently drop the heading patch.
+# Never overwrite a newly added source or silently drop either runtime patch.
 cp "origin/$spec" .
-echo 'Source10: unexpected' >>"$spec"
+echo 'Source11: unexpected' >>"$spec"
 reject bash -euo pipefail adapt
 sed 's/native-heading-single-lease/unknown/' "origin/$spec" >"$spec"
 reject bash -euo pipefail adapt
+
+for term in route-sensor-updates-to-subscribers uke-client-test.sh SOURCE10; do
+    sed "s/$term/unknown/" "origin/$spec" >"$spec"
+    reject bash -euo pipefail adapt
+done
 
 mesa='mesa-26.3.3-1.fc46.src.rpm'
 clc=libclc22-22.1.8-6.fc46.src.rpm
