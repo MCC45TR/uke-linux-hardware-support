@@ -1,0 +1,30 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+umask 077
+app=$(realpath "$1")
+export HOME="$(mktemp -d)"
+trap 'find "$HOME" -xdev -depth -delete' EXIT
+"$app" --version |grep -Fx 'OpenAuto 1.1.1+git.aa90412'
+decline() {
+    code=0
+    "$app" --check-identity 2>/dev/null || code=$?
+    test "$code" = 78
+}
+decline
+mkdir -pm700 "$HOME/.config/openauto"; cd "$HOME/.config/openauto"
+# Short-lived local test inputs. No device, USB, radio or desktop is opened.
+openssl req -x509 -newkey rsa:3072 -noenc -days 1 -subj /CN=localhost -keyout headunit.key -out headunit.crt 2>/dev/null
+decline
+cp headunit.crt phone-ca.crt
+"$app" --check-identity
+chmod 644 headunit.key
+decline
+chmod 600 headunit.key
+mv headunit.key original
+ln -s original headunit.key
+decline
+unlink headunit.key
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out headunit.key 2>/dev/null
+decline
+echo 'Identity checks passed'

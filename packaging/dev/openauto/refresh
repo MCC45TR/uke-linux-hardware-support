@@ -1,0 +1,37 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Run in the existing twice-daily Dev source watcher. A change of either
+# protocol implementation needs a credential and compatibility review.
+set -euo pipefail
+state=${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch
+[[ ! -s $state/openauto.stock ]] || exit 0
+[[ ${1:-} != --cacheonly ]] || exit 0
+report() {
+    printf '%s %s\n' "$(date -Is)" "$1" >"$state/openauto.notice"
+    echo "$1" >&2
+    if command -v notify-send >/dev/null; then notify-send 'Uke Dev · OpenAuto' "$1" || :; fi
+}
+trap 'report "OpenAuto source or build verification failed. See uke-dev-watch.service."' ERR
+fetch() { curl --proto '=https' --proto-redir '=https' --retry 2 --max-filesize 500000 --max-time 45 -fsSL "$1"; }
+if grep -qE '^(openauto|aasdk) ' rawhide; then
+    report "Review Fedora compatibility and retirement of the OpenAuto overlay."
+fi
+failed=0
+for repo in openauto aasdk; do
+    case $repo in
+        openauto) pinned=aa90412bf93b5a5078495ea85ac9270c6297d369 ;;
+        aasdk) pinned=046b3b381595509d0939fa84b14a90978f46ff63 ;;
+    esac
+    tip=$(fetch "https://api.github.com/repos/f1xpl/$repo/commits/development" | jq -er '.sha|select(test("^[a-f0-9]{40}$"))')
+    if [[ $tip != "$pinned" ]]; then
+        report "Review the updated $repo source at $tip before a new OpenAuto build."
+        failed=1
+    fi
+done
+status=$(fetch 'https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=openauto&limit=1&order=id&order_type=DESC' |
+    jq -er '.items[0] | select(.ownername=="mcc45tr" and .projectname=="uke-linux-dev" and .source_package.name=="openauto") | .state')
+case $status in
+    succeeded|running|pending|starting|waiting|importing) ;;
+    *) report "Check the latest OpenAuto Dev build ($status)."; failed=1 ;;
+esac
+exit "$failed"

@@ -1,0 +1,41 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+find aasdk/{include,src} openauto/{include,src} -type f \( -name '*.hpp' -o -name '*.cpp' \) -print0 |
+xargs -0 sed -i -E '
+ s/boost::asio::io_service::work work\(ioService\)/auto work = boost::asio::make_work_guard(ioService)/g
+ s/boost::asio::io_service/boost::asio::io_context/g
+ s/\.get_io_service\(\)/.context()/g
+ s/boost::asio::ip::address::from_string/boost::asio::ip::make_address/g
+ s/(self->strand_|[a-zA-Z]*[Ss]trand_)\.dispatch\(/boost::asio::dispatch(\1, /g
+ s/strand_\.wrap\(/boost::asio::bind_executor(strand_, /g
+ s/(ioService_|strand_)->(dispatch|post)\(/boost::asio::\2(*\1, /g
+'
+# Use the system OpenSSL provider and process lifetime. The legacy global
+# teardown is inappropriate when another thread still uses libcrypto.
+sed -i '/SSLWrapper::~SSLWrapper()/,/^}/c SSLWrapper::~SSLWrapper() = default;' aasdk/src/Transport/SSLWrapper.cpp
+find aasdk/include openauto/include -name '*.hpp' -exec grep -l 'boost::noncopyable' {} + | xargs -r sed -i '/^#pragma once/a #include <boost/noncopyable.hpp>'
+sed -i 's/, LIBUSB_HOTPLUG_NO_FLAGS,/, static_cast<libusb_hotplug_flag>(LIBUSB_HOTPLUG_NO_FLAGS),/' aasdk/src/USB/USBHub.cpp
+sed -i 's/boost::asio::deadline_timer/boost::asio::steady_timer/' openauto/include/f1x/openauto/autoapp/Service/Pinger.hpp
+sed -i 's/expires_from_now(boost::posix_time::milliseconds/expires_after(std::chrono::milliseconds/' openauto/src/autoapp/Service/Pinger.cpp
+sed -i -E 's/const RtAudioError\&/const std::exception\&/; s/dac_->(openStream|startStream|stopStream)\((.*)\);/if (dac_->\1(\2) != RTAUDIO_NO_ERROR) throw std::runtime_error(dac_->getErrorText());/' openauto/src/autoapp/Projection/RtAudioOutput.cpp
+sed -i '/void onAVChannelStartIndication/i\    void onAVChannelStopIndication(const aasdk::proto::messages::AVChannelStopIndication\&) override { channel_->receive(this->shared_from_this()); }' openauto/include/f1x/openauto/autoapp/Service/VideoService.hpp
+sed -i 's/VideoResolution::_480p/VideoResolution::_1080p/g' openauto/src/autoapp/Configuration/Configuration.cpp
+sed -i '/const static std::string cCertificate;/d; /const static std::string cPrivateKey;/d' aasdk/include/f1x/aasdk/Messenger/Cryptor.hpp
+sed -i '1i #include <identity.hpp>
+s/readCertificate(cCertificate)/readCertificate(openauto_identity::identity.certificate)/
+s/readPrivateKey(cPrivateKey)/readPrivateKey(openauto_identity::identity.key)/' aasdk/src/Messenger/Cryptor.cpp
+install -m644 identity.hpp aasdk/include/identity.hpp
+sed -i '1i #include <identity.hpp>
+/^    libusb_context\* usbContext;/i\    if (argc == 2 \&\& std::string(argv[1]) == "--version") { std::puts("OpenAuto 1.1.1+git.aa90412"); return 0; }\n    const bool check = argc == 2 \&\& std::string(argv[1]) == "--check-identity";\n    if (argc != 1 \&\& !check) return 64;\n    if (!openauto_identity::identity.load()) {\n        std::fputs("An authorized head unit certificate and key are required in ~/.config/openauto.\\n", stderr);\n        return 78;\n    }\n    if (check) return 0;
+ /auto result = qApplication.exec();/a\    ioService.stop();\n    libusb_interrupt_event_handler(usbContext);
+' openauto/src/autoapp/autoapp.cpp
+# Use an explicitly provisioned peer trust anchor. Never ship the upstream
+# demo identity or override Fedora's crypto policy.
+sed -i 's/SSL_VERIFY_NONE/SSL_VERIFY_PEER/
+s/    return SSL_CTX_new(method);/    SSL_CTX *ctx = SSL_CTX_new(method);\n    if (ctx \&\& SSL_CTX_load_verify_locations(ctx, "phone-ca.crt", nullptr) != 1) {\n        SSL_CTX_free(ctx);\n        return nullptr;\n    }\n    return ctx;/' aasdk/src/Transport/SSLWrapper.cpp
+# Limit AOA mode queries to re-enumerated accessories and devices offering
+# a phone transfer interface. Do not probe an attached keyboard, hub or disk.
+sed -i '/^int USBWrapper::open(libusb_device \*dev, DeviceHandle\& dev_handle)/,+1{
+/^{/r usb.inc
+}' aasdk/src/USB/USBWrapper.cpp
