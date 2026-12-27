@@ -312,3 +312,26 @@ Chrome process and Iris device activity in each window independently.
 A rejected WebCodecs configuration remains unavailable even when the
 native VA test passes. Keep the separate YouTube playback checks for
 real presentation, HDR output and network stalls.
+
+## Comparing whole-device energy
+
+Use `energy-window.mjs` on the PC. Supply two observations of the same
+verified workload on one boot, including the expected and completed frame
+counts, drop and stall counts, and monotonic begin and end times in seconds.
+The sample format is exercised in `energy-window.test.mjs`. Use signed
+battery current in microamps, positive into the pack, and pack voltage in
+microvolts. A USB contract or adapter rating cannot replace battery samples.
+
+The comparison requires 30 seconds or more per interval, no external supply,
+negative battery current, samples bracketing the interval and no gap over two
+seconds. Keep the source, profile, display, brightness and settings constant.
+The initial readings must agree within three percentage points of charge,
+one degree Celsius of battery temperature and five degrees Celsius of video
+and GPU temperature. The measured frame rate must be within 1% of 60 fps.
+These are measurement filters. Existing device thermal and charging limits
+remain in effect.
+
+The result integrates whole-device power with linear interpolation at both
+ends and reports watts, joules and millijoules per frame. Keep repeated
+trials and their spread. A single comparison cannot establish a power budget
+or isolate the video engine's consumption.
