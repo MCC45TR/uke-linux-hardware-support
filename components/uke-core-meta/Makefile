@@ -9,6 +9,7 @@ validate:
 	bash -n packaging/prepare-uhd-p010.sh
 	bash -n packaging/prepare-chrome-cast.sh
 	bash -n packaging/prepare-iris-capture.sh
+	bash -n packaging/prepare-iris-packets.sh
 	jq -e '.schema_version == 1 and .device == "uke" and .soc == "SM7675" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '.device == "uke" and .hardware_tested == false and .boot_tested == false' src/profile.json >/dev/null
 	! grep -Eq '^(Requires|Recommends):.*(python|pypy|libpython|nabu)' packaging/*.spec
@@ -40,3 +41,7 @@ chrome-cast-srpm: validate
 .PHONY: iris-capture-srpm
 iris-capture-srpm: validate
 	bash packaging/prepare-iris-capture.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"
+
+.PHONY: iris-packets-srpm
+iris-packets-srpm: validate
+	bash packaging/prepare-iris-packets.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"

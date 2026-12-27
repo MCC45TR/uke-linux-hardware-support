@@ -13,8 +13,8 @@ P010 surface use the encoder DMA-BUF. A later export first synchronizes
 and migrates that storage to a shareable allocation. PRIME imports and
 explicit display and VPP requests keep their existing cache modes. VP9
 slices share their read-only storage until submission. A writable remap
-preserves the pending picture. The compressed V4L2 queues still transfer
-the packet bytes to keep VA and device buffer lifetimes independent.
+preserves the pending picture. The compressed decoder input still uses
+the V4L2 bitstream queue.
 
 Core Meta 1.14.0 extends direct VP9 capture to compatible 3840×2160 AVC
 and HEVC outputs, including HEVC surfaces with 2176 coded rows. The
@@ -22,6 +22,13 @@ driver checks decode order, layout and completion before returning the
 picture. A persistent output with an incompatible initial layout keeps
 the copy path. This change does not alter Chrome's encoder profiles,
 the display colour mode or the system power profile.
+
+Core Meta 1.15.0 can expose each completed 4K AVC or HEVC packet directly
+from an exported Iris buffer. Up to two coded segments may hold a slot
+across VA remaps or encoder shutdown. The driver copies packets when the
+queue needs those slots, export is unavailable or copy mode is requested.
+Tightly pitched NV12 inputs with different chroma offsets transfer only
+the visible rows in each plane.
 
 ### Google Chrome stable
 

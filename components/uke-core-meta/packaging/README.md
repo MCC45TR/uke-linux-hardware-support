@@ -37,6 +37,8 @@ with `journalctl -u uke-kernel-retention.service`.
 
 ## Core Meta 1.12.0 video update
 
+For historical builds, use the video tests from revision `9a4aeae2`.
+
 Use the signed Fedora Rawhide AArch64 source RPM from
 [Dev build 11600728](https://copr.fedorainfracloud.org/coprs/build/11600728/).
 The input must match Core Meta 1.11.2 exactly. The optional RPM_KEYDB
@@ -81,3 +83,18 @@ make -C components/uke-core-meta iris-capture-srpm \
 The existing VA driver handles eligible 4K AVC and HEVC output buffers.
 The build checks use memory-backed queues and require no display or camera.
 The desktop launcher and Chrome policy controls are unchanged.
+
+## Iris encoder packets in Core Meta 1.15.0
+
+Use the signed Rawhide AArch64 source RPM from
+[Dev build 11601700](https://copr.fedorainfracloud.org/coprs/build/11601700/).
+The RPM database must trust the Dev signing key.
+
+```sh
+make -C components/uke-core-meta iris-packets-srpm \
+    BASE_SRPM="$PWD/uke-core-meta-1.14.0-1.fc46.src.rpm" \
+    RPM_KEYDB="$trusted_db" outdir="$out"
+```
+
+The existing Core Meta driver shares compatible coded buffers for 4K
+AVC and HEVC. Its queue and upload checks run without video hardware.

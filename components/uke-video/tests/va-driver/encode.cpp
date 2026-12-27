@@ -3,6 +3,9 @@
 struct Fixture {
     unsigned pitch = 0, frames = 0, copies = 0, starts = 0, ends = 0;
     unsigned stops = 0, length = 0, qindex = 0, rates = 0;
+    int packet[4] = {-1, -1, -1, -1};
+    bool queued[4] = {};
+    unsigned packet_reads = 0;
     ino_t source = 0;
     bool input = false, result = false, mapping = false;
     bool fault = false;
@@ -49,6 +52,13 @@ extern "C" int ioctl(int fd, unsigned long request, ...) noexcept {
         ++state.stops;
         return 0;
     }
+    if (request == VIDIOC_EXPBUF) {
+        auto &e = *static_cast<v4l2_exportbuffer *>(arg);
+        assert(e.type == capture && e.index < 4 && e.flags == (O_CLOEXEC | O_RDWR));
+        assert(!e.plane && state.packet[e.index] == -1);
+        e.fd = state.packet[e.index] = backing(block);
+        return 0;
+    }
     if (request == VIDIOC_S_SELECTION || request == VIDIOC_S_CTRL || request == VIDIOC_S_PARM ||
         request == VIDIOC_REQBUFS || request == VIDIOC_STREAMON)
         return 0;
@@ -79,8 +89,12 @@ extern "C" int ioctl(int fd, unsigned long request, ...) noexcept {
         } else {
             // Reuse overwrites CAPTURE immediately. A VA reader must still
             // see the previous segment after this point.
+            assert(q.type == capture && q.index < 4 && !state.queued[q.index]);
+            state.queued[q.index] = true;
+            const int target = state.packet[q.index];
             uint8_t overwrite = 0;
-            assert(pwrite(fd, &overwrite, 1, block * q.index + 9) == 1);
+            assert(pwrite(target < 0 ? fd : target, &overwrite, 1,
+                          (target < 0 ? block * q.index : 0) + 9) == 1);
         }
         return 0;
     }
@@ -92,14 +106,20 @@ extern "C" int ioctl(int fd, unsigned long request, ...) noexcept {
     }
     if (q.type == capture && state.result) {
         state.result = false;
-        q.index = 0;
+        // Rotate the returned index so a fixed pointer cannot pass.
+        q.index = state.frames % 4;
+        assert(state.queued[q.index]);
+        state.queued[q.index] = false;
         q.timestamp = state.timestamp;
         if (state.fault)
             q.flags = V4L2_BUF_FLAG_ERROR;
         plane.data_offset = 9;
         plane.bytesused = plane.data_offset + state.length;
         const std::vector<uint8_t> bytes(state.length, uint8_t(state.frames));
-        assert(pwrite(fd, bytes.data(), bytes.size(), plane.data_offset) == ssize_t(bytes.size()));
+        const int target = state.packet[q.index];
+        assert(pwrite(target < 0 ? fd : target, bytes.data(), bytes.size(),
+                      (target < 0 ? block * q.index : 0) + plane.data_offset) ==
+               ssize_t(bytes.size()));
         return 0;
     }
     errno = EAGAIN;
@@ -210,17 +230,33 @@ static void encode(const char *so, bool ten, unsigned count, unsigned pool, bool
         auto bytes = static_cast<uint8_t *>(segment->buf);
         assert(std::all_of(bytes, bytes + state.length,
                            [](uint8_t b) { return b == uint8_t(state.frames); }));
+        if (std::getenv("UKE_TEST_CODED_CAPTURE") && !force) {
+            const auto slot = state.frames % 4;
+            assert(!state.queued[slot] && state.packet[slot] >= 0);
+            // Prove the mapped VA payload aliases this exact slot and offset.
+            // This is a simulated memfd fixture, never real VPU memory.
+            uint8_t marker = uint8_t(state.frames ^ 0xff);
+            assert(pwrite(state.packet[slot], &marker, 1, state.length + 8) == 1);
+            assert(bytes[state.length - 1] == marker);
+            ++state.packet_reads;
+        }
         OK(v.vaUnmapBuffer(ctx, coded));
         OK(v.vaSyncSurface(ctx, surf));
     }
-    assert(state.frames == count && state.rates == 2 && state.starts == state.ends);
+    assert(state.frames == count && state.rates == 2);
+    if (std::getenv("UKE_TEST_CODED_CAPTURE"))
+        assert(state.packet_reads == (force || fault || overflow ? 0 : count));
     for (auto p : params)
         OK(v.vaDestroyBuffer(ctx, p));
     OK(v.vaDestroyBuffer(ctx, coded));
     OK(v.vaDestroyContext(ctx, id));
     OK(v.vaDestroySurfaces(ctx, ids.data(), ids.size()));
     OK(v.vaDestroyConfig(ctx, config));
-    assert(state.stops == 2);
+    assert(state.stops == 2 && state.starts == state.ends);
+    for (int fd : state.packet)
+        assert(fd < 0 || (fcntl(fd, F_GETFD) == -1 && errno == EBADF));
+    if (state.packet_reads)
+        printf("direct coded packet aliases=%u\n", state.packet_reads);
     auto expected = force ? count : !legacy ? 0u : std::min(2 * pool, count);
     printf("%s pool=%u frames=%u mode=%s direct=%u staged=%u starts=%u ends=%u WC=%u coherent=%u\n",
            ten ? "P010" : "NV12", pool, count,
