@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.111.0
+Version:        1.111.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -33,6 +33,7 @@ BuildRequires:  pam-devel
 BuildRequires:  pkgconfig(pwquality)
 BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  /usr/bin/dbus-daemon
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/default)
 BuildRequires:  crate(chrono)
@@ -400,6 +401,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.111.1-1
+- Reconnect lift and reading posture when the sensor service restarts.
+- Leave the power saver refresh service running when sensors change.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.111.0-1
 - Add selected Miracast sources and 1080p60 projection controls.
 

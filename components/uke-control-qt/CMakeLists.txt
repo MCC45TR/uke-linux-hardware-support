@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(uke-control-qt VERSION 1.111.0 LANGUAGES CXX)
+project(uke-control-qt VERSION 1.111.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -331,6 +331,16 @@ endif()
 
 add_executable(motion-screen src/motion-screen.cpp)
 target_link_libraries(motion-screen PRIVATE Qt6::Core Qt6::DBus)
+if(BUILD_TESTING)
+  find_program(DBUS_DAEMON_EXECUTABLE dbus-daemon REQUIRED)
+  add_executable(uke-motion-owner-tests tests/motion-owner.cpp)
+  target_link_libraries(uke-motion-owner-tests PRIVATE Qt6::Test Qt6::DBus)
+  target_compile_definitions(uke-motion-owner-tests PRIVATE DBUS_DAEMON="${DBUS_DAEMON_EXECUTABLE}"
+    MOTION_HELPER="$<TARGET_FILE:motion-screen>")
+  add_dependencies(uke-motion-owner-tests motion-screen)
+  add_test(NAME qt-motion-owner COMMAND uke-motion-owner-tests)
+  set_tests_properties(qt-motion-owner PROPERTIES TIMEOUT 45)
+endif()
 install(TARGETS motion-screen DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/uke-control-qt)
 install(FILES data/uke-motion-screen.service DESTINATION lib/systemd/user)
 

@@ -171,15 +171,40 @@ class MotionScreen final : public QObject {
     Q_OBJECT
     QDBusConnection system = QDBusConnection::systemBus(), session = QDBusConnection::sessionBus();
     QElapsedTimer clock;
-    QTimer settle, expiry;
+    QTimer settle, expiry, reclaim;
     QDBusServiceWatcher owners;
     State motion;
     bool lift, hold;
     uint cookie = 0;
-    QString powerOwner;
+    QString powerOwner, sensorOwner;
 
     QString tilt() const {
-        return propertyOf(sensor, sensorPath, sensor, "AccelerometerTilt").toString();
+        if (sensorOwner.isEmpty()) return {};
+        return propertyOf(sensorOwner, sensorPath, sensor, "AccelerometerTilt").toString();
+    }
+    bool claim() {
+        auto *bus = system.interface();
+        if (!bus) return false;
+        auto owner = bus->serviceOwner(sensor).value();
+        if (owner.isEmpty()) {
+            if (!bus->startService(sensor).isValid()) return false;
+            owner = bus->serviceOwner(sensor).value();
+        }
+        if (owner.isEmpty() || request(system, owner, sensorPath, sensor, "ClaimAccelerometer").type() != QDBusMessage::ReplyMessage)
+            return false;
+        sensorOwner = owner;
+        reclaim.stop();
+        sample(tilt());
+        return true;
+    }
+    void sensorChanged(const QString &, const QString &previous, const QString &current) {
+        // Auto-activation may queue a name change for the owner that already
+        // answered our claim. Never claim it twice or reuse the old posture.
+        if (current == sensorOwner || (!sensorOwner.isEmpty() && previous != sensorOwner)) return;
+        sensorOwner.clear();
+        reset();
+        if (current.isEmpty()) reclaim.start();
+        else if (!claim()) QCoreApplication::exit(1);
     }
     void release() {
         settle.stop();
@@ -227,8 +252,10 @@ class MotionScreen final : public QObject {
         expiry.start(State::holdMs);
     }
 private slots:
-    void properties(const QString &iface, const QVariantMap &changed, const QStringList &invalid) {
+    void properties(const QString &iface, const QVariantMap &changed, const QStringList &invalid,
+                    const QDBusMessage &message) {
         if (iface == sensor) {
+            if (sensorOwner.isEmpty() || message.service() != sensorOwner) return;
             if (invalid.contains("AccelerometerTilt") || changed.contains("HasAccelerometer")) {
                 reset();
             } else if (changed.contains("AccelerometerTilt")) {
@@ -246,25 +273,27 @@ public:
         expiry.setSingleShot(true);
         connect(&settle, &QTimer::timeout, this, &MotionScreen::confirm);
         connect(&expiry, &QTimer::timeout, this, &MotionScreen::release);
-        owners.setConnection(system);
-        owners.addWatchedService(sensor);
-        connect(&owners, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] {
-            reset();
-            QCoreApplication::exit(1);
-        });
     }
     bool start() {
-        if (request(system, sensor, sensorPath, sensor, "ClaimAccelerometer").type() != QDBusMessage::ReplyMessage)
-            return false;
-        if (!system.connect(sensor, sensorPath, props, "PropertiesChanged", this, SLOT(properties(QString,QVariantMap,QStringList))) ||
-            !system.connect(login, manager, props, "PropertiesChanged", this, SLOT(properties(QString,QVariantMap,QStringList))) ||
-            !system.connect(login, manager + "/seat/seat0", props, "PropertiesChanged", this, SLOT(properties(QString,QVariantMap,QStringList))) ||
+        // Allow normal D-Bus activation after the same delay as RestartSec
+        // if the proxy did not come back on its own.
+        reclaim.setSingleShot(true);
+        reclaim.setInterval(30000);
+        connect(&reclaim, &QTimer::timeout, this, [this] {
+            if (sensorOwner.isEmpty() && !claim()) QCoreApplication::exit(1);
+        });
+        owners.setConnection(system);
+        connect(&owners, &QDBusServiceWatcher::serviceOwnerChanged, this, &MotionScreen::sensorChanged);
+        owners.addWatchedService(sensor);
+        const auto changed = SLOT(properties(QString,QVariantMap,QStringList,QDBusMessage));
+        if (!system.connect(sensor, sensorPath, props, "PropertiesChanged", this, changed) ||
+            !system.connect(login, manager, props, "PropertiesChanged", this, changed) ||
+            !system.connect(login, manager + "/seat/seat0", props, "PropertiesChanged", this, changed) ||
             !system.connect(login, manager, login + ".Manager", "PrepareForSleep", this, SLOT(sleeping(bool))) ||
             !session.connect("org.freedesktop.ScreenSaver", {}, "org.freedesktop.ScreenSaver", "ActiveChanged", this, SLOT(lockChanged(bool))))
             return false;
         clock.start();
-        sample(tilt());
-        return true;
+        return claim();
     }
 };
 

@@ -115,6 +115,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.111.1",
+      "date": "2026-12-27",
+      "summary": "Motion settings after a sensor restart",
+      "changes": [
+        "Lift to wake and reading posture resume as soon as the sensor service returns.",
+        "The Power Saver refresh rate setting stays active during a sensor restart."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.111.0",
       "date": "2026-12-27",
       "summary": "Wireless display sharing",
