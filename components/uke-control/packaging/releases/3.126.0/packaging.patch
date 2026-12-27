@@ -1,0 +1,43 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -26,5 +26,5 @@
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.125.2
++%global uke_control_version 3.126.0
+ Name: uke-control
+ Version: %{uke_control_version}
+@@ -715,4 +715,5 @@
+ Source10000: control-maintenance.patch
+ Source10001: adb-in.patch
++Source10002: projection.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+@@ -1759,4 +1760,5 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10000})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10001})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10002})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+@@ -2677,5 +2679,7 @@
+ install -Dm644 "$usb_src/80-uke-usb-session.preset" %{buildroot}%{_presetdir}/80-uke-usb-session.preset
+ bash %{_builddir}/ukectl/packaging/plymouth/install.sh "%{buildroot}"
++install -Dm644 %{_builddir}/ukectl/packaging/projection/uke-miracast-visible.service %{buildroot}%{_unitdir}/uke-miracast-visible.service
+ %check
++(cd %{_builddir}/ukectl && cargo test --offline --target-dir target --bin ukectl-cli projection::)
+ (
+ cd %{_builddir}/ukectl
+@@ -6013,4 +6017,5 @@
+ %{_presetdir}/80-uke-usb-session.preset
+ /usr/bin/ukectl
++%{_unitdir}/uke-miracast-visible.service
+ %{_unitdir}/uke-background.slice
+ %{_userunitdir}/uke-background.slice
+@@ -6158,4 +6163,7 @@
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.126.0-1
++- Add local wireless projection status, source selection and Android Auto commands.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.125.2-1
+ - Keep the next ADB header readable after aligned USB downloads.

@@ -7,6 +7,22 @@ and terminal interface in the `uke-control` RPM. The `ukectl` and
 to open the terminal interface. The GTK and Qt applications use the
 backend's versioned command protocol.
 
+Use `ukectl projection status --json` to check installed wireless display
+helpers and the tablet’s 1080p60 receiver mode. Select the outgoing
+resolution in Uke Control’s wireless display settings. In a Wayland
+session, run `ukectl projection sources` and pass
+the numeric ID at the end of the selected source path to
+`ukectl projection receive ID`. Press Ctrl+C to release the group.
+`ukectl projection android-auto` opens the optional OpenAuto receiver.
+These actions need Uke Control Qt 1.111.0 or later.
+
+For phones that first need to find a display, run `ukectl projection visible`
+from the active desktop. Approve the temporary system service when prompted.
+It announces the tablet for 45 seconds and lists discovered sources.
+Use `ukectl projection receive ID` to select a trusted source. Visibility
+alone never accepts a connection. An existing Wi-Fi Display advertisement
+takes precedence.
+
 Use `ukectl channel status` to inspect enabled repositories. Channel commands
 accept `stable` and `dev`. Existing unstable selections resolve to Dev.
 Testing retirement requires the signed migration package. Do not change

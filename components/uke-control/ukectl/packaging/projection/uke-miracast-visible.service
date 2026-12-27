@@ -1,0 +1,27 @@
+[Unit]
+Description=Advertise the Uke Miracast receiver for 45 seconds
+After=NetworkManager.service wpa_supplicant.service
+Requisite=NetworkManager.service wpa_supplicant.service
+ConditionFileIsExecutable=/usr/libexec/uke-control-qt/miracast-session
+
+[Service]
+Type=exec
+RuntimeDirectory=uke-miracast-visible
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStartPre=/usr/bin/ukectl projection --publish-sink
+ExecStart=/usr/bin/sleep 45
+ExecStopPost=/usr/bin/ukectl projection --withdraw-sink
+TimeoutStartSec=12
+TimeoutStopSec=12
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
