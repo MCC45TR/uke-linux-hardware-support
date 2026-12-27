@@ -11,6 +11,8 @@ The [Dev source workflow](../../dev/track/gstreamer-good-srpm) uses Fedora Rawhi
 
 The [Dev patches](../../dev/track) also preserve decoder DMA-BUF lifetime during handoff, negotiate encoder levels, and check Iris HLG support. An Iris encoder importing QC10C requires a single DMA-BUF with matching pitch, chroma offset and crop. The encoder can negotiate a larger coded height before it allocates its queues. A layout change on active queues requires renegotiation.
 
+Since `1.28.10-1.fc46.7.uke`, Iris can retain explicit `bt2100-pq` or `bt2100-hlg` tags from parsed VP9 profile 2 streams when the capture queue leaves the color description unspecified. This applies to 10-bit 4:2:0 on P010 and QC10C. The decoder leaves untagged streams and existing driver color descriptions unchanged.
+
 ## Updates and return to Fedora
 
 The existing PC watcher tracks signed Fedora inputs. Configure its archive directory with a single absolute path to `copr-rpms` in `${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch/gstreamer1-plugins-good.srpm-dir`. Keep the family files here or in `track/gstreamer-qcom` beside the installed watcher. The worker replays the verified upload. The PC prepares each new version independently from Fedora. An unexpected package split, archive conflict, source mismatch or failed build stops the update and reports a failure through the watcher service.

@@ -110,7 +110,7 @@ while read -r n up current revision; do
     check "$n" "$up" "$current" "$revision" &
     pids+=("$!")
 done <<'PACKAGES'
-gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 6
+gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 7
 gstreamer1-plugins-bad-free gstreamer1-plugins-bad-free 1.28.10-1.fc46 0
 uke-camera-pipewire-source pipewire 1.6.12-1.fc46 1
 uke-pipewire-playback-window pipewire 1.6.12-1.fc46 0
