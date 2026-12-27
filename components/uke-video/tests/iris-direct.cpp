@@ -58,4 +58,22 @@ int main() {
     assert(!DirectLayout{}.capture(3840, 2176, 0, 0));
     exercise(DirectLayout::nv12(), 3840, 12533760, 25067520);
     exercise(DirectLayout::p010(), 7680, 25067520, 12533760);
+    // A 2176-line coded HEVC surface is a distinct contract even though
+    // both it and a 2160-line display surface have the same UV offset.
+    for (bool ten : {false, true}) {
+        auto shown = ten ? DirectLayout::p010() : DirectLayout::nv12();
+        auto coded = DirectLayout::h26x(2176, ten);
+        Picture p;
+        p.stride = ten ? 7680 : 3840;
+        p.size = p.stride * 2176 * 3 / 2;
+        assert(shown.target(p) && !coded.target(p));
+        assert(DirectLayout::h26x(2160, ten).target(p));
+        assert(coded.capture(3840, 2176, p.stride, p.size));
+        p.height = 2176;
+        assert(coded.target(p) && !shown.target(p));
+        ++p.size;
+        assert(!coded.target(p));
+        for (unsigned h : {0u, 1080u, 2159u, 2161u, 2175u, 2177u, 4096u})
+            assert(!DirectLayout::h26x(h, ten).valid());
+    }
 }
