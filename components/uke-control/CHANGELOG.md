@@ -1,5 +1,12 @@
 # Uke Control changes
 
+## 3.130.0 — 2026-12-27
+
+Preview advertised high refresh rates on a DisplayPort monitor and
+encode 1080p240 NV12 video with Iris. Measure the Wi-Fi link during
+a transfer, route a player to multiple Bluetooth receivers and prepare
+a private LE Audio broadcast configuration.
+
 ## 3.129.1 — 2026-12-27
 
 Limit how long audio recovery can wait at login. Skip recovery if the saved

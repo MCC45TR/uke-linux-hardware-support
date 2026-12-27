@@ -1,0 +1,1031 @@
+--- a/src/refresh.rs
++++ b/src/refresh.rs
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
++pub mod external;
++
+ use crate::{boot, media_signals::{self, Signals}, plasma, process, state};
+ use serde::{Deserialize, Serialize};
+ use serde_json::{json, Value};
+--- a/src/audio_monitor.rs
++++ b/src/audio_monitor.rs
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
++pub mod share;
++
+ use crate::media_signals::Signals;
+ use gstreamer as gst;
+ use gst::prelude::*;
+--- a/src/iris_record.rs
++++ b/src/iris_record.rs
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
++pub mod high_rate;
++
+ use crate::{media_output::Recording, media_screen::ScreenSession, media_signals::Signals, state};
+ use gstreamer as gst;
+ use gst::prelude::*;
+--- a/src/wifi.rs
++++ b/src/wifi.rs
+@@ -1,5 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
++pub mod peak;
++
+ use crate::process;
+ use std::path::Path;
+ use std::process::Command;
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -19,6 +19,16 @@
+     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
+ 
+ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
++    if let [group, action, rest @ ..] = words.as_slice() {
++        let handler: Option<fn(&[OsString]) -> Result<u8, String>> = match (group.to_str(), action.to_str()) {
++            (Some("display"), Some("external")) => Some(refresh::external::command),
++            (Some("video"), Some("iris-240")) => Some(iris_record::high_rate::command),
++            (Some("wifi"), Some("peak")) => Some(ukectl::wifi::peak::command),
++            (Some("audio"), Some("share")) => Some(audio_monitor::share::command),
++            _ => None,
++        };
++        if let Some(run) = handler { return run(rest).map_err(|e| (e, false, 1)); }
++    }
+     if words.first().is_some_and(|word| word == "mobile") && !matches!(words.get(1).and_then(|s| s.to_str()), Some("--help" | "-h")) {
+         return ukectl::mobile::run(&words[1..]).map_err(|err| (err, false, 1));
+     }
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -12,7 +12,7 @@
+     ("tui","Bilingual native terminal interface with guided parameters", "tui [--language tr|en] [--read-only] [--no-color] [--start CATEGORY|ACTION] [--fixture FILE]\n\nOpen the built-in interface in an interactive UTF-8 terminal. F1 opens full help.\nRun as the session user; privileged actions authorize only their validated command.\nFixture mode executes no commands. Read-only mode also disables receipt writes."),
+     ("actions","Shared frontend catalog and validated plans (metadata only)", "actions\nactions describe ID\nactions plan ID KEY=VALUE...\n\nUse --json for versioned bilingual metadata and exact argv plans.\nThese commands do not query hardware, execute plans or authorize changes."),
+     ("status","Device overview", "status"),
+-    ("wifi","Create a concurrent Wi-Fi hotspot profile for NetworkManager", "wifi hotspot-profile STATION AP_INTERFACE SSID\n\nExports a WPA3-SAE NetworkManager keyfile for a separate AP interface on the station channel.\nImport the keyfile and provide the password interactively at activation. The export does not activate an interface.\nThe kernel and NetworkManager check channel and beacon compatibility at activation."),
++    ("wifi","Create a concurrent Wi-Fi hotspot profile for NetworkManager", "wifi peak INTERFACE [trial]\nwifi hotspot-profile STATION AP_INTERFACE SSID\n\nExports a WPA3-SAE NetworkManager keyfile for a separate AP interface on the station channel.\nImport the keyfile and provide the password interactively at activation. The export does not activate an interface.\nThe kernel and NetworkManager check channel and beacon compatibility at activation."),
+     ("microphone","Internal array status and saved channel preference", "microphone status|list\nmicrophone select auto|uke-amic1|uke-amic3|uke-amic4|uke-amic5\nmicrophone processing status\n\nManual selection affects new implicit mono/stereo streams. Explicit targets and raw four-channel capture remain available.\nAutomatic camera/orientation profiles and audio effects require separate qualification."),
+     ("overview","Read-only component snapshots and private snapshot files", "overview [battery|charge|display|usb|desktop|hardware|sensors|audio|camera|nfc|sleep|storage|updates|recovery|workload]\noverview save FILE [COMPONENT]\noverview --fixture FILE\n\nSnapshots separate observations from physical acceptance. Fixture mode performs no queries."),
+     ("capabilities","Discover the versioned read-only interface", "capabilities\n\nStatic command metadata does not qualify hardware controls."),
+@@ -36,9 +36,9 @@
+     ("cec","HDMI-CEC status and TV control", "cec status /dev/cecN\ncec power-status /dev/cecN\ncec tv-name /dev/cecN\ncec audio-status /dev/cecN\ncec source-status /dev/cecN\ncec wake /dev/cecN\ncec active-source /dev/cecN\ncec standby /dev/cecN\n\nUse an adapter with a configured playback role and a valid HDMI route. power-status and tv-name query the TV. audio-status reads mute and volume from the HDMI audio system. A null volume means the receiver reported it as unknown. source-status reads the active source reported on the bus. Active-source announces this adapter as the source. Wake, active-source and standby report message delivery."),
+     ("cdc","Manual USB serial export", "cdc on|off [--persistent]"),
+     ("ethernet","Ethernet capabilities, link profiles and runtime power", "ethernet status IFACE\nethernet profile IFACE auto|1000-full|100-full|10-full\nethernet autosuspend IFACE SECONDS"),
+-    ("display","Display stream, lane profiles and VRR minimum", "display keep-windows-inside [status|on|off] [--json]\ndisplay cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay plan [8|10] [--without CONNECTOR_ID ...]\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay scanout [status]\ndisplay scanout set on|off\ndisplay scanout retention on|off\ndisplay scanout session status|enable|restore\ndisplay scanout color accuracy|efficiency [--output NAME]\ndisplay scanout scale 2.5|8/3\ndisplay sensor\nsensors features [NAME on|off|samples] [--json]\nbattery firmware GROUP [--json]\ndisplay fade [status|set WAKE_MS SLEEP_MS|reset] [--json]\ndisplay content-refresh idle|restore\ndisplay content-refresh [--input-grace SECONDS] play FILE...\ndisplay content-refresh [--input-grace SECONDS] follow SOCKET [SOCKET...]  (up to four private Fedora mpv sockets)\n\nEach --without omits a connector ID from the budget calculation. IDs are listed in the current display plan.\n\nIf several players are fullscreen on the internal display, the uniquely focused player selects the cadence. Pausing it releases its video cadence. With input grace, the original refresh rate stays active during input and video cadence resumes after 1 to 120 quiet seconds. Requires Wayland idle notification version 2.\n\nScanout kernel settings apply at the next boot. The Plasma user profile applies when KWin next starts. Video presentation depends on the application and compositor.\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
+-    ("video","Iris recording, SDR conversion and USB webcam", "video iris-record NEW_FILE.mkv [--codec h264|hevc] [--camera CAMERA_ID] [--audio-source PIPEWIRE_SERIAL] [--rtp-port PORT | --ts-port PORT] [--rotate 0|90|180|270] [--mirror horizontal|vertical|both] [--cyclic-refresh FRAMES] [--temporal-layers COUNT] [--layer-control-fd FD]\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv|NEW_OUTPUT.webm\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv --iris-h264 BITRATE_KBPS\nvideo usb-webcam GADGET /dev/videoN (--test-pattern | --camera CAMERA_ID | --screen)\n\nChoose an output or window through the desktop portal, or use cam -l to find a camera ID for 720p SDR capture. For audio, pass the object.serial of the chosen PipeWire source from wpctl inspect SOURCE_ID. The default is H.264. Use --codec hevc for 8-bit HEVC Main SDR recording. --rtp-port streams the selected codec on 127.0.0.1 with RTP payload type 96 and a 90000 Hz clock. --ts-port sends the same encoded video and selected Opus audio on udp://127.0.0.1:PORT while writing the MKV. Use --cyclic-refresh with a positive number of frames to refresh the Iris picture gradually. HEVC supports 2 to 6 initial temporal layers and live count requests through an inherited pipe. Tone mapping uses Fedora ffmpeg-free for local 10-bit BT.2020 PQ or HLG video. MKV copies audio and WebM encodes Opus. The --iris-h264 option uses the hardware encoder for MKV. The webcam uses an already bound 320×240 YUY2 5 fps UVC profile. --screen opens the desktop sharing dialog to select one monitor or window. Ctrl-C stops the session."),
+-    ("audio","Monitor a selected PipeWire source on a selected sink", "audio monitor SOURCE_SERIAL SINK_SERIAL [--latency-ms 5..100] [--gain-percent 0..100]\n\nUse wpctl status and wpctl inspect ID to find each node's object.serial. Defaults request 20 ms graph latency at 25% of the input sample amplitude. Ctrl-C stops monitoring."),
++    ("display","Display stream, lane profiles and VRR minimum", "display external list | DP-N WIDTHxHEIGHT@HZ\ndisplay keep-windows-inside [status|on|off] [--json]\ndisplay cvt-rb3 WIDTH HEIGHT HZ [VBLANK_US [EXTRA_HBLANK]]\ndisplay bits\ndisplay profiles\ndisplay plan [8|10] [--without CONNECTOR_ID ...]\ndisplay profile usb3-display|display4\ndisplay lane-limit 1|2|4\ndisplay compression [auto|on|off]\ndisplay vrr-min [status|configured]\ndisplay vrr-min set HZ\ndisplay scanout [status]\ndisplay scanout set on|off\ndisplay scanout retention on|off\ndisplay scanout session status|enable|restore\ndisplay scanout color accuracy|efficiency [--output NAME]\ndisplay scanout scale 2.5|8/3\ndisplay sensor\nsensors features [NAME on|off|samples] [--json]\nbattery firmware GROUP [--json]\ndisplay fade [status|set WAKE_MS SLEEP_MS|reset] [--json]\ndisplay content-refresh idle|restore\ndisplay content-refresh [--input-grace SECONDS] play FILE...\ndisplay content-refresh [--input-grace SECONDS] follow SOCKET [SOCKET...]  (up to four private Fedora mpv sockets)\n\nEach --without omits a connector ID from the budget calculation. IDs are listed in the current display plan.\n\nIf several players are fullscreen on the internal display, the uniquely focused player selects the cadence. Pausing it releases its video cadence. With input grace, the original refresh rate stays active during input and video cadence resumes after 1 to 120 quiet seconds. Requires Wayland idle notification version 2.\n\nScanout kernel settings apply at the next boot. The Plasma user profile applies when KWin next starts. Video presentation depends on the application and compositor.\n\nCompression auto requires driver interface 2. Live requests are handled by DRM; policy readback is not physical validation."),
++    ("video","Iris recording, SDR conversion and USB webcam", "video iris-240 INPUT.nv12 NEW.mkv [h264|hevc]\nvideo iris-record NEW_FILE.mkv [--codec h264|hevc] [--camera CAMERA_ID] [--audio-source PIPEWIRE_SERIAL] [--rtp-port PORT | --ts-port PORT] [--rotate 0|90|180|270] [--mirror horizontal|vertical|both] [--cyclic-refresh FRAMES] [--temporal-layers COUNT] [--layer-control-fd FD]\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv|NEW_OUTPUT.webm\nvideo hdr-to-sdr INPUT NEW_OUTPUT.mkv --iris-h264 BITRATE_KBPS\nvideo usb-webcam GADGET /dev/videoN (--test-pattern | --camera CAMERA_ID | --screen)\n\nChoose an output or window through the desktop portal, or use cam -l to find a camera ID for 720p SDR capture. For audio, pass the object.serial of the chosen PipeWire source from wpctl inspect SOURCE_ID. The default is H.264. Use --codec hevc for 8-bit HEVC Main SDR recording. --rtp-port streams the selected codec on 127.0.0.1 with RTP payload type 96 and a 90000 Hz clock. --ts-port sends the same encoded video and selected Opus audio on udp://127.0.0.1:PORT while writing the MKV. Use --cyclic-refresh with a positive number of frames to refresh the Iris picture gradually. HEVC supports 2 to 6 initial temporal layers and live count requests through an inherited pipe. Tone mapping uses Fedora ffmpeg-free for local 10-bit BT.2020 PQ or HLG video. MKV copies audio and WebM encodes Opus. The --iris-h264 option uses the hardware encoder for MKV. The webcam uses an already bound 320×240 YUY2 5 fps UVC profile. --screen opens the desktop sharing dialog to select one monitor or window. Ctrl-C stops the session."),
++    ("audio","Monitor a selected PipeWire source on a selected sink", "audio share list | SERIAL SERIAL [SERIAL ...] | broadcast-config NEW.conf\naudio monitor SOURCE_SERIAL SINK_SERIAL [--latency-ms 5..100] [--gain-percent 0..100]\n\nUse wpctl status and wpctl inspect ID to find each node's object.serial. Defaults request 20 ms graph latency at 25% of the input sample amplitude. Ctrl-C stops monitoring."),
+     ("desktop","Original desktop interfaces and KDE policies", "desktop status\ndesktop plasma\ndesktop rotation on|off|tablet\ndesktop brightness on|off\ndesktop brightness-curve status|dim|normal|bright|select-dim|select-normal|select-bright|queue-oss|queue-restore|cancel\n\nUse tablet to rotate the built-in display only while KWin detects tablet mode.\nUse select-dim, select-normal or select-bright to revise a pending slider choice. Curve requests apply before the next fresh Plasma session. Existing layout and other output preferences are preserved."),
+     ("hardware","Cached chipset, audio, media and input paths", "hardware status\nhardware variant --json\nhardware runtime-pm BUS DEVICE [MILLISECONDS] --json\nhardware ufs-health --json\nhardware ufs-health sample MILLISECONDS --json\n\nVariant reports recognized board, product, panel and kernel-visible UFS capacity. Runtime PM reads cached state. A 100 to 5000 millisecond sample includes residency deltas and transition evidence from the two readings. UFS health reads flash wear ranges, WriteBooster, and background operations on demand. UFS sampling compares cached error counters over 100 to 5000 milliseconds and identifies missing or decreased counters."),
+     ("firmware","Remote processor and SCMI diagnostics", "firmware status\nfirmware stage ZIP (experimental offline import, two confirmations, no flash)\nfirmware cdsp-probe\n\ncdsp-probe queries the running Uke CDSP through FastRPC and requires root."),
+--- /dev/null
++++ b/src/refresh/external.rs
+@@ -0,0 +1,336 @@
++// SPDX-License-Identifier: MIT
++use super::{screen, token, Mode};
++use crate::{boot, media_signals::Signals, state};
++use serde_json::Value;
++use std::ffi::OsString;
++use std::io::{self, IsTerminal};
++use std::os::fd::AsRawFd;
++
++const HELP: &str = "Usage: ukectl display external list | DP-N WIDTHxHEIGHT@HZ\nChoose an advertised mode and press Enter within 15 seconds to keep it.";
++const TARGETS: &[(u32, u32, u32)] = &[
++    (1920, 1080, 240),
++    (2560, 1440, 120),
++    (2560, 1440, 144),
++    (2560, 1440, 165),
++    (2560, 1440, 200),
++    (2560, 1440, 240),
++    (3440, 1440, 120),
++    (3440, 1440, 144),
++    (3840, 2160, 75),
++    (3840, 2160, 90),
++    (3840, 2160, 100),
++];
++
++#[derive(Debug)]
++struct Monitor {
++    connector: String,
++    identity: Vec<u8>,
++    current: String,
++    modes: Vec<Mode>,
++}
++
++fn dp(name: &str) -> bool {
++    name.strip_prefix("DP-").is_some_and(token)
++}
++
++fn monitors(data: &Value) -> Result<Vec<Monitor>, String> {
++    let mut result = Vec::new();
++    for row in data["outputs"].as_array().ok_or("No output inventory")? {
++        let name = row["name"].as_str().unwrap_or("");
++        if !dp(name) || row["connected"] != true || row["enabled"] != true {
++            continue;
++        }
++        if result.iter().any(|m: &Monitor| m.connector == name) {
++            return Err("Duplicate DP connector".into());
++        }
++        let mut modes = Vec::new();
++        for entry in row["modes"]
++            .as_array()
++            .filter(|m| m.len() <= 4096)
++            .ok_or("Invalid mode inventory")?
++        {
++            let id = entry["id"]
++                .as_str()
++                .filter(|id| token(id))
++                .ok_or("Invalid mode ID")?;
++            if modes.iter().any(|m: &Mode| m.id == id) {
++                return Err("Duplicate mode ID".into());
++            }
++            let dim = |key: &str| {
++                entry["size"][key]
++                    .as_u64()
++                    .and_then(|v| u32::try_from(v).ok())
++                    .filter(|v| *v > 0)
++                    .ok_or("Invalid dimensions")
++            };
++            modes.push(Mode {
++                id: id.into(),
++                width: dim("width")?,
++                height: dim("height")?,
++                hz: entry["refreshRate"]
++                    .as_f64()
++                    .filter(|hz| hz.is_finite() && *hz > 0.0)
++                    .ok_or("Invalid refresh rate")?,
++            });
++        }
++        let current = row["currentModeId"]
++            .as_str()
++            .filter(|id| modes.iter().any(|m| m.id == *id))
++            .ok_or("No active mode")?;
++        let identity = row["hash"]
++            .as_str()
++            .filter(|s| !s.is_empty())
++            .or_else(|| row["edid"].as_str())
++            .unwrap_or("");
++        result.push(Monitor {
++            connector: name.into(),
++            current: current.into(),
++            identity: identity.as_bytes().to_vec(),
++            modes,
++        });
++    }
++    Ok(result)
++}
++
++fn valid_edid(bytes: &[u8]) -> bool {
++    bytes.starts_with(&[0, 255, 255, 255, 255, 255, 255, 0])
++        && bytes.len() >= 128
++        && (usize::from(bytes[126]) + 1) * 128 == bytes.len()
++        && bytes
++            .chunks_exact(128)
++            .all(|block| block.iter().fold(0u8, |a, b| a.wrapping_add(*b)) == 0)
++}
++
++// KScreen does not export EDID hashes on every backend. Match exactly one
++// active DRM connector and compare its complete EDID only in this process.
++fn identity(connector: &str) -> Option<Vec<u8>> {
++    let mut found = None;
++    let suffix = format!("-{connector}");
++    for item in std::fs::read_dir("/sys/class/drm").ok()? {
++        let path = item.ok()?.path();
++        if !path
++            .file_name()?
++            .to_str()?
++            .strip_prefix("card")
++            .and_then(|n| n.strip_suffix(&suffix))
++            .is_some_and(token)
++        {
++            continue;
++        }
++        if state::read_bounded(&path.join("status"), 32).ok()? != b"connected\n" {
++            continue;
++        }
++        let bytes = state::read_bounded(&path.join("edid"), 32769).ok()?;
++        if !valid_edid(&bytes) || found.is_some() {
++            return None;
++        }
++        found = Some(bytes);
++    }
++    found
++}
++
++fn inventory() -> Result<Vec<Monitor>, String> {
++    let data = state::strict_json(&screen(&["-j"])?, 32).map_err(|_| "Invalid KScreen reply")?;
++    let mut list = monitors(&data)?;
++    for item in &mut list {
++        if item.identity.is_empty() {
++            item.identity = identity(&item.connector).unwrap_or_default();
++        }
++    }
++    Ok(list)
++}
++
++fn profile(mode: &Mode) -> Option<String> {
++    TARGETS
++        .iter()
++        .find(|&&(w, h, hz)| {
++            mode.width == w && mode.height == h && (mode.hz - f64::from(hz)).abs() <= 0.5
++        })
++        .map(|(w, h, hz)| format!("{w}x{h}@{hz}"))
++}
++
++impl Monitor {
++    fn requested(&self, name: &str) -> Result<&Mode, String> {
++        self.modes
++            .iter()
++            .filter(|m| profile(m).as_deref() == Some(name))
++            .min_by(|a, b| {
++                (a.hz - a.hz.round())
++                    .abs()
++                    .total_cmp(&(b.hz - b.hz.round()).abs())
++            })
++            .ok_or_else(|| "This display does not offer that refresh rate".into())
++    }
++
++    fn matches(&self, now: &Self, mode: &Mode) -> bool {
++        self.connector == now.connector
++            && !self.identity.is_empty()
++            && self.identity == now.identity
++            && now.current == mode.id
++            && now.modes.contains(mode)
++    }
++
++    fn active(&self, mode: &Mode) -> Result<bool, String> {
++        Ok(inventory()?.iter().any(|now| self.matches(now, mode)))
++    }
++
++    fn apply(&self, mode: &Mode) -> Result<(), String> {
++        screen(&[&format!("output.{}.mode.{}", self.connector, mode.id)])?;
++        if !self.active(mode)? {
++            return Err("KScreen could not confirm the requested mode".into());
++        }
++        Ok(())
++    }
++}
++
++fn confirm(signals: &Signals) -> bool {
++    eprintln!("Press Enter within 15 seconds to keep this mode. Any other response restores the previous mode.");
++    let mut fds = [0, signals.fd.as_raw_fd()].map(|fd| libc::pollfd {
++        fd,
++        events: libc::POLLIN,
++        revents: 0,
++    });
++    let mut byte = 0u8;
++    unsafe {
++        libc::poll(fds.as_mut_ptr(), 2, 15000) == 1
++            && fds[0].revents == libc::POLLIN
++            && libc::read(0, (&mut byte as *mut u8).cast(), 1) == 1
++            && byte == b'\n'
++    }
++}
++
++pub fn command(args: &[OsString]) -> Result<u8, String> {
++    if matches!(args, [a] if a == "--help" || a == "-h") {
++        println!("{HELP}");
++        return Ok(0);
++    }
++    if unsafe { libc::geteuid() } == 0 {
++        return Err("Use the desktop account".into());
++    }
++    boot::require_board()?;
++    match args {
++        [a] if a == "list" => {
++            let outputs = inventory()?;
++            if outputs.is_empty() {
++                println!("No active DisplayPort monitor");
++            }
++            for output in outputs {
++                let mut names: Vec<_> = output.modes.iter().filter_map(profile).collect();
++                names.sort();
++                names.dedup();
++                println!(
++                    "{} {}",
++                    output.connector,
++                    if names.is_empty() {
++                        "no matching modes".into()
++                    } else {
++                        names.join(" ")
++                    }
++                );
++            }
++        }
++        [name, target] if name.to_str().is_some_and(dp) && io::stdin().is_terminal() => {
++            let signals = Signals::with_hangup(true)?;
++            let monitor = inventory()?
++                .into_iter()
++                .find(|m| name.to_str() == Some(&m.connector))
++                .ok_or("No active DP monitor")?;
++            let before = monitor
++                .modes
++                .iter()
++                .find(|m| m.id == monitor.current)
++                .ok_or("Unknown active mode")?;
++            let want = monitor.requested(target.to_str().ok_or(HELP)?)?;
++            if want == before {
++                return Ok(0);
++            }
++            if !monitor.active(before)? {
++                return Err("Monitor changed or no stable monitor identity".into());
++            }
++            let applied = monitor.apply(want);
++            if applied.is_ok() && confirm(&signals) && monitor.active(want).unwrap_or(false) {
++                return Ok(0);
++            }
++            if monitor.active(want)? {
++                monitor
++                    .apply(before)
++                    .map_err(|e| format!("Could not restore the previous mode: {e}"))?;
++            } else if !monitor.active(before)? {
++                return Err(
++                    "Monitor or mode changed. Check the active output in Display Settings".into(),
++                );
++            }
++            applied?;
++            return Err("Previous mode restored".into());
++        }
++        _ => return Err(HELP.into()),
++    }
++    Ok(0)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use serde_json::json;
++
++    fn sample() -> Value {
++        json!({"outputs":[{"name":"DSI-1","enabled":true,"connected":true},
++            {"name":"DP-1","currentModeId":"1","hash":"monitor-a","connected":true,"enabled":true,"modes":[
++                {"id":"1","size":{"width":3840,"height":2160},"refreshRate":60.0},
++                {"id":"4","size":{"width":3840,"height":2160},"refreshRate":99.91},
++                {"id":"6","size":{"width":2560,"height":1440},"refreshRate":239.76}]}]})
++    }
++
++    #[test]
++    fn external_rejects_partial_or_corrupt_edid() {
++        let mut raw = vec![0; 128];
++        raw[1..7].fill(255);
++        raw[127] = 6;
++        assert!(valid_edid(&raw));
++        assert!(!valid_edid(&raw[..127]));
++        raw[12] = 1;
++        assert!(!valid_edid(&raw));
++        raw[126] = 1;
++        raw[127] = 4;
++        assert!(!valid_edid(&raw));
++        raw.extend([0; 128]);
++        assert!(valid_edid(&raw));
++    }
++
++    #[test]
++    fn external_modes_are_rounded_only_for_advertised_rates() {
++        let list = monitors(&sample()).unwrap();
++        assert_eq!(list.len(), 1);
++        assert_eq!(list[0].requested("3840x2160@100").unwrap().id, "4");
++        assert_eq!(list[0].requested("2560x1440@240").unwrap().id, "6");
++        assert!(list[0].requested("3840x2160@90").is_err());
++        assert!(list[0].requested("3840x2160@120").is_err());
++        for &(w, h, hz) in TARGETS {
++            assert_eq!(
++                profile(&Mode {
++                    id: "5".into(),
++                    width: w,
++                    height: h,
++                    hz: hz.into()
++                }),
++                Some(format!("{w}x{h}@{hz}"))
++            );
++        }
++    }
++
++    #[test]
++    fn external_does_not_restore_over_hotplug_or_user_change() {
++        let mut list = monitors(&sample()).unwrap();
++        let old = monitors(&sample()).unwrap().pop().unwrap();
++        assert!(old.matches(&list[0], &old.modes[0]));
++        list[0].identity = b"monitor-b".to_vec();
++        assert!(!old.matches(&list[0], &old.modes[0]));
++        assert!(!old.matches(&old, &old.modes[2]));
++        let mut data = sample();
++        data["outputs"][1]["modes"][1]["id"] = json!("1");
++        assert!(monitors(&data).is_err());
++        for bad in ["DSI-1", "DP-1.mode.0", "HDMI-A-1", "DP-1-2"] {
++            assert!(!dp(bad));
++        }
++    }
++}
+--- /dev/null
++++ b/src/iris_record/high_rate.rs
+@@ -0,0 +1,161 @@
++// SPDX-License-Identifier: MIT
++use super::{check_encoder, gst, Pipeline, Recording, Signals, VideoCodec, FILE_OUTPUT};
++use gst::prelude::*;
++use std::ffi::OsString;
++use std::fs::OpenOptions;
++use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
++use std::path::Path;
++use std::sync::{
++    atomic::{AtomicU64, Ordering},
++    Arc,
++};
++use std::time::{Duration, Instant};
++
++const HELP: &str = "Usage: ukectl video iris-240 INPUT.nv12 NEW.mkv [h264|hevc]\nInput must contain complete, tightly packed 1920x1080 NV12 frames at 240 fps.";
++const BYTES: u64 = 1920 * 1080 * 3 / 2;
++const INPUT: &str = "fdsrc name=source blocksize=3110400 ! rawvideoparse format=nv12 width=1920 height=1080 framerate=240/1 ! queue max-size-buffers=3 max-size-bytes=0 max-size-time=0";
++
++fn frames(bytes: u64) -> Result<u64, String> {
++    if bytes == 0 || bytes % BYTES != 0 {
++        return Err("Input must contain whole NV12 frames".into());
++    }
++    Ok(bytes / BYTES)
++}
++
++fn description(codec: VideoCodec) -> String {
++    let profile = match codec {
++        VideoCodec::H264 => "baseline,level=(string)5.2",
++        VideoCodec::Hevc => "main,level=(string)5.1",
++    };
++    format!("{INPUT} ! {} name=encoder output-io-mode=mmap capture-io-mode=mmap \
++        extra-controls=\"controls,video_bitrate=(int)18000000,video_peak_bitrate=(int)28000000,video_b_frames=(int)0\" \
++        ! {},profile={profile} ! {} name=parser ! {},alignment=au ! {FILE_OUTPUT}",
++        codec.encoder(), codec.media_type(), codec.parser(), codec.media_type())
++}
++
++fn encode(input: &Path, destination: &Path, codec: VideoCodec) -> Result<(), String> {
++    if unsafe { libc::geteuid() } == 0 {
++        return Err("Use your regular desktop account".into());
++    }
++    crate::boot::require_board()?;
++    let file = OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++        .open(input)
++        .map_err(|_| "Cannot open local NV12 input")?;
++    let metadata = file.metadata().map_err(|_| "Cannot inspect input")?;
++    if !metadata.is_file() {
++        return Err("Select a regular NV12 file".into());
++    }
++    let expected = frames(metadata.len())?;
++    let signals = Signals::with_hangup(true)?;
++    gst::init().map_err(|e| e.to_string())?;
++    codec.check_plugins()?;
++    let out = Recording::open(destination, ".uke-iris240.XXXXXX")?;
++    let pipeline = Pipeline(
++        gst::parse::launch(&description(codec))
++            .map_err(|e| e.to_string())?
++            .downcast::<gst::Pipeline>()
++            .map_err(|_| "No Iris pipeline")?,
++    );
++    let get = |name| pipeline.0.by_name(name).ok_or("Missing GStreamer element");
++    check_encoder(&get("encoder")?)?;
++    get("source")?.set_property("fd", file.as_raw_fd());
++    get("record")?.set_property("fd", out.file.as_raw_fd());
++    let pad = get("parser")?
++        .static_pad("src")
++        .ok_or("No video parser output")?;
++    let count = Arc::new(AtomicU64::new(0));
++    let total = count.clone();
++    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
++        if info
++            .buffer()
++            .is_some_and(|b| b.size() > 0 && b.pts().is_some())
++        {
++            total.fetch_add(1, Ordering::Relaxed);
++        }
++        gst::PadProbeReturn::Ok
++    })
++    .ok_or("Cannot verify encoded frames")?;
++    let bus = pipeline.0.bus().ok_or("No encoder status bus")?;
++    let start = Instant::now();
++    pipeline
++        .0
++        .set_state(gst::State::Playing)
++        .map_err(|_| "Cannot start the Iris encoder")?;
++    let mut progress = (0, start);
++    loop {
++        if signals.requested() {
++            return Err("Encoding interrupted".into());
++        }
++        let current = count.load(Ordering::Relaxed);
++        if progress.0 != current {
++            progress = (current, Instant::now());
++        }
++        if progress.1.elapsed() > Duration::from_secs(15) {
++            return Err("Iris stopped producing frames".into());
++        }
++        if let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(250)) {
++            match msg.view() {
++                gst::MessageView::Eos(_) => break,
++                gst::MessageView::Error(e) => {
++                    return Err(format!("Iris encoding failed: {}", e.error()))
++                }
++                _ => (),
++            }
++        }
++    }
++    let elapsed = start.elapsed().as_secs_f64();
++    let caps = pad.current_caps().ok_or("No output format")?;
++    let info = caps.structure(0).ok_or("Missing output format")?;
++    let actual = count.load(Ordering::Relaxed);
++    if actual != expected
++        || info.get::<i32>("width").ok() != Some(1920)
++        || info.get::<i32>("height").ok() != Some(1080)
++        || info.get::<gst::Fraction>("framerate").ok() != Some(gst::Fraction::new(240, 1))
++    {
++        return Err(format!(
++            "Iris output failed 1080p240 verification ({actual}/{expected} frames)"
++        ));
++    }
++    drop(pipeline);
++    out.publish(1024)?;
++    println!(
++        "1920x1080 at 240 fps, {actual} frames, {:.2} frames/s processed",
++        actual as f64 / elapsed
++    );
++    Ok(())
++}
++
++pub fn command(args: &[OsString]) -> Result<u8, String> {
++    if matches!(args,[a] if a == "--help" || a == "-h") {
++        println!("{HELP}");
++        return Ok(0);
++    }
++    let [src, dst, rest @ ..] = args else {
++        return Err(HELP.into());
++    };
++    let codec = match rest {
++        [] => VideoCodec::H264,
++        [name] if name == "h264" => VideoCodec::H264,
++        [name] if name == "hevc" => VideoCodec::Hevc,
++        _ => return Err(HELP.into()),
++    };
++    encode(Path::new(src), Path::new(dst), codec).map(|_| 0)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn high_rate_input_is_never_interpolated() {
++        assert_eq!(frames(746496000).unwrap(), 240);
++        assert!(frames(0).is_err() && frames(BYTES + 1).is_err());
++        for (codec, level) in [(VideoCodec::H264, "5.2"), (VideoCodec::Hevc, "5.1")] {
++            let graph = description(codec);
++            assert!(graph.contains(codec.encoder()) && graph.contains("framerate=240/1"));
++            assert!(graph.contains(&format!("level=(string){level}")));
++            assert!(!graph.contains("videorate") && !graph.contains("leaky"));
++        }
++    }
++}
+--- /dev/null
++++ b/src/wifi/peak.rs
+@@ -0,0 +1,231 @@
++// SPDX-License-Identifier: MIT
++use super::{field, run, valid_ifname, whole_mhz};
++use crate::{boot, media_signals::Signals, state};
++use std::ffi::OsString;
++use std::os::fd::AsRawFd;
++use std::path::Path;
++use std::time::{Duration, Instant};
++
++const HELP: &str = "Usage: ukectl wifi peak INTERFACE [trial]\nRead the Wi-Fi PHY rates or run a 20 second power-save trial as root. Start a local transfer separately. No rate, channel or transmit power is forced.";
++const IW: &str = "/usr/bin/iw";
++
++fn iw(dev: &str, args: &[&str]) -> Result<String, String> {
++    let mut request = vec!["dev", dev];
++    request.extend_from_slice(args);
++    run(IW, &request, 16384)
++}
++
++#[derive(Debug, PartialEq)]
++struct Association {
++    ap: String,
++    ifindex: u32,
++    phy: u32,
++    mhz: u16,
++    wide: bool,
++}
++
++fn associated(info: &str, link: &str) -> Result<Association, String> {
++    let ap = link
++        .trim_start()
++        .strip_prefix("Connected to ")
++        .and_then(|s| s.split_whitespace().next())
++        .filter(|v| v.len() == 17 && v.bytes().all(|b| b == b':' || b.is_ascii_hexdigit()))
++        .ok_or("No active station link")?;
++    let channel = field(info, "channel ").ok_or("Cannot read channel")?;
++    let frequency = field(link, "freq: ")
++        .and_then(whole_mhz)
++        .ok_or("No link frequency")?;
++    if field(info, "type ") != Some("managed") || !channel.contains(&format!("({frequency} MHz)")) {
++        return Err("Station changed during sampling".into());
++    }
++    let id = |key| {
++        field(info, key)
++            .and_then(|n| n.parse().ok())
++            .ok_or("Cannot identify Wi-Fi interface")
++    };
++    Ok(Association {
++        ap: ap.into(),
++        ifindex: id("ifindex ")?,
++        phy: id("wiphy ")?,
++        mhz: frequency,
++        wide: channel.contains("width: 160 MHz"),
++    })
++}
++
++fn rate(link: &str, key: &str) -> Option<f64> {
++    let (value, _) = field(link, key)?.split_once(" MBit/s")?;
++    value
++        .parse::<f64>()
++        .ok()
++        .filter(|r| r.is_finite() && *r >= 0.0)
++}
++
++fn transfer(link: &str, key: &str) -> Option<u64> {
++    field(link, key)?.split_once(" bytes")?.0.parse().ok()
++}
++
++fn goodput(first: &str, last: &str, key: &str, elapsed: Duration) -> Option<f64> {
++    let delta = transfer(last, key)?.checked_sub(transfer(first, key)?)?;
++    (!elapsed.is_zero()).then(|| delta as f64 * 8.0 / elapsed.as_secs_f64() / 1e6)
++}
++
++fn power_save(dev: &str) -> Result<bool, String> {
++    match iw(dev, &["get", "power_save"])?.trim() {
++        "Power save: on" => Ok(true),
++        "Power save: off" => Ok(false),
++        _ => Err("Cannot read Wi-Fi power saving".into()),
++    }
++}
++
++fn change(dev: &str, enabled: bool) -> Result<(), String> {
++    iw(
++        dev,
++        &["set", "power_save", if enabled { "on" } else { "off" }],
++    )?;
++    if power_save(dev)? != enabled {
++        return Err("Power save read-back failed".into());
++    }
++    Ok(())
++}
++
++fn sample(dev: &str, original: &Association, signals: &Signals) -> Result<(f64, f64), String> {
++    let first = iw(dev, &["link"])?;
++    if associated(&iw(dev, &["info"])?, &first)? != *original {
++        return Err("Station changed".into());
++    }
++    let start = Instant::now();
++    let mut best = (0.0_f64, 0.0_f64);
++    while start.elapsed() < Duration::from_secs(20) {
++        let link = iw(dev, &["link"])?;
++        if associated(&iw(dev, &["info"])?, &link)? != *original {
++            return Err("Association changed. Trial stopped".into());
++        }
++        best.0 = best.0.max(rate(&link, "rx bitrate: ").unwrap_or(0.0));
++        best.1 = best.1.max(rate(&link, "tx bitrate: ").unwrap_or(0.0));
++        let mut fd = libc::pollfd {
++            fd: signals.fd.as_raw_fd(),
++            events: libc::POLLIN,
++            revents: 0,
++        };
++        if unsafe { libc::poll(&mut fd, 1, 500) } != 0 {
++            return Err("Wi-Fi trial interrupted".into());
++        }
++    }
++    let last = iw(dev, &["link"])?;
++    let elapsed = start.elapsed();
++    if associated(&iw(dev, &["info"])?, &last)? != *original {
++        return Err("Station changed".into());
++    }
++    for key in ["RX: ", "TX: "] {
++        if let Some(mbps) = goodput(&first, &last, key, elapsed) {
++            println!("Mean station traffic {key}{mbps:.2} Mbit/s");
++        }
++    }
++    if best == (0.0, 0.0) {
++        return Err("No rate observations".into());
++    }
++    Ok(best)
++}
++
++pub fn command(args: &[OsString]) -> Result<u8, String> {
++    if matches!(args,[a] if a=="--help" || a=="-h") {
++        println!("{HELP}");
++        return Ok(0);
++    }
++    let [name, rest @ ..] = args else {
++        return Err(HELP.into());
++    };
++    let dev = name.to_str().filter(|s| valid_ifname(s)).ok_or(HELP)?;
++    let trial = match rest {
++        [] => false,
++        [a] if a == "trial" => true,
++        _ => return Err(HELP.into()),
++    };
++    boot::require_board()?;
++    let _lock = if trial {
++        state::require_root()?;
++        Some(state::named_lock(
++            Path::new(state::DIRECTORY),
++            "wifi-peak.lock",
++            false,
++        )?)
++    } else {
++        None
++    };
++    let link = iw(dev, &["link"])?;
++    let original = associated(&iw(dev, &["info"])?, &link)?;
++    println!("{} MHz, 160 MHz channel: {}", original.mhz, original.wide);
++    for key in ["rx bitrate: ", "tx bitrate: "] {
++        if let Some(r) = rate(&link, key) {
++            println!("{key}{r:.1} Mbit/s");
++        }
++    }
++    if !trial {
++        return Ok(0);
++    }
++    if !original.wide || !(5000..=7125).contains(&original.mhz) {
++        return Err("Use a 160 MHz Wi-Fi 6/6E access point".into());
++    }
++    let signals = Signals::with_hangup(true)?;
++    let previous = power_save(dev)?;
++    let result = (|| {
++        if previous {
++            change(dev, false)?;
++        }
++        eprintln!("Sampling link rates for 20 seconds. Use an existing local transfer.");
++        sample(dev, &original, &signals)
++    })();
++    if previous {
++        let info = iw(dev, &["info"])?;
++        if field(&info, "ifindex ").and_then(|s| s.parse().ok()) != Some(original.ifindex)
++            || field(&info, "wiphy ").and_then(|s| s.parse().ok()) != Some(original.phy)
++        {
++            return Err("Wi-Fi interface replaced. Check the active power policy".into());
++        }
++        change(dev, true).map_err(|e| format!("Failed to restore power saving: {e}"))?;
++    }
++    let (rx, tx) = result?;
++    println!(
++        "Peak RX {rx:.1} TX {tx:.1} Mbit/s PHY. Above 1921.5 Mbit/s: {}",
++        rx.max(tx) > 1921.5
++    );
++    Ok(0)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn peak_handles_6e_without_changing_hotspot_admission() {
++        let info = "ifindex 7\nwiphy 0\ntype managed\nchannel 37 (6135 MHz), width: 160 MHz, center1: 6185 MHz";
++        let link = "Connected to 02:00:00:00:00:01 (on wifi0)\n freq: 6135\n rx bitrate: 2402.0 MBit/s 160MHz HE-MCS 11 HE-NSS 2\n tx bitrate: 1921.5 MBit/s 160MHz HE-MCS 9";
++        assert!(associated(info, link).unwrap().wide);
++        assert_eq!(rate(link, "rx bitrate: "), Some(2402.0));
++        assert_eq!(rate(link, "tx bitrate: "), Some(1921.5));
++        assert!(
++            !associated(&info.replace("160 MHz", "80 MHz"), link)
++                .unwrap()
++                .wide
++        );
++        assert!(associated(&info.replace("managed", "AP"), link).is_err());
++        assert!(associated(info, &link.replace("6135", "5240")).is_err());
++        assert!(associated(info, "Not connected.").is_err());
++        assert_eq!(
++            goodput(
++                "RX: 10 bytes",
++                "RX: 250010 bytes",
++                "RX: ",
++                Duration::from_secs(2)
++            ),
++            Some(1.0)
++        );
++        assert!(goodput(
++            "RX: 30 bytes",
++            "RX: 25 bytes",
++            "RX: ",
++            Duration::from_secs(2)
++        )
++        .is_none());
++        assert!(rate("rx bitrate: inf MBit/s", "rx bitrate: ").is_none());
++    }
++}
+--- /dev/null
++++ b/src/audio_monitor/share.rs
+@@ -0,0 +1,208 @@
++// SPDX-License-Identifier: MIT
++use crate::{boot, process};
++use serde_json::{json, Value};
++use std::ffi::OsString;
++use std::fs::{self, OpenOptions};
++use std::io::{Read, Write};
++use std::os::unix::{fs::OpenOptionsExt, process::CommandExt};
++use std::path::Path;
++use std::process::Command;
++use std::time::Duration;
++
++const HELP: &str = "Usage: ukectl audio share list | SERIAL SERIAL [SERIAL ...] | broadcast-config NEW.conf\nChoose 2 to 8 connected Bluetooth outputs. Select Uke Share for the intended application. Ctrl+C removes it.\nThe optional private LC3 configuration requires a broadcast-capable BlueZ setup. Keep the generated code private.";
++
++fn sinks(graph: &Value) -> Result<Vec<u64>, String> {
++    let mut result = Vec::new();
++    for entry in graph.as_array().ok_or("Invalid PipeWire inventory")? {
++        let props = &entry["info"]["props"];
++        if entry["type"] == "PipeWire:Interface:Node"
++            && props["media.class"] == "Audio/Sink"
++            && props["node.name"]
++                .as_str()
++                .is_some_and(|n| n.starts_with("bluez_output."))
++        {
++            let id = props["object.serial"]
++                .as_u64()
++                .filter(|s| *s > 0)
++                .ok_or("Missing Bluetooth serial")?;
++            if result.contains(&id) {
++                return Err("Ambiguous Bluetooth serial".into());
++            }
++            result.push(id);
++        }
++    }
++    Ok(result)
++}
++
++fn arguments(available: &[u64], selected: &[OsString]) -> Result<String, String> {
++    if !(2..=8).contains(&selected.len()) {
++        return Err(HELP.into());
++    }
++    let mut ids = Vec::new();
++    let mut matches = String::new();
++    for word in selected {
++        let serial = word
++            .to_str()
++            .and_then(|v| v.parse::<u64>().ok())
++            .filter(|id| available.contains(id))
++            .ok_or("Choose a connected Bluetooth sink serial from 'audio share list'")?;
++        if ids.contains(&serial) {
++            return Err("Choose distinct receivers".into());
++        }
++        ids.push(serial);
++        matches.push_str(&format!(
++            " {{media.class=Audio/Sink object.serial={serial}}}"
++        ));
++    }
++    Ok(format!("{{ combine.mode=sink node.name=uke_share node.description=\"Uke Share\" \
++        combine.latency-compensate=true combine.props={{ audio.position=[ FL FR ] priority.session=0 }} \
++        stream.props={{ node.dont-reconnect=true node.dont-fallback=true }} \
++        stream.rules=[{{ matches=[{matches} ] actions={{ create-stream={{}} }} }}] }}"))
++}
++
++// Emit a private WirePlumber fragment only. Do not restart the user's session,
++// choose a default sink, or begin broadcasting from the command line.
++fn fragment(bytes: &[u8; 16]) -> String {
++    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
++    let code: String = bytes
++        .iter()
++        .map(|b| alphabet[usize::from(b & 63)] as char)
++        .collect();
++    let config = json!([{"broadcast_code":code,"encryption":true,"sync_factor":2,
++        "bis":[{"qos_preset":"24_2_1","audio_channel_allocation":1},
++               {"qos_preset":"24_2_1","audio_channel_allocation":2}]}]);
++    format!("monitor.bluez.properties = {{\n  bluez5.roles = [ a2dp_sink a2dp_source bap_sink bap_source hfp_hf hfp_ag bap_bcast_source ]\n  bluez5.bcast_source.config = {config}\n}}\n")
++}
++
++fn export(path: &Path) -> Result<(), String> {
++    if path.extension().is_none_or(|v| v != "conf") {
++        return Err(HELP.into());
++    }
++    let mut seed = [0; 16];
++    fs::File::open("/dev/urandom")
++        .and_then(|mut f| f.read_exact(&mut seed))
++        .map_err(|_| "Cannot create a private broadcast code")?;
++    let mut output = OpenOptions::new()
++        .write(true)
++        .create_new(true)
++        .mode(0o600)
++        .open(path)
++        .map_err(|_| "Choose a new private .conf file")?;
++    if output
++        .write_all(fragment(&seed).as_bytes())
++        .and_then(|_| output.sync_all())
++        .is_err()
++    {
++        let _ = fs::remove_file(path);
++        return Err("Could not save the private configuration".into());
++    }
++    println!("Private WirePlumber fragment saved. Review existing roles before placing it in wireplumber.conf.d. No stream started.");
++    Ok(())
++}
++
++pub fn command(args: &[OsString]) -> Result<u8, String> {
++    if matches!(args,[a] if a == "--help" || a == "-h") {
++        println!("{HELP}");
++        return Ok(0);
++    }
++    if unsafe { libc::geteuid() } == 0 {
++        return Err("Use the desktop account".into());
++    }
++    boot::require_board()?;
++    if let [op, path] = args {
++        if op == "broadcast-config" {
++            return export(Path::new(path)).map(|_| 0);
++        }
++    }
++    let (status, bytes) = process::capture_stdout_quiet(
++        &mut Command::new("/usr/bin/pw-dump"),
++        Duration::from_secs(4),
++        8 << 20,
++    )
++    .map_err(|_| "Cannot inspect the PipeWire session")?;
++    if !status.success() {
++        return Err("PipeWire session unavailable".into());
++    }
++    let graph: Value = serde_json::from_slice(&bytes).map_err(|_| "Invalid PipeWire graph")?;
++    let available = sinks(&graph)?;
++    if matches!(args,[a] if a=="list") {
++        if available.is_empty() {
++            println!("No Bluetooth audio output connected");
++        }
++        for entry in graph.as_array().unwrap() {
++            let p = &entry["info"]["props"];
++            if let Some(id) = p["object.serial"]
++                .as_u64()
++                .filter(|id| available.contains(id))
++            {
++                let name: String = p["node.description"]
++                    .as_str()
++                    .unwrap_or("Bluetooth")
++                    .chars()
++                    .filter(|c| !c.is_control())
++                    .take(80)
++                    .collect();
++                println!("{id}  {name}");
++            }
++        }
++        return Ok(0);
++    }
++    if graph
++        .as_array()
++        .unwrap()
++        .iter()
++        .any(|n| n["info"]["props"]["node.name"] == "uke_share")
++    {
++        return Err("Uke Share is already active".into());
++    }
++    let rules = arguments(&available, args)?;
++    eprintln!("Select Uke Share in your player. Press Ctrl+C to stop sharing.");
++    let error = Command::new("/usr/bin/pw-cli")
++        .args([
++            "-m",
++            "load-module",
++            "libpipewire-module-combine-stream",
++            &rules,
++        ])
++        .exec();
++    Err(format!("Cannot start the PipeWire audio route: {error}"))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn share_pins_only_two_explicit_bluetooth_outputs() {
++        let node = |id, name, class| {
++            json!({"type":"PipeWire:Interface:Node","info":{"props":{
++            "node.name":name,"media.class":class,"object.serial":id}}})
++        };
++        let graph = json!([
++            node(20, "bluez_output.a", "Audio/Sink"),
++            node(21, "bluez_output.b", "Audio/Sink"),
++            node(22, "alsa_output.b", "Audio/Sink"),
++            node(23, "bluez_output.c", "Audio/Source")
++        ]);
++        let ids = sinks(&graph).unwrap();
++        assert_eq!(ids, [20, 21]);
++        for invalid in ["20", "22", "23", "21}", "-1"] {
++            assert!(arguments(&ids, &["20".into(), invalid.into()]).is_err());
++        }
++        let rules = arguments(&ids, &["20".into(), "21".into()]).unwrap();
++        assert!(rules.contains("node.dont-fallback=true") && rules.contains("object.serial=21"));
++    }
++    #[test]
++    fn share_private_broadcast_uses_distinct_left_and_right_channels() {
++        let text = fragment(&[63; 16]);
++        let line = text
++            .lines()
++            .find_map(|l| l.split_once("config = "))
++            .unwrap()
++            .1;
++        let groups: Value = serde_json::from_str(line).unwrap();
++        assert_eq!(groups[0]["encryption"], true);
++        assert_eq!(groups[0]["broadcast_code"].as_str().unwrap().len(), 16);
++        assert_eq!(groups[0]["bis"][0]["audio_channel_allocation"], 1);
++        assert_eq!(groups[0]["bis"][1]["audio_channel_allocation"], 2);
++    }
++}

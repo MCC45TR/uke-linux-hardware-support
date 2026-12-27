@@ -1,0 +1,48 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.129.1
++%global uke_control_version 3.130.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -721,6 +721,7 @@
+ Source10004: mobile.patch
+ Source10005: adb-isolation.patch
+ Source10006: audio-health.patch
++Source10007: hardware-links.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1770,6 +1771,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10004})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10005})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10006})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10007})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -3232,6 +3234,9 @@
+ cargo test --offline --target-dir target --lib diagnostic_events:: -- --nocapture
+ cargo test --offline --target-dir target --lib sensors::tests:: -- --nocapture
+ cargo test --offline --target-dir target --lib refresh::tests:: -- --nocapture
++cargo test --offline --target-dir target --lib refresh::external:: -- --nocapture
++cargo test --offline --target-dir target --lib audio_monitor::share:: -- --nocapture
++cargo test --offline --target-dir target --lib wifi::peak:: -- --nocapture
+ cargo test --offline --target-dir target --lib diagnostic::tests::keeps_safe_collector_arguments_and_exact_native_reentry_points -- --exact --nocapture
+ cargo test --offline --target-dir target --lib battery::pen:: -- --nocapture
+ cargo test --offline --target-dir target --lib pen_dock:: -- --nocapture
+@@ -6181,6 +6186,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.130.0-1
++- Preview advertised DisplayPort rates and encode 1080p240 NV12 on Iris.
++- Sample Wi-Fi rates and support multiple Bluetooth audio receivers.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.129.1-1
+ - Limit audio recovery queries and validate saved profiles before restarting WirePlumber.
+ - Reject incomplete board identifiers in audio, display and video checks.

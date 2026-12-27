@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod share;
+
 use crate::media_signals::Signals;
 use gstreamer as gst;
 use gst::prelude::*;

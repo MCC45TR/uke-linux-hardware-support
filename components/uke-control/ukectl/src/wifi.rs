@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod peak;
+
 use crate::process;
 use std::path::Path;
 use std::process::Command;

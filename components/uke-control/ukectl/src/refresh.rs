@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod external;
+
 use crate::{boot, media_signals::{self, Signals}, plasma, process, state};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

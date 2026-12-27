@@ -17,6 +17,16 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+    if let [group, action, rest @ ..] = words.as_slice() {
+        let handler: Option<fn(&[OsString]) -> Result<u8, String>> = match (group.to_str(), action.to_str()) {
+            (Some("display"), Some("external")) => Some(refresh::external::command),
+            (Some("video"), Some("iris-240")) => Some(iris_record::high_rate::command),
+            (Some("wifi"), Some("peak")) => Some(ukectl::wifi::peak::command),
+            (Some("audio"), Some("share")) => Some(audio_monitor::share::command),
+            _ => None,
+        };
+        if let Some(run) = handler { return run(rest).map_err(|e| (e, false, 1)); }
+    }
     if words.first().is_some_and(|word| word == "mobile") && !matches!(words.get(1).and_then(|s| s.to_str()), Some("--help" | "-h")) {
         return ukectl::mobile::run(&words[1..]).map_err(|err| (err, false, 1));
     }
