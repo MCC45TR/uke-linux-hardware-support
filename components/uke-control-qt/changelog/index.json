@@ -13,6 +13,7 @@
         "Administrators can read 35 factory records, including the device serial number and calibration data, through a read-only kernel interface.",
         "The built-in speakers and microphone now appear in sound settings when the tablet starts without an external display.",
         "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz.",
+        "FastRPC diagnostics count normal DSP listener shutdowns separately from failed calls.",
         "Power Saver limits peak CPU speeds across all three clusters. Balanced and Performance restore the full frequency range as thermal limits allow."
       ]
     },
