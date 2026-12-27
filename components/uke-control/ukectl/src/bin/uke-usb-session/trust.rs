@@ -26,9 +26,9 @@ fn labels(hash: &str, tr: bool) -> Option<(&'static str, &'static str, &'static 
         .collect::<Vec<_>>()
         .join("\n");
     Some(if tr {
-        ("USB hata ayıklama","Güven","Reddet",format!("Bu bilgisayara güveniyor musunuz?\n\nRSA anahtarının SHA-256 parmak izi\n{digest}\n\nParmak izini bilgisayarla karşılaştırın. Güvendiğiniz bilgisayar, ADB açıkken sonraki bağlantılarda da hesabınızla komut çalıştırabilir."))
+        ("USB hata ayıklama","Güven","Reddet",format!("Bu bilgisayara güveniyor musunuz?\n\nRSA anahtarının SHA-256 parmak izi\n{digest}\n\nParmak izini bilgisayarla karşılaştırın. Güvendiğiniz bilgisayar ADB açıkken yalıtılmış bir kabukta komut çalıştırabilir. Kişisel dosyalarınız ve masaüstü oturumunuz paylaşılmaz. Bu izin sonraki bağlantılarda da geçerlidir."))
     } else {
-        ("USB debugging","Trust","Deny",format!("Trust this computer?\n\nRSA key fingerprint (SHA-256)\n{digest}\n\nCompare the fingerprint with the computer. When ADB is enabled, this computer can run commands as you on future connections too."))
+        ("USB debugging","Trust","Deny",format!("Trust this computer?\n\nRSA key fingerprint (SHA-256)\n{digest}\n\nCompare the fingerprint with the computer. When ADB is on, this computer can run commands in an isolated shell on this and future connections. Personal files and desktop services stay private."))
     })
 }
 struct Dialog {
@@ -50,6 +50,10 @@ fn show() -> Option<Dialog> {
         return None;
     }
     let state = request(vec!["mode".into()]).ok()?;
+    // A newly installed monitor can briefly see the previous broker.
+    if state["adb_isolated"].as_bool() != Some(true) {
+        return None;
+    }
     let hash = state["pending"].as_str()?.to_owned();
     let challenge = state["challenge"].as_str()?.to_owned();
     if challenge.len() != 36 || !state["attached"].as_bool()? || !state["permitted"].as_bool()? {

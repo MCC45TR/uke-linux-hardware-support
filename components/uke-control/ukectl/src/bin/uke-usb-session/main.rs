@@ -86,7 +86,7 @@ fn execute() -> Result<()> {
     if args == ["capabilities"] {
         println!(
             "{}",
-            json!({"functions":MODES.iter().map(|v|v.0).collect::<Vec<_>>(),"max_functions":4,"wireless_adb":false,"requires":"single_connection","session_access":true,"lock_policy":["continue","pause"],"availability":"validated on bind"})
+            json!({"functions":MODES.iter().map(|v|v.0).collect::<Vec<_>>(),"max_functions":4,"wireless_adb":false,"adb_isolated":true,"requires":"single_connection","session_access":true,"lock_policy":["continue","pause"],"availability":"validated on bind"})
         );
         return Ok(());
     }

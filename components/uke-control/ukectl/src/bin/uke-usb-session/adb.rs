@@ -74,6 +74,8 @@ mod tests {
 }
 
 use super::{check, denied};
+#[path = "adb_isolation.rs"]
+mod isolation;
 #[path = "reverse.rs"]
 mod reverse;
 #[path = "adb_shell.rs"]
@@ -252,20 +254,20 @@ impl<R: Read, W: Write> Link<R, W> {
     fn reply(&mut self, op: &[u8; 4], p: &[u8]) -> io::Result<()> {
         self.send(op, self.local, self.remote, p)
     }
-    fn auth(&mut self, ipc: &UnixDatagram, keys: &[Key]) -> io::Result<()> {
+    fn auth(&mut self, ipc: &UnixDatagram, keys: &[Key]) -> io::Result<Key> {
         let hello = packet(&mut self.input)?;
         check(hello.cmd == *b"CNXN" && hello.a >= 0x01000000 && hello.b >= MAX as u32)?;
         let mut signatures = vec![];
         let mut token = [0; 20];
         check(unsafe { getrandom(token.as_mut_ptr(), 20, 0) } == 20)?;
-        loop {
+        let peer = loop {
             self.send(b"AUTH", 1, 0, &token)?;
             let p = packet(&mut self.input)?;
             check(p.cmd == *b"AUTH" && p.b == 0)?;
             match p.a {
                 2 if p.data.len() == 256 && signatures.len() < 16 => {
-                    if keys.iter().any(|k| verified(k, &token, &p.data)) {
-                        break;
+                    if let Some(key) = keys.iter().find(|k| verified(k, &token, &p.data)) {
+                        break *key;
                     }
                     signatures.push(p.data);
                 }
@@ -275,11 +277,11 @@ impl<R: Read, W: Write> Link<R, W> {
                     check(signatures.iter().any(|sig| verified(&k, &token, sig)))?;
                     ipc.send(&k)?;
                     consent(ipc)?;
-                    break;
+                    break k;
                 }
                 _ => return Err(denied()),
             }
-        }
+        };
         ipc.send(b"A")?;
         let state = "device";
         let name = product();
@@ -289,7 +291,8 @@ impl<R: Read, W: Write> Link<R, W> {
             MAX as u32,
             format!("{state}::ro.product.name=uke;ro.product.model={name};ro.product.device=uke;features=shell_v2;\0")
                 .as_bytes(),
-        )
+        )?;
+        Ok(peer)
     }
     fn pump(&mut self, ack: bool) -> io::Result<()> {
         while !self.closed {
@@ -493,14 +496,18 @@ fn port(text: &str) -> io::Result<u16> {
 }
 fn command_line(cmd: &str) -> String {
     match cmd.trim() {
-        "logcat" | "exec logcat" => "exec /usr/bin/journalctl --user -f -n 100 --no-pager",
-        "dumpsys" => "exec /usr/bin/ukectl usb status --json",
-        "getprop" => "exec /usr/bin/hostnamectl",
+        "logcat"
+        | "exec logcat"
+        | "dumpsys"
+        | "screencap"
+        | "screencap -p"
+        | "screenrecord"
+        | "screenrecord /sdcard/screen.webm" => {
+            "echo 'Personal session access is disabled for USB debugging.' >&2; exit 126"
+        }
+        "getprop" => "uname -srm",
         "getprop ro.product.model" => "cat /sys/firmware/uke/product_name",
         "getprop ro.build.version.release" => "uname -r",
-        "screencap" | "screencap -p" => r#"d=$(mktemp -d) || exit 1; trap 'rm -f "$d/frame.png"; rmdir "$d"' EXIT; spectacle -b -f -o "$d/frame.png" && cat "$d/frame.png""#,
-        "screenrecord" => "exec /usr/bin/spectacle -R s",
-        "screenrecord /sdcard/screen.webm" => r#"test ! -e screen.webm && exec /usr/bin/spectacle -R s -o "$PWD/screen.webm""#,
         _ => cmd,
     }
     .to_owned()
@@ -532,9 +539,10 @@ impl Link<File, File> {
             }
         }
     }
-    fn shell(&mut self, cmd: &str) -> io::Result<()> {
+    fn shell(&mut self, home: &File, cmd: &str) -> io::Result<()> {
         shell_v2::run(
             self,
+            home,
             shell_v2::Spec {
                 command: cmd,
                 pty: cmd.is_empty(),
@@ -635,7 +643,8 @@ pub(super) fn run(
     // bytes would consume a trailing zero packet as the next header.
     // Also clear the initial IN setting on earlier native profiles.
     zlp(&link.output, false)?;
-    link.auth(&ipc, &keys)?;
+    let peer = link.auth(&ipc, &keys)?;
+    let home = isolation::workspace(&home, &peer)?;
     link.input = pollable_input(link.input)?;
     let mut reverse = reverse::Reverse::default();
     loop {
@@ -685,9 +694,9 @@ pub(super) fn run(
             ipc.send(&[b'!', kind])?;
             link.write(b"Confirm restart on the tablet.\n")
         } else if let Some(spec) = modern {
-            shell_v2::run(&mut link, spec, true)
+            shell_v2::run(&mut link, &home, spec, true)
         } else if let Some(command) = shell {
-            link.shell(command)
+            link.shell(&home, command)
         } else if let Some(port) = tcp {
             let Ok(stream) = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
             else {
@@ -763,7 +772,9 @@ mod rx_tests {
     fn rejects_unaligned_repeated_and_mid_header_zlps() {
         for (len, header_bytes, zeroes) in [(63, 0, 1), (65, 0, 1), (64, 0, 2), (512, 12, 1)] {
             let (host, source) = UnixDatagram::pair().unwrap();
-            source.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            source
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
             let payload = vec![3; len];
             let frame = wire(*b"WRTE", 1, 2, &payload).unwrap();
             let close = wire(*b"CLSE", 1, 2, &[]).unwrap();
@@ -794,7 +805,7 @@ mod rx_tests {
             closed: false,
             buffer: vec![],
         };
-        let child = std::thread::spawn(move || link.shell("uname -r"));
+        let child = std::thread::spawn(move || shell_v2::test_uname(&mut link));
         let response = packet(&mut host).unwrap();
         assert_eq!(response.cmd, *b"WRTE");
         assert_eq!(

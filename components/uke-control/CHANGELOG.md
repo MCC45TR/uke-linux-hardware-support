@@ -1,5 +1,10 @@
 # Uke Control changes
 
+## 3.129.0 — 2026-12-27
+
+Run wired ADB in an isolated shell with a separate transfer folder for each
+trusted computer. Keep the existing lock preference and MTP permissions.
+
 ## 3.124.4 — 2026-12-27
 
 Restore MTP and PTP folder listings under the USB service security policy while keeping links and other mounts private.
