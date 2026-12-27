@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.124.4 — 2026-12-27
+
+Restore MTP and PTP folder listings under the USB service security policy while keeping links and other mounts private.
+
 ## 3.124.3 — 2026-12-27
 
 Keep the screen proximity switch available when the system also detects body proximity sensors. HEVC recording now uses a dedicated reader for the pipe that controls temporal layers.

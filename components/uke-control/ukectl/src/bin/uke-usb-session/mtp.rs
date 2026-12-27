@@ -99,6 +99,25 @@ struct Tree {
     objects: Vec<(u32, PathBuf)>,
     ids: std::collections::HashMap<PathBuf, u32>,
 }
+fn mount_id(file: &File) -> io::Result<u64> {
+    let mut stat = unsafe { std::mem::zeroed::<libc::statx>() };
+    if unsafe {
+        libc::statx(
+            file.as_raw_fd(),
+            c"".as_ptr(),
+            libc::AT_EMPTY_PATH | libc::AT_SYMLINK_NOFOLLOW,
+            libc::STATX_MNT_ID,
+            &mut stat,
+        )
+    } != 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    if stat.stx_mask & libc::STATX_MNT_ID == 0 {
+        return Err(invalid());
+    }
+    Ok(stat.stx_mnt_id)
+}
 struct Listing(*mut libc::DIR);
 impl Drop for Listing {
     fn drop(&mut self) {
@@ -144,27 +163,43 @@ impl Tree {
             }
             rel
         };
-        let name = CString::new(rel).map_err(|_| invalid())?;
-        let base = File::open(&self.root)?;
-        let mut how = unsafe { std::mem::zeroed::<libc::open_how>() };
-        how.flags = (flags | libc::O_CLOEXEC) as u64;
-        how.resolve = libc::RESOLVE_BENEATH | libc::RESOLVE_NO_SYMLINKS | libc::RESOLVE_NO_XDEV;
-        if flags & libc::O_CREAT != 0 {
-            how.mode = 0o600;
-        }
-        let fd = unsafe {
-            libc::syscall(
-                libc::SYS_openat2,
-                base.as_raw_fd(),
-                name.as_ptr(),
-                &how,
-                std::mem::size_of_val(&how),
-            )
-        } as i32;
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let file = unsafe { File::from_raw_fd(fd) };
+        // RestrictSUIDSGID can deny openat2 even for a read-only directory.
+        // Walk from the pinned share, one validated name at a time. Never
+        // follow symlinks, and reject bind mounts even on the same filesystem.
+        let mut dir = File::open(&self.root)?;
+        let mount = mount_id(&dir)?;
+        let mut parts = rel.split('/').peekable();
+        let file = loop {
+            let name = CString::new(parts.next().ok_or_else(invalid)?).map_err(|_| invalid())?;
+            let last = parts.peek().is_none();
+            let access = if last {
+                flags
+            } else {
+                libc::O_PATH | libc::O_DIRECTORY
+            };
+            let fd = unsafe {
+                libc::openat(
+                    dir.as_raw_fd(),
+                    name.as_ptr(),
+                    access | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    0o600 as libc::mode_t,
+                )
+            };
+            if fd < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let part = unsafe { File::from_raw_fd(fd) };
+            if mount_id(&part)? != mount {
+                return Err(invalid());
+            }
+            if last {
+                break part;
+            }
+            if part.metadata()?.uid() != unsafe { libc::geteuid() } {
+                return Err(invalid());
+            }
+            dir = part;
+        };
         let m = file.metadata()?;
         if m.uid() != unsafe { libc::geteuid() } || !(m.is_dir() || (m.is_file() && m.nlink() == 1))
         {
@@ -617,6 +652,35 @@ mod tests {
                 &root.join("İndirilenler/file"),
                 libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL
             )
+            .is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn component_lookup() {
+        let root = std::env::temp_dir().join(format!("uke-dir-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let mut tree = Tree::new(root.clone());
+        let dir = root.join("Documents");
+        tree.mkdir(&dir).unwrap();
+        let p = dir.join("file");
+        tree.open(&p, libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL)
+            .unwrap()
+            .write_all(b"ok")
+            .unwrap();
+        assert_eq!(tree.list(u32::MAX, false).unwrap().len(), 1);
+        assert_eq!(tree.list(1, false).unwrap().len(), 1);
+        assert_eq!(
+            tree.open(&p, libc::O_RDONLY)
+                .unwrap()
+                .metadata()
+                .unwrap()
+                .len(),
+            2
+        );
+        std::os::unix::fs::symlink(&p, dir.join("alias")).unwrap();
+        assert!(tree.open(&dir.join("alias"), libc::O_PATH).is_err());
+        assert!(tree
+            .open(&dir.join("../Documents/file"), libc::O_RDONLY)
             .is_err());
         fs::remove_dir_all(root).unwrap();
     }
