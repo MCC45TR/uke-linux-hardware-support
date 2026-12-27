@@ -1,0 +1,395 @@
+diff --git a/src/backend.cpp b/src/backend.cpp
+index 95873f8..ce76976 100644
+--- a/src/backend.cpp
++++ b/src/backend.cpp
+@@ -23,6 +23,8 @@ Buffer::~Buffer() {
+         --parent->derived_images;
+ }
+ uint8_t *Buffer::map() {
++    if (vp9_data)
++        return map_vp9();
+     if (type == VAEncCodedBufferType) {
+         check(coded_ready, "coded buffer is not ready", VA_STATUS_ERROR_OPERATION_FAILED);
+         coded_mapped = true;
+@@ -42,6 +44,7 @@ uint8_t *Buffer::map() {
+     return pointer;
+ }
+ void Buffer::unmap() {
++    vp9_mapped = false;
+     coded_mapped = false;
+     if (!mapped)
+         return;
+@@ -244,7 +247,8 @@ static void prepare_external_input(VADriverContextP ctx, const std::shared_ptr<S
+     share_encoder_input(*s, fd);
+ }
+ 
+-static std::shared_ptr<Memory> allocate_undecoded_surface(VADriverContextP ctx, const Surface &s) {
++static std::shared_ptr<Memory> allocate_undecoded_surface(VADriverContextP ctx, const Surface &s,
++                                                          bool cpu_upload = false) {
+     // mpv probes GPU import before creating a decoder context. Use an actual
+     // linear MSM GEM allocation for these otherwise unbacked VA surfaces.
+     // The PRIME fd owns the storage after the temporary GEM handle is closed.
+@@ -252,6 +256,8 @@ static std::shared_ptr<Memory> allocate_undecoded_surface(VADriverContextP ctx,
+     // lifetime. A consumer may keep its fd without calling export again.
+     check(ctx->drm_state, "surface allocation requires a DRM display");
+     int fd = static_cast<drm_state *>(ctx->drm_state)->fd;
++    if (cpu_upload && private_upload_eligible(s))
++        return allocate_private_upload(s, fd);
+     return allocate_surface(fd, s.width, s.height, s.fourcc);
+ }
+ 
+@@ -515,7 +521,8 @@ API(
+     check(!nattrs || attrs, "null surface attributes", VA_STATUS_ERROR_INVALID_PARAMETER);
+     unsigned requested_pixel = 0; bool have_pixel = false;
+     unsigned memory_type = VA_SURFACE_ATTRIB_MEM_TYPE_VA; const void *external = nullptr;
+-    bool explicit_modifier = false; for (unsigned i = 0; i < nattrs; ++i) {
++    bool explicit_modifier = false; unsigned usage = 0;
++    for (unsigned i = 0; i < nattrs; ++i) {
+         if (!(attrs[i].flags & VA_SURFACE_ATTRIB_SETTABLE))
+             continue;
+ #if VA_CHECK_VERSION(1, 13, 0)
+@@ -549,7 +556,9 @@ API(
+             have_pixel = true;
+         } else if (attrs[i].type == VASurfaceAttribMemoryType)
+             memory_type = attrs[i].value.value.i;
+-        else if (attrs[i].type != VASurfaceAttribUsageHint)
++        else if (attrs[i].type == VASurfaceAttribUsageHint)
++            usage |= unsigned(attrs[i].value.value.i);
++        else
+             throw Error(VA_STATUS_ERROR_ATTR_NOT_SUPPORTED, "unsupported surface attribute");
+     } check(memory_type == VA_SURFACE_ATTRIB_MEM_TYPE_VA ||
+                 memory_type == VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME ||
+@@ -572,6 +581,8 @@ API(
+         auto s = std::make_shared<Surface>();
+         s->memory = imported;
+         s->persistent_export = bool(imported);
++        s->allow_private_upload = !imported && !explicit_modifier &&
++                                  !(usage & ~VA_SURFACE_ATTRIB_USAGE_HINT_ENCODER);
+         s->width = w;
+         s->height = h;
+         s->allocation_count = count;
+@@ -642,11 +653,25 @@ API(create_buffer,
+                  type == VASliceParameterBufferType || type == VASliceDataBufferType),
+           "unsupported buffer type", VA_STATUS_ERROR_UNSUPPORTED_BUFFERTYPE);
+     auto b = std::make_shared<Buffer>(); b->context_id = id; b->type = type; b->element_size = size;
+-    b->elements = count; b->data.resize(size_t(size) * count);
+-    if (data) std::memcpy(b->data.data(), data, b->data.size()); *result = d.next_id++;
++    b->elements = count;
++    const size_t bytes = size_t(size) * count;
++    const auto *first = static_cast<const uint8_t *>(data);
++    if (type == VAEncCodedBufferType) {
++        // The client can only map a completed segment. Its maximum capacity
++        // need not be allocated and zeroed for every compressed picture.
++        b->coded_capacity = bytes;
++    } else if (type == VASliceDataBufferType && is_vp9(c->profile)) {
++        b->vp9_data = first ? std::make_shared<std::vector<uint8_t>>(first, first + bytes)
++                            : std::make_shared<std::vector<uint8_t>>(bytes);
++    } else if (first) {
++        b->data.assign(first, first + bytes);
++    } else {
++        b->data.resize(bytes);
++    }
++    *result = d.next_id++;
+     d.buffers[*result] = b; return VA_STATUS_SUCCESS;)
+ API(set_elements, (VADriverContextP ctx, VABufferID id, unsigned count), auto b = buffer(d, id);
+-    check(uint64_t(b->element_size) * count <= b->data.size(), "buffer elements exceed allocation",
++    check(uint64_t(b->element_size) * count <= b->capacity(), "buffer elements exceed allocation",
+           VA_STATUS_ERROR_INVALID_PARAMETER);
+     b->elements = count; return VA_STATUS_SUCCESS;)
+ API(map_buffer, (VADriverContextP ctx, VABufferID id, void **data),
+@@ -742,19 +767,24 @@ template <class P> static void render_buffer(P &p, const std::shared_ptr<Buffer>
+             check(s.slice_data_flag == VA_SLICE_DATA_FLAG_ALL, "fragmented slice not implemented",
+                   VA_STATUS_ERROR_UNIMPLEMENTED);
+             size_t off = s.slice_data_offset, n = s.slice_data_size;
+-            check(off <= b->data.size() && n <= b->data.size() - off, "slice data range",
+-                  VA_STATUS_ERROR_INVALID_BUFFER);
+-            SliceType slice;
+-            slice.params = s;
+-            slice.bytes.assign(b->data.begin() + off, b->data.begin() + off + n);
+-            if (!std::is_same_v<P, Vp9Picture> && slice.bytes.size() >= 4 && !slice.bytes[0] &&
+-                !slice.bytes[1]) {
+-                unsigned prefix = slice.bytes[2] == 1                      ? 3
+-                                  : !slice.bytes[2] && slice.bytes[3] == 1 ? 4
+-                                                                           : 0;
+-                slice.bytes.erase(slice.bytes.begin(), slice.bytes.begin() + prefix);
++            if constexpr (std::is_same_v<P, Vp9Picture>) {
++                p.slices.emplace_back(*b, off, n);
++            } else {
++                check(off <= b->data.size() && n <= b->data.size() - off, "slice data range",
++                      VA_STATUS_ERROR_INVALID_BUFFER);
++                SliceType slice;
++                slice.params = s;
++                const auto first = b->data.begin() + off;
++                size_t prefix = 0;
++                if (n >= 4 && !first[0] && !first[1]) {
++                    if (first[2] == 1)
++                        prefix = 3;
++                    else if (!first[2] && first[3] == 1)
++                        prefix = 4;
++                }
++                slice.bytes.assign(first + prefix, first + n);
++                p.slices.push_back(std::move(slice));
+             }
+-            p.slices.push_back(std::move(slice));
+         }
+         p.pending_slices.clear();
+     }
+@@ -836,15 +866,16 @@ API(
+         if (is_vp9(c->profile)) {
+             auto bytes = vp9_bitstream(c->profile, c->vp9_picture);
+             c->decoder->submit(bytes, target);
++            c->vp9_picture.slices.clear();
+         } else if (is_hevc(c->profile)) {
+             auto next_state = c->hevc;
+             auto bytes = hevc_bitstream(c->internal_profile, c->hevc_picture, next_state);
+-            c->decoder->submit(bytes, target);
++            c->decoder->submit(Bitstream(bytes), target);
+             c->hevc = std::move(next_state);
+         } else {
+             auto next_state = c->h264;
+             auto bytes = h264_bitstream(c->profile, c->picture, next_state);
+-            c->decoder->submit(bytes, target);
++            c->decoder->submit(Bitstream(bytes), target);
+             c->h264 = std::move(next_state);
+         }
+         // Chromium's cached NativePixmap output does not call vaSyncSurface
+@@ -890,7 +921,7 @@ API(
+     check(image, "null derived image", VA_STATUS_ERROR_INVALID_PARAMETER);
+     auto s = surface(d, id); synchronize(d, s);
+     check(!s->acquired_handles, "surface handle acquired", VA_STATUS_ERROR_SURFACE_BUSY);
+-    if (!s->memory) s->memory = allocate_undecoded_surface(ctx, *s); auto m = s->memory;
++    if (!s->memory) s->memory = allocate_undecoded_surface(ctx, *s, true); auto m = s->memory;
+     VAImage result{}; result.image_id = d.next_id++; result.buf = d.next_id++;
+     result.format = image_format(m->fourcc); result.width = s->width; result.height = s->height;
+     result.data_size = m->size; result.num_planes = 2;
+@@ -920,7 +951,7 @@ API(
+           VA_STATUS_ERROR_SURFACE_BUSY);
+     check((s->fourcc == VA_FOURCC_P010) == (image.format.fourcc == VA_FOURCC_P010),
+           "image bit depth conversion unsupported", VA_STATUS_ERROR_INVALID_IMAGE_FORMAT);
+-    if (!s->memory) s->memory = allocate_undecoded_surface(ctx, *s); auto m = s->memory;
++    if (!s->memory) s->memory = allocate_undecoded_surface(ctx, *s, true); auto m = s->memory;
+     auto source_buffer = buffer(d, image.buf); ImageMapping source(source_buffer);
+     auto destination_buffer = std::make_shared<Buffer>(); destination_buffer->parent = s;
+     destination_buffer->memory = m; ++s->derived_images;
+diff --git a/src/decoder.cpp b/src/decoder.cpp
+index 8414056..318d961 100644
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -466,7 +466,7 @@ void Decoder::wait_direct() {
+         throw;
+     }
+ }
+-void Decoder::submit(const std::vector<uint8_t> &bytes, const std::shared_ptr<Surface> &surface) {
++void Decoder::submit(const Bitstream &bytes, const std::shared_ptr<Surface> &surface) {
+     std::lock_guard<std::mutex> lock(mutex_);
+     // VLC allocates its renderer pool before creating the FFmpeg context,
+     // which can pass zero render targets to VA. Preserve the allocation hint
+@@ -489,11 +489,11 @@ void Decoder::submit(const std::vector<uint8_t> &bytes, const std::shared_ptr<Su
+         check(!expired(start), "OUTPUT queue timeout", VA_STATUS_ERROR_TIMEDOUT);
+         pump(20);
+     }
+-    check(!bytes.empty() && bytes.size() <= slot->size, "compressed picture too large",
+-          VA_STATUS_ERROR_INVALID_BUFFER);
+-    std::memcpy(slot->mapping, bytes.data(), bytes.size());
++    bytes.write(slot->mapping, slot->size);
+     if (dump_) {
+-        fwrite(bytes.data(), 1, bytes.size(), dump_);
++        fwrite(bytes.payload, 1, bytes.length, dump_);
++        if (bytes.extra)
++            fwrite(bytes.tail.data(), 1, bytes.extra, dump_);
+         fflush(dump_);
+     }
+     uint64_t token = next_token_;
+diff --git a/src/encoder.cpp b/src/encoder.cpp
+index 31ac5e3..d1ca5cf 100644
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -522,11 +522,14 @@ struct Encoder::Impl {
+                           VA_STATUS_ERROR_ENCODING_ERROR);
+                     auto &job = *it->second;
+                     auto &output = *job.output;
+-                    if (size > output.data.size()) {
++                    if (size > output.coded_capacity) {
+                         output.coded.status = VA_CODED_BUF_STATUS_SLICE_OVERFLOW_MASK;
+                         throw Error(VA_STATUS_ERROR_NOT_ENOUGH_BUFFER, "coded buffer too small");
+                     }
+-                    std::memcpy(output.data.data(), memory->map() + q.plane.data_offset, size);
++                    // CAPTURE is requeued below. Preserve only the valid payload
++                    // until the VA client has finished with the coded buffer.
++                    const auto *first = memory->map() + q.plane.data_offset;
++                    output.data.assign(first, first + size);
+                     output.coded.size = size;
+                     output.coded.buf = output.data.data();
+                     job.frame_done = true;
+diff --git a/src/internal.hpp b/src/internal.hpp
+index 1af3711..82368c7 100644
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -9,6 +9,7 @@
+ #include <va/va_enc_h264.h>
+ #include <va/va_enc_hevc.h>
+ #include <algorithm>
++#include <array>
+ #include <chrono>
+ #include <cstring>
+ #include <map>
+@@ -99,6 +100,7 @@ struct Surface {
+     // An export before the first picture may be cached by the consumer for
+     // this surface's whole lifetime (Chromium's NativePixmap frame pool).
+     bool persistent_export = false;
++    bool allow_private_upload = true;
+     std::weak_ptr<Decoder> decoder;
+     uint64_t token = 0;
+     std::atomic<VAStatus> status{VA_STATUS_SUCCESS};
+@@ -110,6 +112,22 @@ struct Buffer {
+     VABufferType type;
+     unsigned element_size = 0, elements = 0;
+     std::vector<uint8_t> data;
++    // VA owns the buffer until destruction and may map it again after render.
++    // A submitted VP9 picture shares only the immutable bytes, never the VA ID.
++    std::shared_ptr<std::vector<uint8_t>> vp9_data;
++    bool vp9_mapped = false;
++    size_t coded_capacity = 0;
++    size_t capacity() const {
++        if (type == VAEncCodedBufferType)
++            return coded_capacity;
++        return vp9_data ? vp9_data->size() : data.size();
++    }
++    uint8_t *map_vp9() {
++        if (vp9_data.use_count() > 1)
++            vp9_data = std::make_shared<std::vector<uint8_t>>(*vp9_data);
++        vp9_mapped = true;
++        return vp9_data->data();
++    }
+     std::shared_ptr<Surface> parent;
+     std::shared_ptr<Memory> memory;
+     int acquired_fd = -1;
+@@ -163,8 +181,24 @@ inline bool is_10bit(VAProfile p) {
+     return p == VAProfileHEVCMain10 || p == VAProfileVP9Profile2;
+ }
+ struct Vp9Slice {
+-    VASliceParameterBufferVP9 params{};
+-    std::vector<uint8_t> bytes;
++    std::shared_ptr<const std::vector<uint8_t>> storage;
++    size_t offset, length;
++
++    Vp9Slice(const Buffer &b, size_t start, size_t count) : offset(start), length(count) {
++        check(b.vp9_data && start <= b.vp9_data->size() && count <= b.vp9_data->size() - start,
++              "VP9 slice data range", VA_STATUS_ERROR_INVALID_BUFFER);
++        if (b.vp9_mapped) {
++            // An outstanding writable pointer cannot participate in copy-on-write.
++            const auto first = b.vp9_data->begin() + start;
++            storage = std::make_shared<std::vector<uint8_t>>(first, first + count);
++            offset = 0;
++        } else {
++            storage = b.vp9_data;
++        }
++    }
++    const uint8_t *data() const { return storage->data() + offset; }
++    size_t size() const { return length; }
++    uint8_t operator[](size_t index) const { return data()[index]; }
+ };
+ struct Vp9Picture {
+     VADecPictureParameterBufferVP9 params{};
+@@ -172,7 +206,31 @@ struct Vp9Picture {
+     std::vector<VASliceParameterBufferVP9> pending_slices;
+     std::vector<Vp9Slice> slices;
+ };
+-std::vector<uint8_t> vp9_bitstream(VAProfile profile, Vp9Picture &picture);
++// A synchronous view. The source vector or Vp9Picture outlives submit().
++// Append a hidden VP9 reference's display command and index in the V4L2
++// OUTPUT slot itself, without allocating another frame-sized vector.
++struct Bitstream {
++    const uint8_t *payload;
++    size_t length;
++    std::array<uint8_t, 11> tail{};
++    size_t extra = 0;
++
++    explicit Bitstream(const std::vector<uint8_t> &v) : payload(v.data()), length(v.size()) {}
++    explicit Bitstream(const Vp9Slice &v) : payload(v.data()), length(v.size()) {}
++    size_t size() const { return length + extra; }
++    void append(uint8_t byte) {
++        check(extra < tail.size(), "VP9 index overflow", VA_STATUS_ERROR_INVALID_BUFFER);
++        tail[extra++] = byte;
++    }
++    void write(void *dest, size_t capacity) const {
++        check(length && length <= capacity && extra <= capacity - length,
++              "compressed picture too large", VA_STATUS_ERROR_INVALID_BUFFER);
++        std::memcpy(dest, payload, length);
++        if (extra)
++            std::memcpy(static_cast<uint8_t *>(dest) + length, tail.data(), extra);
++    }
++};
++Bitstream vp9_bitstream(VAProfile profile, const Vp9Picture &picture);
+ std::vector<uint8_t> h264_bitstream(VAProfile profile, const Picture &picture, H264State &state);
+ std::vector<uint8_t> hevc_bitstream(VAProfile profile, const HevcPicture &picture,
+                                     HevcState &state);
+@@ -207,7 +265,7 @@ class Decoder {
+     Decoder(const std::string &device, unsigned width, unsigned height, unsigned surfaces,
+             VAProfile profile, unsigned rt_format, int render_fd);
+     ~Decoder();
+-    void submit(const std::vector<uint8_t> &bytes, const std::shared_ptr<Surface> &surface);
++    void submit(const Bitstream &bytes, const std::shared_ptr<Surface> &surface);
+     void sync(const std::shared_ptr<Surface> &surface);
+     void finish();
+     void refresh();
+diff --git a/src/vp9.cpp b/src/vp9.cpp
+index 66e14e9..05d029e 100644
+--- a/src/vp9.cpp
++++ b/src/vp9.cpp
+@@ -1,9 +1,8 @@
+ // SPDX-License-Identifier: MIT
+ #include "internal.hpp"
+-#include <utility>
+ 
+ namespace irisva {
+-std::vector<uint8_t> vp9_bitstream(VAProfile profile, Vp9Picture &picture) {
++Bitstream vp9_bitstream(VAProfile profile, const Vp9Picture &picture) {
+     check(picture.has_params && picture.slices.size() == 1 && picture.pending_slices.empty(),
+           "VP9 requires one complete frame per picture", VA_STATUS_ERROR_INVALID_BUFFER);
+     const auto &p = picture.params;
+@@ -12,7 +11,7 @@ std::vector<uint8_t> vp9_bitstream(VAProfile profile, Vp9Picture &picture) {
+               p.pic_fields.bits.subsampling_x && p.pic_fields.bits.subsampling_y,
+           "VP9 supports Profile 0 8-bit / Profile 2 10-bit 4:2:0",
+           VA_STATUS_ERROR_UNSUPPORTED_RT_FORMAT);
+-    auto &bytes = picture.slices[0].bytes;
++    const auto &bytes = picture.slices[0];
+     // FFmpeg and GStreamer supply the original complete frame. Partial
+     // partition buffers allowed by VA cannot drive a stateful decoder.
+     check(bytes.size() >= 3 && p.frame_header_length_in_bytes && p.first_partition_size &&
+@@ -39,10 +38,9 @@ std::vector<uint8_t> vp9_bitstream(VAProfile profile, Vp9Picture &picture) {
+           "VP9 raw header/VA flags mismatch", VA_STATUS_ERROR_INVALID_BUFFER);
+     trace("VP9 frame profile=%u show=%u key=%u bytes=%zu", raw_profile, show_frame, !frame_type,
+           bytes.size());
+-    // vaEndPicture consumes the validated slice. The next vaBeginPicture
+-    // creates a new Vp9Picture, so the visible frame needs no second vector.
++    Bitstream out(bytes);
+     if (show_frame)
+-        return std::move(bytes);
++        return out;
+ 
+     // Stateful decoders suppress invisible alt-ref output, whereas VA needs
+     // a completed surface even for a reference-only picture. Keep the raw
+@@ -75,18 +73,16 @@ std::vector<uint8_t> vp9_bitstream(VAProfile profile, Vp9Picture &picture) {
+     while (!(refresh & (1u << slot)))
+         ++slot;
+     const auto frame_size = bytes.size();
+-    std::vector<uint8_t> out = std::move(bytes);
+-    out.reserve(frame_size + 11);
+-    out.push_back(uint8_t(0x88 | (raw_profile << 3) | slot));
++    out.append(uint8_t(0x88 | (raw_profile << 3) | slot));
+     unsigned magnitude = 1;
+     while (magnitude < 4 && frame_size >= (uint64_t(1) << (8 * magnitude)))
+         ++magnitude;
+     uint8_t marker_index = 0xc0 | ((magnitude - 1) << 3) | 1;
+-    out.push_back(marker_index);
++    out.append(marker_index);
+     for (unsigned n : {unsigned(frame_size), 1u})
+         for (unsigned i = 0; i < magnitude; ++i)
+-            out.push_back(uint8_t(n >> (8 * i)));
+-    out.push_back(marker_index);
++            out.append(uint8_t(n >> (8 * i)));
++    out.append(marker_index);
+     trace("VP9 invisible reference slot=%u superframe bytes=%zu", slot, out.size());
+     return out;
+ }
