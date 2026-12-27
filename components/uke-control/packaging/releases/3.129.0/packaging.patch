@@ -70,4 +70,4 @@
 +- Preserve lock preferences, MTP sharing and terminal colors.
 +
  * Sun Dec 27 2026 Uke Linux Maintainers - 3.128.0-1
- - Report sleep, memory pressure and thermal headroom on demand.
+ - Read the native charge counter, sleep, memory pressure and thermal headroom on demand.
