@@ -43,4 +43,101 @@ expected=("$family"{,-core}-7.3.7-41.fc46.aarch64 "$family"{,-core}-7.3.8-9.fc46
 [[ ${remove[*]} == "${expected[*]}" ]]
 unset 'core_pkg[7.3.8-37-unstable]'
 if select_pairs; then exit 1; fi
+family=senemos-uke-linux-kernel-mainline-dev
+[[ $(dev_release 7.4.0-15) == 7.4.0-15-unstable ]]
+[[ $(dev_release 7.4.0-16) == 7.4.0-16-senemos-development ]]
+[[ $(dev_release 7.3.9-71) == 7.3.9-71-unstable ]]
+for bad in 7.4.0-016 7.4.0-0 7.4.0-16.fc46 7.4.1-1; do
+    if dev_release "$bad"; then exit 1; fi
+done
+main_pkg=() core_pkg=() keep=() remove=()
+declare -A companion=()
+running=$(dev_release 7.4.0-42)
+for version in 7.3.9-{68,71} 7.4.0-{6,9,15,16,20,38,39,40,42,43}; do
+    abi=$(dev_release "$version")
+    main_pkg[$abi]=$version.fc46
+    core_pkg[$abi]=$version.fc46
+    companion[$abi]=$version.fc46
+done
+keep[7.4.0-6-unstable]=1
+keep[7.4.0-20-senemos-development]=1
+select_pairs
+expected=()
+for version in 7.3.9-68 7.4.0-{9,16,38}; do
+    expected+=("$family"{,-core}-$version.fc46.aarch64 "$family-deploy-control-$version.fc46.noarch")
+done
+[[ ${remove[*]} == "${expected[*]}" ]]
+keep[7.4.0-1-unstable]=1
+if select_pairs; then exit 1; fi
+unset 'keep[7.4.0-1-unstable]'
+companion[$running]=7.4.0-41.fc46
+if select_pairs; then exit 1; fi
+unset 'companion[$running]'
+if select_pairs; then exit 1; fi
+if exact_plan "$tmp/wanted" <(jq '.version="2.0"' <<<"$plan"); then exit 1; fi
+
+# Original no-ESP fastboot seed as emitted by the image builder.
+lpdump() {
+    echo "Slot ${1#*=}:"
+    cat <<'TABLE'
+Metadata version: 10.0
+Metadata size: 440 bytes
+Metadata max size: 65536 bytes
+Metadata slot count: 3
+Header flags: none
+Partition table:
+------------------------
+  Name: system_b
+  Group: uke_seed
+  Attributes: none
+  Extents:
+    0 .. 1677311 linear super 2048
+------------------------
+  Name: system_a
+  Group: uke_seed
+  Attributes: none
+  Extents:
+    0 .. 6709247 linear super 1679360
+------------------------
+Super partition layout:
+------------------------
+super: 2048 .. 1679360: system_b (1677312 sectors)
+super: 1679360 .. 8388608: system_a (6709248 sectors)
+------------------------
+Block device table:
+------------------------
+  Partition name: super
+  First sector: 2048
+  Size: 4294967296 bytes
+  Flags: none
+------------------------
+Group table:
+------------------------
+  Name: default
+  Maximum size: 0 bytes
+  Flags: none
+------------------------
+  Name: uke_seed
+  Maximum size: 4293918720 bytes
+  Flags: none
+------------------------
+TABLE
+    if [[ $1 == "--slot=$changed" ]]; then echo '  Name: esp'; fi
+}
+blkid() {
+    case "$3:$5" in
+        1048576:LABEL) echo FEDORA_RESCUE ;;
+        1048576:TYPE) echo ext4 ;;
+        859832320:LABEL) echo linux_swap ;;
+        859832320:TYPE) echo "$swap_type" ;;
+        *) return 1 ;;
+    esac
+}
+changed=none swap_type=swap
+[[ $(efi_release) == no-esp ]]
+for changed in 0 1 2; do
+    if efi_release; then exit 1; fi
+done
+changed=none swap_type=vfat
+if efi_release; then exit 1; fi
 echo 'Kernel retention guards passed'

@@ -98,3 +98,13 @@ make -C components/uke-core-meta iris-packets-srpm \
 
 The existing Core Meta driver shares compatible coded buffers for 4K
 AVC and HEVC. Its queue and upload checks run without video hardware.
+
+### Kernel retention in Core Meta 1.15.1
+
+Run `make retention-srpm BASE_SRPM=/path/to/signed-1.15.0.src.rpm RPM_KEYDB=/path/to/dev-rpmdb outdir=/path/to/output`.
+The existing staging service runs cleanup after a verified userdata boot.
+Use `sudo /usr/libexec/uke-kernel-retention --preview` to review the offline
+DNF transaction. Dev keeps both slots, recovery pairs, the latest legacy
+ABI per base, the running release, two predecessors and all newer versions.
+Unknown layouts, incomplete package sets and unexpected transactions stop
+cleanup. Stable kernels and rescue images stay outside the removal set.
