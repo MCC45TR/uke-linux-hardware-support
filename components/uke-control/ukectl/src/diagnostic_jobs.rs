@@ -439,3 +439,26 @@ pub const SUBSYSTEMS: &[(&str, &[&str])] = &[
     ("storage", &["/sys/class/block", "/dev/disk/by-partlabel"]),
     ("firmware", &["/sys/class/remoteproc"]),
 ];
+
+// Optional kernel interfaces. Older signed kernels can lack all of them.
+pub const MOBILE_FILES: &[(&str, &str)] = &[
+    ("sleep", "/sys/kernel/wakeup_reasons/last_resume_reason"),
+    ("sleep", "/sys/kernel/wakeup_reasons/last_suspend_time"),
+    ("kernel", "/sys/kernel/mm/lru_gen/enabled"),
+    ("kernel", "/sys/kernel/mm/vma_readahead_boundary/enabled"),
+    ("kernel", "/sys/module/cma_heap/parameters/gcma_stats"),
+];
+
+#[cfg(test)]
+mod mobile_tests {
+    use super::*;
+
+    #[test]
+    fn optional_mobile_files_are_scoped_and_read_only() {
+        for &(topic, path) in MOBILE_FILES {
+            assert!(TOPICS.contains(&topic));
+            assert!(path.starts_with("/sys/") && !path.contains('*'));
+            assert_eq!(topic == "sleep", path.starts_with("/sys/kernel/wakeup_reasons/"));
+        }
+    }
+}

@@ -208,6 +208,9 @@ fn collectors(log: &mut Log, selected: &str) -> Result<(), String> {
             for pattern in patterns { log.path_pattern(topic, pattern)?; }
         }
     }
+    for &(topic, path) in jobs::MOBILE_FILES {
+        if includes(topic) && Path::new(path).is_file() { log.path_pattern(topic, path)?; }
+    }
     for &(topic, unit) in jobs::UNITS {
         if !includes(topic) { continue; }
         log.command(topic, &format!("Service state: {unit}"),
