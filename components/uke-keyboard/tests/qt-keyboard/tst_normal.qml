@@ -124,7 +124,6 @@ Item {
         function test_deferredTools() {
             panel.showAlternativeHints = true
             compare(panel.modeMenu, null)
-            compare(panel.optionsMenu, null)
             compare(panel.emojiMenu, null)
             compare(panel.clipboardMenu, null)
             compare(panel.toolsBar, null)
@@ -451,7 +450,6 @@ Item {
             const hide = findChild(panel.contentItem, "hide-keyboard")
             verify(hide !== null)
             verify(!panel.modeMenu)
-            verify(!panel.optionsMenu)
             compare(panel.languageSelector, null)
             const before = panel.nativeBridge.dismissals
             mousePress(hide, hide.width / 2, hide.height / 2)
@@ -463,17 +461,9 @@ Item {
             verify(findChild(menu.contentItem, "open-floating-keyboard").visible)
             verify(findChild(menu.contentItem, "voice-keyboard").visible)
             verify(findChild(menu.contentItem, "toggle-keyboard-background-blur").visible)
+            panel.nativeBridge.settingsRequests = []
             mouseClick(findChild(menu.contentItem, "open-keyboard-options"))
-            const settings = panel.optionsMenu
-            tryCompare(settings, "opened", true)
-            compare(settings.edge, Qt.RightEdge)
-            compare(settings.height, settings.parent.height)
-            const size = findChild(settings.contentItem, "keyboard-height")
-            compare([size.from, size.to], [20, 50])
-            const opacity = findChild(settings.contentItem, "keyboard-setting-keyOpacity")
-            compare([opacity.from, opacity.to, opacity.stepSize], [10, 100, 10])
-            settings.close()
-            tryVerify(() => !panel.optionsMenu)
+            compare(panel.nativeBridge.settingsRequests, ["typing"])
             tryVerify(() => !panel.modeMenu)
             const lang = keys.find(key => key.objectName === "changeLanguageKey")
             mouseClick(lang)
@@ -906,6 +896,18 @@ Item {
             panel.nativeBridge.dockVisibilityChanged(false)
             tryVerify(() => !panel.emojiMenu)
             panel.emojiKey = false
+        }
+        function test_locked_settings() {
+            panel.sessionLocked = true
+            try {
+                panel.nativeBridge.settingsRequests = []
+                panel.showSettings()
+                compare(panel.nativeBridge.settingsRequests, [])
+                panel.publishSettingsState()
+                compare(panel.nativeBridge.capabilities, [false, false, 0, false, 0, 0, false])
+            } finally {
+                panel.sessionLocked = false
+            }
         }
         function test_panel_light_never_writes_in_docked_mode() {
             const bridge = panel.nativeBridge

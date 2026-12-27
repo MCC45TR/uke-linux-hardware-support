@@ -5,68 +5,58 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: form
-    required property var deck
-    readonly property var pad: deck?.padSettings
-    readonly property var pc: deck?.pcSettings
+    required property var preferences
+    signal edited(var changes)
     spacing: 1
 
-    component Toggle: Controls.SwitchDelegate {
+    component Toggle: SettingsSwitch {
         required property string key
-        property var store: form.pad
         objectName: "desktop-setting-" + key
         Layout.fillWidth: true
-        checked: !!store?.[key]
-        onClicked: {
-            if (!store) return
-            if (key === "fitSideControls" && checked) store.sideControls = true
-            if (key === "sideControls" && !checked) store.fitSideControls = false
-            store[key] = checked
+        checked: !!form.preferences[key]
+        onToggled: {
+            const changes = {[key]: checked}
+            if (key === "fitSideControls" && checked) changes.sideControls = true
+            if (key === "sideControls" && !checked) changes.fitSideControls = false
+            form.edited(changes)
         }
     }
 
-    Toggle { store: form.pc; key: "ansi"; text: qsTr("ANSI layout") }
-    Toggle { store: form.pc; key: "numberPad"; text: qsTr("Number pad") }
-    Toggle { store: form.pc; key: "functionRow"; text: qsTr("Function keys") }
-    Toggle { store: form.pc; key: "navigation"; text: qsTr("Navigation keys") }
-    Toggle { store: form.pc; key: "modifiers"; text: qsTr("Modifier row") }
+    Toggle { key: "ansi"; text: qsTr("ANSI layout") }
+    Toggle { key: "numberPad"; text: qsTr("Number pad") }
+    Toggle { key: "functionRow"; text: qsTr("Function keys") }
+    Toggle { key: "navigation"; text: qsTr("Navigation keys") }
+    Toggle { key: "modifiers"; text: qsTr("Modifier row") }
     Controls.ToolSeparator { orientation: Qt.Horizontal; Layout.fillWidth: true }
     Toggle { key: "padAbove"; text: qsTr("Touchpad above keyboard") }
     Toggle { key: "sideControls"; text: qsTr("Side buttons") }
     Toggle { key: "fitSideControls"; text: qsTr("Fit touchpad between side buttons") }
-    RowLayout {
-        enabled: !form.pad?.fitSideControls
-        Controls.Label { text: qsTr("Touchpad width") }
-        Controls.Slider {
-            objectName: "desktop-setting-touchpadWidth"
-            Layout.fillWidth: true
-            from: 40
-            to: 100
-            stepSize: 1
-            value: Math.round((form.pad?.touchpadWidth ?? 0.56) * 100)
-            Accessible.name: qsTr("Touchpad width")
-            onMoved: form.pad.touchpadWidth = Math.round(value) / 100
-        }
-        Controls.Label { text: qsTr("%1%").arg(Math.round((form.pad?.touchpadWidth ?? 0.56) * 100)) }
+    SettingsSlider {
+        objectName: "desktop-setting-touchpadWidth"
+        enabled: !form.preferences.fitSideControls
+        label: qsTr("Touchpad width")
+        low: 40
+        high: 100
+        current: Math.round(form.preferences.touchpadWidth * 100)
+        onApplied: number => form.edited({touchpadWidth: number / 100})
     }
-    RowLayout {
-        Controls.Label { text: qsTr("Pointer speed") }
-        Controls.Slider {
-            Layout.fillWidth: true
-            from: 0.4
-            to: 3
-            stepSize: 0.1
-            value: form.pad?.pointerSpeed ?? 1
-            Accessible.name: qsTr("Pointer speed")
-            onMoved: form.pad.pointerSpeed = Math.round(value * 10) / 10
-        }
-        Controls.Label { text: qsTr("%1×").arg((form.pad?.pointerSpeed ?? 1).toFixed(1)) }
+    SettingsSlider {
+        objectName: "desktop-setting-pointerSpeed"
+        label: qsTr("Pointer speed")
+        low: 4
+        high: 30
+        current: Math.round(form.preferences.pointerSpeed * 10)
+        displayText: qsTr("%1×").arg((preview / 10).toFixed(1))
+        onApplied: number => form.edited({pointerSpeed: number / 10})
     }
     Toggle { key: "dragLock"; text: qsTr("Drag lock") }
     Toggle { key: "edgeMotion"; text: qsTr("Continue dragging at edges") }
     Toggle { key: "typingGuard"; text: qsTr("Typing guard") }
     Toggle { key: "naturalScrolling"; text: qsTr("Natural scrolling") }
     Controls.Label { text: qsTr("Touchpad buttons"); font.bold: true }
-    RowLayout {
+    GridLayout {
+        columns: width >= 390 ? 3 : 1
+        Layout.fillWidth: true
         Toggle { key: "leftButton"; text: qsTr("Left") }
         Toggle { key: "middleButton"; text: qsTr("Middle") }
         Toggle { key: "rightButton"; text: qsTr("Right") }

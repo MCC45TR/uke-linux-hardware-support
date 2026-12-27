@@ -24,6 +24,7 @@ Window {
     property real blurOpacity: 0.70
     readonly property bool backgroundBlurActive: backdrop.active
     readonly property alias keyboardHost: keyboardArea
+    signal settingsRequested()
     signal dockRequested()
     signal surfaceClosed()
 
@@ -195,7 +196,7 @@ Window {
                     icon.source: "icons/settings.svg"
                     Accessible.name: qsTr("PC keyboard settings")
                     focusPolicy: Qt.NoFocus
-                    onClicked: if (floating.deck) floating.deck.settingsMenu.popup()
+                    onClicked: floating.settingsRequested()
                 }
 
                 Controls.ToolButton {

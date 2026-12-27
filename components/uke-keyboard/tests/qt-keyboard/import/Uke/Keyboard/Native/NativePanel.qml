@@ -48,6 +48,12 @@ QtObject {
     signal navigationKey(int key, bool pressed)
     signal staticAvailableChanged(bool available)
     signal physicalMouseChanged(bool present)
+    property var settingsRequests: []
+    property var capabilities: []
+    function openSettings(section) { settingsRequests = settingsRequests.concat([section]) }
+    function settingsState(available, active, light, failed, mask, rate, speaker) {
+        capabilities = [available, active, light, failed, mask, rate, speaker]
+    }
     property int entryRequests: 0
     property bool padRequested: false
     function requestStatic() { entryRequests++ }

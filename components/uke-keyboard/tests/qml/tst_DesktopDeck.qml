@@ -32,6 +32,15 @@ Item {
         clipboardAvailable: true
         onShareRequested: percent => keyboardFraction = percent / 100
     }
+    Uke.DesktopActions {
+        id: assignments
+        actionSlots: deck.pcSettings.actionSlots
+        onSaveAssignments: names => {
+            control.setValue("actionSlots", names)
+            control.sync()
+            sink.ukePreferencesChanged()
+        }
+    }
     Component { id: actions; Uke.ActionEditor { width: 350 } }
     Settings { id: control; category: "PCKeyboard" }
     TestCase {
@@ -44,7 +53,7 @@ Item {
         }
         function init() {
             deck.fnLocked = false
-            deck.resetAssignments()
+            assignments.resetAssignments()
             deck.pcSettings.ansi = false
             deck.pcSettings.numberPad = false
             deck.pcSettings.modifiers = true
@@ -203,7 +212,7 @@ Item {
             deck.letterScale = 1
         }
         function test_editActions() {
-            const editor = createTemporaryObject(actions, deck.parent, {deck: deck})
+            const editor = createTemporaryObject(actions, deck.parent, {deck: assignments})
             verify(!!editor)
             const slot = findChild(editor, "action-slot")
             const choice = findChild(editor, "action-choice")
@@ -221,7 +230,7 @@ Item {
             f2.setHeld(true)
             f2.setHeld(false)
             compare(sink.events.slice(-2), [[164, true], [164, false]])
-            deck.assign(1, 15)
+            assignments.assign(1, 15)
             compare(choice.currentIndex, 7)
             slot.currentIndex = 12
             compare(choice.count, 16)

@@ -131,21 +131,12 @@ Item {
             panel.staticProtection = false
             tryCompare(shade, "visible", false)
             panel.staticProtection = true
-            panel.showSettings()
-            tryVerify(() => !!panel.optionsMenu?.opened)
-            const drawer = panel.optionsMenu
-            const widget = name => findChild(drawer.contentItem, name)
-            const options = widget("desktop-preferences")
-            options.checked = true
-            tryVerify(() => !!widget("desktop-setting-fitSideControls"))
-            verify(drawer.opened)
-            compare(widget("static-theme").count, 3)
-            verify(widget("keyboard-setting-blurBackground").visible)
-            verify(widget("keyboard-setting-touchCorrection").visible)
-            options.checked = false
-            tryVerify(() => !widget("desktop-setting-fitSideControls"))
-            drawer.close()
-            tryVerify(() => !panel.optionsMenu?.visible)
+            panel.nativeBridge.settingsRequests = []
+            findChild(root, "static-settings").clicked()
+            compare(panel.nativeBridge.settingsRequests, ["static"])
+            panel.nativeBridge.panelRefreshChanged(5, 60)
+            panel.nativeBridge.panelBrightnessChanged(-65)
+            tryCompare(panel.nativeBridge, "capabilities", [false, true, 65, false, 5, 60, false])
             surface.visible = false
             panel.setStaticOutput("",false)
             tryCompare(panel, "visible", true)

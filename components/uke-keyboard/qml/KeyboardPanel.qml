@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtCore
 import org.kde.layershell as Shell
 import "LockGeometry.js" as LockGeometry
+import "Preferences.js" as Preferences
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Controls as Platform
@@ -23,7 +24,6 @@ Window {
     readonly property var plasmaPreferences: PlasmaStyle.PlasmaKeyboardSettings.preferences
     readonly property alias inputPanel: keyboard
     readonly property alias modeMenu: keyboardModes.item
-    readonly property alias optionsMenu: keyboardOptions.item
     readonly property alias emojiMenu: emojiPicker.item
     readonly property alias languageSelector: languagePicker.item
     readonly property alias clipboardMenu: clipboardPicker.item
@@ -39,7 +39,6 @@ Window {
         if (!staticAvailable || staticMode || sessionLocked || floatingOpen)
             return
         keyboardModes.close()
-        keyboardOptions.close()
         nativePanel.requestStatic()
     }
     property bool keyboardKnown: false
@@ -97,7 +96,7 @@ Window {
     property int offeredPanel: 0
     function trackDrawer() {
         if (staticMode)
-            nativePanel.setPanelDrawerVisible(keyboardOptions.animating || clipboardPicker.animating)
+            nativePanel.setPanelDrawerVisible(clipboardPicker.animating)
     }
     property bool showIndicators: false
     property bool statusWifi: true
@@ -117,12 +116,6 @@ Window {
     property int staticRefresh: 60
     property int refreshMask: 0
     property int panelRate: 0
-    function chooseRate(hz) {
-        if (sessionLocked || !staticMode || ![30, 48, 60, 90].includes(hz))
-            return
-        setAppearance("staticRefresh", hz)
-        nativePanel.setPanelRefresh(hz)
-    }
     property int staticBrightness: 0
     property int panelLight: 0
     property bool staticAutomatic: false
@@ -141,17 +134,28 @@ Window {
     readonly property real staticLetterScale: !staticMode ? 1 : [1, 1.25, 1.5][staticLetterSize]
     function showSettings() {
         if (!sessionLocked)
-            keyboardOptions.obtain()?.open()
+            nativePanel.openSettings(staticMode ? "static" : desktopFloating ? "desktop"
+                : floatingOpen ? "display" : "typing")
     }
+    // Publish hardware capabilities only, never input or clipboard state.
+    readonly property bool canEnterStatic: !sessionLocked && staticAvailable && !staticMode && !floatingOpen
+    readonly property bool liveStatic: staticMode && !sessionLocked
+    function publishSettingsState() {
+        nativePanel.settingsState(canEnterStatic, liveStatic, liveStatic ? panelLight : 0,
+            liveStatic && lightFailure, liveStatic ? refreshMask : 0, liveStatic ? panelRate : 0,
+            liveStatic && speakerReady)
+    }
+    onCanEnterStaticChanged: Qt.callLater(publishSettingsState)
+    onLiveStaticChanged: Qt.callLater(publishSettingsState)
+    onPanelLightChanged: Qt.callLater(publishSettingsState)
+    onLightFailureChanged: Qt.callLater(publishSettingsState)
+    onRefreshMaskChanged: Qt.callLater(publishSettingsState)
+    onPanelRateChanged: Qt.callLater(publishSettingsState)
+    onSpeakerReadyChanged: Qt.callLater(publishSettingsState)
+
     function playStaticKey() {
         if (staticMode && !sessionLocked && staticSound)
             staticFeedback.item?.play()
-    }
-    function saveVolume(value) {
-        staticVolume = Math.max(0, Math.min(100, value))
-        appearance.setValue("staticVolume", staticVolume)
-        appearance.sync()
-        playStaticKey()
     }
     function answerOffer(accept) {
         const id = offeredPanel
@@ -307,22 +311,20 @@ Window {
 
     function reloadAppearance() {
         appearance.sync()
-        const rate = Number(appearance.value("staticRefresh", 60))
-        staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
-        const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "showWordSuggestions", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
-        for (const name of toggles) {
-            const value = appearance.value(name, name === "touchCorrection" || name === "slideToHide" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
-            panel[name] = value === true || value === "true"
-        }
-        for (const [name, fallback, min, max] of [["staticVolume", 35, 0, 100], ["staticTheme", 0, 0, 2], ["dockPercent", 30, 20, 50],
-                ["floatPercent", 40, 30, 65], ["staticPercent", 55, 40, 70], ["staticLetterSize", 0, 0, 2], ["staticBrightness", 0, 0, 100]]) {
-            const value = Number(appearance.value(name, fallback))
-            panel[name] = Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback
-        }
-        for (const name of ["backgroundOpacity", "keyOpacity"]) {
-            const fallback = name === "keyOpacity" ? 20 : 70
-            const value = Number(appearance.value(name, fallback))
-            panel[name] = Number.isFinite(value) ? Math.max(10, Math.min(100, Math.round(value / 10) * 10)) : fallback
+        const rate = staticRefresh
+        const volume = staticVolume
+        const light = staticBrightness
+        const automatic = staticAutomatic
+        const values = Preferences.appearance((key, fallback) => appearance.value(key, fallback))
+        for (const key in values)
+            panel[key] = values[key]
+        if (liveStatic) {
+            if (rate !== staticRefresh && (refreshMask & (1 << [30, 48, 60, 90].indexOf(staticRefresh))))
+                nativePanel.setPanelRefresh(staticRefresh)
+            if (automatic !== staticAutomatic || light !== staticBrightness)
+                adjustLight(staticAutomatic ? 0 : staticBrightness || panelLight)
+            if (volume !== staticVolume)
+                playStaticKey()
         }
     }
 
@@ -484,7 +486,6 @@ Window {
         keyboardModes.close()
         if (tools.item)
             tools.item.emojiOpen = false
-        keyboardOptions.close()
         emojiPicker.close()
         languagePicker.close()
         clipboardPicker.close()
@@ -670,7 +671,10 @@ Window {
             if (!visible && !panel.staticMode && !panel.floatingOpen)
                 panel.closePopups()
         }
-        onUkePreferencesChanged: panel.reloadAppearance()
+        onUkePreferencesChanged: {
+            panel.reloadAppearance()
+            Qt.callLater(panel.publishSettingsState)
+        }
         onNavigationKey: (key, pressed) => {
             if (!panel.keyboardNavigation)
                 return
@@ -955,7 +959,7 @@ Window {
         objectName: "shared-keyboard"
         readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
         readonly property Item contactLayout: panel.touchCorrection && !panel.privateTyping
-            && !keyboardModes.showing && !keyboardOptions.showing && !clipboardPicker.showing
+            && !keyboardModes.showing && !clipboardPicker.showing
             && !emojiPicker.showing && !languagePicker.showing && !extras.choosing
             ? keyboard.keyboard.keyboardLayoutLoader : null
         Component.onCompleted: nativePanel.watchKeyContacts?.(shared)
@@ -1028,7 +1032,6 @@ Window {
         onActiveChanged: {
             if (!active) {
                 keyboardModes.close()
-                keyboardOptions.close()
                 extras.clearModifiers()
                 languagePicker.close()
                 panel.clearGlideChoices()
@@ -1452,7 +1455,7 @@ Window {
         request: panel.glideRequest
         accent: Kirigami.Theme.highlightColor
         enabled: !extras.choosing && keyboard.active && keyboard.visible && !panel.gamepadActive && !panel.voiceBusy
-            && !languagePicker.showing && !clipboardPicker.showing && !keyboardModes.showing && !keyboardOptions.showing
+            && !languagePicker.showing && !clipboardPicker.showing && !keyboardModes.showing
             && !extras.control && !extras.alt
         glideEnabled: !panel.privateTyping && panel.glideAllowed && nativePanel.glideSupported(locale)
         cursorEnabled: panel.dockToolsVisible
@@ -1638,17 +1641,6 @@ Window {
     }
 
     PopupSlot {
-        id: keyboardOptions
-        sourceComponent: KeyboardSettingsPopup {
-            onAboutToShow: keyboardOptions.animating = true
-            onClosed: keyboardOptions.animating = false
-            parent: panel.popupParent
-            preferences: panel
-            onChanged: (name, value) => panel.setAppearance(name, value)
-        }
-    }
-
-    PopupSlot {
         id: emojiPicker
         sourceComponent: KeyboardPopup {
             objectName: "emoji-picker"
@@ -1681,6 +1673,7 @@ Window {
             heightPercent: panel.floatPercent
             onOptionsRequested: key => keyboardModes.obtain()?.present(key)
             keyboardScreen: panel.screen
+            onSettingsRequested: panel.showSettings()
             desktop: panel.desktopFloating
             touchCorrection: panel.touchCorrection
             keycaps: panel.desktopKeycaps

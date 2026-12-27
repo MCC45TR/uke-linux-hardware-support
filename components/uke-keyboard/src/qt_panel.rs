@@ -341,6 +341,23 @@ mod ffi {
         fn request_static(self: &NativePanel);
 
         #[qinvokable]
+        #[cxx_name = "openSettings"]
+        fn open_settings(self: &NativePanel, section: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "settingsState"]
+        fn settings_state(
+            self: &NativePanel,
+            available: bool,
+            active: bool,
+            light: i32,
+            failed: bool,
+            mask: i32,
+            rate: i32,
+            speaker: bool,
+        );
+
+        #[qinvokable]
         #[cxx_name = "configurePad"]
         fn configure_pad(self: &NativePanel, enabled: bool);
 
@@ -1306,6 +1323,35 @@ impl ffi::NativePanel {
     fn request_static(&self) {
         if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
             requests.send(PanelRequest::RequestStatic);
+        }
+    }
+
+    fn open_settings(&self, section: &QString) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::OpenSettings(section.to_string()));
+        }
+    }
+
+    fn settings_state(
+        &self,
+        available: bool,
+        active: bool,
+        light: i32,
+        failed: bool,
+        mask: i32,
+        rate: i32,
+        speaker: bool,
+    ) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::SettingsState {
+                available,
+                active,
+                light,
+                failed,
+                mask,
+                rate,
+                speaker,
+            });
         }
     }
 

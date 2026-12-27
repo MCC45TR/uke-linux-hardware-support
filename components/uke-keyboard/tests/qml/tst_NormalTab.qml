@@ -7,40 +7,6 @@ Item {
     id: fixture
     width: 900
     height: 420
-    QtObject {
-        id: preferencesModel
-        property bool staticMode: false
-        property bool floatingOpen: false
-        property bool showIndicators: false
-        property var actionDeck: null
-        property int refreshMask: 15
-        property int panelRate: 60
-        function chooseRate(hz) { panelRate = hz }
-        property int staticLetterSize: 0
-        property int dockPercent: 30
-        property int staticPercent: 55
-        property int panelLight: 65
-        property bool lightFailure: false
-        property bool staticAutomatic: false
-        property int requested: -1
-        function adjustLight(value) { requested = value; staticAutomatic = value === 0 }
-        property bool showTab: false
-        property bool showWordSuggestions: false
-        property bool showNumbers: false
-        property int backgroundOpacity: 70
-        property int keyOpacity: 20
-    }
-    Keyboard.KeyboardSettingsPopup {
-        id: settings
-        parent: fixture
-        preferences: preferencesModel
-        onChanged: (name, value) => preferencesModel[name] = value
-    }
-    SignalSpy {
-        id: changes
-        target: settings
-        signalName: "changed"
-    }
     TextInput { focus: true; width: parent.width; height: 30 }
     InputPanel {
         id: panel
@@ -78,62 +44,6 @@ Item {
     TestCase {
         name: "NormalTab"
         when: windowShown
-        function test_popup() {
-            settings.open()
-            tryCompare(settings, "opened", true)
-            const toggle = findChild(settings.contentItem, "keyboard-setting-showTab")
-            verify(toggle !== null && !toggle.checked)
-            compare(changes.count, 0)
-            toggle.toggle()
-            compare(preferencesModel.showTab, true)
-            compare(changes.count, 1)
-            preferencesModel.showTab = false
-            tryCompare(toggle, "checked", false)
-            compare(changes.count, 1)
-            const suggestions = findChild(settings.contentItem, "keyboard-setting-showWordSuggestions")
-            verify(suggestions !== null && !suggestions.checked)
-            suggestions.toggle()
-            compare(preferencesModel.showWordSuggestions, true)
-            compare(changes.count, 2)
-            settings.close()
-            tryCompare(settings, "visible", false)
-        }
-        function test_static_controls() {
-            preferencesModel.staticMode = true
-            settings.open()
-            tryCompare(settings, "opened", true)
-            const auto = findChild(settings.contentItem, "static-automatic-brightness")
-            const brightness = findChild(settings.contentItem, "static-brightness")
-            const size = findChild(settings.contentItem, "keyboard-height")
-            const fonts = findChild(settings.contentItem, "static-label-size")
-            compare([size.from, size.to, size.value], [40, 70, 55])
-            compare([brightness.from, brightness.to, brightness.value], [1, 100, 65])
-            const refresh = findChild(settings.contentItem, "static-refresh")
-            compare(refresh.count, 4)
-            compare(refresh.currentIndex, 2)
-            refresh.activated(1)
-            compare(preferencesModel.panelRate, 48)
-            preferencesModel.refreshMask = 5
-            compare(refresh.count, 2)
-            compare(refresh.currentIndex, -1)
-            refresh.activated(1)
-            compare(preferencesModel.panelRate, 60)
-            preferencesModel.refreshMask = 0
-            verify(!refresh.enabled)
-            preferencesModel.refreshMask = 15
-            compare(fonts.count, 3)
-            compare(fonts.currentIndex, 0)
-            verify(auto.visible && auto.enabled)
-            mouseClick(auto)
-            compare(preferencesModel.requested, 0)
-            mouseClick(auto)
-            compare(preferencesModel.requested, 65)
-            preferencesModel.staticMode = false
-            tryVerify(() => !brightness.visible && !auto.visible)
-            compare(size.value, 30)
-            settings.close()
-            tryCompare(settings, "visible", false)
-        }
         function test_tab() {
             Qt.inputMethod.show()
             tryVerify(() => !!extras.spaceKey)

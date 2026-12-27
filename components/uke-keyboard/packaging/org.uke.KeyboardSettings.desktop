@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Uke Keyboard Settings
+Name[tr]=Uke Klavye Ayarları
+Comment=Configure the on-screen keyboard, PC layout and touchpad
+Comment[tr]=Ekran klavyesini, PC düzenini ve dokunmatik yüzeyi yapılandır
+Exec=uke-keyboard-settings
+Icon=input-keyboard
+Categories=Settings;HardwareSettings;Qt;KDE;
+Keywords=keyboard;typing;touchpad;virtual keyboard;
+Keywords[tr]=klavye;yazma;dokunmatik yüzey;sanal klavye;
