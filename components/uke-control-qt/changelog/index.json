@@ -115,6 +115,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.113.0",
+      "date": "2026-12-27",
+      "summary": "Wired debugging permissions",
+      "changes": [
+        "Check whether ADB uses an isolated shell in USB settings and the Plasma widget."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.112.1",
       "date": "2026-12-27",
       "summary": "Startup screen translations",

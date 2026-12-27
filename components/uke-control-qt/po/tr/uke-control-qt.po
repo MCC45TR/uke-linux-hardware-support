@@ -9099,3 +9099,15 @@ msgstr "Ev klasörümü paylaş"
 
 msgid "MTP shares visible files and folders. Hidden items and links stay private."
 msgstr "MTP ile görünür dosya ve klasörler paylaşılır. Gizli öğeler ve bağlantılar paylaşılmaz."
+
+#: src/qml/UsbRoleView.qml
+msgid "ADB connected in an isolated shell."
+msgstr "ADB yalıtılmış kabukta bağlı."
+
+#: src/qml/UsbRoleView.qml
+msgid "After the first unlock, trusted computers can use the isolated ADB shell."
+msgstr "İlk kilit açıldıktan sonra güvenilen bilgisayarlar yalıtılmış ADB kabuğunu kullanabilir."
+
+#: src/qml/UsbRoleView.qml
+msgid "Each trusted computer has its own /sdcard folder. ADB cannot access your home folder or desktop session."
+msgstr "Her güvenilen bilgisayarın kendi /sdcard klasörü vardır. ADB ev klasörünüze veya masaüstü oturumunuza erişemez."

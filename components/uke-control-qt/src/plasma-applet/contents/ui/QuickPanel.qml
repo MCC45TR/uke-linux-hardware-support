@@ -706,7 +706,9 @@ PC.ScrollView {
             // belongs to the desktop dialog, even when the tray is closed.
             visible: !!usbMode.session
             QQC.ToolTip.text: usbMode.info.adb_authenticated
-                ? tr.i18n("ADB connected. The computer can run commands as you.") : text
+                ? (usbMode.info.adb_isolated === true
+                ? tr.i18n("ADB connected in an isolated shell.")
+                : tr.i18n("ADB connected. The computer can run commands as you.")) : text
             QQC.ToolTip.visible: hovered
             text: tr.i18n("Wired ADB")
             icon.name: "utilities-terminal"

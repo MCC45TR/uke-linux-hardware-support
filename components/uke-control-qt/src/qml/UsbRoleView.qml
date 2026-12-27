@@ -36,7 +36,9 @@ SettingsSection {
         visible: !usbPanel.lockedOnly && !!usbPanel.session
         text: usbPanel.session?.error || (usbPanel.session?.busy ? i18n("Checking USB access…") :
             !usbPanel.info.attached ? i18n("Connect the tablet to a computer and unlock it.") :
-            usbPanel.info.adb_authenticated ? i18n("ADB connected. The computer can run commands as you.") :
+            usbPanel.info.adb_authenticated ? (usbPanel.info.adb_isolated === true
+                ? i18n("ADB connected in an isolated shell.")
+                : i18n("ADB connected. The computer can run commands as you.")) :
             i18n("Unlock once per connection. File access also requires your password once per cable."))
     }
     SettingsNote {
@@ -77,7 +79,9 @@ SettingsSection {
     }
     SettingsNote {
         visible: automatic.visible && automatic.saved.split("+").includes("adb")
-        text: i18n("After the first unlock, trusted ADB computers can run commands as you.")
+        text: (usbPanel.info.adb_isolated === true
+                ? i18n("After the first unlock, trusted computers can use the isolated ADB shell.")
+                : i18n("After the first unlock, trusted ADB computers can run commands as you."))
     }
     FormCard.FormSwitchDelegate {
         objectName: "usbContinue"
@@ -95,7 +99,9 @@ SettingsSection {
         visible: usbPicker.visible
         objectName: "usbDebug"
         text: i18n("Wired ADB")
-        description: i18n("A trusted computer can access your account, including files outside the shared folder.")
+        description: (usbPanel.info.adb_isolated === true
+                ? i18n("Each trusted computer has its own /sdcard folder. ADB cannot access your home folder or desktop session.")
+                : i18n("A trusted computer can access your account, including files outside the shared folder."))
         enabled: usbPanel.canShare && usbPanel.info.mode !== "disk"
         checked: (usbPanel.info.mode || "").split("+").includes("adb")
         onToggled: {

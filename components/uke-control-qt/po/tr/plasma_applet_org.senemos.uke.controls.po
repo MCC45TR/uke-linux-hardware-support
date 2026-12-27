@@ -304,3 +304,7 @@ msgstr "Kablo çıkarılana kadar USB oturumu sürer. ADB açıksa o da etkin ka
 
 msgid "Start this profile after unlock"
 msgstr "Kilit açılınca bu profili başlat"
+
+#: src/plasma-applet/contents/ui/QuickPanel.qml
+msgid "ADB connected in an isolated shell."
+msgstr "ADB yalıtılmış kabukta bağlı."

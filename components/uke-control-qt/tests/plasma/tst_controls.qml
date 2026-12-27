@@ -462,7 +462,7 @@ Item {
             const y = serial.y
             const adb = item("wiredAdb")
             verify(adb.visible)
-            for (const state of [{mode:"adb",pending:"A".repeat(64)}, {mode:"adb",adb_authenticated:true}, {}, initial]) {
+            for (const state of [{mode:"adb",pending:"A".repeat(64)}, {mode:"adb",adb_authenticated:true}, {mode:"adb",adb_authenticated:true,adb_isolated:true}, {}, initial]) {
                 model.state = state
                 waitForRendering(panel)
                 verify(adb.visible)

@@ -35,6 +35,17 @@ TestCase {
         }
     }
     Uke.UsbRoleView { id: view; width: parent.width; topicPage: root }
+    function test_adbBoundary() {
+        const s = backend.settings.usbSession
+        const saved = s.state
+        const control = findChild(view, "usbDebug")
+        for (const value of [undefined, false, true, "true"]) {
+            s.state = {mode:"adb", attached:true, permitted:true, adb_isolated:value}
+            compare(control.description.includes("/sdcard"), value === true)
+            compare(control.description.includes("access your account"), value !== true)
+        }
+        s.state = saved
+    }
     function test_continueAndAuto() {
         backend.readOnly = false
         const s = backend.settings.usbSession
