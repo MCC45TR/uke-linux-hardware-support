@@ -17,6 +17,9 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
 
 fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
+    if words.first().is_some_and(|word| word == "mobile") && !matches!(words.get(1).and_then(|s| s.to_str()), Some("--help" | "-h")) {
+        return ukectl::mobile::run(&words[1..]).map_err(|err| (err, false, 1));
+    }
     if words.first().is_some_and(|word| word == "projection") {
         return projection::run(&words[1..]);
     }

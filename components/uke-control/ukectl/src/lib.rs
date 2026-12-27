@@ -93,6 +93,8 @@ pub mod io_budget;
 #[cfg(feature = "backend")]
 pub mod cpu_boost;
 #[cfg(feature = "backend")]
+pub mod mobile;
+#[cfg(feature = "backend")]
 pub mod pm_qos;
 #[cfg(feature = "backend")]
 pub mod thp;
