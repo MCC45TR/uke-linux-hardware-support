@@ -510,6 +510,30 @@ Item {
             mouseClick(hide, hide.width / 2, hide.height / 2)
             tryCompare(panel.nativeBridge, "dismissals", before + 1)
         }
+        function test_bayesian_context() {
+            openKeyboard()
+            const shared = findChild(panel.contentItem, "shared-keyboard")
+            const bridge = panel.nativeBridge
+            try {
+                bridge.glideContextChanged(true)
+                panel.showWordSuggestions = true
+                bridge.dockVisibilityChanged(true)
+                bridge.toolsContextChanged(false, "İ")
+                bridge.suggestionsReady(panel.suggestionLocale, "İ", ["İzmir", "izle", "ilk", "ışık"])
+                compare(shared.contactPredictions, "zzl")
+                panel.touchUpdating = true
+                compare(shared.contactPredictions, "")
+                panel.touchUpdating = false
+                bridge.privacyContextChanged(false, true)
+                compare(shared.contactPredictions, "")
+            } finally {
+                bridge.privacyContextChanged(false, false)
+                bridge.dockVisibilityChanged(false)
+                bridge.glideContextChanged(false)
+                panel.showWordSuggestions = false
+            }
+        }
+
         function test_glide_after_alternatives() {
             openKeyboard()
             panel.showWordSuggestions = false

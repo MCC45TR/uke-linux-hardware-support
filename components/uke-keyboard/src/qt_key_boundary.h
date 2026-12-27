@@ -4,6 +4,7 @@
 #include <QtCore/QPointer>
 #include <QtQuick/QQuickItem>
 #include <array>
+#include <cmath>
 #include <memory>
 
 namespace uke {
@@ -144,6 +145,25 @@ public:
         return false;
     }
 
+    // Equal-variance Gaussian touch likelihoods put the MAP decision
+    // surface at midpoint + learned offset + sigma² / pitch * log(Pa/Pb).
+    // Smooth local counts toward equal priors, then combine fresh next-key
+    // evidence. A sparse history alone cannot overturn an ordinary press.
+    qreal posteriorShift(const QRectF &a, const QRectF &b, qreal unit, qreal diameter,
+                         qreal learned, int votesA, int votesB) const {
+        if (surface.isEmpty())
+            return learned;
+        const auto &cells = banks[0]->maps[0].cells;
+        const int ca = cells[address(a.center()).key].count;
+        const int cb = cells[address(b.center()).key].count;
+        const qreal local = ca + cb >= 12 ? std::log((ca + 24.) / (cb + 24.)) : 0;
+        const qreal context = std::log((2. + votesA) / (2. + votesB));
+        const qreal sigma = qBound(0.17, 0.17 + 0.08 * diameter / unit, 0.25);
+        const qreal prior = qBound(-1.5, unit * sigma * sigma * (context + local), 1.5);
+        const qreal limit = qMin(4.0, unit * 0.08);
+        return qBound(-limit, learned + prior, limit);
+    }
+
     qreal correction(bool horizontal, qreal unit, const QRectF &a, const QRectF &b) const {
         if (surface.isEmpty())
             return 0;
@@ -201,7 +221,7 @@ struct KeyBoundary {
     }
 
     bool locate(QQuickItem *layout, QPointF center, QSizeF ellipse, TapBias *profile = nullptr,
-                ulong timestamp = 0, int grip = 0) {
+                ulong timestamp = 0, int grip = 0, const QString &predictions = {}) {
         *this = {};
         auto *hit = keyAt(layout, center);
         const auto bounds = hit ? box(hit) : QRectF();
@@ -234,7 +254,17 @@ struct KeyBoundary {
                 continue;
             // Where no major/minor axes are reported, rely on key pitch.
             // Bound the uncertainty even for very broad contacts.
-            const qreal shift = profile ? profile->correction(x, unit, r, s) : 0;
+            qreal shift = 0;
+            if (profile) {
+                const auto votes = [&predictions](QQuickItem *item) {
+                    if (predictions.isEmpty())
+                        return 0;
+                    const auto label = item->property("text").toString();
+                    return label.size() == 1 ? int(predictions.count(label[0])) : 0;
+                };
+                shift = profile->posteriorShift(r, s, unit, diameter,
+                    profile->correction(x, unit, r, s), votes(a), votes(b));
+            }
             const qreal band = qBound(1.0, qMax(0.055 * unit, diameter * 0.20) + qAbs(shift),
                                       qMin(5.0, unit * 0.12));
             if (begin < end - 0.01 || begin - end > qMin(6.0, unit * 0.22)

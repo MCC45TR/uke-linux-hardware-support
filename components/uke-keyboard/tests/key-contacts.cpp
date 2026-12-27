@@ -154,10 +154,19 @@ static int testBoundaries() {
         model.begin(&root, {}, {}, t, level);
         return model.correction(horizontal, 50, key, key.translated(horizontal ? 50 : 0, horizontal ? 0 : 50));
     };
+    model.begin(&root, {}, {}, t);
+    const auto posterior = [&](int a, int b, qreal offset = 0.) {
+        return model.posteriorShift(left, left.translated(50, 0), 50, 12, offset, a, b);
+    };
+    if (posterior(1, 1) != 0 || posterior(4, 0) <= 0 || posterior(0, 4) >= 0
+        || posterior(8, 0) > 1.5 || posterior(8, 0, 4) != 4)
+        return 130;
     train(left, {10, 0}, 0, 7);
     if (shift(left) != 0)
         return 112;
     train(left, {10, 0});
+    if (posterior(0, 0) <= 0 || posterior(0, 8) >= 0)
+        return 131;
     train(right, {-10, 0});
     if (shift(left) != 4 || shift(right) != -4 || shift(left, 0, false) != 0)
         return 113;
@@ -385,6 +394,14 @@ int main(int argc, char **argv) {
     // Repeated off-centre taps shift the ambiguous seam, never the interior.
     uke::TapBias profile;
     uke::KeyBoundary adapted;
+    a.setProperty("text", QStringLiteral("e"));
+    b.setProperty("text", QStringLiteral("r"));
+    if (!adapted.locate(&keys, {100.5, 125}, {}, &profile, 0, 0, QStringLiteral("eeee"))
+        || adapted.correction({100.5, 125}).x() >= 0
+        || !adapted.locate(&keys, {99.5, 125}, {}, &profile, 0, 0, QStringLiteral("rrrr"))
+        || adapted.correction({99.5, 125}).x() <= 0
+        || adapted.locate(&keys, {110, 125}, {}, &profile, 0, 0, QStringLiteral("eeee")))
+        return 132;
     for (int i = 0; i < 12; ++i) {
         if (adapted.locate(&keys, {84, 125}, {}, &profile, 100 * i))
             return 40;

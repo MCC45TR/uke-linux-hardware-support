@@ -20,11 +20,13 @@ The panel loads the clipboard, language picker, gamepad controls, physical keybo
 
 The dock allocates full-size drawing buffers on first use. After two seconds hidden it returns to a minimal surface while keeping the key layout and input connection ready. A quick reopen reuses the existing buffers. After another 30 seconds idle, the dock unloads the keys while keeping the input connection and locale. Focusing an eligible editor prepares the layout again. The mode menu preloads the floating component without opening a window. Private fields and the lock screen skip speculative loading.
 
-Moving the floating keyboard reuses one temporary image for the drag. Glide trails update in short segments as the finger moves.
+Moving the floating keyboard reuses one temporary image for the drag. Glide trails update in short segments as the finger moves. Docked and floating transitions estimate the next presentation time from the display rate and recent Qt frames. Tracking stops when the transition ends.
 
 ## Dynamic key boundaries
 
 In **Typing**, enable **Dynamic key boundaries** to adjust the shared edges of printable keys. Short, steady taps teach independent horizontal and vertical offsets for each half of the keyboard, smaller regions and individual key positions. Consistent local taps receive more weight. A boundary moves by at most 8% of the smaller key dimension, capped at four logical pixels. Key labels and visual positions stay fixed.
+
+At a shared edge, a Bayesian estimate combines touch location with local tap counts. When touch suggestions are enabled, the next letters of current completions can also influence a close call. Turning off dynamic boundaries disables this correction.
 
 On POCO Pad X1, **Adapt to my grip using the SAR sensor** can select between two personal profiles when the physical SAR signal repeatedly settles in two distinct ranges. Only a steady tap can request a reading. Busy, missing, ambiguous or stale readings leave the keyboard using touch alone. The sensor never assigns a hand or chooses a letter.
 
@@ -33,11 +35,14 @@ Both options default to enabled on the tablet. The keyboard keeps aggregate offs
 ## Touch gestures
 
 - Slide one finger across letters to type a word. A continuous crossing starts a glide. Overlapping thumbs keep typing individual keys. The recognizer follows rounded turns and uneven motion, and keeps sharp changes of direction in long strokes.
+- For a doubled letter, draw a small circle inside its key without lifting your finger. For example, glide from E to L, circle L once and continue to İ for *elli*. Either direction works. You can still glide through a repeated key once and choose a word from the alternatives.
 - Hold **Space** for 300 ms and slide horizontally to move the cursor. Enable **Hold space and slide up or down to move between lines** in Typing for vertical movement. The first direction sets the axis until you lift your finger.
 - Slide left from **Backspace** to preview words for deletion. Slide back to cancel or release to delete. This is enabled by default and can be turned off in Typing.
 
 ## Touch suggestions
 
 Enable **Show Hunspell suggestions on the touch keyboard** in the keyboard settings or Uke Control. Tap a suggestion to accept it and advance to the next word. The row adapts to the keyboard width. Turkish and English include starter phrases and next-word suggestions. Spelling uses the installed Hunspell dictionary for the selected layout.
+
+Glide and completion share a compressed directed acyclic word graph built on first use. The keyboard maps its sealed, read-only index in memory and falls back to a private buffer if mapping is unavailable. Repeated scans can cache up to 192 KiB of decoded dictionary entries. Dense glide samples use a Kalman filter. ARM64 NEON and x86-64 SSE2 process four path comparisons together, with a scalar path on other targets.
 
 Predictions run locally and use a short excerpt from the current paragraph. The keyboard saves no message history for prediction. Private fields, the lock screen and terminals exclude the suggestion row.

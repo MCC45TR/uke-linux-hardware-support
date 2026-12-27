@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtCore
 import org.kde.kirigami as Kirigami
-import "Motion.js" as Motion
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
@@ -193,20 +192,18 @@ Window {
         dragPreview.end()
         returnToDock = restoreDock
         dismissing = true
-        transition.restart()
+        transition.travel(progress, 0, transition.travelTime, Easing.InQuad)
     }
     onClosing: event => {
         event.accepted = false
         dismiss(false)
     }
-    Component.onCompleted: transition.start()
-    NumberAnimation {
+    Component.onCompleted: transition.travel(0, 1, transition.travelTime, Easing.OutCubic)
+    FrameMotion {
         id: transition
-        target: floating
-        property: "progress"
-        to: floating.dismissing ? 0 : 1
-        duration: Motion.duration(Math.min(150, Kirigami.Units.shortDuration), floating.screen?.refreshRate)
-        easing.type: floating.dismissing ? Easing.InQuad : Easing.OutCubic
+        readonly property real travelTime: Math.min(150, Kirigami.Units.shortDuration)
+        hz: floating.screen?.refreshRate ?? 60
+        onAdvanced: value => floating.progress = value
         onFinished: if (floating.dismissing) floating.dismissed(floating.returnToDock)
     }
 

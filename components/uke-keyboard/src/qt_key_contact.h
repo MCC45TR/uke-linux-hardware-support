@@ -296,7 +296,8 @@ class KeyContacts final : public QObject {
             if (out.state == State::Pressed && interrupted && layout()) {
                 KeyBoundary seam;
                 if (seam.locate(layout(), p.position(), ellipse, &profile, touch->timestamp(),
-                                gripAllowed() ? sensor->level() : 0))
+                                gripAllowed() ? sensor->level() : 0,
+                                keys->property("contactPredictions").toString()))
                     out.area.translate(seam.correction(p.position()) * scale);
                 profile.cancel();
             }
@@ -312,7 +313,8 @@ class KeyContacts final : public QObject {
         if (type == QEvent::TouchBegin && !interrupted && points.size() == 1) {
             learningLayout = layout();
             if (learningLayout && edge.locate(learningLayout, first.position(), first.ellipseDiameters(),
-                                               &profile, touch->timestamp(), gripAllowed() ? sensor->level() : 0)) {
+                                               &profile, touch->timestamp(), gripAllowed() ? sensor->level() : 0,
+                                               keys->property("contactPredictions").toString())) {
                 initial = points.first();
                 started = touch->timestamp();
                 mods = touch->modifiers();

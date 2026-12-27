@@ -114,7 +114,7 @@ install -Dpm0644 qml/Motion.js %{buildroot}%{_datadir}/%{name}/Motion.js
 install -Dpm0644 qml/Preferences.js %{buildroot}%{_datadir}/%{name}/Preferences.js
 install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
 install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
-install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettings,DesktopActions,SettingsSlider,SettingsSwitch,NormalKey,PanelKey,KeyboardIcon}.qml %{buildroot}%{_datadir}/%{name}/
+install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,FrameMotion,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettings,DesktopActions,SettingsSlider,SettingsSwitch,NormalKey,PanelKey,KeyboardIcon}.qml %{buildroot}%{_datadir}/%{name}/
 install -Dpm0644 qml/GridSearch.qml %{buildroot}%{_datadir}/%{name}/GridSearch.qml
 install -Dpm0644 qml/EffectKeyboardSurface.qml %{buildroot}%{_datadir}/%{name}/EffectKeyboardSurface.qml
 install -Dpm0644 qml/BackgroundBlur.qml %{buildroot}%{_datadir}/%{name}/BackgroundBlur.qml
@@ -237,6 +237,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 - Adapt shared key edges to local taps and optional SAR grip profiles on Uke.
 - Separate two-thumb typing from continuous swipes.
 - Follow rounded turns and preserve direction changes on long glide paths.
+- Recognize loops for double letters, filter jitter and use SIMD for path matching.
+- Use Bayesian touch estimates and predict the next dock or floating animation frame.
+- Share a mapped compressed dictionary and cache frequent initial letters on demand.
 - Configure vertical cursor movement on Space and word deletion on Backspace.
 - Precompile the panel, release idle caches and align animations with the display.
 - Load optional tools on demand and reduce memory use on PCs and at login.

@@ -1029,6 +1029,22 @@ Window {
         property bool contactInterrupted: false
         readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
         readonly property bool contactSafe: panel.touchCorrection && !panel.sessionLocked && !panel.privateTyping
+        // Pass only possible next letters, never editor text, to hit testing.
+        readonly property string contactPredictions: {
+            if (!contactSafe || !panel.touchBar || panel.touchUpdating || !panel.prefix.length
+                || panel.glideWords.length || panel.prefix.length > 64)
+                return ""
+            const lower = text => panel.suggestionLocale.startsWith("tr_")
+                ? text.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase() : text.toLowerCase()
+            const prefix = lower(panel.prefix)
+            let result = ""
+            for (const word of panel.touchWords.slice(0, 8)) {
+                const folded = lower(word)
+                if (folded.startsWith(prefix))
+                    result += folded.charAt(prefix.length)
+            }
+            return result
+        }
         readonly property bool contactUseSar: panel.sarGrip
         readonly property bool contactSar: contactSafe && contactUseSar && panel.surfaceInUse && !panel.typingKeyboard
         readonly property string contactContext: [panel.suggestionLocale, keyboard.keyboard.layoutType,
