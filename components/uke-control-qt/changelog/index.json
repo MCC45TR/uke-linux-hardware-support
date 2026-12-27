@@ -115,6 +115,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.110.2",
+      "date": "2026-12-27",
+      "summary": "Motion settings after updates",
+      "changes": [
+        "Lift to wake and reading posture now use the updated service without waiting for your next sign-in."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.110.1",
       "date": "2026-12-27",
       "summary": "Startup screen settings",
