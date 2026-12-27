@@ -281,7 +281,7 @@ impl Tree {
             let Ok(file) = self.open(&path, libc::O_PATH) else {
                 continue;
             };
-            if photos && !file.metadata()?.is_dir() && !photo(&path) {
+            if photos && !file.metadata()?.is_dir() && media_format(&path).is_none() {
                 continue;
             }
             result.push(self.add(if parent == u32::MAX { 0 } else { parent }, path)?);
@@ -339,13 +339,21 @@ fn capacity(n: i32) -> u64 {
             .saturating_sub(2 << 30)
     }
 }
-fn photo(p: &Path) -> bool {
-    p.extension().and_then(|v| v.to_str()).is_some_and(|v| {
-        matches!(
-            v.to_ascii_lowercase().as_str(),
-            "jpg" | "jpeg" | "png" | "mp4" | "heic" | "webp"
-        )
-    })
+// PTP clients such as libgphoto2 reject Undefined objects with no thumbnail.
+// Use the generic image code for formats without a dedicated PTP code.
+const FORMATS: &[u16] = &[0x3000, 0x3001, 0x3800, 0x3801, 0x380b, 0xb982];
+fn media_format(path: &Path) -> Option<u16> {
+    let extension = path.extension()?.to_str()?;
+    [
+        ("jpg", 0x3801),
+        ("jpeg", 0x3801),
+        ("png", 0x380b),
+        ("mp4", 0xb982),
+        ("webp", 0x3800),
+        ("heic", 0x3800),
+    ]
+    .into_iter()
+    .find_map(|(name, format)| extension.eq_ignore_ascii_case(name).then_some(format))
 }
 fn timestamp(seconds: i64) -> String {
     let mut tm = unsafe { std::mem::zeroed::<libc::tm>() };
@@ -405,11 +413,12 @@ fn serve(
                     for &i in ops {
                         word(&mut data, i)
                     }
-                    for n in [0, 0, 0, 2] {
+                    for n in [0, 0, 0, FORMATS.len() as u32] {
                         dword(&mut data, n)
                     }
-                    word(&mut data, 0x3000);
-                    word(&mut data, 0x3001);
+                    for &format in FORMATS {
+                        word(&mut data, format);
+                    }
                     for s in ["Xiaomi", model, env!("CARGO_PKG_VERSION"), "00000001"] {
                         string(&mut data, s)
                     }
@@ -436,7 +445,7 @@ fn serve(
                         data.extend(capacity(n).to_le_bytes())
                     }
                     dword(&mut data, u32::MAX);
-                    string(&mut data, "USB");
+                    string(&mut data, "Home");
                     string(&mut data, model);
                 }
                 0x1006 | 0x1007 => {
@@ -458,7 +467,14 @@ fn serve(
                     let meta = tree.open(&p, libc::O_PATH)?.metadata()?;
                     let dir = meta.is_dir();
                     dword(&mut data, STORE);
-                    word(&mut data, if dir { 0x3001 } else { 0x3000 });
+                    word(
+                        &mut data,
+                        if dir {
+                            0x3001
+                        } else {
+                            media_format(&p).unwrap_or(0x3000)
+                        },
+                    );
                     word(&mut data, 0);
                     dword(
                         &mut data,
@@ -603,11 +619,19 @@ mod tests {
     use super::*;
     #[test]
     fn image_filter() {
-        for name in ["IMG.JPG", "sample.mp4", "doc.png"] {
-            assert!(photo(Path::new(name)))
+        for (name, expected) in [
+            ("IMG.JPG", 0x3801),
+            ("IMG.jpeg", 0x3801),
+            ("sample.mp4", 0xb982),
+            ("doc.png", 0x380b),
+            ("IMG.HEIC", 0x3800),
+            ("doc.webp", 0x3800),
+        ] {
+            assert_eq!(media_format(Path::new(name)), Some(expected));
+            assert!(FORMATS.contains(&expected));
         }
         for name in ["private.txt", "image.jpg.exe", "archive", "ssh.key"] {
-            assert!(!photo(Path::new(name)))
+            assert_eq!(media_format(Path::new(name)), None)
         }
     }
     #[test]
@@ -737,12 +761,21 @@ fn round_trip() {
     };
     send(1, 0x1002, 0, &1u32.to_le_bytes());
     assert_eq!(read(), header(12, 3, 0x2001, 0));
+    send(1, 0x1005, 10, &STORE.to_le_bytes());
+    let storage = read();
+    let mut description = Vec::new();
+    string(&mut description, "Home");
+    assert_eq!(
+        storage.get(38..38 + description.len()),
+        Some(description.as_slice())
+    );
+    assert_eq!(read(), header(12, 3, 0x2001, 10));
     let mut args = vec![];
     dword(&mut args, STORE);
     dword(&mut args, u32::MAX);
     let mut info = vec![0u8; 52];
     info[8] = 5;
-    string(&mut info, "sample");
+    string(&mut info, "sample.PnG");
     send(1, 0x100c, 1, &args);
     send(2, 0x100c, 1, &info);
     let reply = read();
@@ -750,7 +783,11 @@ fn round_trip() {
     send(1, 0x100d, 2, &[]);
     send(2, 0x100d, 2, b"hello");
     assert_eq!(read(), header(12, 3, 0x2001, 2));
-    assert_eq!(fs::read(dir.join("sample")).unwrap(), b"hello");
+    assert_eq!(fs::read(dir.join("sample.PnG")).unwrap(), b"hello");
+    send(1, 0x1008, 11, &1u32.to_le_bytes());
+    let object = read();
+    assert_eq!(&object[16..18], &0x380bu16.to_le_bytes());
+    assert_eq!(read(), header(12, 3, 0x2001, 11));
     send(1, 0x1009, 3, &1u32.to_le_bytes());
     assert_eq!(&read()[12..], b"hello");
     assert_eq!(read(), header(12, 3, 0x2001, 3));

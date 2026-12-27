@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::Read;
+#[cfg(feature = "backend")]
+use std::io::{self, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
@@ -34,6 +36,7 @@ pub fn trusted_continue(root: &Path, owner: u32) -> bool {
         && contents == CONTINUE_CONTENTS
 }
 
+#[cfg(feature = "backend")]
 pub(crate) fn mark_initrd_continue(root: &Path) -> io::Result<()> {
     let path = root.join(INITRD_CONTINUE);
     let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600)
@@ -96,6 +99,7 @@ fn explicit_initrd_override(name: &[u8], value: &[u8]) -> bool {
     }
 }
 
+#[cfg(feature = "backend")]
 pub(crate) fn initrd_language(root: &Path) -> &'static str {
     const LANGUAGES: &[&str] = &[
         "ar", "bn", "cs", "de", "el", "en", "es", "fa", "fi", "fr", "he", "hi", "id", "it",

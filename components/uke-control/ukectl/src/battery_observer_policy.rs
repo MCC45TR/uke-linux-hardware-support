@@ -61,6 +61,7 @@ pub(crate) fn pack_supplier_hint(manufacturer: &[u8], model: &[u8]) -> &'static 
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy)]
 pub(crate) struct FixedSource {
     pub(crate) voltage_uv: u32,
@@ -69,6 +70,7 @@ pub(crate) struct FixedSource {
     pub(crate) epr: bool,
 }
 
+#[cfg(test)]
 pub(crate) struct SourceLimits<'a> {
     pub(crate) qualified: bool,
     pub(crate) firmware_owner_verified: bool,
@@ -84,6 +86,7 @@ pub(crate) struct SourceLimits<'a> {
     pub(crate) allowed_vbus_uv: &'a [u32],
 }
 
+#[cfg(test)]
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct FixedChoice {
     pub(crate) voltage_uv: u32,
@@ -92,6 +95,7 @@ pub(crate) struct FixedChoice {
 }
 
 // The advisory result carries the qualified generation for its caller.
+#[cfg(test)]
 pub(crate) fn fixed_choice(sources: &[FixedSource], limits: &SourceLimits<'_>, generation: u64) -> Option<FixedChoice> {
     if !(limits.qualified && limits.firmware_owner_verified && limits.sink && limits.cable_verified)
         || generation != limits.generation || limits.power_uw == 0

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::Catalog;
-use crate::overview::parse_strict;
+use crate::strict_json::parse_strict;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs::OpenOptions;

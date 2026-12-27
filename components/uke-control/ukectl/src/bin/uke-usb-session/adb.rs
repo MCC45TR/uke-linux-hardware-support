@@ -555,8 +555,25 @@ fn pollable_input(mut endpoint: impl Read + Send + 'static) -> io::Result<File> 
         .name("uke-adb-usb-rx".into())
         .spawn(move || {
             let mut buf = [0u8; 24 + MAX];
-            while endpoint.read_exact(&mut buf[..24]).is_ok() {
+            let mut aligned = false;
+            loop {
+                // A host may terminate an aligned payload with one USB ZLP.
+                // Consume it only between frames, never in a partial header.
+                let received = match endpoint.read(&mut buf[..24]) {
+                    Ok(0) if aligned => {
+                        aligned = false;
+                        continue;
+                    }
+                    Ok(0) => break,
+                    Ok(n) => n,
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                };
+                if endpoint.read_exact(&mut buf[received..24]).is_err() {
+                    break;
+                }
                 let len = u32::from_le_bytes(buf[12..16].try_into().unwrap()) as usize;
+                aligned = len != 0 && len % 64 == 0;
                 if len > MAX
                     || endpoint.read_exact(&mut buf[24..24 + len]).is_err()
                     || tx.write_all(&buf[..24 + len]).is_err()
@@ -717,6 +734,50 @@ mod rx_tests {
         host.write_all(&bad).unwrap();
         assert_eq!(unsafe { libc::poll(&mut wait, 1, 2000) }, 1);
         assert!(packet(&mut rx).is_err());
+    }
+    #[test]
+    fn aligned_packet_with_optional_zlp() {
+        for len in [64, 512, 1024, 4096] {
+            for zlp in [false, true] {
+                let (host, source) = UnixDatagram::pair().unwrap();
+                let mut rx = pollable_input(File::from(OwnedFd::from(source))).unwrap();
+                let payload = vec![7; len];
+                let frame = wire(*b"WRTE", 1, 2, &payload).unwrap();
+                host.send(&frame[..24]).unwrap();
+                host.send(&frame[24..]).unwrap();
+                if zlp {
+                    host.send(&[]).unwrap();
+                }
+                host.send(&wire(*b"CLSE", 1, 2, &[]).unwrap()).unwrap();
+                host.send(&[]).unwrap();
+                assert_eq!(packet(&mut rx).unwrap().data, payload);
+                assert_eq!(packet(&mut rx).unwrap().cmd, *b"CLSE");
+                assert!(packet(&mut rx).is_err());
+            }
+        }
+    }
+    #[test]
+    fn rejects_unaligned_repeated_and_mid_header_zlps() {
+        for (len, header_bytes, zeroes) in [(63, 0, 1), (65, 0, 1), (64, 0, 2), (512, 12, 1)] {
+            let (host, source) = UnixDatagram::pair().unwrap();
+            source.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let payload = vec![3; len];
+            let frame = wire(*b"WRTE", 1, 2, &payload).unwrap();
+            let close = wire(*b"CLSE", 1, 2, &[]).unwrap();
+            host.send(&frame[..24]).unwrap();
+            host.send(&frame[24..]).unwrap();
+            if header_bytes != 0 {
+                host.send(&close[..header_bytes]).unwrap();
+            }
+            for _ in 0..zeroes {
+                host.send(&[]).unwrap();
+            }
+            host.send(&close[header_bytes..]).unwrap();
+            host.send(&[]).unwrap();
+            let mut rx = pollable_input(File::from(OwnedFd::from(source))).unwrap();
+            assert_eq!(packet(&mut rx).unwrap().data, payload);
+            assert_eq!(rx.read(&mut [0; 24]).unwrap(), 0);
+        }
     }
     #[test]
     fn shell_returns_without_stdin() {

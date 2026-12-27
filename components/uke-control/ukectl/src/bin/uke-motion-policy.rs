@@ -14,6 +14,8 @@ mod erase;
 const MODULE: &str = "uke_control_motion";
 const MARKER: &[u8] = b"; uke-control managed Motion1 policy v1";
 const PROFILES: [&str; 3] = ["targeted", "minimum", "mls"];
+// Larger modules still go through the full installer.
+const COMPARE_LIMIT: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Action {
@@ -90,13 +92,18 @@ fn refuse_symlink(path: &Path) -> io::Result<()> {
     }
 }
 
-fn first_line(mut reader: impl BufRead) -> io::Result<Vec<u8>> {
-    let mut line = Vec::new();
-    reader.read_until(b'\n', &mut line)?;
-    if line.last() == Some(&b'\n') {
-        line.pop();
+fn policy_content(mut reader: impl Read) -> io::Result<Option<Vec<u8>>> {
+    let mut content = Vec::new();
+    reader.by_ref().take((COMPARE_LIMIT + 1) as u64).read_to_end(&mut content)?;
+    if content.split(|&byte| byte == b'\n').next() != Some(MARKER) {
+        return Err(io::Error::other("Refusing a foreign Motion policy module"));
     }
-    Ok(line)
+    if content.len() > COMPARE_LIMIT {
+        // Let the decoder finish and report truncation or checksum errors.
+        io::copy(&mut reader, &mut io::sink())?;
+        return Ok(None);
+    }
+    Ok(Some(content))
 }
 
 #[derive(Debug)]
@@ -132,16 +139,25 @@ fn checked(command: &mut Command) -> io::Result<Output> {
     }
 }
 
-fn installed_marker(path: &Path) -> io::Result<Vec<u8>> {
+fn installed_policy(path: &Path, owner: u32) -> io::Result<Option<Vec<u8>>> {
     let mut file = BufReader::new(regular(path)?);
+    if file.get_ref().metadata()?.uid() != owner {
+        return Err(io::Error::other("Unowned installed Motion policy content"));
+    }
     if file.fill_buf()?.starts_with(b"BZh") {
         use std::io::Seek;
         let mut file = file.into_inner();
         file.rewind()?;
-        let output = checked(command("bzip2").arg("-dc").stdin(Stdio::from(file)))?;
-        return first_line(output.stdout.as_slice());
+        let mut decoder = command("bzip2").arg("-dc").stdin(Stdio::from(file)).stdout(Stdio::piped()).spawn()?;
+        let contents = decoder.stdout.take()
+            .ok_or_else(|| io::Error::other("Missing policy decoder output"))
+            .and_then(policy_content);
+        if !decoder.wait()?.success() {
+            return Err(io::Error::other("Cannot decode installed Motion policy"));
+        }
+        return contents;
     }
-    first_line(file)
+    policy_content(file)
 }
 
 fn active_profile(contents: &str) -> Option<&'static str> {
@@ -163,20 +179,31 @@ fn active_profile(contents: &str) -> Option<&'static str> {
     PROFILES.into_iter().find(|&candidate| value == candidate)
 }
 
-fn module_state(listing: &[u8]) -> io::Result<bool> {
-    let mut disabled = false;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ModuleState {
+    Absent,
+    Enabled,
+    Disabled,
+}
+
+fn module_state(listing: &[u8]) -> io::Result<ModuleState> {
+    let mut state = ModuleState::Absent;
     for line in listing.split(|&byte| byte == b'\n') {
         let mut columns = line.split(|byte| byte.is_ascii_whitespace()).filter(|part| !part.is_empty());
         let (priority, name) = (columns.next(), columns.next());
         if name != Some(MODULE.as_bytes()) {
             continue;
         }
-        if priority != Some(b"400") {
+        if priority != Some(b"400") || state != ModuleState::Absent {
             return Err(io::Error::other("Refusing a conflicting Motion policy priority"));
         }
-        disabled |= columns.last() == Some(b"disabled");
+        state = match (columns.next(), columns.next(), columns.next()) {
+            (Some(b"cil"), None, None) => ModuleState::Enabled,
+            (Some(b"cil"), Some(b"disabled"), None) => ModuleState::Disabled,
+            _ => return Err(io::Error::other("Unrecognized Motion policy listing")),
+        };
     }
-    Ok(disabled)
+    Ok(state)
 }
 
 fn semodule(root: &Path, profile: &str, reload: bool) -> Command {
@@ -187,6 +214,11 @@ fn semodule(root: &Path, profile: &str, reload: bool) -> Command {
     }
     command.arg("-p").arg(root).args(["-s", profile]);
     command
+}
+
+fn can_refresh(active: bool, state: ModuleState, requested: Option<&[u8]>, stored: Option<&[u8]>) -> bool {
+    // Missing, oversized and erase inputs cannot establish equality.
+    active && state == ModuleState::Enabled && requested.is_some() && requested == stored
 }
 
 fn run(options: Options) -> io::Result<()> {
@@ -210,12 +242,15 @@ fn run(options: Options) -> io::Result<()> {
     };
 
     let payload = root.join(format!("usr/share/selinux/packages/{MODULE}.cil"));
-    if options.action == Action::Install {
+    let requested = if options.action == Action::Install {
         let file = regular(&payload)?;
-        if file.metadata()?.uid() != owner || first_line(BufReader::new(file))? != MARKER {
+        if file.metadata()?.uid() != owner {
             return Err(io::Error::other("Unowned Motion policy payload"));
         }
-    }
+        policy_content(file)?
+    } else {
+        None
+    };
     for profile in PROFILES.into_iter().filter(|&profile| options.profile.is_none_or(|selected| selected == profile)) {
         let store = root.join("var/lib/selinux").join(profile);
         let active_store = store.join("active");
@@ -228,43 +263,55 @@ fn run(options: Options) -> io::Result<()> {
             refuse_symlink(path)?;
         }
         let list = checked(semodule(&root, profile, false).arg("--list-modules=full"))?;
-        let disabled = module_state(&list.stdout)?;
+        let state = module_state(&list.stdout)?;
         let installed = priority.join(MODULE);
         refuse_symlink(&installed)?;
-        let present = installed.exists();
-        if present {
+        let present = installed.try_exists()?;
+        let listed = state != ModuleState::Absent;
+        if present != listed {
+            return Err(io::Error::other("Motion policy store changed during inspection"));
+        }
+        let stored = if present {
             if directory(&installed)?.uid() != owner {
                 return Err(io::Error::other("Unowned installed Motion policy module"));
             }
             let mut language = Vec::new();
-            regular(&installed.join("lang_ext"))?.read_to_end(&mut language)?;
+            regular(&installed.join("lang_ext"))?.take(16).read_to_end(&mut language)?;
+            if language.len() == 16 {
+                return Err(io::Error::other("Oversized Motion policy format"));
+            }
             while language.last() == Some(&b'\n') {
                 language.pop();
             }
             if language != b"cil" {
                 return Err(io::Error::other("Unrecognized installed Motion policy module format"));
             }
-            if installed_marker(&installed.join("cil"))? != MARKER {
-                return Err(io::Error::other("Refusing a foreign Motion policy module"));
-            }
-        }
-        let mut transaction = semodule(&root, profile, false);
-        match options.action {
-            Action::Install => {
-                transaction.args(["-X", "400", "-i"]).arg(&payload);
-                if present && disabled {
-                    transaction.args(["-d", MODULE]);
+            installed_policy(&installed.join("cil"), owner)?
+        } else {
+            None
+        };
+        // Even with identical CIL, let semodule verify the whole store and
+        // reload the active policy. Keep disabled and offline installs intact.
+        let refresh = can_refresh(active == Some(profile), state, requested.as_deref(), stored.as_deref());
+        if !refresh {
+            let mut transaction = semodule(&root, profile, false);
+            match options.action {
+                Action::Install => {
+                    transaction.args(["-X", "400", "-i"]).arg(&payload);
+                    if state == ModuleState::Disabled {
+                        transaction.args(["-d", MODULE]);
+                    }
                 }
+                Action::Remove if present => {
+                    transaction.args(["-X", "400", "-r", MODULE]);
+                }
+                Action::Remove => continue,
             }
-            Action::Remove if present => {
-                transaction.args(["-X", "400", "-r", MODULE]);
-            }
-            Action::Remove => continue,
+            io::stdout().lock().write_all(&checked(&mut transaction)?.stdout)?;
         }
-        io::stdout().lock().write_all(&checked(&mut transaction)?.stdout)?;
         if active == Some(profile) {
             let original = checked(&mut command("getenforce"))?.stdout;
-            let result = checked(semodule(&root, profile, true).arg("-B"))?;
+            let result = checked(semodule(&root, profile, true).arg(if refresh { "--refresh" } else { "-B" }))?;
             io::stdout().lock().write_all(&result.stdout)?;
             if checked(&mut command("getenforce"))?.stdout != original {
                 return Err(io::Error::other("SELinux enforcement changed during the reload"));
@@ -332,8 +379,41 @@ mod tests {
     fn preserves_user_disable_and_refuses_conflicting_priority_or_duplicate_profiles() {
         assert_eq!(active_profile("  SELINUXTYPE = 'targeted' # stock\n"), Some("targeted"));
         assert_eq!(active_profile("SELINUXTYPE=mls\nSELINUXTYPE=targeted\n"), None);
-        assert!(module_state(b"400 uke_control_motion cil disabled\n100 different pp\n").unwrap());
-        assert!(!module_state(b"400 uke_control_motion cil\n").unwrap());
+        assert_eq!(module_state(b"400 uke_control_motion cil disabled\n100 different pp\n").unwrap(), ModuleState::Disabled);
+        assert_eq!(module_state(b"400 uke_control_motion cil\n").unwrap(), ModuleState::Enabled);
+        assert_eq!(module_state(b"100 different pp\n").unwrap(), ModuleState::Absent);
         assert!(module_state(b"400 uke_control_motion cil\n500 uke_control_motion cil\n").is_err());
+        assert!(module_state(b"400 uke_control_motion cil\n400 uke_control_motion cil\n").is_err());
+        assert!(module_state(b"400 uke_control_motion pp\n").is_err());
+        assert!(module_state(b"400 uke_control_motion cil unexpected\n").is_err());
+    }
+
+    #[test]
+    fn refresh_requires_an_active_enabled_byte_for_byte_match() {
+        let content = Some(MARKER);
+        assert!(can_refresh(true, ModuleState::Enabled, content, content));
+        assert!(!can_refresh(false, ModuleState::Enabled, content, content));
+        for state in [ModuleState::Disabled, ModuleState::Absent] {
+            assert!(!can_refresh(true, state, content, content));
+        }
+        for (new, old) in [(None, None), (None, content), (content, None), (content, Some(&b"other"[..]))] {
+            assert!(!can_refresh(true, ModuleState::Enabled, new, old));
+        }
+    }
+
+    #[test]
+    fn compares_the_whole_module_and_never_matches_an_oversized_prefix() {
+        let mut module = MARKER.to_vec();
+        module.push(b'\n');
+        module.resize(COMPARE_LIMIT, b' ');
+        let copy = policy_content(module.as_slice()).unwrap();
+        assert_eq!(copy.as_deref(), Some(module.as_slice()));
+        module[COMPARE_LIMIT - 1] = b'\n';
+        assert_ne!(policy_content(module.as_slice()).unwrap(), copy);
+        module.push(b'\n');
+        assert!(policy_content(module.as_slice()).unwrap().is_none());
+        module[MARKER.len()] = b' ';
+        assert!(policy_content(module.as_slice()).is_err());
+        assert!(policy_content(&b""[..]).is_err());
     }
 }

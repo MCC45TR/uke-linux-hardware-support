@@ -63,7 +63,6 @@ pub(super) struct Package<'a> {
     provides: &'a str,
     obsoletes: &'a str,
     requires: &'a str,
-    pub download: u64,
     pub size: u64,
 }
 
@@ -73,13 +72,18 @@ impl<'a> Package<'a> {
             return Err("Incomplete Fedora package metadata report".into());
         }
         text.split_terminator('\x1e').map(|line| {
-            let parts: Vec<_> = line.split('\x1f').collect();
+            let mut fields = line.split('\x1f');
+            let mut parts = [""; 13];
+            for field in &mut parts {
+                *field = fields.next().ok_or("Invalid Fedora package metadata row")?;
+            }
             // DNF reports requirements. The separate RPM header check and
             // older metadata fixtures omit this final field.
-            let (parts, requires) = if parts.len() == 14 { (&parts[..13], parts[13]) } else { (&parts[..], "") };
-            let [name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size] = parts[..] else {
+            let requires = fields.next().unwrap_or_default();
+            if fields.next().is_some() {
                 return Err("Invalid Fedora package metadata row".into());
-            };
+            }
+            let [name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size] = parts;
             let from_repo = if from_repo == "<unknown>" { "" } else { from_repo };
             if ![name, version, release, arch].into_iter().all(rpm_token) || epoch.parse::<u64>().is_err()
                 || !repo_id(repository) || (!from_repo.is_empty() && !repo_id(from_repo)) || vendor.len() > 512
@@ -88,9 +92,10 @@ impl<'a> Package<'a> {
             {
                 return Err("Unsafe Fedora package metadata field".into());
             }
-            let download = download.parse::<u64>().map_err(|_| "Invalid package download size")?;
+            // The solver budgets downloads from the full transaction summary.
+            download.parse::<u64>().map_err(|_| "Invalid package download size")?;
             let size = size.parse::<u64>().map_err(|_| "Invalid package installed size")?;
-            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, requires, download, size })
+            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, requires, size })
         }).collect()
     }
 
@@ -377,6 +382,27 @@ mod tests {
     fn record(name: &str, version: &str, release: &str, repo: &str, provides: &str) -> String {
         [name, "0", version, release, "aarch64", repo, "<unknown>", "Fedora Copr - user mcc45tr", name, provides, "", "1", "1"]
             .join("\x1f") + "\x1e"
+    }
+
+    #[test]
+    fn checks_both_row_formats_and_requires_complete_sizes() {
+        let header = record("sample", "2.0", "1.fc46", "@System", "");
+        let dnf = header.replace('\x1e', "\x1fdep >= 1\n\x1e");
+        let data = format!("{header}{dnf}");
+        let rows = Package::parse(&data).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].requires, "");
+        assert_eq!(rows[1].requires, "dep >= 1\n");
+        assert_eq!(rows[1].size, 1);
+        for bad in [
+            dnf.replace('\x1e', "\x1f\x1e"),
+            header.replace("\x1f1\x1e", "\x1e"),
+            header.replace('\x1e', ""),
+            header.replace("\x1f1\x1f1\x1e", "\x1f18446744073709551616\x1f1\x1e"),
+            header.replace("\x1f1\x1e", "\x1f-\x1e"),
+        ] {
+            assert!(Package::parse(&bad).is_err());
+        }
     }
 
     #[test]

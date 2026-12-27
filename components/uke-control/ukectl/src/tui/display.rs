@@ -84,7 +84,7 @@ fn render(value: &Value, name: &str, language: Language, depth: usize, visited: 
 }
 
 pub fn result(bytes: &[u8], language: Language, raw: bool) -> String {
-    let Ok(mut value) = crate::overview::parse_strict(bytes, 65) else {
+    let Ok(mut value) = crate::strict_json::parse_strict(bytes, 65) else {
         return text::sanitize(bytes);
     };
     value.sort_all_objects();

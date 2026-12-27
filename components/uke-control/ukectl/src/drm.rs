@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 
+use crate::drm_abi::{
+    drmFreeVersion, drmGetCap, drmGetVersion, drmIsMaster, drmModeFreeConnector, drmModeFreeCrtc,
+    drmModeFreeEncoder, drmModeFreeProperty, drmModeFreeResources, drmModeGetConnectorCurrent,
+    drmModeGetCrtc, drmModeGetEncoder, drmModeGetProperty, drmModeGetResources, drmSetClientCap,
+    drmWaitVBlank, property, Connector, Crtc, Mode, Owned, Vblank, VblankReply, VblankRequest,
+    OBJECT_CRTC,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
-use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
 use std::fs::{self, File, OpenOptions};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
 use std::path::Path;
-use std::ptr::NonNull;
 
 pub(crate) mod offline;
 
@@ -19,186 +24,7 @@ const CONNECTED: u32 = 1;
 const INTERLACE: u32 = 1 << 4;
 const PREFERRED: u32 = 1 << 3;
 const OBJECT_CONNECTOR: u32 = 0xc0c0_c0c0;
-const OBJECT_CRTC: u32 = 0xcccc_cccc;
 const CAP_MONOTONIC: u64 = 6;
-
-#[repr(C)]
-struct Version {
-    major: c_int,
-    minor: c_int,
-    patchlevel: c_int,
-    name_len: c_int,
-    name: *const c_char,
-    date_len: c_int,
-    date: *const c_char,
-    desc_len: c_int,
-    desc: *const c_char,
-}
-
-#[repr(C)]
-struct Resources {
-    count_fbs: c_int,
-    fbs: *const u32,
-    count_crtcs: c_int,
-    crtcs: *const u32,
-    count_connectors: c_int,
-    connectors: *const u32,
-    count_encoders: c_int,
-    encoders: *const u32,
-    min_width: u32,
-    max_width: u32,
-    min_height: u32,
-    max_height: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Mode {
-    clock: u32,
-    hdisplay: u16,
-    hsync_start: u16,
-    hsync_end: u16,
-    htotal: u16,
-    hskew: u16,
-    vdisplay: u16,
-    vsync_start: u16,
-    vsync_end: u16,
-    vtotal: u16,
-    vscan: u16,
-    vrefresh: u32,
-    flags: u32,
-    mode_type: u32,
-    name: [c_char; 32],
-}
-
-#[repr(C)]
-struct Crtc {
-    id: u32,
-    buffer_id: u32,
-    x: u32,
-    y: u32,
-    width: u32,
-    height: u32,
-    mode_valid: c_int,
-    mode: Mode,
-    gamma_size: c_int,
-}
-
-#[repr(C)]
-struct Encoder {
-    id: u32,
-    encoder_type: u32,
-    crtc_id: u32,
-    possible_crtcs: u32,
-    possible_clones: u32,
-}
-
-#[repr(C)]
-struct Connector {
-    id: u32,
-    encoder_id: u32,
-    connector_type: u32,
-    connector_type_id: u32,
-    connection: u32,
-    mm_width: u32,
-    mm_height: u32,
-    subpixel: u32,
-    count_modes: c_int,
-    modes: *const Mode,
-    count_props: c_int,
-    props: *const u32,
-    prop_values: *const u64,
-    count_encoders: c_int,
-    encoders: *const u32,
-}
-
-#[repr(C)]
-struct Properties {
-    count: u32,
-    props: *const u32,
-    values: *const u64,
-}
-
-#[repr(C)]
-struct Property {
-    id: u32,
-    flags: u32,
-    name: [c_char; 32],
-    count_values: c_int,
-    values: *const u64,
-    count_enums: c_int,
-    enums: *const c_void,
-    count_blobs: c_int,
-    blob_ids: *const u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct VblankRequest { kind: u32, sequence: u32, signal: c_ulong }
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct VblankReply { kind: u32, sequence: u32, seconds: c_long, microseconds: c_long }
-
-#[repr(C)]
-union Vblank { request: VblankRequest, reply: VblankReply }
-
-#[link(name = "drm")]
-unsafe extern "C" {
-    fn drmIsMaster(fd: RawFd) -> c_int;
-    fn drmGetCap(fd: RawFd, capability: u64, value: *mut u64) -> c_int;
-    fn drmSetClientCap(fd: RawFd, capability: u64, value: u64) -> c_int;
-    fn drmWaitVBlank(fd: RawFd, value: *mut Vblank) -> c_int;
-    fn drmGetVersion(fd: RawFd) -> *mut Version;
-    fn drmFreeVersion(object: *mut Version);
-    fn drmModeGetResources(fd: RawFd) -> *mut Resources;
-    fn drmModeFreeResources(object: *mut Resources);
-    fn drmModeGetCrtc(fd: RawFd, id: u32) -> *mut Crtc;
-    fn drmModeFreeCrtc(object: *mut Crtc);
-    fn drmModeGetEncoder(fd: RawFd, id: u32) -> *mut Encoder;
-    fn drmModeFreeEncoder(object: *mut Encoder);
-    fn drmModeGetConnectorCurrent(fd: RawFd, id: u32) -> *mut Connector;
-    fn drmModeFreeConnector(object: *mut Connector);
-    fn drmModeObjectGetProperties(fd: RawFd, id: u32, object_type: u32) -> *mut Properties;
-    fn drmModeFreeObjectProperties(object: *mut Properties);
-    fn drmModeGetProperty(fd: RawFd, id: u32) -> *mut Property;
-    fn drmModeFreeProperty(object: *mut Property);
-}
-
-struct Owned<T> {
-    pointer: NonNull<T>,
-    free: unsafe extern "C" fn(*mut T),
-}
-
-impl<T> Owned<T> {
-    // A non-null pointer must be an owned allocation returned by the paired libdrm getter.
-    unsafe fn new(pointer: *mut T, free: unsafe extern "C" fn(*mut T)) -> Option<Self> {
-        Some(Self { pointer: NonNull::new(pointer)?, free })
-    }
-
-    unsafe fn slice<U>(&self, pointer: *const U, len: usize) -> Option<&[U]> {
-        if len == 0 { return Some(&[]); }
-        if pointer.is_null() || len > 4096 { return None; }
-        // Call sites use an array that stays valid for the lifetime of this libdrm object.
-        Some(unsafe { std::slice::from_raw_parts(pointer, len) })
-    }
-}
-
-impl<T> std::ops::Deref for Owned<T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        // Non-null allocations are kept alive until their libdrm destructor runs.
-        unsafe { self.pointer.as_ref() }
-    }
-}
-
-impl<T> Drop for Owned<T> {
-    fn drop(&mut self) {
-        // Each non-null allocation is consumed once by its paired destructor.
-        unsafe { (self.free)(self.pointer.as_ptr()) };
-    }
-}
 
 fn is_msm(fd: RawFd) -> bool {
     is_driver(fd, &[b"msm-kms"])
@@ -309,20 +135,6 @@ pub(crate) fn usb_kms_snapshot(cards: &Path, mut account: impl FnMut(&Value) -> 
         }));
     }
     Ok(result)
-}
-
-fn property(fd: RawFd, object: u32, object_type: u32, expected: &[u8]) -> Option<u64> {
-    // Each query returns a separately owned libdrm allocation.
-    let props = unsafe { Owned::new(drmModeObjectGetProperties(fd, object, object_type), drmModeFreeObjectProperties) }?;
-    let count = props.count as usize;
-    let (ids, values) = unsafe { props.slice(props.props, count).zip(props.slice(props.values, count)) }?;
-    for (&id, &value) in ids.iter().zip(values) {
-        let Some(prop) = (unsafe { Owned::new(drmModeGetProperty(fd, id), drmModeFreeProperty) }) else { continue };
-        if prop.name.get(..expected.len()).is_some_and(|name| name.iter().zip(expected).all(|(&actual, &byte)| actual as u8 == byte)) {
-            return Some(value);
-        }
-    }
-    None
 }
 
 pub(crate) fn external_display_active() -> Option<bool> {
@@ -531,6 +343,7 @@ fn panel_frame(fd: RawFd, id: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use crate::drm_abi::{Encoder, Properties, Property, Resources, Version};
     use super::*;
     use std::mem::{offset_of, size_of};
 

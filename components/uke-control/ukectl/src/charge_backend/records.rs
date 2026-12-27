@@ -396,7 +396,6 @@ pub(super) struct ProtectionCache {
     pub(super) valid: bool,
     pub(super) wet_latched: bool,
     pub(super) input_suspend_readback: bool,
-    pub(super) dry_since_ns: u64,
 }
 
 impl ProtectionCache {
@@ -407,8 +406,10 @@ impl ProtectionCache {
         let cache = Self {
             protection, faults: decimal(words[12])?, valid: flag(words[8], INVALID)?,
             wet_latched: flag(words[9], INVALID)?, input_suspend_readback: flag(words[10], INVALID)?,
-            dry_since_ns: decimal(words[11])?,
         };
+        // The kernel owns the dry interval. Validate its timestamp without
+        // using it to infer permission to resume charging.
+        decimal::<u64>(words[11])?;
         if version != 1 || extra || cache.protection.stamp.instance == 0 || cache.faults > 15
             || (cache.valid && cache.protection.received_ns == 0)
             || (cache.input_suspend_readback && (!cache.valid || (!cache.wet_latched && cache.faults == 0)))
@@ -537,6 +538,9 @@ mod tests {
         assert!(!settings.matches(&before, &after) && !protection.matches(&before, &after));
         let cached = ProtectionCache::parse("1 3 5 6 7 2000000000 1 1 1 1 1 0 0").unwrap();
         assert!(cached.valid && cached.wet_latched && cached.input_suspend_readback);
+        for invalid in ["-1", "+1", "invalid", "18446744073709551616"] {
+            assert!(ProtectionCache::parse(&format!("1 3 5 6 7 2000000000 1 1 1 1 1 {invalid} 0")).is_err());
+        }
         assert!(ProtectionCache::parse("1 3 5 6 7 2000000000 1 1 1 0 1 0 0").is_err());
     }
 }

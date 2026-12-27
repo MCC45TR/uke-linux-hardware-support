@@ -192,6 +192,7 @@ pub(super) enum WriteFailure {
     AfterWriteStarted(&'static str),
 }
 
+#[cfg(test)]
 impl WriteFailure {
     fn message(&self) -> &'static str {
         match *self {
@@ -293,6 +294,7 @@ impl Disk {
         Ok(Prepared { disk: self, after })
     }
 
+    #[cfg(test)]
     pub(crate) fn commit(&self, changes: &Changes) -> Result<Snapshot> {
         self.prepare(changes)?.publish().map_err(|error| error.message())
     }

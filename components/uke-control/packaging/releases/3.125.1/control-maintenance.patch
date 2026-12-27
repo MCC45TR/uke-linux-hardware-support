@@ -1,0 +1,1554 @@
+diff --git a/src/battery_observer_policy.rs b/src/battery_observer_policy.rs
+index b3cac9d3..5848ab3d 100644
+--- a/src/battery_observer_policy.rs
++++ b/src/battery_observer_policy.rs
+@@ -61,6 +61,7 @@ pub(crate) fn pack_supplier_hint(manufacturer: &[u8], model: &[u8]) -> &'static
+     }
+ }
+ 
++#[cfg(test)]
+ #[derive(Clone, Copy)]
+ pub(crate) struct FixedSource {
+     pub(crate) voltage_uv: u32,
+@@ -69,6 +70,7 @@ pub(crate) struct FixedSource {
+     pub(crate) epr: bool,
+ }
+ 
++#[cfg(test)]
+ pub(crate) struct SourceLimits<'a> {
+     pub(crate) qualified: bool,
+     pub(crate) firmware_owner_verified: bool,
+@@ -84,6 +86,7 @@ pub(crate) struct SourceLimits<'a> {
+     pub(crate) allowed_vbus_uv: &'a [u32],
+ }
+ 
++#[cfg(test)]
+ #[derive(Debug, Eq, PartialEq)]
+ pub(crate) struct FixedChoice {
+     pub(crate) voltage_uv: u32,
+@@ -92,6 +95,7 @@ pub(crate) struct FixedChoice {
+ }
+ 
+ // The advisory result carries the qualified generation for its caller.
++#[cfg(test)]
+ pub(crate) fn fixed_choice(sources: &[FixedSource], limits: &SourceLimits<'_>, generation: u64) -> Option<FixedChoice> {
+     if !(limits.qualified && limits.firmware_owner_verified && limits.sink && limits.cable_verified)
+         || generation != limits.generation || limits.power_uw == 0
+diff --git a/src/bin/uke-motion-policy.rs b/src/bin/uke-motion-policy.rs
+index a1171b3e..be03ef74 100644
+--- a/src/bin/uke-motion-policy.rs
++++ b/src/bin/uke-motion-policy.rs
+@@ -14,6 +14,8 @@ mod erase;
+ const MODULE: &str = "uke_control_motion";
+ const MARKER: &[u8] = b"; uke-control managed Motion1 policy v1";
+ const PROFILES: [&str; 3] = ["targeted", "minimum", "mls"];
++// Larger modules still go through the full installer.
++const COMPARE_LIMIT: usize = 64 * 1024;
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ enum Action {
+@@ -90,13 +92,18 @@ fn refuse_symlink(path: &Path) -> io::Result<()> {
+     }
+ }
+ 
+-fn first_line(mut reader: impl BufRead) -> io::Result<Vec<u8>> {
+-    let mut line = Vec::new();
+-    reader.read_until(b'\n', &mut line)?;
+-    if line.last() == Some(&b'\n') {
+-        line.pop();
++fn policy_content(mut reader: impl Read) -> io::Result<Option<Vec<u8>>> {
++    let mut content = Vec::new();
++    reader.by_ref().take((COMPARE_LIMIT + 1) as u64).read_to_end(&mut content)?;
++    if content.split(|&byte| byte == b'\n').next() != Some(MARKER) {
++        return Err(io::Error::other("Refusing a foreign Motion policy module"));
+     }
+-    Ok(line)
++    if content.len() > COMPARE_LIMIT {
++        // Let the decoder finish and report truncation or checksum errors.
++        io::copy(&mut reader, &mut io::sink())?;
++        return Ok(None);
++    }
++    Ok(Some(content))
+ }
+ 
+ #[derive(Debug)]
+@@ -132,16 +139,25 @@ fn checked(command: &mut Command) -> io::Result<Output> {
+     }
+ }
+ 
+-fn installed_marker(path: &Path) -> io::Result<Vec<u8>> {
++fn installed_policy(path: &Path, owner: u32) -> io::Result<Option<Vec<u8>>> {
+     let mut file = BufReader::new(regular(path)?);
++    if file.get_ref().metadata()?.uid() != owner {
++        return Err(io::Error::other("Unowned installed Motion policy content"));
++    }
+     if file.fill_buf()?.starts_with(b"BZh") {
+         use std::io::Seek;
+         let mut file = file.into_inner();
+         file.rewind()?;
+-        let output = checked(command("bzip2").arg("-dc").stdin(Stdio::from(file)))?;
+-        return first_line(output.stdout.as_slice());
++        let mut decoder = command("bzip2").arg("-dc").stdin(Stdio::from(file)).stdout(Stdio::piped()).spawn()?;
++        let contents = decoder.stdout.take()
++            .ok_or_else(|| io::Error::other("Missing policy decoder output"))
++            .and_then(policy_content);
++        if !decoder.wait()?.success() {
++            return Err(io::Error::other("Cannot decode installed Motion policy"));
++        }
++        return contents;
+     }
+-    first_line(file)
++    policy_content(file)
+ }
+ 
+ fn active_profile(contents: &str) -> Option<&'static str> {
+@@ -163,20 +179,31 @@ fn active_profile(contents: &str) -> Option<&'static str> {
+     PROFILES.into_iter().find(|&candidate| value == candidate)
+ }
+ 
+-fn module_state(listing: &[u8]) -> io::Result<bool> {
+-    let mut disabled = false;
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++enum ModuleState {
++    Absent,
++    Enabled,
++    Disabled,
++}
++
++fn module_state(listing: &[u8]) -> io::Result<ModuleState> {
++    let mut state = ModuleState::Absent;
+     for line in listing.split(|&byte| byte == b'\n') {
+         let mut columns = line.split(|byte| byte.is_ascii_whitespace()).filter(|part| !part.is_empty());
+         let (priority, name) = (columns.next(), columns.next());
+         if name != Some(MODULE.as_bytes()) {
+             continue;
+         }
+-        if priority != Some(b"400") {
++        if priority != Some(b"400") || state != ModuleState::Absent {
+             return Err(io::Error::other("Refusing a conflicting Motion policy priority"));
+         }
+-        disabled |= columns.last() == Some(b"disabled");
++        state = match (columns.next(), columns.next(), columns.next()) {
++            (Some(b"cil"), None, None) => ModuleState::Enabled,
++            (Some(b"cil"), Some(b"disabled"), None) => ModuleState::Disabled,
++            _ => return Err(io::Error::other("Unrecognized Motion policy listing")),
++        };
+     }
+-    Ok(disabled)
++    Ok(state)
+ }
+ 
+ fn semodule(root: &Path, profile: &str, reload: bool) -> Command {
+@@ -189,6 +216,11 @@ fn semodule(root: &Path, profile: &str, reload: bool) -> Command {
+     command
+ }
+ 
++fn can_refresh(active: bool, state: ModuleState, requested: Option<&[u8]>, stored: Option<&[u8]>) -> bool {
++    // Missing, oversized and erase inputs cannot establish equality.
++    active && state == ModuleState::Enabled && requested.is_some() && requested == stored
++}
++
+ fn run(options: Options) -> io::Result<()> {
+     let root = options.root.canonicalize()?;
+     let offline = root != Path::new("/");
+@@ -210,12 +242,15 @@ fn run(options: Options) -> io::Result<()> {
+     };
+ 
+     let payload = root.join(format!("usr/share/selinux/packages/{MODULE}.cil"));
+-    if options.action == Action::Install {
++    let requested = if options.action == Action::Install {
+         let file = regular(&payload)?;
+-        if file.metadata()?.uid() != owner || first_line(BufReader::new(file))? != MARKER {
++        if file.metadata()?.uid() != owner {
+             return Err(io::Error::other("Unowned Motion policy payload"));
+         }
+-    }
++        policy_content(file)?
++    } else {
++        None
++    };
+     for profile in PROFILES.into_iter().filter(|&profile| options.profile.is_none_or(|selected| selected == profile)) {
+         let store = root.join("var/lib/selinux").join(profile);
+         let active_store = store.join("active");
+@@ -228,43 +263,55 @@ fn run(options: Options) -> io::Result<()> {
+             refuse_symlink(path)?;
+         }
+         let list = checked(semodule(&root, profile, false).arg("--list-modules=full"))?;
+-        let disabled = module_state(&list.stdout)?;
++        let state = module_state(&list.stdout)?;
+         let installed = priority.join(MODULE);
+         refuse_symlink(&installed)?;
+-        let present = installed.exists();
+-        if present {
++        let present = installed.try_exists()?;
++        let listed = state != ModuleState::Absent;
++        if present != listed {
++            return Err(io::Error::other("Motion policy store changed during inspection"));
++        }
++        let stored = if present {
+             if directory(&installed)?.uid() != owner {
+                 return Err(io::Error::other("Unowned installed Motion policy module"));
+             }
+             let mut language = Vec::new();
+-            regular(&installed.join("lang_ext"))?.read_to_end(&mut language)?;
++            regular(&installed.join("lang_ext"))?.take(16).read_to_end(&mut language)?;
++            if language.len() == 16 {
++                return Err(io::Error::other("Oversized Motion policy format"));
++            }
+             while language.last() == Some(&b'\n') {
+                 language.pop();
+             }
+             if language != b"cil" {
+                 return Err(io::Error::other("Unrecognized installed Motion policy module format"));
+             }
+-            if installed_marker(&installed.join("cil"))? != MARKER {
+-                return Err(io::Error::other("Refusing a foreign Motion policy module"));
+-            }
+-        }
+-        let mut transaction = semodule(&root, profile, false);
+-        match options.action {
+-            Action::Install => {
+-                transaction.args(["-X", "400", "-i"]).arg(&payload);
+-                if present && disabled {
+-                    transaction.args(["-d", MODULE]);
++            installed_policy(&installed.join("cil"), owner)?
++        } else {
++            None
++        };
++        // Even with identical CIL, let semodule verify the whole store and
++        // reload the active policy. Keep disabled and offline installs intact.
++        let refresh = can_refresh(active == Some(profile), state, requested.as_deref(), stored.as_deref());
++        if !refresh {
++            let mut transaction = semodule(&root, profile, false);
++            match options.action {
++                Action::Install => {
++                    transaction.args(["-X", "400", "-i"]).arg(&payload);
++                    if state == ModuleState::Disabled {
++                        transaction.args(["-d", MODULE]);
++                    }
+                 }
++                Action::Remove if present => {
++                    transaction.args(["-X", "400", "-r", MODULE]);
++                }
++                Action::Remove => continue,
+             }
+-            Action::Remove if present => {
+-                transaction.args(["-X", "400", "-r", MODULE]);
+-            }
+-            Action::Remove => continue,
++            io::stdout().lock().write_all(&checked(&mut transaction)?.stdout)?;
+         }
+-        io::stdout().lock().write_all(&checked(&mut transaction)?.stdout)?;
+         if active == Some(profile) {
+             let original = checked(&mut command("getenforce"))?.stdout;
+-            let result = checked(semodule(&root, profile, true).arg("-B"))?;
++            let result = checked(semodule(&root, profile, true).arg(if refresh { "--refresh" } else { "-B" }))?;
+             io::stdout().lock().write_all(&result.stdout)?;
+             if checked(&mut command("getenforce"))?.stdout != original {
+                 return Err(io::Error::other("SELinux enforcement changed during the reload"));
+@@ -332,8 +379,41 @@ mod tests {
+     fn preserves_user_disable_and_refuses_conflicting_priority_or_duplicate_profiles() {
+         assert_eq!(active_profile("  SELINUXTYPE = 'targeted' # stock\n"), Some("targeted"));
+         assert_eq!(active_profile("SELINUXTYPE=mls\nSELINUXTYPE=targeted\n"), None);
+-        assert!(module_state(b"400 uke_control_motion cil disabled\n100 different pp\n").unwrap());
+-        assert!(!module_state(b"400 uke_control_motion cil\n").unwrap());
++        assert_eq!(module_state(b"400 uke_control_motion cil disabled\n100 different pp\n").unwrap(), ModuleState::Disabled);
++        assert_eq!(module_state(b"400 uke_control_motion cil\n").unwrap(), ModuleState::Enabled);
++        assert_eq!(module_state(b"100 different pp\n").unwrap(), ModuleState::Absent);
+         assert!(module_state(b"400 uke_control_motion cil\n500 uke_control_motion cil\n").is_err());
++        assert!(module_state(b"400 uke_control_motion cil\n400 uke_control_motion cil\n").is_err());
++        assert!(module_state(b"400 uke_control_motion pp\n").is_err());
++        assert!(module_state(b"400 uke_control_motion cil unexpected\n").is_err());
++    }
++
++    #[test]
++    fn refresh_requires_an_active_enabled_byte_for_byte_match() {
++        let content = Some(MARKER);
++        assert!(can_refresh(true, ModuleState::Enabled, content, content));
++        assert!(!can_refresh(false, ModuleState::Enabled, content, content));
++        for state in [ModuleState::Disabled, ModuleState::Absent] {
++            assert!(!can_refresh(true, state, content, content));
++        }
++        for (new, old) in [(None, None), (None, content), (content, None), (content, Some(&b"other"[..]))] {
++            assert!(!can_refresh(true, ModuleState::Enabled, new, old));
++        }
++    }
++
++    #[test]
++    fn compares_the_whole_module_and_never_matches_an_oversized_prefix() {
++        let mut module = MARKER.to_vec();
++        module.push(b'\n');
++        module.resize(COMPARE_LIMIT, b' ');
++        let copy = policy_content(module.as_slice()).unwrap();
++        assert_eq!(copy.as_deref(), Some(module.as_slice()));
++        module[COMPARE_LIMIT - 1] = b'\n';
++        assert_ne!(policy_content(module.as_slice()).unwrap(), copy);
++        module.push(b'\n');
++        assert!(policy_content(module.as_slice()).unwrap().is_none());
++        module[MARKER.len()] = b' ';
++        assert!(policy_content(module.as_slice()).is_err());
++        assert!(policy_content(&b""[..]).is_err());
+     }
+ }
+diff --git a/src/bin/uke-usb-session/adb.rs b/src/bin/uke-usb-session/adb.rs
+index d158e19b..4127a218 100644
+--- a/src/bin/uke-usb-session/adb.rs
++++ b/src/bin/uke-usb-session/adb.rs
+@@ -555,8 +555,25 @@ fn pollable_input(mut endpoint: impl Read + Send + 'static) -> io::Result<File>
+         .name("uke-adb-usb-rx".into())
+         .spawn(move || {
+             let mut buf = [0u8; 24 + MAX];
+-            while endpoint.read_exact(&mut buf[..24]).is_ok() {
++            let mut aligned = false;
++            loop {
++                // A host may terminate an aligned payload with one USB ZLP.
++                // Consume it only between frames, never in a partial header.
++                let received = match endpoint.read(&mut buf[..24]) {
++                    Ok(0) if aligned => {
++                        aligned = false;
++                        continue;
++                    }
++                    Ok(0) => break,
++                    Ok(n) => n,
++                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
++                    Err(_) => break,
++                };
++                if endpoint.read_exact(&mut buf[received..24]).is_err() {
++                    break;
++                }
+                 let len = u32::from_le_bytes(buf[12..16].try_into().unwrap()) as usize;
++                aligned = len != 0 && len % 64 == 0;
+                 if len > MAX
+                     || endpoint.read_exact(&mut buf[24..24 + len]).is_err()
+                     || tx.write_all(&buf[..24 + len]).is_err()
+@@ -719,6 +736,50 @@ mod rx_tests {
+         assert!(packet(&mut rx).is_err());
+     }
+     #[test]
++    fn aligned_packet_with_optional_zlp() {
++        for len in [64, 512, 1024, 4096] {
++            for zlp in [false, true] {
++                let (host, source) = UnixDatagram::pair().unwrap();
++                let mut rx = pollable_input(File::from(OwnedFd::from(source))).unwrap();
++                let payload = vec![7; len];
++                let frame = wire(*b"WRTE", 1, 2, &payload).unwrap();
++                host.send(&frame[..24]).unwrap();
++                host.send(&frame[24..]).unwrap();
++                if zlp {
++                    host.send(&[]).unwrap();
++                }
++                host.send(&wire(*b"CLSE", 1, 2, &[]).unwrap()).unwrap();
++                host.send(&[]).unwrap();
++                assert_eq!(packet(&mut rx).unwrap().data, payload);
++                assert_eq!(packet(&mut rx).unwrap().cmd, *b"CLSE");
++                assert!(packet(&mut rx).is_err());
++            }
++        }
++    }
++    #[test]
++    fn rejects_unaligned_repeated_and_mid_header_zlps() {
++        for (len, header_bytes, zeroes) in [(63, 0, 1), (65, 0, 1), (64, 0, 2), (512, 12, 1)] {
++            let (host, source) = UnixDatagram::pair().unwrap();
++            source.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
++            let payload = vec![3; len];
++            let frame = wire(*b"WRTE", 1, 2, &payload).unwrap();
++            let close = wire(*b"CLSE", 1, 2, &[]).unwrap();
++            host.send(&frame[..24]).unwrap();
++            host.send(&frame[24..]).unwrap();
++            if header_bytes != 0 {
++                host.send(&close[..header_bytes]).unwrap();
++            }
++            for _ in 0..zeroes {
++                host.send(&[]).unwrap();
++            }
++            host.send(&close[header_bytes..]).unwrap();
++            host.send(&[]).unwrap();
++            let mut rx = pollable_input(File::from(OwnedFd::from(source))).unwrap();
++            assert_eq!(packet(&mut rx).unwrap().data, payload);
++            assert_eq!(rx.read(&mut [0; 24]).unwrap(), 0);
++        }
++    }
++    #[test]
+     fn shell_returns_without_stdin() {
+         let (mut host, endpoint) = UnixStream::pair().unwrap();
+         host.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+diff --git a/src/bin/uke-usb-session/mtp.rs b/src/bin/uke-usb-session/mtp.rs
+index ca91a537..c65cf48f 100644
+--- a/src/bin/uke-usb-session/mtp.rs
++++ b/src/bin/uke-usb-session/mtp.rs
+@@ -281,7 +281,7 @@ impl Tree {
+             let Ok(file) = self.open(&path, libc::O_PATH) else {
+                 continue;
+             };
+-            if photos && !file.metadata()?.is_dir() && !photo(&path) {
++            if photos && !file.metadata()?.is_dir() && media_format(&path).is_none() {
+                 continue;
+             }
+             result.push(self.add(if parent == u32::MAX { 0 } else { parent }, path)?);
+@@ -339,13 +339,21 @@ fn capacity(n: i32) -> u64 {
+             .saturating_sub(2 << 30)
+     }
+ }
+-fn photo(p: &Path) -> bool {
+-    p.extension().and_then(|v| v.to_str()).is_some_and(|v| {
+-        matches!(
+-            v.to_ascii_lowercase().as_str(),
+-            "jpg" | "jpeg" | "png" | "mp4" | "heic" | "webp"
+-        )
+-    })
++// PTP clients such as libgphoto2 reject Undefined objects with no thumbnail.
++// Use the generic image code for formats without a dedicated PTP code.
++const FORMATS: &[u16] = &[0x3000, 0x3001, 0x3800, 0x3801, 0x380b, 0xb982];
++fn media_format(path: &Path) -> Option<u16> {
++    let extension = path.extension()?.to_str()?;
++    [
++        ("jpg", 0x3801),
++        ("jpeg", 0x3801),
++        ("png", 0x380b),
++        ("mp4", 0xb982),
++        ("webp", 0x3800),
++        ("heic", 0x3800),
++    ]
++    .into_iter()
++    .find_map(|(name, format)| extension.eq_ignore_ascii_case(name).then_some(format))
+ }
+ fn timestamp(seconds: i64) -> String {
+     let mut tm = unsafe { std::mem::zeroed::<libc::tm>() };
+@@ -405,11 +413,12 @@ fn serve(
+                     for &i in ops {
+                         word(&mut data, i)
+                     }
+-                    for n in [0, 0, 0, 2] {
++                    for n in [0, 0, 0, FORMATS.len() as u32] {
+                         dword(&mut data, n)
+                     }
+-                    word(&mut data, 0x3000);
+-                    word(&mut data, 0x3001);
++                    for &format in FORMATS {
++                        word(&mut data, format);
++                    }
+                     for s in ["Xiaomi", model, env!("CARGO_PKG_VERSION"), "00000001"] {
+                         string(&mut data, s)
+                     }
+@@ -436,7 +445,7 @@ fn serve(
+                         data.extend(capacity(n).to_le_bytes())
+                     }
+                     dword(&mut data, u32::MAX);
+-                    string(&mut data, "USB");
++                    string(&mut data, "Home");
+                     string(&mut data, model);
+                 }
+                 0x1006 | 0x1007 => {
+@@ -458,7 +467,14 @@ fn serve(
+                     let meta = tree.open(&p, libc::O_PATH)?.metadata()?;
+                     let dir = meta.is_dir();
+                     dword(&mut data, STORE);
+-                    word(&mut data, if dir { 0x3001 } else { 0x3000 });
++                    word(
++                        &mut data,
++                        if dir {
++                            0x3001
++                        } else {
++                            media_format(&p).unwrap_or(0x3000)
++                        },
++                    );
+                     word(&mut data, 0);
+                     dword(
+                         &mut data,
+@@ -603,11 +619,19 @@ mod tests {
+     use super::*;
+     #[test]
+     fn image_filter() {
+-        for name in ["IMG.JPG", "sample.mp4", "doc.png"] {
+-            assert!(photo(Path::new(name)))
++        for (name, expected) in [
++            ("IMG.JPG", 0x3801),
++            ("IMG.jpeg", 0x3801),
++            ("sample.mp4", 0xb982),
++            ("doc.png", 0x380b),
++            ("IMG.HEIC", 0x3800),
++            ("doc.webp", 0x3800),
++        ] {
++            assert_eq!(media_format(Path::new(name)), Some(expected));
++            assert!(FORMATS.contains(&expected));
+         }
+         for name in ["private.txt", "image.jpg.exe", "archive", "ssh.key"] {
+-            assert!(!photo(Path::new(name)))
++            assert_eq!(media_format(Path::new(name)), None)
+         }
+     }
+     #[test]
+@@ -737,12 +761,21 @@ fn round_trip() {
+     };
+     send(1, 0x1002, 0, &1u32.to_le_bytes());
+     assert_eq!(read(), header(12, 3, 0x2001, 0));
++    send(1, 0x1005, 10, &STORE.to_le_bytes());
++    let storage = read();
++    let mut description = Vec::new();
++    string(&mut description, "Home");
++    assert_eq!(
++        storage.get(38..38 + description.len()),
++        Some(description.as_slice())
++    );
++    assert_eq!(read(), header(12, 3, 0x2001, 10));
+     let mut args = vec![];
+     dword(&mut args, STORE);
+     dword(&mut args, u32::MAX);
+     let mut info = vec![0u8; 52];
+     info[8] = 5;
+-    string(&mut info, "sample");
++    string(&mut info, "sample.PnG");
+     send(1, 0x100c, 1, &args);
+     send(2, 0x100c, 1, &info);
+     let reply = read();
+@@ -750,7 +783,11 @@ fn round_trip() {
+     send(1, 0x100d, 2, &[]);
+     send(2, 0x100d, 2, b"hello");
+     assert_eq!(read(), header(12, 3, 0x2001, 2));
+-    assert_eq!(fs::read(dir.join("sample")).unwrap(), b"hello");
++    assert_eq!(fs::read(dir.join("sample.PnG")).unwrap(), b"hello");
++    send(1, 0x1008, 11, &1u32.to_le_bytes());
++    let object = read();
++    assert_eq!(&object[16..18], &0x380bu16.to_le_bytes());
++    assert_eq!(read(), header(12, 3, 0x2001, 11));
+     send(1, 0x1009, 3, &1u32.to_le_bytes());
+     assert_eq!(&read()[12..], b"hello");
+     assert_eq!(read(), header(12, 3, 0x2001, 3));
+diff --git a/src/charge_backend/records.rs b/src/charge_backend/records.rs
+index 8d4463a2..d176a494 100644
+--- a/src/charge_backend/records.rs
++++ b/src/charge_backend/records.rs
+@@ -396,7 +396,6 @@ pub(super) struct ProtectionCache {
+     pub(super) valid: bool,
+     pub(super) wet_latched: bool,
+     pub(super) input_suspend_readback: bool,
+-    pub(super) dry_since_ns: u64,
+ }
+ 
+ impl ProtectionCache {
+@@ -407,8 +406,10 @@ impl ProtectionCache {
+         let cache = Self {
+             protection, faults: decimal(words[12])?, valid: flag(words[8], INVALID)?,
+             wet_latched: flag(words[9], INVALID)?, input_suspend_readback: flag(words[10], INVALID)?,
+-            dry_since_ns: decimal(words[11])?,
+         };
++        // The kernel owns the dry interval. Validate its timestamp without
++        // using it to infer permission to resume charging.
++        decimal::<u64>(words[11])?;
+         if version != 1 || extra || cache.protection.stamp.instance == 0 || cache.faults > 15
+             || (cache.valid && cache.protection.received_ns == 0)
+             || (cache.input_suspend_readback && (!cache.valid || (!cache.wet_latched && cache.faults == 0)))
+@@ -537,6 +538,9 @@ mod tests {
+         assert!(!settings.matches(&before, &after) && !protection.matches(&before, &after));
+         let cached = ProtectionCache::parse("1 3 5 6 7 2000000000 1 1 1 1 1 0 0").unwrap();
+         assert!(cached.valid && cached.wet_latched && cached.input_suspend_readback);
++        for invalid in ["-1", "+1", "invalid", "18446744073709551616"] {
++            assert!(ProtectionCache::parse(&format!("1 3 5 6 7 2000000000 1 1 1 1 1 {invalid} 0")).is_err());
++        }
+         assert!(ProtectionCache::parse("1 3 5 6 7 2000000000 1 1 1 0 1 0 0").is_err());
+     }
+ }
+diff --git a/src/drm.rs b/src/drm.rs
+index 56096463..16a3a6b5 100644
+--- a/src/drm.rs
++++ b/src/drm.rs
+@@ -1,13 +1,18 @@
+ // SPDX-License-Identifier: MIT
+ 
++use crate::drm_abi::{
++    drmFreeVersion, drmGetCap, drmGetVersion, drmIsMaster, drmModeFreeConnector, drmModeFreeCrtc,
++    drmModeFreeEncoder, drmModeFreeProperty, drmModeFreeResources, drmModeGetConnectorCurrent,
++    drmModeGetCrtc, drmModeGetEncoder, drmModeGetProperty, drmModeGetResources, drmSetClientCap,
++    drmWaitVBlank, property, Connector, Crtc, Mode, Owned, Vblank, VblankReply, VblankRequest,
++    OBJECT_CRTC,
++};
+ use serde_json::{json, Value};
+ use std::collections::BTreeSet;
+-use std::ffi::{c_char, c_int, c_long, c_ulong, c_void};
+ use std::fs::{self, File, OpenOptions};
+ use std::os::fd::{AsRawFd, RawFd};
+ use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+ use std::path::Path;
+-use std::ptr::NonNull;
+ 
+ pub(crate) mod offline;
+ 
+@@ -19,187 +24,8 @@ const CONNECTED: u32 = 1;
+ const INTERLACE: u32 = 1 << 4;
+ const PREFERRED: u32 = 1 << 3;
+ const OBJECT_CONNECTOR: u32 = 0xc0c0_c0c0;
+-const OBJECT_CRTC: u32 = 0xcccc_cccc;
+ const CAP_MONOTONIC: u64 = 6;
+ 
+-#[repr(C)]
+-struct Version {
+-    major: c_int,
+-    minor: c_int,
+-    patchlevel: c_int,
+-    name_len: c_int,
+-    name: *const c_char,
+-    date_len: c_int,
+-    date: *const c_char,
+-    desc_len: c_int,
+-    desc: *const c_char,
+-}
+-
+-#[repr(C)]
+-struct Resources {
+-    count_fbs: c_int,
+-    fbs: *const u32,
+-    count_crtcs: c_int,
+-    crtcs: *const u32,
+-    count_connectors: c_int,
+-    connectors: *const u32,
+-    count_encoders: c_int,
+-    encoders: *const u32,
+-    min_width: u32,
+-    max_width: u32,
+-    min_height: u32,
+-    max_height: u32,
+-}
+-
+-#[repr(C)]
+-#[derive(Clone, Copy)]
+-struct Mode {
+-    clock: u32,
+-    hdisplay: u16,
+-    hsync_start: u16,
+-    hsync_end: u16,
+-    htotal: u16,
+-    hskew: u16,
+-    vdisplay: u16,
+-    vsync_start: u16,
+-    vsync_end: u16,
+-    vtotal: u16,
+-    vscan: u16,
+-    vrefresh: u32,
+-    flags: u32,
+-    mode_type: u32,
+-    name: [c_char; 32],
+-}
+-
+-#[repr(C)]
+-struct Crtc {
+-    id: u32,
+-    buffer_id: u32,
+-    x: u32,
+-    y: u32,
+-    width: u32,
+-    height: u32,
+-    mode_valid: c_int,
+-    mode: Mode,
+-    gamma_size: c_int,
+-}
+-
+-#[repr(C)]
+-struct Encoder {
+-    id: u32,
+-    encoder_type: u32,
+-    crtc_id: u32,
+-    possible_crtcs: u32,
+-    possible_clones: u32,
+-}
+-
+-#[repr(C)]
+-struct Connector {
+-    id: u32,
+-    encoder_id: u32,
+-    connector_type: u32,
+-    connector_type_id: u32,
+-    connection: u32,
+-    mm_width: u32,
+-    mm_height: u32,
+-    subpixel: u32,
+-    count_modes: c_int,
+-    modes: *const Mode,
+-    count_props: c_int,
+-    props: *const u32,
+-    prop_values: *const u64,
+-    count_encoders: c_int,
+-    encoders: *const u32,
+-}
+-
+-#[repr(C)]
+-struct Properties {
+-    count: u32,
+-    props: *const u32,
+-    values: *const u64,
+-}
+-
+-#[repr(C)]
+-struct Property {
+-    id: u32,
+-    flags: u32,
+-    name: [c_char; 32],
+-    count_values: c_int,
+-    values: *const u64,
+-    count_enums: c_int,
+-    enums: *const c_void,
+-    count_blobs: c_int,
+-    blob_ids: *const u32,
+-}
+-
+-#[repr(C)]
+-#[derive(Clone, Copy)]
+-struct VblankRequest { kind: u32, sequence: u32, signal: c_ulong }
+-
+-#[repr(C)]
+-#[derive(Clone, Copy)]
+-struct VblankReply { kind: u32, sequence: u32, seconds: c_long, microseconds: c_long }
+-
+-#[repr(C)]
+-union Vblank { request: VblankRequest, reply: VblankReply }
+-
+-#[link(name = "drm")]
+-unsafe extern "C" {
+-    fn drmIsMaster(fd: RawFd) -> c_int;
+-    fn drmGetCap(fd: RawFd, capability: u64, value: *mut u64) -> c_int;
+-    fn drmSetClientCap(fd: RawFd, capability: u64, value: u64) -> c_int;
+-    fn drmWaitVBlank(fd: RawFd, value: *mut Vblank) -> c_int;
+-    fn drmGetVersion(fd: RawFd) -> *mut Version;
+-    fn drmFreeVersion(object: *mut Version);
+-    fn drmModeGetResources(fd: RawFd) -> *mut Resources;
+-    fn drmModeFreeResources(object: *mut Resources);
+-    fn drmModeGetCrtc(fd: RawFd, id: u32) -> *mut Crtc;
+-    fn drmModeFreeCrtc(object: *mut Crtc);
+-    fn drmModeGetEncoder(fd: RawFd, id: u32) -> *mut Encoder;
+-    fn drmModeFreeEncoder(object: *mut Encoder);
+-    fn drmModeGetConnectorCurrent(fd: RawFd, id: u32) -> *mut Connector;
+-    fn drmModeFreeConnector(object: *mut Connector);
+-    fn drmModeObjectGetProperties(fd: RawFd, id: u32, object_type: u32) -> *mut Properties;
+-    fn drmModeFreeObjectProperties(object: *mut Properties);
+-    fn drmModeGetProperty(fd: RawFd, id: u32) -> *mut Property;
+-    fn drmModeFreeProperty(object: *mut Property);
+-}
+-
+-struct Owned<T> {
+-    pointer: NonNull<T>,
+-    free: unsafe extern "C" fn(*mut T),
+-}
+-
+-impl<T> Owned<T> {
+-    // A non-null pointer must be an owned allocation returned by the paired libdrm getter.
+-    unsafe fn new(pointer: *mut T, free: unsafe extern "C" fn(*mut T)) -> Option<Self> {
+-        Some(Self { pointer: NonNull::new(pointer)?, free })
+-    }
+-
+-    unsafe fn slice<U>(&self, pointer: *const U, len: usize) -> Option<&[U]> {
+-        if len == 0 { return Some(&[]); }
+-        if pointer.is_null() || len > 4096 { return None; }
+-        // Call sites use an array that stays valid for the lifetime of this libdrm object.
+-        Some(unsafe { std::slice::from_raw_parts(pointer, len) })
+-    }
+-}
+-
+-impl<T> std::ops::Deref for Owned<T> {
+-    type Target = T;
+-
+-    fn deref(&self) -> &T {
+-        // Non-null allocations are kept alive until their libdrm destructor runs.
+-        unsafe { self.pointer.as_ref() }
+-    }
+-}
+-
+-impl<T> Drop for Owned<T> {
+-    fn drop(&mut self) {
+-        // Each non-null allocation is consumed once by its paired destructor.
+-        unsafe { (self.free)(self.pointer.as_ptr()) };
+-    }
+-}
+-
+ fn is_msm(fd: RawFd) -> bool {
+     is_driver(fd, &[b"msm-kms"])
+ }
+@@ -311,20 +137,6 @@ pub(crate) fn usb_kms_snapshot(cards: &Path, mut account: impl FnMut(&Value) ->
+     Ok(result)
+ }
+ 
+-fn property(fd: RawFd, object: u32, object_type: u32, expected: &[u8]) -> Option<u64> {
+-    // Each query returns a separately owned libdrm allocation.
+-    let props = unsafe { Owned::new(drmModeObjectGetProperties(fd, object, object_type), drmModeFreeObjectProperties) }?;
+-    let count = props.count as usize;
+-    let (ids, values) = unsafe { props.slice(props.props, count).zip(props.slice(props.values, count)) }?;
+-    for (&id, &value) in ids.iter().zip(values) {
+-        let Some(prop) = (unsafe { Owned::new(drmModeGetProperty(fd, id), drmModeFreeProperty) }) else { continue };
+-        if prop.name.get(..expected.len()).is_some_and(|name| name.iter().zip(expected).all(|(&actual, &byte)| actual as u8 == byte)) {
+-            return Some(value);
+-        }
+-    }
+-    None
+-}
+-
+ pub(crate) fn external_display_active() -> Option<bool> {
+     let mut cards = BTreeSet::new();
+     for entry in fs::read_dir("/sys/class/drm").ok()? {
+@@ -531,6 +343,7 @@ fn panel_frame(fd: RawFd, id: u32) -> Option<u32> {
+ 
+ #[cfg(test)]
+ mod tests {
++    use crate::drm_abi::{Encoder, Properties, Property, Resources, Version};
+     use super::*;
+     use std::mem::{offset_of, size_of};
+ 
+diff --git a/src/drm_abi.rs b/src/drm_abi.rs
+index 65627b65..ca62388c 100644
+--- a/src/drm_abi.rs
++++ b/src/drm_abi.rs
+@@ -150,7 +150,6 @@ unsafe extern "C" {
+     pub(crate) fn drmModeGetResources(fd: RawFd) -> *mut Resources;
+     #[cfg(feature = "backend")]
+     pub(crate) fn drmModeFreeResources(object: *mut Resources);
+-    #[cfg(feature = "display-cadence")]
+     pub(crate) fn drmSetClientCap(fd: RawFd, capability: u64, value: u64) -> c_int;
+     #[cfg(feature = "display-cadence")]
+     pub(crate) fn drmCrtcQueueSequence(fd: RawFd, crtc_id: u32, flags: u32, frames: u64,
+diff --git a/src/kernel_update/gpt_disk.rs b/src/kernel_update/gpt_disk.rs
+index 2d6beb1b..bf9256ad 100644
+--- a/src/kernel_update/gpt_disk.rs
++++ b/src/kernel_update/gpt_disk.rs
+@@ -192,6 +192,7 @@ pub(super) enum WriteFailure {
+     AfterWriteStarted(&'static str),
+ }
+ 
++#[cfg(test)]
+ impl WriteFailure {
+     fn message(&self) -> &'static str {
+         match *self {
+@@ -293,6 +294,7 @@ impl Disk {
+         Ok(Prepared { disk: self, after })
+     }
+ 
++    #[cfg(test)]
+     pub(crate) fn commit(&self, changes: &Changes) -> Result<Snapshot> {
+         self.prepare(changes)?.publish().map_err(|error| error.message())
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index 879790ea..c84859c6 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -187,6 +187,7 @@ mod signals;
+ #[cfg(feature = "backend")]
+ pub mod ssc;
+ mod state;
++mod strict_json;
+ #[cfg(feature = "backend")]
+ pub mod swap;
+ #[cfg(feature = "backend")]
+@@ -208,6 +209,7 @@ pub mod usb_port;
+ mod usb_inhibit;
+ #[cfg(feature = "backend")]
+ pub mod usb_gadget;
++#[cfg(feature = "backend")]
+ pub mod uvc_webcam;
+ #[cfg(feature = "backend")]
+ pub mod update_status;
+diff --git a/src/offline_boot.rs b/src/offline_boot.rs
+index ecc5f799..7db7ea24 100644
+--- a/src/offline_boot.rs
++++ b/src/offline_boot.rs
+@@ -1,7 +1,9 @@
+ // SPDX-License-Identifier: MIT
+ 
+ use std::fs::{File, OpenOptions};
+-use std::io::{self, Read, Write};
++use std::io::Read;
++#[cfg(feature = "backend")]
++use std::io::{self, Write};
+ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+ use std::path::Path;
+ 
+@@ -34,6 +36,7 @@ pub fn trusted_continue(root: &Path, owner: u32) -> bool {
+         && contents == CONTINUE_CONTENTS
+ }
+ 
++#[cfg(feature = "backend")]
+ pub(crate) fn mark_initrd_continue(root: &Path) -> io::Result<()> {
+     let path = root.join(INITRD_CONTINUE);
+     let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600)
+@@ -96,6 +99,7 @@ fn explicit_initrd_override(name: &[u8], value: &[u8]) -> bool {
+     }
+ }
+ 
++#[cfg(feature = "backend")]
+ pub(crate) fn initrd_language(root: &Path) -> &'static str {
+     const LANGUAGES: &[&str] = &[
+         "ar", "bn", "cs", "de", "el", "en", "es", "fa", "fi", "fr", "he", "hi", "id", "it",
+diff --git a/src/overview.rs b/src/overview.rs
+index 0e9974c6..065348a6 100644
+--- a/src/overview.rs
++++ b/src/overview.rs
+@@ -1,9 +1,8 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
+-use serde_json::{json, Map, Value};
++use crate::strict_json::parse_strict;
++use serde_json::{json, Value};
+ use std::collections::{BTreeMap, BTreeSet};
+-use std::fmt;
+ use std::fs::{File, OpenOptions, Permissions};
+ use std::io::{Read, Write};
+ use std::mem::MaybeUninit;
+@@ -20,73 +19,11 @@ pub const DOMAINS: &[&str] = &[
+ ];
+ const AVAILABILITY: &[&str] = &["available", "unsupported", "not_qualified", "unknown", "denied", "stale", "error"];
+ 
+-#[derive(Clone, Copy)]
+-struct StrictValue {
+-    depth: usize,
+-    limit: usize,
+-}
+-
+-impl StrictValue {
+-    fn child(self) -> Self {
+-        Self { depth: self.depth + 1, ..self }
+-    }
+-}
+-
+-impl<'de> DeserializeSeed<'de> for StrictValue {
+-    type Value = Value;
+-
+-    fn deserialize<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
+-        if self.depth >= self.limit { return Err(de::Error::custom("JSON depth limit exceeded")); }
+-        deserializer.deserialize_any(self)
+-    }
+-}
+-
+-impl<'de> Visitor<'de> for StrictValue {
+-    type Value = Value;
+-
+-    fn expecting(&self, writer: &mut fmt::Formatter<'_>) -> fmt::Result {
+-        writer.write_str("a JSON value without duplicate object fields")
+-    }
+-
+-    fn visit_unit<E: de::Error>(self) -> Result<Value, E> { Ok(Value::Null) }
+-    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
+-        serde_json::Number::from_f64(value).map(Value::Number)
+-            .ok_or_else(|| E::custom("non-finite number"))
+-    }
+-    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_string<E: de::Error>(self, value: String) -> Result<Value, E> { Ok(value.into()) }
+-
+-    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Value, A::Error> {
+-        let mut result = Vec::new();
+-        while let Some(item) = sequence.next_element_seed(self.child())? { result.push(item); }
+-        Ok(Value::Array(result))
+-    }
+-
+-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+-        let mut result = Map::new();
+-        while let Some(key) = map.next_key::<String>()? {
+-            if result.contains_key(&key) { return Err(de::Error::custom("duplicate JSON field")); }
+-            result.insert(key, map.next_value_seed(self.child())?);
+-        }
+-        Ok(Value::Object(result))
+-    }
+-}
+-
+ pub(crate) fn parse(bytes: &[u8]) -> Result<Value, String> {
+     if bytes.len() > MAX_FILE { return Err("Snapshot exceeds 8 MiB".into()); }
+     parse_strict(bytes, 65).map_err(|_| "Invalid snapshot JSON".into())
+ }
+ 
+-pub(crate) fn parse_strict(bytes: &[u8], limit: usize) -> Result<Value, serde_json::Error> {
+-    let mut decoder = serde_json::Deserializer::from_slice(bytes);
+-    let value = StrictValue { depth: 0, limit }.deserialize(&mut decoder)?;
+-    decoder.end()?;
+-    Ok(value)
+-}
+-
+ pub(crate) fn read_bounded(file: File, limit: usize, prefix: bool) -> Result<Vec<u8>, String> {
+     if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+         return Err("A regular readable file is required".into());
+diff --git a/src/packages/solver_policy.rs b/src/packages/solver_policy.rs
+index 91414454..3667f58b 100644
+--- a/src/packages/solver_policy.rs
++++ b/src/packages/solver_policy.rs
+@@ -63,7 +63,6 @@ pub(super) struct Package<'a> {
+     provides: &'a str,
+     obsoletes: &'a str,
+     requires: &'a str,
+-    pub download: u64,
+     pub size: u64,
+ }
+ 
+@@ -73,13 +72,18 @@ impl<'a> Package<'a> {
+             return Err("Incomplete Fedora package metadata report".into());
+         }
+         text.split_terminator('\x1e').map(|line| {
+-            let parts: Vec<_> = line.split('\x1f').collect();
++            let mut fields = line.split('\x1f');
++            let mut parts = [""; 13];
++            for field in &mut parts {
++                *field = fields.next().ok_or("Invalid Fedora package metadata row")?;
++            }
+             // DNF reports requirements. The separate RPM header check and
+             // older metadata fixtures omit this final field.
+-            let (parts, requires) = if parts.len() == 14 { (&parts[..13], parts[13]) } else { (&parts[..], "") };
+-            let [name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size] = parts[..] else {
++            let requires = fields.next().unwrap_or_default();
++            if fields.next().is_some() {
+                 return Err("Invalid Fedora package metadata row".into());
+-            };
++            }
++            let [name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, download, size] = parts;
+             let from_repo = if from_repo == "<unknown>" { "" } else { from_repo };
+             if ![name, version, release, arch].into_iter().all(rpm_token) || epoch.parse::<u64>().is_err()
+                 || !repo_id(repository) || (!from_repo.is_empty() && !repo_id(from_repo)) || vendor.len() > 512
+@@ -88,9 +92,10 @@ impl<'a> Package<'a> {
+             {
+                 return Err("Unsafe Fedora package metadata field".into());
+             }
+-            let download = download.parse::<u64>().map_err(|_| "Invalid package download size")?;
++            // The solver budgets downloads from the full transaction summary.
++            download.parse::<u64>().map_err(|_| "Invalid package download size")?;
+             let size = size.parse::<u64>().map_err(|_| "Invalid package installed size")?;
+-            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, requires, download, size })
++            Ok(Self { name, epoch, version, release, arch, repository, from_repo, vendor, source, provides, obsoletes, requires, size })
+         }).collect()
+     }
+ 
+@@ -379,6 +384,27 @@ mod tests {
+             .join("\x1f") + "\x1e"
+     }
+ 
++    #[test]
++    fn checks_both_row_formats_and_requires_complete_sizes() {
++        let header = record("sample", "2.0", "1.fc46", "@System", "");
++        let dnf = header.replace('\x1e', "\x1fdep >= 1\n\x1e");
++        let data = format!("{header}{dnf}");
++        let rows = Package::parse(&data).unwrap();
++        assert_eq!(rows.len(), 2);
++        assert_eq!(rows[0].requires, "");
++        assert_eq!(rows[1].requires, "dep >= 1\n");
++        assert_eq!(rows[1].size, 1);
++        for bad in [
++            dnf.replace('\x1e', "\x1f\x1e"),
++            header.replace("\x1f1\x1e", "\x1e"),
++            header.replace('\x1e', ""),
++            header.replace("\x1f1\x1f1\x1e", "\x1f18446744073709551616\x1f1\x1e"),
++            header.replace("\x1f1\x1e", "\x1f-\x1e"),
++        ] {
++            assert!(Package::parse(&bad).is_err());
++        }
++    }
++
+     #[test]
+     fn refuses_unmatched_kernel_parts_and_preserves_a_newer_installed_release() {
+         let core = format!("{KERNEL}-core");
+diff --git a/src/state.rs b/src/state.rs
+index 0348800d..05fb1ab0 100644
+--- a/src/state.rs
++++ b/src/state.rs
+@@ -1,205 +1,11 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
+-use serde_json::{Map, Value};
+-use std::ffi::OsString;
+-use std::fmt;
+-use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
+-use std::io::{self, Read, Write};
+-use std::os::fd::AsRawFd;
+-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+-use std::path::Path;
+-
+-pub const DIRECTORY: &str = "/var/lib/uke-control";
+-
+-struct StrictJson { depth: u8, maximum: u8 }
+-
+-impl<'de> DeserializeSeed<'de> for StrictJson {
+-    type Value = Value;
+-
+-    fn deserialize<D: de::Deserializer<'de>>(self, parser: D) -> Result<Value, D::Error> {
+-        if self.depth >= self.maximum { return Err(de::Error::custom("JSON nesting exceeds bounds")); }
+-        parser.deserialize_any(self)
+-    }
+-}
+-
+-impl<'de> Visitor<'de> for StrictJson {
+-    type Value = Value;
+-
+-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result { formatter.write_str("a JSON value") }
+-    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> { Ok(value.into()) }
+-    fn visit_unit<E: de::Error>(self) -> Result<Value, E> { Ok(Value::Null) }
+-
+-    fn visit_seq<A: SeqAccess<'de>>(self, mut values: A) -> Result<Value, A::Error> {
+-        let mut result = Vec::new();
+-        while let Some(value) = values.next_element_seed(Self { depth: self.depth + 1, maximum: self.maximum })? {
+-            result.push(value);
+-        }
+-        Ok(result.into())
+-    }
+-
+-    fn visit_map<A: MapAccess<'de>>(self, mut values: A) -> Result<Value, A::Error> {
+-        let mut object = Map::new();
+-        while let Some(key) = values.next_key::<String>()? {
+-            let value = values.next_value_seed(Self { depth: self.depth + 1, maximum: self.maximum })?;
+-            if object.insert(key, value).is_some() { return Err(de::Error::custom("duplicate JSON key")); }
+-        }
+-        Ok(object.into())
+-    }
+-}
+-
+-pub(crate) fn strict_json(text: &[u8], maximum: u8) -> Result<Value, serde_json::Error> {
+-    let mut parser = serde_json::Deserializer::from_slice(text);
+-    let value = StrictJson { depth: 0, maximum }.deserialize(&mut parser)?;
+-    parser.end()?;
+-    Ok(value)
+-}
+-
+-pub fn require_root() -> Result<(), String> {
+-    // geteuid has no pointer arguments and cannot fail on Linux.
+-    if unsafe { libc::geteuid() } != 0 {
+-        return Err("This setting requires root; use sudo uke-control".into());
+-    }
+-    Ok(())
+-}
+-
+-pub fn private_directory(path: &Path) -> Result<File, String> {
+-    if let Err(error) = DirBuilder::new().mode(0o700).create(path) {
+-        if error.kind() != io::ErrorKind::AlreadyExists {
+-            return Err(format!("Cannot create state directory: {}: {error}", path.display()));
+-        }
+-    }
+-    let open = || -> io::Result<File> {
+-        let directory = OpenOptions::new()
+-            .read(true)
+-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+-            .open(path)?;
+-        let attrs = directory.metadata()?;
+-        if attrs.uid() != 0 || attrs.mode() & 0o022 != 0 {
+-            return Err(io::ErrorKind::PermissionDenied.into());
+-        }
+-        Ok(directory)
+-    };
+-    let directory = open().map_err(|_| format!("Untrusted state directory: {}", path.display()))?;
+-    directory
+-        .set_permissions(Permissions::from_mode(0o700))
+-        .map_err(|_| "Cannot protect state directory")?;
+-    Ok(directory)
+-}
+-
+-pub fn lock(state: &Path, wait: bool) -> Result<File, String> {
+-    named_lock(state, "lock", wait)
+-}
+-
+-pub fn named_lock(state: &Path, name: &str, wait: bool) -> Result<File, String> {
+-    require_root()?;
+-    private_directory(state)?;
+-    let lock = OpenOptions::new()
+-        .read(true)
+-        .write(true)
+-        .create(true)
+-        .truncate(false)
+-        .mode(0o600)
+-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+-        .open(state.join(name))
+-        .map_err(|_| "Untrusted manager lock")?;
+-    let attrs = lock.metadata().map_err(|_| "Untrusted manager lock")?;
+-    if !attrs.is_file() || attrs.uid() != 0 || attrs.nlink() != 1 || attrs.mode() & 0o777 != 0o600 {
+-        return Err("Untrusted manager lock".into());
+-    }
+-    let operation = libc::LOCK_EX | if wait { 0 } else { libc::LOCK_NB };
+-    loop {
+-        // The lock descriptor stays open for the returned File's lifetime.
+-        if unsafe { libc::flock(lock.as_raw_fd(), operation) } == 0 {
+-            break;
+-        }
+-        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+-            return Err("Another uke-control operation is running".into());
+-        }
+-    }
+-    // A direct helper inherits the open file description and keeps exclusion
+-    // if the calling service exits while that helper is still writing.
+-    if unsafe { libc::fcntl(lock.as_raw_fd(), libc::F_SETFD, 0) } < 0 {
+-        return Err("Cannot share manager lock with startup helpers".into());
+-    }
+-    Ok(lock)
+-}
+-
+-pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+-    let mut name = OsString::from(path.as_os_str());
+-    name.push(".new");
+-    let temporary = Path::new(&name);
+-    let create = || {
+-        OpenOptions::new()
+-            .write(true)
+-            .create_new(true)
+-            .mode(0o600)
+-            .custom_flags(libc::O_NOFOLLOW)
+-            .open(temporary)
+-    };
+-    let mut file = match create() {
+-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+-            fs::remove_file(temporary).map_err(|_| "Cannot remove interrupted temporary file")?;
+-            create()
+-        }
+-        result => result,
+-    }
+-    .map_err(|_| "Cannot create private file")?;
+-    file.write_all(bytes).map_err(|_| "Write failed")?;
+-    file.sync_all().map_err(|_| "Cannot sync private file")?;
+-    fs::rename(temporary, path).map_err(|_| "Cannot commit private file")?;
+-    let parent = path.parent().expect("a managed state file has a parent directory");
+-    OpenOptions::new()
+-        .read(true)
+-        .custom_flags(libc::O_DIRECTORY)
+-        .open(parent)
+-        .and_then(|directory| directory.sync_all())
+-        .map_err(|_| "Cannot sync state directory".into())
+-}
+-
+-pub fn open_private(path: &Path, mask: u32) -> io::Result<File> {
+-    let file = OpenOptions::new()
+-        .read(true)
+-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+-        .open(path)?;
+-    let attrs = file.metadata()?;
+-    if !attrs.is_file() || attrs.uid() != 0 || attrs.nlink() != 1 || attrs.mode() & mask != 0o600 {
+-        return Err(io::ErrorKind::PermissionDenied.into());
+-    }
+-    Ok(file)
+-}
+-
+-pub fn partition_snapshot_matches(path: &Path, bytes: &[u8]) -> bool {
+-    let Ok(mut file) = open_private(path, 0o7777) else {
+-        return false;
+-    };
+-    if !matches!(file.metadata(), Ok(attrs) if attrs.len() == bytes.len() as u64) {
+-        return false;
+-    }
+-    let mut buffer = [0; 4096];
+-    for part in bytes.chunks(buffer.len()) {
+-        let read = &mut buffer[..part.len()];
+-        if file.read_exact(read).is_err() || &*read != part {
+-            return false;
+-        }
+-    }
+-    loop {
+-        match file.read(&mut buffer[..1]) {
+-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+-            result => return matches!(result, Ok(0)),
+-        }
+-    }
+-}
+-
+-pub fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+-    let mut value = Vec::new();
+-    File::open(path)?.take(limit).read_to_end(&mut value)?;
+-    Ok(value)
+-}
++#[cfg(feature = "backend")]
++mod files;
++#[cfg(feature = "backend")]
++pub(crate) use files::*;
++#[cfg(feature = "backend")]
++pub(crate) use crate::strict_json::parse_strict as strict_json;
+ 
+ pub fn decimal(input: &str) -> Result<u64, String> {
+     if input.is_empty() || !input.bytes().all(|byte| byte.is_ascii_digit()) {
+diff --git a/src/state/files.rs b/src/state/files.rs
+new file mode 100644
+index 00000000..347d95c4
+--- /dev/null
++++ b/src/state/files.rs
+@@ -0,0 +1,152 @@
++// SPDX-License-Identifier: MIT
++
++use std::ffi::OsString;
++use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
++use std::io::{self, Read, Write};
++use std::os::fd::AsRawFd;
++use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
++use std::path::Path;
++
++pub const DIRECTORY: &str = "/var/lib/uke-control";
++
++pub fn require_root() -> Result<(), String> {
++    // geteuid has no pointer arguments and cannot fail on Linux.
++    if unsafe { libc::geteuid() } != 0 {
++        return Err("This setting requires root; use sudo uke-control".into());
++    }
++    Ok(())
++}
++
++pub fn private_directory(path: &Path) -> Result<File, String> {
++    if let Err(error) = DirBuilder::new().mode(0o700).create(path) {
++        if error.kind() != io::ErrorKind::AlreadyExists {
++            return Err(format!("Cannot create state directory: {}: {error}", path.display()));
++        }
++    }
++    let open = || -> io::Result<File> {
++        let directory = OpenOptions::new()
++            .read(true)
++            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
++            .open(path)?;
++        let attrs = directory.metadata()?;
++        if attrs.uid() != 0 || attrs.mode() & 0o022 != 0 {
++            return Err(io::ErrorKind::PermissionDenied.into());
++        }
++        Ok(directory)
++    };
++    let directory = open().map_err(|_| format!("Untrusted state directory: {}", path.display()))?;
++    directory
++        .set_permissions(Permissions::from_mode(0o700))
++        .map_err(|_| "Cannot protect state directory")?;
++    Ok(directory)
++}
++
++pub fn lock(state: &Path, wait: bool) -> Result<File, String> {
++    named_lock(state, "lock", wait)
++}
++
++pub fn named_lock(state: &Path, name: &str, wait: bool) -> Result<File, String> {
++    require_root()?;
++    private_directory(state)?;
++    let lock = OpenOptions::new()
++        .read(true)
++        .write(true)
++        .create(true)
++        .truncate(false)
++        .mode(0o600)
++        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++        .open(state.join(name))
++        .map_err(|_| "Untrusted manager lock")?;
++    let attrs = lock.metadata().map_err(|_| "Untrusted manager lock")?;
++    if !attrs.is_file() || attrs.uid() != 0 || attrs.nlink() != 1 || attrs.mode() & 0o777 != 0o600 {
++        return Err("Untrusted manager lock".into());
++    }
++    let operation = libc::LOCK_EX | if wait { 0 } else { libc::LOCK_NB };
++    loop {
++        // The lock descriptor stays open for the returned File's lifetime.
++        if unsafe { libc::flock(lock.as_raw_fd(), operation) } == 0 {
++            break;
++        }
++        if io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
++            return Err("Another uke-control operation is running".into());
++        }
++    }
++    // A direct helper inherits the open file description and keeps exclusion
++    // if the calling service exits while that helper is still writing.
++    if unsafe { libc::fcntl(lock.as_raw_fd(), libc::F_SETFD, 0) } < 0 {
++        return Err("Cannot share manager lock with startup helpers".into());
++    }
++    Ok(lock)
++}
++
++pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
++    let mut name = OsString::from(path.as_os_str());
++    name.push(".new");
++    let temporary = Path::new(&name);
++    let create = || {
++        OpenOptions::new()
++            .write(true)
++            .create_new(true)
++            .mode(0o600)
++            .custom_flags(libc::O_NOFOLLOW)
++            .open(temporary)
++    };
++    let mut file = match create() {
++        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
++            fs::remove_file(temporary).map_err(|_| "Cannot remove interrupted temporary file")?;
++            create()
++        }
++        result => result,
++    }
++    .map_err(|_| "Cannot create private file")?;
++    file.write_all(bytes).map_err(|_| "Write failed")?;
++    file.sync_all().map_err(|_| "Cannot sync private file")?;
++    fs::rename(temporary, path).map_err(|_| "Cannot commit private file")?;
++    let parent = path.parent().expect("a managed state file has a parent directory");
++    OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_DIRECTORY)
++        .open(parent)
++        .and_then(|directory| directory.sync_all())
++        .map_err(|_| "Cannot sync state directory".into())
++}
++
++pub fn open_private(path: &Path, mask: u32) -> io::Result<File> {
++    let file = OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
++        .open(path)?;
++    let attrs = file.metadata()?;
++    if !attrs.is_file() || attrs.uid() != 0 || attrs.nlink() != 1 || attrs.mode() & mask != 0o600 {
++        return Err(io::ErrorKind::PermissionDenied.into());
++    }
++    Ok(file)
++}
++
++pub fn partition_snapshot_matches(path: &Path, bytes: &[u8]) -> bool {
++    let Ok(mut file) = open_private(path, 0o7777) else {
++        return false;
++    };
++    if !matches!(file.metadata(), Ok(attrs) if attrs.len() == bytes.len() as u64) {
++        return false;
++    }
++    let mut buffer = [0; 4096];
++    for part in bytes.chunks(buffer.len()) {
++        let read = &mut buffer[..part.len()];
++        if file.read_exact(read).is_err() || &*read != part {
++            return false;
++        }
++    }
++    loop {
++        match file.read(&mut buffer[..1]) {
++            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
++            result => return matches!(result, Ok(0)),
++        }
++    }
++}
++
++pub fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
++    let mut value = Vec::new();
++    File::open(path)?.take(limit).read_to_end(&mut value)?;
++    Ok(value)
++}
+diff --git a/src/strict_json.rs b/src/strict_json.rs
+new file mode 100644
+index 00000000..7cb8b47b
+--- /dev/null
++++ b/src/strict_json.rs
+@@ -0,0 +1,107 @@
++// SPDX-License-Identifier: MIT
++
++use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
++use serde_json::{Map, Value};
++use std::fmt;
++
++#[derive(Clone, Copy)]
++struct StrictValue {
++    depth: usize,
++    limit: usize,
++}
++
++impl StrictValue {
++    fn child(self) -> Self {
++        Self { depth: self.depth + 1, ..self }
++    }
++}
++
++impl<'de> DeserializeSeed<'de> for StrictValue {
++    type Value = Value;
++
++    fn deserialize<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
++        if self.depth >= self.limit { return Err(de::Error::custom("JSON nesting exceeds bounds")); }
++        deserializer.deserialize_any(self)
++    }
++}
++
++impl<'de> Visitor<'de> for StrictValue {
++    type Value = Value;
++
++    fn expecting(&self, writer: &mut fmt::Formatter<'_>) -> fmt::Result {
++        writer.write_str("a JSON value without duplicate object fields")
++    }
++
++    fn visit_unit<E: de::Error>(self) -> Result<Value, E> { Ok(Value::Null) }
++    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> { Ok(value.into()) }
++    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> { Ok(value.into()) }
++    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> { Ok(value.into()) }
++    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
++        serde_json::Number::from_f64(value).map(Value::Number)
++            .ok_or_else(|| E::custom("non-finite number"))
++    }
++    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> { Ok(value.into()) }
++    fn visit_string<E: de::Error>(self, value: String) -> Result<Value, E> { Ok(value.into()) }
++
++    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Value, A::Error> {
++        let mut result = Vec::new();
++        while let Some(item) = sequence.next_element_seed(self.child())? { result.push(item); }
++        Ok(Value::Array(result))
++    }
++
++    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
++        let mut result = Map::new();
++        while let Some(key) = map.next_key::<String>()? {
++            if result.contains_key(&key) { return Err(de::Error::custom("duplicate JSON key")); }
++            result.insert(key, map.next_value_seed(self.child())?);
++        }
++        Ok(Value::Object(result))
++    }
++}
++
++pub(crate) fn parse_strict(bytes: &[u8], limit: usize) -> Result<Value, serde_json::Error> {
++    let mut decoder = serde_json::Deserializer::from_slice(bytes);
++    let value = StrictValue { depth: 0, limit }.deserialize(&mut decoder)?;
++    decoder.end()?;
++    Ok(value)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn accepts_one_complete_value() {
++        let bytes = br#" {"a":[null,true,-1,2,0.5,"ok"]} "#;
++        assert_eq!(parse_strict(bytes, 3).unwrap(), serde_json::json!({
++            "a": [null, true, -1, 2, 0.5, "ok"]
++        }));
++        assert!(parse_strict(b"0 false", 65).is_err());
++        assert!(parse_strict(b"null!", 65).is_err());
++        assert!(parse_strict(b"1e500", 65).is_err());
++    }
++
++    #[test]
++    fn rejects_repeated_keys_after_unescaping_at_every_depth() {
++        for bytes in [
++            br#"{"key":1,"key":2}"#.as_slice(),
++            br#"[{"item":{"key":1,"\u006bey":2}}]"#,
++        ] {
++            assert!(parse_strict(bytes, 65).unwrap_err().to_string().contains("duplicate JSON key"));
++        }
++        assert!(parse_strict(br#"[{"key":1},{"key":2}]"#, 65).is_ok());
++    }
++
++    #[test]
++    fn counts_the_root_and_each_child_towards_the_limit() {
++        assert!(parse_strict(b"0", 0).is_err());
++        assert!(parse_strict(b"0", 1).is_ok());
++        for limit in [40, 65] {
++            let bytes = format!("{}0{}", "[".repeat(limit - 1), "]".repeat(limit - 1));
++            assert!(parse_strict(bytes.as_bytes(), limit).is_ok());
++            let nested = format!("[{bytes}]");
++            assert!(parse_strict(nested.as_bytes(), limit).unwrap_err()
++                .to_string().contains("JSON nesting exceeds bounds"));
++        }
++    }
++}
+diff --git a/src/tui/display.rs b/src/tui/display.rs
+index fb82ba59..2c80aec0 100644
+--- a/src/tui/display.rs
++++ b/src/tui/display.rs
+@@ -84,7 +84,7 @@ fn render(value: &Value, name: &str, language: Language, depth: usize, visited:
+ }
+ 
+ pub fn result(bytes: &[u8], language: Language, raw: bool) -> String {
+-    let Ok(mut value) = crate::overview::parse_strict(bytes, 65) else {
++    let Ok(mut value) = crate::strict_json::parse_strict(bytes, 65) else {
+         return text::sanitize(bytes);
+     };
+     value.sort_all_objects();
+diff --git a/src/tui/fixture.rs b/src/tui/fixture.rs
+index 0ef38064..8335e852 100644
+--- a/src/tui/fixture.rs
++++ b/src/tui/fixture.rs
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+ use super::Catalog;
+-use crate::overview::parse_strict;
++use crate::strict_json::parse_strict;
+ use serde_json::Value;
+ use std::collections::BTreeMap;
+ use std::fs::OpenOptions;

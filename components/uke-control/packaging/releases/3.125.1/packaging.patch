@@ -1,0 +1,53 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.125.0
++%global uke_control_version 3.125.1
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -712,6 +712,7 @@
+ Source9996: monitor-quad.patch
+ Source9997: ssc-sar.rules
+ Source9999: hevc-command-receiver.patch
++Source10000: control-maintenance.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1754,6 +1755,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9995})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9996})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9999})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10000})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -2673,6 +2675,12 @@
+ install -Dm644 "$usb_src/80-uke-usb-session.preset" %{buildroot}%{_presetdir}/80-uke-usb-session.preset
+ bash %{_builddir}/ukectl/packaging/plymouth/install.sh "%{buildroot}"
+ %check
++(
++cd %{_builddir}/ukectl
++cargo test --offline --target-dir target --bin uke-motion-policy
++cargo test --offline --target-dir target --lib -- strict_json:: packages::solver_policy:: charge_backend::records:: qualification_record::
++cargo test --offline --target-dir target --no-default-features --features display-cadence --lib -- strict_json:: display_cadence:: tui::
++)
+ (cd %{_builddir}/ukectl && cargo test --offline --target-dir target --lib test_commands::encryption::tests::)
+ bash %{_builddir}/ukectl/packaging/plymouth/check.sh "%{buildroot}"
+ (cd %{_builddir}/ukectl && cargo test --offline --target-dir target --lib restart::tests::)
+@@ -6147,6 +6155,12 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.125.1-1
++- Avoid rebuilding unchanged active Motion policy on upgrade.
++- Reduce package metadata allocations and repair display-only builds.
++- Label the shared folder Home and report image and video formats to PTP clients.
++- Keep ADB connected when a host terminates an aligned transfer with a zero-length packet.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.125.0-1
+ - Use native MTP, PTP and ADB USB profiles when supplied by the kernel.
+ 

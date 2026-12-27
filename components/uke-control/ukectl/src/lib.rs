@@ -187,6 +187,7 @@ mod signals;
 #[cfg(feature = "backend")]
 pub mod ssc;
 mod state;
+mod strict_json;
 #[cfg(feature = "backend")]
 pub mod swap;
 #[cfg(feature = "backend")]
@@ -208,6 +209,7 @@ pub mod usb_port;
 mod usb_inhibit;
 #[cfg(feature = "backend")]
 pub mod usb_gadget;
+#[cfg(feature = "backend")]
 pub mod uvc_webcam;
 #[cfg(feature = "backend")]
 pub mod update_status;

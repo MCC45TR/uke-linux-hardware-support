@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
-use serde_json::{json, Map, Value};
+use crate::strict_json::parse_strict;
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
 use std::fs::{File, OpenOptions, Permissions};
 use std::io::{Read, Write};
 use std::mem::MaybeUninit;
@@ -20,71 +19,9 @@ pub const DOMAINS: &[&str] = &[
 ];
 const AVAILABILITY: &[&str] = &["available", "unsupported", "not_qualified", "unknown", "denied", "stale", "error"];
 
-#[derive(Clone, Copy)]
-struct StrictValue {
-    depth: usize,
-    limit: usize,
-}
-
-impl StrictValue {
-    fn child(self) -> Self {
-        Self { depth: self.depth + 1, ..self }
-    }
-}
-
-impl<'de> DeserializeSeed<'de> for StrictValue {
-    type Value = Value;
-
-    fn deserialize<D: de::Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
-        if self.depth >= self.limit { return Err(de::Error::custom("JSON depth limit exceeded")); }
-        deserializer.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for StrictValue {
-    type Value = Value;
-
-    fn expecting(&self, writer: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writer.write_str("a JSON value without duplicate object fields")
-    }
-
-    fn visit_unit<E: de::Error>(self) -> Result<Value, E> { Ok(Value::Null) }
-    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> { Ok(value.into()) }
-    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> { Ok(value.into()) }
-    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> { Ok(value.into()) }
-    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
-        serde_json::Number::from_f64(value).map(Value::Number)
-            .ok_or_else(|| E::custom("non-finite number"))
-    }
-    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> { Ok(value.into()) }
-    fn visit_string<E: de::Error>(self, value: String) -> Result<Value, E> { Ok(value.into()) }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Value, A::Error> {
-        let mut result = Vec::new();
-        while let Some(item) = sequence.next_element_seed(self.child())? { result.push(item); }
-        Ok(Value::Array(result))
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
-        let mut result = Map::new();
-        while let Some(key) = map.next_key::<String>()? {
-            if result.contains_key(&key) { return Err(de::Error::custom("duplicate JSON field")); }
-            result.insert(key, map.next_value_seed(self.child())?);
-        }
-        Ok(Value::Object(result))
-    }
-}
-
 pub(crate) fn parse(bytes: &[u8]) -> Result<Value, String> {
     if bytes.len() > MAX_FILE { return Err("Snapshot exceeds 8 MiB".into()); }
     parse_strict(bytes, 65).map_err(|_| "Invalid snapshot JSON".into())
-}
-
-pub(crate) fn parse_strict(bytes: &[u8], limit: usize) -> Result<Value, serde_json::Error> {
-    let mut decoder = serde_json::Deserializer::from_slice(bytes);
-    let value = StrictValue { depth: 0, limit }.deserialize(&mut decoder)?;
-    decoder.end()?;
-    Ok(value)
 }
 
 pub(crate) fn read_bounded(file: File, limit: usize, prefix: bool) -> Result<Vec<u8>, String> {

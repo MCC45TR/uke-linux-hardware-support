@@ -150,7 +150,6 @@ unsafe extern "C" {
     pub(crate) fn drmModeGetResources(fd: RawFd) -> *mut Resources;
     #[cfg(feature = "backend")]
     pub(crate) fn drmModeFreeResources(object: *mut Resources);
-    #[cfg(feature = "display-cadence")]
     pub(crate) fn drmSetClientCap(fd: RawFd, capability: u64, value: u64) -> c_int;
     #[cfg(feature = "display-cadence")]
     pub(crate) fn drmCrtcQueueSequence(fd: RawFd, crtc_id: u32, flags: u32, frames: u64,
