@@ -631,7 +631,10 @@ pub(super) fn run(
         std::process::exit(0)
     });
     ipc.set_read_timeout(Some(std::time::Duration::from_secs(100)))?;
-    zlp(&link.output, true)?;
+    // ADB announces each payload length. A host reading exactly that many
+    // bytes would consume a trailing zero packet as the next header.
+    // Also clear the initial IN setting on earlier native profiles.
+    zlp(&link.output, false)?;
     link.auth(&ipc, &keys)?;
     link.input = pollable_input(link.input)?;
     let mut reverse = reverse::Reverse::default();
