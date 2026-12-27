@@ -167,6 +167,25 @@ Item {
                 backend.torch = {available:true, on:level !== 0, step:50, level:level || 100}
                 backend.applying = false
                 compare(slider.value, level)
+                if (level > 0) verify(item("torchReading").text.startsWith((level / slider.stepSize) + " / " + (100 / slider.stepSize) + " · "))
+            }
+        }
+        function test_twentyTorchSteps() {
+            panel.width = 320
+            const slider = item("torch")
+            backend.torch = {available:true, on:false, step:5, level:10}
+            tryCompare(slider, "stepSize", 5)
+            for (let level = 5; level <= 100; level += 5) {
+                const x = slider.leftPadding + slider.handle.width / 2 + (slider.availableWidth - slider.handle.width) * level / 100
+                mousePress(slider, x, slider.height / 2)
+                compare(backend.calls.length, 0)
+                mouseRelease(slider, x, slider.height / 2)
+                tryVerify(() => backend.calls.length === 1)
+                compare(backend.calls.pop(), "torch " + level)
+                backend.torch = {available:true, on:level !== 0, step:5, level:level || 100}
+                backend.applying = false
+                compare(slider.value, level)
+                if (level > 0) verify(item("torchReading").text.startsWith((level / slider.stepSize) + " / " + (100 / slider.stepSize) + " · "))
             }
         }
         function test_rotationLayout() {

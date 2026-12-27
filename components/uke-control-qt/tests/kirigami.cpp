@@ -1210,6 +1210,14 @@ private slots:
         auto *level=visualItem(page,"flashlightLevel");
         QVERIFY(level);
         QCOMPARE(level->property("stepSize").toInt(),50);
+        auto *reading=visualItem(page,"flashlightReading");
+        QVERIFY(reading);
+        QVERIFY(reading->property("text").toString().startsWith(QStringLiteral("1 / 2")));
+        for (const auto *name : {"flashlightLower","flashlightHigher"}) {
+          auto *button=visualItem(page,name);
+          QVERIFY(button);
+          QVERIFY(!button->isEnabled());
+        }
         settings->setFlashlight(true);
         QVERIFY(!settings->flashlight().value("pending").toBool());
         snapshot(window,"settings-flashlight");

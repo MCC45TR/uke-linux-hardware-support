@@ -115,6 +115,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.114.0",
+      "date": "2026-12-27",
+      "summary": "Flashlight levels",
+      "changes": [
+        "See the selected level and brightness percentage in Settings and Plasma.",
+        "Use the minus and plus buttons to change brightness one level at a time."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.113.0",
       "date": "2026-12-27",
       "summary": "Wired debugging permissions",

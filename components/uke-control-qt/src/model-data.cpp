@@ -209,8 +209,7 @@ QString summary(const Action &a) {
     return "Read charging information. Unavailable or unknown values stay "
            "visible.";
   if (a.id == "flashlight.level")
-    return "Choose a brightness request. The light has two lit steps: 1–99% "
-           "maps to 50%, and 100% maps to full brightness.";
+    return "Selecting a brightness level turns on the flashlight.";
   if (a.id == "flashlight.state")
     return "Turn the flashlight on or off. It has no automatic timeout and "
            "turns off before sleep.";
