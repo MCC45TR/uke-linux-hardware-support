@@ -114,6 +114,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.110.0",
+      "date": "2026-12-27",
+      "summary": "Startup screen settings",
+      "changes": [
+        "Preview the yellow POCO wordmark, rounded progress bar and animated startup indicator.",
+        "Manage the startup screen in Uke Control. The duplicate page in KDE System Settings has been removed."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.109.3",
       "date": "2026-12-27",
       "summary": "Miracast audio and video startup",

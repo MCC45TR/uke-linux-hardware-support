@@ -79,12 +79,21 @@ private slots:
         QVERIFY(!save->property("enabled").toBool());
         auto *preview = item->findChild<QObject *>("sampleTitle");
         QVERIFY(preview);
+        auto *logo = item->findChild<QQuickItem *>("pocoWordmark");
+        auto *meter = item->findChild<QQuickItem *>("splashMeter");
+        QVERIFY(logo && meter);
+        QTRY_COMPARE(logo->property("status").toInt(), 1); // Image.Ready
+        QCOMPARE(meter->property("span").toDouble(), 0.64);
+        item->setProperty("sample", 0);
+        QTRY_VERIFY(meter->property("phase").toDouble() > 0);
+        item->setProperty("sample", 1);
         QVERIFY(preview->property("text").toString().contains("64%"));
         item->setProperty("sample", 2);
         QVERIFY(!preview->property("text").toString().contains("64%"));
         const auto draft = item->property("draft").value<QJSValue>().toVariant().toMap();
         QCOMPARE(draft.size(), 14);
         item->setProperty("sample", 4);
+        QVERIFY(!meter->isVisible());
         auto *tap = item->findChild<QQuickItem *>("demoTap");
         auto *undo = item->findChild<QQuickItem *>("demoDelete");
         auto *detail = item->findChild<QQuickItem *>("demoDetail");

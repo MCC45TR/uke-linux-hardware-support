@@ -84,7 +84,7 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: sampleColumn.implicitHeight + 48
         radius: Kirigami.Units.cornerRadius
-        color: panel.draft.contrast === "1" ? "black" : "#10141e"
+        color: "black"
         readonly property color accent: panel.draft.contrast === "1" ? "white" : (panel.sample === 3 || panel.thermalDemo) ? "#ff525f" :
             panel.sample === 2 ? "#ffbf66" : ({"blue":"#76bbff", "teal":"#45dfce", "violet":"#ba9bff"})[panel.draft.accent] || "#76bbff"
         component Line: Controls.Label {
@@ -108,14 +108,29 @@ ColumnLayout {
                 property: "opacity"
                 from: 0.35
                 to: 1
-                duration: 180
+                duration: 200
+                easing.type: Easing.InOutQuad
             }
             Line {
                 text: panel.sample >= 4 ? i18nd("uke-control-qt", "Simulation") : ""
                 font.bold: true
                 color: panel.draft.contrast === "1" ? "white" : "#ffcf82"
             }
-            Line { text: panel.draft.logo === "fedora" || device.currentIndex === 2 ? "Fedora" : device.model[device.currentIndex]; font.bold: true }
+            Image {
+                id: wordmark
+                objectName: "pocoWordmark"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 120
+                Layout.preferredHeight: 36
+                visible: panel.draft.logo === "auto" && device.currentIndex === 0
+                source: "poco-logo.svg"
+                fillMode: Image.PreserveAspectFit
+                Accessible.name: "POCO"
+            }
+            Line {
+                text: wordmark.visible ? "" : panel.draft.logo === "fedora" || device.currentIndex === 2 ? "Fedora" : device.model[device.currentIndex]
+                font.bold: true
+            }
             Line {
                 objectName: "sampleTitle"
                 text: [
@@ -256,19 +271,46 @@ ColumnLayout {
                 text: panel.draft.stages === "1" && panel.draft.profile !== "simple" && [1,2].includes(panel.sample)
                     ? i18nd("uke-control-qt", "Do not switch off your device") : ""
             }
-            Row {
+            Item {
+                id: meter
+                objectName: "splashMeter"
                 Layout.alignment: Qt.AlignHCenter
-                spacing: panel.draft.bar === "dots" ? 6 : 0
-                visible: panel.sample !== 2 && !panel.keypadDemo
+                implicitWidth: 224
+                implicitHeight: panel.draft.large === "1" ? 9 : 6
+                visible: !panel.keypadDemo
+                readonly property bool dots: panel.draft.bar === "dots"
+                readonly property bool waiting: panel.sample === 0
+                readonly property bool sweep: visible && waiting && panel.draft.motion === "1"
+                readonly property real fraction: panel.sample === 1 || panel.timedDemo ? 0.64 : 1
+                property real phase: 0
+                readonly property real span: waiting ? 0.18 + 0.8 * travel * (1 - travel) : fraction
+                readonly property real travel: sweep ? phase : 0.5
+                readonly property real start: waiting ? travel * (1 - span) : 0
+                SequentialAnimation on phase {
+                    running: meter.sweep
+                    loops: Animation.Infinite
+                    NumberAnimation { from: 0; to: 1; duration: 1000; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: 1; to: 0; duration: 1000; easing.type: Easing.InOutSine }
+                }
                 Repeater {
-                    model: 11
+                    model: meter.dots ? 16 : 1
                     Rectangle {
+                        id: segment
                         required property int index
-                        width: panel.draft.bar === "dots" ? 8 : 14
-                        height: panel.draft.bar === "dots" ? 8 : 4
-                        radius: panel.draft.bar === "dots" ? 4 : 0
-                        color: preview.accent
-                        opacity: panel.sample === 3 || panel.thermalDemo ? 1 : panel.sample === 1 || panel.timedDemo ? (index < 7 ? 1 : 0.2) : (index === 5 ? 1 : 0.2)
+                        width: meter.dots ? meter.height : meter.width
+                        height: meter.height
+                        x: index * (meter.width - width) / 15
+                        radius: height / 2
+                        color: panel.draft.contrast === "1" ? "#606060" : "#323945"
+                        Rectangle {
+                            x: meter.dots ? 0 : meter.width * meter.start
+                            width: meter.dots ? segment.width : meter.width * meter.span
+                            height: meter.height
+                            radius: height / 2
+                            color: preview.accent
+                            visible: !meter.dots || ((segment.index + 0.5) / 16 >= meter.start &&
+                                                     (segment.index + 0.5) / 16 < meter.start + meter.span)
+                        }
                     }
                 }
             }
