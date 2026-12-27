@@ -1,0 +1,26 @@
+--- a/src/p2p/p2p.c
++++ b/src/p2p/p2p.c
+@@ -150,6 +150,12 @@
+ }
+ 
+ 
++void p2p_set_dev_addr(struct p2p_data *p2p, const u8 *addr)
++{
++	os_memcpy(p2p->cfg->dev_addr, addr, ETH_ALEN);
++}
++
++
+ void p2p_set_intended_addr(struct p2p_data *p2p, const u8 *intended_addr)
+ {
+ 	if (p2p && intended_addr)
+--- a/src/p2p/p2p.h
++++ b/src/p2p/p2p.h
+@@ -2380,6 +2380,8 @@
+ 
+ void p2p_set_vendor_elems(struct p2p_data *p2p, struct wpabuf **vendor_elem);
+ 
++void p2p_set_dev_addr(struct p2p_data *p2p, const u8 *addr);
++
+ void p2p_set_intended_addr(struct p2p_data *p2p, const u8 *intended_addr);
+ 
+ struct p2ps_advertisement *

@@ -1,0 +1,41 @@
+--- a/wpa_supplicant/wpa_supplicant.c
++++ b/wpa_supplicant/wpa_supplicant.c
+@@ -5763,6 +5763,28 @@
+ }
+ 
+ 
++#ifdef CONFIG_P2P
++static void wpas_p2p_sync_shared_addr(struct wpa_supplicant *wpa_s)
++{
++	struct wpa_global *global = wpa_s->global;
++
++	/* A station may have started P2P while using a temporary scan
++	 * address. Keep both P2P copies in sync with the interface used
++	 * for Action frames. A group or another radio is not its owner. */
++	if (!global->p2p || global->p2p_init_wpa_s != wpa_s ||
++	    wpa_s->p2p_mgmt ||
++	    (wpa_s->drv_flags & WPA_DRIVER_FLAGS_P2P_DEDICATED_INTERFACE) ||
++	    is_zero_ether_addr(wpa_s->own_addr) ||
++	    is_multicast_ether_addr(wpa_s->own_addr) ||
++	    ether_addr_equal(global->p2p_dev_addr, wpa_s->own_addr))
++		return;
++
++	os_memcpy(global->p2p_dev_addr, wpa_s->own_addr, ETH_ALEN);
++	p2p_set_dev_addr(global->p2p, wpa_s->own_addr);
++}
++#endif /* CONFIG_P2P */
++
++
+ int wpa_supplicant_update_mac_addr(struct wpa_supplicant *wpa_s)
+ {
+ 	u8 prev_mac_addr[ETH_ALEN];
+@@ -5798,6 +5820,9 @@
+ 			os_memcpy(wpa_s->own_addr, addr, ETH_ALEN);
+ 	}
+ 
++#ifdef CONFIG_P2P
++	wpas_p2p_sync_shared_addr(wpa_s);
++#endif /* CONFIG_P2P */
+ 	wpa_sm_set_own_addr(wpa_s->wpa, wpa_s->own_addr);
+ 	wpas_wps_update_mac_addr(wpa_s);
+ 

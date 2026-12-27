@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Prepare one Rawhide overlay from a signed Fedora SRPM in an empty directory.
+set -euo pipefail
+export LC_ALL=C
+umask 022
+here=$(dirname "$(realpath "$0")")
+input=$(realpath "$1")
+rev=$2
+[[ $rev =~ ^[1-9][0-9]*$ ]]
+mkdir result keys
+for release in 45 46; do
+    rpmkeys --dbpath "$PWD/keys" --import "/usr/share/distribution-gpg-keys/fedora/RPM-GPG-KEY-fedora-$release-primary"
+done
+rpmkeys --dbpath "$PWD/keys" -Kv "$input" >signature
+grep -Eq 'Header OpenPGP .*key fingerprint: (4f50a6114cd5c6976a7f1179655a4b02f577861e|d924b10d3e810dabdd8b56b596e7e91491211fce): OK$' signature
+grep -Fq 'Payload SHA256 digest: OK' signature
+read -r name epoch version rel kind stamp < <(rpm --dbpath "$PWD/keys" -qp \
+    --qf '%{NAME} %{EPOCH} %{VERSION} %{RELEASE} %{SOURCEPACKAGE} %{BUILDTIME}\n' "$input")
+[[ $name == wpa_supplicant && $epoch == 1 && $kind == 1 && $stamp =~ ^[0-9]+$ ]]
+[[ $version =~ ^[0-9]+(\.[0-9]+){1,2}$ && $rel =~ ^[0-9]+\.fc(45|46)$ ]]
+rpm2cpio "$input" | (cd result && cpio --quiet -idm --no-preserve-owner --no-absolute-filenames)
+cd result
+spec=wpa_supplicant.spec
+grep -Fxq '%autosetup -p1 -n %{name}-%{version}' "$spec"
+grep -Fxq '%bcond_without gui' "$spec"
+grep -Eq "^Release: +${rel%%.*}%\\{\\?dist\\}$" "$spec"
+grep -Fxq '%doc wpa_supplicant/examples' "$spec"
+grep -Fxq '%systemd_post wpa_supplicant.service' "$spec"
+if grep -Eq '^(Patch90[01]:|Source90[01]:|%check|%postun|%transfiletrigger)' "$spec"; then exit 1; fi
+install -m644 "$here"/{shared-address.patch,owner-test.c,check} .
+tar -xOf "wpa_supplicant-$version.tar.gz" "wpa_supplicant-$version/src/p2p/p2p.h" >../p2p.h
+if ! grep -q '^void p2p_set_dev_addr(' ../p2p.h; then
+    install -m644 "$here/p2p-setter.patch" .
+    sed -i '/^URL:/i Patch900: p2p-setter.patch' "$spec"
+fi
+sed -i -e "s/^Release:.*/Release: $rel.uke$rev/" -e 's/^%bcond_without gui$/%bcond_with gui/' \
+    -e '/^URL:/i Patch901: shared-address.patch\nSource900: owner-test.c\nSource901: check\n' \
+    -e "/^chmod -R 0644 wpa_supplicant/c find wpa_supplicant/examples -type f -name '*.py' -delete" \
+    -e '/^%post$/i %check\nbash %{SOURCE901} %{SOURCE900}\n\n' "$spec"
+export SOURCE_DATE_EPOCH=$stamp
+touch -d "@$stamp" -- *
+rpmbuild -bs --define "_sourcedir ." --define "_srcrpmdir $PWD/.." \
+    --define '_buildhost uke-dev' --define 'use_source_date_epoch_as_buildtime 1' \
+    --define 'source_date_epoch_from_changelog 0' "$spec"

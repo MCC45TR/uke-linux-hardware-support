@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Run in the Fedora-prepared source on a build host only.
+set -euo pipefail
+for option in CONFIG_P2P CONFIG_WIFI_DISPLAY CONFIG_DRIVER_NL80211 CONFIG_CTRL_IFACE_DBUS_NEW; do
+    grep -Fxq "$option=y" wpa_supplicant/defconfig
+done
+awk '/^int wpa_supplicant_update_mac_addr\(/ {inside=1}
+     inside && /wpas_p2p_sync_shared_addr\(wpa_s\);/ {seen++}
+     inside && /^}/ {inside=0} END {exit seen!=1}' wpa_supplicant/wpa_supplicant.c
+cc -O1 -Wall -Werror=implicit-function-declaration -ffunction-sections -fdata-sections \
+    -DCONFIG_P2P -DIEEE8021X_EAPOL -DCONFIG_WPS -DCONFIG_CTRL_IFACE \
+    -I. -Isrc -Isrc/utils -Iwpa_supplicant "$1" src/p2p/p2p.c \
+    -Wl,--gc-sections -o ./owner-test
+./owner-test
+cc -Werror=implicit-function-declaration -Isrc -Isrc/utils -Iwpa_supplicant \
+    -fsyntax-only wpa_supplicant/wpa_supplicant.c
