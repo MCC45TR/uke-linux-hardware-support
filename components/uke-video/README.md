@@ -54,6 +54,27 @@ Run `make check-chrome` as an unprivileged build user with Node.js 22 or
 later and desktop-file-utils. See the [browser checks](tests/chrome/README.md)
 for playback measurements and limits.
 
+### Share a Chrome window
+
+For a Miracast display, run `uke-chrome-video shortcut` as the desktop
+user. Right-click Chrome in the application launcher and choose
+**Share a window with Miracast**. In Uke Control, open **Wireless display**,
+select the display and the window option, then approve the Chrome window
+in Plasma. Only the selected window is shown. System audio is shared.
+The shortcut keeps the current Chrome launch options. On a stock launcher,
+`status` reports `miracast` while the shortcut is installed. Use `disable`
+to return to the original launcher.
+
+For Google Cast, use Chrome’s **Cast** menu and pin the toolbar icon. A
+tablet administrator can also run `sudo uke-chrome-video cast-pin` to keep
+the icon visible for all Chrome profiles. Chrome may place it in the
+overflow menu on narrow screens. This enables a managed browser policy.
+Use `sudo uke-chrome-video cast-status` to inspect the Uke setting or
+`sudo uke-chrome-video cast-unpin` to restore normal toolbar controls.
+After changing the policy, close Chrome normally and reopen it. An
+existing media router restriction takes precedence. Google Cast requires
+a compatible receiver on the same network.
+
 ## Historical packaging
 
 Date: 26 October 2026. Target: POCO Pad X1 / Xiaomi Pad 7, SM7675.
