@@ -1,15 +1,15 @@
 --- a/uke-core-meta.spec
 +++ b/uke-core-meta.spec
 @@ -3 +3 @@
--Version: 1.15.0
-+Version: 1.15.1
+-Version: 1.15.1
++Version: 1.15.2
 @@ -222 +222 @@
--Version: 1.15.0
-+Version: 1.15.1
+-Version: 1.15.1
++Version: 1.15.2
 @@ -338 +338 @@
--Version: 1.15.0
-+Version: 1.15.1
+-Version: 1.15.1
++Version: 1.15.2
 @@ -730,0 +731,3 @@
-+* Sun Dec 27 2026 Uke contributors - 1.15.1-1
-+- Restore automatic kernel cleanup after accepted Dev boots.
++* Sun Dec 27 2026 Uke contributors - 1.15.2-1
++- Summarize routine kernel cleanup and check all protected packages together.
 +
