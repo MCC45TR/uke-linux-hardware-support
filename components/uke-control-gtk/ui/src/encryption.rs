@@ -28,12 +28,17 @@ fn action() -> Option<&'static str> {
         _ => None,
     }
 }
-fn take_password(entry: &gtk::PasswordEntry) -> Result<(Secret, usize), &'static str> {
+fn take_password(entry: &gtk::PasswordEntry, decrypt: bool) -> Result<(Secret, usize), &'static str> {
     // Borrow GTK's buffer only until the next edit. Avoid a GString copy.
     let raw = unsafe { CStr::from_ptr(gtk::ffi::gtk_editable_get_text(entry.as_ptr().cast())) }
         .to_bytes();
-    if !(12..=MAX).contains(&raw.len()) {
-        return Err("The password must be 12 to 4096 bytes.");
+    let minimum = if decrypt { 6 } else { 12 };
+    if !(minimum..=MAX).contains(&raw.len()) {
+        return Err(if decrypt {
+            "Enter the original recovery password (6 to 4096 bytes)."
+        } else {
+            "The password must be 12 to 4096 bytes."
+        });
     }
     let mut secret = Secret::new().ok_or("Could not protect the password buffer.")?;
     secret.bytes()[..raw.len()].copy_from_slice(raw);
@@ -75,7 +80,7 @@ pub fn append(body: &gtk::Box, owner: &gtk::Widget, pending: Rc<Cell<bool>>) {
         let owner=owner.clone();let pending=pending.clone();
         dialog.connect_response(None,move|_,response|{
             if response!="apply"||pending.get()||action()!=Some(request){entry.set_text("");return}
-            let input=take_password(&entry);entry.set_text("");
+            let input=take_password(&entry, decrypt);entry.set_text("");
             let Some(parent)=owner.upgrade() else{return};
             let (password,len)=match input{Ok(v)=>v,Err(e)=>return notice(&parent,"Request unavailable",e)};
             pending.set(true);

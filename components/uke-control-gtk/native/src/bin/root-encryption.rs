@@ -152,7 +152,8 @@ fn execute() -> Option<u8> {
             _ => return None,
         }
     }
-    if !(12..=MAX).contains(&len) || secret.bytes()[..len].contains(&0) {
+    let minimum = if args[0] == "decrypt" { 6 } else { 12 };
+    if !(minimum..=MAX).contains(&len) || secret.bytes()[..len].contains(&0) {
         return Some(75);
     }
     if args[0] == "encrypt" && !confirm(uid, &mut secret) {
