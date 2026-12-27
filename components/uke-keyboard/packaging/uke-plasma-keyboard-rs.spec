@@ -236,6 +236,7 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 - Share preferences across modes and retain live tablet controls in static mode.
 - Adapt shared key edges to local taps and optional SAR grip profiles on Uke.
 - Separate two-thumb typing from continuous swipes.
+- Follow rounded turns and preserve direction changes on long glide paths.
 - Configure vertical cursor movement on Space and word deletion on Backspace.
 - Precompile the panel, release idle caches and align animations with the display.
 - Load optional tools on demand and reduce memory use on PCs and at login.

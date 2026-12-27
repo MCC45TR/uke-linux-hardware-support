@@ -34,7 +34,8 @@ Item {
     property real cursorPosition: 0
     property point previous
     property real pitch: 0
-    property bool sampled: false
+    property Item initialKey
+    property size keySize
     property bool shift: false
     property bool caps: false
     property list<string> keys
@@ -100,7 +101,8 @@ Item {
         }
         pitch = Math.max(key.width, key.height)
         previous = first
-        sampled = false
+        initialKey = erasing ? null : key
+        keySize = Qt.size(key.width, key.height)
         shift = InputContext.shiftActive
         caps = InputContext.capsLockActive
     }
@@ -122,7 +124,7 @@ Item {
         // A genuine stroke crosses a key edge with intermediate samples.
         // Do not turn jitter or a discontinuous digitizer jump into a word.
         const step = Math.hypot(point.x - previous.x, point.y - previous.y)
-        if (step > 2.25 * pitch) {
+        if (!initialKey || step > 2.25 * pitch) {
             cancel()
             return
         }
@@ -133,10 +135,32 @@ Item {
             }
             if (step < Math.max(2, radius * 0.15))
                 return
-            const travel = Math.hypot(point.x - first.x, point.y - first.y)
-            if (!sampled || travel < Math.max(Qt.styleHints.startDragDistance, 1.65 * radius)) {
+            // Measure motion in pitches so a wide landscape key and a
+            // narrow floating key require the same deliberate crossing.
+            const dx = (point.x - first.x) / keySize.width
+            const dy = (point.y - first.y) / keySize.height
+            const travel = Math.hypot(dx, dy)
+            const px = (previous.x - first.x) / keySize.width
+            const py = (previous.y - first.y) / keySize.height
+            const gap = Math.hypot(dx - px, dy - py)
+            // A small roll followed by a leap is not a continuous stroke.
+            // Once underway allow more distance between fast samples.
+            if (gap > 1.45 && Math.hypot(px, py) < 0.6) {
+                cancel()
+                return
+            }
+            const crossed = travel >= 0.85
+                && Math.hypot(point.x - first.x, point.y - first.y) >= Qt.styleHints.startDragDistance
+            const key = crossed ? parent.keyOnPoint(point.x, point.y) : null
+            // An intermediate sample must show progress toward the new
+            // key. One jump followed by a stationary finger is still a tap.
+            const progress = px * dx + py * dy
+            // Accumulate tiny steps instead of starving a high-rate panel.
+            if (gap < 0.09)
+                return
+            if (!gesture.isLetter(key) || key === initialKey
+                || progress < 0.18 * travel || progress > (travel - 0.05) * travel) {
                 previous = Qt.point(point.x, point.y)
-                sampled = travel >= 0.35 * radius
                 return
             }
             if (!nativePanel.beginGlide()) {
@@ -146,8 +170,13 @@ Item {
             keys = letterCenters()
             tracking = true
             started()
+            // A synchronous context or geometry change may cancel us.
+            if (!tracking)
+                return
             InputContext.inputEngine.virtualKeyCancel()
             parent.reset()
+            if (!tracking)
+                return
             append(first.x, first.y)
             append(previous.x, previous.y)
         }
@@ -207,14 +236,30 @@ Item {
         cursorPosition += Math.sign(distance) * steps * stride
     }
 
+    function compactPath() {
+        // Keep endpoints and the sharper bend in each adjacent pair.
+        // Extra distance via the middle point also catches a U-turn,
+        // unlike a triangle-area test. Snapshot the QML sequence once.
+        const path = Array.from(points)
+        const result = [path[0]]
+        function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) }
+        for (let i = 1; i + 2 < path.length; i += 2) {
+            const a = path[i - 1], b = path[i], c = path[i + 1], d = path[i + 2]
+            // Both losses contain distance(b, c), which cancels.
+            const dropB = distance(a, b) - distance(a, c)
+            const dropC = distance(c, d) - distance(b, d)
+            result.push(dropB > dropC ? b : c)
+        }
+        result.push(path[path.length - 1])
+        points = result
+    }
+
     function append(x, y) {
         const previous = points[points.length - 1]
         if (previous && Math.hypot(x - previous.x, y - previous.y) < 2)
             return
-        if (points.length >= 96) {
-            // Thin early samples while retaining both endpoints and the newest motion.
-            points = points.filter((_, index) => index % 2 === 0)
-        }
+        if (points.length >= 96)
+            compactPath()
         points.push(Qt.point(x, y))
         if (previous && trail.item)
             trail.item.add(previous, x, y)
@@ -253,6 +298,7 @@ Item {
     function cancel() {
         verifyErase.stop()
         touchId = -1
+        initialKey = null
         if (erasing) {
             nativePanel.cancelErase()
             selecting = false
@@ -279,8 +325,8 @@ Item {
     onEnabledChanged: if (!enabled) cancel()
     onVisibleChanged: if (!visible) cancel()
     onLocaleChanged: cancel()
-    onWidthChanged: if (tracking || space || erasing) cancel()
-    onHeightChanged: if (tracking || space || erasing) cancel()
+    onWidthChanged: if (touchId >= 0 || erasing) cancel()
+    onHeightChanged: if (touchId >= 0 || erasing) cancel()
 
     onCursorEnabledChanged: if (!cursorEnabled && (space || erasing)) cancel()
     Connections {

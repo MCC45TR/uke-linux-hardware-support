@@ -510,6 +510,116 @@ Item {
             mouseClick(hide, hide.width / 2, hide.height / 2)
             tryCompare(panel.nativeBridge, "dismissals", before + 1)
         }
+        function test_glide_after_alternatives() {
+            openKeyboard()
+            panel.showWordSuggestions = false
+            panel.glideAllowed = true
+            const swipe = findChild(panel.contentItem, "keyboard-glide")
+            const q = keys.find(k => k.text === "q")
+            const w = keys.find(k => k.text === "w")
+            const e = keys.find(k => k.text === "e")
+            const input = touchEvent(q)
+            try {
+                for (const late of [false, true]) {
+                    panel.nativeBridge.tracePoints = 0
+                    panel.glideWords = late ? [] : ["eski"]
+                    wait(40)
+                    const height = panel.inputPanel.keyHeight
+                    input.press(0, q, q.width/2, q.height/2).commit()
+                    if (late)
+                        panel.glideWords = ["geç"]
+                    input.move(0, w, w.width/2, w.height/2).commit()
+                    wait(32)
+                    input.move(0, e, e.width/2, e.height/2).commit()
+                    wait(32)
+                    const tracking = swipe.tracking
+                    const stable = panel.inputPanel.keyHeight === height
+                    input.release(0, e, e.width/2, e.height/2).commit()
+                    verify(stable && tracking)
+                    verify(panel.nativeBridge.tracePoints >= 3)
+                    compare(swipe.points.length, 0)
+                    compare(panel.dockToolsHeight, 0)
+                }
+            } finally {
+                panel.clearGlideChoices()
+                panel.glideAllowed = false
+            }
+        }
+
+        function test_glide_intent() {
+            openKeyboard()
+            panel.glideAllowed = true
+            const q = keys.find(k => k.text === "q")
+            const w = keys.find(k => k.text === "w")
+            const e = keys.find(k => k.text === "e")
+            const input = touchEvent(q)
+            const swipe = findChild(panel.contentItem, "keyboard-glide")
+            panel.nativeBridge.tracePoints = 0
+            function stroke(from, middle, target, end) {
+                input.press(0, q, q.width * from, q.height / 2).commit()
+                input.move(0, q, q.width * middle, q.height / 2).commit()
+                wait(32)
+                input.move(0, target, target.width * end, target.height / 2).commit()
+                wait(32)
+                const active = swipe.tracking
+                input.release(0, target, target.width * end, target.height / 2).commit()
+                return active
+            }
+            try {
+                // A little roll and a discontinuous jump must not take over Qt's press.
+                verify(!stroke(0.5, 0.74, e, 0.5))
+                verify(!stroke(0.04, 0.5, q, 0.97))
+                compare(panel.nativeBridge.tracePoints, 0)
+                // Keep short words made of two neighbouring keys possible.
+                verify(stroke(0.5, 0.95, w, 0.5))
+                verify(panel.nativeBridge.tracePoints >= 3)
+            } finally {
+                panel.glideAllowed = false
+            }
+        }
+
+        function test_glide_interrupted_mid_word() {
+            openKeyboard()
+            panel.glideAllowed = true
+            const q = keys.find(k => k.text === "q")
+            const w = keys.find(k => k.text === "w")
+            const e = keys.find(k => k.text === "e")
+            const input = touchEvent(q)
+            const swipe = findChild(panel.contentItem, "keyboard-glide")
+            panel.nativeBridge.tracePoints = 0
+            try {
+                input.press(0, q, q.width/2, q.height/2).commit()
+                input.move(0, w, w.width/2, w.height/2).commit()
+                wait(32)
+                input.move(0, e, e.width/2, e.height/2).commit()
+                tryCompare(swipe, "tracking", true)
+                input.stationary(0).press(1, q, q.width/2, q.height/2).commit()
+                tryCompare(swipe, "tracking", false)
+                input.release(0, e, e.width/2, e.height/2).stationary(1).commit()
+                input.release(1, q, q.width/2, q.height/2).commit()
+                compare(panel.nativeBridge.tracePoints, 0)
+                compare(swipe.points.length, 0)
+            } finally {
+                panel.glideAllowed = false
+            }
+        }
+
+        function test_glide_long_trace() {
+            openKeyboard()
+            const swipe = findChild(panel.contentItem, "keyboard-glide")
+            try {
+                for (let i = 0; i <= 360; ++i)
+                    swipe.append(i * 3, i === 41 ? 30 : i === 173 ? -40 : 0)
+                verify(swipe.points.length <= 96)
+                compare(swipe.points[0], Qt.point(0, 0))
+                compare(swipe.points[swipe.points.length - 1], Qt.point(1080, 0))
+                verify(swipe.points.some(p => p.y === 30))
+                verify(swipe.points.some(p => p.y === -40))
+            } finally {
+                swipe.points = []
+            }
+        }
+
         function test_glide_continuity() {
             openKeyboard()
             panel.glideAllowed = true

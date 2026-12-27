@@ -32,7 +32,7 @@ Both options default to enabled on the tablet. The keyboard keeps aggregate offs
 
 ## Touch gestures
 
-- Use one continuous finger to glide. Overlapping thumbs keep typing individual keys.
+- Slide one finger across letters to type a word. A continuous crossing starts a glide. Overlapping thumbs keep typing individual keys. The recognizer follows rounded turns and uneven motion, and keeps sharp changes of direction in long strokes.
 - Hold **Space** for 300 ms and slide horizontally to move the cursor. Enable **Hold space and slide up or down to move between lines** in Typing for vertical movement. The first direction sets the axis until you lift your finger.
 - Slide left from **Backspace** to preview words for deletion. Slide back to cancel or release to delete. This is enabled by default and can be turned off in Typing.
 

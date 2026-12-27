@@ -278,7 +278,9 @@ Window {
     readonly property bool touchBar: showWordSuggestions && surfaceInUse && dockToolsVisible && touchLayout
         && glideAllowed && !privateTyping && !terminalEditor && nativePanel.glideSupported(suggestionLocale)
     // Keep the keys stationary between words. Glide alternatives use the same row.
-    readonly property int dockToolsHeight: touchBar ? 36 : dockToolsVisible && glideWords.length > 0 ? 32 : 0
+    readonly property int dockToolsHeight: !dockToolsVisible ? 0
+        : glide.heldToolsHeight >= 0 ? glide.heldToolsHeight
+        : touchBar ? 36 : glideWords.length > 0 ? 32 : 0
     onTouchBarChanged: {
         nativePanel.setTouchSuggestions(touchBar)
         updateSuggestions()
@@ -1536,6 +1538,10 @@ Window {
         verticalCursor: panel.verticalSpaceCursor
         eraseEnabled: panel.swipeToErase && !panel.privateTyping
         interrupted: shared.contactInterrupted
+        // A late result or clearing the last alternatives must not resize
+        // the keys under the finger and cancel the next word.
+        property int heldToolsHeight: -1
+        onTouchIdChanged: heldToolsHeight = touchId >= 0 ? panel.dockToolsHeight : -1
         onStarted: panel.clearGlideChoices()
         onLocaleChanged: panel.clearGlideChoices()
     }
