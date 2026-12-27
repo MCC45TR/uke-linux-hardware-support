@@ -1,5 +1,50 @@
 # Uke Control changes
 
+## 3.124.4 — 2026-12-27
+
+Restore MTP and PTP folder listings under the USB service security policy while keeping links and other mounts private.
+
+## 3.124.3 — 2026-12-27
+
+Keep the screen proximity switch available when the system also detects body proximity sensors. HEVC recording now uses a dedicated reader for the pipe that controls temporal layers.
+
+## 3.124.2 — 2026-12-27
+
+Recognize all four speaker monitor channels when reporting the call processing status.
+
+## 3.124.1 — 2026-12-27
+
+Keep the short microphone check compatible with earlier releases. Use `ukectl microphone processing verify-echo` for the extended check.
+
+## 3.124.0 — 2026-12-27
+
+Browse visible home folders and files with MTP or select a narrower folder. Hidden paths, links and nested mounts are excluded. USB and MTP identify the tablet model. Compatible hosts can negotiate SuperSpeed or SuperSpeed Plus with a capable controller and cable.
+
+## 3.123.0 — 2026-12-27
+
+Trust a wired ADB computer from a KDE dialog after comparing its RSA fingerprint. Forget saved keys in USB settings. Interactive ADB terminals now support resizing and true color. Shell commands report their exit status and separate error output.
+
+## 3.122.0 — 2026-12-27
+
+Restore call processing on Stable and Dev kernels. Check both speaker monitor channels and measure echo suppression with a synthetic test that opens no devices.
+
+## 3.121.0 — 2026-12-27
+
+Choose independently whether connecting or removing USB power wakes the tablet display. Both options start off under Sleep & wake in the terminal menu.
+
+## 3.120.0 — 2026-12-26
+
+Start local HTP inference from any directory, choose automatic or HVX matrix execution and read a single printed label with `uke-htp label IMAGE`. The optional models stay in the desktop account.
+
+## 3.119.0 — 2026-12-26
+
+Check the running root mapping, hardware key device, both boot slots, kernel approval and power requirements with `uke-control test encryption`. Add `--json` for scripts.
+
+## 3.118.0 — 2026-12-26
+
+Show verified offline update and kernel slot transitions in Plymouth and the desktop session. Observe GDM handoff and route authorized Recovery and Fastboot requests through the existing system helpers.
+Report thermal shutdown only when the kernel explicitly confirms the cause.
+
 ## 3.117.1 — 2026-12-26
 
 Return ADB shell output and forwarded data even when the computer sends no new input.

@@ -1,0 +1,29 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.122.0
++%global uke_control_version 3.123.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -34,6 +34,7 @@
+ Summary: Native Uke settings backend and command-line client
+ Provides: uke-control(usb-session-v1) = 1
+ Provides: uke-control(usb-session-v2) = 1
++Requires: (kdialog if plasma-workspace)
+ Requires: /usr/bin/pkcheck /usr/bin/loginctl /usr/bin/getent /usr/bin/timeout
+ Requires: /usr/bin/mount /usr/bin/umount /usr/sbin/modprobe
+ Requires: /usr/bin/nmcli
+@@ -6138,6 +6139,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.123.0-1
++- Add a KDE wired ADB trust dialog and shell v2 terminal support.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.122.0-1
+ - Restore call processing on tagged kernels and verify stereo echo cancellation.
+ 

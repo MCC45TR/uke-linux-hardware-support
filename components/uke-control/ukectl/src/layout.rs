@@ -64,7 +64,7 @@ fn capabilities() -> Vec<Value> {
     }).collect()
 }
 
-fn fastboot() -> bool {
+pub(crate) fn fastboot() -> bool {
     let Ok(sys) = Sysfs::new(Path::new("/sys")) else { return false };
     let directory = sys.root().join("bus/platform/drivers/nvmem-reboot-mode");
     sys.entries(&directory).is_ok_and(|entries| entries.into_iter().any(|entry| {

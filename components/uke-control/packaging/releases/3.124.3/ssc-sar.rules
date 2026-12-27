@@ -1,0 +1,7 @@
+
+# The SSC SAR channels also expose in_proximity_raw. Their samples describe
+# body proximity and have no screen threshold. Keep the raw channels intact.
+ACTION!="remove", SUBSYSTEM=="iio", KERNELS=="firmware:ssc-sensors", \
+  ATTR{name}=="uke-ssc-sar|uke-ssc-sar-sensor|uke-ssc-sar-algo", ATTR{ssc_proximity_input_abi}=="0", \
+  ENV{IIO_SENSOR_PROXY_TYPE}=="iio-poll-proximity", ENV{PROXIMITY_NEAR_LEVEL}=="", \
+  TEST!="in_proximity_nearlevel", ENV{IIO_SENSOR_PROXY_TYPE}=""

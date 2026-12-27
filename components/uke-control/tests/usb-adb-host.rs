@@ -84,6 +84,28 @@ mod adb {
                 assert_eq!(call(&["shell", "uname", "-r"]).stdout, std::fs::read("/proc/sys/kernel/osrelease").unwrap());
             }
             assert!(!call(&["root"]).status.success());
+            let raw = call(&["shell", "printf out; printf err >&2; exit 23"]);
+            assert_eq!(raw.status.code(), Some(23));
+            assert_eq!(&raw.stdout, b"out");
+            assert_eq!(&raw.stderr, b"err");
+            let mut cli = Command::new("adb")
+                .args(["shell","-tt"])
+                .env("TERM","xterm-256color")
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+                .spawn().unwrap();
+            let mut tty = cli.stdin.take().unwrap();
+            tty.write_all(b"printf 'first=%d\\n' 17\r").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            assert!(cli.try_wait().unwrap().is_none());
+            let probe = call(&["shell","uname","-r"]);
+            assert!(probe.stdout.is_empty());
+            assert!(cli.try_wait().unwrap().is_none());
+            tty.write_all(b"printf 'second=%s:%s\\n' \"$TERM\" \"$COLORTERM\"\rprintf '\\033[38;2;1;2;3mcolour\\033[0m\\n'\rexit 7\r").unwrap();
+            let out=cli.wait_with_output().unwrap();
+            let result=String::from_utf8_lossy(&out.stdout);
+            assert!(result.contains("first=17") && result.contains("second=xterm-256color:truecolor")
+                && result.contains("\x1b[38;2;1;2;3mcolour\x1b[0m") && out.status.code()==Some(7),"{out:?}");
+            eprintln!("PASS interactive terminal, two commands, RGB, status and stderr");
             let payload = (0..1_048_619).map(|i| (i % 251) as u8).collect::<Vec<_>>();
             std::fs::write("/tmp/host", &payload).unwrap();
             assert!(call(&["push", "/tmp/host", "/sdcard/tablet.txt"])

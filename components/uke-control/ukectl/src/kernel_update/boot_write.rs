@@ -80,7 +80,11 @@ fn inactive_with(
     } else {
         next
     };
-    let written = write(target, changed).is_ok() && matches(target, next).unwrap_or(false);
+    crate::plymouth::events::writing();
+    let written = write(target, changed).is_ok() && {
+        crate::plymouth::events::kernel("verify");
+        matches(target, next).unwrap_or(false)
+    };
     if !written {
         require(matches(accepted, baseline).unwrap_or(false), "Accepted slot changed during a failed inactive write; use recovery")?;
         return Err("Inactive boot write failed; verified accepted slot retained without selecting the candidate");

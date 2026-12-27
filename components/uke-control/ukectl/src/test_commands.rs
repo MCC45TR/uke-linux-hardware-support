@@ -8,6 +8,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+mod encryption;
+
 const SECOND: u64 = 1_000_000_000;
 
 fn clock() -> Result<u64, String> { monotonic_ns(libc::CLOCK_MONOTONIC) }
@@ -108,8 +110,12 @@ pub fn run(args: &[OsString], json: bool) -> Result<u8, (String, u8)> {
     let usage = |message: &str| (message.into(), 64);
     let error = |message: String| (message, 1);
     let command = args.first().and_then(|word| word.to_str()).unwrap_or("");
+    if command == "encryption" {
+        if args.len() != 1 { return Err(usage("Use test encryption [--json]")); }
+        return Ok(encryption::run(json));
+    }
     if json && !(args.len() == 1 && matches!(command, "desktop" | "hardware")) {
-        return Err(usage("--json supports desktop and hardware snapshots; use --csv for display measurements"));
+        return Err(usage("--json supports encryption, desktop and hardware snapshots; use --csv for display measurements"));
     }
     let seconds = |arg: &OsString| arg.to_str().and_then(|value| state::decimal(value).ok())
         .filter(|value| (1..=3600).contains(value)).ok_or_else(|| ("Invalid bounded numeric argument".to_string(), 1));

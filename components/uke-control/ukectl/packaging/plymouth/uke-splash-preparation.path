@@ -1,0 +1,10 @@
+[Unit]
+Description=Observe offline package preparation without polling
+
+[Path]
+PathChanged=/system-update
+PathChanged=/etc/system-update
+PathChanged=/var/lib/PackageKit/prepared-update
+PathChanged=/var/lib/PackageKit/prepared-upgrade
+PathChanged=/usr/lib/sysimage/libdnf5/offline/offline-transaction-state.toml
+PathChanged=/usr/lib/sysimage/libdnf5/offline/transaction.json

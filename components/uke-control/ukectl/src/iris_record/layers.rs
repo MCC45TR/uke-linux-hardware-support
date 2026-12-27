@@ -3,10 +3,10 @@
 use super::{verify_control, V4l2Control, V4L2_CID_CODEC_BASE};
 use gstreamer as gst;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::RawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-use tokio::io::unix::AsyncFd;
+use tokio::net::unix::pipe::Receiver;
 
 const VIDIOC_S_CTRL: libc::c_ulong = 0xc008_561c;
 const V4L2_CID_GOP_SIZE: u32 = V4L2_CID_CODEC_BASE + 203;
@@ -74,9 +74,7 @@ impl Layers {
 }
 
 fn live_kernel(release: &str) -> bool {
-    let Some((base, revision)) = release
-        .trim()
-        .strip_suffix("-unstable")
+    let Some((base, revision)) = crate::kernel_abi::development(release.trim())
         .and_then(|s| s.split_once('-'))
     else {
         return false;
@@ -105,7 +103,7 @@ pub(super) fn open_commands(fd: RawFd) -> Result<File, String> {
         });
     if !supported {
         return Err(
-            "Live HEVC layer control requires the Uke 7.3.8-16 or newer unstable kernel".into(),
+            "Live HEVC layer control requires Uke Dev 7.3.8-16 or later".into(),
         );
     }
     open_pipe(fd)
@@ -132,7 +130,47 @@ fn open_pipe(fd: RawFd) -> Result<File, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn command_pipe_keeps_pending_bytes_and_reports_eof() {
+        use std::time::Duration;
+
+        let (reader, mut writer) = io::pipe().unwrap();
+        let input = Receiver::from_file(open_pipe(reader.as_raw_fd()).unwrap()).unwrap();
+        drop(reader);
+        let mut bytes = [0; 2];
+
+        tokio::select! {
+            biased;
+            result = read_commands(Some(&input), &mut bytes) => {
+                panic!("Empty command pipe returned {result:?}");
+            }
+            _ = tokio::task::yield_now() => {}
+        }
+        writer.write_all(b"2\n1\n").unwrap();
+        drop(writer);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            for line in [b"2\n", b"1\n"] {
+                assert_eq!(read_commands(Some(&input), &mut bytes).await.unwrap(), 2);
+                assert_eq!(&bytes, line);
+            }
+            assert_eq!(read_commands(Some(&input), &mut bytes).await.unwrap(), 0);
+            assert_eq!(read_commands(None, &mut bytes).await.unwrap(), 0);
+        })
+        .await
+        .expect("Timed out reading the layer command pipe");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn command_receiver_refuses_regular_files_and_write_ends() {
+        let file = File::open("/proc/self/status").unwrap();
+        assert!(Receiver::from_file(file).is_err());
+        let (_reader, writer) = io::pipe().unwrap();
+        let write_end = File::from(OwnedFd::from(writer));
+        assert!(Receiver::from_file(write_end).is_err());
+    }
 
     #[test]
     fn configures_whole_sub_gops_for_every_initial_layer_count() {
@@ -164,8 +202,12 @@ mod tests {
         assert!(live_kernel("7.3.8-16-unstable\n"));
         assert!(live_kernel("7.3.8-100-unstable"));
         assert!(live_kernel("7.3.9-1-unstable"));
+        assert!(live_kernel("7.4.0-25-senemos-development"));
         for release in [
             "7.3.8-15-unstable",
+            "7.3.8-15-senemos-development",
+            "7.3.9-72-senemos",
+            "7.4.0-25-senemos-development-extra",
             "7.3.7-50-unstable",
             "7.3.8-16",
             "7.3.8.0-16-unstable",
@@ -195,23 +237,31 @@ mod tests {
             io::ErrorKind::WouldBlock
         );
         File::from(write).write_all(b"1\n").unwrap();
+        // A parallel fork can keep a copy of the CLOEXEC writer until exec.
+        // Require a real hangup before reading to EOF on the nonblocking fd.
+        let mut reader = libc::pollfd {
+            fd: input.as_raw_fd(),
+            events: 0,
+            revents: 0,
+        };
+        assert_eq!(unsafe { libc::poll(&mut reader, 1, 5000) }, 1);
+        assert_eq!(reader.revents, libc::POLLHUP);
         let mut contents = Vec::new();
         input.read_to_end(&mut contents).unwrap();
         assert_eq!(contents, b"1\n");
     }
 }
 
-pub(super) async fn read_commands(
-    input: Option<&AsyncFd<File>>,
-    bytes: &mut [u8],
-) -> io::Result<usize> {
-    match input {
-        Some(input) => {
-            input
-                .async_io(tokio::io::Interest::READABLE, |mut file| file.read(bytes))
-                .await
+pub(super) async fn read_commands(input: Option<&Receiver>, bytes: &mut [u8]) -> io::Result<usize> {
+    let Some(input) = input else {
+        return Ok(0);
+    };
+    loop {
+        input.readable().await?;
+        match input.try_read(bytes) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
+            result => return result,
         }
-        None => Ok(0),
     }
 }
 

@@ -9,8 +9,8 @@
   <action id="org.senemos.uke.usb.files">
     <description>Share files over this USB connection</description>
     <description xml:lang="tr">Bu USB bağlantısında dosya paylaş</description>
-    <message>Enter your password to allow USB file access until the cable is disconnected.</message>
-    <message xml:lang="tr">Kablo çıkarılana kadar USB dosya erişimine izin vermek için parolanızı girin.</message>
+    <message>Allow USB access to shared files until unplugged? MTP shares visible home files unless you selected a folder.</message>
+    <message xml:lang="tr">Kablo çıkarılana kadar USB dosya erişimine izin verilsin mi? Bir klasör seçmediyseniz MTP ev dizininizdeki görünür dosyaları paylaşır.</message>
     <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_self</allow_active></defaults>
   </action>
   <action id="org.senemos.uke.usb.restart">

@@ -1,0 +1,10 @@
+[Unit]
+Description=Report the transition to a maintenance console
+DefaultDependencies=no
+Before=emergency.service rescue.service
+ConditionPathExists=/run/plymouth/pid
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/bin/uke-control plymouth-event maintenance
+TimeoutStartSec=400ms

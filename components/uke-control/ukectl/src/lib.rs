@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+pub mod kernel_abi;
 pub mod actions;
 mod charge_thresholds;
 pub mod offline_boot;
@@ -141,6 +142,8 @@ pub mod overview;
 pub mod plasma;
 #[cfg(feature = "backend")]
 pub mod plymouth;
+#[cfg(feature = "backend")]
+pub mod restart;
 #[cfg(feature = "backend")]
 pub mod pogo_desktop;
 #[cfg(any(all(test, feature = "backend"), feature = "pogo-auth-runtime"))]

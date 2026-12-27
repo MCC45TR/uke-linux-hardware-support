@@ -36,7 +36,7 @@ pub(super) fn compatible(value: &str, expected: &str) -> bool {
     value.split('\0').any(|item| item == expected)
 }
 
-pub(super) fn board(root: &Path) -> bool {
+pub(crate) fn board(root: &Path) -> bool {
     text(&root.join("sys/firmware/devicetree/base/compatible"), 4096)
         .is_ok_and(|value| compatible(&value, "xiaomi,uke") && compatible(&value, "qcom,sm7675"))
 }

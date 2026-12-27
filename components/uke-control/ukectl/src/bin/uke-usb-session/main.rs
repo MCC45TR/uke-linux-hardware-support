@@ -4,6 +4,7 @@ mod gadget;
 mod manager;
 mod mtp;
 mod profile;
+mod trust;
 mod watcher;
 use profile::{Profile, MODES};
 use serde_json::{json, Value};

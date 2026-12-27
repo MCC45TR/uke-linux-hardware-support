@@ -221,6 +221,7 @@ pub(super) fn stage(
     if request.apply {
         ProtectedWrite::admit_staging(state, reserve, request.power)?;
     }
+    if request.apply { crate::plymouth::events::kernel("stage"); }
     prepare(&signed, &release, request.apply)?;
     let retain_checkpoint = !baseline.approved;
     let initial = if awaiting {
@@ -288,6 +289,7 @@ pub(super) fn stage(
     let arm = plan(&admitted, |parts| gpt_slots::prepare(parts, running, retain_checkpoint))?;
     require(arm.names().next().is_some(), "No consistent QTI slot metadata found after quarantine")?;
     save(state, &expected, &staged)?;
+    crate::plymouth::events::select_slot(target.index());
     boot_write::replace_inactive(&destination, &accepted, &signed.image, &images[running.index()])?;
     let written = staged.clone();
     staged.policy.verified()?;

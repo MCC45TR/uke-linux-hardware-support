@@ -119,6 +119,9 @@ policy. Neither command installs an operating system.
 | `uke-control battery protocol` | Cached USB supply class and actually reported negotiated protocol/revision. |
 | `uke-control wake status double-tap` | Wake permission and the NT36532 gesture-armed state. |
 | `sudo uke-control wake set double-tap on` | Save supported wake permission; use `off` to disable it. |
+| `sudo ukectl wake set charge-connect on` | Turn on the tablet screen when USB power connects. |
+| `sudo ukectl wake set charge-disconnect on` | Turn on the tablet screen when USB power disconnects. |
+| `ukectl wake status charge-connect` | Show the saved screen preference and input availability. Use `charge-disconnect` for removal. |
 | `uke-control nfc status` | Linux NFC controllers, rfkill state and configured FM19511 tag interfaces. |
 | `sudo uke-control nfc on` / `off` | Unblock/block one uniquely identified NFC radio. No polling or tag-memory writing. |
 | `ukectl thp status --json` | Read the kernel policy for each supported anonymous large-page size. |
@@ -180,3 +183,25 @@ when a desktop suppresses banners. It uses only message headers and does
 not store notification text. The session must allow filtered monitoring.
 Notifications during an active pattern are grouped. A manual light, colour
 test or kernel warning takes priority. Preview uses the same limits.
+
+### Screen wake on USB power changes
+
+Both options default to off. Use `off` in either command to disable that
+direction. The active Plasma or GNOME Wayland session requests display power
+only for a dark built-in panel with the cover open and no connected external
+monitor. Charging limits and changes in battery percentage do not trigger it.
+Screen wake leaves the lock screen and USB suspend permissions unchanged.
+If the system is suspended, a hardware wake source must resume it first.
+
+### Check microphone echo cancellation
+
+Use `ukectl microphone processing verify-echo --json` to test the installed
+WebRTC engine in memory. The test feeds the same delayed signal with and
+without a matching stereo reference. The echo_test section reports the
+change in echo energy and the level change of a separate near-end signal
+in decibels. This command never opens a sound device.
+
+During a call, `ukectl microphone processing status --json` shows the
+reference sink ID when all monitor channels are routed from the same
+output. All stereo or quad links and the sink must be active for a running reference.
+Room acoustics, speaker volume and the application can affect actual calls.

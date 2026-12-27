@@ -201,7 +201,7 @@ pub(crate) fn manual_approval_allowed(requested: &str, boot: &str, kernel: &str,
         .is_some_and(|notice| notice.kernel == kernel && notice.slot == slot && notice.permits(boot, Action::Accept))
 }
 
-fn receipt_path() -> Option<PathBuf> {
+pub(crate) fn receipt_path() -> Option<PathBuf> {
     for (key, suffix) in [("XDG_STATE_HOME", "uke-control/boot-notification"),
         ("HOME", ".local/state/uke-control/boot-notification")]
     {
@@ -212,7 +212,7 @@ fn receipt_path() -> Option<PathBuf> {
     None
 }
 
-fn already_seen(path: &Path, record: &str) -> bool {
+pub(crate) fn already_seen(path: &Path, record: &str) -> bool {
     let Ok(file) = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path) else {
         return false;
     };
@@ -223,7 +223,7 @@ fn already_seen(path: &Path, record: &str) -> bool {
     record.as_bytes().strip_suffix(b"\n") == Some(first)
 }
 
-fn remember(path: &Path, record: &str) -> io::Result<()> {
+pub(crate) fn remember(path: &Path, record: &str) -> io::Result<()> {
     fs::create_dir_all(path.parent().ok_or_else(|| io::Error::other("Missing user state directory"))?)?;
     let mut template = path.as_os_str().as_bytes().to_vec();
     template.extend_from_slice(b".tmp.XXXXXX");
@@ -273,7 +273,7 @@ fn notify(bus: &Bus, notice: &Notice<'_>, current_boot: &str) -> Result<u32, &'s
     })
 }
 
-fn wait_for_notification_server(bus: &Bus) -> Result<(), &'static str> {
+pub(crate) fn wait_for_notification_server(bus: &Bus) -> Result<(), &'static str> {
     let appeared = Rc::new(Cell::new(false));
     let event = Rc::clone(&appeared);
     let _subscription = bus.subscribe(

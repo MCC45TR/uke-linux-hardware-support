@@ -1,0 +1,730 @@
+--- /dev/null
++++ b/src/screen_wake.rs
+@@ -0,0 +1,175 @@
++// SPDX-License-Identifier: MIT
++//! Screen policy is public to local sessions. Never change USB wake permissions.
++use crate::{battery_provider::verified_provider, state};
++use std::fs::{self, OpenOptions, Permissions};
++use std::io::{self, Read, Write};
++use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
++use std::path::Path;
++
++const DIRECTORY: &str = "/etc/uke-control";
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) enum Edge {
++    Connect,
++    Disconnect,
++}
++
++impl Edge {
++    pub(crate) fn parse(name: &str) -> Option<Self> {
++        match name {
++            "charge-connect" => Some(Self::Connect),
++            "charge-disconnect" => Some(Self::Disconnect),
++            _ => None,
++        }
++    }
++
++    fn file(self) -> &'static str {
++        match self {
++            Self::Connect => "wake-charge-connect",
++            Self::Disconnect => "wake-charge-disconnect",
++        }
++    }
++
++    fn read(self, dir: &Path) -> io::Result<bool> {
++        let file = match OpenOptions::new().read(true)
++            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(dir.join(self.file())) {
++            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
++            other => other?,
++        };
++        let meta = file.metadata()?;
++        if !meta.is_file() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
++            return Err(io::ErrorKind::PermissionDenied.into());
++        }
++        let mut bytes = Vec::new();
++        file.take(16).read_to_end(&mut bytes)?;
++        decode(&bytes)
++    }
++
++    pub(crate) fn enabled(self) -> io::Result<bool> {
++        self.read(Path::new(DIRECTORY))
++    }
++
++    pub(crate) fn save(self, enabled: bool) -> io::Result<()> {
++        let dir = Path::new(DIRECTORY);
++        let directory = OpenOptions::new().read(true)
++            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(dir)?;
++        let meta = directory.metadata()?;
++        if meta.uid() != 0 || meta.mode() & 0o022 != 0 {
++            return Err(io::ErrorKind::PermissionDenied.into());
++        }
++        let target = dir.join(self.file());
++        let tmp = target.with_extension(format!("{}.new", std::process::id()));
++        let file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp)?;
++        let write = || -> io::Result<()> {
++            (&file).write_all(if enabled { b"on\n" } else { b"off\n" })?;
++            file.set_permissions(Permissions::from_mode(0o644))?;
++            file.sync_all()?;
++            fs::rename(&tmp, &target)
++        };
++        if let Err(error) = write() {
++            let _ = fs::remove_file(tmp);
++            return Err(error);
++        }
++        directory.sync_all()?;
++        if self.enabled()? != enabled {
++            return Err(io::Error::other("Screen wake readback differs"));
++        }
++        Ok(())
++    }
++}
++
++fn decode(data: &[u8]) -> io::Result<bool> {
++    match data {
++        b"on\n" => Ok(true),
++        b"off\n" => Ok(false),
++        _ => Err(io::ErrorKind::InvalidData.into()),
++    }
++}
++
++pub(crate) fn online(root: &Path) -> Option<bool> {
++    let supplies = root.join("class/power_supply");
++    let usb = supplies.join("qcom-battmgr-usb");
++    if verified_provider(&usb, root)? != verified_provider(&supplies.join("qcom-battmgr-bat"), root)? {
++        return None;
++    }
++    match state::read_bounded(&usb.join("online"), 8).ok()?.as_slice() {
++        b"1\n" => Some(true),
++        b"0\n" => Some(false),
++        _ => None,
++    }
++}
++
++#[derive(Default)]
++pub(crate) struct Input(Option<bool>);
++
++impl Input {
++    pub(crate) fn observe(&mut self, now: Option<bool>) -> Option<Edge> {
++        let previous = std::mem::replace(&mut self.0, now);
++        match (previous, now) {
++            (Some(false), Some(true)) => Some(Edge::Connect),
++            (Some(true), Some(false)) => Some(Edge::Disconnect),
++            _ => None,
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn separate_edges_ignore_startup_duplicates_and_unknown_input() {
++        for connect in [false, true] {
++            for disconnect in [false, true] {
++                let mut input = Input::default();
++                let events: Vec<_> = [Some(true), Some(true), None, Some(false), Some(true),
++                    Some(true), Some(false), Some(false)].into_iter()
++                    .filter_map(|level| input.observe(level))
++                    .filter(|edge| if *edge == Edge::Connect { connect } else { disconnect })
++                    .collect();
++                let expected: Vec<_> = [connect.then_some(Edge::Connect),
++                    disconnect.then_some(Edge::Disconnect)].into_iter().flatten().collect();
++                assert_eq!(events, expected);
++            }
++        }
++    }
++
++    #[test]
++    fn only_read_online_from_a_shared_battmgr_provider() {
++        use std::os::unix::fs::symlink;
++        let root = std::env::temp_dir().join(format!("uke-charge-edge-{}", std::process::id()));
++        fs::create_dir(&root).unwrap();
++        let driver = root.join("bus/auxiliary/drivers/qcom_battmgr.pmic_glink_power_supply");
++        fs::create_dir_all(&driver).unwrap();
++        let provider = root.join("devices/provider");
++        fs::create_dir_all(&provider).unwrap();
++        symlink(&driver, provider.join("driver")).unwrap();
++        for supply in ["qcom-battmgr-bat", "qcom-battmgr-usb"] {
++            let dir = root.join("class/power_supply").join(supply);
++            fs::create_dir_all(&dir).unwrap();
++            symlink(&provider, dir.join("device")).unwrap();
++        }
++        let usb = root.join("class/power_supply/qcom-battmgr-usb");
++        for (value, expected) in [("1\n", Some(true)), ("0\n", Some(false)), ("-1\n", None)] {
++            fs::write(usb.join("online"), value).unwrap();
++            assert_eq!(online(&root), expected);
++        }
++        fs::write(usb.join("online"), "1\n").unwrap();
++        fs::remove_file(usb.join("device")).unwrap();
++        assert_eq!(online(&root), None);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn screen_policy_defaults_off_and_rejects_invalid_data() {
++        assert_ne!(Edge::Connect.file(), Edge::Disconnect.file());
++        assert_eq!(Edge::parse("usb"), None);
++        assert_eq!(Edge::parse("charge-connect"), Some(Edge::Connect));
++        assert_eq!(Edge::parse("charge-disconnect"), Some(Edge::Disconnect));
++        assert!(!Edge::Connect.read(Path::new("/nonexistent")).unwrap());
++        assert!(decode(b"on\n").unwrap());
++        assert!(!decode(b"off\n").unwrap());
++        assert!(decode(b"on\noff\n").is_err());
++        assert!(online(Path::new("/nonexistent")).is_none());
++    }
++}
+--- /dev/null
++++ b/src/dock/charge_screen.rs
+@@ -0,0 +1,103 @@
++// SPDX-License-Identifier: MIT
++use super::{cover, plasma, Environment, Handle, Path, Session, Source, DRM};
++use crate::screen_wake::{online, Input};
++use std::cell::RefCell;
++use std::ffi::{c_char, c_int, CStr};
++use std::time::Duration;
++
++unsafe extern "C" {
++    fn sd_device_get_sysname(device: Handle, name: *mut *const c_char) -> c_int;
++}
++
++#[derive(Default)]
++pub(super) struct Watch {
++    input: RefCell<Input>,
++    timer: RefCell<Option<Source>>,
++}
++
++pub(super) unsafe extern "C" fn changed(_: Handle, device: Handle, data: Handle) -> c_int {
++    let mut name = std::ptr::null();
++    if unsafe { sd_device_get_sysname(device, &mut name) } >= 0 && !name.is_null()
++        && unsafe { CStr::from_ptr(name) }.to_bytes() == b"qcom-battmgr-usb"
++    {
++        let session = unsafe { &*data.cast::<Session>() };
++        if session.controller.try_borrow().is_ok_and(|control| !control.sleeping) {
++            session.charge.schedule(session);
++        }
++    }
++    0
++}
++
++impl Watch {
++    pub(super) fn baseline(&self) {
++        self.input.borrow_mut().observe(online(Path::new("/sys")));
++    }
++
++    pub(super) fn stop(&self) {
++        self.timer.borrow_mut().take();
++    }
++
++    pub(super) fn sleep(&self, session: &Session, sleeping: bool) {
++        // Keep the last settled level across sleep. A resume by itself is
++        // silent. Recheck once in case the USB event arrived while frozen.
++        self.stop();
++        if !sleeping {
++            self.schedule(session);
++        }
++    }
++
++    fn schedule(&self, session: &Session) {
++        // Coalesce bursts on our own one-shot. Never delay dock layout work.
++        let mut timer = self.timer.borrow_mut();
++        if timer.is_some() { return; }
++        // Session owns this source and releases it before leaving the event loop.
++        match unsafe { session.event.monotonic_timer(350_000, 25_000, ready, session.raw()) } {
++            Ok(source) => *timer = Some(source),
++            Err(e) => eprintln!("Uke screen wake timer failed: {e}"),
++        }
++    }
++}
++
++unsafe extern "C" fn ready(_: Handle, _: u64, data: Handle) -> c_int {
++    let session = unsafe { &*data.cast::<Session>() };
++    session.charge.stop();
++    let level = online(Path::new("/sys"));
++    let edge = session.charge.input.borrow_mut().observe(level);
++    let Some(edge) = edge else { return 0; };
++    if edge.enabled().ok() != Some(true) || !dark_and_open(session) { return 0; }
++    let Some(seat) = cover::seat() else { return 0; };
++    if !session.active_desktop() || level != online(Path::new("/sys"))
++        || !dark_and_open(session) || cover::seat().as_ref() != Some(&seat)
++        || edge.enabled().ok() != Some(true)
++    {
++        return 0;
++    }
++    let result = if session.plasma {
++        plasma::doctor(&session.user, &["--dpms".into(), "on".into()]).map(|_| ())
++    } else {
++        mutter_on(session)
++    };
++    if result.is_none() {
++        eprintln!("Uke screen wake: display power request failed");
++    }
++    0
++}
++
++fn dark_and_open(session: &Session) -> bool {
++    session.controller.try_borrow().is_ok_and(|control| !control.sleeping)
++        && cover::panel(Path::new(DRM)) == Some(false) && session.lid() == Some(false)
++}
++
++// PowerSaveMode 0 is on. Leave the lock screen and idle policy to the compositor.
++fn mutter_on(session: &Session) -> Option<()> {
++    let service = c"org.gnome.Mutter.DisplayConfig";
++    let mut request = session.user.request(service, c"/org/gnome/Mutter/DisplayConfig",
++        c"org.freedesktop.DBus.Properties", c"Set")?;
++    request.forbid_activation()?;
++    request.append_string(service)?;
++    request.append_string(c"PowerSaveMode")?;
++    request.open(b'v', c"i")?;
++    request.append_i32(0)?;
++    request.close()?;
++    session.user.send(&request, Duration::from_millis(750))?.signature_is(c"").then_some(())
++}
+--- a/src/dock/session.rs
++++ b/src/dock/session.rs
+@@ -2,6 +2,8 @@
+ 
+ #[path = "cover.rs"]
+ mod cover;
++#[path = "charge_screen.rs"]
++mod charge_screen;
+ #[path = "transfer.rs"]
+ mod transfer;
+ 
+@@ -47,16 +49,16 @@
+ }
+ 
+ impl<'session> DeviceMonitor<'session> {
+-    fn open(session: &'session Session) -> io::Result<Self> {
++    fn open(session: &'session Session, subsystem: &CStr, callback: MonitorCallback) -> io::Result<Self> {
+         let mut monitor = ptr::null_mut();
+         service_event::result(unsafe { sd_device_monitor_new(&mut monitor) })?;
+-        let handle = NonNull::new(monitor).ok_or_else(|| io::Error::other("Missing DRM monitor"))?;
++        let handle = NonNull::new(monitor).ok_or_else(|| io::Error::other("Missing device monitor"))?;
+         let monitor = Self { handle, _session: session };
+         let raw = monitor.handle.as_ptr();
+         unsafe {
+-            service_event::result(sd_device_monitor_filter_add_match_subsystem_devtype(raw, c"drm".as_ptr(), ptr::null()))?;
++            service_event::result(sd_device_monitor_filter_add_match_subsystem_devtype(raw, subsystem.as_ptr(), ptr::null()))?;
+             service_event::result(sd_device_monitor_attach_event(raw, session.event.raw()))?;
+-            service_event::result(sd_device_monitor_start(raw, topology, session.raw()))?;
++            service_event::result(sd_device_monitor_start(raw, callback, session.raw()))?;
+         }
+         Ok(monitor)
+     }
+@@ -75,6 +77,7 @@
+     user: Bus,
+     controller: RefCell<Controller>,
+     cover: cover::Restore,
++    charge: charge_screen::Watch,
+     transfer: transfer::Guard,
+     brightness: Option<brightness::Worker>,
+     brightness_seat: Option<LoginMonitor>,
+@@ -315,6 +318,7 @@
+         user: Bus::open(true).ok_or_else(|| io::Error::other("Session bus unavailable"))?,
+         controller: RefCell::new(Controller::default()),
+         cover: cover::Restore::default(),
++        charge: charge_screen::Watch::default(),
+         transfer: transfer::Guard::default(),
+         brightness: auto_brightness.then(brightness::Worker::start).transpose()?,
+         brightness_seat: auto_brightness.then(LoginMonitor::open).transpose()?,
+@@ -325,7 +329,12 @@
+     session.user.set_timeout(BUS_TIMEOUT)?;
+     let _system = session.event.attach_bus(&session.system)?;
+     let _user = session.event.attach_bus(&session.user)?;
+-    let _drm = DeviceMonitor::open(&session)?;
++    let _drm = DeviceMonitor::open(&session, c"drm", topology)?;
++    let _usb = if crate::wake::applicable() {
++        let monitor = DeviceMonitor::open(&session, c"power_supply", charge_screen::changed)?;
++        session.charge.baseline();
++        Some(monitor)
++    } else { None };
+     let _seat = if let Some(monitor) = session.brightness_seat.as_ref() {
+         let (fd, events) = monitor.fd_and_events()?;
+         Some(unsafe { session.event.io(fd, events, seat_changed, session.raw()) }?)
+@@ -362,6 +371,7 @@
+         if message.signature_is(c"b") {
+             if let (Some(sleeping), Ok(mut controller)) = (message.basic(b'b').and_then(|value| value.as_bool()), state.controller.try_borrow_mut()) {
+                 controller.sleeping = sleeping;
++                state.charge.sleep(&state, sleeping);
+                 state.transfer.restart(&state, sleeping);
+                 if state.plasma { state.cover.prepare(sleeping); }
+                 if let Some(brightness) = state.brightness.as_ref() {
+@@ -415,6 +425,7 @@
+     session.schedule(RESUME_USEC)?;
+     let result = session.event.run();
+     session.transfer.stop();
++    session.charge.stop();
+     drop(session.timer.borrow_mut().take());
+     result
+ }
+--- a/src/dock/cover.rs
++++ b/src/dock/cover.rs
+@@ -48,7 +48,7 @@
+ 
+ // KScreen's DPMS command affects every output. Require the built-in DSI
+ // alone and fail closed on missing connector state or a racing hotplug.
+-fn panel(root: &Path) -> Option<bool> {
++pub(super) fn panel(root: &Path) -> Option<bool> {
+     let mut lit = None;
+     for entry in std::fs::read_dir(root).ok()? {
+         let entry = entry.ok()?;
+--- a/src/wake.rs
++++ b/src/wake.rs
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ 
++use crate::screen_wake::{self, Edge};
+ use crate::{state, sysfs::Sysfs};
+ use serde_json::{json, Value};
+ use std::fs::OpenOptions;
+@@ -162,6 +163,15 @@
+         if requested.is_some_and(|name| !name.is_empty() && source.name != name) { continue; }
+         let mut entry = json!({"name": source.name, "control_available": source.path.is_some(),
+             "enabled": source.path.as_ref().map(|_| source.enabled), "reason": source.reason});
++        if let Some(edge) = Edge::parse(&source.name) {
++            let available = identity(&sys) && screen_wake::online(sys.root()).is_some();
++            let setting = edge.enabled().ok();
++            entry = json!({"name": source.name, "scope": "screen_only",
++                "control_available": available, "enabled": setting,
++                "reason": if !available { Some("usb_input_unavailable") } else if setting.is_none() {
++                    Some("invalid_screen_wake_setting") } else { None },
++                "system_wake_control_available": false, "system_wake_reason": source.reason});
++        }
+         if source.name == "double-tap" {
+             let armed = match source.path.as_deref().and_then(Path::parent).and_then(Path::parent) {
+                 Some(device) => sys.attribute(&device.join("gesture_wake_armed"))?,
+@@ -206,6 +216,12 @@
+     let sys = device()?;
+     let directory = Path::new(state::DIRECTORY);
+     let _lock = state::lock(directory, false)?;
++    if let Some(edge) = Edge::parse(name) {
++        if enabled && screen_wake::online(sys.root()).is_none() {
++            return Err("USB input state unavailable".into());
++        }
++        return edge.save(enabled).map_err(|e| format!("Cannot save screen wake setting: {e}"));
++    }
+     let mut sources = inventory(&sys)?;
+     let selected = sources.iter().position(|source| source.name == name).ok_or("Unknown wake source")?;
+     let previous = sources[selected].enabled;
+--- a/src/actions.rs
++++ b/src/actions.rs
+@@ -282,7 +282,7 @@
+         }
+         assert!(plan(&reference, "charge.mode", &["mode=firmware".into(), "mode=slow".into()]).is_err());
+         let manifest = reference["catalog"]["actions"].as_array().unwrap();
+-        assert_eq!(manifest.len(), 143);
++        assert_eq!(manifest.len(), 145);
+         assert!(manifest.iter().all(|item| reference["templates"][item["id"].as_str().unwrap()].is_array()));
+     }
+ 
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -40,7 +40,7 @@
+     ("desktop","Original desktop interfaces and KDE policies", "desktop status\ndesktop plasma\ndesktop rotation on|off|tablet\ndesktop brightness on|off\ndesktop brightness-curve status|dim|normal|bright|select-dim|select-normal|select-bright|queue-oss|queue-restore|cancel\n\nUse tablet to rotate the built-in display only while KWin detects tablet mode.\nUse select-dim, select-normal or select-bright to revise a pending slider choice. Curve requests apply before the next fresh Plasma session. Existing layout and other output preferences are preserved."),
+     ("hardware","Cached chipset, audio, media and input paths", "hardware status\nhardware variant --json\nhardware runtime-pm BUS DEVICE [MILLISECONDS] --json\nhardware ufs-health --json\nhardware ufs-health sample MILLISECONDS --json\n\nVariant reports recognized board, product, panel and kernel-visible UFS capacity. Runtime PM reads cached state. A 100 to 5000 millisecond sample includes residency deltas and transition evidence from the two readings. UFS health reads flash wear ranges, WriteBooster, and background operations on demand. UFS sampling compares cached error counters over 100 to 5000 milliseconds and identifies missing or decreased counters."),
+     ("firmware","Remote processor and SCMI diagnostics", "firmware status\nfirmware stage ZIP (experimental offline import, two confirmations, no flash)\nfirmware cdsp-probe\n\ncdsp-probe queries the running Uke CDSP through FastRPC and requires root."),
+-    ("wake","Driver wake permissions", "wake status [SOURCE]\nwake set SOURCE on|off\nwake apply\n\nStatus lists available source names, including supported usb-device-PORT, lid-open and double-tap.\nSaved choices override supported USB, Bluetooth, lid and gesture wake defaults.\nPermission readback is not physical wake validation."),
++    ("wake","Screen wake and driver wake permissions", "wake status [SOURCE]\nwake set SOURCE on|off\nwake apply\n\nUse charge-connect or charge-disconnect to turn on the dark tablet screen when USB power changes. Both default to off. Requires an active Plasma or GNOME Wayland session, an open cover and no external display. This does not unlock or arm system wake.\nStatus lists available source names, including supported usb-device-PORT, lid-open and double-tap.\nSaved choices override supported USB, Bluetooth, lid and gesture wake defaults.\nPermission readback is not physical wake validation."),
+     ("flashlight","Torch on/off and requested brightness", "flashlight status\nflashlight on|off\nflashlight set 1..100\n\nThe retained 20 mA limit provides two lit steps: 1–99 requests use 50%; 100 uses 100%.\nCLI zero also means off. On restores the in-service request, default 100.\nAn active local user may request changes without sudo."),
+     ("led","Kernel notification LED requests", "led status\nled notifications --help\nled auto\nled test\nled set '#RRGGBB' [0..100]\n\nTest requests one ten-second color transition. Auto restores kernel policy.\nAn active local user may request changes without sudo."),
+     ("sensors","Exported sensor channels and live readings", "sensors [list|switches] [-n SECONDS] [--count=N] [--once]\nsensors inventory [--include-desktop]\nsensors sample SOURCE [-n SECONDS] [--count=N] [--once]\n\nInventory lists exported kernel channels without sampling. --include-desktop adds SensorProxy and front color sources. Sample reads the named inventory source. Switches reads kernel input switch state.\nDefault: one snapshot. -n5 also repeats every five seconds. Ctrl-C stops.\n--json emits one JSON object per sample; polling time is not acquisition time."),
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -214,6 +214,8 @@
+ #[cfg(feature = "backend")]
+ pub mod vrr;
+ #[cfg(feature = "backend")]
++mod screen_wake;
++#[cfg(feature = "backend")]
+ pub mod wake;
+ pub mod wifi;
+ 
+--- a/data/action-catalog.json
++++ b/data/action-catalog.json
+@@ -3788,6 +3788,140 @@
+         "category": "wake",
+         "confirmation_required": true,
+         "description": {
++          "en": "Turn on the tablet screen with the cover open and no external monitor. The screen stays locked. Off by default.",
++          "tr": "Kapak açıkken ve harici ekran bağlı değilken tablet ekranını açar. Ekran kilidini kaldırmaz. Varsayılan olarak kapalıdır."
++        },
++        "effect": "device",
++        "effect_description": {
++          "en": "Saves a display preference for Plasma and GNOME. System wake permissions stay unchanged.",
++          "tr": "Plasma ve GNOME için ekran tercihini kaydeder. Sistem uyandırma izinlerini değiştirmez."
++        },
++        "id": "wake.charge-connect",
++        "inspect_action": "wake.status",
++        "optional_tests_package": false,
++        "parameters": [
++          {
++            "choices": [
++              {
++                "description": {
++                  "en": "Disable the named control; other controls keep their own policy.",
++                  "tr": "Yalnız belirtilen kontrolü kapatır; diğer kontroller kendi politikasını korur."
++                },
++                "title": {
++                  "en": "Off",
++                  "tr": "Kapalı"
++                },
++                "value": "off"
++              },
++              {
++                "description": {
++                  "en": "Enable only when the existing provider admits this request.",
++                  "tr": "Mevcut sağlayıcı bu isteğe izin verirse etkinleştirir."
++                },
++                "title": {
++                  "en": "On",
++                  "tr": "Açık"
++                },
++                "value": "on"
++              }
++            ],
++            "default": "off",
++            "description": {
++              "en": "Choose whether this event turns on the screen.",
++              "tr": "Bu olayda ekranın açılıp açılmayacağını seçin."
++            },
++            "id": "state",
++            "kind": "choice",
++            "maximum": null,
++            "minimum": null,
++            "optional": false,
++            "title": {
++              "en": "Requested state",
++              "tr": "İstenen durum"
++            }
++          }
++        ],
++        "physical_acceptance": null,
++        "presentation": "terminal",
++        "preview_action": null,
++        "query_timeout_seconds": null,
++        "title": {
++          "en": "Wake screen when power connects",
++          "tr": "Şarj takılınca ekranı uyandır"
++        }
++      },
++      {
++        "access": "root",
++        "category": "wake",
++        "confirmation_required": true,
++        "description": {
++          "en": "Turn on the tablet screen with the cover open and no external monitor. The screen stays locked. Off by default.",
++          "tr": "Kapak açıkken ve harici ekran bağlı değilken tablet ekranını açar. Ekran kilidini kaldırmaz. Varsayılan olarak kapalıdır."
++        },
++        "effect": "device",
++        "effect_description": {
++          "en": "Saves a display preference for Plasma and GNOME. System wake permissions stay unchanged.",
++          "tr": "Plasma ve GNOME için ekran tercihini kaydeder. Sistem uyandırma izinlerini değiştirmez."
++        },
++        "id": "wake.charge-disconnect",
++        "inspect_action": "wake.status",
++        "optional_tests_package": false,
++        "parameters": [
++          {
++            "choices": [
++              {
++                "description": {
++                  "en": "Disable the named control; other controls keep their own policy.",
++                  "tr": "Yalnız belirtilen kontrolü kapatır; diğer kontroller kendi politikasını korur."
++                },
++                "title": {
++                  "en": "Off",
++                  "tr": "Kapalı"
++                },
++                "value": "off"
++              },
++              {
++                "description": {
++                  "en": "Enable only when the existing provider admits this request.",
++                  "tr": "Mevcut sağlayıcı bu isteğe izin verirse etkinleştirir."
++                },
++                "title": {
++                  "en": "On",
++                  "tr": "Açık"
++                },
++                "value": "on"
++              }
++            ],
++            "default": "off",
++            "description": {
++              "en": "Choose whether this event turns on the screen.",
++              "tr": "Bu olayda ekranın açılıp açılmayacağını seçin."
++            },
++            "id": "state",
++            "kind": "choice",
++            "maximum": null,
++            "minimum": null,
++            "optional": false,
++            "title": {
++              "en": "Requested state",
++              "tr": "İstenen durum"
++            }
++          }
++        ],
++        "physical_acceptance": null,
++        "presentation": "terminal",
++        "preview_action": null,
++        "query_timeout_seconds": null,
++        "title": {
++          "en": "Wake screen when power disconnects",
++          "tr": "Şarj çıkarılınca ekranı uyandır"
++        }
++      },
++      {
++        "access": "root",
++        "category": "wake",
++        "confirmation_required": true,
++        "description": {
+           "en": "Use an exact source name from wake status. Backend identity/provider checks and saved-choice precedence remain in force. A permission is not proof that a device wakes the tablet.",
+           "tr": "Uyanma durumundaki tam kaynak adını kullanın. Backend kimlik/sağlayıcı denetimleri ve kayıtlı tercih önceliği korunur. İzin, aygıtın tableti uyandırdığının kanıtı değildir."
+         },
+@@ -6520,6 +6654,14 @@
+       "mode",
+       "{mode}"
+     ],
++    "charge.modes": [
++      "charge",
++      "modes"
++    ],
++    "charge.moisture-enable": [
++      "charge",
++      "moisture-enable"
++    ],
+     "charge.night": [
+       "charge",
+       "night",
+@@ -6535,14 +6677,6 @@
+       "charge",
+       "night-status"
+     ],
+-    "charge.modes": [
+-      "charge",
+-      "modes"
+-    ],
+-    "charge.moisture-enable": [
+-      "charge",
+-      "moisture-enable"
+-    ],
+     "charge.notifications": [
+       "charge",
+       "notifications"
+@@ -6585,18 +6719,18 @@
+       "charge",
+       "status"
+     ],
+-    "charge.thresholds": [
+-      "charge",
+-      "thresholds",
+-      "{start}",
+-      "{end}"
+-    ],
+     "charge.temporary-preview": [
+       "charge",
+       "plan",
+       "temporary-full",
+       "{minutes}"
+     ],
++    "charge.thresholds": [
++      "charge",
++      "thresholds",
++      "{start}",
++      "{end}"
++    ],
+     "desktop.brightness": [
+       "desktop",
+       "brightness",
+@@ -6646,20 +6780,20 @@
+       "lane-limit",
+       "{lanes}"
+     ],
+-    "display.profile": [
++    "display.plan-rgb10": [
+       "display",
+-      "profile",
+-      "{profile}"
++      "plan",
++      "10"
+     ],
+     "display.plan-rgb8": [
+       "display",
+       "plan",
+       "8"
+     ],
+-    "display.plan-rgb10": [
++    "display.profile": [
+       "display",
+-      "plan",
+-      "10"
++      "profile",
++      "{profile}"
+     ],
+     "display.profiles": [
+       "display",
+@@ -7043,6 +7177,18 @@
+       "wake",
+       "apply"
+     ],
++    "wake.charge-connect": [
++      "wake",
++      "set",
++      "charge-connect",
++      "{state}"
++    ],
++    "wake.charge-disconnect": [
++      "wake",
++      "set",
++      "charge-disconnect",
++      "{state}"
++    ],
+     "wake.set": [
+       "wake",
+       "set",
+--- a/tests/check-installed-cli.sh
++++ b/tests/check-installed-cli.sh
+@@ -83,10 +83,18 @@
+ legacy_cli --json actions | jq -S . > "$work/legacy-catalog.json"
+ jq -e '[.actions[] | select(.id == "charge.thresholds")] | length == 1' "$work/native-catalog.json" >/dev/null
+ jq -S 'del(.actions[] | select(.id == "charge.thresholds" or .id == "charge.night" or
++    .id == "wake.charge-connect" or .id == "wake.charge-disconnect" or
+     .id == "charge.night-schedule" or .id == "charge.night-status" or
+     .id == "display.plan-rgb8" or .id == "display.plan-rgb10" or .id == "desktop.rotation-tablet" or
+     .id == "sensors.inventory" or .id == "sensors.sample"))' "$work/native-catalog.json" > "$work/native-legacy-catalog.json"
+ cmp "$work/native-legacy-catalog.json" "$work/legacy-catalog.json"
++for source in charge-connect charge-disconnect; do
++    for state in on off; do
++        "$native" --json actions plan "wake.$source" "state=$state" |
++            jq -e --arg source "$source" --arg state "$state" '.argv == ["/usr/bin/uke-control","wake","set",$source,$state] and
++                .access == "root" and .confirmation_required and (.executed == false)' >/dev/null
++    done
++done
+ "$native" --json actions plan sensors.inventory |
+     jq -e '.argv == ["/usr/bin/uke-control", "--json", "sensors", "inventory", "--include-desktop"] and
+         .access == "user" and .effect == "read" and (.confirmation_required == false) and (.executed == false)' >/dev/null
+--- a/tests/public_cli.rs
++++ b/tests/public_cli.rs
+@@ -360,7 +360,7 @@
+     let metadata: serde_json::Value = serde_json::from_slice(&catalog.stdout).unwrap();
+     assert_eq!(metadata["schema"], "org.uke.control.actions.v1");
+     assert_eq!(metadata["application_version"], env!("CARGO_PKG_VERSION"));
+-    assert_eq!(metadata["actions"].as_array().unwrap().len(), 143);
++    assert_eq!(metadata["actions"].as_array().unwrap().len(), 145);
+     for depth in ["8", "10"] {
+         let action = format!("display.plan-rgb{depth}");
+         let output = run(&["--json", "actions", "plan", &action]);
+--- a/tests/tui_contract.rs
++++ b/tests/tui_contract.rs
+@@ -58,6 +58,7 @@
+     let menus = snapshot.as_array_mut().unwrap();
+     for (menu_id, action_ids) in [
+         ("charging", &["charge.thresholds", "charge.night", "charge.night-schedule", "charge.night-status"][..]),
++        ("sleep", &["wake.charge-connect", "wake.charge-disconnect"][..]),
+         ("display", &["display.plan-rgb8", "display.plan-rgb10"][..]),
+     ] {
+         let menu = menus.iter_mut().find(|menu| menu["id"] == menu_id).unwrap();

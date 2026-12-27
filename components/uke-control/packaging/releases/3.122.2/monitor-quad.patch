@@ -1,0 +1,78 @@
+--- a/src/microphone_graph.rs
++++ b/src/microphone_graph.rs
+@@ -92,11 +92,11 @@
+         self.incoming.get(&node).map(Vec::as_slice).unwrap_or(&[])
+     }
+ 
+-    // Both monitor ports must belong to one sink. A partial graph can
++    // All monitor ports must belong to one sink. A partial graph can
+     // exist during hotplug, so do not infer AEC from one active link.
+-    fn stereo_reference(&self, id: u32) -> Option<(u32, bool)> {
++    fn monitor_reference(&self, id: u32) -> Option<(u32, bool)> {
+         let links = self.inputs(id);
+-        if links.len() != 2 { return None; }
++        if !matches!(links.len(), 2 | 4) { return None; }
+         let mut owner = None;
+         let mut active = true;
+         let mut channels = BTreeSet::new();
+@@ -108,7 +108,7 @@
+             let to = props(self.ports.get(&number(&info["input-port-id"]))?);
+             let channel = from["audio.channel"].as_str()?;
+             if props(node)["media.class"] != "Audio/Sink" || !yes(&from["port.monitor"])
+-                || !matches!(channel, "FL" | "FR") || to["audio.channel"] != channel
++                || !matches!(channel, "FL" | "FR" | "RL" | "RR") || to["audio.channel"] != channel
+                 || !channels.insert(channel) || owner.is_some_and(|other| sink != other)
+             {
+                 return None;
+@@ -116,7 +116,16 @@
+             owner = Some(sink);
+             active &= info["state"] == "active" && node["info"]["state"] == "running";
+         }
+-        Some((owner?, active))
++        // PipeWire can expose all four monitor ports before the stereo
++        // WebRTC converter. Never accept a partially linked quad sink.
++        let sink = owner?;
++        if !channels.contains("FL") || !channels.contains("FR") { return None; }
++        let monitors = self.ports.values().filter(|port| {
++            let p = props(port);
++            number(&p["node.id"]) == sink && yes(&p["port.monitor"])
++        }).count();
++        if monitors != links.len() { return None; }
++        Some((sink, active))
+     }
+ 
+     pub fn source(&self, id: u32, raw: u32) -> Value {
+@@ -176,7 +185,7 @@
+                 }
+             }
+             if let Some(reference) = stages.reference.filter(|&id| id != 0) {
+-                if let Some((sink, active)) = self.stereo_reference(reference) {
++                if let Some((sink, active)) = self.monitor_reference(reference) {
+                     linked = true;
+                     running = active;
+                     result["aec_reference_sink_id"] = json!(sink);
+@@ -235,11 +244,23 @@
+         let sink = |id| json!({"type":"PipeWire:Interface:Node","id":id,"info":{"state":"running","props":{"media.class":"Audio/Sink"}}});
+         let port = |id, owner, channel, monitor| json!({"type":"PipeWire:Interface:Port","id":id,"info":{"props":{"node.id":owner,"audio.channel":channel,"port.monitor":monitor}}});
+         let link = |id, from, to| json!({"type":"PipeWire:Interface:Link","id":id,"info":{"output-node-id":1,"input-node-id":2,"output-port-id":from,"input-port-id":to,"state":"active"}});
+-        let check = |objects: &[Value]| Snapshot::new(objects).unwrap().stereo_reference(2);
++        let check = |objects: &[Value]| Snapshot::new(objects).unwrap().monitor_reference(2);
+         let objects = vec![sink(1), sink(10), port(3,1,"FL",true), port(4,2,"FL",false),
+             port(5,1,"FR",true), port(6,2,"FR",false), link(7,3,4), link(8,5,6)];
+         assert_eq!(check(&objects), Some((1,true)));
+         assert_eq!(check(&objects[..7]), None);
++        let mut quad = objects.clone();
++        quad.extend([port(11,1,"RL",true), port(12,2,"RL",false),
++            port(13,1,"RR",true), port(14,2,"RR",false)]);
++        assert_eq!(check(&quad), None);
++        quad.push(link(15,11,12));
++        assert_eq!(check(&quad), None);
++        quad.push(link(16,13,14));
++        assert_eq!(check(&quad), Some((1,true)));
++        quad[13]["info"]["state"] = json!("paused");
++        assert_eq!(check(&quad), Some((1,false)));
++        quad[10]["info"]["props"]["audio.channel"] = json!("RL");
++        assert_eq!(check(&quad), None);
+         let mut changed = objects.clone();
+         changed[7]["info"]["state"] = json!("paused");
+         assert_eq!(check(&changed), Some((1,false)));

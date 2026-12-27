@@ -6,8 +6,9 @@ mod tests {
     #[test]
     fn descriptors_and_packet_boundaries() {
         let d = descriptors();
-        assert_eq!(d.len(), 66);
-        assert_eq!(&d[25..28], &[255, 66, 1]);
+        assert_eq!(d.len(), 105);
+        assert_eq!(&d[86..92], &[6, 48, 15, 0, 0, 0]);
+        assert_eq!(&d[29..32], &[255, 66, 1]);
         let data = wire(*b"WRTE", 1, 7, b"help").unwrap();
         let mut expected = data.clone();
         let msg = packet(&mut expected.as_slice()).unwrap();
@@ -75,6 +76,8 @@ mod tests {
 use super::{check, denied};
 #[path = "reverse.rs"]
 mod reverse;
+#[path = "adb_shell.rs"]
+mod shell_v2;
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::{
     ffi::{c_int, c_void},
@@ -159,18 +162,39 @@ fn verified(k: &Key, token: &[u8; 20], signature: &[u8]) -> bool {
 
 pub(super) fn descriptors() -> Vec<u8> {
     let mut b = Vec::new();
-    for n in [3u32, 66, 3, 3, 3] {
+    for n in [3u32, 105, 7, 3, 3, 5] {
         b.extend(n.to_le_bytes())
     }
-    for size in [64u16, 512] {
+    for size in [64u16, 512, 1024] {
         b.extend([9, 4, 0, 0, 2, 0xff, 0x42, 1, 1]);
         for ep in [1, 0x82] {
             b.extend([7, 5, ep, 2]);
             b.extend(size.to_le_bytes());
             b.push(0);
+            if size == 1024 {
+                b.extend([6, 48, 15, 0, 0, 0]);
+            }
         }
     }
     b
+}
+
+// Never copy an unverified device-tree model or a serial number to the host.
+fn linux_name(name: &str) -> &'static str {
+    match name.trim() {
+        "POCO Pad X1" => "POCO Pad X1 Linux",
+        "Xiaomi Pad 7" => "Xiaomi Pad 7 Linux",
+        _ => "Uke Linux",
+    }
+}
+pub(super) fn product() -> &'static str {
+    linux_name(&std::fs::read_to_string("/sys/firmware/uke/product_name").unwrap_or_default())
+}
+#[test]
+fn product_identity() {
+    assert_eq!(linux_name("POCO Pad X1\n"), "POCO Pad X1 Linux");
+    assert_eq!(linux_name("Xiaomi Pad 7"), "Xiaomi Pad 7 Linux");
+    assert_eq!(linux_name("unknown"), "Uke Linux");
 }
 
 const MAX: usize = 4096;
@@ -258,17 +282,33 @@ impl<R: Read, W: Write> Link<R, W> {
         }
         ipc.send(b"A")?;
         let state = "device";
+        let name = product();
         self.send(
             b"CNXN",
             0x01000000,
             MAX as u32,
-            format!("{state}::ro.product.name=uke;ro.product.model=Uke;ro.product.device=uke;\0")
+            format!("{state}::ro.product.name=uke;ro.product.model={name};ro.product.device=uke;features=shell_v2;\0")
                 .as_bytes(),
         )
     }
     fn pump(&mut self, ack: bool) -> io::Result<()> {
         while !self.closed {
             let p = packet(&mut self.input)?;
+            // This transport offers one channel. An unrelated OPEN (for example a
+            // desktop probe) must not tear down the interactive terminal.
+            if p.cmd == *b"OPEN" && p.a != 0 && p.b == 0 {
+                self.send(b"CLSE", 0, p.a, &[])?;
+                if !ack {
+                    return Ok(());
+                }
+                continue;
+            }
+            if p.b != self.local && matches!(&p.cmd, b"CLSE" | b"OKAY" | b"WRTE") {
+                if !ack {
+                    return Ok(());
+                }
+                continue;
+            }
             check(p.a == self.remote && p.b == self.local)?;
             match &p.cmd {
                 b"CLSE" => {
@@ -456,7 +496,7 @@ fn command_line(cmd: &str) -> String {
         "logcat" | "exec logcat" => "exec /usr/bin/journalctl --user -f -n 100 --no-pager",
         "dumpsys" => "exec /usr/bin/ukectl usb status --json",
         "getprop" => "exec /usr/bin/hostnamectl",
-        "getprop ro.product.model" => "cat /sys/firmware/uke/product_model",
+        "getprop ro.product.model" => "cat /sys/firmware/uke/product_name",
         "getprop ro.build.version.release" => "uname -r",
         "screencap" | "screencap -p" => r#"d=$(mktemp -d) || exit 1; trap 'rm -f "$d/frame.png"; rmdir "$d"' EXIT; spectacle -b -f -o "$d/frame.png" && cat "$d/frame.png""#,
         "screenrecord" => "exec /usr/bin/spectacle -R s",
@@ -493,72 +533,15 @@ impl Link<File, File> {
         }
     }
     fn shell(&mut self, cmd: &str) -> io::Result<()> {
-        use std::os::fd::OwnedFd;
-        use std::os::unix::net::UnixStream;
-        let (local, remote) = UnixStream::pair()?;
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-        if cmd.is_empty() {
-            use std::os::unix::process::CommandExt;
-            let (mut master, mut slave) = (-1, -1);
-            let size = libc::winsize {
-                ws_row: 30,
-                ws_col: 100,
-                ws_xpixel: 0,
-                ws_ypixel: 0,
-            };
-            check(
-                unsafe {
-                    libc::openpty(
-                        &mut master,
-                        &mut slave,
-                        std::ptr::null_mut(),
-                        std::ptr::null(),
-                        &size,
-                    )
-                } == 0,
-            )?;
-            let (master, slave) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
-            unsafe {
-                libc::fcntl(master.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
-                libc::fcntl(slave.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
-            }
-            let mut proc = std::process::Command::new(shell);
-            proc.env("TERM", "xterm-256color")
-                .arg("-i")
-                .stdin(slave.try_clone()?)
-                .stdout(slave.try_clone()?)
-                .stderr(slave);
-            unsafe {
-                proc.pre_exec(|| {
-                    check(
-                        libc::setsid() > 0
-                            && libc::ioctl(0, libc::TIOCSCTTY, 0) == 0
-                            && libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == 0,
-                    )
-                });
-            }
-            let mut child = proc.spawn()?;
-            drop(proc);
-            let result = self.relay(master.try_clone()?, master);
-            let _ = child.kill();
-            let _ = child.wait();
-            return result;
-        }
-        let mut proc = {
-            let mut c = std::process::Command::new("/bin/sh");
-            c.arg("-c").arg(command_line(cmd));
-            c
-        };
-        let mut child = proc
-            .stdin(OwnedFd::from(remote.try_clone()?))
-            .stdout(OwnedFd::from(remote.try_clone()?))
-            .stderr(OwnedFd::from(remote))
-            .spawn()?;
-        drop(proc);
-        let result = self.relay(local.try_clone()?, local);
-        let _ = child.kill();
-        let _ = child.wait();
-        result
+        shell_v2::run(
+            self,
+            shell_v2::Spec {
+                command: cmd,
+                pty: cmd.is_empty(),
+                term: "xterm-256color",
+            },
+            false,
+        )
     }
 }
 // FunctionFS bulk endpoints have no poll callback. The VFS consequently
@@ -585,6 +568,18 @@ fn pollable_input(mut endpoint: impl Read + Send + 'static) -> io::Result<File> 
     Ok(File::from(OwnedFd::from(rx)))
 }
 
+// FunctionFS _IOW('g', 134, __u32). Terminate only the final transfer of a
+// container. Intermediate bulk chunks must never acquire short packets.
+pub(super) fn zlp(file: &File, enable: bool) -> io::Result<()> {
+    let flag = u32::from(enable);
+    if unsafe { libc::ioctl(file.as_raw_fd(), 0x40046786, &flag) } < 0 {
+        let e = io::Error::last_os_error();
+        if e.raw_os_error() != Some(libc::ENOTTY) {
+            return Err(e);
+        }
+    }
+    Ok(())
+}
 pub(super) fn run(
     ep: File,
     input: File,
@@ -619,6 +614,7 @@ pub(super) fn run(
         std::process::exit(0)
     });
     ipc.set_read_timeout(Some(std::time::Duration::from_secs(100)))?;
+    zlp(&link.output, true)?;
     link.auth(&ipc, &keys)?;
     link.input = pollable_input(link.input)?;
     let mut reverse = reverse::Reverse::default();
@@ -636,6 +632,7 @@ pub(super) fn run(
         let service = std::str::from_utf8(&p.data)
             .map_err(|_| denied())?
             .trim_end_matches('\0');
+        let modern = shell_v2::parse(service);
         let shell = service
             .strip_prefix("shell:")
             .or_else(|| service.strip_prefix("exec:"));
@@ -647,7 +644,8 @@ pub(super) fn run(
             "reboot:bootloader" => Some(b'B'),
             _ => None,
         };
-        if shell.is_none()
+        if modern.is_none()
+            && shell.is_none()
             && tcp.is_none()
             && service != "sync:"
             && tunnel.is_none()
@@ -666,6 +664,8 @@ pub(super) fn run(
         } else if let Some(kind) = reboot {
             ipc.send(&[b'!', kind])?;
             link.write(b"Confirm restart on the tablet.\n")
+        } else if let Some(spec) = modern {
+            shell_v2::run(&mut link, spec, true)
         } else if let Some(command) = shell {
             link.shell(command)
         } else if let Some(port) = tcp {
