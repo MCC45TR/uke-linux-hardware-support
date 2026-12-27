@@ -1,0 +1,39 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -26,5 +26,5 @@
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.126.0
++%global uke_control_version 3.127.0
+ Name: uke-control
+ Version: %{uke_control_version}
+@@ -716,4 +716,5 @@
+ Source10001: adb-in.patch
+ Source10002: projection.patch
++Source10003: health.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+@@ -1761,4 +1762,5 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10001})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10002})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10003})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+@@ -2685,5 +2687,5 @@
+ cd %{_builddir}/ukectl
+ cargo test --offline --target-dir target --bin uke-motion-policy
+-cargo test --offline --target-dir target --lib -- strict_json:: packages::solver_policy:: charge_backend::records:: qualification_record::
++cargo test --offline --target-dir target --lib -- strict_json:: packages::solver_policy:: charge_backend::records:: qualification_record:: diagnostic_jobs::mobile_tests:: update_status::disk:: pogo_auth::tests:: pogo_auth::runtime::tests:: charge_backend::report::tests::
+ cargo test --offline --target-dir target --no-default-features --features display-cadence --lib -- strict_json:: display_cadence:: tui::
+ )
+@@ -6163,4 +6165,10 @@
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.127.0-1
++- Include available wake reasons and memory counters in on-demand diagnostics.
++- Reduce boot image search and charge reporting overhead.
++- Reject incomplete keyboard identifiers and handle shutdown signals promptly.
++- Refresh idle USB services after upgrades and preserve active cable sessions.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.126.0-1
+ - Add local wireless projection status, source selection and Android Auto commands.

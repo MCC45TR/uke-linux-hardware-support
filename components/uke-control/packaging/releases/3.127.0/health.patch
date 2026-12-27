@@ -1,0 +1,730 @@
+diff --git a/src/bin/uke-usb-session/main.rs b/src/bin/uke-usb-session/main.rs
+index 235f96ec..4b6e6c4d 100644
+--- a/src/bin/uke-usb-session/main.rs
++++ b/src/bin/uke-usb-session/main.rs
+@@ -52,6 +52,18 @@ fn output(program: &str, args: &[&str]) -> Result<String> {
+     Ok(String::from_utf8(out.stdout)?.trim().into())
+ }
+ const SOCKET: &str = "/run/uke-usb-events/control";
++const INSTALLED: &str = "/usr/libexec/uke-control/usb-session";
++fn replaced() -> bool {
++    let Ok(installed) = fs::symlink_metadata(INSTALLED) else {
++        return false;
++    };
++    installed.is_file()
++        && installed.uid() == 0
++        && installed.mode() & 0o6022 == 0
++        && installed.mode() & 0o001 != 0
++        && fs::metadata("/proc/self/exe")
++            .is_ok_and(|old| (old.dev(), old.ino()) != (installed.dev(), installed.ino()))
++}
+ fn execute() -> Result<()> {
+     let mut args: Vec<_> = std::env::args().skip(1).collect();
+     if args == ["--watch"] {
+diff --git a/src/bin/uke-usb-session/manager.rs b/src/bin/uke-usb-session/manager.rs
+index cb8a8253..6c0ca6a4 100644
+--- a/src/bin/uke-usb-session/manager.rs
++++ b/src/bin/uke-usb-session/manager.rs
+@@ -2,6 +2,7 @@
+ use super::*;
+ use std::ffi::c_void;
+ use std::os::fd::RawFd;
++use std::time::Instant;
+ type Bus = *mut c_void;
+ #[link(name = "systemd")]
+ unsafe extern "C" {
+@@ -281,6 +282,11 @@ struct Session {
+     reboot: Option<&'static str>,
+ }
+ impl Session {
++    // An owner can still hold a paused profile, a pending prompt or a
++    // deliberate manual stop. Keep those until the cable session ends.
++    fn idle(&self) -> bool {
++        self.owner.is_none() && self.live.is_none() && self.partner.is_none()
++    }
+     fn stop(&mut self) {
+         self.live.take();
+         self.pending = None;
+@@ -651,21 +657,39 @@ fn notify() {
+         let _ = fs::rename(d.join(".next"), d.join("changed"));
+     }
+ }
+-fn serve_one(session: &mut Session, mut stream: UnixStream) -> Result<()> {
++fn serve_one(session: &mut Session, mut stream: UnixStream) -> Result<bool> {
+     stream.set_read_timeout(Some(Duration::from_millis(500)))?;
+     stream.set_write_timeout(Some(Duration::from_millis(500)))?;
+     let data: Vec<String> = serde_json::from_reader((&mut stream).take(1024))?;
+     let mutate = !matches!(data.as_slice(),[m] if m=="mode"||m=="diagnose")
+         && !matches!(data.as_slice(),[_,op] if op=="list");
+-    let reply = match Caller::get(&stream).and_then(|c| session.request(c, data)) {
+-        Ok(v) => v,
+-        Err(e) => json!({"error":e.to_string()}),
++    let result = Caller::get(&stream).and_then(|caller| {
++        let result = session.request(caller, data);
++        if mutate {
++            notify();
++        }
++        result
++    });
++    let (reply, handled) = match result {
++        Ok(v) => (v, true),
++        Err(e) => (json!({"error":e.to_string()}), false),
+     };
+-    if mutate {
+-        notify()
+-    }
+     stream.write_all(&serde_json::to_vec(&reply)?)?;
+-    Ok(())
++    Ok(handled)
++}
++#[derive(Default)]
++struct IdleDeadline(Option<Instant>);
++impl IdleDeadline {
++    fn timeout(&mut self, idle: bool, now: Instant) -> Option<i32> {
++        if !idle {
++            self.0 = None;
++            return Some(-1);
++        }
++        // Neither logind nor unrelated kernel events count as USB use.
++        let until = self.0.get_or_insert_with(|| now + Duration::from_secs(30));
++        let remaining = until.checked_duration_since(now)?;
++        (!remaining.is_zero()).then(|| remaining.as_nanos().div_ceil(1_000_000) as i32)
++    }
+ }
+ pub fn serve(listener: UnixListener) -> Result<()> {
+     let mut mask = unsafe { std::mem::zeroed::<libc::sigset_t>() };
+@@ -681,6 +705,8 @@ pub fn serve(listener: UnixListener) -> Result<()> {
+     let bus = watch_bus(&mut changed)?;
+     let mut events = uevents()?;
+     let mut session = Session::default();
++    let mut idle = IdleDeadline::default();
++    let mut fds = Vec::with_capacity(5);
+     let mut published = None::<String>;
+     let prompt = Path::new("/run/uke-usb-events/prompt");
+     let _ = fs::remove_file(prompt);
+@@ -712,12 +738,16 @@ pub fn serve(listener: UnixListener) -> Result<()> {
+             }
+             published = session.prompt().map(str::to_owned);
+         }
+-        let mut fds = vec![
++        let Some(timeout) = idle.timeout(session.idle(), Instant::now()) else {
++            return Ok(());
++        };
++        fds.clear();
++        fds.extend([
+             watched(listener.as_raw_fd()),
+             watched(unsafe { sd_bus_get_fd(bus) }),
+             watched(events.as_raw_fd()),
+             watched(exit.as_raw_fd()),
+-        ];
++        ]);
+         fds.push(watched(
+             session
+                 .live
+@@ -730,7 +760,6 @@ pub fn serve(listener: UnixListener) -> Result<()> {
+                 fds.push(watched(fd.as_raw_fd()))
+             }
+         }
+-        let timeout = if session.owner.is_some() { -1 } else { 30000 };
+         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
+         if n < 0 {
+             return Err(io::Error::last_os_error().into());
+@@ -778,8 +807,15 @@ pub fn serve(listener: UnixListener) -> Result<()> {
+             notify();
+         }
+         if fds[0].revents != 0 {
++            // The socket unit retains the unaccepted connection. Let the
++            // installed service perform the usual peer and seat checks.
++            if session.idle() && replaced() {
++                return Ok(());
++            }
+             let (stream, _) = listener.accept()?;
+-            let _ = serve_one(&mut session, stream);
++            if matches!(serve_one(&mut session, stream), Ok(true)) {
++                idle = IdleDeadline::default();
++            }
+         }
+     }
+ }
+@@ -787,6 +823,41 @@ pub fn serve(listener: UnixListener) -> Result<()> {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn idle_deadline_survives_noise_and_rearms_after_detach() {
++        let mut idle = IdleDeadline::default();
++        let now = Instant::now();
++        assert_eq!(idle.timeout(true, now), Some(30000));
++        for second in 1..30 {
++            assert_eq!(
++                idle.timeout(true, now + Duration::from_secs(second)),
++                Some(30000 - 1000 * second as i32)
++            );
++        }
++        let end = now + Duration::from_secs(30);
++        assert_eq!(idle.timeout(true, end - Duration::from_nanos(1)), Some(1));
++        assert_eq!(idle.timeout(true, end), None);
++        assert_eq!(idle.timeout(true, end + Duration::from_secs(1)), None);
++        assert_eq!(idle.timeout(false, end), Some(-1));
++        assert_eq!(idle.timeout(false, end + Duration::from_secs(90)), Some(-1));
++        assert_eq!(
++            idle.timeout(true, end + Duration::from_secs(91)),
++            Some(30000)
++        );
++    }
++    #[test]
++    fn paused_and_manually_stopped_sessions_keep_their_owner() {
++        let mut session = Session::default();
++        assert!(session.idle());
++        session.owner = Some(seat());
++        assert!(!session.idle());
++        session.pause = true;
++        session.stop();
++        assert!(!session.idle());
++        session.owner = None;
++        session.partner = Some(File::open("/dev/null").unwrap());
++        assert!(!session.idle());
++    }
+     fn seat() -> Seat {
+         Seat {
+             uid: 1000,
+diff --git a/src/bin/uke-usb-session/trust.rs b/src/bin/uke-usb-session/trust.rs
+index 6dcb7c11..d647f7cf 100644
+--- a/src/bin/uke-usb-session/trust.rs
++++ b/src/bin/uke-usb-session/trust.rs
+@@ -2,8 +2,14 @@
+ // Runs as the desktop user. Only the installed broker can grant access.
+ use super::*;
+ use std::process::Child;
++use std::sync::{Mutex, MutexGuard};
+ 
+ const PROMPT: &str = "/run/uke-usb-events/prompt";
++static DIALOG: Mutex<()> = Mutex::new(());
++pub(super) fn idle() -> Option<MutexGuard<'static, ()>> {
++    let guard = DIALOG.try_lock().ok()?;
++    (!Path::new(PROMPT).try_exists().ok()?).then_some(guard)
++}
+ fn labels(hash: &str, tr: bool) -> Option<(&'static str, &'static str, &'static str, String)> {
+     if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+         return None;
+@@ -26,6 +32,7 @@ fn labels(hash: &str, tr: bool) -> Option<(&'static str, &'static str, &'static
+     })
+ }
+ struct Dialog {
++    _guard: MutexGuard<'static, ()>,
+     child: Child,
+     pid: File,
+     hash: String,
+@@ -38,6 +45,7 @@ impl Drop for Dialog {
+     }
+ }
+ fn show() -> Option<Dialog> {
++    let guard = DIALOG.lock().ok()?;
+     if !Path::new(PROMPT).is_file() {
+         return None;
+     }
+@@ -73,6 +81,7 @@ fn show() -> Option<Dialog> {
+         return None;
+     }
+     Some(Dialog {
++        _guard: guard,
+         child,
+         pid: unsafe { File::from_raw_fd(fd) },
+         hash,
+@@ -162,6 +171,11 @@ pub(super) fn start() -> io::Result<()> {
+ mod tests {
+     use super::*;
+     #[test]
++    fn an_active_dialog_prevents_refresh() {
++        let _dialog = DIALOG.lock().unwrap();
++        assert!(idle().is_none());
++    }
++    #[test]
+     fn fingerprint_is_plain_text() {
+         assert!(labels(&"<b>".repeat(22), false).is_none());
+         let (_, yes, no, message) = labels(&"A1".repeat(32), true).unwrap();
+diff --git a/src/bin/uke-usb-session/watcher.rs b/src/bin/uke-usb-session/watcher.rs
+index 2ceb40ae..e84ac576 100644
+--- a/src/bin/uke-usb-session/watcher.rs
++++ b/src/bin/uke-usb-session/watcher.rs
+@@ -3,6 +3,7 @@
+ // The system broker checks the actual foreground seat and asks polkit for files.
+ use super::*;
+ use std::ffi::c_void;
++use std::os::unix::process::CommandExt;
+ type Ptr = *mut c_void;
+ #[link(name = "systemd")]
+ unsafe extern "C" {
+@@ -20,6 +21,14 @@ unsafe extern "C" {
+     ) -> i32;
+     fn sd_event_default(e: *mut Ptr) -> i32;
+     fn sd_event_run(e: Ptr, timeout: u64) -> i32;
++    fn sd_event_add_inotify(
++        e: Ptr,
++        source: *mut Ptr,
++        path: *const libc::c_char,
++        mask: u32,
++        callback: unsafe extern "C" fn(Ptr, *const libc::inotify_event, Ptr) -> i32,
++        data: Ptr,
++    ) -> i32;
+     fn sd_bus_attach_event(bus: Ptr, e: Ptr, priority: i64) -> i32;
+     fn sd_bus_set_exit_on_disconnect(bus: Ptr, enabled: i32) -> i32;
+ }
+@@ -27,11 +36,31 @@ unsafe extern "C" fn update(_: Ptr, _: Ptr, data: Ptr) -> i32 {
+     unsafe { *data.cast::<bool>() = true };
+     0
+ }
++unsafe extern "C" fn installed(_: Ptr, event: *const libc::inotify_event, data: Ptr) -> i32 {
++    // sd-event passes the variable-length name immediately after the header.
++    let name =
++        unsafe { std::slice::from_raw_parts(event.add(1).cast::<u8>(), (*event).len as usize) };
++    if name.starts_with(b"usb-session\0") {
++        unsafe { *data.cast::<bool>() = true };
++    }
++    0
++}
++fn refresh() {
++    if replaced() {
++        // Hold the dialog guard across exec. A pending request or an open
++        // consent dialog must be handled by the original desktop client.
++        if let Some(_idle) = trust::idle() {
++            let err = Command::new(INSTALLED).arg("--watch").exec();
++            eprintln!("Could not refresh USB preferences: {err}");
++        }
++    }
++}
+ pub fn run() -> Result<()> {
+     if unsafe { libc::geteuid() } < 1000 || !Path::new("/sys/firmware/uke").is_dir() {
+         return Ok(());
+     }
+     let mut changed = Box::new(true);
++    let mut upgrade = Box::new(false);
+     let bus = manager::watch_bus(&mut changed)?;
+     let mut event = std::ptr::null_mut();
+     let mut monitor = std::ptr::null_mut();
+@@ -56,21 +85,81 @@ pub fn run() -> Result<()> {
+                 && sd_device_monitor_start(monitor, update, (&mut *changed as *mut bool).cast())
+                     >= 0,
+         )?;
++        // An unavailable optional watch only defers the check until the
++        // next cable event. It must never disable the actual USB monitor.
++        let _ = sd_event_add_inotify(
++            event,
++            std::ptr::null_mut(),
++            c"/usr/libexec/uke-control".as_ptr(),
++            libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE,
++            installed,
++            (&mut *upgrade as *mut bool).cast(),
++        );
+     }
+     trust::start()?;
+     let mut seen = None;
+     loop {
+-        if *changed {
+-            *changed = false;
+-            let current = fs::metadata(manager::PARTNER)
+-                .ok()
+-                .map(|m| (m.dev(), m.ino()));
+-            if current.is_none() {
+-                seen = None
+-            } else if seen != current && request(vec!["auto".into()]).is_ok() {
+-                seen = current
++        if *changed || *upgrade {
++            let cable_event = std::mem::take(&mut *changed);
++            let installed = std::mem::take(&mut *upgrade);
++            match fs::metadata(manager::PARTNER) {
++                Err(e) if e.kind() == io::ErrorKind::NotFound => {
++                    if seen.take().is_some() || installed {
++                        refresh();
++                    }
++                }
++                Ok(m) if cable_event => {
++                    let current = Some((m.dev(), m.ino()));
++                    if seen != current {
++                        refresh();
++                        if request(vec!["auto".into()]).is_ok() {
++                            seen = current;
++                        }
++                    }
++                }
++                _ => (),
+             }
+         }
+         check(unsafe { sd_event_run(event, u64::MAX) } >= 0)?;
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_an_exact_installation_event_requests_a_refresh() {
++        #[repr(C)]
++        struct Event {
++            header: libc::inotify_event,
++            name: [u8; 24],
++        }
++        for (name, want) in [
++            ("usb-session", true),
++            ("usb-session.rpmnew", false),
++            ("usb-sessio", false),
++            ("", false),
++        ] {
++            let mut event = Event {
++                header: libc::inotify_event {
++                    wd: 2,
++                    mask: libc::IN_MOVED_TO,
++                    cookie: 0,
++                    len: if name.is_empty() { 0 } else { 24 },
++                },
++                name: [0; 24],
++            };
++            event.name[..name.len()].copy_from_slice(name.as_bytes());
++            let mut changed = false;
++            unsafe {
++                installed(
++                    std::ptr::null_mut(),
++                    std::ptr::addr_of!(event).cast(),
++                    (&mut changed as *mut bool).cast(),
++                );
++            }
++            assert_eq!(changed, want);
++        }
++    }
++}
+diff --git a/src/charge_backend/entry.rs b/src/charge_backend/entry.rs
+index 259a62a5..e88a392e 100644
+--- a/src/charge_backend/entry.rs
++++ b/src/charge_backend/entry.rs
+@@ -168,7 +168,7 @@ fn protection_read(io: &mut Sysfs, reason: &'static str) -> IoResult<(Protection
+     Ok((result, after))
+ }
+ 
+-fn protection_status(io: &Sysfs) -> IoResult<Value> {
++fn protection_status(io: &Sysfs) -> IoResult<report::ProtectionStatus> {
+     let cache = ProtectionCache::parse(&io.attribute(c"uke_charge_protection_state")?)?;
+     Ok(report::protection_cache(&cache, now()?))
+ }
+@@ -177,7 +177,7 @@ fn protection_serve(io: &mut Sysfs) -> IoResult<()> {
+     let signals = Signals::new().map_err(|_| "control_wait_mask_failed")?;
+     let mut previous = None;
+     while !signals.requested() {
+-        let outcome = (|| -> IoResult<Value> {
++        let outcome = (|| -> IoResult<report::ProtectionStatus> {
+             let _owner = lock(false)?;
+             let (observation, after) = protection_read(io, "protection_epoch_or_time_changed")?;
+             let profile = qualification(&after);
+@@ -192,7 +192,7 @@ fn protection_serve(io: &mut Sysfs) -> IoResult<()> {
+         })();
+         if previous.as_ref() != Some(&outcome) {
+             match &outcome {
+-                Ok(value) => emit(value.clone()),
++                Ok(value) => emit(value.json()),
+                 Err(reason) => eprintln!("protection observation: {}", report::identifier(reason)),
+             }
+             previous = Some(outcome);
+@@ -374,7 +374,7 @@ fn run(command: Command, args: &[OsString], uncertain: &mut bool) -> IoResult<()
+             emit(report::state(&io.state()?, &Profile::default(), "metadata_only", false, false));
+             return Ok(());
+         }
+-        Command::ProtectionStatus => { emit(protection_status(&io)?); return Ok(()); }
++        Command::ProtectionStatus => { emit(protection_status(&io)?.json()); return Ok(()); }
+         Command::Protocols => {
+             let observation = ProtocolState::parse(&io.attribute(c"uke_usb_source_state")?)?;
+             emit(report::protocols(Some(&observation), "cached_legacy_wire6_not_protocol_qualification", now()?));
+diff --git a/src/charge_backend/report.rs b/src/charge_backend/report.rs
+index 671201a7..a2bfcf5f 100644
+--- a/src/charge_backend/report.rs
++++ b/src/charge_backend/report.rs
+@@ -56,16 +56,38 @@ pub(super) fn protection(result: &Protection, enable: bool) -> Value {
+     })
+ }
+ 
+-pub(super) fn protection_cache(result: &ProtectionCache, now: u64) -> Value {
++// Compare the visible state before formatting a report. Each observation
++// carries a new timestamp, even when all the reported fields stay the same.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) struct ProtectionStatus {
++    fresh: bool,
++    enabled: bool,
++    moisture: bool,
++    wet_latched: bool,
++    faults: u32,
++    input_suspend_readback: bool,
++}
++
++pub(super) fn protection_cache(result: &ProtectionCache, now: u64) -> ProtectionStatus {
+     let sample = &result.protection;
+     let fresh = result.valid && sample.received_ns != 0 && sample.received_ns <= now
+         && now - sample.received_ns <= 5_000_000_000;
+-    json!({
+-        "schema_version": 1, "kind": "uke_charge_protection_cache", "metadata_only": true, "fresh": fresh,
+-        "reported_moisture_detection_enabled": sample.enabled, "reported_moisture": sample.moisture_reported,
+-        "wet_latched": result.wet_latched, "faults": result.faults, "input_suspend_readback": fresh && result.input_suspend_readback,
+-        "physical_charge_stopped": null, "firmware_rpc_performed": false,
+-    })
++    ProtectionStatus {
++        fresh, enabled: sample.enabled, moisture: sample.moisture_reported,
++        wet_latched: result.wet_latched, faults: result.faults,
++        input_suspend_readback: fresh && result.input_suspend_readback,
++    }
++}
++
++impl ProtectionStatus {
++    pub(super) fn json(self) -> Value {
++        json!({
++            "schema_version": 1, "kind": "uke_charge_protection_cache", "metadata_only": true, "fresh": self.fresh,
++            "reported_moisture_detection_enabled": self.enabled, "reported_moisture": self.moisture,
++            "wet_latched": self.wet_latched, "faults": self.faults, "input_suspend_readback": self.input_suspend_readback,
++            "physical_charge_stopped": null, "firmware_rpc_performed": false,
++        })
++    }
+ }
+ 
+ fn pd_contract(root: &Path, now: u64) -> Option<PdContract> {
+@@ -189,3 +211,34 @@ pub(super) fn settings(result: &Settings) -> Value {
+         "control_authorization_granted": false, "firmware_set_performed": false, "applied": false, "physical_charge_stopped": null,
+     })
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn protection_status_tracks_reported_changes_and_freshness() {
++        let mut state = ProtectionCache::parse("1 3 5 6 7 2000000000 1 1 1 1 1 0 0").unwrap();
++        let status = |cache: &ProtectionCache| protection_cache(cache, 7_000_000_000);
++        let fresh = status(&state);
++        assert_eq!(fresh.json(), json!({
++            "schema_version": 1, "kind": "uke_charge_protection_cache", "metadata_only": true, "fresh": true,
++            "reported_moisture_detection_enabled": true, "reported_moisture": true,
++            "wet_latched": true, "faults": 0, "input_suspend_readback": true,
++            "physical_charge_stopped": null, "firmware_rpc_performed": false,
++        }));
++        let stale = protection_cache(&state, 7_000_000_001);
++        assert_ne!(stale, fresh);
++        assert_eq!(stale.json()["input_suspend_readback"], false);
++        assert_eq!(stale.json()["wet_latched"], true);
++        assert_eq!(protection_cache(&state, 1_999_999_999), stale);
++        state.protection.received_ns += 1;
++        assert_eq!(status(&state), fresh);
++        state.input_suspend_readback = false;
++        assert_ne!(status(&state), fresh);
++        state.valid = false;
++        assert_eq!(status(&state), stale);
++        state.faults = 1;
++        assert_ne!(status(&state), stale);
++    }
++}
+diff --git a/src/diagnostic.rs b/src/diagnostic.rs
+index 10c47212..e9dc3938 100644
+--- a/src/diagnostic.rs
++++ b/src/diagnostic.rs
+@@ -208,6 +208,9 @@ fn collectors(log: &mut Log, selected: &str) -> Result<(), String> {
+             for pattern in patterns { log.path_pattern(topic, pattern)?; }
+         }
+     }
++    for &(topic, path) in jobs::MOBILE_FILES {
++        if includes(topic) && Path::new(path).is_file() { log.path_pattern(topic, path)?; }
++    }
+     for &(topic, unit) in jobs::UNITS {
+         if !includes(topic) { continue; }
+         log.command(topic, &format!("Service state: {unit}"),
+diff --git a/src/diagnostic_jobs.rs b/src/diagnostic_jobs.rs
+index 1cfd6201..1d84a8b3 100644
+--- a/src/diagnostic_jobs.rs
++++ b/src/diagnostic_jobs.rs
+@@ -439,3 +439,26 @@ pub const SUBSYSTEMS: &[(&str, &[&str])] = &[
+     ("storage", &["/sys/class/block", "/dev/disk/by-partlabel"]),
+     ("firmware", &["/sys/class/remoteproc"]),
+ ];
++
++// Optional kernel interfaces. Older signed kernels can lack all of them.
++pub const MOBILE_FILES: &[(&str, &str)] = &[
++    ("sleep", "/sys/kernel/wakeup_reasons/last_resume_reason"),
++    ("sleep", "/sys/kernel/wakeup_reasons/last_suspend_time"),
++    ("kernel", "/sys/kernel/mm/lru_gen/enabled"),
++    ("kernel", "/sys/kernel/mm/vma_readahead_boundary/enabled"),
++    ("kernel", "/sys/module/cma_heap/parameters/gcma_stats"),
++];
++
++#[cfg(test)]
++mod mobile_tests {
++    use super::*;
++
++    #[test]
++    fn optional_mobile_files_are_scoped_and_read_only() {
++        for &(topic, path) in MOBILE_FILES {
++            assert!(TOPICS.contains(&topic));
++            assert!(path.starts_with("/sys/") && !path.contains('*'));
++            assert_eq!(topic == "sleep", path.starts_with("/sys/kernel/wakeup_reasons/"));
++        }
++    }
++}
+diff --git a/src/kernel_update/in_place.rs b/src/kernel_update/in_place.rs
+index 29172670..7c4c9d17 100644
+--- a/src/kernel_update/in_place.rs
++++ b/src/kernel_update/in_place.rs
+@@ -63,8 +63,7 @@ pub(super) fn update(
+     }
+     require(release != target, "A distinct kernel release is required to preserve running and rollback modules")?;
+     let old = boot_image::kernel(&previous)?;
+-    let banner = format!("Linux version {release} ");
+-    require(old.windows(banner.len()).any(|bytes| bytes == banner.as_bytes()),
++    require(super::staging::release_matches(old, &release),
+         "Existing boot_b does not match the running kernel. Rollback is unqualified.")?;
+     require(old == current_kernel, "Installed rollback Image differs from the current boot partition")?;
+     let core = modules.join(&release).join("vmlinuz");
+diff --git a/src/pogo_auth.rs b/src/pogo_auth.rs
+index 19b927ef..17121fd4 100644
+--- a/src/pogo_auth.rs
++++ b/src/pogo_auth.rs
+@@ -1,5 +1,8 @@
+ // SPDX-License-Identifier: MIT
+ 
++use std::io;
++
++#[cfg(feature = "pogo-auth-runtime")]
+ mod bridge;
+ mod protocol;
+ mod runtime;
+@@ -10,3 +13,32 @@ mod tee;
+ mod entry;
+ #[cfg(feature = "pogo-auth-runtime")]
+ pub use entry::run_cli;
++
++fn compatible(bytes: &[u8], expected: &[u8]) -> io::Result<bool> {
++    let values = bytes.strip_suffix(&[0]).ok_or_else(|| io::Error::other("Unterminated board property"))?;
++    Ok(values.split(|byte| *byte == 0).any(|value| value == expected))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::compatible;
++
++    #[test]
++    fn validates_the_entire_compatible_property_before_accepting_a_match() {
++        let board = b"xiaomi,uke\0qcom,sm7675\0";
++        assert!(compatible(board, b"xiaomi,uke").unwrap());
++        assert!(compatible(board, b"qcom,sm7675").unwrap());
++        assert!(!compatible(board, b"xiaomi,uke-wn8030").unwrap());
++        assert!(!compatible(b"xiaomi,uke-wn8030\0", b"xiaomi,uke").unwrap());
++        for malformed in [
++            &b"xiaomi,uke"[..],
++            b"xiaomi,uke\0qcom,sm7675",
++            b"xiaomi,uke\0qcom,sm7675\0truncated",
++            b"xiaomi,uke-wn8030\0truncated",
++        ] {
++            for expected in [&b"xiaomi,uke"[..], b"qcom,sm7675", b"xiaomi,uke-wn8030"] {
++                assert!(compatible(malformed, expected).is_err(), "{malformed:?}");
++            }
++        }
++    }
++}
+diff --git a/src/pogo_auth/bridge.rs b/src/pogo_auth/bridge.rs
+index 13791881..6ed1a843 100644
+--- a/src/pogo_auth/bridge.rs
++++ b/src/pogo_auth/bridge.rs
+@@ -8,6 +8,7 @@ use std::os::fd::{AsRawFd, FromRawFd, RawFd};
+ use std::os::unix::fs::OpenOptionsExt;
+ use std::path::{Path, PathBuf};
+ 
++use super::compatible;
+ use super::protocol::{self, require, Request, Secret};
+ use super::runtime;
+ 
+@@ -35,14 +36,6 @@ fn property<'a>(path: &Path, bytes: &'a mut Secret<256>) -> io::Result<&'a [u8]>
+     read_kernel(&mut file, bytes)
+ }
+ 
+-fn compatible(bytes: &[u8], expected: &[u8]) -> io::Result<bool> {
+-    for token in bytes.split_inclusive(|byte| *byte == 0) {
+-        let value = token.strip_suffix(&[0]).ok_or_else(|| io::Error::other("Unterminated board property"))?;
+-        if value == expected { return Ok(true); }
+-    }
+-    Ok(false)
+-}
+-
+ pub(super) fn board() -> io::Result<()> {
+     let mut bytes = Secret::default();
+     let identity = property(Path::new("/sys/firmware/devicetree/base/compatible"), &mut bytes)?;
+diff --git a/src/pogo_auth/runtime.rs b/src/pogo_auth/runtime.rs
+index c5d7baca..11480324 100644
+--- a/src/pogo_auth/runtime.rs
++++ b/src/pogo_auth/runtime.rs
+@@ -129,4 +129,31 @@ mod tests {
+         assert!(wait_with(17, 18, |fds| { fds[0].revents = libc::POLLHUP; Ok(1) }).is_err());
+         assert!(wait_with(17, 18, |fds| { fds[0].revents = libc::POLLERR; Ok(1) }).is_err());
+     }
++
++    #[test]
++    fn stop_signals_interrupt_poll_and_release_the_wakeup_channel() {
++        // Signal handlers are process-wide. Keep them out of parallel tests.
++        const CHILD: &str = "UKE_POGO_STOP_TEST_CHILD";
++        if std::env::var_os(CHILD).is_none() {
++            let result = std::process::Command::new(std::env::current_exe().unwrap())
++                .args(["--exact", "pogo_auth::runtime::tests::stop_signals_interrupt_poll_and_release_the_wakeup_channel"])
++                .env(CHILD, "1").output().unwrap();
++            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
++                "isolated stop test failed: {result:?}");
++            return;
++        }
++        for signal in [libc::SIGTERM, libc::SIGINT] {
++            let wake = StopWakeup::install().unwrap();
++            assert!(!stopped());
++            assert!(StopWakeup::install().is_err());
++            assert_eq!(unsafe { libc::raise(signal) }, 0);
++            assert!(stopped());
++            let mut event = libc::pollfd { fd: wake.fd(), events: libc::POLLIN, revents: 0 };
++            assert_eq!(unsafe { libc::poll(&mut event, 1, 0) }, 1);
++            assert_eq!(event.revents, libc::POLLIN);
++            wait(-1, wake.fd()).unwrap();
++            drop(wake);
++            assert_eq!(STOP_DESCRIPTOR.load(Ordering::Relaxed), -1);
++        }
++    }
+ }
+diff --git a/src/update_status/disk.rs b/src/update_status/disk.rs
+index ef8528a8..4d6c6b71 100644
+--- a/src/update_status/disk.rs
++++ b/src/update_status/disk.rs
+@@ -52,16 +52,34 @@ pub(super) struct Image { pub release: String, pub kernel_hash: String, pub boot
+ 
+ fn scan_banners(bytes: &[u8], names: &mut BTreeSet<String>) {
+     let prefix = b"Linux version ";
+-    for (index, window) in bytes.windows(prefix.len()).enumerate() {
+-        if window != prefix { continue; }
++    for index in memchr::memmem::find_iter(bytes, prefix) {
+         let tail = &bytes[index + prefix.len()..];
+-        let Some(end) = tail.iter().position(|byte| matches!(byte, b' ' | b'\0' | b'\n')) else { continue };
++        let Some(end) = memchr::memchr3(b' ', b'\0', b'\n', tail) else { continue };
+         if let Ok(value) = std::str::from_utf8(&tail[..end]) {
+             if token(value) && value.as_bytes()[0].is_ascii_digit() { names.insert(value.into()); }
+         }
+     }
+ }
+ 
++#[test]
++fn collects_only_complete_numeric_releases_and_preserves_ambiguity() {
++    let mut names = BTreeSet::new();
++    scan_banners(b"Linux version x7 Linux version \xff\0Linux version 7/4\nLinux version 7.4", &mut names);
++    assert!(names.is_empty());
++
++    for delimiter in [b' ', b'\0', b'\n'] {
++        let mut bytes = b"\xffLinux version 7.4.0-31-senemos-development".to_vec();
++        bytes.push(delimiter);
++        let mut found = BTreeSet::new();
++        scan_banners(&bytes, &mut found);
++        assert_eq!(found, BTreeSet::from(["7.4.0-31-senemos-development".to_string()]));
++        names.extend(found);
++    }
++    scan_banners(b"Linux version 7.4.0-31-senemos-development Linux version 7.4.0-32-senemos\0", &mut names);
++    assert_eq!(names.len(), 2);
++    assert!(names.contains("7.4.0-32-senemos"));
++}
++
+ pub(super) fn image(file: &File, capacity: u64) -> Result<Image, String> {
+     let mut header = [0u8; 4096];
+     file.read_exact_at(&mut header, 0).map_err(|_| "Incomplete boot partition read")?;
