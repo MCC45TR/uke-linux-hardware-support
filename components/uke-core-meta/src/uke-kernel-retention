@@ -1,13 +1,13 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: MIT
-# Remove only superseded main/core pairs after an accepted userdata boot.
+# Remove only superseded kernel cohorts after an accepted userdata boot.
 set -euo pipefail
 export LC_ALL=C PATH=/usr/sbin:/usr/bin
 umask 077
 family=senemos-uke-linux-kernel-mainline-unstable
 state=/var/lib/senemos/kernel-update
 super=/dev/disk/by-partlabel/super
-release_re='^[0-9]+[.][0-9]+[.][0-9]+-[1-9][0-9]*-unstable$'
+release_re='^[0-9]+[.][0-9]+[.][0-9]+-[1-9][0-9]*-(unstable|senemos-development)$'
 
 skip() { echo "Keeping all kernel packages ($*)" >&2; exit 0; }
 fail() { echo "Kernel retention refused ($*)" >&2; exit 1; }
@@ -43,7 +43,22 @@ esp_sector() {
     '
 }
 
+# The original 4 GiB fastboot seed contains only rescue and swap. Match
+# the entire builder-generated table, not just the absence of fedora_esp.
+seed_layout() {
+    local i digest
+    for i in 0 1 2; do
+        digest=$(lpdump --slot="$i" "$super" | sed '1d' | sha256sum) || return 1
+        [[ ${digest%% *} == c34f2e693302770a4f326433e251b029f73c221deedbcaaf13e4e291b953c230 ]] || return 1
+    done
+    [[ $(blkid -p -O 1048576 -s LABEL -o value "$super") == FEDORA_RESCUE &&
+       $(blkid -p -O 1048576 -s TYPE -o value "$super") == ext4 &&
+       $(blkid -p -O 859832320 -s LABEL -o value "$super") == linux_swap &&
+       $(blkid -p -O 859832320 -s TYPE -o value "$super") == swap ]]
+}
+
 efi_release() {
+    if seed_layout; then echo no-esp; return 0; fi
     local i offset= sector directory cfg kernel= candidate
     for i in 0 1 2; do
         sector=$(lpdump --slot="$i" "$super" | esp_sector) || return 1
@@ -64,24 +79,62 @@ efi_release() {
 
 exact_plan() {
     jq -e --rawfile wanted "$1" '
-        keys == ["rpms","version"] and (.rpms|length) > 0
+        keys == ["rpms","version"] and .version == "1.0" and (.rpms|length) > 0
         and all(.rpms[]; .action == "Remove" and .repo_id == "@System")
         and ([.rpms[].nevra] | sort) == ($wanted | split("\n") | map(select(length>0)) | sort)
     ' "$2" >/dev/null
 }
 
-# Caller supplies the paired RPM inventory and an empty removal array.
+# Resolve Dev packages across the ABI naming transition. Only the
+# installed versioned module owner can confirm this mapping.
+dev_release() {
+    local nvr=$1
+    [[ $nvr =~ ^7[.](3[.][89]|4[.]0)-([1-9][0-9]{0,9})$ ]] || return 1
+    if [[ $nvr == 7.4.0-* ]] && (( BASH_REMATCH[2] >= 16 )); then
+        echo "$nvr-senemos-development"
+    else
+        echo "$nvr-unstable"
+    fi
+}
+
+# Protect two predecessors even if both slots point to one release.
+# Future packages have not necessarily been staged yet.
 select_pairs() {
-    local release evr seen=false
+    local release evr seen=false index=0 current=-1
+    local -a ordered=()
+    local -A legacy=()
     printf '%s\n' "${!main_pkg[@]}" | sort -V >"$work/releases" || return 1
-    while read -r release; do
+    mapfile -t ordered <"$work/releases"
+    for release in "${ordered[@]}"; do
+        if [[ $release == "$running" ]]; then current=$index; fi
+        if [[ $release == *-unstable ]]; then legacy[${release%%-*}]=$release; fi
+        ((++index))
+    done
+    (( current >= 0 )) || return 1
+    for release in "${!keep[@]}"; do
+        [[ -n ${core_pkg[$release]:-} ]] || return 1
+    done
+    if [[ $family == *-dev ]]; then
+        (( ${#companion[@]} == ${#main_pkg[@]} )) || return 1
+        # Preserve the latest pre-transition ABI of each legacy base.
+        for release in "${legacy[@]}"; do keep[$release]=1; done
+        for ((index=current; index>=0 && index>=current-2; --index)); do
+            keep[${ordered[index]}]=1
+        done
+    fi
+    for release in "${ordered[@]}"; do
         evr=${main_pkg[$release]}
         [[ ${core_pkg[$release]:-} == "$evr" ]] || return 1
-        # An installed future candidate need not be staged yet.
+        if [[ $family == *-dev ]]; then
+            [[ ${companion[$release]:-} == "$evr" ]] || return 1
+        fi
         if [[ $release == "$running" ]]; then seen=true; fi
         if [[ $seen == true || ${keep[$release]+x} ]]; then continue; fi
         remove+=("$family-$evr.aarch64" "$family-core-$evr.aarch64")
-    done <"$work/releases"
+        if [[ $family == *-dev ]]; then
+            remove+=("$family-deploy-control-$evr.noarch")
+        fi
+    done
     [[ $seen == true ]]
 }
 
@@ -96,11 +149,14 @@ main() {
     local running before efi slot release name evr arch src epoch backup hooks
     running=$(uname -r)
     [[ $running =~ $release_re ]] || skip channel
+    if [[ $running == *-senemos-development ]]; then
+        family=senemos-uke-linux-kernel-mainline-dev
+    fi
     before=$(ukectl update status --json)
     accepted "$running" <<<"$before" || skip 'pending or unverified slots'
     [[ $(readlink /usr/lib/senemos/default-boot.img) == "kernel-updates/$running/userdata.img" ]] || skip default
     efi=$(efi_release) || skip 'unknown EFI fallback'
-    declare -A keep=() main_pkg=() core_pkg=()
+    declare -A keep=() main_pkg=() core_pkg=() companion=()
     for slot in a b; do
         release=$(jq -er --arg s "$slot" '.slots[]|select(.slot==$s)|.kernel_release' <<<"$before")
         [[ $release =~ $release_re ]] || skip slot
@@ -110,16 +166,36 @@ main() {
     for backup in userdata runtime-rollback; do
         release=$(sed -n 's/^good_release=//p' "$state/$backup.state")
         [[ $release =~ $release_re && -n ${keep[$release]:-} ]] || skip rollback
+        release=$(sed -n 's/^candidate=//p' "$state/$backup.state")
+        [[ $release == - || ( $release =~ $release_re && -n ${keep[$release]:-} ) ]] || skip candidate
     done
-    keep[$efi]=1
+    [[ $efi == no-esp ]] || keep[$efi]=1
+    local -a packages=("$family" "$family-core") remove=()
+    if [[ $family == *-dev ]]; then
+        packages+=("$family-deploy-control")
+        for backup in /var/lib/uke-recovery/pair.[ab].*; do
+            [[ -e $backup ]] || continue
+            release=${backup#*/pair.?.}
+            [[ $release =~ $release_re ]] || skip recovery
+            keep[$release]=1
+        done
+    fi
     work=$(mktemp -d /var/tmp/uke-kernel-retention.XXXXXXXX)
     trap 'rm -rf -- "$work"' EXIT
-    rpm -q "$family" "$family-core" --qf '%{NAME} %{EPOCHNUM} %{VERSION}-%{RELEASE} %{ARCH} %{SOURCERPM} %{PREUN}%{POSTUN}%{PREUNTRANS}%{POSTUNTRANS}[%{TRIGGERSCRIPTS}][%{FILETRIGGERSCRIPTS}][%{TRANSFILETRIGGERSCRIPTS}]\n' >"$work/installed"
+    rpm -q "${packages[@]}" --qf '%{NAME} %{EPOCHNUM} %{VERSION}-%{RELEASE} %{ARCH} %{SOURCERPM} %{PREUN}%{POSTUN}%{PREUNTRANS}%{POSTUNTRANS}[%{TRIGGERSCRIPTS}][%{FILETRIGGERSCRIPTS}][%{TRANSFILETRIGGERSCRIPTS}]\n' >"$work/installed"
     while read -r name epoch evr arch src hooks; do
         [[ $hooks == "(none)(none)(none)(none)" ]] || skip scriptlets
-        [[ $epoch == 0 && $arch == aarch64 && $evr =~ ^([0-9]+[.][0-9]+[.][0-9]+-[1-9][0-9]*)[.]fc[0-9]+$ ]] || skip cohort
+        [[ $epoch == 0 && $evr =~ ^([0-9]+[.][0-9]+[.][0-9]+-[1-9][0-9]*)[.]fc[0-9]+$ ]] || skip cohort
         release=${BASH_REMATCH[1]}-unstable
-        [[ $src == "$family-$evr.src.rpm" ]] || skip source
+        if [[ $family == *-dev ]]; then
+            release=$(dev_release "${evr%.fc*}") || skip abi
+            if [[ $name == "$family-deploy-control" ]]; then
+                [[ $arch == noarch && $src == "$name-$evr.src.rpm" && ! ${companion[$release]+x} ]] || skip companion
+                companion[$release]=$evr
+                continue
+            fi
+        fi
+        [[ $arch == aarch64 && $src == "$family-$evr.src.rpm" ]] || skip source
         case $name in
             "$family") [[ ! ${main_pkg[$release]+x} ]] || skip duplicate; main_pkg[$release]=$evr ;;
             "$family-core") [[ ! ${core_pkg[$release]+x} ]] || skip duplicate; core_pkg[$release]=$evr ;;
@@ -127,14 +203,13 @@ main() {
         esac
     done <"$work/installed"
     (( ${#main_pkg[@]} == ${#core_pkg[@]} )) || skip incomplete
-    for release in "${!keep[@]}"; do
+    select_pairs || skip 'incomplete kernel cohort'
+    for release in "${!core_pkg[@]}"; do
         [[ -n ${core_pkg[$release]:-} && -s /usr/lib/modules/$release/vmlinuz ]] || skip protected
         [[ $(rpm -qf "/usr/lib/modules/$release/vmlinuz") == "$family-core-${core_pkg[$release]}.aarch64" ]] || skip owner
     done
-    local -a remove=()
-    select_pairs || skip "incomplete kernel cohort"
     echo "Protected kernel releases: ${!keep[*]}"
-    (( ${#remove[@]} )) || { echo 'No superseded pairs'; return 0; }
+    (( ${#remove[@]} )) || { echo 'No superseded kernel packages'; return 0; }
     printf '%s\n' "${remove[@]}" >"$work/wanted"
     local -a dnf=(dnf5 --cacheonly --disablerepo='*' --assumeyes)
     "${dnf[@]}" remove --store="$work/plan" --no-autoremove "${remove[@]}"
@@ -143,9 +218,12 @@ main() {
     [[ $1 == --apply ]] || return 0
     [[ $(ukectl update status --json) == "$before" && $(efi_release) == "$efi" ]] || skip 'changed boot state'
     "${dnf[@]}" replay "$work/plan"
+    rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' >"$work/after"
+    if grep -Fxf "$work/wanted" "$work/after"; then fail 'incomplete removal'; fi
     [[ $(ukectl update status --json) == "$before" ]] || fail 'changed boot state after replay'
     for release in "${!keep[@]}"; do
         rpm -q "$family-${core_pkg[$release]}.aarch64" "$family-core-${core_pkg[$release]}.aarch64"
+        if [[ $family == *-dev ]]; then rpm -q "$family-deploy-control-${core_pkg[$release]}.noarch"; fi
     done
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
