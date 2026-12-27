@@ -140,4 +140,31 @@ mod tests {
         assert!(wait_with(17, 18, |fds| { fds[0].revents = libc::POLLHUP; Ok(1) }).is_err());
         assert!(wait_with(17, 18, |fds| { fds[0].revents = libc::POLLERR; Ok(1) }).is_err());
     }
+
+    #[test]
+    fn stop_signals_interrupt_poll_and_release_the_wakeup_channel() {
+        // Signal handlers are process-wide. Keep them out of parallel tests.
+        const CHILD: &str = "UKE_POGO_STOP_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "pogo_auth::runtime::tests::stop_signals_interrupt_poll_and_release_the_wakeup_channel"])
+                .env(CHILD, "1").output().unwrap();
+            assert!(result.status.success() && String::from_utf8_lossy(&result.stdout).contains("1 passed"),
+                "isolated stop test failed: {result:?}");
+            return;
+        }
+        for signal in [libc::SIGTERM, libc::SIGINT] {
+            let wake = StopWakeup::install().unwrap();
+            assert!(!stopped());
+            assert!(StopWakeup::install().is_err());
+            assert_eq!(unsafe { libc::raise(signal) }, 0);
+            assert!(stopped());
+            let mut event = libc::pollfd { fd: wake.fd(), events: libc::POLLIN, revents: 0 };
+            assert_eq!(unsafe { libc::poll(&mut event, 1, 0) }, 1);
+            assert_eq!(event.revents, libc::POLLIN);
+            wait(-1, wake.fd()).unwrap();
+            drop(wake);
+            assert_eq!(STOP_DESCRIPTOR.load(Ordering::Relaxed), -1);
+        }
+    }
 }

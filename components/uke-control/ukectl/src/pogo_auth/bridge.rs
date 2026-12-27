@@ -8,6 +8,7 @@ use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
+use super::compatible;
 use super::protocol::{self, require, Request, Secret};
 use super::runtime;
 
@@ -33,14 +34,6 @@ fn read_kernel<'a>(file: &mut File, bytes: &'a mut Secret<256>) -> io::Result<&'
 fn property<'a>(path: &Path, bytes: &'a mut Secret<256>) -> io::Result<&'a [u8]> {
     let mut file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(path)?;
     read_kernel(&mut file, bytes)
-}
-
-fn compatible(bytes: &[u8], expected: &[u8]) -> io::Result<bool> {
-    for token in bytes.split_inclusive(|byte| *byte == 0) {
-        let value = token.strip_suffix(&[0]).ok_or_else(|| io::Error::other("Unterminated board property"))?;
-        if value == expected { return Ok(true); }
-    }
-    Ok(false)
 }
 
 pub(super) fn board() -> io::Result<()> {
