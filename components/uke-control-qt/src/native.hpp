@@ -103,13 +103,13 @@ enum UkeQtMiracastLinkStatus : std::uint32_t {
   UkeQtMiracastNoAddress, UkeQtMiracastLinkLost, UkeQtMiracastLinkCancelled, UkeQtMiracastNegotiationTimeout,
 };
 struct UkeQtMiracastLinkEvent { UkeQtMiracastLinkStatus status; std::uint32_t address; std::int32_t prefix; };
-extern "C" UkeQtMiracastLink *uke_qt_miracast_link_start(const UkeQtMiracastScan *scan, const char *peer);
+extern "C" UkeQtMiracastLink *uke_qt_miracast_link_start(const UkeQtMiracastScan *scan, const char *peer, bool extended);
 extern "C" std::int32_t uke_qt_miracast_link_fd(const UkeQtMiracastLink *link);
 extern "C" UkeQtMiracastLinkEvent uke_qt_miracast_link_take(const UkeQtMiracastLink *link);
 extern "C" void uke_qt_miracast_link_drop(UkeQtMiracastLink *link);
 extern "C" bool uke_qt_android_auto_available();
 extern "C" UkeQtMiracastSender *uke_qt_android_auto_start();
-extern "C" UkeQtMiracastSender *uke_qt_miracast_sender_start(const std::uint8_t *mode, std::size_t size, const std::uint8_t *file, std::size_t bytes);
+extern "C" UkeQtMiracastSender *uke_qt_miracast_sender_start(const std::uint8_t *mode, std::size_t size, const std::uint8_t *file, std::size_t bytes, std::uint32_t height);
 extern "C" std::int32_t uke_qt_miracast_sender_fd(const UkeQtMiracastSender *sender);
 extern "C" UkeQtMiracastSenderEvent uke_qt_miracast_sender_take(const UkeQtMiracastSender *sender);
 extern "C" bool uke_qt_miracast_sender_reserve_link(const UkeQtMiracastSender *sender);

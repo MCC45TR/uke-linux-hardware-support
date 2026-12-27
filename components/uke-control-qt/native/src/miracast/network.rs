@@ -402,12 +402,16 @@ pub unsafe extern "C" fn uke_qt_miracast_scan_drop(scan: *mut Scan) {
 
 type Profile = HashMap<&'static str, HashMap<&'static str, Variant<'static>>>;
 
-fn profile(receiving: bool) -> Profile {
+fn profile(receiving: bool, extended: bool) -> Profile {
     let (role, zone) = if receiving { (0x11, "uke-miracast-receive") } else { (0x90, "uke-miracast") };
+    let mut elements = vec![0u8, 0, 6, 0, role, 0x1c, 0x44, 0, 0xc8];
+    // Keep the normal R1 source and sink profiles unchanged. A display
+    // can use the R2 source information during group negotiation before M3.
+    if extended && !receiving { elements.extend_from_slice(&[11, 0, 2, 0, 0]); }
     HashMap::from([
         ("connection", HashMap::from([("id", Variant::from("Uke Miracast")),
             ("zone", Variant::from(zone)), ("autoconnect", Variant::from(false))])),
-        ("wifi-p2p", HashMap::from([("wfd-ies", Variant::new(vec![0u8, 0, 6, 0, role, 0x1c, 0x44, 0, 0xc8]))])),
+        ("wifi-p2p", HashMap::from([("wfd-ies", Variant::new(elements))])),
         ("ipv4", HashMap::from([("method", Variant::from("auto")), ("never-default", Variant::from(true))])),
         ("ipv6", HashMap::from([("method", Variant::from("disabled"))])),
     ])
@@ -477,6 +481,7 @@ fn state_event(state: u32, previous: u32, reason: u32) -> LinkStatus {
 }
 
 struct Target {
+    extended: bool,
     receiving: bool,
     owner: OwnedUniqueName,
     device: OwnedObjectPath,
@@ -563,7 +568,7 @@ async fn link(
         return LinkStatus::Cancelled;
     }
     let result = bus.call(ROOT, NM, "AddAndActivateConnection2",
-        &(profile(target.receiving), &target.device, &target.peer, activation_options())).await;
+        &(profile(target.receiving, target.extended), &target.device, &target.peer, activation_options())).await;
     let Some((_, active, _)) = result.and_then(|reply| reply.body()
         .deserialize::<(OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedVariant>)>().ok()) else {
         return LinkStatus::ActivationFailed;
@@ -669,7 +674,7 @@ pub async fn receive_from(id: &str) -> io::Result<(ProjectionLink, Ipv4Addr, u8)
     let device = bus.find_device().await.map_err(|_| io::Error::other("No Wi-Fi Direct adapter"))?;
     let peer = bus.read_peers(&device).await.into_iter().find(|path| path.as_str() == selected)
         .ok_or(io::Error::other("Source no longer present"))?;
-    let activation = Activation::start(Target { receiving: true, owner: bus.owner, device, peer })?;
+    let activation = Activation::start(Target { extended: false, receiving: true, owner: bus.owner, device, peer })?;
     // SAFETY: the queue owns its descriptor until after this duplication.
     let fd = unsafe { BorrowedFd::borrow_raw(activation.events.fd()) }.try_clone_to_owned()?;
     // SAFETY: the registration owns the duplicate until deregistration.
@@ -690,12 +695,12 @@ impl Drop for Activation {
 /// # Safety
 /// The peer must point to a readable NUL-terminated object path.
 #[no_mangle]
-pub unsafe extern "C" fn uke_qt_miracast_link_start(scan: &Scan, peer: *const c_char) -> *mut Activation {
+pub unsafe extern "C" fn uke_qt_miracast_link_start(scan: &Scan, peer: *const c_char, extended: bool) -> *mut Activation {
     if peer.is_null() { return ptr::null_mut(); }
     let Ok(peer) = unsafe { CStr::from_ptr(peer) }.to_str() else { return ptr::null_mut() };
     let target = scan.shared.results.lock().ok().and_then(|result| {
         if !result.peers.contains(peer) { return None; }
-        Some(Target { receiving: result.peers.receiving, owner: result.owner.clone()?, device: result.device.clone()?, peer: peer.try_into().ok()? })
+        Some(Target { extended, receiving: result.peers.receiving, owner: result.owner.clone()?, device: result.device.clone()?, peer: peer.try_into().ok()? })
     });
     target.and_then(|target| Activation::start(target).ok()).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
 }
@@ -744,9 +749,14 @@ mod tests {
 
     #[test]
     fn activation_retains_volatile_client_bound_profile_and_validates_prefixes() {
-        let settings = profile(false);
+        let settings = profile(false, false);
         assert_eq!(settings["connection"]["zone"], Variant::from("uke-miracast"));
-        let sink = profile(true);
+        let sink = profile(true, false);
+        assert_eq!(profile(true, true), sink);
+        let mut ies = vec![0u8, 0, 6, 0, 0x90, 0x1c, 0x44, 0, 0xc8];
+        assert_eq!(settings["wifi-p2p"]["wfd-ies"], Variant::new(ies.clone()));
+        ies.extend_from_slice(&[11, 0, 2, 0, 0]);
+        assert_eq!(profile(false, true)["wifi-p2p"]["wfd-ies"], Variant::new(ies));
         assert_eq!(sink["connection"]["zone"], Variant::from("uke-miracast-receive"));
         assert_ne!(sink["wifi-p2p"]["wfd-ies"], settings["wifi-p2p"]["wfd-ies"]);
         assert_eq!(settings["ipv4"]["never-default"], Variant::from(true));

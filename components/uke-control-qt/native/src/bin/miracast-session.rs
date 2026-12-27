@@ -110,7 +110,7 @@ impl Input {
     fn tracks(&self, fps: u16) -> (String, String, &'static str) {
         match self {
             Self::Portal(..) => (
-                "pipewiresrc name=desktop keepalive-time=100 ! video/x-raw".into(),
+                format!("pipewiresrc name=desktop keepalive-time={} ! video/x-raw,pixel-aspect-ratio=1/1", 2000 / fps),
                 "pulsesrc name=system_audio latency-time=10000 buffer-time=50000".into(), ""),
             Self::File { video, audio, duration_ms, .. } => (
                 if *video { "decoded. ! video/x-raw ! queue".into() }
@@ -122,17 +122,19 @@ impl Input {
     }
 }
 
-// Limit catch-up work before scaling a large desktop. A quiet compositor
-// can stop producing frames altogether. PipeWire repeats the last frame,
-// while the queue discards stale raw frames if the encoder falls behind.
-// Files must keep their timestamps and all frames, including after a pause.
+// Discard stale input before scaling. Do not put the leaky queue after
+// duplication: a quiet desktop can supply several frame periods at once.
+// Keep low fixed capture rates, but negotiate a nonzero upper rate even
+// for variable-rate PipeWire input. Repeat only the smaller NV12 frames.
 fn video_path(live: bool, fps: u8) -> String {
-    let pacing = if live { " max-duplication-time=150000000" } else { "" };
-    let queue = if live {
-        "queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
-    } else { "" };
-    format!("videorate skip-to-first=true{pacing} ! video/x-raw,framerate={fps}/1 \
-             ! {queue}videoconvertscale add-borders=true n-threads=4")
+    let scale = "videoconvertscale add-borders=true n-threads=4";
+    if !live {
+        return format!("videorate skip-to-first=true ! video/x-raw,framerate={fps}/1 ! {scale}");
+    }
+    format!("queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream \
+             ! videorate drop-only=true max-rate={fps} skip-to-first=true \
+             ! video/x-raw,framerate={fps}/1;video/x-raw,framerate=[1/1000,{fps}/1] \
+             ! {scale} ! videorate name=pace skip-to-first=true max-duplication-time=150000000")
 }
 
 // Keep RTP on the selected group when two adapters have overlapping
@@ -211,6 +213,8 @@ impl Media {
         let fps = size.fps;
         let level = size.h264_level();
         let bitrate = match size.width {
+            3840 => 36_000,
+            2560 => 24_000,
             1920 => 16_000,
             1280 => 8_000,
             _ => 4_000,
@@ -242,9 +246,15 @@ impl Media {
              ! fdkaacenc bitrate=128000 ! aacparse ! audio/mpeg,mpegversion=4,stream-format=adts \
              ! queue max-size-time=100000000 max-size-buffers=0 max-size-bytes=0 ! mux.sink_{AUDIO_PID}"
         );
+        // Read ahead after compression. Delay the packet clock by the same
+        // amount so the initial buffers never go out as a burst. Interactive
+        // screen and window sharing must not pay this startup latency.
+        let (ahead, delay) = if live { ("", 0) } else {
+            ("queue name=read_ahead max-size-time=1500000000 max-size-bytes=8388608 max-size-buffers=0 ! ", 750_000_000)
+        };
         let description = format!(
-            "mpegtsmux name=mux alignment=7 ! rtpmp2tpay pt=33 ssrc=1 seqnum-offset=0 timestamp-offset=0 perfect-rtptime=false \
-             ! udpsink name=transport close-socket=false host={peer} port={} sync=true async=false {file} {source} {audio}",
+            "mpegtsmux name=mux alignment=7 ! {ahead}rtpmp2tpay pt=33 ssrc=1 seqnum-offset=0 timestamp-offset=0 perfect-rtptime=false \
+             ! udpsink name=transport close-socket=false host={peer} port={} ts-offset={delay} sync=true async=false {file} {source} {audio}",
             offer.rtp_port
         );
         let pipeline = gst::parse::launch(&description)?.downcast::<gst::Pipeline>()
@@ -427,12 +437,17 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     response(&mut control, 1).await?;
     control.request("GET_PARAMETER", 2, "", concat!(
         "wfd_video_formats\r\nwfd_audio_codecs\r\nwfd_client_rtp_ports\r\n",
-        "wfd_content_protection\r\nwfd2_video_formats\r\n"
+        "wfd_content_protection\r\nwfd2_video_formats\r\nwfd2_audio_codecs\r\n"
     )).await?;
-    let offer = ReceiverOffer::parse(&response(&mut control, 2).await?.body)
+    let ceiling = match std::env::var("UKE_MIRACAST_MAX_HEIGHT").as_deref() {
+        Ok("2160") => 2160,
+        Ok("1440") => 1440,
+        _ => 1080,
+    };
+    let offer = ReceiverOffer::select(&response(&mut control, 2).await?.body, ceiling)
         .ok_or("No supported screen mode or network transport was offered")?;
-    if !offer.video.full_hd_60() {
-        return Err("The display does not offer 1920 × 1080 at 60 fps".into());
+    if offer.video.fps != 60 || offer.video.height < 1080 {
+        return Err("The display does not offer a compatible 60 Hz mode".into());
     }
     if offer.audio != Some(AudioMode::Aac) {
         return Err("The receiver did not offer a compatible AAC audio mode".into());
@@ -650,12 +665,66 @@ mod tests {
     fn live_capture_bounds_duplicate_work_before_scaling_without_dropping_file_frames() {
         let live = video_path(true, 60);
         assert!(live.contains("max-duplication-time=150000000"));
-        assert!(live.contains("framerate=60/1 ! queue max-size-buffers=2"));
-        assert!(live.contains("leaky=downstream ! videoconvertscale add-borders=true n-threads=4"));
-        assert!(Input::Portal(-1, 1).tracks(60).0.contains("keepalive-time=100"));
+        assert!(live.starts_with("queue max-size-buffers=2"));
+        assert!(live.contains("leaky=downstream ! videorate drop-only=true max-rate=60"));
+        assert!(live.contains("videoconvertscale add-borders=true n-threads=4 ! videorate name=pace"));
+        assert!(Input::Portal(-1, 1).tracks(60).0.contains("keepalive-time=33"));
         let file = video_path(false, 30);
         assert!(file.contains("framerate=30/1 ! videoconvertscale"));
         assert!(!file.contains("leaky") && !file.contains("max-duplication"));
+    }
+
+    #[test]
+    fn dsi_and_media_keep_their_active_picture_inside_a_square_pixel_output() {
+        gst::init().unwrap();
+        // The tablet panel is 3200 × 2136. Check the pixels, not just
+        // the negotiated caps, including a non-square-pixel media file.
+        for (live, geometry, active_width) in [
+            (true, "width=1600,height=1068,pixel-aspect-ratio=1/1", 810),
+            (false, "width=720,height=576,pixel-aspect-ratio=16/15", 720),
+            (false, "width=1280,height=720,pixel-aspect-ratio=1/1", 960),
+        ] {
+            let description = format!(
+                "videotestsrc num-buffers=1 pattern=white ! video/x-raw,format=BGRx,{geometry},framerate=60/1 \
+                 ! {} ! video/x-raw,format=NV12,width=960,height=540,pixel-aspect-ratio=1/1,framerate=60/1,colorimetry=bt709 \
+                 ! fakesink name=end sync=false", video_path(live, 60));
+            let pipeline = gst::parse::launch(&description).unwrap().downcast::<gst::Pipeline>().unwrap();
+            let bus = pipeline.bus().unwrap();
+            pipeline.set_state(gst::State::Playing).unwrap();
+            let result = bus.timed_pop_filtered(gst::ClockTime::from_seconds(4),
+                &[gst::MessageType::Eos, gst::MessageType::Error]);
+            let frame = pipeline.by_name("end").unwrap().property::<Option<gst::Sample>>("last-sample");
+            pipeline.set_state(gst::State::Null).unwrap();
+            assert_eq!(result.unwrap().type_(), gst::MessageType::Eos);
+            let frame = frame.unwrap();
+            let pixels = frame.buffer().unwrap().map_readable().unwrap();
+            let line = &pixels[960 * 270..960 * 271];
+            let width = line.iter().filter(|&&v| v > 180).count();
+            assert!(width.abs_diff(active_width) <= 3, "{geometry} active width {width}");
+            assert!(line.iter().position(|&v| v > 180).unwrap().abs_diff((960 - width) / 2) <= 3);
+        }
+    }
+
+    #[test]
+    fn sparse_desktop_repeats_scaled_frames_without_losing_the_output_cadence() {
+        gst::init().unwrap();
+        let description = format!(
+            "videotestsrc is-live=true num-buffers=31 pattern=ball \
+             ! video/x-raw,format=BGRx,width=128,height=72,framerate=30/1 \
+             ! {} ! video/x-raw,format=NV12,width=96,height=54,framerate=60/1 \
+             ! fakesink sync=false", video_path(true, 60));
+        let pipeline = gst::parse::launch(&description).unwrap().downcast::<gst::Pipeline>().unwrap();
+        let pace = pipeline.by_name("pace").unwrap();
+        let bus = pipeline.bus().unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let result = bus.timed_pop_filtered(gst::ClockTime::from_seconds(5),
+            &[gst::MessageType::Eos, gst::MessageType::Error]);
+        let converted = pace.property::<u64>("in");
+        let encoded = pace.property::<u64>("out");
+        pipeline.set_state(gst::State::Null).unwrap();
+        assert_eq!(result.unwrap().type_(), gst::MessageType::Eos);
+        assert!((1..=31).contains(&converted));
+        assert!((59..=63).contains(&encoded), "{converted} scaled, {encoded} sent to encoder");
     }
 
     #[test]

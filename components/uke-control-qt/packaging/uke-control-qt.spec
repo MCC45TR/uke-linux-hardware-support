@@ -44,6 +44,7 @@ BuildRequires:  crate(zbus/service) >= 6.3 crate(zbus/tokio) >= 6.3
 BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) >= 1.53.3 crate(tokio/rt) crate(tokio/time)
 BuildRequires:  crate(tokio/process) crate(tokio/sync)
 BuildRequires:  pkgconfig(gstreamer-1.0)
+BuildRequires:  gstreamer1-plugins-base
 BuildRequires:  crate(serde/default) crate(serde/derive) crate(serde_json/float_roundtrip) crate(serde_json/preserve_order)
 BuildRequires:  clang-tools-extra
 BuildRequires:  crate(anyhow/default) crate(cc/parallel)
@@ -402,6 +403,9 @@ done
 
 %changelog
 * Sun Dec 27 2026 Uke Maintainers - 1.112.0-1
+- Scale new desktop frames before repeating them for 60 Hz playback.
+- Negotiate 1440p60 and 2160p60 with compatible WFD R2 displays.
+- Buffer compressed media ahead of transmission during file playback.
 - Offer temporary wireless display visibility with Uke Control 3.126.0.
 - Keep Miracast playback and control traffic on the selected Wi-Fi Direct group.
 

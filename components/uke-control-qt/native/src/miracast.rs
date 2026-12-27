@@ -60,6 +60,8 @@ impl VideoMode {
 
     pub fn h264_level(self) -> &'static str {
         match self.minimum_level {
+            0x80 => "5.2",
+            0x40 => "5.1",
             0x10 => "4.2",
             0x04 => "4",
             0x02 => "3.2",
@@ -106,6 +108,7 @@ impl InputCapabilities {
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct ReceiverOffer {
+    revision_two: bool,
     pub video: VideoMode,
     pub audio: Option<AudioMode>,
     pub rtp_port: u16,
@@ -115,6 +118,11 @@ pub struct ReceiverOffer {
 
 impl ReceiverOffer {
     pub fn parse(value: &str) -> Option<Self> {
+        Self::select(value, 1080)
+    }
+
+    pub fn select(value: &str, ceiling: u16) -> Option<Self> {
+        if !matches!(ceiling, 1080 | 1440 | 2160) { return None; }
         if value.len() > 16384 {
             return None;
         }
@@ -122,20 +130,14 @@ impl ReceiverOffer {
             let (name, text) = line.split_once(':')?;
             name.eq_ignore_ascii_case(key).then(|| text.trim())
         });
-        let video = get("wfd_video_formats")?;
-        // Different descriptors may appear in one reply. The first is preceded
-        // by the native-mode and preferred-display bytes.
-        let descriptors = video.split(',').enumerate().filter_map(|(index, item)| {
-            let mut words = item.split_ascii_whitespace().skip(if index == 0 { 2 } else { 0 });
-            let profile = u8::from_str_radix(words.next()?, 16).ok()?;
-            let levels = u8::from_str_radix(words.next()?, 16).ok()?;
-            let cea = u32::from_str_radix(words.next()?, 16).ok()?;
-            Some((profile, levels, cea))
-        }).collect::<Vec<_>>();
-        let video = *VIDEO_MODES.iter().find(|mode| descriptors.iter().any(|(profile, levels, cea)| {
-            profile & 1 != 0 && cea & (1 << mode.cea_bit) != 0 && levels & !(mode.minimum_level - 1) != 0
-        }))?;
-        let audio = get("wfd_audio_codecs").and_then(|offer| {
+        let r2 = get("wfd2_video_formats").filter(|v| !v.eq_ignore_ascii_case("none"));
+        let video = if let Some(list) = r2 {
+            extended_mode(list, ceiling)?
+        } else {
+            legacy_mode(get("wfd_video_formats")?)?
+        };
+        let revision_two = r2.is_some();
+        let audio = get(if revision_two { "wfd2_audio_codecs" } else { "wfd_audio_codecs" }).and_then(|offer| {
             let supports = |name: &str, mask| offer.split(',').any(|descriptor| {
                 let mut parts = descriptor.split_ascii_whitespace();
                 parts.next().is_some_and(|codec| codec.eq_ignore_ascii_case(name)) &&
@@ -156,22 +158,83 @@ impl ReceiverOffer {
             return None;
         }
         let input = get("wfd_uibc_capability").map(InputCapabilities::parse).unwrap_or_default();
-        Some(Self { video, audio, rtp_port, rtcp_port, input })
+        Some(Self { revision_two, video, audio, rtp_port, rtcp_port, input })
     }
+}
 
+fn legacy_mode(video: &str) -> Option<VideoMode> {
+    // Different descriptors may appear in one reply. The first is preceded
+    // by the native-mode and preferred-display bytes.
+    let descriptors = video.split(',').enumerate().filter_map(|(index, item)| {
+        let mut words = item.split_ascii_whitespace().skip(if index == 0 { 2 } else { 0 });
+        let profile = u8::from_str_radix(words.next()?, 16).ok()?;
+        let levels = u8::from_str_radix(words.next()?, 16).ok()?;
+        let cea = u32::from_str_radix(words.next()?, 16).ok()?;
+        Some((profile, levels, cea))
+    }).collect::<Vec<_>>();
+    VIDEO_MODES.iter().find(|mode| descriptors.iter().any(|(profile, levels, cea)| {
+        profile & 1 != 0 && cea & (1 << mode.cea_bit) != 0 && levels & !(mode.minimum_level - 1) != 0
+    })).copied()
+}
+
+// Miracast R2 tables 71, 72 and 76–78. A mode and its level must
+// belong to the same AVC constrained-baseline descriptor.
+const UHD: VideoMode = VideoMode { width: 3840, height: 2160, fps: 60, cea_bit: 21, minimum_level: 0x80 };
+const QHD: VideoMode = VideoMode { width: 2560, height: 1440, fps: 60, cea_bit: 0, minimum_level: 0x40 };
+
+fn extended_mode(value: &str, ceiling: u16) -> Option<VideoMode> {
+    let fields: Vec<_> = value.split_ascii_whitespace().collect();
+    let (native, fields) = fields.split_first()?;
+    let (direct, fields) = fields.split_last()?;
+    if native.len() != 2 || !native.bytes().all(|c| c.is_ascii_hexdigit()) ||
+       !matches!(*direct, "00" | "01") || fields.is_empty() || fields.len() % 10 != 0 {
+        return None;
+    }
+    let mut best = None;
+    for (i, row) in fields.chunks_exact(10).enumerate() {
+        let mut numbers = [0u64; 10];
+        for (j, bytes) in [2, 2, 4, 12, 12, 12, 2, 4, 4, 2].into_iter().enumerate() {
+            let part = if j == 9 && (i + 1) * 10 < fields.len() {
+                row[j].strip_suffix(',')?
+            } else { row[j] };
+            if part.len() != bytes || !part.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
+            numbers[j] = u64::from_str_radix(part, 16).ok()?;
+        }
+        let [codec, profile, level, cea, vesa, ..] = numbers;
+        if codec != 1 || profile != 1 || level > 0x80 || !level.is_power_of_two() { continue; }
+        for mode in [UHD, QHD, VIDEO_MODES[0]] {
+            let present = if mode == QHD { vesa & (1 << 31) != 0 } else { cea & (1 << mode.cea_bit) != 0 };
+            if present && mode.height <= ceiling && level >= u64::from(mode.minimum_level)
+                && best.is_none_or(|old: VideoMode| old.height < mode.height) {
+                best = Some(mode);
+            }
+        }
+    }
+    best
+}
+
+impl ReceiverOffer {
     pub fn presentation(&self, local: SocketAddrV4) -> String {
         let audio = match self.audio {
             Some(AudioMode::Aac) => "AAC 00000001 00",
             Some(AudioMode::Lpcm) => "LPCM 00000002 00",
             None => "none",
         };
+        let audio_field = if self.revision_two { "wfd2_audio_codecs" } else { "wfd_audio_codecs" };
+        let level = self.video.minimum_level;
+        let video = if self.revision_two {
+            let (cea, vesa) = if self.video == QHD { (0, 1u64 << 31) } else { (1u64 << self.video.cea_bit, 0) };
+            format!("wfd2_video_formats: 00 01 01 {level:04x} {cea:012x} {vesa:012x} 000000000000 00 0000 0000 00 00")
+        } else {
+            format!("wfd_video_formats: 00 00 01 {level:02x} {:08x} 00000000 00000000 00 0000 0000 00 none none", 1u32 << self.video.cea_bit)
+        };
         format!(concat!(
-            "wfd_video_formats: 00 00 01 {:02x} {:08x} 00000000 00000000 00 0000 0000 00 none none\r\n",
-            "wfd_audio_codecs: {}\r\n",
+            "{}\r\n",
+            "{}: {}\r\n",
             "wfd_presentation_URL: rtsp://{}/wfd1.0/streamid=0 none\r\n",
             "wfd_client_rtp_ports: RTP/AVP/UDP;unicast {} {} mode=play\r\n",
             "wfd_content_protection: none\r\n"),
-            self.video.minimum_level, 1u32 << self.video.cea_bit, audio, local, self.rtp_port, self.rtcp_port)
+            video, audio_field, audio, local, self.rtp_port, self.rtcp_port)
     }
 }
 
@@ -227,6 +290,40 @@ mod tests {
         assert!(reply.contains("00 00 01 10 00000100"));
         assert!(reply.ends_with("wfd_content_protection: none\r\n"));
         assert_eq!((VIDEO_PID, AUDIO_PID), (4113, 4352));
+    }
+
+    #[test]
+    fn selects_only_matching_avc_descriptors_at_or_below_the_requested_60hz_limit() {
+        let other = M7.lines().filter(|s| !s.starts_with("wfd_video_formats")).collect::<Vec<_>>().join("\r\n")
+            .replace("wfd_audio_codecs", "wfd2_audio_codecs");
+        let avc = "01 01 0080 000000200100 000080000000 000000000000 00 0000 0000 00";
+        let offer = format!("{other}\r\nwfd2_video_formats: 20 {avc} 00\r\n");
+        for (height, mode, masks) in [
+            (1080, VIDEO_MODES[0], "0010 000000000100 000000000000"),
+            (1440, QHD, "0040 000000000000 000080000000"),
+            (2160, UHD, "0080 000000200000 000000000000"),
+        ] {
+            let selected = ReceiverOffer::select(&offer, height).unwrap();
+            assert_eq!(selected.video, mode);
+            assert_eq!(selected.audio, Some(AudioMode::Aac));
+            let reply = selected.presentation("10.42.0.1:7236".parse().unwrap());
+            assert!(reply.starts_with(&format!("wfd2_video_formats: 00 01 01 {masks}")));
+            assert!(reply.contains("wfd2_audio_codecs: AAC 00000001 00\r\n"));
+            assert!(!reply.contains("wfd_audio_codecs:"));
+            assert!(!reply.contains("wfd_video_formats:"));
+            assert_eq!(ReceiverOffer::select(&reply, height).unwrap().video, mode);
+        }
+        let mismatch = offer.replace("wfd2_audio_codecs", "wfd_audio_codecs");
+        assert_eq!(ReceiverOffer::select(&mismatch, 2160).unwrap().audio, None);
+        let capped = offer.replace(" 0080 ", " 0040 ");
+        assert_eq!(ReceiverOffer::select(&capped, 2160).unwrap().video, QHD);
+        let hevc = avc.replacen("01 01", "02 01", 1);
+        let mixed = capped.replace("20 01", &format!("20 {hevc}, 01"));
+        assert_eq!(ReceiverOffer::select(&mixed, 2160).unwrap().video, QHD);
+        assert!(ReceiverOffer::select(&offer.replace(avc, &hevc), 2160).is_none());
+        assert!(ReceiverOffer::select(&offer.replace(" 0080 ", " 00ff "), 2160).is_none());
+        assert!(ReceiverOffer::select(&offer.replace("000080000000", "80000000"), 2160).is_none());
+        assert_eq!(ReceiverOffer::select(M7, 2160).unwrap().video, VIDEO_MODES[0]);
     }
 
     #[test]

@@ -20,7 +20,15 @@ class MiracastDiscovery final : public QObject {
   Q_PROPERTY(QVariantList receivers READ receivers NOTIFY changed)
   Q_PROPERTY(QString status READ status NOTIFY changed)
   Q_PROPERTY(bool sharing READ sharing NOTIFY changed)
+  Q_PROPERTY(int maximumHeight READ maximumHeight WRITE setMaximumHeight NOTIFY changed)
 public:
+  int maximumHeight() const { return maximumHeight_; }
+  void setMaximumHeight(int height) {
+    if (!sharing() && (height == 1080 || height == 1440 || height == 2160) && height != maximumHeight_) {
+      maximumHeight_ = height;
+      emit changed();
+    }
+  }
   explicit MiracastDiscovery(QObject *parent = nullptr);
   ~MiracastDiscovery() override;
 
@@ -54,6 +62,7 @@ private:
   std::unique_ptr<UkeQtMiracastScan, decltype(&uke_qt_miracast_scan_drop)> scan_{nullptr, uke_qt_miracast_scan_drop};
   std::unique_ptr<QSocketNotifier> scanNotifier_;
   QElapsedTimer connectionTime_;
+  int maximumHeight_ = 1080;
   bool receiving_ = false;
   bool androidAuto_ = false;
   bool linkReady_ = false;

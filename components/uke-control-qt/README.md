@@ -42,9 +42,11 @@ to take performance cores offline during sleep.
 In **Display → Wireless display**, select a display to share the internal
 panel, extend the desktop, send a window or play a local media file. For
 Chrome, choose the window in the Plasma dialog. Desktop sharing includes
-system audio. File playback uses the selected file's audio. The receiver
-must offer H.264 1920 × 1080 at 60 fps and stereo AAC over unicast RTP.
-Larger sources are scaled to fit.
+system audio. File playback uses the selected file's audio. Full HD at
+60 Hz is the default. Select a higher limit to request 2560 × 1440 or
+3840 × 2160 at 60 Hz from a Miracast R2 display with matching AVC and
+AAC support. The sharing status shows the negotiated mode. Video fits
+inside the output frame without cropping.
 
 **Receive on this tablet** searches for available Wi-Fi Direct sources.
 Start sharing on the sending device and select it on the tablet. This

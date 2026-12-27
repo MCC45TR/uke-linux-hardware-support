@@ -204,8 +204,8 @@ impl Drop for Session {
 /// # Safety
 /// Mode and file each point to its stated number of readable bytes for this call.
 #[no_mangle]
-pub unsafe extern "C" fn uke_qt_miracast_sender_start(mode: *const u8, length: usize, file: *const u8, size: usize) -> *mut Session {
-    if mode.is_null() || !matches!(length, 4 | 6) || size > 4095 {
+pub unsafe extern "C" fn uke_qt_miracast_sender_start(mode: *const u8, length: usize, file: *const u8, size: usize, height: u32) -> *mut Session {
+    if mode.is_null() || !matches!(length, 4 | 6) || size > 4095 || !matches!(height, 1080 | 1440 | 2160) {
         return ptr::null_mut();
     }
     let bytes = unsafe { std::slice::from_raw_parts(mode, length) };
@@ -213,6 +213,7 @@ pub unsafe extern "C" fn uke_qt_miracast_sender_start(mode: *const u8, length: u
         return ptr::null_mut();
     };
     let mut child = command(mode);
+    child.env("UKE_MIRACAST_MAX_HEIGHT", height.to_string());
     if mode == CaptureMode::File {
         if file.is_null() || size == 0 { return ptr::null_mut(); }
         let Ok(path) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(file, size) }) else {

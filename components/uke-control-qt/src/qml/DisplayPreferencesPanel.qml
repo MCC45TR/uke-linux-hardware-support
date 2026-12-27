@@ -161,7 +161,18 @@ TileGrid {
         SettingsNote {
             text: panel.miracast.receiving
                 ? i18n("Start wireless display sharing on the other device, then select it here. Only accept devices you trust.")
-                : i18n("Miracast uses 1920 × 1080 at 60 fps. Larger videos are scaled to fit.")
+                : i18n("The display uses the highest shared resolution up to your limit at 60 Hz. Black bars preserve the original proportions.")
+        }
+        FormCard.FormComboBoxDelegate {
+            objectName: "miracastResolution"
+            text: i18n("Maximum resolution")
+            model: [i18n("Full HD · 1920 × 1080"), i18n("2K · 2560 × 1440"), i18n("4K · 3840 × 2160")]
+            currentIndex: panel.miracast.maximumHeight === 2160 ? 2 : panel.miracast.maximumHeight === 1440 ? 1 : 0
+            visible: !panel.miracast.receiving
+            enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
+            onActivated: index => panel.miracast.maximumHeight = [1080, 1440, 2160][index]
+            displayMode: width < Kirigami.Units.gridUnit * 30
+                ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
         }
         FormCard.FormComboBoxDelegate {
             id: wirelessMode

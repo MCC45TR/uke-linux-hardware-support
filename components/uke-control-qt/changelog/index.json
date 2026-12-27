@@ -120,7 +120,10 @@
       "summary": "Receive a wireless display",
       "changes": [
         "Make the tablet visible for 45 seconds while you choose a device to share its screen.",
-        "End wireless sharing if the Wi-Fi Direct group disappears."
+        "End wireless sharing if the Wi-Fi Direct group disappears.",
+        "Choose Full HD, 2K or 4K up to the resolution your wireless display offers at 60 Hz.",
+        "Keep the video cadence steady when the desktop updates less often.",
+        "Buffer media files before transmission without adding delay to desktop sharing."
       ]
     },
     {

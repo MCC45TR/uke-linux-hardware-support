@@ -125,7 +125,7 @@ bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode
   const auto filename = file.toUtf8();
   sender_.reset(uke_qt_miracast_sender_start(
       reinterpret_cast<const std::uint8_t *>(captureMode.constData()), captureMode.size(),
-      reinterpret_cast<const std::uint8_t *>(filename.constData()), filename.size()));
+      reinterpret_cast<const std::uint8_t *>(filename.constData()), filename.size(), maximumHeight_));
   if (!sender_) {
     status_ = i18nd("uke-control-qt", "Miracast media support could not start.");
     emit changed();
@@ -193,7 +193,7 @@ void MiracastDiscovery::senderEvents(std::uint64_t generation) {
 
 void MiracastDiscovery::activateReceiver() {
   const auto generation = senderGeneration_;
-  link_.reset(uke_qt_miracast_link_start(scan_.get(), receiverPath_.toUtf8().constData()));
+  link_.reset(uke_qt_miracast_link_start(scan_.get(), receiverPath_.toUtf8().constData(), maximumHeight_ > 1080));
   if (!link_) {
     finishSharing(i18nd("uke-control-qt", "NetworkManager could not connect to the wireless display."));
     return;
