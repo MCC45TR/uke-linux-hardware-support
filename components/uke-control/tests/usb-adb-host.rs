@@ -28,6 +28,14 @@ mod adb {
                 std::env::var("ADB_SERVER_SOCKET").unwrap(),
                 "localfilesystem:/tmp/usb-test-server"
             );
+            // Only synthetic files and sockets inside the outer fixture.
+            std::fs::create_dir_all("/home/tablet").unwrap();
+            std::fs::create_dir_all("/run/user/1000").unwrap();
+            std::fs::write("/home/tablet/private", b"private").unwrap();
+            let _bus = std::os::unix::net::UnixListener::bind("/run/user/1000/bus").unwrap();
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS","unix:path=/run/user/1000/bus");
+            std::env::set_var("WAYLAND_DISPLAY","wayland-0");
+            std::env::set_var("XDG_RUNTIME_DIR","/run/user/1000");
             let listen = std::os::unix::net::UnixListener::bind("/tmp/test").unwrap();
             let (mut events, ep) = UnixStream::pair().unwrap();
             let (parent, child) = UnixDatagram::pair().unwrap();
@@ -83,6 +91,21 @@ mod adb {
             for _ in 0..6 {
                 assert_eq!(call(&["shell", "uname", "-r"]).stdout, std::fs::read("/proc/sys/kernel/osrelease").unwrap());
             }
+            let isolation=call(&["shell",r#"set -e
+                test "$(id -u)" = 2000
+                test "$HOME" = /home/adb
+                test "$PWD" = /sdcard
+                test -z "$DBUS_SESSION_BUS_ADDRESS$WAYLAND_DISPLAY$XDG_RUNTIME_DIR"
+                test ! -e /run/user/1000/bus
+                test ! -e /home/tablet/private
+                test ! -e /proc/1/root
+                test ! -e /dev/input
+                test ! -e /tmp/.android
+                test ! -e /data/share
+                printf isolated"#]);
+            assert!(isolation.status.success() && isolation.stdout==b"isolated");
+            assert!(!call(&["shell","screencap -p"]).status.success());
+            eprintln!("PASS synthetic home, bus and host process isolation");
             assert!(!call(&["root"]).status.success());
             let raw = call(&["shell", "printf out; printf err >&2; exit 23"]);
             assert_eq!(raw.status.code(), Some(23));
@@ -115,6 +138,7 @@ mod adb {
                 .status
                 .success());
             assert_eq!(std::fs::read("/tmp/pull").unwrap(), payload);
+            assert_eq!(call(&["shell", "cat /sdcard/tablet.txt | wc -c"]).stdout,b"1048619\n");
             for reverse in [false, true] {
                 let mode = if reverse { "reverse" } else { "forward" };
                 let sink = std::net::TcpListener::bind(("127.0.0.1", 17781)).unwrap();

@@ -84,8 +84,79 @@ fn user_file(seat: &Seat, part: &str, dir: bool) -> Result<File> {
     Ok(f)
 }
 
+// One non-login service identity, never a desktop user or a privileged group.
+// The peer directory is below root-only parents and cannot be swapped by the
+// login account. Its children are selected only after ADB authentication.
+fn adb_identity(record: &str) -> Result<(u32, u32)> {
+    let f: Vec<_> = record.split(':').collect();
+    ensure(
+        f.len() == 7
+            && f[0] == "uke-adb"
+            && f[5] == "/nonexistent"
+            && matches!(f[6], "/usr/sbin/nologin" | "/sbin/nologin"),
+        "Invalid USB debugging account",
+    )?;
+    let uid = f[2].parse::<u32>()?;
+    let gid = f[3].parse::<u32>()?;
+    ensure(
+        (1..1000).contains(&uid) && (1..1000).contains(&gid),
+        "Expected a system account for USB debugging",
+    )?;
+    Ok((uid, gid))
+}
+
+fn adb_storage(seat: &Seat) -> Result<(File, u32, u32)> {
+    let (uid, gid) = adb_identity(&output("/usr/bin/getent", &["passwd", "uke-adb"])?)?;
+    ensure(
+        uid != seat.uid && gid != seat.gid,
+        "USB debugging needs a separate account",
+    )?;
+    let path = seat.path().join("adb");
+    let fresh = match fs::create_dir(&path) {
+        Ok(()) => true,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
+        Err(e) => return Err(e.into()),
+    };
+    let dir = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(&path)?;
+    if fresh {
+        check(unsafe { libc::fchown(dir.as_raw_fd(), uid, gid) } == 0)?;
+    }
+    let meta = dir.metadata()?;
+    ensure(
+        meta.uid() == uid && meta.gid() == gid && meta.mode() & 0o7777 == 0o700,
+        "Unsafe USB debugging directory",
+    )?;
+    Ok((dir, uid, gid))
+}
+
+#[cfg(test)]
+mod account_tests {
+    use super::*;
+    #[test]
+    fn only_non_login_system_account() {
+        let valid = "uke-adb:x:912:914:ADB:/nonexistent:/usr/sbin/nologin";
+        assert_eq!(adb_identity(valid).unwrap(), (912, 914));
+        for bad in ["", "root:x:0:0::/:/bin/bash", "uke-adb:x:1:2"] {
+            assert!(adb_identity(bad).is_err());
+        }
+        for (from, to) in [
+            ("912", "0"),
+            ("914", "0"),
+            ("912", "1000"),
+            ("914", "1000"),
+            ("nologin", "bash"),
+            ("/nonexistent", "/home/user"),
+        ] {
+            assert!(adb_identity(&valid.replace(from, to)).is_err());
+        }
+    }
+}
+
 fn worker(
-    seat: &Seat,
+    identity: (u32, u32),
     adb_mode: bool,
     ptp: bool,
     ep: File,
@@ -125,6 +196,12 @@ fn worker(
             }
         }
     }
+    if adb_mode {
+        // The transport, shell and both TCP tunnel directions share only
+        // this session's loopback. Never fall back to the host network.
+        check(unsafe { libc::unshare(libc::CLONE_NEWNET) } == 0)?;
+        output("/usr/bin/ip", &["link", "set", "lo", "up"])?;
+    }
     unsafe {
         let mut mask = std::mem::zeroed::<libc::sigset_t>();
         libc::sigemptyset(&mut mask);
@@ -135,8 +212,8 @@ fn worker(
         }
         check(
             libc::setgroups(0, std::ptr::null()) == 0
-                && libc::setgid(seat.gid) == 0
-                && libc::setuid(seat.uid) == 0,
+                && libc::setgid(identity.1) == 0
+                && libc::setuid(identity.0) == 0,
         )?;
         check(
             libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0
@@ -148,32 +225,11 @@ fn worker(
         for (name, _) in std::env::vars_os() {
             std::env::remove_var(name)
         }
-        std::env::set_var("PATH", "/usr/bin:/bin");
-        std::env::set_var("HOME", &seat.home);
-        std::env::set_var("USER", &seat.user);
-        std::env::set_var("LANG", "C.UTF-8");
-        let displays: Vec<_> = fs::read_dir(format!("/run/user/{}", seat.uid))?
-            .flatten()
-            .filter_map(|e| {
-                use std::os::unix::fs::FileTypeExt;
-                let n = e.file_name().into_string().ok()?;
-                let m = e.metadata().ok()?;
-                (m.uid() == seat.uid
-                    && m.file_type().is_socket()
-                    && n.strip_prefix("wayland-")?.parse::<u16>().is_ok())
-                .then_some(n)
-            })
-            .collect();
-        if let [display] = displays.as_slice() {
-            std::env::set_var("WAYLAND_DISPLAY", display);
-        }
-
-        std::env::set_var("SHELL", &seat.shell);
-        std::env::set_var("XDG_RUNTIME_DIR", format!("/run/user/{}", seat.uid));
-        std::env::set_var(
-            "DBUS_SESSION_BUS_ADDRESS",
-            format!("unix:path=/run/user/{}/bus", seat.uid),
-        );
+        // Files and commands must never fall back to a desktop session.
+        ensure(
+            unsafe { libc::geteuid() } == identity.0 && identity.0 != 0,
+            "USB debugging privilege drop failed",
+        )?;
     }
     channel.send(b"R")?;
     if adb_mode {
@@ -223,22 +279,24 @@ impl Live {
             .write(true)
             .open(dir.join("ep0"))?;
         native_profile::Profile::select(kind, self.profile.has("ptp"))?.install(&mut ep)?;
-        let folder = if !adb_mode && share == "~" {
+        let (folder, uid, gid) = if adb_mode {
+            adb_storage(seat)?
+        } else if share == "~" {
             let home = OpenOptions::new()
                 .read(true)
                 .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
                 .open(&seat.home)?;
             ensure(home.metadata()?.uid() == seat.uid, "Unexpected home owner")?;
-            home
+            (home, seat.uid, seat.gid)
         } else {
-            user_file(seat, if share == "~" { "USB" } else { share }, true)?
+            (user_file(seat, share, true)?, seat.uid, seat.gid)
         };
         let (parent, child) = UnixDatagram::pair()?;
         parent.set_read_timeout(Some(Duration::from_secs(3)))?;
         let pid = unsafe { libc::fork() };
         if pid == 0 {
             let ok = worker(
-                seat,
+                (uid, gid),
                 adb_mode,
                 self.profile.has("ptp"),
                 ep,

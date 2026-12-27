@@ -12,7 +12,7 @@ The existing USB protection and charge-only policy take priority.
 | `charge` | Stops the current Uke USB session |
 | `mtp` | Visible home files and folders or one selected folder |
 | `ptp` | Read-only photo and video selection in that folder |
-| `adb` | USB debugging with a computer key and a Fedora user shell |
+| `adb` | USB debugging with a computer key and an isolated shell |
 | `serial` | CDC ACM serial login |
 | `ethernet`, `tether` | Link-local or shared NetworkManager USB network |
 | `midi`, `audio` | USB MIDI or UAC2 interface. Select routes in the audio session |
@@ -39,9 +39,17 @@ restarting the service or changing the shared folder or image ends the
 grant. Leave SELinux enforcing. The service requires a kernel that
 supports the configfs single_connection and session_access attributes.
 
-**ADB gives the computer your user account's command access.** Its shell
-can read or change files outside the shared folder. Enable it only on a
-trusted computer. Compare the displayed SHA-256 fingerprint with the
+Check `ukectl usb mode` for `"adb_isolated":true` after updating
+Control and restarting the USB service. Older versions run ADB with your
+login account's privileges. Stop sharing before upgrading.
+
+An isolated ADB shell uses a dedicated service account. It cannot access
+your home directory, desktop bus, display, or the tablet's network services.
+Even in **MTP + ADB**, the computer needs separate approval for access
+through MTP. If isolation cannot be established, there is no fallback
+to your login shell.
+
+Compare the displayed SHA-256 fingerprint with the
 computer's key before choosing **Trust** in the KDE dialog. On the computer,
 for the default key, use
 
@@ -99,11 +107,16 @@ adb push example.txt /sdcard/example.txt
 adb pull /sdcard/example.txt received.txt
 ```
 
-The ADB file service maps /sdcard to the selected folder, or ~/USB when MTP shares the home directory. Use one file at
-a time with a new name, up to 1 GiB per upload. The shell starts in the
-shared folder. Use relative paths there. This implementation handles one
-active ADB stream. Use one terminal or transfer at a time.
+The ADB shell starts in `/sdcard`. Each computer key has a separate
+persistent directory for each tablet account. The old `~/USB` folder and
+MTP files stay where they are. Revoking trust stops access and keeps
+the data. Trusting the same key again restores access. Use one file at
+a time with a new name, up to 1 GiB per upload through `adb push`.
 
+The shell has a temporary home and limited system information. Desktop
+screen capture, recording, system logs and desktop service queries are
+unavailable. Port forwarding uses a private loopback network. The desktop
+and its network connections are outside that network.
 
 Run `adb shell` for an interactive terminal. With a shell_v2 client the
 terminal follows window size changes and passes through ANSI colors.

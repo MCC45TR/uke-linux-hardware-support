@@ -1,0 +1,662 @@
+diff --git a/src/bin/uke-usb-session/adb.rs b/src/bin/uke-usb-session/adb.rs
+index 025be3f3..8d7340ff 100644
+--- a/src/bin/uke-usb-session/adb.rs
++++ b/src/bin/uke-usb-session/adb.rs
+@@ -74,6 +74,8 @@ mod tests {
+ }
+ 
+ use super::{check, denied};
++#[path = "adb_isolation.rs"]
++mod isolation;
+ #[path = "reverse.rs"]
+ mod reverse;
+ #[path = "adb_shell.rs"]
+@@ -252,20 +254,20 @@ impl<R: Read, W: Write> Link<R, W> {
+     fn reply(&mut self, op: &[u8; 4], p: &[u8]) -> io::Result<()> {
+         self.send(op, self.local, self.remote, p)
+     }
+-    fn auth(&mut self, ipc: &UnixDatagram, keys: &[Key]) -> io::Result<()> {
++    fn auth(&mut self, ipc: &UnixDatagram, keys: &[Key]) -> io::Result<Key> {
+         let hello = packet(&mut self.input)?;
+         check(hello.cmd == *b"CNXN" && hello.a >= 0x01000000 && hello.b >= MAX as u32)?;
+         let mut signatures = vec![];
+         let mut token = [0; 20];
+         check(unsafe { getrandom(token.as_mut_ptr(), 20, 0) } == 20)?;
+-        loop {
++        let peer = loop {
+             self.send(b"AUTH", 1, 0, &token)?;
+             let p = packet(&mut self.input)?;
+             check(p.cmd == *b"AUTH" && p.b == 0)?;
+             match p.a {
+                 2 if p.data.len() == 256 && signatures.len() < 16 => {
+-                    if keys.iter().any(|k| verified(k, &token, &p.data)) {
+-                        break;
++                    if let Some(key) = keys.iter().find(|k| verified(k, &token, &p.data)) {
++                        break *key;
+                     }
+                     signatures.push(p.data);
+                 }
+@@ -275,11 +277,11 @@ impl<R: Read, W: Write> Link<R, W> {
+                     check(signatures.iter().any(|sig| verified(&k, &token, sig)))?;
+                     ipc.send(&k)?;
+                     consent(ipc)?;
+-                    break;
++                    break k;
+                 }
+                 _ => return Err(denied()),
+             }
+-        }
++        };
+         ipc.send(b"A")?;
+         let state = "device";
+         let name = product();
+@@ -289,7 +291,8 @@ impl<R: Read, W: Write> Link<R, W> {
+             MAX as u32,
+             format!("{state}::ro.product.name=uke;ro.product.model={name};ro.product.device=uke;features=shell_v2;\0")
+                 .as_bytes(),
+-        )
++        )?;
++        Ok(peer)
+     }
+     fn pump(&mut self, ack: bool) -> io::Result<()> {
+         while !self.closed {
+@@ -493,14 +496,18 @@ fn port(text: &str) -> io::Result<u16> {
+ }
+ fn command_line(cmd: &str) -> String {
+     match cmd.trim() {
+-        "logcat" | "exec logcat" => "exec /usr/bin/journalctl --user -f -n 100 --no-pager",
+-        "dumpsys" => "exec /usr/bin/ukectl usb status --json",
+-        "getprop" => "exec /usr/bin/hostnamectl",
++        "logcat"
++        | "exec logcat"
++        | "dumpsys"
++        | "screencap"
++        | "screencap -p"
++        | "screenrecord"
++        | "screenrecord /sdcard/screen.webm" => {
++            "echo 'Personal session access is disabled for USB debugging.' >&2; exit 126"
++        }
++        "getprop" => "uname -srm",
+         "getprop ro.product.model" => "cat /sys/firmware/uke/product_name",
+         "getprop ro.build.version.release" => "uname -r",
+-        "screencap" | "screencap -p" => r#"d=$(mktemp -d) || exit 1; trap 'rm -f "$d/frame.png"; rmdir "$d"' EXIT; spectacle -b -f -o "$d/frame.png" && cat "$d/frame.png""#,
+-        "screenrecord" => "exec /usr/bin/spectacle -R s",
+-        "screenrecord /sdcard/screen.webm" => r#"test ! -e screen.webm && exec /usr/bin/spectacle -R s -o "$PWD/screen.webm""#,
+         _ => cmd,
+     }
+     .to_owned()
+@@ -532,9 +539,10 @@ impl Link<File, File> {
+             }
+         }
+     }
+-    fn shell(&mut self, cmd: &str) -> io::Result<()> {
++    fn shell(&mut self, home: &File, cmd: &str) -> io::Result<()> {
+         shell_v2::run(
+             self,
++            home,
+             shell_v2::Spec {
+                 command: cmd,
+                 pty: cmd.is_empty(),
+@@ -635,7 +643,8 @@ pub(super) fn run(
+     // bytes would consume a trailing zero packet as the next header.
+     // Also clear the initial IN setting on earlier native profiles.
+     zlp(&link.output, false)?;
+-    link.auth(&ipc, &keys)?;
++    let peer = link.auth(&ipc, &keys)?;
++    let home = isolation::workspace(&home, &peer)?;
+     link.input = pollable_input(link.input)?;
+     let mut reverse = reverse::Reverse::default();
+     loop {
+@@ -685,9 +694,9 @@ pub(super) fn run(
+             ipc.send(&[b'!', kind])?;
+             link.write(b"Confirm restart on the tablet.\n")
+         } else if let Some(spec) = modern {
+-            shell_v2::run(&mut link, spec, true)
++            shell_v2::run(&mut link, &home, spec, true)
+         } else if let Some(command) = shell {
+-            link.shell(command)
++            link.shell(&home, command)
+         } else if let Some(port) = tcp {
+             let Ok(stream) = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
+             else {
+@@ -763,7 +772,9 @@ mod rx_tests {
+     fn rejects_unaligned_repeated_and_mid_header_zlps() {
+         for (len, header_bytes, zeroes) in [(63, 0, 1), (65, 0, 1), (64, 0, 2), (512, 12, 1)] {
+             let (host, source) = UnixDatagram::pair().unwrap();
+-            source.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
++            source
++                .set_read_timeout(Some(Duration::from_secs(2)))
++                .unwrap();
+             let payload = vec![3; len];
+             let frame = wire(*b"WRTE", 1, 2, &payload).unwrap();
+             let close = wire(*b"CLSE", 1, 2, &[]).unwrap();
+@@ -794,7 +805,7 @@ mod rx_tests {
+             closed: false,
+             buffer: vec![],
+         };
+-        let child = std::thread::spawn(move || link.shell("uname -r"));
++        let child = std::thread::spawn(move || shell_v2::test_uname(&mut link));
+         let response = packet(&mut host).unwrap();
+         assert_eq!(response.cmd, *b"WRTE");
+         assert_eq!(
+diff --git a/src/bin/uke-usb-session/adb_isolation.rs b/src/bin/uke-usb-session/adb_isolation.rs
+new file mode 100644
+index 00000000..8cc95835
+--- /dev/null
++++ b/src/bin/uke-usb-session/adb_isolation.rs
+@@ -0,0 +1,210 @@
++// SPDX-License-Identifier: MIT
++// The broker creates a private per-seat directory. Only the verified peer's
++// child directory is ever passed into a command's mount namespace.
++use super::*;
++use std::os::unix::process::CommandExt;
++use std::process::Command;
++
++pub(super) fn workspace(parent: &File, key: &Key) -> io::Result<File> {
++    let id = fingerprint(key);
++    let name = std::ffi::CString::new(id.as_str()).map_err(|_| denied())?;
++    if unsafe { libc::mkdirat(parent.as_raw_fd(), name.as_ptr(), 0o700) } < 0 {
++        let err = io::Error::last_os_error();
++        if err.kind() != io::ErrorKind::AlreadyExists {
++            return Err(err);
++        }
++    }
++    let dir = relative(parent, &id, libc::O_DIRECTORY | libc::O_RDONLY)?;
++    let meta = dir.metadata()?;
++    check(
++        meta.uid() == unsafe { libc::geteuid() }
++            && meta.dev() == parent.metadata()?.dev()
++            && meta.mode() & 0o077 == 0,
++    )?;
++    Ok(dir)
++}
++
++// The worker already owns a new network namespace with only loopback. This
++// lets forward and reverse operate without reaching the tablet's services.
++// All paths below are fixed except the already pinned transfer directory.
++// Never retry with a host shell after an isolation or namespace failure.
++pub(super) fn command(dir: &File, term: Option<&str>, command: &str) -> Command {
++    let mut proc = Command::new("/usr/bin/bwrap");
++    let fd = dir.as_raw_fd();
++    proc.current_dir("/").env_clear().args([
++        "--unshare-user",
++        "--uid",
++        "2000",
++        "--gid",
++        "2000",
++        "--disable-userns",
++        "--unshare-pid",
++        "--unshare-ipc",
++        "--unshare-uts",
++        "--die-with-parent",
++        "--cap-drop",
++        "ALL",
++        "--clearenv",
++        "--setenv",
++        "HOME",
++        "/home/adb",
++        "--setenv",
++        "USER",
++        "uke-adb",
++        "--setenv",
++        "LOGNAME",
++        "uke-adb",
++        "--setenv",
++        "LANG",
++        "C.UTF-8",
++        "--setenv",
++        "SHELL",
++        "/usr/bin/bash",
++        "--setenv",
++        "PATH",
++        "/usr/bin",
++        "--ro-bind",
++        "/usr",
++        "/usr",
++        "--size",
++        "67108864",
++        "--tmpfs",
++        "/usr/local",
++        "--symlink",
++        "usr/bin",
++        "/bin",
++        "--symlink",
++        "usr/bin",
++        "/sbin",
++        "--symlink",
++        "usr/lib",
++        "/lib",
++        "--symlink",
++        "usr/lib64",
++        "/lib64",
++        "--dev",
++        "/dev",
++        "--size",
++        "67108864",
++        "--tmpfs",
++        "/tmp",
++        "--size",
++        "67108864",
++        "--tmpfs",
++        "/run",
++        "--dir",
++        "/home/adb",
++        "--dir",
++        "/etc",
++        "--dir",
++        "/proc",
++        "--dir",
++        "/sys",
++        "--ro-bind",
++        "/etc/os-release",
++        "/etc/os-release",
++    ]);
++    // No host procfs, process handles, account databases, bus or device nodes.
++    for path in [
++        "/proc/cpuinfo",
++        "/proc/meminfo",
++        "/proc/uptime",
++        "/proc/stat",
++        "/proc/sys/kernel/osrelease",
++        "/sys/firmware/uke/product_name",
++    ] {
++        proc.args(["--ro-bind-try", path, path]);
++    }
++    proc.arg("--bind-fd")
++        .arg(fd.to_string())
++        .args(["/sdcard", "--chdir", "/sdcard"]);
++    if let Some(term) = term {
++        proc.args([
++            "--setenv",
++            "TERM",
++            term,
++            "--setenv",
++            "COLORTERM",
++            "truecolor",
++        ]);
++    }
++    proc.args(["--", "/usr/bin/bash", "--noprofile", "--norc"]);
++    if command.is_empty() {
++        if term.is_some() {
++            proc.arg("-i");
++        }
++    } else {
++        proc.arg("-c").arg(command_line(command));
++    }
++    // Only the short-lived exec child inherits this directory. bwrap consumes
++    // the fd before starting bash. The worker's other descriptors stay CLOEXEC.
++    unsafe {
++        proc.pre_exec(move || check(libc::fcntl(fd, libc::F_SETFD, 0) == 0));
++    }
++    proc
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::fs;
++    #[test]
++    fn per_peer_storage_is_stable_and_private() {
++        let root = std::env::temp_dir().join(format!("uke-adb-private-{}", std::process::id()));
++        fs::create_dir(&root).unwrap();
++        let parent = File::open(&root).unwrap();
++        let alice = [4; 524];
++        let bob = [5; 524];
++        let a = workspace(&parent, &alice).unwrap();
++        let b = workspace(&parent, &bob).unwrap();
++        assert_ne!(a.metadata().unwrap().ino(), b.metadata().unwrap().ino());
++        assert_eq!(
++            a.metadata().unwrap().ino(),
++            workspace(&parent, &alice)
++                .unwrap()
++                .metadata()
++                .unwrap()
++                .ino()
++        );
++        relative(&a, "sample", libc::O_CREAT | libc::O_EXCL | libc::O_WRONLY).unwrap();
++        assert!(regular(&b, "sample").is_err());
++        let c = [6; 524];
++        std::os::unix::fs::symlink(root.join(fingerprint(&alice)), root.join(fingerprint(&c)))
++            .unwrap();
++        assert!(workspace(&parent, &c).is_err());
++        fs::remove_dir_all(root).unwrap();
++    }
++    #[test]
++    fn shell_always_uses_same_boundary() {
++        let fd = File::open(".").unwrap();
++        for (term, cmd) in [
++            (Some("xterm-256color"), ""),
++            (None, "uname -r"),
++            (Some("linux"), "pwd"),
++        ] {
++            let c = command(&fd, term, cmd);
++            assert_eq!(c.get_program(), "/usr/bin/bwrap");
++            let args = c
++                .get_args()
++                .map(|s| s.to_str().unwrap())
++                .collect::<Vec<_>>();
++            for flag in [
++                "--clearenv",
++                "--unshare-user",
++                "--unshare-pid",
++                "--unshare-ipc",
++                "--disable-userns",
++                "--die-with-parent",
++                "--bind-fd",
++                "--noprofile",
++                "--norc",
++            ] {
++                assert!(args.contains(&flag));
++            }
++            assert!(!args.iter().any(|s| s.starts_with("/run/user")
++                || s.contains("DBUS_SESSION")
++                || s.contains("WAYLAND_DISPLAY")));
++            assert_eq!(args.iter().filter(|a| **a == "--bind-fd").count(), 1);
++        }
++    }
++}
+diff --git a/src/bin/uke-usb-session/adb_shell.rs b/src/bin/uke-usb-session/adb_shell.rs
+index e9c3543b..129f759f 100644
+--- a/src/bin/uke-usb-session/adb_shell.rs
++++ b/src/bin/uke-usb-session/adb_shell.rs
+@@ -192,19 +192,31 @@ fn frame(link: &mut Link<File, File>, id: u8, data: &[u8]) -> io::Result<()> {
+     link.write(&buf)
+ }
+ 
+-pub(super) fn run(link: &mut Link<File, File>, spec: Spec<'_>, v2: bool) -> io::Result<()> {
+-    let pty = spec.pty;
+-    let mut proc = if spec.command.is_empty() {
+-        let mut cmd = Command::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()));
+-        if pty {
+-            cmd.arg("-i");
+-        }
+-        cmd
+-    } else {
+-        let mut cmd = Command::new("/bin/sh");
+-        cmd.arg("-c").arg(command_line(spec.command));
+-        cmd
+-    };
++pub(super) fn run(
++    link: &mut Link<File, File>,
++    home: &File,
++    spec: Spec<'_>,
++    v2: bool,
++) -> io::Result<()> {
++    let proc = isolation::command(home, spec.pty.then_some(spec.term), spec.command);
++    relay_process(link, proc, spec.pty, v2)
++}
++
++// The transport test also runs on builders that prohibit nested namespaces.
++// The desktop integration test exercises the actual sandbox with a real client.
++#[cfg(test)]
++pub(super) fn test_uname(link: &mut Link<File, File>) -> io::Result<()> {
++    let mut cmd = Command::new("/usr/bin/uname");
++    cmd.arg("-r");
++    relay_process(link, cmd, false, false)
++}
++
++fn relay_process(
++    link: &mut Link<File, File>,
++    mut proc: Command,
++    pty: bool,
++    v2: bool,
++) -> io::Result<()> {
+     let (output, stdout) = if pty { pty_pair()? } else { pipe_pair()? };
+     let (input, stdin) = if pty {
+         (output.try_clone()?, stdout.try_clone()?)
+@@ -218,9 +230,6 @@ pub(super) fn run(link: &mut Link<File, File>, spec: Spec<'_>, v2: bool) -> io::
+         (None, stdout.try_clone()?)
+     };
+     proc.stdin(stdin).stdout(stdout).stderr(stderr);
+-    if pty {
+-        proc.env("TERM", spec.term).env("COLORTERM", "truecolor");
+-    }
+     unsafe {
+         proc.pre_exec(move || {
+             if pty {
+diff --git a/src/bin/uke-usb-session/gadget.rs b/src/bin/uke-usb-session/gadget.rs
+index 79676f96..8cbcfddf 100644
+--- a/src/bin/uke-usb-session/gadget.rs
++++ b/src/bin/uke-usb-session/gadget.rs
+@@ -84,8 +84,79 @@ fn user_file(seat: &Seat, part: &str, dir: bool) -> Result<File> {
+     Ok(f)
+ }
+ 
++// One non-login service identity, never a desktop user or a privileged group.
++// The peer directory is below root-only parents and cannot be swapped by the
++// login account. Its children are selected only after ADB authentication.
++fn adb_identity(record: &str) -> Result<(u32, u32)> {
++    let f: Vec<_> = record.split(':').collect();
++    ensure(
++        f.len() == 7
++            && f[0] == "uke-adb"
++            && f[5] == "/nonexistent"
++            && matches!(f[6], "/usr/sbin/nologin" | "/sbin/nologin"),
++        "Invalid USB debugging account",
++    )?;
++    let uid = f[2].parse::<u32>()?;
++    let gid = f[3].parse::<u32>()?;
++    ensure(
++        (1..1000).contains(&uid) && (1..1000).contains(&gid),
++        "Expected a system account for USB debugging",
++    )?;
++    Ok((uid, gid))
++}
++
++fn adb_storage(seat: &Seat) -> Result<(File, u32, u32)> {
++    let (uid, gid) = adb_identity(&output("/usr/bin/getent", &["passwd", "uke-adb"])?)?;
++    ensure(
++        uid != seat.uid && gid != seat.gid,
++        "USB debugging needs a separate account",
++    )?;
++    let path = seat.path().join("adb");
++    let fresh = match fs::create_dir(&path) {
++        Ok(()) => true,
++        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
++        Err(e) => return Err(e.into()),
++    };
++    let dir = OpenOptions::new()
++        .read(true)
++        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
++        .open(&path)?;
++    if fresh {
++        check(unsafe { libc::fchown(dir.as_raw_fd(), uid, gid) } == 0)?;
++    }
++    let meta = dir.metadata()?;
++    ensure(
++        meta.uid() == uid && meta.gid() == gid && meta.mode() & 0o7777 == 0o700,
++        "Unsafe USB debugging directory",
++    )?;
++    Ok((dir, uid, gid))
++}
++
++#[cfg(test)]
++mod account_tests {
++    use super::*;
++    #[test]
++    fn only_non_login_system_account() {
++        let valid = "uke-adb:x:912:914:ADB:/nonexistent:/usr/sbin/nologin";
++        assert_eq!(adb_identity(valid).unwrap(), (912, 914));
++        for bad in ["", "root:x:0:0::/:/bin/bash", "uke-adb:x:1:2"] {
++            assert!(adb_identity(bad).is_err());
++        }
++        for (from, to) in [
++            ("912", "0"),
++            ("914", "0"),
++            ("912", "1000"),
++            ("914", "1000"),
++            ("nologin", "bash"),
++            ("/nonexistent", "/home/user"),
++        ] {
++            assert!(adb_identity(&valid.replace(from, to)).is_err());
++        }
++    }
++}
++
+ fn worker(
+-    seat: &Seat,
++    identity: (u32, u32),
+     adb_mode: bool,
+     ptp: bool,
+     ep: File,
+@@ -125,6 +196,12 @@ fn worker(
+             }
+         }
+     }
++    if adb_mode {
++        // The transport, shell and both TCP tunnel directions share only
++        // this session's loopback. Never fall back to the host network.
++        check(unsafe { libc::unshare(libc::CLONE_NEWNET) } == 0)?;
++        output("/usr/bin/ip", &["link", "set", "lo", "up"])?;
++    }
+     unsafe {
+         let mut mask = std::mem::zeroed::<libc::sigset_t>();
+         libc::sigemptyset(&mut mask);
+@@ -135,8 +212,8 @@ fn worker(
+         }
+         check(
+             libc::setgroups(0, std::ptr::null()) == 0
+-                && libc::setgid(seat.gid) == 0
+-                && libc::setuid(seat.uid) == 0,
++                && libc::setgid(identity.1) == 0
++                && libc::setuid(identity.0) == 0,
+         )?;
+         check(
+             libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0
+@@ -148,32 +225,11 @@ fn worker(
+         for (name, _) in std::env::vars_os() {
+             std::env::remove_var(name)
+         }
+-        std::env::set_var("PATH", "/usr/bin:/bin");
+-        std::env::set_var("HOME", &seat.home);
+-        std::env::set_var("USER", &seat.user);
+-        std::env::set_var("LANG", "C.UTF-8");
+-        let displays: Vec<_> = fs::read_dir(format!("/run/user/{}", seat.uid))?
+-            .flatten()
+-            .filter_map(|e| {
+-                use std::os::unix::fs::FileTypeExt;
+-                let n = e.file_name().into_string().ok()?;
+-                let m = e.metadata().ok()?;
+-                (m.uid() == seat.uid
+-                    && m.file_type().is_socket()
+-                    && n.strip_prefix("wayland-")?.parse::<u16>().is_ok())
+-                .then_some(n)
+-            })
+-            .collect();
+-        if let [display] = displays.as_slice() {
+-            std::env::set_var("WAYLAND_DISPLAY", display);
+-        }
+-
+-        std::env::set_var("SHELL", &seat.shell);
+-        std::env::set_var("XDG_RUNTIME_DIR", format!("/run/user/{}", seat.uid));
+-        std::env::set_var(
+-            "DBUS_SESSION_BUS_ADDRESS",
+-            format!("unix:path=/run/user/{}/bus", seat.uid),
+-        );
++        // Files and commands must never fall back to a desktop session.
++        ensure(
++            unsafe { libc::geteuid() } == identity.0 && identity.0 != 0,
++            "USB debugging privilege drop failed",
++        )?;
+     }
+     channel.send(b"R")?;
+     if adb_mode {
+@@ -223,22 +279,24 @@ impl Live {
+             .write(true)
+             .open(dir.join("ep0"))?;
+         native_profile::Profile::select(kind, self.profile.has("ptp"))?.install(&mut ep)?;
+-        let folder = if !adb_mode && share == "~" {
++        let (folder, uid, gid) = if adb_mode {
++            adb_storage(seat)?
++        } else if share == "~" {
+             let home = OpenOptions::new()
+                 .read(true)
+                 .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+                 .open(&seat.home)?;
+             ensure(home.metadata()?.uid() == seat.uid, "Unexpected home owner")?;
+-            home
++            (home, seat.uid, seat.gid)
+         } else {
+-            user_file(seat, if share == "~" { "USB" } else { share }, true)?
++            (user_file(seat, share, true)?, seat.uid, seat.gid)
+         };
+         let (parent, child) = UnixDatagram::pair()?;
+         parent.set_read_timeout(Some(Duration::from_secs(3)))?;
+         let pid = unsafe { libc::fork() };
+         if pid == 0 {
+             let ok = worker(
+-                seat,
++                (uid, gid),
+                 adb_mode,
+                 self.profile.has("ptp"),
+                 ep,
+diff --git a/src/bin/uke-usb-session/main.rs b/src/bin/uke-usb-session/main.rs
+index 4b6e6c4d..a25e2244 100644
+--- a/src/bin/uke-usb-session/main.rs
++++ b/src/bin/uke-usb-session/main.rs
+@@ -86,7 +86,7 @@ fn execute() -> Result<()> {
+     if args == ["capabilities"] {
+         println!(
+             "{}",
+-            json!({"functions":MODES.iter().map(|v|v.0).collect::<Vec<_>>(),"max_functions":4,"wireless_adb":false,"requires":"single_connection","session_access":true,"lock_policy":["continue","pause"],"availability":"validated on bind"})
++            json!({"functions":MODES.iter().map(|v|v.0).collect::<Vec<_>>(),"max_functions":4,"wireless_adb":false,"adb_isolated":true,"requires":"single_connection","session_access":true,"lock_policy":["continue","pause"],"availability":"validated on bind"})
+         );
+         return Ok(());
+     }
+diff --git a/src/bin/uke-usb-session/manager.rs b/src/bin/uke-usb-session/manager.rs
+index 6c0ca6a4..a310d157 100644
+--- a/src/bin/uke-usb-session/manager.rs
++++ b/src/bin/uke-usb-session/manager.rs
+@@ -114,7 +114,7 @@ impl Seat {
+     pub fn current(&self) -> bool {
+         Self::get().is_ok_and(|s| self.same(&s) && !s.locked && allowed())
+     }
+-    fn path(&self) -> PathBuf {
++    pub(super) fn path(&self) -> PathBuf {
+         Path::new(DATA).join(self.uid.to_string())
+     }
+     fn settings(&self) -> Result<Value> {
+@@ -607,7 +607,7 @@ impl Session {
+         }
+         Ok(
+             json!({"mode":self.live.as_ref().map_or("charge".into(),|l|l.profile.name()),"profile":prefs,
+-        "attached":s.partner.1!=0,"permitted":allowed(),"files_unlocked":self.files,"adb_authenticated":self.authenticated,
++        "attached":s.partner.1!=0,"permitted":allowed(),"files_unlocked":self.files,"adb_authenticated":self.authenticated,"adb_isolated":true,
+         "restart":self.reboot,"challenge":self.prompt(),"pending":self.pending.as_ref().map(adb::fingerprint),"trusted":s.keys()?.iter().map(adb::fingerprint).collect::<Vec<_>>(),
+         "gadget":self.live.as_ref().map(|_|"uke_session"),"video":self.live.as_ref().and_then(|l|l.video.clone()),"network":self.live.as_ref().and_then(|l|l.interface.clone()),"speed":read("/sys/class/udc/a600000.ssusb/current_speed").ok()}),
+         )
+diff --git a/src/bin/uke-usb-session/trust.rs b/src/bin/uke-usb-session/trust.rs
+index d647f7cf..9df94010 100644
+--- a/src/bin/uke-usb-session/trust.rs
++++ b/src/bin/uke-usb-session/trust.rs
+@@ -26,9 +26,9 @@ fn labels(hash: &str, tr: bool) -> Option<(&'static str, &'static str, &'static
+         .collect::<Vec<_>>()
+         .join("\n");
+     Some(if tr {
+-        ("USB hata ayıklama","Güven","Reddet",format!("Bu bilgisayara güveniyor musunuz?\n\nRSA anahtarının SHA-256 parmak izi\n{digest}\n\nParmak izini bilgisayarla karşılaştırın. Güvendiğiniz bilgisayar, ADB açıkken sonraki bağlantılarda da hesabınızla komut çalıştırabilir."))
++        ("USB hata ayıklama","Güven","Reddet",format!("Bu bilgisayara güveniyor musunuz?\n\nRSA anahtarının SHA-256 parmak izi\n{digest}\n\nParmak izini bilgisayarla karşılaştırın. Güvendiğiniz bilgisayar ADB açıkken yalıtılmış bir kabukta komut çalıştırabilir. Kişisel dosyalarınız ve masaüstü oturumunuz paylaşılmaz. Bu izin sonraki bağlantılarda da geçerlidir."))
+     } else {
+-        ("USB debugging","Trust","Deny",format!("Trust this computer?\n\nRSA key fingerprint (SHA-256)\n{digest}\n\nCompare the fingerprint with the computer. When ADB is enabled, this computer can run commands as you on future connections too."))
++        ("USB debugging","Trust","Deny",format!("Trust this computer?\n\nRSA key fingerprint (SHA-256)\n{digest}\n\nCompare the fingerprint with the computer. When ADB is on, this computer can run commands in an isolated shell on this and future connections. Personal files and desktop services stay private."))
+     })
+ }
+ struct Dialog {
+@@ -50,6 +50,10 @@ fn show() -> Option<Dialog> {
+         return None;
+     }
+     let state = request(vec!["mode".into()]).ok()?;
++    // A newly installed monitor can briefly see the previous broker.
++    if state["adb_isolated"].as_bool() != Some(true) {
++        return None;
++    }
+     let hash = state["pending"].as_str()?.to_owned();
+     let challenge = state["challenge"].as_str()?.to_owned();
+     if challenge.len() != 36 || !state["attached"].as_bool()? || !state["permitted"].as_bool()? {
+diff --git a/src/bin/uke-usb-session/uke-adb.sysusers b/src/bin/uke-usb-session/uke-adb.sysusers
+new file mode 100644
+index 00000000..f91d07c9
+--- /dev/null
++++ b/src/bin/uke-usb-session/uke-adb.sysusers
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: MIT
++u uke-adb - "Uke wired debugging" /nonexistent /usr/sbin/nologin

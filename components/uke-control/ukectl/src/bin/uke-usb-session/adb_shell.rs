@@ -192,19 +192,31 @@ fn frame(link: &mut Link<File, File>, id: u8, data: &[u8]) -> io::Result<()> {
     link.write(&buf)
 }
 
-pub(super) fn run(link: &mut Link<File, File>, spec: Spec<'_>, v2: bool) -> io::Result<()> {
-    let pty = spec.pty;
-    let mut proc = if spec.command.is_empty() {
-        let mut cmd = Command::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()));
-        if pty {
-            cmd.arg("-i");
-        }
-        cmd
-    } else {
-        let mut cmd = Command::new("/bin/sh");
-        cmd.arg("-c").arg(command_line(spec.command));
-        cmd
-    };
+pub(super) fn run(
+    link: &mut Link<File, File>,
+    home: &File,
+    spec: Spec<'_>,
+    v2: bool,
+) -> io::Result<()> {
+    let proc = isolation::command(home, spec.pty.then_some(spec.term), spec.command);
+    relay_process(link, proc, spec.pty, v2)
+}
+
+// The transport test also runs on builders that prohibit nested namespaces.
+// The desktop integration test exercises the actual sandbox with a real client.
+#[cfg(test)]
+pub(super) fn test_uname(link: &mut Link<File, File>) -> io::Result<()> {
+    let mut cmd = Command::new("/usr/bin/uname");
+    cmd.arg("-r");
+    relay_process(link, cmd, false, false)
+}
+
+fn relay_process(
+    link: &mut Link<File, File>,
+    mut proc: Command,
+    pty: bool,
+    v2: bool,
+) -> io::Result<()> {
     let (output, stdout) = if pty { pty_pair()? } else { pipe_pair()? };
     let (input, stdin) = if pty {
         (output.try_clone()?, stdout.try_clone()?)
@@ -218,9 +230,6 @@ pub(super) fn run(link: &mut Link<File, File>, spec: Spec<'_>, v2: bool) -> io::
         (None, stdout.try_clone()?)
     };
     proc.stdin(stdin).stdout(stdout).stderr(stderr);
-    if pty {
-        proc.env("TERM", spec.term).env("COLORTERM", "truecolor");
-    }
     unsafe {
         proc.pre_exec(move || {
             if pty {

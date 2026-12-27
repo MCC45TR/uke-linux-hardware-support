@@ -114,7 +114,7 @@ impl Seat {
     pub fn current(&self) -> bool {
         Self::get().is_ok_and(|s| self.same(&s) && !s.locked && allowed())
     }
-    fn path(&self) -> PathBuf {
+    pub(super) fn path(&self) -> PathBuf {
         Path::new(DATA).join(self.uid.to_string())
     }
     fn settings(&self) -> Result<Value> {
@@ -607,7 +607,7 @@ impl Session {
         }
         Ok(
             json!({"mode":self.live.as_ref().map_or("charge".into(),|l|l.profile.name()),"profile":prefs,
-        "attached":s.partner.1!=0,"permitted":allowed(),"files_unlocked":self.files,"adb_authenticated":self.authenticated,
+        "attached":s.partner.1!=0,"permitted":allowed(),"files_unlocked":self.files,"adb_authenticated":self.authenticated,"adb_isolated":true,
         "restart":self.reboot,"challenge":self.prompt(),"pending":self.pending.as_ref().map(adb::fingerprint),"trusted":s.keys()?.iter().map(adb::fingerprint).collect::<Vec<_>>(),
         "gadget":self.live.as_ref().map(|_|"uke_session"),"video":self.live.as_ref().and_then(|l|l.video.clone()),"network":self.live.as_ref().and_then(|l|l.interface.clone()),"speed":read("/sys/class/udc/a600000.ssusb/current_speed").ok()}),
         )

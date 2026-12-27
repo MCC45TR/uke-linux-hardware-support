@@ -1,0 +1,73 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -26,5 +26,5 @@
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.128.0
++%global uke_control_version 3.129.0
+ Name: uke-control
+ Version: %{uke_control_version}
+@@ -59,4 +59,6 @@
+ Requires: policycoreutils
+ Requires: polkit selinux-policy-targeted
++Requires: bubblewrap >= 0.11.0
++Requires: iproute
+ Requires: kmod
+ Requires: dialog e2fsprogs device-mapper dosfstools
+@@ -718,4 +720,5 @@
+ Source10003: health.patch
+ Source10004: mobile.patch
++Source10005: adb-isolation.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+@@ -1765,4 +1768,5 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10003})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10004})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10005})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+@@ -2675,4 +2679,5 @@
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-speaker-discovery %{buildroot}%{_libexecdir}/uke-control/uke-speaker-discovery
+ usb_src=%{_builddir}/ukectl/src/bin/uke-usb-session
++install -Dm644 "$usb_src/uke-adb.sysusers" %{buildroot}%{_sysusersdir}/uke-adb.conf
+ install -Dm644 "$usb_src/uke-usb-session.desktop" %{buildroot}/etc/xdg/autostart/uke-usb-session.desktop
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-usb-session %{buildroot}%{_libexecdir}/uke-control/usb-session
+@@ -2696,5 +2701,5 @@
+ (cd %{_builddir}/ukectl && cargo test --offline --target-dir target --lib restart::tests::)
+ (cd %{_builddir}/ukectl && cargo test --offline --target-dir target --bin uke-usb-session)
+-LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_libexecdir}/uke-control/usb-session capabilities | jq -e '.wireless_adb == false and (.functions | index("mtp") != null and index("adb") != null)'
++LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_libexecdir}/uke-control/usb-session capabilities | jq -e '.adb_isolated == true and .wireless_adb == false and (.functions | index("mtp") != null and index("adb") != null)'
+ echo "728ca6755f21362102ad56010300ffa7cfd53ce3057ec9a3159f4cff12b4a710  %{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua" | sha256sum --strict -c -
+ lua -e 'assert(loadfile("%{buildroot}%{_datadir}/wireplumber/scripts/uke-speaker.lua"))'
+@@ -3931,4 +3936,5 @@
+ 
+ %post -n uke-control
++/usr/bin/systemd-sysusers %{_sysusersdir}/uke-adb.conf || exit 1
+ %systemd_post uke-usb-session.socket
+ %systemd_post uke-touchpad.socket
+@@ -4027,4 +4033,9 @@
+ %posttrans -n uke-control
+ if test -d /run/systemd/system && test -d /sys/firmware/uke; then
++    # Close any pre-isolation broker once, also on upgrades that skip releases.
++    if ! test -e /var/lib/uke-control/usb-adb-isolation-v1; then
++        systemctl try-restart uke-usb-session.service || exit 1
++        install -Dm0600 /dev/null /var/lib/uke-control/usb-adb-isolation-v1 || exit 1
++    fi
+     if ! test -e /var/lib/uke-control/usb-session-preset && systemctl preset uke-usb-session.socket; then
+         touch /var/lib/uke-control/usb-session-preset || :
+@@ -6016,4 +6027,5 @@
+ %{_libexecdir}/uke-control/usb-session
+ %{_datadir}/polkit-1/actions/org.senemos.uke.usb.policy
++%{_sysusersdir}/uke-adb.conf
+ %{_unitdir}/uke-usb-session.socket
+ %config(noreplace) /etc/xdg/autostart/uke-usb-session.desktop
+@@ -6167,4 +6179,9 @@
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.129.0-1
++- Isolate wired debugging from login accounts and desktop services.
++- Keep a separate transfer folder for each authenticated computer.
++- Preserve lock preferences, MTP sharing and terminal colors.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.128.0-1
+ - Read the native charge counter, sleep, memory pressure and thermal headroom on demand.
