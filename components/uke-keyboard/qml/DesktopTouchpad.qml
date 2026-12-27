@@ -150,7 +150,8 @@ Item {
                     holdDrag.stop()
                     edgeFrame.stop()
                     dragRelease.stop()
-                    touchpad.nativePanel.cancelDesktopTouch()
+                    // Loader can hide the pad before applying its initial properties.
+                    touchpad.nativePanel?.cancelDesktopTouch()
                 }
 
                 function updatePad() {

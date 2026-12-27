@@ -9,5 +9,7 @@ for file in *.qml *.js; do
         touch -d "@$SOURCE_DATE_EPOCH" "$file"
     fi
     "$compiler" --only-bytecode "$file" -o "${file}c"
+    # Qt can also emit compiler diagnostics. They are not runtime inputs.
+    rm -f -- "${file}c.aotstats"
     chmod 0644 "${file}c"
 done

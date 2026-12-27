@@ -18,7 +18,9 @@ namespace uke {
 
 // Keep rapidly changing key and suggestion labels out of the shared
 // distance-field glyph atlas. Set the default before loading the QML scene.
-inline void useNativeKeyText() {
+inline void configureKeyRendering(bool raster) {
+    if (raster)
+        QQuickWindow::setSceneGraphBackend(QStringLiteral("software"));
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 }
 

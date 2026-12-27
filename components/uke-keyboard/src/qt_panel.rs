@@ -77,7 +77,7 @@ mod ffi {
         fn clipboardImageIds(path: &QString, statement: &QString) -> QStringList;
         include!("qt_key_contact.h");
         #[namespace = "uke"]
-        fn useNativeKeyText();
+        fn configureKeyRendering(raster: bool);
         #[namespace = "uke"]
         unsafe fn watchKeyContacts(item: *mut QQuickItem);
         include!("qt_lease.h");
@@ -2708,6 +2708,23 @@ pub fn check_panel_renderer() -> Result<(), Box<dyn Error>> {
     })
 }
 
+fn use_raster_panel(greeter: bool, tablet: bool, explicit_backend: bool) -> bool {
+    !explicit_backend && (greeter || !tablet)
+}
+
+#[test]
+fn keep_the_gl_lease_available_and_respect_explicit_renderers() {
+    assert!(!use_raster_panel(false, true, false));
+    assert!(use_raster_panel(true, true, false));
+    assert!(use_raster_panel(false, false, false));
+    assert!(use_raster_panel(true, false, false));
+    for greeter in [false, true] {
+        for tablet in [false, true] {
+            assert!(!use_raster_panel(greeter, tablet, true));
+        }
+    }
+}
+
 pub fn run_panel(qml: &Path) -> Result<i32, Box<dyn Error>> {
     if std::env::var_os("WAYLAND_SOCKET").is_none() {
         return Err("launch this panel as the compositor's input method".into());
@@ -2728,7 +2745,16 @@ pub fn run_panel(qml: &Path) -> Result<i32, Box<dyn Error>> {
     ) {
         return Err("the Qt Wayland platform is required".into());
     }
-    ffi::useNativeKeyText();
+    // The scene graph backend is process-wide. Only user sessions on the
+    // tablet can acquire the DSI lease, which needs OpenGL even after hotplug.
+    let explicit_backend = ["QT_QUICK_BACKEND", "QMLSCENE_DEVICE", "QSG_RHI_BACKEND"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()));
+    ffi::configureKeyRendering(use_raster_panel(
+        *GREETER,
+        crate::static_laptop::session::fitted(),
+        explicit_backend,
+    ));
     let mut engine = QQmlApplicationEngine::new();
     let failed = Arc::new(AtomicBool::new(false));
     let failed_signal = failed.clone();

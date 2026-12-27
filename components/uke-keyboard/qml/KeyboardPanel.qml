@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtCore
-import org.kde.layershell as Shell
 import "LockGeometry.js" as LockGeometry
 import "Preferences.js" as Preferences
 import QtQuick
@@ -273,7 +272,7 @@ Window {
         }
     }
     onKeyboardSelectionChanged: nativePanel.setKeyboardNavigation(keyboardNavigation, keyboardSelection)
-    readonly property FloatingKeyboard floatingWindow: floatingKeyboard.item as FloatingKeyboard
+    readonly property var floatingWindow: floatingKeyboard.item
     readonly property string suggestionLocale: VirtualKeyboardSettings.locale || Qt.locale().name
     readonly property var dockOutput: Qt.application.screens.find(output => output && output.name === dockOutputName)
     readonly property var staticOutput: Qt.application.screens.find(output => output && output.name === staticOutputName)
@@ -1499,8 +1498,24 @@ Window {
         onChosen: index => panel.chooseGlide(index)
     }
 
-    Loader {
+    // A sourceComponent still resolves its entire type tree at startup.
+    // Load the URL and its required bindings together, only while in use.
+    component OptionalSurface: Loader {
+        required property url file
+        required property var initialProperties
+        // An initially active Loader does not emit activeChanged.
+        Component.onCompleted: if (active && !source.toString()) setSource(file, initialProperties())
+        onActiveChanged: {
+            if (active)
+                setSource(file, initialProperties())
+            else
+                source = ""
+        }
+    }
+
+    OptionalSurface {
         id: mirrorPad
+        objectName: "mirror-pad-loader"
         parent: dockSlide
         anchors.top: parent.top
         anchors.left: parent.left
@@ -1509,9 +1524,8 @@ Window {
         height: active ? Math.max(65, Math.min(130, panel.dockHeight * 0.15)) : 0
         active: !panel.staticMode && panel.mirrorTouchpad && !panel.sessionLocked && !panel.floatingOpen && !panel.typingKeyboard
         visible: active
-        sourceComponent: DesktopTouchpad {
-            nativePanel: panel.nativeBridge
-        }
+        file: "DesktopTouchpad.qml"
+        initialProperties: () => ({ nativePanel: panel.nativeBridge })
     }
 
     // The first click must open the popup synchronously. Keep it alive
@@ -1521,14 +1535,21 @@ Window {
         readonly property bool showing: !!item?.visible
         property bool animating: false
         onAnimatingChanged: panel.trackDrawer()
+        property url file
+        property var initialProperties
         function obtain() {
+            if (!active && file.toString())
+                setSource(file, initialProperties())
             active = true
             return item
         }
         function close() { item?.close() }
         function release() {
-            if (!showing)
+            if (!showing) {
                 active = false
+                if (file.toString())
+                    source = ""
+            }
         }
         onLoaded: item.closed.connect(() => Qt.callLater(release))
     }
@@ -1669,7 +1690,7 @@ Window {
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: floatingKeyboard
         active: panel.floatingOpen
         // Defer destroying the window until the shared keyboard has moved home.
@@ -1677,77 +1698,88 @@ Window {
             if (status === Loader.Error)
                 panel.leaveFloating(true)
         }
-        sourceComponent: FloatingKeyboard {
-            privateTyping: panel.privateTyping
-            nativePanel: panel.nativeBridge
-            heightPercent: panel.floatPercent
-            onOptionsRequested: key => keyboardModes.obtain()?.present(key)
-            keyboardScreen: panel.screen
-            onSettingsRequested: panel.showSettings()
-            desktop: panel.desktopFloating
-            touchCorrection: panel.touchCorrection
-            keycaps: panel.desktopKeycaps
-            blurEnabled: panel.blurBackground && !panel.sessionLocked
-            blurOpacity: panel.backgroundOpacity / 100
-            visible: panel.floatingOpen
-            onDockRequested: panel.leaveFloating(true)
-            onSurfaceClosed: Qt.callLater(() => panel.leaveFloating(false))
+        file: "FloatingKeyboard.qml"
+        initialProperties: () => ({
+            nativePanel: panel.nativeBridge,
+            privateTyping: Qt.binding(() => panel.privateTyping),
+            heightPercent: Qt.binding(() => panel.floatPercent),
+            keyboardScreen: Qt.binding(() => panel.screen),
+            desktop: Qt.binding(() => panel.desktopFloating),
+            touchCorrection: Qt.binding(() => panel.touchCorrection),
+            keycaps: Qt.binding(() => panel.desktopKeycaps),
+            blurEnabled: Qt.binding(() => panel.blurBackground && !panel.sessionLocked),
+            blurOpacity: Qt.binding(() => panel.backgroundOpacity / 100),
+            visible: Qt.binding(() => panel.floatingOpen)
+        })
+        onLoaded: {
+            item.optionsRequested.connect(key => keyboardModes.obtain()?.present(key))
+            item.settingsRequested.connect(() => panel.showSettings())
+            item.dockRequested.connect(() => panel.leaveFloating(true))
+            item.surfaceClosed.connect(() => Qt.callLater(() => panel.leaveFloating(false)))
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: staticKeyboard
         objectName: "static-keyboard-loader"
         active: panel.staticOutputName === "lease:DSI-1" && !panel.sessionLocked
         onStatusChanged: if (status === Loader.Error) nativePanel.normalKeyboard()
-        sourceComponent: StaticKeyboard {
-            privateTyping: panel.privateTyping
-            leased: panel.staticOutputName === "lease:DSI-1"
-            tabletScreen: panel.staticOutput ?? null
-            touchLayout: panel.staticTouch
-            letterScale: panel.staticLetterScale
-            preferences: panel
-            onSettingsRequested: panel.showSettings()
-            keyboardFraction: panel.staticPercent / 100
-            clipboardAvailable: panel.clipboardAvailable && !panel.sessionLocked && !panel.privateTyping
-            onClipboardRequested: panel.showClipboard()
-            onShareRequested: percent => panel.setAppearance("staticPercent", percent)
-            onLayoutRequested: panel.setAppearance("staticTouch", !panel.staticTouch)
-            onOptionsRequested: key => keyboardModes.obtain()?.present(key)
-            nativePanel: panel.nativeBridge
-            keycaps: panel.desktopKeycaps
-            blurEnabled: panel.blurBackground
-            blurOpacity: panel.backgroundOpacity / 100
-            onNormalRequested: nativePanel.normalKeyboard()
+        file: "StaticKeyboard.qml"
+        initialProperties: () => ({
+            preferences: panel,
+            nativePanel: panel.nativeBridge,
+            privateTyping: Qt.binding(() => panel.privateTyping),
+            leased: Qt.binding(() => panel.staticOutputName === "lease:DSI-1"),
+            tabletScreen: Qt.binding(() => panel.staticOutput ?? null),
+            touchLayout: Qt.binding(() => panel.staticTouch),
+            letterScale: Qt.binding(() => panel.staticLetterScale),
+            keyboardFraction: Qt.binding(() => panel.staticPercent / 100),
+            clipboardAvailable: Qt.binding(() => panel.clipboardAvailable && !panel.sessionLocked && !panel.privateTyping),
+            keycaps: Qt.binding(() => panel.desktopKeycaps),
+            blurEnabled: Qt.binding(() => panel.blurBackground),
+            blurOpacity: Qt.binding(() => panel.backgroundOpacity / 100)
+        })
+        onLoaded: {
+            item.settingsRequested.connect(() => panel.showSettings())
+            item.clipboardRequested.connect(() => panel.showClipboard())
+            item.shareRequested.connect(percent => panel.setAppearance("staticPercent", percent))
+            item.layoutRequested.connect(() => panel.setAppearance("staticTouch", !panel.staticTouch))
+            item.optionsRequested.connect(key => keyboardModes.obtain()?.present(key))
+            item.normalRequested.connect(() => nativePanel.normalKeyboard())
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: tools
         anchors.fill: parent
         active: panel.typingKeyboard && panel.toolsAllowed && !panel.sessionLocked && !panel.staticMode
-        onLoaded: panel.updateSuggestions()
-        sourceComponent: SuggestionBar {
-            offerPad: panel.staticAvailable
-            onPadRequested: panel.requestStatic()
-            translucentBackground: dockBlur.active
-            onEntryPressed: nativePanel.beginToolKey(emojiOpen ? "" : panel.prefix)
-            onEntryCanceled: nativePanel.cancelKey()
-            onCandidateChosen: index => nativePanel.chooseToolText(suggestions[index])
-            onEmojiChosen: emoji => nativePanel.chooseToolText(emoji)
+        file: "SuggestionBar.qml"
+        initialProperties: () => ({
+            offerPad: Qt.binding(() => panel.staticAvailable),
+            translucentBackground: Qt.binding(() => dockBlur.active)
+        })
+        onLoaded: {
+            const bar = item
+            bar.padRequested.connect(() => panel.requestStatic())
+            bar.entryPressed.connect(() => nativePanel.beginToolKey(bar.emojiOpen ? "" : panel.prefix))
+            bar.entryCanceled.connect(() => nativePanel.cancelKey())
+            bar.candidateChosen.connect(index => nativePanel.chooseToolText(bar.suggestions[index]))
+            bar.emojiChosen.connect(emoji => nativePanel.chooseToolText(emoji))
+            panel.updateSuggestions()
         }
     }
 
     PopupSlot {
         id: languagePicker
-        sourceComponent: LanguagePicker {
-            parent: panel.popupParent
-            onOpened: panel.cancelDictation()
-            onChosen: locale => {
+        file: "LanguagePicker.qml"
+        initialProperties: () => ({ parent: Qt.binding(() => panel.popupParent) })
+        onLoaded: {
+            item.openedChanged.connect(() => { if (item?.opened) panel.cancelDictation() })
+            item.chosen.connect(locale => {
                 VirtualKeyboardSettings.locale = locale
                 if (panel.requestedLocale.length === 0)
                     nativePanel.selectPlasmaLayout(locale)
-            }
+            })
         }
     }
 
@@ -1791,38 +1823,46 @@ Window {
 
     PopupSlot {
         id: clipboardPicker
+        objectName: "clipboard-loader"
         property int request: 0
-        sourceComponent: ClipboardPicker {
-            onAboutToShow: clipboardPicker.animating = true
-            onClosed: clipboardPicker.animating = false
-            parent: panel.popupParent
-            nativePanel: panel.nativeBridge
-            request: clipboardPicker.request
-            expiryMinutes: clipboardSettings.expiryMinutes
-            onExpirySelected: minutes => {
+        file: "ClipboardPicker.qml"
+        initialProperties: () => ({
+            parent: Qt.binding(() => panel.popupParent),
+            nativePanel: panel.nativeBridge,
+            request: Qt.binding(() => clipboardPicker.request),
+            expiryMinutes: Qt.binding(() => clipboardSettings.expiryMinutes),
+            layoutKeys: Qt.binding(() => extras.layoutKeys),
+            keyLayout: Qt.binding(() => keyboard.keyboard.keyboardLayoutLoader.item),
+            localeName: Qt.binding(() => panel.suggestionLocale)
+        })
+        onLoaded: {
+            item.aboutToShow.connect(() => clipboardPicker.animating = true)
+            item.closed.connect(() => clipboardPicker.animating = false)
+            item.openedChanged.connect(() => { if (item?.opened) panel.cancelDictation() })
+            item.expirySelected.connect(minutes => {
                 clipboardSettings.expiryMinutes = minutes
                 clipboardSettings.sync()
                 panel.applyClipboardExpiry()
-            }
-            layoutKeys: extras.layoutKeys
-            keyLayout: keyboard.keyboard.keyboardLayoutLoader.item
-            localeName: panel.suggestionLocale
-            onOpened: panel.cancelDictation()
+            })
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: gamepad
+        objectName: "gamepad-loader"
         active: panel.gamepadActive
-        sourceComponent: GamepadNavigation {
-            inputPanel: panel.inputPanel
-            clipboardPicker: panel.clipboardMenu
-            languagePicker: panel.languageSelector
-            onDismissRequested: panel.hideKeyboard()
-            onClipboardRequested: {
+        file: "GamepadNavigation.qml"
+        initialProperties: () => ({
+            inputPanel: panel.inputPanel,
+            clipboardPicker: Qt.binding(() => panel.clipboardMenu),
+            languagePicker: Qt.binding(() => panel.languageSelector)
+        })
+        onLoaded: {
+            item.dismissRequested.connect(() => panel.hideKeyboard())
+            item.clipboardRequested.connect(() => {
                 if (panel.clipboardAvailable)
                     panel.showClipboard()
-            }
+            })
         }
     }
 

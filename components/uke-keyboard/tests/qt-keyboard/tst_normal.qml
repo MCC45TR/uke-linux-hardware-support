@@ -121,6 +121,39 @@ Item {
             }
         }
 
+        function test_optional_surfaces() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            const pad = findChild(panel.contentItem, "mirror-pad-loader")
+            const nav = findChild(panel.contentItem, "gamepad-loader")
+            const drawer = findChild(panel.contentItem, "clipboard-loader")
+            try {
+                for (let i = 0; i < 2; ++i) {
+                    for (const loader of [pad, nav, drawer]) {
+                        compare(loader.item, null)
+                        compare(loader.source.toString(), "")
+                        compare(loader.sourceComponent, null)
+                    }
+                    bridge.mirrorTouchpadChanged(true)
+                    verify(!!findChild(pad.item, "pc-touchpad"))
+                    bridge.mirrorTouchpadChanged(false)
+                    bridge.gamepadActiveChanged(true)
+                    compare(nav.item.inputPanel, panel.inputPanel)
+                    bridge.clipboardContextChanged(true)
+                    panel.showClipboard()
+                    tryVerify(() => !!drawer.item?.opened)
+                    compare(nav.item.clipboardPicker, drawer.item)
+                    drawer.item.close()
+                    tryCompare(nav.item, "clipboardPicker", null)
+                    bridge.gamepadActiveChanged(false)
+                }
+            } finally {
+                bridge.mirrorTouchpadChanged(false)
+                bridge.clipboardContextChanged(false)
+                bridge.gamepadActiveChanged(false)
+            }
+        }
+
         function test_deferredTools() {
             panel.showAlternativeHints = true
             compare(panel.modeMenu, null)
