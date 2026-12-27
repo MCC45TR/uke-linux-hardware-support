@@ -139,7 +139,7 @@ struct View {
     drafts: RefCell<BTreeMap<String, Parameters>>,
     results: RefCell<BTreeMap<String, Rc<Entry>>>,
     pending: Rc<Cell<bool>>,
-    cancel: RefCell<Option<Rc<Cell<bool>>>>,
+    cancel: RefCell<Option<gio::Cancellable>>,
     controls: RefCell<Option<Controls>>,
 }
 #[derive(Clone)]
@@ -179,32 +179,20 @@ impl Controls {
                 "No observation data was returned. Missing readings remain unknown.",
             ));
         } else {
-            let formatted =
-                |raw| ukectl::tui::display::result(&result.output, lang(), raw).replace('\0', "�");
-            let summary = label(&formatted(false));
-            summary.set_selectable(true);
-            summary.add_css_class("body");
-            self.output.append(&summary);
+            self.output.append(&report::output(&result.output, false));
             let raw = gtk::Expander::new(Some(tr("Raw observation", "Ham çıktı")));
             raw.connect_expanded_notify({
                 let bytes = result.output.clone();
                 move |exp| {
                     if exp.is_expanded() && exp.child().is_none() {
-                        let value = label(
-                            &ukectl::tui::display::result(&bytes, lang(), true).replace('\0', "�"),
-                        );
-                        value.set_selectable(true);
-                        value.add_css_class("monospace");
-                        exp.set_child(Some(&value))
+                        exp.set_child(Some(&report::output(&bytes, true)))
                     }
                 }
             });
             self.output.append(&raw);
         }
         if !result.error.is_empty() {
-            let error = label(&ukectl::tui::text::sanitize(&result.error).replace('\0', "�"));
-            error.set_selectable(true);
-            error.add_css_class("error");
+            let error = report::error(&result.error);
             self.output.append(&label("Provider / execution error"));
             self.output.append(&error)
         }
@@ -250,7 +238,7 @@ impl View {
     }
     fn leave(&self) {
         if let Some(cancel) = self.cancel.take() {
-            cancel.set(true)
+            cancel.cancel()
         }
         if let Some(id) = self.id() {
             self.drafts
@@ -286,6 +274,9 @@ impl View {
         heading(&body, name, summary);
         let fixture = self.client.mode == Mode::Fixture;
         let restricted = self.client.mode != Mode::Live;
+        if n == 10 {
+            splash::append(&body, window.upcast_ref(), fixture, restricted, self.pending.clone());
+        }
         if n == 0 {
             let card = adw::ActionRow::builder()
                 .title(tr("Device status", "Cihaz durumu"))
@@ -504,7 +495,7 @@ impl View {
         stop.connect_clicked(move |_| {
             if let Some(v) = weak.upgrade() {
                 if let Some(token) = v.cancel.borrow().as_ref() {
-                    token.set(true)
+                    token.cancel()
                 }
             }
         });
@@ -549,20 +540,24 @@ impl View {
             self.review(review, &ui);
             return;
         }
-        let token = Rc::new(Cell::new(false));
+        let token = gio::Cancellable::new();
         self.cancel.replace(Some(token.clone()));
         ui.busy(true);
         ui.status.set_text(tr("Reading…", "Okunuyor…"));
         let weak = Rc::downgrade(self);
         let client = self.client.clone();
+        // Keep the main context alive while a closed window's query is reaped.
+        let hold = self.owner.upgrade().and_then(|window| window.application())
+            .map(|app| app.hold());
         glib::spawn_future_local(async move {
+            let _hold = hold;
             let result = observe(&client, &review, &token).await;
             let Some(view) = weak.upgrade() else { return };
             if !view
                 .cancel
                 .borrow()
                 .as_ref()
-                .is_some_and(|c| Rc::ptr_eq(c, &token))
+                .is_some_and(|c| c == &token)
             {
                 return;
             }
@@ -635,8 +630,7 @@ impl View {
         dialog.present(Some(&parent));
     }
 }
-async fn observe(client: &Client, review: &Review, stop: &Cell<bool>) -> Result<Entry, String> {
-    let tick = || glib::timeout_future(Duration::from_millis(30));
+async fn observe(client: &Client, review: &Review, stop: &gio::Cancellable) -> Result<Entry, String> {
     if let Some(fixture) = &client.fixture {
         if review.admit(client.mode, lang(), "", false)? != Execution::Synthetic {
             return Err("Simulation required".into());
@@ -644,10 +638,11 @@ async fn observe(client: &Client, review: &Review, stop: &Cell<bool>) -> Result<
         let mut entry = Entry::new(review);
         let start = Instant::now();
         if let Some(data) = fixture.result(review.action_id()) {
-            while !stop.get() && start.elapsed() < data.delay {
-                tick().await
+            if !data.delay.is_zero() && !stop.is_cancelled() {
+                let timer = glib::timeout_future(data.delay);
+                let _ = gio::CancellableFuture::new(timer, stop.clone()).await;
             }
-            if stop.get() {
+            if stop.is_cancelled() {
                 entry.cancelled = true;
                 entry.status = 130
             } else {
@@ -663,17 +658,27 @@ async fn observe(client: &Client, review: &Review, stop: &Cell<bool>) -> Result<
         entry.elapsed_ms = start.elapsed().as_millis() as u64;
         return Ok(entry);
     }
-    let mut query = Query::start(review, client.mode, lang())?;
-    while query.result().running {
-        if stop.get() {
-            query.cancel()
+    let (listener, signal) = std::os::unix::net::UnixStream::pair()
+        .map_err(|e| format!("Cannot prepare query cancellation: {e}"))?;
+    // Closing the peer wakes the worker even if both command pipes are quiet.
+    let handler = stop.connect_cancelled(move |_| drop(signal));
+    let (review, mode, language) = (review.clone(), client.mode, lang());
+    let cancelled = stop.clone();
+    let result = gio::spawn_blocking(move || {
+        if cancelled.is_cancelled() {
+            let mut entry = Entry::new(&review);
+            entry.running = false;
+            entry.cancelled = true;
+            entry.status = 130;
+            return Ok(entry);
         }
-        query.poll();
-        if query.result().running {
-            tick().await
-        }
+        Query::start(&review, mode, language)?.wait_gtk(listener)
+    })
+    .await;
+    if let Some(handler) = handler {
+        stop.disconnect_cancelled(handler);
     }
-    query.into_result().ok_or("Incomplete query".into())
+    result.map_err(|_| "Query worker failed".to_owned())?
 }
 fn window(app: &adw::Application, client: Rc<Client>, start: Option<&str>) -> Rc<View> {
     let window = adw::ApplicationWindow::builder()
@@ -814,6 +819,7 @@ fn window(app: &adw::Application, client: Rc<Client>, start: Option<&str>) -> Rc
     });
     let section = start
         .map(|id| {
+            if id == "splash" { return 10; }
             view.client
                 .sections
                 .iter()
@@ -823,7 +829,7 @@ fn window(app: &adw::Application, client: Rc<Client>, start: Option<&str>) -> Rc
         .unwrap_or(0);
     sidebar.select_row(sidebar.row_at_index(section as i32).as_ref());
     view.section.set(section);
-    if let Some(id) = start {
+    if let Some(id) = start.filter(|id| *id != "splash") {
         view.open(id, false)
     } else {
         view.section(section)
@@ -838,7 +844,7 @@ pub(super) fn run(
     smoke: bool,
 ) -> Result<u8, String> {
     let client = Rc::new(Client::new(path, read_only)?);
-    if let Some(id) = &start {
+    if let Some(id) = start.as_deref().filter(|id| *id != "splash") {
         client.catalog.action(id)?;
     }
     let app = adw::Application::builder()
@@ -853,7 +859,14 @@ pub(super) fn run(
             let status=outcome.clone();
             glib::spawn_future_local(async move{
                 match smoke::test(&view).await{
-                    Ok(())=>{println!("GTK smoke passed · 13 sections, 143 actions, guarded review and asynchronous reads");status.set(0)}
+                    Ok(()) => {
+                        if view.client.mode == Mode::Fixture {
+                            println!("GTK smoke passed · 13 sections, 143 actions, guarded review and asynchronous reads");
+                        } else {
+                            println!("GTK smoke passed · read-only charging status");
+                        }
+                        status.set(0)
+                    }
                     Err(e)=>eprintln!("GTK smoke failed: {e}")
                 }
                 if let Some(w)=view.owner.upgrade(){w.close()}

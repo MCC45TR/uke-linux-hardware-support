@@ -2,7 +2,7 @@
 use super::tr;
 use adw::{gio, glib, gtk, prelude::*};
 use serde_json::Value;
-use std::{fs, io::Read, process::Command};
+use std::{fs, io::Read};
 
 #[derive(Debug, PartialEq, Default, Clone, Copy)]
 enum Connection {
@@ -49,12 +49,8 @@ fn pen_status(data: &[u8]) -> Connection {
 }
 
 fn read_pen() -> Connection {
-    Command::new("/usr/bin/ukectl")
-        .args(["battery", "pen", "--json"])
-        .output()
-        .ok()
-        .filter(|out| out.status.success() && out.stdout.len() <= 4096)
-        .map(|out| pen_status(&out.stdout))
+    super::helper::status("/usr/bin/ukectl", &["battery", "pen", "--json"])
+        .map(|out| pen_status(out.as_bytes()))
         .unwrap_or_default()
 }
 

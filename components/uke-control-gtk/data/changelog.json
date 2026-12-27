@@ -74,6 +74,33 @@
   ],
   "entries": [
     {
+      "version": "Uke Control GTK 2.2.0",
+      "date": "2026-12-27",
+      "summary": "Browse long reports by page",
+      "changes": [
+        "Read long results and error messages one page at a time. Use Copy all to copy every page.",
+        "Keep the window responsive when a status check returns an unusually long line."
+      ]
+    },
+    {
+      "version": "Uke Control GTK 2.1.1",
+      "date": "2026-12-27",
+      "summary": "Lighter status checks",
+      "changes": [
+        "Reduce background activity while a device check waits for a reply.",
+        "Stop waiting for an unresponsive accessory or startup status reader and limit memory use for large replies."
+      ]
+    },
+    {
+      "version": "Uke Control GTK 2.1.0",
+      "date": "2026-12-26",
+      "summary": "Customize the startup screen",
+      "changes": [
+        "Preview Plymouth settings, check the last system update and request a confirmed restart into Recovery or Fastboot.",
+        "Try touch keys with a masked counter and preview update estimates and thermal shutdown warnings."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.82.1",
       "date": "2026-12-16",
       "summary": "Plasma panel resizing",

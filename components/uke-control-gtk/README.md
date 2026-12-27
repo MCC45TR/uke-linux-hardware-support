@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 2.0.0 is written in Rust with GTK 4 and libadwaita. The package is
+Uke Control GTK 2.2.0 is written in Rust with GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
@@ -10,6 +10,10 @@ topic or a Turkish keyword such as `beyaz dengesi` or `şarj`. Tools that change
 settings stay disabled in read-only mode. Select a result to open its page.
 The application uses the shared Rust client for validation and asynchronous
 reads. The installed backend handles privileged requests.
+
+For a long result, use the page number to move through the text. **Copy all**
+copies every displayed page of that report. Check the contents before sharing.
+Expand **Raw observation** to view the captured data.
 
 On **Status**, refresh **Accessories** to check the Pogo keyboard and Focus Pen.
 The pen percentage appears when `ukectl battery pen --json` reports a level.
@@ -91,3 +95,14 @@ Run with `--read-only` to block changes. For a device-free rehearsal use
 `--fixture ../uke-control/tests/fixtures/tui.json`. The simulation disables
 all external tools. Review and terminal launch do not establish that the
 device accepted an operation.
+
+## Startup screen
+
+Open **System and updates → Startup screen** or run
+`uke-control-gtk --start splash`. Check the last system update and
+preview the system-wide Plymouth preferences. Try the demonstration keyboard
+with random taps. It keeps only a count. Time and thermal shutdown samples
+use simulated values. Saving requires authorization.
+The early startup screen changes when a new boot image includes these
+preferences. Saving leaves both boot slots untouched. Recovery and bootloader
+Fastboot require a separate confirmation and a supported Uke reboot helper.
