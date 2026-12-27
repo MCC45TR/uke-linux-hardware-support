@@ -30,14 +30,14 @@ Window {
     signal dockRequested()
     signal dismissed(bool restoreDock)
 
-    readonly property int inset: 10
+    readonly property int inset: 16
     readonly property var output: keyboardScreen ? nativePanel.floatingScreen() : null
     readonly property rect workArea: output ? output.availableGeometry : Qt.rect(0, 0, Screen.width, Screen.height)
     readonly property int widthLimit: Math.max(1, Math.min(780, workArea.width - 2 * inset))
     readonly property int heightLimit: Math.max(1, workArea.height - 2 * inset)
     readonly property int minimumPanelWidth: Math.min(desktop ? 500 : 300, widthLimit)
     readonly property int minimumPanelHeight: Math.min(desktop ? 210 : 150, heightLimit)
-    readonly property int header: 40
+    readonly property int header: 48
     readonly property int gutter: 8
     readonly property Placement placement: desktop ? desktopPlacement : compactPlacement
     readonly property DesktopDeck deck: deckLoader.item as DesktopDeck
@@ -129,10 +129,19 @@ Window {
             onActiveTranslationChanged: {
                 if (!active || !floating.moving)
                     return
-                const x = floating.clamp(start.x + activeTranslation.x, floating.inset,
-                                         floating.inset + floating.spanX(start.width))
-                const y = floating.clamp(start.y + activeTranslation.y, floating.inset,
-                                         floating.inset + floating.spanY(start.height))
+                // Forget travel beyond each screen edge independently. A
+                // reversal must move the panel on the very next sample.
+                const dx = activeTranslation.x, dy = activeTranslation.y
+                const left = floating.inset, top = floating.inset
+                const right = left + floating.spanX(start.width)
+                const bottom = top + floating.spanY(start.height)
+                const rawX = start.x + dx, rawY = start.y + dy
+                const x = floating.clamp(rawX, left, right)
+                const y = floating.clamp(rawY, top, bottom)
+                if (rawX < left || rawX > right)
+                    start.x = x - dx
+                if (rawY < top || rawY > bottom)
+                    start.y = y - dy
                 if (x === floating.draft.x && y === floating.draft.y)
                     return
                 floating.draft = Qt.rect(x, y, start.width, start.height)
@@ -348,8 +357,8 @@ Window {
                     contentItem: Item {
                         Rectangle {
                             anchors.centerIn: parent
-                            width: Math.min(parent.width, 64)
-                            height: 5
+                            width: Math.min(parent.width, 96)
+                            height: 6
                             radius: 3
                             color: floating.moving ? frame.palette.highlight : Qt.alpha(frame.palette.windowText, 0.45)
                         }
@@ -449,7 +458,9 @@ Window {
                 width: parent.width
                 y: keyboardArea.y
                 height: parent.height - y
-                visible: floating.resizing
+                // A second contact or a tracking replacement below the
+                // handle must not type on the number row during a move.
+                visible: floating.resizing || floating.moving
                 mouseEnabled: true
             }
 

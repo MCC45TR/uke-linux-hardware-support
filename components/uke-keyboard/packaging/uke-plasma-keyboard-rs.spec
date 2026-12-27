@@ -245,6 +245,8 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 - Load optional tools on demand and reduce memory use on PCs and at login.
 - Allocate full-size dock buffers on first use and release them after hiding.
 - Track floating drags and preview edge or corner resizing with Done and Cancel.
+- Move the keyboard live and reverse at screen edges without sticking or typing.
+- Deliver steady floating letter taps on release while filtering broken contacts.
 - Animate floating windows, update glide segments and unload idle key layouts.
 
 * Sun Dec 27 2026 Uke Maintainers - 6.37.10-1

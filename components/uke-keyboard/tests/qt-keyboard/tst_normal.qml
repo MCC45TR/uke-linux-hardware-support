@@ -1231,6 +1231,44 @@ Item {
             bridge.dockVisibilityChanged(false)
         }
 
+        function test_floating_edge_return() {
+            openKeyboard()
+            panel.showNumbers = true
+            panel.toggleFloating()
+            const surface = panel.floatingWindow
+            const origin = Qt.rect(surface.marginLeft, surface.marginTop, surface.width, surface.height)
+            try {
+                tryCompare(surface, "progress", 1)
+                const handle = findChild(surface.contentItem, "move-floating-keyboard")
+                const digit = findChild(surface.contentItem, "normal-number-5")
+                verify(!!digit && digit.visible)
+                const finger = touchEvent(handle)
+                const edge = surface.inset
+                finger.press(0, handle, 100, 20).commit()
+                finger.move(0, handle, 80, 12).commit()
+                tryCompare(surface, "moving", true)
+                finger.move(0, handle, 40 - origin.x, 6 - origin.y).commit()
+                tryCompare(surface, "marginLeft", edge)
+                compare(surface.marginTop, edge)
+                // Returning from outside the limits must immediately move both axes.
+                finger.move(0, handle, 50 - origin.x, 14 - origin.y).commit()
+                tryCompare(surface, "marginLeft", edge + 10)
+                compare(surface.marginTop, edge + 8)
+                const before = panel.nativeBridge.typed.length
+                mouseClick(digit)
+                compare(panel.nativeBridge.typed.length, before)
+                finger.release(0, handle, 50 - origin.x, 14 - origin.y).commit()
+                tryCompare(surface, "moving", false)
+                mouseClick(digit)
+                tryCompare(panel.nativeBridge.typed, "length", before + 1)
+            } finally {
+                surface.savePosition(origin)
+                panel.showNumbers = false
+                panel.leaveFloating(true)
+                tryVerify(() => !panel.floatingOpen)
+            }
+        }
+
         function test_floating_move() {
             openKeyboard()
             panel.toggleFloating()
