@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "Motion.js" as Motion
 import QtQuick.Controls.Basic as Controls
 import org.kde.kirigami as Kirigami
 
@@ -73,7 +74,7 @@ Item {
                     property: "opacity"
                     from: 0.4
                     to: 1
-                    duration: Math.min(120, Kirigami.Units.shortDuration)
+                    duration: Motion.duration(Math.min(120, Kirigami.Units.shortDuration), bar.Screen.refreshRate)
                     easing.type: Easing.OutQuad
                 }
             }

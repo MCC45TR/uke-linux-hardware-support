@@ -156,6 +156,9 @@ mod ffi {
         fn destroy(self: Pin<&mut QWindow>);
         fn screen(self: &QWindow) -> *mut QScreen;
         #[namespace = "uke"]
+        #[rust_name = "release_hidden_resources"]
+        unsafe fn releaseHiddenResources(window: *mut QWindow);
+        #[namespace = "uke"]
         #[rust_name = "borrowed_window_screen"]
         unsafe fn borrowedWindowScreen(window: *const QWindow) -> *mut QScreen;
         #[namespace = "uke"]
@@ -2429,6 +2432,17 @@ unsafe fn attach_window(
                         }
                         PanelUpdate::PlasmaPreferencesChanged => panel.plasma_preferences_changed(),
                         PanelUpdate::UkePreferencesChanged => panel.uke_preferences_changed(),
+                        PanelUpdate::ReleaseHiddenResources => {
+                            if let Some(session) = &panel.session {
+                                let window = session.window;
+                                let requests = session.requests.clone();
+                                // SAFETY: queued on the owning Qt thread with a live panel.
+                                unsafe { ffi::release_hidden_resources(window) };
+                                if let Some(requests) = requests {
+                                    requests.send(PanelRequest::TrimHiddenPages);
+                                }
+                            }
+                        }
                         PanelUpdate::RecoverLockDock(focus) => {
                             let current = panel.session.as_ref().is_some_and(|session| {
                                 session.input.lock().is_ok_and(|input| {

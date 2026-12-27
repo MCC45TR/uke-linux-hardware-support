@@ -10,6 +10,12 @@ Open **Uke Keyboard Settings** from the application launcher, use the settings b
 
 The settings application ships in the keyboard RPM. To run it from a checkout with the Qt 6 development tools and Kirigami installed, use `bash packaging/build-settings.sh target/settings "$PWD/qml"` and launch `target/settings/uke-keyboard-settings`.
 
+## Touch gestures
+
+- **Correct touches between keys** adjusts ambiguous edges using a short average of steady taps. It runs locally, stores no text and skips private fields. Use one continuous finger to glide. Overlapping thumbs keep typing individual keys.
+- Hold **Space** for 300 ms and slide horizontally to move the cursor. Enable **Hold space and slide up or down to move between lines** in Typing for vertical movement. The first direction sets the axis until you lift your finger.
+- Slide left from **Backspace** to preview words for deletion. Slide back to cancel or release to delete. This is enabled by default and can be turned off in Typing.
+
 ## Touch suggestions
 
 Enable **Show Hunspell suggestions on the touch keyboard** in the keyboard settings or Uke Control. Tap a suggestion to accept it and advance to the next word. The row adapts to the keyboard width. Turkish and English include starter phrases and next-word suggestions. Spelling uses the installed Hunspell dictionary for the selected layout.

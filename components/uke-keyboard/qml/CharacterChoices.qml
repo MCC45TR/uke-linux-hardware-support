@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Motion.js" as Motion
 import org.kde.kirigami as Kirigami
 
 Item {
@@ -83,7 +84,7 @@ Item {
         target: picker
         property: "progress"
         to: 1
-        duration: Kirigami.Units.longDuration
+        duration: Motion.duration(Kirigami.Units.longDuration, picker.Screen.refreshRate)
         easing.type: Easing.OutCubic
     }
 

@@ -1,10 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Motion.js" as Motion
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 
 Controls.Popup {
     id: popup
+    readonly property int fadeDuration: Motion.duration(Kirigami.Units.shortDuration, parent?.Screen.refreshRate)
 
     function placeAt(anchor) {
         const point = anchor ? anchor.mapToItem(parent, anchor.width / 2, 0)
@@ -34,11 +36,11 @@ Controls.Popup {
 
     enter: Transition {
         ParallelAnimation {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Kirigami.Units.shortDuration }
-            NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Kirigami.Units.shortDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: popup.fadeDuration }
+            NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: popup.fadeDuration; easing.type: Easing.OutCubic }
         }
     }
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Kirigami.Units.shortDuration }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: popup.fadeDuration }
     }
 }

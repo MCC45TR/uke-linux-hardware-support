@@ -63,6 +63,20 @@ Item {
             tryCompare(tab, "checked", false)
             verify(part("save-error").visible)
         }
+        function test_gesture_preferences() {
+            const vertical = part("keyboard-setting-verticalSpaceCursor")
+            const erase = part("keyboard-setting-swipeToErase")
+            verify(!vertical.checked && erase.checked)
+            vertical.click()
+            erase.click()
+            compare(store.appearance.verticalSpaceCursor, true)
+            compare(store.appearance.swipeToErase, false)
+            store.activated("display")
+            store.activated("typing")
+            verify(part("keyboard-setting-verticalSpaceCursor").checked)
+            verify(!part("keyboard-setting-swipeToErase").checked)
+            compare(store.writes, 2)
+        }
         function test_narrow() {
             window.width = 320
             const combo = part("section-picker")

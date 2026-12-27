@@ -42,6 +42,14 @@ class KeyContacts final : public QObject {
     QElapsedTimer armed;
     QTimer sample;
     KeyBoundary edge;
+    TapBias profile;
+    bool interrupted = false;
+    void interruptGesture(bool value) {
+        if (value == interrupted)
+            return;
+        interrupted = value;
+        keys->setProperty("contactInterrupted", value);
+    }
     Point initial;
     ulong started = 0;
     QTimer grace;
@@ -111,6 +119,7 @@ class KeyContacts final : public QObject {
     }
 
     void cancel() {
+        profile = {};
         if (!source && !grace.isActive() && ids.isEmpty())
             return;
         const bool deferred = sample.isActive() || edge.low || edge.high;
@@ -148,8 +157,7 @@ class KeyContacts final : public QObject {
             return false;
         if (!keys->property("joinKeyContacts").toBool()) {
             // Never replay a pending tap when a secure editor takes over.
-            if (source)
-                cancel();
+            cancel();
             return false;
         }
         if (type == QEvent::TouchCancel || !touch->pointCount()) {
@@ -214,6 +222,11 @@ class KeyContacts final : public QObject {
             changes = 0;
         }
 
+        // A lost ID may continue a hold, but never bridge two glide paths.
+        if (resumed >= 0 || touch->pointCount() > 1)
+            interruptGesture(true);
+        else if (type == QEvent::TouchBegin)
+            interruptGesture(false);
         if (resumed >= 0) {
             resumedContact = ids.value(resumed);
             resumedAt = touch->timestamp();
@@ -255,8 +268,10 @@ class KeyContacts final : public QObject {
         event->accept();
         if (!changes && !moved)
             return true;
-        if (type == QEvent::TouchBegin && points.size() == 1
-            && edge.locate(layout(), first.position(), first.ellipseDiameters())) {
+        if (!interrupted && type != QEvent::TouchBegin)
+            profile.observe(first.position(), touch->timestamp(), first.state() == State::Released);
+        if (type == QEvent::TouchBegin && !interrupted && points.size() == 1
+            && edge.locate(layout(), first.position(), first.ellipseDiameters(), &profile, touch->timestamp())) {
             initial = points.first();
             started = touch->timestamp();
             mods = touch->modifiers();

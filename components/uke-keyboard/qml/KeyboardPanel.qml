@@ -81,7 +81,11 @@ Window {
     property bool slideToHide: true
     property bool dockPresented: false
     readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
-    onSurfaceInUseChanged: nativePanel.setSurfaceInUse(surfaceInUse)
+    onSurfaceInUseChanged: {
+        if (!surfaceInUse)
+            clearGlideChoices()
+        nativePanel.setSurfaceInUse(surfaceInUse)
+    }
     property bool showArrows: false
     property bool showTab: false
     property bool terminalEditor: false
@@ -89,6 +93,8 @@ Window {
     readonly property bool pinVisible: sessionLocked && lockPin && shared.visible
     property bool showModifiers: false
     property bool touchCorrection: true
+    property bool verticalSpaceCursor: false
+    property bool swipeToErase: true
     property bool showNumbers: false
     property bool showHomeEnd: false
     property bool showAlternativeHints: false
@@ -957,6 +963,7 @@ Window {
     Item {
         id: shared
         objectName: "shared-keyboard"
+        property bool contactInterrupted: false
         readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
         readonly property Item contactLayout: panel.touchCorrection && !panel.privateTyping
             && !keyboardModes.showing && !clipboardPicker.showing
@@ -1459,6 +1466,9 @@ Window {
             && !extras.control && !extras.alt
         glideEnabled: !panel.privateTyping && panel.glideAllowed && nativePanel.glideSupported(locale)
         cursorEnabled: panel.dockToolsVisible
+        verticalCursor: panel.verticalSpaceCursor
+        eraseEnabled: panel.swipeToErase && !panel.privateTyping
+        interrupted: shared.contactInterrupted
         onStarted: panel.clearGlideChoices()
         onLocaleChanged: panel.clearGlideChoices()
     }

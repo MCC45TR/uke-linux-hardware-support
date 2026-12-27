@@ -133,6 +133,8 @@ int main(int argc, char **argv) {
         frame(103 + 30*i, {point(i, State::Updated, 81 + i%2)});
         frame(108 + 30*i, {point(i, State::Released, 81 + i%2)});
     }
+    if (!keys.property("contactInterrupted").toBool())
+        return 71;
     if (keys.down.size() != 1 || !keys.up.empty())
         return 1;
     if (!QTest::qWaitFor([&] { return keys.down == keys.up; }, 150)
@@ -140,6 +142,8 @@ int main(int argc, char **argv) {
         return 2;
     // Adjacent keys even with a short gap, then a real double tap.
     frame(900, {point(30, State::Pressed, 80)});
+    if (keys.property("contactInterrupted").toBool())
+        return 72;
     frame(950, {point(30, State::Released, 80)});
     frame(955, {point(31, State::Pressed, 175)});
     frame(980, {point(31, State::Released, 175)});
@@ -152,6 +156,8 @@ int main(int argc, char **argv) {
     frame(1200, {point(33, State::Pressed, 80)});
     frame(1230, {point(33, State::Stationary, 80), point(34, State::Pressed, 220)});
     frame(1260, {point(33, State::Released, 80), point(34, State::Stationary, 220)});
+    if (!keys.property("contactInterrupted").toBool())
+        return 73;
     frame(1270, {point(34, State::Released, 220)});
     QTest::qWait(70);
     if (keys.down.size() != 6 || keys.down != keys.up)
@@ -201,6 +207,29 @@ int main(int argc, char **argv) {
     QTest::qWait(70);
     if (keys.down.size() != 12 || keys.down != keys.up)
         return 18;
+
+    // Repeated off-centre taps shift the ambiguous seam, never the interior.
+    uke::TapBias profile;
+    uke::KeyBoundary adapted;
+    for (int i = 0; i < 12; ++i) {
+        if (adapted.locate(&keys, {84, 125}, {}, &profile, 100 * i))
+            return 40;
+        profile.observe({85, 124}, 100 * i + 65, true);
+    }
+    if (!adapted.locate(&keys, {101, 125}, {}, &profile)
+        || adapted.correction({101, 125}).x() >= 0 || adapted.locate(&keys, {107, 125}, {}, &profile))
+        return 41;
+    if (adapted.locate(nullptr, {84, 125}, {}, &profile) || profile.correction(true, 50) != 0)
+        return 42;
+    for (int i = 0; i < 12; ++i) {
+        adapted.locate(&keys, {65, 125}, {}, &profile, 500 * i);
+        profile.observe({65, 125}, 500 * i + 450, true);
+        adapted.locate(&keys, {65, 125}, {}, &profile, 500 * i);
+        profile.observe({45, 125}, 500 * i + 25, false);
+        profile.observe({65, 125}, 500 * i + 70, true);
+    }
+    if (profile.correction(true, 50) != 0)
+        return 43;
 
     uke::KeyBoundary boundary;
     if (!boundary.locate(&keys, {80, 149}, {}) || boundary.correction({80, 153}).y() <= 1)

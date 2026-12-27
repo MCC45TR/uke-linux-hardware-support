@@ -926,3 +926,11 @@ msgstr "Metni gönder"
 msgctxt "ClipboardPicker|"
 msgid "Share via KDE Connect"
 msgstr "KDE Connect ile paylaş"
+
+msgctxt "KeyboardSettings|"
+msgid "Hold space and slide up or down to move between lines"
+msgstr "Satır değiştirmek için boşluk tuşunu basılı tutup yukarı veya aşağı kaydır"
+
+msgctxt "KeyboardSettings|"
+msgid "Swipe left on Backspace to delete words"
+msgstr "Kelime silmek için silme tuşundan sola kaydır"

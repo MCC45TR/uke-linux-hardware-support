@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "Motion.js" as Motion
 import org.kde.kirigami as Kirigami
 
 Item {
@@ -36,7 +37,7 @@ Item {
                 commit()
             return
         }
-        motion.duration = Math.max(1, Math.round(Kirigami.Units.longDuration * Math.sqrt(distance)))
+        motion.duration = Motion.duration(Kirigami.Units.longDuration * Math.sqrt(distance), slide.Screen.refreshRate)
         motion.easing.type = closing ? Easing.OutQuad : Easing.OutCubic
         motion.to = destination
         motion.start()

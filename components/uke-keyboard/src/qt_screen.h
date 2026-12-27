@@ -6,9 +6,23 @@
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtQml/QQmlEngine>
+#include <QtQuick/QQuickWindow>
 
 namespace uke
 {
+inline void releaseHiddenResources(QWindow *window)
+{
+    auto *quick = qobject_cast<QQuickWindow *>(window);
+    if (!quick || quick->property("surfaceInUse").toBool()) {
+        return;
+    }
+    if (auto *engine = qmlEngine(quick)) {
+        engine->collectGarbage();
+        engine->trimComponentCache();
+    }
+    quick->releaseResources();
+}
+
 inline QScreen *borrowedWindowScreen(const QWindow *window)
 {
     auto *screen = window ? window->screen() : nullptr;

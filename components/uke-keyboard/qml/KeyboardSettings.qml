@@ -228,6 +228,8 @@ Controls.ApplicationWindow {
                         Toggle { text: qsTr("Show arrow keys"); name: "showArrows" }
                         Toggle { text: qsTr("Show Tab key in normal mode"); name: "showTab" }
                         Toggle { text: qsTr("Show Ctrl and Alt"); name: "showModifiers" }
+                        Toggle { text: qsTr("Hold space and slide up or down to move between lines"); name: "verticalSpaceCursor" }
+                        Toggle { text: qsTr("Swipe left on Backspace to delete words"); name: "swipeToErase" }
                         Toggle { text: qsTr("Show number row"); name: "showNumbers" }
                         Toggle {
                             text: qsTr("Show Home and End on number row")

@@ -70,7 +70,8 @@ fn main() -> ExitCode {
         }
         std::env::set_var("QT_IM_MODULE", "qtvirtualkeyboard");
         std::env::set_var("QT_WAYLAND_USE_BYPASSWINDOWMANAGERHINT", "1");
-        std::env::remove_var("QT_VIRTUALKEYBOARD_STYLE");
+        // Select the installed style before constructing the first InputPanel.
+        std::env::set_var("QT_VIRTUALKEYBOARD_STYLE", "Breeze");
         std::env::set_var(
             "QT_VIRTUALKEYBOARD_LAYOUT_PATH",
             "/usr/share/uke-plasma-keyboard-rs/layouts",

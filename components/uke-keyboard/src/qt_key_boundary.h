@@ -5,6 +5,59 @@
 #include <QtQuick/QQuickItem>
 
 namespace uke {
+// Learn only a short running mean of normalized offsets, never key identities
+// or text. Only brief, steady taps well inside printable keys are evidence.
+class TapBias {
+    QPointer<QQuickItem> layout;
+    QSizeF size;
+    QPointF mean;
+    int count = 0;
+    QPointF origin, offset;
+    ulong began = 0;
+    bool pending = false;
+
+public:
+    void begin(QQuickItem *root, const QRectF &box, QPointF pos, ulong timestamp) {
+        pending = false;
+        if (!root || root != layout || size != root->size()) {
+            mean = {};
+            count = 0;
+            layout = root;
+            size = root ? root->size() : QSizeF();
+        }
+        if (box.width() < 12 || box.height() < 12)
+            return;
+        const auto delta = pos - box.center();
+        offset = {delta.x() / box.width(), delta.y() / box.height()};
+        if (qAbs(offset.x()) > 0.29 || qAbs(offset.y()) > 0.29)
+            return;
+        origin = pos;
+        began = timestamp;
+        pending = true;
+    }
+
+    void observe(QPointF pos, ulong timestamp, bool released) {
+        if (!pending)
+            return;
+        const auto drift = pos - origin;
+        if (timestamp - began > 240 || QPointF::dotProduct(drift, drift) > 36) {
+            pending = false;
+        } else if (released) {
+            pending = false;
+            count = qMin(count + 1, 16);
+            mean += (offset - mean) / count;
+        }
+    }
+
+    qreal correction(bool horizontal, qreal unit) const {
+        if (count < 8)
+            return 0;
+        const qreal bias = horizontal ? mean.x() : mean.y();
+        const qreal limit = qMin(3.0, unit * 0.06);
+        return qAbs(bias) < 0.04 ? 0 : qBound(-limit, bias * unit * 0.5, limit);
+    }
+};
+
 // Resolve only a shared edge of two printable keys. Neither key text nor
 // previous user input is retained. Geometry is in Qt scene coordinates.
 struct KeyBoundary {
@@ -12,6 +65,7 @@ struct KeyBoundary {
     QPointF start;
     bool horizontal = true;
     qreal left = 0, right = 0, radius = 0;
+    qreal bias = 0;
     static constexpr int sampleMs = 12;
 
     static QQuickItem *keyAt(QQuickItem *layout, QPointF scene) {
@@ -39,11 +93,13 @@ struct KeyBoundary {
         return key->mapRectToScene(QRectF(QPointF(), key->size()));
     }
 
-    bool locate(QQuickItem *layout, QPointF center, QSizeF ellipse) {
-        if (!layout)
-            return false;
+    bool locate(QQuickItem *layout, QPointF center, QSizeF ellipse, TapBias *profile = nullptr,
+                ulong timestamp = 0) {
         auto *hit = keyAt(layout, center);
-        if (hit && box(hit).adjusted(5, 5, -5, -5).contains(center))
+        const auto bounds = hit ? box(hit) : QRectF();
+        if (profile)
+            profile->begin(layout, bounds, center, timestamp);
+        if (!layout || (hit && bounds.adjusted(5, 5, -5, -5).contains(center)))
             return false;
         for (bool x : {true, false}) {
             const auto step = x ? QPointF(8, 0) : QPointF(0, 8);
@@ -62,7 +118,8 @@ struct KeyBoundary {
             const auto diameter = x ? ellipse.width() : ellipse.height();
             // Where no major/minor axes are reported, rely on key pitch.
             // Bound the uncertainty even for very broad contacts.
-            const qreal band = qBound(1.0, qMax(0.055 * unit, diameter * 0.20),
+            const qreal shift = profile ? profile->correction(x, unit) : 0;
+            const qreal band = qBound(1.0, qMax(0.055 * unit, diameter * 0.20) + qAbs(shift),
                                       qMin(5.0, unit * 0.12));
             if (begin < end - 0.01 || begin - end > qMin(6.0, unit * 0.22)
                 || p < end - band || p > begin + band
@@ -76,6 +133,7 @@ struct KeyBoundary {
             left = end;
             right = begin;
             radius = band;
+            bias = shift;
             return true;
         }
         return false;
@@ -94,7 +152,7 @@ struct KeyBoundary {
         if (delta.manhattanLength() > 4 * radius + (right - left))
             return {};
         const qreal midpoint = (left + right) / 2;
-        const qreal estimate = pos + (qAbs(along) > qAbs(across) ? along * 0.7 : 0);
+        const qreal estimate = pos - bias + (qAbs(along) > qAbs(across) ? along * 0.7 : 0);
         const bool higher = qAbs(estimate - midpoint) < 0.5 ? pos >= midpoint : estimate > midpoint;
         // Move the initial hit just inside the chosen key. Leave subsequent
         // samples untouched for glide, long presses and alternative selection.

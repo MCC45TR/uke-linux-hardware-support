@@ -474,6 +474,47 @@ Item {
             mouseClick(hide, hide.width / 2, hide.height / 2)
             tryCompare(panel.nativeBridge, "dismissals", before + 1)
         }
+        function test_glide_continuity() {
+            openKeyboard()
+            panel.glideAllowed = true
+            const q = keys.find(k => k.text === "q")
+            const w = keys.find(k => k.text === "w")
+            const e = keys.find(k => k.text === "e")
+            const p = keys.find(k => k.text === "p")
+            const input = touchEvent(q)
+            const swipe = findChild(panel.contentItem, "keyboard-glide")
+            panel.nativeBridge.tracePoints = 0
+            try {
+                // A jump between far keys has no intermediate contact.
+                input.press(0, q, q.width/2, q.height/2).commit()
+                input.move(0, p, p.width/2, p.height/2).commit()
+                wait(35)
+                const jumped = swipe.tracking
+                input.release(0, p, p.width/2, p.height/2).commit()
+                verify(!jumped)
+                // A second thumb must not rearm a swipe after the first lifts.
+                input.press(0, p, p.width/2, p.height/2).commit()
+                input.stationary(0).press(1, q, q.width/2, q.height/2).commit()
+                const overlap = swipe.touchId
+                input.release(0, p, p.width/2, p.height/2).stationary(1).commit()
+                input.move(1, w, w.width/2, w.height/2).commit()
+                wait(35)
+                input.move(1, e, e.width/2, e.height/2).commit()
+                wait(35)
+                input.release(1, e, e.width/2, e.height/2).commit()
+                compare(overlap, -1)
+                compare(panel.nativeBridge.tracePoints, 0)
+                input.press(0, q, q.width/2, q.height/2).commit()
+                input.move(0, w, w.width/2, w.height/2).commit()
+                wait(35)
+                const drifted = swipe.tracking
+                input.release(0, w, w.width/2, w.height/2).commit()
+                verify(!drifted)
+                compare(panel.nativeBridge.tracePoints, 0)
+            } finally {
+                panel.glideAllowed = false
+            }
+        }
         function test_glide_above_key_surface() {
             openKeyboard()
             panel.glideAllowed = true
@@ -481,7 +522,11 @@ Item {
             const e = keys.find(key => key.text === "e")
             const input = touchEvent(q)
             input.press(0, q, q.width / 2, q.height / 2).commit()
+            const w = keys.find(key => key.text === "w")
+            input.move(0, w, w.width / 2, w.height / 2).commit()
+            wait(35)
             input.move(0, e, e.width / 2, e.height / 2).commit()
+            wait(35)
             const trail = findChild(panel.contentItem, "keyboard-glide-trail")
             tryCompare(trail, "active", true)
             verify(trail.z > panel.inputPanel.keyboard.keyboardInputArea.z)
@@ -740,6 +785,9 @@ Item {
             bridge.clipboardImages(r, 0, samples, sizes)
             const card = name => findChild(drawer.contentItem, name)
             tryVerify(() => card("clipboard-image-0")?.status === Image.Ready)
+            // Image loading can finish before the gallery has laid out its cards.
+            tryVerify(() => drawer.gallery.height > 1 && card("clipboard-image-0").width > 1)
+            waitForRendering(drawer.gallery)
             mouseClick(card("clipboard-image-0"))
             tryCompare(drawer.gallery, "zoomed", 0)
             tryVerify(() => card("clipboard-enlarged")?.status === Image.Ready)
@@ -1367,6 +1415,53 @@ Item {
             compare(swipe.erasing, false)
             input.release(0, key, x, y).commit()
             panel.nativeBridge.eraseAllowed = true
+        }
+        function test_erase_options() {
+            openKeyboard()
+            const key = keys.find(k => k.key === Qt.Key_Backspace)
+            const swipe = findChild(panel.contentItem, "keyboard-glide")
+            const input = touchEvent(key)
+            const x = Math.round(key.width / 2)
+            const y = Math.round(key.height / 2)
+            const before = panel.nativeBridge.erasures.length
+            panel.swipeToErase = false
+            input.press(0, key, x, y).commit()
+            input.move(0, key, x - 80, y).commit()
+            const off = swipe.erasing
+            input.release(0, key, x - 80, y).commit()
+            panel.swipeToErase = true
+            verify(!off)
+            input.press(0, key, x, y).commit()
+            input.move(0, key, x - 95, y).commit()
+            tryCompare(swipe, "selecting", true)
+            const e = keys.find(k => k.text === "e")
+            input.stationary(0).press(1, e, e.width/2, e.height/2).commit()
+            input.release(0, key, x - 95, y).stationary(1).commit()
+            input.release(1, e, e.width/2, e.height/2).commit()
+            wait(100)
+            compare(panel.nativeBridge.erasures.length, before)
+        }
+        function test_vertical_cursor() {
+            openKeyboard()
+            const key = keys.find(k => k.key === Qt.Key_Space)
+            const input = touchEvent(key)
+            const x = Math.round(key.width / 2)
+            const y = Math.round(key.height / 2)
+            const bridge = panel.nativeBridge
+            const before = bridge.navigation.length
+            verify(!panel.verticalSpaceCursor)
+            for (const active of [false, true]) {
+                panel.verticalSpaceCursor = active
+                input.press(0, key, x, y).commit()
+                wait(340)
+                input.move(0, key, x + 2, y - 50).commit()
+                wait(45)
+                input.move(0, key, x + 3, y).commit()
+                wait(45)
+                input.release(0, key, x + 3, y).commit()
+                compare(bridge.navigation.slice(before).map(row => row[0]), active ? [Qt.Key_Up, Qt.Key_Down] : [])
+            }
+            panel.verticalSpaceCursor = false
         }
         function test_space_cursor() {
             openKeyboard()

@@ -6,6 +6,7 @@ function appearance(read) {
     const rate = Number(read("staticRefresh", 60))
     values.staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
     const toggles = {
+        verticalSpaceCursor: false, swipeToErase: true,
         touchCorrection: true, padWithKeyboard: false, shrinkWithMouse: true,
         staticProtection: true, staticSound: false, showMedia: false, mediaButtons: true,
         mediaTitle: true, mediaSeek: true, lockPin: false, showWordSuggestions: false,

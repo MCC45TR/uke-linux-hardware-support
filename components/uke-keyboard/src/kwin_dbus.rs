@@ -73,6 +73,7 @@ impl IdleReclaim {
 }
 
 pub(crate) enum PanelRequest {
+    TrimHiddenPages,
     Refresh(FocusToken),
     Open(FocusToken),
     OpenDock(FocusToken),
@@ -178,6 +179,7 @@ pub(crate) enum PanelUpdate {
     RecoverLockDock(FocusToken),
     PlasmaPreferencesChanged,
     UkePreferencesChanged,
+    ReleaseHiddenResources,
     Suggestions {
         locale: String,
         prefix: String,
@@ -499,6 +501,12 @@ pub(crate) fn start(
                     break;
                 }
                 for request in receiver.try_iter() {
+                    if let PanelRequest::TrimHiddenPages = request {
+                        if !reclaim.visible {
+                            release_free_pages();
+                        }
+                        continue;
+                    }
                     if let PanelRequest::SurfaceInUse(visible) = request {
                         reclaim.update(visible, Instant::now());
                         continue;
@@ -852,7 +860,16 @@ pub(crate) fn start(
                 // Drain any reopen event before returning free pages. Keep
                 // live Qt objects and the dictionary warm across short hides.
                 if reclaim.take_due(Instant::now(), ready.memory_pressure) {
-                    release_free_pages();
+                    if reclaim.visible {
+                        release_free_pages();
+                    } else {
+                        if !physical.load(Ordering::Acquire) {
+                            suggestions = Suggestions::default();
+                            glide_result = None;
+                        }
+                        // Trim on this thread once Qt has released its caches.
+                        publish(PanelUpdate::ReleaseHiddenResources);
+                    }
                 }
                 if let Some(connection) = &bus {
                     if lock_probe.deadline.is_some_and(|due| Instant::now() >= due) {

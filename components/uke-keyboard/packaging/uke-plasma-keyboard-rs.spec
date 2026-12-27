@@ -110,6 +110,7 @@ done
 install -Dpm0755 target/settings/uke-keyboard-settings %{buildroot}%{_bindir}/uke-keyboard-settings
 install -Dpm0644 packaging/org.uke.KeyboardSettings.desktop %{buildroot}%{_datadir}/applications/org.uke.KeyboardSettings.desktop
 install -Dpm0644 packaging/org.uke.KeyboardSettings.service %{buildroot}%{_datadir}/dbus-1/services/org.uke.KeyboardSettings.service
+install -Dpm0644 qml/Motion.js %{buildroot}%{_datadir}/%{name}/Motion.js
 install -Dpm0644 qml/Preferences.js %{buildroot}%{_datadir}/%{name}/Preferences.js
 install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
 install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
@@ -143,6 +144,7 @@ install -Dpm0644 qml/TouchSuggestions.qml %{buildroot}%{_datadir}/%{name}/TouchS
 install -Dpm0644 qml/VoiceButton.qml %{buildroot}%{_datadir}/%{name}/VoiceButton.qml
 install -Dpm0644 qml/SuggestionBar.qml %{buildroot}%{_datadir}/%{name}/SuggestionBar.qml
 install -pm0644 qml/EmojiView.qml qml/EmojiPane.qml qml/EmojiLayout.qml qml/EmojiCatalog.qml %{buildroot}%{_datadir}/%{name}/
+bash packaging/compile-qml.sh %{buildroot}%{_datadir}/%{name}
 bash packaging/install-layouts.sh %{buildroot}%{_datadir}/%{name}/layouts
 install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
@@ -152,6 +154,8 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+test -s %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qmlc
+test -s %{buildroot}%{_datadir}/%{name}/Motion.jsc
 grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
 target/test-shortcut-contacts
@@ -182,6 +186,7 @@ test "$(target/settings/uke-keyboard-settings --version)" = "uke-keyboard-settin
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.KeyboardSettings.desktop
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
     "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_KeyboardSettings.qml
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_Motion.qml
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
@@ -202,6 +207,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_bindir}/uke-keyboard-settings
 %{_datadir}/applications/org.uke.KeyboardSettings.desktop
 %{_datadir}/dbus-1/services/org.uke.KeyboardSettings.service
+%{_datadir}/%{name}/*.qmlc
+%{_datadir}/%{name}/*.jsc
+%{_datadir}/%{name}/Motion.js
 %{_datadir}/%{name}/Preferences.js
 %{_qt6_plugindir}/kwin/plugins/uke_static_pointer.so
 %{_qt6_plugindir}/kwin/plugins/uke_effect_keyboard.so
@@ -226,6 +234,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 * Sun Dec 27 2026 Uke Maintainers - 6.38.0-1
 - Open Uke Keyboard Settings from the launcher or keyboard in a separate window.
 - Share preferences across modes and retain live tablet controls in static mode.
+- Adapt touch targets and separate two-thumb typing from continuous swipes.
+- Configure vertical cursor movement on Space and word deletion on Backspace.
+- Precompile the panel, release idle caches and align animations with the display.
 
 * Sun Dec 27 2026 Uke Maintainers - 6.37.10-1
 - Keep Tab and Clipboard at letter width in generated Turkish F rows.
