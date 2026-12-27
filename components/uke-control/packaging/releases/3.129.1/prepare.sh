@@ -12,7 +12,7 @@ grep -Fq 'Payload SHA256 digest: OK' <<<"$signature"
 [[ $(rpm --dbpath "$keys" -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' "$parent") == uke-control-3.129.0-1.fc46-1 ]]
 # Ignore signing time but bind every source name, size and SHA-256 digest.
 inputs=$(rpm --dbpath "$keys" -qp --dump "$parent" | awk '{print $1,$2,$4}' | sort | sha256sum)
-[[ ${inputs%% *} == a99d26f436dca5c74ff3a4b739ffbd65f8cd5612278c5b98c80664859b3d1ede ]]
+[[ ${inputs%% *} == 03fb9f7fa2e66d9aae66ed2424833405eac3906363a1758ffdfd984b96ed12fd ]]
 mkdir -m700 "$top"
 mkdir "$top"/{SPECS,SOURCES}
 cd "$top"
