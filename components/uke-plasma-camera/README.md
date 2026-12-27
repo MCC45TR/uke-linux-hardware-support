@@ -1,5 +1,12 @@
 # Uke Plasma Camera
 
+The live preview releases the camera when you lock the screen, minimize the
+window or hide it. Unlock and show the window to resume with the selected
+lens. This cancels a pending shutter countdown. A photo already being taken
+can finish, and a video recording continues until you stop it.
+
+Settings → Camera → Shutter sound controls the sound played after a photo is saved. It is on by default and follows system audio settings.
+
 Fedora RPM packaging for Uke's Plasma Camera patches. The build starts from the
 Plasma Camera 26.11.90 archive used by Fedora Rawhide
 (`0b4b8cad855001b781a5a47717182bc7020cb526`) and verifies its SHA-512 before
@@ -162,9 +169,10 @@ motion, exposure or timing prevents a reliable estimate. Manual 50 and 60 Hz
 modes take precedence. The switch applies to this camera session.
 
 Select **On when taking a photo** and enable **Automatic focus light** in the
-flash menu to allow a short white pulse after an unsuccessful tap to focus
+flash menu to allow a short white pulse during a tap-to-focus search
 in the dark. Aim away from people and animals. Changing the flash mode or
 leaving Photo mode clears the option. Auto flash never enables focus light.
+Use **Flash intensity** to choose one of 20 photo levels. Focus assistance always uses the minimum. **Continuous light brightness** follows the kernel range and starts at the lowest level each time.
 
 With the camera app closed, use `plasma-camera --rear-phase-check` on a
 uniform matte target for aggregate RAW10 pattern statistics. A repeatable
