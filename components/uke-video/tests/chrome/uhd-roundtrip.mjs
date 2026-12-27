@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Serialize this function into an isolated localhost test page. No network,
 // canvas readback, account data or concurrent VPU sessions are needed.
-export async function roundtrip(codec, frames = 480, preference = 'prefer-hardware', rate = 60) {
+export async function roundtrip(codec, frames = 480, preference = 'prefer-hardware', rate = 60,
+        bitrateMode = preference === 'prefer-hardware' ? 'constant' : 'variable',
+        inputFormat = codec === 'hvc1.2.4.L153.B0' ? 'I420P10' : 'I420') {
     const width = 3840, height = 2160, pixels = width * height;
     const hevc = codec === 'hvc1.2.4.L153.B0';
     if ((!hevc && codec !== 'avc1.640034') || !Number.isInteger(frames) ||
         frames < 1 || frames > 960 || ![30, 60].includes(rate) ||
-        !['prefer-hardware', 'prefer-software'].includes(preference))
+        !['prefer-hardware', 'prefer-software'].includes(preference) ||
+        !['constant', 'variable'].includes(bitrateMode) ||
+        (hevc ? inputFormat !== 'I420P10' : !['I420', 'NV12'].includes(inputFormat)))
         throw Error('Invalid 4K test configuration');
-    const report = {codec, width, height, rate, frames, preference, hardwareVerified: false,
+    const report = {codec, width, height, rate, frames, preference, bitrateMode, inputFormat,
+        bitrate: 40000000, hardwareVerified: false,
         encoded: 0, decoded: 0, bytes: 0, maxEncoderQueue: 0, maxDecoderQueue: 0,
         decodedFormats: []};
     const colorSpace = hevc ? {primaries: 'bt2020', transfer: 'pq', matrix: 'bt2020-ncl', fullRange: false}
         : {primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false};
-    const config = {codec, width, height, framerate: rate, bitrate: 40000000,
+    // Probe exactly the request we will submit. A VBR rejection must not
+    // hide a supported CBR profile, or cause an automatic change of rate.
+    const config = {codec, width, height, framerate: rate, bitrate: report.bitrate, bitrateMode,
         hardwareAcceleration: preference, latencyMode: 'realtime'};
     if (!globalThis.isSecureContext || !globalThis.VideoEncoder || !globalThis.VideoDecoder)
         return {...report, error: 'WebCodecs unavailable'};
@@ -72,9 +79,17 @@ export async function roundtrip(codec, frames = 480, preference = 'prefer-hardwa
             for (let x = 0; x < width; ++x)
                 data[x] = scale * (16 + Math.floor(((x + 960 * i) % width) * 216 / width));
             for (let y = 1; y < height; ++y) data.copyWithin(y * width, 0, width);
-            data.fill((112 + 8 * i) * scale, pixels, pixels * 5 / 4);
-            data.fill((144 - 8 * i) * scale, pixels * 5 / 4);
-            pool.push(new VideoFrame(data, {format: hevc ? 'I420P10' : 'I420',
+            const u = (112 + 8 * i) * scale, v = (144 - 8 * i) * scale;
+            if (inputFormat === 'NV12') {
+                for (let j = pixels; j < data.length; j += 2) {
+                    data[j] = u;
+                    data[j + 1] = v;
+                }
+            } else {
+                data.fill(u, pixels, pixels * 5 / 4);
+                data.fill(v, pixels * 5 / 4);
+            }
+            pool.push(new VideoFrame(data, {format: inputFormat,
                 codedWidth: width, codedHeight: height, timestamp: 0, colorSpace,
                 transfer: [data.buffer]}));
             check(checkColor(pool.at(-1).colorSpace), 'Input color mismatch');
@@ -114,6 +129,7 @@ export async function roundtrip(codec, frames = 480, preference = 'prefer-hardwa
         }
         await drain(enc);
         report.encodeMs = performance.now() - encodeStart;
+        report.encodeFps = frames * 1000 / report.encodeMs;
         enc.close();
         for (const f of pool.splice(0)) f.close();
         check(!pending.size && chunks.length === frames && chunks[0].type === 'key' && configs.has(0),
@@ -148,6 +164,7 @@ export async function roundtrip(codec, frames = 480, preference = 'prefer-hardwa
         }
         await drain(dec);
         report.decodeMs = performance.now() - decodeStart;
+        report.decodeFps = frames * 1000 / report.decodeMs;
         check(!pending.size && report.decoded === frames, 'Decoder lost one or more pictures');
         report.decoderTiming = timing(decodedAt, decodeStart);
         check(!report.colorMismatch, 'Color signaling was lost or changed');
