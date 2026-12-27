@@ -1,0 +1,460 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 2d51bdf..4b24555 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.40.0" date="2026-12-27">
++      <description>
++        <p>Adjust flash intensity and continuous light brightness. Use automatic focus light during low-light focus searches with flash on.</p>
++        <p xml:lang="tr">Flaş şiddetini ve sürekli ışık parlaklığını ayarlayın. Flaş açıkken loş ortamda odak araması sırasında otomatik odak ışığını kullanın.</p>
++      </description>
++    </release>
+     <release version="1.39.0" date="2026-12-27">
+       <description>
+         <p>Play a shutter sound when a photo is saved. Turn it off in Camera settings.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index f746aab..ecc158c 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -998,3 +998,9 @@ msgstr "Sayfayı sabit tutun"
+ 
+ msgid "Shutter sound"
+ msgstr "Deklanşör sesi"
++
++msgid "Flash intensity"
++msgstr "Flaş şiddeti"
++
++msgid "Continuous light brightness"
++msgstr "Sürekli ışık parlaklığı"
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 0873641..7212d1f 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -16,6 +16,11 @@
+         <entry key="frontWideAngle" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="flashLevel" type="Int">
++            <default>1</default>
++            <min>1</min>
++            <max>20</max>
++        </entry>
+         <entry key="shutterSound" type="Bool">
+             <default>true</default>
+         </entry>
+diff --git a/src/contents/ui/camera/CameraExtraControls.qml b/src/contents/ui/camera/CameraExtraControls.qml
+index 39aa9a7..186ba0c 100644
+--- a/src/contents/ui/camera/CameraExtraControls.qml
++++ b/src/contents/ui/camera/CameraExtraControls.qml
+@@ -479,6 +479,50 @@ Rectangle {
+                         }
+                     }
+                 }
++                ColumnLayout {
++                    Layout.fillWidth: true
++                    visible: root.panel === "light" && (strength.torch
++                        || (root.photoMode && (root.camera.flashMode === PlasmaCamera.FlashOn
++                            || root.camera.flashMode === PlasmaCamera.FlashAuto)))
++                    QQC2.Label {
++                        id: strengthLabel
++                        Layout.fillWidth: true
++                        text: strength.torch ? i18n("Continuous light brightness") : i18n("Flash intensity")
++                        wrapMode: Text.Wrap
++                    }
++                    RowLayout {
++                        Layout.fillWidth: true
++                        QQC2.Slider {
++                            id: strength
++                            objectName: "flashStrength"
++                            readonly property bool torch: root.camera.flashMode === PlasmaCamera.FlashTorch
++                            Layout.fillWidth: true
++                            Layout.minimumWidth: 0
++                            enabled: !root.camera.busy && to > 1
++                            Accessible.name: strengthLabel.text
++                            from: 1
++                            to: torch ? root.camera.torchLevels : 20
++                            stepSize: 1
++                            live: false
++                            snapMode: QQC2.Slider.SnapAlways
++                            value: torch ? root.camera.torchLevel : CameraSettings.flashLevel
++                            function apply(level) {
++                                if (!visible || !enabled) return;
++                                if (torch) {
++                                    root.camera.torchLevel = level;
++                                } else if (level !== CameraSettings.flashLevel) {
++                                    CameraSettings.flashLevel = level;
++                                    CameraSettings.save();
++                                }
++                            }
++                            onMoved: if (!pressed) apply(Math.round(value))
++                            onPressedChanged: if (!pressed) apply(Math.round(valueAt(position)))
++                        }
++                        QQC2.Label {
++                            text: Math.round(strength.valueAt(strength.position)) + " / " + strength.to
++                        }
++                    }
++                }
+                 PanelSwitch {
+                     visible: root.panel === "light" && root.photoMode && root.camera.flashMode === PlasmaCamera.FlashOn
+                     text: i18n("Automatic focus light")
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index e135fa0..11e56ba 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -441,7 +441,7 @@ bool PlasmaCamera::captureImage()
+     setBusy(true);
+     const auto mode = m_stillMode == NightPhoto ? PhotoMode::Night
+         : m_stillMode == HdrPhoto ? PhotoMode::Hdr : PhotoMode::Standard;
+-    QMetaObject::invokeMethod(m_cameraWorker, &Worker::capture, Qt::QueuedConnection, mode);
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::capture, Qt::QueuedConnection, mode, CameraSettings::self()->flashLevel());
+     return true;
+ }
+ 
+@@ -803,6 +803,15 @@ void PlasmaCamera::setFocusAssist(bool enabled)
+     Q_EMIT opticsChanged();
+ }
+ 
++void PlasmaCamera::setTorchLevel(int level)
++{
++    if (m_flashMode != FlashTorch || !m_flashAvailable || level == m_torchLevel || level < 1 || level > m_torchLevels)
++        return;
++    m_torchLevel = level;
++    QMetaObject::invokeMethod(m_cameraWorker, &Worker::setTorchLevel, Qt::QueuedConnection, level);
++    Q_EMIT flashStateChanged();
++}
++
+ bool PlasmaCamera::flashAvailable() const
+ {
+     return m_flashAvailable;
+@@ -821,6 +830,7 @@ void PlasmaCamera::setFlashMode(FlashMode mode)
+     }
+     setFocusAssist(false);
+     m_flashMode = mode;
++    m_torchLevel = 1;
+     QMetaObject::invokeMethod(m_cameraWorker, &Worker::setFlashMode, Qt::QueuedConnection,
+                               static_cast<CameraFlashMode>(mode));
+     Q_EMIT flashStateChanged();
+@@ -1143,6 +1153,7 @@ void PlasmaCamera::startCameraInternal()
+     setPhotoBands(false);
+     m_flashMode = FlashOff;
+     m_flashAvailable = !CameraFlash::deviceForCamera(m_cameraId).isEmpty();
++    m_torchLevels = m_flashAvailable ? CameraFlash::torchLevels() : 1;
+     Q_EMIT flashStateChanged();
+     Q_EMIT zoomChanged();
+     Q_EMIT cameraDeviceChanged(m_cameraId);
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 41a1e02..fb805d7 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -63,6 +63,8 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(double frameAspectRatio READ frameAspectRatio WRITE setFrameAspectRatio NOTIFY frameAspectRatioChanged)
+     Q_PROPERTY(bool photoBands READ photoBands WRITE setPhotoBands NOTIFY opticsChanged)
+     Q_PROPERTY(bool focusAssist READ focusAssist WRITE setFocusAssist NOTIFY opticsChanged)
++    Q_PROPERTY(int torchLevels READ torchLevels NOTIFY flashStateChanged)
++    Q_PROPERTY(int torchLevel READ torchLevel WRITE setTorchLevel NOTIFY flashStateChanged)
+     Q_PROPERTY(bool flashAvailable READ flashAvailable NOTIFY flashStateChanged)
+     Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
+     Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
+@@ -177,6 +179,9 @@ public:
+     bool focusAssist() const { return m_focusAssist; }
+     void setPhotoBands(bool enabled);
+     void setFocusAssist(bool enabled);
++    int torchLevels() const { return m_torchLevels; }
++    int torchLevel() const { return m_torchLevel; }
++    void setTorchLevel(int level);
+     bool flashAvailable() const;
+     FlashMode flashMode() const;
+     void setFlashMode(FlashMode mode);
+@@ -376,6 +381,8 @@ private:
+     FlashMode m_flashMode = FlashOff;
+     bool m_photoBands = false;
+     bool m_focusAssist = false;
++    int m_torchLevels = 1;
++    int m_torchLevel = 1;
+     bool m_flashAvailable = false;
+ 
+     // The amount of degrees to rotate captured input by.
+diff --git a/src/plasmacamera/cameraflash.cpp b/src/plasmacamera/cameraflash.cpp
+index 56429b4..3fd4bb8 100644
+--- a/src/plasmacamera/cameraflash.cpp
++++ b/src/plasmacamera/cameraflash.cpp
+@@ -131,7 +131,7 @@ bool CameraFlash::set(unsigned int control, int value)
+ #endif
+ }
+ 
+-std::optional<int> CameraFlash::strobe(int durationUs, bool assist)
++std::optional<int> CameraFlash::strobe(int durationUs, bool assist, int level)
+ {
+ #ifdef Q_OS_LINUX
+     v4l2_queryctrl timeout{.id = V4L2_CID_FLASH_TIMEOUT};
+@@ -141,6 +141,8 @@ std::optional<int> CameraFlash::strobe(int durationUs, bool assist)
+         || flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0 || intensity.minimum <= 0) {
+         return {};
+     }
++    const int target = cameraLightCurrent(assist ? 1 : level, intensity.minimum, intensity.maximum, intensity.step, false);
++    if (!target) return {};
+     const int steps = (qMax(0, durationUs - timeout.minimum) + timeout.step - 1) / timeout.step;
+     const int duration = timeout.minimum + steps * timeout.step;
+     const auto previousTimeout = value(V4L2_CID_FLASH_TIMEOUT);
+@@ -148,35 +150,57 @@ std::optional<int> CameraFlash::strobe(int durationUs, bool assist)
+     if (duration > timeout.maximum || !previousTimeout || !previousIntensity) {
+         return {};
+     }
+-    if (assist && (duration != durationUs || duration > 240000
+-        || value(V4L2_CID_FLASH_FAULT) != 0 || value(V4L2_CID_FLASH_STROBE_STATUS) != 0))
++    if ((assist && (duration != durationUs || duration > 240000))
++        || value(V4L2_CID_FLASH_FAULT) != 0 || value(V4L2_CID_FLASH_STROBE_STATUS) != 0)
+         return {};
+     m_originalTimeout = previousTimeout;
+     m_originalIntensity = previousIntensity;
+     if (set(V4L2_CID_FLASH_TIMEOUT, duration)
+-        && set(V4L2_CID_FLASH_INTENSITY, intensity.minimum)
++        && set(V4L2_CID_FLASH_INTENSITY, target)
+         && set(V4L2_CID_FLASH_LED_MODE, V4L2_FLASH_LED_MODE_FLASH)
+-        && (!assist || (value(V4L2_CID_FLASH_TIMEOUT) == duration
+-                        && value(V4L2_CID_FLASH_INTENSITY) == intensity.minimum
+-                        && value(V4L2_CID_FLASH_FAULT) == 0))
++        && value(V4L2_CID_FLASH_TIMEOUT) == duration
++        && value(V4L2_CID_FLASH_INTENSITY) == target
++        && value(V4L2_CID_FLASH_FAULT) == 0
+         && set(V4L2_CID_FLASH_STROBE)) {
+         return duration;
+     }
+ #else
+     Q_UNUSED(durationUs)
++    Q_UNUSED(assist)
++    Q_UNUSED(level)
+ #endif
+     return {};
+ }
+ 
+-bool CameraFlash::torch()
++int CameraFlash::torchLevels()
++{
++#ifdef Q_OS_LINUX
++    const int levels = readAttribute(QStringLiteral("/sys/class/leds/uke:white:torch/max_brightness")).trimmed().toInt();
++    if (levels == 2 || levels == 20) return levels;
++#endif
++    return 1;
++}
++
++bool CameraFlash::changeTorch(int level)
+ {
+ #ifdef Q_OS_LINUX
+     v4l2_queryctrl intensity{.id = V4L2_CID_FLASH_TORCH_INTENSITY};
+-    if (flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0 || intensity.minimum <= 0) {
+-        return false;
+-    }
++    if (flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0) return false;
++    const int target = cameraLightCurrent(level, intensity.minimum, intensity.maximum, intensity.step, true);
++    return target && m_originalTorchIntensity && value(V4L2_CID_FLASH_FAULT) == 0
++        && set(V4L2_CID_FLASH_TORCH_INTENSITY, target)
++        && value(V4L2_CID_FLASH_TORCH_INTENSITY) == target;
++#else
++    Q_UNUSED(level)
++    return false;
++#endif
++}
++
++bool CameraFlash::torch()
++{
++#ifdef Q_OS_LINUX
+     m_originalTorchIntensity = value(V4L2_CID_FLASH_TORCH_INTENSITY);
+-    return m_originalTorchIntensity && set(V4L2_CID_FLASH_TORCH_INTENSITY, intensity.minimum)
++    return changeTorch(1)
+         && set(V4L2_CID_FLASH_LED_MODE, V4L2_FLASH_LED_MODE_TORCH);
+ #else
+     return false;
+@@ -239,12 +263,18 @@ int runCameraTorch(const QString &cameraId)
+         return 1;
+     }
+     pollfd lease[] = {{STDIN_FILENO, POLLIN, 0}, {signalFd, POLLIN, 0}};
+-    int ready;
+-    do {
+-        ready = ::poll(lease, 2, -1);
+-    } while (ready < 0 && errno == EINTR);
+-    const bool stopped = flash->stop();
+-    return ready > 0 && stopped ? 0 : 1;
++    bool ok = true;
++    for (;;) {
++        const int ready = ::poll(lease, 2, -1);
++        if (ready < 0 && errno == EINTR) continue;
++        if (ready <= 0) { ok = false; break; }
++        if (lease[1].revents || lease[0].revents != POLLIN) break;
++        unsigned char level = 0;
++        const auto count = ::read(STDIN_FILENO, &level, 1);
++        if (!count) break;
++        if (count != 1 || !flash->changeTorch(level)) { ok = false; break; }
++    }
++    return flash->stop() && ok ? 0 : 1;
+ #else
+     Q_UNUSED(cameraId)
+     return 1;
+diff --git a/src/plasmacamera/cameraflash.h b/src/plasmacamera/cameraflash.h
+index ba1a736..2ac4c33 100644
+--- a/src/plasmacamera/cameraflash.h
++++ b/src/plasmacamera/cameraflash.h
+@@ -8,6 +8,16 @@
+ #include <optional>
+ 
+ enum class CameraFlashMode { Off, Auto, On, Torch };
++// Level 1 is the minimum nonzero setting. Refuse incompatible driver ranges.
++constexpr int cameraLightCurrent(int level, int minimum, int maximum, int step, bool torch)
++{
++    const int unit = torch ? 10000 : 25000;
++    if (minimum != unit || step != unit || (maximum != unit * 20 && !(torch && maximum == unit * 2))
++        || level < 1 || level > maximum / unit)
++        return 0;
++    return level * unit;
++}
++
+ 
+ constexpr bool cameraFrameLit(qint64 timestamp, qint64 frameUs, qint64 exposureUs,
+                               qint64 strobeStart, qint64 strobeEnd)
+@@ -26,8 +36,10 @@ public:
+     CameraFlash(const CameraFlash &) = delete;
+     CameraFlash &operator=(const CameraFlash &) = delete;
+ 
+-    std::optional<int> strobe(int durationUs, bool assist = false);
++    std::optional<int> strobe(int durationUs, bool assist = false, int level = 1);
+     bool torch();
++    static int torchLevels();
++    bool changeTorch(int level);
+     bool stop();
+ 
+ private:
+diff --git a/src/plasmacamera/optics.h b/src/plasmacamera/optics.h
+index 7231d3a..b111aaf 100644
+--- a/src/plasmacamera/optics.h
++++ b/src/plasmacamera/optics.h
+@@ -46,12 +46,12 @@ constexpr bool recentDarkPair(qint64 now, qint64 current, qint64 previous, qint6
+ }
+ 
+ struct Assist {
+-    bool allowed, rear, photo, automatic, dark, passiveFailed, fresh, cool;
++    bool allowed, rear, photo, automatic, dark, searching, fresh, cool;
+     int duration(CameraFlashMode mode, qint64 frameUs, qint64 exposureUs, qint64 remainingMs) const
+     {
+         // One existing minimum-current hardware strobe, with a deadline
+         // independent of the camera event loop. Allow at least six frames.
+-        if (mode != CameraFlashMode::On || !allowed || !rear || !photo || !automatic || !dark || !passiveFailed || !fresh || !cool
++        if (mode != CameraFlashMode::On || !allowed || !rear || !photo || !automatic || !dark || !searching || !fresh || !cool
+             || frameUs < 10000 || frameUs > 40000 || exposureUs <= 0 || exposureUs > frameUs
+             || remainingMs < 300)
+             return 0;
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index 25f3e4c..b515a55 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -234,6 +234,14 @@ void Worker::stopTorch()
+     }
+ }
+ 
++void Worker::setTorchLevel(int level)
++{
++    if (m_flashMode != CameraFlashMode::Torch || level < 1 || level > 20) return;
++    const char command = static_cast<char>(level);
++    if (m_torchProcess->write(&command, 1) != 1)
++        stopTorch();
++}
++
+ void Worker::setFocusAssist(bool enabled)
+ {
+     m_focusAssist = enabled && m_flashMode == CameraFlashMode::On;
+@@ -285,7 +293,7 @@ void Worker::unsetCamera()
+     }
+ }
+ 
+-void Worker::capture(PhotoMode mode)
++void Worker::capture(PhotoMode mode, int flashLevel)
+ {
+     if (m_assist) finishFocus(false);
+     cancelCard();
+@@ -295,6 +303,7 @@ void Worker::capture(PhotoMode mode)
+         && m_flashMode == CameraFlashMode::Off;
+     m_settling.arm(m_automaticStill ? monotonicNanoseconds() : 0);
+     m_photoMode = mode;
++    m_flashLevel = flashLevel;
+     setMode(CaptureMode::StillImage);
+     if (mode != PhotoMode::Standard) {
+         m_flashTimer->start(mode == PhotoMode::Night ? 3200 : 2200);
+@@ -771,7 +780,7 @@ void Worker::processStillFrame()
+         m_photoFlash = CameraFlash::open(m_flashDevice);
+         const auto before = monotonicNanoseconds();
+         const auto duration = m_photoFlash
+-            ? m_photoFlash->strobe(int(2 * m_frameDuration + exposure + m_frameDuration / 2))
++            ? m_photoFlash->strobe(int(2 * m_frameDuration + exposure + m_frameDuration / 2), false, m_flashLevel)
+             : std::nullopt;
+         if (!duration) {
+             failFlashCapture();
+@@ -1072,7 +1081,8 @@ void Worker::advanceLensScan()
+     const auto next = scan.search.advance(position, detail, reserveConfirmation, bool(m_assist), candidate);
+     if (!previouslyUsed && scan.search.phaseUsed())
+         Q_EMIT phaseCandidate();
+-    if (!next && !scan.search.locked() && tryAssist()) return;
++    // Start the bounded lit scan while the lens is still searching.
++    if (m_focusAssist && !scan.search.locked() && scan.search.sampleCount() >= 2 && tryAssist()) return;
+     if (!next && !scan.search.locked() && m_flashMode == CameraFlashMode::Off
+         && !m_flashDevice.isEmpty() && m_previousLight && m_previousLight->validAt(monotonicNanoseconds())
+         && automaticFlashNeeded(m_image))
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 49ca8e8..99d6b6f 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -98,6 +98,7 @@ public Q_SLOTS:
+     void setZoom(double zoom);
+     void setFrameAspectRatio(double ratio);
+     void setFlashMode(CameraFlashMode mode);
++    void setTorchLevel(int level);
+     void setFocusAssist(bool enabled);
+     void setPhaseProbe(bool enabled) { m_phaseProbe = enabled; }
+     void setPhotoBands(bool enabled) { m_photoBands = enabled; m_bands.reset(); }
+@@ -109,7 +110,7 @@ public Q_SLOTS:
+     void unsetCamera();
+ 
+     // Photo capture
+-    void capture(PhotoMode mode);
++    void capture(PhotoMode mode, int flashLevel = 1);
+     void setExposureLock(bool locked);
+     void setExposureCompensation(double stops);
+     void sampleNeutralWhiteBalance();
+@@ -257,6 +258,7 @@ private:
+     int m_originalPosition = 0;
+     bool tryAssist();
+     QString m_flashDevice;
++    int m_flashLevel = 1;
+     CameraFlashMode m_flashMode = CameraFlashMode::Off;
+     std::unique_ptr<CameraFlash> m_photoFlash;
+     QProcess *m_torchProcess = nullptr;
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index 87954ac..36da0e2 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -233,6 +233,15 @@ int main()
+     pattern(true);
+     pattern(false);
+     const optics::Assist permitted{true,true,true,true,true,true,true,true};
++    for (int level = 1; level <= 20; ++level) {
++        CHECK(cameraLightCurrent(level, 25000, 500000, 25000, false) == level * 25000);
++        CHECK(cameraLightCurrent(level, 10000, 200000, 10000, true) == level * 10000);
++        CHECK(cameraLightCurrent(level, 10000, 20000, 10000, true) == (level <= 2 ? level * 10000 : 0));
++    }
++    CHECK(!cameraLightCurrent(0, 25000, 500000, 25000, false));
++    CHECK(!cameraLightCurrent(21, 25000, 500000, 25000, false));
++    CHECK(!cameraLightCurrent(1, 25000, 500000, 0, false));
++    CHECK(!cameraLightCurrent(1, 10000, 500000, 10000, true));
+     CHECK(permitted.duration(CameraFlashMode::On, 33333, 30000, 420) == 240000);
+     CHECK(!permitted.duration(CameraFlashMode::On, 50000, 30000, 420));
+     CHECK(!permitted.duration(CameraFlashMode::On, 33333, 40000, 420));
+@@ -245,7 +254,7 @@ int main()
+     CHECK(!assisted.locked());
+     CHECK(!assisted.advance(400, .039, true, true) && assisted.locked());
+     auto gate = permitted;
+-    for (auto field : {&optics::Assist::allowed, &optics::Assist::rear, &optics::Assist::photo, &optics::Assist::automatic, &optics::Assist::dark, &optics::Assist::passiveFailed, &optics::Assist::fresh, &optics::Assist::cool}) {
++    for (auto field : {&optics::Assist::allowed, &optics::Assist::rear, &optics::Assist::photo, &optics::Assist::automatic, &optics::Assist::dark, &optics::Assist::searching, &optics::Assist::fresh, &optics::Assist::cool}) {
+         gate = permitted;
+         gate.*field = false;
+         CHECK(!gate.duration(CameraFlashMode::On, 33333, 30000, 420));

@@ -164,9 +164,10 @@ motion, exposure or timing prevents a reliable estimate. Manual 50 and 60 Hz
 modes take precedence. The switch applies to this camera session.
 
 Select **On when taking a photo** and enable **Automatic focus light** in the
-flash menu to allow a short white pulse after an unsuccessful tap to focus
+flash menu to allow a short white pulse during a tap-to-focus search
 in the dark. Aim away from people and animals. Changing the flash mode or
 leaving Photo mode clears the option. Auto flash never enables focus light.
+Use **Flash intensity** to choose one of 20 photo levels. Focus assistance always uses the minimum. **Continuous light brightness** follows the kernel range and starts at the lowest level each time.
 
 With the camera app closed, use `plasma-camera --rear-phase-check` on a
 uniform matte target for aggregate RAW10 pattern statistics. A repeatable
