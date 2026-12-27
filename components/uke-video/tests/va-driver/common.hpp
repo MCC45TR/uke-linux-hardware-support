@@ -41,6 +41,7 @@ int backing(size_t size) {
     return fd;
 }
 static unsigned wc, coherent;
+static int reject_coherent, reject_wc;
 static bool legacy = false;
 extern "C" int drmIoctl(int fd, unsigned long request, void *arg) {
     assert(fd >= 0);
@@ -51,9 +52,17 @@ extern "C" int drmIoctl(int fd, unsigned long request, void *arg) {
     assert(a.size <= 64ul * 1024 * 1024);
     if (a.flags == MSM_BO_CACHED_COHERENT) {
         ++coherent;
+        if (reject_coherent) {
+            errno = reject_coherent;
+            return -1;
+        }
     } else {
         assert(a.flags == MSM_BO_WC);
         ++wc;
+        if (reject_wc) {
+            errno = reject_wc;
+            return -1;
+        }
     }
     a.handle = backing(a.size);
     return 0;

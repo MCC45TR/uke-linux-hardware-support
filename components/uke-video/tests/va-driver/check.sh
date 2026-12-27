@@ -15,7 +15,7 @@ trap 'find "$work" -xdev -depth -delete' EXIT
 unset IRIS_VAAPI_DUMP IRIS_VAAPI_DEBUG IRIS_VAAPI_COPY
 flags=$(pkg-config --cflags libva libdrm)
 read -r -a headers <<< "$flags"
-for test in encode decode; do
+for test in encode decode surface; do
     "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -rdynamic -fno-operator-names \
         "${headers[@]}" "$here/$test.cpp" -ldl -o "$work/$test"
     timeout 90 "$work/$test" "$so" "$mode" "$count"
