@@ -4,10 +4,10 @@
 # protocol implementation needs a credential and compatibility review.
 set -Eeuo pipefail
 umask 077
-here=$(dirname "$(realpath "$0")")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch
 [[ ! -s $state/openauto.stock ]] || exit 0
 [[ ${1:-} != --cacheonly ]] || exit 0
+here=$(dirname "$(realpath "$0")")
 report() {
     printf '%s %s\n' "$(date -Is)" "$1" >"$state/openauto.notice"
     echo "$1" >&2
