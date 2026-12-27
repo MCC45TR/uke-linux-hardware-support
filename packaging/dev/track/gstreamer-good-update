@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# Sourced by the existing PC watcher in its private directory for this package.
+# The complete patch set, stock recipe and tests travel together in the SRPM.
+gst_archive() {
+    local archive tmp
+    read -r archive <"$state/$pkg.srpm-dir"
+    [[ $archive == /*/copr-rpms && -d $archive && -O $archive && ! -L $archive ]]
+    [[ $(df -Pk "$archive" | awk 'NR==2 {print $4}') -gt 5242880 ]]
+    df -Pi "$archive" . | awk 'NR>1 && $2 && $4<20000 {exit 1}'
+    dest=$archive/$srpm
+    if [[ ! -e $dest && ! -L $dest ]]; then
+        (
+            tmp=$(mktemp "$archive/.gstreamer-good.XXXXXXXX")
+            trap 'rm -f -- "$tmp"' EXIT
+            cp --reflink=auto -- "$srpm" "$tmp"
+            cmp "$srpm" "$tmp"
+            ln -T -- "$tmp" "$dest"
+        )
+    fi
+    [[ -f $dest && -O $dest && ! -L $dest ]]
+    cmp "$srpm" "$dest"
+    rpmkeys --checksig --nosignature "$dest"
+    [[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' "$dest") == "$pkg-$evr.$rev.uke-1" ]]
+    mkdir verified
+    rpm2cpio "$dest" | (cd verified && cpio --quiet -idm --no-absolute-filenames --no-preserve-owner)
+    diff -qr result verified
+    rpmspec --target aarch64 -q --qf '%{NAME}\n' --define "_sourcedir $PWD/verified" \
+        "verified/$pkg.spec" | sort >split
+    printf '%s\n' "$pkg"{,-extras,-gtk,-qt,-qt6} | cmp - split
+    rpmbuild --nodeps -bp --define "_sourcedir $PWD/verified" --define "_topdir $PWD/top" \
+        --define '_default_patch_fuzz 0' "verified/$pkg.spec" >prep.log 2>&1 ||
+        { tail -40 prep.log >&2; return 1; }
+    if grep -Ei 'FAILED|with fuzz|^error:|offset [-0-9]+ lines?' prep.log; then return 1; fi
+    sha256sum "$dest"
+}
+gst_worker() {
+    fetch "$url" | jq -ej --arg p "$pkg" '
+        select(.name==$p and .ownername=="mcc45tr" and .projectname=="uke-linux-dev" and
+          .source_type=="custom" and .auto_rebuild and .source_dict.chroot=="fedora-rawhide-x86_64" and
+          .source_dict.resultdir=="result" and .source_dict.repos=="" and
+          .source_dict.builddeps=="curl coreutils rpm-build cpio tar xz patch") | .source_dict.script'
+}
+gst_latest() {
+    local nvr=$1
+    fetch "$api/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=$pkg&limit=1&order=id&order_type=DESC" |
+        jq -er --arg v "$nvr" --arg p "$pkg" '
+            select((.items|length)==1) | .items[0] |
+            select(.ownername=="mcc45tr" and .projectname=="uke-linux-dev" and
+                   .source_package.name==$p and .source_package.version==$v and
+                   .chroots==["fedora-rawhide-aarch64"] and .state=="succeeded") | .id'
+}
+gst_pin() {
+    local upload="https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/srpm-builds/$id/$srpm"
+    local latest
+    latest=$(gst_latest "${evr%.fc46}.$rev.uke")
+    [[ $latest == "$id" ]]
+    fetch "$upload" >uploaded
+    cmp "$dest" uploaded
+    bash "$here/render" "$pkg" "$upstream" "$version" "$rel" "$(sha256sum "$dest"|cut -c1-64)" "$rev" "$id" >next
+    bash -n next
+    gst_worker | cmp - worker
+    copr-cli edit-package-custom "$project" --name "$pkg" --webhook-rebuild on --script next \
+        --script-resultdir result --script-builddeps 'curl coreutils rpm-build cpio tar xz patch' --script-chroot fedora-rawhide-x86_64
+    gst_worker | cmp - next
+}
+gst_submit() {
+    local latest
+    [[ $pkg == gstreamer1-plugins-good && $upstream == "$pkg" && $project == mcc45tr/uke-linux-dev ]]
+    srpm=$pkg-$evr.$rev.uke.src.rpm
+    bash "$here/gstreamer-good-srpm" "$version" "$rel" "$(sha256sum input.rpm|cut -c1-64)" "$rev"
+    [[ $mode == --submit ]] || { echo "Would build $srpm"; exit 0; }
+    gst_archive
+    latest=$(gst_latest "${current%.fc46}.$((rev - 1)).uke")
+    [[ $latest =~ ^[1-9][0-9]{7,9}$ ]]
+    gst_worker | cmp - worker
+    copr-cli build --nowait -r fedora-rawhide-aarch64 "$project" "$dest" | tee receipt
+}

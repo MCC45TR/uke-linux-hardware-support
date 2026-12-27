@@ -8,23 +8,13 @@ pkg=$1 upstream=$2 version=$3 rel=$4 hash=$5 patchlevel=$6
 url=https://kojipkgs.fedoraproject.org/packages/$upstream/$version/$rel/data/signed/91211fce/src/$upstream-$version-$rel.src.rpm
 case $pkg in
     gstreamer1-plugins-good)
-        [[ $upstream == "$pkg" && $version == 1.28.* ]]
-        # ASCII Z85 carries only unified diffs. Pad the compressed stream
-        # to a multiple of four bytes and stop at its first end marker.
-        # Keep the rendered COPR worker within 4096 bytes.
-        tmp=$(mktemp)
-        trap 'rm -f "$tmp"' EXIT
-        for patch in 0005-v4l2-pin-iris-during-push 0006-v4l2-iris-encoder-level 0007-v4l2-iris-hlg; do
-            sed -n '/^--- a\//,$p' "$dir/$patch.patch" || exit 1
-        done | xz --format=lzma --threads=1 --lzma1=preset=9e,pb=0 -c >"$tmp"
-        truncate -s %4 "$tmp"
-        data=$(basenc --z85 -w0 "$tmp")
-        sed "s/@V@/$version/g;s/@R@/$rel/g;s/@HASH@/$hash/g" "$dir/gstreamer-good.base" |
-            LC_ALL=C awk -v z="$data" '
-                { i=index($0,"@IRIS@")
-                  if(i) { $0=substr($0,1,i-1) z substr($0,i+6); patches++ }
-                  bytes+=length+1; print }
-                END{if (bytes>4096 || patches!=1) exit 65}'
+        # The custom worker has a 4096-byte limit. It can replay the complete
+        # archived upload after the PC has verified the successful build.
+        [[ $upstream == "$pkg" && $version == 1.28.* && $patchlevel -ge 6 ]]
+        [[ $# == 7 && $7 =~ ^[1-9][0-9]{7,9}$ ]]
+        sed "s/@V@/$version/g;s/@R@/$rel/g;s/@REV@/$patchlevel/g;s/@ID@/$7/g;s/@HASH@/$hash/g" \
+            "$dir/gstreamer-good.base" | LC_ALL=C awk '{ bytes+=length+1; print }
+                END{if (bytes>4096 || !bytes) exit 65}'
         exit;;
     gstreamer1-plugins-bad-free)
         [[ $upstream == "$pkg" && $version == 1.28.* ]]
