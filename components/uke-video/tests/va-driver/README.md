@@ -41,5 +41,11 @@ object. This checks display-delay controls and buffer reuse. The slice
 markers are synthetic. Use an actual stream with reordered pictures to
 validate output order on the device.
 
+Use `packets` with Core Meta 1.15.0 or later. This includes `ordered` and
+checks the encoded segment through a second mapping of the simulated
+CAPTURE storage for NV12 and P010. The fixture changes a byte through the
+exported descriptor and checks the mapped VA segment before unmapping it.
+The driver must close every exported descriptor when the last user exits.
+
 The synthetic events and payloads cannot measure codec throughput, decoded
 image quality, physical cache coherency, power or display presentation.

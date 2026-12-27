@@ -9,6 +9,11 @@ so=$(realpath -e "${1:?path to the trusted VA driver library}")
 mode=${2:-current}
 count=${3:-480}
 tests=(encode decode surface)
+unset UKE_TEST_CODED_CAPTURE
+if [[ $mode == packets ]]; then
+    export UKE_TEST_CODED_CAPTURE=1
+    mode=ordered
+fi
 if [[ $mode == ordered ]]; then
     mode=current
     tests+=(ordered)

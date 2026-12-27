@@ -1,0 +1,298 @@
+Subject: [PATCH] Share completed Iris 4K encoder packets with VA clients
+
+Retain the exported DMA-BUF for the lifetime of the coded segment.
+Requeue only after the final reference is dropped, under the display
+lock. Keep two slots available and retain a bounded copy for queue
+pressure, smaller pools, explicit copy mode and non-exportable buffers.
+Bracket CPU access and never requeue from a destructor.
+
+For tightly pitched NV12 imports with incompatible storage heights,
+transfer each visible plane in one operation without copying padding.
+
+Base: libva-v4l2 6d03c3f8 with Uke patches through 0018.
+License: MIT, matching the modified upstream files.
+
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -107,6 +107,7 @@
+     std::atomic<bool> pending{false};
+     unsigned derived_images = 0, mapped_images = 0, acquired_handles = 0;
+ };
++struct CodedCapture;
+ struct Buffer {
+     std::shared_ptr<EncodeTask> encode_task;
+     VABufferType type;
+@@ -117,6 +118,9 @@
+     std::shared_ptr<std::vector<uint8_t>> vp9_data;
+     bool vp9_mapped = false;
+     size_t coded_capacity = 0;
++    // Retain the dequeued storage, not the encoder or its V4L2 file.
++    // An unmap alone does not end VA's right to map this segment again.
++    std::shared_ptr<CodedCapture> coded_capture;
+     size_t capacity() const {
+         if (type == VAEncCodedBufferType)
+             return coded_capacity;
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ #include "internal.hpp"
+ #include "encoder-input.hpp"
++#include <linux/dma-buf.h>
+ #include <linux/videodev2.h>
+ #include <sys/ioctl.h>
+ #include <sys/mman.h>
+@@ -368,6 +369,67 @@
+     }
+ }
+ 
++// Exporting an MMAP slot gives its storage an independent lifetime. An
++// application may destroy the encoder while a coded segment is still mapped.
++// A mapping of the video node itself would keep the entire session alive.
++struct CodedCapture {
++    Memory memory;
++    bool cpu = false;
++
++    bool export_slot(int fd, unsigned index) {
++        v4l2_exportbuffer exp{};
++        exp.type = CAPTURE;
++        exp.index = index;
++        exp.flags = O_CLOEXEC | O_RDWR;
++        if (call(fd, VIDIOC_EXPBUF, &exp) < 0) {
++            if (errno == EINVAL || errno == ENOTTY || errno == EOPNOTSUPP)
++                return false;
++            throw Error(VA_STATUS_ERROR_ENCODING_ERROR, "encoder EXPBUF CAPTURE");
++        }
++        memory.fd = exp.fd;
++        void *ptr = mmap(nullptr, memory.size, PROT_READ | PROT_WRITE, MAP_SHARED, memory.fd, 0);
++        if (ptr == MAP_FAILED) {
++            // Some exporters only support access through the video node.
++            // File limits, permissions and memory pressure remain hard errors.
++            if (errno != ENODEV && errno != ENOSYS && errno != EOPNOTSUPP)
++                throw Error(VA_STATUS_ERROR_ENCODING_ERROR, "mmap coded DMA-BUF");
++            close(memory.fd);
++            memory.fd = -1;
++            return false;
++        }
++        memory.mapping = ptr;
++        return true;
++    }
++    bool sync(uint64_t flags) noexcept {
++        dma_buf_sync access{flags | DMA_BUF_SYNC_RW};
++        // call() handles signal interruption. Bound retries on transient busy
++        // exporters so an unresponsive device cannot spin the VA display lock.
++        for (unsigned attempt = 0; attempt < 4; ++attempt) {
++            if (call(memory.fd, DMA_BUF_IOCTL_SYNC, &access) == 0)
++                return true;
++            if (errno != EAGAIN)
++                break;
++        }
++        return false;
++    }
++    void begin() {
++        if (memory.fd >= 0) {
++            check(sync(DMA_BUF_SYNC_START), "start coded DMA-BUF access",
++                  VA_STATUS_ERROR_ENCODING_ERROR);
++            cpu = true;
++        }
++    }
++    bool end() noexcept {
++        if (!cpu)
++            return true;
++        if (!sync(DMA_BUF_SYNC_END))
++            return false;
++        cpu = false;
++        return true;
++    }
++    ~CodedCapture() { end(); }
++};
++
+ struct Encoder::Impl {
+     int fd = -1, render_fd = -1;
+     bool import = false;
+@@ -392,7 +454,9 @@
+     unsigned fourcc;
+     unsigned entropy;
+     std::array<int, 3> filter{};
+-    std::vector<std::shared_ptr<Memory>> capture, raw;
++    std::vector<std::shared_ptr<CodedCapture>> capture;
++    std::vector<std::shared_ptr<Memory>> raw;
++    unsigned retained = 0;
+ 
+     Impl(unsigned w, unsigned h, VAProfile p, const EncodeSettings &s, unsigned cabac)
+         : width(w), height(h), settings(s), profile(p),
+@@ -455,9 +519,25 @@
+               filter[2]);
+     }
+     void queue_capture(unsigned index) {
++        auto &slot = *capture[index];
++        check(!slot.memory.queued && slot.end(), "cannot return encoder CAPTURE",
++              VA_STATUS_ERROR_ENCODING_ERROR);
+         QueueBuffer q(CAPTURE, index);
+-        q.plane.length = capture[index]->size;
++        q.plane.length = slot.memory.size;
+         checked(fd, VIDIOC_QBUF, &q.buffer, "encoder QBUF CAPTURE");
++        slot.memory.queued = true;
++    }
++    // All VA operations on the encoder run under the display mutex. Destruction
++    // of a coded buffer only drops its reference. Requeue from the encoder, never
++    // from a late buffer destructor after STREAMOFF or file descriptor reuse.
++    void recycle_capture() {
++        for (unsigned i = 0; retained && i < capture.size(); ++i) {
++            const auto &slot = capture[i];
++            if (!slot->memory.queued && slot.use_count() == 1) {
++                queue_capture(i);
++                --retained;
++            }
++        }
+     }
+     void stop(VAStatus status) noexcept {
+         if (fd >= 0) {
+@@ -476,6 +556,7 @@
+             job->task->status = status;
+             job->task->pending = false;
+             job->output->coded_ready = false;
++            job->output->coded_capture.reset();
+         }
+         jobs.clear();
+         for (auto &slot : slots)
+@@ -485,6 +566,7 @@
+         if (jobs.empty())
+             return;
+         try {
++            recycle_capture();
+             for (;;) {
+                 QueueBuffer q(OUTPUT, 0, import);
+                 if (call(fd, VIDIOC_DQBUF, &q.buffer) < 0) {
+@@ -510,9 +592,12 @@
+                 }
+                 check(q.buffer.index < capture.size() && !(q.buffer.flags & V4L2_BUF_FLAG_ERROR),
+                       "encoder CAPTURE error", VA_STATUS_ERROR_ENCODING_ERROR);
+-                const auto &memory = capture[q.buffer.index];
+-                check(q.plane.data_offset <= q.plane.bytesused && q.plane.bytesused <= memory->size,
++                const auto &slot = capture[q.buffer.index];
++                auto &memory = slot->memory;
++                check(memory.queued && q.buffer.length == 1 &&
++                          q.plane.data_offset <= q.plane.bytesused && q.plane.bytesused <= memory.size,
+                       "invalid encoder bitstream range", VA_STATUS_ERROR_ENCODING_ERROR);
++                memory.queued = false;
+                 unsigned size = q.plane.bytesused - q.plane.data_offset;
+                 if (size) {
+                     uint64_t token =
+@@ -526,13 +611,22 @@
+                         output.coded.status = VA_CODED_BUF_STATUS_SLICE_OVERFLOW_MASK;
+                         throw Error(VA_STATUS_ERROR_NOT_ENOUGH_BUFFER, "coded buffer too small");
+                     }
+-                    // CAPTURE is requeued below. Preserve only the valid payload
+-                    // until the VA client has finished with the coded buffer.
+-                    const auto *first = memory->map() + q.plane.data_offset;
+-                    output.data.assign(first, first + size);
++                    slot->begin();
++                    auto *first = memory.map() + q.plane.data_offset;
+                     output.coded.size = size;
+-                    output.coded.buf = output.data.data();
+                     job.frame_done = true;
++                    // Never let clients holding old VA IDs exhaust the queue.
++                    // Keep at least two slots circulating even under backpressure.
++                    if (slot->cpu && retained < 2) {
++                        output.coded_capture = slot;
++                        output.coded.buf = first;
++                        ++retained;
++                        trace("encoder packet path=direct bytes=%u retained=%u", size, retained);
++                        continue;
++                    }
++                    output.data.assign(first, first + size);
++                    output.coded.buf = output.data.data();
++                    trace("encoder packet path=copy bytes=%u retained=%u", size, retained);
+                 }
+                 queue_capture(q.buffer.index);
+             }
+@@ -738,6 +832,25 @@
+         for (unsigned i = 0; i < req.count; ++i) {
+             QueueBuffer q(type, i);
+             checked(e.fd, VIDIOC_QUERYBUF, &q.buffer, "encoder QUERYBUF");
++            if (type == CAPTURE) {
++                check(q.buffer.length == 1 && q.plane.length, "invalid encoder CAPTURE layout",
++                      VA_STATUS_ERROR_ENCODING_ERROR);
++                auto slot = std::make_shared<CodedCapture>();
++                auto &memory = slot->memory;
++                memory.origin = MemoryOrigin::Iris;
++                memory.size = q.plane.length;
++                if (!e.import || req.count < 4 || width != DirectLayout::width ||
++                    height != DirectLayout::height || std::getenv("IRIS_VAAPI_COPY") ||
++                    !slot->export_slot(e.fd, i)) {
++                    auto ptr = mmap(nullptr, memory.size, PROT_READ | PROT_WRITE, MAP_SHARED,
++                                    e.fd, q.plane.m.mem_offset);
++                    check(ptr != MAP_FAILED, "mmap encoder CAPTURE");
++                    memory.mapping = ptr;
++                }
++                e.capture.push_back(std::move(slot));
++                e.queue_capture(i);
++                continue;
++            }
+             auto m = std::make_shared<Memory>();
+             m->origin = MemoryOrigin::Iris;
+             m->size = q.plane.length;
+@@ -745,23 +858,18 @@
+                              q.plane.m.mem_offset);
+             check(ptr != MAP_FAILED, "mmap encoder buffer");
+             m->mapping = ptr;
+-            if (type == OUTPUT) {
+-                m->fourcc = e.fourcc;
+-                m->stride = e.stride;
+-                m->storage_height = e.storage_height;
+-                m->width = e.width;
+-                m->height = e.height;
+-                v4l2_exportbuffer exp{};
+-                exp.type = OUTPUT;
+-                exp.index = i;
+-                exp.flags = O_CLOEXEC | O_RDWR;
+-                checked(e.fd, VIDIOC_EXPBUF, &exp, "encoder EXPBUF OUTPUT");
+-                m->fd = exp.fd;
+-                e.raw.push_back(m);
+-            } else {
+-                e.capture.push_back(m);
+-                e.queue_capture(i);
+-            }
++            m->fourcc = e.fourcc;
++            m->stride = e.stride;
++            m->storage_height = e.storage_height;
++            m->width = e.width;
++            m->height = e.height;
++            v4l2_exportbuffer exp{};
++            exp.type = OUTPUT;
++            exp.index = i;
++            exp.flags = O_CLOEXEC | O_RDWR;
++            checked(e.fd, VIDIOC_EXPBUF, &exp, "encoder EXPBUF OUTPUT");
++            m->fd = exp.fd;
++            e.raw.push_back(m);
+         }
+     }
+     e.slots.resize(e.input_count);
+@@ -941,6 +1049,8 @@
+         output.encode_task = job->task;
+         output.coded_ready = false;
+         output.coded = {};
++        output.coded_capture.reset();
++        e.recycle_capture();
+         checked(e.fd, VIDIOC_QBUF, &q.buffer, "encoder QBUF OUTPUT");
+         if (e.import && !direct && retain_encoder_input(*input, e.staging[index]))
+             trace("encoder retained private %s surface index=%u",
+--- a/src/surface-copy.cpp
++++ b/src/surface-copy.cpp
+@@ -151,6 +151,15 @@
+                                 (plane ? size_t(destination.stride) * destination.storage_height : 0);
+             unsigned rows = plane ? (height + 1) / 2 : height;
+             unsigned row_bytes = (plane ? ((width + 1) & ~1u) : width) * bytes;
++            // A tightly pitched imported NV12 surface can still put UV on
++            // row 2160 rather than 2176. Copy only the visible part of each
++            // plane, keeping both offsets and all padding independent.
++            if (bytes == 1 && width == DirectLayout::width && height == DirectLayout::height &&
++                source.stride == row_bytes && destination.stride == row_bytes &&
++                !std::getenv("IRIS_VAAPI_COPY")) {
++                std::memcpy(dst + dst_offset, src + src_offset, size_t(rows) * row_bytes);
++                continue;
++            }
+             for (unsigned row = 0; row < rows; ++row)
+                 std::memcpy(dst + dst_offset + size_t(row) * destination.stride,
+                             src + src_offset + size_t(row) * source.stride, row_bytes);

@@ -47,7 +47,7 @@ Memory::~Memory() = default;
 uint8_t *Memory::map() { return static_cast<uint8_t *>(mapping); }
 
 static void verify(MemoryOrigin from, MemoryOrigin to, bool parallel, unsigned frames,
-                   unsigned src_stride, unsigned dst_stride) {
+                   unsigned src_stride, unsigned dst_stride, unsigned source_rows = 2176) {
     constexpr unsigned width = 3840, height = 2160, stored = 2176;
     Memory src, dst;
     src.origin = from;
@@ -56,12 +56,13 @@ static void verify(MemoryOrigin from, MemoryOrigin to, bool parallel, unsigned f
     dst.fd = writer;
     src.width = dst.width = width;
     src.height = dst.height = height;
-    src.storage_height = dst.storage_height = stored;
+    src.storage_height = source_rows;
+    dst.storage_height = stored;
     src.stride = src_stride;
     dst.stride = dst_stride;
     src.data_offset = 128;
     dst.data_offset = 256;
-    src.size = src.data_offset + src_stride * stored * 3 / 2 + 256;
+    src.size = src.data_offset + src_stride * source_rows * 3 / 2 + 256;
     dst.size = dst.data_offset + dst_stride * stored * 3 / 2 + 128;
     std::vector<uint8_t> input(src.size, 0x55), output(dst.size, 0xa5), reference = output;
     observed = &output;
@@ -72,7 +73,8 @@ static void verify(MemoryOrigin from, MemoryOrigin to, bool parallel, unsigned f
     for (unsigned frame = 0; frame < frames; ++frame) {
         for (unsigned row = 0; row < height + height / 2; ++row) {
             const size_t line = row < height ? row : stored + row - height;
-            auto *p = input.data() + src.data_offset + line * src_stride;
+            const size_t input_line = row < height ? row : source_rows + row - height;
+            auto *p = input.data() + src.data_offset + input_line * src_stride;
             for (unsigned x = 0; x < width; ++x)
                 p[x] = static_cast<uint8_t>(row * 31 + x * 7 + frame * 3);
             std::memcpy(reference.data() + dst.data_offset + line * dst_stride, p, width);
@@ -109,6 +111,8 @@ int main() {
     assert(reader >= 0 && writer >= 0);
     using O = MemoryOrigin;
     assert(unsetenv("IRIS_VAAPI_COPY") == 0);
+    verify(O::Imported, O::MsmCoherent, false, 8, 3840, 3840, 2160);
+    verify(O::Imported, O::MsmCoherent, false, 3, 4096, 3840, 2160);
     verify(O::MsmWriteCombined, O::MsmCoherent, false, 60, 3840, 3840);
     verify(O::MsmWriteCombined, O::MsmCoherent, false, 60, 4096, 3968);
     verify(O::Iris, O::MsmWriteCombined, false, 2, 3840, 3840);
