@@ -78,7 +78,13 @@ fn prefer_iris_file_decoder() {
 
 enum Input {
     Portal(RawFd, u32),
-    File { path: String, video: bool, audio: bool, duration_ms: u64 },
+    File { path: String, video: bool, audio: bool, duration_ms: u64, nv12: bool },
+}
+
+fn linear_nv12(caps: &gst::CapsRef) -> bool {
+    caps.is_fixed() && caps.structure(0).is_some_and(|s|
+        s.name() == "video/x-raw" && s.get::<&str>("format").ok() == Some("NV12"))
+        && caps.features(0).is_some_and(|f| f.contains("memory:SystemMemory"))
 }
 
 impl Input {
@@ -91,7 +97,9 @@ impl Input {
         // Preroll to private sinks before contacting the receiver. Missing tracks
         // get a finite black or silent companion for the negotiated WFD format.
         let probe = gst::ElementFactory::make("playbin").build()?;
-        for key in ["video-sink", "audio-sink", "text-sink"] {
+        let video_sink = gst::ElementFactory::make("fakesink").build()?;
+        probe.set_property("video-sink", &video_sink);
+        for key in ["audio-sink", "text-sink"] {
             probe.set_property(key, gst::ElementFactory::make("fakesink").build()?);
         }
         probe.set_property("uri", gst::glib::filename_to_uri(file, None)?.as_str());
@@ -99,12 +107,14 @@ impl Input {
             && probe.state(gst::ClockTime::from_seconds(8)).1 == gst::State::Paused;
         let video = probe.property::<i32>("n-video") > 0;
         let audio = probe.property::<i32>("n-audio") > 0;
+        let nv12 = video && video_sink.static_pad("sink")
+            .and_then(|pad| pad.current_caps()).is_some_and(|caps| linear_nv12(&caps));
         let duration_ms = probe.query_duration::<gst::ClockTime>().map_or(0, |t| t.mseconds());
         probe.set_state(gst::State::Null)?;
         if !ready || !(audio || video) || (!(audio && video) && !(1..=86400000).contains(&duration_ms)) {
             return Err("This media file cannot be played".into());
         }
-        Ok(Self::File { path, video, audio, duration_ms })
+        Ok(Self::File { path, video, audio, duration_ms, nv12 })
     }
 
     fn tracks(&self, fps: u16) -> (String, String, &'static str) {
@@ -126,9 +136,13 @@ impl Input {
 // duplication: a quiet desktop can supply several frame periods at once.
 // Keep low fixed capture rates, but negotiate a nonzero upper rate even
 // for variable-rate PipeWire input. Repeat only the smaller NV12 frames.
-fn video_path(live: bool, fps: u8) -> String {
-    let scale = "videoconvertscale add-borders=true n-threads=4";
-    if !live {
+fn video_path(input: &Input, fps: u8) -> String {
+    // Iris can already deliver NV12 in system memory. Avoid worker
+    // synchronization on a scale-only file while keeping parallel RGB
+    // conversion for screens and other file formats.
+    let workers = if matches!(input, Input::File { nv12: true, .. }) { 1 } else { 4 };
+    let scale = format!("videoconvertscale add-borders=true n-threads={workers}");
+    if matches!(input, Input::File { .. }) {
         return format!("videorate skip-to-first=true ! video/x-raw,framerate={fps}/1 ! {scale}");
     }
     format!("queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream \
@@ -228,7 +242,7 @@ impl Media {
         };
         let (video_in, audio_in, file) = input.tracks(u16::from(fps));
         let live = matches!(input, Input::Portal(..));
-        let convert = video_path(live, fps);
+        let convert = video_path(input, fps);
         // WMM video, scoped to the unicast stream. CS4 for interactive
         // sharing and AF31 for file playback (RFC 8325).
         let source = format!(
@@ -661,15 +675,37 @@ mod tests {
         assert!(!valid_transport("RTP/AVP/UDP;unicast;client_port=65535", 65535));
     }
 
+    fn sample_file(nv12: bool) -> Input {
+        Input::File { path: String::new(), video: true, audio: true, duration_ms: 1000, nv12 }
+    }
+
+    #[test]
+    fn only_linear_nv12_files_use_a_single_scaler_worker() {
+        gst::init().unwrap();
+        for (caps, expected) in [
+            ("video/x-raw,format=NV12", true),
+            ("video/x-raw(memory:DMABuf),format=NV12", false),
+            ("video/x-raw,format=I420", false),
+            ("video/x-raw,format=(string){ NV12, BGRx }", false),
+            ("video/x-raw", false),
+        ] {
+            let nv12 = linear_nv12(&caps.parse::<gst::Caps>().unwrap());
+            assert_eq!(nv12, expected, "{caps}");
+            let path = video_path(&sample_file(nv12), 60);
+            assert!(path.ends_with(if expected { "n-threads=1" } else { "n-threads=4" }));
+            assert!(!path.contains("leaky"));
+        }
+    }
+
     #[test]
     fn live_capture_bounds_duplicate_work_before_scaling_without_dropping_file_frames() {
-        let live = video_path(true, 60);
+        let live = video_path(&Input::Portal(-1, 1), 60);
         assert!(live.contains("max-duplication-time=150000000"));
         assert!(live.starts_with("queue max-size-buffers=2"));
         assert!(live.contains("leaky=downstream ! videorate drop-only=true max-rate=60"));
         assert!(live.contains("videoconvertscale add-borders=true n-threads=4 ! videorate name=pace"));
         assert!(Input::Portal(-1, 1).tracks(60).0.contains("keepalive-time=33"));
-        let file = video_path(false, 30);
+        let file = video_path(&sample_file(false), 30);
         assert!(file.contains("framerate=30/1 ! videoconvertscale"));
         assert!(!file.contains("leaky") && !file.contains("max-duplication"));
     }
@@ -684,10 +720,11 @@ mod tests {
             (false, "width=720,height=576,pixel-aspect-ratio=16/15", 720),
             (false, "width=1280,height=720,pixel-aspect-ratio=1/1", 960),
         ] {
+            let input = if live { Input::Portal(-1, 1) } else { sample_file(false) };
             let description = format!(
                 "videotestsrc num-buffers=1 pattern=white ! video/x-raw,format=BGRx,{geometry},framerate=60/1 \
                  ! {} ! video/x-raw,format=NV12,width=960,height=540,pixel-aspect-ratio=1/1,framerate=60/1,colorimetry=bt709 \
-                 ! fakesink name=end sync=false", video_path(live, 60));
+                 ! fakesink name=end sync=false", video_path(&input, 60));
             let pipeline = gst::parse::launch(&description).unwrap().downcast::<gst::Pipeline>().unwrap();
             let bus = pipeline.bus().unwrap();
             pipeline.set_state(gst::State::Playing).unwrap();
@@ -712,7 +749,7 @@ mod tests {
             "videotestsrc is-live=true num-buffers=31 pattern=ball \
              ! video/x-raw,format=BGRx,width=128,height=72,framerate=30/1 \
              ! {} ! video/x-raw,format=NV12,width=96,height=54,framerate=60/1 \
-             ! fakesink sync=false", video_path(true, 60));
+             ! fakesink sync=false", video_path(&Input::Portal(-1, 1), 60));
         let pipeline = gst::parse::launch(&description).unwrap().downcast::<gst::Pipeline>().unwrap();
         let pace = pipeline.by_name("pace").unwrap();
         let bus = pipeline.bus().unwrap();
@@ -771,7 +808,7 @@ mod tests {
         assert_eq!(source_type(CaptureMode::Mirror), SourceType::MONITOR);
         assert_eq!(source_type(CaptureMode::Extend), SourceType::VIRTUAL);
         for (video, audio) in [(true, true), (true, false), (false, true)] {
-            let file = Input::File { path: "/test ! sentinel".into(), video, audio, duration_ms: 1050 };
+            let file = Input::File { path: "/test ! sentinel".into(), video, audio, duration_ms: 1050, nv12: false };
             let (v, a, source) = file.tracks(60);
             assert!(source.starts_with("filesrc "));
             assert_eq!(v.starts_with("decoded."), video);
