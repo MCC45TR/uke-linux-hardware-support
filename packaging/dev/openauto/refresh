@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: MIT
 # Run in the existing twice-daily Dev source watcher. A change of either
 # protocol implementation needs a credential and compatibility review.
-set -euo pipefail
+set -Eeuo pipefail
+umask 077
+here=$(dirname "$(realpath "$0")")
 state=${XDG_STATE_HOME:-$HOME/.local/state}/uke-dev-watch
 [[ ! -s $state/openauto.stock ]] || exit 0
 [[ ${1:-} != --cacheonly ]] || exit 0
@@ -17,21 +19,76 @@ if grep -qE '^(openauto|aasdk) ' rawhide; then
     report "Review Fedora compatibility and retirement of the OpenAuto overlay."
 fi
 failed=0
+declare -A revisions
 for repo in openauto aasdk; do
     case $repo in
         openauto) pinned=aa90412bf93b5a5078495ea85ac9270c6297d369 ;;
         aasdk) pinned=046b3b381595509d0939fa84b14a90978f46ff63 ;;
     esac
+    revisions[$repo]=$pinned
     tip=$(fetch "https://api.github.com/repos/f1xpl/$repo/commits/development" | jq -er '.sha|select(test("^[a-f0-9]{40}$"))')
     if [[ $tip != "$pinned" ]]; then
         report "Review the updated $repo source at $tip before a new OpenAuto build."
         failed=1
     fi
 done
-status=$(fetch 'https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=openauto&limit=1&order=id&order_type=DESC' |
-    jq -er '.items[0] | select(.ownername=="mcc45tr" and .projectname=="uke-linux-dev" and .source_package.name=="openauto") | .state')
+latest=$(fetch 'https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=uke-linux-dev&packagename=openauto&limit=1&order=id&order_type=DESC' |
+    jq -er '.items[0] | select(.ownername=="mcc45tr" and .projectname=="uke-linux-dev" and .source_package.name=="openauto") | [.id, .state] | @tsv')
+read -r previous status <<<"$latest"
 case $status in
     succeeded|running|pending|starting|waiting|importing) ;;
     *) report "Check the latest OpenAuto Dev build ($status)."; failed=1 ;;
 esac
-exit "$failed"
+(( !failed )) || exit 1
+[[ $status == succeeded && -s $state/openauto.lock ]] || exit 0
+# Rebuild automatically when the reviewed package advances. Unreviewed
+# branch heads are never sufficient authorization to ship credentials.
+read -r old last <"$state/openauto.lock"
+[[ $previous == "$last" ]]
+evr=$(rpmspec --target aarch64 -q --srpm --qf '%{VERSION}-%{RELEASE}' "$here/openauto.spec")
+[[ $evr != "$old" ]] || exit 0
+[[ $evr =~ ^[0-9a-z.^]+-[0-9]+\.fc[0-9]+$ ]]
+mkdir openauto; cd openauto
+for repo in openauto aasdk; do
+    sha=${revisions[$repo]}
+    fetch "https://codeload.github.com/f1xpl/$repo/tar.gz/$sha" >"$repo-$sha.tar.gz"
+done
+cp "$here/COPYING" .
+for tree in first second; do bash "$here/prepare" . "$tree"; done
+rpm=openauto-$evr.src.rpm
+cmp "first/SRPMS/$rpm" "second/SRPMS/$rpm"
+[[ ${1:-} == --submit ]] || { echo "Would build $rpm"; exit 0; }
+read -r archive <"$state/openauto.srpm-dir"
+[[ $archive == /* && -d $archive && -O $archive && ! -L $archive ]]
+dest=$archive/$rpm
+if [[ ! -e $dest && ! -L $dest ]]; then
+    tmp=$(mktemp "$archive/.openauto.XXXXXXXX")
+    trap 'unlink "$tmp"' EXIT
+    cp --reflink=auto "first/SRPMS/$rpm" "$tmp"
+    cmp "second/SRPMS/$rpm" "$tmp"
+    ln -T "$tmp" "$dest"
+    unlink "$tmp"
+    trap - EXIT
+fi
+[[ -f $dest && -O $dest && ! -L $dest ]]
+cmp "first/SRPMS/$rpm" "$dest"
+rpmkeys --checksig --nosignature "$dest"
+[[ $(rpm -qp --qf '%{NAME}-%{VERSION}-%{RELEASE}-%{SOURCEPACKAGE}' "$dest") == "openauto-$evr-1" ]]
+api=https://copr.fedorainfracloud.org/api_3
+fetch "$api/package?ownername=mcc45tr&projectname=uke-linux-dev&packagename=openauto" |
+    jq -e '.name=="openauto" and .source_type=="upload" and .auto_rebuild==false' >/dev/null
+copr-cli build --nowait -r fedora-rawhide-aarch64 mcc45tr/uke-linux-dev "$dest" |tee receipt
+id=$(sed -nE 's/^Created builds: ([0-9]+)$/\1/p' receipt)
+[[ $id =~ ^[1-9][0-9]*$ ]]
+while sleep 300; do
+    result=$(fetch "$api/build/$id" | jq -er --argjson id "$id" 'select(.id==$id and .ownername=="mcc45tr" and .projectname=="uke-linux-dev" and .chroots==["fedora-rawhide-aarch64"])|.state')
+    echo "openauto $id $result"
+    case "$result" in
+        succeeded)
+            printf '%s %s\n' "$evr" "$id" >completed
+            mv completed "$state/openauto.lock"
+            report "Verify signed OpenAuto build $id and perform device qualification."
+            exit 0;;
+        failed|canceled|cancelled|skipped) false;;
+    esac
+done
