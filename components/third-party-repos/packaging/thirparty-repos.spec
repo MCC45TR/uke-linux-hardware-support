@@ -1,5 +1,5 @@
 Name:           thirparty-repos
-Version:        2.0.0
+Version:        2.0.1
 Release:        1%{?dist}
 Summary:        Optional third-party DNF repositories for Uke
 License:        MIT
@@ -22,7 +22,9 @@ Source16:       AnyDesk-RPM.repo
 Source20:       uke-chatgpt-preview.repo
 Source21:       RPM-GPG-KEY-uke-chatgpt.asc
 Source22:       uke-rpmfusion-nvidia-driver.repo
+Source23:       RPM-GPG-KEY-uke-solidcraft.asc
 ExclusiveArch:  aarch64
+BuildRequires:  coreutils gawk
 Provides:       %{name}-google-chrome = %{version}-%{release}
 Provides:       %{name}-solidcraft = %{version}-%{release}
 Obsoletes:      %{name}-google-chrome < %{version}-%{release}
@@ -120,6 +122,7 @@ cp %{SOURCE1} README.md
 %install
 install -Dm0644 %{SOURCE2} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-google-chrome.repo
 install -Dm0644 %{SOURCE3} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-solidcraft.repo
+install -Dm0644 %{SOURCE23} %{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-uke-solidcraft.asc
 install -Dm0644 %{SOURCE5} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-vscode.repo
 install -Dm0644 %{SOURCE6} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-brave.repo
 install -Dm0644 %{SOURCE7} %{buildroot}%{_sysconfdir}/yum.repos.d/uke-mullvad.repo
@@ -137,9 +140,34 @@ for channel in google-chrome google-chrome-beta google-chrome-unstable google-ch
     install -Dm0644 %{SOURCE4} "%{buildroot}%{_sysconfdir}/default/$channel"
 done
 
+%check
+# Restrict this repository to SolidCraft even though Stable carries other packages.
+printf '%%s  %%s\n' '89f23fc9b5d428e11cda3ea220da7425f09865f5a806a8b39b2ecccb72101cf5' \
+    '%{buildroot}%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-uke-solidcraft.asc' | sha256sum --check --strict -
+awk '
+BEGIN {
+    required["[uke-solidcraft]"] = 1
+    required["baseurl=https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux/fedora-rawhide-aarch64/"] = 1
+    required["enabled=1"] = 1
+    required["sslverify=1"] = 1
+    required["gpgcheck=1"] = 1
+    required["gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-uke-solidcraft.asc"] = 1
+    required["includepkgs=solidcraft"] = 1
+    required["skip_if_unavailable=True"] = 1
+}
+NR == 1 && $0 != "[uke-solidcraft]" { bad = 1 }
+/^name=[a-zA-Z0-9 ]+$/ { names++; next }
+!($0 in required) || ++seen[$0] != 1 { bad = 1 }
+END {
+    for (line in required)
+        if (!seen[line]) bad = 1
+    exit bad || names != 1
+}' '%{buildroot}%{_sysconfdir}/yum.repos.d/uke-solidcraft.repo'
+
 %files
 %license LICENSE
 %doc README.md
+%{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-uke-solidcraft.asc
 %config(noreplace) %{_sysconfdir}/yum.repos.d/uke-google-chrome.repo
 %config(noreplace) %{_sysconfdir}/yum.repos.d/uke-solidcraft.repo
 %config(noreplace) %{_sysconfdir}/default/google-chrome
@@ -197,6 +225,10 @@ done
 %{_sysconfdir}/pki/rpm-gpg/RPM-GPG-KEY-uke-chatgpt.asc
 
 %changelog
+* Sun Dec 27 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 2.0.1-1
+- Restore SolidCraft updates through the Stable repository.
+- Ship the Stable public key and keep the repository limited to SolidCraft.
+
 * Sun Nov 29 2026 MCC45TR <75160848+MCC45TR@users.noreply.github.com> - 2.0.0-1
 - Register Chrome and SolidCraft directly from the main configuration RPM.
 - Keep the other repository definitions available for explicit installation.

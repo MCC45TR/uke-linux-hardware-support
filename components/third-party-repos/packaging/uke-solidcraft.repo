@@ -1,8 +1,9 @@
 [uke-solidcraft]
 name=SolidCraft for Fedora Rawhide ARM64
-baseurl=https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable:custom:solidcraft/fedora-rawhide-aarch64/
+baseurl=https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux/fedora-rawhide-aarch64/
 enabled=1
+sslverify=1
 gpgcheck=1
-gpgkey=https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/pubkey.gpg
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-uke-solidcraft.asc
 skip_if_unavailable=True
 includepkgs=solidcraft
