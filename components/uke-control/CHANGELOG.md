@@ -1,5 +1,11 @@
 # Uke Control changes
 
+## 3.129.1 — 2026-12-27
+
+Limit how long audio recovery can wait at login. Skip recovery if the saved
+profile is incomplete or ambiguous. Ignore incomplete board identifiers in
+audio, dock and video checks.
+
 ## 3.129.0 — 2026-12-27
 
 Run wired ADB in an isolated shell with a separate transfer folder for each

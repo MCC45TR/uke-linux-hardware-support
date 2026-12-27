@@ -1,0 +1,309 @@
+diff --git a/src/bin/uke-control-audio-reprobe.rs b/src/bin/uke-control-audio-reprobe.rs
+index 1ba1ae9..7423799 100644
+--- a/src/bin/uke-control-audio-reprobe.rs
++++ b/src/bin/uke-control-audio-reprobe.rs
+@@ -1,14 +1,24 @@
+ // SPDX-License-Identifier: MIT
+ 
+-use std::fs::{self, File};
+-use std::io::{BufRead, BufReader};
++use std::fs::File;
++use std::io::Read;
++use std::os::unix::fs::OpenOptionsExt;
+ use std::os::unix::process::CommandExt;
+ use std::path::{Path, PathBuf};
+ use std::process::{Command, ExitCode};
++use std::time::{Duration, Instant};
++
++// Keep this login helper independent of the desktop and multimedia libraries.
++#[path = "../board.rs"]
++mod board;
++#[path = "../process.rs"]
++pub mod process;
+ 
+ const SOUND_CARD: &[u8] = b"alsa_card.platform-sound-uke";
+ const SAVED_PROFILE: &[u8] = b"alsa_card.platform-sound-uke=HiFi";
+ const DRIVER: &[u8] = b"\"uke_audio_card\"";
++const MAX_PROFILE_BYTES: u64 = 64 * 1024;
++const MAX_REPLY_BYTES: usize = 1024 * 1024;
+ 
+ fn owned_card_missing_hifi(cards: &[u8]) -> bool {
+     let mut internal = false;
+@@ -17,15 +27,20 @@ fn owned_card_missing_hifi(cards: &[u8]) -> bool {
+     for line in cards.split(|&byte| byte == b'\n') {
+         let mut fields = line.split(|byte| byte.is_ascii_whitespace()).filter(|word| !word.is_empty());
+         match (fields.next(), fields.next(), fields.next()) {
+-            (Some(b"Name:"), name, _) => {
+-                internal = name == Some(SOUND_CARD);
++            (Some(b"Name:"), name, extra) => {
++                internal = name == Some(SOUND_CARD) && extra.is_none();
+                 driver = false;
+                 hifi = false;
+             }
+-            (Some(b"alsa.driver_name"), _, Some(value)) if internal && value == DRIVER => driver = true,
++            (Some(b"alsa.driver_name"), separator, name) if internal => {
++                if driver || separator != Some(b"=") || name != Some(DRIVER) || fields.next().is_some() {
++                    return false;
++                }
++                driver = true;
++            }
+             (Some(b"HiFi:"), _, _) if internal => hifi = true,
+             (Some(b"Active"), Some(b"Profile:"), profile) if internal => {
+-                return driver && profile == Some(b"off") && !hifi;
++                return driver && profile == Some(b"off") && fields.next().is_none() && !hifi;
+             }
+             _ => (),
+         }
+@@ -41,15 +56,34 @@ fn wireplumber_state() -> Option<PathBuf> {
+ }
+ 
+ fn saved_hifi(path: &Path) -> bool {
+-    let Ok(file) = File::open(path) else {
++    let Ok(file) = File::options().read(true)
++        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_NOCTTY).open(path) else {
+         return false;
+     };
+-    BufReader::new(file).split(b'\n').map_while(Result::ok).any(|line| line == SAVED_PROFILE)
++    if !file.metadata().is_ok_and(|m| m.is_file() && m.len() <= MAX_PROFILE_BYTES) {
++        return false;
++    }
++    let mut bytes = Vec::new();
++    file.take(MAX_PROFILE_BYTES + 1).read_to_end(&mut bytes)
++        .is_ok_and(|n| n <= MAX_PROFILE_BYTES as usize && saved_profile(&bytes))
++}
++
++fn saved_profile(bytes: &[u8]) -> bool {
++    if bytes.contains(&0) {
++        return false;
++    }
++    let mut entries = bytes.split(|&byte| byte == b'\n').filter(|line| {
++        line.strip_prefix(SOUND_CARD).is_some_and(|suffix| suffix.starts_with(b"="))
++    });
++    entries.next() == Some(SAVED_PROFILE) && entries.next().is_none()
+ }
+ 
+-fn pactl(args: &[&str]) -> Option<Vec<u8>> {
+-    let output = Command::new("pactl").args(args).env("LC_ALL", "C").output().ok()?;
+-    output.status.success().then_some(output.stdout)
++fn pactl(args: &[&str], deadline: Instant) -> Option<Vec<u8>> {
++    let remaining = deadline.checked_duration_since(Instant::now())?;
++    let (status, bytes) = process::capture_stdout_quiet(
++        Command::new("/usr/bin/pactl").args(args), remaining, MAX_REPLY_BYTES,
++    ).ok()?;
++    status.success().then_some(bytes)
+ }
+ 
+ fn without_trailing_lines(bytes: &[u8]) -> &[u8] {
+@@ -67,14 +101,16 @@ fn safe_for_reprobe(mut read: impl FnMut(&[&str]) -> Option<Vec<u8>>) -> bool {
+ }
+ 
+ fn main() -> ExitCode {
+-    let uke = fs::read("/proc/device-tree/compatible").is_ok_and(|data| {
+-        data.split(|&byte| byte == 0).any(|part| part == b"xiaomi,uke")
+-    });
+-    if !uke || !wireplumber_state().is_some_and(|path| saved_hifi(&path)) || !safe_for_reprobe(pactl) {
++    // Leave time for the restart request within the eight-second unit timeout.
++    let deadline = Instant::now() + Duration::from_secs(5);
++    if !board::is_uke_at(Path::new("/proc/device-tree/compatible"), 4096)
++        || !wireplumber_state().is_some_and(|path| saved_hifi(&path))
++        || !safe_for_reprobe(|args| pactl(args, deadline))
++    {
+         return ExitCode::SUCCESS;
+     }
+     println!("Reprobing the internal sound card after an incomplete startup profile scan.");
+-    let error = Command::new("systemctl").args(["--user", "--no-block", "try-restart", "wireplumber.service"])
++    let error = Command::new("/usr/bin/systemctl").args(["--user", "--no-block", "try-restart", "wireplumber.service"])
+         .env("LC_ALL", "C").exec();
+     eprintln!("Cannot request WirePlumber reprobe: {error}");
+     ExitCode::FAILURE
+@@ -87,13 +123,53 @@ mod tests {
+     const MISSING: &[u8] = b"Card #21\n Name: alsa_card.platform-sound-uke\n Properties:\n \
+         alsa.driver_name = \"uke_audio_card\"\n Profiles:\n off: Off\n pro-audio: Pro Audio\n Active Profile: off\n";
+ 
++    #[test]
++    fn only_one_unambiguous_hifi_selection_allows_recovery() {
++        assert!(saved_profile(SAVED_PROFILE));
++        let data = b"[default-profile]\nother=off\nalsa_card.platform-sound-uke=HiFi\n";
++        assert!(saved_profile(data));
++        for tail in [
++            b"\0".as_slice(), SAVED_PROFILE, b"alsa_card.platform-sound-uke=off",
++        ] {
++            assert!(!saved_profile(&[data.as_slice(), tail].concat()));
++        }
++        assert!(!saved_profile(b"alsa_card.platform-sound-uke=HiFi2"));
++        assert!(!saved_profile(b"other=HiFi\n"));
++    }
++
++    #[test]
++    fn rejects_oversized_and_indirect_state_before_using_a_valid_prefix() {
++        use std::fs;
++        use std::os::unix::fs::{symlink, DirBuilderExt};
++        let dir = std::env::temp_dir().join(format!("uke-audio-test-{}", std::process::id()));
++        fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
++        let path = dir.join("default-profile");
++        let link = dir.join("link");
++        let mut data = SAVED_PROFILE.to_vec();
++        data.resize(MAX_PROFILE_BYTES as usize, b'\n');
++        fs::write(&path, &data).unwrap();
++        assert!(saved_hifi(&path));
++        symlink(&path, &link).unwrap();
++        assert!(!saved_hifi(&link));
++        data.push(b'\n');
++        fs::write(&path, data).unwrap();
++        assert!(!saved_hifi(&path));
++        assert!(!saved_hifi(&dir));
++        assert!(!saved_hifi(Path::new("/dev/null")));
++        fs::remove_dir_all(dir).unwrap();
++    }
++
+     #[test]
+     fn recognizes_only_the_internal_owned_card_with_no_hifi_profile() {
+         assert!(owned_card_missing_hifi(MISSING));
+         let text = std::str::from_utf8(MISSING).unwrap();
+         for (from, to) in [("Profiles:", "Profiles:\n HiFi: HiFi"),
+             ("uke_audio_card", "snd_soc_card"), ("Active Profile: off", "Active Profile: HiFi"),
+-            ("platform-sound-uke", "external-card"), ("Active Profile: off", "")] {
++            ("platform-sound-uke", "external-card"), ("Active Profile: off", ""),
++            ("driver_name =", "driver_name ?"), ("Profile: off", "Profile: off invalid"),
++            ("platform-sound-uke", "platform-sound-uke extra"),
++            ("Properties:", "Properties:\n alsa.driver_name = \"uke_audio_card\""),
++            ("driver_name =", "driver_name = spoof")] {
+             assert!(!owned_card_missing_hifi(text.replace(from, to).as_bytes()));
+         }
+         let other = b" Name: external\n Profiles:\n HiFi: HiFi\n Active Profile: HiFi\n";
+diff --git a/src/board.rs b/src/board.rs
+new file mode 100644
+index 0000000..b2afa83
+--- /dev/null
++++ b/src/board.rs
+@@ -0,0 +1,60 @@
++// SPDX-License-Identifier: MIT
++
++use std::fs::File;
++use std::io::Read;
++use std::path::Path;
++
++pub(crate) fn is_uke_at(path: &Path, limit: u64) -> bool {
++    File::open(path).is_ok_and(|file| matches_uke(file, limit))
++}
++
++// Validate the entire DT string list before accepting any match. A read
++// capped at the limit alone could end exactly at a valid separator.
++fn matches_uke(input: impl Read, limit: u64) -> bool {
++    let mut bytes = Vec::new();
++    if input.take(limit + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > limit {
++        return false;
++    }
++    let Some(list) = bytes.strip_suffix(&[0]) else { return false };
++    let mut found = false;
++    for name in list.split(|&byte| byte == 0) {
++        if name.is_empty() {
++            return false;
++        }
++        found |= name == b"xiaomi,uke";
++    }
++    found
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn accepts_complete_uke_names_only() {
++        for bytes in [b"xiaomi,uke\0".as_slice(), b"xiaomi,uke\0qcom,sm7675\0", b"vendor,other\0xiaomi,uke\0"] {
++            assert!(matches_uke(bytes, bytes.len() as u64));
++            assert!(!matches_uke(bytes, bytes.len() as u64 - 1));
++        }
++        for bytes in [
++            b"".as_slice(), b"\0", b"xiaomi,uke", b"xiaomi,uke-wn8030\0", b"notxiaomi,uke\0",
++            b"xiaomi,uke\0qcom,sm7675", b"\0xiaomi,uke\0", b"xiaomi,uke\0\0", b"xiaomi,uke\0\0foo\0",
++        ] {
++            assert!(!matches_uke(bytes, 4096), "{bytes:?}");
++        }
++    }
++
++    #[test]
++    fn rejects_excess_bytes_and_read_errors_after_a_match() {
++        let prefix = b"xiaomi,uke\0".as_slice();
++        let limit = prefix.len() as u64;
++        assert!(!matches_uke(prefix.chain(b"qcom,sm7675\0".as_slice()), limit));
++        struct Failure;
++        impl Read for Failure {
++            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
++                Err(std::io::Error::other("short property"))
++            }
++        }
++        assert!(!matches_uke(prefix.chain(Failure), 4096));
++    }
++}
+diff --git a/src/dock/session.rs b/src/dock/session.rs
+index a5aaf51..c102583 100644
+--- a/src/dock/session.rs
++++ b/src/dock/session.rs
+@@ -198,9 +198,7 @@ fn read_bounded(path: &Path, limit: u64) -> Option<Vec<u8>> {
+ }
+ 
+ fn is_uke() -> bool {
+-    read_bounded(Path::new("/proc/device-tree/compatible"), 8192).is_some_and(|bytes| {
+-        bytes.split(|byte| *byte == 0).any(|item| item == b"xiaomi,uke")
+-    })
++    crate::board::is_uke_at(Path::new("/proc/device-tree/compatible"), 8192)
+ }
+ 
+ pub(super) fn property(
+diff --git a/src/iris_record/layers.rs b/src/iris_record/layers.rs
+index 5917826..f2bc65f 100644
+--- a/src/iris_record/layers.rs
++++ b/src/iris_record/layers.rs
+@@ -96,11 +96,7 @@ fn live_kernel(release: &str) -> bool {
+ pub(super) fn open_commands(fd: RawFd) -> Result<File, String> {
+     let supported = fs::read_to_string("/proc/sys/kernel/osrelease")
+         .is_ok_and(|release| live_kernel(&release))
+-        && fs::read("/proc/device-tree/compatible").is_ok_and(|value| {
+-            value
+-                .split(|&byte| byte == 0)
+-                .any(|part| part == b"xiaomi,uke")
+-        });
++        && crate::board::is_uke_at(std::path::Path::new("/proc/device-tree/compatible"), 4096);
+     if !supported {
+         return Err(
+             "Live HEVC layer control requires Uke Dev 7.3.8-16 or later".into(),
+diff --git a/src/lib.rs b/src/lib.rs
+index b8f4884..46978ab 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -156,6 +156,7 @@ pub mod kernel_update;
+ #[cfg(feature = "backend")]
+ pub mod o82_color;
+ pub mod adreno_stats;
++mod board;
+ pub mod process;
+ pub mod speaker_preflight;
+ #[cfg(feature = "backend")]
+diff --git a/src/speaker_preflight.rs b/src/speaker_preflight.rs
+index 6644b0b..9df45e5 100644
+--- a/src/speaker_preflight.rs
++++ b/src/speaker_preflight.rs
+@@ -1,8 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+ use std::ffi::OsString;
+-use std::fs::File;
+-use std::io::{self, Read, Write};
++use std::io::{self, Write};
+ use std::process::Command;
+ use std::time::Duration;
+ 
+@@ -156,10 +155,7 @@ pub fn run_cli(args: &[OsString]) -> u8 {
+         _ => return 1,
+     }
+     let kernel = query("/usr/bin/uname", &["-r"], 0, 512).unwrap_or_default();
+-    let mut compatible = Vec::new();
+-    let model = File::open("/sys/firmware/devicetree/base/compatible")
+-        .and_then(|file| file.take(4097).read_to_end(&mut compatible))
+-        .is_ok_and(|size| size <= 4096 && compatible.split(|&byte| byte == 0).any(|name| name == b"xiaomi,uke"));
++    let model = crate::board::is_uke_at(std::path::Path::new("/sys/firmware/devicetree/base/compatible"), 4096);
+     let read_only = query("/usr/bin/findmnt", &["-nr", "-M", "/mnt/vendor/persist", "-o", "OPTIONS"], 0, 4096)
+         .is_some_and(|options| String::from_utf8_lossy(&options).trim_end_matches('\n').split(',').any(|item| item == "ro"));
+     let installed = query("/usr/bin/rpm", &["-q", "--whatprovides", "uke-speaker-runtime(gain-readiness-v1)"], 0, 65536).is_some();
