@@ -1,0 +1,93 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1d19586..70f09af 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -65,6 +65,7 @@ kde_configure_git_pre_commit_hook(CHECKS CLANG_FORMAT)
+ ki18n_install(po)
+ 
+ install(PROGRAMS org.kde.plasma.camera.desktop DESTINATION ${KDE_INSTALL_APPDIR})
++install(FILES logo.png DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/128x128/apps RENAME org.kde.plasma.camera.png)
+ install(FILES org.kde.plasma.camera.appdata.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+ 
+ feature_summary(WHAT ALL INCLUDE_QUIET_PACKAGES FATAL_ON_MISSING_REQUIRED_PACKAGES)
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 3b53d59..573709b 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -116,7 +116,7 @@
+   <content_rating type="oars-1.1"/>
+   <launchable type="desktop-id">org.kde.plasma.camera.desktop</launchable>
+   <description>
+-    <p>Camera Application for Plasma Mobile.</p>
++    <p>Use Plasma Camera to take photos, record videos, scan documents and read QR codes on your phone or tablet.</p>
+     <p xml:lang="ar">تطبيق الكاميرا لبلازما موبايل</p>
+     <p xml:lang="az">Plasma Mobile üçün kamera tətbiqi.</p>
+     <p xml:lang="bg">Приложение за камера за Plasma Mobile</p>
+@@ -162,7 +162,7 @@
+     <p xml:lang="sr-ijekavianlatin">Program fotoaparata za mobilnu Plasmu.</p>
+     <p xml:lang="sv">Kameraprogram för Plasma Mobil</p>
+     <p xml:lang="tg">Барномаи камера барои Плазмаи мобилӣ.</p>
+-    <p xml:lang="tr">Plasma Cep için Kamera Uygulaması.</p>
++    <p>Plasma Kamera ile telefonda veya tablette fotoğraf çekebilir, video kaydedebilir, belge tarayabilir ve karekod okuyabilirsiniz.</p>
+     <p xml:lang="ug">Plasma كۆچمە كامېرا پىروگراممىسى</p>
+     <p xml:lang="uk">Програма-фотоапарат для мобільної Плазми.</p>
+     <p xml:lang="zh-CN">Plasma Mobile 相机应用。</p>
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.41.2" date="2026-12-27">
++      <description>
++        <p>The launcher and window now use the Camera logo so the icon displays correctly at larger sizes.</p>
++        <p xml:lang="tr">Büyük boyutlarda simgenin eksiksiz görünmesi için başlatıcıda ve pencerede Kamera logosu kullanılıyor.</p>
++      </description>
++    </release>
+     <release version="1.41.1" date="2026-12-27">
+       <description>
+         <p>In low light, autofocus can wait for fresh frames and use frames captured during the assist pulse even when processing finishes later.</p>
+diff --git a/org.kde.plasma.camera.desktop b/org.kde.plasma.camera.desktop
+index d554b88..a4382f7 100644
+--- a/org.kde.plasma.camera.desktop
++++ b/org.kde.plasma.camera.desktop
+@@ -3,7 +3,6 @@
+ 
+ [Desktop Entry]
+ Comment=
+-Encoding=UTF-8
+ Keywords=
+ Name=Camera
+ Name[ar]=كاميرا
+@@ -106,7 +105,7 @@ GenericName[uk]=Програма для роботи з фотокамерою
+ GenericName[zh_CN]=相机应用
+ GenericName[zh_TW]=相機應用程式
+ Type=Application
+-Icon=camera-photo
++Icon=org.kde.plasma.camera
+ Exec=plasma-camera
+ Categories=Qt;KDE;AudioVideo;
+ X-KDE-FormFactor=desktop;tablet;handset;
+diff --git a/src/main.cpp b/src/main.cpp
+index eb82494..39c8ad8 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -102,7 +102,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     QCoreApplication::setApplicationName(u"plasma-camera"_s);
+     QCoreApplication::setApplicationVersion(QStringLiteral(PLASMACAMERA_VERSION_STRING));
+     QGuiApplication::setApplicationDisplayName(u"Plasma Camera"_s);
+-    QGuiApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("camera-photo")));
++    QGuiApplication::setWindowIcon(QIcon::fromTheme(u"org.kde.plasma.camera"_s, QIcon(u":/camera-logo.png"_s)));
+ 
+     KAboutData about(
+         QApplication::applicationName(),
+diff --git a/src/resources.qrc b/src/resources.qrc
+index 39095db..7e22791 100644
+--- a/src/resources.qrc
++++ b/src/resources.qrc
+@@ -5,6 +5,7 @@
+ -->
+ <RCC>
+     <qresource prefix="/">
++        <file alias="camera-logo.png">../logo.png</file>
+         <file alias="main.qml">contents/ui/main.qml</file>
+         <file alias="SettingsDialog.qml">contents/ui/SettingsDialog.qml</file>
+         <file alias="ProControlsForm.qml">contents/ui/ProControlsForm.qml</file>

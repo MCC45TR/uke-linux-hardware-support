@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.41.1
+Version:       1.41.2
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -83,6 +83,7 @@ Patch68:       0068-shutter-sound.patch
 Patch69:       0069-camera-light-levels.patch
 Patch70:       0070-pause-inactive-preview.patch
 Patch71:       0071-assist-frame-timing.patch
+Patch72:       0072-use-camera-logo.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -144,13 +145,15 @@ printf '%%s  %%s\n' '%{upstream_sha512}' '%{SOURCE0}' | sha512sum --check --stri
 %ctest
 bash tests/meeting-eis-profile.sh %{buildroot}%{_libexecdir}/uke-meeting-camera
 desktop-file-validate %{buildroot}%{_kf6_datadir}/applications/org.kde.plasma.camera.desktop
+grep -Fx 'Icon=org.kde.plasma.camera' %{buildroot}%{_kf6_datadir}/applications/org.kde.plasma.camera.desktop
+cmp logo.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/org.kde.plasma.camera.png
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/org.kde.plasma.camera.appdata.xml
 QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep -Fx 'plasma-camera %{version}'
 %{buildroot}%{_libexecdir}/uke-meeting-camera --version | grep -Fx 'uke-meeting-camera %{version}'
 %{buildroot}%{_libexecdir}/uke-camera-gyro --version | grep -Fx 'uke-camera-gyro %{version}'
 
 %files -f %{upstream_name}.lang
-%license LICENSES/*
+%license LICENSES/* logo.png.license
 %{_bindir}/plasma-camera
 %{_libexecdir}/uke-meeting-camera
 %{_libexecdir}/uke-camera-gyro
@@ -160,10 +163,14 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_datadir}/dbus-1/system.d/org.senemos.Uke.CameraGyro1.conf
 %{_datadir}/polkit-1/actions/org.senemos.uke.camera-gyro.policy
 %{_kf6_datadir}/applications/org.kde.plasma.camera.desktop
+%{_datadir}/icons/hicolor/128x128/apps/org.kde.plasma.camera.png
 %{_metainfodir}/org.kde.plasma.camera.appdata.xml
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Sun Dec 27 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.41.2-1
+- Use the Camera logo in the launcher and window, including the embedded fallback.
+
 * Sun Dec 27 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.41.1-1
 - Retry missing focus samples and accept late delivery within the original illumination window.
 
