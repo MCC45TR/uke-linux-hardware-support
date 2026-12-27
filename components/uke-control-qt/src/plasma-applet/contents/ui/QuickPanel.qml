@@ -611,47 +611,64 @@ PC.ScrollView {
             checked: view.shown("usbLock", view.control.locked)
             onToggled: view.request("usbLock", checked, v => view.control.setLocked(v))
         }
-        PC.ComboBox {
-            id: usbMode
-            // Independent of the editable field and of the scrollbar width.
-            implicitHeight: view.targetSize
-            implicitWidth: Kirigami.Units.gridUnit * 13
-            Layout.minimumWidth: 0
-            objectName: "usbMode"
+        RowLayout {
             Layout.fillWidth: true
-            Layout.minimumHeight: view.targetSize
-            readonly property var session: view.control.usbSession || null
-            readonly property var info: session?.state || ({})
-            readonly property bool available: !!session && !!info.mode
-            visible: !!session
-            enabled: available && !session.busy && !!info.attached && !!info.permitted && view.control.usb === 1
-            Accessible.name: tr.i18n("USB connection")
-            model: [
-                {key: "charge", name: tr.i18n("Stop sharing")},
-                {key: "mtp", name: tr.i18n("File transfer (MTP)")},
-                {key: "ptp", name: tr.i18n("Photos and videos (PTP)")},
-                {key: "adb", name: "ADB"}, {key: "mtp+adb", name: "MTP + ADB"},
-                {key: "serial", name: tr.i18n("USB serial")},
-                {key: "serial+adb", name: "ADB + Serial"},
-                {key: "mtp+serial", name: "MTP + Serial"},
-                {key: "mtp+serial+adb", name: "MTP + ADB + Serial"},
-                {key: "ethernet", name: "USB Ethernet"}, {key: "ethernet+adb", name: "Ethernet + ADB"},
-                {key: "ethernet+serial", name: "Ethernet + Serial"},
-                {key: "mtp+ethernet+adb", name: "Ethernet + MTP + ADB"},
-                {key: "tether", name: tr.i18n("Share internet")},
-                {key: "midi", name: "MIDI"}, {key: "audio", name: "USB Audio"},
-                {key: "midi+audio", name: "MIDI + Audio"},
-                {key: "webcam", name: tr.i18n("Webcam")}, {key: "audio+webcam", name: "Webcam + Audio"},
-                {key: "hid", name: "HID"}, {key: "hid+adb", name: "HID + ADB"},
-                {key: "disk", name: tr.i18n("Read-only ISO")}
-            ]
-            textRole: "name"
-            currentIndex: model.findIndex(row => row.key === info.mode)
-            displayText: currentText || info.mode || tr.i18n("USB connection")
-            Component.onCompleted: session?.refresh()
-            onActivated: index => {
-                session.request(["mode",model[index].key])
-                currentIndex = Qt.binding(() => usbMode.model.findIndex(row => row.key === usbMode.info.mode))
+            visible: !!usbMode.session
+            PC.ComboBox {
+                id: usbMode
+                QQC.ToolTip.text: session?.error || displayText
+                QQC.ToolTip.visible: hovered
+                // Independent of the editable field and of the scrollbar width.
+                implicitHeight: view.targetSize
+                implicitWidth: Kirigami.Units.gridUnit * 13
+                Layout.minimumWidth: 0
+                objectName: "usbMode"
+                Layout.fillWidth: true
+                Layout.minimumHeight: view.targetSize
+                readonly property var session: view.control.usbSession || null
+                readonly property var info: session?.state || ({})
+                readonly property bool available: !!session && !!info.mode
+                visible: !!session
+                enabled: available && !session.busy && !!info.attached && !!info.permitted && view.control.usb === 1
+                Accessible.name: tr.i18n("USB connection")
+                model: [
+                    {key: "charge", name: tr.i18n("Stop sharing")},
+                    {key: "mtp", name: tr.i18n("File transfer (MTP)")},
+                    {key: "ptp", name: tr.i18n("Photos and videos (PTP)")},
+                    {key: "adb", name: "ADB"}, {key: "mtp+adb", name: "MTP + ADB"},
+                    {key: "serial", name: tr.i18n("USB serial")},
+                    {key: "serial+adb", name: "ADB + Serial"},
+                    {key: "mtp+serial", name: "MTP + Serial"},
+                    {key: "mtp+serial+adb", name: "MTP + ADB + Serial"},
+                    {key: "ethernet", name: "USB Ethernet"}, {key: "ethernet+adb", name: "Ethernet + ADB"},
+                    {key: "ethernet+serial", name: "Ethernet + Serial"},
+                    {key: "mtp+ethernet+adb", name: "Ethernet + MTP + ADB"},
+                    {key: "tether", name: tr.i18n("Share internet")},
+                    {key: "midi", name: "MIDI"}, {key: "audio", name: "USB Audio"},
+                    {key: "midi+audio", name: "MIDI + Audio"},
+                    {key: "webcam", name: tr.i18n("Webcam")}, {key: "audio+webcam", name: "Webcam + Audio"},
+                    {key: "hid", name: "HID"}, {key: "hid+adb", name: "HID + ADB"},
+                    {key: "disk", name: tr.i18n("Read-only ISO")}
+                ]
+                textRole: "name"
+                currentIndex: model.findIndex(row => row.key === info.mode)
+                displayText: currentText || info.mode || tr.i18n("USB connection")
+                Component.onCompleted: session?.refresh()
+                onActivated: index => {
+                    session.request(["mode",model[index].key])
+                    currentIndex = Qt.binding(() => usbMode.model.findIndex(row => row.key === usbMode.info.mode))
+                }
+            }
+            PC.ToolButton {
+                objectName: "usbRefresh"
+                Layout.minimumWidth: view.targetSize
+                Layout.minimumHeight: view.targetSize
+                icon.name: usbMode.session?.error ? "dialog-warning" : "view-refresh"
+                Accessible.name: tr.i18n("Refresh USB status")
+                QQC.ToolTip.text: usbMode.session?.error || Accessible.name
+                QQC.ToolTip.visible: hovered
+                enabled: !!usbMode.session && !usbMode.session.busy
+                onClicked: usbMode.session.refresh()
             }
         }
         Toggle {
@@ -685,7 +702,12 @@ PC.ScrollView {
         }
         Toggle {
             objectName: "wiredAdb"
-            visible: usbMode.available
+            // Connection feedback stays outside the layout. A key request
+            // belongs to the desktop dialog, even when the tray is closed.
+            visible: !!usbMode.session
+            QQC.ToolTip.text: usbMode.info.adb_authenticated
+                ? tr.i18n("ADB connected. The computer can run commands as you.") : text
+            QQC.ToolTip.visible: hovered
             text: tr.i18n("Wired ADB")
             icon.name: "utilities-terminal"
             enabled: usbMode.enabled && usbMode.info.mode !== "disk"
@@ -694,28 +716,6 @@ PC.ScrollView {
                 if (enabled) usbMode.session.request(["adb",checked ? "on" : "off"])
                 checked = Qt.binding(() => (usbMode.info.mode || "").split("+").includes("adb"))
             }
-        }
-        PC.Label {
-            Layout.fillWidth: true
-            visible: !!text
-            textFormat: Text.PlainText
-            wrapMode: Text.WrapAnywhere
-            text: usbMode.session?.error || (usbMode.info.pending
-                ? tr.i18n("Check this computer’s fingerprint before granting terminal access.") + "\n" + usbMode.info.pending
-                : usbMode.info.adb_authenticated ? tr.i18n("ADB connected. The computer can run commands as you.") : "")
-        }
-        PC.Button {
-            Layout.fillWidth: true
-            visible: !!usbMode.info.pending
-            text: tr.i18n("Allow once")
-            enabled: usbMode.enabled
-            onClicked: usbMode.session.request(["trusted","approve",usbMode.info.pending,"once"])
-        }
-        PC.Button {
-            Layout.fillWidth: true
-            visible: !!usbMode.session?.error
-            text: tr.i18n("Refresh USB status")
-            onClicked: usbMode.session.refresh()
         }
         PC.Button {
             Layout.fillWidth: true

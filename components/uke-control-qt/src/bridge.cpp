@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <KLocalizedString>
 #include <KConfigGroup>
+#include "config-sync.hpp"
 #include <KSharedConfig>
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -184,7 +185,7 @@ bool Bridge::setKeyboardPreference(const QString &key, const QVariant &value) {
   } else {
     return false;
   }
-  return group.sync();
+  return uq::syncConfig(group);
 }
 
 bool Bridge::keyboardAction(const QString &action) const {

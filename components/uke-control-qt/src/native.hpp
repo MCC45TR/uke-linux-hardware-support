@@ -52,7 +52,7 @@ struct UkeQtOverlayToolkit {
 struct UkeQtOverlayOpen { UkeQtOverlayWindow *window; std::int32_t status; };
 extern "C" UkeQtOverlayOpen uke_qt_overlay_window_open(bool wayland);
 extern "C" std::int32_t uke_qt_overlay_window_session_fd(const UkeQtOverlayWindow *window);
-extern "C" void uke_qt_overlay_window_dispatch(UkeQtOverlayWindow *window, UkeQtOverlayInput input,
+extern "C" void uke_qt_overlay_window_dispatch(UkeQtOverlayWindow *window, std::uint32_t input,
                                                const UkeQtOverlayToolkit *toolkit);
 extern "C" void uke_qt_overlay_window_drop(UkeQtOverlayWindow *window);
 struct UkeQtWaydroidStatus { char *document, *error; bool busy, launchReady, googleReady; };

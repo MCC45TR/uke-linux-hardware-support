@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 use std::env;
-use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 use uke_control_qt_native::packages::Task;

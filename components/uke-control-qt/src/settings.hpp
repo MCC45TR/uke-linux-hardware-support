@@ -21,6 +21,7 @@
 #include "miracast-discovery.hpp"
 #include "usb-session.hpp"
 #include "boot-selector-settings.hpp"
+#include "splash-settings.hpp"
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -46,6 +47,7 @@ class Settings : public QObject {
   Q_PROPERTY(QVariantMap history READ history NOTIFY historyChanged)
   Q_PROPERTY(QVariantMap bootReport READ bootReport NOTIFY changed)
   Q_PROPERTY(QObject* bootSelector READ bootSelector CONSTANT)
+  Q_PROPERTY(QObject* splash READ splash CONSTANT)
   Q_PROPERTY(QObject* chargeTelemetry READ chargeTelemetry CONSTANT)
   Q_PROPERTY(QObject* audioOutputs READ audioOutputs CONSTANT)
   Q_PROPERTY(QObject* audioPriorities READ audioPriorities CONSTANT)
@@ -106,6 +108,7 @@ class Settings : public QObject {
   Fixture fixture_;
   bool restricted_ = false;
   BootSelectorSettings bootSelector_{fixture_.enabled, restricted_};
+  SplashSettings splash_{fixture_.enabled, restricted_};
   const Topic *topic_ = nullptr;
   QMap<QString, QJsonObject> data_;
   QVariantList storagePartitions_;
@@ -273,6 +276,7 @@ class Settings : public QObject {
 public:
     QObject *usbSession() { return &usbSession_; }
   QObject *bootSelector() { return &bootSelector_; }
+  QObject *splash() { return &splash_; }
   explicit Settings(Fixture fixture, QObject *parent = nullptr, bool restricted = false);
   ~Settings() override;
   QVariantMap topic() const;

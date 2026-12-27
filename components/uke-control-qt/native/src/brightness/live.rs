@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-use super::{bus_call, discover, owner, profile, Connection, DBusProxy, OwnedValue, DISPLAY, PATH, PROPERTIES};
+use super::{bus_call, discover, owner, profile, Connection, DBusProxy, OwnedVariant, DISPLAY, PATH, PROPERTIES};
 use crate::setting_actions::{Launch, Outcome};
 use crate::task_io::{capture, OutputLimit};
 use serde_json::Value;
@@ -17,7 +17,7 @@ async fn ambient_lux() -> Option<f64> {
     let sensor = "net.hadess.SensorProxy";
     let message = bus.call_method(Some(sensor), "/net/hadess/SensorProxy", Some(PROPERTIES),
                                   "GetAll", &(sensor,)).await.ok()?;
-    let values = message.body().deserialize::<HashMap<String, OwnedValue>>().ok()?;
+    let values = message.body().deserialize::<HashMap<String, OwnedVariant>>().ok()?;
     if !bool::try_from(values.get("HasAmbientLight")?).ok()?
         || <&str>::try_from(values.get("LightLevelUnit")?).ok()? != "lux" {
         return None;

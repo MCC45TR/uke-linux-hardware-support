@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.107.0
+Version:        1.109.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -39,7 +39,7 @@ BuildRequires:  crate(futures-util/std)
 BuildRequires:  crate(sha2/default) >= 0.11
 BuildRequires:  crate(ashpd/default) crate(ashpd/screencast) crate(gstreamer/default)
 BuildRequires:  crate(zbus/service) >= 6.3 crate(zbus/tokio) >= 6.3
-BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) crate(tokio/rt) crate(tokio/time)
+BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) >= 1.53.3 crate(tokio/rt) crate(tokio/time)
 BuildRequires:  crate(tokio/process) crate(tokio/sync)
 BuildRequires:  pkgconfig(gstreamer-1.0)
 BuildRequires:  crate(serde/default) crate(serde/derive) crate(serde_json/float_roundtrip) crate(serde_json/preserve_order)
@@ -60,6 +60,7 @@ BuildRequires:  qt6-qtdeclarative-devel
 BuildRequires:  qt6-qtconnectivity-devel
 BuildRequires:  extra-cmake-modules >= 6.6
 BuildRequires:  cmake(KF6I18n) >= 6.8
+BuildRequires:  cmake(KF6KCMUtils) >= 6.6
 BuildRequires:  kf6-kirigami
 BuildRequires:  kf6-kirigami-addons >= 1.9
 BuildRequires:  cmake(KF6KirigamiAddons) >= 1.9
@@ -74,6 +75,7 @@ BuildRequires:  pkgconfig(jsoncpp) binutils jq
 Requires:       uke-control(local-media-v1) = 1
 Requires:       ukectl >= 3.91.0
 Requires:       uke-control(usb-session-v2) = 1
+Requires:       uke-control >= 3.124.0
 Requires:       uke-control(notification-light-v1) = 1
 BuildRequires:  qt6-qtsvg
 Requires:       qt6-qtsvg
@@ -313,6 +315,7 @@ for directory in "%{buildroot}%{_libexecdir}/uke-control-qt/tests" "%{buildroot}
 done
 
 %files
+%{_libdir}/qt6/plugins/plasma/kcms/systemsettings/kcm_uke_splash.so
 %{_libdir}/qt6/qml/org/uke/FaceLight/
 %{_datadir}/plasma/wallpapers/org.senemos.uke.facelight/
 %{_libexecdir}/uke-control-qt/face-brightness
@@ -389,8 +392,25 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.109.1-1
+- Bound helper output in Settings and Plasma and validate USB status before display.
+- Update D-Bus and descriptor handling for the charge and casting monitors.
+- Make source package timestamps and permissions reproducible.
+
+* Sun Dec 27 2026 Uke Maintainers - 1.109.0-1
+- Add home sharing controls and the negotiated USB link speed.
+
+* Sun Dec 27 2026 Uke Maintainers - 1.108.0-1
+- Move ADB decisions to KDE and keep USB rows stationary in Plasma.
+
 * Sat Dec 26 2026 Uke Maintainers - 1.107.0-1
 - Optionally use 60 Hz in Power Saver and restore the previous panel mode.
+
+* Sat Dec 26 2026 Uke Maintainers - 1.106.0-1
+- Add touch keyboard, update time and thermal shutdown simulations to the startup preview.
+
+* Sat Dec 26 2026 Uke Maintainers - 1.105.0-1
+- Preview startup settings and review the last system update.
 
 * Sat Dec 26 2026 Uke Maintainers - 1.104.2-1
 - Match USB row height to the panel touch target in Plasma.

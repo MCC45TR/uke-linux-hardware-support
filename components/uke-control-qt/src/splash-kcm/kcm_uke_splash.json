@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Name": "Uke startup screen",
+        "Name[tr]": "Uke açılış ekranı",
+        "Description": "Preview Plymouth, check the last update and restart into Recovery or Fastboot",
+        "Description[tr]": "Plymouth önizlemesini ve son güncellemeyi görün, Kurtarma veya Fastboot moduna geçin",
+        "Icon": "system-reboot"
+    },
+    "X-KDE-System-Settings-Parent-Category": "system-administration",
+    "X-KDE-Keywords": "Uke,Plymouth,boot,splash,recovery,fastboot"
+}

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "first-setup.hpp"
+#include "config-sync.hpp"
 #include <KConfig>
 #include <KConfigGroup>
 #include <QLockFile>
@@ -16,13 +17,7 @@ inline QString globalsPath() {
         + QStringLiteral("/kdeglobals");
 }
 
-inline bool syncConfig(KConfig &config) {
-#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
-    return config.syncNow();
-#else
-    return config.sync();
-#endif
-}
+using uq::syncConfig;
 
 inline bool setFaceRequest(const QString &path, const QString &account) {
     KConfig config(path, KConfig::SimpleConfig);

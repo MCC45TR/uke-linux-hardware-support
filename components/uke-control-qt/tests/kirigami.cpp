@@ -25,6 +25,7 @@
 #include <QMimeData>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -1065,12 +1066,12 @@ private slots:
     sample.results["waydroid.installer"] = QJsonObject{{"ready", false}, {"initialized", false},
         {"variant", ""}, {"kernel_ready", true}, {"busy", false}, {"phase", "idle"}, {"progress", -1}};
     Bridge bridge(sample, false);
+    QStringList warnings;
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty("backend", &bridge);
     engine.rootContext()->setContextProperty("themeIcons", &themeIcons);
     engine.rootContext()->setContextProperty("styleNotice", QString());
-    QStringList warnings;
     connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
       for (const auto &error : errors) warnings << error.toString();
     });
@@ -1145,11 +1146,11 @@ private slots:
       {"schema","org.uke.control.report.compare.v1"},{"before_partial",true},{"after_partial",false},
       {"changes",QJsonArray{}}}}};
     Bridge bridge(rich,false);
+    QStringList warnings;
     QQmlApplicationEngine engine;KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty("backend",&bridge);
     engine.rootContext()->setContextProperty("themeIcons",&themeIcons);
     engine.rootContext()->setContextProperty("styleNotice",QString());
-    QStringList warnings;
     connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors){for(const auto &e:errors)warnings<<e.toString();});
     engine.loadFromModule("org.uke.ControlQtTest","Main");
     QVERIFY2(!engine.rootObjects().isEmpty(),qPrintable(warnings.join('\n')));
@@ -1383,6 +1384,7 @@ private slots:
     QVERIFY(QMetaObject::invokeMethod(window,"openSearch"));
     QQuickItem *search=nullptr;QTRY_VERIFY((search=visualItem(window->contentItem(),"topicSearch")));
     search->setProperty("text","kernel");snapshot(window,"settings-search");
+    QTRY_VERIFY(!engine.incubationController() || !engine.incubationController()->incubatingObjectCount());
     window->close();
     QVERIFY2(warnings.isEmpty(),qPrintable(warnings.join('\n')));
   }
@@ -1495,9 +1497,10 @@ private slots:
   }
   void optionalResourceReads() {
     if(!qEnvironmentVariableIsSet("UKE_QT_TEST_RESOURCE_READS"))QSKIP("Actual resource reads require explicit opt-in");
+    QStringList warnings;
     Bridge bridge({},true);QQmlApplicationEngine engine;KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty("backend",&bridge);engine.rootContext()->setContextProperty("themeIcons",&themeIcons);engine.rootContext()->setContextProperty("styleNotice",QString());
-    QStringList warnings;connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors){for(const auto &e:errors)warnings<<e.toString();});
+    connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors){for(const auto &e:errors)warnings<<e.toString();});
     engine.loadFromModule("org.uke.ControlQtTest","Main");QVERIFY(!engine.rootObjects().isEmpty());
     auto *window=qobject_cast<QQuickWindow *>(engine.rootObjects().first());QVERIFY(window);window->resize(720,960);window->show();
     auto *settings=qobject_cast<Settings *>(bridge.settings());auto *manager=qobject_cast<KernelManager *>(settings->manager());QVERIFY(manager);
@@ -1547,11 +1550,11 @@ private slots:
     qInfo("Existing UPower history completed with valid points and explicit gaps");
     settings->close();
     // Render actual installed read-only pages, separately from simulated scenes.
+    QStringList warnings;
     QQmlApplicationEngine engine;KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty("backend",&bridge);
     engine.rootContext()->setContextProperty("themeIcons",&themeIcons);
     engine.rootContext()->setContextProperty("styleNotice",QString());
-    QStringList warnings;
     connect(&engine,&QQmlEngine::warnings,this,[&](const QList<QQmlError> &errors){for(const auto &e:errors)warnings<<e.toString();});
     engine.loadFromModule("org.uke.ControlQtTest","Main");
     QVERIFY(!engine.rootObjects().isEmpty());
@@ -1671,12 +1674,12 @@ private slots:
   }
   void qmlNavigationAndEveryGuide() {
     Bridge bridge(fixture, false);
+    QStringList warnings;
     QQmlApplicationEngine engine;
     KLocalization::setupLocalizedContext(&engine);
     engine.rootContext()->setContextProperty("backend", &bridge);
     engine.rootContext()->setContextProperty("themeIcons", &themeIcons);
     engine.rootContext()->setContextProperty("styleNotice", QString());
-    QStringList warnings;
     connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) {
               for (const auto &error : errors)

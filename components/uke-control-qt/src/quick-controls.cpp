@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "native.hpp"
+#include "helper-process.hpp"
+#include "usb-protection-status.hpp"
 #include "panel-vrr.hpp"
 #include "miracast-discovery.hpp"
 #include "usb-session.hpp"
@@ -70,29 +72,32 @@ class QuickControls : public QObject {
     QTimer penUpdate, torchCheck;
     QTimer cableUpdate, screens;
     bool requestingKeyboard = false;
-    QProcess *alarmJob = nullptr;
+    uq::HelperProcess *alarmJob = nullptr;
     void readAlarm() {
         if (alarmJob || !sessionState.value("night").toBool()) return;
-        auto *job = alarmJob = new QProcess(this);
-        job->setStandardInputFile(QProcess::nullDevice());
-        job->setStandardErrorFile(QProcess::nullDevice());
-        connect(job, &QProcess::stateChanged, this, [this, job](QProcess::ProcessState state) {
-            if (state != QProcess::NotRunning) return;
-            const auto data = QJsonDocument::fromJson(job->readAllStandardOutput()).object();
+        auto *job = alarmJob = new uq::HelperProcess(this);
+        auto finish = [this, job] {
+            if (job != alarmJob) return;
             job->deleteLater();
             alarmJob = nullptr;
-            const auto seconds = data["unix"].toInteger() - QDateTime::currentSecsSinceEpoch();
-            if (seconds > 0 && seconds <= 43200) sessionState["alarm"] = data["time"].toString();
+            if (!sessionState.value("night").toBool()) return;
+            const auto data = QJsonDocument::fromJson(job->output()).object();
+            const auto now = QDateTime::currentSecsSinceEpoch();
+            const auto alarm = data["unix"].toInteger();
+            if (alarm > now && alarm <= now + 43200) sessionState["alarm"] = data["time"].toString();
             emit changed();
+        };
+        connect(job, &QProcess::finished, this, finish);
+        connect(job, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) finish();
         });
-        QTimer::singleShot(2500, job, &QProcess::kill);
-        job->start("/usr/bin/ukectl", {"--json", "charge", "next-alarm"});
+        job->run("/usr/bin/ukectl", {"--json", "charge", "next-alarm"}, 4096, 2500);
     }
     quint64 penGeneration = 0, torchGeneration = 0;
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> limits{nullptr, uke_qt_kernel_read_drop};
     std::unique_ptr<UkeQtSettingJob, decltype(&uke_qt_setting_action_drop)> setting{nullptr, uke_qt_setting_action_drop};
     std::unique_ptr<UkeQtFlashlightJob, decltype(&uke_qt_flashlight_drop)> light{nullptr, uke_qt_flashlight_drop};
-    QProcess *query = nullptr, *usbJob = nullptr;
+    uq::HelperProcess *query = nullptr, *usbJob = nullptr;
 
     void readOptions() {
         options.clear();
@@ -216,9 +221,7 @@ class QuickControls : public QObject {
 
     void runUsb(const QString &next = {}) {
         const QString tool = "/usr/libexec/uke-control-qt/usb-protection";
-        auto *job = usbJob = new QProcess;
-        job->setStandardInputFile(QProcess::nullDevice());
-        job->setStandardErrorFile(QProcess::nullDevice());
+        auto *job = usbJob = new uq::HelperProcess;
         auto finish = [this, job, next](int code) {
             if (job != usbJob) return;
             usbJob = nullptr;
@@ -230,10 +233,8 @@ class QuickControls : public QObject {
             }
             writingUsb = false;
             usbBits.clear();
-            const auto fields = job->readAllStandardOutput().trimmed().split(' ');
-            if (!code && fields.size() == 3 && fields[2] == "1" &&
-                QList<QByteArray>{"00","01","10","11"}.contains(fields[0]))
-                usbBits = QString::fromLatin1(fields[0]);
+            const auto status = uq::usbProtectionStatus(job->output());
+            if (!code && status && status->running) usbBits = status->bits;
             emit changed();
         };
         connect(job, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
@@ -245,9 +246,8 @@ class QuickControls : public QObject {
         connect(job, &QProcess::stateChanged, job, [job](QProcess::ProcessState state) {
             if (state == QProcess::NotRunning) job->deleteLater();
         });
-        QTimer::singleShot(next.isEmpty() ? 5000 : 90000, job, &QProcess::kill);
-        if (next.isEmpty()) job->start(tool, {"status"});
-        else job->start("/usr/bin/pkexec", {"--disable-internal-agent", "/usr/libexec/uke-control-qt/quick-setting", "usb", usbBits, next});
+        if (next.isEmpty()) job->run(tool, {"status"}, 16, 5000);
+        else job->run("/usr/bin/pkexec", {"--disable-internal-agent", "/usr/libexec/uke-control-qt/quick-setting", "usb", usbBits, next}, 0, 90000);
         emit changed();
     }
 
@@ -290,14 +290,11 @@ class QuickControls : public QObject {
     // Keep display requests serialized, including the readback after a change.
     template<typename Callback>
     void displayQuery(const QString &program, const QStringList &args, Callback done) {
-        auto *process = query = new QProcess;
-        process->setStandardInputFile(QProcess::nullDevice());
-        process->setStandardErrorFile(QProcess::nullDevice());
+        auto *process = query = new uq::HelperProcess;
         auto finish = [this, process, done](bool success) {
             if (query != process) return;
             query = nullptr;
-            const auto data = process->readAllStandardOutput();
-            done(success && data.size() <= 256 * 1024, data);
+            done(success && process->complete(), process->output());
             emit changed();
         };
         connect(process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
@@ -309,8 +306,7 @@ class QuickControls : public QObject {
         connect(process, &QProcess::stateChanged, process, [process](QProcess::ProcessState state) {
             if (state == QProcess::NotRunning) process->deleteLater();
         });
-        QTimer::singleShot(6000, process, &QProcess::kill);
-        process->start(program, args);
+        process->run(program, args, 256 * 1024, 6000);
         emit changed();
     }
 

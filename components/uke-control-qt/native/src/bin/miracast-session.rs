@@ -12,7 +12,7 @@ use std::{
     error::Error,
     io::{self, BufRead, Write},
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
-    os::fd::{AsRawFd, BorrowedFd, RawFd},
+    os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd},
     process::Command,
     time::Duration,
 };
@@ -232,6 +232,18 @@ async fn response(control: &mut Control, sequence: u32) -> Result<Frame> {
     }).await?
 }
 
+fn media_events(bus: &gst::Bus) -> io::Result<AsyncFd<OwnedFd>> {
+    let fd = bus.pollfd();
+    if fd < 0 { return Err(io::Error::other("Cannot monitor the media graph")); }
+    // SAFETY: the live bus owns the poll descriptor during this duplication.
+    // GStreamer remains the only reader of the underlying event source.
+    let owned = unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned()?;
+    // SAFETY: the registration exclusively owns the duplicate until
+    // deregistration, independently of the lifetime of the bus.
+    unsafe { AsyncFd::register_with_interest(owned, tokio::io::Interest::READABLE) }
+        .map_err(io::Error::from)
+}
+
 async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     let local = SocketAddrV4::new(local, PORT);
     let server = TcpListener::bind(local).await?;
@@ -283,10 +295,7 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     println!("streaming {} {} {}", offer.video.width, offer.video.height, offer.video.fps);
     io::stdout().flush()?;
     let bus = media.0.bus().ok_or("The media graph has no event bus")?;
-    let media_fd = bus.pollfd();
-    if media_fd < 0 { return Err("Cannot monitor the media graph".into()); }
-    // The GStreamer bus retains the descriptor until after the watcher drops.
-    let events = AsyncFd::new(unsafe { BorrowedFd::borrow_raw(media_fd) })?;
+    let events = media_events(&bus)?;
     let interval = Duration::from_secs(12);
     let mut keepalive = time::interval_at(time::Instant::now() + interval, interval);
     let mut sequence = 5;
@@ -364,6 +373,26 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_watcher_leaves_the_bus_descriptor_and_messages_to_gstreamer() {
+        gst::init().unwrap();
+        Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let bus = gst::Bus::new();
+            let original = bus.pollfd();
+            for _ in 0..3 {
+                let events = media_events(&bus).unwrap();
+                assert_ne!(events.as_raw_fd(), original);
+                bus.post(gst::message::Eos::new()).unwrap();
+                let ready = time::timeout(Duration::from_secs(2), events.readable()).await.unwrap().unwrap();
+                drop(ready);
+                drop(events);
+                assert_eq!(bus.pollfd(), original);
+                assert!(matches!(bus.pop().unwrap().view(), gst::MessageView::Eos(_)));
+                assert!(bus.pop().is_none());
+            }
+        });
+    }
 
     #[test]
     fn sharing_modes_are_explicit_and_local_files_never_capture_the_session() {

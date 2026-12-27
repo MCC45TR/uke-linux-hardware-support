@@ -52,8 +52,20 @@ impl Update {
     }
 }
 
-#[repr(u32)]
-pub enum Input { Start, OutputsChanged, SessionReady, FrameReady }
+#[derive(Debug, PartialEq, Eq)]
+enum Input { Start, OutputsChanged, SessionReady, FrameReady }
+
+impl Input {
+    fn decode(code: u32) -> Option<Self> {
+        match code {
+            0 => Some(Self::Start),
+            1 => Some(Self::OutputsChanged),
+            2 => Some(Self::SessionReady),
+            3 => Some(Self::FrameReady),
+            _ => None,
+        }
+    }
+}
 
 /// Synchronous presentation operations, lent during one dispatch on the GUI thread.
 #[repr(C)]
@@ -144,8 +156,10 @@ pub extern "C" fn uke_qt_overlay_window_session_fd(window: &Window) -> i32 { win
 /// The GUI thread owns the window and live callbacks during this call. Callbacks must not
 /// reenter dispatch or destroy the window while its state is borrowed.
 #[no_mangle]
-pub unsafe extern "C" fn uke_qt_overlay_window_dispatch(window: &mut Window, input: Input, toolkit: &Toolkit) {
-    window.dispatch(input, toolkit);
+pub unsafe extern "C" fn uke_qt_overlay_window_dispatch(window: &mut Window, code: u32, toolkit: &Toolkit) {
+    if let Some(input) = Input::decode(code) {
+        window.dispatch(input, toolkit);
+    }
 }
 
 /// # Safety
@@ -158,6 +172,18 @@ pub unsafe extern "C" fn uke_qt_overlay_window_drop(window: *mut Window) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_declared_gui_events_are_dispatched() {
+        for (code, expected) in [Input::Start, Input::OutputsChanged, Input::SessionReady, Input::FrameReady]
+            .into_iter().enumerate()
+        {
+            assert_eq!(Input::decode(code as u32), Some(expected));
+        }
+        for code in [4, 5, 256, 1 << 31, u32::MAX] {
+            assert_eq!(Input::decode(code), None);
+        }
+    }
 
     #[test]
     fn overlay_keeps_noop_frames_quiet_and_detaches_only_after_terminal_events() {

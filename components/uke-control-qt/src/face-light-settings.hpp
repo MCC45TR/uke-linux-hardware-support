@@ -2,6 +2,7 @@
 #pragma once
 #include <KConfig>
 #include <KConfigGroup>
+#include "config-sync.hpp"
 #include <QVariantMap>
 
 namespace uq::light {
@@ -56,6 +57,6 @@ inline bool save(const QString &action)
         prefs.writeEntry("Enabled", action == "light-on");
         prefs.writeEntry("Boost", false);
     }
-    return config.sync();
+    return uq::syncConfig(config);
 }
 }

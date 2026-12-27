@@ -452,6 +452,23 @@ Item {
             item("learn").click()
             compare(backend.calls.pop(), "target 1441")
         }
+        function test_usbTrustDoesNotResizePanel() {
+            const model = backend.mockUsbSession
+            const initial = model.state
+            backend.usbSession = model
+            panel.width = 320
+            waitForRendering(panel)
+            const serial = item("serial")
+            const y = serial.y
+            const adb = item("wiredAdb")
+            verify(adb.visible)
+            for (const state of [{mode:"adb",pending:"A".repeat(64)}, {mode:"adb",adb_authenticated:true}, {}, initial]) {
+                model.state = state
+                waitForRendering(panel)
+                verify(adb.visible)
+                compare(serial.y, y)
+            }
+        }
         function test_usbStatusStable() {
             backend.usbSession = backend.mockUsbSession
             waitForRendering(panel)

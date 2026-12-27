@@ -26,7 +26,10 @@ fn socket() -> io::Result<AsyncFd<OwnedFd>> {
         std::mem::size_of_val(&address) as libc::socklen_t) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    AsyncFd::new(fd)
+    // SAFETY: the registration owns this socket. No other code can close
+    // or replace its file descriptor before Tokio deregisters it.
+    unsafe { AsyncFd::register_with_interest(fd, tokio::io::Interest::READABLE) }
+        .map_err(io::Error::from)
 }
 
 fn drain(socket: &OwnedFd) -> io::Result<bool> {

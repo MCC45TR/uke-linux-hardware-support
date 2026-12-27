@@ -67,6 +67,10 @@ FormCard.FormCardPage {
         visible: active
     }
     title: sectionTitle || settings.topic.title || ""
+    PagePanel {
+        active: page.topicId === "splash"
+        sourceComponent: Component { SplashPanel { controller: page.settings.splash } }
+    }
     Kirigami.InlineMessage {
         Layout.fillWidth: true
         Layout.maximumWidth: page.readingColumnWidth

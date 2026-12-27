@@ -8905,6 +8905,183 @@ msgstr "Kenar ışığı yetmezse dahili ekranın tamamının parlaklığını %
 msgid "Could not save the lock screen light setting."
 msgstr "Kilit ekranı aydınlatma ayarı kaydedilemedi."
 
+msgid "Accent"
+msgstr "Vurgu rengi"
+
+msgid "Allow motion"
+msgstr "Harekete izin ver"
+
+msgid "Boot slot"
+msgstr "Açılış yuvası"
+
+msgid "Check the update log."
+msgstr "Güncelleme kaydını inceleyin."
+
+msgid "Could not verify the saved settings."
+msgstr "Kaydedilen ayarlar doğrulanamadı."
+
+msgid "Do not switch off your device"
+msgstr "Cihazı kapatmayın"
+
+msgid "Dots"
+msgstr "Noktalar"
+
+msgid "Error hints"
+msgstr "Hata ipuçları"
+
+msgid "Example device"
+msgstr "Örnek cihaz"
+
+msgid "Fade between screens"
+msgstr "Ekranlar arasında yumuşak geçiş"
+
+msgid "High contrast"
+msgstr "Yüksek karşıtlık"
+
+msgid "Informative"
+msgstr "Bilgilendirici"
+
+msgid "Installing updates"
+msgstr "Güncellemeler yükleniyor"
+
+msgid "Kernel version"
+msgstr "Çekirdek sürümü"
+
+msgid "Large text"
+msgstr "Büyük yazı"
+
+msgid "Last system update"
+msgstr "Son sistem güncellemesi"
+
+msgid "Line"
+msgstr "Çizgi"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Other"
+msgstr "Diğer"
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Yalnızca önizleme. Açılış ayarlarına erişilemiyor."
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Açılış ekranını önizleyin ve son güncellemeyi inceleyin."
+
+msgid "Progress"
+msgstr "İlerleme"
+
+msgid "Progress percentage"
+msgstr "İlerleme yüzdesi"
+
+msgid "Request cancelled or refused."
+msgstr "İstek iptal edildi veya reddedildi."
+
+msgid "Restart into Fastboot?"
+msgstr "Fastboot moduna geçilsin mi?"
+
+msgid "Restart into Fastboot…"
+msgstr "Fastboot moduna geç…"
+
+msgid "Restart into Recovery?"
+msgstr "Kurtarma moduna geçilsin mi?"
+
+msgid "Restart into Recovery…"
+msgstr "Kurtarma moduna geç…"
+
+msgid "Restart now"
+msgstr "Şimdi yeniden başlat"
+
+msgid "Restart requested."
+msgstr "Yeniden başlatma istendi."
+
+msgid "Result not verified."
+msgstr "Sonuç doğrulanamadı."
+
+msgid "Save startup screen"
+msgstr "Açılış ekranını kaydet"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Yeniden başlatmadan önce çalışmalarınızı kaydedin. Kaydedilmemiş değişiklikler kaybolacak."
+
+msgid "Simple"
+msgstr "Sade"
+
+msgid "Slot A"
+msgstr "A yuvası"
+
+msgid "Stage names"
+msgstr "Aşama adları"
+
+msgid "Starting Fedora"
+msgstr "Fedora başlatılıyor"
+
+msgid "Startup screen"
+msgstr "Açılış ekranı"
+
+msgid "Startup screen settings saved."
+msgstr "Açılış ekranı ayarları kaydedildi."
+
+msgid "Teal"
+msgstr "Turkuaz"
+
+msgid "Technical"
+msgstr "Teknik"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Bu ayarlar tüm sistem için geçerlidir. Erken açılışta bu ayarlarla hazırlanan bir sonraki açılış imajı kullanılır. Kaydetmek iki yuvayı da değiştirmez."
+
+msgid "Update failed"
+msgstr "Güncelleme tamamlanamadı"
+
+msgid "Violet"
+msgstr "Mor"
+
+msgid "Waiting for result"
+msgstr "Kurulum sonucu bekleniyor"
+
+msgid "Touch keyboard demo"
+msgstr "Dokunmatik klavye demosu"
+
+msgid "Update time demo"
+msgstr "Güncelleme süresi demosu"
+
+msgid "Thermal shutdown demo"
+msgstr "Aşırı ısınmada kapanma demosu"
+
+msgid "Simulation"
+msgstr "Benzetim"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Düzeni denemek için rastgele tuşlara dokunun. Gerçek parolanızı girmeyin."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Cihaz aşırı ısınmayı önlemek için kapanıyor"
+
+msgid "About 2 minutes remaining"
+msgstr "Yaklaşık 2 dakika kaldı"
+
+msgid "Let the device cool down before restarting."
+msgstr "Yeniden başlatmadan önce cihazın soğumasını bekleyin."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo yalnızca dokunuşları sayar. Disk kilidini açamaz."
+
+msgid "Space key"
+msgstr "Boşluk tuşu"
+
+msgid "Finish and reset the demo"
+msgstr "Demoyu bitir ve sıfırla"
+
+msgid "Clear all taps"
+msgstr "Tüm dokunuşları temizle"
+
+msgid "Remove one tap"
+msgstr "Bir dokunuşu sil"
+
+msgid " 64%"
+msgstr " %64"
+
 msgid "Use 60 Hz in Power Saver"
 msgstr "Güç tasarrufunda 60 Hz kullan"
 
@@ -8913,3 +9090,12 @@ msgstr "Güç tasarrufundan çıkınca önceki yenileme hızına dönülür."
 
 msgid "Could not change the refresh rate setting."
 msgstr "Yenileme hızı ayarı değiştirilemedi."
+
+msgid "USB link speed: %1"
+msgstr "USB bağlantı hızı: %1"
+
+msgid "Share my home folder"
+msgstr "Ev klasörümü paylaş"
+
+msgid "MTP shares visible files and folders. Hidden items and links stay private."
+msgstr "MTP ile görünür dosya ve klasörler paylaşılır. Gizli öğeler ve bağlantılar paylaşılmaz."

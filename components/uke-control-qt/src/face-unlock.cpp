@@ -5,6 +5,7 @@
 
 #include <KConfig>
 #include <KConfigGroup>
+#include "config-sync.hpp"
 #include <KLocalizedString>
 #include <QFileInfo>
 #include <QProcess>
@@ -187,7 +188,7 @@ void Settings::runFaceUnlock(const QString &action)
             KConfig config(QStringLiteral("kscreenlockerrc"), KConfig::NoGlobals);
             auto authenticators = config.group(QStringLiteral("Authenticators"));
             authenticators.writeEntry(QStringLiteral("Face"), enrolled);
-            if (!config.sync() || !lightSaved || authenticators.readEntry(QStringLiteral("Face"), false) != enrolled) {
+            if (!uq::syncConfig(config) || !lightSaved || authenticators.readEntry(QStringLiteral("Face"), false) != enrolled) {
                 faceUnlock_["outcome"] = QStringLiteral("error");
                 faceUnlock_["message"] = i18n("The enrollment changed, but Plasma’s face setting could not be saved.");
             } else if (enrolled) {

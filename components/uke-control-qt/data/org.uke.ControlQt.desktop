@@ -140,3 +140,10 @@ Comment[zh_CN]=管理电池、显示、USB 和设备设置
 Keywords[zh_CN]=Uke;USB;电池;充电;显示;传感器;
 Comment[zh_TW]=管理電池、顯示器、USB 和裝置設定
 Keywords[zh_TW]=Uke;USB;電池;充電;顯示;感應器;
+Actions=Splash;
+
+[Desktop Action Splash]
+Name=Startup screen and last update
+Name[tr]=Açılış ekranı ve son güncelleme
+Exec=uke-control-qt --topic splash
+Icon=system-reboot

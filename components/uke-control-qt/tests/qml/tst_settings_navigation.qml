@@ -33,6 +33,7 @@ Item {
             compare(routes.destination("fex-apps").area, 11)
             compare(routes.destination("face-unlock").area, 12)
             compare(routes.destination("kernel").area, 6)
+            compare(routes.destination("splash").area, 6)
             compare(routes.destination("diagnostics").area, 7)
             compare(routes.destination("recovery").area, 7)
             compare(routes.destination("system-errors").area, 7)
@@ -44,6 +45,7 @@ Item {
                 ["kaldırınca uyandır","sensors/gestures"], ["MİRACAST","display/wireless"],
                 ["DP","usb/external"], ["ıslak","display/touch"], ["ISLAK","display/touch"],
                 ["Android uygulamaları","waydroid"], ["Android açılış","kernel/startup"],
+                ["plymouth", "splash"], ["fastboot", "splash"],
                 ["senemos","manager-overview"], ["slot","kernel"], ["LUKS","storage/encryption"],
                 ["kilitliyken usb","usb/locked"], ["swap","memory"], ["charge.mode","charging"]
             ].map(pair => ({tag: pair[0], query:pair[0], key:pair[1]}))

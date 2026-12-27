@@ -114,11 +114,55 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.109.1",
+      "date": "2026-12-27",
+      "summary": "More reliable status checks in Settings and Plasma",
+      "changes": [
+        "Limit memory use when a device or display helper returns an unusually large reply.",
+        "Show USB protection as unavailable when a status check returns incomplete or invalid data.",
+        "Stop waiting for an unresponsive startup settings reader."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.109.0",
+      "date": "2026-12-27",
+      "summary": "Choose what to share over MTP",
+      "changes": [
+        "Share visible home files or select one folder while sharing is stopped.",
+        "See the negotiated USB link speed and identify your tablet by its model on the computer."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.108.0",
+      "date": "2026-12-27",
+      "summary": "Review wired ADB connections in a KDE dialog",
+      "changes": [
+        "Check the RSA fingerprint and choose Trust or Deny without opening the widget. Forget saved computers in USB settings.",
+        "Keep the USB controls in place while a computer connects or requests access."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.107.0",
       "date": "2026-12-26",
       "summary": "Optional 60 Hz refresh rate in Power Saver",
       "changes": [
         "Enable 60 Hz in Display settings to lower the panel refresh rate during Power Saver. The previous rate returns when you leave the profile."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.106.0",
+      "date": "2026-12-26",
+      "summary": "Try three more startup screen examples",
+      "changes": [
+        "Try a touch keyboard that counts taps and preview an example update time or thermal shutdown message. These simulations run only in the preview."
+      ]
+    },
+    {
+      "version": "Uke Control Qt 1.105.0",
+      "date": "2026-12-26",
+      "summary": "Customize the startup screen",
+      "changes": [
+        "Preview Plymouth settings, check the last system update and request a confirmed restart into Recovery or Fastboot."
       ]
     },
     {

@@ -48,7 +48,7 @@ FormCard.FormCardPage {
             break
         case 6:
             group(i18n("Updates"), ["updates", "changelog"])
-            group(i18n("Startup"), ["kernel", "kernel/startup"])
+            group(i18n("Startup"), ["kernel", "kernel/startup", "splash"])
             group(i18n("About"), ["about", "about-uke"])
             break
         case 7:

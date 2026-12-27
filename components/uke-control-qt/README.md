@@ -275,3 +275,19 @@ lock and restores the original defaults when released. Keep USBGuard and
 other USB policy managers separate. These controls do not disable charging,
 DisplayPort alternate mode, firmware interfaces or recovery. They apply
 after the service starts, with no pre-boot or hardware isolation guarantee.
+
+## Startup screen
+
+Open **System and updates → Startup screen** or run
+`uke-control-qt --topic splash`. Check the last system update and
+preview the system-wide Plymouth preferences. Saving requires authorization.
+The early startup screen changes when a new boot image includes these
+preferences. Saving leaves both boot slots untouched. Recovery and bootloader
+Fastboot require a separate confirmation and a supported Uke reboot helper.
+
+The preview includes a touch keyboard, an example update time and a thermal
+shutdown message. These simulations run in the settings window. Use random
+taps to try Turkish letters, uppercase letters and symbols. The keyboard
+only counts taps and cannot unlock a disk. Press × or OK or leave the
+preview to reset the count. The time and temperature examples
+use no system measurements and trigger no update or shutdown.
