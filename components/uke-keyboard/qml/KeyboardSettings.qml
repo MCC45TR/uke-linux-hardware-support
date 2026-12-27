@@ -71,6 +71,8 @@ Controls.ApplicationWindow {
                 settings.section = index
             if (settings.visibility === Window.Minimized)
                 settings.showNormal()
+            else if (!settings.visible)
+                settings.show()
             settings.requestActivate()
             settings.refresh()
         }

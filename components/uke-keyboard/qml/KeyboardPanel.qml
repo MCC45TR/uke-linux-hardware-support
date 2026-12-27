@@ -1757,6 +1757,7 @@ Window {
                     Controls.ToolButton {
                         objectName: "open-keyboard-options"
                         icon.name: "configure"
+                        icon.source: "icons/settings.svg"
                         Accessible.name: qsTr("Keyboard settings")
                         display: Controls.AbstractButton.IconOnly
                         focusPolicy: Qt.NoFocus

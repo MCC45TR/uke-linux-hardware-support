@@ -1226,6 +1226,44 @@ Item {
             bridge.dockVisibilityChanged(false)
         }
 
+        function test_floating_settings_data() {
+            return [{tag: "touch", desktop: false, section: "display"},
+                    {tag: "pc", desktop: true, section: "desktop"}]
+        }
+
+        function test_floating_settings(data) {
+            openKeyboard()
+            if (data.desktop)
+                panel.toggleDesktop()
+            else
+                panel.toggleFloating()
+            try {
+                const surface = panel.floatingWindow
+                tryCompare(surface, "progress", 1)
+                const gear = findChild(surface.contentItem, "floating-settings")
+                const menu = findChild(surface.contentItem, "floating-options")
+                verify(!!gear && gear.visible)
+                verify(!!menu && menu.visible)
+                compare(gear.icon.name, "configure")
+                verify(menu.icon.name !== gear.icon.name)
+                panel.nativeBridge.settingsRequests = []
+                const touch = touchEvent(gear)
+                touch.press(0, gear).commit()
+                touch.release(0, gear).commit()
+                tryCompare(panel.nativeBridge, "settingsRequests", [data.section])
+                verify(!panel.modeMenu)
+                mouseClick(menu)
+                tryVerify(() => !!panel.modeMenu?.opened)
+                compare(panel.nativeBridge.settingsRequests, [data.section])
+                mouseClick(findChild(panel.modeMenu.contentItem, "open-keyboard-options"))
+                tryVerify(() => !panel.modeMenu)
+                compare(panel.nativeBridge.settingsRequests, [data.section, data.section])
+            } finally {
+                panel.leaveFloating(true)
+                tryVerify(() => !panel.floatingOpen)
+            }
+        }
+
         function test_floating_resize() {
             openKeyboard()
             panel.toggleFloating()

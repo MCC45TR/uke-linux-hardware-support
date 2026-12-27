@@ -46,6 +46,17 @@ Item {
             store.panelState(false, false, 0, false, 0, 0, false)
             waitForRendering(window.contentItem)
         }
+        function test_reopen() {
+            window.hide()
+            store.activated("desktop")
+            tryCompare(window, "visible", true)
+            compare(window.page, "desktop")
+            window.showMinimized()
+            store.activated("display")
+            tryCompare(window, "visibility", Window.Windowed)
+            compare(window.page, "display")
+            compare(store.writes, 0)
+        }
         function test_typing() {
             const tab = part("keyboard-setting-showTab")
             verify(!tab.checked)

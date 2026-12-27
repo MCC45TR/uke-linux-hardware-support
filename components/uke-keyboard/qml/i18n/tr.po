@@ -412,6 +412,10 @@ msgid "Keyboard options"
 msgstr "Klavye seçenekleri"
 
 msgctxt "FloatingKeyboard|"
+msgid "Keyboard settings"
+msgstr "Klavye ayarları"
+
+msgctxt "FloatingKeyboard|"
 msgid "Dock keyboard"
 msgstr "Klavyeyi sabitle"
 

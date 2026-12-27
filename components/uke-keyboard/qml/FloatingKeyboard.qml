@@ -334,23 +334,24 @@ Window {
                 }
 
                 HeaderButton {
-                    visible: floating.desktop
-                    icon.name: "configure"
-                    icon.source: "icons/settings.svg"
-                    Accessible.name: qsTr("PC keyboard settings")
-                    onClicked: floating.settingsRequested()
-                }
-
-                HeaderButton {
                     objectName: "floating-options"
                     readonly property bool protectedLayout: floating.privateTyping && floating.desktop
-                    icon.name: protectedLayout ? "object-locked" : "configure"
-                    icon.source: protectedLayout ? "icons/private-typing.svg" : "icons/settings.svg"
+                    icon.name: protectedLayout ? "object-locked" : "application-menu"
+                    icon.source: protectedLayout ? "icons/private-typing.svg" : "icons/menu.svg"
                     Accessible.name: protectedLayout ? qsTr("Private typing · Keyboard options") : qsTr("Keyboard options")
                     Controls.ToolTip.text: Accessible.name
                     Controls.ToolTip.visible: protectedLayout && (hovered || down)
                     onClicked: floating.optionsRequested(this)
                 }
+
+                HeaderButton {
+                    objectName: "floating-settings"
+                    icon.name: "configure"
+                    icon.source: "icons/settings.svg"
+                    Accessible.name: floating.desktop ? qsTr("PC keyboard settings") : qsTr("Keyboard settings")
+                    onClicked: floating.settingsRequested()
+                }
+
                 HeaderButton {
                     objectName: "dock-floating-keyboard"
                     icon.name: "input-keyboard-virtual"

@@ -6,7 +6,9 @@ Run `bash packaging/build-srpm.sh /path/to/output` from this directory to prepar
 
 ## Keyboard settings
 
-Open **Uke Keyboard Settings** from the application launcher, use the settings button on the keyboard or run `uke-keyboard-settings`. The settings window works even when the input panel is closed. Changes use the existing Uke Control preferences and take effect on the running keyboard. Brightness and refresh rate require an active static keyboard.
+Tap the gear on the floating, PC or static keyboard to open **Uke Keyboard Settings**. On the docked keyboard, hold **Hide** and tap the gear. The menu button beside the floating keyboard gear opens quick options.
+
+You can also open the same window from the application launcher or run `uke-keyboard-settings`. The settings window works even when the input panel is closed. Changes use the existing Uke Control preferences and take effect on the running keyboard. Brightness and refresh rate require an active static keyboard.
 
 The settings application ships in the keyboard RPM. To run it from a checkout with the Qt 6 development tools and Kirigami installed, use `bash packaging/build-settings.sh target/settings "$PWD/qml"` and launch `target/settings/uke-keyboard-settings`.
 
