@@ -14,6 +14,8 @@ function mock(scenario) {
             this.colorSpace = options.colorSpace ?? data.colorSpace;
             this.displayWidth = 3840;
             this.displayHeight = 2160;
+            if (scenario === 'eight') this.format = 'NV12';
+            if (scenario === 'ten') this.format = 'I420P10';
             ++mapped;
         }
         close() { --mapped; }
@@ -48,8 +50,8 @@ function mock(scenario) {
         document:{visibilityState:scenario === 'hidden' ? 'hidden' : 'visible'},
         isSecureContext:true,performance:{now:()=>++time},setTimeout,clearTimeout});
     const run = vm.runInContext('(' + roundtrip.toString() + ')', context);
-    return async codec => {
-        const result = await run(codec, 2);
+    return async (codec, rate = 60) => {
+        const result = await run(codec, 2, 'prefer-hardware', rate);
         assert.equal(active, 0);
         assert.equal(mapped, 0);
         assert.equal(result.hardwareVerified, false);
@@ -60,6 +62,17 @@ test('bounds before allocation', async () => {
     for (const n of [-1, 0, 1.5, 961]) await assert.rejects(roundtrip(avc, n));
     await assert.rejects(roundtrip('avc1.000000', 60));
     await assert.rejects(roundtrip(avc, 60, 'auto'));
+    await assert.rejects(roundtrip(avc, 60, 'prefer-hardware', 59));
+});
+test('30 fps control remains distinct from the target rate', async () => {
+    const report = await mock('ok')(avc, 30);
+    assert.equal(report.rate, 30);
+    assert.equal(report.complete, true);
+    assert.equal(report.decodedFormats[0], 'opaque');
+});
+test('reject 8-bit PQ output and report visible 10-bit formats', async () => {
+    assert.match((await mock('eight')(pq)).error, /10-bit/);
+    assert.equal((await mock('ten')(pq)).decodedFormats[0], 'I420P10');
 });
 test('closed sessions and original timestamps for both profiles', async () => {
     for (const codec of [avc, pq]) {

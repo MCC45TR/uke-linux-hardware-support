@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Serialize this function into an isolated localhost test page. No network,
 // canvas readback, account data or concurrent VPU sessions are needed.
-export async function roundtrip(codec, frames = 480, preference = 'prefer-hardware') {
-    const width = 3840, height = 2160, rate = 60, pixels = width * height;
+export async function roundtrip(codec, frames = 480, preference = 'prefer-hardware', rate = 60) {
+    const width = 3840, height = 2160, pixels = width * height;
     const hevc = codec === 'hvc1.2.4.L153.B0';
     if ((!hevc && codec !== 'avc1.640034') || !Number.isInteger(frames) ||
-        frames < 1 || frames > 960 || !['prefer-hardware', 'prefer-software'].includes(preference))
-        throw Error('Invalid 4K60 test configuration');
+        frames < 1 || frames > 960 || ![30, 60].includes(rate) ||
+        !['prefer-hardware', 'prefer-software'].includes(preference))
+        throw Error('Invalid 4K test configuration');
     const report = {codec, width, height, rate, frames, preference, hardwareVerified: false,
-        encoded: 0, decoded: 0, bytes: 0, maxEncoderQueue: 0, maxDecoderQueue: 0};
+        encoded: 0, decoded: 0, bytes: 0, maxEncoderQueue: 0, maxDecoderQueue: 0,
+        decodedFormats: []};
     const colorSpace = hevc ? {primaries: 'bt2020', transfer: 'pq', matrix: 'bt2020-ncl', fullRange: false}
         : {primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false};
     const config = {codec, width, height, framerate: rate, bitrate: 40000000,
@@ -126,6 +128,12 @@ export async function roundtrip(codec, frames = 480, preference = 'prefer-hardwa
                 if (!pending.delete(frame.timestamp) || frame.displayWidth !== width ||
                     frame.displayHeight !== height) return stop(Error('Invalid decoded picture'));
                 if (!checkColor(frame.colorSpace)) report.colorMismatch = true;
+                // A GPU-backed frame may hide its pixel format. Keep that
+                // uncertainty explicit without forcing a readback.
+                const format = frame.format ?? 'opaque';
+                if (!report.decodedFormats.includes(format)) report.decodedFormats.push(format);
+                if (hevc && format !== 'opaque' && !['I420P10','P010'].includes(format))
+                    return stop(Error('Expected 10-bit 4:2:0 output'));
                 decodedAt.push(performance.now());
                 ++report.decoded;
             } finally { frame.close(); }

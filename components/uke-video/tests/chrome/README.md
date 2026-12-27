@@ -300,9 +300,15 @@ out a gap between measurements.
 Run `node codec-page.mjs > codec.html` on the development PC and open the
 generated page in a dedicated Google Chrome profile. It needs no account
 or network access. The AVC test uses a BT.709 I420 ramp. HEVC Main 10
-uses I420P10 with BT.2020 and PQ. Both use 40 Mbit/s, 60 fps and a default
-480 frames. Encode finishes and closes before decode starts. The coded
+uses I420P10 with BT.2020 and PQ. Both default to 40 Mbit/s, 60 fps and
+480 frames. Select the 30 fps control separately to investigate a rate
+limit. A 30 fps result cannot qualify 60 fps playback. Encode finishes
+and closes before decode starts. The coded
 chunks stay in memory, limited to 96 MiB. The software control is separate.
+
+The test rejects a visible 8-bit HEVC Main 10 result. An opaque output
+requires independent confirmation of the actual pixel format. The page
+does not copy GPU frames back to the CPU for format detection.
 
 `complete` means that the test received every submitted timestamp, the
 expected profile, dimensions and color. It does not prove real-time
