@@ -50,7 +50,7 @@ check() (
     else
         case $pkg in
             gstreamer*) diff -Z "$here/../gstreamer-${pkg#gstreamer1-plugins-}.sh" worker;;
-            # The signed 3.9-33 producer includes a final empty line.
+            # The signed 3.9-34 producer includes a final empty line.
             uke-iio-sensor-proxy) { cat "$here/$pkg.base"; echo; } | cmp - worker;;
             *) cmp "$here/$pkg.base" worker;;
         esac
@@ -104,7 +104,7 @@ gstreamer1-plugins-good gstreamer1-plugins-good 1.28.10-1.fc46 0
 gstreamer1-plugins-bad-free gstreamer1-plugins-bad-free 1.28.10-1.fc46 0
 uke-camera-pipewire-source pipewire 1.6.12-1.fc46 1
 uke-pipewire-playback-window pipewire 1.6.12-1.fc46 0
-uke-iio-sensor-proxy iio-sensor-proxy 3.9-3.fc45 33
+uke-iio-sensor-proxy iio-sensor-proxy 3.9-3.fc45 34
 PACKAGES
 failed=0
 for pid in "${pids[@]}"; do wait "$pid" || failed=1; done

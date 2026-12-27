@@ -1,0 +1,309 @@
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -340,7 +340,7 @@
+ send_dbus_event (SensorData     *data,
+ 		 PropertiesMask  mask)
+ {
+-	GHashTable *ht;
++	g_autoptr(GHashTable) recipients = NULL;
+ 	guint i;
+ 	GHashTableIter iter;
+ 	gpointer key, value;
+@@ -349,28 +349,33 @@
+ 	g_assert (data->connection);
+ 	g_assert ((mask & PROP_ALL) == 0 || (mask & PROP_ALL_COMPASS) == 0);
+
+-	/* Make a list of the events each client for each sensor
+-	 * is interested in */
+-	ht = g_hash_table_new (g_str_hash, g_str_equal);
++	/* A single sensor update only needs its own subscribers. Merge
++	 * properties by destination for changes spanning several sensors. */
+ 	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
+-		GList *clients, *l;
++		PropertiesMask interested = mask & mask_for_sensor_type (i);
++
++		if (!interested)
++			continue;
++		g_hash_table_iter_init (&iter, data->clients[i]);
++		while (g_hash_table_iter_next (&iter, &key, NULL)) {
++			PropertiesMask previous;
+
+-		clients = g_hash_table_get_keys (data->clients[i]);
+-		for (l = clients; l != NULL; l = l->next) {
+-			PropertiesMask m, new_mask;
+-
+-			/* Already have a mask? */
+-			m = GPOINTER_TO_UINT (g_hash_table_lookup (ht, l->data));
+-			new_mask = mask & mask_for_sensor_type (i);
+-			m |= new_mask;
+-			g_hash_table_insert (ht, l->data, GUINT_TO_POINTER (m));
++			if (interested == mask) {
++				send_dbus_event_for_client (data, key, mask);
++				continue;
++			}
++			if (!recipients)
++				recipients = g_hash_table_new (g_str_hash, g_str_equal);
++			previous = GPOINTER_TO_UINT (g_hash_table_lookup (recipients, key));
++			g_hash_table_insert (recipients, key, GUINT_TO_POINTER (previous | interested));
+ 		}
+ 	}
+
+-	g_hash_table_iter_init (&iter, ht);
++	if (!recipients)
++		return;
++	g_hash_table_iter_init (&iter, recipients);
+ 	while (g_hash_table_iter_next (&iter, &key, &value))
+-		send_dbus_event_for_client (data, (const char *) key, GPOINTER_TO_UINT (value));
+-	g_hash_table_destroy (ht);
++		send_dbus_event_for_client (data, key, GPOINTER_TO_UINT (value));
+ }
+
+ static void
+@@ -406,6 +411,26 @@
+ }
+
+ static void
++cancel_pending_claims (SensorData *data, DriverType type, const char *sender)
++{
++	GPtrArray *pending = data->sensor_startup_dbus_invocations_delayed[type];
++	guint i;
++
++	if (!pending)
++		return;
++	for (i = pending->len; i > 0; i--) {
++		GDBusMethodInvocation *call = g_ptr_array_index (pending, i - 1);
++
++		if (sender && g_strcmp0 (sender, g_dbus_method_invocation_get_sender (call)) != 0)
++			continue;
++		g_ptr_array_steal_index (pending, i - 1);
++		g_dbus_method_invocation_return_error_literal (call, G_DBUS_ERROR, G_DBUS_ERROR_FAILED,
++		                                              sender ? "Sensor released before first reading" :
++		                                              "Sensor removed while waiting for it to start up");
++	}
++}
++
++static void
+ client_release (SensorData            *data,
+ 		const char            *sender,
+ 		DriverType             driver_type)
+@@ -422,6 +447,8 @@
+ 	}
+
+ 	g_hash_table_remove (ht, sender);
++	/* There may be no first reading after the last client stops polling. */
++	cancel_pending_claims (data, driver_type, sender);
+
+ 	if (driver_type_exists (data, driver_type) &&
+ 	    g_hash_table_size (ht) == 0) {
+@@ -1137,6 +1164,7 @@
+ 			driver_close (DEVICE_FOR_TYPE(i));
+ 		g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
+ 		g_clear_pointer (&data->clients[i], g_hash_table_unref);
++		cancel_pending_claims (data, i, NULL);
+ 		g_clear_pointer (&data->sensor_startup_dbus_invocations_delayed[i], g_ptr_array_unref);
+ 	}
+
+@@ -1184,19 +1212,7 @@
+ 				if (data->sensor_startup_dbus_event_delayed[i])
+ 					data->sensor_startup_dbus_event_delayed[i] = FALSE;
+
+-				if (data->sensor_startup_dbus_invocations_delayed[i]->len > 0) {
+-					g_autofree GDBusMethodInvocation **invocations = NULL;
+-					size_t n_invocations, j;
+-
+-					invocations = (GDBusMethodInvocation**) g_ptr_array_steal (data->sensor_startup_dbus_invocations_delayed[i],
+-												   &n_invocations);
+-					for (j = 0; j < n_invocations; j++) {
+-						g_dbus_method_invocation_return_error (invocations[j],
+-										       G_DBUS_ERROR,
+-										       G_DBUS_ERROR_FAILED,
+-										       "Sensor removed while waiting for it to start up");
+-					}
+-				}
++				cancel_pending_claims (data, i, NULL);
+
+ 				send_driver_changed_dbus_event (data, i);
+ 			}
+--- /dev/null
++++ b/src/uke-client-test.c
+@@ -0,0 +1,163 @@
++// SPDX-License-Identifier: GPL-3.0-only
++/* Check the real sensor dispatch code against all claim combinations. */
++#include <gio/gio.h>
++
++typedef struct {
++	const char *sender;
++	guint errors;
++} TestClaim;
++
++static guint deliveries[16], received[16];
++
++static gboolean capture (GDBusConnection *, const gchar *, const gchar *,
++                         const gchar *, const gchar *, GVariant *, GError **);
++
++static void
++cancelled (GDBusMethodInvocation *call, GQuark domain, gint code, const gchar *reason)
++{
++	TestClaim *claim = (TestClaim *) call;
++
++	g_assert_cmpuint (domain, ==, G_DBUS_ERROR);
++	g_assert_cmpint (code, ==, G_DBUS_ERROR_FAILED);
++	g_assert_nonnull (reason);
++	claim->errors++;
++}
++
++#define g_dbus_connection_emit_signal capture
++#define g_dbus_method_invocation_get_sender(call) (((TestClaim *) (call))->sender)
++#define g_dbus_method_invocation_return_error_literal cancelled
++#define main sensor_proxy_program
++#include "iio-sensor-proxy.c"
++#undef main
++
++static gboolean
++capture (GDBusConnection *bus, const gchar *peer, const gchar *path, const gchar *interface,
++         const gchar *signal, GVariant *args, GError **error)
++{
++	const struct { const char *name; guint bit; const GVariantType *type; } properties[] = {
++		{ "HasAccelerometer", PROP_HAS_ACCELEROMETER, G_VARIANT_TYPE_BOOLEAN },
++		{ "AccelerometerOrientation", PROP_ACCELEROMETER_ORIENTATION, G_VARIANT_TYPE_STRING },
++		{ "AccelerometerTilt", PROP_ACCELEROMETER_TILT, G_VARIANT_TYPE_STRING },
++		{ "HasAmbientLight", PROP_HAS_AMBIENT_LIGHT, G_VARIANT_TYPE_BOOLEAN },
++		{ "LightLevel", PROP_LIGHT_LEVEL, G_VARIANT_TYPE_DOUBLE },
++		{ "LightLevelUnit", PROP_LIGHT_LEVEL, G_VARIANT_TYPE_STRING },
++		{ "HasProximity", PROP_HAS_PROXIMITY, G_VARIANT_TYPE_BOOLEAN },
++		{ "ProximityNear", PROP_PROXIMITY_NEAR, G_VARIANT_TYPE_BOOLEAN },
++		{ "HasCompass", PROP_HAS_COMPASS, G_VARIANT_TYPE_BOOLEAN },
++		{ "CompassHeading", PROP_COMPASS_HEADING, G_VARIANT_TYPE_DOUBLE },
++	};
++	const char *iface;
++	guint client = g_ascii_strtoull (peer + 3, NULL, 10);
++	g_autoptr(GVariant) values = NULL;
++	g_autoptr(GVariant) invalidated = NULL;
++	guint size = 0, mask = 0;
++
++	g_assert_nonnull (bus);
++	g_assert_null (error);
++	g_assert_cmpuint (client, <, G_N_ELEMENTS (received));
++	g_assert_cmpstr (interface, ==, "org.freedesktop.DBus.Properties");
++	g_assert_cmpstr (signal, ==, "PropertiesChanged");
++	g_variant_ref_sink (args);
++	g_variant_get (args, "(&s@a{sv}@as)", &iface, &values, &invalidated);
++	for (guint i = 0; i < G_N_ELEMENTS (properties); i++) {
++		g_autoptr(GVariant) val = g_variant_lookup_value (values, properties[i].name, NULL);
++		if (val) {
++			g_assert_true (g_variant_is_of_type (val, properties[i].type));
++			size++;
++			mask |= properties[i].bit;
++		}
++	}
++	g_assert_cmpuint (size, >, 0);
++	g_assert_cmpuint (size, ==, __builtin_popcount (mask) + !!(mask & PROP_LIGHT_LEVEL));
++	g_assert_cmpuint (size, ==, g_variant_n_children (values));
++	g_assert_cmpuint (g_variant_n_children (invalidated), ==, 0);
++	g_assert_cmpstr (iface, ==, (mask & PROP_ALL) ? SENSOR_PROXY_IFACE_NAME : SENSOR_PROXY_COMPASS_IFACE_NAME);
++	g_assert_cmpstr (path, ==, (mask & PROP_ALL) ? SENSOR_PROXY_DBUS_PATH : SENSOR_PROXY_COMPASS_DBUS_PATH);
++	received[client] = mask;
++	deliveries[client]++;
++	g_variant_unref (args);
++	return TRUE;
++}
++
++int
++main (void)
++{
++	const guint groups[NUM_SENSOR_TYPES] = {
++		[DRIVER_TYPE_ACCEL] = PROP_HAS_ACCELEROMETER | PROP_ACCELEROMETER_ORIENTATION | PROP_ACCELEROMETER_TILT,
++		[DRIVER_TYPE_LIGHT] = PROP_HAS_AMBIENT_LIGHT | PROP_LIGHT_LEVEL,
++		[DRIVER_TYPE_COMPASS] = PROP_HAS_COMPASS | PROP_COMPASS_HEADING,
++		[DRIVER_TYPE_PROXIMITY] = PROP_HAS_PROXIMITY | PROP_PROXIMITY_NEAR,
++	};
++	SensorData data = { 0 };
++	guint subscribed[16] = { 0 };
++	guint rounds = 0;
++	TestClaim a = { ":1.2", 0 }, b = { ":1.3", 0 };
++	TestClaim accel = { ":1.3", 0 }, light = { ":1.6", 0 }, other = { ":1.7", 0 };
++	GPtrArray *waiting;
++
++	data.connection = (GDBusConnection *) &data;
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		data.clients[i] = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
++		data.sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
++		for (guint client = 0; client < G_N_ELEMENTS (received); client++) {
++			if (!(client & (1u << i)))
++				continue;
++			g_hash_table_insert (data.clients[i], g_strdup_printf (":1.%u", client),
++			                     GUINT_TO_POINTER (client));
++			subscribed[client] |= groups[i];
++		}
++	}
++	for (guint mask = 1; mask <= (PROP_ALL | PROP_ALL_COMPASS); mask++) {
++		if ((mask & PROP_ALL) && (mask & PROP_ALL_COMPASS))
++			continue;
++		memset (received, 0, sizeof received);
++		memset (deliveries, 0, sizeof deliveries);
++		send_dbus_event (&data, mask);
++		for (guint i = 0; i < G_N_ELEMENTS (received); i++) {
++			guint expected = mask & subscribed[i];
++			g_assert_cmpuint (deliveries[i], ==, expected != 0);
++			g_assert_cmpuint (received[i], ==, expected);
++		}
++		rounds++;
++	}
++	g_assert_cmpuint (rounds, ==, 130);
++
++	waiting = data.sensor_startup_dbus_invocations_delayed[DRIVER_TYPE_LIGHT];
++	g_ptr_array_add (waiting, &a);
++	g_ptr_array_add (waiting, &b);
++	client_release (&data, a.sender, DRIVER_TYPE_LIGHT);
++	g_assert_cmpuint (a.errors, ==, 1);
++	g_assert_cmpuint (b.errors, ==, 0);
++	g_assert_cmpuint (waiting->len, ==, 1);
++	g_assert_true (g_ptr_array_index (waiting, 0) == &b);
++	client_release (&data, a.sender, DRIVER_TYPE_LIGHT);
++	g_assert_cmpuint (a.errors, ==, 1);
++	g_ptr_array_add (data.sensor_startup_dbus_invocations_delayed[DRIVER_TYPE_ACCEL], &accel);
++	client_vanished_cb (NULL, b.sender, &data);
++	g_assert_cmpuint (b.errors, ==, 1);
++	g_assert_cmpuint (accel.errors, ==, 1);
++	g_assert_false (g_hash_table_contains (data.clients[DRIVER_TYPE_ACCEL], b.sender));
++	g_assert_cmpuint (waiting->len, ==, 0);
++
++	g_ptr_array_add (waiting, &light);
++	g_ptr_array_add (waiting, &other);
++	cancel_pending_claims (&data, DRIVER_TYPE_LIGHT, NULL);
++	g_assert_cmpuint (light.errors, ==, 1);
++	g_assert_cmpuint (other.errors, ==, 1);
++	g_assert_cmpuint (waiting->len, ==, 0);
++
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++)
++		g_hash_table_remove_all (data.clients[i]);
++	memset (deliveries, 0, sizeof deliveries);
++	send_dbus_event (&data, PROP_ALL);
++	send_dbus_event (&data, PROP_ALL_COMPASS);
++	for (guint i = 0; i < G_N_ELEMENTS (received); i++)
++		g_assert_cmpuint (deliveries[i], ==, 0);
++
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		g_ptr_array_unref (data.sensor_startup_dbus_invocations_delayed[i]);
++		g_hash_table_unref (data.clients[i]);
++	}
++	g_print ("Sensor client routing and pending release checks passed\n");
++	return 0;
++}
+--- /dev/null
++++ b/src/uke-client-test.sh
+@@ -0,0 +1,14 @@
++#!/usr/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Use the generated service configuration and discard unused driver entry points.
++set -euo pipefail
++build=${1:?Meson build directory required}
++test -s "$build/src/config.h"
++test -s "$build/src/iio-sensor-proxy-resources.h"
++deps=(gio-2.0 gudev-1.0 polkit-gobject-1)
++read -r -a cflags <<<"$(pkg-config --cflags "${deps[@]}")"
++read -r -a libs <<<"$(pkg-config --libs "${deps[@]}")"
++gcc -std=gnu11 -O2 -Wall -Werror -Wformat=2 -UNDEBUG -ffunction-sections -fdata-sections \
++    -I"$build/src" -Isrc "${cflags[@]}" src/uke-client-test.c src/orientation.c \
++    -Wl,--gc-sections "${libs[@]}" -lm -o sensor-client-test
++timeout 20 ./sensor-client-test

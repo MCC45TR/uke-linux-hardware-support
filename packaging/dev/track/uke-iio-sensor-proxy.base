@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
-curl -fsSL --max-time 600 --retry 3 --max-filesize 399812 'https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-aarch64/Packages/u/uke-iio-sensor-proxy-3.9-33.fc46.src.rpm' -o source.rpm
-echo '376bca3a17a452026f16be27f0e2a95701af720594f7ce6831164a7c742608e8  source.rpm' | sha256sum -c -
+curl -fsSL --max-time 600 --retry 3 --max-filesize 404605 'https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-aarch64/Packages/u/uke-iio-sensor-proxy-3.9-34.fc46.src.rpm' -o source.rpm
+echo '512d900139c9b555c401bb8f9fd356482ba206cba8ea3e6588eaa974efb435b2  source.rpm' | sha256sum -c -
 mkdir result
 rpm2cpio source.rpm | (cd result && cpio -idm --quiet --no-preserve-owner)
 test -s result/uke-iio-sensor-proxy.spec

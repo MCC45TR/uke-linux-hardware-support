@@ -1,6 +1,6 @@
 Name: iio-sensor-proxy
 Version: 3.9
-Release: 6%{?dist}
+Release: 8%{?dist}
 Summary: Standard desktop sensor proxy with Qualcomm SSC support
 License: GPL-3.0-or-later
 URL: https://gitlab.freedesktop.org/hadess/iio-sensor-proxy
@@ -13,9 +13,11 @@ Patch1: 0002-uke-dual-light.patch
 Patch2: 0003-uke-prefer-ready-native-proximity.patch
 Patch3: 0004-skip-trigger-discovery-for-untriggered-buffers.patch
 Patch4: 0005-wait-for-native-ssc-accelerometer-at-startup.patch
+Patch5: 0006-native-heading-single-lease.patch
+Patch6: 0007-route-sensor-updates-to-subscribers.patch
 BuildRequires: gcc gcc-c++ meson ninja-build pkgconf-pkg-config systemd-rpm-macros
 BuildRequires: python3 = 3.15.2-1.fc46
-BuildRequires: meson = 1.12.1-2.fc46
+BuildRequires: meson >= 1.12.1
 BuildRequires: pkgconfig(udev) pkgconfig(systemd) pkgconfig(gio-2.0)
 BuildRequires: pkgconfig(gudev-1.0) pkgconfig(polkit-gobject-1) pkgconfig(libssc)
 BuildRequires: libssc-devel >= 0.4.4-3
@@ -41,6 +43,7 @@ mkdir -p native-contract
 cp %{SOURCE3} native-contract/dual-light.cpp
 
 %build
+rpm -q meson
 %set_build_flags
 meson setup build --prefix=%{_prefix} --libdir=%{_lib} --libexecdir=%{_libexecdir} \
     --buildtype=release -Dssc-support=enabled -Dtests=false -Dgtk-tests=false -Dgtk_doc=false
@@ -49,6 +52,9 @@ meson compile -C build
 %check
 g++ -std=c++20 -UNDEBUG -Wall -Wextra -Werror native-contract/dual-light.cpp -o dual-light-test
 ./dual-light-test
+gcc -std=gnu11 -O2 -Wall -Wextra -Werror -UNDEBUG src/uke-compass-test.c -o compass-test
+timeout 6 ./compass-test
+bash src/uke-client-test.sh build
 meson test -C build --print-errorlogs
 grep -q '^#define HAS_LIBSSC "1"' build/src/config.h
 
@@ -84,6 +90,12 @@ fi
 %{_datadir}/selinux/packages/uke-ssc.cil
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 3.9-8
+- Route changes to matching subscribers and finish pending requests when clients leave.
+
+* Sun Dec 20 2026 Uke Maintainers - 3.9-7
+- Validate the IIO channel and ROTV quality before selecting the compass provider.
+
 * Sat Oct 17 2026 Senemos Maintainers <75160848+MCC45TR@users.noreply.github.com> - 3.9-6
 - Combine calibrated Uke front/rear light through the existing SSC backend.
 

@@ -1,0 +1,73 @@
+--- a/uke-iio-sensor-proxy.spec
++++ b/uke-iio-sensor-proxy.spec
+@@ -10,6 +10,7 @@
+ Source7: uke-libssc-devel-0.4.4-26.fc46.aarch64.rpm
+ Source8: uke-libssc-0.4.4-26.fc46.src.rpm
+ Source9: 0006-native-heading-single-lease.patch
++Source10: 0007-route-sensor-updates-to-subscribers.patch
+ %global ssc_overlay %{_builddir}/uke-libssc-sdk
+ BuildRequires: rpm cpio coreutils grep
+ ExclusiveArch: aarch64
+@@ -28,7 +29,7 @@
+ BuildRequires: meson >= 1.12.1
+ Name: uke-iio-sensor-proxy
+ Version: 3.9
+-Release: 33%{?dist}
++Release: 34%{?dist}
+ License:        GPL-3.0-or-later
+ 
+ 
+@@ -75,7 +76,7 @@
+ 
+ %package -n uke-iio-sensor-proxy-docs
+ Version: 3.9
+-Release: 33%{?dist}
++Release: 34%{?dist}
+ License:        GFDL-1.1-or-later
+ Summary:        Documentation for uke-iio-sensor-proxy
+ BuildArch:      noarch
+@@ -92,13 +93,13 @@
+ 
+ %package -n uke-libssc-devel
+ Version: 0.4.4
+-Release: 30%{?dist}
++Release: 34%{?dist}
+ Summary: Development files for the Uke Qualcomm Sensor Core library
+ License: GPL-3.0-or-later
+-Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-33%{?dist}
+-Provides: libssc-devel = 0.4.4-30%{?dist}
+-Provides: libssc-devel%{?_isa} = 0.4.4-30%{?dist}
+-Obsoletes: libssc-devel < 0.4.4-30%{?dist}
++Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-34%{?dist}
++Provides: libssc-devel = 0.4.4-34%{?dist}
++Provides: libssc-devel%{?_isa} = 0.4.4-34%{?dist}
++Obsoletes: libssc-devel < 0.4.4-34%{?dist}
+ 
+ %description -n uke-libssc-devel
+ Headers, build metadata and the linker name for the Uke Sensor Core library.
+@@ -148,6 +149,7 @@
+ /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE5}
+ /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE6}
+ /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE9}
++/usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE10}
+ 
+ cp %{_builddir}/uke-iio-sensor-proxy-3.9/inputs/iio-sensor-proxy/dual-light.h src/dual-light.h
+ mkdir -p native-contract
+@@ -213,6 +215,7 @@
+ ./dual-light-test
+ gcc -std=gnu11 -O2 -UNDEBUG -Wall -Wextra -Werror src/uke-compass-test.c -o compass-test
+ timeout 6 ./compass-test
++bash src/uke-client-test.sh redhat-linux-build
+ 
+     /usr/bin/meson test -C redhat-linux-build -j${RPM_BUILD_NCPUS} --print-errorlogs
+ grep -q '^#define HAS_LIBSSC "1"' redhat-linux-build/src/config.h
+@@ -362,6 +365,9 @@
+ %{_libdir}/pkgconfig/libssc.pc
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Maintainers - 3.9-34
++- Route changes to matching subscribers and finish pending requests when clients leave.
++
+ * Sun Dec 20 2026 Uke Maintainers - 3.9-33
+ - Check ROTV publication and quality before selecting IIO. Preserve SSC fallback on unreliable data.
+ 

@@ -13,7 +13,7 @@ validate:
 srpm: validate
 	case '$(PACKAGE)' in libssc|iio-sensor-proxy|uke-ssc-fileservice) ;; *) echo 'Unreviewed sensor package' >&2; exit 1;; esac
 	if [[ '$(PACKAGE)' == iio-sensor-proxy ]]; then
-		$(MAKE) -C ../uke-desktop-packaging srpm PACKAGE=iio-sensor-proxy outdir='$(outdir)'
+		bash host/proxy-srpm.sh '$(outdir)'
 		exit 0
 	fi
 	case '$(PACKAGE)' in
