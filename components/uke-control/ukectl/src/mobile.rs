@@ -158,10 +158,8 @@ fn recompress(pages: u32) -> Result<u8, String> {
     {
         return Err("No secondary compression algorithm configured on zram0".into());
     }
-    if !matches!(
-        read("/sys/class/power_supply/battery/status").as_deref(),
-        Some("Charging" | "Full")
-    ) || !stats::thermal_margin().is_some_and(|n| n >= 5000)
+    crate::boot::require_board()?;
+    if !stats::thermal_margin().is_some_and(|n| n >= 5000)
         || !psi("memory").is_some_and(|n| n < 1.0)
         || !psi("io").is_some_and(|n| n < 2.0)
         || !psi("cpu").is_some_and(|n| n < 5.0)
@@ -175,6 +173,9 @@ fn recompress(pages: u32) -> Result<u8, String> {
             format!("type=idle priority=1 max_pages={pages}"),
         ),
     ] {
+        if !stats::external_power(Path::new("/sys")) {
+            return Err("Maintenance requires a healthy battery and verified external power".into());
+        }
         let mut f = fs::OpenOptions::new()
             .write(true)
             .open(root.join(name))

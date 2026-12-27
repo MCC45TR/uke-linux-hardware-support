@@ -30,9 +30,9 @@
  
  %changelog
 +* Sun Dec 27 2026 Uke Linux Maintainers - 3.128.0-1
-+- Report sleep, memory pressure and thermal headroom on demand.
++- Read the native charge counter, sleep, memory pressure and thermal headroom on demand.
 +- Support opt-in application priorities, bounded pauses and deferred work.
-+- Reclaim cold file cache per cached job and recompress idle zram pages.
++- Limit cache reclaim by job and check external power before each zram operation.
 +
  * Sun Dec 27 2026 Uke Linux Maintainers - 3.127.0-1
  - Include available wake reasons and memory counters in on-demand diagnostics.

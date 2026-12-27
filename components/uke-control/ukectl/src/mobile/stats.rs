@@ -162,11 +162,42 @@ fn delta(before: &Counters, after: &Counters) -> Counters {
         .collect()
 }
 
-fn battery() -> Option<i64> {
-    read("/sys/class/power_supply/battery/charge_counter")?
-        .parse()
-        .ok()
+// Uke exports the gauge and USB input as separate battmgr supplies.
+// A generic "battery" entry may be missing or describe another device.
+fn gauge(root: &Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
+    let battery = root.join("class/power_supply/qcom-battmgr-bat");
+    let provider = crate::battery_provider::verified_provider(&battery, root)?;
+    if !provider.starts_with(root)
+        || read(battery.join("type"))? != "Battery"
+        || read(battery.join("present"))? != "1"
+    {
+        return None;
+    }
+    Some((battery, provider))
 }
+
+fn charge_counter(root: &Path) -> Option<i64> {
+    let (battery, _) = gauge(root)?;
+    read(battery.join("charge_counter"))?.parse().ok()
+}
+
+pub(super) fn external_power(root: &Path) -> bool {
+    let Some((battery, provider)) = gauge(root) else {
+        return false;
+    };
+    let usb = root.join("class/power_supply/qcom-battmgr-usb");
+    crate::battery_provider::verified_provider(&usb, root).as_ref() == Some(&provider)
+        && read(battery.join("health")).as_deref() == Some("Good")
+        && matches!(read(battery.join("status")).as_deref(), Some("Charging" | "Full"))
+        && read(usb.join("online")).as_deref() == Some("1")
+}
+
+fn battery() -> Option<i64> {
+    charge_counter(Path::new("/sys"))
+}
+
+#[cfg(test)]
+mod supply_tests;
 
 pub(super) fn status() -> Value {
     let sleep = read("/sys/kernel/wakeup_reasons/sleep_stats");
