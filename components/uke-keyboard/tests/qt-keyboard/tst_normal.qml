@@ -1138,6 +1138,36 @@ Item {
             panel.showModifiers = false
         }
 
+        function test_turkishFRow() {
+            openKeyboard()
+            const original = VirtualKeyboardSettings.locale
+            const locales = Array.from(VirtualKeyboardSettings.activeLocales)
+            try {
+                VirtualKeyboardSettings.activeLocales = [...locales, "tr_TR@f"]
+                VirtualKeyboardSettings.locale = "tr_TR@f"
+                panel.showTab = true
+                panel.clipboardAvailable = true
+                const row = () => panel.inputPanel.keyboard.keyboardLayoutLoader.item?.children[1]
+                tryVerify(() => row()?.children[0]?.text === "u")
+                const tab = findChild(panel.contentItem, "normal-navigation-" + Qt.Key_Tab)
+                const clip = findChild(panel.contentItem, "open-keyboard-clipboard")
+                for (const split of [false, true]) {
+                    panel.tabletLayout = split
+                    waitForRendering(panel.contentItem)
+                    const letter = row().children[0]
+                    verify(tab.visible && clip.visible && letter.width > 0)
+                    fuzzyCompare(tab.width, letter.width, 1)
+                    fuzzyCompare(clip.width, letter.width, 1)
+                }
+            } finally {
+                panel.showTab = false
+                panel.clipboardAvailable = false
+                panel.tabletLayout = false
+                VirtualKeyboardSettings.locale = original
+                VirtualKeyboardSettings.activeLocales = locales
+            }
+        }
+
         function test_integratedRows() {
             openKeyboard()
             panel.showTab = true

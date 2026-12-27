@@ -87,12 +87,17 @@ Item {
     readonly property int accessoryWidth: {
         if (!clipboardRow || !(reserveTab || reserveClipboard || reservePrivate))
             return 0
-        const slots = clipboardRow.children.length + Number(reserveTab) + Number(reserveClipboard || reservePrivate)
+        const slots = rowKeys(clipboardRow).length + Number(reserveTab) + Number(reserveClipboard || reservePrivate)
         return Math.max(1, Math.round((clipboardRow.parent.width - splitGap) / slots))
     }
     readonly property var modifierAnchor: languageKey || spaceKey
     readonly property bool reserveModifiers: normalMode && (showModifiers || terminalEditor) && !!modifierAnchor
     readonly property int bottomUnit: Math.max(1, Math.round(area.width / (showModifiers && showArrows ? 15 : 12)))
+
+    function rowKeys(row) {
+        // Turkish F generates letters with a zero-width Repeater in the row.
+        return Array.from(row.children).filter(item => !(item instanceof Repeater))
+    }
 
     function collectKeys() {
         const layout = currentLayout
@@ -130,7 +135,10 @@ Item {
         const erase = keys.find(key => key.key === Qt.Key_Backspace)
         const index = erase ? layoutRows.indexOf(erase.parent) : -1
         clipboardRow = index > 0 ? layoutRows[index - 1] : null
-        splitKeys = layoutRows.slice(0, index + 1).map(row => row.children[Math.ceil(row.children.length / 2) - 1])
+        splitKeys = layoutRows.slice(0, index + 1).map(row => {
+            const cells = rowKeys(row)
+            return cells[Math.ceil(cells.length / 2) - 1]
+        })
         layoutKeys = keys
     }
 

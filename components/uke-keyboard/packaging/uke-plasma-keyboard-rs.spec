@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.37.9
+Version:        6.37.10
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -207,6 +207,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 6.37.10-1
+- Keep Tab and Clipboard at letter width in generated Turkish F rows.
+
 * Sun Dec 27 2026 Uke Maintainers - 6.37.9-1
 - Slide the keyboard into view on the first lock screen tap and out on dismissal.
 - Size Tab and Clipboard like the other keys in their row.
