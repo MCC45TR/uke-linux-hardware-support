@@ -2,8 +2,14 @@
 // Runs as the desktop user. Only the installed broker can grant access.
 use super::*;
 use std::process::Child;
+use std::sync::{Mutex, MutexGuard};
 
 const PROMPT: &str = "/run/uke-usb-events/prompt";
+static DIALOG: Mutex<()> = Mutex::new(());
+pub(super) fn idle() -> Option<MutexGuard<'static, ()>> {
+    let guard = DIALOG.try_lock().ok()?;
+    (!Path::new(PROMPT).try_exists().ok()?).then_some(guard)
+}
 fn labels(hash: &str, tr: bool) -> Option<(&'static str, &'static str, &'static str, String)> {
     if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -26,6 +32,7 @@ fn labels(hash: &str, tr: bool) -> Option<(&'static str, &'static str, &'static 
     })
 }
 struct Dialog {
+    _guard: MutexGuard<'static, ()>,
     child: Child,
     pid: File,
     hash: String,
@@ -38,6 +45,7 @@ impl Drop for Dialog {
     }
 }
 fn show() -> Option<Dialog> {
+    let guard = DIALOG.lock().ok()?;
     if !Path::new(PROMPT).is_file() {
         return None;
     }
@@ -73,6 +81,7 @@ fn show() -> Option<Dialog> {
         return None;
     }
     Some(Dialog {
+        _guard: guard,
         child,
         pid: unsafe { File::from_raw_fd(fd) },
         hash,
@@ -161,6 +170,11 @@ pub(super) fn start() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_active_dialog_prevents_refresh() {
+        let _dialog = DIALOG.lock().unwrap();
+        assert!(idle().is_none());
+    }
     #[test]
     fn fingerprint_is_plain_text() {
         assert!(labels(&"<b>".repeat(22), false).is_none());

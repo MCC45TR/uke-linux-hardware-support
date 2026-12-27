@@ -52,6 +52,18 @@ fn output(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?.trim().into())
 }
 const SOCKET: &str = "/run/uke-usb-events/control";
+const INSTALLED: &str = "/usr/libexec/uke-control/usb-session";
+fn replaced() -> bool {
+    let Ok(installed) = fs::symlink_metadata(INSTALLED) else {
+        return false;
+    };
+    installed.is_file()
+        && installed.uid() == 0
+        && installed.mode() & 0o6022 == 0
+        && installed.mode() & 0o001 != 0
+        && fs::metadata("/proc/self/exe")
+            .is_ok_and(|old| (old.dev(), old.ino()) != (installed.dev(), installed.ino()))
+}
 fn execute() -> Result<()> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     if args == ["--watch"] {

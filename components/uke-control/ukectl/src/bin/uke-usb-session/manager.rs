@@ -2,6 +2,7 @@
 use super::*;
 use std::ffi::c_void;
 use std::os::fd::RawFd;
+use std::time::Instant;
 type Bus = *mut c_void;
 #[link(name = "systemd")]
 unsafe extern "C" {
@@ -281,6 +282,11 @@ struct Session {
     reboot: Option<&'static str>,
 }
 impl Session {
+    // An owner can still hold a paused profile, a pending prompt or a
+    // deliberate manual stop. Keep those until the cable session ends.
+    fn idle(&self) -> bool {
+        self.owner.is_none() && self.live.is_none() && self.partner.is_none()
+    }
     fn stop(&mut self) {
         self.live.take();
         self.pending = None;
@@ -651,21 +657,39 @@ fn notify() {
         let _ = fs::rename(d.join(".next"), d.join("changed"));
     }
 }
-fn serve_one(session: &mut Session, mut stream: UnixStream) -> Result<()> {
+fn serve_one(session: &mut Session, mut stream: UnixStream) -> Result<bool> {
     stream.set_read_timeout(Some(Duration::from_millis(500)))?;
     stream.set_write_timeout(Some(Duration::from_millis(500)))?;
     let data: Vec<String> = serde_json::from_reader((&mut stream).take(1024))?;
     let mutate = !matches!(data.as_slice(),[m] if m=="mode"||m=="diagnose")
         && !matches!(data.as_slice(),[_,op] if op=="list");
-    let reply = match Caller::get(&stream).and_then(|c| session.request(c, data)) {
-        Ok(v) => v,
-        Err(e) => json!({"error":e.to_string()}),
+    let result = Caller::get(&stream).and_then(|caller| {
+        let result = session.request(caller, data);
+        if mutate {
+            notify();
+        }
+        result
+    });
+    let (reply, handled) = match result {
+        Ok(v) => (v, true),
+        Err(e) => (json!({"error":e.to_string()}), false),
     };
-    if mutate {
-        notify()
-    }
     stream.write_all(&serde_json::to_vec(&reply)?)?;
-    Ok(())
+    Ok(handled)
+}
+#[derive(Default)]
+struct IdleDeadline(Option<Instant>);
+impl IdleDeadline {
+    fn timeout(&mut self, idle: bool, now: Instant) -> Option<i32> {
+        if !idle {
+            self.0 = None;
+            return Some(-1);
+        }
+        // Neither logind nor unrelated kernel events count as USB use.
+        let until = self.0.get_or_insert_with(|| now + Duration::from_secs(30));
+        let remaining = until.checked_duration_since(now)?;
+        (!remaining.is_zero()).then(|| remaining.as_nanos().div_ceil(1_000_000) as i32)
+    }
 }
 pub fn serve(listener: UnixListener) -> Result<()> {
     let mut mask = unsafe { std::mem::zeroed::<libc::sigset_t>() };
@@ -681,6 +705,8 @@ pub fn serve(listener: UnixListener) -> Result<()> {
     let bus = watch_bus(&mut changed)?;
     let mut events = uevents()?;
     let mut session = Session::default();
+    let mut idle = IdleDeadline::default();
+    let mut fds = Vec::with_capacity(5);
     let mut published = None::<String>;
     let prompt = Path::new("/run/uke-usb-events/prompt");
     let _ = fs::remove_file(prompt);
@@ -712,12 +738,16 @@ pub fn serve(listener: UnixListener) -> Result<()> {
             }
             published = session.prompt().map(str::to_owned);
         }
-        let mut fds = vec![
+        let Some(timeout) = idle.timeout(session.idle(), Instant::now()) else {
+            return Ok(());
+        };
+        fds.clear();
+        fds.extend([
             watched(listener.as_raw_fd()),
             watched(unsafe { sd_bus_get_fd(bus) }),
             watched(events.as_raw_fd()),
             watched(exit.as_raw_fd()),
-        ];
+        ]);
         fds.push(watched(
             session
                 .live
@@ -730,7 +760,6 @@ pub fn serve(listener: UnixListener) -> Result<()> {
                 fds.push(watched(fd.as_raw_fd()))
             }
         }
-        let timeout = if session.owner.is_some() { -1 } else { 30000 };
         let n = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) };
         if n < 0 {
             return Err(io::Error::last_os_error().into());
@@ -778,8 +807,15 @@ pub fn serve(listener: UnixListener) -> Result<()> {
             notify();
         }
         if fds[0].revents != 0 {
+            // The socket unit retains the unaccepted connection. Let the
+            // installed service perform the usual peer and seat checks.
+            if session.idle() && replaced() {
+                return Ok(());
+            }
             let (stream, _) = listener.accept()?;
-            let _ = serve_one(&mut session, stream);
+            if matches!(serve_one(&mut session, stream), Ok(true)) {
+                idle = IdleDeadline::default();
+            }
         }
     }
 }
@@ -787,6 +823,41 @@ pub fn serve(listener: UnixListener) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idle_deadline_survives_noise_and_rearms_after_detach() {
+        let mut idle = IdleDeadline::default();
+        let now = Instant::now();
+        assert_eq!(idle.timeout(true, now), Some(30000));
+        for second in 1..30 {
+            assert_eq!(
+                idle.timeout(true, now + Duration::from_secs(second)),
+                Some(30000 - 1000 * second as i32)
+            );
+        }
+        let end = now + Duration::from_secs(30);
+        assert_eq!(idle.timeout(true, end - Duration::from_nanos(1)), Some(1));
+        assert_eq!(idle.timeout(true, end), None);
+        assert_eq!(idle.timeout(true, end + Duration::from_secs(1)), None);
+        assert_eq!(idle.timeout(false, end), Some(-1));
+        assert_eq!(idle.timeout(false, end + Duration::from_secs(90)), Some(-1));
+        assert_eq!(
+            idle.timeout(true, end + Duration::from_secs(91)),
+            Some(30000)
+        );
+    }
+    #[test]
+    fn paused_and_manually_stopped_sessions_keep_their_owner() {
+        let mut session = Session::default();
+        assert!(session.idle());
+        session.owner = Some(seat());
+        assert!(!session.idle());
+        session.pause = true;
+        session.stop();
+        assert!(!session.idle());
+        session.owner = None;
+        session.partner = Some(File::open("/dev/null").unwrap());
+        assert!(!session.idle());
+    }
     fn seat() -> Seat {
         Seat {
             uid: 1000,
