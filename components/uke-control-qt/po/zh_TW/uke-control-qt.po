@@ -7734,3 +7734,180 @@ msgstr "避免在打開顯示控制器時不必要的 GPU 查找。"
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "錄音開始時開始麥克風讀取,減少了裝置發現期間的音頻警告。"
+
+msgid "Last system update"
+msgstr "最後一次系統更新"
+
+msgid "Result not verified."
+msgstr "結果還沒有被證實 。"
+
+msgid "Installing updates"
+msgstr "安裝更新"
+
+msgid "Waiting for result"
+msgstr "等待結果"
+
+msgid "Update failed"
+msgstr "更新失敗"
+
+msgid "Touch keyboard demo"
+msgstr "螢幕鍵盤"
+
+msgid "Update time demo"
+msgstr "更新持續時間 (演示)"
+
+msgid "Thermal shutdown demo"
+msgstr "由於過熱而關機 (演示)"
+
+msgid "Example device"
+msgstr "舉個例子"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Simulation"
+msgstr "模擬"
+
+msgid "Starting Fedora"
+msgstr "啟動 Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "按任何鍵試試布局。 切勿輸入真正的密碼。"
+
+msgid "Shutting down to prevent overheating"
+msgstr "關機以防止過熱"
+
+msgid "About 2 minutes remaining"
+msgstr "大約剩下2分鐘"
+
+msgid "Let the device cool down before restarting."
+msgstr "在重新啟動之前讓裝置冷卻。"
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "演示只計算點擊次數，不能解鎖磁碟。"
+
+msgid "Clear all taps"
+msgstr "清除所有按鍵"
+
+msgid "Space key"
+msgstr "空格鍵"
+
+msgid "Remove one tap"
+msgstr "刪除最後一次按鍵"
+
+msgid "Finish and reset the demo"
+msgstr "完成並重置演示"
+
+msgid "Do not switch off your device"
+msgstr "不要關掉你的裝置"
+
+msgid "Slot A"
+msgstr "開機插槽A"
+
+msgid "Check the update log."
+msgstr "查看更新日志"
+
+msgid "Simple"
+msgstr "簡單"
+
+msgid "Informative"
+msgstr "資訊豐富"
+
+msgid "Technical"
+msgstr "技術"
+
+msgid "Logo"
+msgstr "標誌"
+
+msgid "Accent"
+msgstr "重點顏色"
+
+msgid "Teal"
+msgstr "綠松石"
+
+msgid "Violet"
+msgstr "紫色"
+
+msgid "Progress"
+msgstr "進度"
+
+msgid "Line"
+msgstr "線"
+
+msgid "Dots"
+msgstr "圓點"
+
+msgid "Allow motion"
+msgstr "允許動畫"
+
+msgid "Fade between screens"
+msgstr "屏幕之間的淡入淡出"
+
+msgid "Large text"
+msgstr "大文字"
+
+msgid "High contrast"
+msgstr "高對比度"
+
+msgid "Stage names"
+msgstr "舞台的名稱"
+
+msgid "Progress percentage"
+msgstr "進度百分比"
+
+msgid "Kernel version"
+msgstr "內核版本"
+
+msgid "Boot slot"
+msgstr "引導插槽"
+
+msgid "Error hints"
+msgstr "錯誤消息"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "這些設定適用於整個系統。開機初期會使用以這些設定建立的下一個開機映像檔。儲存設定不會變更兩個開機槽位。"
+
+msgid "Startup screen settings saved."
+msgstr "啟動屏幕設定已保存。"
+
+msgid "Could not verify the saved settings."
+msgstr "未能驗證已保存的設定。"
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "僅預覽，無法使用啟動設定。"
+
+msgid "Restart requested."
+msgstr "請求重新啟動。"
+
+msgid "Request cancelled or refused."
+msgstr "請求取消或拒絕。"
+
+msgid "Save startup screen"
+msgstr "保存啟動螢幕設定"
+
+msgid "Restart into Recovery…"
+msgstr "在恢復模式下重新啟動…"
+
+msgid "Restart into Fastboot…"
+msgstr "重新啟動系統 · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "在恢復模式下重新啟動?"
+
+msgid "Restart into Fastboot?"
+msgstr "重新啟動系統 · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "在重新啟動之前保存您的工作。 未保存的更改將會丢失。"
+
+msgid "Restart now"
+msgstr "現在重新啟動"
+
+msgid "Startup screen"
+msgstr "開始屏幕"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "預覽啟動屏幕並查看最新更新。"

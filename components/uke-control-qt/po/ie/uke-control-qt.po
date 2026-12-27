@@ -488,3 +488,189 @@ msgstr "Gestes del ecran"
 msgctxt "release note"
 msgid "Face unlock"
 msgstr "Desblocada facial"
+
+msgid "Last system update"
+msgstr "Ultim actualisation del sistema"
+
+msgid "Reading…"
+msgstr "Lection…"
+
+msgid "Result not verified."
+msgstr "Resultate ne verificat."
+
+msgid "Installing updates"
+msgstr "Installation de actualisationes"
+
+msgid "Waiting for result"
+msgstr "Atendente li resultate"
+
+msgid "Update failed"
+msgstr "Actualisation ne successat"
+
+msgid "Touch keyboard demo"
+msgstr "Demonstration del tactil tastatura"
+
+msgid "Update time demo"
+msgstr "Demonstration del témpor de actualisation"
+
+msgid "Thermal shutdown demo"
+msgstr "Demonstration de extinction pro calore"
+
+msgid "Example device"
+msgstr "Aparate de exemple"
+
+msgid "Other"
+msgstr "Altri"
+
+msgid "Simulation"
+msgstr "Simulation"
+
+msgid "Starting Fedora"
+msgstr "Start de Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tucha quelc tastes por provar li arangeament. Nequande inserte un real contrasigne."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Extinction por evitar excessiv calore"
+
+msgid "About 2 minutes remaining"
+msgstr "Resta circa 2 min"
+
+msgid "Let the device cool down before restarting."
+msgstr "Lassa li aparate refredar se ante li reinicialisation."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Li demonstration solmen conta li tuchas. It ne posse desblocar li disco."
+
+msgid "Clear all taps"
+msgstr "Remover omni tuchas"
+
+msgid "Space key"
+msgstr "Taste de spacie"
+
+msgid "Remove one tap"
+msgstr "Remover un tucha"
+
+msgid "Finish and reset the demo"
+msgstr "Finir e reinicialisar li demonstration"
+
+msgid "Do not switch off your device"
+msgstr "Ne extinte vor aparate"
+
+msgid "Slot A"
+msgstr "Position A"
+
+msgid "Check the update log."
+msgstr "Vide li diarium del actualisation."
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Simple"
+msgstr "Simplic"
+
+msgid "Informative"
+msgstr "Informativ"
+
+msgid "Technical"
+msgstr "Tecnic"
+
+msgid "Logo"
+msgstr "Logotip"
+
+msgid "Accent"
+msgstr "Color de accent"
+
+msgid "Teal"
+msgstr "Blu-verde"
+
+msgid "Violet"
+msgstr "Violett"
+
+msgid "Progress"
+msgstr "Progresse"
+
+msgid "Line"
+msgstr "Linea"
+
+msgid "Dots"
+msgstr "Punctus"
+
+msgid "Allow motion"
+msgstr "Permisser animationes"
+
+msgid "Fade between screens"
+msgstr "Transition gradual inter ecranes"
+
+msgid "Large text"
+msgstr "Grand textu"
+
+msgid "High contrast"
+msgstr "Alt contraste"
+
+msgid "Battery level"
+msgstr "Nivelle del batterie"
+
+msgid "Stage names"
+msgstr "Nómines del fases"
+
+msgid "Progress percentage"
+msgstr "Percentage de progresse"
+
+msgid "Kernel version"
+msgstr "Version del nucleo"
+
+msgid "Boot slot"
+msgstr "Position de comensa"
+
+msgid "Error hints"
+msgstr "Consilies de errore"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ti parametres vale por li tot sistema. Li comensa usa li proxim image de comensa creat con ti parametres. Gardar les ne modifica li du positiones de comensa."
+
+msgid "Startup screen settings saved."
+msgstr "Parametres del ecran de comensa gardat."
+
+msgid "Could not verify the saved settings."
+msgstr "Impossibil verificar li gardat parametres."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Solmen prevision. Parametres de comensa índisponibil."
+
+msgid "Restart requested."
+msgstr "Reinicialisation demandat."
+
+msgid "Request cancelled or refused."
+msgstr "Demande anullat o refusat."
+
+msgid "Save startup screen"
+msgstr "Gardar li ecran de comensa"
+
+msgid "Restart into Recovery…"
+msgstr "Reiniciar in Recovery…"
+
+msgid "Restart into Fastboot…"
+msgstr "Reiniciar in Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Reiniciar in Recovery?"
+
+msgid "Restart into Fastboot?"
+msgstr "Reiniciar in Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Garda vor labor ante reiniciar. Li ne gardat modificationes va esser perdit."
+
+msgid "Restart now"
+msgstr "Reiniciar nu"
+
+msgid "Startup screen"
+msgstr "Ecran de comensa"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Previde li ecran de comensa e examina li ultim actualisation."

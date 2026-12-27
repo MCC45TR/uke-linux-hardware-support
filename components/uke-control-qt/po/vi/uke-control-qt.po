@@ -7996,3 +7996,180 @@ msgstr "Đừng để GPU tìm kiếm không cần thiết khi mở bộ điều
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Bắt đầu microphone đọc khi ghi âm bắt đầu, giảm cảnh báo âm thanh trong quá trình phát hiện thiết bị."
+
+msgid "Last system update"
+msgstr "Cập nhật hệ thống cuối"
+
+msgid "Result not verified."
+msgstr "Kết quả chưa được xác nhận."
+
+msgid "Installing updates"
+msgstr "Đang cài đặt cập nhật"
+
+msgid "Waiting for result"
+msgstr "Đang chờ kết quả"
+
+msgid "Update failed"
+msgstr "Cập nhật thất bại"
+
+msgid "Touch keyboard demo"
+msgstr "Bàn phím trên màn hình"
+
+msgid "Update time demo"
+msgstr "Thời gian cập nhật (xem thử)"
+
+msgid "Thermal shutdown demo"
+msgstr "Tắt máy vì quá nóng (thử nghiệm)"
+
+msgid "Example device"
+msgstr "Thiết bị ví dụ"
+
+msgid "Other"
+msgstr "Khác"
+
+msgid "Simulation"
+msgstr "Mô hình"
+
+msgid "Starting Fedora"
+msgstr "Bắt đầu Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Nhấn bất kỳ phím nào để thử bố trí. Đừng bao giờ nhập mật khẩu thật."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Đang tắt để ngăn ngừa quá nóng"
+
+msgid "About 2 minutes remaining"
+msgstr "Còn 2 phút nữa."
+
+msgid "Let the device cool down before restarting."
+msgstr "Để thiết bị nguội trước khi khởi động lại."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Bộ trình diễn chỉ đếm số lần nhấn. Nó không thể mở khóa đĩa."
+
+msgid "Clear all taps"
+msgstr "Xoá tất cả các phím"
+
+msgid "Space key"
+msgstr "Phím Space"
+
+msgid "Remove one tap"
+msgstr "Xoá phím đã nhấn cuối cùng"
+
+msgid "Finish and reset the demo"
+msgstr "Kết thúc và khởi động lại trình diễn"
+
+msgid "Do not switch off your device"
+msgstr "Đừng tắt thiết bị của bạn"
+
+msgid "Slot A"
+msgstr "Hộp đĩa khởi động A"
+
+msgid "Check the update log."
+msgstr "Kiểm tra bản ghi cập nhật."
+
+msgid "Simple"
+msgstr "Đơn giản"
+
+msgid "Informative"
+msgstr "Thông tin"
+
+msgid "Technical"
+msgstr "Kỹ thuật"
+
+msgid "Logo"
+msgstr "Biểu tượng"
+
+msgid "Accent"
+msgstr "Màu đậm"
+
+msgid "Teal"
+msgstr "Xanh mòng két"
+
+msgid "Violet"
+msgstr "Tím"
+
+msgid "Progress"
+msgstr "Tiến trình"
+
+msgid "Line"
+msgstr "Đường thẳng"
+
+msgid "Dots"
+msgstr "Chấm"
+
+msgid "Allow motion"
+msgstr "Cho phép hoạt hình"
+
+msgid "Fade between screens"
+msgstr "Chuyển đổi mờ giữa các màn hình"
+
+msgid "Large text"
+msgstr "Văn bản lớn"
+
+msgid "High contrast"
+msgstr "Độ tương phản cao"
+
+msgid "Stage names"
+msgstr "Tên của các giai đoạn"
+
+msgid "Progress percentage"
+msgstr "Phần trăm tiến độ"
+
+msgid "Kernel version"
+msgstr "Phiên bản hạt nhân"
+
+msgid "Boot slot"
+msgstr "Hộp đĩa khởi động"
+
+msgid "Error hints"
+msgstr "Thông điệp lỗi"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Các thiết lập này áp dụng cho toàn bộ hệ thống. Khởi động sớm dùng hình khởi động kế tiếp được tạo ra với các thiết lập đó. Lưu sẽ để cả hai khe khởi chạy không bị ảnh hưởng."
+
+msgid "Startup screen settings saved."
+msgstr "Thiết lập màn hình khởi động đã được lưu."
+
+msgid "Could not verify the saved settings."
+msgstr "Không thể kiểm tra thiết lập đã lưu."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Chỉ xem thử thôi. Không có thiết lập khởi động."
+
+msgid "Restart requested."
+msgstr "Đã yêu cầu khởi động lại."
+
+msgid "Request cancelled or refused."
+msgstr "Yêu cầu bị hủy hoặc từ chối."
+
+msgid "Save startup screen"
+msgstr "Lưu thiết lập màn hình khởi động"
+
+msgid "Restart into Recovery…"
+msgstr "Khởi động lại trong chế độ khôi phục…"
+
+msgid "Restart into Fastboot…"
+msgstr "Khởi động lại trong chế độ Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Khởi động lại trong chế độ khôi phục?"
+
+msgid "Restart into Fastboot?"
+msgstr "Khởi động lại trong chế độ Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Lưu công việc của bạn trước khi khởi động lại. Các thay đổi chưa lưu sẽ bị mất."
+
+msgid "Restart now"
+msgstr "Bắt đầu lại ngay"
+
+msgid "Startup screen"
+msgstr "Màn hình khởi động"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Xem trước màn hình khởi động và xem lại cập nhật cuối cùng."

@@ -485,3 +485,192 @@ msgstr "Xestos de pantalla"
 msgctxt "release note"
 msgid "Face unlock"
 msgstr "Desbloquéu facial"
+
+msgid "Last system update"
+msgstr "Caberu anovamientu del sistema"
+
+msgid "Reading…"
+msgstr "Lleendo…"
+
+msgid "Result not verified."
+msgstr "Nun se verificó'l resultáu."
+
+msgid "Installing updates"
+msgstr "Instalando anovamientos"
+
+msgid "Waiting for result"
+msgstr "Esperando pol resultáu"
+
+msgid "Update failed"
+msgstr "Falló l'anovamientu"
+
+msgid "Touch keyboard demo"
+msgstr "Prueba del tecláu táctil"
+
+msgid "Update time demo"
+msgstr "Prueba de duración del anovamientu"
+
+msgid "Thermal shutdown demo"
+msgstr "Prueba d'apagáu por sobrecalentamientu"
+
+msgid "Example device"
+msgstr "Preséu d'exemplu"
+
+msgid "Other"
+msgstr "Otru"
+
+msgid "Simulation"
+msgstr "Simulación"
+
+msgid "Starting Fedora"
+msgstr "Aniciando Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Toca les tecles pa probar la distribución. Nun escribas enxamás una contraseña real."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Apagando pa evitar el sobrecalentamientu"
+
+msgid "About 2 minutes remaining"
+msgstr "Queden unos 2 min"
+
+msgid "Let the device cool down before restarting."
+msgstr "Dexa que'l preséu enfríe enantes de reaniciar."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "La prueba namás cuenta toques. Nun pue desbloquiar el discu."
+
+msgid "Clear all taps"
+msgstr "Desaniciar tolos toques"
+
+msgid "Space key"
+msgstr "Tecla d'espaciu"
+
+msgid "Remove one tap"
+msgstr "Desaniciar un toque"
+
+msgid "Finish and reset the demo"
+msgstr "Finar y reaniciar la prueba"
+
+msgid "Do not switch off your device"
+msgstr "Nun apagues el preséu"
+
+msgid "Slot A"
+msgstr "Ranura A"
+
+msgid "Check the update log."
+msgstr "Consulta'l rexistru del anovamientu."
+
+msgid "Profile"
+msgstr "Perfil"
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Informative"
+msgstr "Informativu"
+
+msgid "Technical"
+msgstr "Téunicu"
+
+msgid "Logo"
+msgstr "Logotipu"
+
+msgid "Accent"
+msgstr "Color de resalte"
+
+msgid "Blue"
+msgstr "Azul"
+
+msgid "Teal"
+msgstr "Azul verdosu"
+
+msgid "Violet"
+msgstr "Violeta"
+
+msgid "Progress"
+msgstr "Progresu"
+
+msgid "Line"
+msgstr "Llinia"
+
+msgid "Dots"
+msgstr "Puntos"
+
+msgid "Allow motion"
+msgstr "Permitir animaciones"
+
+msgid "Fade between screens"
+msgstr "Fundíu ente pantalles"
+
+msgid "Large text"
+msgstr "Testu grande"
+
+msgid "High contrast"
+msgstr "Contraste altu"
+
+msgid "Battery level"
+msgstr "Nivel de batería"
+
+msgid "Stage names"
+msgstr "Nomes de les fases"
+
+msgid "Progress percentage"
+msgstr "Porcentaxe de progresu"
+
+msgid "Kernel version"
+msgstr "Versión del nucleu"
+
+msgid "Boot slot"
+msgstr "Ranura d'arranque"
+
+msgid "Error hints"
+msgstr "Ayuda sobre errores"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Estos axustes aplíquense a tol sistema. Al aniciu va usase la próxima imaxe d'arranque creada con estos axustes. Guardalos nun modifica nenguna de les dos ranures."
+
+msgid "Startup screen settings saved."
+msgstr "Guardáronse los axustes de la pantalla d'aniciu."
+
+msgid "Could not verify the saved settings."
+msgstr "Nun pudieron verificase los axustes guardaos."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Namás vista previa. Los axustes d'aniciu nun tán disponibles."
+
+msgid "Restart requested."
+msgstr "Solicitóse reaniciar."
+
+msgid "Request cancelled or refused."
+msgstr "Solicitú encaboxada o refugada."
+
+msgid "Save startup screen"
+msgstr "Guardar la pantalla d'aniciu"
+
+msgid "Restart into Recovery…"
+msgstr "Reaniciar en Recovery…"
+
+msgid "Restart into Fastboot…"
+msgstr "Reaniciar en Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "¿Reaniciar en Recovery?"
+
+msgid "Restart into Fastboot?"
+msgstr "¿Reaniciar en Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Guarda'l trabayu enantes de reaniciar. Van perdese los cambeos ensin guardar."
+
+msgid "Restart now"
+msgstr "Reaniciar agora"
+
+msgid "Startup screen"
+msgstr "Pantalla d'aniciu"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Previsualiza la pantalla d'aniciu y revisa'l caberu anovamientu."

@@ -7826,3 +7826,180 @@ msgstr "GPU- ს ძიების აუცილებლობის თა�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "მიკროფონის წაკითხვის დაწყება ჩაწერის დაწყებისას, აუდიოს გაფრთხილების შემცირება მოწყობილობის აღმოჩენის დროს."
+
+msgid "Last system update"
+msgstr "ბოლო სისტემური განახლება"
+
+msgid "Result not verified."
+msgstr "შედეგი არ არის დადასტურებული."
+
+msgid "Installing updates"
+msgstr "განახლებების დაყენება"
+
+msgid "Waiting for result"
+msgstr "შედეგის მოლოდინი"
+
+msgid "Update failed"
+msgstr "განახლება ვერ მოხერხდა"
+
+msgid "Touch keyboard demo"
+msgstr "სენსორული კლავიატურის დემო"
+
+msgid "Update time demo"
+msgstr "განახლების ხანგრძლივობა"
+
+msgid "Thermal shutdown demo"
+msgstr "დახურვა ზედმეტი გათბობის გამო (დემო)"
+
+msgid "Example device"
+msgstr "მოწყობილობის მაგალითი"
+
+msgid "Other"
+msgstr "სხვა"
+
+msgid "Simulation"
+msgstr "სიმულაცია"
+
+msgid "Starting Fedora"
+msgstr "Fedora-ს გაშვება"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "განლაგების შესამოწმებლად დააწკაპუნეთ ნებისმიერ კლავიშზე. არასდროს არ მიუთითოთ რეალური პაროლი."
+
+msgid "Shutting down to prevent overheating"
+msgstr "გათიშვა გადახურების თავიდან ასაცილებლად"
+
+msgid "About 2 minutes remaining"
+msgstr "დარჩენილია დაახლოებით 2 წუთი"
+
+msgid "Let the device cool down before restarting."
+msgstr "გადატვირთვამდე აცადეთ მოწყობილობას გაგრილება."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "დემო მხოლოდ შეხებებს ითვლის. ის დისკს ვერ განბლოკავს."
+
+msgid "Clear all taps"
+msgstr "ყველა დაწკაპუნების გასუფთავება"
+
+msgid "Space key"
+msgstr "ინტერვალის ღილაკი"
+
+msgid "Remove one tap"
+msgstr "ბოლო დაწკაპუნების წაშლა"
+
+msgid "Finish and reset the demo"
+msgstr "დემოს დასრულება და საწყის მდგომარეობაში დაბრუნება"
+
+msgid "Do not switch off your device"
+msgstr "არ გამორთოთ მოწყობილობა"
+
+msgid "Slot A"
+msgstr "ჩატვირთვის სლოტი A"
+
+msgid "Check the update log."
+msgstr "გადაამოწმეთ განახლების ჟურნალი."
+
+msgid "Simple"
+msgstr "მარტივი"
+
+msgid "Informative"
+msgstr "ინფორმაციული"
+
+msgid "Technical"
+msgstr "ტექნიკური"
+
+msgid "Logo"
+msgstr "ლოგო"
+
+msgid "Accent"
+msgstr "აქცენტის ფერი"
+
+msgid "Teal"
+msgstr "ფირუზისფერი"
+
+msgid "Violet"
+msgstr "იასამნისფერი"
+
+msgid "Progress"
+msgstr "პროგრესი"
+
+msgid "Line"
+msgstr "ხაზი"
+
+msgid "Dots"
+msgstr "წერტილები"
+
+msgid "Allow motion"
+msgstr "ანიმაციების გამოყენება"
+
+msgid "Fade between screens"
+msgstr "ეკრანებს შორის გადასვლა"
+
+msgid "Large text"
+msgstr "დიდი ტექსტი"
+
+msgid "High contrast"
+msgstr "მაღალი კონტრასტი"
+
+msgid "Stage names"
+msgstr "საფეხურების სახელები"
+
+msgid "Progress percentage"
+msgstr "მიმდინარეობის პროცენტი"
+
+msgid "Kernel version"
+msgstr "ბირთვის ვერსია"
+
+msgid "Boot slot"
+msgstr "ჩატვირთვის სლოტი"
+
+msgid "Error hints"
+msgstr "შეცდომის შეტყობინებები"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "ეს პარამეტრები მოქმედებს მთელი სისტემის მასშტაბით. ადრეული გაშვებისას გამოიყენება შემდეგი ჩატვირთვის სურათი, რომელიც შედგება ამ პარამენტებით. შენახვისას ორივე ჩატვირთული სლოტი დარჩება უცვლელი."
+
+msgid "Startup screen settings saved."
+msgstr "გაშვების ეკრანის პარამეტრები შენახულია."
+
+msgid "Could not verify the saved settings."
+msgstr "შენახული პარამეტრების შემოწმება ვერ ხერხდება."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "მხოლოდ წინასწარ ნახვა. გაშვების პარამეტრები არ არის ხელმისაწვდომი."
+
+msgid "Restart requested."
+msgstr "მოთხოვნილია გადატვირთვა."
+
+msgid "Request cancelled or refused."
+msgstr "მოთხოვნა გაუქმდა ან უარყოფილია."
+
+msgid "Save startup screen"
+msgstr "პარამეტრების შენახვა"
+
+msgid "Restart into Recovery…"
+msgstr "აღდგენის რეჟიმში გადატვირთვა…"
+
+msgid "Restart into Fastboot…"
+msgstr "სისტემა გადაიტვირთება · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "აღდგენის რეჟიმში გადატვირთვა?"
+
+msgid "Restart into Fastboot?"
+msgstr "სისტემა გადაიტვირთება · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "თქვენი სამუშაოს შენახვა გადატვირთვის წინ. შეუნახავი ცვლილებები დაკარგული იქნება."
+
+msgid "Restart now"
+msgstr "გადატვირთვა ახლა"
+
+msgid "Startup screen"
+msgstr "გაშვების ეკრანი"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "გაშვების ეკრანის წინასწარ ნახვა და ბოლო განახლების გადახედვა."

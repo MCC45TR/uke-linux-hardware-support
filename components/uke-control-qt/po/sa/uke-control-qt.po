@@ -7793,3 +7793,180 @@ msgstr "प्रदर्शन-कण्ट्रोलरः सञ्चा�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "रेकॉर्डिङ्गं प्रारंभं भवति तदा स्टार्ट-माइक्रोफोनः पठति, अतः उपकरणं ज्ञापयितुं क्रियमाणानि ध्वनि-सूचनानि न्यूनीकृतानि भवन्ति ।"
+
+msgid "Last system update"
+msgstr "अन्तिमः प्रणाली अपडेटः"
+
+msgid "Result not verified."
+msgstr "परिणामः प्रमाणीकृतः नास्ति ।"
+
+msgid "Installing updates"
+msgstr "अद्यतनानि संस्थापितानि"
+
+msgid "Waiting for result"
+msgstr "परिणामस्य प्रतिक्षा"
+
+msgid "Update failed"
+msgstr "अद्यतनीकरणम् असफलम्"
+
+msgid "Touch keyboard demo"
+msgstr "पर्दापर्यन्तं किबोर्ड (डेमो)"
+
+msgid "Update time demo"
+msgstr "अद्यतनस्य समयः (डेमो)"
+
+msgid "Thermal shutdown demo"
+msgstr "ओवरहेटिङ्ग् कारणेन शटडाउन (डेमो)"
+
+msgid "Example device"
+msgstr "उदाहरणम् उपकरणम्"
+
+msgid "Other"
+msgstr "अन्यः"
+
+msgid "Simulation"
+msgstr "सिमुलेशन"
+
+msgid "Starting Fedora"
+msgstr "Fedora प्रारंभ करना"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "कुत्रचिदपि कुञ्जीम् द्रष्टुं चेत् सजावटः प्रयोगे प्राप्नोति । वास्तविकं पासवर्डम् कदापि न प्रविष्टं करोति ।"
+
+msgid "Shutting down to prevent overheating"
+msgstr "अत्यधिकं तापं प्रतिरोधयितुं बन्दं करोति"
+
+msgid "About 2 minutes remaining"
+msgstr "लगभग 2 मिनट्स बाकी हैं"
+
+msgid "Let the device cool down before restarting."
+msgstr "पुनःप्रारंभस्य पूर्वम् उपकरणं शीतलं भवतु ।"
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "डेमो ने केवलं टच्स गणयति । डिस्क् अनलकं कर्तुं न शक्नोति ।"
+
+msgid "Clear all taps"
+msgstr "कुञ्जी- दबावेभ्यः परिष्कारम्"
+
+msgid "Space key"
+msgstr "स्पेस् कि"
+
+msgid "Remove one tap"
+msgstr "अन्तिमं कि- दबावम् मिटयितुम्"
+
+msgid "Finish and reset the demo"
+msgstr "विमोचनं समाप्तं कृत्वा पुनः आरब्धम्"
+
+msgid "Do not switch off your device"
+msgstr "उपकरणं मा निष्क्रियं कुरुत"
+
+msgid "Slot A"
+msgstr "बूट स्लॉट A"
+
+msgid "Check the update log."
+msgstr "अपडेट लॉगः चेत् ।"
+
+msgid "Simple"
+msgstr "सरलम्"
+
+msgid "Informative"
+msgstr "सूचना"
+
+msgid "Technical"
+msgstr "तकनीकी"
+
+msgid "Logo"
+msgstr "चिह्नम्"
+
+msgid "Accent"
+msgstr "अभिव्यक्तिः"
+
+msgid "Teal"
+msgstr "नीलहरितः"
+
+msgid "Violet"
+msgstr "वायलेट"
+
+msgid "Progress"
+msgstr "प्रगतिः"
+
+msgid "Line"
+msgstr "रेखा"
+
+msgid "Dots"
+msgstr "बिन्दुः"
+
+msgid "Allow motion"
+msgstr "एनिमेशनम् स्वीकृत्य"
+
+msgid "Fade between screens"
+msgstr "स्वचालितरूपेण स्क्रीनशॉटः ग्रहणम्"
+
+msgid "Large text"
+msgstr "विशालः पाठः"
+
+msgid "High contrast"
+msgstr "उच्चः कंट्रास्टः"
+
+msgid "Stage names"
+msgstr "चरणानां नामानि"
+
+msgid "Progress percentage"
+msgstr "प्रगतिः"
+
+msgid "Kernel version"
+msgstr "कर्नल- संस्करणम्"
+
+msgid "Boot slot"
+msgstr "बूट स्लट"
+
+msgid "Error hints"
+msgstr "त्रुटि सन्देशाः"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "ये च विकल्पाः सिस्टिम्-व्यापीयाः सन्ति । नूतनतया प्रारंभः कर्तुम् इदानीं निर्मितं बूट इमेजः प्रयुज्यते । भण्डारणं कर्तुं च दुग्धं बूट् स्लोट् न प्रयुक्तम् ।"
+
+msgid "Startup screen settings saved."
+msgstr "स्टार्टअप स्क्रीन सेटिङहरू बचत गरियो ।"
+
+msgid "Could not verify the saved settings."
+msgstr "संरक्षिताः सेटिङ्ग्स् पुष्टिकरणे विफलम् ।"
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "पूर्वावलोकनमात्रम् । प्रारंभिक सेटिङ्स उपलब्धं नास्ति ।"
+
+msgid "Restart requested."
+msgstr "पुनःप्रारंभः अनुरोधः ।"
+
+msgid "Request cancelled or refused."
+msgstr "अनुरोधः रद्दीकृतः वा न स्वीकृतः ।"
+
+msgid "Save startup screen"
+msgstr "स्टार्टअप स्क्रीन सेटिङ्स बचत करें"
+
+msgid "Restart into Recovery…"
+msgstr "पुनर्प्राप्ति- मोडे पुनःप्रारंभः…"
+
+msgid "Restart into Fastboot…"
+msgstr "Fastboot मोडे पुनःप्रारंभः…"
+
+msgid "Restart into Recovery?"
+msgstr "पुनर्प्राप्ति मोडे पुनःप्रारंभयतु?"
+
+msgid "Restart into Fastboot?"
+msgstr "Fastboot मोडे पुनःप्रारंभयतु?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "पुनःप्रारंभस्य पूर्वं कार्यं संरक्षितुम् कृपया. न संरक्षिताः परिवर्तनाः नष्टाः भविष्यन्ति।"
+
+msgid "Restart now"
+msgstr "पुनःप्रारंभयतु"
+
+msgid "Startup screen"
+msgstr "स्टार्टअप स्क्रीन"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "स्टार्टअप स्क्रीनस्य पूर्वावलोकनं कुर्वन् अन्तिमं अपडेटम् निरीक्ष्यत ।"

@@ -115,6 +115,14 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.112.1",
+      "date": "2026-12-27",
+      "summary": "Startup screen translations",
+      "changes": [
+        "Read startup settings, previews and restart confirmations in all 66 supported languages."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.112.0",
       "date": "2026-12-27",
       "summary": "Receive a wireless display",

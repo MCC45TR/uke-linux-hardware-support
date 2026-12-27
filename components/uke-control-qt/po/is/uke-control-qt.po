@@ -8047,3 +8047,180 @@ msgstr "Forðastu óþarfa GPU leit þegar opnað er skjástýringin."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Byrja hljóðnemi les þegar upptaka hefst, dregur úr hljóðviðvörunum við uppgötvun tækisins."
+
+msgid "Last system update"
+msgstr "Síðasta kerfisuppfærsla"
+
+msgid "Result not verified."
+msgstr "Niðurstaðan hefur ekki verið staðfest."
+
+msgid "Installing updates"
+msgstr "Set upp uppfærslur"
+
+msgid "Waiting for result"
+msgstr "Bíða eftir niðurstöðu"
+
+msgid "Update failed"
+msgstr "Uppfærsla mistókst"
+
+msgid "Touch keyboard demo"
+msgstr "Lyklaborð á skjánum (demo)"
+
+msgid "Update time demo"
+msgstr "Uppfærsla lengd (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Slökkt vegna ofhitnunar (demo)"
+
+msgid "Example device"
+msgstr "Dæmi um tæki"
+
+msgid "Other"
+msgstr "Annað"
+
+msgid "Simulation"
+msgstr "Uppgerð"
+
+msgid "Starting Fedora"
+msgstr "Ræsi Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Ýttu á hvaða lykla sem er til að prófa útlit. Sláðu aldrei inn raunverulegt lykilorð."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Slökkt til að koma í veg fyrir ofhitnun"
+
+msgid "About 2 minutes remaining"
+msgstr "Um 2 mínútur eftir"
+
+msgid "Let the device cool down before restarting."
+msgstr "Leyfðu tækinu að kólna áður en það er endurræst."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Sýningin telur aðeins tappa. Hún getur ekki opnað diskinn."
+
+msgid "Clear all taps"
+msgstr "Hreinsa allar lyklasprengingar"
+
+msgid "Space key"
+msgstr "Billykill"
+
+msgid "Remove one tap"
+msgstr "Eyða síðasta lyklaborði"
+
+msgid "Finish and reset the demo"
+msgstr "Ljúka og endurstilla kynninguna"
+
+msgid "Do not switch off your device"
+msgstr "Ekki slökkva á tækinu"
+
+msgid "Slot A"
+msgstr "Ræsilykill A"
+
+msgid "Check the update log."
+msgstr "Athugaðu uppfærsluskrána."
+
+msgid "Simple"
+msgstr "Einfalt"
+
+msgid "Informative"
+msgstr "Upplýsingar"
+
+msgid "Technical"
+msgstr "Tæknilegt"
+
+msgid "Logo"
+msgstr "Merki"
+
+msgid "Accent"
+msgstr "Sviðslitur"
+
+msgid "Teal"
+msgstr "Blágrænn"
+
+msgid "Violet"
+msgstr "Fjólublár"
+
+msgid "Progress"
+msgstr "Framvinda"
+
+msgid "Line"
+msgstr "Lína"
+
+msgid "Dots"
+msgstr "Punktar"
+
+msgid "Allow motion"
+msgstr "Leyfa hreyfingar"
+
+msgid "Fade between screens"
+msgstr "Fade breytingar á milli skjáa"
+
+msgid "Large text"
+msgstr "Stór texti"
+
+msgid "High contrast"
+msgstr "Mikil andstæða"
+
+msgid "Stage names"
+msgstr "Nöfn á stigum"
+
+msgid "Progress percentage"
+msgstr "Framfarir"
+
+msgid "Kernel version"
+msgstr "Kjarnaútgáfa"
+
+msgid "Boot slot"
+msgstr "Ræsispil"
+
+msgid "Error hints"
+msgstr "Villuboð"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Þessar stillingar eiga við um allt kerfið. Ef ræsa á snemma er næsta ræsimynd notuð sem er búin til með þessum stillingum. Þegar vistað er eru báðar ræsiraðir óbreyttar."
+
+msgid "Startup screen settings saved."
+msgstr "Stillingar ræsiskjásins vistaðar."
+
+msgid "Could not verify the saved settings."
+msgstr "Gat ekki staðfest vistaðar stillingar."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Aðeins forskoðun. Ræsistillingar eru ekki tiltækar."
+
+msgid "Restart requested."
+msgstr "Endurræsing beðin."
+
+msgid "Request cancelled or refused."
+msgstr "Beiðninni var aflýst eða hafnað."
+
+msgid "Save startup screen"
+msgstr "Vista upphafsskjástillingar"
+
+msgid "Restart into Recovery…"
+msgstr "Endurræsa í bataham…"
+
+msgid "Restart into Fastboot…"
+msgstr "Endurræsa í Fastboot ham…"
+
+msgid "Restart into Recovery?"
+msgstr "Endurræsa í bataham?"
+
+msgid "Restart into Fastboot?"
+msgstr "Endurræsa í Fastboot ham?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Vista vinnuna þína áður en þú endurræsir. Óvistaðar breytingar glatast."
+
+msgid "Restart now"
+msgstr "Endurræsa núna"
+
+msgid "Startup screen"
+msgstr "Upphafsskjár"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Forskoða upphafsskjáinn og endurskoða síðasta uppfærslu."

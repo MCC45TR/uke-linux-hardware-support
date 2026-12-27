@@ -8047,3 +8047,180 @@ msgstr "Unngå en unødvendig GPU-oppslag når du åpner skjermkontrolleren."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Start mikrofonen leser når opptaket starter, noe som reduserer lydvarsler under enhetsoppdagelse."
+
+msgid "Last system update"
+msgstr "Siste systemoppdatering"
+
+msgid "Result not verified."
+msgstr "Resultatet har ikke blitt verifisert."
+
+msgid "Installing updates"
+msgstr "Installerer oppdateringer"
+
+msgid "Waiting for result"
+msgstr "Venter på resultat"
+
+msgid "Update failed"
+msgstr "Oppdatering mislyktes"
+
+msgid "Touch keyboard demo"
+msgstr "Skjermtastatur (demo)"
+
+msgid "Update time demo"
+msgstr "Oppdateringsvarighet (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Nedleggelse på grunn av overoppheting (demo)"
+
+msgid "Example device"
+msgstr "Eksempel på enhet"
+
+msgid "Other"
+msgstr "Annet"
+
+msgid "Simulation"
+msgstr "Simulering"
+
+msgid "Starting Fedora"
+msgstr "Starter Fedora"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Trykk på en hvilken som helst tast for å prøve utformingen. Skriv aldri inn et ekte passord."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Avslutting for å forhindre overoppheting"
+
+msgid "About 2 minutes remaining"
+msgstr "Omtrent 2 minutter igjen"
+
+msgid "Let the device cool down before restarting."
+msgstr "La enheten avkjøles før du starter den på nytt."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demoen teller bare trykk. Den kan ikke låse opp disken."
+
+msgid "Clear all taps"
+msgstr "Fjern alle tastetrykk"
+
+msgid "Space key"
+msgstr "Mellomromstast"
+
+msgid "Remove one tap"
+msgstr "Slett siste tastetrykk"
+
+msgid "Finish and reset the demo"
+msgstr "Avslutt og tilbakestill demoen"
+
+msgid "Do not switch off your device"
+msgstr "Ikke slå av enheten"
+
+msgid "Slot A"
+msgstr "Oppstartsspor A"
+
+msgid "Check the update log."
+msgstr "Sjekk oppdateringsloggen."
+
+msgid "Simple"
+msgstr "Enkel"
+
+msgid "Informative"
+msgstr "Informasjon"
+
+msgid "Technical"
+msgstr "Teknisk"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Aksentfarge"
+
+msgid "Teal"
+msgstr "Turkis"
+
+msgid "Violet"
+msgstr "Fiolett"
+
+msgid "Progress"
+msgstr "Fremdrift"
+
+msgid "Line"
+msgstr "Linje"
+
+msgid "Dots"
+msgstr "Punkter"
+
+msgid "Allow motion"
+msgstr "Tillat animasjoner"
+
+msgid "Fade between screens"
+msgstr "Fade overgang mellom skjermene"
+
+msgid "Large text"
+msgstr "Stor tekst"
+
+msgid "High contrast"
+msgstr "Høy kontrast"
+
+msgid "Stage names"
+msgstr "Navn på etappene"
+
+msgid "Progress percentage"
+msgstr "Fremdriftsprosent"
+
+msgid "Kernel version"
+msgstr "Kjerneversjon"
+
+msgid "Boot slot"
+msgstr "Oppstartsspor"
+
+msgid "Error hints"
+msgstr "Feilmeldinger"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Disse innstillingene gjelder for hele systemet. Tidlig oppstart bruker det neste oppstartsbildet som er bygget med disse innstillinger. Hvis du lagrer, blir begge oppstartsporene urørt."
+
+msgid "Startup screen settings saved."
+msgstr "Innstillinger for oppstartsskjerm lagret."
+
+msgid "Could not verify the saved settings."
+msgstr "Kunne ikke bekrefte de lagrede innstillingene."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Bare forhåndsvisning. Oppstartsinnstillinger er ikke tilgjengelige."
+
+msgid "Restart requested."
+msgstr "Omstart forespurt."
+
+msgid "Request cancelled or refused."
+msgstr "Forespørsel kansellert eller avvist."
+
+msgid "Save startup screen"
+msgstr "Lagre innstillinger for oppstartsskjerm"
+
+msgid "Restart into Recovery…"
+msgstr "Start på nytt i gjenopprettingsmodus…"
+
+msgid "Restart into Fastboot…"
+msgstr "Start på nytt i Fastboot-modus…"
+
+msgid "Restart into Recovery?"
+msgstr "Starte på nytt i gjenopprettingsmodus?"
+
+msgid "Restart into Fastboot?"
+msgstr "Start på nytt i Fastboot-modus?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Lagre arbeidet ditt før du starter på nytt. Ulagrede endringer vil gå tapt."
+
+msgid "Restart now"
+msgstr "Start på nytt nå"
+
+msgid "Startup screen"
+msgstr "Oppstartsskjerm"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Forhåndsvis oppstartsskjermen og gå gjennom den siste oppdateringen."

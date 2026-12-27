@@ -8047,3 +8047,180 @@ msgstr "Evita una cerca innecessària de GPU en obrir el controlador de pantalla
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Inicia les lectures del micròfon quan comenci la gravació, reduint els avisos d' àudio durant la descoberta del dispositiu."
+
+msgid "Last system update"
+msgstr "Última actualització del sistema"
+
+msgid "Result not verified."
+msgstr "El resultat no s' ha verificat."
+
+msgid "Installing updates"
+msgstr "S'estan instal·lant les actualitzacions"
+
+msgid "Waiting for result"
+msgstr "S' està esperant el resultat"
+
+msgid "Update failed"
+msgstr "Ha fallat l' actualització"
+
+msgid "Touch keyboard demo"
+msgstr "Teclat en pantalla (demostració)"
+
+msgid "Update time demo"
+msgstr "Durada de l' actualització (demostració)"
+
+msgid "Thermal shutdown demo"
+msgstr "Aturada per sobreescalfament (demostració)"
+
+msgid "Example device"
+msgstr "Dispositiu d' exemple"
+
+msgid "Other"
+msgstr "Altres"
+
+msgid "Simulation"
+msgstr "Simulació"
+
+msgid "Starting Fedora"
+msgstr "S'està engegant Fedora"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Premeu qualsevol tecla per provar la disposició. No introduïu mai una contrasenya real."
+
+msgid "Shutting down to prevent overheating"
+msgstr "S' està aturant per evitar sobreescalfament"
+
+msgid "About 2 minutes remaining"
+msgstr "Queden uns 2 minuts"
+
+msgid "Let the device cool down before restarting."
+msgstr "Deixeu que el dispositiu es refredi abans de reiniciar."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "La demostració només compta els tocs. No pot desbloquejar el disc."
+
+msgid "Clear all taps"
+msgstr "Neteja totes les pressions de tecles"
+
+msgid "Space key"
+msgstr "Espai"
+
+msgid "Remove one tap"
+msgstr "Esborra l' última tecla premuda"
+
+msgid "Finish and reset the demo"
+msgstr "Acaba i reinicia la demostració"
+
+msgid "Do not switch off your device"
+msgstr "No apaguis el dispositiu"
+
+msgid "Slot A"
+msgstr "Ranura d' arrencada A"
+
+msgid "Check the update log."
+msgstr "Comproveu el registre d' actualització."
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Informative"
+msgstr "Informatiu"
+
+msgid "Technical"
+msgstr "Tècnic"
+
+msgid "Logo"
+msgstr "Logotip"
+
+msgid "Accent"
+msgstr "Color d' accent"
+
+msgid "Teal"
+msgstr "Turquesa"
+
+msgid "Violet"
+msgstr "Violeta"
+
+msgid "Progress"
+msgstr "Progrés"
+
+msgid "Line"
+msgstr "Línia"
+
+msgid "Dots"
+msgstr "Punts"
+
+msgid "Allow motion"
+msgstr "Permet animacions"
+
+msgid "Fade between screens"
+msgstr "Esvaeix la transició entre pantalles"
+
+msgid "Large text"
+msgstr "Text gran"
+
+msgid "High contrast"
+msgstr "Contrast alt"
+
+msgid "Stage names"
+msgstr "Noms de les etapes"
+
+msgid "Progress percentage"
+msgstr "Percentatge de progrés"
+
+msgid "Kernel version"
+msgstr "Versió del nucli"
+
+msgid "Boot slot"
+msgstr "Ranura d' arrencada"
+
+msgid "Error hints"
+msgstr "Missatges d' error"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Aquests paràmetres s' apliquen a tot el sistema. L' inici primerenc usa la propera imatge d' arrencada construïda amb estes valors. En desar es deixen intactes les dues ranures d' arrancada."
+
+msgid "Startup screen settings saved."
+msgstr "S' ha desat l' arranjament de la pantalla d' inici."
+
+msgid "Could not verify the saved settings."
+msgstr "No s' han pogut verificar els paràmetres desats."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Només vista prèvia. Els paràmetres d' inici no estan disponibles."
+
+msgid "Restart requested."
+msgstr "S' ha sol· licitat la reiniciació."
+
+msgid "Request cancelled or refused."
+msgstr "La petició s' ha cancel· lat o rebutjat."
+
+msgid "Save startup screen"
+msgstr "Desa l' arranjament de la pantalla d' inici"
+
+msgid "Restart into Recovery…"
+msgstr "Reinicia en mode de recuperació…"
+
+msgid "Restart into Fastboot…"
+msgstr "S' està reiniciant el sistema · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Reinicio en mode de recuperació?"
+
+msgid "Restart into Fastboot?"
+msgstr "Reinicio en mode Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Desa el teu treball abans de reiniciar. Els canvis no desats es perdran."
+
+msgid "Restart now"
+msgstr "Reinicia ara"
+
+msgid "Startup screen"
+msgstr "Pantalla d' inici"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Previsualitza la pantalla d' inici i revisa l' última actualització."

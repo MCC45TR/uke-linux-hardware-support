@@ -7862,3 +7862,180 @@ msgstr "Seachain cuardach GPU gan ghá nuair a osclaíonn tú an rialtóir taisp
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Tosaigh micreafón a léamh nuair a thosaíonn taifeadadh, ag laghdú rabhaidh fuaime le linn fionnachtana gléas."
+
+msgid "Last system update"
+msgstr "An nuashonrú córais is déanaí"
+
+msgid "Result not verified."
+msgstr "Níor fíoraíodh an toradh."
+
+msgid "Installing updates"
+msgstr "Nuashonruithe á suiteáil"
+
+msgid "Waiting for result"
+msgstr "Ag feitheamh le toradh"
+
+msgid "Update failed"
+msgstr "Theip ar nuashonrú"
+
+msgid "Touch keyboard demo"
+msgstr "Méarchlár ar an scáileán (taispeántas)"
+
+msgid "Update time demo"
+msgstr "Fad an nuashonraithe (taispeántas)"
+
+msgid "Thermal shutdown demo"
+msgstr "Múchadh mar gheall ar róthéamh (taispeántas)"
+
+msgid "Example device"
+msgstr "Gléas Samplach"
+
+msgid "Other"
+msgstr "Eile"
+
+msgid "Simulation"
+msgstr "Insamhalta"
+
+msgid "Starting Fedora"
+msgstr "Fedora á thosú"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Brúigh eochracha ar bith chun an leagan amach a thriail. Ná cuir focal faire fíor isteach riamh."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Múchadh síos chun cosc a chur róthéamh"
+
+msgid "About 2 minutes remaining"
+msgstr "Thart ar 2 nóiméad fágtha"
+
+msgid "Let the device cool down before restarting."
+msgstr "Lig an gléas fuarú síos roimh atosú."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Ní chomhaireamh an taispeántas ach sconnaí. Ní féidir leis an diosca a dhíghlasáil."
+
+msgid "Clear all taps"
+msgstr "Glan gach eochairbhrú"
+
+msgid "Space key"
+msgstr "Spás- eochair"
+
+msgid "Remove one tap"
+msgstr "Scrios an eochairbhrú deireanach"
+
+msgid "Finish and reset the demo"
+msgstr "Críochnaigh agus athshocraigh an taispeántas"
+
+msgid "Do not switch off your device"
+msgstr "Ná múch do ghléas"
+
+msgid "Slot A"
+msgstr "Sliotán Tosaithe A"
+
+msgid "Check the update log."
+msgstr "Seiceáil an logchomhad nuashonraithe."
+
+msgid "Simple"
+msgstr "Simplí"
+
+msgid "Informative"
+msgstr "Faisnéiseach"
+
+msgid "Technical"
+msgstr "Teicniúil"
+
+msgid "Logo"
+msgstr "Lógó"
+
+msgid "Accent"
+msgstr "Dath aibhsithe"
+
+msgid "Teal"
+msgstr "Gormghlas"
+
+msgid "Violet"
+msgstr "Corcra"
+
+msgid "Progress"
+msgstr "Dul Chun Cinn"
+
+msgid "Line"
+msgstr "Líne"
+
+msgid "Dots"
+msgstr "Poncanna"
+
+msgid "Allow motion"
+msgstr "Ceadaigh beochan"
+
+msgid "Fade between screens"
+msgstr "Céimnigh idir scáileáin"
+
+msgid "Large text"
+msgstr "Téacs Mór"
+
+msgid "High contrast"
+msgstr "Ardchodarsnacht"
+
+msgid "Stage names"
+msgstr "Ainmneacha na gcéimeanna"
+
+msgid "Progress percentage"
+msgstr "Céatadán dul chun cinn"
+
+msgid "Kernel version"
+msgstr "Leagan eithne"
+
+msgid "Boot slot"
+msgstr "Sliotán Tosaithe"
+
+msgid "Error hints"
+msgstr "Teachtaireachtaí Earráide"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Baineann na socruithe seo leis an gcóras ar fad. Úsáidfear an chéad íomhá tosaithe eile a chruthófar leis na socruithe seo. Ní athraíonn an sábháil ceachtar den dá shliotán tosaithe."
+
+msgid "Startup screen settings saved."
+msgstr "Sábháladh socruithe an scáileáin tosaithe."
+
+msgid "Could not verify the saved settings."
+msgstr "Níorbh fhéidir na socruithe sábháilte a fhíorú."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Réamhamharc amháin. Níl socruithe tosaithe ar fáil."
+
+msgid "Restart requested."
+msgstr "Iarrtar atosú."
+
+msgid "Request cancelled or refused."
+msgstr "Iarratas curtha ar ceal nó diúltaithe."
+
+msgid "Save startup screen"
+msgstr "Sábháil socruithe an scáileáin tosaithe"
+
+msgid "Restart into Recovery…"
+msgstr "Atosaigh i mód aisghabhála…"
+
+msgid "Restart into Fastboot…"
+msgstr "Atosaigh i mód Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Atosaigh i mód aisghabhála?"
+
+msgid "Restart into Fastboot?"
+msgstr "Atosaigh i mód Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Sábháil do chuid oibre roimh atosú. Caillfear athruithe gan sábháil."
+
+msgid "Restart now"
+msgstr "Atosaigh anois"
+
+msgid "Startup screen"
+msgstr "Scáileán Tosaithe"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Réamhamharc ar an scáileán tosaithe agus athbhreithniú a dhéanamh ar an nuashonrú is déanaí."

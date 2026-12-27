@@ -7185,3 +7185,180 @@ msgstr "Eviti nenecesanGPU serĉadon dum malfermo de la ekrankontrolilo."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Komenci mikrofonon legi kiam registrado komenciĝas, reduktante aŭdavertojn dum aparato-malkovro."
+
+msgid "Last system update"
+msgstr "Lasta sistema ĝisdatigo"
+
+msgid "Result not verified."
+msgstr "La rezulto ne estis kontrolita."
+
+msgid "Installing updates"
+msgstr "Instalante ĝisdatigojn"
+
+msgid "Waiting for result"
+msgstr "Atendante rezulton"
+
+msgid "Update failed"
+msgstr "Ĝisdatigo malsukcesis"
+
+msgid "Touch keyboard demo"
+msgstr "Ekrana klavaro (demo)"
+
+msgid "Update time demo"
+msgstr "Daŭro de ĝisdatigo (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Malŝaltita pro trovarmigo (demo)"
+
+msgid "Example device"
+msgstr "Ekzemploaparato"
+
+msgid "Other"
+msgstr "Alia"
+
+msgid "Simulation"
+msgstr "Simulado"
+
+msgid "Starting Fedora"
+msgstr "Lanĉante Fedoron"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Premu iun klavon por provi la aranĝon. Neniam entajpu veran pasvorton."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Malŝaltas por eviti trovarmigon"
+
+msgid "About 2 minutes remaining"
+msgstr "Restas ĉirkaŭ 2 min"
+
+msgid "Let the device cool down before restarting."
+msgstr "Lasu la aparaton malvarmiĝi antaŭ relanĉo."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "La demonstro nur kalkulas tuŝojn. Ĝi ne povas malŝlosi la diskon."
+
+msgid "Clear all taps"
+msgstr "Forviŝi ĉiujn klavpremojn"
+
+msgid "Space key"
+msgstr "Spaca klavo"
+
+msgid "Remove one tap"
+msgstr "Forigi la lastan klavpremon"
+
+msgid "Finish and reset the demo"
+msgstr "Fini kaj restarigi la demonstron"
+
+msgid "Do not switch off your device"
+msgstr "Ne malŝaltu vian aparaton"
+
+msgid "Slot A"
+msgstr "Praŝarga sloto A"
+
+msgid "Check the update log."
+msgstr "Kontrolu la ĝisdatigan protokolon."
+
+msgid "Simple"
+msgstr "Simpla"
+
+msgid "Informative"
+msgstr "Informoj"
+
+msgid "Technical"
+msgstr "Teknika"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Akcenta koloro"
+
+msgid "Teal"
+msgstr "Turkesa"
+
+msgid "Violet"
+msgstr "Violeta"
+
+msgid "Progress"
+msgstr "Progreso"
+
+msgid "Line"
+msgstr "Linio"
+
+msgid "Dots"
+msgstr "Punktoj"
+
+msgid "Allow motion"
+msgstr "Permesi animaciojn"
+
+msgid "Fade between screens"
+msgstr "Malheliĝi transiron inter ekranoj"
+
+msgid "Large text"
+msgstr "Granda teksto"
+
+msgid "High contrast"
+msgstr "Alta kontrasto"
+
+msgid "Stage names"
+msgstr "Nomoj de la etapoj"
+
+msgid "Progress percentage"
+msgstr "Progreso% 1"
+
+msgid "Kernel version"
+msgstr "Kerna versio"
+
+msgid "Boot slot"
+msgstr "Praŝarga sloto"
+
+msgid "Error hints"
+msgstr "Erarmesaĝo"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ĉi tiuj agordoj aplikiĝas tutsisteme. Frua lanĉo uzas la venontan praŝarĝan bildon konstruitan per ĉi tiu agordo. Konservado lasas ambaŭ praŝargajn slotojn netuŝitaj."
+
+msgid "Startup screen settings saved."
+msgstr "Agordo de lanĉekrano konservita."
+
+msgid "Could not verify the saved settings."
+msgstr "Ne eblis kontroli la konservitan agordon."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Nur antaŭrigardo. Lanĉagordo ne estas disponebla."
+
+msgid "Restart requested."
+msgstr "Relanĉo postulata."
+
+msgid "Request cancelled or refused."
+msgstr "Peto nuligita aŭ malakceptita."
+
+msgid "Save startup screen"
+msgstr "Konservi agordojn de la lanĉekrano"
+
+msgid "Restart into Recovery…"
+msgstr "Relanĉi en restariga reĝimo…"
+
+msgid "Restart into Fastboot…"
+msgstr "Relanĉante la sistemon · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Ĉu relanĉi en restariga reĝimo?"
+
+msgid "Restart into Fastboot?"
+msgstr "Relanĉante la sistemon · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Konservu vian laboron antaŭ relanĉo. Nekonservitaj ŝanĝoj perdos."
+
+msgid "Restart now"
+msgstr "Relanĉi nun"
+
+msgid "Startup screen"
+msgstr "Lanĉekrano"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Antaŭrigardo de la lanĉekrano kaj revizio de la lasta ĝisdatigo."

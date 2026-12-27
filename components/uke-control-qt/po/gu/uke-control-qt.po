@@ -8030,3 +8030,180 @@ msgstr "ડિસ્પ્લે નિયંત્રક ખોલતી વખ
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "જ્યારે રેકોર્ડિંગ શરૂ થાય ત્યારે માઈક્રોફોન વાંચવાનું શરૂ કરો, ઉપકરણ શોધ દરમિયાન ઓડિયો ચેતવણીઓ ઘટાડો."
+
+msgid "Last system update"
+msgstr "છેલ્લો સિસ્ટમ સુધારો"
+
+msgid "Result not verified."
+msgstr "પરિણામ ચકાસાયેલ નથી."
+
+msgid "Installing updates"
+msgstr "સુધારાઓ સ્થાપિત કરી રહ્યા છે"
+
+msgid "Waiting for result"
+msgstr "પરિણામ માટે રાહ જોઇ રહ્યા છે"
+
+msgid "Update failed"
+msgstr "સુધારો નિષ્ફળ"
+
+msgid "Touch keyboard demo"
+msgstr "ઓન-સ્ક્રીન કીબોર્ડ (ડેમો)"
+
+msgid "Update time demo"
+msgstr "સુધારો સમયગાળો (ડેમો)"
+
+msgid "Thermal shutdown demo"
+msgstr "વધારે ગરમ થવાને કારણે બંધ થયેલ છે (ડેમો)"
+
+msgid "Example device"
+msgstr "ઉદાહરણ ઉપકરણ"
+
+msgid "Other"
+msgstr "બીજા"
+
+msgid "Simulation"
+msgstr "સિમ્યુલેશન"
+
+msgid "Starting Fedora"
+msgstr "Fedora શરૂ કરી રહ્યા છે"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "દેખાવ ચકાસવા માટે કોઇપણ કી દબાવો. ખરેખર પાસવર્ડ ક્યારેય દાખલ ન કરો."
+
+msgid "Shutting down to prevent overheating"
+msgstr "વધારે ગરમી અટકાવવા માટે બંધ કરી રહ્યા છે"
+
+msgid "About 2 minutes remaining"
+msgstr "લગભગ 2 મિનિટ બાકી છે"
+
+msgid "Let the device cool down before restarting."
+msgstr "પુન:શરૂ કરવા પહેલાં ઉપકરણને ઠંડુ થવા દો."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "ડેમો ફક્ત ટૅપની ગણતરી કરે છે. તે ડિસ્કનું તાળુ ખોલી શકતું નથી."
+
+msgid "Clear all taps"
+msgstr "બધી કી દબાવવાનુ સાફ કરો"
+
+msgid "Space key"
+msgstr "જગ્યા કી"
+
+msgid "Remove one tap"
+msgstr "છેલ્લે દબાવેલ કી કાઢી નાંખો"
+
+msgid "Finish and reset the demo"
+msgstr "ડેમોને સમાપ્ત કરો અને પુનઃસુયોજિત કરો"
+
+msgid "Do not switch off your device"
+msgstr "તમારા ઉપકરણને બંધ ન કરો"
+
+msgid "Slot A"
+msgstr "બૂટ સ્લોટ A"
+
+msgid "Check the update log."
+msgstr "સુધારો લોગ ચકાસો."
+
+msgid "Simple"
+msgstr "સરળ"
+
+msgid "Informative"
+msgstr "જાણકારી"
+
+msgid "Technical"
+msgstr "ટેકનિકલ"
+
+msgid "Logo"
+msgstr "લોગો"
+
+msgid "Accent"
+msgstr "પ્રકાશિત રંગ"
+
+msgid "Teal"
+msgstr "વાદળી લીલો"
+
+msgid "Violet"
+msgstr "જાંબલી"
+
+msgid "Progress"
+msgstr "પ્રગતિ"
+
+msgid "Line"
+msgstr "લીટી"
+
+msgid "Dots"
+msgstr "બિંદુઓ"
+
+msgid "Allow motion"
+msgstr "એનિમેશનોને પરવાનગી આપો"
+
+msgid "Fade between screens"
+msgstr "સ્ક્રીન વચ્ચે ફેડ ટ્રાન્સફર"
+
+msgid "Large text"
+msgstr "મોટું લખાણ"
+
+msgid "High contrast"
+msgstr "ઉચ્ચ વિરોધાભાસ"
+
+msgid "Stage names"
+msgstr "સ્તરનું નામ"
+
+msgid "Progress percentage"
+msgstr "પ્રગતિ ટકા"
+
+msgid "Kernel version"
+msgstr "કર્નલ આવૃત્તિ"
+
+msgid "Boot slot"
+msgstr "બૂટ સ્લોટ"
+
+msgid "Error hints"
+msgstr "ભૂલ સંદેશાઓ"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "આ સુયોજનો સિસ્ટમ વૈશ્વિક રીતે લાગુ પડે છે. શરૂઆતમાં શરૂઆત કરવા માટે આગળનું બૂટ ઇમેજ આ સુધારાઓ સાથે બનાવવામાં આવે છે. સંગ્રહ બન્ને બુટ સ્લોટને અચૂક છોડી દે છે."
+
+msgid "Startup screen settings saved."
+msgstr "શરુઆતની સ્ક્રીન સુયોજનો સંગ્રહાયેલ છે."
+
+msgid "Could not verify the saved settings."
+msgstr "સંગ્રહ કરેલ સુયોજનો ચકાસી શક્યા નહિં."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "માત્ર પૂર્વદર્શન. શરૂઆત સુયોજનો ઉપલબ્ધ નથી."
+
+msgid "Restart requested."
+msgstr "પુન:શરૂ કરવાની વિનંતી."
+
+msgid "Request cancelled or refused."
+msgstr "વિનંતી રદ થયેલ છે અથવા નકારાયેલ છે."
+
+msgid "Save startup screen"
+msgstr "શરૂઆત સ્ક્રીન સુયોજનો સંગ્રહો"
+
+msgid "Restart into Recovery…"
+msgstr "પુનઃસંગ્રહ સ્થિતિમાં પુન:શરૂ કરો…"
+
+msgid "Restart into Fastboot…"
+msgstr "સિસ્ટમ પુન:શરૂ કરી રહ્યા છે · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "પુનઃસંગ્રહ સ્થિતિમાં પુન:શરૂ કરો?"
+
+msgid "Restart into Fastboot?"
+msgstr "સિસ્ટમ પુન:શરૂ કરી રહ્યા છે · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "ફરીથી શરૂ કરતા પહેલા તમારા કામનો સંગ્રહ કરો. સંગ્રહી નહિં શકાય તેવા ફેરફારો ગુમ થઇ જશે."
+
+msgid "Restart now"
+msgstr "હવે પુન:શરૂ કરો"
+
+msgid "Startup screen"
+msgstr "શરુઆતની સ્ક્રીન"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "શરૂઆત સ્ક્રીનનું પૂર્વદર્શન કરો અને છેલ્લો સુધારો ચકાસો."

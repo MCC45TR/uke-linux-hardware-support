@@ -7944,3 +7944,180 @@ msgstr "Shmang një kërkim të panevojshëm GPU kur hap kontrollin e ekranit."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Fillo leximin e mikrofonit kur fillon regjistrimi, duke reduktuar paralajmërimet e audios gjatë zbulimit të pajisjes."
+
+msgid "Last system update"
+msgstr "Përditësimi i fundit i sistemit"
+
+msgid "Result not verified."
+msgstr "Rezultati nuk është verifikuar."
+
+msgid "Installing updates"
+msgstr "Duke instaluar përditësimet"
+
+msgid "Waiting for result"
+msgstr "Duke pritur rezultatin"
+
+msgid "Update failed"
+msgstr "Përditësimi dështoi"
+
+msgid "Touch keyboard demo"
+msgstr "Tastiera në ekran (demo)"
+
+msgid "Update time demo"
+msgstr "Kohëzgjatja e rifreskimit"
+
+msgid "Thermal shutdown demo"
+msgstr "Fikur për shkak të mbingrohjes (demo)"
+
+msgid "Example device"
+msgstr "Dispozitiv shembullor"
+
+msgid "Other"
+msgstr "Të tjerë"
+
+msgid "Simulation"
+msgstr "Simulimi"
+
+msgid "Starting Fedora"
+msgstr "Fillo Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Prek çdo tastierë për të provuar strukturën. Kurrë mos shkruaj një fjalëkalim të vërtetë."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Duke mbyllur për të parandaluar mbingrohjen"
+
+msgid "About 2 minutes remaining"
+msgstr "Rreth 2 minuta mbeten."
+
+msgid "Let the device cool down before restarting."
+msgstr "Lejo pajisjen të ftohet para se të rinis."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo numëron vetëm prekjet. Nuk mund të zhbllokojë diskën."
+
+msgid "Clear all taps"
+msgstr "Pastro të gjitha shtypjet e tastierës"
+
+msgid "Space key"
+msgstr "Hapësirë"
+
+msgid "Remove one tap"
+msgstr "Elemino shtypjen e fundit të tastit"
+
+msgid "Finish and reset the demo"
+msgstr "Mbaro dhe rivendos demo"
+
+msgid "Do not switch off your device"
+msgstr "Mos e mbyll pajisjen"
+
+msgid "Slot A"
+msgstr "Boot slot A"
+
+msgid "Check the update log."
+msgstr "Kontrollo regjistrin e rifreskimit."
+
+msgid "Simple"
+msgstr "E thjeshtë"
+
+msgid "Informative"
+msgstr "Informativ"
+
+msgid "Technical"
+msgstr "Teknike"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Ngjyra e theksuar"
+
+msgid "Teal"
+msgstr "Bruz"
+
+msgid "Violet"
+msgstr "Violet"
+
+msgid "Progress"
+msgstr "Progresi"
+
+msgid "Line"
+msgstr "Rresht"
+
+msgid "Dots"
+msgstr "Pikat"
+
+msgid "Allow motion"
+msgstr "Lejo animacionet"
+
+msgid "Fade between screens"
+msgstr "Zbërthe tranzicionin midis ekraneve"
+
+msgid "Large text"
+msgstr "Teksti i madh"
+
+msgid "High contrast"
+msgstr "Kontrast i lartë"
+
+msgid "Stage names"
+msgstr "Emrat e niveleve"
+
+msgid "Progress percentage"
+msgstr "Përqindja e përparimit"
+
+msgid "Kernel version"
+msgstr "Versioni i kernelit"
+
+msgid "Boot slot"
+msgstr "Sloti i boot"
+
+msgid "Error hints"
+msgstr "Mesazhet e gabimit"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Këto rregullime aplikohen në të gjithë sistemin. Fillimi i hershëm përdor imazhin e ardhshëm të boot i krijuar me këto rregullime. Ruajtja lë të dy slotet e boot të paprekura."
+
+msgid "Startup screen settings saved."
+msgstr "Rregullimet e ekranit të nisjes u ruajtën."
+
+msgid "Could not verify the saved settings."
+msgstr "E pamundur verifikimi i rregullimeve të ruajtura."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Vetëm parashikim. Rregullimet e nisjes nuk janë në dispozicion."
+
+msgid "Restart requested."
+msgstr "Rifillim i kërkuar."
+
+msgid "Request cancelled or refused."
+msgstr "Kërkesa u anulua ose refuzua."
+
+msgid "Save startup screen"
+msgstr "Ruaj rregullimet e ekranit"
+
+msgid "Restart into Recovery…"
+msgstr "Rinis në modalitetin e rifitimit…"
+
+msgid "Restart into Fastboot…"
+msgstr "Rinis në modalitetin Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Rinis në modalitetin rimëkëmbje?"
+
+msgid "Restart into Fastboot?"
+msgstr "Rinis në modalitetin Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Ruaj punën tënde para se të rinisësh. Ndryshimet e pa ruajtura do të humbasin."
+
+msgid "Restart now"
+msgstr "Rinis tani"
+
+msgid "Startup screen"
+msgstr "Ekrani i nisjes"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Shfaq parashikimin e ekranit të nisjes dhe shiko përditësimin e fundit."

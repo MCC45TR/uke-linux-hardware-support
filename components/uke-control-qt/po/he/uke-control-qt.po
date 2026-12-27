@@ -7998,3 +7998,180 @@ msgstr "מניעת חיפוש מיותר של GPU כאשר פותחים את ב�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "הפעל קריאות מיקרופון כאשר ההקלטה מתחילה, מה שמקטין את אזהרות האודיו במהלך גילוי המכשיר."
+
+msgid "Last system update"
+msgstr "עדכון המערכת האחרון"
+
+msgid "Result not verified."
+msgstr "התוצאה לא אושרה."
+
+msgid "Installing updates"
+msgstr "מתקין עדכונים"
+
+msgid "Waiting for result"
+msgstr "מחכה לתוצאה"
+
+msgid "Update failed"
+msgstr "העדכון נכשל"
+
+msgid "Touch keyboard demo"
+msgstr "מקלדת על המסך (דמו)"
+
+msgid "Update time demo"
+msgstr "משך העדכון (דמו)"
+
+msgid "Thermal shutdown demo"
+msgstr "סגירה בגלל חימום יתר (דמו)"
+
+msgid "Example device"
+msgstr "מכשיר דוגמה"
+
+msgid "Other"
+msgstr "אחר"
+
+msgid "Simulation"
+msgstr "סימולציה"
+
+msgid "Starting Fedora"
+msgstr "ההתחלה של Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "לחץ על כל מקש כדי לנסות את התצוגה. לעולם אל תכניס סיסמה אמיתית."
+
+msgid "Shutting down to prevent overheating"
+msgstr "נכבה כדי למנוע חימום יתר"
+
+msgid "About 2 minutes remaining"
+msgstr "נותרו 2 דקות."
+
+msgid "Let the device cool down before restarting."
+msgstr "תני למכשיר להתקרר לפני שתתחיל מחדש."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "הדמו סופר רק לחיצות, הוא לא יכול לפתוח את הדיסק."
+
+msgid "Clear all taps"
+msgstr "נקה את כל לחיצות המקשים"
+
+msgid "Space key"
+msgstr "מקש החלל"
+
+msgid "Remove one tap"
+msgstr "מחק את לחיצת המקש האחרונה"
+
+msgid "Finish and reset the demo"
+msgstr "סיים ואחזר את הדמו"
+
+msgid "Do not switch off your device"
+msgstr "אל תכבה את המכשיר שלך"
+
+msgid "Slot A"
+msgstr "תא ההתחלה A"
+
+msgid "Check the update log."
+msgstr "בדוק את יומן העדכונים."
+
+msgid "Simple"
+msgstr "פשוט."
+
+msgid "Informative"
+msgstr "מידע"
+
+msgid "Technical"
+msgstr "טכני"
+
+msgid "Logo"
+msgstr "לוגו"
+
+msgid "Accent"
+msgstr "צבע הדגשה"
+
+msgid "Teal"
+msgstr "טורקיז"
+
+msgid "Violet"
+msgstr "ויולט."
+
+msgid "Progress"
+msgstr "התקדמות"
+
+msgid "Line"
+msgstr "קו"
+
+msgid "Dots"
+msgstr "נקודות"
+
+msgid "Allow motion"
+msgstr "הרשאת אנימציות"
+
+msgid "Fade between screens"
+msgstr "הכחדה של מעבר בין מסכים"
+
+msgid "Large text"
+msgstr "טקסט גדול"
+
+msgid "High contrast"
+msgstr "ניגודיות גבוהה"
+
+msgid "Stage names"
+msgstr "שמות של שלבים"
+
+msgid "Progress percentage"
+msgstr "אחוז התקדמות"
+
+msgid "Kernel version"
+msgstr "גרסה של הליבה"
+
+msgid "Boot slot"
+msgstr "תא ההתחלה"
+
+msgid "Error hints"
+msgstr "הודעות שגיאה"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "ההגדרות הללו חלות על כל המערכת. הפעלה מוקדמת משתמשת בתמונה הבאה של ההתחלה שנבנתה עם ההגדרה הזו. השמורה משאיר את שתי נקודות ההתחלה ללא שינוי."
+
+msgid "Startup screen settings saved."
+msgstr "הגדרות מסך ההתחלה נשמרו."
+
+msgid "Could not verify the saved settings."
+msgstr "לא ניתן לאמת את ההגדרות שנשמרו."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "רק תצוגה מקדימה. הגדרות ההתחלה אינן זמינות."
+
+msgid "Restart requested."
+msgstr "ביקשנו הפעלה מחדש."
+
+msgid "Request cancelled or refused."
+msgstr "הבקשה בוטלה או נדחתה."
+
+msgid "Save startup screen"
+msgstr "שמור את הגדרות מסך ההתחלה"
+
+msgid "Restart into Recovery…"
+msgstr "התחל מחדש במצב שיקום…"
+
+msgid "Restart into Fastboot…"
+msgstr "מתחיל מחדש את המערכת · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "להתחיל מחדש במצב שיקום?"
+
+msgid "Restart into Fastboot?"
+msgstr "מתחיל מחדש את המערכת · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "שמור את העבודה שלך לפני ההתחלה מחדש. שינויים שלא נשמרו ייאבדו."
+
+msgid "Restart now"
+msgstr "התחל מחדש עכשיו"
+
+msgid "Startup screen"
+msgstr "מסך התחלה"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "תצוגה מקדימה של מסך ההתחלה וסקירה של העדכון האחרון."

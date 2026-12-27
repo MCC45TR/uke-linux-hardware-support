@@ -8047,3 +8047,180 @@ msgstr "Vältä tarpeettomia GPU-hakuja, kun näyttöohjain avataan."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Aloita mikrofoni lukee, kun tallennus alkaa, vähentäen äänivaroituksia laitteen löytämisen aikana."
+
+msgid "Last system update"
+msgstr "Viimeisin järjestelmäpäivitys"
+
+msgid "Result not verified."
+msgstr "Tuloksia ei ole vahvistettu."
+
+msgid "Installing updates"
+msgstr "Päivitysten asentaminen"
+
+msgid "Waiting for result"
+msgstr "Odotetaan tulosta"
+
+msgid "Update failed"
+msgstr "Päivitys epäonnistui"
+
+msgid "Touch keyboard demo"
+msgstr "Näyttönäppäimistö (demo)"
+
+msgid "Update time demo"
+msgstr "Päivityksen kesto (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Ylikuumentumisen aiheuttama sammutus (demo)"
+
+msgid "Example device"
+msgstr "Esimerkki laitteesta"
+
+msgid "Other"
+msgstr "Muut"
+
+msgid "Simulation"
+msgstr "Simulaatio"
+
+msgid "Starting Fedora"
+msgstr "Fedoran käynnistäminen"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Kokeile asettelua napauttamalla mitä tahansa näppäintä. Älä koskaan kirjoita oikeaa salasanaa."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Sammutus ylikuumenemisen estämiseksi"
+
+msgid "About 2 minutes remaining"
+msgstr "2 minuuttia jäljellä"
+
+msgid "Let the device cool down before restarting."
+msgstr "Anna laitteen jäähtyä ennen uudelleenkäynnistystä."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo laskee vain napautukset. Se ei voi avata levyn lukituksen."
+
+msgid "Clear all taps"
+msgstr "Tyhjentää kaikki näppäinpainallukset"
+
+msgid "Space key"
+msgstr "Välilyöntinäppäin"
+
+msgid "Remove one tap"
+msgstr "Poistaa viimeisimmän näppäinpainalluksen"
+
+msgid "Finish and reset the demo"
+msgstr "Demon lopettaminen ja nollaaminen"
+
+msgid "Do not switch off your device"
+msgstr "Älä sammuta laitetta"
+
+msgid "Slot A"
+msgstr "Käynnistyspaikka A"
+
+msgid "Check the update log."
+msgstr "Tarkista päivitysloki."
+
+msgid "Simple"
+msgstr "Yksinkertainen"
+
+msgid "Informative"
+msgstr "Lisätietoja"
+
+msgid "Technical"
+msgstr "Tekninen"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Koristeväri"
+
+msgid "Teal"
+msgstr "Turkoosi"
+
+msgid "Violet"
+msgstr "Violetti"
+
+msgid "Progress"
+msgstr "Edistyminen"
+
+msgid "Line"
+msgstr "Rivi"
+
+msgid "Dots"
+msgstr "Pisteet"
+
+msgid "Allow motion"
+msgstr "Salli animaatiot"
+
+msgid "Fade between screens"
+msgstr "Häivytä siirtyminen näyttöjen välillä"
+
+msgid "Large text"
+msgstr "Suuri teksti"
+
+msgid "High contrast"
+msgstr "Suuri kontrasti"
+
+msgid "Stage names"
+msgstr "Vaiheiden nimet"
+
+msgid "Progress percentage"
+msgstr "Edistyminen prosentteina"
+
+msgid "Kernel version"
+msgstr "Ytimen versio"
+
+msgid "Boot slot"
+msgstr "Käynnistyspaikka"
+
+msgid "Error hints"
+msgstr "Virheilmoitukset"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Nämä asetukset koskevat koko järjestelmää. Aikaisen käynnistyksen yhteydessä käytetään seuraavaa näillä asetuksilla luotua käynnistyskuvaa. Tallentaminen jättää molemmat käynnistämispaikat koskemattomiksi."
+
+msgid "Startup screen settings saved."
+msgstr "Käynnistysnäytön asetukset tallennetaan."
+
+msgid "Could not verify the saved settings."
+msgstr "Tallennettuja asetuksia ei voitu tarkistaa."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Vain esikatselu. Käynnistysasetukset eivät ole käytettävissä."
+
+msgid "Restart requested."
+msgstr "Uudelleenkäynnistys pyydetty."
+
+msgid "Request cancelled or refused."
+msgstr "Pyyntö peruutettu tai hylätty."
+
+msgid "Save startup screen"
+msgstr "Tallenna käynnistysnäytön asetukset"
+
+msgid "Restart into Recovery…"
+msgstr "Käynnistä uudelleen palautustilassa…"
+
+msgid "Restart into Fastboot…"
+msgstr "Käynnistä uudelleen Fastboot-tilassa…"
+
+msgid "Restart into Recovery?"
+msgstr "Käynnistä uudelleen palautustilassa?"
+
+msgid "Restart into Fastboot?"
+msgstr "Käynnistä uudelleen Fastboot-tilassa?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Tallenna työsi ennen uudelleenkäynnistystä. Tallentamattomat muutokset menetetään."
+
+msgid "Restart now"
+msgstr "Käynnistä nyt uudelleen"
+
+msgid "Startup screen"
+msgstr "Käynnistysnäyttö"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Esikatsele käynnistysnäyttöä ja tarkista viimeisin päivitys."

@@ -8021,3 +8021,180 @@ msgstr "تجنب البحث غير الضروريGPU عند فتح جهاز ال
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "يبدأ الميكروفون في القراءة عندما يبدأ التسجيل، مما يقلل من التحذيرات الصوتية أثناء اكتشاف الجهاز."
+
+msgid "Last system update"
+msgstr "آخر تحديث للنظام"
+
+msgid "Result not verified."
+msgstr "ولم يتم التحقق من النتيجة."
+
+msgid "Installing updates"
+msgstr "تركيب التحديثات"
+
+msgid "Waiting for result"
+msgstr "في انتظار النتيجة"
+
+msgid "Update failed"
+msgstr "فشل التحديث"
+
+msgid "Touch keyboard demo"
+msgstr "لوحة مفاتيح على الشاشة (اختبار)"
+
+msgid "Update time demo"
+msgstr "مدة التحديث (العرض)"
+
+msgid "Thermal shutdown demo"
+msgstr "إغلاق بسبب الإفراط في الحرارة (تجربة)"
+
+msgid "Example device"
+msgstr "جهاز مثالي"
+
+msgid "Other"
+msgstr "مصادر أخرى"
+
+msgid "Simulation"
+msgstr "المحاكاة"
+
+msgid "Starting Fedora"
+msgstr "بدء فيدورا"
+
+msgid " 64%"
+msgstr " 64٪"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "انقر على أي مفتاح لتجربة التخطيط. لا تدخل أبداً كلمة سر حقيقية."
+
+msgid "Shutting down to prevent overheating"
+msgstr "الإغلاق لمنع الإفراط في الحرارة"
+
+msgid "About 2 minutes remaining"
+msgstr "حوالي 2 دقيقة متبقية"
+
+msgid "Let the device cool down before restarting."
+msgstr "دع الجهاز يبرد قبل إعادة تشغيله."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "العرض لا يحسب سوى اللمسات لا يستطيع فتح القرص"
+
+msgid "Clear all taps"
+msgstr "إزالة جميع الضغط على المفاتيح"
+
+msgid "Space key"
+msgstr "مفتاح الفراغ"
+
+msgid "Remove one tap"
+msgstr "حذف الضغط الأخير على المفتاح"
+
+msgid "Finish and reset the demo"
+msgstr "إنهاء وإعادة تشغيل العرض"
+
+msgid "Do not switch off your device"
+msgstr "لا تغلق جهازك"
+
+msgid "Slot A"
+msgstr "منفذ الإقلاع A"
+
+msgid "Check the update log."
+msgstr "تحقق من سجل التحديث."
+
+msgid "Simple"
+msgstr "بسيطة"
+
+msgid "Informative"
+msgstr "إعلامي"
+
+msgid "Technical"
+msgstr "التقنية"
+
+msgid "Logo"
+msgstr "الشعار"
+
+msgid "Accent"
+msgstr "لون التأكيد"
+
+msgid "Teal"
+msgstr "توركويز"
+
+msgid "Violet"
+msgstr "البنفسجي"
+
+msgid "Progress"
+msgstr "التقدم المحرز"
+
+msgid "Line"
+msgstr "خط"
+
+msgid "Dots"
+msgstr "النقاط"
+
+msgid "Allow motion"
+msgstr "السماح بالرسوم المتحركة"
+
+msgid "Fade between screens"
+msgstr "الانتقال بين الشاشات"
+
+msgid "Large text"
+msgstr "النص الطويل"
+
+msgid "High contrast"
+msgstr "التباين العالي"
+
+msgid "Stage names"
+msgstr "أسماء المراحل"
+
+msgid "Progress percentage"
+msgstr "النسبة المئوية للتقدم المحرز"
+
+msgid "Kernel version"
+msgstr "نسخة النواة"
+
+msgid "Boot slot"
+msgstr "منفذ الإقلاع"
+
+msgid "Error hints"
+msgstr "رسائل الخطأ"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "هذه الإعدادات تنطبق على النظام بأكمله. التشغيل المبكر يستخدم صورة الإطلاق التالية التي بنيت مع هذه الإحداثيات. الحفظ يترك كلا مقصورات الإطلاق دون مساس."
+
+msgid "Startup screen settings saved."
+msgstr "تم حفظ إعدادات شاشة البدء."
+
+msgid "Could not verify the saved settings."
+msgstr "لم يتسن التحقق من الإعدادات المحفوظة."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "العرض المسبق فقط. إعدادات البدء غير متاحة."
+
+msgid "Restart requested."
+msgstr "طلب إعادة التشغيل."
+
+msgid "Request cancelled or refused."
+msgstr "أُلغي الطلب أو رُفض."
+
+msgid "Save startup screen"
+msgstr "حفظ إعدادات شاشة البدء"
+
+msgid "Restart into Recovery…"
+msgstr "إعادة التشغيل في وضع الاسترجاع…"
+
+msgid "Restart into Fastboot…"
+msgstr "إعادة التشغيل في طريقة Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "هل تريد إعادة التشغيل في وضع الاسترجاع؟"
+
+msgid "Restart into Fastboot?"
+msgstr "هل تريد إعادة التشغيل في وضع Fastboot؟"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "حفظ عملك قبل إعادة البدء. التغييرات غير المحفوظة ستفقد."
+
+msgid "Restart now"
+msgstr "إعادة التشغيل الآن"
+
+msgid "Startup screen"
+msgstr "شاشة البدء"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "استعراض شاشة البدء واستعراض آخر تحديث."

@@ -7947,3 +7947,180 @@ msgstr "디스플레이 컨트롤러를 열 때 불필요한 GPU 검색을 피�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "녹음이 시작될 때 마이크 판독을 시작하여 장치 검색 중 오디오 경고를 줄입니다."
+
+msgid "Last system update"
+msgstr "마지막 시스템 업데이트"
+
+msgid "Result not verified."
+msgstr "결과는 확인되지 않았다."
+
+msgid "Installing updates"
+msgstr "업데이트 설치"
+
+msgid "Waiting for result"
+msgstr "결과를 기다리는 중"
+
+msgid "Update failed"
+msgstr "업데이트 실패"
+
+msgid "Touch keyboard demo"
+msgstr "화면 키보드 (데모)"
+
+msgid "Update time demo"
+msgstr "업데이트 기간 (데모)"
+
+msgid "Thermal shutdown demo"
+msgstr "과열로 인한 종료 (데모)"
+
+msgid "Example device"
+msgstr "예제 장치"
+
+msgid "Other"
+msgstr "기타"
+
+msgid "Simulation"
+msgstr "시뮬레이션"
+
+msgid "Starting Fedora"
+msgstr "Fedora 시작하기"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "키를 누르면 레이아웃을 시도할 수 있습니다. 실제 암호를 입력하지 마십시오."
+
+msgid "Shutting down to prevent overheating"
+msgstr "과열을 방지하기 위해 종료"
+
+msgid "About 2 minutes remaining"
+msgstr "남은 시간은 약 2분"
+
+msgid "Let the device cool down before restarting."
+msgstr "다시 시작하기 전에 장치를 냉각하십시오."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "데모는 탭만 계산합니다. 디스크 잠금을 해제할 수 없습니다."
+
+msgid "Clear all taps"
+msgstr "모든 키 누름 취소"
+
+msgid "Space key"
+msgstr "스페이스 바"
+
+msgid "Remove one tap"
+msgstr "마지막 키 누름 삭제"
+
+msgid "Finish and reset the demo"
+msgstr "데모 완료 및 재설정"
+
+msgid "Do not switch off your device"
+msgstr "장치를 끄지 마십시오."
+
+msgid "Slot A"
+msgstr "부트 슬롯 A"
+
+msgid "Check the update log."
+msgstr "업데이트 로그를 확인합니다."
+
+msgid "Simple"
+msgstr "간단한"
+
+msgid "Informative"
+msgstr "정보"
+
+msgid "Technical"
+msgstr "기술적"
+
+msgid "Logo"
+msgstr "로고"
+
+msgid "Accent"
+msgstr "강조 색상"
+
+msgid "Teal"
+msgstr "청록색"
+
+msgid "Violet"
+msgstr "보라색"
+
+msgid "Progress"
+msgstr "진행 상태"
+
+msgid "Line"
+msgstr "줄"
+
+msgid "Dots"
+msgstr "점"
+
+msgid "Allow motion"
+msgstr "애니메이션 허용"
+
+msgid "Fade between screens"
+msgstr "화면 간 전환 페이드"
+
+msgid "Large text"
+msgstr "큰 텍스트"
+
+msgid "High contrast"
+msgstr "높은 대비"
+
+msgid "Stage names"
+msgstr "스테이지 이름"
+
+msgid "Progress percentage"
+msgstr "진행률 퍼센트"
+
+msgid "Kernel version"
+msgstr "커널 버전"
+
+msgid "Boot slot"
+msgstr "부트 슬롯"
+
+msgid "Error hints"
+msgstr "오류 메시지"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "이 설정은 시스템 전체에 적용됩니다. 초기 시동은 이러한 설정으로 만들어진 다음 부트 이미지를 사용합니다. 저장하면 두 부트 슬롯 모두 손상되지 않습니다."
+
+msgid "Startup screen settings saved."
+msgstr "시작 화면 설정 저장됨."
+
+msgid "Could not verify the saved settings."
+msgstr "저장된 설정을 확인할 수 없습니다."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "미리 보기만 가능합니다. 시작 설정을 사용할 수 없습니다."
+
+msgid "Restart requested."
+msgstr "재시작 요청."
+
+msgid "Request cancelled or refused."
+msgstr "요청이 취소되었거나 거부되었습니다."
+
+msgid "Save startup screen"
+msgstr "시작 화면 설정 저장"
+
+msgid "Restart into Recovery…"
+msgstr "복구 모드에서 다시 시작…"
+
+msgid "Restart into Fastboot…"
+msgstr "Fastboot 모드에서 다시 시작…"
+
+msgid "Restart into Recovery?"
+msgstr "복구 모드에서 다시 시작하시겠습니까?"
+
+msgid "Restart into Fastboot?"
+msgstr "Fastboot 모드에서 다시 시작하시겠습니까?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "다시 시작하기 전에 작업을 저장하십시오. 저장하지 않은 변경 사항은 손실됩니다."
+
+msgid "Restart now"
+msgstr "지금 다시 시작"
+
+msgid "Startup screen"
+msgstr "시작 화면"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "시작 화면을 미리보고 마지막 업데이트를 검토합니다."

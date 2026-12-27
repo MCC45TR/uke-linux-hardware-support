@@ -7957,3 +7957,180 @@ msgstr "Izbjegavajte nepotrebno pretraživanje GPU-a prilikom otvaranja kontrolo
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Mikrofon počinje čitati kada se snimanje započne, smanjujući audio upozorenja tokom otkrivanja uređaja."
+
+msgid "Last system update"
+msgstr "Zadnje ažuriranje sistema"
+
+msgid "Result not verified."
+msgstr "Rezultati nisu potvrđeni."
+
+msgid "Installing updates"
+msgstr "Instaliraj ažuriranja"
+
+msgid "Waiting for result"
+msgstr "Čeka na rezultat"
+
+msgid "Update failed"
+msgstr "Ažuriranje nije uspjelo"
+
+msgid "Touch keyboard demo"
+msgstr "Ekranska tastatura (demo)"
+
+msgid "Update time demo"
+msgstr "Trajanje ažuriranja (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Isključivanje zbog pregrijavanja (demo)"
+
+msgid "Example device"
+msgstr "Primjer uređaja"
+
+msgid "Other"
+msgstr "Ostalo"
+
+msgid "Simulation"
+msgstr "Simulacija"
+
+msgid "Starting Fedora"
+msgstr "Pokreni Fedoru"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Pritisnite bilo koju tipku da biste isprobali raspored. Nikad ne unosite stvarnu šifru."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Isključivanje kako bi se spriječilo pregrijavanje"
+
+msgid "About 2 minutes remaining"
+msgstr "Oko 2 minuta preostalo."
+
+msgid "Let the device cool down before restarting."
+msgstr "Neka se uređaj ohladi prije ponovnog pokretanja."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo računa samo dodirivanje, ne može otključati disk."
+
+msgid "Clear all taps"
+msgstr "Očisti sve pritisnute tipke"
+
+msgid "Space key"
+msgstr "Razmaknica"
+
+msgid "Remove one tap"
+msgstr "Izbriši zadnji pritisak tipke"
+
+msgid "Finish and reset the demo"
+msgstr "Završi i resetiraj demo"
+
+msgid "Do not switch off your device"
+msgstr "Ne isključuj uređaj"
+
+msgid "Slot A"
+msgstr "Boot slot A"
+
+msgid "Check the update log."
+msgstr "Provjerite dnevnik ažuriranja."
+
+msgid "Simple"
+msgstr "Jednostavno"
+
+msgid "Informative"
+msgstr "Informativna"
+
+msgid "Technical"
+msgstr "Tehničko"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Boja akcenta"
+
+msgid "Teal"
+msgstr "Tirkizna"
+
+msgid "Violet"
+msgstr "Violet."
+
+msgid "Progress"
+msgstr "Napredak"
+
+msgid "Line"
+msgstr "Linija"
+
+msgid "Dots"
+msgstr "Točke"
+
+msgid "Allow motion"
+msgstr "Dopusti animacije"
+
+msgid "Fade between screens"
+msgstr "Zatamni prijelaz između ekrana"
+
+msgid "Large text"
+msgstr "Veliki tekst"
+
+msgid "High contrast"
+msgstr "Visok kontrast"
+
+msgid "Stage names"
+msgstr "Imena faza"
+
+msgid "Progress percentage"
+msgstr "Postotak napretka"
+
+msgid "Kernel version"
+msgstr "Kernel Version"
+
+msgid "Boot slot"
+msgstr "Utor za pokretanje"
+
+msgid "Error hints"
+msgstr "Poruke o greškama"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ove postavke se primjenjuju na cijelom sistemu. Rano pokretanje koristi sljedeću boot sliku napravljenu sa ovim postavkama. Spremanje ostavlja oba boot utora nedirnuta."
+
+msgid "Startup screen settings saved."
+msgstr "Postavke ekrana za pokretanje su spremljene."
+
+msgid "Could not verify the saved settings."
+msgstr "Nisam mogao provjeriti spremljene postavke."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Samo pretpregled. Postavke pokretanja nisu dostupne."
+
+msgid "Restart requested."
+msgstr "Ponovno pokretanje zatraženo."
+
+msgid "Request cancelled or refused."
+msgstr "Zahtjev otkazan ili odbijen."
+
+msgid "Save startup screen"
+msgstr "Snimi postavke ekrana za pokretanje"
+
+msgid "Restart into Recovery…"
+msgstr "Ponovno pokreni u načinu oporavka…"
+
+msgid "Restart into Fastboot…"
+msgstr "Ponovno pokretanje sistema · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Ponovno pokrenite u načinu oporavka?"
+
+msgid "Restart into Fastboot?"
+msgstr "Ponovno pokrenuti u Fastboot modu?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Snimi svoj rad prije ponovnog pokretanja. Nespremljene promjene će biti izgubljene."
+
+msgid "Restart now"
+msgstr "Ponovo pokreni sada"
+
+msgid "Startup screen"
+msgstr "Ekran za pokretanje"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Pregledaj početni ekran i pregledaj zadnje ažuriranje."

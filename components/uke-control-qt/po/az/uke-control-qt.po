@@ -7847,3 +7847,180 @@ msgstr "Ekran idarəçisi açılanda lazımsız GPU axtarışından çəkin."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Qeydiyyat başladıqda mikrofon oxumasını başlat, avadanlıq kəşfi zamanı səs xəbərdarlıqlarını azaldır."
+
+msgid "Last system update"
+msgstr "Son sistem yeniləməsi"
+
+msgid "Result not verified."
+msgstr "Nəticə təsdiqlənməmişdir."
+
+msgid "Installing updates"
+msgstr "Yeniləmələr quraşdırılır"
+
+msgid "Waiting for result"
+msgstr "Nəticə gözlənilir"
+
+msgid "Update failed"
+msgstr "Yeniləmə bacarılmadı"
+
+msgid "Touch keyboard demo"
+msgstr "Ekran klaviaturası"
+
+msgid "Update time demo"
+msgstr "Yeniləmə müddəti (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Yüksək istilik səbəbiylə bağlandı (demo)"
+
+msgid "Example device"
+msgstr "Örnək avadanlıq"
+
+msgid "Other"
+msgstr "Başqaları"
+
+msgid "Simulation"
+msgstr "Simulyasiya"
+
+msgid "Starting Fedora"
+msgstr "Fedora başlatılır"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Layihəni sınamaq üçün hər hansı bir düyməni basın. Heç vaxt əsl şifrəni daxil etməyin."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Yüksək istilikdən qorunmaq üçün bağlanır"
+
+msgid "About 2 minutes remaining"
+msgstr "2 dəqiqə qaldı"
+
+msgid "Let the device cool down before restarting."
+msgstr "Yenidən başlatmadan əvvəl avadanlığı soyumağa burax."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo yalnız toxunma sayını hesablayır. Diskin qıfılı açıla bilməz."
+
+msgid "Clear all taps"
+msgstr "Bütün düymə basınclarını silin"
+
+msgid "Space key"
+msgstr "Boşluq"
+
+msgid "Remove one tap"
+msgstr "Axırıncı vurulan düyməni sil"
+
+msgid "Finish and reset the demo"
+msgstr "Demonu bitir və yenidən qur"
+
+msgid "Do not switch off your device"
+msgstr "Cihazınızı söndürməyin"
+
+msgid "Slot A"
+msgstr "A yükləmə slotu"
+
+msgid "Check the update log."
+msgstr "Yeniləmə qeydini yoxla."
+
+msgid "Simple"
+msgstr "Sadə"
+
+msgid "Informative"
+msgstr "Məlumat"
+
+msgid "Technical"
+msgstr "Texniki"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Aksent rəngi"
+
+msgid "Teal"
+msgstr "Firuzəyi"
+
+msgid "Violet"
+msgstr "Yaşıl"
+
+msgid "Progress"
+msgstr "İrəliləmə"
+
+msgid "Line"
+msgstr "Xətt"
+
+msgid "Dots"
+msgstr "Nöqtələr"
+
+msgid "Allow motion"
+msgstr "Animasiyalara icazə ver"
+
+msgid "Fade between screens"
+msgstr "Ekranlar arasında keçid"
+
+msgid "Large text"
+msgstr "Böyük mətn"
+
+msgid "High contrast"
+msgstr "Yüksək kontrast"
+
+msgid "Stage names"
+msgstr "Səviyyə adları"
+
+msgid "Progress percentage"
+msgstr "İrəliləmə faizi"
+
+msgid "Kernel version"
+msgstr "Kernel versiyası"
+
+msgid "Boot slot"
+msgstr "Yükləmə slotu"
+
+msgid "Error hints"
+msgstr "Xəta ismarışı"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Bu qurğular bütün sistemi əhatə edir. Erkən başlatma bu qurğularla yaradılan növbəti yükləmə rəsmini istifadə edir. Qeyd etmək hər iki yükləmə slotuna təsir etmir."
+
+msgid "Startup screen settings saved."
+msgstr "Başlanğıc ekran qurğuları qeyd olundu."
+
+msgid "Could not verify the saved settings."
+msgstr "Qeyd edilmiş qurğular yoxlana bilmədi."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Yalnız öncəgörmə. Başlanğıc qurğuları mövcud deyil."
+
+msgid "Restart requested."
+msgstr "Yenidən başlatma istənildi."
+
+msgid "Request cancelled or refused."
+msgstr "Tələb ləğv edildi ya da rədd edildi."
+
+msgid "Save startup screen"
+msgstr "Başlanğıc Ekran Qurğularını Qeyd Et"
+
+msgid "Restart into Recovery…"
+msgstr "Qaytarma modunda yenidən başlat…"
+
+msgid "Restart into Fastboot…"
+msgstr "Sistem yenidən başlatılır · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Qaytarma modunda yenidən başlat?"
+
+msgid "Restart into Fastboot?"
+msgstr "Fastboot modunda yenidən başlat?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Yenidən başlatmadan əvvəl işinizi qeyd edin. Qeyd edilməmiş dəyişikliklər itiriləcək."
+
+msgid "Restart now"
+msgstr "İndi yenidən başlat"
+
+msgid "Startup screen"
+msgstr "Başlanğıc ekranı"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Başlanğıc ekranını əvvəlcədən göstər və son yeniləməni yoxla."

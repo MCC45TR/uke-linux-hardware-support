@@ -8063,3 +8063,180 @@ msgstr "Уникнути не потрібних пошуківGPU під час
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Почати зчитування мікрофона під час початку запису, зменшуючи кількість звукових попереджень під час виявлення пристрою."
+
+msgid "Last system update"
+msgstr "Останнє оновлення системи"
+
+msgid "Result not verified."
+msgstr "Результат не перевірено."
+
+msgid "Installing updates"
+msgstr "Встановлення оновлень"
+
+msgid "Waiting for result"
+msgstr "Очікування на результат"
+
+msgid "Update failed"
+msgstr "Оновлення зазнало невдачі"
+
+msgid "Touch keyboard demo"
+msgstr "Екранна клавіатура (демо)"
+
+msgid "Update time demo"
+msgstr "Тривалість оновлення (демонстрація)"
+
+msgid "Thermal shutdown demo"
+msgstr "Вимкнення через перегрів (демонстрація)"
+
+msgid "Example device"
+msgstr "Приклад пристрою"
+
+msgid "Other"
+msgstr "Інший"
+
+msgid "Simulation"
+msgstr "Симуляція"
+
+msgid "Starting Fedora"
+msgstr "Запуск Fedora"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Натисніть будь- яку клавішу, щоб спробувати розкладку. Ніколи не вводьте справжній пароль."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Вимкнення для запобігання перегріву"
+
+msgid "About 2 minutes remaining"
+msgstr "Залишилося близько 2 хвилин"
+
+msgid "Let the device cool down before restarting."
+msgstr "Дозвольте пристрою охолонути перед перезапуском."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Демонстрація підраховує лише натискання. Вона не може розблокувати диск."
+
+msgid "Clear all taps"
+msgstr "Спорожнити всі натиснення клавіш"
+
+msgid "Space key"
+msgstr "Клавіша пропуску"
+
+msgid "Remove one tap"
+msgstr "Вилучити останнє натискання клавіші"
+
+msgid "Finish and reset the demo"
+msgstr "Завершити і скинути демонстрацію"
+
+msgid "Do not switch off your device"
+msgstr "Не вимикайте пристрій"
+
+msgid "Slot A"
+msgstr "Лоток завантаження A"
+
+msgid "Check the update log."
+msgstr "Перевірити журнал оновлення."
+
+msgid "Simple"
+msgstr "Простий"
+
+msgid "Informative"
+msgstr "Інформація"
+
+msgid "Technical"
+msgstr "Технічний"
+
+msgid "Logo"
+msgstr "Логотип"
+
+msgid "Accent"
+msgstr "Колір акценту"
+
+msgid "Teal"
+msgstr "Бірюзовий"
+
+msgid "Violet"
+msgstr "Фіолетовий"
+
+msgid "Progress"
+msgstr "Поступ"
+
+msgid "Line"
+msgstr "Лінії"
+
+msgid "Dots"
+msgstr "Точки"
+
+msgid "Allow motion"
+msgstr "Дозволити анімації"
+
+msgid "Fade between screens"
+msgstr "Згасання переходу між екранами"
+
+msgid "Large text"
+msgstr "Великий текст"
+
+msgid "High contrast"
+msgstr "Високий контраст"
+
+msgid "Stage names"
+msgstr "Назви етапів"
+
+msgid "Progress percentage"
+msgstr "Відсоток поступу"
+
+msgid "Kernel version"
+msgstr "Версія ядра"
+
+msgid "Boot slot"
+msgstr "Слот завантаження"
+
+msgid "Error hints"
+msgstr "Повідомлення про помилки"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ці параметри застосовуються до всієї системи. При ранньому запуску буде використано наступний штамп завантаження, збудований за допомогою цих параметрів. Збереження залишить обидва слоти завантажень незмінними."
+
+msgid "Startup screen settings saved."
+msgstr "Параметри стартового екрану збережено."
+
+msgid "Could not verify the saved settings."
+msgstr "Не вдалося перевірити збережені параметри."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Лише перегляд. Параметри запуску недоступні."
+
+msgid "Restart requested."
+msgstr "Запит на перезапуск."
+
+msgid "Request cancelled or refused."
+msgstr "Запит скасовано або у ньому відмовлено."
+
+msgid "Save startup screen"
+msgstr "Зберегти параметри екрана запуску"
+
+msgid "Restart into Recovery…"
+msgstr "Перезапустити в режимі відновлення…"
+
+msgid "Restart into Fastboot…"
+msgstr "Перезапуск системи · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Перезапустити в режимі відновлення?"
+
+msgid "Restart into Fastboot?"
+msgstr "Перезапуск системи · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Збережіть вашу роботу перед перезапуском. Незбережені зміни буде втрачено."
+
+msgid "Restart now"
+msgstr "Перезапустити зараз"
+
+msgid "Startup screen"
+msgstr "Екран запуску"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Перегляд вікна запуску і перегляд останнього оновлення."

@@ -8063,3 +8063,180 @@ msgstr "Išvengti nereikalingo GPU paiešką atidarant ekrano valdiklį."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Pradėkite mikrofoną skaityti, kai prasideda įrašymas, sumažinant garso įspėjimus įrenginio aptikimo metu."
+
+msgid "Last system update"
+msgstr "Paskutinis sistemos atnaujinimas"
+
+msgid "Result not verified."
+msgstr "Rezultatas nebuvo patikrintas."
+
+msgid "Installing updates"
+msgstr "Naujinių diegimas"
+
+msgid "Waiting for result"
+msgstr "Laukiama rezultato"
+
+msgid "Update failed"
+msgstr "Atnaujinti nepavyko"
+
+msgid "Touch keyboard demo"
+msgstr "Ekrano klaviatūra (demo)"
+
+msgid "Update time demo"
+msgstr "Atnaujinimo trukmė (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Išjungimas dėl perkaitimo (demo)"
+
+msgid "Example device"
+msgstr "Įrenginio pavyzdys"
+
+msgid "Other"
+msgstr "Kita"
+
+msgid "Simulation"
+msgstr "Modeliavimas"
+
+msgid "Starting Fedora"
+msgstr "Fedora paleidimas"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Bakstelėkite bet kurį klavišą, kad išbandytumėte išdėstymą. Niekada neįveskite tikro slaptažodžio."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Išjungimas siekiant išvengti perkaitimo"
+
+msgid "About 2 minutes remaining"
+msgstr "Apie 2 minutes left"
+
+msgid "Let the device cool down before restarting."
+msgstr "Prieš paleisdami iš naujo, leiskite prietaisui atvėsti."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo tik skaičiuoja čiaupus. Ji negali atrakinti diską."
+
+msgid "Clear all taps"
+msgstr "Išvalyti visus klavišų paspaudimus"
+
+msgid "Space key"
+msgstr "Tarpo klavišas"
+
+msgid "Remove one tap"
+msgstr "Ištrinti paskutinį klavišo paspaudimą"
+
+msgid "Finish and reset the demo"
+msgstr "Baigti ir iš naujo nustatyti demo"
+
+msgid "Do not switch off your device"
+msgstr "Neišjunkite įrenginio"
+
+msgid "Slot A"
+msgstr "Baterijos lizdas A"
+
+msgid "Check the update log."
+msgstr "Patikrinkite naujinimo žurnalą."
+
+msgid "Simple"
+msgstr "Paprastas"
+
+msgid "Informative"
+msgstr "Informacija"
+
+msgid "Technical"
+msgstr "Techninis"
+
+msgid "Logo"
+msgstr "Logotipas"
+
+msgid "Accent"
+msgstr "Akcento spalva"
+
+msgid "Teal"
+msgstr "Melsvai žalia"
+
+msgid "Violet"
+msgstr "Violetinė"
+
+msgid "Progress"
+msgstr "Pažanga"
+
+msgid "Line"
+msgstr "Linija"
+
+msgid "Dots"
+msgstr "Taškai"
+
+msgid "Allow motion"
+msgstr "Leisti animacijas"
+
+msgid "Fade between screens"
+msgstr "Fade perėjimas tarp ekranų"
+
+msgid "Large text"
+msgstr "Didelis tekstas"
+
+msgid "High contrast"
+msgstr "Didelis kontrastas"
+
+msgid "Stage names"
+msgstr "Etapo pavadinimai"
+
+msgid "Progress percentage"
+msgstr "Pažangos procentas"
+
+msgid "Kernel version"
+msgstr "Branduolio versija"
+
+msgid "Boot slot"
+msgstr "Įkrovos lizdas"
+
+msgid "Error hints"
+msgstr "Klaidos pranešimai"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Šie nustatymai taikomi visai sistemai. Ankstyvas paleidimas naudoja kitą įkrovos atvaizdą, sukurtą su šiais nustatymais. Įrašant abu įkrovų lizdai lieka nepaliesti."
+
+msgid "Startup screen settings saved."
+msgstr "Paleisties ekrano nustatymai išsaugoti."
+
+msgid "Could not verify the saved settings."
+msgstr "Nepavyko patikrinti įrašytų nustatymų."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Tik peržiūra. Paleisties parametrai nepasiekiami."
+
+msgid "Restart requested."
+msgstr "Prašoma paleisti iš naujo."
+
+msgid "Request cancelled or refused."
+msgstr "Prašymas atšauktas arba atmestas."
+
+msgid "Save startup screen"
+msgstr "Įrašyti paleidimo ekrano nustatymus"
+
+msgid "Restart into Recovery…"
+msgstr "Iš naujo paleiskite atkūrimo režimu…"
+
+msgid "Restart into Fastboot…"
+msgstr "Iš naujo paleiskite „Fastboot“ režimu…"
+
+msgid "Restart into Recovery?"
+msgstr "Iš naujo paleisti atkūrimo režimu?"
+
+msgid "Restart into Fastboot?"
+msgstr "Iš naujo paleiskite „Fastboot“ režimu?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Išsaugokite savo darbą prieš paleisdami iš naujo. Neįrašyti pakeitimai bus prarasti."
+
+msgid "Restart now"
+msgstr "Iš naujo paleisti dabar"
+
+msgid "Startup screen"
+msgstr "Paleisties ekranas"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Peržiūrėti paleidimo ekraną ir peržiūrėti paskutinį atnaujinimą."

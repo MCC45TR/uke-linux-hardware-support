@@ -6584,3 +6584,180 @@ msgstr "Vermeiden vun en nich nötigGPU- Suchen bi dat Öffnen vun den Bildschir
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "De Mikrofon-Ansluss is in’n Anfang vun’t Audiosignal insett, üm de Audiosignalen to ännern."
+
+msgid "Last system update"
+msgstr "Letzte Systemaktualiseeren"
+
+msgid "Result not verified."
+msgstr "Dat Resultat is nich verifizeert worrn."
+
+msgid "Installing updates"
+msgstr "Updates warrt installeert"
+
+msgid "Waiting for result"
+msgstr "Wart op Resultat"
+
+msgid "Update failed"
+msgstr "Updaten is fehlschlagen"
+
+msgid "Touch keyboard demo"
+msgstr "Bildschirmtastatur (Demo)"
+
+msgid "Update time demo"
+msgstr "Update-Duer (Demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Websteed vun’n Vereen (hoochdüütsch)"
+
+msgid "Example device"
+msgstr "Websteed vun de Gemeen"
+
+msgid "Other"
+msgstr "Anner"
+
+msgid "Simulation"
+msgstr "Simulatschoon"
+
+msgid "Starting Fedora"
+msgstr "Websteed vun Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tipp op Tasten, wenn Du de Anornen utproberen wullt. Giff nie en echt Passwoort in."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Dordör warrt de Temperatur nich överhitt."
+
+msgid "About 2 minutes remaining"
+msgstr "Dat duert ruchweg 2 Minuuten."
+
+msgid "Let the device cool down before restarting."
+msgstr "Dat Rebeet warrt eerst na’n Tweten Weltkrieg utboot."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "De Demo zählt blots Tippen. Se kann de Plattform nich opslöteln."
+
+msgid "Clear all taps"
+msgstr "All Tastenangriepen löschen"
+
+msgid "Space key"
+msgstr "Leerzeichen"
+
+msgid "Remove one tap"
+msgstr "De letzte Tastendruck löschen"
+
+msgid "Finish and reset the demo"
+msgstr "Demo beenden un torüchsetten"
+
+msgid "Do not switch off your device"
+msgstr "Dat Gerät nich utsetten"
+
+msgid "Slot A"
+msgstr "Boot-Slot A"
+
+msgid "Check the update log."
+msgstr "Seet is de Oort Stood."
+
+msgid "Simple"
+msgstr "Eenfach"
+
+msgid "Informative"
+msgstr "Informatschoon"
+
+msgid "Technical"
+msgstr "Technisch"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Akzentfarv"
+
+msgid "Teal"
+msgstr "Türkis"
+
+msgid "Violet"
+msgstr "Violett"
+
+msgid "Progress"
+msgstr "Fortschritt"
+
+msgid "Line"
+msgstr "Lien"
+
+msgid "Dots"
+msgstr "Punkte"
+
+msgid "Allow motion"
+msgstr "Animatschonen"
+
+msgid "Fade between screens"
+msgstr "Övergang tüschen Bildschirms utblennen"
+
+msgid "Large text"
+msgstr "Grote Text"
+
+msgid "High contrast"
+msgstr "Hogen Kontrast"
+
+msgid "Stage names"
+msgstr "List vun de Naams"
+
+msgid "Progress percentage"
+msgstr "Proportschoon"
+
+msgid "Kernel version"
+msgstr "Kernel-Version"
+
+msgid "Boot slot"
+msgstr "Boot-Slot"
+
+msgid "Error hints"
+msgstr "Fehlermeldungen"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Disse Instellen gellt för dat ganze System. Bi’n fröhen Start warrt dat nächste Boot-Abbild bruukt, dat mit disse Instellungen boot worrn is. Bi dat Speeln blievt de beiden Boot-Slots unverännert."
+
+msgid "Startup screen settings saved."
+msgstr "De Sitt vun de Verwalten is in Skövde."
+
+msgid "Could not verify the saved settings."
+msgstr "Kann de gespeicherten Instellungen nich överprüfen."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Nur Vörschau. De Startinstellungen sünd nich togänglich."
+
+msgid "Restart requested."
+msgstr "Johrhunnert grünnt worrn."
+
+msgid "Request cancelled or refused."
+msgstr "De Andrag is aver aflehnt worrn."
+
+msgid "Save startup screen"
+msgstr "Startbildschirm-Einstellungen speichern"
+
+msgid "Restart into Recovery…"
+msgstr "Start in’n Wiederherstellen-Modus…"
+
+msgid "Restart into Fastboot…"
+msgstr "Websteed vun Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "In’n Wiederherstellensmodus wedder opstarten?"
+
+msgid "Restart into Fastboot?"
+msgstr "In’n Fastboot-Modus wedder starten?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Speel de Arbeit af, vördat du wedder anfangst. De nich speelt Ännern gaht verloren."
+
+msgid "Restart now"
+msgstr "Jetzt wedder opnehmen"
+
+msgid "Startup screen"
+msgstr "Startbildschirm"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Dat weer de letzte Film, de in’t Studio dreiht worrn is."

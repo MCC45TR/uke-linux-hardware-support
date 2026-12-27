@@ -8055,3 +8055,180 @@ msgstr "Evitați o căutare inutilă a GPU-ului la deschiderea controlerului de 
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Microfonul de pornire citește atunci când începe înregistrarea, reducând avertismentele audio în timpul descoperirii dispozitivului."
+
+msgid "Last system update"
+msgstr "Ultima actualizare de sistem"
+
+msgid "Result not verified."
+msgstr "Rezultatul nu a fost verificat."
+
+msgid "Installing updates"
+msgstr "Instalarea actualizărilor"
+
+msgid "Waiting for result"
+msgstr "În așteptare pentru rezultat"
+
+msgid "Update failed"
+msgstr "Actualizarea a eșuat"
+
+msgid "Touch keyboard demo"
+msgstr "Tastatură pe ecran (demo)"
+
+msgid "Update time demo"
+msgstr "Durata actualizării (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Oprire din cauza supraîncălzirii (demo)"
+
+msgid "Example device"
+msgstr "Exemplu de dispozitiv"
+
+msgid "Other"
+msgstr "Altele"
+
+msgid "Simulation"
+msgstr "Simulare"
+
+msgid "Starting Fedora"
+msgstr "Pornirea sistemului Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Apăsați orice tastă pentru a încerca aspectul. Nu introduceți niciodată o parolă reală."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Oprirea pentru a preveni supraîncălzirea"
+
+msgid "About 2 minutes remaining"
+msgstr "Aproximativ 2 de minute rămase"
+
+msgid "Let the device cool down before restarting."
+msgstr "Lăsaţi dispozitivul să se răcească înainte de repornire."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo-ul numără doar atingeri, nu poate debloca discul."
+
+msgid "Clear all taps"
+msgstr "Golirea tuturor apăsărilor de taste"
+
+msgid "Space key"
+msgstr "Tasta de spațiu"
+
+msgid "Remove one tap"
+msgstr "Ștergerea ultimei apăsări de tastă"
+
+msgid "Finish and reset the demo"
+msgstr "Terminați și resetați demo-ul"
+
+msgid "Do not switch off your device"
+msgstr "Nu opriţi dispozitivul"
+
+msgid "Slot A"
+msgstr "Slot pentru portbagaj A"
+
+msgid "Check the update log."
+msgstr "Verificaţi jurnalul de actualizare."
+
+msgid "Simple"
+msgstr "Simplu"
+
+msgid "Informative"
+msgstr "Informații"
+
+msgid "Technical"
+msgstr "Tehnică"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Culoare de accent"
+
+msgid "Teal"
+msgstr "Turcoaz"
+
+msgid "Violet"
+msgstr "Violet"
+
+msgid "Progress"
+msgstr "Progresul"
+
+msgid "Line"
+msgstr "Linie"
+
+msgid "Dots"
+msgstr "Puncte"
+
+msgid "Allow motion"
+msgstr "Permiteţi animaţiile"
+
+msgid "Fade between screens"
+msgstr "Tranziția de estompare între ecrane"
+
+msgid "Large text"
+msgstr "Text de dimensiuni mari"
+
+msgid "High contrast"
+msgstr "Nivel ridicat de contrast"
+
+msgid "Stage names"
+msgstr "Numele etapelor"
+
+msgid "Progress percentage"
+msgstr "Procentul de progres"
+
+msgid "Kernel version"
+msgstr "Versiunea de kernel"
+
+msgid "Boot slot"
+msgstr "Slot pentru boot"
+
+msgid "Error hints"
+msgstr "Mesaje de eroare"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Aceste setări se aplică la nivelul întregului sistem. Pornirea timpurie utilizează următoarea imagine de boot creată cu aceste setări. Salvarea lasă neatinse ambele sloturi de boot."
+
+msgid "Startup screen settings saved."
+msgstr "Setările ecranului de pornire salvate."
+
+msgid "Could not verify the saved settings."
+msgstr "Nu s-au putut verifica setările salvate."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Doar previzualizare. Setările de pornire nu sunt disponibile."
+
+msgid "Restart requested."
+msgstr "A fost solicitată repornirea."
+
+msgid "Request cancelled or refused."
+msgstr "Cererea a fost anulată sau refuzată."
+
+msgid "Save startup screen"
+msgstr "Salvarea setărilor ecranului de pornire"
+
+msgid "Restart into Recovery…"
+msgstr "Reporniți în modul de recuperare…"
+
+msgid "Restart into Fastboot…"
+msgstr "Reporniți în modul Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Reporniți în modul de recuperare?"
+
+msgid "Restart into Fastboot?"
+msgstr "Reporniți în modul Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Salvați-vă munca înainte de a reporni. Modificările nesalvate vor fi pierdute."
+
+msgid "Restart now"
+msgstr "Reporniți acum"
+
+msgid "Startup screen"
+msgstr "Ecran de pornire"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Previzualizați ecranul de pornire și revizuiți ultima actualizare."

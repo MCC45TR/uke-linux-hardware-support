@@ -8047,3 +8047,180 @@ msgstr "Vältige ekraanikontrolleri avamisel tarbetut GPU otsingut."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Mikrofoni alustamine loeb salvestamise alguses, vähendades seadme tuvastamise ajal helihoiatusi."
+
+msgid "Last system update"
+msgstr "Viimane süsteemiuuendus"
+
+msgid "Result not verified."
+msgstr "Tulemus ei ole kinnitatud."
+
+msgid "Installing updates"
+msgstr "Värskenduste installimine"
+
+msgid "Waiting for result"
+msgstr "Tulemuse ootamine"
+
+msgid "Update failed"
+msgstr "Uuendamine nurjus"
+
+msgid "Touch keyboard demo"
+msgstr "Ekraaniklaviatuur (demo)"
+
+msgid "Update time demo"
+msgstr "Värskenduse kestus (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Shutdown ülekuumenemise tõttu (demo)"
+
+msgid "Example device"
+msgstr "Näide seadmest"
+
+msgid "Other"
+msgstr "Muu"
+
+msgid "Simulation"
+msgstr "Simulatsioon"
+
+msgid "Starting Fedora"
+msgstr "Fedora käivitamine"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Paigutuse proovimiseks puudutage mis tahes klahvi. Ärge kunagi sisestage tõelist parooli."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Väljalülitamine ülekuumenemise vältimiseks"
+
+msgid "About 2 minutes remaining"
+msgstr "Umbes 2 minutit jäänud"
+
+msgid "Let the device cool down before restarting."
+msgstr "Laske seadmel enne taaskäivitamist jahtuda."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo loeb ainult kraanid. See ei saa avada ketas."
+
+msgid "Clear all taps"
+msgstr "Tühjenda kõik klahvivajutused"
+
+msgid "Space key"
+msgstr "Tühikuklahv"
+
+msgid "Remove one tap"
+msgstr "Kustuta viimane klahvivajutus"
+
+msgid "Finish and reset the demo"
+msgstr "Demo lõpetamine ja lähtestamine"
+
+msgid "Do not switch off your device"
+msgstr "Ärge lülitage seadet välja"
+
+msgid "Slot A"
+msgstr "Laadimispesa A"
+
+msgid "Check the update log."
+msgstr "Kontrollige värskenduslogi."
+
+msgid "Simple"
+msgstr "Lihtne"
+
+msgid "Informative"
+msgstr "Informatsioon"
+
+msgid "Technical"
+msgstr "Tehniline"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Aksentvärv"
+
+msgid "Teal"
+msgstr "Türkiissinine"
+
+msgid "Violet"
+msgstr "Lilla"
+
+msgid "Progress"
+msgstr "Edusammud"
+
+msgid "Line"
+msgstr "Rida"
+
+msgid "Dots"
+msgstr "Punktid"
+
+msgid "Allow motion"
+msgstr "Animatsioonide lubamine"
+
+msgid "Fade between screens"
+msgstr "Fade üleminek ekraanide vahel"
+
+msgid "Large text"
+msgstr "Suur tekst"
+
+msgid "High contrast"
+msgstr "Suure kontrastsusega"
+
+msgid "Stage names"
+msgstr "Etappide nimed"
+
+msgid "Progress percentage"
+msgstr "Edusammude protsent"
+
+msgid "Kernel version"
+msgstr "kerneli versioon"
+
+msgid "Boot slot"
+msgstr "Alglaadimispesa"
+
+msgid "Error hints"
+msgstr "Veateated"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Need seaded kehtivad kogu süsteemi kohta. Varajane käivitamine kasutab järgmist nende seadetega loodud alglaadimistõendit. Salvestamine jätab mõlemad alglaadimispesad puutumata."
+
+msgid "Startup screen settings saved."
+msgstr "Käivitusekraani seaded salvestatud."
+
+msgid "Could not verify the saved settings."
+msgstr "Salvestatud sätteid ei õnnestunud kontrollida."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Ainult eelvaade. Käivitussätted pole saadaval."
+
+msgid "Restart requested."
+msgstr "Taaskäivitamine nõutud."
+
+msgid "Request cancelled or refused."
+msgstr "Taotlus tühistatud või tagasi lükatud."
+
+msgid "Save startup screen"
+msgstr "Käivituskuva seadete salvestamine"
+
+msgid "Restart into Recovery…"
+msgstr "Taaskäivitage taasterežiimis…"
+
+msgid "Restart into Fastboot…"
+msgstr "Taaskäivitage Fastboot režiimis…"
+
+msgid "Restart into Recovery?"
+msgstr "Taaskäivitada taasterežiimis?"
+
+msgid "Restart into Fastboot?"
+msgstr "Taaskäivitage Fastboot režiimis?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Salvesta oma töö enne taaskäivitamist. Salvestamata muudatused lähevad kaotsi."
+
+msgid "Restart now"
+msgstr "Taaskäivita nüüd"
+
+msgid "Startup screen"
+msgstr "Käivitusekraan"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Vaadake käivitusekraani eelvaadet ja vaadake üle viimane värskendus."

@@ -8030,3 +8030,180 @@ msgstr "Vyhnite sa zbytočnému vyhľadávaniu GPU pri otvorení ovládača disp
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Mikrofón sa spustí pri začatí nahrávania, čím sa znížia zvukové upozornenia počas zisťovania zariadenia."
+
+msgid "Last system update"
+msgstr "Posledná aktualizácia systému"
+
+msgid "Result not verified."
+msgstr "Výsledok nebol overený."
+
+msgid "Installing updates"
+msgstr "Inštalácia aktualizácií"
+
+msgid "Waiting for result"
+msgstr "Čakanie na výsledok"
+
+msgid "Update failed"
+msgstr "Aktualizácia zlyhala"
+
+msgid "Touch keyboard demo"
+msgstr "Klávesnica na obrazovke (demo)"
+
+msgid "Update time demo"
+msgstr "Trvanie aktualizácie (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Vypnutie v dôsledku prehriatia (demo)"
+
+msgid "Example device"
+msgstr "Príklad zariadenia"
+
+msgid "Other"
+msgstr "Ostatné"
+
+msgid "Simulation"
+msgstr "Simulácia"
+
+msgid "Starting Fedora"
+msgstr "Spúšťanie Fedory"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Klepnutím na ľubovoľné klávesy vyskúšajte rozloženie. Nikdy nezadávajte skutočné heslo."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Vypnutie, aby sa zabránilo prehriatiu"
+
+msgid "About 2 minutes remaining"
+msgstr "Zostáva približne 2 minút"
+
+msgid "Let the device cool down before restarting."
+msgstr "Pred reštartovaním nechajte zariadenie vychladnúť."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo len počíta kohútiky. To nemôže odomknúť disk."
+
+msgid "Clear all taps"
+msgstr "Vymazanie všetkých stlačení klávesov"
+
+msgid "Space key"
+msgstr "Medzerník"
+
+msgid "Remove one tap"
+msgstr "Vymazanie posledného stlačenia klávesu"
+
+msgid "Finish and reset the demo"
+msgstr "Dokončenie a resetovanie ukážky"
+
+msgid "Do not switch off your device"
+msgstr "Nevypínajte zariadenie"
+
+msgid "Slot A"
+msgstr "Boot slot A"
+
+msgid "Check the update log."
+msgstr "Skontrolujte protokol aktualizácie."
+
+msgid "Simple"
+msgstr "Jednoduché"
+
+msgid "Informative"
+msgstr "Informatívne"
+
+msgid "Technical"
+msgstr "Technické"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Farba akcentu"
+
+msgid "Teal"
+msgstr "Tyrkysová"
+
+msgid "Violet"
+msgstr "Fialová"
+
+msgid "Progress"
+msgstr "Pokrok"
+
+msgid "Line"
+msgstr "Riadok"
+
+msgid "Dots"
+msgstr "Bodky"
+
+msgid "Allow motion"
+msgstr "Povoliť animácie"
+
+msgid "Fade between screens"
+msgstr "Fade prechod medzi obrazovkami"
+
+msgid "Large text"
+msgstr "Veľký text"
+
+msgid "High contrast"
+msgstr "Vysoký kontrast"
+
+msgid "Stage names"
+msgstr "Názvy etáp"
+
+msgid "Progress percentage"
+msgstr "Percentuálny podiel pokroku"
+
+msgid "Kernel version"
+msgstr "Verzia jadra"
+
+msgid "Boot slot"
+msgstr "Zavádzací slot"
+
+msgid "Error hints"
+msgstr "Chybové hlásenia"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Tieto nastavenia platia pre celý systém. V úvodnej fáze spúšťania sa použije nasledujúci spúšťací obraz vytvorený s týmito nastaveniami. Uloženie nezmení ani jeden z dvoch spúšťacích slotov."
+
+msgid "Startup screen settings saved."
+msgstr "Nastavenia spúšťacej obrazovky uložené."
+
+msgid "Could not verify the saved settings."
+msgstr "Uložené nastavenia sa nepodarilo overiť."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Iba ukážka. Nastavenia spustenia nie sú k dispozícii."
+
+msgid "Restart requested."
+msgstr "Požadované reštartovanie."
+
+msgid "Request cancelled or refused."
+msgstr "Žiadosť bola zrušená alebo zamietnutá."
+
+msgid "Save startup screen"
+msgstr "Uloženie nastavení spúšťacej obrazovky"
+
+msgid "Restart into Recovery…"
+msgstr "Reštartujte v režime zotavovania…"
+
+msgid "Restart into Fastboot…"
+msgstr "Reštartujte v režime Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Reštartovať v režime obnovy?"
+
+msgid "Restart into Fastboot?"
+msgstr "Reštartovať v režime Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Pred reštartovaním uložte svoju prácu. Neuložené zmeny sa stratia."
+
+msgid "Restart now"
+msgstr "Reštartovať teraz"
+
+msgid "Startup screen"
+msgstr "Úvodná obrazovka"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Zobrazte ukážku spúšťacej obrazovky a skontrolujte poslednú aktualizáciu."

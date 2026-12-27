@@ -8022,3 +8022,180 @@ msgstr "از یک جستجوی بی‌نظیر GPU هنگام باز کردن ک
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "میکروفون شروع به خواندن هنگام شروع ضبط می‌کند، که هشدارهای صوتی را در طول کشف دستگاه کاهش می‌دهد."
+
+msgid "Last system update"
+msgstr "آخرین به‌روزرسانی سیستم"
+
+msgid "Result not verified."
+msgstr "این نتیجه هنوز تأیید نشده‌است."
+
+msgid "Installing updates"
+msgstr "نصب به‌روزرسانی‌ها"
+
+msgid "Waiting for result"
+msgstr "منتظر نتیجه"
+
+msgid "Update failed"
+msgstr "به‌روزرسانی شکست خورد"
+
+msgid "Touch keyboard demo"
+msgstr "صفحه کلید روی صفحه نمایش (نمایش)"
+
+msgid "Update time demo"
+msgstr "مدت به‌روزرسانی) نمایشی ("
+
+msgid "Thermal shutdown demo"
+msgstr "خاموشی به دلیل بیش از حد گرم شدن (نمایش)"
+
+msgid "Example device"
+msgstr "دستگاه نمونه"
+
+msgid "Other"
+msgstr "دیگر"
+
+msgid "Simulation"
+msgstr "شبیه‌سازی"
+
+msgid "Starting Fedora"
+msgstr "راه‌اندازی فدرو"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "برای امتحان طرح‌بندی ، هر کلیدی را فشار دهید. هرگز یک گذرواژه واقعی وارد نکنید."
+
+msgid "Shutting down to prevent overheating"
+msgstr "برای جلوگیری از گرم شدن بیش از حد خاموش می‌شود"
+
+msgid "About 2 minutes remaining"
+msgstr "حدود 2 دقيقه باقي مونده"
+
+msgid "Let the device cool down before restarting."
+msgstr "اجازه دهید دستگاه قبل از شروع مجدد خنک شود."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "نمایش فقط فشارها را شمارش می‌کند. نمی‌تواند قفل دیسک را باز کند."
+
+msgid "Clear all taps"
+msgstr "پاک کردن همۀ فشارهای کلید"
+
+msgid "Space key"
+msgstr "کلید فضایی"
+
+msgid "Remove one tap"
+msgstr "حذف آخرین فشار کلید"
+
+msgid "Finish and reset the demo"
+msgstr "پایان دادن و بازنشانی نمایش"
+
+msgid "Do not switch off your device"
+msgstr "دستگاه خود را خاموش نکنید"
+
+msgid "Slot A"
+msgstr "شکاف راه‌اندازی A"
+
+msgid "Check the update log."
+msgstr "ثبت به‌روزرسانی را بررسی کنید."
+
+msgid "Simple"
+msgstr "ساده"
+
+msgid "Informative"
+msgstr "اطلاعات"
+
+msgid "Technical"
+msgstr "فنی"
+
+msgid "Logo"
+msgstr "علامت تجاری"
+
+msgid "Accent"
+msgstr "رنگ تاکید"
+
+msgid "Teal"
+msgstr "فیروزه‌ای"
+
+msgid "Violet"
+msgstr "ارغوانی"
+
+msgid "Progress"
+msgstr "پیشرفت"
+
+msgid "Line"
+msgstr "خط"
+
+msgid "Dots"
+msgstr "نقطه"
+
+msgid "Allow motion"
+msgstr "اجازه پویانمایی"
+
+msgid "Fade between screens"
+msgstr "ناپدید شدن انتقال بین پرده‌ها"
+
+msgid "Large text"
+msgstr "متن بزرگ"
+
+msgid "High contrast"
+msgstr "تضاد بالا"
+
+msgid "Stage names"
+msgstr "نام‌های مراحل"
+
+msgid "Progress percentage"
+msgstr "درصد پیشرفت"
+
+msgid "Kernel version"
+msgstr "نسخه هسته"
+
+msgid "Boot slot"
+msgstr "شکاف راه‌اندازی"
+
+msgid "Error hints"
+msgstr "پیامهای خطا"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "این تنظیمات در سراسر سیستم اعمال می‌شوند. راه‌اندازی زودهنگام از تصویر راه‌انداز بعدی که با این تنظیمها ساخته شده استفاده می‌کند. ذخیره هر دو شکاف راه‌اندازي را بدون دستکاری باقی می‌گذارد."
+
+msgid "Startup screen settings saved."
+msgstr "تنظیمات صفحه آغاز ذخیره شد."
+
+msgid "Could not verify the saved settings."
+msgstr "نتوانست تنظیمات ذخیره‌شده را تأیید کند."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "فقط پیش‌نمایش. تنظیمات راه‌اندازی در دسترس نیست."
+
+msgid "Restart requested."
+msgstr "درخواست بازآغازی شد."
+
+msgid "Request cancelled or refused."
+msgstr "درخواست لغو یا رد شد."
+
+msgid "Save startup screen"
+msgstr "ذخیرۀ تنظیمات صفحه‌آغاز"
+
+msgid "Restart into Recovery…"
+msgstr "بازآغاز در حالت بازیابی…"
+
+msgid "Restart into Fastboot…"
+msgstr "بازآغاز در حالت Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "در حالت بازیابی دوباره راه‌اندازی شود؟"
+
+msgid "Restart into Fastboot?"
+msgstr "بازآغازی در حالت Fastboot؟"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "قبل از شروع مجدد ، کار خود را ذخیره کنید. تغییرات ذخیره‌شده از بین می‌روند."
+
+msgid "Restart now"
+msgstr "حالا دوباره شروع کن"
+
+msgid "Startup screen"
+msgstr "پرده آغاز"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "پیش‌نمایش صفحهٔ آغاز و بررسی آخرین به‌روزرسانی."

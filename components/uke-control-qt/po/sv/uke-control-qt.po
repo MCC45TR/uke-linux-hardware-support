@@ -8047,3 +8047,180 @@ msgstr "Undvik en onödig GPU-sökning när du öppnar bildskärmskontrollen."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Startmikrofon läser när inspelningen börjar, vilket minskar ljudvarningar under enhetsidentifiering."
+
+msgid "Last system update"
+msgstr "Senaste systemuppdateringen"
+
+msgid "Result not verified."
+msgstr "Resultatet har inte verifierats."
+
+msgid "Installing updates"
+msgstr "Installera uppdateringar"
+
+msgid "Waiting for result"
+msgstr "Väntar på resultat"
+
+msgid "Update failed"
+msgstr "Uppdateringen misslyckades"
+
+msgid "Touch keyboard demo"
+msgstr "Skärmtangentbord (demo)"
+
+msgid "Update time demo"
+msgstr "Uppdateringslängd (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Avstängning på grund av överhettning (demo)"
+
+msgid "Example device"
+msgstr "Exempel på enhet"
+
+msgid "Other"
+msgstr "Övrigt"
+
+msgid "Simulation"
+msgstr "Simulering"
+
+msgid "Starting Fedora"
+msgstr "Starta upp Fedora"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tryck på valfri tangent för att prova layouten. Ange aldrig ett riktigt lösenord."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Avstängning för att förhindra överhettning"
+
+msgid "About 2 minutes remaining"
+msgstr "Cirka 2 minuter kvar"
+
+msgid "Let the device cool down before restarting."
+msgstr "Låt enheten svalna innan du startar om den."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demon räknar bara tryckningar, den kan inte låsa upp skivan."
+
+msgid "Clear all taps"
+msgstr "Rensa alla tangenttryckningar"
+
+msgid "Space key"
+msgstr "Mellanslagstangenten"
+
+msgid "Remove one tap"
+msgstr "Radera den senaste tangenttryckningen"
+
+msgid "Finish and reset the demo"
+msgstr "Avsluta och återställ demo"
+
+msgid "Do not switch off your device"
+msgstr "Stäng inte av enheten"
+
+msgid "Slot A"
+msgstr "Förarplats A"
+
+msgid "Check the update log."
+msgstr "Kontrollera uppdateringsloggen."
+
+msgid "Simple"
+msgstr "Enkel"
+
+msgid "Informative"
+msgstr "Vägledande"
+
+msgid "Technical"
+msgstr "Teknisk"
+
+msgid "Logo"
+msgstr "Logotyp"
+
+msgid "Accent"
+msgstr "Accentfärg"
+
+msgid "Teal"
+msgstr "Turkos"
+
+msgid "Violet"
+msgstr "Violett"
+
+msgid "Progress"
+msgstr "Framsteg"
+
+msgid "Line"
+msgstr "Linje"
+
+msgid "Dots"
+msgstr "Punkter"
+
+msgid "Allow motion"
+msgstr "Tillåt animeringar"
+
+msgid "Fade between screens"
+msgstr "Tona övergång mellan skärmar"
+
+msgid "Large text"
+msgstr "Stor text storlek"
+
+msgid "High contrast"
+msgstr "Hög kontrast"
+
+msgid "Stage names"
+msgstr "Namn på stegen"
+
+msgid "Progress percentage"
+msgstr "Framsteg i procent"
+
+msgid "Kernel version"
+msgstr "Kärnversion"
+
+msgid "Boot slot"
+msgstr "Uppstartsplats"
+
+msgid "Error hints"
+msgstr "Felmeddelanden och felsökning"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Dessa inställningar gäller för hela systemet. Vid tidig start används nästa startavbildning som skapats med dessa inställningarna. Om du sparar lämnas båda startplatserna orörda."
+
+msgid "Startup screen settings saved."
+msgstr "Startskärmsinställningar sparas."
+
+msgid "Could not verify the saved settings."
+msgstr "Kunde inte verifiera de sparade inställningarna."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Endast förhandsgranskning. Startinställningar är inte tillgängliga."
+
+msgid "Restart requested."
+msgstr "Omstart begärs."
+
+msgid "Request cancelled or refused."
+msgstr "Begäran avbruten eller avvisad."
+
+msgid "Save startup screen"
+msgstr "Spara inställningar för startskärmen"
+
+msgid "Restart into Recovery…"
+msgstr "Starta om i återställningsläge…"
+
+msgid "Restart into Fastboot…"
+msgstr "Starta om i Fastboot-läge…"
+
+msgid "Restart into Recovery?"
+msgstr "Starta om i återställningsläge?"
+
+msgid "Restart into Fastboot?"
+msgstr "Starta om i Fastboot-läge?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Spara ditt arbete innan du startar om. Osparade ändringar kommer att gå förlorade."
+
+msgid "Restart now"
+msgstr "Starta om nu"
+
+msgid "Startup screen"
+msgstr "Startskärmen"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Förhandsgranska startskärmen och granska den senaste uppdateringen."

@@ -7951,3 +7951,180 @@ msgstr "หลีกเลี่ยงการค้นหา GPU ที่ไ�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "เริ่มอ่านจากไมโครโฟนเมื่อเริ่มบันทึก ลดการเตือนเสียงระหว่างการค้นหาอุปกรณ์"
+
+msgid "Last system update"
+msgstr "ปรับปรุงระบบครั้งสุดท้าย"
+
+msgid "Result not verified."
+msgstr "ผลลัพธ์ยังไม่ได้ตรวจสอบ"
+
+msgid "Installing updates"
+msgstr "กำลังติดตั้งการอัปเดต"
+
+msgid "Waiting for result"
+msgstr "รอผลลัพธ์"
+
+msgid "Update failed"
+msgstr "การปรับปรุงล้มเหลว"
+
+msgid "Touch keyboard demo"
+msgstr "แป้นพิมพ์บนจอภาพ (ทดลอง)"
+
+msgid "Update time demo"
+msgstr "ระยะเวลาของการปรับปรุง (ตัวอย่าง)"
+
+msgid "Thermal shutdown demo"
+msgstr "ปิดเครื่องเพราะความร้อนเกินไป (ตัวอย่าง)"
+
+msgid "Example device"
+msgstr "ตัวอย่างอุปกรณ์"
+
+msgid "Other"
+msgstr "อื่น ๆ"
+
+msgid "Simulation"
+msgstr "การจำลอง"
+
+msgid "Starting Fedora"
+msgstr "เริ่มการทำงาน Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "กดปุ่มใด ๆ ก็ได้ เพื่อทดสอบการจัดวาง อย่าป้อนรหัสผ่านจริง ๆ"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ปิดเครื่องเพื่อป้องกันความร้อนเกินไป"
+
+msgid "About 2 minutes remaining"
+msgstr "เหลือเวลาอีก 2 นาที"
+
+msgid "Let the device cool down before restarting."
+msgstr "ปล่อยให้อุปกรณ์เย็นก่อนที่จะเริ่มใหม่"
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "ตัวอย่างนี้นับเพียงการคลิกเท่านั้น มันไม่สามารถปลดล็อคดิสก์ได้"
+
+msgid "Clear all taps"
+msgstr "ลบการกดปุ่มทั้งหมด"
+
+msgid "Space key"
+msgstr "ปุ่มสเปซ"
+
+msgid "Remove one tap"
+msgstr "ลบการกดปุ่มครั้งสุดท้าย"
+
+msgid "Finish and reset the demo"
+msgstr "เสร็จสมบูรณ์และตั้งค่าตัวอย่างใหม่"
+
+msgid "Do not switch off your device"
+msgstr "อย่าปิดเครื่องของคุณ"
+
+msgid "Slot A"
+msgstr "ช่องบูต A"
+
+msgid "Check the update log."
+msgstr "ตรวจสอบบันทึกการอัปเดต"
+
+msgid "Simple"
+msgstr "ง่าย"
+
+msgid "Informative"
+msgstr "ข้อมูล"
+
+msgid "Technical"
+msgstr "เทคนิค"
+
+msgid "Logo"
+msgstr "โลโก้"
+
+msgid "Accent"
+msgstr "สีที่เน้น"
+
+msgid "Teal"
+msgstr "สีเขียวอมฟ้า"
+
+msgid "Violet"
+msgstr "สีชมพู"
+
+msgid "Progress"
+msgstr "ความคืบหน้า"
+
+msgid "Line"
+msgstr "เส้น"
+
+msgid "Dots"
+msgstr "จุด"
+
+msgid "Allow motion"
+msgstr "อนุญาตการเคลื่อนไหว"
+
+msgid "Fade between screens"
+msgstr "ลดระดับการเปลี่ยนแปลงระหว่างจอภาพ"
+
+msgid "Large text"
+msgstr "ข้อความขนาดใหญ่"
+
+msgid "High contrast"
+msgstr "ความแตกต่างสูง"
+
+msgid "Stage names"
+msgstr "ชื่อของระดับ"
+
+msgid "Progress percentage"
+msgstr "ความคืบหน้าเปอร์เซ็นต์"
+
+msgid "Kernel version"
+msgstr "รุ่นของเคอร์เนล"
+
+msgid "Boot slot"
+msgstr "ช่องบูต"
+
+msgid "Error hints"
+msgstr "ข้อความข้อผิดพลาด"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "การตั้งค่าเหล่านี้จะใช้กับระบบทั้งหมด การเริ่มต้นก่อนเวลาจะใช้อิมเมจบูตครั้งต่อไปที่สร้างขึ้นด้วยการตั้งค่านี้ การบันทึกจะปล่อยให้ช่องบูททั้งสองช่องไม่ถูกกระทบ"
+
+msgid "Startup screen settings saved."
+msgstr "บันทึกการตั้งค่าหน้าจอเริ่มงาน"
+
+msgid "Could not verify the saved settings."
+msgstr "ไม่สามารถตรวจสอบการตั้งค่าที่บันทึกไว้ได้"
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "แสดงตัวอย่างเท่านั้น ไม่สามารถใช้การตั้งค่าการเริ่มงานได้"
+
+msgid "Restart requested."
+msgstr "ขอให้เริ่มใหม่"
+
+msgid "Request cancelled or refused."
+msgstr "การร้องขอถูกยกเลิกหรือปฏิเสธ"
+
+msgid "Save startup screen"
+msgstr "บันทึกการตั้งค่าหน้าจอเริ่มงาน"
+
+msgid "Restart into Recovery…"
+msgstr "เริ่มใหม่ในโหมดฟื้นฟูข้อมูล…"
+
+msgid "Restart into Fastboot…"
+msgstr "เริ่มใหม่ในโหมด Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "เริ่มใหม่ในโหมดฟื้นฟูหรือไม่?"
+
+msgid "Restart into Fastboot?"
+msgstr "เริ่มใหม่ในโหมด Fastboot หรือไม่?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "โปรดบันทึกผลงานของคุณก่อนที่จะเริ่มใหม่ การเปลี่ยนแปลงที่ยังไม่ได้บันทักจะถูกลบออก"
+
+msgid "Restart now"
+msgstr "เริ่มใหม่ตอนนี้"
+
+msgid "Startup screen"
+msgstr "หน้าจอเริ่มงาน"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "แสดงตัวอย่างหน้าจอเริ่มการทำงาน และตรวจสอบการปรับปรุงล่าสุด"

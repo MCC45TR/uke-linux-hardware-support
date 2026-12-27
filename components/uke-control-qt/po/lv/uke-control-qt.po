@@ -8055,3 +8055,180 @@ msgstr "Izvairieties no nevajadzīgas GPU meklēšanas, atverot displeja kontrol
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Start mikrofons lasa, kad sākas ierakstīšana, samazinot audio brīdinājumus ierīces atklāšanas laikā."
+
+msgid "Last system update"
+msgstr "Pēdējais sistēmas atjauninājums"
+
+msgid "Result not verified."
+msgstr "Rezultāts nav pārbaudīts."
+
+msgid "Installing updates"
+msgstr "Atjauninājumu instalēšana"
+
+msgid "Waiting for result"
+msgstr "Gaida rezultātu"
+
+msgid "Update failed"
+msgstr "Atjaunināšana neizdevās"
+
+msgid "Touch keyboard demo"
+msgstr "Ekrāna tastatūra (demo)"
+
+msgid "Update time demo"
+msgstr "Atjaunināšanas ilgums (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Izslēgšana pārkaršanas dēļ (demo)"
+
+msgid "Example device"
+msgstr "Ierīces piemērs"
+
+msgid "Other"
+msgstr "Citi"
+
+msgid "Simulation"
+msgstr "Simulācija"
+
+msgid "Starting Fedora"
+msgstr "Fedora palaišana"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Pieskarieties jebkuram taustiņam, lai izmēģinātu izkārtojumu. Nekad neievadiet īstu paroli."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Izslēgšana, lai novērstu pārkaršanu"
+
+msgid "About 2 minutes remaining"
+msgstr "Atlikušas aptuveni 2 minūtes"
+
+msgid "Let the device cool down before restarting."
+msgstr "Pirms ierīces restartēšanas ļaujiet tai atdzist."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo tikai skaita pieskārienus. Tas nevar atbloķēt disku."
+
+msgid "Clear all taps"
+msgstr "Notīrīt visus taustiņus"
+
+msgid "Space key"
+msgstr "Atstarpes taustiņš"
+
+msgid "Remove one tap"
+msgstr "Dzēst pēdējo taustiņu"
+
+msgid "Finish and reset the demo"
+msgstr "Demo pabeigšana un atiestatīšana"
+
+msgid "Do not switch off your device"
+msgstr "Neizslēdziet ierīci"
+
+msgid "Slot A"
+msgstr "Boot slots A"
+
+msgid "Check the update log."
+msgstr "Pārbaudiet atjauninājumu žurnālu."
+
+msgid "Simple"
+msgstr "Vienkārši"
+
+msgid "Informative"
+msgstr "Informatīvs"
+
+msgid "Technical"
+msgstr "Tehniskais"
+
+msgid "Logo"
+msgstr "Logotips"
+
+msgid "Accent"
+msgstr "Akcenta krāsa"
+
+msgid "Teal"
+msgstr "Tirkīzs"
+
+msgid "Violet"
+msgstr "Violeta"
+
+msgid "Progress"
+msgstr "Progress"
+
+msgid "Line"
+msgstr "Līnija"
+
+msgid "Dots"
+msgstr "Punkti"
+
+msgid "Allow motion"
+msgstr "Atļaut animācijas"
+
+msgid "Fade between screens"
+msgstr "Fade pāreja starp ekrāniem"
+
+msgid "Large text"
+msgstr "Liels teksts"
+
+msgid "High contrast"
+msgstr "Augsts kontrasts"
+
+msgid "Stage names"
+msgstr "Posmu nosaukumi"
+
+msgid "Progress percentage"
+msgstr "Progress procentos"
+
+msgid "Kernel version"
+msgstr "Kodola versija"
+
+msgid "Boot slot"
+msgstr "Ielādēšanas slots"
+
+msgid "Error hints"
+msgstr "Kļūdu ziņojumi"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Šie iestatījumi attiecas uz visu sistēmu. Agrīna startēšana izmanto nākamo sāknēšanas attēlu, kas izveidots ar šiem iestatījumiem. Saglabājot, abas sāknētāja vietas paliek neskartas."
+
+msgid "Startup screen settings saved."
+msgstr "Sākuma ekrāna iestatījumi saglabāti."
+
+msgid "Could not verify the saved settings."
+msgstr "Nevar pārbaudīt saglabātos iestatījumus."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Tikai priekšskatījums. Startēšanas iestatījumi nav pieejami."
+
+msgid "Restart requested."
+msgstr "Restartēšana pieprasīta."
+
+msgid "Request cancelled or refused."
+msgstr "Pieprasījums atcelts vai noraidīts."
+
+msgid "Save startup screen"
+msgstr "Sākuma ekrāna iestatījumu saglabāšana"
+
+msgid "Restart into Recovery…"
+msgstr "Restartējiet atkopšanas režīmā…"
+
+msgid "Restart into Fastboot…"
+msgstr "Restartējiet Fastboot režīmā…"
+
+msgid "Restart into Recovery?"
+msgstr "Restartēt atkopšanas režīmā?"
+
+msgid "Restart into Fastboot?"
+msgstr "Restartēt Fastboot režīmā?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Pirms restartēšanas saglabājiet savu darbu. Nesaglabātās izmaiņas tiks zaudētas."
+
+msgid "Restart now"
+msgstr "Restartēt tagad"
+
+msgid "Startup screen"
+msgstr "Sākuma ekrāns"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Priekšskatīt startēšanas ekrānu un pārskatīt pēdējo atjauninājumu."

@@ -7989,3 +7989,180 @@ msgstr "Kerülje el a felesleges GPU-keresést a megjelenítő vezérlő megnyit
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "A mikrofon indítása a felvétel megkezdésekor olvas, csökkentve a hangjelzéseket az eszköz felfedezése során."
+
+msgid "Last system update"
+msgstr "Utolsó rendszerfrissítés"
+
+msgid "Result not verified."
+msgstr "Az eredményt nem ellenőrizték."
+
+msgid "Installing updates"
+msgstr "A frissítések telepítése"
+
+msgid "Waiting for result"
+msgstr "Eredményre várva"
+
+msgid "Update failed"
+msgstr "A frissítés nem sikerült"
+
+msgid "Touch keyboard demo"
+msgstr "Képernyőn megjelenő billentyűzet (demo)"
+
+msgid "Update time demo"
+msgstr "Frissítés időtartama (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Leállítás túlmelegedés miatt (demo)"
+
+msgid "Example device"
+msgstr "Példa eszközre"
+
+msgid "Other"
+msgstr "egyéb"
+
+msgid "Simulation"
+msgstr "Szimuláció"
+
+msgid "Starting Fedora"
+msgstr "A Fedora indítása"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Az elrendezés kipróbálásához koppintson bármelyik billentyűre. Soha ne írjon be valódi jelszót."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Leállítás a túlmelegedés megakadályozása érdekében"
+
+msgid "About 2 minutes remaining"
+msgstr "Körülbelül 2 perc maradt"
+
+msgid "Let the device cool down before restarting."
+msgstr "Az újraindítás előtt hagyja lehűlni a készüléket."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "A bemutató csak az érintéseket számolja. Nem tudja feloldani a lemezt."
+
+msgid "Clear all taps"
+msgstr "Az összes billentyűleütés törlése"
+
+msgid "Space key"
+msgstr "Szóköz billentyű"
+
+msgid "Remove one tap"
+msgstr "Az utolsó billentyűleütés törlése"
+
+msgid "Finish and reset the demo"
+msgstr "A demó befejezése és visszaállítása"
+
+msgid "Do not switch off your device"
+msgstr "Ne kapcsolja ki a készüléket"
+
+msgid "Slot A"
+msgstr "Boot foglalat A"
+
+msgid "Check the update log."
+msgstr "Ellenőrizze a frissítési naplót."
+
+msgid "Simple"
+msgstr "Egyszerű"
+
+msgid "Informative"
+msgstr "Tájékoztató"
+
+msgid "Technical"
+msgstr "Műszaki"
+
+msgid "Logo"
+msgstr "Logó"
+
+msgid "Accent"
+msgstr "Az akcentus színe"
+
+msgid "Teal"
+msgstr "Türkizkék"
+
+msgid "Violet"
+msgstr "Lila."
+
+msgid "Progress"
+msgstr "Előrehaladás"
+
+msgid "Line"
+msgstr "Vonal"
+
+msgid "Dots"
+msgstr "Pontok"
+
+msgid "Allow motion"
+msgstr "Animációk engedélyezése"
+
+msgid "Fade between screens"
+msgstr "A képernyők közötti átmenet elhalványítása"
+
+msgid "Large text"
+msgstr "Nagy méretű szöveg"
+
+msgid "High contrast"
+msgstr "Nagy kontrasztú kijelző"
+
+msgid "Stage names"
+msgstr "A szakaszok nevei"
+
+msgid "Progress percentage"
+msgstr "A haladás százalékos aránya"
+
+msgid "Kernel version"
+msgstr "A kernel verziója"
+
+msgid "Boot slot"
+msgstr "A rendszerindító nyílás"
+
+msgid "Error hints"
+msgstr "Hibaüzenetek megjelenítése"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ezek a beállítások az egész rendszerre érvényesek. Az indítás korai szakasza a következő, ezekkel a beállításokkal készült rendszerindító lemezképet használja. A mentés egyik indítóhelyet sem módosítja."
+
+msgid "Startup screen settings saved."
+msgstr "Indítási képernyő beállítások mentve."
+
+msgid "Could not verify the saved settings."
+msgstr "Nem sikerült ellenőrizni a mentett beállításokat."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Csak előnézet. Az indítási beállítások nem érhetők el."
+
+msgid "Restart requested."
+msgstr "Újraindítás kért."
+
+msgid "Request cancelled or refused."
+msgstr "A kérés törlésre vagy elutasításra került."
+
+msgid "Save startup screen"
+msgstr "Az indítóképernyő beállításainak mentése"
+
+msgid "Restart into Recovery…"
+msgstr "Újraindítás helyreállítási módban…"
+
+msgid "Restart into Fastboot…"
+msgstr "Újraindítás Fastboot módban…"
+
+msgid "Restart into Recovery?"
+msgstr "Újraindítás helyreállítási módban?"
+
+msgid "Restart into Fastboot?"
+msgstr "Újraindítás Fastboot módban?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Újraindítás előtt mentse a munkáját. A nem mentett módosítások elvesznek."
+
+msgid "Restart now"
+msgstr "Indítsa újra most"
+
+msgid "Startup screen"
+msgstr "Az indító képernyő"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Tekintse meg az indítóképernyő előnézetét, és tekintse át a legutóbbi frissítést."

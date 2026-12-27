@@ -7886,3 +7886,180 @@ msgstr "Αποφύγετε μια περιττή αναζήτηση GPU κατά
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Το μικρόφωνο έναρξης διαβάζει όταν ξεκινά η εγγραφή, μειώνοντας τις προειδοποιήσεις ήχου κατά την ανακάλυψη συσκευής."
+
+msgid "Last system update"
+msgstr "Τελευταία ενημέρωση συστήματος"
+
+msgid "Result not verified."
+msgstr "Το αποτέλεσμα δεν έχει επαληθευτεί."
+
+msgid "Installing updates"
+msgstr "Εγκατάσταση ενημερώσεων"
+
+msgid "Waiting for result"
+msgstr "Αναμονή για αποτελέσματα"
+
+msgid "Update failed"
+msgstr "Η ενημέρωση απέτυχε"
+
+msgid "Touch keyboard demo"
+msgstr "Πληκτρολόγιο οθόνης (επίδειξη)"
+
+msgid "Update time demo"
+msgstr "Διάρκεια ενημέρωσης (επίδειξη)"
+
+msgid "Thermal shutdown demo"
+msgstr "Τερματισμός λειτουργίας λόγω υπερθέρμανσης (επίδειξη)"
+
+msgid "Example device"
+msgstr "Παράδειγμα συσκευής"
+
+msgid "Other"
+msgstr "Άλλα"
+
+msgid "Simulation"
+msgstr "Προσομοίωση"
+
+msgid "Starting Fedora"
+msgstr "Εκκίνηση του Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Πατήστε οποιοδήποτε πλήκτρο για να δοκιμάσετε τη διάταξη. Ποτέ μην εισάγετε πραγματικό κωδικό πρόσβασης."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Κλείσιμο για να αποτρέψει την υπερθέρμανση"
+
+msgid "About 2 minutes remaining"
+msgstr "Περίπου 2 λεπτά που απομένουν"
+
+msgid "Let the device cool down before restarting."
+msgstr "Αφήστε τη συσκευή να κρυώσει πριν την επανεκκίνηση."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Η επίδειξη μετρά μόνο τις βρύσες. Δεν μπορεί να ξεκλειδώσει το δίσκο."
+
+msgid "Clear all taps"
+msgstr "Απαλοιφή όλων των πλήκτρων"
+
+msgid "Space key"
+msgstr "Πλήκτρο διαστήματος"
+
+msgid "Remove one tap"
+msgstr "Διαγραφή του τελευταίου πατήματος πλήκτρου"
+
+msgid "Finish and reset the demo"
+msgstr "Τερματισμός και επαναφορά της επίδειξης"
+
+msgid "Do not switch off your device"
+msgstr "Μην απενεργοποιείτε τη συσκευή σας"
+
+msgid "Slot A"
+msgstr "Υποδοχή εκκίνησης A"
+
+msgid "Check the update log."
+msgstr "Ελέγξτε το αρχείο καταγραφής ενημερώσεων."
+
+msgid "Simple"
+msgstr "Απλός"
+
+msgid "Informative"
+msgstr "Ενημερωτικό"
+
+msgid "Technical"
+msgstr "Τεχνική"
+
+msgid "Logo"
+msgstr "Λογότυπο"
+
+msgid "Accent"
+msgstr "Χρώμα έμφασης"
+
+msgid "Teal"
+msgstr "Τυρκουάζ"
+
+msgid "Violet"
+msgstr "Βιολέτα"
+
+msgid "Progress"
+msgstr "Πρόοδος"
+
+msgid "Line"
+msgstr "Γραμμή"
+
+msgid "Dots"
+msgstr "Σημεία"
+
+msgid "Allow motion"
+msgstr "Να επιτρέπονται κινούμενα σχέδια"
+
+msgid "Fade between screens"
+msgstr "Σβήσιμο μετάβασης μεταξύ των οθονών"
+
+msgid "Large text"
+msgstr "Μεγάλο κείμενο"
+
+msgid "High contrast"
+msgstr "Υψηλή αντίθεση φωτός"
+
+msgid "Stage names"
+msgstr "Ονόματα των σταδίων"
+
+msgid "Progress percentage"
+msgstr "Ποσοστό προόδου"
+
+msgid "Kernel version"
+msgstr "Έκδοση πυρήνα"
+
+msgid "Boot slot"
+msgstr "Υποδοχή εκκίνησης"
+
+msgid "Error hints"
+msgstr "Τα μηνύματα σφάλματος"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Οι ρυθμίσεις ισχύουν για όλο το σύστημα. Στην αρχή της εκκίνησης θα χρησιμοποιηθεί η επόμενη εικόνα εκκίνησης που θα δημιουργηθεί με αυτές τις ρυθμίσεις. Η αποθήκευση δεν αλλάζει καμία από τις δύο υποδοχές εκκίνησης."
+
+msgid "Startup screen settings saved."
+msgstr "Οι ρυθμίσεις οθόνης εκκίνησης αποθηκεύονται."
+
+msgid "Could not verify the saved settings."
+msgstr "Δεν ήταν δυνατή η επαλήθευση των αποθηκευμένων ρυθμίσεων."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Μόνο προεπισκόπηση. Οι ρυθμίσεις εκκίνησης δεν είναι διαθέσιμες."
+
+msgid "Restart requested."
+msgstr "Ζητήθηκε επανεκκίνηση."
+
+msgid "Request cancelled or refused."
+msgstr "Το αίτημα ακυρώθηκε ή απορρίφθηκε."
+
+msgid "Save startup screen"
+msgstr "Αποθήκευση ρυθμίσεων οθόνης εκκίνησης"
+
+msgid "Restart into Recovery…"
+msgstr "Επανεκκίνηση σε λειτουργία ανάκτησης…"
+
+msgid "Restart into Fastboot…"
+msgstr "Επανεκκίνηση του συστήματος · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Επανεκκίνηση σε λειτουργία ανάκτησης;?"
+
+msgid "Restart into Fastboot?"
+msgstr "Επανεκκίνηση του συστήματος · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Αποθηκεύστε την εργασία σας πριν από την επανεκκίνηση. Οι μη αποθηκευμένες αλλαγές θα χαθούν."
+
+msgid "Restart now"
+msgstr "Επανεκκίνηση τώρα"
+
+msgid "Startup screen"
+msgstr "Οθόνη εκκίνησης"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Κάντε προεπισκόπηση της οθόνης εκκίνησης και ελέγξτε την τελευταία ενημέρωση."

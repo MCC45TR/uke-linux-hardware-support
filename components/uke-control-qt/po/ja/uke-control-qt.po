@@ -7868,3 +7868,180 @@ msgstr "ディスプレイコントローラを開くときに不要な GPU の�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "録音開始時にマイク読み出しを開始し，デバイス発見中の音声警告を減らす。"
+
+msgid "Last system update"
+msgstr "最後のシステム更新"
+
+msgid "Result not verified."
+msgstr "結果は検証されていない。"
+
+msgid "Installing updates"
+msgstr "更新をインストール"
+
+msgid "Waiting for result"
+msgstr "結果を待つ"
+
+msgid "Update failed"
+msgstr "更新に失敗"
+
+msgid "Touch keyboard demo"
+msgstr "スクリーンキーボード (デモ)"
+
+msgid "Update time demo"
+msgstr "更新期間 (デモ)"
+
+msgid "Thermal shutdown demo"
+msgstr "過熱によるシャットダウン (デモ)"
+
+msgid "Example device"
+msgstr "例えばデバイス"
+
+msgid "Other"
+msgstr "その他"
+
+msgid "Simulation"
+msgstr "シミュレーション"
+
+msgid "Starting Fedora"
+msgstr "Fedora を起動"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "任意のキーを押してレイアウトを試してください。実際のパスワードは入力しないでください。"
+
+msgid "Shutting down to prevent overheating"
+msgstr "過熱を防ぐためにシャットダウン"
+
+msgid "About 2 minutes remaining"
+msgstr "残り約2分"
+
+msgid "Let the device cool down before restarting."
+msgstr "再起動する前にデバイスを冷却してください。"
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "デモはタップ数のみを計算します。ディスクのロックを解除できません。"
+
+msgid "Clear all taps"
+msgstr "すべてのキー押下をクリア"
+
+msgid "Space key"
+msgstr "スペースキー"
+
+msgid "Remove one tap"
+msgstr "最後のキー押下を削除"
+
+msgid "Finish and reset the demo"
+msgstr "デモを終了してリセット"
+
+msgid "Do not switch off your device"
+msgstr "デバイスをオフにしない"
+
+msgid "Slot A"
+msgstr "ブートスロット A"
+
+msgid "Check the update log."
+msgstr "更新ログを確認してください。"
+
+msgid "Simple"
+msgstr "シンプル"
+
+msgid "Informative"
+msgstr "インフォメーション"
+
+msgid "Technical"
+msgstr "テクニカル"
+
+msgid "Logo"
+msgstr "ロゴ"
+
+msgid "Accent"
+msgstr "アクセント色"
+
+msgid "Teal"
+msgstr "青緑"
+
+msgid "Violet"
+msgstr "バラ色"
+
+msgid "Progress"
+msgstr "プログレス"
+
+msgid "Line"
+msgstr "線"
+
+msgid "Dots"
+msgstr "ドット"
+
+msgid "Allow motion"
+msgstr "アニメーションを許可"
+
+msgid "Fade between screens"
+msgstr "スクリーン間のフェード転移"
+
+msgid "Large text"
+msgstr "大きいテキスト"
+
+msgid "High contrast"
+msgstr "ハイコントラスト"
+
+msgid "Stage names"
+msgstr "ステージ名"
+
+msgid "Progress percentage"
+msgstr "進捗率"
+
+msgid "Kernel version"
+msgstr "カーネルバージョン"
+
+msgid "Boot slot"
+msgstr "ブートスロット"
+
+msgid "Error hints"
+msgstr "エラーメッセージ"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "これらの設定はシステム全体に適用されます。 早期起動は、この設定で作成された次のブートイメージを使用します。保存すると、両ブートスロットは変更されません。"
+
+msgid "Startup screen settings saved."
+msgstr "起動スクリーンの設定を保存しました。"
+
+msgid "Could not verify the saved settings."
+msgstr "保存された設定を確認できませんでした。"
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "プレビューのみ。起動設定は利用できません。"
+
+msgid "Restart requested."
+msgstr "再起動を要求しました。"
+
+msgid "Request cancelled or refused."
+msgstr "リクエストをキャンセルまたは拒否しました。"
+
+msgid "Save startup screen"
+msgstr "起動画面の設定を保存"
+
+msgid "Restart into Recovery…"
+msgstr "回復モードで再起動…"
+
+msgid "Restart into Fastboot…"
+msgstr "Fastboot モードで再起動…"
+
+msgid "Restart into Recovery?"
+msgstr "復旧モードで再起動しますか？"
+
+msgid "Restart into Fastboot?"
+msgstr "Fastboot モードで再起動しますか？"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "再起動する前に作業を保存してください。未保存の変更は失われます。"
+
+msgid "Restart now"
+msgstr "すぐに再起動"
+
+msgid "Startup screen"
+msgstr "スタート画面"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "起動画面のプレビューを行い、最新の更新を確認します。"

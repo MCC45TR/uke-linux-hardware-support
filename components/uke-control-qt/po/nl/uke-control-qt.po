@@ -7962,3 +7962,183 @@ msgstr "Vermijd een onnodige GPU-lookup bij het openen van de displaycontroller.
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Start microfoon leest wanneer de opname begint, waardoor audiowaarschuwingen tijdens apparaatdetectie worden verminderd."
+
+msgid "Last system update"
+msgstr "Laatste systeemupdate"
+
+msgid "Result not verified."
+msgstr "Het resultaat is niet geverifieerd."
+
+msgid "Installing updates"
+msgstr "Het installeren van updates"
+
+msgid "Waiting for result"
+msgstr "Wachten op resultaat"
+
+msgid "Update failed"
+msgstr "Update is mislukt"
+
+msgid "Touch keyboard demo"
+msgstr "Schermtoetsenbord (demo)"
+
+msgid "Update time demo"
+msgstr "Updateduur (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Uitschakelen als gevolg van oververhitting (demo)"
+
+msgid "Example device"
+msgstr "Voorbeeld van apparaat"
+
+msgid "Other"
+msgstr "Overige"
+
+msgid "Simulation"
+msgstr "Simulatie"
+
+msgid "Starting Fedora"
+msgstr "Fedora opstarten"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tik op een toets om de lay-out te proberen. Voer nooit een echt wachtwoord in."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Afsluiten om oververhitting te voorkomen"
+
+msgid "About 2 minutes remaining"
+msgstr "Ongeveer 2 minuten over"
+
+msgid "Let the device cool down before restarting."
+msgstr "Laat het apparaat afkoelen voordat u het opnieuw opstart."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "De demo telt alleen tikken. Het kan de schijf niet ontgrendelen."
+
+msgid "Clear all taps"
+msgstr "Alle toetsaanslagen wissen"
+
+msgid "Space key"
+msgstr "Spatiebalk"
+
+msgid "Remove one tap"
+msgstr "De laatste toetsaanslag verwijderen"
+
+msgid "Finish and reset the demo"
+msgstr "De demo beëindigen en resetten"
+
+msgid "Do not switch off your device"
+msgstr "Schakel uw apparaat niet uit"
+
+msgid "Slot A"
+msgstr "Boot slot A"
+
+msgid "Check the update log."
+msgstr "Controleer het updatelogboek."
+
+msgid "Simple"
+msgstr "Eenvoudig"
+
+msgid "Informative"
+msgstr "Informatie"
+
+msgid "Technical"
+msgstr "Technisch"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "De kleur van het accent"
+
+msgid "Teal"
+msgstr "Turkoois"
+
+msgid "Violet"
+msgstr "Paars"
+
+msgid "Progress"
+msgstr "Voortgang"
+
+msgid "Line"
+msgstr "Lijn"
+
+msgid "Dots"
+msgstr "Punten"
+
+msgid "Allow motion"
+msgstr "Animaties toestaan"
+
+msgid "Fade between screens"
+msgstr "Overgang tussen schermen vervagen"
+
+msgid "Large text"
+msgstr "Grote tekst invoegen"
+
+msgid "High contrast"
+msgstr "Een hoog contrast"
+
+msgid "Battery level"
+msgstr "Het niveau van de batterij"
+
+msgid "Stage names"
+msgstr "Namen van de etappes"
+
+msgid "Progress percentage"
+msgstr "Voortgangspercentage"
+
+msgid "Kernel version"
+msgstr "Kernelversie"
+
+msgid "Boot slot"
+msgstr "Bootslot"
+
+msgid "Error hints"
+msgstr "Foutmeldingen en foutmeldingen"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Deze instellingen gelden voor het hele systeem. De eerste opstartfase gebruikt het volgende opstartimage dat met deze instellingen wordt gemaakt. Bij het opslaan blijven beide opstartslots ongewijzigd."
+
+msgid "Startup screen settings saved."
+msgstr "Opstartscherminstellingen opgeslagen."
+
+msgid "Could not verify the saved settings."
+msgstr "Kan de opgeslagen instellingen niet verifiëren."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Alleen voorbeeld. Opstartinstellingen zijn niet beschikbaar."
+
+msgid "Restart requested."
+msgstr "Opnieuw opstarten aangevraagd."
+
+msgid "Request cancelled or refused."
+msgstr "Verzoek geannuleerd of geweigerd."
+
+msgid "Save startup screen"
+msgstr "Opstartscherminstellingen opslaan"
+
+msgid "Restart into Recovery…"
+msgstr "Opnieuw opstarten in herstelmodus…"
+
+msgid "Restart into Fastboot…"
+msgstr "Herstart in Fastboot-modus…"
+
+msgid "Restart into Recovery?"
+msgstr "Herstarten in herstelmodus?"
+
+msgid "Restart into Fastboot?"
+msgstr "Opnieuw opstarten in Fastboot-modus?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Sla uw werk op voordat u opnieuw start. Niet-opgeslagen wijzigingen gaan verloren."
+
+msgid "Restart now"
+msgstr "Start nu opnieuw"
+
+msgid "Startup screen"
+msgstr "Het opstartscherm"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Bekijk een voorbeeld van het opstartscherm en bekijk de laatste update."

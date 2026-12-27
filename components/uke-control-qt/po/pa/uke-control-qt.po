@@ -8047,3 +8047,180 @@ msgstr "ਡਿਸਪਲੇਅ ਕੰਟਰੋਲਰ ਖੋਲ੍ਹਣ ਸਮੇ
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "ਜਦੋਂ ਰਿਕਾਰਡਿੰਗ ਸ਼ੁਰੂ ਹੋਵੇ ਤਾਂ ਮਾਈਕਰੋਫੋਨ ਪੜ੍ਹਨਾ ਸ਼ੁਰੂ ਕਰੋ, ਜੰਤਰ ਖੋਜ ਦੌਰਾਨ ਆਡੀਓ ਚੇਤਾਵਨੀ ਘਟਾਓ ।"
+
+msgid "Last system update"
+msgstr "ਆਖਰੀ ਸਿਸਟਮ ਅੱਪਡੇਟ"
+
+msgid "Result not verified."
+msgstr "ਨਤੀਜਾ ਜਾਂਚਿਆ ਨਹੀਂ ਗਿਆ ਹੈ ।"
+
+msgid "Installing updates"
+msgstr "ਅੱਪਡੇਟ ਇੰਸਟਾਲ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Waiting for result"
+msgstr "ਨਤੀਜੇ ਦੀ ਉਡੀਕ ਜਾਰੀ ਹੈ"
+
+msgid "Update failed"
+msgstr "ਅੱਪਡੇਟ ਫੇਲ੍ਹ"
+
+msgid "Touch keyboard demo"
+msgstr "ਆਨ- ਸਕਰੀਨ ਕੀਬੋਰਡ (ਡੈਮੋ)"
+
+msgid "Update time demo"
+msgstr "ਅੱਪਡੇਟ ਅੰਤਰਾਲ (ਡੈਮੋ)"
+
+msgid "Thermal shutdown demo"
+msgstr "ਵੱਧ ਤਾਪਮਾਨ ਕਾਰਨ ਬੰਦ (ਡੈਮੋ)"
+
+msgid "Example device"
+msgstr "ਉਦਾਹਰਨ ਜੰਤਰ"
+
+msgid "Other"
+msgstr "ਹੋਰ"
+
+msgid "Simulation"
+msgstr "ਸਿਮੂਲੇਸ਼ਨ"
+
+msgid "Starting Fedora"
+msgstr "ਫਿਡੋਰਾ ਸ਼ੁਰੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "ਲੇਆਉਟ ਵਰਤਣ ਲਈ ਕੋਈ ਵੀ ਸਵਿੱਚ ਦਬਾਉ । ਅਸਲੀ ਪਾਸਵਰਡ ਕਦੇ ਨਾ ਦਿਓ ।"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ਵੱਧ ਗਰਮੀ ਰੋਕਣ ਲਈ ਬੰਦ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "About 2 minutes remaining"
+msgstr "ਲਗਭਗ 2 ਮਿੰਟ ਬਾਕੀ"
+
+msgid "Let the device cool down before restarting."
+msgstr "ਮੁੜ- ਚਾਲੂ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਜੰਤਰ ਨੂੰ ਠੰਡਾ ਹੋਣ ਦਿਓ ।"
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "ਡੈਮੋ ਕੇਵਲ ਟੈਪ ਗਿਣਦਾ ਹੈ । ਇਹ ਡਿਸਕ ਨੂੰ ਅਣ- ਲਾਕ ਨਹੀਂ ਕਰ ਸਕਦਾ ਹੈ ।"
+
+msgid "Clear all taps"
+msgstr "ਸਭ ਸਵਿੱਚ ਦਬਾਅ ਸਾਫ਼ ਕਰੋ"
+
+msgid "Space key"
+msgstr "ਸਪੇਸ ਸਵਿੱਚ"
+
+msgid "Remove one tap"
+msgstr "ਆਖਰੀ ਕੀ- ਪਰੈੱਸ ਹਟਾਓ"
+
+msgid "Finish and reset the demo"
+msgstr "ਡੈਮੋ ਮੁਕੰਮਲ ਅਤੇ ਮੁੜ- ਸੈੱਟ"
+
+msgid "Do not switch off your device"
+msgstr "ਆਪਣੇ ਜੰਤਰ ਨੂੰ ਬੰਦ ਨਾ ਕਰੋ"
+
+msgid "Slot A"
+msgstr "ਬੂਟ ਸਲਾਟ A"
+
+msgid "Check the update log."
+msgstr "ਅੱਪਡੇਟ ਲਾਗ ਚੈੱਕ ਕਰੋ ।"
+
+msgid "Simple"
+msgstr "ਸਧਾਰਨ"
+
+msgid "Informative"
+msgstr "ਜਾਣਕਾਰੀ"
+
+msgid "Technical"
+msgstr "ਤਕਨੀਕੀ"
+
+msgid "Logo"
+msgstr "ਲੋਗੋ"
+
+msgid "Accent"
+msgstr "ਹਾਈਲਾਈਟ ਰੰਗ"
+
+msgid "Teal"
+msgstr "ਫਿਰੋਜ਼ੀ"
+
+msgid "Violet"
+msgstr "ਜਾਮਨੀ"
+
+msgid "Progress"
+msgstr "ਤਰੱਕੀ"
+
+msgid "Line"
+msgstr "ਲਾਈਨ"
+
+msgid "Dots"
+msgstr "ਬਿੰਦੂ"
+
+msgid "Allow motion"
+msgstr "ਐਨੀਮੇਸ਼ਨ ਮਨਜ਼ੂਰ"
+
+msgid "Fade between screens"
+msgstr "ਸਕਰੀਨਾਂ ਦਰਮਿਆਨ ਟਰਾਂਸਫਰ ਫੈਡ"
+
+msgid "Large text"
+msgstr "ਵੱਡਾ ਟੈਕਸਟ"
+
+msgid "High contrast"
+msgstr "ਉੱਚ ਕਨਟਰਾਸਟ"
+
+msgid "Stage names"
+msgstr "ਸਟੇਜ ਦਾ ਨਾਂ"
+
+msgid "Progress percentage"
+msgstr "ਤਰੱਕੀ ਫੀਸਦੀ"
+
+msgid "Kernel version"
+msgstr "ਕਰਨਲ ਵਰਜਨ"
+
+msgid "Boot slot"
+msgstr "ਬੂਟ ਸਲਾਟ"
+
+msgid "Error hints"
+msgstr "ਗਲਤੀ ਸੁਨੇਹੇ"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "ਇਹ ਸੈਟਿੰਗ ਸਿਸਟਮ ਪੱਧਰ ਉੱਤੇ ਲਾਗੂ ਹੁੰਦੀ ਹੈ । ਪਹਿਲਾਂ ਸ਼ੁਰੂਆਤ ਲਈ ਅੱਗੇ ਬੂਟ ਈਮੇਜ਼ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ । ਸੰਭਾਲਣ ਨਾਲ ਦੋਵੇਂ ਬੂੱਟ ਸਲਾਟ ਨਾ- ਛੂਹੇ ਰਹਿ ਜਾਂਦੇ ਹਨ ।"
+
+msgid "Startup screen settings saved."
+msgstr "ਸਟਾਰਟਅੱਪ ਸਕਰੀਨ ਸੈਟਿੰਗ ਸੰਭਾਲੀ ਗਈ ਹੈ ।"
+
+msgid "Could not verify the saved settings."
+msgstr "ਸੰਭਾਲੀ ਸੈਟਿੰਗ ਦੀ ਜਾਂਚ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ ।"
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "ਸਿਰਫ ਝਲਕ ਹੀ ਹੈ । ਸਟਾਰਟਅੱਪ ਸੈਟਿੰਗ ਉਪਲੱਬਧ ਨਹੀਂ ਹੈ ।"
+
+msgid "Restart requested."
+msgstr "ਮੁੜ- ਚਾਲੂ ਕਰਨ ਦੀ ਮੰਗ ਹੈ ।"
+
+msgid "Request cancelled or refused."
+msgstr "ਬੇਨਤੀ ਰੱਦ ਕੀਤੀ ਜਾਂ ਪਾਬੰਦੀ ਹੈ ।"
+
+msgid "Save startup screen"
+msgstr "ਸਟਾਰਟਅੱਪ ਸਕਰੀਨ ਸੈਟਿੰਗ ਸੰਭਾਲੋ"
+
+msgid "Restart into Recovery…"
+msgstr "ਮੁੜ- ਪ੍ਰਾਪਤ ਮੋਡ ਵਿੱਚ ਮੁੜ ਚਾਲੂ ਕਰੋ…"
+
+msgid "Restart into Fastboot…"
+msgstr "ਸਿਸਟਮ ਮੁੜ ਚਾਲੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "ਰੀਸਟੋਰ ਮੋਡ ਵਿੱਚ ਮੁੜ- ਚਾਲੂ ਕਰਨਾ ਹੈ?"
+
+msgid "Restart into Fastboot?"
+msgstr "Fastboot ਮੋਡ ਵਿੱਚ ਮੁੜ- ਚਾਲੂ ਕਰਨਾ ਹੈ?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "ਮੁੜ- ਚਾਲੂ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਆਪਣਾ ਕੰਮ ਸੰਭਾਲੋ । ਨਾ- ਸੰਭਾਲੀਆਂ ਤਬਦੀਲੀਆਂ ਗੁੰਮ ਜਾਣਗੀਆਂ ।"
+
+msgid "Restart now"
+msgstr "ਹੁਣ ਮੁੜ- ਚਾਲੂ ਕਰੋ"
+
+msgid "Startup screen"
+msgstr "ਸਟਾਰਟਅੱਪ ਸਕਰੀਨ"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "ਸਟਾਰਟਅੱਪ ਸਕਰੀਨ ਦੀ ਝਲਕ ਵੇਖੋ ਅਤੇ ਆਖਰੀ ਅੱਪਡੇਟ ਵੇਖੋ ।"

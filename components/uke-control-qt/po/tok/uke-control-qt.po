@@ -455,3 +455,195 @@ msgstr "tawa pi supa sitelen"
 msgctxt "release note"
 msgid "Face unlock"
 msgstr "open kepeken sinpin"
+
+msgid "Last system update"
+msgstr "ante pini pi ilo ni"
+
+msgid "Reading…"
+msgstr "mi lukin…"
+
+msgid "Result not verified."
+msgstr "mi sona ala e pini."
+
+msgid "Preview"
+msgstr "lukin sinpin"
+
+msgid "Installing updates"
+msgstr "mi pana e ante sin"
+
+msgid "Waiting for result"
+msgstr "mi awen e pini"
+
+msgid "Update failed"
+msgstr "ante li pakala"
+
+msgid "Touch keyboard demo"
+msgstr "o lukin e nena sitelen"
+
+msgid "Update time demo"
+msgstr "o lukin e tenpo ante"
+
+msgid "Thermal shutdown demo"
+msgstr "o lukin e pini pi seli suli"
+
+msgid "Example device"
+msgstr "ilo sona"
+
+msgid "Other"
+msgstr "ante"
+
+msgid "Simulation"
+msgstr "lukin sona"
+
+msgid "Starting Fedora"
+msgstr "ilo Fedora li open"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "o luka e nena tawa sona. o sitelen ala e nimi len lon sina."
+
+msgid "Shutting down to prevent overheating"
+msgstr "seli li suli. ilo li pini."
+
+msgid "About 2 minutes remaining"
+msgstr "tenpo lili 2 li awen"
+
+msgid "Let the device cool down before restarting."
+msgstr "o awen e lete ilo la o open sin."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "ilo ni li nanpa taso e luka. ona li ken ala open e poki lipu."
+
+msgid "Clear all taps"
+msgstr "o weka e luka ale"
+
+msgid "Space key"
+msgstr "nena pi weka sitelen"
+
+msgid "Remove one tap"
+msgstr "o weka e luka wan"
+
+msgid "Finish and reset the demo"
+msgstr "o pini o open sin e lukin"
+
+msgid "Do not switch off your device"
+msgstr "o pini ala e ilo sina"
+
+msgid "Slot A"
+msgstr "poki A"
+
+msgid "Check the update log."
+msgstr "o lukin e lipu pi ante pini."
+
+msgid "Profile"
+msgstr "nasin"
+
+msgid "Simple"
+msgstr "pona"
+
+msgid "Informative"
+msgstr "pi sona mute"
+
+msgid "Technical"
+msgstr "pi sona ilo"
+
+msgid "Logo"
+msgstr "sitelen nimi"
+
+msgid "Accent"
+msgstr "kule suli"
+
+msgid "Blue"
+msgstr "laso telo"
+
+msgid "Teal"
+msgstr "laso kasi"
+
+msgid "Violet"
+msgstr "loje laso"
+
+msgid "Progress"
+msgstr "pali"
+
+msgid "Line"
+msgstr "linja"
+
+msgid "Dots"
+msgstr "sike lili"
+
+msgid "Allow motion"
+msgstr "o ken e tawa"
+
+msgid "Fade between screens"
+msgstr "o ante lili lili e sitelen"
+
+msgid "Large text"
+msgstr "sitelen suli"
+
+msgid "High contrast"
+msgstr "kule pi ante suli"
+
+msgid "Battery level"
+msgstr "wawa awen"
+
+msgid "Stage names"
+msgstr "nimi pi kipisi pali"
+
+msgid "Progress percentage"
+msgstr "nanpa pini pi pali"
+
+msgid "Kernel version"
+msgstr "nanpa pi lawa ilo"
+
+msgid "Boot slot"
+msgstr "poki pi open ilo"
+
+msgid "Error hints"
+msgstr "sona pakala"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "nasin ni li lon ilo ale. lipu sin pi open ilo li kama kepeken nasin ni. awen nasin li ante ala e poki tu pi open ilo."
+
+msgid "Startup screen settings saved."
+msgstr "nasin pi sitelen open li awen."
+
+msgid "Could not verify the saved settings."
+msgstr "mi ken ala sona e awen nasin."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "lukin taso. nasin open li ken ala ante."
+
+msgid "Restart requested."
+msgstr "mi wile e open sin."
+
+msgid "Request cancelled or refused."
+msgstr "wile li pini anu li ken ala."
+
+msgid "Save startup screen"
+msgstr "o awen e sitelen open"
+
+msgid "Restart into Recovery…"
+msgstr "o open sin lon Recovery…"
+
+msgid "Restart into Fastboot…"
+msgstr "o open sin lon Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "o open sin lon Recovery anu seme?"
+
+msgid "Restart into Fastboot?"
+msgstr "o open sin lon Fastboot anu seme?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "o awen e pali sina la o open sin. pali pi awen ala li weka."
+
+msgid "Restart now"
+msgstr "o open sin lon tenpo ni"
+
+msgid "Startup screen"
+msgstr "sitelen open"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "o lukin e sitelen open e ante pini."

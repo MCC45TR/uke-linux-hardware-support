@@ -8003,3 +8003,180 @@ msgstr "காட்சி கட்டுப்பாட்டை திறக�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "பதிவு தொடங்கும் போது மைக்ரோபோன் படிப்பதைத் தொடங்கு, சாதனம் கண்டுபிடிக்கும் போது ஒலி எச்சரிக்கைகளை குறை."
+
+msgid "Last system update"
+msgstr "கடைசி முறைமை புதுப்பிப்பு"
+
+msgid "Result not verified."
+msgstr "முடிவு சரிபார்க்கப்படவில்லை."
+
+msgid "Installing updates"
+msgstr "புதுப்பிப்புகள் நிறுவப்படுகின்றன"
+
+msgid "Waiting for result"
+msgstr "முடிவுக்காக காத்திருக்கிறது"
+
+msgid "Update failed"
+msgstr "புதுப்பித்தல் தோல்வியடைந்தது"
+
+msgid "Touch keyboard demo"
+msgstr "திரை விசைப்பலகை"
+
+msgid "Update time demo"
+msgstr "புதுப்பித்தல் காலம் (முன்னோட்டம்)"
+
+msgid "Thermal shutdown demo"
+msgstr "அதிக வெப்பத்தினால் நிறுத்தப்பட்டது (முன்னோட்டம்)"
+
+msgid "Example device"
+msgstr "உதாரண சாதனம்"
+
+msgid "Other"
+msgstr "மற்றவை"
+
+msgid "Simulation"
+msgstr "பாவனை"
+
+msgid "Starting Fedora"
+msgstr "ஃபீடோரா துவக்கப்படுகிறது"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "அமைப்பை முயற்சிக்க எந்த விசையையும் அழுத்தவும். உண்மையான கடவுச்சொல்லை எப்போதும் உள்ளிடாதீர்கள்."
+
+msgid "Shutting down to prevent overheating"
+msgstr "அதிக வெப்பத்தைத் தடுக்க நிறுத்தப்படுகிறது"
+
+msgid "About 2 minutes remaining"
+msgstr "சுமார் 2 நிமிடங்கள் மீதமுள்ளது"
+
+msgid "Let the device cool down before restarting."
+msgstr "மீளத் தொடங்குவதற்கு முன் சாதனத்தை குளிர வைக்கவும்."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "டெமோ க்ளிக்களை மட்டுமே கணக்கிடுகிறது. இது வட்டை திறக்க முடியாது."
+
+msgid "Clear all taps"
+msgstr "அனைத்து விசை அழுத்தல்களையும் நீக்கு"
+
+msgid "Space key"
+msgstr "இடைவெளி விசை"
+
+msgid "Remove one tap"
+msgstr "கடைசி விசை அழுத்தத்தை நீக்கு"
+
+msgid "Finish and reset the demo"
+msgstr "முடித்து காட்சியினை மீட்டமை"
+
+msgid "Do not switch off your device"
+msgstr "உங்கள் சாதனத்தை மூட வேண்டாம்"
+
+msgid "Slot A"
+msgstr "தொடக்க இடம் A"
+
+msgid "Check the update log."
+msgstr "புதுப்பித்தல் பதிவை சரிபார்க்கவும்."
+
+msgid "Simple"
+msgstr "எளிய"
+
+msgid "Informative"
+msgstr "தகவல்"
+
+msgid "Technical"
+msgstr "தொழில்நுட்பம்"
+
+msgid "Logo"
+msgstr "சின்னம்"
+
+msgid "Accent"
+msgstr "நிறம்:"
+
+msgid "Teal"
+msgstr "டர்கொய்ஸ்"
+
+msgid "Violet"
+msgstr "வைலட்"
+
+msgid "Progress"
+msgstr "முன்னேற்றம்"
+
+msgid "Line"
+msgstr "கோடு"
+
+msgid "Dots"
+msgstr "புள்ளிகள்"
+
+msgid "Allow motion"
+msgstr "அசைவூட்டங்களை அனுமதி"
+
+msgid "Fade between screens"
+msgstr "திரைகளுக்கு இடையிலான மாற்றத்தை மறை"
+
+msgid "Large text"
+msgstr "பெரிய உரை"
+
+msgid "High contrast"
+msgstr "அதிக வேறுபாடு"
+
+msgid "Stage names"
+msgstr "கட்டங்களின் பெயர்கள்"
+
+msgid "Progress percentage"
+msgstr "முன்னேற்ற விகிதம்"
+
+msgid "Kernel version"
+msgstr "கெர்னல் பதிப்பு"
+
+msgid "Boot slot"
+msgstr "துவக்க இடம்"
+
+msgid "Error hints"
+msgstr "பிழை செய்திகள்"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "இந்த அமைப்புகள் கணினி முழுவதும் பொருந்தும். முந்தைய துவக்கம் இந்த அமைப்புடன் உருவாக்கப்பட்ட அடுத்த துவக்க பிம்பத்தை பயன்படுத்தும். சேமிப்பது இரு துவக்கு இடங்களையும் பாதிக்காது."
+
+msgid "Startup screen settings saved."
+msgstr "துவக்க திரை அமைப்புகள் சேமிக்கப்பட்டது."
+
+msgid "Could not verify the saved settings."
+msgstr "சேமிக்கப்பட்ட அமைப்புகளை சரிபார்க்க முடியவில்லை."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "முன்பார்வை மட்டும். துவக்க அமைப்புகள் கிடைக்கவில்லை."
+
+msgid "Restart requested."
+msgstr "மறுநிகழ்வு கோரப்பட்டது."
+
+msgid "Request cancelled or refused."
+msgstr "கோரிக்கை ரத்து செய்யப்பட்டது அல்லது மறுக்கப்பட்டது."
+
+msgid "Save startup screen"
+msgstr "துவக்க திரை அமைப்புகளை சேமி"
+
+msgid "Restart into Recovery…"
+msgstr "மீட்டெடுப்பு முறையில் மீண்டும் துவக்கு…"
+
+msgid "Restart into Fastboot…"
+msgstr "கணினியை மீண்டும் துவக்குகிறது · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "மீட்பு முறையில் மீண்டும் துவக்கவா?"
+
+msgid "Restart into Fastboot?"
+msgstr "கணினியை மீண்டும் துவக்குகிறது · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "மீண்டும் தொடங்குவதற்கு முன் உங்கள் பணியை சேமிக்கவும். சேமிக்காவிட்டால் மாற்றங்கள் இழக்கப்படும்."
+
+msgid "Restart now"
+msgstr "இப்பொழுது மீளத் துவக்கு"
+
+msgid "Startup screen"
+msgstr "துவக்க திரை"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "துவக்க திரையை முன்பார்வையிடு மற்றும் கடைசி புதுப்பித்தலை பரிசோதிக்கவும்."

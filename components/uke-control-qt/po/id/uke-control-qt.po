@@ -8047,3 +8047,180 @@ msgstr "Hindari pencarian GPU yang tidak perlu ketika membuka kontroler tampilan
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Mulai membaca mikrofon ketika rekaman dimulai, mengurangi peringatan audio selama penemuan perangkat."
+
+msgid "Last system update"
+msgstr "Pemutakhiran sistem terakhir"
+
+msgid "Result not verified."
+msgstr "Hasilnya belum diverifikasi."
+
+msgid "Installing updates"
+msgstr "Memasang pembaruan"
+
+msgid "Waiting for result"
+msgstr "Menunggu hasil"
+
+msgid "Update failed"
+msgstr "Pemutakhiran gagal"
+
+msgid "Touch keyboard demo"
+msgstr "Papan ketik layar (demo)"
+
+msgid "Update time demo"
+msgstr "Durasi pembaruan (demo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Tutup karena terlalu panas (demo)"
+
+msgid "Example device"
+msgstr "Contoh perangkat"
+
+msgid "Other"
+msgstr "Lain"
+
+msgid "Simulation"
+msgstr "Simulasi"
+
+msgid "Starting Fedora"
+msgstr "Memulai Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tekan tombol apapun untuk mencoba tata letak. Jangan pernah memasukkan sandi nyata."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Mematikan untuk mencegah overheat"
+
+msgid "About 2 minutes remaining"
+msgstr "Sekitar 2 menit tersisa"
+
+msgid "Let the device cool down before restarting."
+msgstr "Biarkan perangkat dingin sebelum restart."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demo hanya menghitung tap. Tidak dapat membuka disk."
+
+msgid "Clear all taps"
+msgstr "Hapus semua tombol yang ditekan"
+
+msgid "Space key"
+msgstr "Tombol Space"
+
+msgid "Remove one tap"
+msgstr "Hapus tombol terakhir yang ditekan"
+
+msgid "Finish and reset the demo"
+msgstr "Selesai dan reset demo"
+
+msgid "Do not switch off your device"
+msgstr "Jangan matikan perangkat Anda"
+
+msgid "Slot A"
+msgstr "Slot Boot A"
+
+msgid "Check the update log."
+msgstr "Periksa log pembaruan."
+
+msgid "Simple"
+msgstr "Sederhana"
+
+msgid "Informative"
+msgstr "Informatif"
+
+msgid "Technical"
+msgstr "Teknikal"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Warna aksen"
+
+msgid "Teal"
+msgstr "Hijau kebiruan"
+
+msgid "Violet"
+msgstr "Ungu"
+
+msgid "Progress"
+msgstr "Progres"
+
+msgid "Line"
+msgstr "Baris"
+
+msgid "Dots"
+msgstr "Titik"
+
+msgid "Allow motion"
+msgstr "Izinkan animasi"
+
+msgid "Fade between screens"
+msgstr "Menghilangkan transisi antara layar"
+
+msgid "Large text"
+msgstr "Teks Besar"
+
+msgid "High contrast"
+msgstr "Kontras Tinggi"
+
+msgid "Stage names"
+msgstr "Nama tahapan"
+
+msgid "Progress percentage"
+msgstr "Persentase kemajuan"
+
+msgid "Kernel version"
+msgstr "Versi kernel"
+
+msgid "Boot slot"
+msgstr "Slot Boot"
+
+msgid "Error hints"
+msgstr "Pesan kesalahan"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Pengaturan ini berlaku untuk seluruh sistem. Pembukaan awal menggunakan image boot berikutnya yang dibuat dengan pengaturan ini. Menyimpan meninggalkan kedua slot boot tidak tersentuh."
+
+msgid "Startup screen settings saved."
+msgstr "Pengaturan layar awal disimpan."
+
+msgid "Could not verify the saved settings."
+msgstr "Tak dapat memverifikasi pengaturan yang disimpan."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Hanya pratinjau. Pengaturan permulaan tidak tersedia."
+
+msgid "Restart requested."
+msgstr "Diminta restart."
+
+msgid "Request cancelled or refused."
+msgstr "Permintaan dibatalkan atau ditolak."
+
+msgid "Save startup screen"
+msgstr "Simpan pengaturan layar awal"
+
+msgid "Restart into Recovery…"
+msgstr "Mulai ulang dalam mode pemulihan…"
+
+msgid "Restart into Fastboot…"
+msgstr "Mulai ulang dalam mode Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Mulai ulang dalam mode pemulihan?"
+
+msgid "Restart into Fastboot?"
+msgstr "Mulai ulang dalam mode Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Simpan pekerjaan Anda sebelum memulai kembali. Perubahan yang tidak disimpan akan hilang."
+
+msgid "Restart now"
+msgstr "Mulai ulang sekarang"
+
+msgid "Startup screen"
+msgstr "Layar Startup"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Pralihat layar startup dan periksa pembaruan terakhir."

@@ -7998,3 +7998,180 @@ msgstr "Избягвайте ненужноGPU търсене при отвар�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Започнете микрофона, когато започне записът, намалявайки аудио предупрежденията по време на откриване на устройството."
+
+msgid "Last system update"
+msgstr "Последна актуализация на системата"
+
+msgid "Result not verified."
+msgstr "Резултатът не е проверен."
+
+msgid "Installing updates"
+msgstr "Инсталиране на актуализации"
+
+msgid "Waiting for result"
+msgstr "В очакване на резултат"
+
+msgid "Update failed"
+msgstr "Актуализацията е неуспешна"
+
+msgid "Touch keyboard demo"
+msgstr "Екранна клавиатура (демо)"
+
+msgid "Update time demo"
+msgstr "Продължителност на актуализацията (демо)"
+
+msgid "Thermal shutdown demo"
+msgstr "Изключване поради прегряване (демо)"
+
+msgid "Example device"
+msgstr "Пример за устройство"
+
+msgid "Other"
+msgstr "Други"
+
+msgid "Simulation"
+msgstr "Симулация"
+
+msgid "Starting Fedora"
+msgstr "Стартиране на Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Докоснете който и да е клавиш, за да опитате оформлението. Никога не въвеждайте истинска парола."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Изключване за предотвратяване на прегряване"
+
+msgid "About 2 minutes remaining"
+msgstr "Около 2 минути остават"
+
+msgid "Let the device cool down before restarting."
+msgstr "Изчакайте устройството да се охлади, преди да го рестартирате."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Демото брои само докосванията, но не може да отключи диска."
+
+msgid "Clear all taps"
+msgstr "Изчистване на всички клавишни комбинации"
+
+msgid "Space key"
+msgstr "Клавиш за интервал"
+
+msgid "Remove one tap"
+msgstr "Изтриване на последното натискане на клавиш"
+
+msgid "Finish and reset the demo"
+msgstr "Завършване и нулиране на демото"
+
+msgid "Do not switch off your device"
+msgstr "Не изключвайте устройството си"
+
+msgid "Slot A"
+msgstr "Слот за зареждане A"
+
+msgid "Check the update log."
+msgstr "Проверете регистрационния файл на актуализацията."
+
+msgid "Simple"
+msgstr "Просто."
+
+msgid "Informative"
+msgstr "Информация"
+
+msgid "Technical"
+msgstr "Технически"
+
+msgid "Logo"
+msgstr "Лого"
+
+msgid "Accent"
+msgstr "Цвят на акцента"
+
+msgid "Teal"
+msgstr "Тюркоаз"
+
+msgid "Violet"
+msgstr "Виолетово."
+
+msgid "Progress"
+msgstr "Напредък"
+
+msgid "Line"
+msgstr "Линия"
+
+msgid "Dots"
+msgstr "Точки"
+
+msgid "Allow motion"
+msgstr "Разрешаване на анимации"
+
+msgid "Fade between screens"
+msgstr "Избледняване на прехода между екраните"
+
+msgid "Large text"
+msgstr "Голям текст"
+
+msgid "High contrast"
+msgstr "Висока степен на контраст"
+
+msgid "Stage names"
+msgstr "Имената на етапите"
+
+msgid "Progress percentage"
+msgstr "Процент на напредъка"
+
+msgid "Kernel version"
+msgstr "Версия на ядрото"
+
+msgid "Boot slot"
+msgstr "Слот за зареждане"
+
+msgid "Error hints"
+msgstr "Съобщения за грешки"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Тези настройки важат за цялата система. При ранното стартиране ще се използва следващият образ за зареждане, създаден с тях. Запазването не променя нито един от двата слота за зареждане."
+
+msgid "Startup screen settings saved."
+msgstr "Настройките на стартовия екран са запазени."
+
+msgid "Could not verify the saved settings."
+msgstr "Запазените настройки не могат да бъдат проверени."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Само визуализация. Настройките за стартиране не са налични."
+
+msgid "Restart requested."
+msgstr "Иска се рестартиране."
+
+msgid "Request cancelled or refused."
+msgstr "Заявката е отменена или отказана."
+
+msgid "Save startup screen"
+msgstr "Запазване на настройките на стартовия екран"
+
+msgid "Restart into Recovery…"
+msgstr "Рестартирайте в режим на възстановяване…"
+
+msgid "Restart into Fastboot…"
+msgstr "Рестартиране на системата · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Рестартиране в режим на възстановяване?"
+
+msgid "Restart into Fastboot?"
+msgstr "Рестартиране на системата · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Запишете работата си, преди да рестартирате. Незаписани промени ще бъдат загубени."
+
+msgid "Restart now"
+msgstr "Рестартирайте сега"
+
+msgid "Startup screen"
+msgstr "Екран за стартиране"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Визуализирайте стартовия екран и прегледайте последната актуализация."

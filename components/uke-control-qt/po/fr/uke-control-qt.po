@@ -8047,3 +8047,180 @@ msgstr "Évitez une recherche inutile de GPU lors de l'ouverture du contrôleur 
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Le microphone commence à lire lorsque l'enregistrement commence, réduisant les avertissements audio lors de la découverte de l'appareil."
+
+msgid "Last system update"
+msgstr "Dernière mise à jour du système"
+
+msgid "Result not verified."
+msgstr "Le résultat n'a pas été vérifié."
+
+msgid "Installing updates"
+msgstr "Installation des mises à jour"
+
+msgid "Waiting for result"
+msgstr "En attente de résultat"
+
+msgid "Update failed"
+msgstr "La mise à jour a échoué"
+
+msgid "Touch keyboard demo"
+msgstr "Clavier à l'écran (démo)"
+
+msgid "Update time demo"
+msgstr "Durée de mise à jour (démo)"
+
+msgid "Thermal shutdown demo"
+msgstr "Arrêt dû à une surchauffe (démo)"
+
+msgid "Example device"
+msgstr "Exemple de dispositif"
+
+msgid "Other"
+msgstr "Autres"
+
+msgid "Simulation"
+msgstr "Simulation"
+
+msgid "Starting Fedora"
+msgstr "Démarrer Fedora"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Appuyez sur n'importe quelle touche pour essayer la mise en page. Ne saisissez jamais un vrai mot de passe."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Arrêt pour éviter la surchauffe"
+
+msgid "About 2 minutes remaining"
+msgstr "Environ 2 minutes restantes"
+
+msgid "Let the device cool down before restarting."
+msgstr "Laissez l'appareil refroidir avant de le redémarrer."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "La démo ne compte que les taps. Elle ne peut pas déverrouiller le disque."
+
+msgid "Clear all taps"
+msgstr "Effacer toutes les touches"
+
+msgid "Space key"
+msgstr "Touche d'espace"
+
+msgid "Remove one tap"
+msgstr "Supprimer la dernière pression de touche"
+
+msgid "Finish and reset the demo"
+msgstr "Terminer et réinitialiser la démo"
+
+msgid "Do not switch off your device"
+msgstr "N’éteignez pas votre appareil"
+
+msgid "Slot A"
+msgstr "Emplacement de boot A"
+
+msgid "Check the update log."
+msgstr "Vérifiez le journal des mises à jour."
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Informative"
+msgstr "Informative"
+
+msgid "Technical"
+msgstr "Technique"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Couleur d'accent"
+
+msgid "Teal"
+msgstr "Turquoise"
+
+msgid "Violet"
+msgstr "Violet"
+
+msgid "Progress"
+msgstr "Progression"
+
+msgid "Line"
+msgstr "Ligne"
+
+msgid "Dots"
+msgstr "Points"
+
+msgid "Allow motion"
+msgstr "Autoriser les animations"
+
+msgid "Fade between screens"
+msgstr "Fondu entre les écrans"
+
+msgid "Large text"
+msgstr "Grand texte"
+
+msgid "High contrast"
+msgstr "Contraste élevé"
+
+msgid "Stage names"
+msgstr "Noms des étapes"
+
+msgid "Progress percentage"
+msgstr "Pourcentage de progression"
+
+msgid "Kernel version"
+msgstr "Version du noyau"
+
+msgid "Boot slot"
+msgstr "Emplacement de démarrage"
+
+msgid "Error hints"
+msgstr "Messages d'erreur"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ces réglages s’appliquent à tout le système. La première phase du démarrage utilisera la prochaine image créée avec ces réglages. L’enregistrement ne modifie aucun des deux emplacements de démarrage."
+
+msgid "Startup screen settings saved."
+msgstr "Paramètres de l'écran de démarrage sauvegardés."
+
+msgid "Could not verify the saved settings."
+msgstr "Impossible de vérifier les paramètres enregistrés."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Aperçu uniquement. Les paramètres de démarrage ne sont pas disponibles."
+
+msgid "Restart requested."
+msgstr "Redémarrage demandé."
+
+msgid "Request cancelled or refused."
+msgstr "Demande annulée ou refusée."
+
+msgid "Save startup screen"
+msgstr "Enregistrer les paramètres de l'écran de démarrage"
+
+msgid "Restart into Recovery…"
+msgstr "Redémarrer en mode de récupération…"
+
+msgid "Restart into Fastboot…"
+msgstr "Redémarrez en mode Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Redémarrer en mode de récupération ?"
+
+msgid "Restart into Fastboot?"
+msgstr "Redémarrer en mode Fastboot ?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Enregistrez votre travail avant de redémarrer. Les modifications non enregistrées seront perdues."
+
+msgid "Restart now"
+msgstr "Redémarrer maintenant"
+
+msgid "Startup screen"
+msgstr "Écran de démarrage"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Prévisualisez l'écran de démarrage et vérifiez la dernière mise à jour."

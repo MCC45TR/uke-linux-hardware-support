@@ -8047,3 +8047,180 @@ msgstr "Avoid an unnecessary GPU lookup when opening the display controller."
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Start microphone reads when recording begins, reducing audio warnings during device discovery."
+
+msgid "Last system update"
+msgstr "Last system update"
+
+msgid "Result not verified."
+msgstr "Result not verified."
+
+msgid "Installing updates"
+msgstr "Installing updates"
+
+msgid "Waiting for result"
+msgstr "Waiting for result"
+
+msgid "Update failed"
+msgstr "Update failed"
+
+msgid "Touch keyboard demo"
+msgstr "Touch keyboard demo"
+
+msgid "Update time demo"
+msgstr "Update time demo"
+
+msgid "Thermal shutdown demo"
+msgstr "Thermal shutdown demo"
+
+msgid "Example device"
+msgstr "Example device"
+
+msgid "Other"
+msgstr "Other"
+
+msgid "Simulation"
+msgstr "Simulation"
+
+msgid "Starting Fedora"
+msgstr "Starting Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tap any keys to try the layout. Never enter a real password."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Shutting down to prevent overheating"
+
+msgid "About 2 minutes remaining"
+msgstr "About 2 minutes remaining"
+
+msgid "Let the device cool down before restarting."
+msgstr "Let the device cool down before restarting."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "The demo only counts taps. It cannot unlock the disk."
+
+msgid "Clear all taps"
+msgstr "Clear all taps"
+
+msgid "Space key"
+msgstr "Space key"
+
+msgid "Remove one tap"
+msgstr "Remove one tap"
+
+msgid "Finish and reset the demo"
+msgstr "Finish and reset the demo"
+
+msgid "Do not switch off your device"
+msgstr "Do not switch off your device"
+
+msgid "Slot A"
+msgstr "Slot A"
+
+msgid "Check the update log."
+msgstr "Check the update log."
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Informative"
+msgstr "Informative"
+
+msgid "Technical"
+msgstr "Technical"
+
+msgid "Logo"
+msgstr "Logo"
+
+msgid "Accent"
+msgstr "Accent"
+
+msgid "Teal"
+msgstr "Teal"
+
+msgid "Violet"
+msgstr "Violet"
+
+msgid "Progress"
+msgstr "Progress"
+
+msgid "Line"
+msgstr "Line"
+
+msgid "Dots"
+msgstr "Dots"
+
+msgid "Allow motion"
+msgstr "Allow motion"
+
+msgid "Fade between screens"
+msgstr "Fade between screens"
+
+msgid "Large text"
+msgstr "Large text"
+
+msgid "High contrast"
+msgstr "High contrast"
+
+msgid "Stage names"
+msgstr "Stage names"
+
+msgid "Progress percentage"
+msgstr "Progress percentage"
+
+msgid "Kernel version"
+msgstr "Kernel version"
+
+msgid "Boot slot"
+msgstr "Boot slot"
+
+msgid "Error hints"
+msgstr "Error hints"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+
+msgid "Startup screen settings saved."
+msgstr "Startup screen settings saved."
+
+msgid "Could not verify the saved settings."
+msgstr "Could not verify the saved settings."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Preview only. Startup settings are unavailable."
+
+msgid "Restart requested."
+msgstr "Restart requested."
+
+msgid "Request cancelled or refused."
+msgstr "Request cancelled or refused."
+
+msgid "Save startup screen"
+msgstr "Save startup screen"
+
+msgid "Restart into Recovery…"
+msgstr "Restart into Recovery…"
+
+msgid "Restart into Fastboot…"
+msgstr "Restart into Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Restart into Recovery?"
+
+msgid "Restart into Fastboot?"
+msgstr "Restart into Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Save your work before restarting. Unsaved changes will be lost."
+
+msgid "Restart now"
+msgstr "Restart now"
+
+msgid "Startup screen"
+msgstr "Startup screen"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Preview the startup screen and review the last update."

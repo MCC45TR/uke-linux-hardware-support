@@ -7929,3 +7929,180 @@ msgstr "डिस्प्ले नियंत्रक को खोलने
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "रिकॉर्डिंग शुरू होने पर माइक्रोफोन पढ़ना प्रारंभ करें, उपकरण खोज के दौरान ऑडियो चेतावनी को कम करें."
+
+msgid "Last system update"
+msgstr "अंतिम तंत्र अद्यतन"
+
+msgid "Result not verified."
+msgstr "परिणाम की पुष्टि नहीं की गई है।"
+
+msgid "Installing updates"
+msgstr "अद्यतन संस्थापित कर रहा है"
+
+msgid "Waiting for result"
+msgstr "परिणाम के लिए प्रतीक्षारत"
+
+msgid "Update failed"
+msgstr "अद्यतन असफल"
+
+msgid "Touch keyboard demo"
+msgstr "स्क्रीन कुंजीपट (डेमो)"
+
+msgid "Update time demo"
+msgstr "अद्यतन अवधि (डेमो)"
+
+msgid "Thermal shutdown demo"
+msgstr "अतिताप के कारण बन्द (डेमो)"
+
+msgid "Example device"
+msgstr "उदाहरण उपकरण"
+
+msgid "Other"
+msgstr "अन्य"
+
+msgid "Simulation"
+msgstr "सिमुलेशन"
+
+msgid "Starting Fedora"
+msgstr "Fedora प्रारंभ कर रहा है"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "खाका कोशिश करने के लिए किसी भी कुंजी को दबाएँ. वास्तविक पासवर्ड कभी न भरें."
+
+msgid "Shutting down to prevent overheating"
+msgstr "ओवरहीटिंग को रोकने के लिए बन्द कर रहा है"
+
+msgid "About 2 minutes remaining"
+msgstr "लगभग 2 मिनट शेष"
+
+msgid "Let the device cool down before restarting."
+msgstr "फिर से प्रारंभ करने से पहले उपकरण को ठंडा होने दें."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "डेमो सिर्फ टैप गिनता है. यह डिस्क का ताला खोल नहीं सकता है."
+
+msgid "Clear all taps"
+msgstr "सभी कुंजी दबाव साफ करें"
+
+msgid "Space key"
+msgstr "स्पेस कुंजी"
+
+msgid "Remove one tap"
+msgstr "अंतिम कुंजी दबाव को मिटाएँ"
+
+msgid "Finish and reset the demo"
+msgstr "डेमो समाप्त करें तथा रीसेट करें"
+
+msgid "Do not switch off your device"
+msgstr "अपने उपकरण को बंद नहीं करें"
+
+msgid "Slot A"
+msgstr "बूट स्लॉट A"
+
+msgid "Check the update log."
+msgstr "अद्यतन लॉग जाँचें."
+
+msgid "Simple"
+msgstr "सरल"
+
+msgid "Informative"
+msgstr "जानकारी"
+
+msgid "Technical"
+msgstr "तकनीकी"
+
+msgid "Logo"
+msgstr "लोगो"
+
+msgid "Accent"
+msgstr "हाइलाइट रंग"
+
+msgid "Teal"
+msgstr "फ़िरोज़ी"
+
+msgid "Violet"
+msgstr "बैंगनी"
+
+msgid "Progress"
+msgstr "प्रगति"
+
+msgid "Line"
+msgstr "पंक्ति"
+
+msgid "Dots"
+msgstr "बिन्दु"
+
+msgid "Allow motion"
+msgstr "एनिमेशन स्वीकारें"
+
+msgid "Fade between screens"
+msgstr "स्क्रीन के बीच फेड ट्रांसमिशन"
+
+msgid "Large text"
+msgstr "बड़ा पाठ"
+
+msgid "High contrast"
+msgstr "उच्च कंट्रास्ट"
+
+msgid "Stage names"
+msgstr "चरणों के नाम"
+
+msgid "Progress percentage"
+msgstr "प्रगति प्रतिशत"
+
+msgid "Kernel version"
+msgstr "कर्नेल संस्करण"
+
+msgid "Boot slot"
+msgstr "बूट स्लॉट"
+
+msgid "Error hints"
+msgstr "त्रुटि संदेश"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "ये विन्यास तंत्र भर में लागू होते हैं. प्रारंभिक प्रारंभ इन विन्यासों के साथ निर्मित अगली बूट छवि का उपयोग करता है. सहेजना दोनों बूट स्लॉट को अछूता छोड़ देता है."
+
+msgid "Startup screen settings saved."
+msgstr "स्टार्टअप स्क्रीन विन्यास सहेजा गया."
+
+msgid "Could not verify the saved settings."
+msgstr "सहेजे गए विन्यासों को सत्यापित नहीं कर सका."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "सिर्फ पूर्वावलोकन. प्रारंभ विन्यास उपलब्ध नहीं है."
+
+msgid "Restart requested."
+msgstr "रीस्टार्ट निवेदित."
+
+msgid "Request cancelled or refused."
+msgstr "निवेदन रद्द या अस्वीकृत."
+
+msgid "Save startup screen"
+msgstr "स्टार्टअप स्क्रीन विन्यास सहेजें"
+
+msgid "Restart into Recovery…"
+msgstr "रिकवरी मोड में फिर से प्रारंभ करें…"
+
+msgid "Restart into Fastboot…"
+msgstr "तंत्र फिर से प्रारंभ कर रहा है · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "पुनर्प्राप्ति मोड में फिर से प्रारंभ करें?"
+
+msgid "Restart into Fastboot?"
+msgstr "तंत्र फिर से प्रारंभ कर रहा है · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "फिर से प्रारंभ करने से पहले अपने कार्य को सहेजें. बिना सहेजे परिवर्तन खो जाएँगे."
+
+msgid "Restart now"
+msgstr "अब फिर से प्रारंभ करें"
+
+msgid "Startup screen"
+msgstr "स्टार्टअप स्क्रीन"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "प्रारंभिक स्क्रीन का पूर्वावलोकन करें तथा अंतिम अद्यतन की समीक्षा करें."

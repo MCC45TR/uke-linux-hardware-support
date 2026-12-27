@@ -7968,3 +7968,180 @@ msgstr "ئېكران باشقۇرغۇسىنى ئېچىش جەريانىدا GPU 
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "يېزىپ ئېلىش باشلانغاندا، ميكروفوننى ئوقۇشنى باشلايدۇ، بۇ ئارقىلىق ئۈسكۈنىنى بايقىغاندا ئاۋاز ئېنىقلاشنى ئازايتىدۇ."
+
+msgid "Last system update"
+msgstr "ئاخىرقى سىستېما يېڭىلاش"
+
+msgid "Result not verified."
+msgstr "نەتىجىسى تەكشۈرۈلمىگەن."
+
+msgid "Installing updates"
+msgstr "يېڭىلاشلارنى ئورنىتىش"
+
+msgid "Waiting for result"
+msgstr "نەتىجىنى كۈتۈۋاتىدۇ"
+
+msgid "Update failed"
+msgstr "يېڭىلاش مەغلۇپ بولدى"
+
+msgid "Touch keyboard demo"
+msgstr "ئېكراندىكى ھەرپتاختا (تەجرىبە)"
+
+msgid "Update time demo"
+msgstr "يېڭىلاش ئۇزۇنلۇقى (دېمو)"
+
+msgid "Thermal shutdown demo"
+msgstr "يۇقىرى تېمپېراتۇرا تۈپەيلىدىن توختىتىش (تەشۋىقات)"
+
+msgid "Example device"
+msgstr "مىسال ئۈسكۈنىسى"
+
+msgid "Other"
+msgstr "باشقا"
+
+msgid "Simulation"
+msgstr "تەقلىدلەش"
+
+msgid "Starting Fedora"
+msgstr "Fedora نى قوزغىتىش"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "سىزىقنى سىناش ئۈچۈن ھەرقانداق بىر تاختىنى بېسىش كېرەك. ھەرگىزمۇ ھەقىقىي ئىمنى كىرگۈزۈش كېرەك ئەمەس."
+
+msgid "Shutting down to prevent overheating"
+msgstr "يۇقىرى تېمپېراتۇرا پەيدا بولۇشتىن ساقلىنىش ئۈچۈن توختىتىش"
+
+msgid "About 2 minutes remaining"
+msgstr "قالغىنى 2 مىنۇت"
+
+msgid "Let the device cool down before restarting."
+msgstr "قايتا قوزغىتىشتىن بۇرۇن قورالنى سوۋۇتۇپ قويۇڭ."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "تەجرىبە پروگراممىسى پەقەتلا چېكىش سانىنى ھېسابلايدۇ. دىسكا قوغدىغۇچنى ئاچقىلى بولمايدۇ."
+
+msgid "Clear all taps"
+msgstr "بارلىق كىرگۈزگۈچلەرنى تازىلاش"
+
+msgid "Space key"
+msgstr "بوشلۇق تاختىسى"
+
+msgid "Remove one tap"
+msgstr "ئاخىرقى چېكىلگەن كىرگۈزگۈچنى يوقىتىش"
+
+msgid "Finish and reset the demo"
+msgstr "تەجرىبە پروگراممىسىنى تاماملاپ قايتا قاچىلاش"
+
+msgid "Do not switch off your device"
+msgstr "ئۈسكۈنىنى ئۆچۈرمە"
+
+msgid "Slot A"
+msgstr "يۇمشاق دېتال قوزغاتقۇچ A"
+
+msgid "Check the update log."
+msgstr "يېڭىلاش خاتىرىسىنى تەكشۈرىدۇ."
+
+msgid "Simple"
+msgstr "ئاددىي"
+
+msgid "Informative"
+msgstr "مەلۇمات"
+
+msgid "Technical"
+msgstr "تېخنىكىلىق"
+
+msgid "Logo"
+msgstr "لوگو"
+
+msgid "Accent"
+msgstr "ئالاھىدە رەڭ"
+
+msgid "Teal"
+msgstr "كۆك يېشىل"
+
+msgid "Violet"
+msgstr "قىزىل"
+
+msgid "Progress"
+msgstr "ئىلگىرىلەش"
+
+msgid "Line"
+msgstr "سىزىق"
+
+msgid "Dots"
+msgstr "نۇقتىلار"
+
+msgid "Allow motion"
+msgstr "جانلاندۇرۇشنى قوبۇل قىل"
+
+msgid "Fade between screens"
+msgstr "ئېكرانلار ئارىسىدىكى ئۆزگىرىشنى ئاجىزلاشتۇرۇش"
+
+msgid "Large text"
+msgstr "چوڭ تېكىست"
+
+msgid "High contrast"
+msgstr "يۇقىرى ئوخشىماسلىق"
+
+msgid "Stage names"
+msgstr "سەھىپىنىڭ ئاتى"
+
+msgid "Progress percentage"
+msgstr "ئىلگىرىلەش نىسبىتى"
+
+msgid "Kernel version"
+msgstr "kernel نەشرى"
+
+msgid "Boot slot"
+msgstr "يۇمشاق دېتال قوزغاتقۇچ"
+
+msgid "Error hints"
+msgstr "خاتالىق ئۇچۇرلىرى"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "بۇ تەڭشەكلەر پۈتۈن سىستېما بويىچە ئىشلىتىلىدۇ. بۇ تەڭشىكلەر بىلەن ياسالغان كېيىنكى ئېچىش سۈرەتلىرىنى بۇرۇن باشلىغاندا ئىشلىتىدۇ. ساقلىغاندا ئىككى ئېچىشنى تەڭلا ئىشلىتىدۇ"
+
+msgid "Startup screen settings saved."
+msgstr "باشلاش ئېكرانىنىڭ تەڭشىكى ساقلاندى."
+
+msgid "Could not verify the saved settings."
+msgstr "ساقلانغان تەڭشەكلەرنى تەكشۈرگىلى بولمىدى."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "پەقەت ئالدىن كۆزىتىش. باشلاش تەڭشىكى يوق."
+
+msgid "Restart requested."
+msgstr "قايتا باشلاش تەلەپ قىلىندى."
+
+msgid "Request cancelled or refused."
+msgstr "تەلەپ بىكار قىلىندى ياكى رەت قىلىندى."
+
+msgid "Save startup screen"
+msgstr "باشلاش ئېكران تەڭشىكىلىرىنى ساقلاش"
+
+msgid "Restart into Recovery…"
+msgstr "ئەسلىگە كەلتۈرۈش ھالىتىدە قايتا قوزغىتىدۇ…"
+
+msgid "Restart into Fastboot…"
+msgstr "سىستېما قايتا قوزغىلىدۇ · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "ئەسلىگە كەلتۈرۈش ھالىتىدە قايتا قوزغاتامسىز؟"
+
+msgid "Restart into Fastboot?"
+msgstr "سىستېما قايتا قوزغىلىدۇ · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "قايتا قوزغىتىشتىن بۇرۇن ئىشىڭىزنى ساقلاڭ. ساقلىمىغان ئۆزگىرىشلەر يوقاپ كېتىدۇ."
+
+msgid "Restart now"
+msgstr "ھازىر قايتا قوزغىتىدۇ"
+
+msgid "Startup screen"
+msgstr "باشلاش ئېكران"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "باشلاش ئېكرانىنى ئالدىن كۆرۈش ۋە ئاخىرقى يېڭىلاشنى كۆرۈش پروگراممىسى."

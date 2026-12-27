@@ -605,3 +605,189 @@ msgstr "Gestos del schermo"
 msgctxt "release note"
 msgid "Face unlock"
 msgstr "Disblocada facial"
+
+msgid "Last system update"
+msgstr "Ultime actualisation del systema"
+
+msgid "Reading…"
+msgstr "Lectura…"
+
+msgid "Result not verified."
+msgstr "Resultato non verificate."
+
+msgid "Installing updates"
+msgstr "Installation de actualisationes"
+
+msgid "Waiting for result"
+msgstr "Attendente le resultato"
+
+msgid "Update failed"
+msgstr "Actualisation fallite"
+
+msgid "Touch keyboard demo"
+msgstr "Demonstration del claviero tactile"
+
+msgid "Update time demo"
+msgstr "Demonstration del tempore de actualisation"
+
+msgid "Thermal shutdown demo"
+msgstr "Demonstration del arresto per supercalefaction"
+
+msgid "Example device"
+msgstr "Dispositivo de exemplo"
+
+msgid "Other"
+msgstr "Altere"
+
+msgid "Simulation"
+msgstr "Simulation"
+
+msgid "Starting Fedora"
+msgstr "Initio de Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Tocca alcun claves pro probar le disposition. Nunquam inserta un contrasigno real."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Arresto pro evitar le supercalefaction"
+
+msgid "About 2 minutes remaining"
+msgstr "Remane circa 2 min"
+
+msgid "Let the device cool down before restarting."
+msgstr "Lassa refrescar le dispositivo ante reinitiar."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Le demonstration conta solmente le toccos. Illo non pote disblocar le disco."
+
+msgid "Clear all taps"
+msgstr "Eliminar tote le toccos"
+
+msgid "Space key"
+msgstr "Barra de spatio"
+
+msgid "Remove one tap"
+msgstr "Eliminar un tocco"
+
+msgid "Finish and reset the demo"
+msgstr "Terminar e reinitialisar le demonstration"
+
+msgid "Do not switch off your device"
+msgstr "Non extingue tu dispositivo"
+
+msgid "Slot A"
+msgstr "Position A"
+
+msgid "Check the update log."
+msgstr "Consulta le registro del actualisation."
+
+msgid "Profile"
+msgstr "Profilo"
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Informative"
+msgstr "Informative"
+
+msgid "Technical"
+msgstr "Technic"
+
+msgid "Logo"
+msgstr "Logotypo"
+
+msgid "Accent"
+msgstr "Color de accento"
+
+msgid "Teal"
+msgstr "Blau verde"
+
+msgid "Violet"
+msgstr "Violette"
+
+msgid "Progress"
+msgstr "Progresso"
+
+msgid "Line"
+msgstr "Linea"
+
+msgid "Dots"
+msgstr "Punctos"
+
+msgid "Allow motion"
+msgstr "Permitter animationes"
+
+msgid "Fade between screens"
+msgstr "Transition gradual inter schermos"
+
+msgid "Large text"
+msgstr "Texto grande"
+
+msgid "High contrast"
+msgstr "Alte contrasto"
+
+msgid "Battery level"
+msgstr "Nivello del batteria"
+
+msgid "Stage names"
+msgstr "Nomines del phases"
+
+msgid "Progress percentage"
+msgstr "Percentage de progresso"
+
+msgid "Kernel version"
+msgstr "Version del nucleo"
+
+msgid "Boot slot"
+msgstr "Position de initio"
+
+msgid "Error hints"
+msgstr "Consilios de error"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Iste parametros se applica a tote le systema. Le initio precoce usara le proxime imagine de initio create con iste parametros. Salveguardar non modifica le duo positiones de initio."
+
+msgid "Startup screen settings saved."
+msgstr "Parametros del schermo de initio salveguardate."
+
+msgid "Could not verify the saved settings."
+msgstr "Impossibile verificar le parametros salveguardate."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Solmente previsualisation. Parametros de initio indisponibile."
+
+msgid "Restart requested."
+msgstr "Reinitio requirite."
+
+msgid "Request cancelled or refused."
+msgstr "Requesta cancellate o refusate."
+
+msgid "Save startup screen"
+msgstr "Salveguardar le schermo de initio"
+
+msgid "Restart into Recovery…"
+msgstr "Reinitiar in Recovery…"
+
+msgid "Restart into Fastboot…"
+msgstr "Reinitiar in Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Reinitiar in Recovery?"
+
+msgid "Restart into Fastboot?"
+msgstr "Reinitiar in Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Salveguarda tu labor ante reinitiar. Le modificationes non salveguardate se perdera."
+
+msgid "Restart now"
+msgstr "Reinitiar ora"
+
+msgid "Startup screen"
+msgstr "Schermo de initio"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Previsualisa le schermo de initio e examina le ultime actualisation."

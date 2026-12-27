@@ -8002,3 +8002,180 @@ msgstr "ഡിസ്പ്ലേ നിയന്ത്രണം തുറക്�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "റെക്കോര്‍ഡിംഗ് തുടങ്ങുമ്പോള്‍ മൈക്രോഫോണ്‍ വായന തുടങ്ങുക, ഉപകരണം കണ്ടെത്തുന്നതിനിടെ ഓഡിയോ മുന്നറിയിപ്പുകള്‍ കുറയ്ക്കുക."
+
+msgid "Last system update"
+msgstr "അവസാന സിസ്റ്റം പുതുക്കല്‍"
+
+msgid "Result not verified."
+msgstr "ഫലം സ്ഥിരീകരിച്ചിട്ടില്ല."
+
+msgid "Installing updates"
+msgstr "പുതുക്കലുകള്‍ ഇന്‍സ്റ്റോള്‍ ചെയ്യുന്നു"
+
+msgid "Waiting for result"
+msgstr "ഫലത്തിനായി കാത്തിരിക്കുന്നു"
+
+msgid "Update failed"
+msgstr "പുതുക്കല്‍ പരാജയപ്പെട്ടു"
+
+msgid "Touch keyboard demo"
+msgstr "സ്ക്രീനില്‍ കാണുന്ന കീബോര്‍ഡ് (ദൃശ്യം)"
+
+msgid "Update time demo"
+msgstr "പുതുക്കലിന്റെ ദൈര്‍ഘ്യം (ഡെമോ)"
+
+msgid "Thermal shutdown demo"
+msgstr "അതിവേഗം ചൂടായതിനാല്‍ അടച്ചുപൂട്ടല്‍ (ദൃശ്യം)"
+
+msgid "Example device"
+msgstr "ഉദാഹരണ ഉപകരണം"
+
+msgid "Other"
+msgstr "മറ്റുളളവ"
+
+msgid "Simulation"
+msgstr "സിമുലേഷന്‍"
+
+msgid "Starting Fedora"
+msgstr "ഫെഡോറ തുടങ്ങുന്നു"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "ലേയൌട്ട് പരീക്ഷിക്കുന്നതിനായി ഏതെങ്കിലും കീ അമര്‍ത്തുക. യഥാര്‍ത്ഥ അടയാളവാക്കൊന്നും നല്‍കരുത്."
+
+msgid "Shutting down to prevent overheating"
+msgstr "അതിവേഗം ചൂടാകുന്നത് തടയാന്‍ അടച്ചുപൂട്ടുന്നു"
+
+msgid "About 2 minutes remaining"
+msgstr "ഏകദേശം 2 മിനിറ്റ് ബാക്കിയുണ്ട്"
+
+msgid "Let the device cool down before restarting."
+msgstr "പുനരാരംഭിക്കുന്നതിന് മുമ്പ് ഉപകരണം തണുപ്പിക്കാന്‍ അനുവദിക്കൂ."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "ഡെമോ ടാപ്പുകള്‍ മാത്രം കണക്കാക്കുന്നു. ഡിസ്ക് തുറക്കുവാന്‍ സാധ്യമല്ല."
+
+msgid "Clear all taps"
+msgstr "എല്ലാ കീ അമര്‍ത്തലുകളും വെടിപ്പാക്കുക"
+
+msgid "Space key"
+msgstr "സ്പേസ് കീ"
+
+msgid "Remove one tap"
+msgstr "അവസാനം അമര്‍ത്തിയ കീ നീക്കം ചെയ്യുക"
+
+msgid "Finish and reset the demo"
+msgstr "ഡെമോ അവസാനിപ്പിച്ച് വീണ്ടും സജ്ജമാക്കുക"
+
+msgid "Do not switch off your device"
+msgstr "നിങ്ങളുടെ ഉപകരണം ഓഫ് ചെയ്യരുത്"
+
+msgid "Slot A"
+msgstr "ബൂട്ട് സ്ലോട്ട് A"
+
+msgid "Check the update log."
+msgstr "അപ്ഡേറ്റ് ലോഗ് പരിശോധിക്കുക."
+
+msgid "Simple"
+msgstr "ലളിതമായ"
+
+msgid "Informative"
+msgstr "വിവരം"
+
+msgid "Technical"
+msgstr "സാങ്കേതികം"
+
+msgid "Logo"
+msgstr "ലോഗോ"
+
+msgid "Accent"
+msgstr "എക്സ്ചേഞ്ച് നിറം"
+
+msgid "Teal"
+msgstr "ടര്‍കോയിസ്"
+
+msgid "Violet"
+msgstr "വൈലറ്റ്"
+
+msgid "Progress"
+msgstr "പുരോഗതി"
+
+msgid "Line"
+msgstr "വരി"
+
+msgid "Dots"
+msgstr "പോയിന്റുകള്‍"
+
+msgid "Allow motion"
+msgstr "ആനിമേഷനുകള്‍ അനുവദിക്കുക"
+
+msgid "Fade between screens"
+msgstr "സ്ക്രീനുകള്‍ തമ്മിലുള്ള മാറ്റം ഫേഡ് ചെയ്യുക"
+
+msgid "Large text"
+msgstr "വലിയ പദാവലി"
+
+msgid "High contrast"
+msgstr "ഉയര്‍ന്ന വ്യത്യാസം"
+
+msgid "Stage names"
+msgstr "ഘട്ടങ്ങളുടെ പേരുകള്‍"
+
+msgid "Progress percentage"
+msgstr "പുരോഗതിയുടെ ശതമാനം"
+
+msgid "Kernel version"
+msgstr "കെര്‍ണല്‍ പതിപ്പ്"
+
+msgid "Boot slot"
+msgstr "ബൂട്ട് സ്ലോട്ട്"
+
+msgid "Error hints"
+msgstr "പിശക് സന്ദേശങ്ങള്‍"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "ഈ സജ്ജീകരണങ്ങള്‍ സിസ്റ്റം വ്യാപകമായി ബാധകമാണ്. നേരത്തെ തുടങ്ങുമ്പോള്‍ ഈ സജീകരണം ഉപയോഗിച്ച് നിര്‍മ്മിച്ച അടുത്ത ബൂട്ട് ഇമേജ് ഉപയോഗിക്കുന്നു. സൂക്ഷിക്കുന്നതു് രണ്ടു ബൂട്ടു് സ്ലോട്ടുകളും തൊടാതെ വിടുന്നു."
+
+msgid "Startup screen settings saved."
+msgstr "സ്റ്റാര്‍ട്ടപ്പ് സ്ക്രീന്‍ സജ്ജീകരണങ്ങള്‍ സൂക്ഷിച്ചു."
+
+msgid "Could not verify the saved settings."
+msgstr "സൂക്ഷിച്ച സജ്ജീകരണങ്ങള്‍ പരിശോധിക്കുവാന്‍ സാധ്യമായില്ല."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "തിരനോട്ടം മാത്രം. തുടക്കത്തിലെ സജ്ജീകരണങ്ങള്‍ ലഭ്യമല്ല."
+
+msgid "Restart requested."
+msgstr "പുനരാരംഭം ആവശ്യപ്പെട്ടിരിക്കുന്നു."
+
+msgid "Request cancelled or refused."
+msgstr "ആവശ്യം റദ്ദാക്കുകയോ നിരസിക്കുകയോ ചെയ്തിരിക്കുന്നു."
+
+msgid "Save startup screen"
+msgstr "തുടക്കത്തിലെ സ്ക്രീന്‍ സജ്ജീകരണങ്ങള്‍ സൂക്ഷിയ്ക്കുക"
+
+msgid "Restart into Recovery…"
+msgstr "വീണ്ടെടുക്കല്‍ രീതിയില്‍ വീണ്ടും തുടങ്ങുക…"
+
+msgid "Restart into Fastboot…"
+msgstr "സിസ്റ്റം പുനരാരംഭിക്കുന്നു · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "വീണ്ടെടുക്കല്‍ രീതിയില്‍ വീണ്ടും തുടങ്ങണമോ?"
+
+msgid "Restart into Fastboot?"
+msgstr "സിസ്റ്റം പുനരാരംഭിക്കുന്നു · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "വീണ്ടും തുടങ്ങുന്നതിനു് മുമ്പു് നിങ്ങളുടെ ജോലി സൂക്ഷിയ്ക്കുക. സൂക്ഷിക്കാത്ത മാറ്റങ്ങള്‍ നഷ്ടപ്പെടും."
+
+msgid "Restart now"
+msgstr "ഇപ്പോള്‍ വീണ്ടും തുടങ്ങുക"
+
+msgid "Startup screen"
+msgstr "തുടക്കത്തിലെ സ്ക്രീന്‍"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "തുടക്കത്തിലെ സ്ക്രീന്‍ കണ്ടുനോക്കുകയും അവസാന പുതുക്കല്‍ പരിശോധിക്കുകയും ചെയ്യുക."

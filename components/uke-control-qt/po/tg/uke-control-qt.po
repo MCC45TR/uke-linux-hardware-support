@@ -7984,3 +7984,180 @@ msgstr "Аз ҷустуҷӯи ғайри зарурии GPU ҳангоми ку�
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Оғози микрофон ҳангоми оғози сабткунӣ, барои кам кардани огоҳӣ дар вақти дарёфти дастгоҳ."
+
+msgid "Last system update"
+msgstr "Навсозии охирини система"
+
+msgid "Result not verified."
+msgstr "Натиҷа тафтиш нашудааст."
+
+msgid "Installing updates"
+msgstr "Насбкунии навсозиҳо"
+
+msgid "Waiting for result"
+msgstr "Интизори натиҷа"
+
+msgid "Update failed"
+msgstr "Навсозӣ нашуд"
+
+msgid "Touch keyboard demo"
+msgstr "Клавиатураи экранӣ"
+
+msgid "Update time demo"
+msgstr "Давомнокии навсозӣ (демо)"
+
+msgid "Thermal shutdown demo"
+msgstr "Хомӯшкунӣ аз сабаби аз ҳад зиёд гарм шудан (намоиш)"
+
+msgid "Example device"
+msgstr "Намунаи дастгоҳ"
+
+msgid "Other"
+msgstr "Дигар"
+
+msgid "Simulation"
+msgstr "Тақлид"
+
+msgid "Starting Fedora"
+msgstr "Оғози Fedora"
+
+msgid " 64%"
+msgstr " 64%"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Барои озмоиши тарҳбандӣ ягон тугмаро пахш кунед. Ҳеҷ гоҳ гузарвожаи ҳақиқиро ворид накунед."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Барои пешгирии аз ҳад зиёд гармшавӣ хомӯшкунӣ"
+
+msgid "About 2 minutes remaining"
+msgstr "Тақрибан 2 дақиқа боқӣ мондааст"
+
+msgid "Let the device cool down before restarting."
+msgstr "Пеш аз оғозёбии дубора дастгоҳро хунук кунед."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Намоиш танҳо ангуштзаниро ҳисоб мекунад. Он қулфи дискро кушода наметавонад."
+
+msgid "Clear all taps"
+msgstr "Поккунии ҳамаи тугмаҳои пахшшуда"
+
+msgid "Space key"
+msgstr "Кнопкаи фазо"
+
+msgid "Remove one tap"
+msgstr "Нест кардани пахши охирини тугма"
+
+msgid "Finish and reset the demo"
+msgstr "Ба итмом расонидан ва аз нав барқарор кардани намоиш"
+
+msgid "Do not switch off your device"
+msgstr "Дастгоҳро хомӯш накунед"
+
+msgid "Slot A"
+msgstr "Пурборкунии Slot A"
+
+msgid "Check the update log."
+msgstr "Санҷиши журнали навсозӣ."
+
+msgid "Simple"
+msgstr "Оддӣ"
+
+msgid "Informative"
+msgstr "Маълумот"
+
+msgid "Technical"
+msgstr "Техникӣ"
+
+msgid "Logo"
+msgstr "Лог"
+
+msgid "Accent"
+msgstr "Ранги зоҳирӣ"
+
+msgid "Teal"
+msgstr "Фирӯза"
+
+msgid "Violet"
+msgstr "Норинҷӣ"
+
+msgid "Progress"
+msgstr "Амалиёт"
+
+msgid "Line"
+msgstr "Хат"
+
+msgid "Dots"
+msgstr "Нуқтаҳо"
+
+msgid "Allow motion"
+msgstr "Иҷозат додани аниматсияҳо"
+
+msgid "Fade between screens"
+msgstr "Гузариш байни экранҳо"
+
+msgid "Large text"
+msgstr "Матни калон"
+
+msgid "High contrast"
+msgstr "Контрасти баланд"
+
+msgid "Stage names"
+msgstr "Номи дараҷаҳо"
+
+msgid "Progress percentage"
+msgstr "фоизи пешрафт"
+
+msgid "Kernel version"
+msgstr "Версияи ядро"
+
+msgid "Boot slot"
+msgstr "Ҷойи пурборкунӣ"
+
+msgid "Error hints"
+msgstr "Иттилооти хатогӣ"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ин танзимотҳо дар тамоми система татбиқ мешаванд. Оғози пешакӣ тасвири пурборкунии ояндаро бо ин танзимоти сохташуда истифода мебарад. Захиракунӣ ҳарду ҷойҳои пурборкуниро бе тағйир мегузорад."
+
+msgid "Startup screen settings saved."
+msgstr "Гузоришҳои экрани оғозёбӣ нигоҳ дошта шуданд."
+
+msgid "Could not verify the saved settings."
+msgstr "Наметавонам танзимоти захирашударо тафтиш кунам."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Танҳо пешнамоиш. Танзимоти оғозёбӣ дастрас нест."
+
+msgid "Restart requested."
+msgstr "Аз нав оғоз намудан дархост шудааст."
+
+msgid "Request cancelled or refused."
+msgstr "Дархост бекор карда шуд ё рад карда шуд."
+
+msgid "Save startup screen"
+msgstr "Нигоҳ доштани танзимоти экрани оғозёбӣ"
+
+msgid "Restart into Recovery…"
+msgstr "Аз нав оғоз кардан дар ҳолати барқароркунӣ…"
+
+msgid "Restart into Fastboot…"
+msgstr "Бозоғозии система · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Аз нав оғоз кардан дар ҳолати барқароркунӣ?"
+
+msgid "Restart into Fastboot?"
+msgstr "Аз нав оғоз кардан дар ҳолати Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Нигоҳ доштани кори шумо пеш аз аз нав оғоз кардан. Дигаргуниҳои нигоҳ надошташуда гум мешаванд."
+
+msgid "Restart now"
+msgstr "Ҳоло аз нав оғоз кунед"
+
+msgid "Startup screen"
+msgstr "Экрани оғозёбӣ"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Пешнамоиши экрани оғозёбӣ ва баррасии навсозии охирин."

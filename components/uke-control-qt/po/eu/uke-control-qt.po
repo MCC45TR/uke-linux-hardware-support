@@ -8047,3 +8047,180 @@ msgstr "Ez egin beharrezkoa ez den GPU bilaketa pantaila-kontrolatzailea irekitz
 msgctxt "release note"
 msgid "Start microphone reads when recording begins, reducing audio warnings during device discovery."
 msgstr "Grabazioa hasten denean mikrofonoa irakurtzen hasten da, gailua aurkitzen ari den bitartean audio-abisuak murriztuz."
+
+msgid "Last system update"
+msgstr "Sistemaren azken eguneraketa"
+
+msgid "Result not verified."
+msgstr "Emaitza ez da egiaztatu."
+
+msgid "Installing updates"
+msgstr "Eguneratzeak instalatzen"
+
+msgid "Waiting for result"
+msgstr "Emaitzaren zain"
+
+msgid "Update failed"
+msgstr "Eguneratzeak huts egin du"
+
+msgid "Touch keyboard demo"
+msgstr "Pantailako teklatua (demoa)"
+
+msgid "Update time demo"
+msgstr "Eguneratze iraupena (demoa)"
+
+msgid "Thermal shutdown demo"
+msgstr "Itzali gainberotzeagatik (demoa)"
+
+msgid "Example device"
+msgstr "Adibideko gailua"
+
+msgid "Other"
+msgstr "Bestelakoa"
+
+msgid "Simulation"
+msgstr "Simulazioa"
+
+msgid "Starting Fedora"
+msgstr "Fedora abiarazten"
+
+msgid " 64%"
+msgstr " 64 %"
+
+msgid "Tap any keys to try the layout. Never enter a real password."
+msgstr "Sakatu edozein tekla diseinua probatzeko. Ez sartu inoiz benetako pasahitzik."
+
+msgid "Shutting down to prevent overheating"
+msgstr "Itzali egiten da gehiegizko beroa saihesteko"
+
+msgid "About 2 minutes remaining"
+msgstr "2 minutu inguru falta dira"
+
+msgid "Let the device cool down before restarting."
+msgstr "Itxaron gailua hoztu arte berrabiarazi aurretik."
+
+msgid "The demo only counts taps. It cannot unlock the disk."
+msgstr "Demoak ukituak bakarrik zenbatzen ditu. Ezin du diskoa desblokeatu."
+
+msgid "Clear all taps"
+msgstr "Garbitu tekla-sarrera guztiak"
+
+msgid "Space key"
+msgstr "Tarte-tekla"
+
+msgid "Remove one tap"
+msgstr "Ezabatu azken tekla-sartzea"
+
+msgid "Finish and reset the demo"
+msgstr "Amaitu eta berrezarri demoa"
+
+msgid "Do not switch off your device"
+msgstr "Ez itzali gailua"
+
+msgid "Slot A"
+msgstr "Abioko A erretilua"
+
+msgid "Check the update log."
+msgstr "Egiaztatu eguneraketaren egunkaria."
+
+msgid "Simple"
+msgstr "Sinplea"
+
+msgid "Informative"
+msgstr "Informazioa"
+
+msgid "Technical"
+msgstr "Teknikoa"
+
+msgid "Logo"
+msgstr "Logotipoa"
+
+msgid "Accent"
+msgstr "Akzentuen kolorea"
+
+msgid "Teal"
+msgstr "Turkesa"
+
+msgid "Violet"
+msgstr "Morea"
+
+msgid "Progress"
+msgstr "Aurrerapena"
+
+msgid "Line"
+msgstr "Lerroa"
+
+msgid "Dots"
+msgstr "Puntu"
+
+msgid "Allow motion"
+msgstr "Baimendu animazioak"
+
+msgid "Fade between screens"
+msgstr "Pantailen arteko transizioa ilundu egiten da"
+
+msgid "Large text"
+msgstr "Testu handia"
+
+msgid "High contrast"
+msgstr "Kontraste handia"
+
+msgid "Stage names"
+msgstr "Estadioen izenak"
+
+msgid "Progress percentage"
+msgstr "Aurrerapenaren ehunekoa"
+
+msgid "Kernel version"
+msgstr "Kernelaren bertsioa"
+
+msgid "Boot slot"
+msgstr "Abioko erretena"
+
+msgid "Error hints"
+msgstr "Errore-mezuak"
+
+msgid "These settings apply system-wide. Early startup uses the next boot image built with these settings. Saving leaves both boot slots untouched."
+msgstr "Ezarpen hauek sistema osoan aplikatzen dira. Hasiera goiztiarrak ezarpen horiekin eraikitako hurrengo abio-irudia erabiliko du. Gordetzeak bi abio gunean ukitu gabe uzten ditu."
+
+msgid "Startup screen settings saved."
+msgstr "Hasierako pantailaren ezarpenak gorde dira."
+
+msgid "Could not verify the saved settings."
+msgstr "Ezin izan dira gordetako ezarpenak egiaztatu."
+
+msgid "Preview only. Startup settings are unavailable."
+msgstr "Aurrebista soilik. Abioko ezarpenak ez daude erabilgarri."
+
+msgid "Restart requested."
+msgstr "Berrabiarazi eskatu da."
+
+msgid "Request cancelled or refused."
+msgstr "Eskaera bertan behera utzi da edo ukatu da."
+
+msgid "Save startup screen"
+msgstr "Gorde hasierako pantailaren ezarpenak"
+
+msgid "Restart into Recovery…"
+msgstr "Berrabiarazi berreskuratze moduan…"
+
+msgid "Restart into Fastboot…"
+msgstr "Sistema berrabiarazten · Fastboot…"
+
+msgid "Restart into Recovery?"
+msgstr "Berrabiarazi berreskuratzeko moduan?"
+
+msgid "Restart into Fastboot?"
+msgstr "Sistema berrabiarazten · Fastboot?"
+
+msgid "Save your work before restarting. Unsaved changes will be lost."
+msgstr "Gorde zure lana berrabiarazi aurretik. Gorde gabeko aldaketak galduko dira."
+
+msgid "Restart now"
+msgstr "Berrabiarazi orain"
+
+msgid "Startup screen"
+msgstr "Hasierako pantaila"
+
+msgid "Preview the startup screen and review the last update."
+msgstr "Hasierako pantailaren aurrebista eta azken eguneratzearen berrikuspena."
