@@ -13,6 +13,7 @@
         "Administrators can read 35 factory records, including the device serial number and calibration data, through a read-only kernel interface.",
         "The built-in speakers and microphone now appear in sound settings when the tablet starts without an external display.",
         "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz.",
+        "Connect the POCO Pad X1 to a compatible computer at up to 10 Gbit/s with a USB 3.2 Gen 2 data cable.",
         "FastRPC diagnostics count normal DSP listener shutdowns separately from failed calls.",
         "Power Saver limits peak CPU speeds across all three clusters. Balanced and Performance restore the full frequency range as thermal limits allow."
       ]
@@ -113,6 +114,14 @@
     }
   ],
   "entries": [
+    {
+      "version": "Uke Control Qt 1.110.2",
+      "date": "2026-12-27",
+      "summary": "Motion settings after updates",
+      "changes": [
+        "Lift to wake and reading posture now use the updated service without waiting for your next sign-in."
+      ]
+    },
     {
       "version": "Uke Control Qt 1.110.1",
       "date": "2026-12-27",

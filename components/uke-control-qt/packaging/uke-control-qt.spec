@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.110.1
+Version:        1.110.2
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -32,6 +32,7 @@ BuildRequires:  gcc-c++
 BuildRequires:  pam-devel
 BuildRequires:  pkgconfig(pwquality)
 BuildRequires:  pkgconfig(libsystemd)
+BuildRequires:  systemd-rpm-macros
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/default)
 BuildRequires:  crate(chrono)
@@ -126,6 +127,9 @@ The interface also includes its native Waydroid installer.
 %postun
 %{_bindir}/systemctl daemon-reload || :
 
+%posttrans
+%systemd_user_posttrans_with_restart uke-motion-screen.service
+
 %prep
 %autosetup -n %{source_name}-%{version} -a 1
 printf "%%s  %%s\n" 391dc108d3e1117f51c74878dfd46e734358c50c9ca8056efa60c8f1241bfdff "%{SOURCE5}" | sha256sum -c --strict --quiet
@@ -184,6 +188,11 @@ g++ -std=c++20 -fPIC tests/motion-state.cpp $(pkg-config --cflags --libs Qt6Core
 g++ -std=c++20 -fPIC tests/saver-refresh.cpp $(pkg-config --cflags --libs Qt6Core) -o saver-refresh-check
 ./saver-refresh-check
 test -x %{buildroot}%{_libexecdir}/uke-control-qt/motion-screen
+motion=%{buildroot}%{_userunitdir}/uke-motion-screen.service
+test "$(readlink %{buildroot}%{_userunitdir}/graphical-session.target.wants/uke-motion-screen.service)" = ../uke-motion-screen.service
+grep -Fxq 'ConditionPathExists=%%E/uke-control/motion-screen' "$motion"
+grep -Fxq 'ExecStart=%{_libexecdir}/uke-control-qt/motion-screen --service' "$motion"
+grep -Fxq 'NoNewPrivileges=yes' "$motion"
 grep -Fq "sequences: [StandardKey.Quit]; onActivated: root.close()" src/qml/Main.qml
 msgfmt --check --check-format -o /dev/null po/tr/uke-control-qt.po
 test "$(grep -c 'SensorSwitch { sensorKey:' src/qml/SensorView.qml)" -eq 14
@@ -390,6 +399,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.110.2-1
+- Refresh active motion helpers after an upgrade.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.110.1-1
 - Remove the duplicate startup screen module from KDE System Settings.
 - Preview the POCO wordmark and animated progress indicator in Uke Control.
