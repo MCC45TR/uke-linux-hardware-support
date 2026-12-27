@@ -28,10 +28,37 @@ bool MiracastDiscovery::isAvailableSink(const QByteArray &elements) {
                                    static_cast<std::size_t>(elements.size()));
 }
 
-void MiracastDiscovery::start() {
+bool MiracastDiscovery::startAndroidAuto() {
+  if (sharing() || scanning() || !androidAutoAvailable())
+    return false;
+  sender_.reset(uke_qt_android_auto_start());
+  if (!sender_)
+    return false;
+  androidAuto_ = true;
+  const auto generation = ++senderGeneration_;
+  senderNotifier_ = std::make_unique<QSocketNotifier>(
+      uke_qt_miracast_sender_fd(sender_.get()), QSocketNotifier::Read, this);
+  connect(senderNotifier_.get(), &QSocketNotifier::activated, this, [this, generation] {
+    if (!currentSender(generation)) return;
+    const auto event = uke_qt_miracast_sender_take(sender_.get());
+    if (event.kind == UkeQtHeadUnitIdentityMissing) {
+      finishSharing(i18nd("uke-control-qt", "Android Auto needs an authorized head unit certificate, key and phone trust anchor in ~/.config/openauto."));
+      return;
+    }
+    if (event.kind != UkeQtMiracastIdle)
+      finishSharing(event.kind == UkeQtMiracastDisconnected
+        ? i18nd("uke-control-qt", "Android Auto closed.") : i18nd("uke-control-qt", "Android Auto could not start."));
+  });
+  status_ = i18nd("uke-control-qt", "Connect your phone and follow the instructions in OpenAuto.");
+  emit changed();
+  return true;
+}
+
+void MiracastDiscovery::start(bool receive) {
   if (sharing() || scanning())
     return;
-  scan_.reset(uke_qt_miracast_scan_start());
+  receiving_ = receive;
+  scan_.reset(receive ? uke_qt_miracast_sources_start() : uke_qt_miracast_scan_start());
   if (!scan_) {
     status_ = i18nd("uke-control-qt", "Wi-Fi Direct discovery could not start in this desktop session.");
     emit changed();
@@ -47,7 +74,8 @@ void MiracastDiscovery::start() {
       emit changed();
       break;
     case UkeQtMiracastScanFinished:
-      finish(receivers().isEmpty() ? i18nd("uke-control-qt", "No available Miracast receivers found.") : QString());
+      finish(!receivers().isEmpty() ? QString() : receiving_ ? i18nd("uke-control-qt", "No available Miracast sources found.")
+          : i18nd("uke-control-qt", "No available Miracast receivers found."));
       break;
     case UkeQtMiracastScanNoNetwork:
       finish(i18nd("uke-control-qt", "NetworkManager could not provide a Wi-Fi Direct device."));
@@ -108,7 +136,8 @@ bool MiracastDiscovery::connectReceiver(const QString &peer, const QString &mode
   });
   // Start negotiation on explicit receiver selection. The sender keeps the
   // link queued until Plasma approves the selected source or the file is ready.
-  status_ = mode == "file" ? i18nd("uke-control-qt", "Preparing media and connecting to the display…")
+  status_ = receiving_ ? i18nd("uke-control-qt", "Accept the connection on the sending device.")
+                       : mode == "file" ? i18nd("uke-control-qt", "Preparing media and connecting to the display…")
                            : i18nd("uke-control-qt", "Approve sharing in Plasma and accept the request on the display.");
   activateReceiver();
   if (!currentSender(generation)) return false;
@@ -125,15 +154,18 @@ void MiracastDiscovery::senderEvents(std::uint64_t generation) {
     case UkeQtMiracastPortalReady:
       sourceReady_ = true;
       qInfo() << "Uke Miracast source ready after" << connectionTime_.elapsed() << "ms";
-      status_ = linkReady_ ? i18nd("uke-control-qt", "Waiting for the receiver to start playback…")
+      status_ = receiving_ ? i18nd("uke-control-qt", "Waiting for the source to start playback…") : linkReady_ ? i18nd("uke-control-qt", "Waiting for the receiver to start playback…")
                            : i18nd("uke-control-qt", "Accept the connection on the display.");
       emit changed();
       break;
     case UkeQtMiracastStreaming:
-      status_ = i18nd("uke-control-qt", "Sharing at %1 × %2, %3 fps", QString::number(event.width),
+      status_ = receiving_ ? i18nd("uke-control-qt", "Receiving at %1 × %2, %3 fps", QString::number(event.width),
+                     QString::number(event.height), QString::number(event.fps))
+          : i18nd("uke-control-qt", "Sharing at %1 × %2, %3 fps", QString::number(event.width),
                      QString::number(event.height), QString::number(event.fps));
       emit changed();
       break;
+    case UkeQtHeadUnitIdentityMissing:
     case UkeQtMiracastStartFailed:
       finishSharing(i18nd("uke-control-qt", "Miracast media support could not start."));
       return;
@@ -141,7 +173,7 @@ void MiracastDiscovery::senderEvents(std::uint64_t generation) {
       finishSharing(i18nd("uke-control-qt", "Miracast returned an invalid status."));
       return;
     case UkeQtMiracastDisconnected:
-      finishSharing(i18nd("uke-control-qt", "The receiver disconnected."));
+      finishSharing(i18nd("uke-control-qt", "The wireless display disconnected."));
       return;
     case UkeQtMiracastLinkFailed:
       finishSharing(i18nd("uke-control-qt", "The Wi-Fi Direct connection has no usable IPv4 address."));
@@ -150,7 +182,7 @@ void MiracastDiscovery::senderEvents(std::uint64_t generation) {
       finishSharing(i18nd("uke-control-qt", "Miracast connection did not become ready."));
       return;
     default:
-      finishSharing(i18nd("uke-control-qt", "Miracast ended before the receiver could continue playback."));
+      finishSharing(i18nd("uke-control-qt", "Miracast playback ended unexpectedly."));
       return;
     }
   }
@@ -177,7 +209,7 @@ void MiracastDiscovery::activateReceiver() {
           uke_qt_miracast_sender_link(sender_.get(), event.address, event.prefix)) {
         linkReady_ = true;
         qInfo() << "Uke Miracast link ready after" << connectionTime_.elapsed() << "ms";
-        status_ = sourceReady_ ? i18nd("uke-control-qt", "Waiting for the receiver to start playback…")
+        status_ = receiving_ ? i18nd("uke-control-qt", "Waiting for the source to start playback…") : sourceReady_ ? i18nd("uke-control-qt", "Waiting for the receiver to start playback…")
                                : i18nd("uke-control-qt", "Display connected. Waiting for the source…");
         emit changed();
         return;
@@ -201,7 +233,7 @@ void MiracastDiscovery::activateReceiver() {
 
 void MiracastDiscovery::disconnectReceiver() {
   if (sender_)
-    finishSharing(i18nd("uke-control-qt", "Wireless display disconnected."));
+    finishSharing(androidAuto_ ? i18nd("uke-control-qt", "Android Auto closed.") : i18nd("uke-control-qt", "Wireless display disconnected."));
 }
 
 void MiracastDiscovery::finishSharing(const QString &status) {
@@ -217,6 +249,7 @@ void MiracastDiscovery::finishSharing(const QString &status) {
 }
 
 void MiracastDiscovery::stopSender() {
+  androidAuto_ = false;
   if (auto *notifier = senderNotifier_.release()) {
     notifier->setEnabled(false);
     notifier->disconnect(this);

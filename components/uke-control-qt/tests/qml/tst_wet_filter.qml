@@ -26,7 +26,10 @@ TestCase {
         property var requests: []
         property int scanRequests: 0
         property QtObject miracast: QtObject {
+            property bool androidAutoAvailable: false
+            property bool androidAutoActive: false
             property bool scanning: false
+            property bool receiving: false
             property bool sharing: false
             property string status: ""
             property var receivers: []
@@ -55,7 +58,12 @@ TestCase {
         }
 
         function nativeLinks() { return [] }
+        function findMiracastSources() {
+            miracast.receiving = true
+            miracast.scanning = true
+        }
         function findMiracast() {
+            miracast.receiving = false
             scanRequests++
             miracast.scanning = true
         }
@@ -117,6 +125,26 @@ TestCase {
         test.backend.simulation = true
         tryCompare(item, "enabled", false)
         test.backend.simulation = false
+    }
+
+    function test_wirelessReceiver() {
+        fake.requests = []
+        const start = findChild(panel, "findMiracastSources")
+        verify(start)
+        start.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        compare(fake.miracast.receiving, true)
+        compare(findChild(panel, "findMiracast").enabled, false)
+        fake.miracast.receivers = [{name: "Phone", path: "/source/1"}]
+        const source = findChild(panel, "miracastReceiver")
+        tryCompare(findChild(panel, "miracastMode"), "visible", false)
+        source.forceActiveFocus(Qt.TabFocusReason)
+        keyClick(Qt.Key_Space)
+        compare(fake.requests[0], ["/source/1", "sink"])
+        fake.miracast.receivers = []
+        fake.miracast.disconnectReceiver()
+        fake.miracast.stop()
+        fake.miracast.receiving = false
     }
 
     function test_wirelessSharingModes() {

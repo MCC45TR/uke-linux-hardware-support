@@ -64,6 +64,12 @@ TileGrid {
     readonly property bool videoRefreshReady: !backend.readOnly && !backend.simulation
         && videoRefresh.available === true && !videoRefresh.busy
     property list<url> videoQueue: []
+    FileDialog {
+        id: wirelessVideo
+        property string peer
+        title: i18n("Choose media to share")
+        onAccepted: panel.settings.sendMiracastFile(peer, selectedFile)
+    }
 
     FileDialog {
         id: refreshVideoPicker
@@ -132,21 +138,40 @@ TileGrid {
     SettingsSection {
         visible: panel.shows("wireless")
         heading: i18n("Wireless display")
+        FormCard.FormButtonDelegate {
+            objectName: "findMiracastSources"
+            text: panel.miracast.scanning && panel.miracast.receiving
+                ? i18n("Stop searching for sources") : i18n("Receive on this tablet")
+            enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
+                && (!panel.miracast.scanning || panel.miracast.receiving === true)
+            onClicked: {
+                if (panel.miracast.scanning)
+                    panel.miracast.stop()
+                else
+                    panel.settings.findMiracastSources()
+            }
+        }
+        SettingsNote {
+            text: panel.miracast.receiving
+                ? i18n("Start wireless display sharing on the other device, then select it here. Only accept devices you trust.")
+                : i18n("Miracast uses 1920 × 1080 at 60 fps. Larger videos are scaled to fit.")
+        }
         FormCard.FormComboBoxDelegate {
             id: wirelessMode
             objectName: "miracastMode"
             text: i18n("Sharing mode")
-            model: [i18n("Mirror screen"), i18n("Extend desktop")]
+            model: [i18n("Mirror screen"), i18n("Extend desktop"), i18n("Share a window"), i18n("Share a media file")]
             currentIndex: 0
-            visible: panel.miracast.receivers.length > 0
+            visible: !panel.miracast.receiving && panel.miracast.receivers.length > 0
             enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
             displayMode: width < Kirigami.Units.gridUnit * 30
                 ? FormCard.FormComboBoxDelegate.Dialog : FormCard.FormComboBoxDelegate.ComboBox
         }
         FormCard.FormButtonDelegate {
             objectName: "findMiracast"
-            text: panel.miracast.scanning ? i18n("Stop searching") : i18n("Find Miracast displays")
+            text: panel.miracast.scanning && !panel.miracast.receiving ? i18n("Stop searching") : i18n("Find Miracast displays")
             enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
+                && !(panel.miracast.scanning && panel.miracast.receiving)
             onClicked: {
                 if (panel.miracast.scanning)
                     panel.miracast.stop()
@@ -156,7 +181,8 @@ TileGrid {
         }
         SettingsNote {
             visible: text.length > 0
-            text: panel.miracast.scanning ? i18n("Searching for wireless displays…") : panel.miracast.status
+            text: !panel.miracast.scanning ? panel.miracast.status : panel.miracast.receiving
+                ? i18n("Searching for Miracast sources…") : i18n("Searching for wireless displays…")
         }
         Repeater {
             model: panel.miracast.receivers
@@ -165,14 +191,33 @@ TileGrid {
                 required property var modelData
                 text: modelData.name
                 enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing
-                onClicked: panel.settings.connectMiracast(modelData.path, wirelessMode.currentIndex === 1 ? "extend" : "mirror")
+                onClicked: {
+                    if (panel.miracast.receiving)
+                        panel.settings.connectMiracast(modelData.path, "sink")
+                    else if (wirelessMode.currentIndex === 3) {
+                        wirelessVideo.peer = modelData.path
+                        wirelessVideo.open()
+                    } else
+                        panel.settings.connectMiracast(modelData.path, ["mirror", "extend", "window"][wirelessMode.currentIndex])
+                }
             }
         }
         FormCard.FormButtonDelegate {
             objectName: "disconnectMiracast"
             visible: panel.miracast.sharing
-            text: i18n("Disconnect wireless display")
+            text: panel.miracast.androidAutoActive ? i18n("Close Android Auto") : i18n("Disconnect wireless display")
             onClicked: panel.miracast.disconnectReceiver()
+        }
+        FormCard.FormButtonDelegate {
+            objectName: "androidAuto"
+            text: i18n("Open Android Auto")
+            enabled: panel.miracast.androidAutoAvailable === true && !panel.miracast.sharing
+                && !panel.miracast.scanning && !backend.simulation && !backend.readOnly
+            onClicked: panel.settings.startAndroidAuto()
+        }
+        SettingsNote {
+            visible: panel.miracast.androidAutoAvailable !== true
+            text: i18n("Android Auto requires the OpenAuto receiver on this tablet.")
         }
     }
 

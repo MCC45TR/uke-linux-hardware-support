@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.110.2
+Version:        1.111.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -38,7 +38,7 @@ BuildRequires:  crate(libc/default) crate(regex/default) crate(serde_json/defaul
 BuildRequires:  crate(chrono)
 BuildRequires:  crate(futures-util/std)
 BuildRequires:  crate(sha2/default) >= 0.11
-BuildRequires:  crate(ashpd/default) crate(ashpd/screencast) crate(gstreamer/default)
+BuildRequires:  crate(ashpd/default) crate(ashpd/screencast) crate(gstreamer/default) crate(gio/default)
 BuildRequires:  crate(zbus/service) >= 6.3 crate(zbus/tokio) >= 6.3
 BuildRequires:  crate(tokio/io-util) crate(tokio/macros) crate(tokio/net) >= 1.53.3 crate(tokio/rt) crate(tokio/time)
 BuildRequires:  crate(tokio/process) crate(tokio/sync)
@@ -376,6 +376,7 @@ done
 %{_prefix}/lib/systemd/system/multi-user.target.wants/uke-usb-protection.service
 %{_libexecdir}/uke-control-qt/miracast-session
 %{_prefix}/lib/firewalld/zones/uke-miracast.xml
+%{_prefix}/lib/firewalld/zones/uke-miracast-receive.xml
 %{_prefix}/lib/NetworkManager/dispatcher.d/90-uke-miracast-name
 %{_libexecdir}/uke-control-qt/resource-control
 %{_libexecdir}/uke-control-qt/application-control
@@ -399,6 +400,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.111.0-1
+- Add selected Miracast sources and 1080p60 projection controls.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.110.2-1
 - Refresh active motion helpers after an upgrade.
 

@@ -5,7 +5,10 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 pub mod rtsp;
 mod desktop;
 mod network;
+pub use network::address_for as p2p_link;
+pub use network::{sources, receive_from};
 mod sender;
+pub use sender::uke_qt_android_auto_available;
 pub const VIDEO_PID: u16 = 0x1011;
 pub const AUDIO_PID: u16 = 0x1100;
 
@@ -15,6 +18,7 @@ pub enum CaptureMode {
     Extend,
     Window,
     File,
+    Sink,
 }
 
 impl CaptureMode {
@@ -24,6 +28,7 @@ impl CaptureMode {
             "extend" => Some(Self::Extend),
             "window" => Some(Self::Window),
             "file" => Some(Self::File),
+            "sink" => Some(Self::Sink),
             _ => None,
         }
     }
@@ -51,6 +56,8 @@ const VIDEO_MODES: [VideoMode; 5] = [
 ];
 
 impl VideoMode {
+    pub fn full_hd_60(self) -> bool { self == VIDEO_MODES[0] }
+
     pub fn h264_level(self) -> &'static str {
         match self.minimum_level {
             0x10 => "4.2",
@@ -168,14 +175,19 @@ impl ReceiverOffer {
     }
 }
 
-pub fn available_sink(mut elements: &[u8]) -> bool {
+pub fn available_sink(elements: &[u8]) -> bool { available_peer(elements, false) }
+
+fn available_peer(mut elements: &[u8], receiving: bool) -> bool {
     while let [id, high, low, rest @ ..] = elements {
         let length = usize::from(u16::from_be_bytes([*high, *low]));
         let Some(payload) = rest.get(..length) else { return false };
         if *id == 0 {
             let [first, second, ..] = payload else { return false };
             let information = u16::from_be_bytes([*first, *second]);
-            return length == 6 && matches!(information & 3, 1 | 3) && information & 0x30 == 0x10;
+            if length != 6 || information & 0x30 != 0x10 { return false; }
+            return if receiving {
+                matches!(information & 3, 0 | 3) && u16::from_be_bytes([payload[2], payload[3]]) == 7236
+            } else { matches!(information & 3, 1 | 3) };
         }
         elements = &rest[length..];
     }

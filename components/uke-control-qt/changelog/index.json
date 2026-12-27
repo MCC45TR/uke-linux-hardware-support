@@ -115,6 +115,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.111.0",
+      "date": "2026-12-27",
+      "summary": "Wireless display sharing",
+      "changes": [
+        "Share a window or a media file from Display settings at 1080p60.",
+        "Select a compatible Miracast source to display its video and audio on this tablet.",
+        "Open Android Auto when the OpenAuto receiver and an authorized identity are available."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.110.2",
       "date": "2026-12-27",
       "summary": "Motion settings after updates",

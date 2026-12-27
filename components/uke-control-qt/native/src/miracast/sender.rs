@@ -20,6 +20,7 @@ const DISCONNECTED: u32 = 5;
 const ENDED: u32 = 6;
 const LINK_FAILED: u32 = 7;
 const TIMED_OUT: u32 = 8;
+const IDENTITY_MISSING: u32 = 9;
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(135);
 
 #[derive(Clone, Copy)]
@@ -41,10 +42,28 @@ pub struct Session {
     worker: Option<JoinHandle<()>>,
 }
 
+// OpenAuto owns the USB protocol and the foreground window. A provider is
+// optional. Never search PATH or start a background USB service.
+const AUTO_APP: &str = "/usr/bin/autoapp";
+
+#[no_mangle]
+pub extern "C" fn uke_qt_android_auto_available() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    (unsafe { libc::geteuid() } != 0) && std::fs::symlink_metadata(AUTO_APP)
+        .is_ok_and(|m| m.is_file() && m.uid() == 0 && m.mode() & 0o6022 == 0 && m.mode() & 1 == 1)
+}
+
+#[no_mangle]
+pub extern "C" fn uke_qt_android_auto_start() -> *mut Session {
+    if !uke_qt_android_auto_available() { return ptr::null_mut(); }
+    Session::start(Command::new(AUTO_APP), CONNECTION_TIMEOUT)
+        .map_or(ptr::null_mut(), |session| Box::into_raw(Box::new(session)))
+}
+
 fn command(mode: CaptureMode) -> Command {
     let mut command = Command::new("/usr/libexec/uke-control-qt/miracast-session");
     command.arg(match mode { CaptureMode::Mirror => "mirror", CaptureMode::Extend => "extend",
-        CaptureMode::Window => "window", CaptureMode::File => "file" });
+        CaptureMode::Window => "window", CaptureMode::File => "file", CaptureMode::Sink => "sink" });
     command
 }
 
@@ -55,6 +74,16 @@ fn signal(events: &Events<SenderEvent>, kind: u32) {
 async fn run(
     mut command: Command, mut link: oneshot::Receiver<Link>, events: &Events<SenderEvent>, timeout: Duration,
 ) {
+    if command.as_std().get_program() == AUTO_APP {
+        let status = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .kill_on_drop(true).status().await;
+        signal(events, match status.ok().and_then(|s| s.code()) {
+            Some(0) => DISCONNECTED,
+            Some(78) => IDENTITY_MISSING,
+            _ => START_FAILED,
+        });
+        return;
+    }
     let Ok(mut child) = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit())
         .kill_on_drop(true).spawn() else {
         signal(events, START_FAILED);

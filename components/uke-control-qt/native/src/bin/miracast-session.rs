@@ -23,6 +23,9 @@ use uke_control_qt_native::miracast::{
     AudioMode, CaptureMode, ReceiverOffer, AUDIO_PID, VIDEO_PID,
 };
 
+#[path = "../miracast/sink.rs"]
+mod sink;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const PORT: u16 = 7236;
 const SOURCE_RTP: u16 = 19000;
@@ -108,6 +111,44 @@ fn video_path(live: bool, fps: u8) -> String {
              ! {queue}videoconvertscale add-borders=true n-threads=4")
 }
 
+// Keep RTP on the selected group when two adapters have overlapping
+// private prefixes. Use the kernel's per-socket video queue, never a
+// global qdisc, CPU boost or a persistent Wi-Fi power policy.
+fn media_socket(local: Ipv4Addr, port: u16, device: Option<&str>) -> io::Result<std::net::UdpSocket> {
+    let socket = std::net::UdpSocket::bind((local, port))?;
+    if let Some(device) = device {
+        if !device.starts_with("p2p-") || device.len() >= libc::IFNAMSIZ {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let name = std::ffi::CString::new(device).map_err(|_| io::ErrorKind::InvalidInput)?;
+        // SAFETY: the nonempty NUL-terminated name is alive across setsockopt.
+        let rc = unsafe { libc::setsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE,
+            name.as_ptr().cast(), name.as_bytes_with_nul().len() as libc::socklen_t) };
+        if rc != 0 { return Err(io::Error::last_os_error()); }
+    }
+    Ok(socket)
+}
+
+fn transmitter(local: Ipv4Addr, peer: Ipv4Addr, port: u16, live: bool) -> io::Result<std::net::UdpSocket> {
+    let mut matches = std::fs::read_dir("/sys/class/net")?.flatten()
+        .filter_map(|d| d.file_name().into_string().ok()).filter(|name| {
+            uke_control_qt_native::miracast::p2p_link(name).is_some_and(|(address, _)| address == local)
+        });
+    let device = matches.next();
+    if matches.next().is_some() { return Err(io::Error::other("Ambiguous Wi-Fi Direct interface")); }
+    let socket = media_socket(local, SOURCE_RTP, device.as_deref())?;
+    socket.connect((peer, port))?;
+    let set = |level, option, value: libc::c_int| {
+        // SAFETY: the kernel copies one integer from the live stack slot.
+        let rc = unsafe { libc::setsockopt(socket.as_raw_fd(), level, option,
+            std::ptr::addr_of!(value).cast(), std::mem::size_of_val(&value) as libc::socklen_t) };
+        if rc != 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+    };
+    set(libc::IPPROTO_IP, libc::IP_TOS, if live { 32 << 2 } else { 26 << 2 })?;
+    set(libc::SOL_SOCKET, libc::SO_PRIORITY, if live { 5 } else { 4 })?;
+    Ok(socket)
+}
+
 impl Media {
     // A live aggregator can time out with just the audio caps negotiated.
     // Allow both sets of caps through before the first program map. The
@@ -155,7 +196,6 @@ impl Media {
         let convert = video_path(live, fps);
         // WMM video, scoped to the unicast stream. CS4 for interactive
         // sharing and AF31 for file playback (RFC 8325).
-        let dscp = if live { 32 } else { 26 };
         let source = format!(
             "{video_in} \
              ! {convert} \
@@ -173,12 +213,15 @@ impl Media {
         );
         let description = format!(
             "mpegtsmux name=mux alignment=7 ! rtpmp2tpay pt=33 ssrc=1 seqnum-offset=0 timestamp-offset=0 perfect-rtptime=false \
-             ! udpsink name=transport qos-dscp={dscp} host={peer} port={} bind-address={local} bind-port={SOURCE_RTP} sync=true async=false {file} {source} {audio}",
+             ! udpsink name=transport close-socket=false host={peer} port={} sync=true async=false {file} {source} {audio}",
             offer.rtp_port
         );
         let pipeline = gst::parse::launch(&description)?.downcast::<gst::Pipeline>()
             .map_err(|_| "The Miracast media graph is not a pipeline")?;
         let mut media = Self { pipeline, held_tracks: Vec::new() };
+        let socket = transmitter(local, peer, offer.rtp_port, live)?;
+        media.pipeline.by_name("transport").ok_or("Missing transport socket")?
+            .set_property("socket", gio::Socket::from_fd(socket.into())?);
         match input {
             Input::Portal(remote, node) => {
                 let desktop = media.pipeline.by_name("desktop").ok_or("PipeWire capture is unavailable")?;
@@ -214,7 +257,7 @@ fn source_type(mode: CaptureMode) -> SourceType {
         CaptureMode::Mirror => SourceType::MONITOR,
         CaptureMode::Extend => SourceType::VIRTUAL,
         CaptureMode::Window => SourceType::WINDOW,
-        CaptureMode::File => unreachable!("file input bypasses screenshot portals"),
+        CaptureMode::File | CaptureMode::Sink => unreachable!("file input bypasses screenshot portals"),
     }
 }
 
@@ -353,6 +396,9 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     )).await?;
     let offer = ReceiverOffer::parse(&response(&mut control, 2).await?.body)
         .ok_or("No supported screen mode or network transport was offered")?;
+    if !offer.video.full_hd_60() {
+        return Err("The display does not offer 1920 × 1080 at 60 fps".into());
+    }
     if offer.audio != Some(AudioMode::Aac) {
         return Err("The receiver did not offer a compatible AAC audio mode".into());
     }
@@ -455,8 +501,36 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
 
 fn run() -> Result<()> {
     let mut arguments = std::env::args().skip(1);
-    let mode = arguments.next().as_deref().and_then(CaptureMode::from_argument)
-        .ok_or("Expected mirror, extend, window or file")?;
+    let action = arguments.next().ok_or("Missing wireless display action")?;
+    if unsafe { libc::geteuid() } == 0 { return Err("Use the desktop account".into()); }
+    if action == "android-auto" && arguments.next().is_none() {
+        use std::os::unix::process::CommandExt;
+        if !uke_control_qt_native::miracast::uke_qt_android_auto_available() {
+            return Err("The OpenAuto Android Auto receiver is unavailable".into());
+        }
+        return Err(Command::new("/usr/bin/autoapp").exec().into());
+    }
+    if action == "sources" || action == "receive" {
+        let id = if action == "receive" { Some(arguments.next().ok_or("Choose a source ID")?) } else { None };
+        if arguments.next().is_some() { return Err("Unexpected wireless display arguments".into()); }
+        let runtime = Builder::new_current_thread().enable_io().enable_time().build()?;
+        return runtime.block_on(async {
+            if let Some(id) = id {
+                std::env::set_var("GST_VA_ALL_DRIVERS", "1");
+                gst::init()?;
+                let (link, local, prefix) = uke_control_qt_native::miracast::receive_from(&id).await?;
+                tokio::select! {
+                    result = sink::play(local, prefix) => result,
+                    _ = link.ended() => Err("Wi-Fi Direct group closed".into()),
+                }
+            } else {
+                println!("{}", uke_control_qt_native::miracast::sources().await?);
+                Ok(())
+            }
+        });
+    }
+    let mode = CaptureMode::from_argument(&action)
+        .ok_or("Expected mirror, extend, window, file or sink")?;
     let file = if mode == CaptureMode::File { Some(arguments.next().ok_or("Missing media file")?) } else { None };
     if arguments.next().is_some() || unsafe { libc::geteuid() } == 0 {
         return Err("Run Miracast as the desktop session user".into());
@@ -466,6 +540,7 @@ fn run() -> Result<()> {
     gst::init()?;
     let runtime = Builder::new_current_thread().enable_io().enable_time().build()?;
     let result = match file {
+        None if mode == CaptureMode::Sink => runtime.block_on(sink::receive()),
         Some(path) => runtime.block_on(share(Input::file(path)?)),
         None => runtime.block_on(portal_session(mode)),
     };

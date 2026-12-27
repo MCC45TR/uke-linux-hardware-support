@@ -63,7 +63,7 @@ QtObject {
         add(2, "display/refresh", "dönüş döndürme yenileme hızı hz vrr rotation", i18n("Rotation and refresh rate"), i18n("Choose when the screen rotates and adjust refresh settings."))
         add(2, "display/touch", "ıslak dokunma filtresi wet touch", i18n("Touchscreen"), i18n("Reduce accidental touches on a wet screen."))
         add(2, "sensors/gestures", "kaldırınca uyandır ekranı aç elde tut lift to wake keep awake", i18n("Screen gestures"), i18n("Turn on the screen when you lift the tablet."), "input-tablet")
-        add(2, "display/wireless", "kablosuz ekran yansıt miracast mirror", i18n("Wireless display"), i18n("Mirror or extend your desktop with Miracast."))
+        add(2, "display/wireless", "kablosuz ekran yansıt alıcı miracast mirror receive android auto", i18n("Wireless display"), i18n("Send or receive a screen with Miracast."))
         add(2, "usb/external", "monitör dp displayport usb-c ekran harici kablolu dock dsc", i18n("External display"), i18n("Check DisplayPort speeds and supported display modes."), "video-display")
         add(2, "flashlight", "fener el feneri torch ışık")
         add(2, "led", "led bildirim ışığı ışık renk")

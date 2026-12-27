@@ -39,6 +39,24 @@ the popup keeps the stream running. Disconnect from the same widget.
 Use the wet touch filter to reduce unintended touches and the sleep switch
 to take performance cores offline during sleep.
 
+In **Display → Wireless display**, select a display to share the internal
+panel, extend the desktop, send a window or play a local media file. For
+Chrome, choose the window in the Plasma dialog. Desktop sharing includes
+system audio. File playback uses the selected file's audio. The receiver
+must offer H.264 1920 × 1080 at 60 fps and stereo AAC over unicast RTP.
+Larger sources are scaled to fit.
+
+**Receive on this tablet** searches for available Wi-Fi Direct sources.
+Start sharing on the sending device and select it on the tablet. This
+mode needs an active source that advertises its display capability and
+accepts an invitation. The disposable group is bound to the application.
+Playback is limited to unprotected streams. Automatic pairing and remote
+control of the desktop are unavailable.
+
+**Open Android Auto** starts the optional OpenAuto application. Use
+`autoapp --check-identity` to check the authorized head unit identity and
+the phone trust anchor before connecting a phone.
+
 Choose **Off**, **Automatic** or **Always** under **VRR** to set the
 internal display’s variable refresh rate policy in Plasma. **Minimum VRR**
 adjusts the lower limit in Hz when the running driver supports live changes.

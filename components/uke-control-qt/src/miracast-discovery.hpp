@@ -12,6 +12,9 @@ namespace uq {
 
 class MiracastDiscovery final : public QObject {
   Q_OBJECT
+  Q_PROPERTY(bool androidAutoAvailable READ androidAutoAvailable NOTIFY changed)
+  Q_PROPERTY(bool androidAutoActive READ androidAutoActive NOTIFY changed)
+  Q_PROPERTY(bool receiving READ receiving NOTIFY changed)
   Q_PROPERTY(bool scanning READ scanning NOTIFY changed)
   Q_PROPERTY(QVariantList receivers READ receivers NOTIFY changed)
   Q_PROPERTY(QString status READ status NOTIFY changed)
@@ -25,7 +28,11 @@ public:
   QString status() const { return status_; }
   bool sharing() const { return sender_ != nullptr; }
 
-  void start();
+  bool androidAutoAvailable() const { return uke_qt_android_auto_available(); }
+  bool androidAutoActive() const { return androidAuto_ && sharing(); }
+  bool startAndroidAuto();
+  bool receiving() const { return receiving_; }
+  void start(bool receive = false);
   bool connectReceiver(const QString &peer, const QString &mode, const QString &file = {});
   Q_INVOKABLE void stop();
   Q_INVOKABLE void disconnectReceiver();
@@ -45,6 +52,8 @@ private:
   std::unique_ptr<UkeQtMiracastScan, decltype(&uke_qt_miracast_scan_drop)> scan_{nullptr, uke_qt_miracast_scan_drop};
   std::unique_ptr<QSocketNotifier> scanNotifier_;
   QElapsedTimer connectionTime_;
+  bool receiving_ = false;
+  bool androidAuto_ = false;
   bool linkReady_ = false;
   bool sourceReady_ = false;
   QString receiverPath_;

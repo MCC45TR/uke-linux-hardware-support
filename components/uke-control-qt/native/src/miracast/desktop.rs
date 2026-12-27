@@ -69,6 +69,7 @@ fn streaming(line: &str) -> Option<SenderEvent> {
 
 #[derive(Default)]
 pub(super) struct Discovery {
+    pub(super) receiving: bool,
     generation: u64,
     scanning: bool,
     next_peer: u64,
@@ -110,7 +111,7 @@ impl Discovery {
             return false;
         }
         self.pending.remove(peer);
-        if name.is_empty() || elements.len() > 4096 || !super::available_sink(elements)
+        if name.is_empty() || elements.len() > 4096 || !super::available_peer(elements, self.receiving)
             || self.receivers.get(peer).is_some_and(|previous| previous == name)
             || (self.receivers.len() >= MAX_RECEIVERS && !self.receivers.contains_key(peer))
         {
@@ -175,6 +176,17 @@ mod tests {
         let token = discovery.begin_peer(generation, "/peer");
         assert!(discovery.observe("/peer", token, "M7", AVAILABLE));
         assert!(discovery.contains("/peer"));
+    }
+
+    #[test]
+    fn receives_only_available_wfd_sources_on_the_supported_port() {
+        let mut discovery = Discovery { receiving: true, ..Default::default() };
+        let generation = discovery.start();
+        for (role, port, accepted) in [(17,68,false), (16,67,false), (0,68,false), (16,68,true), (19,68,true)] {
+            let path = format!("/source/{role}");
+            let token = discovery.begin_peer(generation, &path);
+            assert_eq!(discovery.observe(&path, token, "Phone", &[0,0,6,0,role,28,port,0,54]), accepted);
+        }
     }
 
     #[test]

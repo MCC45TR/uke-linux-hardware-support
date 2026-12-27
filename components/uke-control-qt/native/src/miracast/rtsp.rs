@@ -97,6 +97,14 @@ impl Control {
         self.send(&format!("{method} rtsp://localhost/wfd1.0 RTSP/1.0"), sequence, headers, body).await
     }
 
+    pub async fn answer(&mut self, sequence: u32, body: &str) -> io::Result<()> {
+        self.send("RTSP/1.0 200 OK", sequence, "", body).await
+    }
+
+    pub async fn playback(&mut self, method: &str, url: &str, sequence: u32, headers: &str) -> io::Result<()> {
+        self.send(&format!("{method} {url} RTSP/1.0"), sequence, headers, "").await
+    }
+
     pub async fn respond(&mut self, sequence: u32, headers: &str) -> io::Result<()> {
         self.send("RTSP/1.0 200 OK", sequence, headers, "").await
     }

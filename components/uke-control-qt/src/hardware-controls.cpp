@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include <QUrl>
 #include "sensor-snapshot.hpp"
 #include "helper-process.hpp"
 #include "usb-protection-status.hpp"
@@ -454,6 +455,24 @@ bool Settings::findMiracast() {
     return false;
   miracast_.start();
   return true;
+}
+
+bool Settings::startAndroidAuto() {
+  return !fixture_.enabled && !restricted_ && topic_ && topic_->id == "display" && miracast_.startAndroidAuto();
+}
+
+bool Settings::findMiracastSources() {
+  if (fixture_.enabled || restricted_ || !topic_ || topic_->id != "display")
+    return false;
+  miracast_.start(true);
+  return true;
+}
+
+bool Settings::sendMiracastFile(const QString &receiver, const QUrl &file) {
+  if (fixture_.enabled || restricted_ || !topic_ || topic_->id != "display" ||
+      !file.isLocalFile() || !file.host().isEmpty())
+    return false;
+  return miracast_.connectReceiver(receiver, "file", file.toLocalFile());
 }
 
 bool Settings::connectMiracast(const QString &receiver, const QString &mode) {

@@ -30,7 +30,7 @@ TestCase {
             manualBrightness: 40, rotationPolicy: "always", available: true,
             liveVrr: false, message: "", ambientProfiles: []
         })
-        property var miracast: ({receivers: [], scanning: false, sharing: false, status: ""})
+        property var miracast: ({receivers: [], scanning: false, receiving: false, androidAutoAvailable: false, androidAutoActive: false, sharing: false, status: ""})
         property var topic: ({changes: []})
         property var hardwarePolicies: ({})
         property var displayResources: ({})

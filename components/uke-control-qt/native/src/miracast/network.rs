@@ -301,8 +301,9 @@ pub struct Scan {
 }
 
 impl Scan {
-    fn start() -> io::Result<Self> {
+    fn start(receiving: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared { notices: Events::open()?, results: Mutex::new(Results::default()) });
+        shared.results.lock().expect("new discovery").peers.receiving = receiving;
         let delivery = Arc::clone(&shared);
         let (cancel, cancelled) = oneshot::channel();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
@@ -321,8 +322,13 @@ impl Scan {
 impl Drop for Scan { fn drop(&mut self) { self.stop(); } }
 
 #[no_mangle]
+pub extern "C" fn uke_qt_miracast_sources_start() -> *mut Scan {
+    Scan::start(true).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
+}
+
+#[no_mangle]
 pub extern "C" fn uke_qt_miracast_scan_start() -> *mut Scan {
-    Scan::start().map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
+    Scan::start(false).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
 }
 
 #[no_mangle]
@@ -351,8 +357,9 @@ pub unsafe extern "C" fn uke_qt_miracast_scan_can_connect(
     let (Ok(peer), Ok(capture)) = (unsafe { CStr::from_ptr(peer) }.to_str(), unsafe { CStr::from_ptr(capture) }.to_str()) else {
         return false;
     };
-    CaptureMode::from_argument(capture).is_some() && scan.shared.results.lock()
-        .is_ok_and(|result| result.device.is_some() && result.peers.contains(peer))
+    let Some(mode) = CaptureMode::from_argument(capture) else { return false; };
+    scan.shared.results.lock()
+        .is_ok_and(|result| result.device.is_some() && result.peers.receiving == (mode == CaptureMode::Sink) && result.peers.contains(peer))
 }
 
 /// # Safety
@@ -364,11 +371,12 @@ pub unsafe extern "C" fn uke_qt_miracast_scan_drop(scan: *mut Scan) {
 
 type Profile = HashMap<&'static str, HashMap<&'static str, Variant<'static>>>;
 
-fn profile() -> Profile {
+fn profile(receiving: bool) -> Profile {
+    let (role, zone) = if receiving { (0x11, "uke-miracast-receive") } else { (0x90, "uke-miracast") };
     HashMap::from([
         ("connection", HashMap::from([("id", Variant::from("Uke Miracast")),
-            ("zone", Variant::from("uke-miracast")), ("autoconnect", Variant::from(false))])),
-        ("wifi-p2p", HashMap::from([("wfd-ies", Variant::new(vec![0u8, 0, 6, 0, 0x90, 0x1c, 0x44, 0, 0xc8]))])),
+            ("zone", Variant::from(zone)), ("autoconnect", Variant::from(false))])),
+        ("wifi-p2p", HashMap::from([("wfd-ies", Variant::new(vec![0u8, 0, 6, 0, role, 0x1c, 0x44, 0, 0xc8]))])),
         ("ipv4", HashMap::from([("method", Variant::from("auto")), ("never-default", Variant::from(true))])),
         ("ipv6", HashMap::from([("method", Variant::from("disabled"))])),
     ])
@@ -383,7 +391,7 @@ fn prefix_length(mask: u32) -> Option<u8> {
     (mask == u32::MAX.checked_shl(32 - prefix).unwrap_or(0)).then_some(prefix as u8)
 }
 
-fn address_for(interface: &str) -> Option<(Ipv4Addr, u8)> {
+pub fn address_for(interface: &str) -> Option<(Ipv4Addr, u8)> {
     if !interface.starts_with("p2p-") || interface.len() >= libc::IFNAMSIZ {
         return None;
     }
@@ -438,6 +446,7 @@ fn state_event(state: u32, previous: u32, reason: u32) -> LinkStatus {
 }
 
 struct Target {
+    receiving: bool,
     owner: OwnedUniqueName,
     device: OwnedObjectPath,
     peer: OwnedObjectPath,
@@ -448,7 +457,7 @@ struct Target {
 // another device with the same display name or repeat an invitation.
 async fn confirm_receiver(bus: &Bus, target: &Target, cancelled: &mut oneshot::Receiver<()>) -> bool {
     let available = |(name, elements): (String, Vec<u8>)| {
-        !name.is_empty() && elements.len() <= 4096 && super::available_sink(&elements)
+        !name.is_empty() && elements.len() <= 4096 && super::available_peer(&elements, target.receiving)
     };
     if let Some(data) = bus.receiver(&target.peer).await { return available(data); }
     let Ok(rule) = MatchRule::builder().msg_type(Type::Signal).sender(bus.owner.as_str())
@@ -523,7 +532,7 @@ async fn link(
         return LinkStatus::Cancelled;
     }
     let result = bus.call(ROOT, NM, "AddAndActivateConnection2",
-        &(profile(), &target.device, &target.peer, activation_options())).await;
+        &(profile(target.receiving), &target.device, &target.peer, activation_options())).await;
     let Some((_, active, _)) = result.and_then(|reply| reply.body()
         .deserialize::<(OwnedObjectPath, OwnedObjectPath, HashMap<String, OwnedVariant>)>().ok()) else {
         return LinkStatus::ActivationFailed;
@@ -592,6 +601,51 @@ impl Activation {
     }
 }
 
+// The CLI uses the same scan and activation as the desktop, including the
+// unique NetworkManager owner and the lifetime of the volatile connection.
+pub struct ProjectionLink(Activation);
+impl ProjectionLink {
+    pub async fn ended(&self) -> io::Result<()> {
+        use std::os::fd::BorrowedFd;
+        // SAFETY: &self keeps the owning event queue alive until deregistration.
+        let fd = unsafe { BorrowedFd::borrow_raw(self.0.events.fd()) }.try_clone_to_owned()?;
+        let events = tokio::io::unix::AsyncFd::new(fd)?;
+        let _event = events.readable().await?;
+        Ok(())
+    }
+}
+
+pub async fn sources() -> io::Result<serde_json::Value> {
+    let mut result = Results::default();
+    result.peers.receiving = true;
+    let shared = Shared { notices: Events::open()?, results: Mutex::new(result) };
+    let (_guard, cancelled) = oneshot::channel();
+    if !matches!(scan(&shared, cancelled).await, Notice::Finished) {
+        return Err(io::Error::other("Cannot discover Wi-Fi Direct sources"));
+    }
+    Ok(shared.results.into_inner().map_err(|_| io::Error::other("Scan lost"))?.peers.document())
+}
+
+pub async fn receive_from(id: &str) -> io::Result<(ProjectionLink, Ipv4Addr, u8)> {
+    use std::os::fd::BorrowedFd;
+    let selected = format!("{PEERS}{id}");
+    if !numbered_path(&selected, PEERS) {
+        return Err(io::Error::other("Expected a numeric Wi-Fi Direct source ID"));
+    }
+    let bus = Bus::open().await.ok_or(io::Error::other("NetworkManager unavailable"))?;
+    let device = bus.find_device().await.map_err(|_| io::Error::other("No Wi-Fi Direct adapter"))?;
+    let peer = bus.read_peers(&device).await.into_iter().find(|path| path.as_str() == selected)
+        .ok_or(io::Error::other("Source no longer present"))?;
+    let activation = Activation::start(Target { receiving: true, owner: bus.owner, device, peer })?;
+    // SAFETY: the queue owns its descriptor until after this duplication.
+    let fd = unsafe { BorrowedFd::borrow_raw(activation.events.fd()) }.try_clone_to_owned()?;
+    let events = tokio::io::unix::AsyncFd::new(fd)?;
+    let _event = tokio::time::timeout(Duration::from_secs(80), events.readable()).await??;
+    let event = activation.events.take().filter(|e| e.status == LinkStatus::Ready)
+        .ok_or(io::Error::other("Wi-Fi Direct invitation failed"))?;
+    Ok((ProjectionLink(activation), Ipv4Addr::from(event.address), event.prefix as u8))
+}
+
 impl Drop for Activation {
     fn drop(&mut self) {
         if let Some(cancel) = self.cancel.take() { let _ = cancel.send(()); }
@@ -606,7 +660,7 @@ pub unsafe extern "C" fn uke_qt_miracast_link_start(scan: &Scan, peer: *const c_
     let Ok(peer) = unsafe { CStr::from_ptr(peer) }.to_str() else { return ptr::null_mut() };
     let target = scan.shared.results.lock().ok().and_then(|result| {
         if !result.peers.contains(peer) { return None; }
-        Some(Target { owner: result.owner.clone()?, device: result.device.clone()?, peer: peer.try_into().ok()? })
+        Some(Target { receiving: result.peers.receiving, owner: result.owner.clone()?, device: result.device.clone()?, peer: peer.try_into().ok()? })
     });
     target.and_then(|target| Activation::start(target).ok()).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
 }
@@ -655,8 +709,11 @@ mod tests {
 
     #[test]
     fn activation_retains_volatile_client_bound_profile_and_validates_prefixes() {
-        let settings = profile();
+        let settings = profile(false);
         assert_eq!(settings["connection"]["zone"], Variant::from("uke-miracast"));
+        let sink = profile(true);
+        assert_eq!(sink["connection"]["zone"], Variant::from("uke-miracast-receive"));
+        assert_ne!(sink["wifi-p2p"]["wfd-ies"], settings["wifi-p2p"]["wfd-ies"]);
         assert_eq!(settings["ipv4"]["never-default"], Variant::from(true));
         assert_eq!(settings["ipv6"]["method"], Variant::from("disabled"));
         let options = activation_options();

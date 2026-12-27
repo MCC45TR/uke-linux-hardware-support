@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="DROP">
+  <short>Uke Miracast receiver</short>
+  <description>Media from the selected Wi-Fi Direct source for this session.</description>
+  <service name="dhcp"/>
+  <port port="19000" protocol="udp"/>
+</zone>
