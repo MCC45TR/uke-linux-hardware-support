@@ -188,6 +188,9 @@ pub struct State {
     pub mode: Mode,
     pub phase: Phase,
     pub progress: f64,
+    pub boot_known: bool,
+    pub from: f64,
+    pub tween: u32,
     pub percent: Option<u8>,
     pub eta: Eta,
     pub origin: Option<Instant>,
@@ -330,7 +333,10 @@ impl State {
         }
         self.percent = None;
         self.eta = Eta::default();
-        self.progress = 0.;
+        if self.mode != Mode::Boot {
+            self.progress = 0.;
+            self.tween = 0;
+        }
     }
     pub fn status(&mut self, s: &str, is_message: bool) {
         if let Some(name) = s.strip_prefix("uke-event:") {
@@ -360,7 +366,7 @@ impl State {
         {
             self.refresh_power();
             self.percent = (0..=100).contains(&p).then_some(p as u8);
-            self.progress = self.percent.unwrap_or(0) as f64 / 100.;
+            self.target(self.percent.unwrap_or(0) as f64 / 100.);
             let elapsed = self.origin.get_or_insert_with(Instant::now).elapsed();
             if let Some(value) = self.percent {
                 self.eta.observe(value.into(), elapsed.as_millis() as u64);
@@ -382,7 +388,8 @@ impl State {
     }
     pub fn boot(&mut self, p: f64) {
         if self.mode == Mode::Boot {
-            self.progress = if p.is_finite() { p.clamp(0., 1.) } else { 0. }
+            self.boot_known = p.is_finite() && p >= 0.;
+            self.target(if self.boot_known { p.min(1.) } else { 0. });
         }
     }
     pub fn password(&mut self, p: &str, n: usize) {
@@ -490,17 +497,52 @@ impl State {
         }
         lines.join("\n")
     }
+    // Interpolate forward changes for at most five frames. Regressions,
+    // completion, prompts and disabled motion always snap to the provider.
+    fn target(&mut self, value: f64) {
+        if value == self.progress {
+            return;
+        }
+        self.from = self.displayed();
+        self.tween = if self.progress > 0.
+            && value > self.progress
+            && value < 1.
+            && self.cfg.on("motion")
+            && self.prompt.is_none()
+        {
+            5
+        } else {
+            0
+        };
+        self.progress = value;
+    }
+    fn displayed(&self) -> f64 {
+        if self.tween == 0 || !self.cfg.on("motion") {
+            return self.progress;
+        }
+        let t = self.tween as f64 / 5.;
+        self.progress - (self.progress - self.from) * t * t
+    }
+    pub fn advance(&mut self) {
+        self.step = self.step.wrapping_add(1);
+        self.tween = self.tween.saturating_sub(1);
+    }
     pub fn moving(&self) -> bool {
         self.prompt.is_none()
             && !self.phase.final_result()
-            && (self.mode == Mode::Reboot || self.mode.updating() && self.percent.is_none())
+            && self.failed.is_empty()
+            && (self.mode == Mode::Boot && !self.boot_known
+                || self.mode == Mode::Reboot
+                || self.mode.updating() && self.percent.is_none())
     }
     pub fn animate(&self) -> bool {
         self.cfg.on("motion")
             && self.prompt.is_none()
             && !self.phase.final_result()
+            && self.failed.is_empty()
             && (self.moving()
-                || self.mode == Mode::Shutdown && self.phase != Thermal && self.step < 24)
+                || self.tween > 0
+                || self.mode == Mode::Shutdown && self.phase != Thermal && self.step < 8)
     }
     pub fn fade(&self) -> bool {
         self.phase != Thermal
@@ -513,7 +555,7 @@ impl State {
         if !self.fade() {
             return 1.;
         }
-        let x = (self.step as f32 / 5.).min(1.);
+        let x = (self.step as f32 / 8.).min(1.);
         let soft = x * x * (3. - 2. * x);
         match self.mode {
             Mode::Boot => 0.35 + 0.65 * soft,
@@ -543,30 +585,33 @@ impl State {
         }
     }
     pub fn span(&self, w: i32) -> (i32, i32) {
-        if self.prompt.is_some() {
+        if self.prompt.is_some() || w <= 0 {
             return (0, 0);
         }
         if self.phase.final_result() || !self.failed.is_empty() {
             return (0, w);
         }
         if self.moving() {
-            let len = (w / 4).max(1);
+            // One second each way. Widen through the middle, with zero
+            // velocity at each end and a centred static alternative.
             let t = if self.cfg.on("motion") {
-                (self.step % 32).abs_diff(16) as i32
+                let x = 1. - (self.step % 64).abs_diff(32) as f64 / 32.;
+                x * x * (3. - 2. * x)
             } else {
-                8
+                0.5
             };
-            return ((w - len) * (16 - t) / 16, len);
+            let len = ((w as f64 * (0.18 + 0.8 * t * (1. - t))).round() as i32).clamp(1, w);
+            return (((w - len) as f64 * t).round() as i32, len);
         }
-        if self.mode == Mode::Shutdown {
-            let n = if self.cfg.on("motion") {
-                w * (32 - self.step.min(24) as i32) / 32
-            } else {
-                w
-            };
+        if self.mode == Mode::Shutdown && self.phase != Thermal && self.cfg.on("motion") {
+            let t = self.step.min(8) as f64 / 8.;
+            let n = (w as f64 * (1. - 0.75 * t * t * (3. - 2. * t))).round() as i32;
             return ((w - n) / 2, n);
         }
-        (0, (w as f64 * self.progress).round() as i32)
+        if self.mode == Mode::Shutdown {
+            return (0, w);
+        }
+        (0, (w as f64 * self.displayed()).round() as i32)
     }
 }
 

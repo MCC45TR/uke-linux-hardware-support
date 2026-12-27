@@ -1,4 +1,4 @@
-# Uke Plymouth 1.3.2
+# Uke Plymouth 1.4.0
 
 Fedora Plymouth loads the Rust `uke-physical.so` module through its public
 splash interface. A C adapter uses the distribution's callback table, image
@@ -54,6 +54,10 @@ the normal and technical views can show an approximate remaining time.
 A stall, irregular progress, regression or stage change clears the estimate.
 A confirmed kernel thermal shutdown has a dedicated power-off warning.
 
+A rounded bar or sixteen dots show progress. The indicator sweeps while
+waiting for a first boot estimate or an update without a percentage. Turning
+off motion centres the indicator and applies percentage changes immediately.
+
 The splash displays the provider's percentage within a stage. It waits for
 a separate result at 100 percent. An absent or invalid percentage selects
 an indeterminate indicator. Uke Control supplies confirmed offline and A/B
@@ -77,7 +81,11 @@ Plymouth environment. The early initramfs can use a smaller set of fonts.
 
 Xiaomi and Fedora artwork comes from the
 [Nabu theme](https://github.com/MCC45TR/Nabu-Fedora-Rawhide-Builder/tree/67b6bb2398195bd026dae7e6258681a9c3420f08/packaging/copr/senemos-nabu-plymouth/source)
-and retains the `LICENSE.Nabu` notice. The POCO wordmark is the original
-[Xiaomi POCO site asset](https://i02.appmifile.com/930_operatorx_operatorx_xm/04/07/2024/3e49f982a9641e9f0e3e351927c61a77.png).
+and retains the `LICENSE.Nabu` notice. The POCO outlines come from the
+[POCO company logo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Poco_Smartphone_Company_logo.svg).
+The letters use the original yellow (#FFD403) on a transparent background.
+The theme includes the SVG and a raster for Plymouth's early image loader.
+To refresh the raster with ImageMagick and librsvg, run
+`magick -background none -density 288 RSVG:poco-logo.svg -strip PNG32:poco-logo.png`.
 All trademarks remain with their owners. Theme code and translated catalogs
 use the GPL-2.0-or-later license.

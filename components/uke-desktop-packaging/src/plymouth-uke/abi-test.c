@@ -40,6 +40,9 @@ int main(int argc,char **argv){
             uint32_t *argb=ply_pixel_buffer_get_argb32_data(pixels);
             assert(argb[354*800+319]==0xff76bbff);
             assert(argb[354*800+479]==0xff323945);
+            assert(argb[353*800+317] != 0xff76bbff); // rounded corner
+            assert(argb[355*800+437] == 0xff76bbff);
+            assert(argb[355*800+438] == 0xff323945);
         }
         api->system_update(p,100);
         api->update_status(p,"uke-event:failure");

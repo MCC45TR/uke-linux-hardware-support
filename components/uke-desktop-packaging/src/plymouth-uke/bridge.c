@@ -7,6 +7,7 @@
 #include <ply-image.h>
 #include <xf86drmMode.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <fcntl.h>
 #include <string.h>
@@ -144,6 +145,47 @@ int uke_outputs(Display *d,int *w,int *h,int *scale,bool *rot,Output *out,int ca
 static void image(ply_pixel_buffer_t *buf,ply_image_t *img,Rect r,ply_rectangle_t *clip,float alpha){
     if(img)ply_pixel_buffer_fill_with_buffer_at_opacity_with_clip(buf,ply_image_get_buffer(img),r.x,r.y,clip,alpha);
 }
+// Scan only the small meter. Blend fractional end pixels, using Plymouth's
+// own clipping and rotation even for a fill narrower than the track height.
+static void capsule(ply_pixel_buffer_t *buf, Rect b, uint32_t color, float alpha) {
+    if (b.w <= 0 || b.h <= 0) return;
+    double radius = (b.w < b.h ? b.w : b.h) * 0.5;
+    for (int y = 0; y < b.h; ++y) {
+        double dy = radius - (y < b.h / 2 ? y : b.h - 1 - y) - 0.5;
+        double inset = dy > 0 ? radius - sqrt(radius * radius - dy * dy) : 0;
+        int pad = (int)inset;
+        ply_rectangle_t row = {b.x + pad, b.y + y, b.w - 2 * pad, 1};
+        if (inset > pad && row.width >= 2) {
+            ply_rectangle_t edge = {row.x, row.y, 1, 1};
+            float coverage = alpha * (1.0 - (inset - pad));
+            ply_pixel_buffer_fill_with_hex_color_at_opacity(buf, &edge, color, coverage);
+            edge.x += row.width - 1;
+            ply_pixel_buffer_fill_with_hex_color_at_opacity(buf, &edge, color, coverage);
+            ++row.x;
+            row.width -= 2;
+        }
+        if (row.width)
+            ply_pixel_buffer_fill_with_hex_color_at_opacity(buf, &row, color, alpha);
+    }
+}
+
+static void meter(ply_pixel_buffer_t *buf, Rect b, const Frame *f) {
+    uint32_t track = f->contrast ? 0x606060 : 0x323945;
+    if (f->dots && b.w >= 48) {
+        int size = b.h < b.w / 24 ? b.h : b.w / 24;
+        for (int i = 0; i < 16; ++i) {
+            int center = (2 * i + 1) * b.w / 32;
+            bool active = center >= f->offset && center < f->offset + f->length;
+            Rect dot = {b.x + i * (b.w - size) / 15, b.y + (b.h - size) / 2, size, size};
+            capsule(buf, dot, active ? f->color : track, f->opacity);
+        }
+    } else {
+        capsule(buf, b, track, f->opacity);
+        b.x += f->offset;
+        b.w = f->length;
+        capsule(buf, b, f->color, f->opacity);
+    }
+}
 static void draw(void *data,ply_pixel_buffer_t *buf,int x,int y,int w,int h,Display *d){
     View *v=data;
     if(w<=0||h<=0||v->display!=d)return;
@@ -164,21 +206,8 @@ static void draw(void *data,ply_pixel_buffer_t *buf,int x,int y,int w,int h,Disp
     image(buf,v->fedora,p->fedora,&clip,f->opacity);
     }
     Rect b=p->bar;
-    if(!f->prompt && b.h>0){
-        int count=f->dots&&b.w>=48?16:1;
-        for(int i=0;i<count;i++){
-            int start=i*b.w/count,end=(i+1)*b.w/count;
-            if(count>1)end-=(end-start)/3;
-            ply_rectangle_t r={b.x+start,b.y,end-start,b.h};
-            ply_pixel_buffer_fill_with_hex_color_at_opacity(buf,&r,f->contrast?0x606060:0x323945,f->opacity);
-            int a=start>f->offset?start:f->offset;
-            int z=end<f->offset+f->length?end:f->offset+f->length;
-            if(z>a){
-                r.x=b.x+a;r.width=z-a;
-                ply_pixel_buffer_fill_with_hex_color_at_opacity(buf,&r,f->color,f->opacity);
-            }
-        }
-    }
+    if (!f->prompt && y < b.y + b.h && y + h > b.y)
+        meter(buf, b, f);
     if(v->label)ply_label_draw_area(v->label,buf,x,y,w,h);
     ply_pixel_buffer_pop_clip_area(buf);
 }
@@ -239,10 +268,18 @@ void uke_frame(View *v,const Frame *f,const char *text,bool secret,bool full){
         }
         free(decorated);
     }
-    if(full||old.opacity!=f->opacity||old.prompt!=f->prompt)
-        ply_pixel_display_draw_area(v->display,0,0,v->width,v->height);
-    else if(old.offset!=f->offset ||old.length!=f->length ||old.color!=f->color)
-        ply_pixel_display_draw_area(v->display,b.x,b.y,b.w,b.h);
+    if (full || old.prompt != f->prompt) {
+        ply_pixel_display_draw_area(v->display, 0, 0, v->width, v->height);
+    } else {
+        if (old.opacity != f->opacity) {
+            Rect a = v->layout.logo, d = v->layout.fedora;
+            if (v->logo) ply_pixel_display_draw_area(v->display, a.x, a.y, a.w, a.h);
+            if (v->fedora) ply_pixel_display_draw_area(v->display, d.x, d.y, d.w, d.h);
+        }
+        if (old.opacity != f->opacity || old.offset != f->offset ||
+            old.length != f->length || old.color != f->color)
+            ply_pixel_display_draw_area(v->display, b.x, b.y, b.w, b.h);
+    }
 }
 extern Plugin *uke_create(ply_key_file_t *);
 extern void uke_destroy(Plugin *);

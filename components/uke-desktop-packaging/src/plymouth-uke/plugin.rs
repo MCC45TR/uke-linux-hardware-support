@@ -73,6 +73,7 @@ struct Plugin {
     state: State,
     loop_ptr: Ptr,
     timer: bool,
+    fast_timer: bool,
     showing_eta: bool,
     idle: bool,
 }
@@ -245,24 +246,20 @@ impl Plugin {
         if labels {
             self.showing_eta = s.remaining().is_some();
         }
-        let fading = s.fade() && s.step < 5 && matches!(s.mode, Mode::Boot | Mode::Shutdown);
-        if self.idle
-            || self.views.is_empty()
-            || !(fading || s.animate() || self.showing_eta || self.pad.is_some())
-        {
-            self.cancel()
-        } else if !self.timer {
-            let delay = if self.showing_eta || self.pad.is_some() {
-                1.0
-            } else if fading {
-                if s.mode == Mode::Shutdown {
-                    0.05
-                } else {
-                    0.025
-                }
-            } else {
-                0.125
-            };
+        let fading = s.fade() && s.step < 8 && matches!(s.mode, Mode::Boot | Mode::Shutdown);
+        let animating = fading || s.animate();
+        let slow = self.showing_eta || self.pad.is_some();
+        let delay = if animating { 1. / 32. } else { 1. };
+        if self.idle || self.views.is_empty() || !(animating || slow) {
+            self.cancel();
+            return;
+        }
+        // A previous ETA timer must not hold the next animation for a second.
+        if self.timer && self.fast_timer != animating {
+            self.cancel();
+        }
+        if !self.timer {
+            self.fast_timer = animating;
             self.timer = true;
             unsafe {
                 ply_event_loop_watch_for_timeout(
@@ -321,8 +318,8 @@ extern "C" fn tick(p: Ptr, l: Ptr) {
                 s.render(stale, stale);
                 return;
             }
-            s.state.step = s.state.step.wrapping_add(1);
-            s.render(s.showing_eta, false)
+            s.state.advance();
+            s.render(s.showing_eta && !s.fast_timer, false)
         }
     })
 }
@@ -354,6 +351,7 @@ extern "C" fn uke_create(key: Ptr) -> *mut Plugin {
             state: State::default(),
             loop_ptr: null_mut(),
             timer: false,
+            fast_timer: false,
             showing_eta: false,
             idle: false,
         }))

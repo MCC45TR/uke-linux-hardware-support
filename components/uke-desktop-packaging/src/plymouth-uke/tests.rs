@@ -89,7 +89,7 @@ fn power() {
     let mut s = make(Mode::Reboot);
     let first = s.span(200);
     s.step = 16;
-    assert_eq!(first.1, s.span(200).1);
+    assert!(first.1 < s.span(200).1);
     assert!(s.span(200).0 > first.0);
     s.cfg.apply(["motion=0"].into_iter()).unwrap();
     assert!(!s.animate());
@@ -189,4 +189,49 @@ fn estimate_bound_to_current_stage() {
     assert!(!s.text(true).contains("remaining"));
     s.update(40);
     assert!(s.remaining().is_none());
+}
+
+#[test]
+fn progress_motion() {
+    let mut s = make(Mode::Boot);
+    for w in [1, 2, 17, 166, 594, 65535] {
+        s.step = 0;
+        let start = s.span(w);
+        assert_eq!(start.0, 0);
+        s.step = 32;
+        let end = s.span(w);
+        assert_eq!(end.0 + end.1, w);
+        assert_eq!(end.1, start.1);
+        s.step = 64;
+        assert_eq!(s.span(w), start);
+    }
+    s.boot(0.);
+    assert!(!s.moving());
+    assert_eq!(s.span(200), (0, 0));
+    s.boot(0.2);
+    s.boot(0.8);
+    let mut last = 40;
+    for _ in 0..5 {
+        assert!(s.animate());
+        s.advance();
+        let n = s.span(200).1;
+        assert!(n > last && n <= 160);
+        last = n;
+    }
+    assert_eq!(last, 160);
+    assert!(!s.animate());
+    s.boot(0.1);
+    assert_eq!(s.span(200), (0, 20));
+    s.boot(1.);
+    assert_eq!(s.span(200), (0, 200));
+    s.boot(f64::NAN);
+    assert!(s.moving());
+    s.cfg.apply(["motion=0"].into_iter()).unwrap();
+    let still = s.span(200);
+    s.advance();
+    assert_eq!(s.span(200), still);
+    assert!(!s.animate());
+    s.boot(0.2);
+    s.boot(0.6);
+    assert_eq!(s.span(200), (0, 120));
 }

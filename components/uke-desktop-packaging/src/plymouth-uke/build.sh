@@ -6,7 +6,7 @@ read -ra cflags <<<"${PLY_CFLAGS:-$(pkg-config --cflags ply-splash-graphics libd
 read -ra libs <<<"${PLY_LIBS:-$(pkg-config --libs ply-splash-graphics libdrm)}"
 read -ra extra <<<"${CFLAGS:-}"
 read -ra ld <<<"${LDFLAGS:-}"
-cc=(-std=c11 -fPIC -fvisibility=hidden -Wall -Wextra -Werror "${cflags[@]}")
+cc=(-std=c11 -fno-math-errno -fPIC -fvisibility=hidden -Wall -Wextra -Werror "${cflags[@]}")
 rust=(--edition=2021 -Dwarnings -Copt-level=s -Cdebuginfo=1 -Coverflow-checks=yes)
 link=()
 for flag in "${libs[@]}" "${ld[@]}" -Wl,-z,defs; do link+=(-Clink-arg="$flag"); done
