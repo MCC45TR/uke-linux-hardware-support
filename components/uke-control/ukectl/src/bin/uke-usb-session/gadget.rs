@@ -222,24 +222,7 @@ impl Live {
             .read(true)
             .write(true)
             .open(dir.join("ep0"))?;
-        ep.write_all(&if adb_mode {
-            adb::descriptors()
-        } else {
-            mtp::descriptors()
-        })?;
-        let mut strings = Vec::new();
-        for n in [2u32, 22, 1, 1] {
-            strings.extend(n.to_le_bytes())
-        }
-        strings.extend(b"\x09\x04");
-        strings.extend(if adb_mode {
-            b"ADB\0"
-        } else if self.profile.has("ptp") {
-            b"PTP\0"
-        } else {
-            b"MTP\0"
-        });
-        ep.write_all(&strings)?;
+        native_profile::Profile::select(kind, self.profile.has("ptp"))?.install(&mut ep)?;
         let folder = if !adb_mode && share == "~" {
             let home = OpenOptions::new()
                 .read(true)

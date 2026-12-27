@@ -1,0 +1,21 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.124.4
++%global uke_control_version 3.125.0
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -6147,6 +6147,9 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.125.0-1
++- Use native MTP, PTP and ADB USB profiles when supplied by the kernel.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.124.4-1
+ - Fix file browsing under the USB service security policy.
+ 

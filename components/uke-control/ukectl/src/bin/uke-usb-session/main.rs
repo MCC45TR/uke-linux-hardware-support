@@ -3,6 +3,7 @@ mod adb;
 mod gadget;
 mod manager;
 mod mtp;
+mod native_profile;
 mod profile;
 mod trust;
 mod watcher;
