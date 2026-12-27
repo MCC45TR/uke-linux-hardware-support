@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.110.0
+Version:        1.110.1
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -390,7 +390,7 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
-* Sun Dec 27 2026 Uke Maintainers - 1.110.0-1
+* Sun Dec 27 2026 Uke Maintainers - 1.110.1-1
 - Remove the duplicate startup screen module from KDE System Settings.
 - Preview the POCO wordmark and animated progress indicator in Uke Control.
 
