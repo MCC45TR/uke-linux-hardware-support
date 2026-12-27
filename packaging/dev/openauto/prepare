@@ -1,0 +1,35 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+umask 022
+export LC_ALL=C SOURCE_DATE_EPOCH=1798329600
+here=$(dirname "$(realpath "$0")")
+input=$(realpath "$1")
+top=$(realpath -m "$2")
+name=openauto-1.1.1^20241212gitaa90412
+app=openauto-aa90412bf93b5a5078495ea85ac9270c6297d369.tar.gz
+sdk=aasdk-046b3b381595509d0939fa84b14a90978f46ff63.tar.gz
+cd "$input"
+sha256sum --check --strict <<CHECK
+f2d70f1181073caa22ae0eee22be17d51d3b656140a5ca26d3919238464b92a1  $app
+cf1793e49cf40f222e052df410f004c7c6129326d86af307ccf7432d2cc23c48  $sdk
+8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  COPYING
+CHECK
+mkdir -m700 "$top"
+mkdir -p "$top"/{SPECS,SOURCES,"$name"/{openauto,aasdk}}
+tar -xf "$app" --strip-components=1 -C "$top/$name/openauto" --no-same-owner
+tar -xf "$sdk" --strip-components=1 -C "$top/$name/aasdk" --no-same-owner
+cd "$top/$name"
+# Exclude all sample material before the source RPM is assembled.
+src=aasdk/src/Messenger/Cryptor.cpp
+grep -q '^const std::string Cryptor::cCertificate ' "$src"
+sed -i '/^const std::string Cryptor::cCertificate /,$d' "$src"
+printf '\n}\n}\n}\n' >>"$src"
+if grep -rqE -- 'BEGIN (RSA |EC |)PRIVATE KEY|BEGIN CERTIFICATE' aasdk openauto;then exit 1;fi
+install -m644 "$input/COPYING" "$here"/{README.md,CMakeLists.txt,port,identity.hpp,usb.inc,70-openauto.rules,test} .
+cd "$top"
+tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --mode='u+rwX,go+rX,go-w' --owner=0 --group=0 --numeric-owner -cf - "$name" | gzip -n >"SOURCES/$name.tar.gz"
+install -m644 "$here/openauto.spec" SPECS/
+touch -d "@$SOURCE_DATE_EPOCH" SOURCES/* SPECS/*
+rpmbuild -bs --nodeps --target aarch64 --define '_topdir .' --define '_buildhost uke-builder' \
+    --define 'use_source_date_epoch_as_buildtime 1' --define 'source_date_epoch_from_changelog 0' SPECS/openauto.spec
