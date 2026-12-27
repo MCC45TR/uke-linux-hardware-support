@@ -11,7 +11,14 @@ CPPFLAGS += -Isrc -Ibuild $(shell pkg-config --cflags libdrm libsystemd wayland-
 LDLIBS = $(shell pkg-config --libs libdrm libsystemd wayland-client)
 outdir ?= $(CURDIR)/build/srpm
 version := $(shell awk -F '"' '/application_version=/ {print $$2}' src/version.hpp)
+# Source checks and SRPM assembly do not need native development files.
+ifneq ($(filter-out validate clean srpm,$(or $(MAKECMDGOALS),all)),)
 protocols := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
+client_flags := $(shell pkg-config --cflags jsoncpp)
+client_libs := $(shell pkg-config --libs jsoncpp) -pthread
+layout_flags := -ffunction-sections -fdata-sections $(shell pkg-config --cflags jsoncpp blkid openssl)
+layout_libs := -Wl,--gc-sections $(shell pkg-config --libs jsoncpp blkid openssl libsystemd)
+endif
 .PHONY: all check check-native check-bus check-rgb-policy check-fedora-target check-repositories check-sensor-proxy check-copr-trigger clean srpm validate
 all: build/uke-control build/uke-control-packages build/uke-control-tests build/ssc-discovery build/ssc-sample build/resize-system build/layout-manager build/uke-control-rgb build/torch-access build/selinux/uke_control_rgb.pp
 all: build/uke-control-tui build/uke-control-client.pc build/uke-control-request
@@ -19,8 +26,6 @@ all: build/brightness-curve
 build/brightness-curve: src/brightness-curve.cpp src/brightness-curve-config.hpp src/oss-brightness-curve.hpp | build
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) $(shell pkg-config --cflags jsoncpp libsystemd) $< $(shell pkg-config --libs jsoncpp libsystemd) -o $@
 client_sources := src/client.cpp src/client-catalog.cpp src/client-process.cpp
-client_flags := $(shell pkg-config --cflags jsoncpp)
-client_libs := $(shell pkg-config --libs jsoncpp) -pthread
 build/libuke-control-client.so.1: $(client_sources) src/client.hpp src/sysfs.hpp src/version.hpp | build
 	$(CXX) $(CXXFLAGS) $(client_flags) $(LDFLAGS) -shared -Wl,-soname,libuke-control-client.so.1 -o $@ $(client_sources) $(client_libs)
 build/uke-control-tui: src/tui.cpp src/tui-text.hpp src/tui-menu.hpp src/client.hpp src/version.hpp build/libuke-control-client.so.1
@@ -245,8 +250,6 @@ check-microphone: | build
 
 layout_recovery := $(addprefix shared/recovery/,core.cpp storage.cpp block.cpp gpt.cpp multiboot.cpp layout.cpp)
 layout_sources := src/layout-policy.cpp src/layout-runtime.cpp src/layout-execute.cpp src/layout-shutdown.cpp
-layout_flags := -ffunction-sections -fdata-sections $(shell pkg-config --cflags jsoncpp blkid openssl)
-layout_libs := -Wl,--gc-sections $(shell pkg-config --libs jsoncpp blkid openssl libsystemd)
 build/layout-manager: src/layout-ui.cpp src/layout.hpp $(layout_sources) $(layout_recovery) src/cli.cpp | build
 	$(CXX) $(CXXFLAGS) $(layout_flags) $(LDFLAGS) -Isrc -o $@ src/layout-ui.cpp $(layout_sources) $(layout_recovery) src/cli.cpp $(layout_libs)
 	! nm -C $@ | grep -E 'ure::(gpt_execute|gpt_rollback|multiboot_image_execute|storage_write_gate)\('
