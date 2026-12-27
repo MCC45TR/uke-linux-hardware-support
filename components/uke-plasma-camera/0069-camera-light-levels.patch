@@ -1,5 +1,5 @@
 diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
-index 2d51bdf..4b24555 100644
+index ab799da..2732ba8 100644
 --- a/org.kde.plasma.camera.appdata.xml
 +++ b/org.kde.plasma.camera.appdata.xml
 @@ -228,6 +228,12 @@
@@ -16,10 +16,10 @@ index 2d51bdf..4b24555 100644
        <description>
          <p>Play a shutter sound when a photo is saved. Turn it off in Camera settings.</p>
 diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
-index f746aab..ecc158c 100644
+index c4e52f2..17fc83c 100644
 --- a/po/tr/plasma-camera.po
 +++ b/po/tr/plasma-camera.po
-@@ -998,3 +998,9 @@ msgstr "Sayfayı sabit tutun"
+@@ -1001,3 +1001,9 @@ msgstr "Fotoğraf çözünürlüğüne geri dönülemedi."
  
  msgid "Shutter sound"
  msgstr "Deklanşör sesi"
@@ -101,10 +101,10 @@ index 39aa9a7..186ba0c 100644
                      visible: root.panel === "light" && root.photoMode && root.camera.flashMode === PlasmaCamera.FlashOn
                      text: i18n("Automatic focus light")
 diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
-index e135fa0..11e56ba 100644
+index 94bdb9e..525461a 100644
 --- a/src/plasmacamera.cpp
 +++ b/src/plasmacamera.cpp
-@@ -441,7 +441,7 @@ bool PlasmaCamera::captureImage()
+@@ -442,7 +442,7 @@ bool PlasmaCamera::captureImage()
      setBusy(true);
      const auto mode = m_stillMode == NightPhoto ? PhotoMode::Night
          : m_stillMode == HdrPhoto ? PhotoMode::Hdr : PhotoMode::Standard;
@@ -113,7 +113,7 @@ index e135fa0..11e56ba 100644
      return true;
  }
  
-@@ -803,6 +803,15 @@ void PlasmaCamera::setFocusAssist(bool enabled)
+@@ -812,6 +812,15 @@ void PlasmaCamera::setFocusAssist(bool enabled)
      Q_EMIT opticsChanged();
  }
  
@@ -129,7 +129,7 @@ index e135fa0..11e56ba 100644
  bool PlasmaCamera::flashAvailable() const
  {
      return m_flashAvailable;
-@@ -821,6 +830,7 @@ void PlasmaCamera::setFlashMode(FlashMode mode)
+@@ -830,6 +839,7 @@ void PlasmaCamera::setFlashMode(FlashMode mode)
      }
      setFocusAssist(false);
      m_flashMode = mode;
@@ -137,7 +137,7 @@ index e135fa0..11e56ba 100644
      QMetaObject::invokeMethod(m_cameraWorker, &Worker::setFlashMode, Qt::QueuedConnection,
                                static_cast<CameraFlashMode>(mode));
      Q_EMIT flashStateChanged();
-@@ -1143,6 +1153,7 @@ void PlasmaCamera::startCameraInternal()
+@@ -1152,6 +1162,7 @@ void PlasmaCamera::startCameraInternal()
      setPhotoBands(false);
      m_flashMode = FlashOff;
      m_flashAvailable = !CameraFlash::deviceForCamera(m_cameraId).isEmpty();
@@ -146,11 +146,11 @@ index e135fa0..11e56ba 100644
      Q_EMIT zoomChanged();
      Q_EMIT cameraDeviceChanged(m_cameraId);
 diff --git a/src/plasmacamera.h b/src/plasmacamera.h
-index 41a1e02..fb805d7 100644
+index 01f651b..8bf420f 100644
 --- a/src/plasmacamera.h
 +++ b/src/plasmacamera.h
-@@ -63,6 +63,8 @@ class PlasmaCamera : public QObject
-     Q_PROPERTY(double frameAspectRatio READ frameAspectRatio WRITE setFrameAspectRatio NOTIFY frameAspectRatioChanged)
+@@ -64,6 +64,8 @@ class PlasmaCamera : public QObject
+     Q_PROPERTY(bool photoPreview READ photoPreview WRITE setPhotoPreview NOTIFY photoPreviewChanged)
      Q_PROPERTY(bool photoBands READ photoBands WRITE setPhotoBands NOTIFY opticsChanged)
      Q_PROPERTY(bool focusAssist READ focusAssist WRITE setFocusAssist NOTIFY opticsChanged)
 +    Q_PROPERTY(int torchLevels READ torchLevels NOTIFY flashStateChanged)
@@ -158,7 +158,7 @@ index 41a1e02..fb805d7 100644
      Q_PROPERTY(bool flashAvailable READ flashAvailable NOTIFY flashStateChanged)
      Q_PROPERTY(FlashMode flashMode READ flashMode WRITE setFlashMode NOTIFY flashStateChanged)
      Q_PROPERTY(QCameraFormat cameraFormat READ cameraFormat WRITE setCameraFormat NOTIFY cameraFormatChanged)
-@@ -177,6 +179,9 @@ public:
+@@ -180,6 +182,9 @@ public:
      bool focusAssist() const { return m_focusAssist; }
      void setPhotoBands(bool enabled);
      void setFocusAssist(bool enabled);
@@ -168,8 +168,8 @@ index 41a1e02..fb805d7 100644
      bool flashAvailable() const;
      FlashMode flashMode() const;
      void setFlashMode(FlashMode mode);
-@@ -376,6 +381,8 @@ private:
-     FlashMode m_flashMode = FlashOff;
+@@ -381,6 +386,8 @@ private:
+     bool m_photoPreview = false;
      bool m_photoBands = false;
      bool m_focusAssist = false;
 +    int m_torchLevels = 1;
@@ -346,10 +346,10 @@ index 7231d3a..b111aaf 100644
              || remainingMs < 300)
              return 0;
 diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
-index 25f3e4c..b515a55 100644
+index d477e84..ee8e56d 100644
 --- a/src/plasmacamera/worker.cpp
 +++ b/src/plasmacamera/worker.cpp
-@@ -234,6 +234,14 @@ void Worker::stopTorch()
+@@ -246,6 +246,14 @@ void Worker::stopTorch()
      }
  }
  
@@ -364,16 +364,16 @@ index 25f3e4c..b515a55 100644
  void Worker::setFocusAssist(bool enabled)
  {
      m_focusAssist = enabled && m_flashMode == CameraFlashMode::On;
-@@ -285,7 +293,7 @@ void Worker::unsetCamera()
+@@ -297,7 +305,7 @@ void Worker::unsetCamera()
      }
  }
  
 -void Worker::capture(PhotoMode mode)
 +void Worker::capture(PhotoMode mode, int flashLevel)
  {
-     if (m_assist) finishFocus(false);
-     cancelCard();
-@@ -295,6 +303,7 @@ void Worker::capture(PhotoMode mode)
+     if (!restorePhotoStream() || !m_streaming || m_error) {
+         Q_EMIT flashError(i18n("Could not restore the photo resolution."), true);
+@@ -311,6 +319,7 @@ void Worker::capture(PhotoMode mode)
          && m_flashMode == CameraFlashMode::Off;
      m_settling.arm(m_automaticStill ? monotonicNanoseconds() : 0);
      m_photoMode = mode;
@@ -381,7 +381,7 @@ index 25f3e4c..b515a55 100644
      setMode(CaptureMode::StillImage);
      if (mode != PhotoMode::Standard) {
          m_flashTimer->start(mode == PhotoMode::Night ? 3200 : 2200);
-@@ -771,7 +780,7 @@ void Worker::processStillFrame()
+@@ -789,7 +798,7 @@ void Worker::processStillFrame()
          m_photoFlash = CameraFlash::open(m_flashDevice);
          const auto before = monotonicNanoseconds();
          const auto duration = m_photoFlash
@@ -390,7 +390,7 @@ index 25f3e4c..b515a55 100644
              : std::nullopt;
          if (!duration) {
              failFlashCapture();
-@@ -1072,7 +1081,8 @@ void Worker::advanceLensScan()
+@@ -1094,7 +1103,8 @@ void Worker::advanceLensScan()
      const auto next = scan.search.advance(position, detail, reserveConfirmation, bool(m_assist), candidate);
      if (!previouslyUsed && scan.search.phaseUsed())
          Q_EMIT phaseCandidate();
@@ -401,18 +401,18 @@ index 25f3e4c..b515a55 100644
          && !m_flashDevice.isEmpty() && m_previousLight && m_previousLight->validAt(monotonicNanoseconds())
          && automaticFlashNeeded(m_image))
 diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
-index 49ca8e8..99d6b6f 100644
+index f82b0a8..dd3bace 100644
 --- a/src/plasmacamera/worker.h
 +++ b/src/plasmacamera/worker.h
-@@ -98,6 +98,7 @@ public Q_SLOTS:
+@@ -99,6 +99,7 @@ public Q_SLOTS:
      void setZoom(double zoom);
      void setFrameAspectRatio(double ratio);
      void setFlashMode(CameraFlashMode mode);
 +    void setTorchLevel(int level);
      void setFocusAssist(bool enabled);
      void setPhaseProbe(bool enabled) { m_phaseProbe = enabled; }
-     void setPhotoBands(bool enabled) { m_photoBands = enabled; m_bands.reset(); }
-@@ -109,7 +110,7 @@ public Q_SLOTS:
+     void setPhotoPreview(bool requested);
+@@ -111,7 +112,7 @@ public Q_SLOTS:
      void unsetCamera();
  
      // Photo capture
@@ -421,7 +421,7 @@ index 49ca8e8..99d6b6f 100644
      void setExposureLock(bool locked);
      void setExposureCompensation(double stops);
      void sampleNeutralWhiteBalance();
-@@ -257,6 +258,7 @@ private:
+@@ -268,6 +269,7 @@ private:
      int m_originalPosition = 0;
      bool tryAssist();
      QString m_flashDevice;

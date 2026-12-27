@@ -1,5 +1,5 @@
 diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
-index 818f8c4..2d51bdf 100644
+index 5e5fbdf..ab799da 100644
 --- a/org.kde.plasma.camera.appdata.xml
 +++ b/org.kde.plasma.camera.appdata.xml
 @@ -228,6 +228,12 @@
@@ -12,17 +12,17 @@ index 818f8c4..2d51bdf 100644
 +        <p xml:lang="tr">Fotoğraf kaydedildiğinde deklanşör sesi çalar. Sesi kamera ayarlarından kapatabilirsiniz.</p>
 +      </description>
 +    </release>
-     <release version="1.37.0" date="2026-12-26">
+     <release version="1.38.0" date="2026-12-26">
        <description>
-         <p>Drag to zoom on a straight scale. Change shooting tools in one panel. Choose selfie mirroring, panorama direction and automatic capture for a steady document.</p>
+         <p>Use a smaller preview when supported in automatic rear photo mode. Return to full resolution before taking a picture.</p>
 diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
-index d9ed1fd..f746aab 100644
+index bceddb3..c4e52f2 100644
 --- a/po/tr/plasma-camera.po
 +++ b/po/tr/plasma-camera.po
-@@ -995,3 +995,6 @@ msgstr "Sabit sayfayı otomatik çek"
+@@ -998,3 +998,6 @@ msgstr "Sayfayı sabit tutun"
  
- msgid "Hold the page steady"
- msgstr "Sayfayı sabit tutun"
+ msgid "Could not restore the photo resolution."
+ msgstr "Fotoğraf çözünürlüğüne geri dönülemedi."
 +
 +msgid "Shutter sound"
 +msgstr "Deklanşör sesi"
@@ -62,10 +62,10 @@ index 85399be..4b8213e 100644
                          text: i18n("Select camera")
                          icon.name: "camera-photo-symbolic"
 diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
-index f8a091f..c6f4f69 100644
+index 6acf0d7..324c804 100644
 --- a/src/contents/ui/camera/CameraPage.qml
 +++ b/src/contents/ui/camera/CameraPage.qml
-@@ -85,6 +85,26 @@ Kirigami.Page {
+@@ -97,6 +97,26 @@ Kirigami.Page {
          }
      }
  
@@ -92,7 +92,7 @@ index f8a091f..c6f4f69 100644
      property PlasmaCameraManager captureSession: PlasmaCameraManager {
          id: captureSession
          plasmaCamera: root.camera
-@@ -92,6 +112,10 @@ Kirigami.Page {
+@@ -104,6 +124,10 @@ Kirigami.Page {
          viewfinderWindow: root.Window.window
  
          recorder: MediaRecorder {}
@@ -104,7 +104,7 @@ index f8a091f..c6f4f69 100644
              selfieFill.finish();
              showPassiveNotification(i18n("An error occurred: \"%1\". Please consider restarting the application if it stopped working.", captureSession.errorString))
 diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
-index 39484cd..fcf5cd5 100644
+index 7ec1645..2af2477 100644
 --- a/src/plasmacameramanager.cpp
 +++ b/src/plasmacameramanager.cpp
 @@ -594,6 +594,8 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)

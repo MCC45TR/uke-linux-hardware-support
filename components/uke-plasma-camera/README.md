@@ -1,5 +1,10 @@
 # Uke Plasma Camera
 
+The live preview releases the camera when you lock the screen, minimize the
+window or hide it. Unlock and show the window to resume with the selected
+lens. This cancels a pending shutter countdown. A photo already being taken
+can finish, and a video recording continues until you stop it.
+
 Settings → Camera → Shutter sound controls the sound played after a photo is saved. It is on by default and follows system audio settings.
 
 Fedora RPM packaging for Uke's Plasma Camera patches. The build starts from the

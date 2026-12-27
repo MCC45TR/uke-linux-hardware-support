@@ -1,0 +1,464 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 2732ba8..4f0dfd7 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.41.0" date="2026-12-27">
++      <description>
++        <p>Camera preview pauses when you lock the screen, minimize the window or hide it. It resumes with the same lens when you return. Active recordings continue.</p>
++        <p xml:lang="tr">Ekranı kilitlediğinizde, pencereyi küçülttüğünüzde veya gizlediğinizde kamera önizlemesi duraklar. Geri döndüğünüzde aynı mercekle devam eder. Başlattığınız video kaydı sürer.</p>
++      </description>
++    </release>
+     <release version="1.40.0" date="2026-12-27">
+       <description>
+         <p>Adjust flash intensity and continuous light brightness. Use automatic focus light during low-light focus searches with flash on.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index cadc6a4..edbc618 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -23,6 +23,7 @@ set(plasma-camera_SRCS
+     plasmacamera/stillwriter.cpp
+     plasmacamera/panoramasession.cpp
+     plasmacamera/photofusion.cpp
++    plasmacamera/previewactivity.cpp
+     plasmacamera/photoquality.cpp
+     plasmacamera/rearsensors.cpp
+     plasmacamera/settings.cpp
+@@ -147,6 +148,14 @@ install(TARGETS plasma-camera ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(FILES camerasettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME plasma-camera.kcfg)
+ 
+ if(BUILD_TESTING AND NOT ANDROID)
++    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++        find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
++        add_executable(plasma-camera-preview-activity-test ../tests/previewactivity.cpp plasmacamera/previewactivity.cpp)
++        target_include_directories(plasma-camera-preview-activity-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++        target_link_libraries(plasma-camera-preview-activity-test PRIVATE Qt::Core Qt::Test Qt6::DBus)
++        add_test(NAME plasma-camera-preview-activity COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:plasma-camera-preview-activity-test>)
++    endif()
++
+     add_executable(plasma-camera-delivery-test ../tests/previewdelivery.cpp
+         plasmacamera/stillwriter.cpp plasmacamera/path.cpp)
+     target_compile_options(plasma-camera-delivery-test PRIVATE -fexceptions)
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 62aed00..efd5f5c 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -58,6 +58,23 @@ Kirigami.ApplicationWindow {
+         settingsDialog.open();
+     }
+ 
++    property bool cameraConfigured: false
++    property PreviewActivity preview: PreviewActivity {
++        visible: root.cameraConfigured && root.visible && root.visibility !== Window.Minimized
++            && Qt.application.state !== Qt.ApplicationHidden && Qt.application.state !== Qt.ApplicationSuspended
++        capturing: mainCamera.busy || cameraPage.captureSession.isRecordingVideo || cameraPage.captureSession.isSavingVideo
++        onCoveredChanged: {
++            if (covered && cameraPage.captureController.captureTimerRunning)
++                cameraPage.captureController.cancelTimer();
++        }
++        onRunningChanged: {
++            if (running)
++                mainCamera.startCamera();
++            else
++                mainCamera.stopCamera();
++        }
++    }
++
+     PlasmaCamera {
+         id: mainCamera
+ 
+@@ -67,8 +84,7 @@ Kirigami.ApplicationWindow {
+             if (cameraId.length > 0) {
+                 cameraDevice = cameraId;
+             }
+-            // Start camera
+-            mainCamera.startCamera();
++            root.cameraConfigured = true;
+         }
+ 
+         // Returns which camera to select from settings, and nothing if the camera can't be found.
+diff --git a/src/main.cpp b/src/main.cpp
+index 2751314..eb82494 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -23,6 +23,7 @@
+ #include "plasmacamera/cameraflash.h"
+ #include "plasmacamera/rearsensors.h"
+ #include "plasmacamera/phase.h"
++#include "plasmacamera/previewactivity.h"
+ #include "plasmacamera/documentscanner.h"
+ #include "plasmacamera/sensormodes.h"
+ #include "softwareviewfinder.h"
+@@ -160,6 +161,7 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+ 
+     // register the PlasmaCamera and PlasmaCameraManager qml types
+     qmlRegisterType<CameraRoll>(URI, 1, 0, "CameraRoll");
++    qmlRegisterType<PreviewActivity>(URI, 1, 0, "PreviewActivity");
+     qmlRegisterType<PlasmaCamera>(URI, 1, 0,
+         "PlasmaCamera");
+     qmlRegisterType<PlasmaCameraManager>(URI, 1, 0,
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 525461a..3a1d496 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -275,7 +275,7 @@ PlasmaCamera::PlasmaCamera(QObject *parent) : QObject(parent)
+     });
+     connect(m_cameraWorker, &Worker::viewFinderFrame, this, [this](const QImage &image, bool normal, double aspect, bool previewOnly) {
+         m_previewQueue.post(this, image, normal, aspect, previewOnly, [this](const QImage &latest, bool framing, double ratio, const QImage &display, bool reduced) {
+-            if (!reduced || m_photoPreview)
++            if (m_active && isAvailable() && (!reduced || m_photoPreview))
+                 Q_EMIT viewFinderFrame(latest, framing, ratio, display, reduced);
+         });
+     }, Qt::DirectConnection);
+@@ -872,7 +872,7 @@ void PlasmaCamera::setActive(const bool active)
+             return;
+         }
+ 
+-        startCamera();
++        startCameraInternal();
+ 
+     } else {
+         // If we are currently not in Running, then wait until we setState to Running to stop the camera.
+@@ -914,7 +914,9 @@ void PlasmaCamera::setCameraDevice(const QString &cameraDeviceId)
+     qDebug() << "Using camera: " << cameraDeviceId;
+     m_cameraId = cameraDeviceId;
+ 
+-    startCameraInternal();
++    if (m_active && (m_state == State::Ready || m_state == State::Running)) {
++        startCameraInternal();
++    }
+ }
+ 
+ void PlasmaCamera::setCameraFormat(const QCameraFormat &cameraFormat)
+@@ -1100,7 +1102,7 @@ void PlasmaCamera::handleCameraAdded(std::shared_ptr<libcamera::Camera> camera)
+     Q_EMIT cameraDeviceListChanged();
+ 
+     // Start the camera if we don't have any, but it was requested
+-    if (!m_camera && m_active) {
++    if (!m_camera && m_active && m_state == State::Ready) {
+         startCameraInternal();
+     }
+ }
+@@ -1113,14 +1115,14 @@ void PlasmaCamera::handleCameraRemoved(std::shared_ptr<libcamera::Camera> camera
+         setInsetEnabled(false);
+         Q_EMIT insetFailed(i18n("The second camera was disconnected."));
+     }
++    // A suspended camera has no acquired device, but retains the lens ID.
++    if (camera && QString::fromStdString(camera->id()) == m_cameraId) {
++        m_cameraId.clear();
++    }
+     // If this is our current camera, disable it
+     if (m_camera == camera) {
++        // The worker's Ready notification will select another camera if requested.
+         stopCameraInternal();
+-
+-        // Start the next camera (if it exists)
+-        if (m_active) {
+-            startCameraInternal();
+-        }
+     }
+ }
+ 
+@@ -1186,8 +1188,7 @@ void PlasmaCamera::stopCameraInternal()
+     setState(State::Stopping);
+     resetTouchFocus();
+ 
+-    // Clear the current camera
+-    m_cameraId.clear();
++    // Release the stream, keeping the selected lens for the next preview.
+     m_camera.reset();
+     m_flashMode = FlashOff;
+     setFocusAssist(false);
+diff --git a/src/plasmacamera/previewactivity.cpp b/src/plasmacamera/previewactivity.cpp
+new file mode 100644
+index 0000000..b6c73b2
+--- /dev/null
++++ b/src/plasmacamera/previewactivity.cpp
+@@ -0,0 +1,99 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "previewactivity.h"
++
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++#include <QDBusConnection>
++#include <QDBusError>
++#include <QDBusMessage>
++#include <QDBusPendingCallWatcher>
++#include <QDBusPendingReply>
++#include <QDBusServiceWatcher>
++
++static const QString saver = QStringLiteral("org.freedesktop.ScreenSaver");
++#endif
++
++PreviewActivity::PreviewActivity(QObject *parent)
++    : QObject(parent)
++{
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    auto bus = QDBusConnection::sessionBus();
++    bus.connect(saver, {}, saver, QStringLiteral("ActiveChanged"), this, SLOT(lockChanged(bool)));
++    auto *watcher = new QDBusServiceWatcher(saver, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
++    connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &PreviewActivity::query);
++#endif
++    query();
++}
++
++void PreviewActivity::query()
++{
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++    // Subscribe first. Never allow an old GetActive reply to undo a newer
++    // lock, including a change of service owner during application startup.
++    m_known = false;
++    update();
++    const auto generation = ++m_generation;
++    auto message = QDBusMessage::createMethodCall(saver, QStringLiteral("/ScreenSaver"), saver, QStringLiteral("GetActive"));
++    message.setAutoStartService(false);
++    auto *call = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 2000), this);
++    connect(call, &QDBusPendingCallWatcher::finished, this, [this, generation](QDBusPendingCallWatcher *reply) {
++        reply->deleteLater();
++        if (generation != m_generation) {
++            return;
++        }
++        const QDBusPendingReply<bool> result = *reply;
++        if (!result.isError()) {
++            lockChanged(result.value());
++            return;
++        }
++        // A desktop without a screen locker still follows window visibility.
++        // Never treat a missing, malformed or timed-out reply as an unlock.
++        const auto error = result.error();
++        if (error.type() == QDBusError::ServiceUnknown || error.name() == QLatin1String("org.freedesktop.DBus.Error.NameHasNoOwner")) {
++            lockChanged(m_locked);
++        }
++    });
++#else
++    lockChanged(false);
++#endif
++}
++
++void PreviewActivity::lockChanged(bool locked)
++{
++    ++m_generation;
++    m_known = true;
++    m_locked = locked;
++    update();
++}
++
++void PreviewActivity::setVisible(bool visible)
++{
++    if (m_visible == visible) {
++        return;
++    }
++    m_visible = visible;
++    Q_EMIT visibleChanged();
++    update();
++}
++
++void PreviewActivity::setCapturing(bool capturing)
++{
++    if (m_capturing == capturing) {
++        return;
++    }
++    m_capturing = capturing;
++    Q_EMIT capturingChanged();
++    update();
++}
++
++void PreviewActivity::update()
++{
++    if (m_covered != covered()) {
++        m_covered = covered();
++        Q_EMIT coveredChanged();
++    }
++    const bool requested = !covered() || (m_running && m_capturing);
++    if (requested != m_running) {
++        m_running = requested;
++        Q_EMIT runningChanged();
++    }
++}
+diff --git a/src/plasmacamera/previewactivity.h b/src/plasmacamera/previewactivity.h
+new file mode 100644
+index 0000000..ca678c5
+--- /dev/null
++++ b/src/plasmacamera/previewactivity.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <QObject>
++
++// Only the viewfinder owns this request. A capture already in progress keeps
++// its camera until completion, including while the recorder is paused.
++class PreviewActivity : public QObject
++{
++    Q_OBJECT
++    Q_PROPERTY(bool visible READ visible WRITE setVisible NOTIFY visibleChanged)
++    Q_PROPERTY(bool capturing READ capturing WRITE setCapturing NOTIFY capturingChanged)
++    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
++    Q_PROPERTY(bool covered READ covered NOTIFY coveredChanged)
++
++public:
++    explicit PreviewActivity(QObject *parent = nullptr);
++    bool visible() const { return m_visible; }
++    bool capturing() const { return m_capturing; }
++    bool running() const { return m_running; }
++    bool covered() const { return !m_visible || m_locked || !m_known; }
++    void setVisible(bool visible);
++    void setCapturing(bool capturing);
++
++Q_SIGNALS:
++    void visibleChanged();
++    void capturingChanged();
++    void coveredChanged();
++    void runningChanged();
++
++private Q_SLOTS:
++    void lockChanged(bool locked);
++
++private:
++    void update();
++    void query();
++    quint64 m_generation = 0;
++    bool m_known = false;
++    bool m_locked = false;
++    bool m_visible = false;
++    bool m_capturing = false;
++    bool m_running = false;
++    bool m_covered = true;
++};
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 2af2477..481ed9d 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -522,6 +522,17 @@ void PlasmaCameraManager::setReadyForCapture(const bool ready)
+ 
+     if (m_readyForCapture != ready) {
+         m_readyForCapture = ready;
++        if (!ready && !isRecordingVideo() && !isSavingVideo()) {
++            // Do not retain a frame from a previous session behind the lock
++            // screen, or let it become the first frame of a new recording.
++            m_currentFrame = {};
++            m_displayFrame = {};
++            m_stabilizedFrame = {};
++            m_videoFrame = QVideoFrame{};
++            m_previewOnly = false;
++            if (m_videoSink) m_videoSink->setVideoFrame(QVideoFrame{});
++            Q_EMIT viewfinderFrameChanged();
++        }
+         Q_EMIT readyForCaptureChanged(isReadyForCapture());
+     }
+ }
+diff --git a/tests/previewactivity.cpp b/tests/previewactivity.cpp
+new file mode 100644
+index 0000000..655f1b6
+--- /dev/null
++++ b/tests/previewactivity.cpp
+@@ -0,0 +1,107 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#include "plasmacamera/previewactivity.h"
++
++#include <QDBusConnection>
++#include <QSignalSpy>
++#include <QTest>
++
++class Locker final : public QObject
++{
++    Q_OBJECT
++    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.ScreenSaver")
++
++public:
++    bool locked = true;
++    int calls = 0;
++
++public Q_SLOTS:
++    bool GetActive()
++    {
++        ++calls;
++        return locked;
++    }
++
++Q_SIGNALS:
++    void ActiveChanged(bool locked);
++};
++
++class PreviewTest final : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void withoutLocker()
++    {
++        PreviewActivity preview;
++        preview.setVisible(true);
++        QTRY_VERIFY(preview.running());
++        QSignalSpy transitions(&preview, &PreviewActivity::runningChanged);
++        for (int i = 0; i < 64; ++i) {
++            preview.setVisible(false);
++            QVERIFY(!preview.running());
++            preview.setVisible(true);
++            QVERIFY(preview.running());
++        }
++        QCOMPARE(transitions.count(), 128);
++    }
++
++    void lifecycle()
++    {
++        auto bus = QDBusConnection::sessionBus();
++        QVERIFY(bus.isConnected());
++        const auto name = QStringLiteral("org.freedesktop.ScreenSaver");
++        Locker locker;
++        QVERIFY(bus.registerService(name));
++        QVERIFY(bus.registerObject(QStringLiteral("/ScreenSaver"), &locker,
++                                   QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals));
++        PreviewActivity preview;
++        QSignalSpy transitions(&preview, &PreviewActivity::runningChanged);
++        preview.setVisible(true);
++        QTRY_VERIFY(locker.calls > 0);
++        QVERIFY(!preview.running());
++        preview.setCapturing(true);
++        QVERIFY(!preview.running());
++        preview.setCapturing(false);
++        locker.locked = false;
++        Q_EMIT locker.ActiveChanged(false);
++        QTRY_VERIFY(preview.running());
++        preview.setCapturing(true);
++        locker.locked = true;
++        Q_EMIT locker.ActiveChanged(true);
++        QTRY_VERIFY(preview.covered());
++        QVERIFY(preview.running());
++        preview.setCapturing(false);
++        QVERIFY(!preview.running());
++        preview.setVisible(false);
++        preview.setVisible(true);
++        QVERIFY(!preview.running());
++        locker.locked = false;
++        Q_EMIT locker.ActiveChanged(false);
++        QTRY_VERIFY(preview.running());
++        preview.setVisible(false);
++        QVERIFY(!preview.running());
++        preview.setVisible(true);
++        QVERIFY(preview.running());
++        preview.setVisible(true);
++        locker.locked = true;
++        Q_EMIT locker.ActiveChanged(true);
++        QTRY_VERIFY(!preview.running());
++        QCOMPARE(transitions.count(), 6);
++        QVERIFY(bus.unregisterService(name));
++        QTest::qWait(80);
++        QVERIFY(!preview.running());
++        const int before = locker.calls;
++        locker.locked = false;
++        QVERIFY(bus.registerService(name));
++        QTRY_VERIFY(locker.calls > before && preview.running());
++        preview.setCapturing(true);
++        preview.setVisible(false);
++        QVERIFY(preview.running());
++        preview.setCapturing(false);
++        QVERIFY(!preview.running());
++        QVERIFY(bus.unregisterService(name));
++        bus.unregisterObject(QStringLiteral("/ScreenSaver"));
++    }
++};
++
++QTEST_GUILESS_MAIN(PreviewTest)
++#include "previewactivity.moc"
