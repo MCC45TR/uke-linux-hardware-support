@@ -92,14 +92,34 @@ impl Bus {
             .and_then(|value| Vec::try_from(value).ok()).unwrap_or_default()
     }
 
+    async fn receiver(&self, path: &OwnedObjectPath) -> Option<(String, Vec<u8>)> {
+        let mut properties = self.get_all(path.as_str(), PEER).await?;
+        // NetworkManager keeps peers across scans. An old object can
+        // still advertise "available" after the display has gone away.
+        if let Some(value) = properties.remove("LastSeen") {
+            let last = i32::try_from(value).ok()?;
+            if !fresh(last, boot_seconds()?) { return None; }
+        }
+        let name = String::try_from(properties.remove("Name")?).ok()?;
+        let elements = Vec::<u8>::try_from(properties.remove("WfdIEs")?).ok()?;
+        Some((peer_name(&name), elements))
+    }
+
     async fn peer(&self, path: OwnedObjectPath, token: u64) -> (OwnedObjectPath, u64, Option<(String, Vec<u8>)>) {
-        let data = self.get_all(path.as_str(), PEER).await.and_then(|mut properties| {
-            let name = String::try_from(properties.remove("Name")?).ok()?;
-            let elements = Vec::<u8>::try_from(properties.remove("WfdIEs")?).ok()?;
-            Some((peer_name(&name), elements))
-        });
+        let data = self.receiver(&path).await;
         (path, token, data)
     }
+}
+
+fn boot_seconds() -> Option<i64> {
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: now points to a writable timespec for this call.
+    (unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut now) } == 0)
+        .then_some(now.tv_sec)
+}
+
+fn fresh(last: i32, now: i64) -> bool {
+    last >= 0 && (0..=i64::from(FIND_SECONDS) + 1).contains(&(now - i64::from(last)))
 }
 
 fn peer_name(name: &str) -> String {
@@ -259,7 +279,7 @@ async fn observe(
                 let Some(peer) = known.iter().find(|peer| peer.as_str() == path.as_str()) else { continue };
                 let Ok((_, fields, invalid)) = change.body()
                     .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>() else { continue };
-                if fields.keys().chain(&invalid).any(|key| matches!(key.as_str(), "Name" | "WfdIEs")) {
+                if fields.keys().chain(&invalid).any(|key| matches!(key.as_str(), "Name" | "WfdIEs" | "LastSeen")) {
                     queue(peer.clone(), &replies);
                 }
             }
@@ -423,6 +443,40 @@ struct Target {
     peer: OwnedObjectPath,
 }
 
+// StopFind runs before activation. If selection took longer than the
+// freshness window, refresh only the selected object. Never substitute
+// another device with the same display name or repeat an invitation.
+async fn confirm_receiver(bus: &Bus, target: &Target, cancelled: &mut oneshot::Receiver<()>) -> bool {
+    let available = |(name, elements): (String, Vec<u8>)| {
+        !name.is_empty() && elements.len() <= 4096 && super::available_sink(&elements)
+    };
+    if let Some(data) = bus.receiver(&target.peer).await { return available(data); }
+    let Ok(rule) = MatchRule::builder().msg_type(Type::Signal).sender(bus.owner.as_str())
+        .path(target.peer.as_str()).interface(PROPERTIES).member("PropertiesChanged")
+        .arg(0, PEER).build() else { return false; };
+    let Ok(mut changes) = MessageStream::for_match_rule(rule, &bus.connection, None).await else {
+        return false;
+    };
+    if !matches!(cancelled.try_recv(), Err(oneshot::error::TryRecvError::Empty)) { return false; }
+    let started = tokio::time::timeout(TIMEOUT, bus.connection.call_method(
+        Some(bus.owner.as_str()), target.device.as_str(), Some(WIFI_P2P), "StartFind", &(find_options(),),
+    )).await;
+    if matches!(started, Ok(Err(_))) { return false; }
+    let confirmed = started.is_ok() && tokio::select! {
+        biased;
+        _ = &mut *cancelled => false,
+        _ = tokio::time::sleep(Duration::from_secs(FIND_SECONDS as u64)) => false,
+        ready = async {
+            loop {
+                if let Some(data) = bus.receiver(&target.peer).await { break available(data); }
+                if !matches!(changes.next().await, Some(Ok(_))) { break false; }
+            }
+        } => ready,
+    };
+    let _ = bus.call(target.device.as_str(), WIFI_P2P, "StopFind", &()).await;
+    confirmed
+}
+
 async fn link(
     events: &Events<LinkEvent>, target: Target, mut cancelled: oneshot::Receiver<()>,
 ) -> LinkStatus {
@@ -434,6 +488,14 @@ async fn link(
     let setup = async {
         let bus = Bus::open().await?;
         if bus.owner != target.owner { return None; }
+        // The scan may already have stopped when a list row is selected.
+        // Recheck membership, availability and the adapter before inviting.
+        let mut device = bus.get_all(target.device.as_str(), DEVICE).await?;
+        if u32::try_from(device.remove("State")?).ok()? != 30
+            || !bus.read_peers(&target.device).await.contains(&target.peer)
+        {
+            return None;
+        }
         let states = MessageStream::for_match_rule(MatchRule::builder().msg_type(Type::Signal).sender(bus.owner.as_str())
             .path(target.device.as_str()).interface(DEVICE).member("StateChanged").build().ok()?,
             &bus.connection, None).await.ok()?;
@@ -450,6 +512,13 @@ async fn link(
             None => return LinkStatus::ActivationFailed,
         },
     };
+    if !confirm_receiver(&bus, &target, &mut cancelled).await {
+        return LinkStatus::ActivationFailed;
+    }
+    let mut device = bus.get_all(target.device.as_str(), DEVICE).await.unwrap_or_default();
+    if device.remove("State").and_then(|state| u32::try_from(state).ok()) != Some(30) {
+        return LinkStatus::ActivationFailed;
+    }
     if !matches!(cancelled.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
         return LinkStatus::Cancelled;
     }
@@ -560,6 +629,17 @@ pub unsafe extern "C" fn uke_qt_miracast_link_drop(link: *mut Activation) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rejects_cached_peers_from_before_a_scan_or_suspend() {
+        assert!(boot_seconds().is_some());
+        assert!(fresh(25, 25));
+        assert!(fresh(25, 41));
+        assert!(!fresh(25, 42));
+        assert!(!fresh(25, 600));
+        assert!(!fresh(-1, 2));
+        assert!(!fresh(26, 25));
+    }
+
     #[test]
     fn scan_preserves_the_networkmanager_timeout_type_and_only_uses_child_paths() {
         assert_eq!(i32::try_from(find_options().remove("timeout").unwrap()).unwrap(), 15);

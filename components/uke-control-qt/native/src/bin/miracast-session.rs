@@ -80,7 +80,7 @@ impl Input {
     fn tracks(&self, fps: u16) -> (String, String, &'static str) {
         match self {
             Self::Portal(..) => (
-                "pipewiresrc name=desktop ! video/x-raw ! queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream".into(),
+                "pipewiresrc name=desktop keepalive-time=100 ! video/x-raw".into(),
                 "pulsesrc name=system_audio latency-time=10000 buffer-time=50000".into(), ""),
             Self::File { video, audio, duration_ms, .. } => (
                 if *video { "decoded. ! video/x-raw ! queue".into() }
@@ -90,6 +90,19 @@ impl Input {
                 "filesrc name=input ! decodebin name=decoded"),
         }
     }
+}
+
+// Limit catch-up work before scaling a large desktop. A quiet compositor
+// can stop producing frames altogether. PipeWire repeats the last frame,
+// while the queue discards stale raw frames if the encoder falls behind.
+// Files must keep their timestamps and all frames, including after a pause.
+fn video_path(live: bool, fps: u8) -> String {
+    let pacing = if live { " max-duplication-time=150000000" } else { "" };
+    let queue = if live {
+        "queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream ! "
+    } else { "" };
+    format!("videorate skip-to-first=true{pacing} ! video/x-raw,framerate={fps}/1 \
+             ! {queue}videoconvertscale add-borders=true n-threads=4")
 }
 
 impl Media {
@@ -113,11 +126,15 @@ impl Media {
                      ref-frames=1 b-frames=0 cabac=false dct8x8=false", bitrate / 10)
         };
         let (video_in, audio_in, file) = input.tracks(u16::from(fps));
+        let live = matches!(input, Input::Portal(..));
+        let convert = video_path(live, fps);
+        // WMM video, scoped to the unicast stream. CS4 for interactive
+        // sharing and AF31 for file playback (RFC 8325).
+        let dscp = if live { 32 } else { 26 };
         let source = format!(
             "{video_in} \
-             ! videorate skip-to-first=true ! video/x-raw,framerate={fps}/1 \
-             ! videoconvert ! video/x-raw,format=NV12,colorimetry=bt709 ! videoscale add-borders=true \
-             ! video/x-raw,format=NV12,width={},height={},framerate={fps}/1,colorimetry=bt709 \
+             ! {convert} \
+             ! video/x-raw,format=NV12,width={},height={},pixel-aspect-ratio=1/1,framerate={fps}/1,colorimetry=bt709 \
              ! {encoder} ! video/x-h264,profile=constrained-baseline,level=(string){level} ! h264parse config-interval=-1 \
              ! video/x-h264,stream-format=byte-stream,alignment=au \
              ! queue max-size-time=100000000 max-size-buffers=0 max-size-bytes=0 ! mux.sink_{VIDEO_PID}",
@@ -131,7 +148,7 @@ impl Media {
         );
         let description = format!(
             "mpegtsmux name=mux alignment=7 ! rtpmp2tpay pt=33 ssrc=1 seqnum-offset=0 timestamp-offset=0 perfect-rtptime=false \
-             ! udpsink host={peer} port={} bind-address={local} bind-port={SOURCE_RTP} sync=true async=false {file} {source} {audio}",
+             ! udpsink name=transport qos-dscp={dscp} host={peer} port={} bind-address={local} bind-port={SOURCE_RTP} sync=true async=false {file} {source} {audio}",
             offer.rtp_port
         );
         let media = Self(gst::parse::launch(&description)?.downcast::<gst::Pipeline>()
@@ -150,6 +167,10 @@ impl Media {
         }
         media.0.set_state(gst::State::Playing)?;
         Ok(media)
+    }
+
+    fn bytes_sent(&self) -> u64 {
+        self.0.by_name("transport").expect("named UDP sink").property("bytes-served")
     }
 
     fn request_keyframe(&self) {
@@ -194,7 +215,7 @@ async fn portal_session(mode: CaptureMode) -> Result<()> {
 async fn share(input: Input) -> Result<()> {
     println!("portal-ready");
     io::stdout().flush()?;
-    let (local, prefix) = time::timeout(Duration::from_secs(65), tokio::task::spawn_blocking(read_link)).await???;
+    let (local, prefix) = time::timeout(Duration::from_secs(85), tokio::task::spawn_blocking(read_link)).await???;
     serve(local, prefix, input).await
 }
 
@@ -232,6 +253,47 @@ async fn response(control: &mut Control, sequence: u32) -> Result<Frame> {
     }).await?
 }
 
+// A sink may send OPTIONS or a keepalive between the response to the
+// SETUP trigger and SETUP itself, or between SETUP and PLAY. Bound the
+// entire wait, including replies, so chatter cannot extend the deadline.
+async fn next_request(control: &mut Control, expected: &str, header: &str) -> Result<Frame> {
+    time::timeout(HANDSHAKE, async {
+        loop {
+            let frame = control.read().await?;
+            match frame.method() {
+                Some(method) if method == expected => return Ok(frame),
+                Some("OPTIONS") => control.respond(frame.sequence, &format!("Public: {METHODS}\r\n")).await?,
+                Some("GET_PARAMETER") => control.respond(frame.sequence, header).await?,
+                _ => return Err("Unexpected Miracast playback request".into()),
+            }
+        }
+    }).await?
+}
+
+fn valid_transport(value: &str, rtp: u16) -> bool {
+    if rtp == 0 || rtp == u16::MAX || value.contains(',') { return false; }
+    let mut fields = value.split(';').map(str::trim);
+    if !fields.next().is_some_and(|scheme| scheme.eq_ignore_ascii_case("RTP/AVP/UDP")) {
+        return false;
+    }
+    let mut unicast = false;
+    let mut ports = None;
+    for field in fields {
+        if field.eq_ignore_ascii_case("unicast") { unicast = true; }
+        if field.eq_ignore_ascii_case("multicast") { return false; }
+        if let Some((key, val)) = field.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("client_port") && ports.replace(val.trim()).is_some() {
+                return false;
+            }
+        }
+    }
+    let Some(ports) = ports else { return false; };
+    let mut pair = ports.split('-').map(|port| port.trim().parse::<u16>().ok());
+    unicast && pair.next() == Some(Some(rtp))
+        && pair.next().is_none_or(|second| second == Some(rtp + 1))
+        && pair.next().is_none()
+}
+
 fn media_events(bus: &gst::Bus) -> io::Result<AsyncFd<OwnedFd>> {
     let fd = bus.pollfd();
     if fd < 0 { return Err(io::Error::other("Cannot monitor the media graph")); }
@@ -254,6 +316,7 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
         return Err("The receiver is outside the negotiated Wi-Fi Direct link".into());
     }
     drop(server);
+    socket.set_nodelay(true)?;
     let mut control = Control::new(socket);
     control.request("OPTIONS", 1, "Require: org.wfa.wfd1.0\r\n", "").await?;
     response(&mut control, 1).await?;
@@ -270,14 +333,9 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     response(&mut control, 3).await?;
     control.request("SET_PARAMETER", 4, "", "wfd_trigger_method: SETUP\r\n").await?;
     response(&mut control, 4).await?;
-    let setup = time::timeout(HANDSHAKE, control.read()).await??;
+    let setup = next_request(&mut control, "SETUP", "").await?;
     let rtp = offer.rtp_port;
-    let expected = format!("client_port={rtp}");
-    if setup.method() != Some("SETUP") || !setup.headers.get("transport")
-        .is_some_and(|transport| transport.starts_with("RTP/AVP/UDP;unicast")
-            && transport.split(';').any(|value| value == expected || value.starts_with(&(expected.clone() + "-"))))
-        || rtp == u16::MAX
-    {
+    if !setup.headers.get("transport").is_some_and(|value| valid_transport(value, rtp)) {
         return Err("The receiver proposed an incompatible RTP transport".into());
     }
     let session = format!("{:08x}", std::process::id());
@@ -285,21 +343,26 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     control.respond(setup.sequence, &format!(
         "Session: {session};timeout=60\r\nTransport: RTP/AVP/UDP;unicast;client_port={rtp}-{};server_port={SOURCE_RTP}-{}\r\n",
         rtp + 1, SOURCE_RTP + 1)).await?;
-    let play = time::timeout(HANDSHAKE, control.read()).await??;
+    let play = next_request(&mut control, "PLAY", &header).await?;
     let play_session = play.headers.get("session").and_then(|value| value.split(';').next());
-    if play.method() != Some("PLAY") || play_session != Some(session.as_str()) {
+    if play_session.map(str::trim) != Some(session.as_str()) {
         return Err("The receiver did not start the negotiated playback session".into());
     }
     control.respond(play.sequence, &header).await?;
     let media = Media::start(&input, *local.ip(), *peer.ip(), &offer)?;
-    println!("streaming {} {} {}", offer.video.width, offer.video.height, offer.video.fps);
-    io::stdout().flush()?;
+    // Playing is asynchronous. Do not claim streaming when the encoder
+    // has failed to negotiate or the transport has not sent any data.
+    let mut sent = 0;
+    let start = time::Instant::now();
+    let mut first_packet = time::interval(Duration::from_millis(100));
     let bus = media.0.bus().ok_or("The media graph has no event bus")?;
     let events = media_events(&bus)?;
     let interval = Duration::from_secs(12);
     let mut keepalive = time::interval_at(time::Instant::now() + interval, interval);
-    let mut sequence = 5;
-    let mut pending = false;
+    keepalive.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
+    let mut sequence = 4;
+    let mut last_idr: Option<time::Instant> = None;
+    let mut pending = 0u8;
     loop {
         tokio::select! {
             frame = control.read() => {
@@ -310,29 +373,48 @@ async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
                         return Ok(());
                     }
                     Some("SET_PARAMETER") => {
-                        if frame.body.lines().any(|line| line.trim() == "wfd_idr_request") {
+                        if frame.body.lines().any(|line| line.trim().eq_ignore_ascii_case("wfd_idr_request"))
+                            && last_idr.is_none_or(|when| when.elapsed() >= Duration::from_millis(250))
+                        {
                             media.request_keyframe();
+                            last_idr = Some(time::Instant::now());
                         }
                         control.respond(frame.sequence, &header).await?;
                     }
+                    Some("OPTIONS") => control.respond(frame.sequence, &format!("Public: {METHODS}\r\n")).await?,
                     Some("GET_PARAMETER") => {
                         control.respond(frame.sequence, &header).await?;
                     }
-                    None if frame.sequence == sequence && frame.success() => pending = false,
+                    None if frame.sequence == sequence && frame.success() => pending = 0,
                     _ => (),
                 }
             }
+            _ = first_packet.tick(), if sent == 0 => {
+                sent = media.bytes_sent();
+                if sent != 0 {
+                    println!("streaming {} {} {}", offer.video.width, offer.video.height, offer.video.fps);
+                    io::stdout().flush()?;
+                } else if start.elapsed() >= Duration::from_secs(8) {
+                    return Err("No Miracast media reached the network".into());
+                }
+            }
             _ = keepalive.tick() => {
-                if pending { return Err("The receiver stopped acknowledging the stream".into()); }
+                let now = media.bytes_sent();
+                if now == sent { return Err("Miracast media output stalled".into()); }
+                sent = now;
+                // Allow a second heartbeat inside the advertised 60 s session.
+                if pending >= 2 { return Err("The receiver stopped acknowledging the stream".into()); }
                 sequence += 1;
                 control.request("GET_PARAMETER", sequence, &header, "").await?;
-                pending = true;
+                pending += 1;
             }
             event = events.readable() => {
                 let mut event = event?;
                 while let Some(message) = bus.pop() {
                     match message.view() {
+                        gst::MessageView::Eos(_) if media.bytes_sent() == 0 => return Err("No media was sent".into()),
                         gst::MessageView::Eos(_) => return Ok(()),
+                        gst::MessageView::Latency(_) => { media.0.recalculate_latency()?; }
                         gst::MessageView::Error(error) => return Err(format!("Media stream: {}", error.error()).into()),
                         _ => (),
                     }
@@ -373,6 +455,50 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transport_requires_the_advertised_unicast_port_and_valid_pair() {
+        for fields in ["unicast;client_port=19000", " Unicast ; Client_Port = 19000-19001;mode=play"] {
+            assert!(valid_transport(&format!("RTP/AVP/UDP;{fields}"), 19000));
+        }
+        for fields in ["multicast;client_port=19000", "unicast;client_port=19000-malformed",
+            "unicast;client_port=19000-19002", "unicast;client_port=19000;client_port=1234",
+            "unicast;client_port=19001", "unicast;client_port=19000-19001-19002", "unicast"] {
+            assert!(!valid_transport(&format!("RTP/AVP/UDP;{fields}"), 19000));
+        }
+        assert!(!valid_transport("RTP/AVP/TCP;unicast;client_port=19000", 19000));
+        assert!(!valid_transport("RTP/AVP/UDP;unicast;client_port=65535", 65535));
+    }
+
+    #[test]
+    fn live_capture_bounds_duplicate_work_before_scaling_without_dropping_file_frames() {
+        let live = video_path(true, 60);
+        assert!(live.contains("max-duplication-time=150000000"));
+        assert!(live.contains("framerate=60/1 ! queue max-size-buffers=2"));
+        assert!(live.contains("leaky=downstream ! videoconvertscale add-borders=true n-threads=4"));
+        assert!(Input::Portal(-1, 1).tracks(60).0.contains("keepalive-time=100"));
+        let file = video_path(false, 30);
+        assert!(file.contains("framerate=30/1 ! videoconvertscale"));
+        assert!(!file.contains("leaky") && !file.contains("max-duplication"));
+    }
+
+    #[test]
+    fn accepts_interleaved_options_and_keepalive_while_waiting_for_play() {
+        Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut sink = Control::new(tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.unwrap());
+            let mut source = Control::new(listener.accept().await.unwrap().0);
+            sink.request("OPTIONS", 1, "", "").await.unwrap();
+            sink.request("GET_PARAMETER", 2, "", "").await.unwrap();
+            sink.request("PLAY", 3, "Session: 1234\r\n", "").await.unwrap();
+            let play = next_request(&mut source, "PLAY", "Session: 1234\r\n").await.unwrap();
+            assert_eq!(play.sequence, 3);
+            assert_eq!(sink.read().await.unwrap().headers["public"], METHODS);
+            assert_eq!(sink.read().await.unwrap().headers["session"], "1234");
+            sink.request("TEARDOWN", 4, "", "").await.unwrap();
+            assert!(next_request(&mut source, "SETUP", "").await.is_err());
+        });
+    }
 
     #[test]
     fn media_watcher_leaves_the_bus_descriptor_and_messages_to_gstreamer() {

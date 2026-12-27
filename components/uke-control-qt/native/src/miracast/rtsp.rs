@@ -90,7 +90,7 @@ impl Control {
             format!("Content-Type: text/parameters\r\nContent-Length: {}\r\n", body.len())
         };
         let message = format!("{first}\r\nCSeq: {sequence}\r\n{headers}{content}\r\n{body}");
-        self.writer.write_all(message.as_bytes()).await
+        tokio::time::timeout(std::time::Duration::from_secs(5), self.writer.write_all(message.as_bytes())).await?
     }
 
     pub async fn request(&mut self, method: &str, sequence: u32, headers: &str, body: &str) -> io::Result<()> {

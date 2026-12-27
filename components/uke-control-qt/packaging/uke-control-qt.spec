@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.109.1
+Version:        1.109.2
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -392,6 +392,9 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.109.2-1
+- Recheck Miracast receivers, handle interleaved RTSP requests and bound live video work.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.109.1-1
 - Bound helper output in Settings and Plasma and validate USB status before display.
 - Update D-Bus and descriptor handling for the charge and casting monitors.

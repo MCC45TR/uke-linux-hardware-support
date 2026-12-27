@@ -114,6 +114,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.109.2",
+      "date": "2026-12-27",
+      "summary": "Miracast connection and playback fixes",
+      "changes": [
+        "Check that the selected wireless display is still available before connecting.",
+        "Keep up with screen changes by scaling and converting frames together and dropping outdated frames during live sharing.",
+        "Show the sharing status once media starts leaving the tablet."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.109.1",
       "date": "2026-12-27",
       "summary": "More reliable status checks in Settings and Plasma",
