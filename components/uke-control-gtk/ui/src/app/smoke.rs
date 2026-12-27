@@ -29,6 +29,15 @@ async fn read(v: &Rc<View>, id: &str, cancel: bool) -> Result<Rc<Entry>, String>
         .cloned()
         .ok_or_else(|| ui.status.text().to_string())
 }
+fn checked_reply(entry: &Entry) -> bool {
+    !entry.running
+        && entry.status == 0
+        && !entry.cancelled
+        && !entry.timed_out
+        && !entry.truncated
+        && serde_json::from_slice::<Value>(&entry.output)
+            .is_ok_and(|value| value.as_object().is_some_and(|fields| !fields.is_empty()))
+}
 pub(super) async fn test(v: &Rc<View>) -> Result<(), String> {
     let win = v.owner.upgrade().ok_or("No window")?;
     if v.client.mode != Mode::Fixture {
@@ -37,7 +46,7 @@ pub(super) async fn test(v: &Rc<View>) -> Result<(), String> {
             "Live smoke must run read-only",
         )?;
         let entry = read(v, "charge.status", false).await?;
-        check(!entry.running, "unfinished observation")?;
+        check(checked_reply(&entry), "charging status query failed or returned invalid data")?;
         glib::timeout_future(Duration::from_secs(2)).await;
         return Ok(());
     }
@@ -109,4 +118,35 @@ pub(super) async fn test(v: &Rc<View>) -> Result<(), String> {
     b.set_value(80.);
     a.set_value(90.);
     check(a.value_as_int() == 79, "charge limits crossed")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completed_query_still_needs_a_successful_reply() {
+        let catalog = Catalog::load().unwrap();
+        let review = catalog.review("charge.status", &Parameters::new()).unwrap();
+        let mut entry = Entry::new(&review);
+        entry.running = false;
+        entry.status = 0;
+        for bad in ["", "partial", "{}", "[]", "null", "{\"x\":1} junk"] {
+            entry.output = bad.as_bytes().to_vec();
+            assert!(!checked_reply(&entry));
+        }
+        entry.output = br#"{"available":true}"#.to_vec();
+        assert!(checked_reply(&entry));
+        entry.status = 69;
+        assert!(!checked_reply(&entry));
+        entry.status = 0;
+        entry.timed_out = true;
+        assert!(!checked_reply(&entry));
+        entry.timed_out = false;
+        entry.cancelled = true;
+        assert!(!checked_reply(&entry));
+        entry.cancelled = false;
+        entry.truncated = true;
+        assert!(!checked_reply(&entry));
+    }
 }

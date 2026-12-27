@@ -1,6 +1,6 @@
 %global source_name uke-control-gtk
 Name: uke-control-gui-gtk
-Version: 2.1.0
+Version: 2.1.1
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -78,6 +78,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.Control.Gtk.d
 pushd ui
 export CARGO_PROFILE_RPM_OPT_LEVEL=1 CARGO_PROFILE_RPM_DEBUG=0 CARGO_BUILD_JOBS=2
 %cargo_test
+%cargo_test -- --manifest-path ukectl/Cargo.toml --lib tui::process
 popd
 pushd native
 %cargo_test
@@ -118,6 +119,9 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 2.1.1-1
+- Wait for query activity, bound helper output and validate read-only replies.
+
 * Sat Dec 26 2026 Uke Maintainers - 2.1.0-1
 - Preview startup settings and review the last system update.
 

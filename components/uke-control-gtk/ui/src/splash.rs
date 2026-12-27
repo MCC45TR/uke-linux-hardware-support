@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-use super::{confirmation, tools, tr};
+use super::{confirmation, helper, tools, tr};
 use adw::{gio, glib, gtk, prelude::*};
 use std::{
     cell::{Cell, RefCell},
@@ -61,20 +61,16 @@ fn parse(text: &str) -> Option<Settings> {
     (state.len() == CHOICES.len() + SWITCHES.len()).then_some(state)
 }
 
-fn output(program: &str, args: &[&str]) -> Option<String> {
-    let data = Command::new(program).args(args).output().ok()?;
-    if !data.status.success() || data.stdout.len() > 4096 {
-        return None;
-    }
-    String::from_utf8(data.stdout).ok()
+fn authorize(args: &[&str]) -> bool {
+    helper::action(Command::new(PKEXEC).args(args))
 }
 
 fn save(draft: Settings) -> bool {
     let fields: Vec<_> = draft.iter().map(|(k, v)| format!("{k}={v}")).collect();
     let mut args = vec!["--disable-internal-agent", HELPER, "set"];
     args.extend(fields.iter().map(String::as_str));
-    output(PKEXEC, &args).is_some()
-        && output(HELPER, &["show"]).and_then(|s| parse(&s)) == Some(draft)
+    authorize(&args)
+        && helper::status(HELPER, &["show"]).and_then(|s| parse(&s)) == Some(draft)
 }
 
 fn preview(state: &Settings, sample: u32, device: u32) -> String {
@@ -447,8 +443,8 @@ pub fn append(
     glib::spawn_future_local(async move {
         if let Ok((config, summary)) = gio::spawn_blocking(|| {
             (
-                output(HELPER, &["show"]).and_then(|text| parse(&text)),
-                output(HELPER, &["result"]),
+                helper::status(HELPER, &["show"]).and_then(|text| parse(&text)),
+                helper::status(HELPER, &["result"]),
             )
         })
         .await
@@ -558,7 +554,7 @@ pub fn append(
                 let message = message.clone();
                 glib::spawn_future_local(async move {
                     let command = ["--disable-internal-agent",REBOOT,"restart-target",target];
-                    let ok = matches!(gio::spawn_blocking(move || output(PKEXEC,&command)).await, Ok(Some(_)));
+                    let ok = matches!(gio::spawn_blocking(move || authorize(&command)).await, Ok(true));
                     pending.set(false);
                     message.set_text(if ok {
                         tr("Restart requested.","Yeniden başlatma istendi.")

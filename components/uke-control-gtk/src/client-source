@@ -22,6 +22,10 @@ fi
 sed -i -e "s/MAX_SIZE: usize = 1024/MAX_SIZE: usize = 2 * 1024/" -e "s/exceeds 1 MiB/exceeds 2 MiB/" -e "s/), 3000)?/), 30000)?/" -e '/let status = number/i\        if output.len() > 1024 * 1024 || error.len() > 256 * 1024 { return Err("Fixture output exceeds capture limits".into()); }' "$dest/src/tui/fixture.rs"
 # Keep all captured requests on the canonical backend executable.
 sed -i 's|"/usr/bin/uke-control"|"/usr/bin/ukectl"|g' "$dest/src/actions.rs"
+# Extend only the GTK copy of Query. Admission, stream limits, process group
+# ownership and termination remain in the common Control client.
+install -Dm644 "$(dirname "$0")/gtk_wait.rs" "$dest/src/tui/process/gtk_wait.rs"
+printf '\nmod gtk_wait;\n' >>"$dest/src/tui/process.rs"
 cat >"$dest/src/lib.rs" <<'RS'
 // SPDX-License-Identifier: MIT
 // The shared modules also contain command-line functions unused by GTK.
@@ -31,6 +35,7 @@ mod charge_thresholds;
 mod overview;
 mod output;
 mod process;
+pub use process::capture_stdout_quiet;
 mod state;
 pub mod tui;
 RS

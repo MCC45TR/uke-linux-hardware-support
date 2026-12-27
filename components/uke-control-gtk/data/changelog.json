@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control GTK 2.1.1",
+      "date": "2026-12-27",
+      "summary": "Lighter status checks",
+      "changes": [
+        "Reduce background activity while a device check waits for a reply.",
+        "Stop waiting for an unresponsive accessory or startup status reader and limit memory use for large replies."
+      ]
+    },
+    {
       "version": "Uke Control GTK 2.1.0",
       "date": "2026-12-26",
       "summary": "Customize the startup screen",

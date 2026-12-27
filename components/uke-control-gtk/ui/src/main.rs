@@ -2,6 +2,7 @@
 mod app;
 mod encryption;
 mod forms;
+mod helper;
 #[path = "../../shared/secret.rs"]
 mod secret;
 #[path = "../../shared/system.rs"]
