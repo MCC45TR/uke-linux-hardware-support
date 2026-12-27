@@ -52,14 +52,32 @@ pub(super) struct Image { pub release: String, pub kernel_hash: String, pub boot
 
 fn scan_banners(bytes: &[u8], names: &mut BTreeSet<String>) {
     let prefix = b"Linux version ";
-    for (index, window) in bytes.windows(prefix.len()).enumerate() {
-        if window != prefix { continue; }
+    for index in memchr::memmem::find_iter(bytes, prefix) {
         let tail = &bytes[index + prefix.len()..];
-        let Some(end) = tail.iter().position(|byte| matches!(byte, b' ' | b'\0' | b'\n')) else { continue };
+        let Some(end) = memchr::memchr3(b' ', b'\0', b'\n', tail) else { continue };
         if let Ok(value) = std::str::from_utf8(&tail[..end]) {
             if token(value) && value.as_bytes()[0].is_ascii_digit() { names.insert(value.into()); }
         }
     }
+}
+
+#[test]
+fn collects_only_complete_numeric_releases_and_preserves_ambiguity() {
+    let mut names = BTreeSet::new();
+    scan_banners(b"Linux version x7 Linux version \xff\0Linux version 7/4\nLinux version 7.4", &mut names);
+    assert!(names.is_empty());
+
+    for delimiter in [b' ', b'\0', b'\n'] {
+        let mut bytes = b"\xffLinux version 7.4.0-31-senemos-development".to_vec();
+        bytes.push(delimiter);
+        let mut found = BTreeSet::new();
+        scan_banners(&bytes, &mut found);
+        assert_eq!(found, BTreeSet::from(["7.4.0-31-senemos-development".to_string()]));
+        names.extend(found);
+    }
+    scan_banners(b"Linux version 7.4.0-31-senemos-development Linux version 7.4.0-32-senemos\0", &mut names);
+    assert_eq!(names.len(), 2);
+    assert!(names.contains("7.4.0-32-senemos"));
 }
 
 pub(super) fn image(file: &File, capacity: u64) -> Result<Image, String> {

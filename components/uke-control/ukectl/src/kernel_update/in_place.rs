@@ -63,8 +63,7 @@ pub(super) fn update(
     }
     require(release != target, "A distinct kernel release is required to preserve running and rollback modules")?;
     let old = boot_image::kernel(&previous)?;
-    let banner = format!("Linux version {release} ");
-    require(old.windows(banner.len()).any(|bytes| bytes == banner.as_bytes()),
+    require(super::staging::release_matches(old, &release),
         "Existing boot_b does not match the running kernel. Rollback is unqualified.")?;
     require(old == current_kernel, "Installed rollback Image differs from the current boot partition")?;
     let core = modules.join(&release).join("vmlinuz");
