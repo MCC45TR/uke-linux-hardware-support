@@ -408,7 +408,9 @@ async fn capture(signals: &AsyncFd<BorrowedFd<'_>>, stopped: &Signals, input: In
     let has_payload = || payload.as_ref().is_none_or(|streams| streams.iter().all(|seen| seen.load(Ordering::Relaxed)));
     configure_encoder(&encoder, &pipeline.0, options)?;
     let bus = pipeline.0.bus().ok_or("The capture pipeline has no status bus")?;
-    let mut layer_input = layer_input.map(|file| AsyncFd::with_interest(file, Interest::READABLE)).transpose()
+    let mut layer_input = layer_input
+        .map(tokio::net::unix::pipe::Receiver::from_file)
+        .transpose()
         .map_err(|_| "Cannot observe the HEVC temporal layer input")?;
     let mut layer_commands = options.temporal_layers.map(layers::Commands::new);
     let mut layer_bytes = [0; 64];

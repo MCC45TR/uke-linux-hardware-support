@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+pub mod kernel_abi;
 pub mod actions;
 mod charge_thresholds;
 pub mod offline_boot;

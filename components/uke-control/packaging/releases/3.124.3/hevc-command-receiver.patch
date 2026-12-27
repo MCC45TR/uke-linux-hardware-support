@@ -1,0 +1,114 @@
+--- a/src/iris_record.rs
++++ b/src/iris_record.rs
+@@ -525,5 +525,7 @@
+     configure_encoder(&encoder, &pipeline.0, options)?;
+     let bus = pipeline.0.bus().ok_or("The capture pipeline has no status bus")?;
+-    let mut layer_input = layer_input.map(|file| AsyncFd::with_interest(file, Interest::READABLE)).transpose()
++    let mut layer_input = layer_input
++        .map(tokio::net::unix::pipe::Receiver::from_file)
++        .transpose()
+         .map_err(|_| "Cannot observe the HEVC temporal layer input")?;
+     let mut layer_commands = options.temporal_layers.map(layers::Commands::new);
+--- a/src/iris_record/layers.rs
++++ b/src/iris_record/layers.rs
+@@ -4,8 +4,8 @@
+ use gstreamer as gst;
+ use std::fs::{self, File, OpenOptions};
+-use std::io::{self, Read, Write};
++use std::io::{self, Write};
+ use std::os::fd::RawFd;
+ use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+-use tokio::io::unix::AsyncFd;
++use tokio::net::unix::pipe::Receiver;
+ 
+ const VIDIOC_S_CTRL: libc::c_ulong = 0xc008_561c;
+@@ -104,5 +104,5 @@
+     if !supported {
+         return Err(
+-            "Live HEVC layer control requires the Uke 7.3.8-16 or newer unstable kernel".into(),
++            "Live HEVC layer control requires Uke Dev 7.3.8-16 or later".into(),
+         );
+     }
+@@ -131,6 +131,46 @@
+ mod tests {
+     use super::*;
++    use std::io::Read;
+     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+ 
++    #[tokio::test(flavor = "current_thread")]
++    async fn command_pipe_keeps_pending_bytes_and_reports_eof() {
++        use std::time::Duration;
++
++        let (reader, mut writer) = io::pipe().unwrap();
++        let input = Receiver::from_file(open_pipe(reader.as_raw_fd()).unwrap()).unwrap();
++        drop(reader);
++        let mut bytes = [0; 2];
++
++        tokio::select! {
++            biased;
++            result = read_commands(Some(&input), &mut bytes) => {
++                panic!("Empty command pipe returned {result:?}");
++            }
++            _ = tokio::task::yield_now() => {}
++        }
++        writer.write_all(b"2\n1\n").unwrap();
++        drop(writer);
++        tokio::time::timeout(Duration::from_secs(5), async {
++            for line in [b"2\n", b"1\n"] {
++                assert_eq!(read_commands(Some(&input), &mut bytes).await.unwrap(), 2);
++                assert_eq!(&bytes, line);
++            }
++            assert_eq!(read_commands(Some(&input), &mut bytes).await.unwrap(), 0);
++            assert_eq!(read_commands(None, &mut bytes).await.unwrap(), 0);
++        })
++        .await
++        .expect("Timed out reading the layer command pipe");
++    }
++
++    #[tokio::test(flavor = "current_thread")]
++    async fn command_receiver_refuses_regular_files_and_write_ends() {
++        let file = File::open("/proc/self/status").unwrap();
++        assert!(Receiver::from_file(file).is_err());
++        let (_reader, writer) = io::pipe().unwrap();
++        let write_end = File::from(OwnedFd::from(writer));
++        assert!(Receiver::from_file(write_end).is_err());
++    }
++
+     #[test]
+     fn configures_whole_sub_gops_for_every_initial_layer_count() {
+@@ -163,6 +203,10 @@
+         assert!(live_kernel("7.3.8-100-unstable"));
+         assert!(live_kernel("7.3.9-1-unstable"));
++        assert!(live_kernel("7.4.0-25-senemos-development"));
+         for release in [
+             "7.3.8-15-unstable",
++            "7.3.8-15-senemos-development",
++            "7.3.9-72-senemos",
++            "7.4.0-25-senemos-development-extra",
+             "7.3.7-50-unstable",
+             "7.3.8-16",
+@@ -209,15 +253,14 @@
+ }
+ 
+-pub(super) async fn read_commands(
+-    input: Option<&AsyncFd<File>>,
+-    bytes: &mut [u8],
+-) -> io::Result<usize> {
+-    match input {
+-        Some(input) => {
+-            input
+-                .async_io(tokio::io::Interest::READABLE, |mut file| file.read(bytes))
+-                .await
++pub(super) async fn read_commands(input: Option<&Receiver>, bytes: &mut [u8]) -> io::Result<usize> {
++    let Some(input) = input else {
++        return Ok(0);
++    };
++    loop {
++        input.readable().await?;
++        match input.try_read(bytes) {
++            Err(e) if e.kind() == io::ErrorKind::WouldBlock => continue,
++            result => return result,
+         }
+-        None => Ok(0),
+     }
+ }

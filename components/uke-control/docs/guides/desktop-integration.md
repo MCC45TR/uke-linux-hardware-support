@@ -72,6 +72,10 @@ diagnostics API for future native clients. Vendor SOH is not written over
 Capacity, and observed EFC is not written over ChargeCycles. No parallel
 UPower service, KDE fork or unqualified writable capability is introduced.
 
+## Screen proximity
+
+On Uke, the desktop uses the front proximity switch. The SSC SAR channels remain available through IIO. Control 3.124.3 leaves them out of screen proximity discovery when they have no threshold and the driver reports the separate sensor interface. Explicit thresholds and other sensor types keep their existing handling.
+
 ## Observations and limits
 
 At 09:15 UTC, original UPower exposes 39% SOC, 23 °C, reported capacity retention

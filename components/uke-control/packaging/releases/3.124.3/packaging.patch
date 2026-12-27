@@ -1,0 +1,58 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -25,7 +25,7 @@
+ BuildRequires: selinux-policy-devel
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.124.2
++%global uke_control_version 3.124.3
+ Name: uke-control
+ Version: %{uke_control_version}
+ Release: 1%{?dist}
+@@ -710,6 +710,8 @@
+ Source9994: microphone-echo.patch
+ Source9995: echo-cli.patch
+ Source9996: monitor-quad.patch
++Source9997: ssc-sar.rules
++Source9999: hevc-command-receiver.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+ Requires: glibc-common
+@@ -1751,6 +1753,7 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9994})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9995})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9996})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE9999})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+ rustc --edition=2021 --crate-type=cdylib -C opt-level=3 -C panic=abort %{SOURCE9958} -o %{_builddir}/libuke_array.so
+@@ -2360,6 +2363,7 @@
+ done
+ install -Dm644 "$charge_runtime/LICENSE" %{buildroot}%{_licensedir}/uke-charge-control/LICENSE
+ install -Dm644 %{SOURCE42} %{buildroot}/usr/lib/udev/rules.d/89-uke-native-proximity.rules
++cat %{SOURCE9997} >>%{buildroot}/usr/lib/udev/rules.d/89-uke-native-proximity.rules
+ install -Dm644 %{SOURCE43} %{buildroot}%{_docdir}/uke-control/NATIVE-PROXIMITY-SELECTION.md
+ install -Dm755 %{_builddir}/ukectl/target/release/uke-nfc-tag %{buildroot}/usr/bin/uke-nfc-tag
+ cmp %{_builddir}/ukectl/target/release/uke-nfc-tag %{buildroot}%{_bindir}/uke-nfc-tag
+@@ -3537,8 +3541,8 @@
+ bash %{_builddir}/uke-control-charge/tests/charge-unit-state.sh "%{SOURCE150}"
+ %{_builddir}/uke-control-charge/runtime/build/uke-charge-control --help | grep -F apply-cap80-online
+ printf 'Control charge ownership: native91 source delta,helper and retained unit/config payload; no electrical or event-monitor parity claim.\n'
+-udevadm verify --resolve-names=never %{SOURCE42}
+-cmp %{SOURCE42} %{buildroot}/usr/lib/udev/rules.d/89-uke-native-proximity.rules
++udevadm verify --resolve-names=never %{buildroot}/usr/lib/udev/rules.d/89-uke-native-proximity.rules
++cat %{SOURCE42} %{SOURCE9997} | cmp - %{buildroot}/usr/lib/udev/rules.d/89-uke-native-proximity.rules
+ cmp %{SOURCE43} %{buildroot}%{_docdir}/uke-control/NATIVE-PROXIMITY-SELECTION.md
+ printf 'Control native proximity selection: versioned event-discovery rule and existing216 cohort retained; no new service or physical acceptance.\n'
+ udevadm verify --resolve-names=never %{_builddir}/uke-control-nfc/nfc/70-uke-nfc-ir.rules
+@@ -6143,6 +6147,10 @@
+ %doc KERNEL-CONSOLIDATION.md
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.124.3-1
++- Keep SSC SAR channels out of screen proximity discovery.
++- Read HEVC layer commands through a checked, nonblocking pipe receiver.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.124.2-1
+ - Recognize all four speaker monitor channels before stereo conversion.
+ 

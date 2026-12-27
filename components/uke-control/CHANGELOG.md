@@ -1,5 +1,9 @@
 # Uke Control changes
 
+## 3.124.3 — 2026-12-27
+
+Keep the screen proximity switch available when the system also detects body proximity sensors. HEVC recording now uses a dedicated reader for the pipe that controls temporal layers.
+
 ## 3.124.2 — 2026-12-27
 
 Recognize all four speaker monitor channels when reporting the call processing status.
