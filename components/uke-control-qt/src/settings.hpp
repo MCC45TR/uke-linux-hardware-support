@@ -314,7 +314,7 @@ public:
   QVariantMap desktopDisplay() const;
   QObject *miracast() { return &miracast_; }
   Q_INVOKABLE bool findMiracast();
-  Q_INVOKABLE bool findMiracastSources();
+  Q_INVOKABLE bool findMiracastSources(bool visible = false);
   Q_INVOKABLE bool startAndroidAuto();
   Q_INVOKABLE bool sendMiracastFile(const QString &receiver, const QUrl &file);
   Q_INVOKABLE bool connectMiracast(const QString &receiver, const QString &mode);

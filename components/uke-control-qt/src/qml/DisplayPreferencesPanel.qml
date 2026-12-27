@@ -139,6 +139,13 @@ TileGrid {
         visible: panel.shows("wireless")
         heading: i18n("Wireless display")
         FormCard.FormButtonDelegate {
+            objectName: "announceMiracast"
+            text: i18n("Make visible for 45 seconds and find sources")
+            visible: panel.miracast.visibilityAvailable === true
+            enabled: !backend.readOnly && !backend.simulation && !panel.miracast.sharing && !panel.miracast.scanning
+            onClicked: panel.settings.findMiracastSources(true)
+        }
+        FormCard.FormButtonDelegate {
             objectName: "findMiracastSources"
             text: panel.miracast.scanning && panel.miracast.receiving
                 ? i18n("Stop searching for sources") : i18n("Receive on this tablet")
@@ -148,7 +155,7 @@ TileGrid {
                 if (panel.miracast.scanning)
                     panel.miracast.stop()
                 else
-                    panel.settings.findMiracastSources()
+                    panel.settings.findMiracastSources(false)
             }
         }
         SettingsNote {

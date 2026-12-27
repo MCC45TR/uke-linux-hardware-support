@@ -115,6 +115,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control Qt 1.112.0",
+      "date": "2026-12-27",
+      "summary": "Receive a wireless display",
+      "changes": [
+        "Make the tablet visible for 45 seconds while you choose a device to share its screen.",
+        "End wireless sharing if the Wi-Fi Direct group disappears."
+      ]
+    },
+    {
       "version": "Uke Control Qt 1.111.1",
       "date": "2026-12-27",
       "summary": "Motion settings after a sensor restart",

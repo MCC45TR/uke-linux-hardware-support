@@ -461,10 +461,10 @@ bool Settings::startAndroidAuto() {
   return !fixture_.enabled && !restricted_ && topic_ && topic_->id == "display" && miracast_.startAndroidAuto();
 }
 
-bool Settings::findMiracastSources() {
+bool Settings::findMiracastSources(bool visible) {
   if (fixture_.enabled || restricted_ || !topic_ || topic_->id != "display")
     return false;
-  miracast_.start(true);
+  miracast_.start(true, visible);
   return true;
 }
 

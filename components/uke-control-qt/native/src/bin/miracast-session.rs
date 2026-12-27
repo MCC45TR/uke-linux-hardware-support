@@ -16,7 +16,9 @@ use std::{
     process::Command,
     time::Duration,
 };
-use tokio::{io::unix::AsyncFd, net::TcpListener, time};
+use tokio::{io::unix::AsyncFd, time};
+#[cfg(test)]
+use tokio::net::TcpListener;
 use tokio::runtime::Builder;
 use uke_control_qt_native::miracast::{
     rtsp::{Control, Frame, METHODS},
@@ -136,29 +138,36 @@ fn video_path(live: bool, fps: u8) -> String {
 // Keep RTP on the selected group when two adapters have overlapping
 // private prefixes. Use the kernel's per-socket video queue, never a
 // global qdisc, CPU boost or a persistent Wi-Fi power policy.
-fn media_socket(local: Ipv4Addr, port: u16, device: Option<&str>) -> io::Result<std::net::UdpSocket> {
-    let socket = std::net::UdpSocket::bind((local, port))?;
-    if let Some(device) = device {
-        if !device.starts_with("p2p-") || device.len() >= libc::IFNAMSIZ {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
-        let name = std::ffi::CString::new(device).map_err(|_| io::ErrorKind::InvalidInput)?;
-        // SAFETY: the nonempty NUL-terminated name is alive across setsockopt.
-        let rc = unsafe { libc::setsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE,
-            name.as_ptr().cast(), name.as_bytes_with_nul().len() as libc::socklen_t) };
-        if rc != 0 { return Err(io::Error::last_os_error()); }
+fn bind_group(socket: &impl AsRawFd, device: &str) -> io::Result<()> {
+    if !device.starts_with("p2p-") || device.len() >= libc::IFNAMSIZ {
+        return Err(io::ErrorKind::InvalidInput.into());
     }
-    Ok(socket)
+    let name = std::ffi::CString::new(device).map_err(|_| io::ErrorKind::InvalidInput)?;
+    // SAFETY: the nonempty NUL-terminated name is alive across setsockopt.
+    let rc = unsafe { libc::setsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_BINDTODEVICE,
+        name.as_ptr().cast(), name.as_bytes_with_nul().len() as libc::socklen_t) };
+    if rc != 0 { return Err(io::Error::last_os_error()); }
+    Ok(())
 }
 
-fn transmitter(local: Ipv4Addr, peer: Ipv4Addr, port: u16, live: bool) -> io::Result<std::net::UdpSocket> {
+fn group_for(local: Ipv4Addr) -> io::Result<String> {
     let mut matches = std::fs::read_dir("/sys/class/net")?.flatten()
         .filter_map(|d| d.file_name().into_string().ok()).filter(|name| {
             uke_control_qt_native::miracast::p2p_link(name).is_some_and(|(address, _)| address == local)
         });
-    let device = matches.next();
+    let device = matches.next().ok_or_else(|| io::Error::other("Wi-Fi Direct group disappeared"))?;
     if matches.next().is_some() { return Err(io::Error::other("Ambiguous Wi-Fi Direct interface")); }
-    let socket = media_socket(local, SOURCE_RTP, device.as_deref())?;
+    Ok(device)
+}
+
+fn media_socket(local: Ipv4Addr, port: u16, device: &str) -> io::Result<std::net::UdpSocket> {
+    let socket = std::net::UdpSocket::bind((local, port))?;
+    bind_group(&socket, device)?;
+    Ok(socket)
+}
+
+fn transmitter(local: Ipv4Addr, peer: Ipv4Addr, port: u16, live: bool) -> io::Result<std::net::UdpSocket> {
+    let socket = media_socket(local, SOURCE_RTP, &group_for(local)?)?;
     socket.connect((peer, port))?;
     let set = |level, option, value: libc::c_int| {
         // SAFETY: the kernel copies one integer from the live stack slot.
@@ -400,7 +409,11 @@ fn media_events(bus: &gst::Bus) -> io::Result<AsyncFd<OwnedFd>> {
 
 async fn serve(local: Ipv4Addr, prefix: u8, input: Input) -> Result<()> {
     let local = SocketAddrV4::new(local, PORT);
-    let server = TcpListener::bind(local).await?;
+    let server = tokio::net::TcpSocket::new_v4()?;
+    server.set_reuseaddr(true)?;
+    bind_group(&server, &group_for(*local.ip())?)?;
+    server.bind(local.into())?;
+    let server = server.listen(1)?;
     let (socket, endpoint) = time::timeout(HANDSHAKE, server.accept()).await??;
     let SocketAddr::V4(peer) = endpoint else { return Err("Expected an IPv4 Wi-Fi Direct peer".into()); };
     let mask = u32::MAX << (32 - prefix);

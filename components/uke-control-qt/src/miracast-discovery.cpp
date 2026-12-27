@@ -54,11 +54,11 @@ bool MiracastDiscovery::startAndroidAuto() {
   return true;
 }
 
-void MiracastDiscovery::start(bool receive) {
+void MiracastDiscovery::start(bool receive, bool visible) {
   if (sharing() || scanning())
     return;
   receiving_ = receive;
-  scan_.reset(receive ? uke_qt_miracast_sources_start() : uke_qt_miracast_scan_start());
+  scan_.reset(receive ? uke_qt_miracast_sources_start(visible) : uke_qt_miracast_scan_start());
   if (!scan_) {
     status_ = i18nd("uke-control-qt", "Wi-Fi Direct discovery could not start in this desktop session.");
     emit changed();
@@ -82,6 +82,9 @@ void MiracastDiscovery::start(bool receive) {
       break;
     case UkeQtMiracastScanNoP2p:
       finish(i18nd("uke-control-qt", "Wi-Fi Direct is unavailable in this session."));
+      break;
+    case UkeQtMiracastVisibilityFailed:
+      finish(i18nd("uke-control-qt", "Could not announce this tablet. Check authorization or try Receive on this tablet."));
       break;
     case UkeQtMiracastScanStartFailed:
       finish(i18nd("uke-control-qt", "Wi-Fi Direct discovery could not start in this desktop session."));

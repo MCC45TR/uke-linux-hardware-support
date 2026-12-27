@@ -154,6 +154,7 @@ pub(super) async fn play(local: Ipv4Addr, prefix: u8) -> Result<()> {
     let mut control = time::timeout(Duration::from_secs(12), async {
         loop {
             let socket = TcpSocket::new_v4()?;
+            bind_group(&socket, &dev)?;
             socket.bind(SocketAddrV4::new(local, 0).into())?;
             match socket.connect(server.into()).await {
                 Ok(stream) => {
@@ -169,7 +170,7 @@ pub(super) async fn play(local: Ipv4Addr, prefix: u8) -> Result<()> {
     let play = time::timeout(HANDSHAKE, negotiate(&mut control, server)).await??;
     // Match a single sender in the kernel. Do not expose a wildcard socket or
     // process datagrams from an unselected source in the media decoder.
-    let socket = media_socket(local, SOURCE_RTP, Some(&dev))?;
+    let socket = media_socket(local, SOURCE_RTP, &dev)?;
     socket.connect((peer, play.port))?;
     let media = build(&graph(decoder, "waylandsink", "pulsesink"), socket)?;
     let bus = media.pipeline.bus().ok_or("No receiver media bus")?;
@@ -239,8 +240,9 @@ mod tests {
     use super::*;
     #[test]
     fn socket_rejects_non_p2p_device_and_invalid_names() {
+        assert!(group_for(Ipv4Addr::LOCALHOST).is_err());
         for name in ["wlan0", "", "p2p-aaaaaaaaaaaa", "p2p-b\0ad"] {
-            assert_eq!(media_socket(Ipv4Addr::LOCALHOST, 0, Some(name)).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+            assert_eq!(media_socket(Ipv4Addr::LOCALHOST, 0, name).unwrap_err().kind(), io::ErrorKind::InvalidInput);
         }
     }
     #[test]

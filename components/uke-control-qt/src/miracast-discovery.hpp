@@ -14,6 +14,7 @@ class MiracastDiscovery final : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool androidAutoAvailable READ androidAutoAvailable NOTIFY changed)
   Q_PROPERTY(bool androidAutoActive READ androidAutoActive NOTIFY changed)
+  Q_PROPERTY(bool visibilityAvailable READ visibilityAvailable NOTIFY changed)
   Q_PROPERTY(bool receiving READ receiving NOTIFY changed)
   Q_PROPERTY(bool scanning READ scanning NOTIFY changed)
   Q_PROPERTY(QVariantList receivers READ receivers NOTIFY changed)
@@ -31,8 +32,9 @@ public:
   bool androidAutoAvailable() const { return uke_qt_android_auto_available(); }
   bool androidAutoActive() const { return androidAuto_ && sharing(); }
   bool startAndroidAuto();
+  bool visibilityAvailable() const { return uke_qt_miracast_visibility_available(); }
   bool receiving() const { return receiving_; }
-  void start(bool receive = false);
+  void start(bool receive = false, bool visible = false);
   bool connectReceiver(const QString &peer, const QString &mode, const QString &file = {});
   Q_INVOKABLE void stop();
   Q_INVOKABLE void disconnectReceiver();

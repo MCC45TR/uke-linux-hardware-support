@@ -309,3 +309,8 @@ taps to try Turkish letters, uppercase letters and symbols. The keyboard
 only counts taps and cannot unlock a disk. Press × or OK or leave the
 preview to reset the count. The time and temperature examples
 use no system measurements and trigger no update or shutdown.
+
+With Uke Control 3.126.0, **Make visible for 45 seconds and find sources**
+announces the tablet while scanning. Approve the system prompt and select
+a trusted source. Stopping the search ends discovery. The announcement
+expires automatically. Normal receive and send searches do not start it.

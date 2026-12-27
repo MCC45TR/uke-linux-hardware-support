@@ -81,7 +81,7 @@ struct UkeQtMiracastSender;
 struct UkeQtMiracastLink;
 enum UkeQtMiracastScanNotice : std::uint32_t {
   UkeQtMiracastScanPending, UkeQtMiracastScanReceivers, UkeQtMiracastScanFinished,
-  UkeQtMiracastScanNoNetwork, UkeQtMiracastScanNoP2p, UkeQtMiracastScanStartFailed,
+  UkeQtMiracastScanNoNetwork, UkeQtMiracastScanNoP2p, UkeQtMiracastScanStartFailed, UkeQtMiracastVisibilityFailed,
 };
 enum UkeQtMiracastEvent : std::uint32_t {
   UkeQtMiracastIdle, UkeQtMiracastPortalReady, UkeQtMiracastStreaming,
@@ -90,7 +90,8 @@ enum UkeQtMiracastEvent : std::uint32_t {
 };
 struct UkeQtMiracastSenderEvent { std::uint32_t kind, width, height, fps; };
 extern "C" UkeQtMiracastScan *uke_qt_miracast_scan_start();
-extern "C" UkeQtMiracastScan *uke_qt_miracast_sources_start();
+extern "C" UkeQtMiracastScan *uke_qt_miracast_sources_start(bool visible);
+extern "C" bool uke_qt_miracast_visibility_available();
 extern "C" std::int32_t uke_qt_miracast_scan_fd(const UkeQtMiracastScan *scan);
 extern "C" UkeQtMiracastScanNotice uke_qt_miracast_scan_take(const UkeQtMiracastScan *scan);
 extern "C" void uke_qt_miracast_scan_stop(UkeQtMiracastScan *scan);

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 %global source_name uke-control-qt
 Name:           uke-control-gui-qt
-Version:        1.111.1
+Version:        1.112.0
 Release:        1%{?dist}
 Summary:        Native Kirigami interface for Uke Control
 License:        MIT AND GPL-3.0-or-later AND Apache-2.0
@@ -401,6 +401,10 @@ done
 %{_prefix}/lib/systemd/system/uke-waydroid-install@.service
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 1.112.0-1
+- Offer temporary wireless display visibility with Uke Control 3.126.0.
+- Keep Miracast playback and control traffic on the selected Wi-Fi Direct group.
+
 * Sun Dec 27 2026 Uke Maintainers - 1.111.1-1
 - Reconnect lift and reading posture when the sensor service restarts.
 - Leave the power saver refresh service running when sensors change.

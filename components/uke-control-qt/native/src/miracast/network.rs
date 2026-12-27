@@ -145,6 +145,7 @@ pub enum Notice {
     NoNetwork,
     NoP2p,
     StartFailed,
+    VisibilityFailed,
 }
 
 #[derive(Default)]
@@ -152,6 +153,29 @@ struct Results {
     device: Option<OwnedObjectPath>,
     owner: Option<OwnedUniqueName>,
     peers: Discovery,
+}
+
+// Visibility remains opt-in. Ordinary scans do not change advertisements.
+const VISIBLE_SERVICE: &str = "/usr/lib/systemd/system/uke-miracast-visible.service";
+
+#[no_mangle]
+pub extern "C" fn uke_qt_miracast_visibility_available() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    (unsafe { libc::geteuid() } != 0) &&
+        std::fs::symlink_metadata(VISIBLE_SERVICE).is_ok_and(|m|
+            m.is_file() && m.uid() == 0 && m.mode() & 0o022 == 0)
+}
+
+async fn advertise() -> bool {
+    if !uke_qt_miracast_visibility_available() { return false; }
+    use std::process::Stdio;
+    // The system bus checks local authorization. No peer input, file
+    // paths or radio settings are passed across the privilege boundary.
+    let mut request = tokio::process::Command::new("/usr/bin/systemctl");
+    request.args(["--system", "--no-pager", "start", "uke-miracast-visible.service"])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).kill_on_drop(true);
+    matches!(tokio::time::timeout(Duration::from_secs(60), request.status()).await,
+        Ok(Ok(status)) if status.success())
 }
 
 struct Shared {
@@ -165,7 +189,7 @@ impl Shared {
     }
 }
 
-async fn scan(shared: &Shared, mut cancelled: oneshot::Receiver<()>) -> Notice {
+async fn scan(shared: &Shared, visible: bool, mut cancelled: oneshot::Receiver<()>) -> Notice {
     let _guard = tokio::select! {
         biased;
         _ = &mut cancelled => return Notice::Finished,
@@ -196,6 +220,13 @@ async fn scan(shared: &Shared, mut cancelled: oneshot::Receiver<()>) -> Notice {
     };
     if !matches!(cancelled.try_recv(), Err(oneshot::error::TryRecvError::Empty)) {
         return Notice::Finished;
+    }
+    if visible {
+        tokio::select! {
+            biased;
+            _ = &mut cancelled => return Notice::Finished,
+            ok = advertise() => if !ok { return Notice::VisibilityFailed; },
+        }
     }
     // Once sent, let StartFind complete or reach its call deadline before
     // cleaning up. Cancellation then cannot overtake a successful start.
@@ -301,14 +332,14 @@ pub struct Scan {
 }
 
 impl Scan {
-    fn start(receiving: bool) -> io::Result<Self> {
+    fn start(receiving: bool, visible: bool) -> io::Result<Self> {
         let shared = Arc::new(Shared { notices: Events::open()?, results: Mutex::new(Results::default()) });
         shared.results.lock().expect("new discovery").peers.receiving = receiving;
         let delivery = Arc::clone(&shared);
         let (cancel, cancelled) = oneshot::channel();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         thread::Builder::new().name("uke-miracast-find".into()).spawn(move || {
-            let notice = runtime.block_on(scan(&delivery, cancelled));
+            let notice = runtime.block_on(scan(&delivery, visible, cancelled));
             delivery.notify(notice);
         })?;
         Ok(Self { shared, cancel: Some(cancel) })
@@ -322,13 +353,13 @@ impl Scan {
 impl Drop for Scan { fn drop(&mut self) { self.stop(); } }
 
 #[no_mangle]
-pub extern "C" fn uke_qt_miracast_sources_start() -> *mut Scan {
-    Scan::start(true).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
+pub extern "C" fn uke_qt_miracast_sources_start(visible: bool) -> *mut Scan {
+    Scan::start(true, visible).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
 }
 
 #[no_mangle]
 pub extern "C" fn uke_qt_miracast_scan_start() -> *mut Scan {
-    Scan::start(false).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
+    Scan::start(false, false).map_or(ptr::null_mut(), |task| Box::into_raw(Box::new(task)))
 }
 
 #[no_mangle]
@@ -609,7 +640,9 @@ impl ProjectionLink {
         use std::os::fd::BorrowedFd;
         // SAFETY: &self keeps the owning event queue alive until deregistration.
         let fd = unsafe { BorrowedFd::borrow_raw(self.0.events.fd()) }.try_clone_to_owned()?;
-        let events = tokio::io::unix::AsyncFd::new(fd)?;
+        // SAFETY: the registration owns the duplicate until deregistration.
+        let events = unsafe { tokio::io::unix::AsyncFd::register_with_interest(fd, tokio::io::Interest::READABLE) }
+            .map_err(io::Error::from)?;
         let _event = events.readable().await?;
         Ok(())
     }
@@ -620,7 +653,7 @@ pub async fn sources() -> io::Result<serde_json::Value> {
     result.peers.receiving = true;
     let shared = Shared { notices: Events::open()?, results: Mutex::new(result) };
     let (_guard, cancelled) = oneshot::channel();
-    if !matches!(scan(&shared, cancelled).await, Notice::Finished) {
+    if !matches!(scan(&shared, false, cancelled).await, Notice::Finished) {
         return Err(io::Error::other("Cannot discover Wi-Fi Direct sources"));
     }
     Ok(shared.results.into_inner().map_err(|_| io::Error::other("Scan lost"))?.peers.document())
@@ -639,7 +672,9 @@ pub async fn receive_from(id: &str) -> io::Result<(ProjectionLink, Ipv4Addr, u8)
     let activation = Activation::start(Target { receiving: true, owner: bus.owner, device, peer })?;
     // SAFETY: the queue owns its descriptor until after this duplication.
     let fd = unsafe { BorrowedFd::borrow_raw(activation.events.fd()) }.try_clone_to_owned()?;
-    let events = tokio::io::unix::AsyncFd::new(fd)?;
+    // SAFETY: the registration owns the duplicate until deregistration.
+    let events = unsafe { tokio::io::unix::AsyncFd::register_with_interest(fd, tokio::io::Interest::READABLE) }
+        .map_err(io::Error::from)?;
     let _event = tokio::time::timeout(Duration::from_secs(80), events.readable()).await??;
     let event = activation.events.take().filter(|e| e.status == LinkStatus::Ready)
         .ok_or(io::Error::other("Wi-Fi Direct invitation failed"))?;
