@@ -444,6 +444,9 @@ pub const SUBSYSTEMS: &[(&str, &[&str])] = &[
 pub const MOBILE_FILES: &[(&str, &str)] = &[
     ("sleep", "/sys/kernel/wakeup_reasons/last_resume_reason"),
     ("sleep", "/sys/kernel/wakeup_reasons/last_suspend_time"),
+    ("sleep", "/sys/kernel/wakeup_reasons/sleep_stats"),
+    ("kernel", "/sys/block/zram0/mm_stat"),
+    ("kernel", "/sys/block/zram0/bd_stat"),
     ("kernel", "/sys/kernel/mm/lru_gen/enabled"),
     ("kernel", "/sys/kernel/mm/vma_readahead_boundary/enabled"),
     ("kernel", "/sys/module/cma_heap/parameters/gcma_stats"),

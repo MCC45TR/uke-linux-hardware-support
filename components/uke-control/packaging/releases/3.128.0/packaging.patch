@@ -1,0 +1,38 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -26,5 +26,5 @@
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.127.0
++%global uke_control_version 3.128.0
+ Name: uke-control
+ Version: %{uke_control_version}
+@@ -717,4 +717,5 @@
+ Source10002: projection.patch
+ Source10003: health.patch
++Source10004: mobile.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+@@ -1763,4 +1764,5 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10002})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10003})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10004})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+@@ -2687,5 +2689,5 @@
+ cd %{_builddir}/ukectl
+ cargo test --offline --target-dir target --bin uke-motion-policy
+-cargo test --offline --target-dir target --lib -- strict_json:: packages::solver_policy:: charge_backend::records:: qualification_record:: diagnostic_jobs::mobile_tests:: update_status::disk:: pogo_auth::tests:: pogo_auth::runtime::tests:: charge_backend::report::tests::
++cargo test --offline --target-dir target --lib -- strict_json:: packages::solver_policy:: charge_backend::records:: qualification_record:: mobile:: diagnostic_jobs::mobile_tests:: update_status::disk:: pogo_auth::tests:: pogo_auth::runtime::tests:: charge_backend::report::tests::
+ cargo test --offline --target-dir target --no-default-features --features display-cadence --lib -- strict_json:: display_cadence:: tui::
+ )
+@@ -6165,4 +6167,9 @@
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.128.0-1
++- Report sleep, memory pressure and thermal headroom on demand.
++- Support opt-in application priorities, bounded pauses and deferred work.
++- Reclaim cold file cache per cached job and recompress idle zram pages.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.127.0-1
+ - Include available wake reasons and memory counters in on-demand diagnostics.
