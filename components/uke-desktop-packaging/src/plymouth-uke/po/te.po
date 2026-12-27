@@ -4,8 +4,8 @@
 # Krishna Babu K, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: te\n"
 "Language: te\n"
@@ -24,3 +24,129 @@ msgstr "నవీకరిస్తోంది"
 
 msgid "Error"
 msgstr "దోషము"
+
+msgid "Shutting down"
+msgstr "వ్యవస్థను మూయుచున్నది"
+
+msgid "Restarting"
+msgstr "వ్యవస్థను పునఃప్రారంభిస్తోంది"
+
+msgid "Upgrading Fedora"
+msgstr "ఫెడోరాను అప్‌గ్రేడ్ చేస్తోంది"
+
+msgid "Updating firmware"
+msgstr "ఫార్మవేర్ నవీకరణ"
+
+msgid "Resetting the system"
+msgstr "వ్యవస్థను పునఃస్థాపించు"
+
+msgid "Installing updates"
+msgstr "నవీకరణలు స్థాపించబడుతున్నాయి"
+
+msgid "Preparing first start"
+msgstr "మొదటి ప్రారంభమును సిద్ధముచేయుచున్నది"
+
+msgid "Checking the file system"
+msgstr "దస్త్ర వ్యవస్థను పరిశీలిస్తోంది"
+
+msgid "Waiting for a service"
+msgstr "సిస్టమ్ సేవ కొరకు వేచివుంటుంది"
+
+msgid "Entering maintenance mode"
+msgstr "నిర్వహణ స్థితిలోకి ప్రవేశిస్తున్నది"
+
+msgid "Preparing the login screen"
+msgstr "లాగిన్ తెరను సిద్ధంచేయుచున్నది"
+
+msgid "Restarting to install updates"
+msgstr "నవీకరణలను స్థాపించుటకు పునఃప్రారంభిస్తున్నది"
+
+msgid "Preparing the new kernel"
+msgstr "కొత్త కర్నల్ ను సిద్ధం చేస్తోంది"
+
+msgid "Writing the new boot image"
+msgstr "కొత్త బూట్ ప్రతిబింబమును వ్రాయుచున్నది"
+
+msgid "Verifying the boot image"
+msgstr "బూట్ ప్రతిబింబమును పరిశీలిస్తోంది"
+
+msgid "Starting the new kernel"
+msgstr "కొత్త కెర్నల్ ను ప్రారంభిస్తోంది"
+
+msgid "Starting the previous version"
+msgstr "మునుపటి వర్షన్ ప్రారంభించబడుతోంది"
+
+msgid "Update complete"
+msgstr "నవీకరణ పూర్తయింది"
+
+msgid "Update failed"
+msgstr "నవీకరణ విఫలమైంది"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "ప్యాకేజీలు నవీకరించబడ్డాయి. కెర్నల్ సిద్ధీకరణ విఫలమైంది."
+
+msgid "Update result unavailable"
+msgstr "నవీకరణ ఫలితం అందుబాటులో లేదు"
+
+msgid "Restarting into recovery"
+msgstr "రికవరీ స్థితి నందు పునఃప్రారంభించబడుతోంది"
+
+msgid "Restarting into Fastboot"
+msgstr "వ్యవస్థను పునఃప్రారంభిస్తోంది · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "వ్యవస్థను పునఃప్రారంభిస్తోంది · fastbootd"
+
+msgid "Unlock disk"
+msgstr "డిస్కు లాకవుట్ చేయుము"
+
+msgid "Use the built-in screen"
+msgstr "అంతర్గత తెరను వుపయోగించుము"
+
+msgid "A service failed to start"
+msgstr "సేవ ప్రారంభించబడలేదుQODBCResult"
+
+msgid "Waiting for the update result"
+msgstr "నవీకరణ ఫలితం కొరకు వేచివుంటున్నాను"
+
+msgid "Keep power connected"
+msgstr "ఛార్జర్ అనుసంధానముగా ఉంచుము"
+
+msgid "Do not switch off your device"
+msgstr "మీ పరికరమును ఆఫ్ చేయవద్దు"
+
+msgid "Target slot"
+msgstr "టార్గెట్ బూట్ స్లోట్"
+
+msgid "Slot"
+msgstr "బూట్ స్లోట్"
+
+msgid "Battery"
+msgstr "బ్యాటరీ"
+
+msgid "Fast charging"
+msgstr "వేగవంతమైన బ్యాటరీ ఛార్జింగ్"
+
+msgid "Charging"
+msgstr "బ్యాటరీ ఛార్జింగ్"
+
+msgid "Fully charged"
+msgstr "బ్యాటరీ పూర్తిగా ఛార్జ్ అయింది"
+
+msgid "Low battery"
+msgstr "బ్యాటరీ తక్కువగా ఉంది"
+
+msgid "Running on battery"
+msgstr "బ్యాటరీ శక్తిని వుపయోగిస్తోంది"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "అధిక వేడిని నిరోధించుటకు మూసివేయుట"
+
+msgid "About {n} min remaining"
+msgstr "దాదాపు {n} నిమిషాలు మిగిలివుంది"
+
+msgid "Less than a minute remaining"
+msgstr "ఒక నిమిషం కంటే తక్కువ మిగిలివుంది"

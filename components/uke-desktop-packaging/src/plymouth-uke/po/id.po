@@ -12,8 +12,8 @@
 # SPDX-FileCopyrightText: 2018, 2019, 2020, 2022, 2024 Wantoyo
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: id\n"
 "Language: id\n"
@@ -32,3 +32,129 @@ msgstr "Memperbarui"
 
 msgid "Error"
 msgstr "Error"
+
+msgid "Shutting down"
+msgstr "Mematikan sistem"
+
+msgid "Restarting"
+msgstr "Memulai kembali sistem"
+
+msgid "Upgrading Fedora"
+msgstr "Memutakhirkan Fedora"
+
+msgid "Updating firmware"
+msgstr "Memperbarui firmware"
+
+msgid "Resetting the system"
+msgstr "Memulihkan sistem"
+
+msgid "Installing updates"
+msgstr "Memasang pembaruan"
+
+msgid "Preparing first start"
+msgstr "Mempersiapkan boot pertama"
+
+msgid "Checking the file system"
+msgstr "Memeriksa sistem berkas"
+
+msgid "Waiting for a service"
+msgstr "Menunggu layanan sistem"
+
+msgid "Entering maintenance mode"
+msgstr "Masuk mode pemeliharaan"
+
+msgid "Preparing the login screen"
+msgstr "Mempersiapkan layar login"
+
+msgid "Restarting to install updates"
+msgstr "Memulai kembali untuk memasang pembaruan"
+
+msgid "Preparing the new kernel"
+msgstr "Mempersiapkan kernel baru"
+
+msgid "Writing the new boot image"
+msgstr "Menulis image boot baru"
+
+msgid "Verifying the boot image"
+msgstr "Memverifikasi image boot"
+
+msgid "Starting the new kernel"
+msgstr "Memulai kernel baru"
+
+msgid "Starting the previous version"
+msgstr "Memulai versi sebelumnya"
+
+msgid "Update complete"
+msgstr "Update selesai"
+
+msgid "Update failed"
+msgstr "Pemutakhiran gagal"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paket diperbarui. Persiapkan kernel gagal."
+
+msgid "Update result unavailable"
+msgstr "Perbarui hasil tidak tersedia"
+
+msgid "Restarting into recovery"
+msgstr "Memulai kembali dalam mode pemulihan"
+
+msgid "Restarting into Fastboot"
+msgstr "Memulai kembali dalam mode Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Memulai kembali dalam mode fastbootd"
+
+msgid "Unlock disk"
+msgstr "Buka Diska"
+
+msgid "Use the built-in screen"
+msgstr "Gunakan layar tertanam"
+
+msgid "A service failed to start"
+msgstr "Layanan gagal dimulai"
+
+msgid "Waiting for the update result"
+msgstr "Menunggu hasil pembaruan"
+
+msgid "Keep power connected"
+msgstr "Jaga pengisi dayanya terhubung"
+
+msgid "Do not switch off your device"
+msgstr "Jangan matikan perangkat Anda"
+
+msgid "Target slot"
+msgstr "Slot boot target"
+
+msgid "Slot"
+msgstr "Slot Boot"
+
+msgid "Battery"
+msgstr "Bateri"
+
+msgid "Fast charging"
+msgstr "Pengisian baterai cepat"
+
+msgid "Charging"
+msgstr "Mengisi daya baterai"
+
+msgid "Fully charged"
+msgstr "Baterai terisi penuh"
+
+msgid "Low battery"
+msgstr "Baterai rendah"
+
+msgid "Running on battery"
+msgstr "Menggunakan daya baterai"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Mematikan untuk mencegah overheat"
+
+msgid "About {n} min remaining"
+msgstr "Sekitar {n} menit tersisa"
+
+msgid "Less than a minute remaining"
+msgstr "Kurang dari satu menit tersisa"

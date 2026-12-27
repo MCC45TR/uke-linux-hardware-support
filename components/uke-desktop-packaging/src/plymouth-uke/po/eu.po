@@ -20,8 +20,8 @@
 # marcos, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: eu\n"
 "Language: eu\n"
@@ -40,3 +40,129 @@ msgstr "Eguneratzen"
 
 msgid "Error"
 msgstr "Akatsa"
+
+msgid "Shutting down"
+msgstr "Sistema ixten"
+
+msgid "Restarting"
+msgstr "Sistema berrabiarazten"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora bertsio-berritzea"
+
+msgid "Updating firmware"
+msgstr "Firmwarea eguneratzen"
+
+msgid "Resetting the system"
+msgstr "Sistema berrabiarazten"
+
+msgid "Installing updates"
+msgstr "Eguneratzeak instalatzen"
+
+msgid "Preparing first start"
+msgstr "Lehenengo abioa prestatzen"
+
+msgid "Checking the file system"
+msgstr "Fitxategi-sistema egiaztatzen"
+
+msgid "Waiting for a service"
+msgstr "Sistema-zerbitzu baten zain"
+
+msgid "Entering maintenance mode"
+msgstr "Mantentze-lan moduan sartzen"
+
+msgid "Preparing the login screen"
+msgstr "Saio-hasierako pantaila prestatzen"
+
+msgid "Restarting to install updates"
+msgstr "Berrabiarazi eguneraketak instalatzeko"
+
+msgid "Preparing the new kernel"
+msgstr "Kernel berria prestatzen"
+
+msgid "Writing the new boot image"
+msgstr "Abioko irudi berria idazten"
+
+msgid "Verifying the boot image"
+msgstr "Abioko irudia egiaztatzen"
+
+msgid "Starting the new kernel"
+msgstr "Kernel berria abiarazten"
+
+msgid "Starting the previous version"
+msgstr "Aurreko bertsioa abiarazten"
+
+msgid "Update complete"
+msgstr "Eguneraketa osatu da"
+
+msgid "Update failed"
+msgstr "Eguneratzeak huts egin du"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketeak eguneratuta. Nukleoa prestatzeak huts egin du."
+
+msgid "Update result unavailable"
+msgstr "Eguneratu emaitza ez dago erabilgarri"
+
+msgid "Restarting into recovery"
+msgstr "Berrabiarazi berreskuratze moduan"
+
+msgid "Restarting into Fastboot"
+msgstr "Berrabiarazi Fastboot moduan"
+
+msgid "Restarting into fastbootd"
+msgstr "Berrabiarazi fastbootd moduan"
+
+msgid "Unlock disk"
+msgstr "Desblokeatu diskoa"
+
+msgid "Use the built-in screen"
+msgstr "Erabili pantaila barneratua"
+
+msgid "A service failed to start"
+msgstr "Zerbitzu batek huts egin du abioan"
+
+msgid "Waiting for the update result"
+msgstr "Eguneratze-emaitzaren zain"
+
+msgid "Keep power connected"
+msgstr "Mantendu kargagailua konektaturik"
+
+msgid "Do not switch off your device"
+msgstr "Ez itzali gailua"
+
+msgid "Target slot"
+msgstr "Helburuko abioko erretena"
+
+msgid "Slot"
+msgstr "Abioko erretena"
+
+msgid "Battery"
+msgstr "Bateria"
+
+msgid "Fast charging"
+msgstr "Bateria azkar kargatzen"
+
+msgid "Charging"
+msgstr "Bateria kargatzen"
+
+msgid "Fully charged"
+msgstr "Bateria guztiz kargatuta"
+
+msgid "Low battery"
+msgstr "Bateria baxua"
+
+msgid "Running on battery"
+msgstr "Bateria-energia erabiltzen"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Itzali egiten da gehiegizko beroa saihesteko"
+
+msgid "About {n} min remaining"
+msgstr "{n} minutu inguru falta dira"
+
+msgid "Less than a minute remaining"
+msgstr "Minutu bat baino gutxiago falta da"

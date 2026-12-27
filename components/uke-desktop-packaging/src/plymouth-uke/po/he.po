@@ -28,8 +28,8 @@
 # tahmar1900, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: he\n"
 "Language: he\n"
@@ -48,3 +48,129 @@ msgstr "מעדכן"
 
 msgid "Error"
 msgstr "שגיאה"
+
+msgid "Shutting down"
+msgstr "סוגרת את המערכת"
+
+msgid "Restarting"
+msgstr "מתחיל מחדש את המערכת"
+
+msgid "Upgrading Fedora"
+msgstr "שדרוג פדורה"
+
+msgid "Updating firmware"
+msgstr "מעדכן את התוכנה"
+
+msgid "Resetting the system"
+msgstr "מחדש את המערכת"
+
+msgid "Installing updates"
+msgstr "מתקין עדכונים"
+
+msgid "Preparing first start"
+msgstr "מכינים את ההתחלה הראשונה"
+
+msgid "Checking the file system"
+msgstr "בדיקת מערכת הקבצים"
+
+msgid "Waiting for a service"
+msgstr "מחכה לשירות מערכת"
+
+msgid "Entering maintenance mode"
+msgstr "נכנס למצב תחזוקה"
+
+msgid "Preparing the login screen"
+msgstr "מכינים את מסך ההרשמה"
+
+msgid "Restarting to install updates"
+msgstr "מתחיל מחדש כדי להתקין עדכונים"
+
+msgid "Preparing the new kernel"
+msgstr "מכינים את הליבה החדשה"
+
+msgid "Writing the new boot image"
+msgstr "כתיבה של תמונת ההתחלה החדשה"
+
+msgid "Verifying the boot image"
+msgstr "אימות תמונת ההתחלה"
+
+msgid "Starting the new kernel"
+msgstr "מתחיל את הליבה החדשה"
+
+msgid "Starting the previous version"
+msgstr "מתחיל את הגרסה הקודמת"
+
+msgid "Update complete"
+msgstr "עדכון הושלם"
+
+msgid "Update failed"
+msgstr "העדכון נכשל"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "חבילות עדכנו. הכנת הליבה נכשלה."
+
+msgid "Update result unavailable"
+msgstr "תוצאת עדכון לא זמינה"
+
+msgid "Restarting into recovery"
+msgstr "מתחיל מחדש במצב שיקום"
+
+msgid "Restarting into Fastboot"
+msgstr "מתחיל מחדש את המערכת · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "מתחיל מחדש את המערכת · fastbootd"
+
+msgid "Unlock disk"
+msgstr "פתח את הדיסק"
+
+msgid "Use the built-in screen"
+msgstr "השתמש במסך הפנימי"
+
+msgid "A service failed to start"
+msgstr "שירות לא הצליח להתחיל"
+
+msgid "Waiting for the update result"
+msgstr "מחכה לתוצאת העדכון"
+
+msgid "Keep power connected"
+msgstr "השאירו את המטען מחובר"
+
+msgid "Do not switch off your device"
+msgstr "אל תכבה את המכשיר שלך"
+
+msgid "Target slot"
+msgstr "תא ההתחלה של היעד"
+
+msgid "Slot"
+msgstr "תא ההתחלה"
+
+msgid "Battery"
+msgstr "סוללה"
+
+msgid "Fast charging"
+msgstr "טעינה מהירה של הסוללה"
+
+msgid "Charging"
+msgstr "טעינה של הסוללה"
+
+msgid "Fully charged"
+msgstr "הסוללה טעונה לחלוטין"
+
+msgid "Low battery"
+msgstr "סוללה נמוכה"
+
+msgid "Running on battery"
+msgstr "בשימוש בחשמל מהסוללה"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "נכבה כדי למנוע חימום יתר"
+
+msgid "About {n} min remaining"
+msgstr "נותרו {n} דקות."
+
+msgid "Less than a minute remaining"
+msgstr "נשאר פחות מדקה."

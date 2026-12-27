@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ka\n"
 "Language: ka\n"
@@ -22,3 +22,129 @@ msgstr "განახლება"
 
 msgid "Error"
 msgstr "შეცდომა"
+
+msgid "Shutting down"
+msgstr "სისტემა ითიშება"
+
+msgid "Restarting"
+msgstr "სისტემა გადაიტვირთება"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora-ს განახლება"
+
+msgid "Updating firmware"
+msgstr "მიკროპროგრამის განახლება"
+
+msgid "Resetting the system"
+msgstr "სისტემის საწყის მდგომარეობაში დაბრუნება"
+
+msgid "Installing updates"
+msgstr "განახლებების დაყენება"
+
+msgid "Preparing first start"
+msgstr "პირველი გაშვების მომზადება"
+
+msgid "Checking the file system"
+msgstr "ფაილური სისტემის შემოწმება"
+
+msgid "Waiting for a service"
+msgstr "სისტემური სერვისის მოლოდინი"
+
+msgid "Entering maintenance mode"
+msgstr "მომსახურების რეჟიმში გადასვლა"
+
+msgid "Preparing the login screen"
+msgstr "შესვლის ეკრანის მომზადება"
+
+msgid "Restarting to install updates"
+msgstr "გადატვირთვა განახლებების დასაყენებლად"
+
+msgid "Preparing the new kernel"
+msgstr "ახალი ბირთვის მომზადება"
+
+msgid "Writing the new boot image"
+msgstr "ახალი ჩატვირთვის ასლის ჩაწერა"
+
+msgid "Verifying the boot image"
+msgstr "ჩატვირთვის ასლის შემოწმება"
+
+msgid "Starting the new kernel"
+msgstr "ახალი ბირთვის გაშვება"
+
+msgid "Starting the previous version"
+msgstr "წინა ვერსიის გაშვება"
+
+msgid "Update complete"
+msgstr "განახლება დასრულდა"
+
+msgid "Update failed"
+msgstr "განახლება ვერ მოხერხდა"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "პაკეტები განახლდა. ბირთვის მომზადება ვერ მოხერხდა."
+
+msgid "Update result unavailable"
+msgstr "განახლების შედეგი მიუწვდომელია"
+
+msgid "Restarting into recovery"
+msgstr "გადატვირთვა აღდგენის რეჟიმში"
+
+msgid "Restarting into Fastboot"
+msgstr "გადატვირთვა Fastboot რეჟიმში"
+
+msgid "Restarting into fastbootd"
+msgstr "გადატვირთვა fastbootd რეჟიმში"
+
+msgid "Unlock disk"
+msgstr "დისკის განბლოკვა"
+
+msgid "Use the built-in screen"
+msgstr "გამოიყენეთ ჩაშენებული ეკრანი"
+
+msgid "A service failed to start"
+msgstr "სერვისის გაშვება ვერ მოხერხდა"
+
+msgid "Waiting for the update result"
+msgstr "განახლების შედეგის მოლოდინი"
+
+msgid "Keep power connected"
+msgstr "არ გამორთოთ დამტენი"
+
+msgid "Do not switch off your device"
+msgstr "არ გამორთოთ მოწყობილობა"
+
+msgid "Target slot"
+msgstr "სამიზნე სლოტი"
+
+msgid "Slot"
+msgstr "სლოტი"
+
+msgid "Battery"
+msgstr "ბატარეა"
+
+msgid "Fast charging"
+msgstr "სწრაფი დატენვა"
+
+msgid "Charging"
+msgstr "იტენება"
+
+msgid "Fully charged"
+msgstr "სრულად დატენილია"
+
+msgid "Low battery"
+msgstr "ბატარეა თითქმის დაცლილია"
+
+msgid "Running on battery"
+msgstr "მუშაობს ბატარეაზე"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "გათიშვა გადახურების თავიდან ასაცილებლად"
+
+msgid "About {n} min remaining"
+msgstr "დარჩენილია დაახლოებით {n} წუთი"
+
+msgid "Less than a minute remaining"
+msgstr "დარჩენილია ერთ წუთზე ნაკლები"

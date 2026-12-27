@@ -9,8 +9,8 @@
 # SPDX-FileCopyrightText: 2009, 2010, 2011, 2018, 2020, 2022, 2023, 2025 Freek de Kruijf
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: nl\n"
 "Language: nl\n"
@@ -29,3 +29,129 @@ msgstr "Bijwerken"
 
 msgid "Error"
 msgstr "Fout"
+
+msgid "Shutting down"
+msgstr "Het systeem afsluiten"
+
+msgid "Restarting"
+msgstr "Het systeem herstarten"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora upgraden"
+
+msgid "Updating firmware"
+msgstr "De firmware bijwerken"
+
+msgid "Resetting the system"
+msgstr "Het systeem resetten"
+
+msgid "Installing updates"
+msgstr "Het installeren van updates"
+
+msgid "Preparing first start"
+msgstr "De eerste opstart voorbereiden"
+
+msgid "Checking the file system"
+msgstr "Het bestandssysteem controleren"
+
+msgid "Waiting for a service"
+msgstr "Wachten op een systeemservice"
+
+msgid "Entering maintenance mode"
+msgstr "Onderhoudsmodus inschakelen"
+
+msgid "Preparing the login screen"
+msgstr "Het inlogscherm voorbereiden"
+
+msgid "Restarting to install updates"
+msgstr "Opnieuw opstarten om updates te installeren"
+
+msgid "Preparing the new kernel"
+msgstr "De nieuwe kernel voorbereiden"
+
+msgid "Writing the new boot image"
+msgstr "De nieuwe boot image schrijven"
+
+msgid "Verifying the boot image"
+msgstr "De boot image verifiëren"
+
+msgid "Starting the new kernel"
+msgstr "De nieuwe kernel opstarten"
+
+msgid "Starting the previous version"
+msgstr "De vorige versie starten"
+
+msgid "Update complete"
+msgstr "De update voltooid"
+
+msgid "Update failed"
+msgstr "Update is mislukt"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakketten bijgewerkt. Kernelvoorbereiding mislukt."
+
+msgid "Update result unavailable"
+msgstr "Updateresultaat niet beschikbaar"
+
+msgid "Restarting into recovery"
+msgstr "Opnieuw opstarten in herstelmodus"
+
+msgid "Restarting into Fastboot"
+msgstr "Opnieuw opstarten in Fastboot-modus"
+
+msgid "Restarting into fastbootd"
+msgstr "Opnieuw opstarten in fastbootd-modus"
+
+msgid "Unlock disk"
+msgstr "Schijf ontgrendelen"
+
+msgid "Use the built-in screen"
+msgstr "Gebruik het ingebouwde scherm"
+
+msgid "A service failed to start"
+msgstr "Een service kon niet worden gestart"
+
+msgid "Waiting for the update result"
+msgstr "Wachten op het updateresultaat"
+
+msgid "Keep power connected"
+msgstr "Houd de lader aangesloten"
+
+msgid "Do not switch off your device"
+msgstr "Schakel uw apparaat niet uit"
+
+msgid "Target slot"
+msgstr "Doel boot slot"
+
+msgid "Slot"
+msgstr "Bootslot"
+
+msgid "Battery"
+msgstr "Batterij"
+
+msgid "Fast charging"
+msgstr "Snel batterij opladen"
+
+msgid "Charging"
+msgstr "Het laden van de batterij"
+
+msgid "Fully charged"
+msgstr "Batterij volledig opgeladen"
+
+msgid "Low battery"
+msgstr "Bijna lege batterij"
+
+msgid "Running on battery"
+msgstr "Batterijvoeding gebruiken"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Afsluiten om oververhitting te voorkomen"
+
+msgid "About {n} min remaining"
+msgstr "Ongeveer {n} minuten over"
+
+msgid "Less than a minute remaining"
+msgstr "Minder dan een minuut over"

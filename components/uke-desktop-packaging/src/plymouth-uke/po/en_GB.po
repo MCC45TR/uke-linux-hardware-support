@@ -13,8 +13,8 @@
 # SPDX-FileCopyrightText: 2018, 2020, 2022, 2024 Steve Allewell
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: en_GB\n"
 "Language: en_GB\n"
@@ -33,3 +33,129 @@ msgstr "Updating"
 
 msgid "Error"
 msgstr "Error"
+
+msgid "Shutting down"
+msgstr "Shutting down"
+
+msgid "Restarting"
+msgstr "Restarting"
+
+msgid "Upgrading Fedora"
+msgstr "Upgrading Fedora"
+
+msgid "Updating firmware"
+msgstr "Updating firmware"
+
+msgid "Resetting the system"
+msgstr "Resetting the system"
+
+msgid "Installing updates"
+msgstr "Installing updates"
+
+msgid "Preparing first start"
+msgstr "Preparing first start"
+
+msgid "Checking the file system"
+msgstr "Checking the file system"
+
+msgid "Waiting for a service"
+msgstr "Waiting for a service"
+
+msgid "Entering maintenance mode"
+msgstr "Entering maintenance mode"
+
+msgid "Preparing the login screen"
+msgstr "Preparing the login screen"
+
+msgid "Restarting to install updates"
+msgstr "Restarting to install updates"
+
+msgid "Preparing the new kernel"
+msgstr "Preparing the new kernel"
+
+msgid "Writing the new boot image"
+msgstr "Writing the new boot image"
+
+msgid "Verifying the boot image"
+msgstr "Verifying the boot image"
+
+msgid "Starting the new kernel"
+msgstr "Starting the new kernel"
+
+msgid "Starting the previous version"
+msgstr "Starting the previous version"
+
+msgid "Update complete"
+msgstr "Update complete"
+
+msgid "Update failed"
+msgstr "Update failed"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Packages updated. Kernel preparation failed."
+
+msgid "Update result unavailable"
+msgstr "Update result unavailable"
+
+msgid "Restarting into recovery"
+msgstr "Restarting into recovery"
+
+msgid "Restarting into Fastboot"
+msgstr "Restarting into Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Restarting into fastbootd"
+
+msgid "Unlock disk"
+msgstr "Unlock disk"
+
+msgid "Use the built-in screen"
+msgstr "Use the built-in screen"
+
+msgid "A service failed to start"
+msgstr "A service failed to start"
+
+msgid "Waiting for the update result"
+msgstr "Waiting for the update result"
+
+msgid "Keep power connected"
+msgstr "Keep power connected"
+
+msgid "Do not switch off your device"
+msgstr "Do not switch off your device"
+
+msgid "Target slot"
+msgstr "Target slot"
+
+msgid "Slot"
+msgstr "Slot"
+
+msgid "Battery"
+msgstr "Battery"
+
+msgid "Fast charging"
+msgstr "Fast charging"
+
+msgid "Charging"
+msgstr "Charging"
+
+msgid "Fully charged"
+msgstr "Fully charged"
+
+msgid "Low battery"
+msgstr "Low battery"
+
+msgid "Running on battery"
+msgstr "Running on battery"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Shutting down to prevent overheating"
+
+msgid "About {n} min remaining"
+msgstr "About {n} min remaining"
+
+msgid "Less than a minute remaining"
+msgstr "Less than a minute remaining"

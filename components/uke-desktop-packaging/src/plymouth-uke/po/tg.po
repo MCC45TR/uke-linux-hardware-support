@@ -6,8 +6,8 @@
 # Victor Ibragimov, 2020.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: tg\n"
 "Language: tg\n"
@@ -26,3 +26,129 @@ msgstr "Навсозӣ"
 
 msgid "Error"
 msgstr "Хато"
+
+msgid "Shutting down"
+msgstr "Хомӯшкунии система"
+
+msgid "Restarting"
+msgstr "Бозоғозии система"
+
+msgid "Upgrading Fedora"
+msgstr "Навсозии Fedora"
+
+msgid "Updating firmware"
+msgstr "Навсозии нармафзор"
+
+msgid "Resetting the system"
+msgstr "Бозсозии система"
+
+msgid "Installing updates"
+msgstr "Насбкунии навсозиҳо"
+
+msgid "Preparing first start"
+msgstr "Омодасозии оғозёбии якум"
+
+msgid "Checking the file system"
+msgstr "Санҷиши системаи файлӣ"
+
+msgid "Waiting for a service"
+msgstr "Интизори хидмати система"
+
+msgid "Entering maintenance mode"
+msgstr "Даромадан ба ҳолати нигоҳдорӣ"
+
+msgid "Preparing the login screen"
+msgstr "Омодасозии экрани воридшавӣ"
+
+msgid "Restarting to install updates"
+msgstr "Бозоғоз барои насбкунии навсозиҳо"
+
+msgid "Preparing the new kernel"
+msgstr "Омодасозии ядрои нав"
+
+msgid "Writing the new boot image"
+msgstr "Сабткунии тасвири пурборкунии нав"
+
+msgid "Verifying the boot image"
+msgstr "Муайянкунии тасвири боркунӣ"
+
+msgid "Starting the new kernel"
+msgstr "Оғози ядрои нав"
+
+msgid "Starting the previous version"
+msgstr "Оғози версияи қаблӣ"
+
+msgid "Update complete"
+msgstr "Навсозӣ ба итмом расид"
+
+msgid "Update failed"
+msgstr "Навсозӣ нашуд"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Бастаҳо нав карда шуданд. Омодасозии ядро қатъ карда шуд."
+
+msgid "Update result unavailable"
+msgstr "Натиҷаи навсозӣ дастрас нест"
+
+msgid "Restarting into recovery"
+msgstr "Бозоғозидан дар ҳолати барқароркунӣ"
+
+msgid "Restarting into Fastboot"
+msgstr "Аз нав оғоз кардан дар ҳолати Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Аз нав оғоз кардан дар ҳолати fastbootd"
+
+msgid "Unlock disk"
+msgstr "Кушодани диск"
+
+msgid "Use the built-in screen"
+msgstr "Истифодаи экрани дарунсохт"
+
+msgid "A service failed to start"
+msgstr "Хидматгоҳро оғоз карда натавонист"
+
+msgid "Waiting for the update result"
+msgstr "Интизори натиҷаи навсозӣ"
+
+msgid "Keep power connected"
+msgstr "Зарядкунакро пайваст нигоҳ доред"
+
+msgid "Do not switch off your device"
+msgstr "Дастгоҳро хомӯш накунед"
+
+msgid "Target slot"
+msgstr "Ҷойгиршавии пурборкунии ҳадаф"
+
+msgid "Slot"
+msgstr "Ҷойи пурборкунӣ"
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Fast charging"
+msgstr "Пуркунии зуди батарея"
+
+msgid "Charging"
+msgstr "Пурборкунии батарея"
+
+msgid "Fully charged"
+msgstr "Батарея пурра пур шудааст"
+
+msgid "Low battery"
+msgstr "Батареяи суст"
+
+msgid "Running on battery"
+msgstr "Истифодаи қувваи батарея"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Барои пешгирии аз ҳад зиёд гармшавӣ хомӯшкунӣ"
+
+msgid "About {n} min remaining"
+msgstr "Тақрибан {n} дақиқа боқӣ мондааст"
+
+msgid "Less than a minute remaining"
+msgstr "Камтар аз як дақиқа боқӣ мондааст"

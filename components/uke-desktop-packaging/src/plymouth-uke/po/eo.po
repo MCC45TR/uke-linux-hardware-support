@@ -16,8 +16,8 @@
 # Oliver Kellogg, 2023.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: eo\n"
 "Language: eo\n"
@@ -36,3 +36,129 @@ msgstr "Ĝisdatigas"
 
 msgid "Error"
 msgstr "Eraro"
+
+msgid "Shutting down"
+msgstr "Malŝalti la sistemon"
+
+msgid "Restarting"
+msgstr "Relanĉante la sistemon"
+
+msgid "Upgrading Fedora"
+msgstr "Ĝisdatigo de Fedora"
+
+msgid "Updating firmware"
+msgstr "Ĝisdatigante la firmvaron"
+
+msgid "Resetting the system"
+msgstr "Restarigi la sistemon"
+
+msgid "Installing updates"
+msgstr "Instalante ĝisdatigojn"
+
+msgid "Preparing first start"
+msgstr "Prepari la unuan lanĉon"
+
+msgid "Checking the file system"
+msgstr "Kontrolante la dosiersistemon"
+
+msgid "Waiting for a service"
+msgstr "Atendante sisteman servon"
+
+msgid "Entering maintenance mode"
+msgstr "Eniro de prizorga reĝimo"
+
+msgid "Preparing the login screen"
+msgstr "Prepari la salutekranon"
+
+msgid "Restarting to install updates"
+msgstr "Relanĉante por instali ĝisdatigojn"
+
+msgid "Preparing the new kernel"
+msgstr "Prepari la novan kernon"
+
+msgid "Writing the new boot image"
+msgstr "Skribi la novan praŝargilan imagon"
+
+msgid "Verifying the boot image"
+msgstr "Kontrolante la lanĉimigon"
+
+msgid "Starting the new kernel"
+msgstr "Lanĉante la novan kernon"
+
+msgid "Starting the previous version"
+msgstr "Komencante la antaŭan version"
+
+msgid "Update complete"
+msgstr "Ĝisdatigo kompletiĝis"
+
+msgid "Update failed"
+msgstr "Ĝisdatigo malsukcesis"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakaĵoj ĝisdatigitaj. Kerna preparo malsukcesis."
+
+msgid "Update result unavailable"
+msgstr "Rezulto de la ĝisdatigo ne haveblas"
+
+msgid "Restarting into recovery"
+msgstr "Relanĉante en restaŭra reĝimo"
+
+msgid "Restarting into Fastboot"
+msgstr "Relanĉante la sistemon · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Relanĉante la sistemon · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Malŝlosi diskon"
+
+msgid "Use the built-in screen"
+msgstr "Uzi la enkonstruitan ekranon"
+
+msgid "A service failed to start"
+msgstr "Ne eblis lanĉi servon"
+
+msgid "Waiting for the update result"
+msgstr "Atendante la rezulton de la ĝisdatigo"
+
+msgid "Keep power connected"
+msgstr "Teni la ŝargilon konektita"
+
+msgid "Do not switch off your device"
+msgstr "Ne malŝaltu vian aparaton"
+
+msgid "Target slot"
+msgstr "Celo- praŝarga sloto"
+
+msgid "Slot"
+msgstr "Praŝarga sloto"
+
+msgid "Battery"
+msgstr "Baterio"
+
+msgid "Fast charging"
+msgstr "Rapida ŝargado de la baterio"
+
+msgid "Charging"
+msgstr "Baterio ŝarĝas"
+
+msgid "Fully charged"
+msgstr "Baterio plene ŝargita"
+
+msgid "Low battery"
+msgstr "Malalta baterio"
+
+msgid "Running on battery"
+msgstr "Uzi baterian energion"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Malŝaltas por eviti trovarmigon"
+
+msgid "About {n} min remaining"
+msgstr "Restas ĉirkaŭ {n} min"
+
+msgid "Less than a minute remaining"
+msgstr "Restas malpli ol unu minuto"

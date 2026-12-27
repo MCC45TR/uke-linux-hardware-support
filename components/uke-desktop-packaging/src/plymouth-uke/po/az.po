@@ -11,8 +11,8 @@
 # SPDX-FileCopyrightText: 2024, 2025 Kheyyam Godjayev
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: az\n"
 "Language: az\n"
@@ -31,3 +31,129 @@ msgstr "Yenilənir"
 
 msgid "Error"
 msgstr "Xəta"
+
+msgid "Shutting down"
+msgstr "Sistem bağlanır"
+
+msgid "Restarting"
+msgstr "Sistem yenidən başlatılır"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora yenilənir"
+
+msgid "Updating firmware"
+msgstr "Firmware yenilənir"
+
+msgid "Resetting the system"
+msgstr "Sistem yenidən qurulur"
+
+msgid "Installing updates"
+msgstr "Yeniləmələr quraşdırılır"
+
+msgid "Preparing first start"
+msgstr "İlk başlanğıc hazırlanır"
+
+msgid "Checking the file system"
+msgstr "Fayl sistemi yoxlanılır"
+
+msgid "Waiting for a service"
+msgstr "Sistem xidməti gözlənilir"
+
+msgid "Entering maintenance mode"
+msgstr "Quraşdırma moduna daxil olunur"
+
+msgid "Preparing the login screen"
+msgstr "Giriş ekranı hazırlanır"
+
+msgid "Restarting to install updates"
+msgstr "Yeniləmələr quraşdırmaq üçün yenidən başlanır"
+
+msgid "Preparing the new kernel"
+msgstr "Yeni çekirdek hazırlanır"
+
+msgid "Writing the new boot image"
+msgstr "Yeni yükləmə əyani yazılacaq"
+
+msgid "Verifying the boot image"
+msgstr "Yükləmə əyani təsdiqlənir"
+
+msgid "Starting the new kernel"
+msgstr "Yeni çekirdek başlatılır"
+
+msgid "Starting the previous version"
+msgstr "Əvvəlki versiya başlatılır"
+
+msgid "Update complete"
+msgstr "Yeniləmə tamamlandı"
+
+msgid "Update failed"
+msgstr "Yeniləmə bacarılmadı"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketlər yeniləndi. Kernel hazırlığı bacarılmadı."
+
+msgid "Update result unavailable"
+msgstr "Yeniləmə nəticəsi mövcud deyil"
+
+msgid "Restarting into recovery"
+msgstr "Qaytarma modunda yenidən başlatma"
+
+msgid "Restarting into Fastboot"
+msgstr "Sistem yenidən başlatılır · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Sistem yenidən başlatılır · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Diskin qıfılını aç"
+
+msgid "Use the built-in screen"
+msgstr "İçindəki ekranı istifadə et"
+
+msgid "A service failed to start"
+msgstr "Xidmət başlana bilmədi"
+
+msgid "Waiting for the update result"
+msgstr "Yeniləmə nəticəsi gözlənilir"
+
+msgid "Keep power connected"
+msgstr "Şarj cihazını qoşulu saxlayın"
+
+msgid "Do not switch off your device"
+msgstr "Cihazınızı söndürməyin"
+
+msgid "Target slot"
+msgstr "Məqsəd yükləmə slotu"
+
+msgid "Slot"
+msgstr "Yükləmə slotu"
+
+msgid "Battery"
+msgstr "Batareya"
+
+msgid "Fast charging"
+msgstr "Batareya sürətlə şarj olunur"
+
+msgid "Charging"
+msgstr "Batareya yüklənir"
+
+msgid "Fully charged"
+msgstr "Batareya tam yüklənib"
+
+msgid "Low battery"
+msgstr "Batareya az"
+
+msgid "Running on battery"
+msgstr "Batareya gücü istifadə edilir"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Yüksək istilikdən qorunmaq üçün bağlanır"
+
+msgid "About {n} min remaining"
+msgstr "{n} dəqiqə qaldı"
+
+msgid "Less than a minute remaining"
+msgstr "Bir dəqiqədən az qalıb"

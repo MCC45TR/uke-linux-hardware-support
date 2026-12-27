@@ -68,6 +68,7 @@ impl Drop for View {
 struct Plugin {
     art: Ptr,
     aspect: f64,
+    brand: i32,
     pad: Option<pad::Pad>,
     views: Vec<View>,
     state: State,
@@ -171,7 +172,15 @@ impl Plugin {
             }
             let d = density(w, h, scale, rot, &out[..n as usize]);
             v.panel = d.is_some_and(|x| x.2);
-            let p = layout(w, h, d, self.aspect, self.state.cfg.on("large"));
+            let p = splash_layout(
+                w,
+                h,
+                scale,
+                d,
+                self.brand,
+                self.aspect,
+                self.state.cfg.on("large"),
+            );
             v.size = (w, h);
             v.width = p.bar.w;
             unsafe {
@@ -339,13 +348,15 @@ extern "C" fn ply_boot_splash_plugin_get_interface() -> Ptr {
 extern "C" fn uke_create(key: Ptr) -> *mut Plugin {
     catch_unwind(|| {
         let mut aspect = 1.;
-        let art = unsafe { uke_art(key, brand(&dt("model"), &dt("compatible")), &mut aspect) };
+        let brand = brand(&dt("model"), &dt("compatible"));
+        let art = unsafe { uke_art(key, brand, &mut aspect) };
         if art.is_null() {
             return null_mut();
         }
         Box::into_raw(Box::new(Plugin {
             art,
             aspect,
+            brand,
             pad: None,
             views: Vec::new(),
             state: State::default(),

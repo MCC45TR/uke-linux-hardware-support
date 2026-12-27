@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: hy\n"
 "Language: hy\n"
@@ -22,3 +22,129 @@ msgstr "Թարմացվում է"
 
 msgid "Error"
 msgstr "Սխալ"
+
+msgid "Shutting down"
+msgstr "Անջատում համակարգը"
+
+msgid "Restarting"
+msgstr "Նորից սկսել համակարգը"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora-ի բարելավում"
+
+msgid "Updating firmware"
+msgstr "Նորացնելու firmware-ը"
+
+msgid "Resetting the system"
+msgstr "Սարքի վերականգնում"
+
+msgid "Installing updates"
+msgstr "Նորացումների տեղադրում"
+
+msgid "Preparing first start"
+msgstr "Առաջին ներբեռնման պատրաստում"
+
+msgid "Checking the file system"
+msgstr "Ֆայլային համակարգի ստուգում"
+
+msgid "Waiting for a service"
+msgstr "սպասում համակարգային ծառայության համար"
+
+msgid "Entering maintenance mode"
+msgstr "Ընդունում պահպանման ռեժիմ"
+
+msgid "Preparing the login screen"
+msgstr "Գրանցման էկրանի պատրաստում"
+
+msgid "Restarting to install updates"
+msgstr "Նորացումների տեղադրման համար վերսկսում"
+
+msgid "Preparing the new kernel"
+msgstr "Նոր kernel-ի պատրաստում"
+
+msgid "Writing the new boot image"
+msgstr "Նոր բեռնման պատկերի գրառում"
+
+msgid "Verifying the boot image"
+msgstr "Պարզել բեռնման պատկերը"
+
+msgid "Starting the new kernel"
+msgstr "Նոր kernel-ի ներբեռնում"
+
+msgid "Starting the previous version"
+msgstr "Վերսկսել նախորդ տարբերակը"
+
+msgid "Update complete"
+msgstr "Արդիականացում ավարտվել է"
+
+msgid "Update failed"
+msgstr "Ավելացնել"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Փաթեթները թարմացվել են։ Խափանվել է kernel-ի նախապատրաստումը։"
+
+msgid "Update result unavailable"
+msgstr "Ավելացնել արդյունքը հասանելի չէ"
+
+msgid "Restarting into recovery"
+msgstr "Նորից սկսել վերականգնման կարգով"
+
+msgid "Restarting into Fastboot"
+msgstr "Նորից սկսել համակարգը · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Նորից սկսել համակարգը · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Անջատել սկավառակը"
+
+msgid "Use the built-in screen"
+msgstr "Օգտագործել ներկառուցված էկրանը"
+
+msgid "A service failed to start"
+msgstr "Ծառայությունը չկարողացավ սկսվել"
+
+msgid "Waiting for the update result"
+msgstr "Ընթանում է նորացման արդյունքի սպասարկում"
+
+msgid "Keep power connected"
+msgstr "Պահպանել լիցքավորիչը միացված"
+
+msgid "Do not switch off your device"
+msgstr "Մի անջատեք ձեր սարքերը"
+
+msgid "Target slot"
+msgstr "Օգտագործվող բեռնման սեղան"
+
+msgid "Slot"
+msgstr "Բեռնման սեղան"
+
+msgid "Battery"
+msgstr "Բջջային"
+
+msgid "Fast charging"
+msgstr "Բջջայինի արագ լիցքավորում"
+
+msgid "Charging"
+msgstr "Բջջայինի լիցքավորում"
+
+msgid "Fully charged"
+msgstr "Էլեկտրաէներգիայի պաշար"
+
+msgid "Low battery"
+msgstr "Էլեկտրաէներգիայի պակաս"
+
+msgid "Running on battery"
+msgstr "Բջջայինի էներգիայի օգտագործում"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Անջատում` գերծանրաբեռնվածությունից խուսափելու համար"
+
+msgid "About {n} min remaining"
+msgstr "Մոտավորապես {n} րոպե մնացել է"
+
+msgid "Less than a minute remaining"
+msgstr "Ավելի քիչ քան մեկ րոպե"

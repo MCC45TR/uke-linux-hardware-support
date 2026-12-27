@@ -35,7 +35,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args().skip(1).collect();
     let mut cfg = Config::load();
     match args.first().map(String::as_str) {
-        Some("--version") if args.len() == 1 => println!("uke-splashctl 1.4.0"),
+        Some("--version") if args.len() == 1 => println!("uke-splashctl 1.4.1"),
         Some("show") if args.len() == 1 => print!("{}", cfg.encode()),
         Some("result") if args.len() == 1 => {
             let data = read("/run/uke-splash/preparation", 512)

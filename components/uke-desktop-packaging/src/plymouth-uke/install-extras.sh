@@ -11,6 +11,8 @@ source=$(dirname -- "$0")
 units=$1$2
 for catalog in "$source"/po/*.po; do
     lang=${catalog##*/}
+    # Reject missing, fuzzy or empty status messages before installing an MO.
+    msgcmp "$catalog" "$source/po/en_GB.po"
     destination=$1$3/${lang%.po}/LC_MESSAGES/uke-plymouth.mo
     install -d "$(dirname -- "$destination")"
     msgfmt --check --output-file="$destination" "$catalog"

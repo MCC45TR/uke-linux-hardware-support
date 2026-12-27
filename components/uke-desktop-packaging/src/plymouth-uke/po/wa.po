@@ -9,8 +9,8 @@
 # Pablo Saratxaga, 2007.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: wa\n"
 "Language: wa\n"
@@ -29,3 +29,129 @@ msgstr "Metaedje a djoû"
 
 msgid "Error"
 msgstr "Aroke"
+
+msgid "Shutting down"
+msgstr "Dji mousse foû do sistinme"
+
+msgid "Restarting"
+msgstr "Dji renonde li sistinme"
+
+msgid "Upgrading Fedora"
+msgstr "Mete a djoû Fedora"
+
+msgid "Updating firmware"
+msgstr "Dji met a djoû l 'firmware"
+
+msgid "Resetting the system"
+msgstr "Rimete li sistinme a zero"
+
+msgid "Installing updates"
+msgstr "Astalant des metaedjes a djoû"
+
+msgid "Preparing first start"
+msgstr "Dji prepare l 'prumî enondaedje"
+
+msgid "Checking the file system"
+msgstr "Dji verifeye li sistinme di fitchîs"
+
+msgid "Waiting for a service"
+msgstr "Dji ratinde on siervice sistinme"
+
+msgid "Entering maintenance mode"
+msgstr "Enondaedje do môde d 'astcheyance"
+
+msgid "Preparing the login screen"
+msgstr "Dji prepare li waitroûle d 'elodjaedje"
+
+msgid "Restarting to install updates"
+msgstr "Dji renonde po astaler les metaedjes a djoû"
+
+msgid "Preparing the new kernel"
+msgstr "Dji prepare li novea noyau"
+
+msgid "Writing the new boot image"
+msgstr "Sicrire ene novele imådje d' enondaedje"
+
+msgid "Verifying the boot image"
+msgstr "Dji verifeye l' imådje d' enondaedje"
+
+msgid "Starting the new kernel"
+msgstr "Enondaedje do novea noyau"
+
+msgid "Starting the previous version"
+msgstr "Enondaedje del modêye di dvant"
+
+msgid "Update complete"
+msgstr "Mete a djoû fini"
+
+msgid "Update failed"
+msgstr "Mete a djoû a fwait berwete"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pacaedjes mete a djoû. L 'aprume do noyau a fwait berwete."
+
+msgid "Update result unavailable"
+msgstr "Rizultat do metaedje a djoû nén disponibe"
+
+msgid "Restarting into recovery"
+msgstr "Dji renonde e môde rapexhaedje"
+
+msgid "Restarting into Fastboot"
+msgstr "Rienondaedje e môde Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Rienondaedje e môde fastbootd"
+
+msgid "Unlock disk"
+msgstr "Disclawer plake"
+
+msgid "Use the built-in screen"
+msgstr "Eployî li waitroûle integrêye"
+
+msgid "A service failed to start"
+msgstr "On siervice n 'a nén savou esse enondé"
+
+msgid "Waiting for the update result"
+msgstr "Dji ratinde li rizultat del metaedje a djoû"
+
+msgid "Keep power connected"
+msgstr "Wårder li tcherdjaedje raloyî"
+
+msgid "Do not switch off your device"
+msgstr "Ni distindoz nén vost éndjin"
+
+msgid "Target slot"
+msgstr "Sôre d 'enondaedje"
+
+msgid "Slot"
+msgstr "Eplaeçmint d 'enondaedje"
+
+msgid "Battery"
+msgstr "Batreye"
+
+msgid "Fast charging"
+msgstr "Radjouter batreye"
+
+msgid "Charging"
+msgstr "Batreye"
+
+msgid "Fully charged"
+msgstr "Batreye tot tcherdjeye"
+
+msgid "Low battery"
+msgstr "Batreye basse"
+
+msgid "Running on battery"
+msgstr "Eployî l' enerdjeye del batreye"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Distindaedje po n’ nén trop tchåfer"
+
+msgid "About {n} min remaining"
+msgstr "I dmeure {n} munutes"
+
+msgid "Less than a minute remaining"
+msgstr "I dmeure moens d 'ene munute"

@@ -6,8 +6,8 @@
 # SPDX-FileCopyrightText: 2023, 2024 Enol P.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ast\n"
 "Language: ast\n"
@@ -26,3 +26,129 @@ msgstr "Anovando"
 
 msgid "Error"
 msgstr "Error"
+
+msgid "Shutting down"
+msgstr "Apagando'l sistema"
+
+msgid "Restarting"
+msgstr "Reaniciando'l sistema"
+
+msgid "Upgrading Fedora"
+msgstr "Anovando Fedora"
+
+msgid "Updating firmware"
+msgstr "Anovando'l firmware"
+
+msgid "Resetting the system"
+msgstr "Reafitando'l sistema"
+
+msgid "Installing updates"
+msgstr "Instalando anovamientos"
+
+msgid "Preparing first start"
+msgstr "Preparando'l primer aniciu"
+
+msgid "Checking the file system"
+msgstr "Comprobando'l sistema de ficheros"
+
+msgid "Waiting for a service"
+msgstr "Esperando por un serviciu"
+
+msgid "Entering maintenance mode"
+msgstr "Entrando nel mou de caltenimientu"
+
+msgid "Preparing the login screen"
+msgstr "Preparando la pantalla d'aniciu de sesión"
+
+msgid "Restarting to install updates"
+msgstr "Reaniciando pa instalar anovamientos"
+
+msgid "Preparing the new kernel"
+msgstr "Preparando'l nucleu nuevu"
+
+msgid "Writing the new boot image"
+msgstr "Escribiendo la imaxe d'arranque nueva"
+
+msgid "Verifying the boot image"
+msgstr "Verificando la imaxe d'arranque"
+
+msgid "Starting the new kernel"
+msgstr "Aniciando'l nucleu nuevu"
+
+msgid "Starting the previous version"
+msgstr "Aniciando la versión anterior"
+
+msgid "Update complete"
+msgstr "Anovamientu completu"
+
+msgid "Update failed"
+msgstr "Falló l'anovamientu"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Anováronse los paquetes. Falló la preparación del nucleu."
+
+msgid "Update result unavailable"
+msgstr "El resultáu del anovamientu nun ta disponible"
+
+msgid "Restarting into recovery"
+msgstr "Reaniciando nel mou de recuperación"
+
+msgid "Restarting into Fastboot"
+msgstr "Reaniciando en Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Reaniciando en fastbootd"
+
+msgid "Unlock disk"
+msgstr "Desbloquiar el discu"
+
+msgid "Use the built-in screen"
+msgstr "Usa la pantalla integrada"
+
+msgid "A service failed to start"
+msgstr "Nun pudo aniciase un serviciu"
+
+msgid "Waiting for the update result"
+msgstr "Esperando pol resultáu del anovamientu"
+
+msgid "Keep power connected"
+msgstr "Caltén el cargador coneutáu"
+
+msgid "Do not switch off your device"
+msgstr "Nun apagues el preséu"
+
+msgid "Target slot"
+msgstr "Ranura de destín"
+
+msgid "Slot"
+msgstr "Ranura"
+
+msgid "Battery"
+msgstr "Batería"
+
+msgid "Fast charging"
+msgstr "Carga rápida"
+
+msgid "Charging"
+msgstr "Cargando"
+
+msgid "Fully charged"
+msgstr "Carga completa"
+
+msgid "Low battery"
+msgstr "Batería baxa"
+
+msgid "Running on battery"
+msgstr "Usando la batería"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Apagando pa evitar el sobrecalentamientu"
+
+msgid "About {n} min remaining"
+msgstr "Queden unos {n} min"
+
+msgid "Less than a minute remaining"
+msgstr "Queda menos d'un minutu"

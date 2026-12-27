@@ -14,8 +14,8 @@
 # Ravishankar Shrivastava, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: hi\n"
 "Language: hi\n"
@@ -34,3 +34,129 @@ msgstr "अद्यतन किया जा रहा है"
 
 msgid "Error"
 msgstr "त्रुटि"
+
+msgid "Shutting down"
+msgstr "तंत्र बन्द कर रहा है"
+
+msgid "Restarting"
+msgstr "तंत्र फिर से प्रारंभ कर रहा है"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora अद्यतन कर रहा है"
+
+msgid "Updating firmware"
+msgstr "फर्मवेयर अद्यतन कर रहा है"
+
+msgid "Resetting the system"
+msgstr "तंत्र रीसेट कर रहा है"
+
+msgid "Installing updates"
+msgstr "अद्यतन संस्थापित कर रहा है"
+
+msgid "Preparing first start"
+msgstr "प्रथम प्रारंभ तैयार किया जा रहा है"
+
+msgid "Checking the file system"
+msgstr "फ़ाइल सिस्टम जाँच रहा है"
+
+msgid "Waiting for a service"
+msgstr "तंत्र सेवा के लिए प्रतीक्षारत"
+
+msgid "Entering maintenance mode"
+msgstr "रखरखाव मोड में प्रवेश कर रहा है"
+
+msgid "Preparing the login screen"
+msgstr "लॉगइन स्क्रीन तैयार कर रहा है"
+
+msgid "Restarting to install updates"
+msgstr "अद्यतन संस्थापित करने के लिए फिर से प्रारंभ"
+
+msgid "Preparing the new kernel"
+msgstr "नया कर्नेल तैयार किया जा रहा है"
+
+msgid "Writing the new boot image"
+msgstr "नया बूट इमेज लिख रहा है"
+
+msgid "Verifying the boot image"
+msgstr "बूट इमेज सत्यापित कर रहा है"
+
+msgid "Starting the new kernel"
+msgstr "नया कर्नेल प्रारंभ किया जा रहा है"
+
+msgid "Starting the previous version"
+msgstr "पिछला संस्करण प्रारंभ कर रहा है"
+
+msgid "Update complete"
+msgstr "अद्यतन पूर्ण"
+
+msgid "Update failed"
+msgstr "अद्यतन असफल"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "पैकेज अद्यतन. कर्नेल तैयार करना असफल."
+
+msgid "Update result unavailable"
+msgstr "अद्यतन परिणाम उपलब्ध नहीं है"
+
+msgid "Restarting into recovery"
+msgstr "पुनर्प्राप्ति मोड में फिर से प्रारंभ करें"
+
+msgid "Restarting into Fastboot"
+msgstr "तंत्र फिर से प्रारंभ कर रहा है · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "तंत्र फिर से प्रारंभ कर रहा है · fastbootd"
+
+msgid "Unlock disk"
+msgstr "डिस्क ताला खोलें"
+
+msgid "Use the built-in screen"
+msgstr "अंतर्निर्मित स्क्रीन इस्तेमाल करें"
+
+msgid "A service failed to start"
+msgstr "एक सेवा प्रारंभ करने में असफल"
+
+msgid "Waiting for the update result"
+msgstr "अद्यतन परिणाम के लिए प्रतीक्षारत"
+
+msgid "Keep power connected"
+msgstr "चार्जर को कनेक्टेड रखें"
+
+msgid "Do not switch off your device"
+msgstr "अपने उपकरण को बंद नहीं करें"
+
+msgid "Target slot"
+msgstr "लक्ष्य बूट स्लॉट"
+
+msgid "Slot"
+msgstr "बूट स्लॉट"
+
+msgid "Battery"
+msgstr "बैटरी"
+
+msgid "Fast charging"
+msgstr "तेज बैटरी चार्जिंग"
+
+msgid "Charging"
+msgstr "बैटरी चार्जिंग"
+
+msgid "Fully charged"
+msgstr "बैटरी पूरी तरह चार्ज है"
+
+msgid "Low battery"
+msgstr "बैटरी कम है"
+
+msgid "Running on battery"
+msgstr "बैटरी पावर उपयोग में"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ओवरहीटिंग को रोकने के लिए बन्द कर रहा है"
+
+msgid "About {n} min remaining"
+msgstr "लगभग {n} मिनट शेष"
+
+msgid "Less than a minute remaining"
+msgstr "एक मिनट से कम बाकी"

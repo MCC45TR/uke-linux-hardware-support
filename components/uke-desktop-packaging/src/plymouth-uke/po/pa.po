@@ -17,8 +17,8 @@
 # SPDX-FileCopyrightText: 2009, 2011, 2020, 2022, 2023, 2024, 2025 A S Alam
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: pa\n"
 "Language: pa\n"
@@ -37,3 +37,129 @@ msgstr "ਅੱਪਡੇਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
 
 msgid "Error"
 msgstr "ਗਲਤੀ"
+
+msgid "Shutting down"
+msgstr "ਸਿਸਟਮ ਬੰਦ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Restarting"
+msgstr "ਸਿਸਟਮ ਮੁੜ ਚਾਲੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Upgrading Fedora"
+msgstr "ਫਿਡੋਰਾ ਅੱਪਗਰੇਡ"
+
+msgid "Updating firmware"
+msgstr "ਫਰਮਵੇਅਰ ਅੱਪਡੇਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Resetting the system"
+msgstr "ਸਿਸਟਮ ਮੁੜ- ਸੈੱਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Installing updates"
+msgstr "ਅੱਪਡੇਟ ਇੰਸਟਾਲ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Preparing first start"
+msgstr "ਪਹਿਲਾ ਸਟਾਰਟਅੱਪ ਤਿਆਰ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Checking the file system"
+msgstr "ਫਾਇਲ ਸਿਸਟਮ ਦੀ ਜਾਂਚ ਜਾਰੀ ਹੈ"
+
+msgid "Waiting for a service"
+msgstr "ਸਿਸਟਮ ਸਰਵਿਸ ਦੀ ਉਡੀਕ ਜਾਰੀ ਹੈ"
+
+msgid "Entering maintenance mode"
+msgstr "ਸੰਭਾਲ ਮੋਡ ਵਿੱਚ ਜਾ ਰਹੇ ਹੋ"
+
+msgid "Preparing the login screen"
+msgstr "ਲਾਗਇਨ ਸਕਰੀਨ ਤਿਆਰ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ"
+
+msgid "Restarting to install updates"
+msgstr "ਅੱਪਡੇਟ ਇੰਸਟਾਲ ਕਰਨ ਲਈ ਮੁੜ- ਚਾਲੂ"
+
+msgid "Preparing the new kernel"
+msgstr "ਨਵਾਂ ਕਰੈਸ਼ਲ ਤਿਆਰ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Writing the new boot image"
+msgstr "ਨਵਾਂ ਬੂਟ ਈਮੇਜ਼ ਲਿਖਿਆ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Verifying the boot image"
+msgstr "ਬੂਟ ਈਮੇਜ਼ ਜਾਂਚ ਜਾਰੀ ਹੈ"
+
+msgid "Starting the new kernel"
+msgstr "ਨਵਾਂ ਕਰੈਸ਼ਲ ਸ਼ੁਰੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Starting the previous version"
+msgstr "ਪਿਛਲਾ ਵਰਜਨ ਸ਼ੁਰੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Update complete"
+msgstr "ਅੱਪਡੇਟ ਪੂਰਾ"
+
+msgid "Update failed"
+msgstr "ਅੱਪਡੇਟ ਫੇਲ੍ਹ"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "ਪੈਕੇਜ ਅੱਪਡੇਟ ਕੀਤੇ ਗਏ ਹਨ । ਕਾਰਨਲ ਤਿਆਰੀ ਫੇਲ੍ਹ ਹੈ ।"
+
+msgid "Update result unavailable"
+msgstr "ਅੱਪਡੇਟ ਨਤੀਜਾ ਉਪਲੱਬਧ ਨਹੀਂ"
+
+msgid "Restarting into recovery"
+msgstr "ਮੁੜ- ਪ੍ਰਾਪਤ ਢੰਗ ਵਿੱਚ ਮੁੜ ਸ਼ੁਰੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "Restarting into Fastboot"
+msgstr "ਸਿਸਟਮ ਮੁੜ ਚਾਲੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "ਸਿਸਟਮ ਮੁੜ ਚਾਲੂ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ · fastbootd"
+
+msgid "Unlock disk"
+msgstr "ਡਿਸਕ ਅਣ- ਲਾਕ"
+
+msgid "Use the built-in screen"
+msgstr "ਇੰਬੈੱਡ ਸਕਰੀਨ ਵਰਤੋਂ"
+
+msgid "A service failed to start"
+msgstr "ਸਰਵਿਸ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਫੇਲ੍ਹ ਹੈ"
+
+msgid "Waiting for the update result"
+msgstr "ਅੱਪਡੇਟ ਨਤੀਜੇ ਦੀ ਉਡੀਕ ਜਾਰੀ ਹੈ"
+
+msgid "Keep power connected"
+msgstr "ਚਾਰਜਰ ਕੁਨੈਕਟਡ ਰੱਖੋ"
+
+msgid "Do not switch off your device"
+msgstr "ਆਪਣੇ ਜੰਤਰ ਨੂੰ ਬੰਦ ਨਾ ਕਰੋ"
+
+msgid "Target slot"
+msgstr "ਟਾਰਗੇਟ ਬੂਟ ਸਲਾਟ"
+
+msgid "Slot"
+msgstr "ਬੂਟ ਸਲਾਟ"
+
+msgid "Battery"
+msgstr "ਬੈਟਰੀ"
+
+msgid "Fast charging"
+msgstr "ਤੇਜ਼ ਬੈਟਰੀ ਚਾਰਜਿੰਗ"
+
+msgid "Charging"
+msgstr "ਬੈਟਰੀ ਚਾਰਜ ਹੋ ਰਹੀ ਹੈ"
+
+msgid "Fully charged"
+msgstr "ਬੈਟਰੀ ਪੂਰੀ ਚਾਰਜ ਹੈ"
+
+msgid "Low battery"
+msgstr "ਘੱਟ ਬੈਟਰੀ"
+
+msgid "Running on battery"
+msgstr "ਬੈਟਰੀ ਪਾਵਰ ਵਰਤੋਂ"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ਵੱਧ ਗਰਮੀ ਰੋਕਣ ਲਈ ਬੰਦ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ"
+
+msgid "About {n} min remaining"
+msgstr "ਲਗਭਗ {n} ਮਿੰਟ ਬਾਕੀ"
+
+msgid "Less than a minute remaining"
+msgstr "ਇੱਕ ਮਿੰਟ ਤੋਂ ਘੱਟ ਬਾਕੀ ਹੈ"

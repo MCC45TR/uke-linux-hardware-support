@@ -28,6 +28,7 @@ int main(int argc,char **argv){
     ply_pixel_buffer_t *pixels=ply_pixel_buffer_new(800,600);
     ply_pixel_display_t *d=ply_pixel_display_new((ply_renderer_t*)pixels,(ply_renderer_head_t*)pixels);
     ply_pixel_buffer_t *portrait=ply_pixel_buffer_new(480,640);
+    ply_pixel_buffer_set_device_scale(portrait,2);
     ply_pixel_display_t *d2=ply_pixel_display_new((ply_renderer_t*)portrait,(ply_renderer_head_t*)portrait);
     ply_event_loop_t *l=ply_event_loop_new();
     for(int mode=0;mode<PLY_BOOT_SPLASH_MODE_COUNT;mode++){
@@ -49,6 +50,13 @@ int main(int argc,char **argv){
         api->update_status(p,"uke-boot-failure:bad.service");
         api->display_password(p,"Unlock",8);
         api->add_pixel_display(p,d2);
+        // Check the lower logo on a scaled head, then repaint only that area.
+        // A logical clip accidentally applied twice drops the whole image.
+        ply_pixel_display_draw_area(d2,0,260,240,60);
+        uint32_t *scaled=ply_pixel_buffer_get_argb32_data(portrait);
+        unsigned visible=0;
+        for(int k=540*480;k<640*480;k++) visible+=(scaled[k]&0xffffff)!=0;
+        assert(visible>100);
         api->display_password(p,"Unlock",0);
         api->remove_pixel_display(p,d2);
         api->display_question(p,"Question","Answer");

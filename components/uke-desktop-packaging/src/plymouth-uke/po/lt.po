@@ -18,8 +18,8 @@
 # Tomas Straupis, 2011.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: lt\n"
 "Language: lt\n"
@@ -38,3 +38,129 @@ msgstr "Atnaujinama"
 
 msgid "Error"
 msgstr "Klaida"
+
+msgid "Shutting down"
+msgstr "Sistemos išjungimas"
+
+msgid "Restarting"
+msgstr "Sistemos paleidimas iš naujo"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora atnaujinimas"
+
+msgid "Updating firmware"
+msgstr "Firmware atnaujinimas"
+
+msgid "Resetting the system"
+msgstr "Sistemos nustatymas iš naujo"
+
+msgid "Installing updates"
+msgstr "Naujinių diegimas"
+
+msgid "Preparing first start"
+msgstr "Pirmojo paleidimo paruošimas"
+
+msgid "Checking the file system"
+msgstr "Failų sistemos tikrinimas"
+
+msgid "Waiting for a service"
+msgstr "Laukiama sistemos paslaugos"
+
+msgid "Entering maintenance mode"
+msgstr "Prisijungimas priežiūros režimu"
+
+msgid "Preparing the login screen"
+msgstr "Prisijungimo ekrano paruošimas"
+
+msgid "Restarting to install updates"
+msgstr "Paleidimas iš naujo, kad būtų įdiegti naujinimai"
+
+msgid "Preparing the new kernel"
+msgstr "Naujojo branduolio paruošimas"
+
+msgid "Writing the new boot image"
+msgstr "Naujo įkrovos atvaizdo rašymas"
+
+msgid "Verifying the boot image"
+msgstr "Įkrovos atvaizdžio tikrinimas"
+
+msgid "Starting the new kernel"
+msgstr "Naujojo branduolio paleidimas"
+
+msgid "Starting the previous version"
+msgstr "Ankstesnės versijos paleidimas"
+
+msgid "Update complete"
+msgstr "Atnaujinimas baigtas"
+
+msgid "Update failed"
+msgstr "Atnaujinti nepavyko"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketai atnaujinti. Branduolio paruošimas nepavyko."
+
+msgid "Update result unavailable"
+msgstr "Atnaujinimo rezultatas nepasiekiamas"
+
+msgid "Restarting into recovery"
+msgstr "Iš naujo paleiskite atkūrimo režimu"
+
+msgid "Restarting into Fastboot"
+msgstr "Paleidimas iš naujo Fastboot režimu"
+
+msgid "Restarting into fastbootd"
+msgstr "Paleidimas iš naujo fastbootd režimu"
+
+msgid "Unlock disk"
+msgstr "Atrakinti diską"
+
+msgid "Use the built-in screen"
+msgstr "Integruoto ekrano naudojimas"
+
+msgid "A service failed to start"
+msgstr "Nepavyko paleisti tarnybos"
+
+msgid "Waiting for the update result"
+msgstr "Laukiama atnaujinimo rezultato"
+
+msgid "Keep power connected"
+msgstr "Laikykite įkroviklį prijungtą"
+
+msgid "Do not switch off your device"
+msgstr "Neišjunkite įrenginio"
+
+msgid "Target slot"
+msgstr "Tikslinis įkrovos lizdas"
+
+msgid "Slot"
+msgstr "Įkrovos lizdas"
+
+msgid "Battery"
+msgstr "Akumuliatorius"
+
+msgid "Fast charging"
+msgstr "Greitas akumuliatoriaus įkrovimas"
+
+msgid "Charging"
+msgstr "Akumuliatoriaus įkrovimas"
+
+msgid "Fully charged"
+msgstr "Akumuliatorius visiškai įkrautas"
+
+msgid "Low battery"
+msgstr "Žemas baterijos lygis"
+
+msgid "Running on battery"
+msgstr "Akumuliatoriaus maitinimo naudojimas"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Išjungimas siekiant išvengti perkaitimo"
+
+msgid "About {n} min remaining"
+msgstr "Apie {n} minutes left"
+
+msgid "Less than a minute remaining"
+msgstr "Liko mažiau nei minutė"

@@ -22,8 +22,8 @@
 # Viesturs Zariņš, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: lv\n"
 "Language: lv\n"
@@ -42,3 +42,129 @@ msgstr "Atjaunina"
 
 msgid "Error"
 msgstr "Kļūda"
+
+msgid "Shutting down"
+msgstr "Sistēmas izslēgšana"
+
+msgid "Restarting"
+msgstr "Sistēmas restartēšana"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora jaunināšana"
+
+msgid "Updating firmware"
+msgstr "Atjaunināt programmaparatūru"
+
+msgid "Resetting the system"
+msgstr "Sistēmas atiestatīšana"
+
+msgid "Installing updates"
+msgstr "Atjauninājumu instalēšana"
+
+msgid "Preparing first start"
+msgstr "Pirmās palaišanas sagatavošana"
+
+msgid "Checking the file system"
+msgstr "Failu sistēmas pārbaude"
+
+msgid "Waiting for a service"
+msgstr "Gaida sistēmas pakalpojumu"
+
+msgid "Entering maintenance mode"
+msgstr "Pāreja uz uzturēšanas režīmu"
+
+msgid "Preparing the login screen"
+msgstr "Pieteikšanās ekrāna sagatavošana"
+
+msgid "Restarting to install updates"
+msgstr "Restartēšana, lai instalētu atjauninājumus"
+
+msgid "Preparing the new kernel"
+msgstr "Jaunā kodola sagatavošana"
+
+msgid "Writing the new boot image"
+msgstr "Jaunā sāknēšanas attēla rakstīšana"
+
+msgid "Verifying the boot image"
+msgstr "Boot attēla pārbaude"
+
+msgid "Starting the new kernel"
+msgstr "Jaunā kodola palaišana"
+
+msgid "Starting the previous version"
+msgstr "Iepriekšējās versijas palaišana"
+
+msgid "Update complete"
+msgstr "Atjaunināšana pabeigta"
+
+msgid "Update failed"
+msgstr "Atjaunināšana neizdevās"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Atjauninātas pakotnes. Kerneļa sagatavošana neizdevās."
+
+msgid "Update result unavailable"
+msgstr "Atjaunināšanas rezultāts nav pieejams"
+
+msgid "Restarting into recovery"
+msgstr "Restartēšana atkopšanas režīmā"
+
+msgid "Restarting into Fastboot"
+msgstr "Restartēšana Fastboot režīmā"
+
+msgid "Restarting into fastbootd"
+msgstr "Restartēšana fastbootd režīmā"
+
+msgid "Unlock disk"
+msgstr "Atbloķēt disku"
+
+msgid "Use the built-in screen"
+msgstr "Iebūvētā ekrāna izmantošana"
+
+msgid "A service failed to start"
+msgstr "Pakalpojums neizdevās startēt"
+
+msgid "Waiting for the update result"
+msgstr "Gaida atjaunināšanas rezultātu"
+
+msgid "Keep power connected"
+msgstr "Atstājiet lādētāju pievienotu"
+
+msgid "Do not switch off your device"
+msgstr "Neizslēdziet ierīci"
+
+msgid "Target slot"
+msgstr "Mērķa boot slots"
+
+msgid "Slot"
+msgstr "Ielādēšanas slots"
+
+msgid "Battery"
+msgstr "Akumulators"
+
+msgid "Fast charging"
+msgstr "Ātra akumulatora uzlāde"
+
+msgid "Charging"
+msgstr "Akumulatora uzlāde"
+
+msgid "Fully charged"
+msgstr "Pilnībā uzlādēts akumulators"
+
+msgid "Low battery"
+msgstr "Zems akumulatora līmenis"
+
+msgid "Running on battery"
+msgstr "Akumulatora enerģijas izmantošana"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Izslēgšana, lai novērstu pārkaršanu"
+
+msgid "About {n} min remaining"
+msgstr "Atlikušas aptuveni {n} minūtes"
+
+msgid "Less than a minute remaining"
+msgstr "Atlikusi mazāk nekā minūte"

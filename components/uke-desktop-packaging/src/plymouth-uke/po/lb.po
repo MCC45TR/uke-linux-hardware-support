@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: lb\n"
 "Language: lb\n"
@@ -22,3 +22,129 @@ msgstr "Gëtt aktualiséiert"
 
 msgid "Error"
 msgstr "Feeler"
+
+msgid "Shutting down"
+msgstr "De System gëtt ausgeschalt"
+
+msgid "Restarting"
+msgstr "De System gëtt nei gestart"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora gëtt aktualiséiert"
+
+msgid "Updating firmware"
+msgstr "D'Firmware gëtt aktualiséiert"
+
+msgid "Resetting the system"
+msgstr "De System gëtt zeréckgesat"
+
+msgid "Installing updates"
+msgstr "Aktualiséierunge ginn installéiert"
+
+msgid "Preparing first start"
+msgstr "Den éischte Start gëtt virbereet"
+
+msgid "Checking the file system"
+msgstr "De Fichiersystem gëtt iwwerpréift"
+
+msgid "Waiting for a service"
+msgstr "Waarden op e Systemdéngscht"
+
+msgid "Entering maintenance mode"
+msgstr "Ëmschalten an den Ënnerhaltsmodus"
+
+msgid "Preparing the login screen"
+msgstr "Den Umeldungsbildschierm gëtt virbereet"
+
+msgid "Restarting to install updates"
+msgstr "Neistart fir Aktualiséierungen z'installéieren"
+
+msgid "Preparing the new kernel"
+msgstr "Den neie Kernel gëtt virbereet"
+
+msgid "Writing the new boot image"
+msgstr "Dat neit Startbild gëtt geschriwwen"
+
+msgid "Verifying the boot image"
+msgstr "D'Startbild gëtt iwwerpréift"
+
+msgid "Starting the new kernel"
+msgstr "Den neie Kernel gëtt gestart"
+
+msgid "Starting the previous version"
+msgstr "Déi viregt Versioun gëtt gestart"
+
+msgid "Update complete"
+msgstr "Aktualiséierung ofgeschloss"
+
+msgid "Update failed"
+msgstr "Aktualiséierung feelgeschloen"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketer aktualiséiert. De Kernel konnt net virbereet ginn."
+
+msgid "Update result unavailable"
+msgstr "D'Resultat vun der Aktualiséierung ass net disponibel"
+
+msgid "Restarting into recovery"
+msgstr "Neistart am Erhuelungsmodus"
+
+msgid "Restarting into Fastboot"
+msgstr "Neistart am Fastboot-Modus"
+
+msgid "Restarting into fastbootd"
+msgstr "Neistart am fastbootd-Modus"
+
+msgid "Unlock disk"
+msgstr "Disk entspären"
+
+msgid "Use the built-in screen"
+msgstr "Benotzt den agebaute Bildschierm"
+
+msgid "A service failed to start"
+msgstr "En Déngscht konnt net gestart ginn"
+
+msgid "Waiting for the update result"
+msgstr "Waarden op d'Resultat vun der Aktualiséierung"
+
+msgid "Keep power connected"
+msgstr "Loosst de Ladegerät ugeschloss"
+
+msgid "Do not switch off your device"
+msgstr "Schalt Ären Apparat net aus"
+
+msgid "Target slot"
+msgstr "Zilslot"
+
+msgid "Slot"
+msgstr "Slot"
+
+msgid "Battery"
+msgstr "Batterie"
+
+msgid "Fast charging"
+msgstr "Schnelllueden"
+
+msgid "Charging"
+msgstr "Gëtt gelueden"
+
+msgid "Fully charged"
+msgstr "Voll gelueden"
+
+msgid "Low battery"
+msgstr "Batterie bal eidel"
+
+msgid "Running on battery"
+msgstr "Op Batterie"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Ausschalte fir Iwwerhëtzung ze vermeiden"
+
+msgid "About {n} min remaining"
+msgstr "Nach ongeféier {n} Min."
+
+msgid "Less than a minute remaining"
+msgstr "Nach manner wéi eng Minutt"

@@ -4,8 +4,8 @@
 # Børre Gaup, 2003, 2004, 2005, 2006, 2007.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: se\n"
 "Language: se\n"
@@ -24,3 +24,129 @@ msgstr "Ođasmahttimin"
 
 msgid "Error"
 msgstr "Meattáhus"
+
+msgid "Shutting down"
+msgstr "Jaddat vuogádaga"
+
+msgid "Restarting"
+msgstr "Álggaheamen vuogádaga ođđasit"
+
+msgid "Upgrading Fedora"
+msgstr "Ođasmahttimin Fedora"
+
+msgid "Updating firmware"
+msgstr "Ođasmahte stivrranprográmma"
+
+msgid "Resetting the system"
+msgstr "Máhcat vuogádaga"
+
+msgid "Installing updates"
+msgstr "Sajáiduhttimin ođasmahttin"
+
+msgid "Preparing first start"
+msgstr "Válbmemin vuosttáš álggaheami"
+
+msgid "Checking the file system"
+msgstr "Dárkkis fiilavuogádaga"
+
+msgid "Waiting for a service"
+msgstr "Vuordá vuogádatbálvalusa"
+
+msgid "Entering maintenance mode"
+msgstr "Manname fuolahusmodusii"
+
+msgid "Preparing the login screen"
+msgstr "Válbmemin sisačálihanšearbma"
+
+msgid "Restarting to install updates"
+msgstr "Álggaheamen ođđasit sajáiduhttit ođasmahttin"
+
+msgid "Preparing the new kernel"
+msgstr "Válbmemin ođđa olggoža"
+
+msgid "Writing the new boot image"
+msgstr "Čálit ođđa vuogádatgova"
+
+msgid "Verifying the boot image"
+msgstr "Dárkkis álgodivodusgova"
+
+msgid "Starting the new kernel"
+msgstr "Álggaheamen ođđa čoahku"
+
+msgid "Starting the previous version"
+msgstr "Álggaheamen ovddit veršuvnna"
+
+msgid "Update complete"
+msgstr "Ođasmahttin lea geargan"
+
+msgid "Update failed"
+msgstr "Ođasmahttin filtii"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Páhkat ođasmahttojuvvon. Čoahku álgodivodus filtii."
+
+msgid "Update result unavailable"
+msgstr "Ođasmahtebohtosat eai leat olamuttus"
+
+msgid "Restarting into recovery"
+msgstr "Álggaheamen ođđasit máhcanmodusii"
+
+msgid "Restarting into Fastboot"
+msgstr "Álggaheamen vuogádaga ođđasit · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Álggaheamen vuogádaga ođđasit · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Raba skearru lohkosa"
+
+msgid "Use the built-in screen"
+msgstr "Geavat sisahuksejuvvon šearbma"
+
+msgid "A service failed to start"
+msgstr "Bálvalus filtii álggahettiin"
+
+msgid "Waiting for the update result"
+msgstr "Vuordá ođasmahttinbohtosa"
+
+msgid "Keep power connected"
+msgstr "Doala láddena čatnon"
+
+msgid "Do not switch off your device"
+msgstr "Ale jaddat ovttadaga"
+
+msgid "Target slot"
+msgstr "Ulbmilvuorká"
+
+msgid "Slot"
+msgstr "Vuolggahanlokta"
+
+msgid "Battery"
+msgstr "Báhtter"
+
+msgid "Fast charging"
+msgstr "Jođánis báhtterlassáneapmi"
+
+msgid "Charging"
+msgstr "Láddejuvvo"
+
+msgid "Fully charged"
+msgstr "Olles báhtter"
+
+msgid "Low battery"
+msgstr "Báhtter lea measta guorus"
+
+msgid "Running on battery"
+msgstr "Geavaha batareija rávdnje"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Jaddá vai ii šatta menddo báhkka"
+
+msgid "About {n} min remaining"
+msgstr "Sullii {n} min báhcán"
+
+msgid "Less than a minute remaining"
+msgstr "Unnit go okta minuhta báhcán"

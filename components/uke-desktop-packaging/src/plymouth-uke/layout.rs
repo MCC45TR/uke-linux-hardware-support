@@ -62,6 +62,41 @@ pub fn density(
     }
     result
 }
+// SimpleDRM can report no dimensions during the handover to MSM. Match
+// the native O82 mode in either orientation, including integer scale rounding.
+// This is presentation geometry only. Never use it to route private prompts.
+pub fn splash_layout(
+    w: i32,
+    h: i32,
+    scale: i32,
+    drm: Option<(f64, f64, bool)>,
+    brand: i32,
+    aspect: f64,
+    large: bool,
+) -> Layout {
+    let native = (1..=4).contains(&scale)
+        && brand != 0
+        && !matches!(drm, Some((_, _, false)))
+        && w.max(h) == 3200 / scale
+        && w.min(h) == 2136 / scale;
+    if !native {
+        return layout(w, h, drm, aspect, large);
+    }
+    // panel-xiaomi-o82.c specifies 237 x 158 mm. Use the same physical
+    // pitch through rotation and connector discovery.
+    let pitch = 3200. / (237. * scale as f64);
+    let mut p = layout(w, h, Some((pitch, pitch, true)), aspect, large);
+    if brand == 1 {
+        // Exactly one source pixel per panel pixel. The padded canvas is
+        // divisible by every native integer scale, avoiding a second resize.
+        p.logo.w = 312 / scale;
+        p.logo.h = 96 / scale;
+        p.logo.x = (w - p.logo.w) / 2;
+        p.logo.y = h / 2 - 96 / scale;
+    }
+    p
+}
+
 pub fn layout(w: i32, h: i32, d: Option<(f64, f64, bool)>, aspect: f64, large: bool) -> Layout {
     let (x, y, _) = d.unwrap_or((96. / 25.4, 96. / 25.4, false));
     let fit = 1f64
@@ -136,4 +171,28 @@ fn scales() {
     assert!(density(3200, 2136, 1, false, &[panel, panel]).is_some());
     let p = layout(320, 200, None, 1., true);
     assert!(p.logo.x > 0 && p.logo.y > 0 && p.label_y < p.fedora.y)
+}
+
+#[test]
+fn poco_handover() {
+    for scale in 1..=4 {
+        for (w, h) in [(3200, 2136), (2136, 3200)] {
+            let rect = |drm| splash_layout(w / scale, h / scale, scale, drm, 1, 96. / 312., false);
+            let early = rect(None);
+            let native = rect(Some((
+                3200. / 237. / scale as f64,
+                2136. / 158. / scale as f64,
+                true,
+            )));
+            assert_eq!(early.logo, native.logo);
+            assert_eq!(early.bar, native.bar);
+            assert_eq!((native.logo.w * scale, native.logo.h * scale), (312, 96));
+            assert!((native.logo.y * scale + 96 - h / 2).abs() <= 1);
+            assert_ne!(rect(Some((1., 1., false))).logo, native.logo);
+        }
+    }
+    assert_eq!(
+        splash_layout(3200, 2136, 1, None, 0, 1., false).logo,
+        layout(3200, 2136, None, 1., false).logo
+    );
 }

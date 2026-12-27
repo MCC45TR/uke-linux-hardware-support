@@ -9,8 +9,8 @@
 # giovanni, 2026.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ia\n"
 "Language: ia\n"
@@ -29,3 +29,129 @@ msgstr "Actualisante"
 
 msgid "Error"
 msgstr "Error"
+
+msgid "Shutting down"
+msgstr "Arresto del systema"
+
+msgid "Restarting"
+msgstr "Reinitio del systema"
+
+msgid "Upgrading Fedora"
+msgstr "Actualisation de Fedora"
+
+msgid "Updating firmware"
+msgstr "Actualisation del firmware"
+
+msgid "Resetting the system"
+msgstr "Reinitialisation del systema"
+
+msgid "Installing updates"
+msgstr "Installation de actualisationes"
+
+msgid "Preparing first start"
+msgstr "Preparation del prime initio"
+
+msgid "Checking the file system"
+msgstr "Verification del systema de files"
+
+msgid "Waiting for a service"
+msgstr "Attendente un servicio"
+
+msgid "Entering maintenance mode"
+msgstr "Entrada in modo de mantenentia"
+
+msgid "Preparing the login screen"
+msgstr "Preparation del schermo de apertura de session"
+
+msgid "Restarting to install updates"
+msgstr "Reinitio pro installar actualisationes"
+
+msgid "Preparing the new kernel"
+msgstr "Preparation del nove nucleo"
+
+msgid "Writing the new boot image"
+msgstr "Scriptura del nove imagine de initio"
+
+msgid "Verifying the boot image"
+msgstr "Verification del imagine de initio"
+
+msgid "Starting the new kernel"
+msgstr "Start del nove nucleo"
+
+msgid "Starting the previous version"
+msgstr "Start del version precedente"
+
+msgid "Update complete"
+msgstr "Actualisation completate"
+
+msgid "Update failed"
+msgstr "Actualisation fallite"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pacchettos actualisate. Preparation del nucleo fallite."
+
+msgid "Update result unavailable"
+msgstr "Resultato del actualisation indisponibile"
+
+msgid "Restarting into recovery"
+msgstr "Reinitio in modo de recuperation"
+
+msgid "Restarting into Fastboot"
+msgstr "Reinitio in Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Reinitio in fastbootd"
+
+msgid "Unlock disk"
+msgstr "Disblocar le disco"
+
+msgid "Use the built-in screen"
+msgstr "Usa le schermo integrate"
+
+msgid "A service failed to start"
+msgstr "Un servicio non poteva initiar se"
+
+msgid "Waiting for the update result"
+msgstr "Attendente le resultato del actualisation"
+
+msgid "Keep power connected"
+msgstr "Mantene le cargator connectite"
+
+msgid "Do not switch off your device"
+msgstr "Non extingue tu dispositivo"
+
+msgid "Target slot"
+msgstr "Position de destination"
+
+msgid "Slot"
+msgstr "Position"
+
+msgid "Battery"
+msgstr "Batteria"
+
+msgid "Fast charging"
+msgstr "Carga rapide"
+
+msgid "Charging"
+msgstr "Cargamento"
+
+msgid "Fully charged"
+msgstr "Carga complete"
+
+msgid "Low battery"
+msgstr "Batteria basse"
+
+msgid "Running on battery"
+msgstr "Alimentate per batteria"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Arresto pro evitar le supercalefaction"
+
+msgid "About {n} min remaining"
+msgstr "Remane circa {n} min"
+
+msgid "Less than a minute remaining"
+msgstr "Remane minus de un minuta"

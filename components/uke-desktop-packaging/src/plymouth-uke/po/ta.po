@@ -12,8 +12,8 @@
 # SPDX-FileCopyrightText: 2021, 2022, 2023, 2025 Kishore G
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ta\n"
 "Language: ta\n"
@@ -32,3 +32,129 @@ msgstr "புதுப்பிக்கப்படுகிறது"
 
 msgid "Error"
 msgstr "சிக்கல்"
+
+msgid "Shutting down"
+msgstr "கணினியை நிறுத்துகிறது"
+
+msgid "Restarting"
+msgstr "கணினியை மீண்டும் துவக்குகிறது"
+
+msgid "Upgrading Fedora"
+msgstr "பெடோரா மேம்படுத்தப்படுகிறது"
+
+msgid "Updating firmware"
+msgstr "மென்பொருளை புதுப்பித்தல்"
+
+msgid "Resetting the system"
+msgstr "கணினியை மீட்டமை"
+
+msgid "Installing updates"
+msgstr "புதுப்பிப்புகள் நிறுவப்படுகின்றன"
+
+msgid "Preparing first start"
+msgstr "முதல் துவக்கத்திற்கான தயாரிப்பு"
+
+msgid "Checking the file system"
+msgstr "கோப்பு அமைப்பு சரிபார்க்கப்படுகிறது"
+
+msgid "Waiting for a service"
+msgstr "கணினி சேவைக்காக காத்திருக்கிறது"
+
+msgid "Entering maintenance mode"
+msgstr "பராமரிப்பு முறையில் நுழைகிறது"
+
+msgid "Preparing the login screen"
+msgstr "புகுபதிகை திரையை தயார்படுத்துகிறது"
+
+msgid "Restarting to install updates"
+msgstr "புதுப்பிப்புகளை நிறுவ மீண்டும் துவக்கப்படுகிறது"
+
+msgid "Preparing the new kernel"
+msgstr "புதிய உட்கருவை தயார் செய்கிறது"
+
+msgid "Writing the new boot image"
+msgstr "புதிய துவக்க பிம்பத்தை எழுதுக"
+
+msgid "Verifying the boot image"
+msgstr "துவக்க பிம்பத்தை சரிபார்க்கிறது"
+
+msgid "Starting the new kernel"
+msgstr "புதிய உட்கருவை துவக்குகிறது"
+
+msgid "Starting the previous version"
+msgstr "முந்தைய பதிப்பைத் துவக்குகிறது"
+
+msgid "Update complete"
+msgstr "புதுப்பித்தல் முடிந்தது"
+
+msgid "Update failed"
+msgstr "புதுப்பித்தல் தோல்வியடைந்தது"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "தொகுப்புகள் புதுப்பிக்கப்பட்டன. கர்னல் தயாரிப்பு தோல்வியடைந்தது."
+
+msgid "Update result unavailable"
+msgstr "புதுப்பிப்பு முடிவு கிடைக்கவில்லை"
+
+msgid "Restarting into recovery"
+msgstr "மீட்டெடுப்பு முறையில் மீண்டும் துவக்குகிறது"
+
+msgid "Restarting into Fastboot"
+msgstr "கணினியை மீண்டும் துவக்குகிறது · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "கணினியை மீண்டும் துவக்குகிறது · fastbootd"
+
+msgid "Unlock disk"
+msgstr "வட்டை திற"
+
+msgid "Use the built-in screen"
+msgstr "உள்ளமைந்த திரையைப் பயன்படுத்து"
+
+msgid "A service failed to start"
+msgstr "ஒரு சேவை துவக்க முடியவில்லை"
+
+msgid "Waiting for the update result"
+msgstr "புதுப்பித்தல் முடிவுக்காக காத்திருக்கிறது"
+
+msgid "Keep power connected"
+msgstr "சார்ஜரை இணைக்கப்பட்டு வைத்திருக்கவும்"
+
+msgid "Do not switch off your device"
+msgstr "உங்கள் சாதனத்தை மூட வேண்டாம்"
+
+msgid "Target slot"
+msgstr "இலக்கு துவக்க இடம்"
+
+msgid "Slot"
+msgstr "துவக்க இடம்"
+
+msgid "Battery"
+msgstr "மின்கலம்"
+
+msgid "Fast charging"
+msgstr "வேகமான மின்கல சார்ஜிங்"
+
+msgid "Charging"
+msgstr "மின்கலம் சார்ஜ் செய்யப்படுகிறது"
+
+msgid "Fully charged"
+msgstr "பேட்டரி முழுமையாக சார்ஜ் செய்யப்பட்டுள்ளது"
+
+msgid "Low battery"
+msgstr "மின்சக்தி குறைவு"
+
+msgid "Running on battery"
+msgstr "மின்கல சக்தியை பயன்படுத்து"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "அதிக வெப்பத்தைத் தடுக்க நிறுத்தப்படுகிறது"
+
+msgid "About {n} min remaining"
+msgstr "சுமார் {n} நிமிடங்கள் மீதமுள்ளது"
+
+msgid "Less than a minute remaining"
+msgstr "ஒரு நிமிடத்திற்கு குறைவாகவே உள்ளது"

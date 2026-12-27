@@ -10,8 +10,8 @@
 #  ലക്ഷ്മി സുനില്‍, 2019.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ml\n"
 "Language: ml\n"
@@ -30,3 +30,129 @@ msgstr "പുതുക്കുന്നു"
 
 msgid "Error"
 msgstr "പിശകു്"
+
+msgid "Shutting down"
+msgstr "സിസ്റ്റം അടച്ചു പൂട്ടുന്നു"
+
+msgid "Restarting"
+msgstr "സിസ്റ്റം പുനരാരംഭിക്കുന്നു"
+
+msgid "Upgrading Fedora"
+msgstr "ഫെഡോറ പരിഷ്കരിക്കുന്നു"
+
+msgid "Updating firmware"
+msgstr "ഫാര്‍മ്വെയര്‍ പരിഷ്കരിക്കുന്നു"
+
+msgid "Resetting the system"
+msgstr "സിസ്റ്റം പുനഃസ്ഥാപിക്കുന്നു"
+
+msgid "Installing updates"
+msgstr "പുതുക്കലുകള്‍ ഇന്‍സ്റ്റോള്‍ ചെയ്യുന്നു"
+
+msgid "Preparing first start"
+msgstr "ആദ്യത്തെ ബൂട്ട് തയ്യാറാക്കുന്നു"
+
+msgid "Checking the file system"
+msgstr "ഫയല്‍ സിസ്റ്റം പരിശോധിക്കുന്നു"
+
+msgid "Waiting for a service"
+msgstr "സിസ്റ്റം സേവനത്തിനായി കാത്തിരിയ്ക്കുന്നു"
+
+msgid "Entering maintenance mode"
+msgstr "പരിപാലന രീതിയില്‍ പ്രവേശിക്കുന്നു"
+
+msgid "Preparing the login screen"
+msgstr "ലോഗിന്‍ സ്ക്രീന്‍ തയ്യാറാക്കുന്നു"
+
+msgid "Restarting to install updates"
+msgstr "പുതുക്കലുകള്‍ ഇന്‍സ്റ്റോള്‍ ചെയ്യാന്‍ വീണ്ടും തുടങ്ങുന്നു"
+
+msgid "Preparing the new kernel"
+msgstr "പുതിയ കെര്‍ണല്‍ തയ്യാറാക്കുന്നു"
+
+msgid "Writing the new boot image"
+msgstr "പുതിയ ബൂട്ട് ഇമേജ് എഴുതുന്നു"
+
+msgid "Verifying the boot image"
+msgstr "ബൂട്ട് ഇമേജ് പരിശോധിക്കുന്നു"
+
+msgid "Starting the new kernel"
+msgstr "പുതിയ കെര്‍ണല്‍ തുടങ്ങുന്നു"
+
+msgid "Starting the previous version"
+msgstr "മുമ്പത്തെ പതിപ്പ് തുടങ്ങുന്നു"
+
+msgid "Update complete"
+msgstr "പുതുക്കല്‍ പൂര്‍ത്തിയായിരിക്കുന്നു"
+
+msgid "Update failed"
+msgstr "പുതുക്കല്‍ പരാജയപ്പെട്ടു"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "പാക്കേജുകള്‍ പരിഷ്കരിച്ചു. കെര്‍ണല്‍ തയ്യാറാക്കല്‍ പരാജയപ്പെട്ടു."
+
+msgid "Update result unavailable"
+msgstr "പുതുക്കല്‍ ഫലം ലഭ്യമല്ല"
+
+msgid "Restarting into recovery"
+msgstr "വീണ്ടെടുക്കല്‍ രീതിയില്‍ വീണ്ടും തുടങ്ങുന്നു"
+
+msgid "Restarting into Fastboot"
+msgstr "സിസ്റ്റം പുനരാരംഭിക്കുന്നു · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "സിസ്റ്റം പുനരാരംഭിക്കുന്നു · fastbootd"
+
+msgid "Unlock disk"
+msgstr "ഡിസ്ക് തുറക്കുക"
+
+msgid "Use the built-in screen"
+msgstr "ഇന്റഗ്രേറ്റഡ് സ്ക്രീന്‍ ഉപയോഗിക്കുക"
+
+msgid "A service failed to start"
+msgstr "ഒരു സേവനം ആരംഭിക്കുന്നതില്‍ പരാജയം"
+
+msgid "Waiting for the update result"
+msgstr "പുതുക്കലിന്റെ ഫലത്തിനായി കാത്തിരിക്കുന്നു"
+
+msgid "Keep power connected"
+msgstr "ചാര്‍ജര്‍ കണക്ട് ചെയ്ത് വയ്ക്കുക"
+
+msgid "Do not switch off your device"
+msgstr "നിങ്ങളുടെ ഉപകരണം ഓഫ് ചെയ്യരുത്"
+
+msgid "Target slot"
+msgstr "ലക്ഷ്യ ബൂട്ട് സ്ലോട്ട്"
+
+msgid "Slot"
+msgstr "ബൂട്ട് സ്ലോട്ട്"
+
+msgid "Battery"
+msgstr "ബാറ്ററി"
+
+msgid "Fast charging"
+msgstr "ബാറ്ററി വേഗത്തില്‍ ചാര്‍ജ് ചെയ്യുന്നു"
+
+msgid "Charging"
+msgstr "ബാറ്ററി ചാര്‍ജ്ജ് ചെയ്യുന്നു"
+
+msgid "Fully charged"
+msgstr "ബാറ്ററി പൂര്‍ണ്ണമായും ചാര്‍ജ്ജ് ചെയ്തിരിക്കുന്നു"
+
+msgid "Low battery"
+msgstr "ബാറ്ററി കുറവാണു്"
+
+msgid "Running on battery"
+msgstr "ബാറ്ററി വൈദ്യുതി ഉപയോഗിക്കുന്നു"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "അതിവേഗം ചൂടാകുന്നത് തടയാന്‍ അടച്ചുപൂട്ടുന്നു"
+
+msgid "About {n} min remaining"
+msgstr "ഏകദേശം {n} മിനിറ്റ് ബാക്കിയുണ്ട്"
+
+msgid "Less than a minute remaining"
+msgstr "ഒരു മിനിറ്റിനു് താഴെ ബാക്കിയുണ്ട്"

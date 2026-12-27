@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: af\n"
 "Language: af\n"
@@ -22,3 +22,129 @@ msgstr "Word tans bygewerk"
 
 msgid "Error"
 msgstr "Fout"
+
+msgid "Shutting down"
+msgstr "Skakel tans die stelsel af"
+
+msgid "Restarting"
+msgstr "Herbegin die stelsel"
+
+msgid "Upgrading Fedora"
+msgstr "Opgradeer Fedora"
+
+msgid "Updating firmware"
+msgstr "Dateer die firmware op"
+
+msgid "Resetting the system"
+msgstr "Herstel die stelsel"
+
+msgid "Installing updates"
+msgstr "Installeer opdaterings"
+
+msgid "Preparing first start"
+msgstr "Voorbereiding van die eerste selflaai"
+
+msgid "Checking the file system"
+msgstr "Toets tans die lêerstelsel"
+
+msgid "Waiting for a service"
+msgstr "Wag tans vir 'n stelseldiens"
+
+msgid "Entering maintenance mode"
+msgstr "Gaan onderhoudmodus binne"
+
+msgid "Preparing the login screen"
+msgstr "Berei tans die aanmeldskerm voor"
+
+msgid "Restarting to install updates"
+msgstr "Herbegin om opdaterings te installeer"
+
+msgid "Preparing the new kernel"
+msgstr "Voorbereiding van die nuwe kernel"
+
+msgid "Writing the new boot image"
+msgstr "Skryf die nuwe laaibeeld"
+
+msgid "Verifying the boot image"
+msgstr "Verifieer tans die laaibeeld"
+
+msgid "Starting the new kernel"
+msgstr "Begin die nuwe kernel"
+
+msgid "Starting the previous version"
+msgstr "Begin die vorige weergawe"
+
+msgid "Update complete"
+msgstr "Opdatering voltooi"
+
+msgid "Update failed"
+msgstr "Opdatering het misluk"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakkette opgedateer. Kernelvoorbereiding het gefaal."
+
+msgid "Update result unavailable"
+msgstr "Opdateer resultaat nie beskikbaar nie"
+
+msgid "Restarting into recovery"
+msgstr "Herbegin in herstelmodus"
+
+msgid "Restarting into Fastboot"
+msgstr "Herbegin in Fastboot modus"
+
+msgid "Restarting into fastbootd"
+msgstr "Herbegin in fastbootd modus"
+
+msgid "Unlock disk"
+msgstr "Ontsluit skyf"
+
+msgid "Use the built-in screen"
+msgstr "Gebruik die ingeboude skerm"
+
+msgid "A service failed to start"
+msgstr "'n Diens het gefaal om te begin"
+
+msgid "Waiting for the update result"
+msgstr "Wag tans vir die opdateringsresultaat"
+
+msgid "Keep power connected"
+msgstr "Hou die laaier aangeskakel"
+
+msgid "Do not switch off your device"
+msgstr "Moet nie jou toestel afskakel nie"
+
+msgid "Target slot"
+msgstr "Teikengleuf"
+
+msgid "Slot"
+msgstr "Gleuf"
+
+msgid "Battery"
+msgstr "Batterie"
+
+msgid "Fast charging"
+msgstr "Vinnige battery laai"
+
+msgid "Charging"
+msgstr "Laai tans"
+
+msgid "Fully charged"
+msgstr "Batterie volledig gelaai"
+
+msgid "Low battery"
+msgstr "Lae battery"
+
+msgid "Running on battery"
+msgstr "Gebruik batterykrag"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Skakel af om oorverhitting te voorkom"
+
+msgid "About {n} min remaining"
+msgstr "Ongeveer {n} minute oor"
+
+msgid "Less than a minute remaining"
+msgstr "Minder as 'n minuut oor"

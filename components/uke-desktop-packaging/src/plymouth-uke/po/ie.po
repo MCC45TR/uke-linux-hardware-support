@@ -4,8 +4,8 @@
 # SPDX-FileCopyrightText: 2024 OIS
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ie\n"
 "Language: ie\n"
@@ -24,3 +24,129 @@ msgstr "Actualisant"
 
 msgid "Error"
 msgstr "Errore"
+
+msgid "Shutting down"
+msgstr "Extinction del sistema"
+
+msgid "Restarting"
+msgstr "Reinicialisation del sistema"
+
+msgid "Upgrading Fedora"
+msgstr "Actualisation de Fedora"
+
+msgid "Updating firmware"
+msgstr "Actualisation del firmware"
+
+msgid "Resetting the system"
+msgstr "Restitution del sistema"
+
+msgid "Installing updates"
+msgstr "Installation de actualisationes"
+
+msgid "Preparing first start"
+msgstr "Preparation del unesim comensa"
+
+msgid "Checking the file system"
+msgstr "Verification del sistema de files"
+
+msgid "Waiting for a service"
+msgstr "Atendente un servicie"
+
+msgid "Entering maintenance mode"
+msgstr "Intrada in li mode de mantenentie"
+
+msgid "Preparing the login screen"
+msgstr "Preparation del ecran de inregistration"
+
+msgid "Restarting to install updates"
+msgstr "Reinicialisation por installar actualisationes"
+
+msgid "Preparing the new kernel"
+msgstr "Preparation del nov nucleo"
+
+msgid "Writing the new boot image"
+msgstr "Scrition del nov image de comensa"
+
+msgid "Verifying the boot image"
+msgstr "Verification del image de comensa"
+
+msgid "Starting the new kernel"
+msgstr "Start del nov nucleo"
+
+msgid "Starting the previous version"
+msgstr "Start del precedent version"
+
+msgid "Update complete"
+msgstr "Actualisation completat"
+
+msgid "Update failed"
+msgstr "Actualisation ne successat"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paccages actualisat. Preparation del nucleo ne successat."
+
+msgid "Update result unavailable"
+msgstr "Resultate del actualisation índisponibil"
+
+msgid "Restarting into recovery"
+msgstr "Reinicialisation in mode de recuperation"
+
+msgid "Restarting into Fastboot"
+msgstr "Reinicialisation in Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Reinicialisation in fastbootd"
+
+msgid "Unlock disk"
+msgstr "Desblocar li disco"
+
+msgid "Use the built-in screen"
+msgstr "Usa li integrat ecran"
+
+msgid "A service failed to start"
+msgstr "Un servicie ne posset startar"
+
+msgid "Waiting for the update result"
+msgstr "Atendente li resultate del actualisation"
+
+msgid "Keep power connected"
+msgstr "Mantene li cargator conexet"
+
+msgid "Do not switch off your device"
+msgstr "Ne extinte vor aparate"
+
+msgid "Target slot"
+msgstr "Position de destination"
+
+msgid "Slot"
+msgstr "Position"
+
+msgid "Battery"
+msgstr "Batterie"
+
+msgid "Fast charging"
+msgstr "Rapid carga"
+
+msgid "Charging"
+msgstr "Cargante"
+
+msgid "Fully charged"
+msgstr "Completmen cargat"
+
+msgid "Low battery"
+msgstr "Debil batterie"
+
+msgid "Running on battery"
+msgstr "Alimentat per batterie"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Extinction por evitar excessiv calore"
+
+msgid "About {n} min remaining"
+msgstr "Resta circa {n} min"
+
+msgid "Less than a minute remaining"
+msgstr "Resta minu quam un minute"

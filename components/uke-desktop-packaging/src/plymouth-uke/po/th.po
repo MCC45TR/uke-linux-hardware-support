@@ -13,8 +13,8 @@
 # SPDX-FileCopyrightText: 2025 Pongsakorn S.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: th\n"
 "Language: th\n"
@@ -33,3 +33,129 @@ msgstr "กำลังปรับปรุง"
 
 msgid "Error"
 msgstr "ผิดพลาด"
+
+msgid "Shutting down"
+msgstr "กำลังปิดระบบ"
+
+msgid "Restarting"
+msgstr "กำลังเริ่มระบบใหม่"
+
+msgid "Upgrading Fedora"
+msgstr "กำลังอัพเกรด Fedora"
+
+msgid "Updating firmware"
+msgstr "กำลังปรับปรุงฟาร์มแวร์"
+
+msgid "Resetting the system"
+msgstr "กำลังตั้งค่าระบบใหม่"
+
+msgid "Installing updates"
+msgstr "กำลังติดตั้งการอัปเดต"
+
+msgid "Preparing first start"
+msgstr "กำลังเตรียมการเริ่มการทำงานครั้งแรก"
+
+msgid "Checking the file system"
+msgstr "กำลังตรวจสอบระบบแฟ้ม"
+
+msgid "Waiting for a service"
+msgstr "กำลังรอบริการของระบบ"
+
+msgid "Entering maintenance mode"
+msgstr "กำลังเข้าสู่โหมดการดูแลรักษา"
+
+msgid "Preparing the login screen"
+msgstr "กำลังเตรียมหน้าจอล็อกอิน"
+
+msgid "Restarting to install updates"
+msgstr "กำลังเริ่มใหม่เพื่อติดตั้งการปรับปรุง"
+
+msgid "Preparing the new kernel"
+msgstr "กำลังเตรียมเคอร์เนลใหม่"
+
+msgid "Writing the new boot image"
+msgstr "เขียนอิมเมจบูตใหม่"
+
+msgid "Verifying the boot image"
+msgstr "กำลังตรวจสอบอิมเมจบูต"
+
+msgid "Starting the new kernel"
+msgstr "กำลังเริ่มการทำงานของเคอร์เนลใหม่"
+
+msgid "Starting the previous version"
+msgstr "กำลังเริ่มต้นรุ่นก่อนหน้านี้"
+
+msgid "Update complete"
+msgstr "ปรับปรุงแล้ว"
+
+msgid "Update failed"
+msgstr "การปรับปรุงล้มเหลว"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "ปรับปรุงแพกเกจแล้ว การเตรียมเคอร์เนลล้มเหลว"
+
+msgid "Update result unavailable"
+msgstr "ไม่มีผลการอัปเดต"
+
+msgid "Restarting into recovery"
+msgstr "กำลังเริ่มใหม่ในโหมดฟื้นฟูข้อมูล"
+
+msgid "Restarting into Fastboot"
+msgstr "เริ่มการทำงานใหม่ในโหมด Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "เริ่มการทำงานใหม่ในโหมด fastbootd"
+
+msgid "Unlock disk"
+msgstr "เปิดล็อคดิสก์"
+
+msgid "Use the built-in screen"
+msgstr "ใช้จอภาพที่ติดตั้งไว้"
+
+msgid "A service failed to start"
+msgstr "ล้มเหลวในการเริ่มการทำงานบริการ"
+
+msgid "Waiting for the update result"
+msgstr "กำลังรอผลการปรับปรุง"
+
+msgid "Keep power connected"
+msgstr "เสียบที่ชาร์จไว้"
+
+msgid "Do not switch off your device"
+msgstr "อย่าปิดเครื่องของคุณ"
+
+msgid "Target slot"
+msgstr "ช่องบูตเป้าหมาย"
+
+msgid "Slot"
+msgstr "ช่องบูต"
+
+msgid "Battery"
+msgstr "แบตเตอรี่"
+
+msgid "Fast charging"
+msgstr "ชาร์จแบตเตอรี่เร็ว"
+
+msgid "Charging"
+msgstr "กำลังชาร์จแบตเตอรี่"
+
+msgid "Fully charged"
+msgstr "แบตเตอรี่ชาร์จเต็ม"
+
+msgid "Low battery"
+msgstr "แบตเตอรี่ต่ำ"
+
+msgid "Running on battery"
+msgstr "กำลังใช้พลังงานแบตเตอรี่"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ปิดเครื่องเพื่อป้องกันความร้อนเกินไป"
+
+msgid "About {n} min remaining"
+msgstr "เหลือเวลาอีก {n} นาที"
+
+msgid "Less than a minute remaining"
+msgstr "เหลือเวลาไม่ถึงนาที"

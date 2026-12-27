@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: zh_CN\n"
 "Language: zh_CN\n"
@@ -22,3 +22,129 @@ msgstr "正在更新"
 
 msgid "Error"
 msgstr "错误"
+
+msgid "Shutting down"
+msgstr "关闭系统"
+
+msgid "Restarting"
+msgstr "重新启动系统"
+
+msgid "Upgrading Fedora"
+msgstr "升级 Fedora"
+
+msgid "Updating firmware"
+msgstr "更新固件"
+
+msgid "Resetting the system"
+msgstr "重置系统"
+
+msgid "Installing updates"
+msgstr "安装更新"
+
+msgid "Preparing first start"
+msgstr "准备第一次启动"
+
+msgid "Checking the file system"
+msgstr "检查文件系统"
+
+msgid "Waiting for a service"
+msgstr "等待系统服务"
+
+msgid "Entering maintenance mode"
+msgstr "进入维护模式"
+
+msgid "Preparing the login screen"
+msgstr "准备登录屏幕"
+
+msgid "Restarting to install updates"
+msgstr "重新启动以安装更新"
+
+msgid "Preparing the new kernel"
+msgstr "准备新内核"
+
+msgid "Writing the new boot image"
+msgstr "写入新的引导映像"
+
+msgid "Verifying the boot image"
+msgstr "验证引导映像"
+
+msgid "Starting the new kernel"
+msgstr "启动新内核"
+
+msgid "Starting the previous version"
+msgstr "启动以前的版本"
+
+msgid "Update complete"
+msgstr "更新完成"
+
+msgid "Update failed"
+msgstr "更新失败"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "软件包更新。 内核准备失败。"
+
+msgid "Update result unavailable"
+msgstr "更新结果不可用"
+
+msgid "Restarting into recovery"
+msgstr "在恢复模式下重新启动"
+
+msgid "Restarting into Fastboot"
+msgstr "在 Fastboot 模式下重新启动"
+
+msgid "Restarting into fastbootd"
+msgstr "在 fastbootd 模式下重新启动"
+
+msgid "Unlock disk"
+msgstr "解锁磁盘"
+
+msgid "Use the built-in screen"
+msgstr "使用内置屏幕"
+
+msgid "A service failed to start"
+msgstr "服务无法启动"
+
+msgid "Waiting for the update result"
+msgstr "等待更新结果"
+
+msgid "Keep power connected"
+msgstr "保持充电器连接"
+
+msgid "Do not switch off your device"
+msgstr "不要关闭设备"
+
+msgid "Target slot"
+msgstr "目标引导插槽"
+
+msgid "Slot"
+msgstr "引导插槽"
+
+msgid "Battery"
+msgstr "電池"
+
+msgid "Fast charging"
+msgstr "快速电池充电"
+
+msgid "Charging"
+msgstr "电池充电"
+
+msgid "Fully charged"
+msgstr "电池充满电"
+
+msgid "Low battery"
+msgstr "电池电量低"
+
+msgid "Running on battery"
+msgstr "使用电池电源"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "关机以防止过热"
+
+msgid "About {n} min remaining"
+msgstr "大约还剩{n}分钟"
+
+msgid "Less than a minute remaining"
+msgstr "不到一分钟"

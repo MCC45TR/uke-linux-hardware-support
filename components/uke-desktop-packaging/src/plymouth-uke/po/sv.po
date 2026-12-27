@@ -9,8 +9,8 @@
 # Stefan Asserhall, 2011, 2018, 2020, 2022.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: sv\n"
 "Language: sv\n"
@@ -29,3 +29,129 @@ msgstr "Uppdaterar"
 
 msgid "Error"
 msgstr "Fel"
+
+msgid "Shutting down"
+msgstr "Stänga av systemet"
+
+msgid "Restarting"
+msgstr "Starta om systemet"
+
+msgid "Upgrading Fedora"
+msgstr "Uppgradering av Fedora"
+
+msgid "Updating firmware"
+msgstr "Uppdatera den inbyggda programvaran"
+
+msgid "Resetting the system"
+msgstr "Återställa systemet"
+
+msgid "Installing updates"
+msgstr "Installera uppdateringar"
+
+msgid "Preparing first start"
+msgstr "Förbereda den första uppstarten"
+
+msgid "Checking the file system"
+msgstr "Kontrollera filsystemet"
+
+msgid "Waiting for a service"
+msgstr "Väntar på en systemtjänst"
+
+msgid "Entering maintenance mode"
+msgstr "Gå till underhållsläge"
+
+msgid "Preparing the login screen"
+msgstr "Förbereda inloggningsskärmen"
+
+msgid "Restarting to install updates"
+msgstr "Starta om för att installera uppdateringar"
+
+msgid "Preparing the new kernel"
+msgstr "Förbereda den nya kärnan"
+
+msgid "Writing the new boot image"
+msgstr "Skriva den nya startavbilden"
+
+msgid "Verifying the boot image"
+msgstr "Verifiera startavbildningen"
+
+msgid "Starting the new kernel"
+msgstr "Starta upp den nya kärnan"
+
+msgid "Starting the previous version"
+msgstr "Starta den tidigare versionen"
+
+msgid "Update complete"
+msgstr "Uppdateringen är klar"
+
+msgid "Update failed"
+msgstr "Uppdateringen misslyckades"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paket uppdaterade. Kärnförberedelse misslyckades."
+
+msgid "Update result unavailable"
+msgstr "Uppdateringsresultat otillgängligt"
+
+msgid "Restarting into recovery"
+msgstr "Starta om i återställningsläge"
+
+msgid "Restarting into Fastboot"
+msgstr "Starta om i Fastboot-läge"
+
+msgid "Restarting into fastbootd"
+msgstr "Starta om i fastbootd-läge"
+
+msgid "Unlock disk"
+msgstr "Lås upp disk"
+
+msgid "Use the built-in screen"
+msgstr "Använda den inbyggda skärmen"
+
+msgid "A service failed to start"
+msgstr "Det gick inte att starta en tjänst"
+
+msgid "Waiting for the update result"
+msgstr "Väntar på uppdateringsresultatet"
+
+msgid "Keep power connected"
+msgstr "Håll laddaren ansluten"
+
+msgid "Do not switch off your device"
+msgstr "Stäng inte av enheten"
+
+msgid "Target slot"
+msgstr "Målplats"
+
+msgid "Slot"
+msgstr "Uppstartsplats"
+
+msgid "Battery"
+msgstr "Batteri"
+
+msgid "Fast charging"
+msgstr "Snabb batteriladdning"
+
+msgid "Charging"
+msgstr "Batteriladdning"
+
+msgid "Fully charged"
+msgstr "Batteri fulladdat"
+
+msgid "Low battery"
+msgstr "Låg batterinivå"
+
+msgid "Running on battery"
+msgstr "Använda batteriström"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Avstängning för att förhindra överhettning"
+
+msgid "About {n} min remaining"
+msgstr "Cirka {n} minuter kvar"
+
+msgid "Less than a minute remaining"
+msgstr "Mindre än en minut kvar"

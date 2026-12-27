@@ -11,8 +11,8 @@
 # Yuri Chornoivan, 2008, 2009, 2010, 2011, 2018, 2020, 2022, 2023, 2025.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: uk\n"
 "Language: uk\n"
@@ -31,3 +31,129 @@ msgstr "Оновлення"
 
 msgid "Error"
 msgstr "Помилка"
+
+msgid "Shutting down"
+msgstr "Вимкнення системи"
+
+msgid "Restarting"
+msgstr "Перезапуск системи"
+
+msgid "Upgrading Fedora"
+msgstr "Оновлення Fedora"
+
+msgid "Updating firmware"
+msgstr "Оновлення мікропрограм"
+
+msgid "Resetting the system"
+msgstr "Скидання системи"
+
+msgid "Installing updates"
+msgstr "Встановлення оновлень"
+
+msgid "Preparing first start"
+msgstr "Підготовка до першого запуску"
+
+msgid "Checking the file system"
+msgstr "Перевірка файлової системи"
+
+msgid "Waiting for a service"
+msgstr "Очікування на системну службу"
+
+msgid "Entering maintenance mode"
+msgstr "Перехід до режиму обслуговування"
+
+msgid "Preparing the login screen"
+msgstr "Підготовка екрана реєстрації"
+
+msgid "Restarting to install updates"
+msgstr "Перезапуск для встановлення оновлень"
+
+msgid "Preparing the new kernel"
+msgstr "Підготовка нового ядра"
+
+msgid "Writing the new boot image"
+msgstr "Запис нового штампу завантаження"
+
+msgid "Verifying the boot image"
+msgstr "Перевірка штампу завантаження"
+
+msgid "Starting the new kernel"
+msgstr "Запуск нового ядра"
+
+msgid "Starting the previous version"
+msgstr "Запуск попередньої версії"
+
+msgid "Update complete"
+msgstr "Оновлення завершено"
+
+msgid "Update failed"
+msgstr "Оновлення зазнало невдачі"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Пакунки оновлено. Спроба підготовки ядра зазнала невдачі."
+
+msgid "Update result unavailable"
+msgstr "Результат оновлення недоступний"
+
+msgid "Restarting into recovery"
+msgstr "Перезапуск у режимі відновлення"
+
+msgid "Restarting into Fastboot"
+msgstr "Перезапуск системи · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Перезапуск системи · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Розблокувати диск"
+
+msgid "Use the built-in screen"
+msgstr "Використовувати вбудований екран"
+
+msgid "A service failed to start"
+msgstr "Не вдалося запустити службу"
+
+msgid "Waiting for the update result"
+msgstr "Очікування результату оновлення"
+
+msgid "Keep power connected"
+msgstr "Тримайте зарядний пристрій підключеним"
+
+msgid "Do not switch off your device"
+msgstr "Не вимикайте пристрій"
+
+msgid "Target slot"
+msgstr "Призначений слот завантаження"
+
+msgid "Slot"
+msgstr "Слот завантаження"
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Fast charging"
+msgstr "Швидке заряджання акумулятора"
+
+msgid "Charging"
+msgstr "Зарядка акумулятора"
+
+msgid "Fully charged"
+msgstr "Батарея повністю заряджена"
+
+msgid "Low battery"
+msgstr "Низька напруга батареї"
+
+msgid "Running on battery"
+msgstr "Використання живлення від акумулятора"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Вимкнення для запобігання перегріву"
+
+msgid "About {n} min remaining"
+msgstr "Залишилося близько {n} хвилин"
+
+msgid "Less than a minute remaining"
+msgstr "Залишилося менше ніж хвилина"

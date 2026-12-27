@@ -1,4 +1,4 @@
-# Uke Plymouth 1.4.0
+# Uke Plymouth 1.4.1
 
 Fedora Plymouth loads the Rust `uke-physical.so` module through its public
 splash interface. A C adapter uses the distribution's callback table, image
@@ -75,7 +75,7 @@ sanitizer runtimes. No Cargo registry access is required.
 
 The `uke-plymouth` gettext domain includes every locale from KDE Plasma
 Workspace 6.8.3 at `4302f699329ebb155097beaab2d5aabbb21e33b3`. Catalog comments
-credit the upstream translators. Uke adds translations where the source
+credit the upstream translators. All 97 catalogs cover 46 messages. Uke adds translations where the source
 catalogs lack a string. Locale and font selection follow the system's
 Plymouth environment. The early initramfs can use a smaller set of fonts.
 
@@ -85,7 +85,8 @@ and retains the `LICENSE.Nabu` notice. The POCO outlines come from the
 [POCO company logo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Poco_Smartphone_Company_logo.svg).
 The letters use the original yellow (#FFD403) on a transparent background.
 The theme includes the SVG and a raster for Plymouth's early image loader.
-To refresh the raster with ImageMagick and librsvg, run
-`magick -background none -density 288 RSVG:poco-logo.svg -strip PNG32:poco-logo.png`.
+Run `./render-poco.sh` with ImageMagick and librsvg to regenerate the 312 × 96
+asset from the SVG. On the O82 panel the framebuffer and native display driver
+use the same pixel size. The early loader needs no SVG renderer.
 All trademarks remain with their owners. Theme code and translated catalogs
 use the GPL-2.0-or-later license.

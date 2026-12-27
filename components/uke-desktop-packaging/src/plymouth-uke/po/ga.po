@@ -12,8 +12,8 @@
 # SPDX-FileCopyrightText: 2025 Charlotte
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ga\n"
 "Language: ga\n"
@@ -32,3 +32,129 @@ msgstr "Á Nuashonrú"
 
 msgid "Error"
 msgstr "Earráid"
+
+msgid "Shutting down"
+msgstr "Ag múchadh an chórais"
+
+msgid "Restarting"
+msgstr "An córas á atosú"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora á Uasghrádú"
+
+msgid "Updating firmware"
+msgstr "An firmware á nuashonrú"
+
+msgid "Resetting the system"
+msgstr "An córas á athshocrú"
+
+msgid "Installing updates"
+msgstr "Nuashonruithe á suiteáil"
+
+msgid "Preparing first start"
+msgstr "Ag ullmhú an chéad tosaithe"
+
+msgid "Checking the file system"
+msgstr "An córas comhad á sheiceáil"
+
+msgid "Waiting for a service"
+msgstr "Ag feitheamh le seirbhís chórais"
+
+msgid "Entering maintenance mode"
+msgstr "Mód cothabhála á iontráil"
+
+msgid "Preparing the login screen"
+msgstr "An scáileán logála isteach á ullmhú"
+
+msgid "Restarting to install updates"
+msgstr "Á atosú chun nuashonruithe a shuiteáil"
+
+msgid "Preparing the new kernel"
+msgstr "An eithne nua á hullmhú"
+
+msgid "Writing the new boot image"
+msgstr "An íomhá tosaithe nua a scríobh"
+
+msgid "Verifying the boot image"
+msgstr "An íomhá tosaithe á fíorú"
+
+msgid "Starting the new kernel"
+msgstr "An eithne nua á tosú"
+
+msgid "Starting the previous version"
+msgstr "An leagan roimhe seo á thosú"
+
+msgid "Update complete"
+msgstr "Nuashonrú críochnaithe"
+
+msgid "Update failed"
+msgstr "Theip ar nuashonrú"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Nuashonraíodh pacáistí. Theip ar ullmhú eithne."
+
+msgid "Update result unavailable"
+msgstr "Níl an toradh nuashonraithe ar fáil"
+
+msgid "Restarting into recovery"
+msgstr "Ag Atosú i Mód Téarnaimh"
+
+msgid "Restarting into Fastboot"
+msgstr "Ag Atosú i Mód Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Ag Atosú i Mód fastbootd"
+
+msgid "Unlock disk"
+msgstr "Díghlasáil diosca"
+
+msgid "Use the built-in screen"
+msgstr "Úsáid an scáileán tógtha isteach"
+
+msgid "A service failed to start"
+msgstr "Theip ar sheirbhís a thosú"
+
+msgid "Waiting for the update result"
+msgstr "Ag feitheamh le toradh an nuashonraithe"
+
+msgid "Keep power connected"
+msgstr "Coinnigh an charger ceangailte"
+
+msgid "Do not switch off your device"
+msgstr "Ná múch do ghléas"
+
+msgid "Target slot"
+msgstr "Spriocsliotán tosaithe"
+
+msgid "Slot"
+msgstr "Sliotán Tosaithe"
+
+msgid "Battery"
+msgstr "Ceallraí"
+
+msgid "Fast charging"
+msgstr "Muirearú tapa ceallraí"
+
+msgid "Charging"
+msgstr "Ceallraí á mhuirearú"
+
+msgid "Fully charged"
+msgstr "Ceallraí luchtaithe go hiomlán"
+
+msgid "Low battery"
+msgstr "Ceallraí íseal"
+
+msgid "Running on battery"
+msgstr "Ag baint úsáide as cumhacht ceallraí"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Múchadh síos chun cosc a chur róthéamh"
+
+msgid "About {n} min remaining"
+msgstr "Thart ar {n} nóiméad fágtha"
+
+msgid "Less than a minute remaining"
+msgstr "Níos lú ná nóiméad fágtha"

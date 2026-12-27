@@ -27,8 +27,8 @@
 # pan93412, 2018, 2020.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: zh_TW\n"
 "Language: zh_TW\n"
@@ -47,3 +47,129 @@ msgstr "更新中"
 
 msgid "Error"
 msgstr "錯誤"
+
+msgid "Shutting down"
+msgstr "關閉系統"
+
+msgid "Restarting"
+msgstr "重新啟動系統"
+
+msgid "Upgrading Fedora"
+msgstr "升級 Fedora"
+
+msgid "Updating firmware"
+msgstr "更新固件"
+
+msgid "Resetting the system"
+msgstr "重置系統"
+
+msgid "Installing updates"
+msgstr "安裝更新"
+
+msgid "Preparing first start"
+msgstr "準備第一次啟動"
+
+msgid "Checking the file system"
+msgstr "檢查文件系統"
+
+msgid "Waiting for a service"
+msgstr "等待系統服務"
+
+msgid "Entering maintenance mode"
+msgstr "進入維護模式"
+
+msgid "Preparing the login screen"
+msgstr "準備登入螢幕"
+
+msgid "Restarting to install updates"
+msgstr "重新啟動以安裝更新"
+
+msgid "Preparing the new kernel"
+msgstr "準備新的內核"
+
+msgid "Writing the new boot image"
+msgstr "寫入新的引導映像"
+
+msgid "Verifying the boot image"
+msgstr "驗證引導映像"
+
+msgid "Starting the new kernel"
+msgstr "啟動新的內核"
+
+msgid "Starting the previous version"
+msgstr "啟動以前的版本"
+
+msgid "Update complete"
+msgstr "更新完成"
+
+msgid "Update failed"
+msgstr "更新失敗"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "包更新完成。 內核準備失敗。"
+
+msgid "Update result unavailable"
+msgstr "更新結果不可用"
+
+msgid "Restarting into recovery"
+msgstr "在恢復模式下重新啟動"
+
+msgid "Restarting into Fastboot"
+msgstr "在 Fastboot 模式下重新啟動"
+
+msgid "Restarting into fastbootd"
+msgstr "在 fastbootd 模式下重新啟動"
+
+msgid "Unlock disk"
+msgstr "解鎖磁碟"
+
+msgid "Use the built-in screen"
+msgstr "使用內建的螢幕"
+
+msgid "A service failed to start"
+msgstr "某項服務無法啟動"
+
+msgid "Waiting for the update result"
+msgstr "等待更新結果"
+
+msgid "Keep power connected"
+msgstr "保持充電器連接"
+
+msgid "Do not switch off your device"
+msgstr "不要關掉你的裝置"
+
+msgid "Target slot"
+msgstr "目標引導插槽"
+
+msgid "Slot"
+msgstr "引導插槽"
+
+msgid "Battery"
+msgstr "電池"
+
+msgid "Fast charging"
+msgstr "快速充電"
+
+msgid "Charging"
+msgstr "電池充電"
+
+msgid "Fully charged"
+msgstr "電池充滿電"
+
+msgid "Low battery"
+msgstr "電池電量低"
+
+msgid "Running on battery"
+msgstr "使用電池供電"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "關機以防止過熱"
+
+msgid "About {n} min remaining"
+msgstr "大約剩下{n}分鐘"
+
+msgid "Less than a minute remaining"
+msgstr "剩下不到一分鐘"

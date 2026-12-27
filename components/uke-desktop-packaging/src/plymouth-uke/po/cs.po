@@ -15,8 +15,8 @@
 # SPDX-FileCopyrightText: 2025 Vit Pelcak
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: cs\n"
 "Language: cs\n"
@@ -35,3 +35,129 @@ msgstr "Aktualizuji"
 
 msgid "Error"
 msgstr "Chyba"
+
+msgid "Shutting down"
+msgstr "Vypnutí systému"
+
+msgid "Restarting"
+msgstr "Restartování systému"
+
+msgid "Upgrading Fedora"
+msgstr "Aktualizace Fedory"
+
+msgid "Updating firmware"
+msgstr "Aktualizace firmwaru"
+
+msgid "Resetting the system"
+msgstr "Resetování systému"
+
+msgid "Installing updates"
+msgstr "Instalace aktualizací"
+
+msgid "Preparing first start"
+msgstr "Příprava prvního spuštění"
+
+msgid "Checking the file system"
+msgstr "Kontrola souborového systému"
+
+msgid "Waiting for a service"
+msgstr "Čekání na systémovou službu"
+
+msgid "Entering maintenance mode"
+msgstr "Vstup do režimu údržby"
+
+msgid "Preparing the login screen"
+msgstr "Příprava přihlašovací obrazovky"
+
+msgid "Restarting to install updates"
+msgstr "Restartování pro instalaci aktualizací"
+
+msgid "Preparing the new kernel"
+msgstr "Příprava nového jádra"
+
+msgid "Writing the new boot image"
+msgstr "Vytvoření nového boot image"
+
+msgid "Verifying the boot image"
+msgstr "Ověření boot image"
+
+msgid "Starting the new kernel"
+msgstr "Zavedení nového jádra"
+
+msgid "Starting the previous version"
+msgstr "Spuštění předchozí verze"
+
+msgid "Update complete"
+msgstr "Aktualizace dokončena"
+
+msgid "Update failed"
+msgstr "Aktualizace selhala."
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Balíčky byly aktualizovány. Příprava jádra selhala."
+
+msgid "Update result unavailable"
+msgstr "Výsledek aktualizace není k dispozici"
+
+msgid "Restarting into recovery"
+msgstr "Restartování v režimu zotavení"
+
+msgid "Restarting into Fastboot"
+msgstr "Restartování v režimu Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Restartování v režimu fastbootd"
+
+msgid "Unlock disk"
+msgstr "Odemknout disk"
+
+msgid "Use the built-in screen"
+msgstr "Použití vestavěné obrazovky"
+
+msgid "A service failed to start"
+msgstr "Služba se nepodařilo spustit"
+
+msgid "Waiting for the update result"
+msgstr "Čekání na výsledek aktualizace"
+
+msgid "Keep power connected"
+msgstr "Udržujte nabíječku připojenou"
+
+msgid "Do not switch off your device"
+msgstr "Nevypínejte zařízení"
+
+msgid "Target slot"
+msgstr "Cílový boot slot"
+
+msgid "Slot"
+msgstr "Boot slot"
+
+msgid "Battery"
+msgstr "Baterie"
+
+msgid "Fast charging"
+msgstr "Rychlé nabíjení baterie"
+
+msgid "Charging"
+msgstr "Nabíjení baterie"
+
+msgid "Fully charged"
+msgstr "Plně nabitá baterie"
+
+msgid "Low battery"
+msgstr "Nízká kapacita baterie"
+
+msgid "Running on battery"
+msgstr "Použití napájení z baterie"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Vypnutí, aby se zabránilo přehřátí"
+
+msgid "About {n} min remaining"
+msgstr "Zbývá asi {n} minut"
+
+msgid "Less than a minute remaining"
+msgstr "Zbývá méně než minuta"

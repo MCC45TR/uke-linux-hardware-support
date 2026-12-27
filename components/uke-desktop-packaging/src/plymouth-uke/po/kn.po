@@ -8,8 +8,8 @@
 # Vasudev Kamath, 2010.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: kn\n"
 "Language: kn\n"
@@ -28,3 +28,129 @@ msgstr "ಅಪ್‌ಡೇಟ್ ಮಾಡಲಾಗುತ್ತಿದೆ"
 
 msgid "Error"
 msgstr "ದೋಷ"
+
+msgid "Shutting down"
+msgstr "ಗಣಕವನ್ನು ಸ್ಥಗಿತಗೊಳಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Restarting"
+msgstr "ಗಣಕವನ್ನು ಮರಳಿ ಆರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Upgrading Fedora"
+msgstr "ಫೆಡೋರಾವನ್ನು ಅಪ್ಗ್ರೇಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ"
+
+msgid "Updating firmware"
+msgstr "ಫಾರ್ಮ್‌ವೇರ್ ಅನ್ನು ನವೀಕರಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Resetting the system"
+msgstr "ವ್ಯವಸ್ಥೆಯನ್ನು ಮರುಸ್ಥಾಪಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Installing updates"
+msgstr "ನವೀಕರಣಗಳನ್ನು ಅನುಸ್ಥಾಪಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Preparing first start"
+msgstr "ಮೊದಲ ಬಾರಿಗೆ ಆರಂಭಿಸಲು ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Checking the file system"
+msgstr "ಕಡತವ್ಯವಸ್ಥೆಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Waiting for a service"
+msgstr "ವ್ಯವಸ್ಥಾ ಸೇವೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ"
+
+msgid "Entering maintenance mode"
+msgstr "ನಿರ್ವಹಣೆ ಕ್ರಮಕ್ಕೆ ಪ್ರವೇಶಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Preparing the login screen"
+msgstr "ಪ್ರವೇಶ ತೆರೆಯನ್ನು ಸಿದ್ಧಗೊಳಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Restarting to install updates"
+msgstr "ನವೀಕರಣಗಳನ್ನು ಅನುಸ್ಥಾಪಿಸಲು ಪುನರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Preparing the new kernel"
+msgstr "ಹೊಸ ಕರ್ನಲ್ ಅನ್ನು ಸಿದ್ಧಗೊಳಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Writing the new boot image"
+msgstr "ಹೊಸ ಬೂಟ್ ಪ್ರತಿರೂಪವನ್ನು ಬರೆಯಲಾಗುತ್ತಿದೆ"
+
+msgid "Verifying the boot image"
+msgstr "ಬೂಟ್ ಪ್ರತಿರೂಪವನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Starting the new kernel"
+msgstr "ಹೊಸ ಕರ್ನಲ್ ಅನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Starting the previous version"
+msgstr "ಹಿಂದಿನ ಆವೃತ್ತಿಯನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Update complete"
+msgstr "ನವೀಕರಣ ಪೂರ್ಣಗೊಂಡಿದೆ"
+
+msgid "Update failed"
+msgstr "ಅಪ್‌ಡೇಟ್ ವಿಫಲಗೊಂಡಿದೆ"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "ಪ್ಯಾಕೇಜುಗಳನ್ನು ಅಪ್‌ಡೇಟ್ ಮಾಡಲಾಗಿದೆ. ಕರ್ನಲ್ ಸಿದ್ಧತೆ ವಿಫಲಗೊಂಡಿದೆ."
+
+msgid "Update result unavailable"
+msgstr "ನವೀಕರಣ ಫಲಿತಾಂಶ ಲಭ್ಯವಿಲ್ಲ"
+
+msgid "Restarting into recovery"
+msgstr "ಮರಳಿ ಪಡೆಯುವ ಕ್ರಮದಲ್ಲಿ ಪುನರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot ಕ್ರಮದಲ್ಲಿ ಮರಳಿ ಆರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd ಕ್ರಮದಲ್ಲಿ ಮರಳಿ ಆರಂಭಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "Unlock disk"
+msgstr "ಡಿಸ್ಕ್ ಲಾಕ್ ತೆರವುಗೊಳಿಸು"
+
+msgid "Use the built-in screen"
+msgstr "ಒಳಗೊಂಡಿರುವ ಪ್ರದರ್ಶಕವನ್ನು ಬಳಸು"
+
+msgid "A service failed to start"
+msgstr "ಒಂದು ಸೇವೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಿಲ್ಲ"
+
+msgid "Waiting for the update result"
+msgstr "ನವೀಕರಣದ ಫಲಿತಾಂಶಕ್ಕಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ"
+
+msgid "Keep power connected"
+msgstr "ಚಾರ್ಜರ್ ಅನ್ನು ಸಂಪರ್ಕಿಸಿ ಇಡು"
+
+msgid "Do not switch off your device"
+msgstr "ನಿಮ್ಮ ಸಾಧನವನ್ನು ಸ್ಥಗಿತಗೊಳಿಸಬೇಡಿ"
+
+msgid "Target slot"
+msgstr "ಗುರಿ ಬೂಟ್ ಸ್ಲಾಟ್"
+
+msgid "Slot"
+msgstr "ಬೂಟ್ ಸ್ಲಾಟ್"
+
+msgid "Battery"
+msgstr "ಬ್ಯಾಟರಿ"
+
+msgid "Fast charging"
+msgstr "ವೇಗವಾದ ಬ್ಯಾಟರಿ ಚಾರ್ಜ್"
+
+msgid "Charging"
+msgstr "ಬ್ಯಾಟರಿ ಚಾರ್ಜ್ ಆಗುತ್ತಿದೆ"
+
+msgid "Fully charged"
+msgstr "ಬ್ಯಾಟರಿ ಸಂಪೂರ್ಣವಾಗಿ ಚಾರ್ಜ್ ಆಗಿದೆ"
+
+msgid "Low battery"
+msgstr "ವಿದ್ಯುತ್ಕೋಶದ ಸಾಮರ್ಥ್ಯ ಕಡಿಮೆಯಾಗಿದೆ"
+
+msgid "Running on battery"
+msgstr "ಬ್ಯಾಟರಿ ಶಕ್ತಿಯನ್ನು ಬಳಸಲಾಗುತ್ತಿದೆ"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ಹೆಚ್ಚುವರಿ ಉಷ್ಣತೆಯನ್ನು ತಡೆಯಲು ಸ್ಥಗಿತಗೊಳಿಸಲಾಗುತ್ತಿದೆ"
+
+msgid "About {n} min remaining"
+msgstr "ಸುಮಾರು {n} ನಿಮಿಷಗಳು ಉಳಿದಿವೆ"
+
+msgid "Less than a minute remaining"
+msgstr "ಒಂದು ನಿಮಿಷಕ್ಕಿಂತ ಕಡಿಮೆ ಉಳಿದಿದೆ"

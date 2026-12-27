@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: cy\n"
 "Language: cy\n"
@@ -22,3 +22,129 @@ msgstr "Yn diweddaru"
 
 msgid "Error"
 msgstr "Gwall"
+
+msgid "Shutting down"
+msgstr "Cau'r system i lawr"
+
+msgid "Restarting"
+msgstr "Ailgychwyn y system"
+
+msgid "Upgrading Fedora"
+msgstr "Uwchraddio Fedora"
+
+msgid "Updating firmware"
+msgstr "Diweddaru'r firmware"
+
+msgid "Resetting the system"
+msgstr "Ailosod y system"
+
+msgid "Installing updates"
+msgstr "Gosod diweddariadau"
+
+msgid "Preparing first start"
+msgstr "Paratoi'r cychwyn cyntaf"
+
+msgid "Checking the file system"
+msgstr "Gwirio'r system ffeiliau"
+
+msgid "Waiting for a service"
+msgstr "Yn aros am wasanaeth cysawd"
+
+msgid "Entering maintenance mode"
+msgstr "Mewnosod modd cynnal a chadw"
+
+msgid "Preparing the login screen"
+msgstr "Paratoi'r sgrin mewngofnodi"
+
+msgid "Restarting to install updates"
+msgstr "Ailgychwyn i osod diweddariadau"
+
+msgid "Preparing the new kernel"
+msgstr "Paratoi'r cnewyllyn newydd"
+
+msgid "Writing the new boot image"
+msgstr "Ysgrifennu'r ddelwedd ymgychwyn newydd"
+
+msgid "Verifying the boot image"
+msgstr "Gwirio'r ddelwedd ymgychwyn"
+
+msgid "Starting the new kernel"
+msgstr "Cychwyn y cnewyllyn newydd"
+
+msgid "Starting the previous version"
+msgstr "Cychwyn y fersiwn blaenorol"
+
+msgid "Update complete"
+msgstr "Diweddaru wedi gorffen"
+
+msgid "Update failed"
+msgstr "Methodd y diweddariad"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Diweddarwyd pecynnau. Methwyd paratoi'r cnewyllyn."
+
+msgid "Update result unavailable"
+msgstr "Dim canlyniad diweddaru ar gael"
+
+msgid "Restarting into recovery"
+msgstr "Ailgychwyn yn y modd adfer"
+
+msgid "Restarting into Fastboot"
+msgstr "Ailgychwyn mewn modd Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Ailgychwyn mewn modd fastbootd"
+
+msgid "Unlock disk"
+msgstr "Datgloi disg"
+
+msgid "Use the built-in screen"
+msgstr "Defnyddio'r sgrin fewnol"
+
+msgid "A service failed to start"
+msgstr "Methodd gwasanaeth gychwyn"
+
+msgid "Waiting for the update result"
+msgstr "Yn aros am ganlyniad y diweddariad"
+
+msgid "Keep power connected"
+msgstr "Cadwch y gwefrydd wedi'i gysylltu"
+
+msgid "Do not switch off your device"
+msgstr "Peidiwch â chau eich dyfais i lawr"
+
+msgid "Target slot"
+msgstr "Slot ymgychwyn cyrchfan"
+
+msgid "Slot"
+msgstr "Slot Bŵt"
+
+msgid "Battery"
+msgstr "Batri"
+
+msgid "Fast charging"
+msgstr "Llwytho cyflym y batri"
+
+msgid "Charging"
+msgstr "Batri'n gwefru"
+
+msgid "Fully charged"
+msgstr "Batri wedi'i wefru'n llawn"
+
+msgid "Low battery"
+msgstr "Batri Isel"
+
+msgid "Running on battery"
+msgstr "Defnyddio pŵer batri"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Yn cau i lawr er mwyn osgoi gorboeth"
+
+msgid "About {n} min remaining"
+msgstr "Amcangyfrifir bod {n} munud yn weddill"
+
+msgid "Less than a minute remaining"
+msgstr "Yn llai na munud ar ôl"

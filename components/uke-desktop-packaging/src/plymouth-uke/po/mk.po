@@ -11,8 +11,8 @@
 # Zaklina Gjalevska, 2005.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: mk\n"
 "Language: mk\n"
@@ -31,3 +31,129 @@ msgstr "Ажурирам"
 
 msgid "Error"
 msgstr "Грешка"
+
+msgid "Shutting down"
+msgstr "Го исклучувам системот"
+
+msgid "Restarting"
+msgstr "Го рестартирам системот"
+
+msgid "Upgrading Fedora"
+msgstr "Надградба на Fedora"
+
+msgid "Updating firmware"
+msgstr "Го ажурирам фирмверот"
+
+msgid "Resetting the system"
+msgstr "Го ресетирам системот"
+
+msgid "Installing updates"
+msgstr "Инсталирам ажурирања"
+
+msgid "Preparing first start"
+msgstr "Го подготвувам првото стартување"
+
+msgid "Checking the file system"
+msgstr "Проверувам датотечен систем"
+
+msgid "Waiting for a service"
+msgstr "Чекам системски сервис"
+
+msgid "Entering maintenance mode"
+msgstr "Влегувам во режим на одржување"
+
+msgid "Preparing the login screen"
+msgstr "Го подготвувам екранот за најава"
+
+msgid "Restarting to install updates"
+msgstr "Рестартирам за да инсталирам ажурирања"
+
+msgid "Preparing the new kernel"
+msgstr "Го подготвувам новиот јадро"
+
+msgid "Writing the new boot image"
+msgstr "Запишување на новата слика за подигнување"
+
+msgid "Verifying the boot image"
+msgstr "Ја проверувам сликата за подигање"
+
+msgid "Starting the new kernel"
+msgstr "Го стартувам новиот јадро"
+
+msgid "Starting the previous version"
+msgstr "Ја стартувам претходната верзија"
+
+msgid "Update complete"
+msgstr "Ажурирањето е завршено"
+
+msgid "Update failed"
+msgstr "Ажурирањето не успеа"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Пакетите се ажурирани. Подготовката на јадрото не успеа."
+
+msgid "Update result unavailable"
+msgstr "Резултатот од ажурирањето не е достапен"
+
+msgid "Restarting into recovery"
+msgstr "Рестартирам во режим на зачувување"
+
+msgid "Restarting into Fastboot"
+msgstr "Го рестартирам системот · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Го рестартирам системот · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Отклучи диск"
+
+msgid "Use the built-in screen"
+msgstr "Користи го вградениот екран"
+
+msgid "A service failed to start"
+msgstr "Сервисот не успеа да стартува"
+
+msgid "Waiting for the update result"
+msgstr "Чекам на резултатот од ажурирањето"
+
+msgid "Keep power connected"
+msgstr "Држи го полначот поврзан"
+
+msgid "Do not switch off your device"
+msgstr "Не го исклучувај уредот"
+
+msgid "Target slot"
+msgstr "Таргет слот за подигнување"
+
+msgid "Slot"
+msgstr "Слот за подигнување"
+
+msgid "Battery"
+msgstr "Батерија"
+
+msgid "Fast charging"
+msgstr "Брзо полнење на батеријата"
+
+msgid "Charging"
+msgstr "Се полни батеријата"
+
+msgid "Fully charged"
+msgstr "Батеријата е целосно наполнета"
+
+msgid "Low battery"
+msgstr "Ниска батерија"
+
+msgid "Running on battery"
+msgstr "Користејќи ја батеријата"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Се исклучува за да се спречи прегревање"
+
+msgid "About {n} min remaining"
+msgstr "Остануваат {n} минути."
+
+msgid "Less than a minute remaining"
+msgstr "Останува помалку од минута"

@@ -142,8 +142,10 @@ int uke_outputs(Display *d,int *w,int *h,int *scale,bool *rot,Output *out,int ca
     close(fd);
     return n<=cap?n:0;
 }
-static void image(ply_pixel_buffer_t *buf,ply_image_t *img,Rect r,ply_rectangle_t *clip,float alpha){
-    if(img)ply_pixel_buffer_fill_with_buffer_at_opacity_with_clip(buf,ply_image_get_buffer(img),r.x,r.y,clip,alpha);
+static void image(ply_pixel_buffer_t *buf,ply_image_t *img,Rect r,float alpha){
+    // The canvas clip is already pushed in logical units. The optional image
+    // clip is in source pixels, so passing that same rectangle clips HiDPI art.
+    if(img)ply_pixel_buffer_fill_with_buffer_at_opacity(buf,ply_image_get_buffer(img),r.x,r.y,alpha);
 }
 // Scan only the small meter. Blend fractional end pixels, using Plymouth's
 // own clipping and rotation even for a fill narrower than the track height.
@@ -202,8 +204,8 @@ static void draw(void *data,ply_pixel_buffer_t *buf,int x,int y,int w,int h,Disp
             ply_label_draw_area(k->label,buf,x,y,w,h);
         }
     }else{
-    image(buf,v->logo,p->logo,&clip,f->opacity);
-    image(buf,v->fedora,p->fedora,&clip,f->opacity);
+    image(buf,v->logo,p->logo,f->opacity);
+    image(buf,v->fedora,p->fedora,f->opacity);
     }
     Rect b=p->bar;
     if (!f->prompt && y < b.y + b.h && y + h > b.y)
@@ -228,13 +230,25 @@ void uke_free_view(View *v){
     if(v->fedora)ply_image_free(v->fedora);
     free(v);
 }
+// Resize once per display at device resolution. A logical-size bitmap
+// would be enlarged by the renderer, losing most of the edge coverage.
+static ply_image_t *display_image(ply_image_t *src, Rect box, int scale) {
+    if (!src) return NULL;
+    if (scale < 1 || scale > 4 || box.w > 4096/scale || box.h > 4096/scale)
+        scale = 1;
+    ply_image_t *image = ply_image_resize(src, box.w * scale, box.h * scale);
+    if (image && scale > 1)
+        ply_pixel_buffer_set_device_scale(ply_image_get_buffer(image), scale);
+    return image;
+}
 void uke_configure(View *v,Art *a,const Layout *p,int w,int h,bool logo){
     uke_hide(v);
     if(v->logo)ply_image_free(v->logo);
     if(v->fedora)ply_image_free(v->fedora);
     v->layout=*p;v->width=w;v->height=h;
-    v->logo=logo&&a->logo?ply_image_resize(a->logo,p->logo.w,p->logo.h):NULL;
-    v->fedora=ply_image_resize(a->fedora,p->fedora.w,p->fedora.h);
+    int scale = ply_pixel_display_get_device_scale(v->display);
+    v->logo = logo ? display_image(a->logo, p->logo, scale) : NULL;
+    v->fedora = display_image(a->fedora, p->fedora, scale);
     ply_pixel_display_set_draw_handler(v->display,draw,v);
 }
 void uke_frame(View *v,const Frame *f,const char *text,bool secret,bool full){

@@ -12,8 +12,8 @@
 # Sönke Dibbern, 2014.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: nds\n"
 "Language: nds\n"
@@ -32,3 +32,129 @@ msgstr "Opfrischen"
 
 msgid "Error"
 msgstr "Fehler"
+
+msgid "Shutting down"
+msgstr "Dat System warrt herutsett"
+
+msgid "Restarting"
+msgstr "Dat System warrt neustartet"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora uprüsten"
+
+msgid "Updating firmware"
+msgstr "Firmware aktualiseert"
+
+msgid "Resetting the system"
+msgstr "Dat System warrt torüchsett"
+
+msgid "Installing updates"
+msgstr "Updates warrt installeert"
+
+msgid "Preparing first start"
+msgstr "De eerste Start warrt vörbereedt"
+
+msgid "Checking the file system"
+msgstr "Dat Dateisystem warrt kontrolleert"
+
+msgid "Waiting for a service"
+msgstr "Wart op en Systemdeenst"
+
+msgid "Entering maintenance mode"
+msgstr "Wartungsmodus"
+
+msgid "Preparing the login screen"
+msgstr "De Anmeldebildschirm warrt vörbereit"
+
+msgid "Restarting to install updates"
+msgstr "Neustart um Updates to installeeren"
+
+msgid "Preparing the new kernel"
+msgstr "De nee Kernel warrt vörbereit"
+
+msgid "Writing the new boot image"
+msgstr "Dat ne'e Boot-Abbild warrt schreven"
+
+msgid "Verifying the boot image"
+msgstr "Dat Boot-Image warrt överprüft"
+
+msgid "Starting the new kernel"
+msgstr "De ne’e Kernel warrt boot"
+
+msgid "Starting the previous version"
+msgstr "Vorherige Version starten"
+
+msgid "Update complete"
+msgstr "Aktualiseeren afslaten"
+
+msgid "Update failed"
+msgstr "Updaten is fehlschlagen"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakete sünd aktualiseert worrn. Kernel-Vorbereiten is fehlschlagen."
+
+msgid "Update result unavailable"
+msgstr "Update-Resultat nich verfügbar"
+
+msgid "Restarting into recovery"
+msgstr "Start in'n Wiederherstellungsmodus"
+
+msgid "Restarting into Fastboot"
+msgstr "Websteed vun Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Websteed vun fastbootd"
+
+msgid "Unlock disk"
+msgstr "Plattdüütsche Platten"
+
+msgid "Use the built-in screen"
+msgstr "De inbunnen Bildschirm bruukt"
+
+msgid "A service failed to start"
+msgstr "En Dienst kann nich start warrn"
+
+msgid "Waiting for the update result"
+msgstr "Warrt up dat Update-Ergebnis wach"
+
+msgid "Keep power connected"
+msgstr "Dat Ladegerät anslaten hollen"
+
+msgid "Do not switch off your device"
+msgstr "Dat Gerät nich utsetten"
+
+msgid "Target slot"
+msgstr "Websteed vun Bootstrap"
+
+msgid "Slot"
+msgstr "Boot-Slot"
+
+msgid "Battery"
+msgstr "Batterie"
+
+msgid "Fast charging"
+msgstr "Batterie opladen."
+
+msgid "Charging"
+msgstr "Websteed vun Batterie"
+
+msgid "Fully charged"
+msgstr "Batterie vullstännig opladen"
+
+msgid "Low battery"
+msgstr "Batterie leeg"
+
+msgid "Running on battery"
+msgstr "Batterie"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Dordör warrt de Temperatur nich överhitt."
+
+msgid "About {n} min remaining"
+msgstr "Dat duert ruchweg {n} Minuuten."
+
+msgid "Less than a minute remaining"
+msgstr "Weniger as een Minuut blifft"

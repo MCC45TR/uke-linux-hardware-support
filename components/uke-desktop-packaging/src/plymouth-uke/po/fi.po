@@ -25,8 +25,8 @@
 # Teemu Rytilahti, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: fi\n"
 "Language: fi\n"
@@ -45,3 +45,129 @@ msgstr "Päivitetään"
 
 msgid "Error"
 msgstr "Virhe"
+
+msgid "Shutting down"
+msgstr "Järjestelmän sammuttaminen"
+
+msgid "Restarting"
+msgstr "Järjestelmän käynnistäminen uudelleen"
+
+msgid "Upgrading Fedora"
+msgstr "Fedoran päivittäminen"
+
+msgid "Updating firmware"
+msgstr "Laiteohjelmiston päivittäminen"
+
+msgid "Resetting the system"
+msgstr "Järjestelmän nollaaminen"
+
+msgid "Installing updates"
+msgstr "Päivitysten asentaminen"
+
+msgid "Preparing first start"
+msgstr "Ensimmäisen käynnistyksen valmistelu"
+
+msgid "Checking the file system"
+msgstr "Tiedostojärjestelmän tarkistaminen"
+
+msgid "Waiting for a service"
+msgstr "Järjestelmäpalvelun odotus"
+
+msgid "Entering maintenance mode"
+msgstr "Huoltotilaan siirtyminen"
+
+msgid "Preparing the login screen"
+msgstr "Kirjautumisnäytön valmistelu"
+
+msgid "Restarting to install updates"
+msgstr "Uudelleenkäynnistys päivitysten asentamista varten"
+
+msgid "Preparing the new kernel"
+msgstr "Uuden ytimen valmistelu"
+
+msgid "Writing the new boot image"
+msgstr "Uuden käynnistyskuvan kirjoittaminen"
+
+msgid "Verifying the boot image"
+msgstr "Käynnistyskuvan tarkistaminen"
+
+msgid "Starting the new kernel"
+msgstr "Uuden ytimen käynnistäminen"
+
+msgid "Starting the previous version"
+msgstr "Edellisen version käynnistäminen"
+
+msgid "Update complete"
+msgstr "Päivitys valmis"
+
+msgid "Update failed"
+msgstr "Päivitys epäonnistui"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketit päivitetty. Ytimen valmistelu epäonnistui."
+
+msgid "Update result unavailable"
+msgstr "Päivitystulos ei käytettävissä"
+
+msgid "Restarting into recovery"
+msgstr "Uudelleenkäynnistys palautustilassa"
+
+msgid "Restarting into Fastboot"
+msgstr "Uudelleenkäynnistys Fastboot-tilassa"
+
+msgid "Restarting into fastbootd"
+msgstr "Uudelleenkäynnistys fastbootd-tilassa"
+
+msgid "Unlock disk"
+msgstr "Avaa levyn lukitus"
+
+msgid "Use the built-in screen"
+msgstr "Sisäänrakennetun näytön käyttäminen"
+
+msgid "A service failed to start"
+msgstr "Palvelu ei käynnistynyt"
+
+msgid "Waiting for the update result"
+msgstr "Odotetaan päivitystulosta"
+
+msgid "Keep power connected"
+msgstr "Pidä laturi kytkettynä"
+
+msgid "Do not switch off your device"
+msgstr "Älä sammuta laitetta"
+
+msgid "Target slot"
+msgstr "Kohde boot paikka"
+
+msgid "Slot"
+msgstr "Käynnistyspaikka"
+
+msgid "Battery"
+msgstr "Akku"
+
+msgid "Fast charging"
+msgstr "Nopea akun lataus"
+
+msgid "Charging"
+msgstr "Akun lataaminen"
+
+msgid "Fully charged"
+msgstr "Akku täyteen ladattu"
+
+msgid "Low battery"
+msgstr "Matala akun varaus"
+
+msgid "Running on battery"
+msgstr "Akun virran käyttäminen"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Sammutus ylikuumenemisen estämiseksi"
+
+msgid "About {n} min remaining"
+msgstr "{n} minuuttia jäljellä"
+
+msgid "Less than a minute remaining"
+msgstr "Alle minuutti jäljellä"

@@ -16,8 +16,8 @@
 # Samir Ribic, 2012.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: bs\n"
 "Language: bs\n"
@@ -36,3 +36,129 @@ msgstr "Ažuriranje"
 
 msgid "Error"
 msgstr "Greška"
+
+msgid "Shutting down"
+msgstr "Zatvaram sistem"
+
+msgid "Restarting"
+msgstr "Ponovno pokretanje sistema"
+
+msgid "Upgrading Fedora"
+msgstr "Nadogradnja Fedore"
+
+msgid "Updating firmware"
+msgstr "Ažuriranje firmvera"
+
+msgid "Resetting the system"
+msgstr "Resetiranje sistema"
+
+msgid "Installing updates"
+msgstr "Instaliraj ažuriranja"
+
+msgid "Preparing first start"
+msgstr "Pripremam prvo pokretanje"
+
+msgid "Checking the file system"
+msgstr "Provjera sistema datoteka"
+
+msgid "Waiting for a service"
+msgstr "Čeka na sistemsku uslugu"
+
+msgid "Entering maintenance mode"
+msgstr "Ulazi u način održavanja"
+
+msgid "Preparing the login screen"
+msgstr "Pripremam zaslon za prijavu"
+
+msgid "Restarting to install updates"
+msgstr "Ponovo pokrenite da biste instalirali ažuriranja"
+
+msgid "Preparing the new kernel"
+msgstr "Pripremam novi kernel"
+
+msgid "Writing the new boot image"
+msgstr "Pisanje nove boot slike"
+
+msgid "Verifying the boot image"
+msgstr "Provjeravam boot sliku"
+
+msgid "Starting the new kernel"
+msgstr "Pokrećem novi kernel"
+
+msgid "Starting the previous version"
+msgstr "Pokrećem prethodnu verziju"
+
+msgid "Update complete"
+msgstr "Ažuriranje završeno"
+
+msgid "Update failed"
+msgstr "Ažuriranje nije uspjelo"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketi su ažurirani. Priprema kernela nije uspjela."
+
+msgid "Update result unavailable"
+msgstr "Ažuriranje rezultata nije dostupno"
+
+msgid "Restarting into recovery"
+msgstr "Ponovno pokrenite u načinu oporavka"
+
+msgid "Restarting into Fastboot"
+msgstr "Ponovno pokrenite u Fastboot modu"
+
+msgid "Restarting into fastbootd"
+msgstr "Ponovno pokrenite u fastbootd modu"
+
+msgid "Unlock disk"
+msgstr "Otključaj disk"
+
+msgid "Use the built-in screen"
+msgstr "Koristi ugrađeni ekran"
+
+msgid "A service failed to start"
+msgstr "Servis nije pokrenut"
+
+msgid "Waiting for the update result"
+msgstr "Čekam rezultat ažuriranja"
+
+msgid "Keep power connected"
+msgstr "Držite punjač priključen"
+
+msgid "Do not switch off your device"
+msgstr "Ne isključuj uređaj"
+
+msgid "Target slot"
+msgstr "Ciljni boot slot"
+
+msgid "Slot"
+msgstr "Boot slot"
+
+msgid "Battery"
+msgstr "Baterija"
+
+msgid "Fast charging"
+msgstr "Brzo punjenje baterije"
+
+msgid "Charging"
+msgstr "Punjenje baterije"
+
+msgid "Fully charged"
+msgstr "Baterija je potpuno napunjena"
+
+msgid "Low battery"
+msgstr "Niska baterija"
+
+msgid "Running on battery"
+msgstr "Koristi napajanje baterije"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Isključivanje kako bi se spriječilo pregrijavanje"
+
+msgid "About {n} min remaining"
+msgstr "Oko {n} minuta preostalo."
+
+msgid "Less than a minute remaining"
+msgstr "Preostalo je manje od minute"
