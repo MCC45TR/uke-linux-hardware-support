@@ -1,0 +1,318 @@
+--- a/src/drv-iio-buffer-compass.c
++++ b/src/drv-iio-buffer-compass.c
+@@ -10,6 +10,7 @@
+ #include "drivers.h"
+ #include "iio-buffer-utils.h"
+ #include "utils.h"
++#include "uke-compass-ready.h"
+ 
+ #include <fcntl.h>
+ #include <unistd.h>
+@@ -25,6 +26,71 @@
+ 	BufferDrvData      *buffer_data;
+ } DrvData;
+ 
++static gboolean
++native_heading (GUdevDevice *device)
++{
++	return g_strcmp0 (g_udev_device_get_sysfs_attr (device, "name"),
++	                  "uke-ssc-magnetic-heading") == 0;
++}
++
++/* Find the ROTV sibling by name, never by a fixed IIO index. */
++static char *
++rotv_stats_path (GUdevDevice *device)
++{
++	g_autofree char *parent = g_path_get_dirname (g_udev_device_get_sysfs_path (device));
++	g_autoptr(GDir) dir = g_dir_open (parent, 0, NULL);
++	const char *entry;
++
++	while (dir && (entry = g_dir_read_name (dir))) {
++		g_autofree char *name = NULL;
++		g_autofree char *path = NULL;
++
++		if (!g_str_has_prefix (entry, "iio:device"))
++			continue;
++		path = g_build_filename (parent, entry, "name", NULL);
++		if (g_file_get_contents (path, &name, NULL, NULL) &&
++		    g_str_equal (g_strchomp (name), "uke-ssc-rotv"))
++			return g_build_filename (parent, entry, "ssc_stream_stats", NULL);
++	}
++	return NULL;
++}
++
++static gboolean
++read_quality (const char *path, struct uke_quality *quality)
++{
++	g_autofree char *line = NULL;
++
++	return path && g_file_get_contents (path, &line, NULL, NULL) &&
++	       uke_read_quality (line, quality);
++}
++
++static gboolean
++native_usable (GUdevDevice *device, const char *path)
++{
++	g_autofree char *stats = rotv_stats_path (device);
++	struct uke_quality before, after;
++	gboolean measured = read_quality (stats, &before);
++	BufferDrvData *data = buffer_drv_data_new (device);
++	int fd, status;
++
++	if (!data)
++		return FALSE;
++	fd = open (path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++	status = fd < 0 ? -errno : uke_compass_wait (fd, 1500);
++	if (fd >= 0)
++		close (fd);
++	buffer_drv_data_free (data);
++	if (status == -ETIMEDOUT && measured && read_quality (stats, &after) &&
++	    uke_unreliable (&before, &after)) {
++		g_message ("Native ROTV rejected %llu unreliable samples. Trying alternate compass providers.",
++		           after.rejected - before.rejected);
++		return FALSE;
++	}
++	if (status)
++		g_warning ("Native heading probe failed on %s: %s", path, g_strerror (-status));
++	return status == 0;
++}
++
+ static int
+ process_scan (IIOSensorData data, SensorDevice *sensor_device)
+ {
+@@ -53,6 +119,8 @@
+ 
+ 	process_scan_1 (data.data + drv_data->buffer_data->scan_size*i, drv_data->buffer_data, channel_name, &raw_heading, &scale, &present_level);
+ 
++	if (!present_level || (native_heading (drv_data->dev) && !uke_heading_valid (raw_heading)))
++		return 0;
+ 	readings.heading = raw_heading * scale;
+ 	g_debug ("Heading read from IIO on '%s': %f (%d times %lf scale)", sensor_device->name, readings.heading, raw_heading, scale);
+ 
+@@ -110,12 +178,13 @@
+ 	DrvData *drv_data;
+ 	BufferDrvData *buffer_data;
+ 
+-	buffer_data = buffer_drv_data_new (device);
+-	if (!buffer_data)
+-		return NULL;
+-
+-	/* Disable the sensor buffer until claimed */
+-	disable_ring_buffer (buffer_data);
++	buffer_data = NULL;
++	if (!native_heading (device)) {
++		buffer_data = buffer_drv_data_new (device);
++		if (!buffer_data)
++			return NULL;
++		disable_ring_buffer (buffer_data);
++	}
+ 
+ 	sensor_device = g_new0 (SensorDevice, 1);
+ 	sensor_device->name = g_strdup (g_udev_device_get_property (device, "NAME"));
+@@ -142,13 +211,24 @@
+ 		return;
+ 
+ 	if (drv_data->timeout_id) {
+-		disable_ring_buffer (drv_data->buffer_data);
+ 		g_source_remove (drv_data->timeout_id);
+ 		drv_data->timeout_id = 0;
++		if (native_heading (drv_data->dev))
++			g_clear_pointer (&drv_data->buffer_data, buffer_drv_data_free);
++		else
++			disable_ring_buffer (drv_data->buffer_data);
+ 	}
+ 
+ 	if (state) {
+-		enable_ring_buffer (drv_data->buffer_data);
++		if (native_heading (drv_data->dev)) {
++			drv_data->buffer_data = buffer_drv_data_new (drv_data->dev);
++			if (!drv_data->buffer_data) {
++				g_warning ("Cannot start native heading stream");
++				return;
++			}
++		} else if (!enable_ring_buffer (drv_data->buffer_data)) {
++			return;
++		}
+ 		drv_data->timeout_id = g_timeout_add (700, read_heading, sensor_device);
+ 		g_source_set_name_by_id (drv_data->timeout_id, "[iio_buffer_compass_set_polling] read_heading");
+ 
+@@ -161,8 +241,11 @@
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 
++	if (drv_data->timeout_id)
++		g_source_remove (drv_data->timeout_id);
+ 	g_clear_pointer (&drv_data->buffer_data, buffer_drv_data_free);
+ 	g_clear_object (&drv_data->dev);
++	g_free (drv_data->dev_path);
+ 	g_clear_pointer (&sensor_device->priv, g_free);
+ 	g_free (sensor_device);
+ }
+@@ -177,6 +260,21 @@
+ 	if (!drv_check_udev_sensor_type (device, "iio-buffer-compass", NULL))
+ 		return FALSE;
+ 
++	if (native_heading (device)) {
++		g_autofree char *path = get_device_file (device);
++		const char *type = g_udev_device_get_sysfs_attr (device, "scan_elements/in_rot_from_north_magnetic_tilt_comp_type");
++		const char *scale = g_udev_device_get_sysfs_attr (device, "in_rot_from_north_magnetic_tilt_comp_scale");
++		const char *index = g_udev_device_get_sysfs_attr (device, "scan_elements/in_rot_from_north_magnetic_tilt_comp_index");
++
++		if (!path || !g_file_test (path, G_FILE_TEST_EXISTS) ||
++		    !g_udev_device_get_sysfs_attr (device, "buffer/enable") ||
++		    !uke_heading_abi (type, scale, index)) {
++			g_warning ("Native heading IIO channel ABI unavailable");
++			return FALSE;
++		}
++		return native_usable (device, path);
++	}
++
+ 	sensor_device = iio_buffer_compass_open (device);
+ 	if (!sensor_device)
+ 		return FALSE;
+--- /dev/null
++++ b/src/uke-compass-ready.h
+@@ -0,0 +1,82 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#pragma once
++#include <stdbool.h>
++#include <string.h>
++
++/* Unreliable ROTV events cannot produce a bearing. Inspect the native ABI
++ * and distinguish unstable data from transport failures. */
++static inline bool
++uke_heading_abi (const char *type, const char *scale, const char *index)
++{
++	return type && scale && index && !strcmp (type, "le:s32/32>>0") &&
++	       !strcmp (scale, "0.000001") && !strcmp (index, "0");
++}
++
++static inline bool
++uke_heading_valid (int microdegrees)
++{
++	return microdegrees >= 0 && microdegrees < 360000000;
++}
++
++#include <stdio.h>
++
++struct uke_quality {
++	unsigned long long generation, revision, good, rejected;
++};
++
++static inline bool
++uke_read_quality (const char *line, struct uke_quality *out)
++{
++	const char *counter;
++	if (!line || sscanf (line, "schema=1 generation=%llu revision=%llu",
++	                    &out->generation, &out->revision) != 2 ||
++	    !strstr (line, " ready=1 ") || !strstr (line, " raw_fault=0 heading_fault=0 "))
++		return false;
++	counter = strstr (line, " published=");
++	return counter && sscanf (counter, " published=%llu quality=%llu",
++	                          &out->good, &out->rejected) == 2;
++}
++
++static inline bool
++uke_unreliable (const struct uke_quality *a, const struct uke_quality *b)
++{
++	return a->generation == b->generation && a->revision == b->revision &&
++	       a->good == b->good && b->rejected > a->rejected;
++}
++
++#include <errno.h>
++#include <poll.h>
++#include <time.h>
++
++/* Require readiness before selecting the native path over FastRPC. */
++static int
++uke_compass_wait (int fd, int timeout_ms)
++{
++	struct timespec now;
++	struct pollfd p = { .fd = fd, .events = POLLIN };
++	long long deadline, left;
++	int rc;
++
++	if (fd < 0 || timeout_ms <= 0)
++		return -EINVAL;
++	if (clock_gettime (CLOCK_MONOTONIC, &now))
++		return -errno;
++	deadline = (long long) now.tv_sec * 1000000000 + now.tv_nsec +
++	           (long long) timeout_ms * 1000000;
++	for (;;) {
++		left = deadline - (long long) now.tv_sec * 1000000000 - now.tv_nsec;
++		if (left <= 0)
++			return -ETIMEDOUT;
++		p.revents = 0;
++		rc = poll (&p, 1, (int) ((left + 999999) / 1000000));
++		if (rc > 0)
++			return (p.revents & POLLIN) && !(p.revents & (POLLHUP | POLLERR | POLLNVAL))
++			       ? 0 : -EIO;
++		if (!rc)
++			return -ETIMEDOUT;
++		if (errno != EINTR)
++			return -errno;
++		if (clock_gettime (CLOCK_MONOTONIC, &now))
++			return -errno;
++	}
++}
+--- /dev/null
++++ b/src/uke-compass-test.c
+@@ -0,0 +1,58 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#include <assert.h>
++#include <limits.h>
++#include <signal.h>
++#include <sys/wait.h>
++#include <unistd.h>
++static void tick (int signo) { (void) signo; }
++#include "uke-compass-ready.h"
++
++int main (void)
++{
++	assert (uke_heading_abi ("le:s32/32>>0", "0.000001", "0"));
++	assert (!uke_heading_abi (NULL, "0.000001", "0"));
++	assert (!uke_heading_abi ("be:s32/32>>0", "0.000001", "0"));
++	assert (!uke_heading_abi ("le:s32/32>>0", "1", "0"));
++	assert (!uke_heading_abi ("le:s32/32>>0", "0.000001", "1"));
++	assert (!uke_heading_valid (INT_MIN));
++	assert (!uke_heading_valid (-1));
++	assert (uke_heading_valid (0));
++	assert (uke_heading_valid (359999999));
++	assert (!uke_heading_valid (360000000));
++	assert (!uke_heading_valid (INT_MAX));
++	struct uke_quality a, b;
++	assert (!uke_read_quality (NULL, &a));
++	assert (!uke_read_quality ("schema=2 generation=1 revision=7 ready=1 raw_fault=0 heading_fault=0 published=0 quality=4", &a));
++	assert (!uke_read_quality ("schema=1 generation=1 revision=7 ready=1 raw_fault=0 heading_fault=1 published=0 quality=4", &a));
++	assert (uke_read_quality ("schema=1 generation=1 revision=7 ready=1 raw_fault=0 heading_fault=0 published=0 quality=4", &a));
++	b = a;
++	assert (!uke_unreliable (&a, &b));
++	b.rejected++;
++	assert (uke_unreliable (&a, &b));
++	b.generation++;
++	assert (!uke_unreliable (&a, &b));
++	b.generation--;
++	b.good++;
++	assert (!uke_unreliable (&a, &b));
++	int f[2], status;
++	char c;
++	struct sigaction act = { .sa_handler = tick };
++	assert (sigaction (SIGALRM, &act, NULL) == 0);
++	assert (pipe (f) == 0);
++	assert (uke_compass_wait (-1, 10) == -EINVAL);
++	assert (uke_compass_wait (f[0], 5) == -ETIMEDOUT);
++	pid_t child = fork ();
++	assert (child >= 0);
++	if (!child) {
++		usleep (600000);
++		_exit (write (f[1], "x", 1) != 1);
++	}
++	ualarm (20000, 0);
++	assert (!uke_compass_wait (f[0], 1500));
++	assert (read (f[0], &c, 1) == 1 && c == 'x');
++	assert (waitpid (child, &status, 0) == child && status == 0);
++	assert (!close (f[1]));
++	assert (uke_compass_wait (f[0], 30) == -EIO);
++	assert (!close (f[0]));
++	return 0;
++}
