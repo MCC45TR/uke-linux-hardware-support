@@ -308,3 +308,6 @@ msgstr "Kilit açılınca bu profili başlat"
 #: src/plasma-applet/contents/ui/QuickPanel.qml
 msgid "ADB connected in an isolated shell."
 msgstr "ADB yalıtılmış kabukta bağlı."
+
+msgid "%1 / %2 · %3%"
+msgstr "%1 / %2 · %%3"

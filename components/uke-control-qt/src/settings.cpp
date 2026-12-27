@@ -557,7 +557,8 @@ void Settings::setFlashlight(bool enabled) {
   requestFlashlight(false, enabled);
 }
 void Settings::setFlashlightBrightness(int percent) {
-  if((percent==50 || percent==100) && flashlight().value("step").toInt()==50)
+  const int step = flashlight().value("step").toInt();
+  if ((step == 5 || step == 50) && percent >= step && percent <= 100 && percent % step == 0)
     requestFlashlight(true, static_cast<std::uint32_t>(percent));
 }
 void Settings::requestFlashlight(bool brightness, std::uint32_t value) {

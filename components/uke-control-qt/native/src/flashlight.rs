@@ -27,12 +27,15 @@ fn state(document: &[u8], stale: bool) -> State {
     let Ok(report) = serde_json::from_slice::<Value>(document) else { return State::default() };
     let torch = &report["flashlight"];
     let available = !stale && report["schema"] == SCHEMA && torch["available"] == true && torch["on"].is_boolean();
-    let step = if torch["brightness_step_percent"].as_f64() == Some(50.0) { 50 } else { 0 };
+    let step = match torch["brightness_step_percent"].as_f64() {
+        Some(50.0) => 50,
+        Some(5.0) if torch["max_microamp"] == 200_000 => 5,
+        _ => 0,
+    };
     let requested = torch["requested_percent"].as_f64()
         .filter(|percent| (1.0..=100.0).contains(percent) && percent.fract() == 0.0);
     let level = match requested {
-        Some(100.0) if step == 50 => 100,
-        Some(_) if step == 50 => 50,
+        Some(p) if step > 0 => (p as u32 / step).max(1) * step,
         _ => 0,
     };
     State { level, step, available, on: available && torch["on"] == true }
@@ -48,7 +51,7 @@ impl Request {
     fn new(brightness: bool, value: u32) -> Option<Self> {
         match (brightness, value) {
             (false, 0 | 1) => Some(Self::Enable(value == 1)),
-            (true, 50 | 100) => Some(Self::Brightness(value)),
+            (true, 5..=100) if value % 5 == 0 => Some(Self::Brightness(value)),
             _ => None,
         }
     }
@@ -164,7 +167,10 @@ mod tests {
         assert_eq!(Request::new(false, 1), Some(Request::Enable(true)));
         assert_eq!(Request::new(true, 50), Some(Request::Brightness(50)));
         assert_eq!(Request::new(true, 100), Some(Request::Brightness(100)));
-        assert_eq!(Request::new(true, 75), None);
+        assert_eq!(Request::new(true, 76), None);
+        for level in 1..=20 {
+            assert_eq!(Request::new(true, level * 5), Some(Request::Brightness(level * 5)));
+        }
         assert_eq!(Request::new(false, 50), None);
     }
 
@@ -173,6 +179,8 @@ mod tests {
         let report = br#"{"schema":"org.uke.control.lights.v1","flashlight":{"available":true,"on":true,"requested_percent":75,"brightness_step_percent":50}}"#;
         assert_eq!(state(report, false), State { level: 50, step: 50, available: true, on: true });
         assert_eq!(state(report, true), State { level: 50, step: 50, available: false, on: false });
+        let extended = br#"{"schema":"org.uke.control.lights.v1","flashlight":{"available":true,"on":true,"requested_percent":75,"brightness_step_percent":5,"max_microamp":200000}}"#;
+        assert_eq!(state(extended, false), State { level: 75, step: 5, available: true, on: true });
         assert!(confirmed(std::str::from_utf8(report).unwrap()).is_some());
         assert!(confirmed(r#"{"schema":"org.uke.control.lights.v1","flashlight":null}"#).is_none());
         assert!(confirmed(&" ".repeat(REPORT_LIMIT + 1)).is_none());

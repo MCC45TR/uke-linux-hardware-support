@@ -3653,8 +3653,8 @@ msgstr "Terminalde aç"
 msgid "Create application launcher"
 msgstr "Uygulama başlatıcısı oluştur"
 
-msgid "Switching brightness turns the flashlight on. This device provides two brightness levels."
-msgstr "Parlaklığı değiştirmek feneri açar. Bu cihaz iki parlaklık kademesi sunar."
+msgid "Switching brightness turns the flashlight on. Step size: %1%."
+msgstr "Parlaklığı değiştirmek feneri açar. Kademe aralığı %%1."
 
 msgid "Flashlight status is currently unavailable."
 msgstr "Fener durumu şu anda okunamıyor."
@@ -9111,3 +9111,12 @@ msgstr "İlk kilit açıldıktan sonra güvenilen bilgisayarlar yalıtılmış A
 #: src/qml/UsbRoleView.qml
 msgid "Each trusted computer has its own /sdcard folder. ADB cannot access your home folder or desktop session."
 msgstr "Her güvenilen bilgisayarın kendi /sdcard klasörü vardır. ADB ev klasörünüze veya masaüstü oturumunuza erişemez."
+
+msgid "%1 / %2 · %3%"
+msgstr "%1 / %2 · %%3"
+
+msgid "Decrease flashlight brightness"
+msgstr "Fener parlaklığını azalt"
+
+msgid "Increase flashlight brightness"
+msgstr "Fener parlaklığını artır"

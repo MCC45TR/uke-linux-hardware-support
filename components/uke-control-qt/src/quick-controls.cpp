@@ -691,7 +691,8 @@ public:
     }
     Q_INVOKABLE void flashlight(int level) {
         if (applying() || !torch.value("available").toBool()) return;
-        if (level != 0 && ((level != 50 && level != 100) || torch.value("step") != 50)) return;
+        const int step = torch.value("step").toInt();
+        if (level != 0 && ((step != 5 && step != 50) || level < step || level > 100 || level % step != 0)) return;
         torchCheck.stop();
         ++torchGeneration;
         readingTorch = false;

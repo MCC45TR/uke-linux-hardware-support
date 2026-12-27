@@ -316,3 +316,10 @@ With Uke Control 3.126.0, **Make visible for 45 seconds and find sources**
 announces the tablet while scanning. Approve the system prompt and select
 a trusted source. Stopping the search ends discovery. The announcement
 expires automatically. Normal receive and send searches do not start it.
+
+## Flashlight
+
+Settings and the Plasma widget show the selected level and brightness percentage.
+Use the slider or the minus and plus buttons in Settings. Changing the level
+turns on the light. The number of levels follows the capability reported by
+the flashlight service. Earlier kernels offer two levels.

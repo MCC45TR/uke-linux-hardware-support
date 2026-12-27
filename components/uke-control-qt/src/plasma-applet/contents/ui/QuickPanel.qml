@@ -275,8 +275,10 @@ PC.ScrollView {
             PC.Label { text: tr.i18n("Flashlight"); font.weight: Font.DemiBold }
             Item { Layout.fillWidth: true }
             PC.Label {
-                text: view.control.torch.available !== true ? "—" : light.value === 0
-                    ? tr.i18n("Off") : light.value === 50 ? tr.i18n("Low") : tr.i18n("High")
+                id: lightReading
+                objectName: "torchReading"
+                text: !light.enabled ? "—" : light.value === 0 ? tr.i18n("Off")
+                    : tr.i18n("%1 / %2 · %3%", Math.round(light.value / light.stepSize), 100 / light.stepSize, Math.round(light.value))
             }
         }
         PC.Slider {
@@ -288,11 +290,12 @@ PC.ScrollView {
             Layout.leftMargin: view.gap
             Layout.rightMargin: view.gap
             Accessible.name: tr.i18n("Flashlight")
+            Accessible.description: lightReading.text
             readonly property int reported: view.control.torch.on ? view.control.torch.level : 0
-            enabled: view.control.torch.available === true && view.control.torch.step === 50
+            enabled: view.control.torch.available === true && (view.control.torch.step === 50 || view.control.torch.step === 5)
             from: 0
             to: 100
-            stepSize: 50
+            stepSize: view.control.torch.step || 50
             snapMode: QQC.Slider.SnapAlways
             value: view.shown("torch", reported)
             function commit() {
