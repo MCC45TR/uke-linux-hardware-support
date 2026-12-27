@@ -46,6 +46,15 @@ for patch in 0005-v4l2-pin-iris-during-push 0006-v4l2-iris-encoder-level 0007-v4
 done >result/h.patch
 echo '85d97b1100073096a37fd63dd0c7f6cc9e217d8a89053f43d4e5ff26b8c0aac3  result/h.patch' | sha256sum -c -
 install -m644 "$here/0008-v4l2-match-iris-qc10c-input.patch" result/
+patches=6
+if ((revision >= 7)); then
+    install -m644 "$here/0009-v4l2-preserve-iris-vp9-color.patch" "$here/iris-vp9-color-test.c" result/
+    cat >>changes <<'HEAD'
+Source5:        iris-vp9-color-test.c
+Patch6:         0009-v4l2-preserve-iris-vp9-color.patch
+HEAD
+    patches=7
+fi
 sed -n '/^%check$/,/^%changelog$/ { /^%changelog$/!p; }' "$family/$spec" >checks
 cat >>checks <<'CHECK'
 # Link the production layout helper to the mock ioctl and real GStreamer buffers.
@@ -56,6 +65,17 @@ cat >>checks <<'CHECK'
 GST_PLUGIN_SYSTEM_PATH_1_0= GST_PLUGIN_PATH_1_0= GST_REGISTRY="$PWD/iris-registry" ./iris-qc10c-test
 
 CHECK
+if ((revision >= 7)); then
+    cat >>checks <<'CHECK'
+# Check the actual parser caps fallback for VP9 profile 2 on both Iris layouts.
+%{__cc} %{optflags} -std=gnu11 -fno-lto -UNDEBUG -D_GNU_SOURCE -DGST_USE_UNSTABLE_API \
+    -DGETTEXT_PACKAGE='"gst-plugins-good"' -ffunction-sections -fdata-sections \
+    -Wl,--gc-sections -Isys/v4l2 %{SOURCE5} -o iris-vp9-color-test \
+    $(pkg-config --cflags --libs gstreamer-video-1.0 gstreamer-allocators-1.0) -lm
+GST_PLUGIN_SYSTEM_PATH_1_0= GST_PLUGIN_PATH_1_0= GST_REGISTRY="$PWD/iris-registry" ./iris-vp9-color-test
+
+CHECK
+fi
 sed -i "/^Release:/s/$/.$revision.uke/
  /^Source1:/r changes
  s/^%setup -q /%autosetup -p1 /
@@ -63,7 +83,7 @@ sed -i "/^Release:/s/$/.$revision.uke/
 (
     cd result
     [[ $(grep -c '^%check$' "$spec") == 1 ]]
-    [[ $(grep -Ec '^Patch[0-9]+:' "$spec") == 6 ]]
+    [[ $(grep -Ec '^Patch[0-9]+:' "$spec") == "$patches" ]]
     touch -d "@$epoch" -- *
     rpmbuild -bs --define "_topdir ." --define "_sourcedir ." --define "_srcrpmdir .." \
         --define '_buildhost uke-dev' --define 'use_source_date_epoch_as_buildtime 1' \

@@ -1,0 +1,129 @@
+Keep explicit VP9 profile 2 PQ and HLG on 10-bit Iris capture when the
+driver has no video signal description. Negotiate the same transfer with
+downstream before choosing a linear or compressed DMA-BUF layout.
+
+--- a/sys/v4l2/gstv4l2videodec.c
++++ b/sys/v4l2/gstv4l2videodec.c
+@@ -410,6 +410,53 @@
+   return TRUE;
+ }
+ 
++/* VP9 does not signal a transfer function in its uncompressed header.
++ * A container can supply it. If Iris reports no signal description at
++ * source change, gst_video_info_set_format() has only resolution-based
++ * defaults. Preserve explicit parser metadata across both memory layouts. */
++static gboolean
++gst_v4l2_video_dec_iris_color (GstV4l2VideoDec * self,
++    GstVideoColorimetry * color)
++{
++  const GstV4l2Object *capture = self->v4l2capture;
++  const struct v4l2_pix_format_mplane *pix = &capture->format.fmt.pix_mp;
++  const GstStructure *s;
++  const gchar *name;
++  gboolean parsed;
++  guint luma, chroma;
++
++  if (self->v4l2output->type != V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE ||
++      self->v4l2output->format.fmt.pix_mp.pixelformat != V4L2_PIX_FMT_VP9 ||
++      capture->type != V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE ||
++      (pix->pixelformat != V4L2_PIX_FMT_P010 &&
++          pix->pixelformat != V4L2_PIX_FMT_QC10C) ||
++      strcmp ((const char *) capture->vcap.driver, "iris_driver") ||
++      strcmp ((const char *) capture->vcap.card, "Iris Decoder") ||
++      pix->colorspace != V4L2_COLORSPACE_DEFAULT ||
++      pix->xfer_func != V4L2_XFER_FUNC_DEFAULT ||
++      pix->ycbcr_enc != V4L2_YCBCR_ENC_DEFAULT ||
++      pix->quantization != V4L2_QUANTIZATION_DEFAULT)
++    return FALSE;
++
++  if (!self->input_state || !self->input_state->caps ||
++      !gst_caps_is_fixed (self->input_state->caps))
++    return FALSE;
++
++  s = gst_caps_get_structure (self->input_state->caps, 0);
++  name = gst_structure_get_string (s, "colorimetry");
++  if (!gst_structure_has_name (s, "video/x-vp9") ||
++      !gst_structure_get_boolean (s, "parsed", &parsed) || !parsed ||
++      g_strcmp0 (gst_structure_get_string (s, "profile"), "2") ||
++      g_strcmp0 (gst_structure_get_string (s, "chroma-format"), "4:2:0") ||
++      !gst_structure_get_uint (s, "bit-depth-luma", &luma) || luma != 10 ||
++      !gst_structure_get_uint (s, "bit-depth-chroma", &chroma) || chroma != 10 ||
++      (g_strcmp0 (name, GST_VIDEO_COLORIMETRY_BT2100_PQ) &&
++          g_strcmp0 (name, GST_VIDEO_COLORIMETRY_BT2100_HLG)))
++    return FALSE;
++
++  return gst_video_colorimetry_from_string (color, name);
++}
++
+ static GstCaps *
+ gst_v4l2_video_dec_qcom_caps (GstVideoDecoder * decoder, guint32 native_fourcc,
+     GstCaps * native_caps, GstCaps * possible)
+@@ -474,6 +521,8 @@
+   GstVideoCodecState *output_state;
+   GstCaps *acquired_caps, *acquired_drm_caps;
+   GstCaps *fixation_caps, *available_caps, *caps, *filter, *compressed;
++  GstVideoColorimetry parsed_color;
++  gboolean preserve_color;
+   gboolean active;
+   GstBufferPool *cpool;
+   gboolean ret;
+@@ -499,6 +548,12 @@
+   if (!gst_v4l2_object_acquire_format (self->v4l2capture, &info))
+     goto not_negotiated;
+ 
++  preserve_color = gst_v4l2_video_dec_iris_color (self, &parsed_color);
++  if (preserve_color) {
++    info.vinfo.colorimetry = parsed_color;
++    self->v4l2capture->info.vinfo.colorimetry = parsed_color;
++  }
++
+   /* gst_v4l2_object_acquire_format() does not set fps, copy from sink */
+   info.vinfo.fps_n = GST_V4L2_FPS_N (self->v4l2output);
+   info.vinfo.fps_d = GST_V4L2_FPS_D (self->v4l2output);
+@@ -528,8 +583,9 @@
+ 
+   for (i = 0; i < gst_caps_get_size (fixation_caps); i++) {
+     GstStructure *st = gst_caps_get_structure (fixation_caps, i);
+-    gst_structure_remove_fields (st, "format", "drm-format", "colorimetry",
+-        "chroma-site", NULL);
++    gst_structure_remove_fields (st, "format", "drm-format", "chroma-site", NULL);
++    if (!preserve_color)
++      gst_structure_remove_field (st, "colorimetry");
+   }
+ 
+   /* Probe currently available pixel formats */
+@@ -551,6 +607,8 @@
+   GST_DEBUG_OBJECT (self, "Possible decoded caps: %" GST_PTR_FORMAT, caps);
+   if (gst_caps_is_empty (caps)) {
+     gst_caps_unref (caps);
++    gst_clear_caps (&acquired_caps);
++    gst_clear_caps (&acquired_drm_caps);
+     goto not_negotiated;
+   }
+ 
+@@ -614,10 +672,24 @@
+ use_acquired_caps:
+   gst_caps_unref (caps);
+ 
++  /* Generic fixation can select a different format. Do not publish the
++   * inherited description on a reduced-depth or conflicting capture. */
++  if (preserve_color) {
++    guint32 pix = self->v4l2capture->format.fmt.pix_mp.pixelformat;
++
++    if ((pix != V4L2_PIX_FMT_P010 && pix != V4L2_PIX_FMT_QC10C) ||
++        !gst_video_colorimetry_is_equal (&parsed_color, &info.vinfo.colorimetry)) {
++      gst_clear_caps (&acquired_caps);
++      goto not_negotiated;
++    }
++  }
++
+   /* catch possible bogus driver that don't enumerate the format it actually
+    * returned from G_FMT */
+-  if (!self->v4l2capture->fmtdesc)
++  if (!self->v4l2capture->fmtdesc) {
++    gst_clear_caps (&acquired_caps);
+     goto not_negotiated;
++  }
+ 
+   output_state = gst_video_decoder_set_interlaced_output_state (decoder,
+       info.vinfo.finfo->format, info.vinfo.interlace_mode, info.vinfo.width,
