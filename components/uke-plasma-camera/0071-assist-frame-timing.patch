@@ -1,0 +1,210 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 4f0dfd7..3b53d59 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.41.1" date="2026-12-27">
++      <description>
++        <p>In low light, autofocus can wait for fresh frames and use frames captured during the assist pulse even when processing finishes later.</p>
++        <p xml:lang="tr">Düşük ışıkta otomatik odaklama güncel kareleri bekleyebilir. Yardım ışığı yanarken çekilen kareler geç işlense de kullanılabilir.</p>
++      </description>
++    </release>
+     <release version="1.41.0" date="2026-12-27">
+       <description>
+         <p>Camera preview pauses when you lock the screen, minimize the window or hide it. It resumes with the same lens when you return. Active recordings continue.</p>
+diff --git a/src/plasmacamera/optics.h b/src/plasmacamera/optics.h
+index b111aaf..921fde2 100644
+--- a/src/plasmacamera/optics.h
++++ b/src/plasmacamera/optics.h
+@@ -45,17 +45,39 @@ constexpr bool recentDarkPair(qint64 now, qint64 current, qint64 previous, qint6
+         && now - current <= 3 * period && now - current <= 100000000;
+ }
+ 
++// A frame exposed during the pulse can finish processing after LED shutdown.
++// Keep the illumination window fixed and bound only the delivery latency.
++constexpr qint64 assistDeliveryNs = 100000000;
++constexpr bool assistFrame(qint64 now, qint64 timestamp, qint64 frameUs, qint64 exposureUs,
++                           qint64 start, qint64 end)
++{
++    return now >= timestamp && now - timestamp <= assistDeliveryNs
++        && cameraFrameLit(timestamp, frameUs, exposureUs, start, end);
++}
++
+ struct Assist {
+     bool allowed, rear, photo, automatic, dark, searching, fresh, cool;
++    bool eligible(CameraFlashMode mode, qint64 frameUs, qint64 exposureUs, qint64 remainingMs) const
++    {
++        return mode == CameraFlashMode::On && allowed && rear && photo && automatic && dark && searching && cool
++            && frameUs >= 10000 && frameUs <= 40000 && exposureUs > 0 && exposureUs <= frameUs
++            && remainingMs >= 300;
++    }
++
+     int duration(CameraFlashMode mode, qint64 frameUs, qint64 exposureUs, qint64 remainingMs) const
+     {
+-        // One existing minimum-current hardware strobe, with a deadline
+-        // independent of the camera event loop. Allow at least six frames.
+-        if (mode != CameraFlashMode::On || !allowed || !rear || !photo || !automatic || !dark || !searching || !fresh || !cool
+-            || frameUs < 10000 || frameUs > 40000 || exposureUs <= 0 || exposureUs > frameUs
+-            || remainingMs < 300)
+-            return 0;
+-        return 240000;
++        return fresh && eligible(mode, frameUs, exposureUs, remainingMs) ? 240000 : 0;
++    }
++};
++
++// A dropped frame at the last passive sample must not end the search
++// before a new pair can arrive. The first miss fixes the deadline.
++struct AssistRetry {
++    qint64 until = 0;
++    bool wait(qint64 now, qint64 frameUs)
++    {
++        if (!until) until = now + 3 * frameUs * 1000;
++        return now < until;
+     }
+ };
+ }
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index ee8e56d..d4c0052 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -131,6 +131,15 @@ void Worker::init()
+     m_focusTimeout->setTimerType(Qt::PreciseTimer);
+     m_focusTimeout->setInterval(3000);
+     connect(m_focusTimeout, &QTimer::timeout, this, [this]() {
++        if (m_assist && m_lensScan && !m_lensScan->draining && m_assist->stop()) {
++            m_lensScan->draining = true;
++            const auto left = std::min<qint64>(m_lensScan->deadline.remainingTime(),
++                (m_assistEnd + optics::assistDeliveryNs - monotonicNanoseconds()) / 1000000);
++            if (left > 0) {
++                m_focusTimeout->start(int(left));
++                return;
++            }
++        }
+         m_cancelFocus = m_focusTriggerRequest || m_focusWatching;
+         finishFocus(false);
+     });
+@@ -1021,7 +1030,7 @@ bool Worker::freshFocusFrame() const
+         && focusFrameSettled();
+ }
+ 
+-bool Worker::tryAssist()
++bool Worker::tryAssist(bool finalSample)
+ {
+     if (m_assist || m_ambientFrames || !m_lensScan || !m_focusLens || !m_focusAssist
+         || m_flashMode != CameraFlashMode::On || m_flashDevice.isEmpty() || m_photoFlash)
+@@ -1042,9 +1051,12 @@ bool Worker::tryAssist()
+         !scan.search.locked() && scan.search.sampleCount() >= 2,
+         recent, m_assistCooldown.hasExpired()
+     };
+-    const int duration = policy.duration(m_flashMode, m_frameDuration, exposure, scan.deadline.remainingTime());
++    const auto remaining = scan.deadline.remainingTime();
++    const int duration = policy.duration(m_flashMode, m_frameDuration, exposure, remaining);
+     Q_EMIT assistTiming(m_frameDuration, m_exposureTime, latency, recent, policy.dark, duration);
+-    if (!duration) return false;
++    if (!duration)
++        return finalSample && !recent && policy.eligible(m_flashMode, m_frameDuration, exposure, remaining)
++            && scan.retry.wait(now, m_frameDuration);
+     auto light = CameraFlash::open(m_flashDevice);
+     if (!light) return false;
+     const auto before = monotonicNanoseconds();
+@@ -1052,6 +1064,7 @@ bool Worker::tryAssist()
+     if (light->strobe(duration, true) != duration) return false;
+     m_assistStart = monotonicNanoseconds();
+     m_assistEnd = before + qint64(duration)*1000;
++    scan.retry = {};
+     m_assist = std::move(light);
+     Q_EMIT assistStarted();
+     m_focusTimeout->start(duration / 1000);
+@@ -1071,13 +1084,19 @@ void Worker::advanceLensScan()
+         finishFocus(false);
+         return;
+     }
++    if (scan.retry.until) {
++        if (monotonicNanoseconds() >= scan.retry.until || !tryAssist(true))
++            finishFocus(false);
++        return;
++    }
+     if (m_assist) {
+-        if (monotonicNanoseconds() >= m_assistEnd) {
++        const auto now = monotonicNanoseconds();
++        if (m_captureTimestamp > m_assistEnd || now > m_assistEnd + optics::assistDeliveryNs) {
+             finishFocus(false);
+             return;
+         }
+-        if (!cameraFrameLit(m_captureTimestamp, m_frameDuration, optics::exposureBound(m_frameDuration, m_exposureTime),
+-                            m_assistStart, m_assistEnd))
++        if (!optics::assistFrame(now, m_captureTimestamp, m_frameDuration,
++                                 optics::exposureBound(m_frameDuration, m_exposureTime), m_assistStart, m_assistEnd))
+             return;
+     }
+     const auto position = m_focusLens->position();
+@@ -1104,7 +1123,7 @@ void Worker::advanceLensScan()
+     if (!previouslyUsed && scan.search.phaseUsed())
+         Q_EMIT phaseCandidate();
+     // Start the bounded lit scan while the lens is still searching.
+-    if (m_focusAssist && !scan.search.locked() && scan.search.sampleCount() >= 2 && tryAssist()) return;
++    if (m_focusAssist && !scan.search.locked() && scan.search.sampleCount() >= 2 && tryAssist(!next)) return;
+     if (!next && !scan.search.locked() && m_flashMode == CameraFlashMode::Off
+         && !m_flashDevice.isEmpty() && m_previousLight && m_previousLight->validAt(monotonicNanoseconds())
+         && automaticFlashNeeded(m_image))
+@@ -1113,7 +1132,9 @@ void Worker::advanceLensScan()
+         finishFocus(scan.search.locked() && !scan.deadline.hasExpired());
+         return;
+     }
+-    if (!moveFocusLens(*next))
++    // Never move the lens to collect another lit sample once the light has stopped.
++    if ((m_assist && (scan.draining || monotonicNanoseconds() >= m_assistEnd) && *next != position)
++        || !moveFocusLens(*next))
+         finishFocus(false);
+ }
+ 
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index dd3bace..8ba74c1 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -267,7 +267,7 @@ private:
+     qint64 m_assistStart = 0, m_assistEnd = 0;
+     int m_ambientFrames = 0;
+     int m_originalPosition = 0;
+-    bool tryAssist();
++    bool tryAssist(bool finalSample);
+     QString m_flashDevice;
+     int m_flashLevel = 1;
+     CameraFlashMode m_flashMode = CameraFlashMode::Off;
+@@ -330,6 +330,8 @@ private:
+         FocusSearch search;
+         QDeadlineTimer deadline;
+         qint64 lastDark = 0;
++        optics::AssistRetry retry{};
++        bool draining = false;
+         optics::PhaseTrack phase{};
+         std::optional<int> phaseTarget{};
+         qint64 targetTimestamp = 0;
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index 36da0e2..edb265a 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -253,6 +253,20 @@ int main()
+     CHECK(assisted.advance(400, .040, true, true) == 400);
+     CHECK(!assisted.locked());
+     CHECK(!assisted.advance(400, .039, true, true) && assisted.locked());
++    optics::AssistRetry retry;
++    CHECK(retry.wait(100000000, 33558));
++    CHECK(retry.wait(167116000, 33558));
++    CHECK(!retry.wait(200674000, 33558));
++    auto missing = permitted;
++    missing.fresh = false;
++    CHECK(missing.eligible(CameraFlashMode::On, 33558, 33474, 420));
++    CHECK(!missing.duration(CameraFlashMode::On, 33558, 33474, 420));
++    CHECK(!missing.eligible(CameraFlashMode::Auto, 33558, 33474, 420));
++    CHECK(!missing.eligible(CameraFlashMode::On, 33558, 33474, 299));
++    CHECK(optics::assistFrame(277003000, 234906000, 33558, 33474, 0, 240000000));
++    CHECK(!optics::assistFrame(277003000, 240000001, 33558, 33474, 0, 240000000));
++    CHECK(!optics::assistFrame(335000000, 234906000, 33558, 33474, 0, 240000000));
++    CHECK(!optics::assistFrame(85000000, 67000000, 33558, 33474, 0, 240000000));
+     auto gate = permitted;
+     for (auto field : {&optics::Assist::allowed, &optics::Assist::rear, &optics::Assist::photo, &optics::Assist::automatic, &optics::Assist::dark, &optics::Assist::searching, &optics::Assist::fresh, &optics::Assist::cool}) {
+         gate = permitted;

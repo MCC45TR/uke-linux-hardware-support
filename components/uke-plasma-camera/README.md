@@ -1,5 +1,7 @@
 # Uke Plasma Camera
 
+With Flash On and automatic focus assistance enabled, rear touch focus can wait for fresh dark frames. The assist pulse remains limited to 240 ms at minimum intensity.
+
 The live preview releases the camera when you lock the screen, minimize the
 window or hide it. Unlock and show the window to resume with the selected
 lens. This cancels a pending shutter countdown. A photo already being taken
