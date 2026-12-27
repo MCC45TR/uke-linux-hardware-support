@@ -24,6 +24,7 @@ const QList<Topic> &settingTopics() {
     {"updates",i18n("Software updates"),i18n("Check for updates or change the update channel."),"system-software-update",6,{"channel.status"},{"update.preview","update.apply","channel.set"}},
     {"fex-apps",i18n("x86 application shortcuts"),i18n("Add FEX applications to the Plasma menu."),"application-x-executable",6,{},{}},
     {"changelog",i18n("What’s new"),i18n("Read about changes in Uke Control and kernel releases."),"document-preview",6,{},{}},
+    {"splash",i18n("Startup screen"),i18n("Preview the startup screen and review the last update."),"system-reboot",6,{},{}},
     {"kernel",i18n("Kernel and boot"),i18n("Check the running kernel and the next boot slot."),"system-reboot",9,{"update.status"},{"boot.set-slot"}},
     {"about",i18n("Device information"),i18n("View hardware, camera and firmware information."),"dialog-information",6,{"hardware.status"},{}},
     {"about-uke",i18n("About Uke Control"),i18n("View the application version and license."),"dialog-information",6,{},{}},

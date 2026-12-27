@@ -108,6 +108,7 @@ QtObject {
         add(9, "sensors", "sensör ivmeölçer ölçüm grafik")
         add(6, "updates", "güncelleme yazılım kanal stable dev")
         add(6, "changelog", "yenilikler neler yeni sürüm notları")
+        add(6, "splash", "plymouth açılış ekranı fastboot recovery kurtarma")
         add(6, "kernel", "kernel çekirdek slot yuva açılış a/b boot")
         add(6, "kernel/startup", "android açılış fedora başlangıç dual boot kapak", i18n("Startup system"), i18n("Review Fedora and Android startup choices on supported devices."))
         add(6, "about", "cihaz donanım kamera firmware")

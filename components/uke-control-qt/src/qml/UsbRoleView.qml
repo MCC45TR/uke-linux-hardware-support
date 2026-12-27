@@ -96,22 +96,6 @@ SettingsSection {
             checked = Qt.binding(() => (usbPanel.info.mode || "").split("+").includes("adb"))
         }
     }
-    SettingsNote {
-        visible: usbPicker.visible && !!usbPanel.info.pending
-        text: i18n("Check this computer’s fingerprint before granting terminal access.") + "\n" + (usbPanel.info.pending || "").match(/.{1,16}/g)?.join(" ")
-    }
-    FormCard.FormButtonDelegate {
-        visible: usbPicker.visible && !!usbPanel.info.pending
-        text: i18n("Allow once")
-        enabled: usbPanel.canShare
-        onClicked: usbPanel.session.request(["trusted","approve",usbPanel.info.pending,"once"])
-    }
-    FormCard.FormButtonDelegate {
-        visible: usbPicker.visible && !!usbPanel.info.pending
-        text: i18n("Always trust this computer")
-        enabled: usbPanel.canShare
-        onClicked: usbPanel.session.request(["trusted","approve",usbPanel.info.pending,"remember"])
-    }
     FormCard.FormButtonDelegate {
         visible: usbPicker.visible && (usbPanel.info.trusted || []).length > 0
         text: i18n("Forget all trusted computers")
