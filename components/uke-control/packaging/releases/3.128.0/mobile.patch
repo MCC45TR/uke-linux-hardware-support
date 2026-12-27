@@ -1,0 +1,842 @@
+diff --git a/src/bin/ukectl-cli/main.rs b/src/bin/ukectl-cli/main.rs
+index 1018c91a..c8664505 100644
+--- a/src/bin/ukectl-cli/main.rs
++++ b/src/bin/ukectl-cli/main.rs
+@@ -16,6 +16,9 @@ use ukectl::{actions, arguments, audio_monitor, battery, boot, cdc, charge, char
+     io_budget, iris_record, layout, lights, link, microphone, packages, plasma, plymouth, pm_qos, refresh, report, resize, rollback, root_capacity, roots, sensors, setup_cdc, ssc, swap, test_commands, thp, typec, update_status, usb, uvc_webcam, vrr, wake};
+ 
+ fn run(words: Vec<OsString>) -> Result<u8, (String, bool, u8)> {
++    if words.first().is_some_and(|word| word == "mobile") && !matches!(words.get(1).and_then(|s| s.to_str()), Some("--help" | "-h")) {
++        return ukectl::mobile::run(&words[1..]).map_err(|err| (err, false, 1));
++    }
+     if words.first().is_some_and(|word| word == "projection") {
+         return projection::run(&words[1..]);
+     }
+diff --git a/src/diagnostic_jobs.rs b/src/diagnostic_jobs.rs
+index 1d84a8b3..efb8e842 100644
+--- a/src/diagnostic_jobs.rs
++++ b/src/diagnostic_jobs.rs
+@@ -444,6 +444,9 @@ pub const SUBSYSTEMS: &[(&str, &[&str])] = &[
+ pub const MOBILE_FILES: &[(&str, &str)] = &[
+     ("sleep", "/sys/kernel/wakeup_reasons/last_resume_reason"),
+     ("sleep", "/sys/kernel/wakeup_reasons/last_suspend_time"),
++    ("sleep", "/sys/kernel/wakeup_reasons/sleep_stats"),
++    ("kernel", "/sys/block/zram0/mm_stat"),
++    ("kernel", "/sys/block/zram0/bd_stat"),
+     ("kernel", "/sys/kernel/mm/lru_gen/enabled"),
+     ("kernel", "/sys/kernel/mm/vma_readahead_boundary/enabled"),
+     ("kernel", "/sys/module/cma_heap/parameters/gcma_stats"),
+diff --git a/src/lib.rs b/src/lib.rs
+index c84859c6..d0fbe706 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -93,6 +93,8 @@ pub mod io_budget;
+ #[cfg(feature = "backend")]
+ pub mod cpu_boost;
+ #[cfg(feature = "backend")]
++pub mod mobile;
++#[cfg(feature = "backend")]
+ pub mod pm_qos;
+ #[cfg(feature = "backend")]
+ pub mod thp;
+diff --git a/src/mobile.rs b/src/mobile.rs
+new file mode 100644
+index 00000000..649b3d74
+--- /dev/null
++++ b/src/mobile.rs
+@@ -0,0 +1,250 @@
++// SPDX-License-Identifier: MIT
++//! User-selected commands only. No session-wide freeze or suspend writer.
++mod cache;
++mod stats;
++use crate::cpu_boost;
++use std::{
++    ffi::OsString,
++    fs,
++    io::{Read, Write},
++    os::unix::process::CommandExt,
++    path::Path,
++    process::Command,
++};
++
++const USAGE:&str="ukectl mobile status | measure SECONDS | run foreground|media|background|cached -- COMMAND... | pause ID SECONDS | trim ID MIB | defer SECONDS -- COMMAND... | recompress PAGES";
++const PROFILE: &str = "/sys/firmware/acpi/platform_profile";
++
++fn read(path: impl AsRef<Path>) -> Option<String> {
++    let mut buf = String::new();
++    fs::File::open(path)
++        .ok()?
++        .take(65536)
++        .read_to_string(&mut buf)
++        .ok()?;
++    Some(buf.trim().to_string())
++}
++
++fn bounded(arg: &OsString, min: u32, max: u32) -> Result<u32, String> {
++    arg.to_str()
++        .and_then(|v| v.parse::<u32>().ok())
++        .filter(|v| (min..=max).contains(v))
++        .ok_or_else(|| USAGE.into())
++}
++
++fn pressure(text: &str) -> Option<f64> {
++    let avg = text
++        .lines()
++        .find(|s| s.starts_with("some "))?
++        .split_whitespace()
++        .find_map(|word| word.strip_prefix("avg10="))?
++        .parse()
++        .ok()?;
++    (0.0..=100.0).contains(&avg).then_some(avg)
++}
++
++fn hint(profile: &str, margin: Option<i64>, memory: Option<f64>) -> Option<(u32, u32)> {
++    // Do not boost near a thermal trip, during stalls or on incomplete telemetry.
++    if margin? < 5000 || memory? >= 1.0 {
++        return None;
++    }
++    match profile {
++        "balanced" => Some((15, 350)),
++        "performance" => Some((25, 500)),
++        _ => None,
++    }
++}
++
++fn psi(kind: &str) -> Option<f64> {
++    pressure(&read(format!("/proc/pressure/{kind}"))?)
++}
++
++fn exec(mut command: Command) -> Result<u8, String> {
++    Err(command.exec().to_string())
++}
++
++fn runner() -> Command {
++    let mut cmd = Command::new("/usr/bin/systemd-run");
++    cmd.args(["--user", "--collect", "--expand-environment=no"]);
++    cmd
++}
++
++fn scope(mode: &str, args: &[OsString]) -> Result<u8, String> {
++    let mut cmd = runner();
++    cmd.args(["--scope", "--quiet"]);
++    let stressed = psi("memory").is_some_and(|n| n >= 1.0) || psi("io").is_some_and(|n| n >= 2.0);
++    let weights = match mode {
++        "foreground" => {
++            let profile = read(PROFILE).unwrap_or_default();
++            if let Some((percent, ms)) = hint(&profile, stats::thermal_margin(), psi("memory")) {
++                let mut words = vec![
++                    percent.to_string().into(),
++                    ms.to_string().into(),
++                    "--".into(),
++                ];
++                words.extend_from_slice(args);
++                let (hint, command, rest) = cpu_boost::invocation(&words).ok_or(USAGE)?;
++                return cpu_boost::launch(hint, command, rest);
++            }
++            (100, 100)
++        }
++        "media" => (150, 150),
++        "background" | "cached" => {
++            if mode == "cached" {
++                let id = std::process::id();
++                cmd.arg(format!("--unit=uke-mobile-cached-{id}.scope"));
++                eprintln!("Cached job {id}");
++            }
++            if stressed {
++                (10, 10)
++            } else {
++                (40, 35)
++            }
++        }
++        _ => return Err(USAGE.into()),
++    };
++    cmd.arg(format!("--property=CPUWeight={}", weights.0))
++        .arg(format!("--property=IOWeight={}", weights.1));
++    if matches!(mode, "media" | "foreground") {
++        cmd.arg("--property=MemoryLow=2%");
++    }
++    cmd.arg("--").args(args);
++    exec(cmd)
++}
++
++// The user manager owns the thaw even after a launcher crash or a cancelled wait.
++fn pause(id: u32, seconds: u32) -> Result<u8, String> {
++    let unit = format!("uke-mobile-cached-{id}.scope");
++    let mut cmd = runner();
++    cmd.args([
++        "--wait",
++        "--quiet",
++        "--property=TimeoutStartSec=5s",
++        "--property=TimeoutStopSec=5s",
++    ])
++    .arg(format!("--unit=uke-mobile-pause-{id}.service"))
++    .arg(format!(
++        "--property=ExecStartPre=/usr/bin/systemctl --user freeze {unit}"
++    ))
++    .arg(format!(
++        "--property=ExecStopPost=/usr/bin/systemctl --user thaw {unit}"
++    ))
++    .arg(format!("--property=RuntimeMaxSec={}s", seconds + 2))
++    .args(["--", "/usr/bin/sleep"])
++    .arg(seconds.to_string());
++    exec(cmd)
++}
++
++fn defer(seconds: u32, args: &[OsString]) -> Result<u8, String> {
++    let stats = read("/sys/kernel/wakeup_reasons/sleep_stats").unwrap_or_default();
++    let delay = (seconds as u64).max(stats::cooldown(&stats, stats::clock(libc::CLOCK_BOOTTIME)));
++    let mut cmd = runner();
++    cmd.arg(format!("--on-active={delay}s"))
++        .args([
++            "--timer-property=WakeSystem=no",
++            "--timer-property=AccuracySec=60s",
++            "--property=CPUWeight=20",
++            "--property=IOWeight=20",
++            "--same-dir",
++            "--",
++        ])
++        .args(args);
++    exec(cmd)
++}
++
++fn recompress(pages: u32) -> Result<u8, String> {
++    let root = Path::new("/sys/block/zram0");
++    if !read(root.join("recomp_algorithm")).is_some_and(|s| s.starts_with("#1:") && s.contains('['))
++    {
++        return Err("No secondary compression algorithm configured on zram0".into());
++    }
++    crate::boot::require_board()?;
++    if !stats::thermal_margin().is_some_and(|n| n >= 5000)
++        || !psi("memory").is_some_and(|n| n < 1.0)
++        || !psi("io").is_some_and(|n| n < 2.0)
++        || !psi("cpu").is_some_and(|n| n < 5.0)
++    {
++        return Err("Maintenance requires external power, thermal margin and low pressure".into());
++    }
++    for (name, value) in [
++        ("idle", "600".into()),
++        (
++            "recompress",
++            format!("type=idle priority=1 max_pages={pages}"),
++        ),
++    ] {
++        if !stats::external_power(Path::new("/sys")) {
++            return Err("Maintenance requires a healthy battery and verified external power".into());
++        }
++        let mut f = fs::OpenOptions::new()
++            .write(true)
++            .open(root.join(name))
++            .map_err(|e| format!("{name}: {e}"))?;
++        if f.write(value.as_bytes())
++            .map_err(|e| format!("{name}: {e}"))?
++            != value.len()
++        {
++            return Err(format!("Short write to {name}"));
++        }
++    }
++    Ok(0)
++}
++
++pub fn run(words: &[OsString]) -> Result<u8, String> {
++    let value = match words {
++        [op] if op == "status" => stats::status(),
++        [op, n] if op == "measure" => stats::measure(bounded(n, 1, 86400)? as u64)?,
++        [op, n] if op == "recompress" => return recompress(bounded(n, 1, 4096)?),
++        [op, id, n] if op == "trim" => cache::trim(bounded(id, 2, 4194304)?, bounded(n, 1, 64)?)?,
++        [op, id, n] if op == "pause" => {
++            return pause(bounded(id, 2, 4194304)?, bounded(n, 1, 300)?)
++        }
++        [op, arg, sep, command, ..] if sep == "--" && !command.is_empty() => {
++            if op == "run" {
++                return scope(arg.to_str().ok_or(USAGE)?, &words[3..]);
++            }
++            if op == "defer" {
++                return defer(bounded(arg, 1, 86400)?, &words[3..]);
++            }
++            return Err(USAGE.into());
++        }
++        _ => return Err(USAGE.into()),
++    };
++    println!(
++        "{}",
++        serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?
++    );
++    Ok(0)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn no_boost_on_heat_pressure_or_unknown_inputs() {
++        assert!(hint("balanced", Some(8000), Some(0.0)).is_some());
++        assert!(hint("performance", Some(8000), Some(0.0)).is_some());
++        assert_eq!(hint("low-power", Some(8000), Some(0.0)), None);
++        assert_eq!(hint("performance", Some(-1), Some(0.0)), None);
++        assert_eq!(hint("performance", None, Some(0.0)), None);
++        assert_eq!(hint("balanced", Some(6000), Some(2.0)), None);
++        assert_eq!(hint("balanced", Some(6000), None), None);
++    }
++    #[test]
++    fn reject_unbounded_jobs_and_arbitrary_units() {
++        for args in [
++            "pause user.slice 1",
++            "trim 3 65",
++            "pause 2 301",
++            "recompress 4097",
++            "run cached --",
++            "run system -- x",
++            "defer 0 -- x",
++            "measure 0",
++        ] {
++            assert!(run(&args.split_whitespace().map(Into::into).collect::<Vec<_>>()).is_err());
++        }
++        assert_eq!(pressure("some avg10=0.15 total=3"), Some(0.15));
++        assert_eq!(pressure("some avg10=NaN"), None);
++    }
++}
+diff --git a/src/mobile/cache.rs b/src/mobile/cache.rs
+new file mode 100644
+index 00000000..301a0869
+--- /dev/null
++++ b/src/mobile/cache.rs
+@@ -0,0 +1,128 @@
++// SPDX-License-Identifier: MIT
++use super::{psi, read};
++use serde_json::{json, Value};
++use std::{
++    fs,
++    io::Write,
++    path::{Component, Path, PathBuf},
++    process::Command,
++    time::Duration,
++};
++
++fn query(cmd: &mut Command) -> Option<String> {
++    let (status, data) =
++        crate::process::capture_stdout_quiet(cmd, Duration::from_secs(2), 65536).ok()?;
++    if !status.success() {
++        return None;
++    }
++    String::from_utf8(data).ok()
++}
++
++pub(super) fn inhibitors() -> Option<Vec<Value>> {
++    let text = query(Command::new("/usr/bin/systemd-inhibit").args(["--list", "--json=short"]))?;
++    let rows: Vec<Value> = serde_json::from_str(&text).ok()?;
++    Some(
++        rows.iter()
++            .filter(|r| {
++                r["what"].as_str().is_some_and(|what| {
++                    what.split(':')
++                        .any(|v| matches!(v, "sleep" | "idle" | "handle-lid-switch"))
++                })
++            })
++            .map(|r| json!({"who":r["who"],"what":r["what"],"mode":r["mode"]}))
++            .collect(),
++    )
++}
++
++fn group_path(raw: &str, id: u32) -> Option<PathBuf> {
++    let path = Path::new(raw.trim().strip_prefix('/')?);
++    if !path.components().all(|c| matches!(c, Component::Normal(_)))
++        || path.file_name()?.to_str()? != format!("uke-mobile-cached-{id}.scope")
++    {
++        return None;
++    }
++    Some(Path::new("/sys/fs/cgroup").join(path))
++}
++
++fn stat(text: &str, key: &str) -> Option<u64> {
++    text.lines().find_map(|line| {
++        let (name, value) = line.split_once(' ')?;
++        if name != key {
++            return None;
++        }
++        value.trim().parse().ok()
++    })
++}
++
++fn budget(statistics: &str, request: u64) -> Option<u64> {
++    let refault = stat(statistics, "workingset_refault_anon")?
++        .checked_add(stat(statistics, "workingset_refault_file")?)?;
++    let evicted = stat(statistics, "pgsteal")?;
++    // Protect the working set when at least one page in eight comes back.
++    if refault > 0 && refault.saturating_mul(8) >= evicted {
++        return None;
++    }
++    let cold = stat(statistics, "inactive_file")?;
++    Some(request.min(cold / 4)).filter(|n| *n >= 4096)
++}
++
++pub(super) fn trim(id: u32, mib: u32) -> Result<Value, String> {
++    let unit = format!("uke-mobile-cached-{id}.scope");
++    let path = query(Command::new("/usr/bin/systemctl").args([
++        "--user",
++        "show",
++        "-P",
++        "ControlGroup",
++        &unit,
++    ]))
++    .and_then(|s| group_path(&s, id))
++    .ok_or("No matching cached scope")?;
++    let mut handle = fs::OpenOptions::new()
++        .write(true)
++        .open(path.join("memory.reclaim"))
++        .map_err(|e| e.to_string())?;
++    let before = read(path.join("memory.stat")).ok_or("No cgroup memory statistics")?;
++    if !psi("io").is_some_and(|n| n < 2.0) {
++        return Err("Storage is busy or IO pressure is unavailable".into());
++    }
++    let target = budget(&before, u64::from(mib) << 20)
++        .ok_or("Insufficient inactive file cache or elevated refaults")?;
++    let request = format!("{target} swappiness=0");
++    // A partial reclaim returns EAGAIN. Never spin or increase the target.
++    let partial = match handle.write(request.as_bytes()) {
++        Ok(n) if n == request.len() => false,
++        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => true,
++        Ok(_) => return Err("Short reclaim write".into()),
++        Err(e) => return Err(e.to_string()),
++    };
++    let after = read(path.join("memory.stat")).unwrap_or_default();
++    Ok(
++        json!({"target_bytes":target,"partial":partial,"inactive_file_before":stat(&before,"inactive_file"),"inactive_file_after":stat(&after,"inactive_file")}),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn scope_must_match_exactly() {
++        assert!(group_path("/user.slice/app.slice/uke-mobile-cached-31.scope\n", 31).is_some());
++        for s in [
++            "/../uke-mobile-cached-31.scope",
++            "/user.slice",
++            "/uke-mobile-cached-32.scope",
++            "//uke-mobile-cached-31.scope",
++        ] {
++            assert!(group_path(s, 31).is_none());
++        }
++    }
++    #[test]
++    fn reduce_or_refuse_cache_pressure() {
++        let s =
++            "inactive_file 65536\npgsteal 32\nworkingset_refault_anon 0\nworkingset_refault_file 3";
++        assert_eq!(budget(s, u64::MAX), Some(16384));
++        assert_eq!(budget(s, 8192), Some(8192));
++        assert_eq!(budget(&s.replace("file 3", "file 4"), 8192), None);
++        assert_eq!(budget("", 8192), None);
++    }
++}
+diff --git a/src/mobile/stats.rs b/src/mobile/stats.rs
+new file mode 100644
+index 00000000..ca7cd853
+--- /dev/null
++++ b/src/mobile/stats.rs
+@@ -0,0 +1,283 @@
++// SPDX-License-Identifier: MIT
++use super::read;
++use serde_json::{json, Value};
++use std::{collections::BTreeMap, fs, path::Path};
++
++fn number(s: &str, key: &str) -> Option<u64> {
++    s.split_ascii_whitespace()
++        .filter_map(|v| v.split_once('='))
++        .find(|(k, _)| *k == key)?
++        .1
++        .parse()
++        .ok()
++}
++
++pub(super) fn cooldown(stats: &str, now: u64) -> u64 {
++    let Some(when) = number(stats, "last_boot_ns") else {
++        return 0;
++    };
++    let streak = number(stats, "retry_streak").unwrap_or(0);
++    if streak < 2 || when > now {
++        return 0;
++    }
++    let seconds = 1_u64 << (streak - 2).min(6);
++    seconds.saturating_sub((now - when) / 1_000_000_000)
++}
++
++pub(super) fn clock(id: libc::clockid_t) -> u64 {
++    let mut t = libc::timespec {
++        tv_sec: 0,
++        tv_nsec: 0,
++    };
++    // BOOTTIME includes suspend. MONOTONIC excludes it.
++    assert_eq!(unsafe { libc::clock_gettime(id, &mut t) }, 0);
++    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
++}
++
++fn entries(root: &str) -> impl Iterator<Item = std::path::PathBuf> {
++    fs::read_dir(root)
++        .into_iter()
++        .flatten()
++        .flatten()
++        .map(|e| e.path())
++}
++
++pub(super) fn thermal_margin() -> Option<i64> {
++    entries("/sys/class/thermal")
++        .filter_map(|zone| {
++            let temperature = read(zone.join("temp"))?.parse::<i64>().ok()?;
++            fs::read_dir(&zone)
++                .ok()?
++                .flatten()
++                .filter_map(|p| {
++                    let name = p.file_name();
++                    let trip = name.to_str()?.strip_suffix("_type")?;
++                    if !trip.starts_with("trip_point_")
++                        || !matches!(
++                            read(p.path()).as_deref(),
++                            Some("passive" | "hot" | "critical")
++                        )
++                    {
++                        return None;
++                    }
++                    let limit = read(zone.join(format!("{trip}_temp")))?
++                        .parse::<i64>()
++                        .ok()?;
++                    (limit > 0)
++                        .then(|| limit.checked_sub(temperature))
++                        .flatten()
++                })
++                .min()
++        })
++        .min()
++}
++
++fn field(text: &str, name: &str) -> Option<u64> {
++    text.lines().find_map(|line| {
++        let (key, n) = line.split_once(' ')?;
++        (key == name)
++            .then(|| n.trim().parse::<u64>().ok())
++            .flatten()
++    })
++}
++
++type Counters = BTreeMap<String, u64>;
++fn counters() -> Counters {
++    let mut out = Counters::new();
++    if let Some(s) = read("/sys/kernel/wakeup_reasons/sleep_stats") {
++        for k in [
++            "attempts",
++            "aborts",
++            "short_sleeps",
++            "sleep_ns",
++            "transition_ns",
++            "idle_ns",
++        ] {
++            if let Some(n) = number(&s, k) {
++                out.insert(k.into(), n);
++            }
++        }
++    }
++    if let Some(s) = read("/proc/vmstat") {
++        for k in [
++            "pswpin",
++            "pswpout",
++            "workingset_refault_file",
++            "workingset_refault_anon",
++            "pgmajfault",
++        ] {
++            if let Some(n) = field(&s, k) {
++                out.insert(k.into(), n);
++            }
++        }
++    }
++    for kind in ["cpu", "io", "memory"] {
++        if let Some(s) = read(format!("/proc/pressure/{kind}")) {
++            for line in s.lines() {
++                if let (Some("some" | "full"), Some(n)) =
++                    (line.split_whitespace().next(), number(line, "total"))
++                {
++                    out.insert(
++                        format!("{kind}_{}_us", line.split_whitespace().next().unwrap()),
++                        n,
++                    );
++                }
++            }
++        }
++    }
++    for state in ["aosd", "cxsd", "adsp", "cdsp", "modem", "slpi"] {
++        if let Some(s) = read(format!("/sys/kernel/debug/qcom_stats/{state}")) {
++            for (k, key) in [("Count: ", "count"), ("Accumulated Duration: ", "ticks")] {
++                if let Some(n) = s
++                    .lines()
++                    .find_map(|l| l.strip_prefix(k)?.trim().parse().ok())
++                {
++                    out.insert(format!("{state}_{key}"), n);
++                }
++            }
++        }
++    }
++    for wake in entries("/sys/class/wakeup") {
++        if let (Some(name), Some(n), Some(id)) = (
++            read(wake.join("name")),
++            read(wake.join("wakeup_count")).and_then(|s| s.parse().ok()),
++            wake.file_name(),
++        ) {
++            out.insert(format!("wake/{}/{name}", id.to_string_lossy()), n);
++        }
++    }
++    out
++}
++
++fn delta(before: &Counters, after: &Counters) -> Counters {
++    after
++        .iter()
++        .filter_map(|(k, n)| {
++            let value = n.checked_sub(*before.get(k)?)?;
++            if value == 0 && k.starts_with("wake/") {
++                return None;
++            }
++            Some((k.clone(), value))
++        })
++        .collect()
++}
++
++// Uke exports the gauge and USB input as separate battmgr supplies.
++// A generic "battery" entry may be missing or describe another device.
++fn gauge(root: &Path) -> Option<(std::path::PathBuf, std::path::PathBuf)> {
++    let battery = root.join("class/power_supply/qcom-battmgr-bat");
++    let provider = crate::battery_provider::verified_provider(&battery, root)?;
++    if !provider.starts_with(root)
++        || read(battery.join("type"))? != "Battery"
++        || read(battery.join("present"))? != "1"
++    {
++        return None;
++    }
++    Some((battery, provider))
++}
++
++fn charge_counter(root: &Path) -> Option<i64> {
++    let (battery, _) = gauge(root)?;
++    read(battery.join("charge_counter"))?.parse().ok()
++}
++
++pub(super) fn external_power(root: &Path) -> bool {
++    let Some((battery, provider)) = gauge(root) else {
++        return false;
++    };
++    let usb = root.join("class/power_supply/qcom-battmgr-usb");
++    crate::battery_provider::verified_provider(&usb, root).as_ref() == Some(&provider)
++        && read(battery.join("health")).as_deref() == Some("Good")
++        && matches!(read(battery.join("status")).as_deref(), Some("Charging" | "Full"))
++        && read(usb.join("online")).as_deref() == Some("1")
++}
++
++fn battery() -> Option<i64> {
++    charge_counter(Path::new("/sys"))
++}
++
++#[cfg(test)]
++mod supply_tests;
++
++pub(super) fn status() -> Value {
++    let sleep = read("/sys/kernel/wakeup_reasons/sleep_stats");
++    let paths = [
++        "kernel/mm/lru_gen/enabled",
++        "kernel/mm/transparent_hugepage/enabled",
++        "block/zram0/mm_stat",
++        "block/zram0/bd_stat",
++        "block/zram0/recomp_algorithm",
++        "power/mem_sleep",
++        "power/suspend_stats/last_failed_dev",
++        "power/suspend_stats/last_failed_step",
++        "module/ath11k/parameters/uke_mon_backoff",
++        "firmware/acpi/platform_profile",
++    ];
++    let state: BTreeMap<_, _> = paths.map(|p| (p, read(Path::new("/sys").join(p)))).into();
++    json!({"inhibitors":super::cache::inhibitors(),"sleep":sleep,"last_wake":read("/sys/kernel/wakeup_reasons/last_resume_reason"),
++        "maintenance_backoff_s": cooldown(sleep.as_deref().unwrap_or(""),clock(libc::CLOCK_BOOTTIME)),
++        "thermal_trip_margin_mC":thermal_margin(),"charge_counter_raw_uAh":battery(),
++        "pelt_multiplier":read("/proc/sys/kernel/sched_pelt_multiplier"),"sys":state,
++        "counters":counters()})
++}
++
++pub(super) fn measure(seconds: u64) -> Result<Value, String> {
++    let begin = counters();
++    let charge = battery();
++    let start = clock(libc::CLOCK_BOOTTIME);
++    let awake = clock(libc::CLOCK_MONOTONIC);
++    let mut left = libc::timespec {
++        tv_sec: seconds as _,
++        tv_nsec: 0,
++    };
++    loop {
++        let req = left;
++        // A normal BOOTTIME timer expires on natural resume. Never arm an alarm.
++        let rc = unsafe { libc::clock_nanosleep(libc::CLOCK_BOOTTIME, 0, &req, &mut left) };
++        if rc == 0 {
++            break;
++        }
++        if rc != libc::EINTR {
++            return Err(std::io::Error::from_raw_os_error(rc).to_string());
++        }
++    }
++    let active = clock(libc::CLOCK_MONOTONIC) - awake;
++    let elapsed = clock(libc::CLOCK_BOOTTIME) - start;
++    let changes = delta(&begin, &counters());
++    // A suspend-to-idle wait can include running monotonic time on some SoCs.
++    // Use the larger observation, without adding overlapping time twice.
++    let stopped = elapsed.saturating_sub(active);
++    let suspended = changes
++        .get("sleep_ns")
++        .copied()
++        .unwrap_or(0)
++        .max(stopped)
++        .min(elapsed);
++    Ok(
++        json!({"elapsed_ns":elapsed,"awake_ns":elapsed-suspended,"stopped_clock_ns":stopped,"suspended_ns":suspended,
++        "suspend_percent":100.0*suspended as f64/elapsed.max(1) as f64,
++        "charge_counter_delta_raw_uAh":battery().zip(charge).and_then(|(a,b)|a.checked_sub(b)),
++        "delta":changes, "end":status()}),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn bounded_retry_only_after_short_or_aborted_streak() {
++        let stats = "retry_streak=99 last_boot_ns=2";
++        assert_eq!(cooldown(stats, 2), 64);
++        assert_eq!(cooldown(stats, 64_000_000_002), 0);
++        assert_eq!(cooldown(stats, 1), 0);
++        assert_eq!(cooldown("last_boot_ns=2 retry_streak=1", 2), 0);
++        assert_eq!(cooldown("last_boot_ns=2 retry_streak=2", 2), 1);
++        assert_eq!(cooldown("", 2), 0);
++    }
++    #[test]
++    fn missing_or_reset_counters_are_not_zero_deltas() {
++        let before = Counters::from([("a".into(), 9), ("b".into(), 3)]);
++        let after = Counters::from([("a".into(), 1), ("b".into(), 3), ("c".into(), 1)]);
++        assert_eq!(delta(&before, &after), Counters::from([("b".into(), 0)]));
++    }
++}
+diff --git a/src/mobile/stats/supply_tests.rs b/src/mobile/stats/supply_tests.rs
+new file mode 100644
+index 00000000..b9b819ab
+--- /dev/null
++++ b/src/mobile/stats/supply_tests.rs
+@@ -0,0 +1,105 @@
++// SPDX-License-Identifier: MIT
++use super::{charge_counter, external_power};
++use std::fs::{self, DirBuilder};
++use std::os::unix::fs::{symlink, DirBuilderExt};
++use std::path::{Path, PathBuf};
++
++struct Supplies {
++    root: PathBuf,
++    gauge: PathBuf,
++    usb: PathBuf,
++    driver: PathBuf,
++}
++
++impl Supplies {
++    fn new(label: &str) -> Self {
++        let dir = std::env::temp_dir().join(format!("uke-mobile-{label}-{}", std::process::id()));
++        DirBuilder::new().mode(0o700).create(&dir).unwrap();
++        let root = dir.canonicalize().unwrap();
++        let supplies = root.join("class/power_supply");
++        let driver = root.join("bus/auxiliary/drivers/qcom_battmgr.pmic_glink_power_supply");
++        let gauge = supplies.join("qcom-battmgr-bat");
++        let usb = supplies.join("qcom-battmgr-usb");
++        let device = root.join("devices/battmgr");
++        for path in [&driver, &gauge, &usb, &device, &supplies.join("battery")] {
++            fs::create_dir_all(path).unwrap();
++        }
++        symlink(&driver, device.join("driver")).unwrap();
++        symlink(&device, gauge.join("device")).unwrap();
++        symlink(&device, usb.join("device")).unwrap();
++        for (name, value) in [
++            ("type", "Battery"),
++            ("present", "1"),
++            ("health", "Good"),
++            ("status", "Full"),
++            ("charge_counter", "8369000"),
++        ] {
++            put(&gauge, name, value);
++        }
++        put(&usb, "online", "1");
++        put(&supplies.join("battery"), "charge_counter", "1");
++        put(&supplies.join("battery"), "status", "Charging");
++        Self {
++            root,
++            gauge,
++            usb,
++            driver,
++        }
++    }
++}
++
++fn put(dir: &Path, name: &str, data: &str) {
++    fs::write(dir.join(name), format!("{data}\n")).unwrap();
++}
++
++impl Drop for Supplies {
++    fn drop(&mut self) {
++        let _ = fs::remove_dir_all(&self.root);
++    }
++}
++
++#[test]
++fn reads_only_the_verified_native_gauge() {
++    let s = Supplies::new("gauge");
++    assert_eq!(charge_counter(&s.root), Some(8369000));
++    for bad in ["", "1234uAh", "9999999999999999999999999"] {
++        put(&s.gauge, "charge_counter", bad);
++        assert_eq!(charge_counter(&s.root), None);
++    }
++    put(&s.gauge, "charge_counter", "8000000");
++    put(&s.gauge, "present", "0");
++    assert_eq!(charge_counter(&s.root), None);
++    assert!(!external_power(&s.root));
++    put(&s.gauge, "present", "1");
++    put(&s.gauge, "type", "USB");
++    assert_eq!(charge_counter(&s.root), None);
++    put(&s.gauge, "type", "Battery");
++    fs::remove_file(s.gauge.join("device")).unwrap();
++    assert_eq!(charge_counter(&s.root), None);
++    assert!(!external_power(&s.root));
++}
++
++#[test]
++fn requires_external_power_from_the_same_provider() {
++    let s = Supplies::new("power");
++    assert!(external_power(&s.root));
++    for offline in ["0", "2", ""] {
++        put(&s.usb, "online", offline);
++        assert!(!external_power(&s.root));
++    }
++    put(&s.usb, "online", "1");
++    put(&s.gauge, "status", "Discharging");
++    assert!(!external_power(&s.root));
++    put(&s.gauge, "status", "Charging");
++    assert!(external_power(&s.root));
++    put(&s.gauge, "health", "Overheat");
++    assert!(!external_power(&s.root));
++    put(&s.gauge, "health", "Good");
++    fs::remove_file(s.usb.join("device")).unwrap();
++    assert!(!external_power(&s.root));
++    let other = s.root.join("devices/another-device");
++    fs::create_dir(&other).unwrap();
++    symlink(&s.driver, other.join("driver")).unwrap();
++    symlink(other, s.usb.join("device")).unwrap();
++    assert!(!external_power(&s.root));
++}
+--- a/src/help.rs
++++ b/src/help.rs
+@@ -29,2 +29,3 @@
+     ("cpu-boost","Apply a short CPU utilization hint to an application", "cpu-boost run PERCENT MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nUse 5–40 percent for 100–5000 milliseconds. Applies to a newly launched desktop application and its children in a temporary user service. Keep the application in the foreground of that service. Threads briefly pause while the inherited hint is released."),
++    ("mobile","Measure sleep and control selected application workloads", "mobile status\nmobile measure SECONDS\nmobile run foreground|media|background|cached -- COMMAND [ARGUMENTS...]\nmobile pause ID SECONDS\nmobile trim ID MIB\nmobile defer SECONDS -- COMMAND [ARGUMENTS...]\nmobile recompress PAGES\n\nStatus and measurement return JSON. Measure for 1 to 86400 seconds across natural wakes. Run commands as your normal user. Only mark independent, delay-tolerant jobs as cached. Avoid shared services, lock holders, transfers and media. Use their printed job ID to pause for 1 to 300 seconds. Trim requests 1 to 64 MiB of cold cache from a cached job when refaults are low. Deferred jobs may start up to a minute later or after the next resume. Privileged recompression uses up to 4096 idle pages and requires a configured secondary compressor."),
+     ("pm-qos","Temporarily limit CPU idle latency during a workload", "pm-qos status\npm-qos hold PID LIMIT_US MILLISECONDS\npm-qos run LIMIT_US MILLISECONDS -- COMMAND [ARGUMENTS...]\n\nHold takes a process owned by the invoking user. Run starts a foreground command as the regular user who invoked sudo and preserves its output and exit status. Both take 50–2000 microseconds for 100–5000 milliseconds. The kernel CPU idle latency request ends at process exit or the deadline. A command running past the deadline continues under the remaining kernel constraints."),
+@@ -88,3 +89,3 @@
+     text.push_str("\nOptions:\n  -h, --help    Show help without running a device operation\n  --version     Show version\n");
+-    if !matches!(group, "set-slot" | "io-budget" | "cpu-boost" | "audio") {
++    if !matches!(group, "set-slot" | "io-budget" | "cpu-boost" | "mobile" | "audio") {
+         text.push_str("  --json        Machine-readable output; explicit even when redirected\n");
