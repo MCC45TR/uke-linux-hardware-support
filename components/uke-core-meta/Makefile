@@ -26,3 +26,7 @@ uhd-srpm: validate
 	@test -n "$(BASE_SRPM)" || { echo 'Set BASE_SRPM to the signed Core Meta 1.3.1 source RPM.' >&2; exit 2; }
 	mkdir -p -- "$(outdir)"
 	bash packaging/prepare-uhd-p010.sh "$(BASE_SRPM)" "$(outdir)/uhd"
+
+.PHONY: iris-srpm
+iris-srpm: validate
+	bash packaging/prepare-iris.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"

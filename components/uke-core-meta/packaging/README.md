@@ -34,3 +34,20 @@ package installation.
 Use `sudo /usr/libexec/uke-kernel-retention --preview` to inspect the
 transaction without applying it. Check the result of the automatic run
 with `journalctl -u uke-kernel-retention.service`.
+
+## Core Meta 1.12.0 video update
+
+Use the signed Fedora Rawhide AArch64 source RPM from
+[Dev build 11600728](https://copr.fedorainfracloud.org/coprs/build/11600728/).
+The input must match Core Meta 1.11.2 exactly. The optional RPM_KEYDB
+directory must already trust the Dev signing key.
+
+```sh
+make -C components/uke-core-meta iris-srpm \
+    BASE_SRPM="$PWD/uke-core-meta-1.11.2-1.fc46.src.rpm" \
+    RPM_KEYDB="$trusted_db" outdir="$out"
+```
+
+The target preserves the signed parent’s desktop, early boot and firmware
+inputs. The driver checks include simulated V4L2 queues and do not access
+a graphics or video device.

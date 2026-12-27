@@ -8,6 +8,14 @@ eligible VP9 NV12 and P010 surfaces. Encoder uploads can reuse a private
 surface only while its layout and ownership permit it. Other inputs retain
 the copy path.
 
+Core Meta 1.12.0 lets a first private CPU upload to a 3840×2160 NV12 or
+P010 surface use the encoder DMA-BUF. A later export first synchronizes
+and migrates that storage to a shareable allocation. PRIME imports and
+explicit display and VPP requests keep their existing cache modes. VP9
+slices share their read-only storage until submission. A writable remap
+preserves the pending picture. The compressed V4L2 queues still transfer
+the packet bytes to keep VA and device buffer lifetimes independent.
+
 ### Google Chrome stable
 
 Core Meta includes an optional desktop launcher for SDR playback since 1.4.0.
