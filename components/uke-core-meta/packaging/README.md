@@ -65,3 +65,19 @@ make -C components/uke-core-meta chrome-cast-srpm \
 
 Only the launcher, its tests and the package metadata change. The checks
 use a temporary Chrome policy directory and desktop files.
+
+## Ordered Iris capture in Core Meta 1.14.0
+
+Use the signed Fedora Rawhide AArch64 source from
+[Dev build 11601419](https://copr.fedorainfracloud.org/coprs/build/11601419/).
+The optional RPM database must trust the Dev signing key.
+
+```sh
+make -C components/uke-core-meta iris-capture-srpm \
+    BASE_SRPM="$PWD/uke-core-meta-1.13.0-1.fc46.src.rpm" \
+    RPM_KEYDB="$trusted_db" outdir="$out"
+```
+
+The existing VA driver handles eligible 4K AVC and HEVC output buffers.
+The build checks use memory-backed queues and require no display or camera.
+The desktop launcher and Chrome policy controls are unchanged.

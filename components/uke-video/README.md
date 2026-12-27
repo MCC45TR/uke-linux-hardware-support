@@ -4,7 +4,7 @@
 
 The [Core Meta recipe](../uke-core-meta/packaging/README.md) builds the
 stateful VA driver and ships the video session files. The UHD path reuses
-eligible VP9 NV12 and P010 surfaces. Encoder uploads can reuse a private
+eligible NV12 and P010 surfaces. Encoder uploads can reuse a private
 surface only while its layout and ownership permit it. Other inputs retain
 the copy path.
 
@@ -15,6 +15,13 @@ explicit display and VPP requests keep their existing cache modes. VP9
 slices share their read-only storage until submission. A writable remap
 preserves the pending picture. The compressed V4L2 queues still transfer
 the packet bytes to keep VA and device buffer lifetimes independent.
+
+Core Meta 1.14.0 extends direct VP9 capture to compatible 3840×2160 AVC
+and HEVC outputs, including HEVC surfaces with 2176 coded rows. The
+driver checks decode order, layout and completion before returning the
+picture. A persistent output with an incompatible initial layout keeps
+the copy path. This change does not alter Chrome's encoder profiles,
+the display colour mode or the system power profile.
 
 ### Google Chrome stable
 

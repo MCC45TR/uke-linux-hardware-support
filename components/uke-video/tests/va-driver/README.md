@@ -33,5 +33,13 @@ map must block migration. A failed migration must preserve the derived
 image and both planes. The first successful export must remain valid after
 both VA objects are destroyed.
 
+Use `ordered` with Core Meta 1.14.0 and later to include the fourth fixture.
+It submits AVC Constrained Baseline, Main and High, plus HEVC Main and
+Main10 at 2160 and 2176 coded lines for HEVC. Both exported and reimported
+PRIME surfaces must receive the completion marker on the same backing
+object. This checks display-delay controls and buffer reuse. The slice
+markers are synthetic. Use an actual stream with reordered pictures to
+validate output order on the device.
+
 The synthetic events and payloads cannot measure codec throughput, decoded
 image quality, physical cache coherency, power or display presentation.

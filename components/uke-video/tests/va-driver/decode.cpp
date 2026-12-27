@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
-#include "common.hpp"
-#include <new>
+#include "decode-queues.hpp"
 #include <array>
+#include <new>
 
-constexpr unsigned slot = 2 * block, payload = 65539, prefix = 41, suffix = 7, pool = 6;
-struct Fixture {
-    unsigned frames = 0, done = 0, stops = 0, pitch = 0, output_index = 0, capture_index = 0;
-    unsigned hidden = 0, bytes = 0, allocations = 0, extensions = 0, snapshots = 0, starts = 0;
-    int fd = -1;
-    bool input = false, destination = false, event = false, watch = false;
-    timeval timestamp{};
+constexpr unsigned payload = 65539, prefix = 41, suffix = 7;
+struct Fixture : DecodeQueues {
+    unsigned hidden = 0, bytes = 0, allocations = 0, extensions = 0, snapshots = 0;
+    bool watch = false;
     std::array<uint8_t, payload + 11> expected{}, result{};
-    ino_t target = 0;
+    void check_bytes(int device, off_t off, unsigned size) {
+        assert(size == bytes);
+        assert(pread(device, result.data(), size, off) == size);
+        assert(!memcmp(result.data(), expected.data(), size));
+    }
 } state;
 // Count exact payload, extension and remap allocations during render and submit.
 // The fixture input length and guards distinguish them from general allocations.
@@ -40,102 +41,9 @@ extern "C" int ioctl(int fd, unsigned long request, ...) noexcept {
     va_start(args, request);
     auto *arg = va_arg(args, void *);
     va_end(args);
-    assert(fd >= 0 && arg);
-    int c = capability(request, arg);
-    if (c != 1)
-        return c;
-    if (request == VIDIOC_S_FMT || request == VIDIOC_G_FMT) {
-        auto &f = *static_cast<v4l2_format *>(arg);
-        auto &m = f.fmt.pix_mp;
-        if (f.type == capture && m.width != 128) {
-            m.width = width;
-            m.height = rows;
-            m.num_planes = 1;
-            m.plane_fmt[0].bytesperline = state.pitch;
-            m.plane_fmt[0].sizeimage = state.pitch * rows * 3 / 2;
-        }
-        return 0;
-    }
-    if (request == VIDIOC_SUBSCRIBE_EVENT || request == VIDIOC_S_CTRL || request == VIDIOC_STREAMON)
-        return 0;
-    if (request == VIDIOC_STREAMOFF) {
-        ++state.stops;
-        return 0;
-    }
-    if (request == VIDIOC_G_CTRL) {
-        auto &v = *static_cast<v4l2_control *>(arg);
-        v.value = 8;
-        return 0;
-    }
-    if (request == VIDIOC_REQBUFS) {
-        auto &r = *static_cast<v4l2_requestbuffers *>(arg);
-        if (r.type == output)
-            assert(r.memory == V4L2_MEMORY_MMAP && r.count == 4);
-        else
-            assert(r.type == capture && r.memory == V4L2_MEMORY_DMABUF && r.count >= 8);
-        return 0;
-    }
-    if (request == VIDIOC_DQEVENT) {
-        if (state.event) {
-            state.event = false;
-            static_cast<v4l2_event *>(arg)->type = V4L2_EVENT_SOURCE_CHANGE;
-            return 0;
-        }
-        errno = EAGAIN;
-        return -1;
-    }
-    if (request == DMA_BUF_IOCTL_SYNC) {
-        ++state.starts;
-        return 0;
-    }
-    assert(request == VIDIOC_QBUF || request == VIDIOC_DQBUF || request == VIDIOC_QUERYBUF);
-    auto &q = *static_cast<v4l2_buffer *>(arg);
-    auto &p = q.m.planes[0];
-    if (request == VIDIOC_QUERYBUF) {
-        assert(q.type == output && q.index < 4);
-        p.length = slot;
-        p.m.mem_offset = q.index * slot;
-        return 0;
-    }
-    if (request == VIDIOC_QBUF) {
-        if (q.type == output) {
-            assert(!state.input && p.length == slot && p.bytesused == state.bytes);
-            assert(pread(fd, state.result.data(), state.bytes, q.index * slot) == state.bytes);
-            assert(!memcmp(state.result.data(), state.expected.data(), state.bytes));
-            assert(!q.timestamp.tv_sec && q.timestamp.tv_usec == state.frames + 1);
-            state.event = !state.frames++;
-            state.timestamp = q.timestamp;
-            state.input = true;
-            state.output_index = q.index;
-        } else {
-            assert(!state.destination && q.type == capture && q.memory == V4L2_MEMORY_DMABUF);
-            assert(inode(p.m.fd) == state.target && p.length == state.pitch * rows * 3 / 2);
-            state.destination = true;
-            state.capture_index = q.index;
-            state.fd = p.m.fd;
-        }
-        return 0;
-    }
-    if (q.type == output && state.input) {
-        state.input = false;
-        q.timestamp = state.timestamp;
-        q.index = state.output_index;
-        return 0;
-    }
-    if (q.type == capture && state.destination && state.done < state.frames) {
-        assert(q.memory == V4L2_MEMORY_DMABUF);
-        q.index = state.capture_index;
-        p.m.fd = state.fd;
-        p.bytesused = state.pitch * rows * 3 / 2;
-        q.timestamp = state.timestamp;
-        assert(pwrite(state.fd, &state.frames, sizeof(state.frames), 0) == sizeof(state.frames));
-        state.destination = false;
-        ++state.done;
-        return 0;
-    }
-    errno = EAGAIN;
-    return -1;
+    return handle_decode_ioctl(state, fd, request, arg);
 }
+
 enum Mode { Closed, Remap, Open };
 static void decode(const char *so, bool ten, unsigned count, Mode mode) {
     state = {};
@@ -225,7 +133,8 @@ static void decode(const char *so, bool ten, unsigned count, Mode mode) {
     OK(v.vaDestroyConfig(ctx, config));
     for (int fd : exported)
         assert(!close(fd));
-    assert(state.frames == count && state.done == count && state.stops == 2 && !state.starts);
+    assert(state.frames == count && state.done == count && state.stops == 2 && !state.syncs);
+    assert(state.direct == count && state.delay_writes == 3);
     printf("VP9-%d mode=%s frames=%u hidden=%u same-object=%u payload-alloc=%u reserve-alloc=%u "
            "remap-alloc=%u\n",
            ten ? 2 : 0,

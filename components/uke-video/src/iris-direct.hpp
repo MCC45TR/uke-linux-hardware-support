@@ -9,20 +9,25 @@ namespace irisva {
 // Match the single linear plane negotiated with Iris, including the padded
 // luma rows before UV. Never round an imported buffer up to the expected size.
 class DirectLayout {
-    unsigned pitch_ = 0;
-    explicit constexpr DirectLayout(unsigned pitch) : pitch_(pitch) {}
+    unsigned pitch_ = 0, target_height_ = 0;
+    constexpr DirectLayout(unsigned pitch, unsigned h) : pitch_(pitch), target_height_(h) {}
   public:
     static constexpr unsigned width = 3840, height = 2160, rows = 2176;
     constexpr DirectLayout() = default;
-    static constexpr DirectLayout nv12() { return DirectLayout(width); }
-    static constexpr DirectLayout p010() { return DirectLayout(width * 2); }
+    static constexpr DirectLayout nv12() { return DirectLayout(width, height); }
+    static constexpr DirectLayout p010() { return DirectLayout(width * 2, height); }
+    static constexpr DirectLayout h26x(unsigned h, bool ten) {
+        // Some clients allocate the full HEVC coding tree height. Never
+        // infer these extra luma rows from the visible size of a pixmap.
+        return h == height || h == rows ? DirectLayout(width * (ten ? 2 : 1), h) : DirectLayout{};
+    }
     bool valid() const { return pitch_ != 0; }
     unsigned bytes() const { return pitch_ * rows * 3 / 2; }
     bool capture(unsigned w, unsigned h, unsigned stride, unsigned size) const {
         return valid() && w == width && h == rows && stride == pitch_ && size == bytes();
     }
     template<class M> bool target(const M &m) const {
-        return valid() && m.fd >= 0 && !m.data_offset && m.width == width && m.height == height &&
+        return valid() && m.fd >= 0 && !m.data_offset && m.width == width && m.height == target_height_ &&
                m.stride == pitch_ && m.storage_height == rows && m.size == bytes();
     }
 };
