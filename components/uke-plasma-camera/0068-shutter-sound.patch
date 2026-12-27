@@ -1,0 +1,118 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 818f8c4..2d51bdf 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.39.0" date="2026-12-27">
++      <description>
++        <p>Play a shutter sound when a photo is saved. Turn it off in Camera settings.</p>
++        <p xml:lang="tr">Fotoğraf kaydedildiğinde deklanşör sesi çalar. Sesi kamera ayarlarından kapatabilirsiniz.</p>
++      </description>
++    </release>
+     <release version="1.37.0" date="2026-12-26">
+       <description>
+         <p>Drag to zoom on a straight scale. Change shooting tools in one panel. Choose selfie mirroring, panorama direction and automatic capture for a steady document.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index d9ed1fd..f746aab 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -995,3 +995,6 @@ msgstr "Sabit sayfayı otomatik çek"
+ 
+ msgid "Hold the page steady"
+ msgstr "Sayfayı sabit tutun"
++
++msgid "Shutter sound"
++msgstr "Deklanşör sesi"
+diff --git a/src/camerasettings.kcfg b/src/camerasettings.kcfg
+index 0bee0c3..0873641 100644
+--- a/src/camerasettings.kcfg
++++ b/src/camerasettings.kcfg
+@@ -16,6 +16,9 @@
+         <entry key="frontWideAngle" type="Bool">
+             <default>false</default>
+         </entry>
++        <entry key="shutterSound" type="Bool">
++            <default>true</default>
++        </entry>
+         <entry key="selfieFillLight" type="Bool">
+             <default>false</default>
+         </entry>
+diff --git a/src/contents/ui/SettingsDialog.qml b/src/contents/ui/SettingsDialog.qml
+index 85399be..4b8213e 100644
+--- a/src/contents/ui/SettingsDialog.qml
++++ b/src/contents/ui/SettingsDialog.qml
+@@ -289,6 +289,16 @@ QQC2.Popup {
+                     Layout.leftMargin: root.gap
+                     Layout.rightMargin: root.gap
+                     title: i18n("Camera")
++                    ToggleRow {
++                        objectName: "shutterSoundToggle"
++                        text: i18n("Shutter sound")
++                        icon.name: "audio-volume-medium-symbolic"
++                        checked: CameraSettings.shutterSound
++                        onToggled: {
++                            CameraSettings.shutterSound = checked;
++                            CameraSettings.save();
++                        }
++                    }
+                     ChoiceRow {
+                         text: i18n("Select camera")
+                         icon.name: "camera-photo-symbolic"
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index f8a091f..c6f4f69 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -85,6 +85,26 @@ Kirigami.Page {
+         }
+     }
+ 
++    Loader {
++        id: shutterSound
++        active: false
++        sourceComponent: MediaPlayer {
++            audioOutput: AudioOutput {}
++            source: "file:///usr/share/sounds/freedesktop/stereo/camera-shutter.oga"
++            onMediaStatusChanged: {
++                if (mediaStatus === MediaPlayer.EndOfMedia || mediaStatus === MediaPlayer.InvalidMedia)
++                    shutterSound.active = false;
++            }
++        }
++        function play() {
++            active = true;
++            if (item) {
++                item.stop();
++                item.play();
++            }
++        }
++    }
++
+     property PlasmaCameraManager captureSession: PlasmaCameraManager {
+         id: captureSession
+         plasmaCamera: root.camera
+@@ -92,6 +112,10 @@ Kirigami.Page {
+         viewfinderWindow: root.Window.window
+ 
+         recorder: MediaRecorder {}
++        onImageSaved: {
++            if (CameraSettings.shutterSound && !isRecordingVideo)
++                shutterSound.play();
++        }
+         onErrorOccurred: {
+             selfieFill.finish();
+             showPassiveNotification(i18n("An error occurred: \"%1\". Please consider restarting the application if it stopped working.", captureSession.errorString))
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 39484cd..fcf5cd5 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -594,6 +594,8 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+             connect(plasmaCamera, &PlasmaCamera::insetStateChanged, this, &PlasmaCameraManager::insetStateChanged);
+         }
+ 
++        // A running camera may have emitted availableChanged before we connected.
++        setReadyForCapture(m_plasmaCamera && m_plasmaCamera->isAvailable());
+         insetStateChanged();
+         Q_EMIT plasmaCameraChanged();
+     }

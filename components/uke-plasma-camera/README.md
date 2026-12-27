@@ -1,5 +1,7 @@
 # Uke Plasma Camera
 
+Settings → Camera → Shutter sound controls the sound played after a photo is saved. It is on by default and follows system audio settings.
+
 Fedora RPM packaging for Uke's Plasma Camera patches. The build starts from the
 Plasma Camera 26.11.90 archive used by Fedora Rawhide
 (`0b4b8cad855001b781a5a47717182bc7020cb526`) and verifies its SHA-512 before
