@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: MIT
 # Rebuild the existing Core Meta producer from its signed Dev parent.
 set -Eeuo pipefail
-export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1798397340
-base=$(realpath -e "${1:?Core Meta 1.15.0 signed source RPM required}")
+export LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1798401900
+base=$(realpath -e "${1:?Core Meta 1.15.1 signed source RPM required}")
 dest=$(realpath -m "${2:?output directory required}")
 keydb=()
 if [[ -n ${3:-} ]]; then keydb=(--dbpath "$(realpath -e "$3")"); fi
 here=$(dirname "$(realpath "$0")")
-echo "5541588ade9f873a2f482db76a662835598fcbaa978781197ee9045227f1efee  $base" | sha256sum -c --strict
+echo "51e96e6a2d83deb2e6da351c223739e686b228271a47844546128d16eec2d53c  $base" | sha256sum -c --strict
 rpmkeys "${keydb[@]}" --checksig "$base"
 top=$(mktemp -d)
 trap 'find "$top" -xdev -depth -delete' EXIT
@@ -29,7 +29,7 @@ rpmbuild -bs --target aarch64 --define '_topdir .' --define 'dist .fc46' \
     --define '_buildhost uke-copr-source' --define 'use_source_date_epoch_as_buildtime 1' \
     --define 'source_date_epoch_from_changelog 0' SPECS/uke-core-meta.spec
 mkdir -p "$dest"
-rpm=uke-core-meta-1.15.1-1.fc46.src.rpm
+rpm=uke-core-meta-1.15.2-1.fc46.src.rpm
 [[ ! -L $dest/$rpm ]]
 if [[ ! -e $dest/$rpm ]]; then cp -n "SRPMS/$rpm" "$dest/$rpm"; fi
 cmp "SRPMS/$rpm" "$dest/$rpm"

@@ -29,6 +29,54 @@ for change in '.rpms[0].action="Install"' '.rpms[1].nevra="other"' '.rpms+=.rpms
     if exact_plan "$tmp/wanted" <(jq "$change" <<<"$plan"); then exit 1; fi
 done
 work=$tmp
+# DNF writes its transaction table to stdout and progress to stderr.
+# Retain unknown output, partial steps and errors from either stream.
+(
+    work=$tmp/logs
+    mkdir "$work"
+    row=' senemos-uke-linux-kernel-mainline-dev-core aarch64 0:7.4.0-24.fc46 @commandline 500.0 MiB'
+    step='[  2/118] Removing senemos-uke-linux-ke 100% | 125.0   B/s |   3.0   B |  00m00s'
+    echo senemos-uke-linux-kernel-mainline-dev-core-7.4.0-24.fc46.aarch64 >"$work/wanted"
+    dnf=(mock_dnf --cacheonly)
+    mock_dnf() {
+        [[ "$*" == '--cacheonly replay plan' ]] || return 11
+        printf '%s\n' "$row" "${row/@commandline/<unknown>}" "${row/24.fc/25.fc}" "$row unexpected" 'warning: disk space'
+        printf '%s\n' "$step" "${step/100%/50%}" "$step warning" 'error: test' >&2
+        return "$status_code"
+    }
+    printf '%s\n' "${row/24.fc/25.fc}" "$row unexpected" 'warning: disk space' \
+        "${step/100%/50%}" "$step warning" 'error: test' \
+        'DNF kernel cleanup: planned package rows=2 completed removal steps=1' >"$tmp/want-log"
+    for status_code in 0 23; do
+        rc=0
+        retention_dnf replay plan >"$tmp/got-log" 2>&1 || rc=$?
+        [[ $rc == "$status_code" ]]
+        [[ $(<"$tmp/want-log") == "$(<"$tmp/got-log")" ]]
+    done
+)
+# A single query checks the full protected cohort. On error, retry
+# visibly for diagnostics, but never turn a failed check into success.
+(
+    family=senemos-uke-linux-kernel-mainline-dev
+    declare -A keep=([running]=1) core_pkg=([running]=7.4.0-17.fc46)
+    rpm() {
+        [[ $1 == -q ]] || return 14
+        shift
+        if [[ $1 == --quiet ]]; then
+            shift
+        else
+            echo 'show missing packages'
+        fi
+        [[ $* == "$family-7.4.0-17.fc46.aarch64 $family-core-7.4.0-17.fc46.aarch64 $family-deploy-control-7.4.0-17.fc46.noarch" ]] || return 13
+        return "$rpm_status"
+    }
+    rpm_status=0
+    [[ $(verify_protected) == "Verified 3 protected packages after removal" ]]
+    rpm_status=1
+    if (verify_protected) >"$tmp/rpm-check" 2>&1; then exit 1; fi
+    grep -Fxq 'show missing packages' "$tmp/rpm-check"
+    grep -Fq 'missing protected package after replay' "$tmp/rpm-check"
+)
 declare -A main_pkg=() core_pkg=() keep=()
 for version in 7.3.6-35 7.3.7-41 7.3.8-9 7.3.8-35 7.3.8-36 7.3.8-37; do
     main_pkg[$version-unstable]=$version.fc46
