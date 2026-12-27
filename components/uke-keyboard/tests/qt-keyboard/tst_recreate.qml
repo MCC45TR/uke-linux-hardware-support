@@ -30,6 +30,38 @@ Item {
                 panel.restorePanel()
         }
 
+        function test_idle_dock_buffers() {
+            const bridge = panel.nativeBridge
+            const keyboard = panel.inputPanel
+            const full = panel.dockKeysHeight
+            panel.visible = true
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            tryCompare(slide, "moving", false)
+            const restores = bridge.restores
+            verify(full > 1)
+            bridge.dockBuffersIdle()
+            tryCompare(panel, "height", 1)
+            bridge.dockBuffersIdle()
+            compare(bridge.restores, restores + 1)
+            for (let i = 0; i < 2; ++i) {
+                bridge.dockVisibilityChanged(true)
+                compare(panel.height, full)
+                bridge.dockBuffersIdle()
+                compare(panel.height, full)
+                compare(panel.inputPanel, keyboard)
+                bridge.dockVisibilityChanged(false)
+                compare(panel.height, full)
+                tryCompare(slide, "moving", false)
+                bridge.dockBuffersIdle()
+                tryCompare(panel, "height", 1)
+                compare(bridge.restores, restores + i + 2)
+                compare(panel.dockKeysHeight, full)
+            }
+            bridge.dockVisibilityChanged(true)
+            bridge.dockVisibilityChanged(false)
+            tryCompare(panel, "height", full)
+        }
+
         function test_staticPeripherals() {
             const bridge = panel.nativeBridge
             const initial = bridge.entryRequests

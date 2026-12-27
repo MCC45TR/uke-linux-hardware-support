@@ -82,6 +82,7 @@ QtObject {
     signal desktopToggleRequested()
     signal desktopKeycapsChanged(var labels)
     signal mirrorTouchpadChanged(bool enabled)
+    signal dockBuffersIdle()
     signal dockVisibilityChanged(bool visible)
     signal dockOutputChanged(string name)
     signal workAreaChanged(int width, int height)

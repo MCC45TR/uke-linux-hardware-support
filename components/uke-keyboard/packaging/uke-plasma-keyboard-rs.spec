@@ -238,6 +238,7 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 - Configure vertical cursor movement on Space and word deletion on Backspace.
 - Precompile the panel, release idle caches and align animations with the display.
 - Load optional tools on demand and reduce memory use on PCs and at login.
+- Allocate full-size dock buffers on first use and release them after hiding.
 
 * Sun Dec 27 2026 Uke Maintainers - 6.37.10-1
 - Keep Tab and Clipboard at letter width in generated Turkish F rows.

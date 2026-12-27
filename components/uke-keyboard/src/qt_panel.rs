@@ -381,6 +381,10 @@ mod ffi {
         fn work_area_changed(self: Pin<&mut NativePanel>, width: i32, height: i32);
 
         #[qsignal]
+        #[cxx_name = "dockBuffersIdle"]
+        fn dock_buffers_idle(self: Pin<&mut NativePanel>);
+
+        #[qsignal]
         #[cxx_name = "dockVisibilityChanged"]
         fn dock_visibility_changed(self: Pin<&mut NativePanel>, visible: bool);
 
@@ -901,6 +905,8 @@ impl ffi::NativePanel {
         match unsafe { attach_window(window, has_editor, self.qt_thread()) } {
             Ok(session) => {
                 self.as_mut().rust_mut().session = Some(session);
+                // Wait for the first presentation before allocating full-size buffers.
+                self.as_mut().dock_buffers_idle();
                 true
             }
             Err(error) => {
@@ -2433,6 +2439,7 @@ unsafe fn attach_window(
                         PanelUpdate::PlasmaPreferencesChanged => panel.plasma_preferences_changed(),
                         PanelUpdate::UkePreferencesChanged => panel.uke_preferences_changed(),
                         PanelUpdate::ReleaseHiddenResources => {
+                            panel.as_mut().dock_buffers_idle();
                             if let Some(session) = &panel.session {
                                 let window = session.window;
                                 let requests = session.requests.clone();

@@ -79,9 +79,12 @@ Window {
     property bool keyPreview: false
     property bool slideToHide: true
     property bool dockPresented: false
+    property bool dockIdle: false
     readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
     onSurfaceInUseChanged: {
-        if (!surfaceInUse)
+        if (surfaceInUse)
+            dockIdle = false
+        else
             clearGlideChoices()
         nativePanel.setSurfaceInUse(surfaceInUse)
     }
@@ -303,6 +306,10 @@ Window {
           : !keyboardKnown ? 1
           : floatingOpen ? 0
           : typingKeyboard ? (tools.item?.implicitHeight ?? 0)
+          // KWin needs a mapped surface to report the next presentation.
+          // Keep the key layout and input role intact while releasing the
+          // full-size backing buffers after the exit animation.
+          : dockIdle && !surfaceInUse && !openDockOnFrame && !dockSlide.moving ? 1
           : dockKeysHeight + mirrorPad.height
     width: desiredWidth
     height: desiredHeight
@@ -671,6 +678,19 @@ Window {
             panel.updatePlasmaLocales()
         }
         onPlasmaPreferencesChanged: plasmaPreferences.reload()
+        onDockBuffersIdle: {
+            // A queued idle notification can arrive after a reopen.
+            if (panel.surfaceInUse || panel.dockIdle || panel.openDockOnFrame || dockSlide.moving)
+                return
+            const mapped = panel.visible && panel.keyboardKnown && !panel.typingKeyboard && panel.height > 1
+            panel.dockIdle = true
+            // An invisible surface may never receive another frame callback.
+            // A resize alone can retain both old buffers until the next tap.
+            if (mapped) {
+                panel.visible = false
+                panel.restorePanel()
+            }
+        }
         onDockVisibilityChanged: visible => {
             panel.dockPresented = visible
             if (!visible && !panel.staticMode && !panel.floatingOpen)

@@ -14,6 +14,8 @@ The settings application ships in the keyboard RPM. To run it from a checkout wi
 
 The panel loads the clipboard, language picker, gamepad controls, physical keyboard suggestions, touchpad and extra keyboard windows on demand. The login screen and PCs without the Uke dedicated display use Qt Quick software rendering by default. The Uke tablet desktop keeps OpenGL available for the dedicated display, including displays connected after startup. Explicit Qt Quick backend settings take precedence.
 
+The dock allocates full-size drawing buffers on first use. After two seconds hidden it returns to a minimal surface while keeping the key layout and input connection ready. A quick reopen reuses the existing buffers.
+
 ## Touch gestures
 
 - **Correct touches between keys** adjusts ambiguous edges using a short average of steady taps. It runs locally, stores no text and skips private fields. Use one continuous finger to glide. Overlapping thumbs keep typing individual keys.
