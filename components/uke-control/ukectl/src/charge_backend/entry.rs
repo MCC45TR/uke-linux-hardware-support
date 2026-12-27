@@ -168,7 +168,7 @@ fn protection_read(io: &mut Sysfs, reason: &'static str) -> IoResult<(Protection
     Ok((result, after))
 }
 
-fn protection_status(io: &Sysfs) -> IoResult<Value> {
+fn protection_status(io: &Sysfs) -> IoResult<report::ProtectionStatus> {
     let cache = ProtectionCache::parse(&io.attribute(c"uke_charge_protection_state")?)?;
     Ok(report::protection_cache(&cache, now()?))
 }
@@ -177,7 +177,7 @@ fn protection_serve(io: &mut Sysfs) -> IoResult<()> {
     let signals = Signals::new().map_err(|_| "control_wait_mask_failed")?;
     let mut previous = None;
     while !signals.requested() {
-        let outcome = (|| -> IoResult<Value> {
+        let outcome = (|| -> IoResult<report::ProtectionStatus> {
             let _owner = lock(false)?;
             let (observation, after) = protection_read(io, "protection_epoch_or_time_changed")?;
             let profile = qualification(&after);
@@ -192,7 +192,7 @@ fn protection_serve(io: &mut Sysfs) -> IoResult<()> {
         })();
         if previous.as_ref() != Some(&outcome) {
             match &outcome {
-                Ok(value) => emit(value.clone()),
+                Ok(value) => emit(value.json()),
                 Err(reason) => eprintln!("protection observation: {}", report::identifier(reason)),
             }
             previous = Some(outcome);
@@ -374,7 +374,7 @@ fn run(command: Command, args: &[OsString], uncertain: &mut bool) -> IoResult<()
             emit(report::state(&io.state()?, &Profile::default(), "metadata_only", false, false));
             return Ok(());
         }
-        Command::ProtectionStatus => { emit(protection_status(&io)?); return Ok(()); }
+        Command::ProtectionStatus => { emit(protection_status(&io)?.json()); return Ok(()); }
         Command::Protocols => {
             let observation = ProtocolState::parse(&io.attribute(c"uke_usb_source_state")?)?;
             emit(report::protocols(Some(&observation), "cached_legacy_wire6_not_protocol_qualification", now()?));

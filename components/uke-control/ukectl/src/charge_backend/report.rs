@@ -56,16 +56,38 @@ pub(super) fn protection(result: &Protection, enable: bool) -> Value {
     })
 }
 
-pub(super) fn protection_cache(result: &ProtectionCache, now: u64) -> Value {
+// Compare the visible state before formatting a report. Each observation
+// carries a new timestamp, even when all the reported fields stay the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ProtectionStatus {
+    fresh: bool,
+    enabled: bool,
+    moisture: bool,
+    wet_latched: bool,
+    faults: u32,
+    input_suspend_readback: bool,
+}
+
+pub(super) fn protection_cache(result: &ProtectionCache, now: u64) -> ProtectionStatus {
     let sample = &result.protection;
     let fresh = result.valid && sample.received_ns != 0 && sample.received_ns <= now
         && now - sample.received_ns <= 5_000_000_000;
-    json!({
-        "schema_version": 1, "kind": "uke_charge_protection_cache", "metadata_only": true, "fresh": fresh,
-        "reported_moisture_detection_enabled": sample.enabled, "reported_moisture": sample.moisture_reported,
-        "wet_latched": result.wet_latched, "faults": result.faults, "input_suspend_readback": fresh && result.input_suspend_readback,
-        "physical_charge_stopped": null, "firmware_rpc_performed": false,
-    })
+    ProtectionStatus {
+        fresh, enabled: sample.enabled, moisture: sample.moisture_reported,
+        wet_latched: result.wet_latched, faults: result.faults,
+        input_suspend_readback: fresh && result.input_suspend_readback,
+    }
+}
+
+impl ProtectionStatus {
+    pub(super) fn json(self) -> Value {
+        json!({
+            "schema_version": 1, "kind": "uke_charge_protection_cache", "metadata_only": true, "fresh": self.fresh,
+            "reported_moisture_detection_enabled": self.enabled, "reported_moisture": self.moisture,
+            "wet_latched": self.wet_latched, "faults": self.faults, "input_suspend_readback": self.input_suspend_readback,
+            "physical_charge_stopped": null, "firmware_rpc_performed": false,
+        })
+    }
 }
 
 fn pd_contract(root: &Path, now: u64) -> Option<PdContract> {
@@ -188,4 +210,35 @@ pub(super) fn settings(result: &Settings) -> Value {
         "received_boottime_ns": result.received_ns, "atomic_remote_snapshot": false, "profile_qualification_checked": false,
         "control_authorization_granted": false, "firmware_set_performed": false, "applied": false, "physical_charge_stopped": null,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protection_status_tracks_reported_changes_and_freshness() {
+        let mut state = ProtectionCache::parse("1 3 5 6 7 2000000000 1 1 1 1 1 0 0").unwrap();
+        let status = |cache: &ProtectionCache| protection_cache(cache, 7_000_000_000);
+        let fresh = status(&state);
+        assert_eq!(fresh.json(), json!({
+            "schema_version": 1, "kind": "uke_charge_protection_cache", "metadata_only": true, "fresh": true,
+            "reported_moisture_detection_enabled": true, "reported_moisture": true,
+            "wet_latched": true, "faults": 0, "input_suspend_readback": true,
+            "physical_charge_stopped": null, "firmware_rpc_performed": false,
+        }));
+        let stale = protection_cache(&state, 7_000_000_001);
+        assert_ne!(stale, fresh);
+        assert_eq!(stale.json()["input_suspend_readback"], false);
+        assert_eq!(stale.json()["wet_latched"], true);
+        assert_eq!(protection_cache(&state, 1_999_999_999), stale);
+        state.protection.received_ns += 1;
+        assert_eq!(status(&state), fresh);
+        state.input_suspend_readback = false;
+        assert_ne!(status(&state), fresh);
+        state.valid = false;
+        assert_eq!(status(&state), stale);
+        state.faults = 1;
+        assert_ne!(status(&state), stale);
+    }
 }
