@@ -168,6 +168,8 @@ QtObject {
         question = window
         return allowScreen && name === "DSI-1" ? window.screen : null
     }
+    property int moveCommits: 0
+    function commitFloatingPosition(window) { moveCommits++ }
     function floatingScreen() { return null }
     function floatingMargins(x,y) { return undefined }
     function closeClipboard(x) {}

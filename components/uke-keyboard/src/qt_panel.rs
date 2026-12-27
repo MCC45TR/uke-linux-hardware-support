@@ -731,6 +731,10 @@ mod ffi {
         fn floating_margins(self: &NativePanel, left: i32, top: i32) -> QMargins;
 
         #[qinvokable]
+        #[cxx_name = "commitFloatingPosition"]
+        unsafe fn commit_floating_position(self: &NativePanel, window: *mut QWindow);
+
+        #[qinvokable]
         #[cxx_name = "floatingScreen"]
         fn floating_screen(self: &NativePanel) -> *mut QScreen;
 
@@ -1484,6 +1488,20 @@ impl ffi::NativePanel {
             0,
             0,
         )
+    }
+
+    unsafe fn commit_floating_position(&self, window: *mut ffi::QWindow) {
+        // Layer margins are double-buffered. Input can arrive on the handle
+        // while the keyboard has no pending redraw, or vice versa. Commit
+        // the moved surface itself without swapping or copying its buffer.
+        if !window.is_null()
+            && let Some(session) = &self.rust().session
+            // SAFETY: QML provides the mapped window on the Qt GUI thread.
+            && let Some(surface) = unsafe { window_surface(&session.display, window) }
+        {
+            surface.commit();
+            let _ = session.display.flush();
+        }
     }
 
     fn floating_screen(&self) -> *mut ffi::QScreen {

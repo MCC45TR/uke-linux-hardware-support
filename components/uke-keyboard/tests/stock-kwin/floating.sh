@@ -97,6 +97,21 @@ original_x=$gx original_y=$gy original_width=$gw
 wait_geometry 2
 read_geometry
 (( gx == original_x + 55 && gy == original_y - 140 ))
+# A margin request on its own does not move a layer. Require intermediate
+# commits on the keyboard itself, while the finger is still on the handle.
+awk '
+    /get_layer_surface\(.*"uke-floating-keyboard"/ {
+        split($0, parts, ", ")
+        split(parts[1], names, " ")
+        layer = names[length(names)]
+        surface = parts[2]
+    }
+    /wl_touch#.*\.down\(/ { touching = 1 }
+    /wl_touch#.*\.up\(/ { touching = pending = 0 }
+    touching && layer && index($0, layer ".set_margin(") { pending = 1 }
+    pending && index($0, surface ".commit()") { updates++; pending = 0 }
+    END { exit updates < 2 }
+' "$scratch/kwin.log" || { echo "No live keyboard movement before release" >&2; exit 1; }
 for decision in cancel accept; do
     count=$(grep -c 'UKE_FLOAT_GEOMETRY ' "$scratch/kwin.log")
     "$pointer" touch "$size_x" "$size_y"

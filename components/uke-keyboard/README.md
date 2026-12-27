@@ -22,7 +22,7 @@ The panel loads the clipboard, language picker, gamepad controls, physical keybo
 
 The dock allocates full-size drawing buffers on first use. After two seconds hidden it returns to a minimal surface while keeping the key layout and input connection ready. A quick reopen reuses the existing buffers. After another 30 seconds idle, the dock unloads the keys while keeping the input connection and locale. Focusing an eligible editor prepares the layout again. The mode menu preloads the floating component without opening a window. Private fields and the lock screen skip speculative loading.
 
-Moving the floating keyboard reuses one temporary image for the drag. Glide trails update in short segments as the finger moves. Docked and floating transitions estimate the next presentation time from the display rate and recent Qt frames. Tracking stops when the transition ends.
+The floating keyboard moves its existing Wayland surface while a separate input strip keeps the drag origin fixed. Only resizing from the top or left uses a temporary image. Steady taps inside floating letter keys send the character on release. Short, interrupted or ambiguous touches keep the contact recovery delay. Glide trails update in short segments as the finger moves. Docked and floating transitions estimate the next presentation time from the display rate and recent Qt frames. Tracking stops when the transition ends.
 
 ## Dynamic key boundaries
 

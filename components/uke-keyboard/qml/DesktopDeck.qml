@@ -195,6 +195,7 @@ Item {
         readonly property string contactContext: [preferences.ansi, preferences.numberPad,
             preferences.functionRow, preferences.navigation].join("/")
         readonly property Item contactLayout: contactSafe ? keys : null
+        readonly property Item floatingKeys: !deck.isStatic && !deck.touchLayout ? keys : null
         Component.onCompleted: deck.nativePanel?.watchKeyContacts?.(keys)
         visible: !deck.padOnly
         y: deck.reversed ? touchpad.height + divider.height : 0

@@ -104,9 +104,67 @@ Window {
         draft = Qt.rect(x, y, w, h)
     }
 
-    // KWin can rebase pointer and touch coordinates as it moves a surface.
-    // Keep the input origin stationary. Only the input-transparent preview
-    // moves, using one snapshot for the whole drag.
+    // KWin can rebase pointer coordinates when the receiving surface moves.
+    // Keep only the handle's input surface at the press position. The real
+    // keyboard moves via layer margins, without a readback or a second copy.
+    property bool popupOpen: false
+    component MoveArea: Item {
+        HoverHandler { cursorShape: floating.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+        DragHandler {
+            target: null
+            dragThreshold: 2
+            property rect start
+            onActiveChanged: {
+                if (active) {
+                    start = floating.resting
+                    floating.draft = start
+                    floating.moving = true
+                } else if (floating.moving) {
+                    floating.savePosition(floating.draft)
+                    floating.moving = false
+                    if (handle.visible)
+                        floating.nativePanel.commitFloatingPosition(handle)
+                }
+            }
+            onActiveTranslationChanged: {
+                if (!active || !floating.moving)
+                    return
+                const x = floating.clamp(start.x + activeTranslation.x, floating.inset,
+                                         floating.inset + floating.spanX(start.width))
+                const y = floating.clamp(start.y + activeTranslation.y, floating.inset,
+                                         floating.inset + floating.spanY(start.height))
+                if (x === floating.draft.x && y === floating.draft.y)
+                    return
+                floating.draft = Qt.rect(x, y, start.width, start.height)
+                floating.nativePanel.commitFloatingPosition(floating)
+            }
+        }
+    }
+
+    Window {
+        id: handle
+        transientParent: null
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+        color: "transparent"
+        screen: floating.keyboardScreen
+        visible: Qt.platform.pluginName.startsWith("wayland") && floating.visible
+            && floating.progress === 1 && !floating.dismissing && !floating.resizing
+            && !floating.popupOpen && width > 0
+        width: moveButton.width
+        height: floating.header
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: 0
+        LayerShell.Window.scope: "uke-floating-handle"
+        LayerShell.Window.activateOnShow: false
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        LayerShell.Window.screen: floating.output
+        LayerShell.Window.margins: floating.nativePanel.floatingMargins(
+            floating.resting.x + floating.gutter + moveButton.x, floating.resting.y)
+        MoveArea { anchors.fill: parent }
+    }
+
+    // Only top/left resizes need a stationary origin and a scaled preview.
     Loader {
         id: dragPreview
         active: false
@@ -189,7 +247,7 @@ Window {
     function dismiss(restoreDock) {
         if (dismissing)
             return
-        dragPreview.end()
+        abortInteraction()
         returnToDock = restoreDock
         dismissing = true
         transition.travel(progress, 0, transition.travelTime, Easing.InQuad)
@@ -282,7 +340,9 @@ Window {
                 spacing: 2
 
                 HeaderButton {
+                    id: moveButton
                     objectName: "move-floating-keyboard"
+                    Accessible.name: qsTr("Drag to move keyboard")
                     Layout.fillWidth: true
                     Layout.minimumWidth: 36
                     contentItem: Item {
@@ -294,35 +354,7 @@ Window {
                             color: floating.moving ? frame.palette.highlight : Qt.alpha(frame.palette.windowText, 0.45)
                         }
                     }
-                    HoverHandler { cursorShape: floating.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
-                    Accessible.name: qsTr("Drag to move keyboard")
-
-                    DragHandler {
-                        target: null
-                        dragThreshold: 3
-                        property rect start
-                        onActiveChanged: {
-                            if (active) {
-                                start = floating.bounds
-                                floating.draft = start
-                                floating.moving = true
-                                dragPreview.begin()
-                            } else if (floating.moving) {
-                                floating.savePosition(floating.draft)
-                                floating.moving = false
-                                dragPreview.end()
-                            }
-                        }
-                        onActiveTranslationChanged: {
-                            if (!active || !floating.moving)
-                                return
-                            const x = floating.clamp(start.x + activeTranslation.x, floating.inset,
-                                                     floating.inset + floating.spanX(start.width))
-                            const y = floating.clamp(start.y + activeTranslation.y, floating.inset,
-                                                     floating.inset + floating.spanY(start.height))
-                            floating.draft = Qt.rect(x, y, start.width, start.height)
-                        }
-                    }
+                    MoveArea { anchors.fill: parent; enabled: !handle.visible }
                 }
 
                 HeaderButton {

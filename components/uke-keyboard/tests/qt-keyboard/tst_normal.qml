@@ -25,6 +25,11 @@ Item {
             for (const child of item.children)
                 findKeys(child)
         }
+        function initTestCase() {
+            // Without an organization QtCore.Settings puts both floating
+            // layouts in the same group when qmltestrunner reopens them.
+            Qt.application.organization = "UkeKeyboardTests"
+        }
         function init() {
             // Most cases drive an unpresented panel without KWin.
             panel.slideToHide = false
@@ -1224,6 +1229,34 @@ Item {
             compare(taps.count, 1)
             bridge.clipboardContextChanged(false)
             bridge.dockVisibilityChanged(false)
+        }
+
+        function test_floating_move() {
+            openKeyboard()
+            panel.toggleFloating()
+            try {
+                const surface = panel.floatingWindow
+                tryCompare(surface, "progress", 1)
+                const handle = findChild(surface.contentItem, "move-floating-keyboard")
+                const origin = Qt.rect(surface.marginLeft, surface.marginTop, surface.width, surface.height)
+                const finger = touchEvent(handle)
+                panel.nativeBridge.moveCommits = 0
+                finger.press(0, handle, 20, 20).commit()
+                finger.move(0, handle, 30, 14).commit()
+                tryCompare(surface, "moving", true)
+                finger.move(0, handle, 60, 2).commit()
+                tryCompare(surface, "marginLeft", origin.x + 40)
+                compare(surface.marginTop, origin.y - 18)
+                verify(panel.nativeBridge.moveCommits > 0)
+                compare(surface.resting, origin)
+                finger.release(0, handle, 60, 2).commit()
+                tryCompare(surface, "moving", false)
+                compare(surface.resting.x, origin.x + 40)
+                compare(surface.resting.y, origin.y - 18)
+            } finally {
+                panel.leaveFloating(true)
+                tryVerify(() => !panel.floatingOpen)
+            }
         }
 
         function test_floating_settings_data() {

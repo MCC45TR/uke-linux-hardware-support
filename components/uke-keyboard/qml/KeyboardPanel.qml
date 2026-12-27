@@ -1049,11 +1049,13 @@ Window {
         readonly property bool contactSar: contactSafe && contactUseSar && panel.surfaceInUse && !panel.typingKeyboard
         readonly property string contactContext: [panel.suggestionLocale, keyboard.keyboard.layoutType,
             panel.split, panel.floatingOpen, panel.staticMode].join("/")
-        readonly property Item contactLayout: contactSafe && !panel.floatingWindow?.resizing
+        readonly property Item keySurface: !panel.floatingWindow?.resizing
             && !panel.floatingWindow?.dismissing
             && !keyboardModes.showing && !clipboardPicker.showing
             && !emojiPicker.showing && !languagePicker.showing && !extras.choosing
             ? keyboard.keyboard.keyboardLayoutLoader : null
+        readonly property Item contactLayout: contactSafe ? keySurface : null
+        readonly property Item floatingKeys: panel.floatingOpen && !panel.privateTyping ? keySurface : null
         Component.onCompleted: nativePanel.watchKeyContacts?.(shared)
         parent: panel.touchLayout && panel.hostWindow !== panel ? panel.hostWindow.keyboardHost : panel.contentItem
         visible: panel.touchLayout && !panel.typingKeyboard
@@ -1813,6 +1815,8 @@ Window {
             heightPercent: Qt.binding(() => panel.floatPercent),
             keyboardScreen: Qt.binding(() => panel.screen),
             desktop: Qt.binding(() => panel.desktopFloating),
+            popupOpen: Qt.binding(() => keyboardModes.showing || clipboardPicker.showing
+                || languagePicker.showing || emojiPicker.showing || extras.choosing),
             touchCorrection: Qt.binding(() => panel.touchCorrection && !panel.sessionLocked && !panel.privateTyping),
             sarGrip: Qt.binding(() => panel.sarGrip),
             keycaps: Qt.binding(() => panel.desktopKeycaps),

@@ -533,19 +533,48 @@ int main(int argc, char **argv) {
     if (!QTest::qWaitFor([&] { return keys.up.size() == baseline + 2; }, 150)
         || keys.down.size() != baseline + 2)
         return 27;
+    // Only a clean floating letter should be up before the event loop
+    // runs again. Keep ID recovery on fragments, holds and drift.
+    keys.setProperty("floatingKeys", QVariant::fromValue<QQuickItem *>(&keys));
+    const int quick = keys.up.size();
+    frame(3900, {point(110, State::Pressed, 75)});
+    frame(3980, {point(110, State::Released, 75)});
+    if (keys.up.size() != quick + 1)
+        return 74;
+    frame(3990, {point(111, State::Pressed, 75)});
+    frame(3997, {point(111, State::Released, 75)});
+    frame(4010, {point(112, State::Pressed, 75)});
+    frame(4070, {point(112, State::Released, 75)});
+    if (keys.up.size() != quick + 1 || keys.down.size() != quick + 2)
+        return 75;
+    if (!QTest::qWaitFor([&] { return keys.up.size() == quick + 2; }, 150))
+        return 76;
+    frame(4100, {point(113, State::Pressed, 75)});
+    frame(4160, {point(113, State::Updated, 89)});
+    frame(4180, {point(113, State::Released, 75)});
+    if (keys.up.size() != quick + 2)
+        return 77;
+    frame(4200, {point(114, State::Pressed, 125)});
+    frame(4700, {point(114, State::Released, 125)});
+    if (keys.up.size() != quick + 3)
+        return 78;
+    if (!QTest::qWaitFor([&] { return keys.up.size() == quick + 4; }, 150))
+        return 79;
+    keys.setProperty("floatingKeys", QVariant());
+
     // A deferred release from the previous field must not reach a newly
     // protected editor. Both subsequent taps are delivered natively.
     const auto previousReleases = keys.up.size();
-    frame(4100, {point(104, State::Pressed, 75)});
-    frame(4110, {point(104, State::Released, 75)});
+    frame(5100, {point(104, State::Pressed, 75)});
+    frame(5110, {point(104, State::Released, 75)});
     keys.setProperty("joinKeyContacts", false);
     QTest::qWait(85);
     if (keys.up.size() != previousReleases)
         return 28;
-    frame(4300, {point(105, State::Pressed, 75)});
-    frame(4305, {point(105, State::Released, 75)});
-    frame(4310, {point(106, State::Pressed, 75)});
-    frame(4315, {point(106, State::Released, 75)});
+    frame(5300, {point(105, State::Pressed, 75)});
+    frame(5305, {point(105, State::Released, 75)});
+    frame(5310, {point(106, State::Pressed, 75)});
+    frame(5315, {point(106, State::Released, 75)});
     if (keys.up.size() != previousReleases + 2)
         return 29;
     return 0;

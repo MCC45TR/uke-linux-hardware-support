@@ -70,6 +70,32 @@ class KeyContacts final : public QObject {
         interrupted = value;
         keys->setProperty("contactInterrupted", value);
     }
+    // A full, steady tap on one floating letter need not wait for a
+    // replacement tracking ID. Fragments and holds still use the join timer.
+    QPointer<QQuickItem> tapKey;
+    QPointF tapOrigin;
+    ulong tapStart = 0;
+
+    QQuickItem *floatingKeys() const {
+        return keys->property("floatingKeys").value<QQuickItem *>();
+    }
+
+    void trackTap(const QEventPoint &point, ulong timestamp) {
+        if (interrupted) {
+            tapKey.clear();
+        } else if (point.state() == State::Pressed) {
+            tapOrigin = point.position();
+            tapStart = timestamp;
+            tapKey = KeyBoundary::keyAt(floatingKeys(), tapOrigin);
+            if (tapKey && !KeyBoundary::box(tapKey).adjusted(5, 5, -5, -5).contains(tapOrigin))
+                tapKey.clear();
+        } else if (tapKey) {
+            const auto delta = point.position() - tapOrigin;
+            if (timestamp - tapStart > 240 || QPointF::dotProduct(delta, delta) > 36)
+                tapKey.clear();
+        }
+    }
+
     Point initial;
     ulong started = 0;
     QTimer grace;
@@ -146,6 +172,7 @@ class KeyContacts final : public QObject {
     }
 
     void cancel() {
+        tapKey.clear();
         profile.cancel();
         if (sensor)
             sensor->pause();
@@ -262,6 +289,7 @@ class KeyContacts final : public QObject {
             resumedAt = touch->timestamp();
         }
 
+        trackTap(first, touch->timestamp());
         if (sample.isActive()) {
             const bool moved = touch->pointCount() == 1 && first.state() == State::Updated
                 && touch->timestamp() - started <= KeyBoundary::sampleMs;
@@ -333,6 +361,15 @@ class KeyContacts final : public QObject {
             gapMs = pending.id == resumedContact && lifted - resumedAt <= 33
                 ? 2 * normalGapMs : normalGapMs;
             resumedContact = -1;
+            if (tapKey && lifted - tapStart >= normalGapMs && ids.isEmpty()
+                && KeyBoundary::keyAt(floatingKeys(), last) == tapKey) {
+                tapKey.clear();
+                frameTime = lifted;
+                mods = touch->modifiers();
+                finish();
+                return true;
+            }
+            tapKey.clear();
             armed.start();
             grace.start(gapMs);
         }
