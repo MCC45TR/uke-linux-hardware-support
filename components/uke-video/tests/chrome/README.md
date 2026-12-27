@@ -294,3 +294,21 @@ output is available on the active display configuration. The same
 serial demonstrates stream continuity across snapshots. Inspect audio
 errors and verify audible playback separately. A snapshot cannot rule
 out a gap between measurements.
+
+### Sequential 4K60 WebCodecs test
+
+Run `node codec-page.mjs > codec.html` on the development PC and open the
+generated page in a dedicated Google Chrome profile. It needs no account
+or network access. The AVC test uses a BT.709 I420 ramp. HEVC Main 10
+uses I420P10 with BT.2020 and PQ. Both use 40 Mbit/s, 60 fps and a default
+480 frames. Encode finishes and closes before decode starts. The coded
+chunks stay in memory, limited to 96 MiB. The software control is separate.
+
+`complete` means that the test received every submitted timestamp, the
+expected profile, dimensions and color. It does not prove real-time
+delivery, hardware selection, or image quality. Compare the first output
+latency, subsequent gaps and elapsed time for each stage. Inspect the
+Chrome process and Iris device activity in each window independently.
+A rejected WebCodecs configuration remains unavailable even when the
+native VA test passes. Keep the separate YouTube playback checks for
+real presentation, HDR output and network stalls.
