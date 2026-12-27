@@ -270,6 +270,35 @@ Item {
             verify(!grip.visible)
         }
 
+        function test_lockTransition() {
+            openKeyboard()
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            const bridge = panel.nativeBridge
+            const before = bridge.dismissals
+            try {
+                for (const unlockFirst of [false, true]) {
+                    bridge.dockVisibilityChanged(false)
+                    panel.sessionLocked = true
+                    compare(slide.displacement, 1)
+                    bridge.dockVisibilityChanged(true)
+                    tryVerify(() => slide.displacement > 0 && slide.displacement < 1)
+                    tryCompare(slide, "displacement", 0)
+                    if (unlockFirst)
+                        panel.sessionLocked = false
+                    bridge.dockVisibilityChanged(false)
+                    tryVerify(() => slide.displacement > 0 && slide.displacement < 1)
+                    const progress = slide.displacement
+                    panel.sessionLocked = false
+                    verify(slide.displacement >= progress)
+                    tryCompare(slide, "displacement", 1)
+                    compare(bridge.dismissals, before)
+                }
+            } finally {
+                panel.sessionLocked = false
+                bridge.dockVisibilityChanged(false)
+            }
+        }
+
         function test_lockSlide() {
             openKeyboard()
             const grip = findChild(panel.contentItem, "keyboard-slide-grip")
@@ -943,7 +972,8 @@ Item {
             const clip = findChild(panel.contentItem, "open-keyboard-clipboard")
             const erase = keys.find(k => k.key === Qt.Key_Backspace)
             verify(clip.visible)
-            compare(x(erase), x(clip))
+            fuzzyCompare(clip.width, key("s").width, 1)
+            fuzzyCompare(x(clip) + clip.width, x(erase) + erase.width, 1)
             verify(Math.abs(x(key("a")) - x(key("q"))) <= 1)
             verify(Math.abs(x(key("i")) + key("i").width - x(clip)) <= 1)
             verify(x(key("u")) - x(key("y")) > panel.width * 0.30)
@@ -1075,6 +1105,8 @@ Item {
             verify(!tab.visible && !ctrl.visible && !alt.visible)
             panel.nativeBridge.terminalContextChanged(true)
             tryVerify(() => tab.visible && ctrl.visible && !alt.visible)
+            const letter = keys.find(k => k.text === "s")
+            tryVerify(() => Math.abs(tab.width - letter.width) <= 1)
             verify(!panel.showModifiers && !panel.showTab)
             panel.nativeBridge.privacyContextChanged(true, false)
             tryVerify(() => !tab.visible && !ctrl.visible)
@@ -1127,7 +1159,12 @@ Item {
             const first = find("normal-number-1")
             verify(tab.visible && ctrl.visible && alt.visible)
             fuzzyCompare(pos(tab).x, pos(shift).x, 1)
-            fuzzyCompare(tab.width, shift.width, 1)
+            const clipboard = find("open-keyboard-clipboard")
+            const letter = keys.find(k => k.text === "s")
+            fuzzyCompare(tab.width, letter.width, 1)
+            fuzzyCompare(clipboard.width, letter.width, 1)
+            const end = keys.find(k => k.key === Qt.Key_Backspace)
+            fuzzyCompare(pos(clipboard).x + clipboard.width, pos(end).x + end.width, 1)
             fuzzyCompare(pos(tab).y + tab.height, pos(shift).y, 1)
             fuzzyCompare(pos(tab).x + tab.width, pos(a).x, 1)
             fuzzyCompare(pos(ctrl).x + ctrl.width, pos(alt).x, 1)

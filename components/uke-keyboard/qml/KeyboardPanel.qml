@@ -68,8 +68,12 @@ Window {
     property bool desktopFloating: false
     property bool mirrorTouchpad: false
     property bool sessionLocked: true
-    // Never carry an in-flight drag from one input context to the other.
-    onSessionLockedChanged: dockSlide.reset()
+    // Start a fresh lock dock below the screen. On unlock KWin may already
+    // have hidden it, so let the last frames finish without rewinding.
+    onSessionLockedChanged: {
+        if (sessionLocked || dockSlide.dragging || dockPresented)
+            dockSlide.reset(dockSlide.animate && !dockPresented ? 1 : 0)
+    }
     property bool blurBackground: false
     property int backgroundOpacity: 70
     property int keyOpacity: 20
@@ -620,6 +624,9 @@ Window {
         // Reattach both bindings before mapping the dock on the lock screen.
         panel.width = Qt.binding(() => panel.desiredWidth)
         panel.height = Qt.binding(() => panel.desiredHeight)
+        // The replacement surface has no input region until the next step of the slide.
+        if (dockSlide.topInset > 0)
+            nativePanel.setSlideRegion(panel.width, panel.height, dockSlide.topInset)
         nativePanel.setFloating(false)
         panel.visible = true
         if (nativePanel.bindEditor(panel, editor))

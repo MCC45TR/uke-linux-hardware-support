@@ -342,7 +342,7 @@ pub(crate) fn start(
             let mut glide_result: Option<GlideResult> = None;
             let mut voice: Option<voice::Process> = None;
             if let Some(connection) = &bus {
-                static_unlocked = lock_probe.start(connection, &publish);
+                static_unlocked = lock_probe.start(connection, &publish, &mut dock_requests);
                 publish(PanelUpdate::DockVisibility(panel_visible(connection)));
                 refresh_layouts(connection, &mut locales, &layout_changed);
                 refresh_dock_output(connection, &mut dock_output, &publish);
@@ -552,7 +552,7 @@ pub(crate) fn start(
                     if bus.is_none() {
                         bus = connect();
                         if let Some(connection) = &bus {
-                            static_unlocked = lock_probe.start(connection, &publish);
+                            static_unlocked = lock_probe.start(connection, &publish, &mut dock_requests);
                             publish(PanelUpdate::DockVisibility(panel_visible(connection)));
                             refresh_layouts(connection, &mut locales, &layout_changed);
                             refresh_presentation = true;
@@ -822,6 +822,9 @@ pub(crate) fn start(
                     if lock_probe.deadline.is_some_and(|due| Instant::now() >= due) {
                         let active = session_lock_state(connection).ok().map(|(active,)| active);
                         lock_probe.observe(active, Instant::now());
+                        if let Some(locked) = active {
+                            dock_requests = DockRequests::for_session(locked && !*GREETER && !panel_visible(connection));
+                        }
                         if active == Some(false) {
                             static_unlocked = true;
                             publish(PanelUpdate::SessionLock(false));
@@ -1178,7 +1181,12 @@ struct LockProbe {
 }
 
 impl LockProbe {
-    fn start(&mut self, bus: &Connection, publish: &impl Fn(PanelUpdate)) -> bool {
+    fn start(
+        &mut self,
+        bus: &Connection,
+        publish: &impl Fn(PanelUpdate),
+        dock: &mut DockRequests,
+    ) -> bool {
         *self = Self::default();
         let result = session_lock_state(bus);
         if result.as_ref().is_err_and(|error| {
@@ -1190,6 +1198,7 @@ impl LockProbe {
         }
         let active = result.ok().map(|(active,)| active);
         self.observe(active, Instant::now());
+        *dock = DockRequests::for_session(active == Some(true) && !*GREETER && !panel_visible(bus));
         publish(PanelUpdate::SessionLock(active.unwrap_or(true)));
         active == Some(false)
     }
@@ -1660,6 +1669,15 @@ struct DockRequests {
 }
 
 impl DockRequests {
+    // The locker focuses its password editor before the first touch. As after a
+    // manual dismissal, only KWin showing the dock may enable automatic repairs.
+    fn for_session(locked: bool) -> Self {
+        Self {
+            dismissed: locked.then_some(Dismissal::LockScreen),
+            recovered: None,
+        }
+    }
+
     fn blocks(&self, focus: FocusToken) -> bool {
         match self.dismissed {
             Some(Dismissal::Editor(previous)) => previous == focus,
@@ -1674,6 +1692,8 @@ fn dismissal_expires_on_new_desktop_focus_but_not_lock_recovery() {
     let mut input = crate::input::InputContext::default();
     let first = input.activate();
     let mut dock = DockRequests::default();
+    assert!(DockRequests::for_session(true).blocks(first));
+    assert!(!DockRequests::for_session(false).blocks(first));
     dock.dismissed = Some(Dismissal::Editor(first));
     input.set_serial(first, 2);
     assert!(dock.blocks(first));
@@ -1831,7 +1851,7 @@ fn dispatch_messages(
             {
                 publish(PanelUpdate::SessionLock(locked));
                 session_locked = Some(locked);
-                *dock_requests = DockRequests::default();
+                *dock_requests = DockRequests::for_session(locked);
                 if locked {
                     revoke_desktop_input(input);
                 }

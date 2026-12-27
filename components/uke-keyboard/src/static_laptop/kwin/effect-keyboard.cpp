@@ -3,6 +3,7 @@
 #include <effect/effecthandler.h>
 #include <effect/quickeffect.h>
 #include <input.h>
+#include <input_event_spy.h>
 #include <touch_input.h>
 #include "shortcut-contacts.h"
 #include <input_event.h>
@@ -33,6 +34,7 @@
 #include <QSet>
 #include <QTimer>
 #include <cmath>
+#include <memory>
 
 #ifndef UKE_EFFECT_KEYBOARD_QML
 #define UKE_EFFECT_KEYBOARD_QML "/usr/share/uke-plasma-keyboard-rs/EffectKeyboardSurface.qml"
@@ -100,6 +102,67 @@ private:
     ShortcutContacts &contacts;
 };
 
+// KScreenLocker focuses the password field even while it only paints the
+// clock. Observe the first press without consuming it or reading any keys.
+class LockWake final : public QObject, public KWin::InputEventSpy
+{
+public:
+    LockWake()
+    {
+        KWin::input()->installInputEventSpy(this);
+    }
+
+    void touchDown(KWin::TouchDownEvent *) override { wake(); }
+
+    void tabletToolTipEvent(KWin::TabletToolTipEvent *event) override
+    {
+        if (event->type == KWin::TabletToolTipEvent::Press) {
+            wake();
+        }
+    }
+
+    void pointerButton(KWin::PointerButtonEvent *event) override
+    {
+        if (event->state == KWin::PointerButtonState::Pressed && event->button == Qt::LeftButton
+            && KWin::kwinApp()->inputMethod()->mode() == KWin::InputMethod::VirtualKeyboardVisibility::AnyInput) {
+            wake();
+        }
+    }
+
+    void showWhenReady()
+    {
+        auto *server = KWin::waylandServer();
+        auto *method = KWin::kwinApp()->inputMethod();
+        if (!pending || !server->isScreenLocked() || !method->isActive()) {
+            return;
+        }
+        auto *surface = server->seat()->focusedTextInputSurface();
+        if (!surface || surface->client() != server->screenLockerClientConnection()
+            || surface != server->seat()->focusedKeyboardSurface()) {
+            return;
+        }
+        pending = false;
+        if (!method->isVisible() && method->shouldShowOnActive() && KWin::kwinApp()->session()->isActive()) {
+            method->forceActivate();
+        }
+    }
+
+    bool waiting = true;
+
+private:
+    void wake()
+    {
+        if (waiting && KWin::kwinApp()->session()->isActive()) {
+            waiting = false;
+            pending = true;
+            // Let the lock filter deliver this press before the panel moves.
+            QTimer::singleShot(0, this, [this] { showWhenReady(); });
+        }
+    }
+
+    bool pending = false;
+};
+
 class EffectKeyboard final : public KWin::Plugin, public KWin::InputEventFilter
 {
     Q_OBJECT
@@ -120,6 +183,10 @@ public:
         auto *seat = KWin::waylandServer()->seat();
         auto *text = seat->textInputV2();
         connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] {
+            if (lockWake && lockWake->waiting) {
+                KWin::kwinApp()->inputMethod()->hide();
+                return;
+            }
             // Qt can send show before enable and cursor geometry in one batch.
             auto *window = KWin::Workspace::self()->activeWindow();
             if (window && window->resourceClass() == QLatin1String("krunner")) {
@@ -142,7 +209,21 @@ public:
             beforeShortcut.contacts.reset();
             clear();
         });
-        connect(KWin::effects, &KWin::EffectsHandler::screenLockingChanged, this, &EffectKeyboard::schedule);
+        const auto lockChanged = [this](bool locked) {
+            lockWake.reset();
+            if (locked && selectedProvider()) {
+                lockWake = std::make_unique<LockWake>();
+                KWin::kwinApp()->inputMethod()->hide();
+            }
+            schedule();
+        };
+        connect(KWin::effects, &KWin::EffectsHandler::screenLockingChanged, this, lockChanged);
+        lockChanged(KWin::waylandServer()->isScreenLocked());
+        connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::activeChanged, this, [this](bool active) {
+            if (active && lockWake) {
+                lockWake->showWhenReady();
+            }
+        }, Qt::QueuedConnection);
         connect(KWin::kwinApp()->inputMethod(), &KWin::InputMethod::cursorRectangleChanged, this, [this] {
             if (KWin::waylandServer()->isScreenLocked()) {
                 schedule();
@@ -500,7 +581,8 @@ private:
             releaseExit();
             auto *server = KWin::waylandServer();
             if (!dock->isHidden() || dock->isDeleted() || dock->height() <= 1
-                || !dock->windowItem() || !dock->surface() || server->isScreenLocked()
+                || !dock->windowItem() || !dock->surface()
+                || (server->isScreenLocked() && (!lockWake || lockWake->waiting))
                 || !KWin::kwinApp()->session()->isActive() || !selectedProvider()
                 || dock->surface()->client() != server->inputMethodConnection()) {
                 return;
@@ -831,6 +913,7 @@ private:
     QPointer<KWin::InputPanelV1Window> panel;
     QPointer<KWin::QuickSceneEffect> scene;
     QSize publishedSize;
+    std::unique_ptr<LockWake> lockWake;
     QTimer exitTimeout;
     QPointer<KWin::WindowItem> exitItem;
     QMetaObject::Connection hiddenWatch;

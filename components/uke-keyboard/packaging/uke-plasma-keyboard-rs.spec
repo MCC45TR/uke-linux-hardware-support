@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.37.8
+Version:        6.37.9
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -207,6 +207,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 6.37.9-1
+- Slide the keyboard into view on the first lock screen tap and out on dismissal.
+- Size Tab and Clipboard like the other keys in their row.
+
 * Sun Dec 27 2026 Uke Maintainers - 6.37.8-1
 - Retain only the latest queued suggestion and drop waiting text when suggestions close.
 - Reuse the spelling worker and release idle dictionaries outside the input thread.

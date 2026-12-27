@@ -81,6 +81,15 @@ Item {
     signal pinRequested()
     readonly property bool spaceAccessories: normalMode && !!spaceKey && showArrows
     readonly property bool reserveTab: normalMode && (showTab || terminalEditor) && !!clipboardRow && !!shiftKey
+    // The outer row owns one slot per letter, including wrapped edge keys.
+    // Use its full allocation before margins so resizing cannot feed back.
+    readonly property int splitGap: split ? Math.round(area.width * 0.32) : 0
+    readonly property int accessoryWidth: {
+        if (!clipboardRow || !(reserveTab || reserveClipboard || reservePrivate))
+            return 0
+        const slots = clipboardRow.children.length + Number(reserveTab) + Number(reserveClipboard || reservePrivate)
+        return Math.max(1, Math.round((clipboardRow.parent.width - splitGap) / slots))
+    }
     readonly property var modifierAnchor: languageKey || spaceKey
     readonly property bool reserveModifiers: normalMode && (showModifiers || terminalEditor) && !!modifierAnchor
     readonly property int bottomUnit: Math.max(1, Math.round(area.width / (showModifiers && showArrows ? 15 : 12)))
@@ -384,7 +393,7 @@ Item {
             Binding {
                 target: decoration.key?.Layout ?? null
                 property: "rightMargin"
-                value: Math.round(extras.area.width * 0.32)
+                value: extras.splitGap
                 when: decoration.splitAfter
             }
             Binding {
@@ -542,23 +551,23 @@ Item {
     Binding {
         target: extras.clipboardRow?.Layout ?? null
         property: "rightMargin"
-        value: extras.backspace?.width ?? 0
+        value: extras.offerPin ? (extras.backspace?.width ?? 0) : extras.accessoryWidth
         when: extras.reserveClipboard || extras.reservePrivate || (extras.offerPin && !!extras.clipboardRow)
     }
     Binding {
         target: extras.clipboardRow?.Layout ?? null
         property: "leftMargin"
-        value: extras.shiftKey?.width ?? 0
+        value: extras.accessoryWidth
         when: extras.reserveTab
     }
 
     NormalKey {
         objectName: "normal-navigation-" + Qt.Key_Tab
         parent: extras.area.parent
-        readonly property point origin: extras.keyPosition(extras.shiftKey, parent, extras.keyboard)
-        x: origin.x
-        y: origin.y - height
-        width: extras.shiftKey?.width ?? 0
+        readonly property point origin: extras.keyPosition(extras.clipboardRow, parent, extras.keyboard)
+        x: origin.x - width
+        y: origin.y
+        width: extras.accessoryWidth
         height: extras.clipboardRow?.height ?? 0
         z: 2
         visible: extras.reserveTab
@@ -632,10 +641,10 @@ Item {
         id: clipboardKey
         objectName: "open-keyboard-clipboard"
         parent: extras.area.parent
-        readonly property point origin: extras.keyPosition(extras.backspace, parent, extras.keyboard)
-        x: origin.x
-        y: origin.y - height
-        width: extras.backspace?.width ?? 0
+        readonly property point origin: extras.keyPosition(extras.clipboardRow, parent, extras.keyboard)
+        x: origin.x + (extras.clipboardRow?.width ?? 0)
+        y: origin.y
+        width: extras.accessoryWidth
         height: extras.clipboardRow?.height ?? 0
         z: 2
         visible: extras.reserveClipboard
