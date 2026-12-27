@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 2.1.1 is written in Rust with GTK 4 and libadwaita. The package is
+Uke Control GTK 2.2.0 is written in Rust with GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
@@ -10,6 +10,10 @@ topic or a Turkish keyword such as `beyaz dengesi` or `şarj`. Tools that change
 settings stay disabled in read-only mode. Select a result to open its page.
 The application uses the shared Rust client for validation and asynchronous
 reads. The installed backend handles privileged requests.
+
+For a long result, use the page number to move through the text. **Copy all**
+copies every displayed page of that report. Check the contents before sharing.
+Expand **Raw observation** to view the captured data.
 
 On **Status**, refresh **Accessories** to check the Pogo keyboard and Focus Pen.
 The pen percentage appears when `ukectl battery pen --json` reports a level.

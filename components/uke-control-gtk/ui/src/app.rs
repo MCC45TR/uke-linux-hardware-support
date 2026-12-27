@@ -179,32 +179,20 @@ impl Controls {
                 "No observation data was returned. Missing readings remain unknown.",
             ));
         } else {
-            let formatted =
-                |raw| ukectl::tui::display::result(&result.output, lang(), raw).replace('\0', "�");
-            let summary = label(&formatted(false));
-            summary.set_selectable(true);
-            summary.add_css_class("body");
-            self.output.append(&summary);
+            self.output.append(&report::output(&result.output, false));
             let raw = gtk::Expander::new(Some(tr("Raw observation", "Ham çıktı")));
             raw.connect_expanded_notify({
                 let bytes = result.output.clone();
                 move |exp| {
                     if exp.is_expanded() && exp.child().is_none() {
-                        let value = label(
-                            &ukectl::tui::display::result(&bytes, lang(), true).replace('\0', "�"),
-                        );
-                        value.set_selectable(true);
-                        value.add_css_class("monospace");
-                        exp.set_child(Some(&value))
+                        exp.set_child(Some(&report::output(&bytes, true)))
                     }
                 }
             });
             self.output.append(&raw);
         }
         if !result.error.is_empty() {
-            let error = label(&ukectl::tui::text::sanitize(&result.error).replace('\0', "�"));
-            error.set_selectable(true);
-            error.add_css_class("error");
+            let error = report::error(&result.error);
             self.output.append(&label("Provider / execution error"));
             self.output.append(&error)
         }

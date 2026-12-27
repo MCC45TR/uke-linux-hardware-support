@@ -74,6 +74,15 @@
   ],
   "entries": [
     {
+      "version": "Uke Control GTK 2.2.0",
+      "date": "2026-12-27",
+      "summary": "Browse long reports by page",
+      "changes": [
+        "Read long results and error messages one page at a time. Use Copy all to copy every page.",
+        "Keep the window responsive when a status check returns an unusually long line."
+      ]
+    },
+    {
       "version": "Uke Control GTK 2.1.1",
       "date": "2026-12-27",
       "summary": "Lighter status checks",

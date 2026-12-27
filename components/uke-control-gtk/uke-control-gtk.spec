@@ -1,6 +1,6 @@
 %global source_name uke-control-gtk
 Name: uke-control-gui-gtk
-Version: 2.1.1
+Version: 2.2.0
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -119,6 +119,9 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 2.2.0-1
+- Page long reports and diagnostics to keep text layout responsive.
+
 * Sun Dec 27 2026 Uke Maintainers - 2.1.1-1
 - Wait for query activity, bound helper output and validate read-only replies.
 

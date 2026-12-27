@@ -15,6 +15,7 @@ mod limits;
 #[path = "../../native/src/live_floor.rs"]
 mod live_floor;
 mod refresh;
+mod report;
 mod splash;
 use adw::{glib, gtk, prelude::*};
 use serde_json::Value;
@@ -371,6 +372,7 @@ mod widgets {
     fn browse_and_choose() {
         adw::init().unwrap();
         super::refresh::check_controls();
+        super::report::check_controls();
         let window = adw::Window::new();
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
         window.set_content(Some(&content));
