@@ -58,25 +58,3 @@ preliminary checks. Exit 1 lists blockers and exit 64 indicates invalid
 arguments. A missing or inaccessible mapping is reported as unknown.
 The conversion helper still verifies the files, filesystem and swap at
 request time. Test automatic unlock separately after reboot.
-
-## Local Hexagon inference
-
-Run `uke-htp --check` as the active desktop user. This checks access and
-starts CDSP on demand. For local inference, prepare the [Snapdragon b13548
-runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b13548) in
-`~/npu-runtime/llama-b13548` and put the model in `~/Models`. The source
-tools in `components/uke-control/tools/npu` provide the optional downloads.
-No model or runtime is downloaded by the launcher.
-
-Use `uke-htp cli -c 2048` for Qwen3 1.7B Q4_0. Set `UKE_MODEL` to select
-another compatible local file, or `UKE_HTP_MATH=hvx` to select HVX instead
-of automatic matrix selection. Managed CLI and server processes run inside
-the prepared CDSP directory. Use absolute paths for additional file options.
-The generic `uke-htp -- PROGRAM` interface preserves the caller's directory.
-
-Use `prepare-model.sh --ocr` for the optional Granite Docling 258M Q8_0
-model and projector. Then run `uke-htp label label.png` on a local image
-of a single printed line. The CPU handles vision and HTP0 handles language
-generation. Only the first complete heading or text is printed. Check it
-against the image. Other lines are ignored and recognition may be wrong.
-Set `UKE_OCR_DIR` for a different model directory.
