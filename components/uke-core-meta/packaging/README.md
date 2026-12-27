@@ -51,3 +51,17 @@ make -C components/uke-core-meta iris-srpm \
 The target preserves the signed parent’s desktop, early boot and firmware
 inputs. The driver checks include simulated V4L2 queues and do not access
 a graphics or video device.
+
+## Chrome casting controls in Core Meta 1.13.0
+
+Use the signed Rawhide AArch64 Core Meta 1.12.0 source from Dev build
+11600882. The optional RPM key database must trust the Dev signing key.
+
+```sh
+make -C components/uke-core-meta chrome-cast-srpm \
+    BASE_SRPM="$PWD/uke-core-meta-1.12.0-1.fc46.src.rpm" \
+    RPM_KEYDB="$trusted_db" outdir="$out"
+```
+
+Only the launcher, its tests and the package metadata change. The checks
+use a temporary Chrome policy directory and desktop files.

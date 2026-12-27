@@ -172,3 +172,86 @@ cli disable
 test ! -e "$launcher"
 cmp stock absent
 echo 'Chrome launcher checks passed'
+
+# Never touch real Chrome configuration, including during RPM builds.
+cp stock "$vendor"
+refuse cast-pin
+refuse cast-unpin
+refuse cast-status
+test ! -e "$launcher"
+sed -e 's|^vendor=.*|vendor=$PWD/vendor.desktop|' \
+    -e 's|^policy_base=/etc$|policy_base=$PWD/policy|' \
+    -e 's|^    local owner=0$|    local owner=$EUID|' \
+    -e 's|^binary=.*|binary=/usr/bin/google-chrome-stable|' \
+    -e 's|^display=.*|display=$PWD/controls|' "$program" >fixture
+test "$(grep -cFx 'policy_base=$PWD/policy' fixture)" = 1
+refuse shortcut
+test ! -e "$launcher"
+touch controls
+chmod 700 controls
+test "$(cli shortcut)" = miracast
+test "$(cli status)" = miracast
+desktop-file-validate "$launcher"
+grep -Fxq 'Actions=new-window;new-private-window;uke-miracast;' "$launcher"
+grep -Fxq 'Exec=/usr/bin/uke-control-qt --topic display' "$launcher"
+grep -Fxq 'Name[tr]=Miracast ile pencere yansıt' "$launcher"
+grep '^Exec=/usr/bin/google-chrome-stable' "$launcher" | cmp - <(grep '^Exec=' stock)
+inode=$(stat -c %i "$launcher")
+cli shortcut
+test "$(stat -c %i "$launcher")" = "$inode"
+cli enable
+test "$(cli status)" = sdr
+test "$(grep -Fc '[Desktop Action uke-miracast]' "$launcher")" = 1
+cli shortcut
+grep -Fxq "Exec=/usr/bin/google-chrome-stable $flags %U" "$launcher"
+cli disable
+sed 's/Actions=new-window;/Actions=unexpected;/' stock >"$vendor"
+refuse shortcut
+test ! -e "$launcher"
+cp stock "$vendor"
+printf 'custom\n' >"$launcher"
+refuse shortcut
+grep -Fxq custom "$launcher"
+rm "$launcher"
+
+sed -i 's|^binary=.*|binary=$PWD/browser|' fixture
+mkdir -m 755 policy
+touch browser
+chmod 700 browser
+dir=$PWD/policy/opt/chrome/policies/managed
+pin=$dir/uke-cast-toolbar.json
+test "$(cli cast-status)" = default
+test ! -e "$dir"
+test "$(cli cast-pin)" = pinned
+test "$(cli cast-status)" = pinned
+test "$(stat -c %a:%h "$pin")" = 644:1
+jq -e '. == {"ShowCastIconInToolbar":true}' "$pin" >/dev/null
+inode=$(stat -c %i "$pin")
+cli cast-pin
+test "$(stat -c %i "$pin")" = "$inode"
+echo '{}' >"$pin"
+refuse cast-unpin
+refuse cast-pin
+grep -Fxq '{}' "$pin"
+rm "$pin"
+ln -s "$vendor" "$pin"
+refuse cast-pin
+refuse cast-unpin
+cmp "$vendor" stock
+unlink "$pin"
+for v in '{"EnableMediaRouter":false}' '{"ShowCastIconInToolbar":false}' 'invalid' '[]';do
+    echo "$v" >"$dir/existing.json"
+    refuse cast-pin
+    test ! -e "$pin"
+done
+echo '{"EnableMediaRouter":true}' >"$dir/existing.json"
+cli cast-pin
+cli cast-unpin
+test "$(cli cast-unpin)" = default
+test ! -e "$pin"
+grep -Fxq '{"EnableMediaRouter":true}' "$dir/existing.json"
+mv "$dir" old-dir
+ln -s "$PWD/old-dir" "$dir"
+refuse cast-pin
+test ! -e old-dir/uke-cast-toolbar.json
+echo 'Cast policy and Miracast desktop action checks passed'
