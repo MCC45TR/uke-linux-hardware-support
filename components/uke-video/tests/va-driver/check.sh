@@ -8,6 +8,11 @@ here=$(dirname "$(realpath "$0")")
 so=$(realpath -e "${1:?path to the trusted VA driver library}")
 mode=${2:-current}
 count=${3:-480}
+tests=(encode decode surface)
+if [[ $mode == ordered ]]; then
+    mode=current
+    tests+=(ordered)
+fi
 [[ $mode == current || $mode == legacy ]]
 [[ $count =~ ^[1-9][0-9]{0,3}$ && $count -ge 3 && $count -le 1920 ]]
 work=$(mktemp -d)
@@ -15,7 +20,7 @@ trap 'find "$work" -xdev -depth -delete' EXIT
 unset IRIS_VAAPI_DUMP IRIS_VAAPI_DEBUG IRIS_VAAPI_COPY
 flags=$(pkg-config --cflags libva libdrm)
 read -r -a headers <<< "$flags"
-for test in encode decode surface; do
+for test in "${tests[@]}"; do
     "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -rdynamic -fno-operator-names \
         "${headers[@]}" "$here/$test.cpp" -ldl -o "$work/$test"
     timeout 90 "$work/$test" "$so" "$mode" "$count"
