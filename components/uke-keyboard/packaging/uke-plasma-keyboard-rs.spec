@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.38.0
+Version:        6.38.1
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -231,6 +231,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 6.38.1-1
+- Keep the first finger in control while moving or resizing with a second contact.
+
 * Sun Dec 27 2026 Uke Maintainers - 6.38.0-1
 - Open Uke Keyboard Settings from the launcher or keyboard in a separate window.
 - Share preferences across modes and retain live tablet controls in static mode.

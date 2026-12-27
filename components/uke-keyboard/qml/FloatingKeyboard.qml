@@ -108,12 +108,31 @@ Window {
     // Keep only the handle's input surface at the press position. The real
     // keyboard moves via layer margins, without a readback or a second copy.
     property bool popupOpen: false
+    // Qt rebases activeTranslation when another finger lands. Keep the
+    // original contact in scene coordinates, even as a resize grip moves.
+    component PanelDrag: DragHandler {
+        target: null
+        property rect start
+        property point grabOrigin
+        property int contactId: -1
+        signal displaced(real dx, real dy)
+        onActiveChanged: {
+            if (active) {
+                grabOrigin = centroid.scenePressPosition
+                contactId = centroid.id
+            }
+        }
+        onActiveTranslationChanged: {
+            if (active && centroid.id === contactId)
+                displaced(centroid.scenePosition.x - grabOrigin.x,
+                          centroid.scenePosition.y - grabOrigin.y)
+        }
+    }
+
     component MoveArea: Item {
         HoverHandler { cursorShape: floating.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
-        DragHandler {
-            target: null
+        PanelDrag {
             dragThreshold: 2
-            property rect start
             onActiveChanged: {
                 if (active) {
                     start = floating.resting
@@ -126,12 +145,11 @@ Window {
                         floating.nativePanel.commitFloatingPosition(handle)
                 }
             }
-            onActiveTranslationChanged: {
-                if (!active || !floating.moving)
+            onDisplaced: (dx, dy) => {
+                if (!floating.moving)
                     return
                 // Forget travel beyond each screen edge independently. A
                 // reversal must move the panel on the very next sample.
-                const dx = activeTranslation.x, dy = activeTranslation.y
                 const left = floating.inset, top = floating.inset
                 const right = left + floating.spanX(start.width)
                 const bottom = top + floating.spanY(start.height)
@@ -494,10 +512,8 @@ Window {
                             : !!(grip.modelData & Qt.LeftEdge) === !!(grip.modelData & Qt.TopEdge)
                                 ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
                     }
-                    DragHandler {
-                        target: null
+                    PanelDrag {
                         dragThreshold: 3
-                        property rect start
                         onActiveChanged: {
                             if (active) {
                                 start = floating.draft
@@ -507,9 +523,9 @@ Window {
                                 dragPreview.end()
                             }
                         }
-                        onActiveTranslationChanged: {
-                            if (active && floating.resizing)
-                                floating.resizeFrom(start, grip.modelData, activeTranslation.x, activeTranslation.y)
+                        onDisplaced: (dx, dy) => {
+                            if (floating.resizing)
+                                floating.resizeFrom(start, grip.modelData, dx, dy)
                         }
                     }
                 }
