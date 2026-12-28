@@ -1734,7 +1734,9 @@ Window {
                     Controls.ToolButton {
                         objectName: "request-static-mode"
                         visible: panel.staticAvailable && !panel.staticMode && !panel.floatingOpen
-                        icon.name: "input-touchpad"
+                        // Use the toolbar glyph at all scales, including on high-DPI displays.
+                        icon.name: !visible ? "" : nativePanel.hasThemeIcon("input-touchpad-symbolic")
+                            ? "input-touchpad-symbolic" : "input-touchpad"
                         Accessible.name: qsTr("Static keyboard")
                         Controls.ToolTip.text: Accessible.name
                         Controls.ToolTip.visible: hovered || down

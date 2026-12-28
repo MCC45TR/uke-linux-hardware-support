@@ -483,6 +483,41 @@ Item {
             tryCompare(keyPanel.background.shadow, "size", 3)
             panel.keyOpacity = 20
         }
+        function test_static_action_uses_symbolic_icon() {
+            openKeyboard()
+            const bridge = panel.nativeBridge
+            const count = bridge.entryRequests
+            const hide = findChild(panel.contentItem, "hide-keyboard")
+            const available = panel.staticAvailable
+            const symbolic = bridge.symbolicPad
+            try {
+                bridge.staticAvailableChanged(true)
+                bridge.symbolicPad = true
+                mousePress(hide, hide.width / 2, hide.height / 2)
+                tryVerify(() => !!panel.modeMenu?.opened)
+                mouseRelease(hide, hide.width / 2, hide.height / 2)
+                const action = findChild(panel.modeMenu.contentItem, "request-static-mode")
+                verify(action.visible)
+                compare(action.icon.name, "input-touchpad-symbolic")
+                bridge.symbolicPad = false
+                compare(action.icon.name, "input-touchpad")
+                bridge.staticAvailableChanged(false)
+                verify(!action.visible)
+                compare(action.icon.name, "")
+                bridge.symbolicPad = true
+                bridge.staticAvailableChanged(true)
+                tryCompare(action, "visible", true)
+                compare(action.icon.name, "input-touchpad-symbolic")
+                mouseClick(action)
+                tryVerify(() => !panel.modeMenu)
+                compare(bridge.entryRequests, count + 1)
+            } finally {
+                bridge.symbolicPad = symbolic
+                bridge.staticAvailableChanged(available)
+                panel.modeMenu?.close()
+            }
+        }
+
         function test_hide_and_popups() {
             openKeyboard()
             const hide = findChild(panel.contentItem, "hide-keyboard")
