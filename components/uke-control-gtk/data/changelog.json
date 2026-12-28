@@ -74,6 +74,16 @@
   ],
   "entries": [
     {
+      "version": "Uke Control GTK 2.2.3",
+      "date": "2026-12-28",
+      "summary": "Audio preferences",
+      "changes": [
+        "Open saved audio priorities from either desktop interface, including empty device lists.",
+        "Keep device order, delays and the idle setting when editing audio priorities.",
+        "Check for concurrent changes before saving."
+      ]
+    },
+    {
       "version": "Uke Control GTK 2.2.2",
       "date": "2026-12-28",
       "summary": "Smaller background tools",

@@ -94,6 +94,34 @@ fn dynamic(arg: &str) -> Result<String, String> {
     }
 }
 fn validate(kind: &str, v: String) -> Result<String, String> {
+    if kind == "audio-delay" {
+        return if !v.is_empty()
+            && v.len() <= 4096
+            && v.bytes().all(|b| b.is_ascii_digit())
+            && v.parse::<u32>().is_ok_and(|n| n <= 5000)
+        {
+            Ok(v)
+        } else {
+            Err(tr(
+                "Enter a delay from 0 to 5000 ms.",
+                "0 ile 5000 ms arasında bir gecikme girin.",
+            )
+            .into())
+        };
+    }
+    if matches!(kind, "devices" | "capture-devices") {
+        return if v.len() <= 32 * 256 + 31
+            && audio::devices(&audio::names(&v), kind == "capture-devices").is_some()
+        {
+            Ok(v)
+        } else {
+            Err(tr(
+                "Check the device names. Use each name once, separated by commas.",
+                "Aygıt adlarını denetleyin. Her adı bir kez yazın ve adları virgülle ayırın.",
+            )
+            .into())
+        };
+    }
     if v.is_empty() || v.len() > 4096 || v.contains(['\r', '\n', '\0']) {
         return Err("Enter a value in every field.".into());
     }
@@ -111,13 +139,10 @@ fn validate(kind: &str, v: String) -> Result<String, String> {
         "hex" if v.len() == 4 && v.bytes().all(|b| b.is_ascii_hexdigit()) => {
             return Ok(format!("nec:0x{v}"))
         }
-        "devices" | "id" => {
-            (kind == "devices" || !v.starts_with('-'))
-                && v.bytes().all(|b| {
-                    b.is_ascii_alphanumeric()
-                        || b"_.:-".contains(&b)
-                        || kind == "devices" && b == b','
-                })
+        "id" => {
+            !v.starts_with('-')
+                && v.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
         }
         "save" | "folder" | "file" | "program" => {
             let p = Path::new(&v);
@@ -193,23 +218,37 @@ fn resolve(tool: &Tool, inputs: &[Field]) -> Result<Request, String> {
     }
     Ok((args, prompt))
 }
-fn input(group: &adw::PreferencesGroup, s: &str) -> Field {
+fn input(group: &adw::PreferencesGroup, s: &str, initial: Option<&str>) -> Field {
     if let Some((name, values)) = s.split_once('|') {
         let items: Vec<_> = values.split('|').collect();
+        let yes_no = [tr("No", "Hayır"), tr("Yes", "Evet")];
+        let names: &[&str] = if initial.is_some() && values == "false|true" {
+            &yes_no
+        } else {
+            &items
+        };
         forms::choice(
             group,
             name,
-            &items,
+            names,
             items.iter().map(|s| s.to_string()).collect(),
-            items[0],
+            initial.unwrap_or(items[0]),
             vec![],
         )
     } else {
         let (name, kind) = s.split_once('#').expect("tool input type");
-        forms::entry(group, name, kind, "")
+        forms::entry(
+            group,
+            name,
+            if kind == "audio-delay" { "range" } else { kind },
+            initial.unwrap_or(""),
+        )
     }
 }
 pub fn open(parent: &gtk::Widget, tool: &Tool, restricted: bool) {
+    open_with_values(parent, tool, restricted, &[])
+}
+fn open_with_values(parent: &gtk::Widget, tool: &Tool, restricted: bool, initial: &[String]) {
     if restricted && tool.review {
         return;
     }
@@ -248,7 +287,8 @@ pub fn open(parent: &gtk::Widget, tool: &Tool, restricted: bool) {
     let inputs: Vec<_> = cmd
         .iter()
         .filter_map(|s| s.strip_prefix('?'))
-        .map(|s| input(&group, s))
+        .enumerate()
+        .map(|(i, s)| input(&group, s, initial.get(i).map(String::as_str)))
         .collect();
     let immediate = !tool.review && inputs.is_empty() && cmd[0] != PK;
     if !inputs.is_empty() {
@@ -396,6 +436,8 @@ fn execute(
         }
     });
 }
+#[cfg(test)]
+pub(crate) use options::check_audio_controls;
 pub(crate) use options::runtime;
 #[test]
 fn reject_invalid_inputs() {
@@ -407,6 +449,11 @@ fn reject_invalid_inputs() {
         ("file", "relative"),
         ("prompt", "   "),
         ("devices", "bad name"),
+        ("devices", "a,a"),
+        ("devices", "a,"),
+        ("capture-devices", "mic.monitor"),
+        ("audio-delay", "5001"),
+        ("audio-delay", "-1"),
         ("hex", "gggg"),
         ("range", "-1"),
     ] {

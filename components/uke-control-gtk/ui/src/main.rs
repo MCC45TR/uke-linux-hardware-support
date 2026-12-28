@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 mod app;
+mod audio;
 mod encryption;
 mod forms;
 mod helper;
@@ -372,6 +373,7 @@ mod widgets {
     fn browse_and_choose() {
         adw::init().unwrap();
         super::refresh::check_controls();
+        super::tools::check_audio_controls();
         super::report::check_controls();
         let window = adw::Window::new();
         let content = gtk::Box::new(gtk::Orientation::Vertical, 6);

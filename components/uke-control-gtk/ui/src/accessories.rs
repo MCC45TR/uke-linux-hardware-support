@@ -153,8 +153,19 @@ mod tests {
         assert_eq!(parse("true", "0"), Connected(Some(0)));
         assert_eq!(parse("true", "100"), Connected(Some(100)));
         assert_eq!(parse("true", "101"), Connected(None));
+        for v in ["255", "-1", "10.5", "\"50\""] {
+            let status = parse("true", v);
+            assert_eq!(status, Connected(None));
+            assert!(!status.label().contains('%'));
+        }
+        assert_eq!(
+            parse("true", "35").label(),
+            tr("Connected · 35%", "Bağlı · %35")
+        );
         assert_eq!(parse("true", "null"), Connected(None));
         assert_eq!(parse("false", "90"), Disconnected);
+        assert!(!parse("false", "90").label().contains('%'));
+        assert_eq!(parse("null", "90"), Unknown);
         assert_eq!(parse("null", "null"), Unknown);
         assert_eq!(pen_status(br#"{"connected":true}"#), Unknown);
     }
