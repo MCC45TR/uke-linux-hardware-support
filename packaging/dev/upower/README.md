@@ -8,6 +8,13 @@ samples on load and save. Physical cleanup is batched until the next save
 after six hours of expired rows or more than one eighth of the live row
 count. Custom windows compact on expiry.
 
+The daemon stores samples in compact arrays and creates history objects
+only for returned points. Time windows select indices and preserve the
+existing graph order across clock changes. The build compares all five
+files with the Fedora library formatter and checks the low battery
+threshold, both charge profiles and previously returned points after
+expiry. Review the history types and text format on upstream changes.
+
 The existing PC Rawhide timer runs the refresh script. It authenticates
 the Fedora SRPM, prepares the distribution source including patches and
 tests three saves against a large fixture. If stock passes, the timer stops
