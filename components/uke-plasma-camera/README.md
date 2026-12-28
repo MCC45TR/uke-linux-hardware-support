@@ -7,6 +7,18 @@ window or hide it. Unlock and show the window to resume with the selected
 lens. This cancels a pending shutter countdown. A photo already being taken
 can finish, and a video recording continues until you stop it.
 
+When Gallery covers the preview, Camera stops drawing frames and tracking
+orientation. With default controls it also releases the lens until you
+close Gallery. A custom zoom or focus lock keeps the lens active so you
+can return to the same framing.
+
+The DCIM setting saves photos in `~/DCIM` regardless of where you launch
+Camera. Shots with matching names get separate files. The camera writes
+the capture time before the finished photo appears in Gallery.
+
+For detailed device and orientation messages, start Camera with
+`QT_LOGGING_RULES='uke.camera.preview.debug=true' plasma-camera`.
+
 Settings → Camera → Shutter sound controls the sound played after a photo is saved. It is on by default and follows system audio settings.
 
 Fedora RPM packaging for Uke's Plasma Camera patches. The build starts from the

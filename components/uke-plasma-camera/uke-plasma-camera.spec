@@ -4,7 +4,7 @@
 %global upstream_sha512 6f887b791b605a6abaa64cd0bd9c37278f9617c2755bbb734e5cc1963476c95882b4e47670ddaf7fd9c45d2cde1885afcd7e06e6f53c3c0f26d63c44aa126c9d
 
 Name:          uke-plasma-camera
-Version:       1.41.2
+Version:       1.41.4
 Release:       1%{?dist}
 License:       BSD-3-Clause AND GPL-2.0-or-later AND CC0-1.0 AND GPL-3.0-or-later AND (GPL-2.0-only WITH Linux-syscall-note)
 Summary:       Plasma Camera with Uke framing, exposure, and focus controls
@@ -84,6 +84,8 @@ Patch69:       0069-camera-light-levels.patch
 Patch70:       0070-pause-inactive-preview.patch
 Patch71:       0071-assist-frame-timing.patch
 Patch72:       0072-use-camera-logo.patch
+Patch73:       0073-pace-preview-and-publish-photos.patch
+Patch74:       0074-validate-capture-and-recording-lifecycle.patch
 
 ExcludeArch:   s390x ppc64le
 Provides:      %{upstream_name} = %{upstream_version}-%{upstream_release}%{?dist}
@@ -168,6 +170,17 @@ QT_QPA_PLATFORM=offscreen %{buildroot}%{_bindir}/plasma-camera --version | grep 
 %{_kf6_datadir}/config.kcfg/plasma-camera.kcfg
 
 %changelog
+* Mon Dec 28 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.41.4-1
+- Wait for a matching camera frame and keep the selfie orientation chosen at capture.
+- Ignore stale anti-flicker measurements after switching cameras or changing settings.
+- Resume silent recordings and finish video output before closing the window.
+- Report incomplete MP4 output and preserve the last successful capture.
+
+* Mon Dec 28 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.41.3-1
+- Skip hidden preview work and pace camera requests on completion.
+- Validate frame data, avoid redundant copies and reuse chroma calculations.
+- Save photo metadata in one pass and keep simultaneous shots separate.
+
 * Sun Dec 27 2026 Uke Linux <75160848+MCC45TR@users.noreply.github.com> - 1.41.2-1
 - Use the Camera logo in the launcher and window, including the embedded fallback.
 
