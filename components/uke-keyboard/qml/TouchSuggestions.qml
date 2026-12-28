@@ -74,7 +74,7 @@ Item {
                     property: "opacity"
                     from: 0.4
                     to: 1
-                    duration: Motion.duration(Math.min(120, Kirigami.Units.shortDuration), bar.Screen.refreshRate)
+                    duration: Motion.duration(Math.min(120, Kirigami.Units.shortDuration), bar.Window.window?.motionRate)
                     easing.type: Easing.OutQuad
                 }
             }

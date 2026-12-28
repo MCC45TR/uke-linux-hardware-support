@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtCore
 import "LockGeometry.js" as LockGeometry
+import "Motion.js" as Motion
 import "Preferences.js" as Preferences
 import QtQuick
 import QtQuick.Controls.Basic as Controls
@@ -28,6 +29,10 @@ Window {
     readonly property alias clipboardMenu: clipboardPicker.item
     readonly property alias toolsBar: tools.item
     readonly property alias nativeBridge: nativePanel
+    // Screen is a Qt Quick wrapper. Track the window and read the actual
+    // QScreen so both output changes and refreshRateChanged update motion.
+    readonly property real motionRate: liveStatic && panelRate > 0 ? panelRate
+        : Motion.rate(screen ? nativePanel.outputForWindow(panel)?.refreshRate : 0)
     property bool typingKeyboard: false
     property bool physicalMouse: false
     property bool staticAvailable: false
@@ -458,6 +463,7 @@ Window {
     DockSlide {
         id: dockSlide
         objectName: "keyboard-slide"
+        refreshRate: panel.motionRate
         width: panel.width
         height: panel.height
         animate: !panel.staticMode && !panel.floatingOpen && !panel.typingKeyboard && panel.keyboardKnown

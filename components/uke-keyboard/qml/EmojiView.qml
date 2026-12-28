@@ -46,7 +46,7 @@ Loader {
         property: "progressShown"
         from: 0
         to: 1
-        duration: Motion.duration(Kirigami.Units.longDuration, view.Screen.refreshRate)
+        duration: Motion.duration(Kirigami.Units.longDuration, view.Window.window?.motionRate)
         easing.type: Easing.OutCubic
     }
     // A single clock reveals the visible rows. No shimmer or delegate

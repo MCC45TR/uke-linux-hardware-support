@@ -84,7 +84,7 @@ Item {
         target: picker
         property: "progress"
         to: 1
-        duration: Motion.duration(Kirigami.Units.longDuration, picker.Screen.refreshRate)
+        duration: Motion.duration(Kirigami.Units.longDuration, picker.Window.window?.motionRate)
         easing.type: Easing.OutCubic
     }
 
