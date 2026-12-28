@@ -48,6 +48,7 @@ grep -Fq 'refreshed = up_device_supply_battery_refresh_event (UP_DEVICE_SUPPLY_B
 sed -n '/^typedef enum {$/,/^} UpBatteryInfo;/p' src/up-device-battery.h >battery-types.inc
 sed -n '/^up_device_supply_battery_get_design_voltage (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static gdouble' >battery-refresh.inc
 sed -n '/^qcom_event_pack_info (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static gboolean' >>battery-refresh.inc
+sed -n '/^qcom_event_pack_labels (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static gboolean' >>battery-refresh.inc
 sed -n '/^up_device_supply_battery_refresh (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i static gboolean' >>battery-refresh.inc
 sed -n '/^up_device_supply_battery_refresh_event (/,/^}/p' src/linux/up-device-supply-battery.c | sed '1i gboolean' >>battery-refresh.inc
 %{__cc} %{build_cflags} -DUP_COMPILATION -I. -Ilibupower-glib %{SOURCE103} \
