@@ -46,7 +46,7 @@ srpm: validate
 	install -m644 "$$top/SRPMS/"*.src.rpm "$(outdir)/"
 theme-sources:
 	mkdir -p "$(outdir)"
-	tar --exclude=*.o --exclude=*.so --sort=name --mtime=@1796162400 --owner=0 --group=0 --numeric-owner -cJf "$(outdir)/uke-plymonth-$(theme_version).tar.xz" \
+	tar --exclude=*.o --exclude=*.so --sort=name --mtime=@1796162400 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' -cJf "$(outdir)/uke-plymonth-$(theme_version).tar.xz" \
 		--transform 's,^,uke-plymonth-$(theme_version)/,' LICENSE README.md src/plymouth-uke tests/plymouth-offline.sh
 track-rawhide:
 	bash ../../packaging/families/host/track-rawhide.sh

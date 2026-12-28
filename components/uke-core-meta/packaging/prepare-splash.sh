@@ -17,6 +17,7 @@ rpm2cpio "$base" | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner
 mv uke-core-meta.spec ../SPECS/
 unlink uke-plymonth-1.4.1.tar.xz
 make -C "$here/../../uke-desktop-packaging" theme-sources outdir="$top/SOURCES"
+chmod 0644 uke-plymonth-1.4.2.tar.xz
 read -r digest _ < <(sha256sum uke-plymonth-1.4.2.tar.xz)
 cd ../SPECS
 patch --batch --forward --fuzz=0 -p1 < "$here/splash.patch"
@@ -24,7 +25,8 @@ sed -i "s/@SPLASH_SHA256@/$digest/" uke-core-meta.spec
 grep -Fx "echo $digest %{SOURCE1} | sha256sum -c --strict" uke-core-meta.spec
 cd ..
 touch -d "@$SOURCE_DATE_EPOCH" SOURCES/* SPECS/*.spec
-rpmbuild -bs --target aarch64 --define '_topdir .' --define 'dist .fc46' \
+# Keep the historical source header independent of the host CPU count.
+rpmbuild -bs --target aarch64 --define '_topdir .' --define 'dist .fc46' --define '_smp_build_ncpus 32' \
     --define '_buildhost uke-copr-source' --define 'use_source_date_epoch_as_buildtime 1' \
     --define 'source_date_epoch_from_changelog 0' SPECS/uke-core-meta.spec
 mkdir -p "$dest"

@@ -35,10 +35,15 @@ Use `sudo /usr/libexec/uke-kernel-retention --preview` to inspect the
 transaction without applying it. Check the result of the automatic run
 with `journalctl -u uke-kernel-retention.service`.
 
-## Experimental Rust splash
+## Reproduce the Core Meta 1.11.2 splash update
 
-Use `make splash-srpm BASE_SRPM=/path/to/uke-core-meta-1.5.2-1.fc46.src.rpm outdir=/path/to/copr-rpms`
-from this component. If the signing key is in a dedicated RPM database, pass
-`RPM_KEYDB=/path/to/keydb`. This source-only operation checks the exact parent
-digest and signature, keeps all six existing outputs and replaces the splash
-input and its build rules. It does not publish, install or update a boot image.
+Use the signed Core Meta 1.11.1 source RPM to replay this release.
+
+```sh
+make splash-srpm BASE_SRPM=/path/to/uke-core-meta-1.11.1-1.fc46.src.rpm \
+    RPM_KEYDB=/path/to/dev-rpmdb outdir=/path/to/copr-rpms
+```
+
+Omit `RPM_KEYDB` if the default RPM database trusts the signing key.
+The recipe verifies its parent and preserves all six outputs. It compares
+an existing source RPM byte for byte and leaves the boot image unchanged.
