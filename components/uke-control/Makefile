@@ -12,7 +12,7 @@ LDLIBS = $(shell pkg-config --libs libdrm libsystemd wayland-client)
 outdir ?= $(CURDIR)/build/srpm
 version := $(shell awk -F '"' '/application_version=/ {print $$2}' src/version.hpp)
 # Source checks and SRPM assembly do not need native development files.
-ifneq ($(filter-out validate clean srpm,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter-out validate clean srpm check-copr-trigger,$(or $(MAKECMDGOALS),all)),)
 protocols := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 client_flags := $(shell pkg-config --cflags jsoncpp)
 client_libs := $(shell pkg-config --libs jsoncpp) -pthread

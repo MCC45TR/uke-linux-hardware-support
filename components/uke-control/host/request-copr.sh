@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# Host CI only. Run after validation; never ship or invoke on the tablet.
+# Manual host use with an existing pinned Dev producer only.
 set -Eeuo pipefail
 before=${UKE_CONTROL_BEFORE:?Missing previous commit}
 commit=${UKE_CONTROL_COMMIT:?Missing validated commit}
 family=${UKE_COPR_FAMILY:-uke-core}
-project=${UKE_COPR_PROJECT:-uke-linux-test}
+project=${UKE_COPR_PROJECT:?Select the Dev project explicitly}
 [[ $before =~ ^[a-f0-9]{40}$ && $commit =~ ^[a-f0-9]{40}$ ]]
 [[ $family =~ ^uke-(core|hw|power|sensors|extras|additional|metas|camera|sound)$ ]]
-[[ $project == uke-linux-test || $project == uke-linux ]]
+[[ $project == uke-linux-dev ]] || { echo 'Family requests require uke-linux-dev.' >&2; exit 1; }
 [[ $(git rev-parse HEAD) == "$commit" ]]
 empty=$(git hash-object -t tree /dev/null)
 base=$before
@@ -104,32 +104,49 @@ for path in "${paths[@]}" "$map" "$pins"; do
     fi
 done
 url="https://copr.fedorainfracloud.org/api_3/build/list?ownername=mcc45tr&projectname=$project&packagename=$family&limit=100"
-curl --fail --silent --show-error --max-time 30 "$url" >"$stage/builds.json"
-jq -e '.items|type=="array"' "$stage/builds.json" >/dev/null
-if jq -e --arg version "$version" '
-    any(.items[];
-        (.state as $s | ["running","pending","starting","importing","waiting"] | index($s)) != null
-        or ((.state == "succeeded" or .state == "forked") and
-            ((.source_package.version // "") == $version or
-             ((.source_package.version // "") | startswith($version + ".")))))
-    ' "$stage/builds.json" >/dev/null; then
+curl -q --fail --silent --show-error --proto '=https' --max-time 30 "$url" >"$stage/builds.json"
+# A failed query or an unknown result cannot establish that no job exists.
+decision=$(jq -er --arg project "$project" --arg family "$family" --arg version "$version" '
+    def active: .state | IN("running","pending","starting","importing","waiting");
+    def published: .state | IN("succeeded","forked");
+    .items | select(type=="array" and length<=100) |
+    select(all(.[];
+        .ownername=="mcc45tr" and .projectname==$project and
+        (.source_package==null or .source_package.name==$family) and
+        (active or (.state | IN("failed","canceled","skipped")) or
+         (published and (.source_package.version | type=="string" and length>0))))) |
+    if any(.[]; active or (published and
+        (.source_package.version | .==$version or startswith($version+"."))))
+    then "skip" else "review" end
+' "$stage/builds.json")
+if [[ $decision == skip ]]; then
     printf '%s: an active build or published release already exists; no duplicate requested.\n' "$family"; exit 0
 fi
+[[ $decision == review ]]
 hook=${COPR_SUPPORT_BUILD_HOOK_BASE:?Missing project build hook}
-[[ $hook == https://copr.fedorainfracloud.org/webhooks/custom/* ]]
+# An SCM pin and a build list cannot establish the destination of a custom hook.
+[[ $hook =~ ^https://copr[.]fedorainfracloud[.]org/webhooks/custom/([1-9][0-9]*)/[a-zA-Z0-9_-]+/?$ ]]
+project_id=${BASH_REMATCH[1]}
+curl -q --fail --silent --show-error --proto '=https' --max-time 30 \
+    "https://copr.fedorainfracloud.org/api_3/project/?ownername=mcc45tr&projectname=$project" >"$stage/project.json"
+jq -e --arg project "$project" --arg id "$project_id" '
+    .ownername=="mcc45tr" and .name==$project and (.id|tostring)==$id
+' "$stage/project.json" >/dev/null
 # Custom SCM webhooks use the remote package's configured ref, not POST data.
-curl --fail --silent --show-error --proto '=https' --max-time 30 \
+curl -q --fail --silent --show-error --proto '=https' --max-time 30 \
     "https://copr.fedorainfracloud.org/api_3/package?ownername=mcc45tr&projectname=$project&packagename=$family" >"$stage/source.json"
-jq -e --arg commit "$commit" '
+jq -e --arg commit "$commit" --arg project "$project" --arg family "$family" '
+    .ownername=="mcc45tr" and .projectname==$project and .name==$family and .auto_rebuild==false and
     .source_type=="scm" and .source_dict.type=="git" and
     .source_dict.clone_url=="https://github.com/MCC45TR/uke-linux-hardware-support.git" and
     .source_dict.committish==$commit
 ' "$stage/source.json" >/dev/null || {
-    printf '%s\n' 'COPR SCM is not pinned to the validated commit; no build requested. Configure the exact reviewed source before retrying.' >&2
+    printf '%s\n' 'The Dev producer must match the approved package and commit with automatic rebuilding disabled.' >&2
     exit 1
 }
 # A failed POST may already have allocated a build. Never retry it automatically.
-if ! response=$(curl --fail --silent --show-error --proto '=https' --max-time 45 -X POST "${hook%/}/$family/"); then
+if ! response=$(printf 'url = "%s/%s/"\n' "${hook%/}" "$family" |
+        curl -q --fail --silent --show-error --proto '=https' --max-time 45 -X POST --config -); then
     printf '%s\n' 'Build request outcome is unknown; inspect COPR before retrying validation.' >&2; exit 1
 fi
 [[ $response =~ ^[0-9]+$ ]] || { printf '%s\n' 'Unexpected build receipt; inspect COPR before retrying.' >&2; exit 1; }
