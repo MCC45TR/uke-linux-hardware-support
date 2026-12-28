@@ -78,7 +78,7 @@ Item {
         target: preview
         property: "growth"
         to: 1
-        duration: Motion.duration(Kirigami.Units.shortDuration, preview.Screen.refreshRate)
+        duration: Motion.duration(Kirigami.Units.shortDuration, preview.Window.window?.motionRate)
         easing.type: Easing.OutCubic
     }
 

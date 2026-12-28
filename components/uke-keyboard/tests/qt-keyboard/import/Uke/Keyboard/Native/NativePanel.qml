@@ -1,4 +1,5 @@
 import QtQuick
+import org.kde.layershell as LayerShell
 QtObject {
     property int dismissals: 0
     property var navigation: []
@@ -142,7 +143,13 @@ QtObject {
     function dictationInstalled() { return false }
     function setKeyboardNavigation(active, selection) {}
     function bindEditor(panel, editor) { return true }
-    function attach(panel, docked) { return true }
+    // Offscreen tests have no compositor to position the overlay. Supply
+    // the same margins type as the native bridge from the unmodified dock.
+    property var emptyMargins
+    function attach(panel, docked) {
+        emptyMargins = panel.LayerShell.Window.margins
+        return true
+    }
     property int focusSerial: 0
     property int slideSerial: -1
     property int slideOffset: 0
@@ -170,8 +177,10 @@ QtObject {
     }
     property int moveCommits: 0
     function commitFloatingPosition(window) { moveCommits++ }
+    property QtObject testOutput: QtObject { property real refreshRate: 60 }
+    function outputForWindow(window) { return window ? testOutput : null }
     function floatingScreen() { return null }
-    function floatingMargins(x,y) { return undefined }
+    function floatingMargins(x, y) { return emptyMargins }
     function closeClipboard(x) {}
     function readClipboard(x, pins) { return true }
     function setDesktopInput(value) { return true }

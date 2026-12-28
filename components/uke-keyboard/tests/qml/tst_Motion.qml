@@ -3,6 +3,13 @@ import "../../qml/Motion.js" as Motion
 
 TestCase {
     name: "KeyboardMotion"
+    function test_output_rate() {
+        for (const hz of [30, 48, 59.94, 60, 90, 120, 144])
+            compare(Motion.rate(hz), hz)
+        for (const missing of [undefined, null, NaN, Infinity, -1, 0, "144"])
+            compare(Motion.rate(missing), 60)
+    }
+
     function test_forecast() {
         for (const hz of [30, 60, 90, 120, 144]) {
             const nominal = Motion.period(hz)

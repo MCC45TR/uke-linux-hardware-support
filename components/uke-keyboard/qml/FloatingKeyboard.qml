@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtCore
+import "Motion.js" as Motion
 import org.kde.kirigami as Kirigami
 import QtQuick
 import QtQuick.Controls.Basic as Controls
@@ -32,6 +33,7 @@ Window {
 
     readonly property int inset: 16
     readonly property var output: keyboardScreen ? nativePanel.floatingScreen() : null
+    readonly property real motionRate: Motion.rate(output?.refreshRate)
     readonly property rect workArea: output ? output.availableGeometry : Qt.rect(0, 0, Screen.width, Screen.height)
     readonly property int widthLimit: Math.max(1, Math.min(780, workArea.width - 2 * inset))
     readonly property int heightLimit: Math.max(1, workArea.height - 2 * inset)
@@ -186,9 +188,11 @@ Window {
 
     InputHandle {
         id: handle
+        // Showing this surface can change its own width synchronously.
+        // Only the toolbar decides whether the move target has space.
         visible: Qt.platform.pluginName.startsWith("wayland") && floating.visible
             && floating.progress === 1 && !floating.dismissing && !floating.resizing
-            && !floating.popupOpen && width > 0
+            && !floating.popupOpen && moveButton.width > 0
         width: moveButton.width
         height: floating.header
         LayerShell.Window.scope: "uke-floating-handle"
@@ -250,7 +254,7 @@ Window {
     FrameMotion {
         id: transition
         readonly property real travelTime: Math.min(150, Kirigami.Units.shortDuration)
-        hz: floating.screen?.refreshRate ?? 60
+        hz: floating.motionRate
         onAdvanced: value => floating.progress = value
         onFinished: if (floating.dismissing) floating.dismissed(floating.returnToDock)
     }

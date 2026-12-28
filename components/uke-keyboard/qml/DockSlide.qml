@@ -9,6 +9,7 @@ Item {
     required property bool allowed
     required property bool presented
     required property bool animate
+    required property real refreshRate
     signal armed()
     signal dismissed(bool animated)
     readonly property int gripHeight: allowed ? Math.max(18, Kirigami.Units.smallSpacing * 5) : 0
@@ -81,7 +82,7 @@ Item {
 
     FrameMotion {
         id: motion
-        hz: slide.Screen.refreshRate
+        hz: slide.refreshRate
         onAdvanced: value => slide.displacement = value
         onFinished: if (slide.closing && slide.animate && slide.presented)
             slide.commit()

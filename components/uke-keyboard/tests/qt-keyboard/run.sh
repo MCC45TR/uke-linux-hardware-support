@@ -8,7 +8,11 @@ export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_IM_MODULE=qtvirtua
 export QT_VIRTUALKEYBOARD_LAYOUT_PATH="$scratch/layouts"
 bash ../../packaging/install-layouts.sh "$QT_VIRTUALKEYBOARD_LAYOUT_PATH"
 export QML_IMPORT_PATH="$PWD/import:$PWD/../../qml/plasma-style" LC_ALL=tr_TR.UTF-8
-timeout 40 "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input "$PWD" -platform offscreen
+# Bound each suite independently so the dock tests still run after the
+# gesture cases have used most of their allotted time.
+for suite in "$PWD"/tst_*.qml; do
+    timeout 40 "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input "$suite" -platform offscreen
+done
 
 # KWin hosts the search field in the compositor, outside the provider's
 # Qt Virtual Keyboard process. Keep the two input contexts independent.

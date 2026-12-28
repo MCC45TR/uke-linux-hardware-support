@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 
 Controls.Popup {
     id: popup
-    readonly property int fadeDuration: Motion.duration(Kirigami.Units.shortDuration, parent?.Screen.refreshRate)
+    readonly property int fadeDuration: Motion.duration(Kirigami.Units.shortDuration, parent?.Window.window?.motionRate)
 
     function placeAt(anchor) {
         const point = anchor ? anchor.mapToItem(parent, anchor.width / 2, 0)

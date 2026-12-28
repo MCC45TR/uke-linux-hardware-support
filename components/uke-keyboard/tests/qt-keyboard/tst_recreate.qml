@@ -30,6 +30,25 @@ Item {
                 panel.restorePanel()
         }
 
+        function test_slide_follows_output() {
+            const bridge = panel.nativeBridge
+            const output = bridge.testOutput
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            try {
+                for (const hz of [90, 120, 59.94, 144]) {
+                    output.refreshRate = hz
+                    compare(slide.refreshRate, hz)
+                }
+                bridge.testOutput = null
+                compare(slide.refreshRate, 60)
+                bridge.testOutput = output
+                compare(slide.refreshRate, 144)
+            } finally {
+                output.refreshRate = 60
+                bridge.testOutput = output
+            }
+        }
+
         function test_idle_dock_buffers() {
             const bridge = panel.nativeBridge
             const keyboard = panel.inputPanel
@@ -166,7 +185,10 @@ Item {
             panel.nativeBridge.settingsRequests = []
             findChild(root, "static-settings").clicked()
             compare(panel.nativeBridge.settingsRequests, ["static"])
+            panel.nativeBridge.panelRefreshChanged(15, 90)
+            compare(panel.motionRate, 90)
             panel.nativeBridge.panelRefreshChanged(5, 60)
+            compare(panel.motionRate, 60)
             panel.nativeBridge.panelBrightnessChanged(-65)
             tryCompare(panel.nativeBridge, "capabilities", [false, true, 65, false, 5, 60, false])
             surface.visible = false
