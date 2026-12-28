@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
 # Inspect exact signed RPMs; never execute their libraries or helpers.
 set -Eeuo pipefail
+export LC_ALL=C
 root=$(cd -- "$(dirname -- "$0")/../../.."; pwd)
 manifest="$root/packaging/families/consolidation/fedora-return-inputs.json"
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 cache="$root/components/uke-desktop-packaging/references/fedora-returns-20261101"
-mkdir -p "$cache" "$stage/keys"
+mkdir -p "$cache" "$stage"/keys/{original,fork}
 for tool in rpm rpmkeys rpm2cpio cpio jq readelf nm comm; do command -v "$tool" >/dev/null; done
-for key in fedora-46.asc; do rpmkeys --dbpath "$stage/keys" --import "$root/packaging/families/keys/$key"; done
-curl --fail --location --silent --show-error --max-time 60 https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-unstable/pubkey.gpg -o "$stage/copr.asc"
-rpmkeys --dbpath "$stage/keys" --import "$stage/copr.asc"
-rpmkeys --dbpath "$stage/keys" --list | awk '{print toupper($1)}' | LC_ALL=C sort > "$stage/keys.actual"
-jq -r '.key_fingerprints[]' "$manifest" | LC_ALL=C sort > "$stage/keys.expected"
-cmp "$stage/keys.expected" "$stage/keys.actual"
+
+# Each side must be signed by its own publisher. Keep all RPM queries on
+# the same isolated keyrings, independent of the worker's installed keys.
+declare -A signer
+admit_key() {
+    local side=$1 issuer=$2 key=$3 db="$stage/keys/$1" expected actual
+    expected=$(jq -er --arg issuer "$issuer" '.key_fingerprints[$issuer] | ascii_downcase' "$manifest")
+    [[ $expected =~ ^[0-9a-f]{40}$ ]]
+    rpmkeys --dbpath "$db" --import "$key"
+    actual=$(rpmkeys --dbpath "$db" --list | awk '{print tolower($1)}')
+    [[ $actual == "$expected" ]] || { echo "Unexpected signing key for $side" >&2; return 1; }
+    signer[$side]=$expected
+}
+admit_key original fedora "$root/packaging/families/keys/fedora-46.asc"
+admit_key fork copr "$root/packaging/families/mesa-rawhide/references/recipe/copr.asc"
+[[ ${signer[original]} != "${signer[fork]}" ]]
+
 assert_superset() { LC_ALL=C comm -23 "$1" "$2" > "$stage/missing"; [[ ! -s $stage/missing ]]; }
 printf 'kept\nlost\n' > "$stage/control-old"
 printf 'kept\n' > "$stage/control-new"
@@ -67,16 +79,17 @@ while IFS= read -r pair; do
             mv "$file.part" "$file"
         fi
         printf '%s  %s\n' "$hash" "$file" | sha256sum -c - >/dev/null
-        rpmkeys --dbpath "$stage/keys" --checksig "$file" > "$stage/signature"
-        [[ $(rpm -qp --qf '%{ARCH}' "$file") == "$arch" ]]
+        db="$stage/keys/$side"
+        rpmkeys --dbpath "$db" --checksig -v "$file" > "$stage/signature"
+        grep -Fq "signature, key fingerprint: ${signer[$side]}: OK" "$stage/signature"
         expected=$(jq -er --arg side "$side" 'if $side=="original" then .original_name else .fork_name end' <<<"$pair")
-        [[ $(rpm -qp --qf '%{NAME}' "$file") == "$expected" ]]
+        [[ $(rpm --dbpath "$db" -qp --qf '%{NAME}|%{ARCH}' "$file") == "$expected|$arch" ]]
         rpm2cpio "$file" > "$stage/$side.cpio"
         cpio -t --quiet < "$stage/$side.cpio" > "$stage/$side.members"
         awk '/^\/|(^|\/)\.\.($|\/)/{bad=1}END{exit bad}' "$stage/$side.members"
-        rpm -qp --qf '[%{FILENAMES}\t%{FILECOLORS}\t%{FILEMODES:perms}\t%{FILELINKTOS}\n]' "$file" > "$stage/$side.files"
-        rpm --dbpath "$stage/keys" -qp --scripts "$file" > "$stage/$side.scripts"
-        rpm --dbpath "$stage/keys" -qp --qf '[%{FILENAMES}\t%{FILEMODES}\t%{FILEUSERNAME}\t%{FILEGROUPNAME}\t%{FILEFLAGS}\t%{FILELINKTOS}\t%{FILEDIGESTS}\n]' "$file" |
+        rpm --dbpath "$db" -qp --qf '[%{FILENAMES}\t%{FILECOLORS}\t%{FILEMODES:perms}\t%{FILELINKTOS}\n]' "$file" > "$stage/$side.files"
+        rpm --dbpath "$db" -qp --scripts "$file" > "$stage/$side.scripts"
+        rpm --dbpath "$db" -qp --qf '[%{FILENAMES}\t%{FILEMODES}\t%{FILEUSERNAME}\t%{FILEGROUPNAME}\t%{FILEFLAGS}\t%{FILELINKTOS}\t%{FILEDIGESTS}\n]' "$file" |
             awk -F '\t' '$1~/^\/etc\/|^\/usr\/lib\/systemd\/|^\/usr\/share\/dbus-1\//' > "$stage/$side.policy"
     done
     cmp "$stage/fork.scripts" "$stage/original.scripts"

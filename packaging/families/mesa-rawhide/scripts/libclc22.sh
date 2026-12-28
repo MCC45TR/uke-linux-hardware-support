@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
 # Sourced by the Rawhide probe and the RPM metadata renderer.
+
+# The test and the producer must inspect the same verified ARM64 input.
+verify_libclc22_rpm() {
+    local package=$1 key=$2 work=$3
+    local fingerprint=2204a661ea630a5303500085538797e72a3e4eca
+    local digest=8f9e1287f4cca65d0abfc75c076698937ae019f1234de747fd36d732551a4abc
+    printf '%s  %s\n' "$digest" "$package" | sha256sum --check --strict || return 1
+    rpmkeys --dbpath "$work/keydb" --import "$key" || return 1
+    rpmkeys --dbpath "$work/keydb" --checksig -v "$package" > "$work/signature" || return 1
+    grep -Fq "signature, key fingerprint: $fingerprint: OK" "$work/signature"
+}
+
 reviewed_libclc22() {
     case "$1" in
         22.1.8-4.fc46|22.1.8-6.fc46) return 0 ;;

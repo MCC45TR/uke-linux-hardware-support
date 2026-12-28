@@ -15,15 +15,9 @@ mkdir -p "$top"/{SOURCES,SPECS} "$stage/adapter" "$stage/keydb"
 # SHA256 4b4a29588feae22a883af1b3ff5ba3f97a5b770eb290ca1196ffdd2fdda875c7.
 (cd references/recipe && sha256sum --check --strict ../recipe.sha256)
 install -m644 references/recipe/{uke-mesa.spec,p030-freedreno-egl.patch,tp10-color.c,copr.asc,payload.tsv} "$top/SOURCES/"
-rpmkeys --dbpath "$stage/keydb" --import "$top/SOURCES/copr.asc"
 builtins=uke-mesa-libclc22-spirv-0.2.0-7.fc46.aarch64.rpm
 install -m644 "references/$builtins" "$top/SOURCES/$builtins"
-printf '%s  %s\n' 8f9e1287f4cca65d0abfc75c076698937ae019f1234de747fd36d732551a4abc "$top/SOURCES/$builtins" |
-    sha256sum --check --strict
-for package in "$top/SOURCES/$builtins"; do
-    rpmkeys --dbpath "$stage/keydb" --checksig -v "$package" > "$stage/signature"
-    grep -Fq 'signature, key fingerprint: 2204a661ea630a5303500085538797e72a3e4eca: OK' "$stage/signature"
-done
+verify_libclc22_rpm "$top/SOURCES/$builtins" "$top/SOURCES/copr.asc" "$stage"
 rpm2cpio "$adapter" | (cd "$stage/adapter" && cpio -idm --quiet --no-absolute-filenames \
     ./uke-mesa.spec "./uke-mesa-$version.tar.xz")
 mv "$stage/adapter/uke-mesa-$version.tar.xz" "$top/SOURCES/"

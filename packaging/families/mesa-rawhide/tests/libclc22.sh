@@ -34,8 +34,14 @@ pair 7
 reject libclc22_evr "$stage"
 
 # Exercise the actual signed builtins metadata, including unrelated Provides.
+mkdir "$stage/keydb"
+builtins=references/uke-mesa-libclc22-spirv-0.2.0-7.fc46.aarch64.rpm
+mkdir -p "$stage/other/keydb"
+reject verify_libclc22_rpm "$builtins" ../keys/fedora-46.asc "$stage/other"
+reject verify_libclc22_rpm "$stage/input-missing" references/recipe/copr.asc "$stage/other"
+verify_libclc22_rpm "$builtins" references/recipe/copr.asc "$stage"
 for header in Provides Obsoletes; do
-    rpm -qp "--${header,,}" references/*aarch64.rpm |
+    rpm --dbpath "$stage/keydb" -qp "--${header,,}" "$builtins" |
         sed "s/^/$header: /"
 done > "$stage/input"
 rebind_libclc22 22.1.8-4.fc46 < "$stage/input" > "$stage/unchanged"
