@@ -1,0 +1,1967 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 573709b..22ed3d2 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.41.3" date="2026-12-28">
++      <description>
++        <p>Camera does less work when the preview is hidden. Photos keep their capture time without a second full write, and shots taken together get separate files.</p>
++        <p xml:lang="tr">Önizleme gizlendiğinde Kamera daha az işlem yapar. Çekim saati fotoğraf ikinci kez yazılmadan kaydedilir. Aynı anda çekilen fotoğraflar ayrı dosyalarda saklanır.</p>
++      </description>
++    </release>
+     <release version="1.41.2" date="2026-12-27">
+       <description>
+         <p>The launcher and window now use the Camera logo so the icon displays correctly at larger sizes.</p>
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index edbc618..e3c306e 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -60,6 +60,11 @@ target_link_libraries(
+         LibExiv2::LibExiv2
+ )
+ 
++if(TARGET KF6::I18nQml AND KF6I18n_VERSION VERSION_GREATER_EQUAL 6.8)
++    target_link_libraries(plasma-camera KF6::I18nQml)
++    target_compile_definitions(plasma-camera PRIVATE HAVE_KI18N_QML)
++endif()
++
+ find_package(PkgConfig)
+ pkg_check_modules(LIBCAMERA REQUIRED IMPORTED_TARGET libcamera)
+ include_directories(${CMAKE_SOURCE_DIR} ${LIBCAMERA_INCLUDE_DIRS})
+@@ -156,6 +161,12 @@ if(BUILD_TESTING AND NOT ANDROID)
+         add_test(NAME plasma-camera-preview-activity COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:plasma-camera-preview-activity-test>)
+     endif()
+ 
++    add_executable(plasma-camera-conversion-test ../tests/conversion.cpp
++        plasmacamera/image.cpp plasmacamera/converter.cpp)
++    target_include_directories(plasma-camera-conversion-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
++    target_link_libraries(plasma-camera-conversion-test PRIVATE Qt::Gui Qt::Test PkgConfig::LIBCAMERA)
++    add_test(NAME plasma-camera-conversion COMMAND plasma-camera-conversion-test)
++
+     add_executable(plasma-camera-delivery-test ../tests/previewdelivery.cpp
+         plasmacamera/stillwriter.cpp plasmacamera/path.cpp)
+     target_compile_options(plasma-camera-delivery-test PRIVATE -fexceptions)
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index 324c804..c26e249 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -29,7 +29,8 @@ Kirigami.Page {
+     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+ 
+     required property PlasmaCamera camera
+-    readonly property Item controlPreview: CameraSettings.blurControls && !gallery.active ? viewfinder.videoSurface : null
++    required property bool previewCovered
++    readonly property Item controlPreview: CameraSettings.blurControls && viewfinder.visible && !gallery.active ? viewfinder.videoSurface : null
+ 
+     enum CaptureMode {
+         Photo,
+@@ -70,9 +71,10 @@ Kirigami.Page {
+ 
+     // The current mode of capturing the camera is going to do
+     property int captureMode: CameraPage.CaptureMode.Photo
+-    readonly property bool canChangeMode: !gallery.active && !camera.busy && !selfieFill.inProgress
++    readonly property bool captureIdle: !camera.busy && !selfieFill.inProgress
+         && !captureController.captureTimerRunning && !captureSession.isRecordingVideo && !captureSession.isSavingVideo
+         && !captureSession.panorama.active && !captureSession.panorama.stitching && !captureSession.documentScanner.busy
++    readonly property bool canChangeMode: !gallery.active && captureIdle
+     onCaptureModeChanged: {
+         cameraExtraControls.closePanels();
+         zoomControls.resetControls();
+@@ -120,6 +122,7 @@ Kirigami.Page {
+     property PlasmaCameraManager captureSession: PlasmaCameraManager {
+         id: captureSession
+         plasmaCamera: root.camera
++        trackOrientation: viewfinder.visible && root.camera.available
+         videoSink: viewfinder.visible && viewfinder.GraphicsInfo.api !== GraphicsInfo.Software ? viewfinder.videoSink : null
+         viewfinderWindow: root.Window.window
+ 
+@@ -164,7 +167,7 @@ Kirigami.Page {
+         id: selfieFill
+         transientParent: root.Window.window
+         onCaptureRequested: {
+-            if (root.selfieFillAvailable && root.captureSession.readyForCapture && !root.camera.busy
++            if (!root.previewCovered && root.selfieFillAvailable && root.captureSession.readyForCapture && !root.camera.busy
+                 && root.Window.window?.visible && Qt.application.state === Qt.ApplicationActive) {
+                 root.captureSession.captureImageToFile("");
+             } else {
+@@ -420,6 +423,20 @@ Kirigami.Page {
+         }
+     }
+ 
++    // Reopening a camera resets its transient controls. Keep a customized
++    // session intact, including a second lens and a manual focus lock.
++    function canReleaseForReview(): bool {
++        if (!captureIdle || camera.insetEnabled || camera.zoom !== 1 || camera.flashMode !== PlasmaCamera.FlashOff
++            || camera.stillMode !== PlasmaCamera.StandardPhoto || camera.touchFocusState !== PlasmaCamera.FocusIdle
++            || camera.focusAssist || camera.photoBands || camera.exposureLocked || camera.exposureCompensation !== 0)
++            return false;
++        const controls = camera.proControls;
++        return !Object.keys(controls).some(key => controls[key].manual);
++    }
++
++    readonly property bool reviewing: gallery.status === Loader.Ready && gallery.item !== null
++        && gallery.item.previewReleased && !gallery.item.closing
++
+     Loader {
+         id: gallery
+         asynchronous: true
+@@ -431,6 +448,13 @@ Kirigami.Page {
+         z: 10
+         active: false
+         sourceComponent: GalleryPage {
++            // A cancelled pull-down must not reopen the device. Start once
++            // dismissal is committed, or when the loader is deactivated.
++            property bool previewReleased: false
++            onRevealChanged: {
++                if (reveal === 1 && !closing && !previewReleased)
++                    previewReleased = root.canReleaseForReview();
++            }
+             thumbnailCenter: controlContainer.previewCenter
+             captureSession: root.captureSession
+             onReturnRequested: {
+@@ -469,7 +493,7 @@ Kirigami.Page {
+ 
+     Viewfinder {
+         id: viewfinder
+-        visible: gallery.status !== Loader.Ready || !gallery.item || gallery.item.reveal < 1
++        visible: !root.previewCovered && (gallery.status !== Loader.Ready || !gallery.item || gallery.item.reveal < 1)
+         anchors.fill: parent
+         enabled: !documentReview.visible && !sensorModesDialog.visible && !pdfDestination.visible && !codeResult.visible
+             && !gallery.active
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index efd5f5c..4727d11 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -49,6 +49,7 @@ Kirigami.ApplicationWindow {
+     pageStack.initialPage: CameraPage {
+         id: cameraPage
+         camera: mainCamera
++        previewCovered: root.preview?.covered ?? true
+     }
+ 
+     function openAbout() {
+@@ -60,7 +61,7 @@ Kirigami.ApplicationWindow {
+ 
+     property bool cameraConfigured: false
+     property PreviewActivity preview: PreviewActivity {
+-        visible: root.cameraConfigured && root.visible && root.visibility !== Window.Minimized
++        visible: root.cameraConfigured && root.visible && root.visibility !== Window.Minimized && !cameraPage.reviewing
+             && Qt.application.state !== Qt.ApplicationHidden && Qt.application.state !== Qt.ApplicationSuspended
+         capturing: mainCamera.busy || cameraPage.captureSession.isRecordingVideo || cameraPage.captureSession.isSavingVideo
+         onCoveredChanged: {
+diff --git a/src/main.cpp b/src/main.cpp
+index 39c8ad8..4415eee 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -13,7 +13,11 @@
+ #include <KConfigWatcher>
+ #include <KSharedConfig>
+ #include <KLocalizedString>
++#ifdef HAVE_KI18N_QML
++#include <KLocalizedQmlContext>
++#else
+ #include <KLocalizedContext>
++#endif
+ 
+ #include "plasmacamera.h"
+ #include "cameraroll.h"
+@@ -178,7 +182,11 @@ Q_DECL_EXPORT int main(int argc, char *argv[])
+     QQmlApplicationEngine engine;
+     engine.addImageProvider(QStringLiteral("capturethumb"), new CaptureThumbnail);
+ 
++#ifdef HAVE_KI18N_QML
++    KLocalization::setupLocalizedContext(&engine);
++#else
+     engine.rootContext()->setContextObject(new KLocalizedContext(&engine));
++#endif
+     QQuickWindow::setDefaultAlphaBuffer(true);
+     qmlRegisterType<WindowCorners>(URI, 1, 0, "WindowCorners");
+     engine.rootContext()->setContextProperty(QStringLiteral("cameraProcessId"), int(QCoreApplication::applicationPid()));
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 3a1d496..1e38893 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -17,6 +17,7 @@
+ 
+ #include <KConfigGroup>
+ #include <KLocalizedString>
++#include <kconfig_version.h>
+ #include <QTimeZone>
+ #if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+ #include <QDBusPendingCallWatcher>
+@@ -52,6 +53,15 @@ KConfigGroup frequencyPreferences()
+ {
+     return KConfigGroup(CameraSettings::self()->sharedConfig(), QStringLiteral("AntiFlicker"));
+ }
++
++bool savePreferences(KConfigGroup &preferences)
++{
++#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
++    return preferences.syncNow();
++#else
++    return preferences.sync();
++#endif
++}
+ }
+ 
+ QVariantMap PlasmaCamera::powerLineFrequency() const
+@@ -71,7 +81,7 @@ bool PlasmaCamera::setPowerLineFrequency(int mode)
+     if (mode == -1 && key == QStringLiteral("Rear")) {
+         auto preferences = frequencyPreferences();
+         preferences.deleteEntry(key);
+-        if (!preferences.sync()) return false;
++        if (!savePreferences(preferences)) return false;
+         measureFlicker();
+         return true;
+     }
+@@ -83,7 +93,7 @@ bool PlasmaCamera::setPowerLineFrequency(int mode)
+         return true;
+     auto preferences = frequencyPreferences();
+     preferences.writeEntry(key, mode);
+-    return preferences.sync();
++    return savePreferences(preferences);
+ }
+ 
+ void PlasmaCamera::measureFlicker()
+@@ -1268,15 +1278,12 @@ bool PlasmaCamera::acquire()
+         return false;
+     }
+ 
+-    // List camera properties
+-    const libcamera::ControlInfoMap &infoMap = m_camera->controls();
+-    qInfo() << "Acquired" << infoMap.size() << "controls";
+-
+-    // Print camera properties
+-    const libcamera::ControlList &properties = m_camera->properties();
+-    qInfo() << "Acquired" << properties.size() << "properties";
+-    for (const auto &info : properties) {
+-        qInfo() << "\t" << properties.idMap()->at(info.first)->name() << " " << info.second.toString();
++    if (cameraPreviewLog().isDebugEnabled()) {
++        const auto &properties = m_camera->properties();
++        qCDebug(cameraPreviewLog) << "Acquired" << m_camera->controls().size() << "controls and" << properties.size() << "properties";
++        for (const auto &info : properties) {
++            qCDebug(cameraPreviewLog) << properties.idMap()->at(info.first)->name() << info.second.toString();
++        }
+     }
+ 
+     // Load camera controls into settings
+diff --git a/src/plasmacamera/cameraflash.cpp b/src/plasmacamera/cameraflash.cpp
+index 3fd4bb8..eb3fc4e 100644
+--- a/src/plasmacamera/cameraflash.cpp
++++ b/src/plasmacamera/cameraflash.cpp
+@@ -134,8 +134,10 @@ bool CameraFlash::set(unsigned int control, int value)
+ std::optional<int> CameraFlash::strobe(int durationUs, bool assist, int level)
+ {
+ #ifdef Q_OS_LINUX
+-    v4l2_queryctrl timeout{.id = V4L2_CID_FLASH_TIMEOUT};
+-    v4l2_queryctrl intensity{.id = V4L2_CID_FLASH_INTENSITY};
++    v4l2_queryctrl timeout{};
++    v4l2_queryctrl intensity{};
++    timeout.id = V4L2_CID_FLASH_TIMEOUT;
++    intensity.id = V4L2_CID_FLASH_INTENSITY;
+     if (flashIoctl(m_fd, VIDIOC_QUERYCTRL, &timeout) != 0 || timeout.step <= 0
+         || durationUs <= 0 || durationUs > timeout.maximum
+         || flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0 || intensity.minimum <= 0) {
+@@ -184,7 +186,8 @@ int CameraFlash::torchLevels()
+ bool CameraFlash::changeTorch(int level)
+ {
+ #ifdef Q_OS_LINUX
+-    v4l2_queryctrl intensity{.id = V4L2_CID_FLASH_TORCH_INTENSITY};
++    v4l2_queryctrl intensity{};
++    intensity.id = V4L2_CID_FLASH_TORCH_INTENSITY;
+     if (flashIoctl(m_fd, VIDIOC_QUERYCTRL, &intensity) != 0) return false;
+     const int target = cameraLightCurrent(level, intensity.minimum, intensity.maximum, intensity.step, true);
+     return target && m_originalTorchIntensity && value(V4L2_CID_FLASH_FAULT) == 0
+diff --git a/src/plasmacamera/converter.cpp b/src/plasmacamera/converter.cpp
+index 1a25843..ab966f3 100644
+--- a/src/plasmacamera/converter.cpp
++++ b/src/plasmacamera/converter.cpp
+@@ -8,34 +8,27 @@
+ #include "image.h"
+ #include "converter.h"
+ 
++#include <algorithm>
+ #include <utility>
++#include <QBuffer>
+ #include <QImage>
++#include <QImageReader>
+ #include <libcamera/formats.h>
+ 
+ 
+-#define RGBSHIFT		8
+-#ifndef MAX
+-#define MAX(a,b)		((a)>(b)?(a):(b))
+-#endif
+-#ifndef MIN
+-#define MIN(a,b)		((a)<(b)?(a):(b))
+-#endif
+-#ifndef CLAMP
+-#define CLAMP(a,low,high)	MAX((low),MIN((high),(a)))
+-#endif
+-#ifndef CLIP
+-#define CLIP(x)			CLAMP(x,0,255)
+-#endif
+-
+ int Converter::configure(const libcamera::PixelFormat &format, const QSize &size, unsigned int stride, const libcamera::ColorSpace &colorSpace)
+ {
++    formatFamily_ = Invalid;
++    if (size.isEmpty())
++        return -EINVAL;
++
+     /* Select YCbCr encoding based on the color space */
+     if (colorSpace.ycbcrEncoding == libcamera::ColorSpace::YcbcrEncoding::Rec709)
+-        ycbcrEncoding_ = EncodingBT709;
++        coefficients_ = {459, -55, -136, 541};
+     else if (colorSpace.ycbcrEncoding == libcamera::ColorSpace::YcbcrEncoding::Rec2020)
+-        ycbcrEncoding_ = EncodingBT2020;
++        coefficients_ = {430, -48, -167, 548};
+     else
+-        ycbcrEncoding_ = EncodingBT601;
++        coefficients_ = {409, -100, -208, 516}; // BT.601
+ 
+     switch (format) {
+     case libcamera::formats::NV12:
+@@ -177,7 +170,6 @@ int Converter::configure(const libcamera::PixelFormat &format, const QSize &size
+         return -EINVAL;
+     };
+ 
+-    format_ = format;
+     width_ = size.width();
+     height_ = size.height();
+     stride_ = stride;
+@@ -185,197 +177,141 @@ int Converter::configure(const libcamera::PixelFormat &format, const QSize &size
+     return 0;
+ }
+ 
+-void Converter::convert(const Image *src, size_t size, QImage *dst)
++bool Converter::convert(const Image *src, std::span<const libcamera::FrameMetadata::Plane> planes, QImage *dst) const
+ {
+-	switch (formatFamily_) {
+-		case MJPEG:
+-			dst->loadFromData(src->data(0).data(), size, "JPEG");
+-			break;
+-		case RGB:
+-			convertRGB(src, dst->bits());
+-			break;
+-		case YUVPacked:
+-			convertYUVPacked(src, dst->bits());
+-			break;
+-		case YUVSemiPlanar:
+-			convertYUVSemiPlanar(src, dst->bits());
+-			break;
+-		case YUVPlanar:
+-			convertYUVPlanar(src, dst->bits());
+-			break;
+-	};
+-}
++    if (!src || !dst || formatFamily_ == Invalid || planes.empty() || planes.size() != src->numPlanes())
++        return false;
++
++    // Check the final visible row against both the mapping and this frame's
++    // payload. The final row need not include trailing pitch padding.
++    const auto fits = [&](size_t plane, size_t pitch, size_t rowBytes, size_t rows) {
++        if (plane >= planes.size() || !rows || !rowBytes || pitch < rowBytes)
++            return false;
++        const size_t used = planes[plane].bytesused;
++        return used <= src->data(plane).size() && used >= rowBytes && (used - rowBytes) / pitch >= rows - 1;
++    };
++    const QSize size(width_, height_);
++    if (formatFamily_ == MJPEG) {
++        const size_t bytes = planes.front().bytesused;
++        if (!bytes || bytes > src->data(0).size() || !std::in_range<qsizetype>(bytes))
++            return false;
++        auto data = QByteArray::fromRawData(reinterpret_cast<const char *>(src->data(0).data()), bytes);
++        QBuffer buffer(&data);
++        if (!buffer.open(QIODevice::ReadOnly))
++            return false;
++        QImageReader reader(&buffer, "JPEG");
++        reader.setAutoDetectImageFormat(false);
++        return reader.size() == size && reader.read(dst) && dst->size() == size;
++    }
+ 
+-void Converter::yuv_to_rgb(const int y, const int u, const int v, int *r, int *g, int *b) const
+-{
+-	const int c = y - 16;
+-	const int d = u - 128;
+-	const int e = v - 128;
++    const size_t width = width_;
++    if (formatFamily_ == RGB) {
++        if (!fits(0, stride_, width * bpp_, height_)) return false;
++    } else if (formatFamily_ == YUVPacked) {
++        if (width % 2 || !fits(0, stride_, width * 2, height_)) return false;
++    } else {
++        const bool planar = formatFamily_ == YUVPlanar;
++        const size_t samples = (width + horzSubSample_ - 1) / horzSubSample_;
++        const size_t rows = (height_ + vertSubSample_ - 1) / vertSubSample_;
++        const size_t pitch = chromaStride();
++        if (!fits(0, stride_, width, height_) || !fits(1, pitch, samples * (planar ? 1 : 2), rows)
++            || (planar && !fits(2, pitch, samples, rows))) return false;
++    }
+ 
+-    switch (ycbcrEncoding_) {
+-    case EncodingBT709:
+-        /* ITU-R BT.709 coefficients */
+-        *r = CLIP((298 * c + 459 * e + 128) >> RGBSHIFT);
+-        *g = CLIP((298 * c - 55 * d - 136 * e + 128) >> RGBSHIFT);
+-        *b = CLIP((298 * c + 541 * d + 128) >> RGBSHIFT);
+-        break;
+-    case EncodingBT2020:
+-        /* ITU-R BT.2020 coefficients */
+-        *r = CLIP((298 * c + 430 * e + 128) >> RGBSHIFT);
+-        *g = CLIP((298 * c - 48 * d - 167 * e + 128) >> RGBSHIFT);
+-        *b = CLIP((298 * c + 548 * d + 128) >> RGBSHIFT);
+-        break;
+-    default:
+-        /* ITU-R BT.601 coefficients (default) */
+-        *r = CLIP((298 * c + 409 * e + 128) >> RGBSHIFT);
+-        *g = CLIP((298 * c - 100 * d - 208 * e + 128) >> RGBSHIFT);
+-        *b = CLIP((298 * c + 516 * d + 128) >> RGBSHIFT);
+-        break;
++    // bits() on a shared image copies the entire previous picture. All
++    // pixels are about to be overwritten, so only reuse an exclusive buffer.
++    if (!dst->isDetached() || dst->format() != QImage::Format_RGB32 || dst->size() != size
++        || dst->bytesPerLine() != qsizetype(width * sizeof(QRgb)))
++        *dst = QImage(size, QImage::Format_RGB32);
++    if (dst->isNull()) return false;
++    switch (formatFamily_) {
++    case RGB: convertRGB(src, dst->bits()); break;
++    case YUVPacked: convertYUVPacked(src, dst->bits()); break;
++    case YUVSemiPlanar:
++    case YUVPlanar: convertYUVPlanes(src, dst->bits()); break;
++    default: return false;
+     }
++    return true;
+ }
+ 
+-void Converter::convertRGB(const Image *srcImage, unsigned char *dst) const
++size_t Converter::chromaStride() const
+ {
+-	const unsigned char *src = srcImage->data(0).data();
+-	unsigned int x, y;
+-	int r, g, b;
+-
+-	for (y = 0; y < height_; y++) {
+-		for (x = 0; x < width_; x++) {
+-			r = src[bpp_ * x + r_pos_];
+-			g = src[bpp_ * x + g_pos_];
+-			b = src[bpp_ * x + b_pos_];
+-
+-			dst[4 * x + 0] = b;
+-			dst[4 * x + 1] = g;
+-			dst[4 * x + 2] = r;
+-			dst[4 * x + 3] = 0xff;
+-		}
+-
+-		src += stride_;
+-		dst += width_ * 4;
+-	}
++    return formatFamily_ == YUVPlanar ? stride_ / horzSubSample_ : size_t(stride_) * (2 / horzSubSample_);
+ }
+ 
+-void Converter::convertYUVPacked(const Image *srcImage, unsigned char *dst) const
++inline Converter::Chroma Converter::chroma(int u, int v) const
+ {
+-	const unsigned char *src = srcImage->data(0).data();
+-	unsigned int src_x, src_y, dst_x, dst_y;
+-	unsigned int src_stride;
+-	unsigned int dst_stride;
+-	unsigned int cr_pos;
+-	int r, g, b, y, cr, cb;
+-
+-	cr_pos = (cb_pos_ + 2) % 4;
+-	src_stride = stride_;
+-	dst_stride = width_ * 4;
+-
+-	for (src_y = 0, dst_y = 0; dst_y < height_; src_y++, dst_y++) {
+-		for (src_x = 0, dst_x = 0; dst_x < width_; ) {
+-			cb = src[src_y * src_stride + src_x * 4 + cb_pos_];
+-			cr = src[src_y * src_stride + src_x * 4 + cr_pos];
+-
+-			y = src[src_y * src_stride + src_x * 4 + y_pos_];
+-			yuv_to_rgb(y, cb, cr, &r, &g, &b);
+-			dst[dst_y * dst_stride + 4 * dst_x + 0] = b;
+-			dst[dst_y * dst_stride + 4 * dst_x + 1] = g;
+-			dst[dst_y * dst_stride + 4 * dst_x + 2] = r;
+-			dst[dst_y * dst_stride + 4 * dst_x + 3] = 0xff;
+-			dst_x++;
+-
+-			y = src[src_y * src_stride + src_x * 4 + y_pos_ + 2];
+-			yuv_to_rgb(y, cb, cr, &r, &g, &b);
+-			dst[dst_y * dst_stride + 4 * dst_x + 0] = b;
+-			dst[dst_y * dst_stride + 4 * dst_x + 1] = g;
+-			dst[dst_y * dst_stride + 4 * dst_x + 2] = r;
+-			dst[dst_y * dst_stride + 4 * dst_x + 3] = 0xff;
+-			dst_x++;
+-
+-			src_x++;
+-		}
+-	}
++    u -= 128;
++    v -= 128;
++    return {coefficients_.redV * v, coefficients_.greenU * u + coefficients_.greenV * v, coefficients_.blueU * u};
+ }
+ 
+-void Converter::convertYUVPlanar(const Image *srcImage, unsigned char *dst) const
++inline void Converter::Chroma::write(unsigned char *pixel, int y) const
+ {
+-	unsigned int c_stride = stride_ / horzSubSample_;
+-	unsigned int c_inc = horzSubSample_ == 1 ? 1 : 0;
+-	const unsigned char *src_y = srcImage->data(0).data();
+-	const unsigned char *src_cb = srcImage->data(1).data();
+-	const unsigned char *src_cr = srcImage->data(2).data();
+-	int r, g, b;
+-
+-	if (nvSwap_)
+-		std::swap(src_cb, src_cr);
+-
+-	for (unsigned int y = 0; y < height_; y++) {
+-		const unsigned char *line_y = src_y + y * stride_;
+-		const unsigned char *line_cb = src_cb + (y / vertSubSample_) *
+-					       c_stride;
+-		const unsigned char *line_cr = src_cr + (y / vertSubSample_) *
+-					       c_stride;
+-
+-		for (unsigned int x = 0; x < width_; x += 2) {
+-			yuv_to_rgb(*line_y, *line_cb, *line_cr, &r, &g, &b);
+-			dst[0] = b;
+-			dst[1] = g;
+-			dst[2] = r;
+-			dst[3] = 0xff;
+-			line_y++;
+-			line_cb += c_inc;
+-			line_cr += c_inc;
+-			dst += 4;
+-
+-			yuv_to_rgb(*line_y, *line_cb, *line_cr, &r, &g, &b);
+-			dst[0] = b;
+-			dst[1] = g;
+-			dst[2] = r;
+-			dst[3] = 0xff;
+-			line_y++;
+-			line_cb += 1;
+-			line_cr += 1;
+-			dst += 4;
+-		}
+-	}
++    const int base = 298 * (y - 16) + 128;
++    pixel[0] = std::clamp((base + blue) >> 8, 0, 255);
++    pixel[1] = std::clamp((base + green) >> 8, 0, 255);
++    pixel[2] = std::clamp((base + red) >> 8, 0, 255);
++    pixel[3] = 0xff;
+ }
+ 
+-void Converter::convertYUVSemiPlanar(const Image *srcImage, unsigned char *dst) const
++void Converter::convertRGB(const Image *srcImage, unsigned char *dst) const
+ {
+-	unsigned int c_stride = stride_ * (2 / horzSubSample_);
+-	unsigned int c_inc = horzSubSample_ == 1 ? 2 : 0;
+-	unsigned int cb_pos = nvSwap_ ? 1 : 0;
+-	unsigned int cr_pos = nvSwap_ ? 0 : 1;
+-	const unsigned char *src = srcImage->data(0).data();
+-	const unsigned char *src_c = srcImage->data(1).data();
+-	int r, g, b;
+-
+-	for (unsigned int y = 0; y < height_; y++) {
+-		const unsigned char *src_y = src + y * stride_;
+-		const unsigned char *src_cb = src_c + (y / vertSubSample_) *
+-					      c_stride + cb_pos;
+-		const unsigned char *src_cr = src_c + (y / vertSubSample_) *
+-					      c_stride + cr_pos;
++    const auto *src = srcImage->data(0).data();
++    for (size_t y = 0; y < height_; ++y) {
++        const auto *row = src + y * stride_;
++        for (size_t x = 0; x < width_; ++x) {
++            const auto *pixel = row + bpp_ * x;
++            dst[0] = pixel[b_pos_];
++            dst[1] = pixel[g_pos_];
++            dst[2] = pixel[r_pos_];
++            dst[3] = 0xff;
++            dst += 4;
++        }
++    }
++}
+ 
+-		for (unsigned int x = 0; x < width_; x += 2) {
+-			yuv_to_rgb(*src_y, *src_cb, *src_cr, &r, &g, &b);
+-			dst[0] = b;
+-			dst[1] = g;
+-			dst[2] = r;
+-			dst[3] = 0xff;
+-			src_y++;
+-			src_cb += c_inc;
+-			src_cr += c_inc;
+-			dst += 4;
++void Converter::convertYUVPacked(const Image *srcImage, unsigned char *dst) const
++{
++    const auto *src = srcImage->data(0).data();
++    const unsigned int cr = (cb_pos_ + 2) % 4;
++    for (size_t y = 0; y < height_; ++y) {
++        const auto *row = src + y * stride_;
++        for (size_t x = 0; x < width_; x += 2) {
++            const auto *pair = row + x * 2;
++            const auto color = chroma(pair[cb_pos_], pair[cr]);
++            color.write(dst, pair[y_pos_]);
++            color.write(dst + 4, pair[y_pos_ + 2]);
++            dst += 8;
++        }
++    }
++}
+ 
+-			yuv_to_rgb(*src_y, *src_cb, *src_cr, &r, &g, &b);
+-			dst[0] = b;
+-			dst[1] = g;
+-			dst[2] = r;
+-			dst[3] = 0xff;
+-			src_y++;
+-			src_cb += 2;
+-			src_cr += 2;
+-			dst += 4;
+-		}
+-	}
++void Converter::convertYUVPlanes(const Image *srcImage, unsigned char *dst) const
++{
++    const bool planar = formatFamily_ == YUVPlanar;
++    const size_t pitch = chromaStride();
++    const auto *luma = srcImage->data(0).data();
++    const auto *cb = srcImage->data(1).data();
++    const auto *cr = planar ? srcImage->data(2).data() : cb + 1;
++    if (nvSwap_) std::swap(cb, cr);
++
++    for (size_t y = 0; y < height_; ++y) {
++        const auto *row = luma + y * stride_;
++        size_t index = (y / vertSubSample_) * pitch;
++        size_t x = 0;
++        if (horzSubSample_ == 2) {
++            for (; x + 1 < width_; x += 2, index += planar ? 1 : 2) {
++                const auto color = chroma(cb[index], cr[index]);
++                color.write(dst, row[x]);
++                color.write(dst + 4, row[x + 1]);
++                dst += 8;
++            }
++        }
++        // Full chroma resolution, or the last pixel of an odd-width row.
++        for (; x < width_; ++x, index += planar ? 1 : 2) {
++            chroma(cb[index], cr[index]).write(dst, row[x]);
++            dst += 4;
++        }
++    }
+ }
+diff --git a/src/plasmacamera/converter.h b/src/plasmacamera/converter.h
+index f5f7ee5..1181350 100644
+--- a/src/plasmacamera/converter.h
++++ b/src/plasmacamera/converter.h
+@@ -9,6 +9,7 @@
+ 
+ #include <QSize>
+ #include <libcamera/color_space.h>
++#include <libcamera/framebuffer.h>
+ #include <libcamera/pixel_format.h>
+ 
+ class Image;
+@@ -20,10 +21,11 @@ class Converter
+ public:
+     int configure(const libcamera::PixelFormat &format, const QSize &size, unsigned int stride, const libcamera::ColorSpace &colorSpace);
+ 
+-    void convert(const Image *src, size_t size, QImage *dst);
++    bool convert(const Image *src, std::span<const libcamera::FrameMetadata::Plane> planes, QImage *dst) const;
+ 
+ private:
+     enum FormatFamily {
++        Invalid,
+         MJPEG,
+         RGB,
+         YUVPacked,
+@@ -31,26 +33,26 @@ private:
+         YUVSemiPlanar,
+     };
+ 
+-    enum YcbcrEncoding {
+-        EncodingBT601,
+-        EncodingBT709,
+-        EncodingBT2020,
++    struct Coefficients {
++        int redV, greenU, greenV, blueU;
+     };
+-
+-    void yuv_to_rgb(int y, int u, int v, int *r, int *g, int *b) const;
++    struct Chroma {
++        int red, green, blue;
++        void write(unsigned char *pixel, int y) const;
++    };
++    Chroma chroma(int u, int v) const;
++    size_t chromaStride() const;
+ 
+     void convertRGB(const Image *src, unsigned char *dst) const;
+     void convertYUVPacked(const Image *src, unsigned char *dst) const;
+-    void convertYUVPlanar(const Image *src, unsigned char *dst) const;
+-    void convertYUVSemiPlanar(const Image *src, unsigned char *dst) const;
++    void convertYUVPlanes(const Image *src, unsigned char *dst) const;
+ 
+-    libcamera::PixelFormat format_;
+     unsigned int width_;
+     unsigned int height_;
+     unsigned int stride_;
+ 
+-    FormatFamily formatFamily_;
+-    YcbcrEncoding ycbcrEncoding_ = EncodingBT601;
++    FormatFamily formatFamily_ = Invalid;
++    Coefficients coefficients_;
+ 
+     /* NV parameters */
+     unsigned int horzSubSample_;
+diff --git a/src/plasmacamera/image.cpp b/src/plasmacamera/image.cpp
+index 81a0937..46f4480 100644
+--- a/src/plasmacamera/image.cpp
++++ b/src/plasmacamera/image.cpp
+@@ -7,10 +7,10 @@
+ 
+ #include "image.h"
+ 
+-#include <cassert>
++#include <algorithm>
+ #include <cerrno>
+-#include <iostream>
+ #include <map>
++#include <utility>
+ #include <QtDebug>
+ #include <cstring>
+ #include <sys/mman.h>
+@@ -21,9 +21,10 @@ using namespace libcamera;
+ 
+ std::unique_ptr<Image> Image::fromFrameBuffer(const FrameBuffer *buffer, MapMode mode)
+ {
+-	std::unique_ptr<Image> image{ new Image() };
++	if (!buffer || buffer->planes().empty())
++		return nullptr;
+ 
+-	assert(!buffer->planes().empty());
++	std::unique_ptr<Image> image{ new Image() };
+ 
+ 	int mmapFlags = 0;
+ 
+@@ -42,23 +43,24 @@ std::unique_ptr<Image> Image::fromFrameBuffer(const FrameBuffer *buffer, MapMode
+ 
+ 	for (const FrameBuffer::Plane &plane : buffer->planes()) {
+ 		const int fd = plane.fd.get();
+-		if (mappedBuffers.find(fd) == mappedBuffers.end()) {
+-			const size_t length = lseek(fd, 0, SEEK_END);
+-			mappedBuffers[fd] = MappedBufferInfo{ nullptr, 0, length };
++		auto [entry, inserted] = mappedBuffers.try_emplace(fd);
++		auto &info = entry->second;
++		if (inserted) {
++			const off_t end = lseek(fd, 0, SEEK_END);
++			if (end <= 0 || !std::in_range<size_t>(end))
++				return nullptr;
++			info.dmabufLength = static_cast<size_t>(end);
+ 		}
+ 
+-		const size_t length = mappedBuffers[fd].dmabufLength;
+-
+-		if (plane.offset > length ||
+-		    plane.offset + plane.length > length) {
++		const size_t length = info.dmabufLength;
++		const size_t offset = plane.offset;
++		if (!plane.length || offset > length || plane.length > length - offset) {
+ 			qWarning() << "plane is out of buffer: buffer length="
+ 				  << length << ", plane offset=" << plane.offset
+ 				  << ", plane length=" << plane.length;
+ 			return nullptr;
+ 		}
+-		size_t &mapLength = mappedBuffers[fd].mapLength;
+-		mapLength = std::max(mapLength,
+-				     static_cast<size_t>(plane.offset + plane.length));
++		info.mapLength = std::max(info.mapLength, offset + plane.length);
+ 	}
+ 
+ 	for (const FrameBuffer::Plane &plane : buffer->planes()) {
+@@ -87,7 +89,7 @@ Image::Image() = default;
+ 
+ Image::~Image()
+ {
+-	for (Span<uint8_t> &map : maps_)
++	for (const auto &map : maps_)
+ 		munmap(map.data(), map.size());
+ }
+ 
+@@ -96,14 +98,16 @@ unsigned int Image::numPlanes() const
+ 	return planes_.size();
+ }
+ 
+-Span<uint8_t> Image::data(unsigned int plane)
++std::span<uint8_t> Image::data(unsigned int plane)
+ {
+-	assert(plane <= planes_.size());
++	if (plane >= planes_.size())
++		return {};
+ 	return planes_[plane];
+ }
+ 
+-Span<const uint8_t> Image::data(unsigned int plane) const
++std::span<const uint8_t> Image::data(unsigned int plane) const
+ {
+-	assert(plane <= planes_.size());
++	if (plane >= planes_.size())
++		return {};
+ 	return planes_[plane];
+-}
+\ No newline at end of file
++}
+diff --git a/src/plasmacamera/image.h b/src/plasmacamera/image.h
+index ddbcd1a..8e35b82 100644
+--- a/src/plasmacamera/image.h
++++ b/src/plasmacamera/image.h
+@@ -8,12 +8,12 @@
+ #pragma once
+ 
+ #include <memory>
++#include <span>
+ #include <stdint.h>
+ #include <vector>
+ 
+ #include <libcamera/base/class.h>
+ #include <libcamera/base/flags.h>
+-#include <libcamera/base/span.h>
+ 
+ #include <libcamera/framebuffer.h>
+ 
+@@ -35,18 +35,18 @@ public:
+ 
+     unsigned int numPlanes() const;
+ 
+-    libcamera::Span<uint8_t> data(unsigned int plane);
+-    libcamera::Span<const uint8_t> data(unsigned int plane) const;
++    std::span<uint8_t> data(unsigned int plane);
++    std::span<const uint8_t> data(unsigned int plane) const;
+ 
+ private:
+     LIBCAMERA_DISABLE_COPY(Image)
+ 
+     Image();
+ 
+-    std::vector<libcamera::Span<uint8_t>> maps_;
+-    std::vector<libcamera::Span<uint8_t>> planes_;
++    std::vector<std::span<uint8_t>> maps_;
++    std::vector<std::span<uint8_t>> planes_;
+ };
+ 
+ namespace libcamera {
+     LIBCAMERA_FLAGS_ENABLE_OPERATORS(Image::MapMode)
+-}
+\ No newline at end of file
++}
+diff --git a/src/plasmacamera/path.cpp b/src/plasmacamera/path.cpp
+index 7ad325c..c7895ed 100644
+--- a/src/plasmacamera/path.cpp
++++ b/src/plasmacamera/path.cpp
+@@ -4,105 +4,72 @@
+ 
+ #include "path.h"
+ 
+-#include <QUrl>
+-
++#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
++#include <QDirListing>
++#endif
++#include <limits>
+ 
+ QDir PlasmaLibcameraUtils::defaultDirectory(QStandardPaths::StandardLocation type)
+ {
+-    QStringList dirCandidates;
+-
+-    dirCandidates << QStandardPaths::writableLocation(type);
+-    dirCandidates << QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+-    dirCandidates << QDir::homePath();
+-    dirCandidates << QDir::currentPath();
+-    dirCandidates << QDir::tempPath();
+-
+-    for (const QString &path : std::as_const(dirCandidates)) {
+-        QDir dir(path);
+-        if (dir.exists() && QFileInfo(path).isWritable())
+-            return dir;
++    // A missing media directory must not send private captures to the
++    // application launch directory or the system temporary directory.
++    for (const auto location : {type, QStandardPaths::DocumentsLocation}) {
++        const QFileInfo candidate(QStandardPaths::writableLocation(location));
++        if (candidate.isAbsolute() && candidate.isDir() && candidate.isWritable())
++            return QDir(candidate.absoluteFilePath());
+     }
+-
+-    return QDir();
++    return QDir::home();
+ }
+ 
+ QString generateFileName(const QDir &dir, const QString &prefix, const QString &extension)
+ {
+-    // The extension may be empty if Qt is built without the MIME type feature.
+-    int lastMediaIndex = 0;
+-    const QStringView maybeDot = !extension.isEmpty() && !extension.startsWith(u'.') ? u"." : u"";
+-    const auto filesList =
+-            dir.entryList({ QStringView(u"%1*%2%3").arg(prefix, maybeDot, extension) });
+-    for (const QString &fileName : filesList) {
+-        const qsizetype mediaIndexSize =
+-                fileName.size() - prefix.size() - extension.size() - maybeDot.size();
+-        const int mediaIndex = QStringView{ fileName }.mid(prefix.size(), mediaIndexSize).toInt();
+-        lastMediaIndex = qMax(lastMediaIndex, mediaIndex);
+-    }
+-
+-    const QString newMediaIndexStr = QStringLiteral("%1").arg(lastMediaIndex + 1, 4, 10, QLatin1Char(u'0'));
+-    const QString name = prefix + newMediaIndexStr + maybeDot + extension;
+-
+-    return dir.absoluteFilePath(name);
++    const QString suffix = extension.isEmpty() || extension.startsWith(u'.') ? extension : QString(u'.') + extension;
++    // Only the largest number matters. Avoid sorting or retaining a gallery
++    // of filenames when starting a recording or saving a picture.
++    quint64 last = 0;
++    const auto inspect = [&](QStringView name) {
++        const auto length = name.size() - prefix.size() - suffix.size();
++        if (length <= 0 || !name.startsWith(prefix, Qt::CaseInsensitive) || !name.endsWith(suffix, Qt::CaseInsensitive))
++            return;
++        const quint64 number = name.mid(prefix.size(), length).toULongLong();
++        if (number > last && number < std::numeric_limits<quint64>::max()) last = number;
++    };
++#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
++    for (const auto &entry : QDirListing(dir.absolutePath()))
++        inspect(entry.fileName());
++#else
++    const auto names = dir.entryList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Unsorted);
++    for (const auto &name : names) inspect(name);
++#endif
++    const auto next = QStringLiteral("%1").arg(last + 1, 4, 10, u'0');
++    return dir.absoluteFilePath(prefix + next + suffix);
+ }
+ 
+-QString PlasmaLibcameraUtils::generateFileName(const QString &requestedName,
+-                        const QString &extension,
+-                        int filenamePattern,
+-                        int outputPath)
++QString PlasmaLibcameraUtils::generateFileName(const QString &requestedName, const QString &extension,
++                                               int filenamePattern, int outputPath)
+ {
+-    /*
+-     * when filenamePattern=0, requestedName is empty and generateFileName(dir,prefix,extension)
+-     * is invoked to generate the default output filename like image_0001.jpg
+-     * otherwise, requestedName is actual datetime and we add prefix, absoluteFilePath and extension to it
+-     */
+-    qDebug() << "PlasmaLibcameraUtils::generateFileName" << requestedName << extension << filenamePattern << outputPath;
+-    using namespace Qt::StringLiterals;
+-
+-    // if needed and not-existing, let's create DCIM folder
+-    if ( (outputPath) && (! QDir(QLatin1String("DCIM")).exists() ) ) {
+-        QDir().mkdir(QLatin1String("DCIM"));
+-    }
+-    auto prefix = "image_"_L1;
+-
+-    if (requestedName.isEmpty()) {
+-        if (!outputPath) {
+-            return generateFileName(defaultDirectory(QStandardPaths::PicturesLocation), prefix, extension);
+-        } else {
+-            return generateFileName(QDir(QLatin1String("DCIM")), prefix, extension);
+-        }
++    // Store DCIM captures in the same directory that the gallery indexes,
++    // regardless of the directory the application was launched from.
++    if (requestedName.contains(u'/') || requestedName.contains(QChar::Null))
++        return {};
++    QDir directory;
++    if (outputPath) {
++        directory = QDir::home();
++        if (!directory.mkpath(QStringLiteral("DCIM")) || !directory.cd(QStringLiteral("DCIM")))
++            return {};
+     } else {
+-        switch (filenamePattern) {
+-            case 0:
+-            default:
+-                qDebug() << "filenamePattern=" << filenamePattern << "but requestedName is not empty\n";
+-                break;
+-            case 1:
+-                prefix = "IMG"_L1;
+-                break;
+-            case 2:
+-                prefix = "IMG_"_L1;
+-                break;
+-        }
+-        QString path = requestedName;
+-        path = path.prepend(prefix);
+-
+-        const QFileInfo fileInfo{ path };
++        directory = defaultDirectory(QStandardPaths::PicturesLocation);
++    }
+ 
+-        if (fileInfo.isRelative() && QUrl(path).isRelative()) {
+-            if (!outputPath) {
+-                path = defaultDirectory(QStandardPaths::PicturesLocation).absoluteFilePath(path);
+-            } else {
+-                path = QDir(QLatin1String("DCIM")).absoluteFilePath(path);
+-            }
+-        }
++    if (requestedName.isEmpty())
++        return generateFileName(directory, QStringLiteral("image_"), extension);
+ 
+-        if (fileInfo.suffix().isEmpty() && !extension.isEmpty()) {
+-            // File does not have an extension, so add the suggested one
+-            if (!path.endsWith(u'.'))
+-                path.append(u'.');
+-            path.append(extension);
+-        }
+-        return path;
++    const auto prefix = filenamePattern == 1 ? QStringLiteral("IMG")
++        : filenamePattern == 2 ? QStringLiteral("IMG_") : QStringLiteral("image_");
++    QString name = prefix + requestedName;
++    if (QFileInfo(name).suffix().isEmpty() && !extension.isEmpty()) {
++        if (!name.endsWith(u'.')) name.append(u'.');
++        name.append(extension);
+     }
++    return directory.absoluteFilePath(name);
+ }
+diff --git a/src/plasmacamera/previewbuffer.h b/src/plasmacamera/previewbuffer.h
+index ad1c59a..19c2a5d 100644
+--- a/src/plasmacamera/previewbuffer.h
++++ b/src/plasmacamera/previewbuffer.h
+@@ -27,6 +27,12 @@ inline bool reusable(const Fence &ready)
+     return !ready || ready->load(std::memory_order_acquire);
+ }
+ 
++// Leave three requests circulating even when every reader holds its frame.
++inline constexpr bool canBorrow(size_t requests, size_t held)
++{
++    return requests > 3 && held < requests - 3;
++}
++
+ inline QImage readFrame(std::shared_ptr<void> owner, const uchar *data, size_t bytes,
+                         QSize size, unsigned pitch, QImage::Format format, QRect crop,
+                         Fence &ready, bool borrow)
+diff --git a/src/plasmacamera/settings.cpp b/src/plasmacamera/settings.cpp
+index 5b0e3d7..8758513 100644
+--- a/src/plasmacamera/settings.cpp
++++ b/src/plasmacamera/settings.cpp
+@@ -7,6 +7,8 @@
+ #include <algorithm>
+ #include <cmath>
+ 
++Q_LOGGING_CATEGORY(cameraPreviewLog, "uke.camera.preview", QtWarningMsg)
++
+ Settings::Settings() {}
+ 
+ Settings::~Settings() {}
+@@ -68,9 +70,9 @@ void Settings::load(const libcamera::ControlInfoMap &infoMap)
+         }
+     }
+ 
+-    qDebug() << "Loading settings:";
++    qCDebug(cameraPreviewLog) << "Loading settings:";
+     for (const auto &[controlId, controlInfo] : infoMap) {
+-        qDebug()
++        qCDebug(cameraPreviewLog)
+             << "\t" << controlId->name() << ":"
+             << "min:" << controlInfo.min().toString()
+             << " max:" << controlInfo.max().toString()
+@@ -157,7 +159,7 @@ void Settings::load(const libcamera::ControlInfoMap &infoMap)
+             break;
+ 
+         default:
+-            qInfo() << "\t Unknown control: " << controlId->name() << " id: " << controlId->id();
++            qCDebug(cameraPreviewLog) << "Unknown control:" << controlId->name() << "id:" << controlId->id();
+             break;
+         }
+     }
+diff --git a/src/plasmacamera/settings.h b/src/plasmacamera/settings.h
+index 04f874b..f66fc83 100644
+--- a/src/plasmacamera/settings.h
++++ b/src/plasmacamera/settings.h
+@@ -5,12 +5,14 @@
+ 
+ #include <QImage>
+ #include <QDebug>
++#include <QLoggingCategory>
+ 
+ #include <array>
+ #include <optional>
+ 
+ #include <libcamera/libcamera.h>
+ 
++Q_DECLARE_LOGGING_CATEGORY(cameraPreviewLog)
+ 
+ /*
+  * Auto Exposure, Gain, and Color (AEGC) Settings
+diff --git a/src/plasmacamera/stillwriter.cpp b/src/plasmacamera/stillwriter.cpp
+index e5fc261..dcee9c2 100644
+--- a/src/plasmacamera/stillwriter.cpp
++++ b/src/plasmacamera/stillwriter.cpp
+@@ -6,7 +6,12 @@
+ #include "path.h"
+ 
+ #include <QFileInfo>
+-#include <QSaveFile>
++#include <QTemporaryFile>
++#include <QtEndian>
++#include <cerrno>
++#include <cstdio>
++#include <fcntl.h>
++#include <unistd.h>
+ #include <exiv2/exiv2.hpp>
+ 
+ namespace
+@@ -21,40 +26,51 @@ QString getExifOffsetFormat(int offsetSeconds)
+     return QStringLiteral("%1%2:%3").arg(sign).arg(hours, 2, 10, QLatin1Char('0')).arg(minutes, 2, 10, QLatin1Char('0'));
+ }
+ 
+-void writeExifData(const QString &fileName, const QDateTime &now)
++QByteArray captureMetadata(const QDateTime &now)
+ {
+     try {
+-        Exiv2::Image::UniquePtr image = Exiv2::ImageFactory::open(fileName.toStdString());
+-        if (!image) {
+-            return;
+-        }
+-
+-        image->readMetadata();
+-
+-        Exiv2::ExifData &exifData = image->exifData();
+-
+-        // Write time and date related information
++        Exiv2::ExifData data;
++        const auto timestamp = now.toString(QStringLiteral("yyyy:MM:dd HH:mm:ss")).toStdString();
++        data["Exif.Image.DateTime"] = timestamp;
++        data["Exif.Photo.DateTimeOriginal"] = timestamp;
++        data["Exif.Photo.DateTimeDigitized"] = timestamp;
++        const auto offset = getExifOffsetFormat(now.offsetFromUtc()).toStdString();
++        data["Exif.Photo.OffsetTime"] = offset;
++        data["Exif.Photo.OffsetTimeOriginal"] = offset;
++        data["Exif.Photo.OffsetTimeDigitized"] = offset;
+ 
+-        std::string exifDateTime = now.toString(QStringLiteral("yyyy:MM:dd HH:mm:ss")).toStdString();
+-        exifData["Exif.Image.DateTime"] = exifDateTime;
+-        exifData["Exif.Photo.DateTimeOriginal"] = exifDateTime;
+-        exifData["Exif.Photo.DateTimeDigitized"] = exifDateTime;
+-
+-        std::string exifOffset = getExifOffsetFormat(now.offsetFromUtc()).toStdString();
+-        exifData["Exif.Photo.OffsetTime"] = exifOffset;
+-        exifData["Exif.Photo.OffsetTimeOriginal"] = exifOffset;
+-        exifData["Exif.Photo.OffsetTimeDigitized"] = exifOffset;
+-
+-        image->setExifData(exifData);
+-        image->writeMetadata();
+-    } catch (const Exiv2::Error &e) {
+-        qWarning() << "Error writing EXIF data (exiv2 Error): " << e.what();
+-        return;
++        Exiv2::Blob blob;
++        Exiv2::ExifParser::encode(blob, Exiv2::littleEndian, data);
++        // The JPEG APP1 length includes the length field and "Exif\0\0".
++        if (blob.empty() || blob.size() > 65535 - 8) return {};
++        QByteArray marker("\xff\xe1\0\0Exif\0\0", 10);
++        qToBigEndian<quint16>(blob.size() + 8, marker.data() + 2);
++        marker.append(reinterpret_cast<const char *>(blob.data()), qsizetype(blob.size()));
++        return marker;
+     } catch (const std::exception &e) {
+-        qWarning() << "Error writing EXIF data: " << e.what();
+-        return;
++        qWarning() << "Cannot encode capture time:" << e.what();
++        return {};
+     }
+ }
++
++// The encoder writes directly to the private temporary file. Reserve the
++// APP1 space up front, then move just the SOI and optional JFIF header.
++// The scan, color profile and other segments stay in place.
++bool insertMetadata(QTemporaryFile &file, const QByteArray &marker)
++{
++    if (!file.seek(marker.size())) return false;
++    const auto bytes = file.peek(6);
++    if (bytes.size() != 6 || !bytes.startsWith("\xff\xd8")) return false;
++    int prefixSize = 2;
++    if (bytes.startsWith("\xff\xd8\xff\xe0")) {
++        const auto length = qFromBigEndian<quint16>(bytes.constData() + 4);
++        if (length < 2) return false;
++        prefixSize = length + 4;
++    }
++    const auto prefix = file.read(prefixSize);
++    return prefix.size() == prefixSize && file.seek(0)
++        && file.write(prefix) == prefix.size() && file.write(marker) == marker.size();
++}
+ }
+ 
+ StillWrite::Result StillWrite::save() const
+@@ -62,18 +78,36 @@ StillWrite::Result StillWrite::save() const
+     const bool timestamp = filenamePattern == 1 || filenamePattern == 2;
+     const QString name = timestamp ? captured.toString(QStringLiteral("yyyyMMddHHmmss")) : requestedName;
+     QString path = PlasmaLibcameraUtils::generateFileName(name, QLatin1String("jpg"), filenamePattern, outputPath);
+-    // Two taps can now complete in the same second. Keep both photos.
+-    if (timestamp && QFileInfo::exists(path)) {
+-        const QString stem = path.left(path.size() - 4);
+-        int suffix = 1;
+-        do {
+-            path = stem + QStringLiteral("_%1.jpg").arg(suffix++);
+-        } while (QFileInfo::exists(path));
+-    }
+-    QSaveFile file(path);
+-    if (!file.open(QIODevice::WriteOnly) || !frame.transformed(transform).save(&file, "JPEG", quality) || !file.commit()) {
++    if (path.isEmpty() || frame.isNull()) return {path, false};
++
++    const QFileInfo target(path);
++    QTemporaryFile file(target.dir().filePath(QStringLiteral(".camera-XXXXXX")));
++    const auto marker = exif ? captureMetadata(captured) : QByteArray();
++    if (!file.open() || !file.seek(marker.size()) || !frame.transformed(transform).save(&file, "JPEG", quality)
++        || (!marker.isEmpty() && !insertMetadata(file, marker)) || !file.flush())
+         return {path, false};
++    while (::fsync(file.handle()) < 0) {
++        if (errno != EINTR) return {path, false};
++    }
++
++    // Publish the complete JPEG without replacing another capture. A second
++    // camera instance can select the same name while this one is encoding.
++    // Keep ownership of the temporary file across name collisions.
++    const auto source = QFile::encodeName(file.fileName());
++    if (source.isEmpty()) return {path, false};
++    file.close();
++    for (quint64 suffix = 1; ; ++suffix) {
++        const auto destination = QFile::encodeName(path);
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
++        if (::renameat2(AT_FDCWD, source.constData(), AT_FDCWD, destination.constData(), RENAME_NOREPLACE) == 0) {
++            file.setAutoRemove(false);
++            return {path, true};
++        }
++#else
++        // Keep auto-removal of the temporary name after the link succeeds.
++        if (::link(source.constData(), destination.constData()) == 0) return {path, true};
++#endif
++        if (errno != EEXIST) return {path, false};
++        path = target.dir().filePath(target.completeBaseName() + u'_' + QString::number(suffix) + u'.' + target.suffix());
+     }
+-    if (exif) writeExifData(path, captured);
+-    return {path, true};
+ }
+diff --git a/src/plasmacamera/worker.cpp b/src/plasmacamera/worker.cpp
+index d4c0052..baf49b9 100644
+--- a/src/plasmacamera/worker.cpp
++++ b/src/plasmacamera/worker.cpp
+@@ -12,6 +12,7 @@
+ #endif
+ 
+ #include <QLoggingCategory>
++#include <QScopeGuard>
+ #include <QtConcurrentRun>
+ #include <QCoreApplication>
+ #include <KLocalizedString>
+@@ -110,9 +111,10 @@ Worker::~Worker() = default;
+ void Worker::init()
+ {
+     // start init after we have moved to the other thread
+-    m_framePollTimer = new QTimer(this);
+-    m_framePollTimer->setInterval(1000 / 60); // manually set 60 fps
+-    connect(m_framePollTimer, &QTimer::timeout, this, &Worker::requestNextFrame);
++    m_submitTimer = new QTimer(this);
++    m_submitTimer->setSingleShot(true);
++    m_submitTimer->setTimerType(Qt::PreciseTimer);
++    connect(m_submitTimer, &QTimer::timeout, this, &Worker::requestNextFrame);
+ 
+     m_photoIdle = new QTimer(this);
+     m_photoIdle->setSingleShot(true);
+@@ -1277,29 +1279,30 @@ void Worker::meterStartup(bool automatic)
+ 
+ void Worker::requestNextFrame()
+ {
+-    if (!m_camera) {
++    if (!m_streaming || !m_camera || !m_lastSubmit.isValid() || m_submitTimer->isActive())
+         return;
+-    }
+ 
+-    libcamera::Request *request;
+-    {
+-        // Grab free request from m_freeQueue, if there are any available
+-        const QMutexLocker lock(&m_freeMutex);
+-        if (m_freeQueue.isEmpty()) {
+-            return;
+-        }
++    // Borrowing leaves at least three requests circulating. If the only
++    // completed buffers still have readers, wait for the next completion.
++    const auto reusable = [this](auto *candidate) {
++        const auto it = m_readers.find(candidate);
++        return it == m_readers.end() || preview::reusable(it->second);
++    };
++    const auto available = std::find_if(m_freeQueue.cbegin(), m_freeQueue.cend(), reusable);
++    if (available == m_freeQueue.cend())
++        return;
+ 
+-        // Hold requests until the last reader is done, including readers
+-        // on other threads. A slow renderer must not block later requests.
+-        auto available = std::find_if(m_freeQueue.cbegin(), m_freeQueue.cend(), [this](auto *candidate) {
+-            const auto it = m_readers.find(candidate);
+-            return it == m_readers.end() || preview::reusable(it->second);
+-        });
+-        if (available == m_freeQueue.cend()) return;
+-        request = *available;
+-        m_freeQueue.removeAt(available - m_freeQueue.cbegin());
+-        m_readers.erase(request);
++    // Preserve the existing limits even without FrameDurationLimits.
++    // Only arm a timer for an early frame or a backlog of reusable frames.
++    const int interval = m_photoPreview.reduced ? 34 : 1000 / 60;
++    const auto remaining = interval - m_lastSubmit.elapsed();
++    if (remaining > 0) {
++        m_submitTimer->start(static_cast<int>(remaining));
++        return;
+     }
++    auto *request = *available;
++    m_freeQueue.removeAt(available - m_freeQueue.cbegin());
++    m_readers.erase(request);
+ 
+     // Clear request for usage
+     request->reuse(libcamera::Request::ReuseBuffers);
+@@ -1351,6 +1354,7 @@ void Worker::requestNextFrame()
+         m_focusTriggerRequest = request;
+     }
+ 
++    m_lastSubmit.start();
+     if (const int ret = m_camera->queueRequest(request); ret < 0) {
+         if (request == m_focusTriggerRequest) {
+             finishFocus(false);
+@@ -1364,6 +1368,8 @@ void Worker::requestNextFrame()
+     } else {
+         m_restoreFrameDuration = m_burstFrameLimit > 0;
+     }
++    if (std::any_of(m_freeQueue.cbegin(), m_freeQueue.cend(), reusable))
++        m_submitTimer->start(interval);
+ }
+ 
+ void Worker::requestComplete(libcamera::Request *request)
+@@ -1386,6 +1392,8 @@ void Worker::requestComplete(libcamera::Request *request)
+ 
+ void Worker::processRequestDataAndEmit()
+ {
++    // A discarded or settling frame must return its request as well.
++    const auto submit = qScopeGuard([this] { requestNextFrame(); });
+     if (!processRequestData()) {
+         return;
+     }
+@@ -1452,7 +1460,6 @@ bool Worker::processRequestData()
+         || streamBuffer->second->metadata().planes().front().bytesused == 0) {
+         m_startup.stop();
+         // Return request to the free queue for new requests
+-        const QMutexLocker lock(&m_freeMutex);
+         m_freeQueue.enqueue(request);
+         return false;
+     }
+@@ -1529,7 +1536,7 @@ bool Worker::processRequestData()
+             return !preview::reusable(entry.second);
+         });
+         const bool borrow = m_mode == CaptureMode::ViewFinder && !m_previewSize.isValid()
+-            && buffer->planes().size() == 1 && size_t(held) + 3 < m_requests.size();
++            && buffer->planes().size() == 1 && preview::canBorrow(m_requests.size(), size_t(held));
+         auto read = std::make_shared<FrameRead>();
+         read->mapping = m_mappedBuffers.at(buffer);
+         read->fd = buffer->planes().front().fd;
+@@ -1544,10 +1551,11 @@ bool Worker::processRequestData()
+     } else {
+         // Release our previous reference before writing the conversion buffer.
+         m_image = QImage();
+-        m_converter.convert(image, size, &m_convertedImage);
+-        m_image = m_normalFraming || m_zoom > 1 || m_frameAspectRatio > 0
+-            ? m_convertedImage.copy(cameraFrameRect(m_convertedImage.size(), m_normalFraming, m_zoom, m_frameAspectRatio))
+-            : m_convertedImage;
++        if (m_converter.convert(image, buffer->metadata().planes(), &m_convertedImage)) {
++            m_image = m_normalFraming || m_zoom > 1 || m_frameAspectRatio > 0
++                ? m_convertedImage.copy(cameraFrameRect(m_convertedImage.size(), m_normalFraming, m_zoom, m_frameAspectRatio))
++                : m_convertedImage;
++        }
+     }
+ 
+     if (m_image.isNull())
+@@ -1555,11 +1563,7 @@ bool Worker::processRequestData()
+     else if (m_startup.active() || m_probeStartup)
+         meterStartup(request->metadata().get(libcamera::controls::AnalogueGainMode) == libcamera::controls::AnalogueGainModeAuto);
+ 
+-    {
+-        // Return request to the free queue to be used for new requests
+-        const QMutexLocker lock(&m_freeMutex);
+-        m_freeQueue.enqueue(request);
+-    }
++    m_freeQueue.enqueue(request);
+     return !m_image.isNull();
+ }
+ 
+@@ -1583,7 +1587,8 @@ void Worker::schedulePhotoPreview()
+ // drains completion callbacks before their request objects are released.
+ bool Worker::drainPhotoStream()
+ {
+-    m_framePollTimer->stop();
++    m_submitTimer->stop();
++    m_lastSubmit.invalidate();
+     if (m_streaming) {
+         const int ret = m_camera->stop();
+         if (ret < 0) {
+@@ -1596,10 +1601,7 @@ bool Worker::drainPhotoStream()
+         const QMutexLocker lock(&m_doneMutex);
+         m_doneQueue.clear();
+     }
+-    {
+-        const QMutexLocker lock(&m_freeMutex);
+-        m_freeQueue.clear();
+-    }
++    m_freeQueue.clear();
+     m_image = {};
+     m_convertedImage = {};
+     clearBuffers();
+@@ -1640,9 +1642,7 @@ int Worker::resumePhotoStream(bool reduced)
+             return ret;
+     }
+     m_photoPreview.settling = reduced ? 0 : 2;
+-    // Simple/SoftwareISP may omit FrameDurationLimits. Bound request
+-    // submission as well as the sensor interval when the latter is exposed.
+-    m_framePollTimer->start(reduced ? 34 : 1000 / 60);
++    m_lastSubmit.start();
+     return 0;
+ }
+ 
+@@ -1790,8 +1790,7 @@ void Worker::startViewFinder()
+         }
+     }
+ 
+-    // Start polling for frames
+-    m_framePollTimer->start(1000 / 60);
++    m_lastSubmit.start();
+     schedulePhotoPreview();
+ }
+ 
+@@ -1821,7 +1820,8 @@ void Worker::stopViewFinder()
+     stopTorch();
+     m_flashDevice.clear();
+     resetFocus();
+-    m_framePollTimer->stop();
++    m_submitTimer->stop();
++    m_lastSubmit.invalidate();
+ 
+     if (m_camera && m_streaming) {
+         // All pending requests are cancelled
+@@ -1843,10 +1843,7 @@ void Worker::stopViewFinder()
+     m_image = QImage();
+     m_convertedImage = QImage();
+ 
+-    {
+-        const QMutexLocker lock(&m_freeMutex);
+-        m_freeQueue.clear();
+-    }
++    m_freeQueue.clear();
+ 
+     /*
+      * A CaptureEvent may have been posted before we stopped the camera,
+@@ -2077,7 +2074,6 @@ int Worker::setFormat(const QSize &size, const libcamera::PixelFormat &format, c
+             return ret;
+         }
+ 
+-        m_convertedImage = QImage(size, QImage::Format_RGB32);
+         qDebug() << "Using software format conversion from" << format.toString();
+     }
+ 
+diff --git a/src/plasmacamera/worker.h b/src/plasmacamera/worker.h
+index 8ba74c1..be169f8 100644
+--- a/src/plasmacamera/worker.h
++++ b/src/plasmacamera/worker.h
+@@ -10,6 +10,7 @@
+ #include "phasefocus.h"
+ #include "startupexposure.h"
+ #include <QDeadlineTimer>
++#include <QElapsedTimer>
+ #include <QDebug>
+ #include <QImage>
+ #include <QQueue>
+@@ -129,7 +130,7 @@ private Q_SLOTS:
+     void unsetError();
+ 
+     // Photo capture
+-    void requestNextFrame(); // triggered by timer, queues a frame request to libcamera
++    void requestNextFrame();
+     void processRequestDataAndEmit(); // triggered when libcamera processes the current data into a QImage and emits
+ 
+ private:
+@@ -199,14 +200,8 @@ private:
+     static const QList<libcamera::PixelFormat> &getNativeFormats();
+     int setFormat(const QSize &size, const libcamera::PixelFormat &format, const libcamera::ColorSpace &colorSpace, unsigned int stride);
+ 
+-    /*
+-     * How to get frames from libcamera
+-     * 1. Queue requests to libcamera
+-     * 2. Whenever libcamera finishes a request, it will call the appropriate requestComplete
+-     * 3. requestComplete will queue that request onto the doneQueue_ then issue newData signal
+-     * 4. newData will be processed by the appropriate processing method, then buffer will be placed on freeQueue_
+-     * 5. Once the timer expires, we move the free buffer to the libcamera request queue
+-     */
++    // libcamera calls requestComplete on its thread. Only the worker
++    // processes frames and returns reusable requests to the camera.
+     int createRequests();
+ 
+     void requestComplete(libcamera::Request *request);
+@@ -216,7 +211,8 @@ private:
+     QString m_errorString;
+ 
+     // viewfinder
+-    QTimer *m_framePollTimer = nullptr;
++    QTimer *m_submitTimer = nullptr;
++    QElapsedTimer m_lastSubmit;
+ 
+     State m_state = State::None;
+     int m_streamRotationDegrees = 0;
+@@ -314,17 +310,13 @@ private:
+     unsigned m_stride = 0;
+     std::vector<std::unique_ptr<libcamera::Request>> m_requests;
+ 
+-    // Queue of finished requests with data, waiting for processing
++    // Only this queue crosses the libcamera and worker threads.
+     QQueue<libcamera::Request *> m_doneQueue;
++    QMutex m_doneMutex;
+ 
+     // Queue of finished requests that have been processed, and can be reused for new requests
+     QQueue<libcamera::Request *> m_freeQueue;
+ 
+-    // We require mutexes because the libcamera process lives on a different thread.
+-    // We also we don't want to clog up the libcamera thread with the processing.
+-    QMutex m_doneMutex;
+-    QMutex m_freeMutex;
+-
+     struct LensScan {
+         QRect window;
+         FocusSearch search;
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 481ed9d..3c6566f 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -81,8 +81,9 @@ PlasmaCameraManager::PlasmaCameraManager(QObject *parent)
+     m_videoFrameTimer.setTimerType(Qt::PreciseTimer);
+     connect(&m_videoFrameTimer, &QTimer::timeout, this, &PlasmaCameraManager::processVideoFrame);
+     connect(&m_orientationSensor, &QOrientationSensor::readingChanged, this, &PlasmaCameraManager::updateFromOrientationSensor);
+-
+-    m_orientationSensor.start();
++    // Photos and videos latch orientation on capture. A covered recording
++    // keeps its original metadata without polling the orientation sensor.
++    connect(this, &PlasmaCameraManager::trackOrientationChanged, &m_orientationSensor, &QSensor::setActive);
+ 
+     // Listen to audio inputs changing, and change audio device if needed
+     QMediaDevices *mediaDevices = new QMediaDevices(this);
+@@ -506,14 +507,12 @@ void PlasmaCameraManager::stopRecordingVideo()
+ 
+ int PlasmaCameraManager::captureImage()
+ {
+-    m_imageCaptureFileName.clear();
+     return captureImageInternal();
+ }
+ 
+ int PlasmaCameraManager::captureImageToFile(const QString &location)
+ {
+-    m_imageCaptureFileName = location;
+-    return captureImageInternal();
++    return captureImageInternal(false, location);
+ }
+ 
+ void PlasmaCameraManager::setReadyForCapture(const bool ready)
+@@ -615,9 +614,13 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+ void PlasmaCameraManager::setVideoSink(QVideoSink *videoSink)
+ {
+     if (m_videoSink != videoSink) {
++        // A covered viewfinder can outlive the old frame during a recording.
++        // Release only the display copy, keeping the encoder input intact.
++        const auto previous = m_videoSink;
+         m_videoSink = videoSink;
+         if (m_plasmaCamera) m_plasmaCamera->setDisplayFrames(videoSink != nullptr);
+-        if (!videoSink) m_displayFrame = {};
++        m_displayFrame = {};
++        if (previous) previous->setVideoFrame(QVideoFrame{});
+         Q_EMIT videoSinkChanged();
+     }
+ }
+@@ -1038,14 +1041,14 @@ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRot
+         m_documentScanner.preparePage(frame.transformed(transform));
+         return;
+     }
+-    saveStillImage(frame, true, transform);
++    saveStillImage(frame, true, transform, std::exchange(m_imageCaptureFileName, {}));
+ }
+ 
+-void PlasmaCameraManager::saveStillImage(const QImage &frame, bool writeExif, const QTransform &transform)
++void PlasmaCameraManager::saveStillImage(const QImage &frame, bool writeExif, const QTransform &transform, const QString &name)
+ {
+     const int id = m_imageCaptureNum;
+     const quint64 revision = m_recentRevision;
+-    const StillWrite job{frame, transform, QDateTime::currentDateTime(), m_imageCaptureFileName,
++    const StillWrite job{frame, transform, QDateTime::currentDateTime(), name,
+                          int(m_filenamePattern), int(m_outputPath), photoJpegQuality(), writeExif};
+     // Serialize filename selection and atomic writes. Leave one slot for a
+     // follow-up shot without allowing an unbounded queue of full sensor frames.
+@@ -1286,7 +1289,7 @@ void PlasmaCameraManager::updateFromOrientationSensor()
+         return;
+     }
+ 
+-    qInfo() << "Orientation sensor reported update:" << reading->orientation();
++    qCDebug(cameraPreviewLog) << "Orientation sensor reported update:" << reading->orientation();
+ 
+     switch (reading->orientation()) {
+     case QOrientationReading::Orientation::TopUp:
+@@ -1310,7 +1313,7 @@ void PlasmaCameraManager::updateFromOrientationSensor()
+     }
+ }
+ 
+-int PlasmaCameraManager::captureImageInternal(bool document)
++int PlasmaCameraManager::captureImageInternal(bool document, const QString &location)
+ {
+     const int newImageCaptureId = m_imageCaptureNum + 1;
+ 
+@@ -1324,9 +1327,12 @@ int PlasmaCameraManager::captureImageInternal(bool document)
+ 
+     m_captureDisplayRotation = m_displayRotation.value_or(static_cast<int>(m_orientationSensorDegrees));
+     m_imageCaptureNum = newImageCaptureId;
++    // A second tap rejected above must not rename the shot in flight.
++    m_imageCaptureFileName = location;
+     m_captureDocument = document;
+     if (!m_plasmaCamera->captureImage()) {
+         m_captureDocument = false;
++        m_imageCaptureFileName.clear();
+     }
+ 
+     return newImageCaptureId;
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index 16b9144..c737bbc 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -63,6 +63,7 @@ class PlasmaCameraManager : public QObject
+     Q_PROPERTY(PlasmaCamera *plasmaCamera READ plasmaCamera WRITE setPlasmaCamera NOTIFY plasmaCameraChanged)
+     Q_PROPERTY(QVideoSink *videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
+     Q_PROPERTY(QWindow *viewfinderWindow READ viewfinderWindow WRITE setViewfinderWindow NOTIFY viewfinderWindowChanged)
++    Q_PROPERTY(bool trackOrientation MEMBER m_trackOrientation NOTIFY trackOrientationChanged)
+     Q_PROPERTY(QMediaRecorder *recorder READ recorder WRITE setRecorder NOTIFY recorderChanged)
+     Q_PROPERTY(bool audioRecordingEnabled READ audioRecordingEnabled WRITE setAudioRecordingEnabled NOTIFY audioRecordingEnabledChanged)
+     Q_PROPERTY(QAudioInput *audioInput READ audioInput WRITE setAudioInput NOTIFY audioInputChanged)
+@@ -232,6 +233,7 @@ Q_SIGNALS:
+     void plasmaCameraChanged();
+     void videoSinkChanged();
+     void viewfinderWindowChanged();
++    void trackOrientationChanged(bool enabled);
+     void recorderChanged();
+     void audioInputChanged();
+     void microphoneLevelChanged();
+@@ -315,7 +317,7 @@ private:
+     void stopRecordingAudio();
+     QImage stabilizeVideoFrame(const QImage &image);
+     void rememberCapture(const QString &filename);
+-    void saveStillImage(const QImage &frame, bool writeExif, const QTransform &transform = {});
++    void saveStillImage(const QImage &frame, bool writeExif, const QTransform &transform = {}, const QString &name = {});
+     void resetMeasuredVideoFps();
+     void measureVideoFrame(qint64 timestamp);
+ 
+@@ -326,7 +328,7 @@ private:
+ 
+     void setAudioRecordingEnabledInternal(bool enabled);
+ 
+-    int captureImageInternal(bool document = false);
++    int captureImageInternal(bool document = false, const QString &location = {});
+ 
+     /*!
+      * The amount of degrees to rotate the final output frame by.
+@@ -342,9 +344,9 @@ private:
+     bool m_readyForCapture = false;
+ 
+     // saving to file
+-    FileFormat m_fileFormat;
+-    FilenamePattern m_filenamePattern;
+-    OutputPath m_outputPath;
++    FileFormat m_fileFormat = JPEG;
++    FilenamePattern m_filenamePattern = FilenameNumericSequential;
++    OutputPath m_outputPath = OutputPathDefault;
+     Quality m_quality = Quality::NormalQuality;
+     QList<FileFormat> m_supportedFileFormats;
+ 
+@@ -382,7 +384,7 @@ private:
+     bool m_recordingWithInset = false;
+     bool m_frameNormalFraming = false;
+     double m_frameAspectRatio = 0;
+-    QVideoSink *m_videoSink = nullptr;
++    QPointer<QVideoSink> m_videoSink;
+     QPointer<QWindow> m_viewfinderWindow;
+     QMetaObject::Connection m_screenChanged;
+ #ifdef HAVE_WAYLAND_OUTPUT_ORIENTATION
+@@ -412,6 +414,7 @@ private:
+     VideoCodec m_videoCodec = VideoCodec::H264;
+ 
+     // Device orientation for correct rotation
++    bool m_trackOrientation = false;
+     QOrientationSensor m_orientationSensor;
+     float m_orientationSensorDegrees = 0.0f;
+ 
+diff --git a/tests/conversion.cpp b/tests/conversion.cpp
+new file mode 100644
+index 0000000..144b39d
+--- /dev/null
++++ b/tests/conversion.cpp
+@@ -0,0 +1,136 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#include "plasmacamera/converter.h"
++#include "plasmacamera/image.h"
++
++#include <QBuffer>
++#include <QImage>
++#include <QTemporaryFile>
++#include <QTest>
++#include <libcamera/formats.h>
++
++namespace
++{
++struct Frame {
++    std::unique_ptr<Image> image;
++    std::vector<libcamera::FrameMetadata::Plane> metadata;
++
++    explicit Frame(std::initializer_list<QByteArray> contents)
++    {
++        QTemporaryFile file;
++        if (!file.open()) return;
++        const int fd = file.handle();
++        const libcamera::SharedFD shared(fd);
++        std::vector<libcamera::FrameBuffer::Plane> planes;
++        for (const auto &bytes : contents) {
++            const auto length = static_cast<unsigned int>(bytes.size());
++            planes.push_back({shared, static_cast<unsigned int>(file.pos()), length});
++            metadata.push_back({length});
++            if (file.write(bytes) != bytes.size()) return;
++        }
++        if (!file.flush()) return;
++        const libcamera::FrameBuffer buffer(planes);
++        image = Image::fromFrameBuffer(&buffer, Image::MapMode::ReadOnly);
++    }
++};
++}
++
++class ConversionTest : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void reuseOnlyExclusiveStorage()
++    {
++        Converter converter;
++        const Frame frame({QByteArray::fromHex("010203040506ffff0708090a0b0c")});
++        QVERIFY(frame.image);
++        QVERIFY(frame.image->data(1).empty());
++        const auto &image = *frame.image;
++        QVERIFY(image.data(1).empty());
++        QImage result;
++        QVERIFY(!converter.convert(&image, frame.metadata, &result));
++        QCOMPARE(converter.configure(libcamera::formats::BGR888, QSize(2, 2), 8, libcamera::ColorSpace::Srgb), 0);
++        QVERIFY(converter.convert(&image, frame.metadata, &result));
++        QCOMPARE(result.pixel(0, 0), qRgb(1, 2, 3));
++        QCOMPARE(result.pixel(1, 1), qRgb(10, 11, 12));
++        const auto *storage = result.constBits();
++        QVERIFY(converter.convert(&image, frame.metadata, &result));
++        QCOMPARE(result.constBits(), storage);
++        const QImage held = result;
++        QCOMPARE(converter.configure(libcamera::formats::RGB888, QSize(2, 2), 8, libcamera::ColorSpace::Srgb), 0);
++        QVERIFY(converter.convert(&image, frame.metadata, &result));
++        QVERIFY(result.constBits() != storage);
++        QCOMPARE(result.pixel(1, 1), qRgb(12, 11, 10));
++        QCOMPARE(held.pixel(1, 1), qRgb(10, 11, 12));
++    }
++
++    void planarAndInterleaved()
++    {
++        // Three visible columns in a four-byte stride, with no final padding.
++        const auto y = QByteArray::fromHex("10eb10ffeb10ebff10eb10");
++        const Frame uv({y, QByteArray::fromHex("80805af080808080")});
++        const Frame vu({y, QByteArray::fromHex("8080f05a80808080")});
++        const Frame planar({y, QByteArray::fromHex("805a8080"), QByteArray::fromHex("80f08080")});
++        const Frame reversed({y, QByteArray::fromHex("80f08080"), QByteArray::fromHex("805a8080")});
++        using namespace libcamera::formats;
++        const auto cases = {std::pair{NV12, &uv}, std::pair{NV21, &vu},
++                            std::pair{YUV420, &planar}, std::pair{YVU420, &reversed}};
++        Converter converter;
++        for (const auto &color : {libcamera::ColorSpace::Smpte170m, libcamera::ColorSpace::Rec709, libcamera::ColorSpace::Rec2020}) {
++            QImage reference;
++            for (const auto &[format, frame] : cases) {
++                QCOMPARE(converter.configure(format, QSize(3, 3), 4, color), 0);
++                QImage result;
++                QVERIFY(converter.convert(frame->image.get(), frame->metadata, &result));
++                QCOMPARE(result.pixel(0, 0), qRgb(0, 0, 0));
++                QCOMPARE(result.pixel(1, 0), qRgb(255, 255, 255));
++                QVERIFY(qRed(result.pixel(2, 0)) > qBlue(result.pixel(2, 0)));
++                if (reference.isNull()) reference = result;
++                QCOMPARE(result, reference);
++                auto partial = frame->metadata;
++                for (auto &plane : partial) {
++                    --plane.bytesused;
++                    QVERIFY(!converter.convert(frame->image.get(), partial, &result));
++                    ++plane.bytesused;
++                }
++                partial.pop_back();
++                QVERIFY(!converter.convert(frame->image.get(), partial, &result));
++            }
++        }
++    }
++
++    void packedPairs()
++    {
++        const Frame frame({QByteArray::fromHex("1080eb80")});
++        Converter converter;
++        QImage result;
++        for (const auto width : {1, 2}) {
++            QCOMPARE(converter.configure(libcamera::formats::YUYV, QSize(width, 1), 4, libcamera::ColorSpace::Rec709), 0);
++            QCOMPARE(converter.convert(frame.image.get(), frame.metadata, &result), width == 2);
++        }
++        QCOMPARE(result.pixel(0, 0), qRgb(0, 0, 0));
++        QCOMPARE(result.pixel(1, 0), qRgb(255, 255, 255));
++    }
++
++    void jpegSizeMatchesStream()
++    {
++        QImage photo(32, 24, QImage::Format_RGB32);
++        photo.fill(Qt::green);
++        QBuffer encoded;
++        QVERIFY(encoded.open(QIODevice::WriteOnly));
++        QVERIFY(photo.save(&encoded, "JPEG"));
++        Frame frame({encoded.data()});
++        QImage result;
++        Converter converter;
++        QCOMPARE(converter.configure(libcamera::formats::MJPEG, photo.size(), 0, libcamera::ColorSpace::Sycc), 0);
++        QVERIFY(converter.convert(frame.image.get(), frame.metadata, &result));
++        QCOMPARE(result.size(), photo.size());
++        ++frame.metadata.front().bytesused;
++        QVERIFY(!converter.convert(frame.image.get(), frame.metadata, &result));
++        --frame.metadata.front().bytesused;
++        QCOMPARE(converter.configure(libcamera::formats::MJPEG, photo.size().transposed(), 0, libcamera::ColorSpace::Sycc), 0);
++        QVERIFY(!converter.convert(frame.image.get(), frame.metadata, &result));
++    }
++};
++
++QTEST_GUILESS_MAIN(ConversionTest)
++#include "conversion.moc"
+diff --git a/tests/previewdelivery.cpp b/tests/previewdelivery.cpp
+index c5926ef..f17b8cf 100644
+--- a/tests/previewdelivery.cpp
++++ b/tests/previewdelivery.cpp
+@@ -2,17 +2,26 @@
+ #include "plasmacamera/previewbuffer.h"
+ #include "plasmacamera/previewmode.h"
+ #include "plasmacamera/previewqueue.h"
++#include "plasmacamera/path.h"
+ #include "plasmacamera/stillwriter.h"
+ 
+ #include <QCoreApplication>
+ #include <QDir>
++#include <QFile>
++#include <QSet>
+ #include <QTemporaryDir>
+ #include <QThreadPool>
++#include <QTimeZone>
+ #include <QtConcurrentRun>
++#include <algorithm>
++#include <exiv2/exiv2.hpp>
+ 
+ int main(int argc, char **argv)
+ {
++    QTemporaryDir home;
++    if (!home.isValid() || !qputenv("HOME", QFile::encodeName(home.path()))) return 23;
+     QCoreApplication app(argc, argv);
++    if (QDir::homePath() != home.path()) return 23;
+     preview::PhotoPreview mode;
+     const QSize fullSize(4200, 3120), smallSize(2096, 1560);
+     if (mode.canEnter(fullSize, true, true)) return 1;
+@@ -62,6 +71,11 @@ int main(int argc, char **argv)
+     QCoreApplication::sendPostedEvents(&app, QEvent::MetaCall);
+     if (delivered.last() != 241) return 4;
+     using namespace preview;
++    for (size_t total = 0; total <= 16; ++total) {
++        size_t held = 0;
++        while (held < total && canBorrow(total, held)) ++held;
++        if (canBorrow(total, held) || total - held != std::min<size_t>(3, total)) return 22;
++    }
+     auto storage = std::make_shared<QByteArray>(64, char(0x24));
+     const auto *data = reinterpret_cast<const uchar *>(storage->constData());
+     const QSize size(4, 2);
+@@ -117,6 +131,23 @@ int main(int argc, char **argv)
+     QCoreApplication::sendPostedEvents(&app, QEvent::MetaCall);
+     if (!received) return 20;
+ 
++    // Hiding the preview must neither discard nor merge recording frames,
++    // including those queued before the visibility change.
++    queue.setRecording(true);
++    int sequence = 0;
++    bool intact = true;
++    for (int i = 0; i < 10; ++i) {
++        queue.setDisplay(i == 0 || i == 9);
++        queue.post(&app, large, false, 0, false, [&, i](const QImage &photo, bool, double, const QImage &display, bool) {
++            const QSize expected = i == 0 || i == 9 ? QSize(2100, 1560) : QSize();
++            if (i != sequence++ || photo.constBits() != large.constBits()
++                || (expected.isEmpty() ? !display.isNull() : display.size() != expected)) intact = false;
++        });
++    }
++    QCoreApplication::sendPostedEvents(&app, QEvent::MetaCall);
++    if (sequence != 10 || !intact) return 21;
++    queue.setRecording(false);
++
+     QTemporaryDir directory;
+     const auto original = QDir::currentPath();
+     if (!directory.isValid() || !QDir::setCurrent(directory.path())) return 5;
+@@ -124,7 +155,8 @@ int main(int argc, char **argv)
+     frame.fill(Qt::green);
+     QTransform transform;
+     transform.rotate(90);
+-    StillWrite job{frame, transform, QDateTime::currentDateTime(), {}, 1, 1, 90, true};
++    const QDateTime captured(QDate(2026, 1, 2), QTime(3, 4, 5), QTimeZone::fromSecondsAheadOfUtc(-12600));
++    StillWrite job{frame, transform, captured, {}, 1, 1, 90, true};
+     QThreadPool pool;
+     pool.setMaxThreadCount(1);
+     auto a = QtConcurrent::run(&pool, [job] { return job.save(); });
+@@ -132,8 +164,59 @@ int main(int argc, char **argv)
+     pool.waitForDone();
+     const auto first = a.result();
+     const auto second = b.result();
+-    if (!QDir::setCurrent(original)) return 6;
+     if (!first.saved || !second.saved || first.path == second.path) return 7;
+     if (QImage(first.path).size() != QSize(48, 64) || QImage(second.path).size() != QSize(48, 64)) return 8;
++    const QDir dcim(home.filePath(QStringLiteral("DCIM")));
++    if (QFileInfo(first.path).absolutePath() != dcim.absolutePath()
++        || QFileInfo(second.path).absolutePath() != dcim.absolutePath()) return 24;
++    auto image = Exiv2::ImageFactory::open(first.path.toStdString());
++    if (!image) return 25;
++    image->readMetadata();
++    auto &tags = image->exifData();
++    if (tags["Exif.Photo.DateTimeOriginal"].toString() != "2026:01:02 03:04:05"
++        || tags["Exif.Photo.OffsetTimeOriginal"].toString() != "-03:30") return 25;
++
++    // Independent writers must publish distinct files, even when the
++    // timestamp and requested name are identical.
++    pool.setMaxThreadCount(4);
++    QSet<QString> paths{first.path, second.path};
++    QList<QFuture<StillWrite::Result>> simultaneous;
++    for (int i = 0; i < 12; ++i)
++        simultaneous.append(QtConcurrent::run(&pool, [job] { return job.save(); }));
++    pool.waitForDone();
++    for (const auto &pending : std::as_const(simultaneous)) {
++        const auto result = pending.result();
++        if (!result.saved || paths.contains(result.path) || QImage(result.path).size() != QSize(48, 64)) return 30;
++        paths.insert(result.path);
++    }
++
++    // Both JPEG and movie numbering must handle a large prior index.
++    QFile largeIndex(dcim.filePath(QStringLiteral("video_2147483647.mp4")));
++    if (!largeIndex.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return 26;
++    largeIndex.close();
++    if (generateFileName(dcim, QStringLiteral("video_"), QStringLiteral("mp4"))
++        != dcim.filePath(QStringLiteral("video_2147483648.mp4"))) return 26;
++    job.filenamePattern = 0;
++    job.requestedName = QStringLiteral("held");
++    const auto heldName = dcim.filePath(QStringLiteral("image_held.jpg"));
++    QFile originalPhoto(heldName);
++    if (!originalPhoto.open(QIODevice::WriteOnly | QIODevice::NewOnly) || originalPhoto.write("original") != 8) return 27;
++    originalPhoto.close();
++    const auto other = job.save();
++    if (!other.saved || other.path == heldName || QImage(other.path).isNull()
++        || !originalPhoto.open(QIODevice::ReadOnly) || originalPhoto.readAll() != "original") return 27;
++    const auto link = dcim.filePath(QStringLiteral("image_alias.jpg"));
++    if (!QFile::link(heldName, link)) return 31;
++    job.requestedName = QStringLiteral("alias");
++    const auto saved = job.save();
++    if (!saved.saved || saved.path == link || !QFileInfo(link).isSymLink() || QImage(saved.path).isNull()) return 31;
++    if (!dcim.mkdir(QStringLiteral("image_nested"))) return 28;
++    job.requestedName = QStringLiteral("nested/name");
++    if (job.save().saved) return 28;
++    job.requestedName.clear();
++    job.exif = false;
++    job.frame = {};
++    if (job.save().saved || !dcim.entryList(QDir::Files | QDir::Hidden).filter(QStringLiteral(".camera-")).empty()) return 29;
++    if (!QDir::setCurrent(original)) return 6;
+     return 0;
+ }
