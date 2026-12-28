@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+#[cfg(feature = "backend")]
+pub mod peak;
+
 use crate::process;
 use std::path::Path;
 use std::process::Command;

@@ -23,6 +23,46 @@ Use `ukectl projection receive ID` to select a trusted source. Visibility
 alone never accepts a connection. An existing Wi-Fi Display advertisement
 takes precedence.
 
+## External displays, video and wireless connections
+
+Run these commands in the tablet's desktop session. Each command also
+accepts `--help`.
+
+- `ukectl display external list` lists compatible modes on enabled, directly
+  connected DisplayPort outputs. For example,
+  `ukectl display external DP-1 3840x2160@100` requests a listed mode.
+  Use `2560x1440@240` for a compatible gaming display. Press Enter within
+  15 seconds to keep the change. On timeout Control checks that the same
+  monitor still has the requested mode before restoring its previous mode.
+- `ukectl video iris-240 input.nv12 clip.mkv hevc` encodes tightly packed
+  1920×1080 NV12 frames using Iris. Select `h264` for AVC. Supply 240 frames
+  for each second of playback. The input occupies 746,496,000 bytes per
+  second. Encoding speed depends on storage and available hardware capacity.
+  Control publishes the new file only after checking the number of access
+  units and the negotiated output format.
+- `ukectl wifi peak wlan0` reports the current link. Substitute the station
+  interface name. With a 160 MHz channel, `sudo ukectl wifi peak wlan0 trial`
+  requests a temporary pause in power saving and samples the connection
+  for 20 seconds. Run a transfer on your own LAN during the trial. The
+  command restores the previous power setting on completion or interruption.
+- `ukectl audio share list` lists attached Bluetooth audio outputs. Pass two
+  or more of the displayed serials to `ukectl audio share`, for example
+  `ukectl audio share 42 57`. Select **Uke Share** as the output of the
+  intended player. Press Ctrl+C to remove the shared output. Run the list
+  command again after reconnecting a receiver. This uses Fedora PipeWire
+  and its combine-stream module. Receiver buffers may still differ.
+- For receivers that support LE Audio broadcast, `ukectl audio share
+  broadcast-config private.conf` writes a private WirePlumber fragment.
+  It contains the broadcast code. Keep the file private and share the
+  code only with intended receivers. This requires ISO broadcast support
+  in the controller, BlueZ, PipeWire and LC3. Check existing Bluetooth roles
+  before using the fragment in `~/.config/wireplumber/wireplumber.conf.d/`.
+  At the next login, verify the broadcast output before routing an app to
+  it. Remove the fragment and log in again to revert. Generating the file
+  does not change a session or start a broadcast.
+
+## Software channels
+
 Use `ukectl channel status` to inspect enabled repositories. Channel commands
 accept `stable` and `dev`. Existing unstable selections resolve to Dev.
 Testing retirement requires the signed migration package. Do not change

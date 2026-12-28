@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+pub mod high_rate;
+
 use crate::{media_output::Recording, media_screen::ScreenSession, media_signals::Signals, state};
 use gstreamer as gst;
 use gst::prelude::*;
