@@ -11,8 +11,8 @@
 # Zmicier, 2022.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: be\n"
 "Language: be\n"
@@ -31,3 +31,129 @@ msgstr "Абнаўленне"
 
 msgid "Error"
 msgstr "Памылка"
+
+msgid "Shutting down"
+msgstr "Выключэнне сістэмы"
+
+msgid "Restarting"
+msgstr "Перазагрузка сістэмы"
+
+msgid "Upgrading Fedora"
+msgstr "Абнаўленне Fedora"
+
+msgid "Updating firmware"
+msgstr "Абнаўленне пратаколаў"
+
+msgid "Resetting the system"
+msgstr "Скіданне сістэмы"
+
+msgid "Installing updates"
+msgstr "Устаноўка абнаўленняў"
+
+msgid "Preparing first start"
+msgstr "Падрыхтоўка да першага запуску"
+
+msgid "Checking the file system"
+msgstr "Праверка файлавай сістэмы"
+
+msgid "Waiting for a service"
+msgstr "Чаканне сістэмнага сервісу"
+
+msgid "Entering maintenance mode"
+msgstr "Рэжым абслугоўвання"
+
+msgid "Preparing the login screen"
+msgstr "Падрыхтоўка экрана ўваходу"
+
+msgid "Restarting to install updates"
+msgstr "Перазагрузка для ўстаноўкі абнаўленняў"
+
+msgid "Preparing the new kernel"
+msgstr "Падрыхтоўка новага ядра"
+
+msgid "Writing the new boot image"
+msgstr "Запіс новага загрузнага вобраза"
+
+msgid "Verifying the boot image"
+msgstr "Праверка загружанага вобраза"
+
+msgid "Starting the new kernel"
+msgstr "Запуск новага ядра"
+
+msgid "Starting the previous version"
+msgstr "Запуск папярэдняй версіі"
+
+msgid "Update complete"
+msgstr "Абнавіць завершана"
+
+msgid "Update failed"
+msgstr "Памылка абнаўлення"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Пакеты абноўленыя. Памылка падрыхтоўкі ядра."
+
+msgid "Update result unavailable"
+msgstr "Абнавіць вынік недаступны"
+
+msgid "Restarting into recovery"
+msgstr "Перазагрузка ў рэжыме аднаўлення"
+
+msgid "Restarting into Fastboot"
+msgstr "Перазагрузка сістэмы · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Перазагрузка сістэмы · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Разблакаваць дыск"
+
+msgid "Use the built-in screen"
+msgstr "Выкарыстоўваць убудаваны экран"
+
+msgid "A service failed to start"
+msgstr "Немагчыма запусціць сервіс"
+
+msgid "Waiting for the update result"
+msgstr "Чаканне выніку абнаўлення"
+
+msgid "Keep power connected"
+msgstr "Пакінуць зарадку падлучаную"
+
+msgid "Do not switch off your device"
+msgstr "Не выключаць прыладу"
+
+msgid "Target slot"
+msgstr "Прызначаны загрузны слот"
+
+msgid "Slot"
+msgstr "Загрузны слот"
+
+msgid "Battery"
+msgstr "Батарэя"
+
+msgid "Fast charging"
+msgstr "Хуткае зарадка батарэі"
+
+msgid "Charging"
+msgstr "Зарадка батарэі"
+
+msgid "Fully charged"
+msgstr "Батарэя поўна зараджаная"
+
+msgid "Low battery"
+msgstr "Нізкі ўзровень батарэі"
+
+msgid "Running on battery"
+msgstr "Выкарыстанне сілкавання ад батарэі"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Выключэнне для прадухілення перагрэву"
+
+msgid "About {n} min remaining"
+msgstr "Засталося каля {n} хвілін"
+
+msgid "Less than a minute remaining"
+msgstr "Засталося менш за хвіліну"

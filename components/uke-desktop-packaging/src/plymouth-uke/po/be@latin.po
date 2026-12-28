@@ -4,8 +4,8 @@
 # Ihar Hrachyshka, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: be@latin\n"
 "Language: be@latin\n"
@@ -24,3 +24,129 @@ msgstr "Abnaŭleńnie"
 
 msgid "Error"
 msgstr "Pamyłka"
+
+msgid "Shutting down"
+msgstr "Vyklučennie sistemy"
+
+msgid "Restarting"
+msgstr "Pierazahruzka sistemy"
+
+msgid "Upgrading Fedora"
+msgstr "Abnaŭlennie Fedora"
+
+msgid "Updating firmware"
+msgstr "Abnaŭlennie pratakołaŭ"
+
+msgid "Resetting the system"
+msgstr "Skidannie sistemy"
+
+msgid "Installing updates"
+msgstr "Ustanoŭka abnaŭlenniaŭ"
+
+msgid "Preparing first start"
+msgstr "Padrychtoŭka da pieršaha zapusku"
+
+msgid "Checking the file system"
+msgstr "Pravierka fajłavaj sistemy"
+
+msgid "Waiting for a service"
+msgstr "Čakannie sistemnaha siervisu"
+
+msgid "Entering maintenance mode"
+msgstr "Režym absłuhoŭvannia"
+
+msgid "Preparing the login screen"
+msgstr "Padrychtoŭka ekrana ŭvachodu"
+
+msgid "Restarting to install updates"
+msgstr "Pierazahruzka dla ŭstanoŭki abnaŭlenniaŭ"
+
+msgid "Preparing the new kernel"
+msgstr "Padrychtoŭka novaha jadra"
+
+msgid "Writing the new boot image"
+msgstr "Zapis novaha zahruznaha vobraza"
+
+msgid "Verifying the boot image"
+msgstr "Pravierka zahružanaha vobraza"
+
+msgid "Starting the new kernel"
+msgstr "Zapusk novaha jadra"
+
+msgid "Starting the previous version"
+msgstr "Zapusk papiaredniaj viersii"
+
+msgid "Update complete"
+msgstr "Abnavić zavieršana"
+
+msgid "Update failed"
+msgstr "Pamyłka abnaŭlennia"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakiety abnoŭlenyja. Pamyłka padrychtoŭki jadra."
+
+msgid "Update result unavailable"
+msgstr "Abnavić vynik niedastupny"
+
+msgid "Restarting into recovery"
+msgstr "Pierazahruzka ŭ režymie adnaŭlennia"
+
+msgid "Restarting into Fastboot"
+msgstr "Pierazahruzka sistemy · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Pierazahruzka sistemy · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Razbłakavać dysk"
+
+msgid "Use the built-in screen"
+msgstr "Vykarystoŭvać ubudavany ekran"
+
+msgid "A service failed to start"
+msgstr "Niemahčyma zapuscić siervis"
+
+msgid "Waiting for the update result"
+msgstr "Čakannie vyniku abnaŭlennia"
+
+msgid "Keep power connected"
+msgstr "Pakinuć zaradku padłučanuju"
+
+msgid "Do not switch off your device"
+msgstr "Nie vyklučać pryładu"
+
+msgid "Target slot"
+msgstr "Pryznačany zahruzny słot"
+
+msgid "Slot"
+msgstr "Zahruzny słot"
+
+msgid "Battery"
+msgstr "Batareja"
+
+msgid "Fast charging"
+msgstr "Chutkaje zaradka batarei"
+
+msgid "Charging"
+msgstr "Zaradka batarei"
+
+msgid "Fully charged"
+msgstr "Batareja poŭna zaradžanaja"
+
+msgid "Low battery"
+msgstr "Nizki ŭzrovień batarei"
+
+msgid "Running on battery"
+msgstr "Vykarystannie siłkavannia ad batarei"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Vyklučennie dla praduchilennia pierahrevu"
+
+msgid "About {n} min remaining"
+msgstr "Zastałosia kala {n} chvilin"
+
+msgid "Less than a minute remaining"
+msgstr "Zastałosia mienš za chvilinu"

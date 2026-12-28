@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .PHONY: validate srpm theme-sources track-stable track-rawhide
 PACKAGE ?= plymouth-uke
 outdir ?= $(CURDIR)/build/srpm/$(PACKAGE)
-theme_version := $(shell sed -n 's/^Version: //p' packaging/plymouth-uke/plymouth-uke.spec)
+theme_version := 1.4.2
 validate:
 	jq -e '.device == "uke" and .hardware_tested == false and .python_target_payload == false' manifests/component.json >/dev/null
 	jq -e '(.commit|test("^[a-f0-9]{40}$$")) and (.sha256|test("^[a-f0-9]{64}$$")) and (.version|test("^[0-9]+[.][0-9]+$$")) and .hardware_specific==false and .hardware_tested==false' manifests/material-decoration.json >/dev/null
@@ -16,7 +16,7 @@ validate:
 	bash -n src/native-runtime/prepare-source.sh
 	bash -n tests/adreno732-ubwc-hint.sh
 srpm: validate
-	case '$(PACKAGE)' in material-decoration|plymouth-uke|libaccounts-glib|mesa|upower|iio-sensor-proxy|accountsservice) ;; *) echo 'Unsupported or withdrawn package' >&2; exit 1;; esac
+	case '$(PACKAGE)' in plymouth-uke) echo 'Use the integrated uke-core-meta splash-srpm target' >&2; exit 2;; material-decoration|libaccounts-glib|mesa|upower|iio-sensor-proxy|accountsservice) ;; *) echo 'Unsupported or withdrawn package' >&2; exit 1;; esac
 	top="$$(realpath -m "$(outdir)/rpmbuild")"
 	mkdir -p "$$top"/{BUILD,BUILDROOT,RPMS,SRPMS,SOURCES,SPECS}
 	if jq -e --arg name '$(PACKAGE)' 'any(.packages[]; .name==$$name)' manifests/native-runtime.json >/dev/null; then
@@ -46,8 +46,8 @@ srpm: validate
 	install -m644 "$$top/SRPMS/"*.src.rpm "$(outdir)/"
 theme-sources:
 	mkdir -p "$(outdir)"
-	tar --sort=name --mtime=@1796162400 --owner=0 --group=0 --numeric-owner -cJf "$(outdir)/uke-plymonth-$(theme_version).tar.xz" \
-		--transform 's,^,uke-plymonth-$(theme_version)/,' LICENSE README.md src/plymouth-uke tests/plymouth-physical.cpp
+	tar --exclude=*.o --exclude=*.so --sort=name --mtime=@1796162400 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' -cJf "$(outdir)/uke-plymonth-$(theme_version).tar.xz" \
+		--transform 's,^,uke-plymonth-$(theme_version)/,' LICENSE README.md src/plymouth-uke tests/plymouth-offline.sh
 track-rawhide:
 	bash ../../packaging/families/host/track-rawhide.sh
 track-stable:

@@ -8,8 +8,8 @@
 # Sandeep Shedmake, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: mr\n"
 "Language: mr\n"
@@ -28,3 +28,129 @@ msgstr "अद्ययावत करत आहे"
 
 msgid "Error"
 msgstr "त्रुटी"
+
+msgid "Shutting down"
+msgstr "प्रणाली बंद करत आहे"
+
+msgid "Restarting"
+msgstr "प्रणाली पुन्हा सुरू करत आहे"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora अद्ययावत करत आहे"
+
+msgid "Updating firmware"
+msgstr "फर्मवेअर अद्ययावत करत आहे"
+
+msgid "Resetting the system"
+msgstr "प्रणाली पुन्हस्थापन करत आहे"
+
+msgid "Installing updates"
+msgstr "अद्ययावत प्रतिष्ठापीत करत आहे"
+
+msgid "Preparing first start"
+msgstr "प्रथम प्रारंभ करीता तयारी करीत आहे"
+
+msgid "Checking the file system"
+msgstr "फाइल प्रणाली तपासत आहे"
+
+msgid "Waiting for a service"
+msgstr "प्रणाली सेवा करीता वाट पहात आहे"
+
+msgid "Entering maintenance mode"
+msgstr "देखभाल पद्धतीत प्रवेश करीत आहे"
+
+msgid "Preparing the login screen"
+msgstr "दाखलन पडदा तयार करीत आहे"
+
+msgid "Restarting to install updates"
+msgstr "अद्ययावत प्रतिष्ठापीत करण्याकरीता पुन्हा सुरू करत आहे"
+
+msgid "Preparing the new kernel"
+msgstr "नविन कर्नेल तयार करत आहे"
+
+msgid "Writing the new boot image"
+msgstr "नविन बूट प्रतिमा लिहित आहे"
+
+msgid "Verifying the boot image"
+msgstr "बूट प्रतिमा तपासत आहे"
+
+msgid "Starting the new kernel"
+msgstr "नविन कर्नेल सुरू करत आहे"
+
+msgid "Starting the previous version"
+msgstr "मागील आवृत्ती सुरू करत आहे"
+
+msgid "Update complete"
+msgstr "अद्ययावत पूर्ण झाले"
+
+msgid "Update failed"
+msgstr "अद्ययावत अपयशी"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "पॅकेजेस अद्ययावत केले. कर्नेल तयार करणे अपयशी."
+
+msgid "Update result unavailable"
+msgstr "अद्ययावत परिणाम उपलब्ध नाही"
+
+msgid "Restarting into recovery"
+msgstr "रिकव्हरी मोड अंतर्गत पुन्हा सुरू करत आहे"
+
+msgid "Restarting into Fastboot"
+msgstr "प्रणाली पुन्हा सुरू करत आहे · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "प्रणाली पुन्हा सुरू करत आहे · fastbootd"
+
+msgid "Unlock disk"
+msgstr "डिस्कचे कुलूप उघडा"
+
+msgid "Use the built-in screen"
+msgstr "अंतर्भूतीत पडदाचा वापर करा"
+
+msgid "A service failed to start"
+msgstr "सेवा प्रारंभ करू शकले नाही"
+
+msgid "Waiting for the update result"
+msgstr "अद्ययावत परिणाम करीता वाट पहात आहे"
+
+msgid "Keep power connected"
+msgstr "चार्जर जोडलेले ठेवा"
+
+msgid "Do not switch off your device"
+msgstr "साधन बंद करू नका"
+
+msgid "Target slot"
+msgstr "लक्ष्य बूट स्लॉट"
+
+msgid "Slot"
+msgstr "बूट स्लॉट"
+
+msgid "Battery"
+msgstr "बॅटरी"
+
+msgid "Fast charging"
+msgstr "जलद चार्जिंग"
+
+msgid "Charging"
+msgstr "बॅटरी चार्ज करत आहे"
+
+msgid "Fully charged"
+msgstr "बॅटरी पूर्णपणे चार्ज झाली आहे"
+
+msgid "Low battery"
+msgstr "बॅटरी कमी आहे"
+
+msgid "Running on battery"
+msgstr "बॅटरी पावर वापरत आहे"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "अतिउष्णता टाळण्याकरीता बंद करत आहे"
+
+msgid "About {n} min remaining"
+msgstr "सुमारे {n} मिनिट शिल्लक आहे"
+
+msgid "Less than a minute remaining"
+msgstr "एक मिनिटपेक्षा कमी शिल्लक आहे"

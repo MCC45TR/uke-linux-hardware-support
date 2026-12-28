@@ -4,8 +4,8 @@
 # Thierry Vignaud, 2004-2005
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: br\n"
 "Language: br\n"
@@ -24,3 +24,129 @@ msgstr "Hizivaat"
 
 msgid "Error"
 msgstr "Fazi"
+
+msgid "Shutting down"
+msgstr "Emaon o lazhañ ar reizhiad"
+
+msgid "Restarting"
+msgstr "O adloc'hañ ar reizhiad"
+
+msgid "Upgrading Fedora"
+msgstr "Hizivadur Fedora"
+
+msgid "Updating firmware"
+msgstr "Oc'h hizivaat ar firmware"
+
+msgid "Resetting the system"
+msgstr "Adkoradur ar reizhiad"
+
+msgid "Installing updates"
+msgstr "Oc'h staliañ an hizivadenn"
+
+msgid "Preparing first start"
+msgstr "Emaon o prientiñ al loc'hañ kentañ"
+
+msgid "Checking the file system"
+msgstr "Emaon o gwiriañ ar reizhiad restroù"
+
+msgid "Waiting for a service"
+msgstr "Emaon o c' hortoz ur servij reizhiad"
+
+msgid "Entering maintenance mode"
+msgstr "Emaon o tigeriñ ar mod ratreañ"
+
+msgid "Preparing the login screen"
+msgstr "Emaon o prientiñ ar skramm ereañ"
+
+msgid "Restarting to install updates"
+msgstr "Oc'h adloc'hañ evit staliañ ar bremanoù"
+
+msgid "Preparing the new kernel"
+msgstr "Emaon o prientiñ ar c'harnel nevez"
+
+msgid "Writing the new boot image"
+msgstr "Skrivañ ul lunienn luskañ nevez"
+
+msgid "Verifying the boot image"
+msgstr "Emaon o gwiriañ al lunienn luskañ"
+
+msgid "Starting the new kernel"
+msgstr "Emaon o loc'hañ ar c'harnel nevez"
+
+msgid "Starting the previous version"
+msgstr "Emaon o loc'hañ an handelv diaraok"
+
+msgid "Update complete"
+msgstr "Hizivaat echu"
+
+msgid "Update failed"
+msgstr "C'hwitadenn war hizivaat"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Hizivaet eo bet ar pakadoù. C'hwitadenn war deraouiñ ar galon."
+
+msgid "Update result unavailable"
+msgstr "N'eo ket hegerz an disoc'h"
+
+msgid "Restarting into recovery"
+msgstr "Oc'h adloc'hañ er mod assevel"
+
+msgid "Restarting into Fastboot"
+msgstr "Adloc'hañ e mod Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Adloc'hañ e mod fastbootd"
+
+msgid "Unlock disk"
+msgstr "Dibrennañ ar gantennad"
+
+msgid "Use the built-in screen"
+msgstr "Implij ar skramm enframmet"
+
+msgid "A service failed to start"
+msgstr "N' hellan ket loc' hañ ur servij"
+
+msgid "Waiting for the update result"
+msgstr "Emaon o c'hortoz disoc'h an hizivadur"
+
+msgid "Keep power connected"
+msgstr "Mirout ar c'harger kevreet"
+
+msgid "Do not switch off your device"
+msgstr "Na lazh ket an drobarzhell"
+
+msgid "Target slot"
+msgstr "Lugell luskañ dehaezadur"
+
+msgid "Slot"
+msgstr "Lugell luskañ"
+
+msgid "Battery"
+msgstr "Baterienn"
+
+msgid "Fast charging"
+msgstr "Kargañ buan ar batre"
+
+msgid "Charging"
+msgstr "Kargañ ar batre"
+
+msgid "Fully charged"
+msgstr "Karget a-bezh eo ar batre"
+
+msgid "Low battery"
+msgstr "Batterienn izel"
+
+msgid "Running on battery"
+msgstr "Arverañ energiezh ar batre"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Emaon o lazhañ evit herzel ouzh ar raglavar"
+
+msgid "About {n} min remaining"
+msgstr "War-dro {n} munutenn a chom"
+
+msgid "Less than a minute remaining"
+msgstr "Hiroc'h eget ur munudenn a chom"

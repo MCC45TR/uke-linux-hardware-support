@@ -18,8 +18,8 @@
 # Tamas Szanto, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: hu\n"
 "Language: hu\n"
@@ -38,3 +38,129 @@ msgstr "Frissítés"
 
 msgid "Error"
 msgstr "Hiba"
+
+msgid "Shutting down"
+msgstr "A rendszer leállítása"
+
+msgid "Restarting"
+msgstr "A rendszer újraindítása"
+
+msgid "Upgrading Fedora"
+msgstr "A Fedora frissítése"
+
+msgid "Updating firmware"
+msgstr "A firmware frissítése"
+
+msgid "Resetting the system"
+msgstr "A rendszer visszaállítása"
+
+msgid "Installing updates"
+msgstr "A frissítések telepítése"
+
+msgid "Preparing first start"
+msgstr "Az első indítás előkészítése"
+
+msgid "Checking the file system"
+msgstr "A fájlrendszer ellenőrzése"
+
+msgid "Waiting for a service"
+msgstr "Várakozás a rendszerszolgáltatásra"
+
+msgid "Entering maintenance mode"
+msgstr "Karbantartási módba lépés"
+
+msgid "Preparing the login screen"
+msgstr "A bejelentkezési képernyő előkészítése"
+
+msgid "Restarting to install updates"
+msgstr "Újraindítás a frissítések telepítéséhez"
+
+msgid "Preparing the new kernel"
+msgstr "Az új rendszermag előkészítése"
+
+msgid "Writing the new boot image"
+msgstr "Az új rendszerindító kép írása"
+
+msgid "Verifying the boot image"
+msgstr "A rendszerindító lemezkép ellenőrzése"
+
+msgid "Starting the new kernel"
+msgstr "Az új kernel indítása"
+
+msgid "Starting the previous version"
+msgstr "Az előző verzió indítása"
+
+msgid "Update complete"
+msgstr "A frissítés befejeződött"
+
+msgid "Update failed"
+msgstr "A frissítés nem sikerült"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Csomagok frissítése. A kernel előkészítése sikertelen."
+
+msgid "Update result unavailable"
+msgstr "Frissítési eredmény nem érhető el"
+
+msgid "Restarting into recovery"
+msgstr "Újraindítás helyreállítási módban"
+
+msgid "Restarting into Fastboot"
+msgstr "Újraindítás Fastboot módban"
+
+msgid "Restarting into fastbootd"
+msgstr "Újraindítás fastbootd módban"
+
+msgid "Unlock disk"
+msgstr "Lemez zárolásának feloldása"
+
+msgid "Use the built-in screen"
+msgstr "A beépített képernyő használata"
+
+msgid "A service failed to start"
+msgstr "A szolgáltatás nem indult el"
+
+msgid "Waiting for the update result"
+msgstr "Várakozás a frissítés eredményére"
+
+msgid "Keep power connected"
+msgstr "Tartsa csatlakoztatva a töltőt"
+
+msgid "Do not switch off your device"
+msgstr "Ne kapcsolja ki a készüléket"
+
+msgid "Target slot"
+msgstr "Cél boot slot"
+
+msgid "Slot"
+msgstr "A rendszerindító nyílás"
+
+msgid "Battery"
+msgstr "Akkumulátor"
+
+msgid "Fast charging"
+msgstr "Gyors akkumulátortöltés"
+
+msgid "Charging"
+msgstr "Az akkumulátor töltése"
+
+msgid "Fully charged"
+msgstr "Teljesen feltöltött akkumulátor"
+
+msgid "Low battery"
+msgstr "Alacsony akkumulátor töltöttség"
+
+msgid "Running on battery"
+msgstr "Akkumulátortöltés használata"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Leállítás a túlmelegedés megakadályozása érdekében"
+
+msgid "About {n} min remaining"
+msgstr "Körülbelül {n} perc maradt"
+
+msgid "Less than a minute remaining"
+msgstr "Kevesebb mint egy perc van hátra"

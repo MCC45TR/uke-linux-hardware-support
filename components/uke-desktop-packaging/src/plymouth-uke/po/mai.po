@@ -7,8 +7,8 @@
 # Sangeeta Kumari, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: mai\n"
 "Language: mai\n"
@@ -27,3 +27,129 @@ msgstr "अद्यतन कए रहल अछि"
 
 msgid "Error"
 msgstr "त्रुटि"
+
+msgid "Shutting down"
+msgstr "सिस्टम बंद कर रहल हई"
+
+msgid "Restarting"
+msgstr "सिस्टम फिर से शुरू कर रहल हई"
+
+msgid "Upgrading Fedora"
+msgstr "फेडोरा अपग्रेड कर रहल ह"
+
+msgid "Updating firmware"
+msgstr "फर्मवेयर के अद्यतन कर रहल हई"
+
+msgid "Resetting the system"
+msgstr "सिस्टम रीसेट कर रहल ह"
+
+msgid "Installing updates"
+msgstr "अद्यतन संस्थापित कर रहल ह"
+
+msgid "Preparing first start"
+msgstr "पहिला प्रारंभ के तैयार कर रहल हई"
+
+msgid "Checking the file system"
+msgstr "फ़ाइल सिस्टम के जाँच कर रहल हई"
+
+msgid "Waiting for a service"
+msgstr "प्रणाली सेवा के लेल प्रतीक्षारत"
+
+msgid "Entering maintenance mode"
+msgstr "रखरखाव मोड में प्रवेश कर रहल ह"
+
+msgid "Preparing the login screen"
+msgstr "लॉगइन स्क्रीन तैयार कर रहल ह"
+
+msgid "Restarting to install updates"
+msgstr "अद्यतन स्थापित करे के लेल फिर से शुरू कर रहल हई"
+
+msgid "Preparing the new kernel"
+msgstr "नया कर्नेल तैयार करल जा रहल ह"
+
+msgid "Writing the new boot image"
+msgstr "नया बूट इमेज लिखत हई"
+
+msgid "Verifying the boot image"
+msgstr "बूट इमेज सत्यापित करल जा रहल ह"
+
+msgid "Starting the new kernel"
+msgstr "नया कर्नेल प्रारंभ कर रहल हई"
+
+msgid "Starting the previous version"
+msgstr "पिछला संस्करण प्रारंभ कर रहल हई"
+
+msgid "Update complete"
+msgstr "अद्यतन पूर्ण"
+
+msgid "Update failed"
+msgstr "अद्यतन असफल"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "पैकेज अद्यतन. कर्नेल तैयार करे में विफल."
+
+msgid "Update result unavailable"
+msgstr "अद्यतन परिणाम उपलब्ध ना हई"
+
+msgid "Restarting into recovery"
+msgstr "रिकवरी मोड में फिर से प्रारंभ कर रहल हई"
+
+msgid "Restarting into Fastboot"
+msgstr "सिस्टम फिर से शुरू कर रहल हई · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "सिस्टम फिर से शुरू कर रहल हई · fastbootd"
+
+msgid "Unlock disk"
+msgstr "डिस्क के ताला खोलि"
+
+msgid "Use the built-in screen"
+msgstr "अंतर्निर्मित स्क्रीन के उपयोग करें"
+
+msgid "A service failed to start"
+msgstr "एक सेवा प्रारंभ करे में विफल"
+
+msgid "Waiting for the update result"
+msgstr "अद्यतन परिणाम के प्रतीक्षारत"
+
+msgid "Keep power connected"
+msgstr "चार्जर के जुड़ल रखे के चाही"
+
+msgid "Do not switch off your device"
+msgstr "आपन डिवाइस के बंद ना करई"
+
+msgid "Target slot"
+msgstr "लक्ष्य बूट स्लॉट"
+
+msgid "Slot"
+msgstr "बूट स्लॉट"
+
+msgid "Battery"
+msgstr "बैटरी"
+
+msgid "Fast charging"
+msgstr "तेज बैटरी चार्जिंग"
+
+msgid "Charging"
+msgstr "बैटरी चार्जिंग"
+
+msgid "Fully charged"
+msgstr "बैटरी पूरा तरह से चार्ज हो गेल हई"
+
+msgid "Low battery"
+msgstr "कम बैटरी"
+
+msgid "Running on battery"
+msgstr "बैटरी पावर के उपयोग कर रहल ह"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "अतिताप रोके के लेल बंद कर रहल हई"
+
+msgid "About {n} min remaining"
+msgstr "लगभग {n} मिनट बाकी हई"
+
+msgid "Less than a minute remaining"
+msgstr "एक मिनट से कम बाकी हई"

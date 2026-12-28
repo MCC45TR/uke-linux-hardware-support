@@ -8,8 +8,8 @@
 # Ravishankar Shrivastava, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: hne\n"
 "Language: hne\n"
@@ -28,3 +28,129 @@ msgstr "अपडेट करत हे"
 
 msgid "Error"
 msgstr "गलती"
+
+msgid "Shutting down"
+msgstr "सिस्टम ल बंद कर रहा हवय"
+
+msgid "Restarting"
+msgstr "सिस्टम ल फिर ले शुरू करत हवय"
+
+msgid "Upgrading Fedora"
+msgstr "फेडोरा अपग्रेड करत हवय"
+
+msgid "Updating firmware"
+msgstr "फर्मवेयर ल अद्यतन करत हवय"
+
+msgid "Resetting the system"
+msgstr "सिस्टम ल रीसेट करत हवय"
+
+msgid "Installing updates"
+msgstr "अद्यतन स्थापित करत हवय"
+
+msgid "Preparing first start"
+msgstr "पहीली स्टार्टअप तैयार करत हवय"
+
+msgid "Checking the file system"
+msgstr "फ़ाइल सिस्टम ल जांच करत हवय"
+
+msgid "Waiting for a service"
+msgstr "सिस्टम सेवा बर प्रतीक्षा करत हवय"
+
+msgid "Entering maintenance mode"
+msgstr "रखरखाव मोड म प्रवेश करत हवय"
+
+msgid "Preparing the login screen"
+msgstr "लॉगइन स्क्रीन तैयार करत हवय"
+
+msgid "Restarting to install updates"
+msgstr "अद्यतन ल स्थापित करे बर फिर ले शुरू करत हवय"
+
+msgid "Preparing the new kernel"
+msgstr "नवा कर्नेल तैयार कर रहा हवय"
+
+msgid "Writing the new boot image"
+msgstr "नवा बूट छवि लिखत हवय"
+
+msgid "Verifying the boot image"
+msgstr "बूट छवि ल सत्यापित करत हवय"
+
+msgid "Starting the new kernel"
+msgstr "नवा कर्नेल ल शुरू करत हवय"
+
+msgid "Starting the previous version"
+msgstr "पिछली संस्करण ल शुरू करत हवय"
+
+msgid "Update complete"
+msgstr "अद्यतन पूरा होइस"
+
+msgid "Update failed"
+msgstr "अद्यतन असफल"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "पैकेज अद्यतन। कर्नेल तैयारी विफल।"
+
+msgid "Update result unavailable"
+msgstr "अद्यतन परिणाम उपलब्ध नी हवय"
+
+msgid "Restarting into recovery"
+msgstr "पुनर्प्राप्ति मोड म फिर ले शुरू करत हवय"
+
+msgid "Restarting into Fastboot"
+msgstr "सिस्टम ल फिर ले शुरू करत हवय · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "सिस्टम ल फिर ले शुरू करत हवय · fastbootd"
+
+msgid "Unlock disk"
+msgstr "डिस्क अनलॉक"
+
+msgid "Use the built-in screen"
+msgstr "अंतर्निर्मित स्क्रीन का उपयोग करे"
+
+msgid "A service failed to start"
+msgstr "एक सेवा शुरू करे म विफल रहिस"
+
+msgid "Waiting for the update result"
+msgstr "अद्यतन परिणाम बर प्रतीक्षा करत हवय"
+
+msgid "Keep power connected"
+msgstr "चार्जर ल जुड़ा होइस रखें"
+
+msgid "Do not switch off your device"
+msgstr "अपन डिवाइस ल बंद नी करे"
+
+msgid "Target slot"
+msgstr "लक्ष्य बूट स्लॉट"
+
+msgid "Slot"
+msgstr "बूट स्लॉट"
+
+msgid "Battery"
+msgstr "बैटरी"
+
+msgid "Fast charging"
+msgstr "तेज बैटरी चार्जिंग"
+
+msgid "Charging"
+msgstr "बैटरी चार्जिंग"
+
+msgid "Fully charged"
+msgstr "बैटरी पूरा तरह ले चार्ज हवय"
+
+msgid "Low battery"
+msgstr "कम बैटरी"
+
+msgid "Running on battery"
+msgstr "बैटरी पावर के उपयोग करत हवय"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ओवरहीटिंग के रोकने बर बंद करना"
+
+msgid "About {n} min remaining"
+msgstr "लगभग {n} मिनट बाकी हवय।"
+
+msgid "Less than a minute remaining"
+msgstr "एक मिनट ले कम बचे हवय"

@@ -30,8 +30,8 @@
 # SPDX-FileCopyrightText: 2018, 2020, 2021, 2022, 2023, 2025 Alexander Yavorsky
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ru\n"
 "Language: ru\n"
@@ -50,3 +50,129 @@ msgstr "Обновление"
 
 msgid "Error"
 msgstr "Ошибка"
+
+msgid "Shutting down"
+msgstr "Выключение системы"
+
+msgid "Restarting"
+msgstr "Перезагрузка системы"
+
+msgid "Upgrading Fedora"
+msgstr "Обновление Fedora"
+
+msgid "Updating firmware"
+msgstr "Обновление прошивки"
+
+msgid "Resetting the system"
+msgstr "Сброс системы"
+
+msgid "Installing updates"
+msgstr "Установка обновлений"
+
+msgid "Preparing first start"
+msgstr "Подготовка первого запуска"
+
+msgid "Checking the file system"
+msgstr "Проверка файловой системы"
+
+msgid "Waiting for a service"
+msgstr "Ожидание системной службы"
+
+msgid "Entering maintenance mode"
+msgstr "Переход в режим обслуживания"
+
+msgid "Preparing the login screen"
+msgstr "Подготовка экрана входа"
+
+msgid "Restarting to install updates"
+msgstr "Перезагрузка для установки обновлений"
+
+msgid "Preparing the new kernel"
+msgstr "Подготовка нового ядра"
+
+msgid "Writing the new boot image"
+msgstr "Запись нового образа загрузки"
+
+msgid "Verifying the boot image"
+msgstr "Проверка образа загрузки"
+
+msgid "Starting the new kernel"
+msgstr "Загрузка нового ядра"
+
+msgid "Starting the previous version"
+msgstr "Запуск предыдущей версии"
+
+msgid "Update complete"
+msgstr "Обновление завершено"
+
+msgid "Update failed"
+msgstr "Обновление не удалось"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Пакеты обновлены. Подготовка ядра не удалась."
+
+msgid "Update result unavailable"
+msgstr "Результат обновления недоступен"
+
+msgid "Restarting into recovery"
+msgstr "Перезагрузка в режиме восстановления"
+
+msgid "Restarting into Fastboot"
+msgstr "Перезагрузка в режиме Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Перезагрузка в режиме fastbootd"
+
+msgid "Unlock disk"
+msgstr "Разблокировка диска"
+
+msgid "Use the built-in screen"
+msgstr "Используйте встроенный экран"
+
+msgid "A service failed to start"
+msgstr "Не удалось запустить службу"
+
+msgid "Waiting for the update result"
+msgstr "Ожидание результата обновления"
+
+msgid "Keep power connected"
+msgstr "Держите зарядное устройство подключенным"
+
+msgid "Do not switch off your device"
+msgstr "Не выключайте устройство"
+
+msgid "Target slot"
+msgstr "Целевой загрузочный слот"
+
+msgid "Slot"
+msgstr "Загрузочный слот"
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Fast charging"
+msgstr "Быстрая зарядка батареи"
+
+msgid "Charging"
+msgstr "Зарядка аккумулятора"
+
+msgid "Fully charged"
+msgstr "Аккумулятор полностью заряжен"
+
+msgid "Low battery"
+msgstr "Низкий аккумулятор"
+
+msgid "Running on battery"
+msgstr "Использование питания от батареи"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Выключение для предотвращения перегрева"
+
+msgid "About {n} min remaining"
+msgstr "Остается около {n} минут"
+
+msgid "Less than a minute remaining"
+msgstr "Осталось меньше минуты"

@@ -7,6 +7,7 @@ package := $(notdir $(CURDIR))
 outdir ?= $(CURDIR)/build/srpm
 validate:
 	bash -n packaging/prepare-uhd-p010.sh
+	bash -n packaging/prepare-splash.sh
 	bash -n packaging/prepare-chrome-cast.sh
 	bash -n packaging/prepare-iris-capture.sh
 	bash -n packaging/prepare-iris-packets.sh
@@ -57,3 +58,8 @@ retention-srpm: validate
 .PHONY: journal-srpm
 journal-srpm: validate
 	bash packaging/prepare-journal.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"
+
+# Integrated Plymouth source update. The parent carries the remaining providers.
+.PHONY: splash-srpm
+splash-srpm: validate
+	bash packaging/prepare-splash.sh "$(BASE_SRPM)" "$(outdir)" "$(RPM_KEYDB)"

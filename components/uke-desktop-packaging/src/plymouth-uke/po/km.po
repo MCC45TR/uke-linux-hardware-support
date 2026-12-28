@@ -8,8 +8,8 @@
 # Khoem Sokhem, 2005, 2007, 2008, 2009, 2010, 2012.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: km\n"
 "Language: km\n"
@@ -28,3 +28,129 @@ msgstr "ការ​ធ្វើបច្ចុប្បន្នភាព​"
 
 msgid "Error"
 msgstr "កំហុស"
+
+msgid "Shutting down"
+msgstr "បិទ​ប្រព័ន្ធ"
+
+msgid "Restarting"
+msgstr "ចាប់ផ្ដើម​ប្រព័ន្ធ​ឡើង​វិញ"
+
+msgid "Upgrading Fedora"
+msgstr "ធ្វើ​ឲ្យ Fedora ប្រសើរ​ឡើង"
+
+msgid "Updating firmware"
+msgstr "ធ្វើ​ឲ្យ​កម្មវិធី​រឹង​ទាន់សម័យ"
+
+msgid "Resetting the system"
+msgstr "កំណត់​ប្រព័ន្ធ​ឡើង​វិញ"
+
+msgid "Installing updates"
+msgstr "ដំឡើង​ភាព​ទាន់សម័យ"
+
+msgid "Preparing first start"
+msgstr "រៀបចំ​ការ​ចាប់ផ្ដើម​ដំបូង"
+
+msgid "Checking the file system"
+msgstr "កំពុង​ពិនិត្យ​ប្រព័ន្ធ​ឯកសារ"
+
+msgid "Waiting for a service"
+msgstr "កំពុង​រង់ចាំ​សេវា​ប្រព័ន្ធ"
+
+msgid "Entering maintenance mode"
+msgstr "កំពុង​ចូល​របៀប​ថែទាំ"
+
+msgid "Preparing the login screen"
+msgstr "រៀបចំ​អេក្រង់​ចូល"
+
+msgid "Restarting to install updates"
+msgstr "ចាប់ផ្ដើម​ឡើង​វិញ​ដើម្បី​ដំឡើង​ភាព​ទាន់សម័យ"
+
+msgid "Preparing the new kernel"
+msgstr "រៀបចំ​ខឺណែល​ថ្មី"
+
+msgid "Writing the new boot image"
+msgstr "សរសេរ​រូបភាព​ចាប់ផ្ដើម​ថ្មី"
+
+msgid "Verifying the boot image"
+msgstr "កំពុង​ផ្ទៀងផ្ទាត់​រូបភាព​ចាប់ផ្ដើម"
+
+msgid "Starting the new kernel"
+msgstr "ចាប់ផ្ដើម​ខឺណែល​ថ្មី"
+
+msgid "Starting the previous version"
+msgstr "ចាប់ផ្ដើម​កំណែ​មុន"
+
+msgid "Update complete"
+msgstr "បាន​ធ្វើ​ឲ្យ​ទាន់សម័យ​រួច​ហើយ"
+
+msgid "Update failed"
+msgstr "បាន​បរាជ័យ​ក្នុង​ការ​ធ្វើ​ឲ្យ​ទាន់សម័យ"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "បាន​ធ្វើ​ឲ្យ​កញ្ចប់​ទាន់សម័យ ។ ការ​រៀបចំ​ខឺណែល​បាន​បរាជ័យ ។"
+
+msgid "Update result unavailable"
+msgstr "មិន​អាច​ធ្វើ​ឲ្យ​លទ្ធផល​ទាន់សម័យ​បាន​ឡើយ"
+
+msgid "Restarting into recovery"
+msgstr "ចាប់ផ្ដើម​ឡើង​វិញ​ក្នុង​របៀប​ស្ដារ"
+
+msgid "Restarting into Fastboot"
+msgstr "ចាប់ផ្ដើម​ឡើង​វិញ​ក្នុង​របៀប Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "ចាប់ផ្ដើម​ឡើង​វិញ​ក្នុង​របៀប fastbootd"
+
+msgid "Unlock disk"
+msgstr "ដោះសោ​ថាស"
+
+msgid "Use the built-in screen"
+msgstr "ប្រើ​អេក្រង់​ខាង​ក្នុង"
+
+msgid "A service failed to start"
+msgstr "សេវា​បាន​បរាជ័យ​ក្នុង​ការ​ចាប់ផ្ដើម"
+
+msgid "Waiting for the update result"
+msgstr "កំពុង​រង់ចាំ​លទ្ធផល​ធ្វើ​ឲ្យ​ទាន់សម័យ"
+
+msgid "Keep power connected"
+msgstr "សូមរក្សាឆ្នាំងសាកឱ្យនៅភ្ជាប់"
+
+msgid "Do not switch off your device"
+msgstr "កុំបិទ​ឧបករណ៍​របស់​អ្នក"
+
+msgid "Target slot"
+msgstr "រន្ធ​ចាប់ផ្ដើម​គោលដៅ"
+
+msgid "Slot"
+msgstr "រន្ធ​ចាប់ផ្ដើម"
+
+msgid "Battery"
+msgstr "ថ្ម"
+
+msgid "Fast charging"
+msgstr "ការ​សាកថ្ម​ថ្ម​លឿន"
+
+msgid "Charging"
+msgstr "ការ​សាក​ថ្ម​ថ្ម"
+
+msgid "Fully charged"
+msgstr "ថ្ម​បាន​សាក​ពេញ"
+
+msgid "Low battery"
+msgstr "ថ្ម​ទាប"
+
+msgid "Running on battery"
+msgstr "កំពុង​ប្រើ​ថាមពល​ថ្ម"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "កំពុង​បិទ​ដើម្បី​ទប់ស្កាត់​ការ​ឡើង​កម្តៅ​ខ្លាំង"
+
+msgid "About {n} min remaining"
+msgstr "ប្រហែល​ជា {n} នាទី​នៅ​សល់"
+
+msgid "Less than a minute remaining"
+msgstr "តិច​ជាង​មួយ​នាទី​នៅ​សល់"

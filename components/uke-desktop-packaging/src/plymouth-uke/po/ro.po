@@ -13,8 +13,8 @@
 # SPDX-FileCopyrightText: 2008, 2009, 2010, 2013, 2020, 2022, 2023, 2024, 2025 Sergiu Bivol
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ro\n"
 "Language: ro\n"
@@ -33,3 +33,129 @@ msgstr "Se actualizează"
 
 msgid "Error"
 msgstr "Eroare"
+
+msgid "Shutting down"
+msgstr "Închiderea sistemului"
+
+msgid "Restarting"
+msgstr "Repornirea sistemului"
+
+msgid "Upgrading Fedora"
+msgstr "Actualizarea Fedora"
+
+msgid "Updating firmware"
+msgstr "Actualizarea firmware-ului"
+
+msgid "Resetting the system"
+msgstr "Resetarea sistemului"
+
+msgid "Installing updates"
+msgstr "Instalarea actualizărilor"
+
+msgid "Preparing first start"
+msgstr "Pregătirea primei porniri"
+
+msgid "Checking the file system"
+msgstr "Verificarea sistemului de fișiere"
+
+msgid "Waiting for a service"
+msgstr "Aşteptarea unui serviciu de sistem"
+
+msgid "Entering maintenance mode"
+msgstr "Modul de intretinere"
+
+msgid "Preparing the login screen"
+msgstr "Pregătirea ecranului de conectare"
+
+msgid "Restarting to install updates"
+msgstr "Repornirea pentru instalarea actualizărilor"
+
+msgid "Preparing the new kernel"
+msgstr "Pregătirea noului nucleu"
+
+msgid "Writing the new boot image"
+msgstr "Scrierea noii imagini de boot"
+
+msgid "Verifying the boot image"
+msgstr "Verificarea imaginii de boot"
+
+msgid "Starting the new kernel"
+msgstr "Pornirea noului nucleu"
+
+msgid "Starting the previous version"
+msgstr "Pornirea versiunii anterioare"
+
+msgid "Update complete"
+msgstr "Actualizare completă"
+
+msgid "Update failed"
+msgstr "Actualizarea a eșuat"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pachetele au fost actualizate. Pregătirea nucleului a eșuat."
+
+msgid "Update result unavailable"
+msgstr "Rezultatul actualizării nu este disponibil"
+
+msgid "Restarting into recovery"
+msgstr "Repornirea în modul de recuperare"
+
+msgid "Restarting into Fastboot"
+msgstr "Repornirea în modul Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Repornirea în modul fastbootd"
+
+msgid "Unlock disk"
+msgstr "Deblochează discul"
+
+msgid "Use the built-in screen"
+msgstr "Utilizarea ecranului încorporat"
+
+msgid "A service failed to start"
+msgstr "Un serviciu nu a putut porni"
+
+msgid "Waiting for the update result"
+msgstr "Se aşteaptă rezultatul actualizării"
+
+msgid "Keep power connected"
+msgstr "Păstraţi încărcătorul conectat"
+
+msgid "Do not switch off your device"
+msgstr "Nu opriţi dispozitivul"
+
+msgid "Target slot"
+msgstr "Slot pentru boot-ul ţintei"
+
+msgid "Slot"
+msgstr "Slot pentru boot"
+
+msgid "Battery"
+msgstr "Baterie"
+
+msgid "Fast charging"
+msgstr "Încărcare rapidă a bateriei"
+
+msgid "Charging"
+msgstr "Încărcarea bateriei"
+
+msgid "Fully charged"
+msgstr "Baterie complet încărcată"
+
+msgid "Low battery"
+msgstr "Bateria este descărcată"
+
+msgid "Running on battery"
+msgstr "Utilizarea alimentării cu baterie"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Oprirea pentru a preveni supraîncălzirea"
+
+msgid "About {n} min remaining"
+msgstr "Aproximativ {n} de minute rămase"
+
+msgid "Less than a minute remaining"
+msgstr "Mai puţin de un minut rămas"

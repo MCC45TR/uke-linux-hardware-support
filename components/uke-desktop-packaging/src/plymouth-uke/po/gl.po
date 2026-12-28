@@ -28,8 +28,8 @@
 # mvillarino, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: gl\n"
 "Language: gl\n"
@@ -48,3 +48,129 @@ msgstr "Actualizando"
 
 msgid "Error"
 msgstr "Erro"
+
+msgid "Shutting down"
+msgstr "A apagar o sistema"
+
+msgid "Restarting"
+msgstr "Reiniciando o sistema"
+
+msgid "Upgrading Fedora"
+msgstr "A actualizar Fedora"
+
+msgid "Updating firmware"
+msgstr "A actualizar o firmware"
+
+msgid "Resetting the system"
+msgstr "A reiniciar o sistema"
+
+msgid "Installing updates"
+msgstr "Instalando actualizacións"
+
+msgid "Preparing first start"
+msgstr "A preparar o primeiro inicio"
+
+msgid "Checking the file system"
+msgstr "A comprobar o sistema de ficheiros"
+
+msgid "Waiting for a service"
+msgstr "A agardar por un servizo do sistema"
+
+msgid "Entering maintenance mode"
+msgstr "A entrar no modo de mantemento"
+
+msgid "Preparing the login screen"
+msgstr "A preparar a pantalla de acceso"
+
+msgid "Restarting to install updates"
+msgstr "Reiniciando para instalar actualizacións"
+
+msgid "Preparing the new kernel"
+msgstr "A preparar o novo núcleo"
+
+msgid "Writing the new boot image"
+msgstr "Gravando a nova imaxe de arranque"
+
+msgid "Verifying the boot image"
+msgstr "A verificar a imaxe de arranque"
+
+msgid "Starting the new kernel"
+msgstr "A iniciar o novo núcleo"
+
+msgid "Starting the previous version"
+msgstr "A iniciar a versión anterior"
+
+msgid "Update complete"
+msgstr "Actualización completada"
+
+msgid "Update failed"
+msgstr "Fallou a actualización"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Anováronse os paquetes. Fallou a preparación do núcleo."
+
+msgid "Update result unavailable"
+msgstr "Resultado da actualización non dispoñíbel"
+
+msgid "Restarting into recovery"
+msgstr "Reiniciando no modo de recuperación"
+
+msgid "Restarting into Fastboot"
+msgstr "Reiniciando no modo Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Reiniciando no modo fastbootd"
+
+msgid "Unlock disk"
+msgstr "Desbloquear o disco"
+
+msgid "Use the built-in screen"
+msgstr "Usar a pantalla incorporada"
+
+msgid "A service failed to start"
+msgstr "Fallou o inicio dun servizo"
+
+msgid "Waiting for the update result"
+msgstr "A agardar polo resultado da actualización"
+
+msgid "Keep power connected"
+msgstr "Manter o cargador conectado"
+
+msgid "Do not switch off your device"
+msgstr "Non apague o dispositivo"
+
+msgid "Target slot"
+msgstr "Ranura de arranque de destino"
+
+msgid "Slot"
+msgstr "Ranura de arranque"
+
+msgid "Battery"
+msgstr "Batería"
+
+msgid "Fast charging"
+msgstr "Carga rápida da batería"
+
+msgid "Charging"
+msgstr "A cargar a batería"
+
+msgid "Fully charged"
+msgstr "Batería totalmente cargada"
+
+msgid "Low battery"
+msgstr "Batería baixa"
+
+msgid "Running on battery"
+msgstr "A usar a enerxía da batería"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Apagando para evitar o sobreaquecemento"
+
+msgid "About {n} min remaining"
+msgstr "Quedan uns {n} minutos"
+
+msgid "Less than a minute remaining"
+msgstr "Queda menos dun minuto"

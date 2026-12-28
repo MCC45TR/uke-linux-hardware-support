@@ -16,8 +16,8 @@
 # Mihkel Tõnnov, 2020.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: et\n"
 "Language: et\n"
@@ -36,3 +36,129 @@ msgstr "Uuendamine"
 
 msgid "Error"
 msgstr "Viga"
+
+msgid "Shutting down"
+msgstr "Süsteemi sulgemine"
+
+msgid "Restarting"
+msgstr "Süsteemi taaskäivitamine"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora uuendamine"
+
+msgid "Updating firmware"
+msgstr "Püsivara uuendamine"
+
+msgid "Resetting the system"
+msgstr "Süsteemi lähtestamine"
+
+msgid "Installing updates"
+msgstr "Värskenduste installimine"
+
+msgid "Preparing first start"
+msgstr "Esimese käivituse ettevalmistamine"
+
+msgid "Checking the file system"
+msgstr "Failisüsteemi kontrollimine"
+
+msgid "Waiting for a service"
+msgstr "Süsteemiteenuse ootamine"
+
+msgid "Entering maintenance mode"
+msgstr "Sisenemine hooldusrežiimi"
+
+msgid "Preparing the login screen"
+msgstr "Sisselogimisekraani ettevalmistamine"
+
+msgid "Restarting to install updates"
+msgstr "Taaskäivitamine värskenduste installimiseks"
+
+msgid "Preparing the new kernel"
+msgstr "Uue kerneli ettevalmistamine"
+
+msgid "Writing the new boot image"
+msgstr "Uue boot image'i kirjutamine"
+
+msgid "Verifying the boot image"
+msgstr "Käivitustõmmise kontrollimine"
+
+msgid "Starting the new kernel"
+msgstr "Uue kerneli käivitamine"
+
+msgid "Starting the previous version"
+msgstr "Eelmise versiooni käivitamine"
+
+msgid "Update complete"
+msgstr "Uuendused on lõpule viidud"
+
+msgid "Update failed"
+msgstr "Uuendamine nurjus"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketid uuendatud. Tuuma ettevalmistamine nurjus."
+
+msgid "Update result unavailable"
+msgstr "Uuenduse tulemus ei ole saadaval"
+
+msgid "Restarting into recovery"
+msgstr "Taaskäivitamine taastumisrežiimis"
+
+msgid "Restarting into Fastboot"
+msgstr "Taaskäivitamine Fastboot režiimis"
+
+msgid "Restarting into fastbootd"
+msgstr "Taaskäivitamine fastbootd režiimis"
+
+msgid "Unlock disk"
+msgstr "Avage ketas"
+
+msgid "Use the built-in screen"
+msgstr "Sisseehitatud ekraani kasutamine"
+
+msgid "A service failed to start"
+msgstr "Teenus ei käivitunud"
+
+msgid "Waiting for the update result"
+msgstr "Uuenduse tulemuse ootamine"
+
+msgid "Keep power connected"
+msgstr "Hoidke laadija ühendatud"
+
+msgid "Do not switch off your device"
+msgstr "Ärge lülitage seadet välja"
+
+msgid "Target slot"
+msgstr "Sihtpesa"
+
+msgid "Slot"
+msgstr "Alglaadimispesa"
+
+msgid "Battery"
+msgstr "Aku"
+
+msgid "Fast charging"
+msgstr "Kiire aku laadimine"
+
+msgid "Charging"
+msgstr "Aku laadimine"
+
+msgid "Fully charged"
+msgstr "Aku on täielikult laetud"
+
+msgid "Low battery"
+msgstr "Madal aku tase"
+
+msgid "Running on battery"
+msgstr "Akutoite kasutamine"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Väljalülitamine ülekuumenemise vältimiseks"
+
+msgid "About {n} min remaining"
+msgstr "Umbes {n} minutit jäänud"
+
+msgid "Less than a minute remaining"
+msgstr "Vähem kui minut jäänud"

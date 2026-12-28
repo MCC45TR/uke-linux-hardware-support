@@ -18,8 +18,8 @@
 # SPDX-FileCopyrightText: 2022, 2023, 2025 Guðmundur Erlingsson
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: is\n"
 "Language: is\n"
@@ -38,3 +38,129 @@ msgstr "Uppfæri"
 
 msgid "Error"
 msgstr "Villa"
+
+msgid "Shutting down"
+msgstr "Slökkva á kerfinu"
+
+msgid "Restarting"
+msgstr "Endurræsa kerfið"
+
+msgid "Upgrading Fedora"
+msgstr "Uppfæra Fedora"
+
+msgid "Updating firmware"
+msgstr "Uppfærsla á firmware"
+
+msgid "Resetting the system"
+msgstr "Endurstilla kerfið"
+
+msgid "Installing updates"
+msgstr "Set upp uppfærslur"
+
+msgid "Preparing first start"
+msgstr "Undirbúa fyrstu ræsingu"
+
+msgid "Checking the file system"
+msgstr "Athuga skráarkerfið"
+
+msgid "Waiting for a service"
+msgstr "Bíða eftir kerfisþjónustu"
+
+msgid "Entering maintenance mode"
+msgstr "Sýna viðhaldsstillingar"
+
+msgid "Preparing the login screen"
+msgstr "Undirbúa innskráningarskjáinn"
+
+msgid "Restarting to install updates"
+msgstr "Endurræsi til að setja upp uppfærslur"
+
+msgid "Preparing the new kernel"
+msgstr "Undirbúa nýjan kjarna"
+
+msgid "Writing the new boot image"
+msgstr "Skrifa nýja ræsimynd"
+
+msgid "Verifying the boot image"
+msgstr "Staðfesta ræsimyndina"
+
+msgid "Starting the new kernel"
+msgstr "Ræsi nýjan kjarna"
+
+msgid "Starting the previous version"
+msgstr "Ræsa fyrri útgáfu"
+
+msgid "Update complete"
+msgstr "Uppfærslu lokið"
+
+msgid "Update failed"
+msgstr "Uppfærsla mistókst"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakkarnir uppfærðir. Undirbúningur kjarnans mistókst."
+
+msgid "Update result unavailable"
+msgstr "Uppfærsluniðurstaða ófáanleg"
+
+msgid "Restarting into recovery"
+msgstr "Endurræsing í bataham"
+
+msgid "Restarting into Fastboot"
+msgstr "Endurræsa í Fastboot ham"
+
+msgid "Restarting into fastbootd"
+msgstr "Endurræsa í fastbootd ham"
+
+msgid "Unlock disk"
+msgstr "Aflæsa diski"
+
+msgid "Use the built-in screen"
+msgstr "Notaðu innbyggða skjáinn"
+
+msgid "A service failed to start"
+msgstr "Tókst ekki að ræsa þjónustu"
+
+msgid "Waiting for the update result"
+msgstr "Bíð eftir niðurstöðum uppfærslu"
+
+msgid "Keep power connected"
+msgstr "Haltu hleðslutækinu tengdu"
+
+msgid "Do not switch off your device"
+msgstr "Ekki slökkva á tækinu"
+
+msgid "Target slot"
+msgstr "Ræsihólf"
+
+msgid "Slot"
+msgstr "Ræsispil"
+
+msgid "Battery"
+msgstr "Rafhlaða"
+
+msgid "Fast charging"
+msgstr "Fljótur rafhlaða hleðsla"
+
+msgid "Charging"
+msgstr "Hleðsla á rafhlöðu"
+
+msgid "Fully charged"
+msgstr "Rafhlaða fullhlaðin"
+
+msgid "Low battery"
+msgstr "Lítil rafhlaða"
+
+msgid "Running on battery"
+msgstr "Notkun rafhlöðunnar"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Slökkt til að koma í veg fyrir ofhitnun"
+
+msgid "About {n} min remaining"
+msgstr "Um {n} mínútur eftir"
+
+msgid "Less than a minute remaining"
+msgstr "Minna en mínúta eftir"

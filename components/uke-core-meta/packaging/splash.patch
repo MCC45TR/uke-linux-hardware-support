@@ -1,0 +1,59 @@
+--- a/uke-core-meta.spec
++++ b/uke-core-meta.spec
+@@ -2,3 +2,3 @@
+ Name: uke-core-meta
+-Version: 1.11.1
++Version: 1.11.2
+ Release: 1%{?dist}
+@@ -90,3 +90,3 @@
+ Source0: %{name}-1.0.7.tar.xz
+-Source1: uke-plymonth-1.4.1.tar.xz
++Source1: uke-plymonth-1.4.2.tar.xz
+ # Retain the signed session payload and rebuild the VA driver from its source.
+@@ -159,4 +159,4 @@
+ Provides: uke-plymonth%{?_isa} = 1.2.2-1%{?dist}
+-Provides: uke-plymonth = 1.4.1-1%{?dist}
+-Provides: uke-plymonth%{?_isa} = 1.4.1-1%{?dist}
++Provides: uke-plymonth = 1.4.2-1%{?dist}
++Provides: uke-plymonth%{?_isa} = 1.4.2-1%{?dist}
+ Obsoletes: uke-plymonth <= 1.1.0-3.fc46
+@@ -215,3 +215,3 @@
+ Conflicts: material-decoration
+-Version: 1.11.1
++Version: 1.11.2
+ Release: 1%{?dist}
+@@ -331,3 +331,3 @@
+ %package -n uke-gnome-meta
+-Version: 1.11.1
++Version: 1.11.2
+ Release: 1%{?dist}
+@@ -350,3 +350,3 @@
+ %setup -q -n uke-core-meta-1.0.7
+-echo 6fb75cacf55d23fafad1e58196173b147b789333f9df52366d3e74397aaaf337 %{SOURCE1} | sha256sum -c --strict
++echo @SPLASH_SHA256@ %{SOURCE1} | sha256sum -c --strict
+ tar -xf %{SOURCE1}
+@@ -372,3 +372,3 @@
+ meson compile -C video-build -j%{_smp_build_ncpus}
+-pushd uke-plymonth-1.4.1
++pushd uke-plymonth-1.4.2
+ CFLAGS="%{build_cflags} -fno-lto" LDFLAGS="%{build_ldflags}" bash src/plymouth-uke/build.sh build
+@@ -407,3 +407,3 @@
+ 
+-pushd uke-plymonth-1.4.1
++pushd uke-plymonth-1.4.2
+ install -d %{buildroot}%{_datadir}/plymouth/themes/senemos-uke
+@@ -543,6 +543,6 @@
+ 
+-pushd uke-plymonth-1.4.1
++pushd uke-plymonth-1.4.2
+ ulimit -c 0
+ bash src/plymouth-uke/build.sh test
+-test "$(./uke-splashctl --version)" = "uke-splashctl 1.4.1"
++test "$(./uke-splashctl --version)" = "uke-splashctl 1.4.2"
+ test -s %{buildroot}%{_datadir}/polkit-1/actions/org.uke.splash.policy
+@@ -713,2 +713,5 @@
+ %changelog
++* Sun Dec 27 2026 Uke contributors - 1.11.2-1
++- Ignore synthetic simpledrm sizes and refresh Plymouth messages at root switch.
++
+ * Sun Dec 27 2026 Uke contributors - 1.11.1-1

@@ -6,8 +6,8 @@
 # Runa Bhattacharjee, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: bn_IN\n"
 "Language: bn_IN\n"
@@ -26,3 +26,129 @@ msgstr "আপডেট করা হচ্ছে"
 
 msgid "Error"
 msgstr "ত্রুটি"
+
+msgid "Shutting down"
+msgstr "সিস্টেম বন্ধ করা হচ্ছে"
+
+msgid "Restarting"
+msgstr "সিস্টেম পুনরায় আরম্ভ করা হচ্ছে"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora আপগ্রেড করা হচ্ছে"
+
+msgid "Updating firmware"
+msgstr "ফার্মওয়্যার আপডেট করা হচ্ছে"
+
+msgid "Resetting the system"
+msgstr "সিস্টেম রিসেট করা হচ্ছে"
+
+msgid "Installing updates"
+msgstr "হালনাগাদ ইনস্টল করা হচ্ছে"
+
+msgid "Preparing first start"
+msgstr "প্রথম আরম্ভ প্রস্তুত করা হচ্ছে"
+
+msgid "Checking the file system"
+msgstr "ফাইল সিস্টেম পরীক্ষা করা হচ্ছে"
+
+msgid "Waiting for a service"
+msgstr "সিস্টেম সার্ভিসের জন্য অপেক্ষা করা হচ্ছে"
+
+msgid "Entering maintenance mode"
+msgstr "রক্ষণাবেক্ষণ মোড প্রবেশ করা হচ্ছে"
+
+msgid "Preparing the login screen"
+msgstr "লগ-ইন পর্দা প্রস্তুত করা হচ্ছে"
+
+msgid "Restarting to install updates"
+msgstr "হালনাগাদ ইনস্টল করার জন্য পুনরায় আরম্ভ করা হচ্ছে"
+
+msgid "Preparing the new kernel"
+msgstr "নতুন কার্নেল প্রস্তুত করা হচ্ছে"
+
+msgid "Writing the new boot image"
+msgstr "নতুন বুট চিত্র লেখা হচ্ছে"
+
+msgid "Verifying the boot image"
+msgstr "বুট চিত্র পরীক্ষা করা হচ্ছে"
+
+msgid "Starting the new kernel"
+msgstr "নতুন কার্নেল আরম্ভ করা হচ্ছে"
+
+msgid "Starting the previous version"
+msgstr "পূর্ববর্তী সংস্করণ আরম্ভ করা হচ্ছে"
+
+msgid "Update complete"
+msgstr "আপডেট সম্পন্ন"
+
+msgid "Update failed"
+msgstr "আপডেট ব্যর্থ"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "প্যাকেজ হালনাগাদ করা হয়েছে। কার্নেল প্রস্তুত করতে ব্যর্থ।"
+
+msgid "Update result unavailable"
+msgstr "আপডেট ফলাফল উপলব্ধ নয়"
+
+msgid "Restarting into recovery"
+msgstr "পুনরুদ্ধার মোডে পুনরায় আরম্ভ করা হচ্ছে"
+
+msgid "Restarting into Fastboot"
+msgstr "সিস্টেম পুনরায় আরম্ভ করা হচ্ছে · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "সিস্টেম পুনরায় আরম্ভ করা হচ্ছে · fastbootd"
+
+msgid "Unlock disk"
+msgstr "ডিস্ক আনলক করুন"
+
+msgid "Use the built-in screen"
+msgstr "অভ্যন্তরীণ পর্দা ব্যবহার করো"
+
+msgid "A service failed to start"
+msgstr "একটি সার্ভিস আরম্ভ করতে ব্যর্থ"
+
+msgid "Waiting for the update result"
+msgstr "আপডেট ফলাফলের জন্য অপেক্ষা করা হচ্ছে"
+
+msgid "Keep power connected"
+msgstr "চার্জার সংযুক্ত রাখুন"
+
+msgid "Do not switch off your device"
+msgstr "আপনার ডিভাইস বন্ধ করবেন না"
+
+msgid "Target slot"
+msgstr "টার্গেট বুট স্লট"
+
+msgid "Slot"
+msgstr "বুট স্লট"
+
+msgid "Battery"
+msgstr "ব্যাটারি"
+
+msgid "Fast charging"
+msgstr "দ্রুত ব্যাটারি চার্জিং"
+
+msgid "Charging"
+msgstr "ব্যাটারি চার্জ হচ্ছে"
+
+msgid "Fully charged"
+msgstr "ব্যাটারি সম্পূর্ণ চার্জ হয়েছে"
+
+msgid "Low battery"
+msgstr "ব্যাটারি কম"
+
+msgid "Running on battery"
+msgstr "ব্যাটারির শক্তি ব্যবহার করা হচ্ছে"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "অতিরিক্ত তাপ প্রতিরোধের জন্য বন্ধ করা হচ্ছে"
+
+msgid "About {n} min remaining"
+msgstr "প্রায় {n} মিনিট বাকি আছে"
+
+msgid "Less than a minute remaining"
+msgstr "একটি মিনিটেরও কম সময় বাকি আছে"

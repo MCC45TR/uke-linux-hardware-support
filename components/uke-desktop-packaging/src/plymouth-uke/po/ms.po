@@ -6,8 +6,8 @@
 # Sharuzzaman Ahmat Raslan, 2010, 2011.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ms\n"
 "Language: ms\n"
@@ -26,3 +26,129 @@ msgstr "Sedang mengemas kini"
 
 msgid "Error"
 msgstr "Ralat"
+
+msgid "Shutting down"
+msgstr "Mematikan sistem"
+
+msgid "Restarting"
+msgstr "Memulakan semula sistem"
+
+msgid "Upgrading Fedora"
+msgstr "Menaik taraf Fedora"
+
+msgid "Updating firmware"
+msgstr "Mengemaskini firmware"
+
+msgid "Resetting the system"
+msgstr "Memulihkan sistem"
+
+msgid "Installing updates"
+msgstr "Memasang kemaskini"
+
+msgid "Preparing first start"
+msgstr "Menyediakan permulaan pertama"
+
+msgid "Checking the file system"
+msgstr "Menyemak sistem fail"
+
+msgid "Waiting for a service"
+msgstr "Menunggu servis sistem"
+
+msgid "Entering maintenance mode"
+msgstr "Memasuki mod pemeliharaan"
+
+msgid "Preparing the login screen"
+msgstr "Menyediakan skrin log masuk"
+
+msgid "Restarting to install updates"
+msgstr "Memulakan semula untuk memasang kemaskini"
+
+msgid "Preparing the new kernel"
+msgstr "Menyediakan kernel baru"
+
+msgid "Writing the new boot image"
+msgstr "Menulis imej but baru"
+
+msgid "Verifying the boot image"
+msgstr "Mengesahkan imej but"
+
+msgid "Starting the new kernel"
+msgstr "Memulakan kernel baru"
+
+msgid "Starting the previous version"
+msgstr "Memulakan versi sebelumnya"
+
+msgid "Update complete"
+msgstr "Kemas kini selesai"
+
+msgid "Update failed"
+msgstr "Kemas kini gagal"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakej dikemaskini. Persediaan kernel gagal."
+
+msgid "Update result unavailable"
+msgstr "Kemas kini hasil tidak tersedia"
+
+msgid "Restarting into recovery"
+msgstr "Memulakan semula dalam mod pemulihan"
+
+msgid "Restarting into Fastboot"
+msgstr "Memulakan semula dalam mod Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Memulakan semula dalam mod fastbootd"
+
+msgid "Unlock disk"
+msgstr "Nyahkunci cakera"
+
+msgid "Use the built-in screen"
+msgstr "Gunakan skrin terbenam"
+
+msgid "A service failed to start"
+msgstr "Servis gagal dimulakan"
+
+msgid "Waiting for the update result"
+msgstr "Menunggu hasil kemaskini"
+
+msgid "Keep power connected"
+msgstr "Pastikan pengecas disambungkan"
+
+msgid "Do not switch off your device"
+msgstr "Jangan tutup peranti anda"
+
+msgid "Target slot"
+msgstr "Slot but sasaran"
+
+msgid "Slot"
+msgstr "Slot but"
+
+msgid "Battery"
+msgstr "Bateri"
+
+msgid "Fast charging"
+msgstr "Pengisian bateri pantas"
+
+msgid "Charging"
+msgstr "Memuatkan bateri"
+
+msgid "Fully charged"
+msgstr "Bateri dicas sepenuhnya"
+
+msgid "Low battery"
+msgstr "Bateri rendah"
+
+msgid "Running on battery"
+msgstr "Menggunakan kuasa bateri"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Mematikan untuk mencegah overheat"
+
+msgid "About {n} min remaining"
+msgstr "Sekitar {n} minit lagi."
+
+msgid "Less than a minute remaining"
+msgstr "Kurang dari satu minit lagi"

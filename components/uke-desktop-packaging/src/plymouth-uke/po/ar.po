@@ -25,8 +25,8 @@
 # Safa Alfulaij, 2014.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ar\n"
 "Language: ar\n"
@@ -45,3 +45,129 @@ msgstr "يحدث"
 
 msgid "Error"
 msgstr "خطأ"
+
+msgid "Shutting down"
+msgstr "إغلاق النظام"
+
+msgid "Restarting"
+msgstr "إعادة تشغيل النظام"
+
+msgid "Upgrading Fedora"
+msgstr "ترقية فيدورا"
+
+msgid "Updating firmware"
+msgstr "تحديث البرامجيات الثابتة"
+
+msgid "Resetting the system"
+msgstr "إعادة ضبط النظام"
+
+msgid "Installing updates"
+msgstr "تركيب التحديثات"
+
+msgid "Preparing first start"
+msgstr "التحضير لبدء التشغيل الأول"
+
+msgid "Checking the file system"
+msgstr "التحقق من نظام الملفات"
+
+msgid "Waiting for a service"
+msgstr "انتظار خدمة النظام"
+
+msgid "Entering maintenance mode"
+msgstr "الدخول إلى وضع الصيانة"
+
+msgid "Preparing the login screen"
+msgstr "إعداد شاشة الدخول"
+
+msgid "Restarting to install updates"
+msgstr "إعادة التشغيل لتركيب التحديثات"
+
+msgid "Preparing the new kernel"
+msgstr "إعداد النواة الجديدة"
+
+msgid "Writing the new boot image"
+msgstr "كتابة صورة الإقلاع الجديدة"
+
+msgid "Verifying the boot image"
+msgstr "التحقق من صورة الإقلاع"
+
+msgid "Starting the new kernel"
+msgstr "بدء النواة الجديدة"
+
+msgid "Starting the previous version"
+msgstr "بدء النسخة السابقة"
+
+msgid "Update complete"
+msgstr "اكتمل التحديث"
+
+msgid "Update failed"
+msgstr "فشل التحديث"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "تم تحديث الحزم. فشل إعداد النواة."
+
+msgid "Update result unavailable"
+msgstr "نتيجة التحديث غير متاحة"
+
+msgid "Restarting into recovery"
+msgstr "إعادة التشغيل في وضع الاسترجاع"
+
+msgid "Restarting into Fastboot"
+msgstr "إعادة التشغيل في وضع Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "إعادة التشغيل في وضع fastbootd"
+
+msgid "Unlock disk"
+msgstr "فك قفل القرص"
+
+msgid "Use the built-in screen"
+msgstr "استخدام الشاشة المتكاملة"
+
+msgid "A service failed to start"
+msgstr "فشلت خدمة في البدء"
+
+msgid "Waiting for the update result"
+msgstr "في انتظار نتيجة الاستكمال"
+
+msgid "Keep power connected"
+msgstr "أبقِ الشاحن متصلاً"
+
+msgid "Do not switch off your device"
+msgstr "لا تغلق جهازك"
+
+msgid "Target slot"
+msgstr "فتحة الحزمة المستهدفة"
+
+msgid "Slot"
+msgstr "منفذ الإقلاع"
+
+msgid "Battery"
+msgstr "البطارية"
+
+msgid "Fast charging"
+msgstr "شحن البطارية السريع"
+
+msgid "Charging"
+msgstr "شحن البطاريات"
+
+msgid "Fully charged"
+msgstr "البطارية مشحونة بالكامل"
+
+msgid "Low battery"
+msgstr "البطارية منخفضة"
+
+msgid "Running on battery"
+msgstr "استخدام طاقة البطارية"
+
+msgid "{n}%"
+msgstr "{n}٪"
+
+msgid "Shutting down to prevent overheating"
+msgstr "الإغلاق لمنع الإفراط في الحرارة"
+
+msgid "About {n} min remaining"
+msgstr "حوالي {n} دقيقة متبقية"
+
+msgid "Less than a minute remaining"
+msgstr "أقل من دقيقة متبقية"

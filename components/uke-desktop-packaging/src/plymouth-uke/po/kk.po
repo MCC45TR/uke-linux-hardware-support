@@ -9,8 +9,8 @@
 # Sairan Kikkarin, 2010, 2013.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: kk\n"
 "Language: kk\n"
@@ -29,3 +29,129 @@ msgstr "Жаңарту"
 
 msgid "Error"
 msgstr "Қате"
+
+msgid "Shutting down"
+msgstr "Жүйені тоқтату"
+
+msgid "Restarting"
+msgstr "Жүйені қайта жегу"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora-ны жаңарту"
+
+msgid "Updating firmware"
+msgstr "Жүйелік бағдарламаны жаңарту"
+
+msgid "Resetting the system"
+msgstr "Жүйені ысырып тастау"
+
+msgid "Installing updates"
+msgstr "Жаңартуларды орнату"
+
+msgid "Preparing first start"
+msgstr "Бірінші жүктеуді дайындау"
+
+msgid "Checking the file system"
+msgstr "Файл жүйесін тексеру"
+
+msgid "Waiting for a service"
+msgstr "Жүйелік қызметті күту"
+
+msgid "Entering maintenance mode"
+msgstr "Күту режіміне кіру"
+
+msgid "Preparing the login screen"
+msgstr "Кіру экранын дайындау"
+
+msgid "Restarting to install updates"
+msgstr "Жаңартуларды орнату үшін қайта іске қосу"
+
+msgid "Preparing the new kernel"
+msgstr "Жаңа өзекті дайындау"
+
+msgid "Writing the new boot image"
+msgstr "Жаңа жүктеу бейнесін жазу"
+
+msgid "Verifying the boot image"
+msgstr "Жүктеу бейнесін тексеру"
+
+msgid "Starting the new kernel"
+msgstr "Жаңа өзекті жегу"
+
+msgid "Starting the previous version"
+msgstr "Алдыңғы нұсқаны бастау"
+
+msgid "Update complete"
+msgstr "Жаңарту аяқталды"
+
+msgid "Update failed"
+msgstr "Жаңарту жаңылысы"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Дестелер жаңартылды. Өзегі дайындалмады."
+
+msgid "Update result unavailable"
+msgstr "Жаңарту нәтижесі жоқ"
+
+msgid "Restarting into recovery"
+msgstr "қалпына келтіру режімінде қайта бастау"
+
+msgid "Restarting into Fastboot"
+msgstr "Жүйені қайта жегу · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Жүйені қайта жегу · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Дискті бұғаттауды шешу"
+
+msgid "Use the built-in screen"
+msgstr "Құрамындағы дисплей қолданылсын"
+
+msgid "A service failed to start"
+msgstr "Қызметті жегу жаңылысы"
+
+msgid "Waiting for the update result"
+msgstr "Жаңарту нәтижесін күту"
+
+msgid "Keep power connected"
+msgstr "Зарядтағыш қосылған күйінде қалсын"
+
+msgid "Do not switch off your device"
+msgstr "Құрылғыны сөндірмеу"
+
+msgid "Target slot"
+msgstr "Мақсатты жүктеу слоты"
+
+msgid "Slot"
+msgstr "Жүктеуіш слоты"
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Fast charging"
+msgstr "Батареяны тез зарядтау"
+
+msgid "Charging"
+msgstr "Батарея зарядталуда"
+
+msgid "Fully charged"
+msgstr "Батарея толық зарядталған"
+
+msgid "Low battery"
+msgstr "Батареясы төмен"
+
+msgid "Running on battery"
+msgstr "Батарея қуатын пайдалану"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Өте қызғаннан сақтану үшін сөндіру"
+
+msgid "About {n} min remaining"
+msgstr "шамамен {n} минут қалды"
+
+msgid "Less than a minute remaining"
+msgstr "Қалғаны 1 минуттан аз"

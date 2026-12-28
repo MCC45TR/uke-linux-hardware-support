@@ -30,8 +30,8 @@
 # Tomohiro Hyakutake, 2019.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ja\n"
 "Language: ja\n"
@@ -50,3 +50,129 @@ msgstr "更新"
 
 msgid "Error"
 msgstr "エラー"
+
+msgid "Shutting down"
+msgstr "システムをシャットダウン"
+
+msgid "Restarting"
+msgstr "システムを再起動"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora をアップグレード"
+
+msgid "Updating firmware"
+msgstr "ファームウェアを更新"
+
+msgid "Resetting the system"
+msgstr "システムをリセット"
+
+msgid "Installing updates"
+msgstr "更新をインストール"
+
+msgid "Preparing first start"
+msgstr "最初の起動の準備"
+
+msgid "Checking the file system"
+msgstr "ファイルシステムをチェック"
+
+msgid "Waiting for a service"
+msgstr "システムサービスを待っています"
+
+msgid "Entering maintenance mode"
+msgstr "メンテナンスモードに移動"
+
+msgid "Preparing the login screen"
+msgstr "ログイン画面の準備"
+
+msgid "Restarting to install updates"
+msgstr "更新をインストールするために再起動中"
+
+msgid "Preparing the new kernel"
+msgstr "新しいカーネルの準備"
+
+msgid "Writing the new boot image"
+msgstr "新しいブートイメージを書き込みます"
+
+msgid "Verifying the boot image"
+msgstr "ブートイメージを検証中"
+
+msgid "Starting the new kernel"
+msgstr "新しいカーネルを起動"
+
+msgid "Starting the previous version"
+msgstr "前のバージョンを起動"
+
+msgid "Update complete"
+msgstr "更新完了"
+
+msgid "Update failed"
+msgstr "更新に失敗"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "パッケージを更新しました。カーネルの準備に失敗しました。"
+
+msgid "Update result unavailable"
+msgstr "更新結果が利用できません"
+
+msgid "Restarting into recovery"
+msgstr "復旧モードで再起動"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot モードで再起動"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd モードで再起動"
+
+msgid "Unlock disk"
+msgstr "ディスクのロック解除"
+
+msgid "Use the built-in screen"
+msgstr "内蔵スクリーンを使う"
+
+msgid "A service failed to start"
+msgstr "サービスを開始できませんでした"
+
+msgid "Waiting for the update result"
+msgstr "更新結果を待っています"
+
+msgid "Keep power connected"
+msgstr "充電器を接続しておく"
+
+msgid "Do not switch off your device"
+msgstr "デバイスをオフにしない"
+
+msgid "Target slot"
+msgstr "ターゲットブートスロット"
+
+msgid "Slot"
+msgstr "ブートスロット"
+
+msgid "Battery"
+msgstr "バッテリー"
+
+msgid "Fast charging"
+msgstr "高速充電"
+
+msgid "Charging"
+msgstr "バッテリー充電"
+
+msgid "Fully charged"
+msgstr "バッテリー充電完了"
+
+msgid "Low battery"
+msgstr "バッテリーが低い"
+
+msgid "Running on battery"
+msgstr "バッテリ電源を使用"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "過熱を防ぐためにシャットダウン"
+
+msgid "About {n} min remaining"
+msgstr "残り約{n}分"
+
+msgid "Less than a minute remaining"
+msgstr "残り1分未満"

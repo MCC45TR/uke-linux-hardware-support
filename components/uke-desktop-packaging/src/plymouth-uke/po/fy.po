@@ -7,8 +7,8 @@
 # Rinse de Vries, 2005, 2006, 2007, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: fy\n"
 "Language: fy\n"
@@ -27,3 +27,129 @@ msgstr "Fernijen"
 
 msgid "Error"
 msgstr "Flater"
+
+msgid "Shutting down"
+msgstr "It systeem wurdt ôfsletten"
+
+msgid "Restarting"
+msgstr "It systeem wurdt op 'e nij opstart"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora opnimme"
+
+msgid "Updating firmware"
+msgstr "De firmware wurdt bywurke"
+
+msgid "Resetting the system"
+msgstr "It systeem wurdt opnij ynsteld"
+
+msgid "Installing updates"
+msgstr "Bywurken wurde ynstallearre"
+
+msgid "Preparing first start"
+msgstr "De earste opstart wurdt foarbereid"
+
+msgid "Checking the file system"
+msgstr "It triemsysteem wurdt kontrolearre"
+
+msgid "Waiting for a service"
+msgstr "Wachtsje op in systeemtsjinst"
+
+msgid "Entering maintenance mode"
+msgstr "Underhâldsmodus ynfiere"
+
+msgid "Preparing the login screen"
+msgstr "It oanmeldskerm wurdt foarbereid"
+
+msgid "Restarting to install updates"
+msgstr "Opnij begjinne om updates te ynstallearjen"
+
+msgid "Preparing the new kernel"
+msgstr "De nije kernel wurdt foarbereid"
+
+msgid "Writing the new boot image"
+msgstr "De nije opstartôfbylding skriuwe"
+
+msgid "Verifying the boot image"
+msgstr "De opstartôfbylding wurdt kontrolearre"
+
+msgid "Starting the new kernel"
+msgstr "De nije kernel wurdt opstart"
+
+msgid "Starting the previous version"
+msgstr "De foarige ferzje wurdt opstart"
+
+msgid "Update complete"
+msgstr "Bywurkje foltôge"
+
+msgid "Update failed"
+msgstr "Bywurkjen mislearre"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakketten bywurke. Kernelfoarbereiding mislearre."
+
+msgid "Update result unavailable"
+msgstr "Resultaat bywurkje is net beskikber"
+
+msgid "Restarting into recovery"
+msgstr "Opnij begjinne yn herstelmodus"
+
+msgid "Restarting into Fastboot"
+msgstr "It systeem wurdt op 'e nij opstart · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "It systeem wurdt op 'e nij opstart · fastbootd"
+
+msgid "Unlock disk"
+msgstr "Skiif ûntskoattelje"
+
+msgid "Use the built-in screen"
+msgstr "It ynboude skerm brûke"
+
+msgid "A service failed to start"
+msgstr "In tsjinst koe net úteinset wurde"
+
+msgid "Waiting for the update result"
+msgstr "Dwaande mei wachtsjen op it updateresultaat"
+
+msgid "Keep power connected"
+msgstr "De lader ferbûn hâlde"
+
+msgid "Do not switch off your device"
+msgstr "It apparaat net útsette"
+
+msgid "Target slot"
+msgstr "Doel opstartslot"
+
+msgid "Slot"
+msgstr "Bootslot"
+
+msgid "Battery"
+msgstr "Batterij"
+
+msgid "Fast charging"
+msgstr "Fluch opladen"
+
+msgid "Charging"
+msgstr "Batterij wurdt opladen"
+
+msgid "Fully charged"
+msgstr "Batterij folslein opladen"
+
+msgid "Low battery"
+msgstr "Lege batterij"
+
+msgid "Running on battery"
+msgstr "Batterij wurdt brûkt"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Afsluiten om oververhitting te voorkomen"
+
+msgid "About {n} min remaining"
+msgstr "Omtrint {n} minuten oer"
+
+msgid "Less than a minute remaining"
+msgstr "Minder as in minút oer"

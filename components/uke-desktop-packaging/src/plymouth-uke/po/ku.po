@@ -6,8 +6,8 @@
 # Erdal Ronahi, 2007, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ku\n"
 "Language: ku\n"
@@ -26,3 +26,129 @@ msgstr "Tê rojanekirin"
 
 msgid "Error"
 msgstr "Çewtî"
+
+msgid "Shutting down"
+msgstr "Pergal tê girtin"
+
+msgid "Restarting"
+msgstr "Pergal ji nû ve dest pê dike"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora tê bilindkirin"
+
+msgid "Updating firmware"
+msgstr "Firmware tê rojanekirin"
+
+msgid "Resetting the system"
+msgstr "Pergal tê vegerandin"
+
+msgid "Installing updates"
+msgstr "Rojanekirin tên sazkirin"
+
+msgid "Preparing first start"
+msgstr "Destpêka yekem tê amadekirin"
+
+msgid "Checking the file system"
+msgstr "Pergala pelan tê kontrolkirin"
+
+msgid "Waiting for a service"
+msgstr "Li benda xizmetekê ye"
+
+msgid "Entering maintenance mode"
+msgstr "Dikeve moda lênêrînê"
+
+msgid "Preparing the login screen"
+msgstr "Dîmendera têketinê tê amadekirin"
+
+msgid "Restarting to install updates"
+msgstr "Ji bo sazkirina rojanekirinan ji nû ve dest pê dike"
+
+msgid "Preparing the new kernel"
+msgstr "Kakilê nû tê amadekirin"
+
+msgid "Writing the new boot image"
+msgstr "Wêneya nû ya bootê tê nivîsîn"
+
+msgid "Verifying the boot image"
+msgstr "Wêneya bootê tê kontrolkirin"
+
+msgid "Starting the new kernel"
+msgstr "Kakilê nû dest pê dike"
+
+msgid "Starting the previous version"
+msgstr "Guhertoya berê dest pê dike"
+
+msgid "Update complete"
+msgstr "Rojanekirin qediya"
+
+msgid "Update failed"
+msgstr "Rojanekirin bi ser neket"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakêt hatin rojanekirin. Amadekirina kakil bi ser neket."
+
+msgid "Update result unavailable"
+msgstr "Encama rojanekirinê ne berdest e"
+
+msgid "Restarting into recovery"
+msgstr "Di moda vegerandinê de ji nû ve dest pê dike"
+
+msgid "Restarting into Fastboot"
+msgstr "Di Fastboot de ji nû ve dest pê dike"
+
+msgid "Restarting into fastbootd"
+msgstr "Di fastbootd de ji nû ve dest pê dike"
+
+msgid "Unlock disk"
+msgstr "Kilîda dîskê veke"
+
+msgid "Use the built-in screen"
+msgstr "Dîmendera hundirîn bi kar bîne"
+
+msgid "A service failed to start"
+msgstr "Xizmetekê nikarî dest pê bike"
+
+msgid "Waiting for the update result"
+msgstr "Li benda encama rojanekirinê ye"
+
+msgid "Keep power connected"
+msgstr "Şarjkerê girêdayî bihêle"
+
+msgid "Do not switch off your device"
+msgstr "Amûra xwe negire"
+
+msgid "Target slot"
+msgstr "Cihê armancê"
+
+msgid "Slot"
+msgstr "Cih"
+
+msgid "Battery"
+msgstr "Pîl"
+
+msgid "Fast charging"
+msgstr "Şarja bilez"
+
+msgid "Charging"
+msgstr "Tê şarjkirin"
+
+msgid "Fully charged"
+msgstr "Bi tevahî şarj bûye"
+
+msgid "Low battery"
+msgstr "Pîl kêm e"
+
+msgid "Running on battery"
+msgstr "Bi pîlê dixebite"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Ji bo pêşî li germbûna zêde bigire tê girtin"
+
+msgid "About {n} min remaining"
+msgstr "Nêzî {n} xulek mane"
+
+msgid "Less than a minute remaining"
+msgstr "Ji xulekê kêmtir maye"

@@ -7,8 +7,8 @@
 # Yannig Marchegay (Kokoyaya), 2007, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: oc\n"
 "Language: oc\n"
@@ -27,3 +27,129 @@ msgstr "Mesa a jorn"
 
 msgid "Error"
 msgstr "Error"
+
+msgid "Shutting down"
+msgstr "Arrestar lo sistèma"
+
+msgid "Restarting"
+msgstr "Tornar aviar lo sistèma"
+
+msgid "Upgrading Fedora"
+msgstr "Actualizacion de Fedora"
+
+msgid "Updating firmware"
+msgstr "Actualizacion del microprogramari"
+
+msgid "Resetting the system"
+msgstr "Reinicializacion del sistèma"
+
+msgid "Installing updates"
+msgstr "Installacion de las mesas a jorn"
+
+msgid "Preparing first start"
+msgstr "Preparacion del primièr desvolopament"
+
+msgid "Checking the file system"
+msgstr "Verificacion del sistèma de fichièrs"
+
+msgid "Waiting for a service"
+msgstr "En espèra d’un servici"
+
+msgid "Entering maintenance mode"
+msgstr "Entrada dins lo mòde de mantenença"
+
+msgid "Preparing the login screen"
+msgstr "Preparacion de l'ecran de connexion"
+
+msgid "Restarting to install updates"
+msgstr "Tornar aviar per installar las mesas a jorn"
+
+msgid "Preparing the new kernel"
+msgstr "Preparacion del nòu nuclèu"
+
+msgid "Writing the new boot image"
+msgstr "Escriure una imatge d'avitalhament novèla"
+
+msgid "Verifying the boot image"
+msgstr "Verificacion de l'imatge d'arrencada"
+
+msgid "Starting the new kernel"
+msgstr "Aviar lo nòu nuclèu"
+
+msgid "Starting the previous version"
+msgstr "Aviar la version precedenta"
+
+msgid "Update complete"
+msgstr "Mesa a jorn acabada"
+
+msgid "Update failed"
+msgstr "Fracàs de la mesa a jorn"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paquets mesa a jorn. Preparacion del nuclèu fracassada."
+
+msgid "Update result unavailable"
+msgstr "Resultat de la mesa a jorn indisponible"
+
+msgid "Restarting into recovery"
+msgstr "Reaviada en mòde de recuperacion"
+
+msgid "Restarting into Fastboot"
+msgstr "Reiniciar en mòde Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Reiniciar en mòde fastbootd"
+
+msgid "Unlock disk"
+msgstr "Desblocar lo disc"
+
+msgid "Use the built-in screen"
+msgstr "Utilizar l'ecran integrat"
+
+msgid "A service failed to start"
+msgstr "Un servici a pas pogut començar"
+
+msgid "Waiting for the update result"
+msgstr "En espèra del resultat de la mesa a jorn"
+
+msgid "Keep power connected"
+msgstr "Daissatz lo cargador conectat"
+
+msgid "Do not switch off your device"
+msgstr "Atudetz pas vòstre aparelh"
+
+msgid "Target slot"
+msgstr "Emplaçament de destinacion"
+
+msgid "Slot"
+msgstr "Espaci d' inicializacion"
+
+msgid "Battery"
+msgstr "Batariá"
+
+msgid "Fast charging"
+msgstr "Carga rapida de la pila"
+
+msgid "Charging"
+msgstr "Carga de la pila"
+
+msgid "Fully charged"
+msgstr "Batteriá cargada"
+
+msgid "Low battery"
+msgstr "Batrià bassa"
+
+msgid "Running on battery"
+msgstr "Utilizar l' energia de la pila"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Atudament per evitar la subrecalfa"
+
+msgid "About {n} min remaining"
+msgstr "Demòran aperaquí {n} min"
+
+msgid "Less than a minute remaining"
+msgstr "Demòra mens d’una minuta"

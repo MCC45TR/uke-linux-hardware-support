@@ -13,8 +13,8 @@
 # SPDX-FileCopyrightText: 2024, 2026 rasmus rosendahl-kaa
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: da\n"
 "Language: da\n"
@@ -33,3 +33,129 @@ msgstr "Opdaterer"
 
 msgid "Error"
 msgstr "Fejl"
+
+msgid "Shutting down"
+msgstr "Lukning af systemet"
+
+msgid "Restarting"
+msgstr "Genstart af systemet"
+
+msgid "Upgrading Fedora"
+msgstr "Opgradering af Fedora"
+
+msgid "Updating firmware"
+msgstr "Opdatering af firmwaren"
+
+msgid "Resetting the system"
+msgstr "Nulstilling af systemet"
+
+msgid "Installing updates"
+msgstr "Installation af opdateringer"
+
+msgid "Preparing first start"
+msgstr "Forberedelse af den første opstart"
+
+msgid "Checking the file system"
+msgstr "Kontrol af filsystemet"
+
+msgid "Waiting for a service"
+msgstr "Venter på en systemtjeneste"
+
+msgid "Entering maintenance mode"
+msgstr "Indtastning af vedligeholdelsestilstand"
+
+msgid "Preparing the login screen"
+msgstr "Forberedelse af loginskærmen"
+
+msgid "Restarting to install updates"
+msgstr "Genstart for at installere opdateringer"
+
+msgid "Preparing the new kernel"
+msgstr "Forberedelse af den nye kerne"
+
+msgid "Writing the new boot image"
+msgstr "Skrivning af det nye boot-aftryk"
+
+msgid "Verifying the boot image"
+msgstr "Bekræftelse af opstartsaftrykket"
+
+msgid "Starting the new kernel"
+msgstr "Opstart af den nye kerne"
+
+msgid "Starting the previous version"
+msgstr "Start af den tidligere version"
+
+msgid "Update complete"
+msgstr "Opdatering fuldført"
+
+msgid "Update failed"
+msgstr "Opdateringen mislykkedes"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakker opdateret. Kerneforberedelse mislykkedes."
+
+msgid "Update result unavailable"
+msgstr "Opdateringsresultat ikke tilgængeligt"
+
+msgid "Restarting into recovery"
+msgstr "Genstart i genoprettelsestilstand"
+
+msgid "Restarting into Fastboot"
+msgstr "Genstart i Fastboot-tilstand"
+
+msgid "Restarting into fastbootd"
+msgstr "Genstart i fastbootd-tilstand"
+
+msgid "Unlock disk"
+msgstr "Lås disken op"
+
+msgid "Use the built-in screen"
+msgstr "Brug den indbyggede skærm"
+
+msgid "A service failed to start"
+msgstr "En tjeneste kunne ikke startes"
+
+msgid "Waiting for the update result"
+msgstr "Venter på opdateringsresultatet"
+
+msgid "Keep power connected"
+msgstr "Hold opladeren tilsluttet"
+
+msgid "Do not switch off your device"
+msgstr "Du må ikke slukke din enhed"
+
+msgid "Target slot"
+msgstr "Mål boot slot"
+
+msgid "Slot"
+msgstr "Boot slot"
+
+msgid "Battery"
+msgstr "Batteri"
+
+msgid "Fast charging"
+msgstr "Hurtig batteriopladning"
+
+msgid "Charging"
+msgstr "Opladning af batteri"
+
+msgid "Fully charged"
+msgstr "Batteri fuldt opladet"
+
+msgid "Low battery"
+msgstr "Lavt batteriniveau"
+
+msgid "Running on battery"
+msgstr "Brug af batteristrøm"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Nedlukning for at forhindre overophedning"
+
+msgid "About {n} min remaining"
+msgstr "Omkring {n} minutter tilbage"
+
+msgid "Less than a minute remaining"
+msgstr "Mindre end et minut tilbage"

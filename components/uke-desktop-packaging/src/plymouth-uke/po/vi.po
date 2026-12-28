@@ -11,8 +11,8 @@
 # Phu Hung Nguyen, 2020, 2022, 2023.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: vi\n"
 "Language: vi\n"
@@ -31,3 +31,129 @@ msgstr "Đang cập nhật"
 
 msgid "Error"
 msgstr "Lỗi"
+
+msgid "Shutting down"
+msgstr "Đang tắt hệ thống"
+
+msgid "Restarting"
+msgstr "Đang khởi động lại hệ thống"
+
+msgid "Upgrading Fedora"
+msgstr "Đang nâng cấp Fedora"
+
+msgid "Updating firmware"
+msgstr "Đang cập nhật firmware"
+
+msgid "Resetting the system"
+msgstr "Đang khởi động lại hệ thống"
+
+msgid "Installing updates"
+msgstr "Đang cài đặt cập nhật"
+
+msgid "Preparing first start"
+msgstr "Đang chuẩn bị khởi động đầu tiên"
+
+msgid "Checking the file system"
+msgstr "Kiểm tra hệ thống tập tin"
+
+msgid "Waiting for a service"
+msgstr "Đang chờ dịch vụ hệ thống"
+
+msgid "Entering maintenance mode"
+msgstr "Đang vào chế độ bảo trì"
+
+msgid "Preparing the login screen"
+msgstr "Đang chuẩn bị màn hình đăng nhập"
+
+msgid "Restarting to install updates"
+msgstr "Đang khởi động lại để cài đặt cập nhật"
+
+msgid "Preparing the new kernel"
+msgstr "Đang chuẩn bị nhân mới"
+
+msgid "Writing the new boot image"
+msgstr "Viết hình ảnh khởi động mới"
+
+msgid "Verifying the boot image"
+msgstr "Đang kiểm tra hình ảnh khởi động"
+
+msgid "Starting the new kernel"
+msgstr "Đang khởi động nhân mới"
+
+msgid "Starting the previous version"
+msgstr "Đang khởi động phiên bản trước"
+
+msgid "Update complete"
+msgstr "Cập nhật xong"
+
+msgid "Update failed"
+msgstr "Cập nhật thất bại"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Cập nhật gói. Lỗi chuẩn bị hạt nhân."
+
+msgid "Update result unavailable"
+msgstr "Không có kết quả cập nhật"
+
+msgid "Restarting into recovery"
+msgstr "Đang khởi động lại trong chế độ khôi phục"
+
+msgid "Restarting into Fastboot"
+msgstr "Đang khởi động lại trong chế độ Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Đang khởi động lại trong chế độ fastbootd"
+
+msgid "Unlock disk"
+msgstr "Mở khóa đĩa"
+
+msgid "Use the built-in screen"
+msgstr "Dùng màn hình bên trong"
+
+msgid "A service failed to start"
+msgstr "Không thể khởi động dịch vụ"
+
+msgid "Waiting for the update result"
+msgstr "Chờ kết quả cập nhật"
+
+msgid "Keep power connected"
+msgstr "Giữ máy sạc được kết nối."
+
+msgid "Do not switch off your device"
+msgstr "Đừng tắt thiết bị của bạn"
+
+msgid "Target slot"
+msgstr "Chỗ khởi động mục tiêu"
+
+msgid "Slot"
+msgstr "Hộp đĩa khởi động"
+
+msgid "Battery"
+msgstr "Pin"
+
+msgid "Fast charging"
+msgstr "Sạc pin nhanh"
+
+msgid "Charging"
+msgstr "Đang sạc pin"
+
+msgid "Fully charged"
+msgstr "Pin sạc đầy"
+
+msgid "Low battery"
+msgstr "Pin thấp"
+
+msgid "Running on battery"
+msgstr "Sử dụng pin"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Đang tắt để ngăn ngừa quá nóng"
+
+msgid "About {n} min remaining"
+msgstr "Còn {n} phút nữa."
+
+msgid "Less than a minute remaining"
+msgstr "Còn ít hơn 1 phút"

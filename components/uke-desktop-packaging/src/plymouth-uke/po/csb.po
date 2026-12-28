@@ -10,8 +10,8 @@
 # Michôł Òstrowsczi, 2007, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: csb\n"
 "Language: csb\n"
@@ -30,3 +30,129 @@ msgstr "Aktualizowanié"
 
 msgid "Error"
 msgstr "Fela"
+
+msgid "Shutting down"
+msgstr "Wëłączanié systemë"
+
+msgid "Restarting"
+msgstr "Zrëszanié systemë znowa"
+
+msgid "Upgrading Fedora"
+msgstr "Aktualizacjô Fedorë"
+
+msgid "Updating firmware"
+msgstr "Aktualizacjô firmware"
+
+msgid "Resetting the system"
+msgstr "Przëwracanié systemë"
+
+msgid "Installing updates"
+msgstr "Instalacjô aktualizacjów"
+
+msgid "Preparing first start"
+msgstr "Rëchtowanié pierszégò zrëszeniô"
+
+msgid "Checking the file system"
+msgstr "Sprôwdzanié systemë lopków"
+
+msgid "Waiting for a service"
+msgstr "Żdanié na ùsłëżnotã"
+
+msgid "Entering maintenance mode"
+msgstr "Przełączanié na trib òbsłëdżi"
+
+msgid "Preparing the login screen"
+msgstr "Rëchtowanié ekranu logòwaniô"
+
+msgid "Restarting to install updates"
+msgstr "Zrëszanié znowa, żebë zainstalowac aktualizacje"
+
+msgid "Preparing the new kernel"
+msgstr "Rëchtowanié nowégò jądra"
+
+msgid "Writing the new boot image"
+msgstr "Zapisënk nowégò òbrazu startowégò"
+
+msgid "Verifying the boot image"
+msgstr "Sprôwdzanié òbrazu startowégò"
+
+msgid "Starting the new kernel"
+msgstr "Zrëszanié nowégò jądra"
+
+msgid "Starting the previous version"
+msgstr "Zrëszanié wczasniészi wersëji"
+
+msgid "Update complete"
+msgstr "Aktualizacjô zakùńczonô"
+
+msgid "Update failed"
+msgstr "Aktualizacjô sã nie darzëła"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paczetë zaktualizowóné. Rëchtowanié jądra sã nie darzëło."
+
+msgid "Update result unavailable"
+msgstr "Felëje wëniku aktualizacëji"
+
+msgid "Restarting into recovery"
+msgstr "Zrëszanié znowa w tribie òdzëskiwaniô"
+
+msgid "Restarting into Fastboot"
+msgstr "Zrëszanié znowa w Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Zrëszanié znowa w fastbootd"
+
+msgid "Unlock disk"
+msgstr "Òdblokùjë disk"
+
+msgid "Use the built-in screen"
+msgstr "Ùżijë wbùdowónégò ekranu"
+
+msgid "A service failed to start"
+msgstr "Nie dało sã zrëszëc ùsłëżnotë"
+
+msgid "Waiting for the update result"
+msgstr "Żdanié na wënik aktualizacëji"
+
+msgid "Keep power connected"
+msgstr "Òstawi zasilanié pòdłączoné"
+
+msgid "Do not switch off your device"
+msgstr "Nie wëłączôj ùrządzeniô"
+
+msgid "Target slot"
+msgstr "Docélowé gniôzdo"
+
+msgid "Slot"
+msgstr "Gniôzdo"
+
+msgid "Battery"
+msgstr "Baterëjô"
+
+msgid "Fast charging"
+msgstr "Chùtczé ładowanié"
+
+msgid "Charging"
+msgstr "Ładowanié"
+
+msgid "Fully charged"
+msgstr "Do kùńca naładowónô"
+
+msgid "Low battery"
+msgstr "Słabô baterëjô"
+
+msgid "Running on battery"
+msgstr "Zasilanié z baterëji"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Wëłączanié przed przegrzanim"
+
+msgid "About {n} min remaining"
+msgstr "Òstało kòl {n} min"
+
+msgid "Less than a minute remaining"
+msgstr "Òstało mni jak minuta"

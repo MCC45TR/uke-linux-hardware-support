@@ -7,8 +7,8 @@
 # Tahereh Dadkhahfar, 2006.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: fa\n"
 "Language: fa\n"
@@ -27,3 +27,129 @@ msgstr "به‌روزرسانی"
 
 msgid "Error"
 msgstr "خطا"
+
+msgid "Shutting down"
+msgstr "در حال خاموش کردن سیستم"
+
+msgid "Restarting"
+msgstr "بازآغازی سیستم"
+
+msgid "Upgrading Fedora"
+msgstr "ارتقای فدورا"
+
+msgid "Updating firmware"
+msgstr "به‌روزرسانی سخت‌افزار"
+
+msgid "Resetting the system"
+msgstr "بازنشانی سیستم"
+
+msgid "Installing updates"
+msgstr "نصب به‌روزرسانی‌ها"
+
+msgid "Preparing first start"
+msgstr "آماده‌سازی اولین راه‌اندازی"
+
+msgid "Checking the file system"
+msgstr "بررسی سیستم پرونده‌ها"
+
+msgid "Waiting for a service"
+msgstr "در حال انتظار برای سرویس سیستم"
+
+msgid "Entering maintenance mode"
+msgstr "ورود به حالت نگهداری"
+
+msgid "Preparing the login screen"
+msgstr "آماده‌سازی صفحه ورود"
+
+msgid "Restarting to install updates"
+msgstr "بازآغازی برای نصب به‌روزرسانی‌ها"
+
+msgid "Preparing the new kernel"
+msgstr "آماده‌سازی هسته‌ی جدید"
+
+msgid "Writing the new boot image"
+msgstr "نوشتن تصویر بوت جدید"
+
+msgid "Verifying the boot image"
+msgstr "بررسی تصویر راه‌اندازی"
+
+msgid "Starting the new kernel"
+msgstr "راه‌اندازی هستۀ جدید"
+
+msgid "Starting the previous version"
+msgstr "آغاز نسخهٔ پیشین"
+
+msgid "Update complete"
+msgstr "به‌روزرسانی کامل شد"
+
+msgid "Update failed"
+msgstr "به‌روزرسانی شکست خورد"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "بسته‌ها به‌روزرسانی شدند. آماده‌سازی هسته شکست خورد."
+
+msgid "Update result unavailable"
+msgstr "نتیجه به‌روزرسانی در دسترس نیست"
+
+msgid "Restarting into recovery"
+msgstr "بازآغازی در حالت بازیابی"
+
+msgid "Restarting into Fastboot"
+msgstr "بازآغازی در حالت Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "بازآغازی در حالت fastbootd"
+
+msgid "Unlock disk"
+msgstr "باز کردن قفل دیسک"
+
+msgid "Use the built-in screen"
+msgstr "استفاده از نمایشگر توکار"
+
+msgid "A service failed to start"
+msgstr "یک سرویس نتوانست آغاز شود"
+
+msgid "Waiting for the update result"
+msgstr "منتظر نتیجه به‌روزرسانی"
+
+msgid "Keep power connected"
+msgstr "شارژر را متصل نگه دارید"
+
+msgid "Do not switch off your device"
+msgstr "دستگاه خود را خاموش نکنید"
+
+msgid "Target slot"
+msgstr "شکاف بوت هدف"
+
+msgid "Slot"
+msgstr "شکاف راه‌اندازی"
+
+msgid "Battery"
+msgstr "باتری"
+
+msgid "Fast charging"
+msgstr "شارژ سریع باتری"
+
+msgid "Charging"
+msgstr "شارژ باتری"
+
+msgid "Fully charged"
+msgstr "باتری کاملاً شارژ شده"
+
+msgid "Low battery"
+msgstr "باتری کم"
+
+msgid "Running on battery"
+msgstr "استفاده از توان باتری"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "برای جلوگیری از گرم شدن بیش از حد خاموش می‌شود"
+
+msgid "About {n} min remaining"
+msgstr "حدود {n} دقيقه باقي مونده"
+
+msgid "Less than a minute remaining"
+msgstr "کمتر از يک دقيقه مونده"

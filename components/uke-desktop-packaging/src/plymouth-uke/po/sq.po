@@ -6,8 +6,8 @@
 # FIRST AUTHOR, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: sq\n"
 "Language: sq\n"
@@ -26,3 +26,129 @@ msgstr "Duke Përditësuar"
 
 msgid "Error"
 msgstr "Gabim"
+
+msgid "Shutting down"
+msgstr "Duke mbyllur sistemin"
+
+msgid "Restarting"
+msgstr "Duke rinis sistemin"
+
+msgid "Upgrading Fedora"
+msgstr "Duke përmirësuar Fedora"
+
+msgid "Updating firmware"
+msgstr "Duke rifreskuar firmware"
+
+msgid "Resetting the system"
+msgstr "Rivendosja e sistemit"
+
+msgid "Installing updates"
+msgstr "Duke instaluar përditësimet"
+
+msgid "Preparing first start"
+msgstr "Duke përgatitur nisjen e parë"
+
+msgid "Checking the file system"
+msgstr "Duke kontrolluar file system"
+
+msgid "Waiting for a service"
+msgstr "Duke pritur për një shërbim sistemi"
+
+msgid "Entering maintenance mode"
+msgstr "Hyr në modalitetin e mirëmbajtjes"
+
+msgid "Preparing the login screen"
+msgstr "Duke përgatitur ekranin e hyrjes"
+
+msgid "Restarting to install updates"
+msgstr "Duke rinisur për të instaluar përditësimet"
+
+msgid "Preparing the new kernel"
+msgstr "Duke përgatitur kernelin e ri"
+
+msgid "Writing the new boot image"
+msgstr "Duke shkruar imazhin e ri të boot"
+
+msgid "Verifying the boot image"
+msgstr "Duke verifikuar imazhin e boot"
+
+msgid "Starting the new kernel"
+msgstr "Duke filluar kernelin e ri"
+
+msgid "Starting the previous version"
+msgstr "Duke filluar versionin e mëparshëm"
+
+msgid "Update complete"
+msgstr "Rifresko"
+
+msgid "Update failed"
+msgstr "Përditësimi dështoi"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketat u përditësuan. Përgatitja e kernel dështoi."
+
+msgid "Update result unavailable"
+msgstr "Rifresko rezultatin në dispozicion"
+
+msgid "Restarting into recovery"
+msgstr "Duke rinisur në modalitetin e rifitimit"
+
+msgid "Restarting into Fastboot"
+msgstr "Rinis në modalitetin Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Rinis në modalitetin fastbootd"
+
+msgid "Unlock disk"
+msgstr "Shblloko disk"
+
+msgid "Use the built-in screen"
+msgstr "Përdor ekranin e ndërtuar"
+
+msgid "A service failed to start"
+msgstr "Një shërbim dështoi në nisje"
+
+msgid "Waiting for the update result"
+msgstr "Duke pritur për rezultatin e rifreskimit"
+
+msgid "Keep power connected"
+msgstr "Mbaje ngarkuesin të lidhur"
+
+msgid "Do not switch off your device"
+msgstr "Mos e mbyll pajisjen"
+
+msgid "Target slot"
+msgstr "Sloti i synuar i boot"
+
+msgid "Slot"
+msgstr "Sloti i boot"
+
+msgid "Battery"
+msgstr "Bateria"
+
+msgid "Fast charging"
+msgstr "Ngarko shpejt baterinë"
+
+msgid "Charging"
+msgstr "Ngarko baterinë"
+
+msgid "Fully charged"
+msgstr "Bateria është e ngarkuar plotësisht"
+
+msgid "Low battery"
+msgstr "Bateria është e ulët"
+
+msgid "Running on battery"
+msgstr "Duke përdorur energjinë e baterisë"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Duke mbyllur për të parandaluar mbingrohjen"
+
+msgid "About {n} min remaining"
+msgstr "Rreth {n} minuta mbeten."
+
+msgid "Less than a minute remaining"
+msgstr "Më pak se një minutë mbetet"

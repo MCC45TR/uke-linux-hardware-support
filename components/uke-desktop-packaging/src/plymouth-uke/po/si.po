@@ -6,8 +6,8 @@
 # Danishka Navin, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: si\n"
 "Language: si\n"
@@ -26,3 +26,129 @@ msgstr "යාවත් කිරමින්"
 
 msgid "Error"
 msgstr "දෝෂය"
+
+msgid "Shutting down"
+msgstr "පද්ධතිය වසාදමමින්"
+
+msgid "Restarting"
+msgstr "පද්ධතිය නැවත ආරම්භ කරමින්"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora යාවත්කාලීන කරමින්"
+
+msgid "Updating firmware"
+msgstr "ෆර්ම්වෙයාර් යාවත්කාලීන කිරීම"
+
+msgid "Resetting the system"
+msgstr "පද්ධතිය යළි සකසමින්"
+
+msgid "Installing updates"
+msgstr "යාවත්කාලීන ස්ථාපනය කරමින්"
+
+msgid "Preparing first start"
+msgstr "පළමු ආරම්භය සූදානම් කරමින්"
+
+msgid "Checking the file system"
+msgstr "ගොනු පද්ධතිය පිරික්සමින්"
+
+msgid "Waiting for a service"
+msgstr "පද්ධති සේවාවක් සඳහා බලාසිටිමින්"
+
+msgid "Entering maintenance mode"
+msgstr "නඩත්තු ප්‍රකාරයට ඇතුළු වෙමින්"
+
+msgid "Preparing the login screen"
+msgstr "පිවිසුම් තිරය සූදානම් කරමින්"
+
+msgid "Restarting to install updates"
+msgstr "යාවත්කාලීන ස්ථාපනය කිරීම සඳහා නැවත ආරම්භ කරමින්"
+
+msgid "Preparing the new kernel"
+msgstr "නව කර්නලය සූදානම් කරමින්"
+
+msgid "Writing the new boot image"
+msgstr "නව ඇරඹුම් පිළිඹිබුව ලිවීම"
+
+msgid "Verifying the boot image"
+msgstr "ඇරඹුම් පිළිඹිබුව තහවුරු කරමින්"
+
+msgid "Starting the new kernel"
+msgstr "නව කර්නලය ආරම්භ කරමින්"
+
+msgid "Starting the previous version"
+msgstr "පෙර සංස්කරණය ආරම්භ කරමින්"
+
+msgid "Update complete"
+msgstr "යාවත්කාලීන කිරීම සම්පූර්ණයි"
+
+msgid "Update failed"
+msgstr "යාවත්කාලීන කිරීම අසාර්ථකයි"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "පැකේජ යාවත්කාලීන විය. කර්නලය සූදානම් කිරීම අසාර්ථකයි."
+
+msgid "Update result unavailable"
+msgstr "යාවත්කාලීන ප්‍රතිඵලය නොමැත"
+
+msgid "Restarting into recovery"
+msgstr "යථා තත්ත්වයට පත් කිරීමේ ප්‍රකාරය තුළ නැවත ආරම්භ කරමින්"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot ප්‍රකාරයේ නැවත ආරම්භ කිරීම"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd ප්‍රකාරයේ නැවත ආරම්භ කිරීම"
+
+msgid "Unlock disk"
+msgstr "තැටිය අගුළු ලන්න"
+
+msgid "Use the built-in screen"
+msgstr "තිළැලි තිරය භාවිත කරන්න"
+
+msgid "A service failed to start"
+msgstr "සේවාව ආරම්භ කිරීම අසාර්ථකයි"
+
+msgid "Waiting for the update result"
+msgstr "යාවත්කාලීන ප්රතිඵල සඳහා බලා සිටිමින්"
+
+msgid "Keep power connected"
+msgstr "චාජරය සම්බන්ධ කර තබන්න"
+
+msgid "Do not switch off your device"
+msgstr "ඔබේ උපාංගය වසාදමන්න එපා"
+
+msgid "Target slot"
+msgstr "ඉලක්ක ඇරඹුම් කට්ටලය"
+
+msgid "Slot"
+msgstr "ඇරඹුම් ස්ලොට්"
+
+msgid "Battery"
+msgstr "බැටරිය"
+
+msgid "Fast charging"
+msgstr "වේගවත් බැටරි ආරෝපණය"
+
+msgid "Charging"
+msgstr "බැටරි ආරෝපණය"
+
+msgid "Fully charged"
+msgstr "බැටරිය සම්පූර්ණයෙන්ම ආරෝපණය වී ඇත"
+
+msgid "Low battery"
+msgstr "බැටරිය අඩුයි"
+
+msgid "Running on battery"
+msgstr "බැටරි බලය භාවිත කරමින්"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "අධික උෂ්ණත්වය වැළැක්වීම සඳහා වසා දැමීම"
+
+msgid "About {n} min remaining"
+msgstr "විනාඩි {n} ක් ඉතිරියි."
+
+msgid "Less than a minute remaining"
+msgstr "විනාඩියකට වඩා අඩු කාලයක් ඉතිරිව ඇත"

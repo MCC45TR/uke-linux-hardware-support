@@ -7,8 +7,8 @@
 # Kartik Mistry, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: gu\n"
 "Language: gu\n"
@@ -27,3 +27,129 @@ msgstr "સુધારે છે"
 
 msgid "Error"
 msgstr "ક્ષતિ"
+
+msgid "Shutting down"
+msgstr "સિસ્ટમ બંધ કરી રહ્યા છે"
+
+msgid "Restarting"
+msgstr "સિસ્ટમ પુન:શરૂ કરી રહ્યા છે"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora સુધારી રહ્યા છે"
+
+msgid "Updating firmware"
+msgstr "ફાર્મવેર સુધારી રહ્યા છે"
+
+msgid "Resetting the system"
+msgstr "સિસ્ટમ પુન:સુયોજિત કરી રહ્યા છે"
+
+msgid "Installing updates"
+msgstr "સુધારાઓ સ્થાપિત કરી રહ્યા છે"
+
+msgid "Preparing first start"
+msgstr "પ્રથમ શરુઆતની તૈયારી કરી રહ્યા છે"
+
+msgid "Checking the file system"
+msgstr "ફાઇલ સિસ્ટમ ચકાસી રહ્યા છે"
+
+msgid "Waiting for a service"
+msgstr "સિસ્ટમ સેવા માટે રાહ જોઇ રહ્યા છે"
+
+msgid "Entering maintenance mode"
+msgstr "જાળવણી સ્થિતિ દાખલ કરી રહ્યા છે"
+
+msgid "Preparing the login screen"
+msgstr "પ્રવેશ સ્ક્રીનને તૈયાર કરી રહ્યા છે"
+
+msgid "Restarting to install updates"
+msgstr "સુધારાઓ સ્થાપિત કરવા માટે પુન:શરૂ કરી રહ્યા છે"
+
+msgid "Preparing the new kernel"
+msgstr "નવું કર્નલ તૈયાર કરી રહ્યા છે"
+
+msgid "Writing the new boot image"
+msgstr "નવી બૂટ ઇમેજ લખી રહ્યા છીએ"
+
+msgid "Verifying the boot image"
+msgstr "બૂટ ઇમેજને ચકાસી રહ્યા છે"
+
+msgid "Starting the new kernel"
+msgstr "નવું કર્નલ શરૂ કરી રહ્યા છે"
+
+msgid "Starting the previous version"
+msgstr "પહેલાની આવૃત્તિને શરૂ કરી રહ્યા છે"
+
+msgid "Update complete"
+msgstr "સુધારો સમાપ્ત"
+
+msgid "Update failed"
+msgstr "સુધારો નિષ્ફળ"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "પેકેજો સુધારેલ છે. કર્નલ તૈયારી નિષ્ફળ."
+
+msgid "Update result unavailable"
+msgstr "પરિણામ સુધારો ઉપલબ્ધ નથી"
+
+msgid "Restarting into recovery"
+msgstr "પુનઃસંગ્રહ સ્થિતિમાં પુન:શરૂ કરી રહ્યા છે"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot સ્થિતિમાં પુન:શરૂ કરી રહ્યા છે"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd સ્થિતિમાં પુન:શરૂ કરી રહ્યા છે"
+
+msgid "Unlock disk"
+msgstr "ડિસ્કનું તાળુ ખોલો"
+
+msgid "Use the built-in screen"
+msgstr "જડિત સ્ક્રીન વાપરો"
+
+msgid "A service failed to start"
+msgstr "સેવા શરૂ કરવામાં નિષ્ફળ"
+
+msgid "Waiting for the update result"
+msgstr "સુધારા પરિણામ માટે રાહ જોઇ રહ્યા છે"
+
+msgid "Keep power connected"
+msgstr "ચાર્જરને જોડાયેલ રાખો"
+
+msgid "Do not switch off your device"
+msgstr "તમારા ઉપકરણને બંધ ન કરો"
+
+msgid "Target slot"
+msgstr "લક્ષ્ય બૂટ સ્લોટ"
+
+msgid "Slot"
+msgstr "બૂટ સ્લોટ"
+
+msgid "Battery"
+msgstr "બેટરી"
+
+msgid "Fast charging"
+msgstr "ઝડપી બેટરી ચાર્જિંગ"
+
+msgid "Charging"
+msgstr "બેટરી ચાર્જ કરી રહ્યા છે"
+
+msgid "Fully charged"
+msgstr "બેટરી સંપૂર્ણ ચાર્જ થયેલ છે"
+
+msgid "Low battery"
+msgstr "બેટરી નીચી છે"
+
+msgid "Running on battery"
+msgstr "બેટરી પાવર વાપરી રહ્યા છે"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "વધારે ગરમી અટકાવવા માટે બંધ કરી રહ્યા છે"
+
+msgid "About {n} min remaining"
+msgstr "લગભગ {n} મિનિટ બાકી છે"
+
+msgid "Less than a minute remaining"
+msgstr "મિનિટ કરતાં ઓછુ બાકી છે"

@@ -36,8 +36,8 @@
 # SPDX-FileCopyrightText: 2025 Marcus Gama
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: pt_BR\n"
 "Language: pt_BR\n"
@@ -56,3 +56,129 @@ msgstr "Atualizando"
 
 msgid "Error"
 msgstr "Erro"
+
+msgid "Shutting down"
+msgstr "Desligar o sistema"
+
+msgid "Restarting"
+msgstr "Reiniciando o sistema"
+
+msgid "Upgrading Fedora"
+msgstr "Atualizando o Fedora"
+
+msgid "Updating firmware"
+msgstr "Atualizando o firmware"
+
+msgid "Resetting the system"
+msgstr "Redefinir o sistema"
+
+msgid "Installing updates"
+msgstr "Instalando as atualizações"
+
+msgid "Preparing first start"
+msgstr "Preparando a primeira inicialização"
+
+msgid "Checking the file system"
+msgstr "Verificando o sistema de arquivos"
+
+msgid "Waiting for a service"
+msgstr "Esperando por um serviço de sistema"
+
+msgid "Entering maintenance mode"
+msgstr "Modo de manutenção"
+
+msgid "Preparing the login screen"
+msgstr "Preparando a tela de login"
+
+msgid "Restarting to install updates"
+msgstr "Reiniciar para instalar atualizações"
+
+msgid "Preparing the new kernel"
+msgstr "Preparando o novo kernel"
+
+msgid "Writing the new boot image"
+msgstr "Escrever a nova imagem de inicialização"
+
+msgid "Verifying the boot image"
+msgstr "Verificando a imagem de inicialização"
+
+msgid "Starting the new kernel"
+msgstr "Iniciando o novo kernel"
+
+msgid "Starting the previous version"
+msgstr "Iniciando a versão anterior"
+
+msgid "Update complete"
+msgstr "Atualização completa"
+
+msgid "Update failed"
+msgstr "A atualização falhou"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pacotes atualizados. Preparação do kernel falhou."
+
+msgid "Update result unavailable"
+msgstr "Atualizar resultado indisponível"
+
+msgid "Restarting into recovery"
+msgstr "Reiniciando no modo de recuperação"
+
+msgid "Restarting into Fastboot"
+msgstr "Reiniciando no modo Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Reiniciando no modo fastbootd"
+
+msgid "Unlock disk"
+msgstr "Desbloquear o disco"
+
+msgid "Use the built-in screen"
+msgstr "Use a tela embutida"
+
+msgid "A service failed to start"
+msgstr "Um serviço falhou ao iniciar"
+
+msgid "Waiting for the update result"
+msgstr "Esperando pelo resultado da atualização"
+
+msgid "Keep power connected"
+msgstr "Mantenha o carregador ligado"
+
+msgid "Do not switch off your device"
+msgstr "Não desligue o seu dispositivo"
+
+msgid "Target slot"
+msgstr "Slot de boot do alvo"
+
+msgid "Slot"
+msgstr "Slot de inicialização"
+
+msgid "Battery"
+msgstr "Bateria"
+
+msgid "Fast charging"
+msgstr "Carregamento rápido da bateria"
+
+msgid "Charging"
+msgstr "Carregamento da bateria"
+
+msgid "Fully charged"
+msgstr "Bateria totalmente carregada"
+
+msgid "Low battery"
+msgstr "Baixa bateria"
+
+msgid "Running on battery"
+msgstr "Usando a energia da bateria"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Desligamento para evitar o superaquecimento"
+
+msgid "About {n} min remaining"
+msgstr "Cerca de {n} minutos restantes"
+
+msgid "Less than a minute remaining"
+msgstr "Menos de um minuto restante"

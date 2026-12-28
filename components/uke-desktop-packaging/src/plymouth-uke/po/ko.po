@@ -14,8 +14,8 @@
 # SPDX-FileCopyrightText: 2008, 2009, 2011, 2019, 2020, 2022, 2023, 2025 Shinjo Park
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ko\n"
 "Language: ko\n"
@@ -34,3 +34,129 @@ msgstr "업데이트 중"
 
 msgid "Error"
 msgstr "오류"
+
+msgid "Shutting down"
+msgstr "시스템 종료"
+
+msgid "Restarting"
+msgstr "시스템 재시작"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora 업그레이드"
+
+msgid "Updating firmware"
+msgstr "펌웨어 업데이트"
+
+msgid "Resetting the system"
+msgstr "시스템 재설정"
+
+msgid "Installing updates"
+msgstr "업데이트 설치"
+
+msgid "Preparing first start"
+msgstr "첫 번째 시동 준비"
+
+msgid "Checking the file system"
+msgstr "파일 시스템 검사"
+
+msgid "Waiting for a service"
+msgstr "시스템 서비스 기다림"
+
+msgid "Entering maintenance mode"
+msgstr "유지보수 모드"
+
+msgid "Preparing the login screen"
+msgstr "로그인 화면 준비하기"
+
+msgid "Restarting to install updates"
+msgstr "업데이트를 설치하기 위해 다시 시작"
+
+msgid "Preparing the new kernel"
+msgstr "새 커널 준비하기"
+
+msgid "Writing the new boot image"
+msgstr "새 부트 이미지 쓰기"
+
+msgid "Verifying the boot image"
+msgstr "부트 이미지 확인하기"
+
+msgid "Starting the new kernel"
+msgstr "새 커널 부팅하기"
+
+msgid "Starting the previous version"
+msgstr "이전 버전 시작하기"
+
+msgid "Update complete"
+msgstr "업데이트 완료"
+
+msgid "Update failed"
+msgstr "업데이트 실패"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "패키지 업데이트. 커널 준비 실패."
+
+msgid "Update result unavailable"
+msgstr "업데이트 결과 사용할 수 없음"
+
+msgid "Restarting into recovery"
+msgstr "복구 모드에서 다시 시작"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot 모드에서 다시 시작"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd 모드에서 다시 시작"
+
+msgid "Unlock disk"
+msgstr "디스크 잠금 해제"
+
+msgid "Use the built-in screen"
+msgstr "내장 화면 사용"
+
+msgid "A service failed to start"
+msgstr "서비스를 시작할 수 없습니다"
+
+msgid "Waiting for the update result"
+msgstr "업데이트 결과를 기다리는 중"
+
+msgid "Keep power connected"
+msgstr "충전기 연결 유지"
+
+msgid "Do not switch off your device"
+msgstr "장치를 끄지 마십시오."
+
+msgid "Target slot"
+msgstr "대상 부트 슬롯"
+
+msgid "Slot"
+msgstr "부트 슬롯"
+
+msgid "Battery"
+msgstr "배터리"
+
+msgid "Fast charging"
+msgstr "빠른 배터리 충전"
+
+msgid "Charging"
+msgstr "배터리 충전"
+
+msgid "Fully charged"
+msgstr "배터리가 완전히 충전됨"
+
+msgid "Low battery"
+msgstr "배터리 부족"
+
+msgid "Running on battery"
+msgstr "배터리 전원 사용"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "과열을 방지하기 위해 종료"
+
+msgid "About {n} min remaining"
+msgstr "남은 시간은 약 {n}분"
+
+msgid "Less than a minute remaining"
+msgstr "남은 시간이 1분 미만입니다."

@@ -4,8 +4,8 @@
 # Mashrab Kuvatov, 2003, 2004, 2005, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: uz\n"
 "Language: uz\n"
@@ -24,3 +24,129 @@ msgstr "Yangilanmoqda"
 
 msgid "Error"
 msgstr "Xato"
+
+msgid "Shutting down"
+msgstr "Sistema toʻxtatilmoqda"
+
+msgid "Restarting"
+msgstr "Sistema qayta ishga tushirilmoqda"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora yangilanmoqda"
+
+msgid "Updating firmware"
+msgstr "Firmware yangilanmoqda"
+
+msgid "Resetting the system"
+msgstr "Sistema qayta tiklanmoqda"
+
+msgid "Installing updates"
+msgstr "Yangilanishlar oʻrnatilmoqda"
+
+msgid "Preparing first start"
+msgstr "Birinchi ishga tushirish tayyorlanmoqda"
+
+msgid "Checking the file system"
+msgstr "Fayl tizimi tekshirilmoqda"
+
+msgid "Waiting for a service"
+msgstr "Sistema xizmatni kutish"
+
+msgid "Entering maintenance mode"
+msgstr "Tartibga solish rejimiga kirish"
+
+msgid "Preparing the login screen"
+msgstr "Kirish ekrani tayyorlanmoqda"
+
+msgid "Restarting to install updates"
+msgstr "Yangilanishlarni oʻrnatish uchun qayta ishga tushirilmoqda"
+
+msgid "Preparing the new kernel"
+msgstr "Yangi yadro tayyorlanmoqda"
+
+msgid "Writing the new boot image"
+msgstr "Yangi yuklash tasviri yozilmoqda"
+
+msgid "Verifying the boot image"
+msgstr "Yuklash tasviri tekshirilmoqda"
+
+msgid "Starting the new kernel"
+msgstr "Yangi yadro ishga tushirilmoqda"
+
+msgid "Starting the previous version"
+msgstr "Oldingi versiyani boshlash"
+
+msgid "Update complete"
+msgstr "Yangilash yakunlandi"
+
+msgid "Update failed"
+msgstr "Yangilash muvaffaqiyatsiz yakunlandi"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Paketter yangilandi. Yadroni tayyorlash muvaffaqiyatsiz yakunlandi."
+
+msgid "Update result unavailable"
+msgstr "Yangilash natijasi mavjud emas"
+
+msgid "Restarting into recovery"
+msgstr "Qayta tiklash rejimida qayta ishga tushirilmoqda"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot rejimida qayta ishga tushirilmoqda"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd rejimida qayta ishga tushirilmoqda"
+
+msgid "Unlock disk"
+msgstr "Diskni qulfdan chiqarish"
+
+msgid "Use the built-in screen"
+msgstr "Ichki ekrandan foydalanish"
+
+msgid "A service failed to start"
+msgstr "Xizmat ishga tushirilmadi"
+
+msgid "Waiting for the update result"
+msgstr "Yangilash natijasini kutish"
+
+msgid "Keep power connected"
+msgstr "Zaryadlagichni ulangan holda qoldiring"
+
+msgid "Do not switch off your device"
+msgstr "Uskunaingizni oʻchirib qoʻymang"
+
+msgid "Target slot"
+msgstr "Maqsadli yuklash sloti"
+
+msgid "Slot"
+msgstr "Yuklash sloti"
+
+msgid "Battery"
+msgstr "Batareya"
+
+msgid "Fast charging"
+msgstr "Batareya tez quvvatlanmoqda"
+
+msgid "Charging"
+msgstr "Batareya quvvatlanmoqda"
+
+msgid "Fully charged"
+msgstr "Batareya toʻliq quvvatlangan"
+
+msgid "Low battery"
+msgstr "Batareya zahirasi past"
+
+msgid "Running on battery"
+msgstr "Batareya quvvati ishlatilmoqda"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Yuqori issiqlikdan saqlanish uchun oʻchirish"
+
+msgid "About {n} min remaining"
+msgstr "Taxminan {n} daqiqa qolgan"
+
+msgid "Less than a minute remaining"
+msgstr "Bir daqiqadan kamroq qolmoqda"

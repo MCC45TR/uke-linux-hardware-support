@@ -4,8 +4,8 @@
 # Mashrab Kuvatov, 2003, 2004, 2005, 2008.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: uz@cyrillic\n"
 "Language: uz@cyrillic\n"
@@ -24,3 +24,129 @@ msgstr "Янгиланмоқда"
 
 msgid "Error"
 msgstr "Хато"
+
+msgid "Shutting down"
+msgstr "Система тўхтатилмоқда"
+
+msgid "Restarting"
+msgstr "Система қайта ишга туширилмоқда"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora янгиланмоқда"
+
+msgid "Updating firmware"
+msgstr "Firmware янгиланмоқда"
+
+msgid "Resetting the system"
+msgstr "Система қайта тикланмоқда"
+
+msgid "Installing updates"
+msgstr "Янгиланишлар ўрнатилмоқда"
+
+msgid "Preparing first start"
+msgstr "Биринчи ишга тушириш тайёрланмоқда"
+
+msgid "Checking the file system"
+msgstr "Файл тизими текширилмоқда"
+
+msgid "Waiting for a service"
+msgstr "Система хизматни кутиш"
+
+msgid "Entering maintenance mode"
+msgstr "Тартибга солиш режимига кириш"
+
+msgid "Preparing the login screen"
+msgstr "Кириш экрани тайёрланмоқда"
+
+msgid "Restarting to install updates"
+msgstr "Янгиланишларни ўрнатиш учун қайта ишга туширилмоқда"
+
+msgid "Preparing the new kernel"
+msgstr "Янги ядро тайёрланмоқда"
+
+msgid "Writing the new boot image"
+msgstr "Янги юклаш тасвири ёзилмоқда"
+
+msgid "Verifying the boot image"
+msgstr "Юклаш тасвири текширилмоқда"
+
+msgid "Starting the new kernel"
+msgstr "Янги ядро ишга туширилмоқда"
+
+msgid "Starting the previous version"
+msgstr "Олдинги версияни бошлаш"
+
+msgid "Update complete"
+msgstr "Янгилаш якунланди"
+
+msgid "Update failed"
+msgstr "Янгилаш муваффақиятсиз якунланди"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Пакеттер янгиланди. Ядрони тайёрлаш муваффақиятсиз якунланди."
+
+msgid "Update result unavailable"
+msgstr "Янгилаш натижаси мавжуд эмас"
+
+msgid "Restarting into recovery"
+msgstr "Қайта тиклаш режимида қайта ишга туширилмоқда"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot режимида қайта ишга туширилмоқда"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd режимида қайта ишга туширилмоқда"
+
+msgid "Unlock disk"
+msgstr "Дискни қулфдан чиқариш"
+
+msgid "Use the built-in screen"
+msgstr "Ички экрандан фойдаланиш"
+
+msgid "A service failed to start"
+msgstr "Хизмат ишга туширилмади"
+
+msgid "Waiting for the update result"
+msgstr "Янгилаш натижасини кутиш"
+
+msgid "Keep power connected"
+msgstr "Зарядлагични уланган ҳолда қолдиринг"
+
+msgid "Do not switch off your device"
+msgstr "Ускунаингизни ўчириб қўйманг"
+
+msgid "Target slot"
+msgstr "Мақсадли юклаш слоти"
+
+msgid "Slot"
+msgstr "Юклаш слоти"
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Fast charging"
+msgstr "Батарея тез қувватланмоқда"
+
+msgid "Charging"
+msgstr "Батарея қувватланмоқда"
+
+msgid "Fully charged"
+msgstr "Батарея тўлиқ қувватланган"
+
+msgid "Low battery"
+msgstr "Батарея заҳираси паст"
+
+msgid "Running on battery"
+msgstr "Батарея қуввати ишлатилмоқда"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Юқори иссиқликдан сақланиш учун ўчириш"
+
+msgid "About {n} min remaining"
+msgstr "Тахминан {n} дақиқа қолган"
+
+msgid "Less than a minute remaining"
+msgstr "Бир дақиқадан камроқ қолмоқда"

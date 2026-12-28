@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: tok\n"
 "Language: tok\n"
@@ -22,3 +22,129 @@ msgstr "li ante"
 
 msgid "Error"
 msgstr "pakala"
+
+msgid "Shutting down"
+msgstr "ilo li pini"
+
+msgid "Restarting"
+msgstr "ilo li open sin"
+
+msgid "Upgrading Fedora"
+msgstr "mi ante e ilo Fedora"
+
+msgid "Updating firmware"
+msgstr "mi ante e lawa pi insa ilo"
+
+msgid "Resetting the system"
+msgstr "mi pana sin e nasin open tawa ilo"
+
+msgid "Installing updates"
+msgstr "mi pana e ante sin"
+
+msgid "Preparing first start"
+msgstr "mi pali tawa open nanpa wan"
+
+msgid "Checking the file system"
+msgstr "mi lukin e nasin awen lipu"
+
+msgid "Waiting for a service"
+msgstr "mi awen e pali ilo"
+
+msgid "Entering maintenance mode"
+msgstr "mi open e nasin pona ilo"
+
+msgid "Preparing the login screen"
+msgstr "mi pali e sitelen pi kama insa"
+
+msgid "Restarting to install updates"
+msgstr "ilo li open sin tawa ante"
+
+msgid "Preparing the new kernel"
+msgstr "mi pali e lawa sin pi ilo ni"
+
+msgid "Writing the new boot image"
+msgstr "mi sitelen e lipu sin pi open ilo"
+
+msgid "Verifying the boot image"
+msgstr "mi lukin e lipu pi open ilo"
+
+msgid "Starting the new kernel"
+msgstr "lawa sin pi ilo li open"
+
+msgid "Starting the previous version"
+msgstr "ilo majuna li open"
+
+msgid "Update complete"
+msgstr "ante li pini"
+
+msgid "Update failed"
+msgstr "ante li pakala"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "ante pi kulupu ilo li pini. pali pi lawa sin li pakala."
+
+msgid "Update result unavailable"
+msgstr "ijo pini pi ante li sona ala"
+
+msgid "Restarting into recovery"
+msgstr "ilo li open sin lon nasin pona"
+
+msgid "Restarting into Fastboot"
+msgstr "ilo li open sin lon nasin Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "ilo li open sin lon nasin fastbootd"
+
+msgid "Unlock disk"
+msgstr "o open e poki lipu"
+
+msgid "Use the built-in screen"
+msgstr "o kepeken sinpin sitelen pi ilo ni"
+
+msgid "A service failed to start"
+msgstr "pali ilo li ken ala open"
+
+msgid "Waiting for the update result"
+msgstr "mi awen e pini ante"
+
+msgid "Keep power connected"
+msgstr "o awen e linja wawa"
+
+msgid "Do not switch off your device"
+msgstr "o pini ala e ilo sina"
+
+msgid "Target slot"
+msgstr "poki pi kama ante"
+
+msgid "Slot"
+msgstr "poki"
+
+msgid "Battery"
+msgstr "poki wawa"
+
+msgid "Fast charging"
+msgstr "wawa li kama wawa"
+
+msgid "Charging"
+msgstr "wawa li kama"
+
+msgid "Fully charged"
+msgstr "poki wawa li suli ale"
+
+msgid "Low battery"
+msgstr "wawa li lili"
+
+msgid "Running on battery"
+msgstr "ilo li kepeken poki wawa"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "seli li suli. ilo li pini."
+
+msgid "About {n} min remaining"
+msgstr "tenpo lili {n} li awen"
+
+msgid "Less than a minute remaining"
+msgstr "tenpo lili pi wan ala li awen"

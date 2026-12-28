@@ -2,8 +2,8 @@
 # KDE Plasma Workspace 6.8.3 translations and Uke additions.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: xh\n"
 "Language: xh\n"
@@ -22,3 +22,129 @@ msgstr "Iyahlaziya"
 
 msgid "Error"
 msgstr "Impazamo"
+
+msgid "Shutting down"
+msgstr "Ukuvala inkqubo"
+
+msgid "Restarting"
+msgstr "Iqala kwakhona inkqubo"
+
+msgid "Upgrading Fedora"
+msgstr "Ukuphucula i-Fedora"
+
+msgid "Updating firmware"
+msgstr "Ukuhlaziya i-firmware"
+
+msgid "Resetting the system"
+msgstr "Yenza kwakhona inkqubo"
+
+msgid "Installing updates"
+msgstr "Ukufaka uhlaziyo"
+
+msgid "Preparing first start"
+msgstr "Ukulungiselela isiqalo sokuqala"
+
+msgid "Checking the file system"
+msgstr "Ukukhangela indlela yefayili"
+
+msgid "Waiting for a service"
+msgstr "Ilinde inkqubo yenkonzo"
+
+msgid "Entering maintenance mode"
+msgstr "Ukungenisa indlela yolondolozo"
+
+msgid "Preparing the login screen"
+msgstr "Ukulungiselela ikhusi legama elithile"
+
+msgid "Restarting to install updates"
+msgstr "Iyaqala kwakhona ukufaka uhlaziyo"
+
+msgid "Preparing the new kernel"
+msgstr "Ukulungiselela i kernel entsha"
+
+msgid "Writing the new boot image"
+msgstr "Ukubhala umfanekiso wesiqalo omtsha"
+
+msgid "Verifying the boot image"
+msgstr "Ukuqinisekisa umfanekiso wesiqalo"
+
+msgid "Starting the new kernel"
+msgstr "Iqala i kernel entsha"
+
+msgid "Starting the previous version"
+msgstr "Iqala uguqulelo oludlulileyo"
+
+msgid "Update complete"
+msgstr "Uhlaziyo lugqibekile"
+
+msgid "Update failed"
+msgstr "Ugqibo aluphumelelanga"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Iipakethi zihlaziyiwe. Ukulungiselela i-kernel akuphumelelanga."
+
+msgid "Update result unavailable"
+msgstr "Uhlaziyo lweziphumo alufumanekanga"
+
+msgid "Restarting into recovery"
+msgstr "Ukuqalisa kwakhona kwindlela yokubuyisa"
+
+msgid "Restarting into Fastboot"
+msgstr "Ukuqala kwakhona kwinkqubo ye-Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Ukuqala kwakhona kwinkqubo ye-fastbootd"
+
+msgid "Unlock disk"
+msgstr "Vula idiski"
+
+msgid "Use the built-in screen"
+msgstr "Sebenzisa isikrini esidityanisiweyo"
+
+msgid "A service failed to start"
+msgstr "Inkonzo ayiphumelelanga"
+
+msgid "Waiting for the update result"
+msgstr "Ilinde isiphumo sokuhlaziya"
+
+msgid "Keep power connected"
+msgstr "Gcina isiqhagamsheli sidityaniswe"
+
+msgid "Do not switch off your device"
+msgstr "Musa ukucima isixhobo sakho"
+
+msgid "Target slot"
+msgstr "Isithuba esimiselweyo sokuqalisa"
+
+msgid "Slot"
+msgstr "Isithuba sokuqalisa"
+
+msgid "Battery"
+msgstr "Ibhetri"
+
+msgid "Fast charging"
+msgstr "Unikezelo lwebhetri olukhawulezayo"
+
+msgid "Charging"
+msgstr "Ukutshaja ibhetri"
+
+msgid "Fully charged"
+msgstr "Ibhetri ihlawulwe ngokupheleleyo"
+
+msgid "Low battery"
+msgstr "Ibhetri ephantsi"
+
+msgid "Running on battery"
+msgstr "Isebenzisa amandla ebhetri"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "Iyavala ukuthintela ukufudumeza okuninzi"
+
+msgid "About {n} min remaining"
+msgstr "Kushiyeke malunga nemizuzu eyi-{n}"
+
+msgid "Less than a minute remaining"
+msgstr "Kushiyeke ngaphantsi komzuzu"

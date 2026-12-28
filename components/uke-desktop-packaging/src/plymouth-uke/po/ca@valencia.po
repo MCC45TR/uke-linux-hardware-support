@@ -19,8 +19,8 @@
 # SPDX-FileCopyrightText: 2020, 2022 Antoni Bella Pérez
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ca@valencia\n"
 "Language: ca@valencia\n"
@@ -39,3 +39,129 @@ msgstr "S'està actualitzant"
 
 msgid "Error"
 msgstr "S'ha produït un error"
+
+msgid "Shutting down"
+msgstr "S' està aturant el sistema"
+
+msgid "Restarting"
+msgstr "S' està reiniciant el sistema"
+
+msgid "Upgrading Fedora"
+msgstr "Actualitzant Fedora"
+
+msgid "Updating firmware"
+msgstr "S' està actualitzant el microprogramari"
+
+msgid "Resetting the system"
+msgstr "S' està reiniciant el sistema"
+
+msgid "Installing updates"
+msgstr "S'estan instal·lant les actualitzacions"
+
+msgid "Preparing first start"
+msgstr "S' està preparant la primera arrencada"
+
+msgid "Checking the file system"
+msgstr "S' està comprovant el sistema de fitxers"
+
+msgid "Waiting for a service"
+msgstr "S' està esperant un servei del sistema"
+
+msgid "Entering maintenance mode"
+msgstr "S' està entrant en mode de manteniment"
+
+msgid "Preparing the login screen"
+msgstr "S'està preparant la pantalla d'accés"
+
+msgid "Restarting to install updates"
+msgstr "S'està reiniciant per instal·lar les actualitzacions"
+
+msgid "Preparing the new kernel"
+msgstr "Preparant el nou nucli"
+
+msgid "Writing the new boot image"
+msgstr "Escriu la nova imatge d' arrencada"
+
+msgid "Verifying the boot image"
+msgstr "S'està verificant la imatge d'arrencada"
+
+msgid "Starting the new kernel"
+msgstr "S' està engegant el nou nucli"
+
+msgid "Starting the previous version"
+msgstr "S' està iniciant la versió anterior"
+
+msgid "Update complete"
+msgstr "Actualització completada"
+
+msgid "Update failed"
+msgstr "Ha fallat l' actualització"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "S' han actualitzat els paquets. Ha fallat la preparació del nucli."
+
+msgid "Update result unavailable"
+msgstr "Resultat d' actualització no disponible"
+
+msgid "Restarting into recovery"
+msgstr "S'està reiniciant en mode de recuperació"
+
+msgid "Restarting into Fastboot"
+msgstr "S'està reengegant en mode Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "S'està reengegant en mode fastbootd"
+
+msgid "Unlock disk"
+msgstr "Desbloqueja el disc"
+
+msgid "Use the built-in screen"
+msgstr "Usa la pantalla integrada"
+
+msgid "A service failed to start"
+msgstr "Ha fallat en engegar un servei"
+
+msgid "Waiting for the update result"
+msgstr "S' està esperant el resultat de l' actualització"
+
+msgid "Keep power connected"
+msgstr "Mantén el carregador connectat"
+
+msgid "Do not switch off your device"
+msgstr "No apaguis el dispositiu"
+
+msgid "Target slot"
+msgstr "Ranura d' arrencada de destí"
+
+msgid "Slot"
+msgstr "Ranura d' arrencada"
+
+msgid "Battery"
+msgstr "Bateria"
+
+msgid "Fast charging"
+msgstr "Carrega ràpida de la bateria"
+
+msgid "Charging"
+msgstr "Carregant la bateria"
+
+msgid "Fully charged"
+msgstr "Bateria completament carregada"
+
+msgid "Low battery"
+msgstr "Bateria baixa"
+
+msgid "Running on battery"
+msgstr "S' està usant la bateria"
+
+msgid "{n}%"
+msgstr "{n} %"
+
+msgid "Shutting down to prevent overheating"
+msgstr "S' està aturant per evitar sobreescalfament"
+
+msgid "About {n} min remaining"
+msgstr "Queden uns {n} minuts"
+
+msgid "Less than a minute remaining"
+msgstr "Manca menys d' un minut"

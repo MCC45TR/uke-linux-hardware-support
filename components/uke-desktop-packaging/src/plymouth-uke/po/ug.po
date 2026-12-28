@@ -8,8 +8,8 @@
 # Sahran, 2011.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ug\n"
 "Language: ug\n"
@@ -28,3 +28,129 @@ msgstr "يېڭىلاۋاتىدۇ"
 
 msgid "Error"
 msgstr "خاتالىق"
+
+msgid "Shutting down"
+msgstr "سىستېما تاقىلىدۇ"
+
+msgid "Restarting"
+msgstr "سىستېما قايتا قوزغىلىدۇ"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora نى يېڭىلاش"
+
+msgid "Updating firmware"
+msgstr "يۇمشاق دېتالنى يېڭىلاش"
+
+msgid "Resetting the system"
+msgstr "سىستېمىنى ئەسلىگە كەلتۈرۈش"
+
+msgid "Installing updates"
+msgstr "يېڭىلاشلارنى ئورنىتىش"
+
+msgid "Preparing first start"
+msgstr "دەسلەپكى قوزغىتىشقا تەييارلانماقتا"
+
+msgid "Checking the file system"
+msgstr "ھۆججەت سىستېمىسى تەكشۈرۈلمەكتە"
+
+msgid "Waiting for a service"
+msgstr "سىستېما خىزمەتنى كۈتۈۋاتىدۇ"
+
+msgid "Entering maintenance mode"
+msgstr "باشقۇرۇش ھالىتىگە كىرمەكتە"
+
+msgid "Preparing the login screen"
+msgstr "كىرىش ئېكرانىنى تەييارلاش"
+
+msgid "Restarting to install updates"
+msgstr "يېڭىلاشنى ئورنىتىش ئۈچۈن قايتا قوزغىتىش"
+
+msgid "Preparing the new kernel"
+msgstr "يېڭى kernel نى تەييارلاش"
+
+msgid "Writing the new boot image"
+msgstr "يېڭى قوزغىتىش سۈرەتلىرىنى يېزىش"
+
+msgid "Verifying the boot image"
+msgstr "ئېچىش تەسۋىرىنى تەكشۈرۈش"
+
+msgid "Starting the new kernel"
+msgstr "يېڭى kernel نى قوزغىتىش"
+
+msgid "Starting the previous version"
+msgstr "ئالدىنقى نەشرى قوزغىتىلىدۇ"
+
+msgid "Update complete"
+msgstr "يېڭىلاش تاماملاندى"
+
+msgid "Update failed"
+msgstr "يېڭىلاش مەغلۇپ بولدى"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "بوغچا يېڭىلاندى. kernel نىڭ تەييارلىنىشى مەغلۇپ بولدى."
+
+msgid "Update result unavailable"
+msgstr "يېڭىلاش نەتىجىسى يوق"
+
+msgid "Restarting into recovery"
+msgstr "ئەسلىگە كەلتۈرۈش ھالىتىدە قايتا قوزغىلىدۇ"
+
+msgid "Restarting into Fastboot"
+msgstr "سىستېما قايتا قوزغىلىدۇ · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "سىستېما قايتا قوزغىلىدۇ · fastbootd"
+
+msgid "Unlock disk"
+msgstr "دىسكىنىڭ قۇپىسىنى ئېچىش"
+
+msgid "Use the built-in screen"
+msgstr "ئىچكى ئېكراننى ئىشلىتىش"
+
+msgid "A service failed to start"
+msgstr "خىزمەت ئىجرا قىلىنمىدى"
+
+msgid "Waiting for the update result"
+msgstr "يېڭىلاش نەتىجىسىنى كۈتۈۋاتىدۇ"
+
+msgid "Keep power connected"
+msgstr "توك توشقۇچنى قوشۇپ قويۇش"
+
+msgid "Do not switch off your device"
+msgstr "ئۈسكۈنىنى ئۆچۈرمە"
+
+msgid "Target slot"
+msgstr "نىشان ئېچىش ئورنى"
+
+msgid "Slot"
+msgstr "يۇمشاق دېتال قوزغاتقۇچ"
+
+msgid "Battery"
+msgstr "باتارېيە"
+
+msgid "Fast charging"
+msgstr "توك باتارېيىسىنى تېز شارلاش پروگراممىسى"
+
+msgid "Charging"
+msgstr "توك باتارېيىسىنى شارلاش"
+
+msgid "Fully charged"
+msgstr "توك باتارېيىسى تولۇق توكلانغان"
+
+msgid "Low battery"
+msgstr "توك باتارېيىسى تۆۋەن"
+
+msgid "Running on battery"
+msgstr "توك باتارېيىسىنىڭ كۈچىنى ئىشلىتىش"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "يۇقىرى تېمپېراتۇرا پەيدا بولۇشتىن ساقلىنىش ئۈچۈن توختىتىش"
+
+msgid "About {n} min remaining"
+msgstr "قالغىنى {n} مىنۇت"
+
+msgid "Less than a minute remaining"
+msgstr "قالغان ۋاقىت 1 مىنۇتتىن ئاز"

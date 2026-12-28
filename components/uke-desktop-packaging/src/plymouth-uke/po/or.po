@@ -4,8 +4,8 @@
 # Manoj Kumar Giri, 2009.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: or\n"
 "Language: or\n"
@@ -24,3 +24,129 @@ msgstr "ଅଦ୍ୟତନ ହେଉଛି"
 
 msgid "Error"
 msgstr "ତ୍ରୁଟି"
+
+msgid "Shutting down"
+msgstr "ତନ୍ତ୍ରକୁ ବନ୍ଦ କରୁଅଛି"
+
+msgid "Restarting"
+msgstr "ତନ୍ତ୍ରକୁ ପୁନଃଚାଳନ କରୁଅଛି"
+
+msgid "Upgrading Fedora"
+msgstr "Fedoraକୁ ଅଦ୍ୟତନ କରୁଅଛି"
+
+msgid "Updating firmware"
+msgstr "ଫାର୍ମୱେରକୁ ଅଦ୍ୟତନ କରୁଅଛି"
+
+msgid "Resetting the system"
+msgstr "ତନ୍ତ୍ରକୁ ପୁନଃସ୍ଥାପନ କରୁଅଛି"
+
+msgid "Installing updates"
+msgstr "ଅଦ୍ୟତନଗୁଡ଼ିକୁ ସ୍ଥାପନ କରୁଅଛି"
+
+msgid "Preparing first start"
+msgstr "ପ୍ରଥମ ଆରମ୍ଭକୁ ପ୍ରସ୍ତୁତ କରୁଅଛି"
+
+msgid "Checking the file system"
+msgstr "ଫାଇଲ ତନ୍ତ୍ରକୁ ଯାଞ୍ଚ କରୁଅଛି"
+
+msgid "Waiting for a service"
+msgstr "ତନ୍ତ୍ର ସର୍ଭିସ ପାଇଁ ଅପେକ୍ଷା କରୁଅଛି"
+
+msgid "Entering maintenance mode"
+msgstr "ରକ୍ଷଣାବେକ୍ଷଣ ଅବସ୍ଥାକୁ ପ୍ରବେଶ କରୁଅଛି"
+
+msgid "Preparing the login screen"
+msgstr "ଲଗଇନ ପରଦାକୁ ପ୍ରସ୍ତୁତ କରୁଅଛି"
+
+msgid "Restarting to install updates"
+msgstr "ଅଦ୍ୟତନ ସ୍ଥାପନ କରିବା ପାଇଁ ପୁନଃଚାଳନ କରୁଅଛି"
+
+msgid "Preparing the new kernel"
+msgstr "ନୂତନ କର୍ଣ୍ଣେଲକୁ ପ୍ରସ୍ତୁତ କରୁଅଛି"
+
+msgid "Writing the new boot image"
+msgstr "ନୂତନ ବୂଟ ପ୍ରତିଛବି ଲେଖୁଅଛି"
+
+msgid "Verifying the boot image"
+msgstr "ବୁଟ ପ୍ରତିଛବିକୁ ଯାଞ୍ଚ କରୁଅଛି"
+
+msgid "Starting the new kernel"
+msgstr "ନୂତନ କର୍ଣ୍ଣେଲକୁ ଆରମ୍ଭ କରୁଅଛି"
+
+msgid "Starting the previous version"
+msgstr "ପୂର୍ବବର୍ତ୍ତୀ ସଂସ୍କରଣକୁ ଆରମ୍ଭ କରୁଅଛି"
+
+msgid "Update complete"
+msgstr "ଅଦ୍ୟତନ ସମ୍ପୂର୍ଣ୍ଣ ହୋଇଛି"
+
+msgid "Update failed"
+msgstr "ଅଦ୍ୟତନ ବିଫଳ"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "ପ୍ୟାକେଜଗୁଡ଼ିକୁ ଅଦ୍ୟତିତ କରାଯାଇଛି। କର୍ଣ୍ଣେଲ ପ୍ରସ୍ତୁତି ବିଫଳ ହୋଇଛି।"
+
+msgid "Update result unavailable"
+msgstr "ଅଦ୍ୟତନ ଫଳାଫଳ ଉପଲବ୍ଧ ନାହିଁ"
+
+msgid "Restarting into recovery"
+msgstr "ପୁନରୁଦ୍ଧାର ଅବସ୍ଥାରେ ପୁନଃଚାଳନ କରୁଅଛି"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot ଅବସ୍ଥାରେ ପୁନଃଚାଳନ କରୁଅଛି"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd ଅବସ୍ଥାରେ ପୁନଃଚାଳନ କରୁଅଛି"
+
+msgid "Unlock disk"
+msgstr "ଡିସ୍କକୁ ଅପରିବର୍ତ୍ତନୀୟ କରନ୍ତୁ"
+
+msgid "Use the built-in screen"
+msgstr "ସନ୍ନିବେଶିତ ପ୍ରଦର୍ଶିକାକୁ ବ୍ୟବହାର କରନ୍ତୁ"
+
+msgid "A service failed to start"
+msgstr "ଗୋଟିଏ ସର୍ଭିସକୁ ଆରମ୍ଭ କରିବାରେ ବିଫଳ ହୋଇଛି"
+
+msgid "Waiting for the update result"
+msgstr "ଅଦ୍ୟତନ ଫଳାଫଳ ପାଇଁ ଅପେକ୍ଷା କରୁଅଛି"
+
+msgid "Keep power connected"
+msgstr "ଚାର୍ଜରକୁ ସଂଯୋଗିତ ରଖନ୍ତୁ"
+
+msgid "Do not switch off your device"
+msgstr "ଆପଣଙ୍କ ଉପକରଣକୁ ନିଷ୍କ୍ରିୟ କରନ୍ତୁ ନାହିଁ"
+
+msgid "Target slot"
+msgstr "ଲକ୍ଷ୍ୟ ବୂଟ ସ୍ଲୋଟ"
+
+msgid "Slot"
+msgstr "ବୂଟ ସ୍ଲୋଟ"
+
+msgid "Battery"
+msgstr "ବ୍ୟାଟେରୀ"
+
+msgid "Fast charging"
+msgstr "ଦ୍ରୁତ ବ୍ୟାଟେରୀ ଚାର୍ଜ"
+
+msgid "Charging"
+msgstr "ବ୍ୟାଟେରୀ ଚାର୍ଜ କରୁଅଛି"
+
+msgid "Fully charged"
+msgstr "ବ୍ୟାଟେରୀ ସମ୍ପୂର୍ଣ୍ଣ ଭାବରେ ଚାର୍ଜ ହୋଇଛି"
+
+msgid "Low battery"
+msgstr "କମ୍ ବ୍ୟାଟେରୀ"
+
+msgid "Running on battery"
+msgstr "ବ୍ୟାଟେରୀ ଶକ୍ତି ବ୍ୟବହାର କରୁଅଛି"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "ଅତ୍ୟଧିକ ତାପମାତ୍ରାକୁ ରୋକିବା ପାଇଁ ବନ୍ଦ କରୁଅଛି"
+
+msgid "About {n} min remaining"
+msgstr "ପାଖାପାଖି {n} ମିନିଟ ବଳକା ଅଛି"
+
+msgid "Less than a minute remaining"
+msgstr "ଗୋଟିଏ ମିନିଟରୁ କମ ବଳକା ଅଛି"

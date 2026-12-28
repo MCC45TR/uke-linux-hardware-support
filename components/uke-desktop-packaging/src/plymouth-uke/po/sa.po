@@ -10,8 +10,8 @@
 # SPDX-FileCopyrightText: 2025 Shreekant Kalwar
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: sa\n"
 "Language: sa\n"
@@ -30,3 +30,129 @@ msgstr "अद्यतनं कुर्वन्"
 
 msgid "Error"
 msgstr "त्रुटि"
+
+msgid "Shutting down"
+msgstr "प्रणालीं निरुध्यते"
+
+msgid "Restarting"
+msgstr "प्रणाली पुनःप्रारंभ्यते"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora उन्नयनं"
+
+msgid "Updating firmware"
+msgstr "फर्मवेर् अद्यतनीकरणम्"
+
+msgid "Resetting the system"
+msgstr "प्रणालीम् पुनःस्थापयति"
+
+msgid "Installing updates"
+msgstr "अद्यतनानि संस्थापितानि"
+
+msgid "Preparing first start"
+msgstr "प्रथमं स्टार्टअपम् तैयारं करोति"
+
+msgid "Checking the file system"
+msgstr "फाइल सिस्टिम्"
+
+msgid "Waiting for a service"
+msgstr "प्रणाली सेवायाः प्रतीक्षा"
+
+msgid "Entering maintenance mode"
+msgstr "दुरुस्तीकरणम्"
+
+msgid "Preparing the login screen"
+msgstr "लॉग-इन-स्क्रिन् तयारः"
+
+msgid "Restarting to install updates"
+msgstr "अद्यतनानि संस्थापयितुं पुनःप्रारंभः"
+
+msgid "Preparing the new kernel"
+msgstr "नवम् कर्नेलम् तैयार करणम्"
+
+msgid "Writing the new boot image"
+msgstr "नवं बूट इमेज लिखत"
+
+msgid "Verifying the boot image"
+msgstr "बूट इमेजः पुष्टिकरणम्"
+
+msgid "Starting the new kernel"
+msgstr "नवम् कर्नलम् आरंभयति"
+
+msgid "Starting the previous version"
+msgstr "पूर्ववत् संस्करणं प्रारब्धम्"
+
+msgid "Update complete"
+msgstr "अद्यतनं पूर्णम्"
+
+msgid "Update failed"
+msgstr "अद्यतनीकरणम् असफलम्"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "पैकेजस् अद्यतनीकृताः । कर्नल-प्रीपेरेशनः असफलम् ।"
+
+msgid "Update result unavailable"
+msgstr "अद्यतनस्य परिणामः उपलब्धः नास्ति"
+
+msgid "Restarting into recovery"
+msgstr "पुनर्प्राप्ति मोडे पुनःप्रारंभः"
+
+msgid "Restarting into Fastboot"
+msgstr "Fastboot मोडे पुनःप्रारंभः"
+
+msgid "Restarting into fastbootd"
+msgstr "fastbootd मोडे पुनःप्रारंभः"
+
+msgid "Unlock disk"
+msgstr "डिस्क् अनलॉक कराम्"
+
+msgid "Use the built-in screen"
+msgstr "अंतर्निर्मितं स्क्रीनं प्रयोगं करोति"
+
+msgid "A service failed to start"
+msgstr "सेवा प्रारंभ करने में विफल"
+
+msgid "Waiting for the update result"
+msgstr "अद्यतनस्य परिणामस्य प्रतीक्षा"
+
+msgid "Keep power connected"
+msgstr "चार्जरम् सम्बद्धम् स्थापयितुम्"
+
+msgid "Do not switch off your device"
+msgstr "उपकरणं मा निष्क्रियं कुरुत"
+
+msgid "Target slot"
+msgstr "लक्षित- बुट- स्लट"
+
+msgid "Slot"
+msgstr "बूट स्लट"
+
+msgid "Battery"
+msgstr "बैटरी"
+
+msgid "Fast charging"
+msgstr "फास्ट् बॅटरी चार्जिंग"
+
+msgid "Charging"
+msgstr "बैटरी चार्जिंग"
+
+msgid "Fully charged"
+msgstr "बैटरी पूर्णतया चार्जः"
+
+msgid "Low battery"
+msgstr "कमः बैटरी"
+
+msgid "Running on battery"
+msgstr "बैटरी शक्तिः प्रयोगः"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "अत्यधिकं तापं प्रतिरोधयितुं बन्दं करोति"
+
+msgid "About {n} min remaining"
+msgstr "लगभग {n} मिनट्स बाकी हैं"
+
+msgid "Less than a minute remaining"
+msgstr "कम से कम एक मिनट बाकी है"

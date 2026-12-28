@@ -15,8 +15,8 @@
 # shyam krishna ball, 2006.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: ne\n"
 "Language: ne\n"
@@ -35,3 +35,129 @@ msgstr "अद्यावधिक गर्दै"
 
 msgid "Error"
 msgstr "त्रुटि"
+
+msgid "Shutting down"
+msgstr "प्रणाली बन्द गर्दैछ"
+
+msgid "Restarting"
+msgstr "प्रणाली पुन: सुरु गर्दैछ"
+
+msgid "Upgrading Fedora"
+msgstr "फेडोरा स्तरबृद्धि गर्दै"
+
+msgid "Updating firmware"
+msgstr "फर्मवेयर अद्यावधिक गर्दै"
+
+msgid "Resetting the system"
+msgstr "प्रणाली रिसेट गर्दैछ"
+
+msgid "Installing updates"
+msgstr "अद्यावधिकहरू स्थापना गर्दै"
+
+msgid "Preparing first start"
+msgstr "पहिलो सुरुआत तयार गर्दैछ"
+
+msgid "Checking the file system"
+msgstr "फाइल प्रणाली जाँच गर्दै"
+
+msgid "Waiting for a service"
+msgstr "प्रणाली सेवाका लागि प्रतिक्षा गर्दै"
+
+msgid "Entering maintenance mode"
+msgstr "मर्मत मोड प्रविष्ट गर्दैछ"
+
+msgid "Preparing the login screen"
+msgstr "लगइन पर्दा तयार गर्दै"
+
+msgid "Restarting to install updates"
+msgstr "अद्यावधिक स्थापना गर्न पुन: सुरुआत गर्दै"
+
+msgid "Preparing the new kernel"
+msgstr "नयाँ कर्नेल तयार गर्दैछ"
+
+msgid "Writing the new boot image"
+msgstr "नयाँ बुट छवि लेख्दैछ"
+
+msgid "Verifying the boot image"
+msgstr "बुट छवि रुजु गर्दै"
+
+msgid "Starting the new kernel"
+msgstr "नयाँ कर्नेल सुरु गर्दैछ"
+
+msgid "Starting the previous version"
+msgstr "अघिल्लो संस्करण सुरु गर्दै"
+
+msgid "Update complete"
+msgstr "अद्यावधिक पूरा भयो"
+
+msgid "Update failed"
+msgstr "अद्यावधिक असफल भयो"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "प्याकेजहरू अद्यावधिक गरियो । कर्नेल तयारी असफल भयो ।"
+
+msgid "Update result unavailable"
+msgstr "अद्यावधिक परिणाम उपलब्ध छैन"
+
+msgid "Restarting into recovery"
+msgstr "पूर्वावस्थामा ल्याउने मोडमा पुन: सुरुआत गर्दै"
+
+msgid "Restarting into Fastboot"
+msgstr "प्रणाली पुन: सुरु गर्दैछ · Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "प्रणाली पुन: सुरु गर्दैछ · fastbootd"
+
+msgid "Unlock disk"
+msgstr "डिस्क ताल्चा खोल्नुहोस्"
+
+msgid "Use the built-in screen"
+msgstr "निर्माण गरिएको पर्दा प्रयोग गर्नुहोस्"
+
+msgid "A service failed to start"
+msgstr "सेवा सुरुआत गर्न असफल भयो"
+
+msgid "Waiting for the update result"
+msgstr "अद्यावधिक नतिजाका लागि प्रतिक्षा गर्दै"
+
+msgid "Keep power connected"
+msgstr "चार्जर जडान गरिएको राख्नुहोस्"
+
+msgid "Do not switch off your device"
+msgstr "तपाईँको यन्त्र बन्द नगर्नुहोस्"
+
+msgid "Target slot"
+msgstr "लक्षित बुट स्लट"
+
+msgid "Slot"
+msgstr "बुट स्लट"
+
+msgid "Battery"
+msgstr "ब्याट्री"
+
+msgid "Fast charging"
+msgstr "छिटो ब्याट्री चार्जिङ"
+
+msgid "Charging"
+msgstr "ब्याट्री चार्जिङ"
+
+msgid "Fully charged"
+msgstr "ब्याट्री पूर्ण रूपमा चार्ज भएको छ"
+
+msgid "Low battery"
+msgstr "कम ब्याट्री"
+
+msgid "Running on battery"
+msgstr "ब्याट्री शक्ति प्रयोग गर्दै"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "अतिताप रोक्नका लागि बन्द गर्दै"
+
+msgid "About {n} min remaining"
+msgstr "लगभग {n} मिनेट बाँकी"
+
+msgid "Less than a minute remaining"
+msgstr "एक मिनेट भन्दा कम बाँकी"

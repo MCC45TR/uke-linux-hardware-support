@@ -9,8 +9,8 @@
 # Edward Wornar, 2021.
 msgid ""
 msgstr ""
-"Project-Id-Version: uke-plymouth 1.2.0\n"
-"PO-Revision-Date: 2026-12-02 19:00+0000\n"
+"Project-Id-Version: uke-plymouth 1.4.1\n"
+"PO-Revision-Date: 2026-12-27 10:00+0000\n"
 "Last-Translator: Uke contributors\n"
 "Language-Team: hsb\n"
 "Language: hsb\n"
@@ -29,3 +29,129 @@ msgstr "Aktualizuju"
 
 msgid "Error"
 msgstr "Zmylk"
+
+msgid "Shutting down"
+msgstr "System so haša"
+
+msgid "Restarting"
+msgstr "System so znowa startuje"
+
+msgid "Upgrading Fedora"
+msgstr "Fedora so aktualizuje"
+
+msgid "Updating firmware"
+msgstr "Firmware so aktualizuje"
+
+msgid "Resetting the system"
+msgstr "System so wróćo staja"
+
+msgid "Installing updates"
+msgstr "Aktualizacije so instaluja"
+
+msgid "Preparing first start"
+msgstr "Prěni start so přihotuje"
+
+msgid "Checking the file system"
+msgstr "Datajowy system so kontroluje"
+
+msgid "Waiting for a service"
+msgstr "Čaka so na słužbu"
+
+msgid "Entering maintenance mode"
+msgstr "Přeńdźe so do wothladowanskeho modusa"
+
+msgid "Preparing the login screen"
+msgstr "Přizjewjenska wobrazowka so přihotuje"
+
+msgid "Restarting to install updates"
+msgstr "Nowy start za instalowanje aktualizacijow"
+
+msgid "Preparing the new kernel"
+msgstr "Nowe jadro so přihotuje"
+
+msgid "Writing the new boot image"
+msgstr "Nowy startowy wobraz so pisa"
+
+msgid "Verifying the boot image"
+msgstr "Startowy wobraz so kontroluje"
+
+msgid "Starting the new kernel"
+msgstr "Nowe jadro so startuje"
+
+msgid "Starting the previous version"
+msgstr "Předchadna wersija so startuje"
+
+msgid "Update complete"
+msgstr "Aktualizacija je dokónčena"
+
+msgid "Update failed"
+msgstr "Aktualizacija je so nimokuliła"
+
+msgid "Packages updated. Kernel preparation failed."
+msgstr "Pakety su aktualizowane. Přihot jadra je so nimokulił."
+
+msgid "Update result unavailable"
+msgstr "Wuslědk aktualizacije k dispoziciji njeje"
+
+msgid "Restarting into recovery"
+msgstr "Nowy start we wobnowjenskim modusu"
+
+msgid "Restarting into Fastboot"
+msgstr "Nowy start w modusu Fastboot"
+
+msgid "Restarting into fastbootd"
+msgstr "Nowy start w modusu fastbootd"
+
+msgid "Unlock disk"
+msgstr "Tačel wotewrěć"
+
+msgid "Use the built-in screen"
+msgstr "Wužiwajće zatwarjenu wobrazowku"
+
+msgid "A service failed to start"
+msgstr "Słužba njeda so startować"
+
+msgid "Waiting for the update result"
+msgstr "Čaka so na wuslědk aktualizacije"
+
+msgid "Keep power connected"
+msgstr "Wostajće napjelnjak přizamknjeny"
+
+msgid "Do not switch off your device"
+msgstr "Njehasńće swój grat"
+
+msgid "Target slot"
+msgstr "Cilowe městno"
+
+msgid "Slot"
+msgstr "Městno"
+
+msgid "Battery"
+msgstr "Baterija"
+
+msgid "Fast charging"
+msgstr "Spěšne napjelnjenje"
+
+msgid "Charging"
+msgstr "Napjelnja so"
+
+msgid "Fully charged"
+msgstr "Dospołnje napjelnjena"
+
+msgid "Low battery"
+msgstr "Słaba baterija"
+
+msgid "Running on battery"
+msgstr "Z bateriju"
+
+msgid "{n}%"
+msgstr "{n}%"
+
+msgid "Shutting down to prevent overheating"
+msgstr "System so haša, zo by so přehrěwanju zadźěwało"
+
+msgid "About {n} min remaining"
+msgstr "Hišće něhdźe {n} min."
+
+msgid "Less than a minute remaining"
+msgstr "Hišće mjenje hač jedna mjeńšina"

@@ -108,3 +108,16 @@ DNF transaction. Dev keeps both slots, recovery pairs, the latest legacy
 ABI per base, the running release, two predecessors and all newer versions.
 Unknown layouts, incomplete package sets and unexpected transactions stop
 cleanup. Stable kernels and rescue images stay outside the removal set.
+
+## Reproduce the Core Meta 1.11.2 splash update
+
+Use the signed Core Meta 1.11.1 source RPM to replay this release.
+
+```sh
+make splash-srpm BASE_SRPM=/path/to/uke-core-meta-1.11.1-1.fc46.src.rpm \
+    RPM_KEYDB=/path/to/dev-rpmdb outdir=/path/to/copr-rpms
+```
+
+Omit `RPM_KEYDB` if the default RPM database trusts the signing key.
+The recipe verifies its parent and preserves all six outputs. It compares
+an existing source RPM byte for byte and leaves the boot image unchanged.
