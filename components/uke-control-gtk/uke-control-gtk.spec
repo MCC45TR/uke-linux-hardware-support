@@ -1,6 +1,8 @@
 %global source_name uke-control-gtk
+%global uke_gtk_providers boot-selector-settings usb-protection root-encryption live-floor application-status application-control display-white-balance local-inference frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer
+%global provider_link_flags -Clink-arg=-fuse-ld=lld -Clink-arg=-Wl,-z,pack-relative-relocs,-O2
 Name: uke-control-gui-gtk
-Version: 2.2.1
+Version: 2.2.2
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -13,6 +15,7 @@ Obsoletes: uke-control-gtk < 1.0.0-3
 BuildRequires: pkgconfig(gtk4) >= 4.12
 BuildRequires: pkgconfig(libadwaita-1) >= 1.5
 BuildRequires: binutils
+BuildRequires: lld
 BuildRequires: desktop-file-utils
 BuildRequires: pam-devel
 BuildRequires: cargo-rpm-macros crate(libc/default) crate(regex/default) crate(serde_json/default) crate(sha2/default) >= 0.11
@@ -49,7 +52,10 @@ popd
 
 %build
 pushd native
+# Fedora's Cargo macros set RUSTFLAGS. Extend them only for native helpers.
+%global build_rustflags %{build_rustflags} %{provider_link_flags}
 %cargo_build
+%undefine build_rustflags
 popd
 pushd ui
 export CARGO_PROFILE_RPM_OPT_LEVEL=1 CARGO_PROFILE_RPM_DEBUG=0 CARGO_BUILD_JOBS=2
@@ -62,7 +68,7 @@ install -Dm755 -t %{buildroot}%{_libexecdir}/uke-control-gtk ui/target/rpm/{sess
 install -Dm644 data/uke-gtk-root-encryption %{buildroot}%{_prefix}/lib/pam.d/uke-gtk-root-encryption
 install -Dm644 -t %{buildroot}%{_datadir}/applications data/org.uke.Control.Gtk.desktop
 install -Dm644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps data/org.uke.Control.Gtk.svg
-for provider in boot-selector-settings usb-protection root-encryption live-floor application-status application-control display-white-balance local-inference frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer; do
+for provider in %{uke_gtk_providers}; do
   install -Dm755 native/target/rpm/$provider %{buildroot}%{_libexecdir}/uke-control-gtk/$provider
 done
 install -Dm644 data/changelog.json %{buildroot}%{_datadir}/uke-control-gtk/changelog.json
@@ -81,8 +87,20 @@ export CARGO_PROFILE_RPM_OPT_LEVEL=1 CARGO_PROFILE_RPM_DEBUG=0 CARGO_BUILD_JOBS=
 %cargo_test -- --manifest-path ukectl/Cargo.toml --lib
 popd
 pushd native
+%global build_rustflags %{build_rustflags} %{provider_link_flags}
 %cargo_test
+%undefine build_rustflags
 popd
+for provider in %{uke_gtk_providers}; do
+  readelf -d "%{buildroot}%{_libexecdir}/uke-control-gtk/$provider" > provider-linkage.txt
+  grep -Fq '(RELR)' provider-linkage.txt
+  # Only the kernel capabilities report reads the compressed configuration.
+  if grep -Fq '[libz.so.1]' provider-linkage.txt; then
+    test "$provider" = uke-kernel-status
+  else
+    test "$provider" != uke-kernel-status
+  fi
+done
 %{buildroot}%{_libexecdir}/uke-control-gtk/waydroid-installer --version | grep -Fx %{version}
 rc=0
 %{buildroot}%{_libexecdir}/uke-control-gtk/live-floor invalid || rc=$?
@@ -119,6 +137,9 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Mon Dec 28 2026 Uke Maintainers - 2.2.2-1
+- Skip unused provider libraries and pack relative relocations in native helpers.
+
 * Mon Dec 28 2026 Uke Maintainers - 2.2.1-1
 - Wait for charge status helpers without polling and stop unfinished queries.
 - Use the strict JSON decoder from the matching Control source.

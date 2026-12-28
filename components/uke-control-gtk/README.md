@@ -1,6 +1,6 @@
 # Uke Control GTK
 
-Uke Control GTK 2.2.1 is written in Rust with GTK 4 and libadwaita. The package is
+Uke Control GTK 2.2.2 is written in Rust with GTK 4 and libadwaita. The package is
 `uke-control-gui-gtk`. Start it as a normal user with `uke-control-gtk`.
 
 ## Finding a control
