@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "qt_key_contact.h"
+#include <QtCore/QTemporaryDir>
+#include <atomic>
 #include <QtGui/QGuiApplication>
 #include <QtTest/QTest>
 #include <QtQuick/QQuickRenderControl>
@@ -28,6 +30,181 @@ public:
         event->accept();
     }
 };
+
+static int testGrip() {
+    // A standard proximity sensor and an SSC algorithm have different
+    // semantics. Even a valid raw field on either must be ignored.
+    QTemporaryDir fixture;
+    QDir tree(fixture.path());
+    if (!fixture.isValid() || !tree.mkdir("iio:device3"))
+        return 100;
+    const auto write = [&tree](const QString &file, const QByteArray &data) {
+        QFile attr(tree.filePath("iio:device3/" + file));
+        return attr.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            && attr.write(data) == data.size();
+    };
+    if (!write("name", "uke-ssc-sar-algo\n") || !write("ssc_physical", "1\n")
+        || !write("ssc_proximity_input_abi", "0\n")
+        || !write("ssc_firmware_name", "semtech_sx937x_0\n")
+        || !write("in_proximity_raw", "-31\n") || uke::readPhysicalSar(tree))
+        return 101;
+    if (!write("name", "uke-ssc-sar-sensor\n") || uke::readPhysicalSar(tree) != -31)
+        return 102;
+    for (auto invalid : {"", "42 34", "0.5", "nan", "2147483648", "98x"}) {
+        if (!write("in_proximity_raw", invalid) || uke::readPhysicalSar(tree))
+            return 103;
+    }
+    if (!write("in_proximity_raw", "42") || !write("ssc_physical", "0") || uke::readPhysicalSar(tree)
+        || !write("ssc_physical", "1") || !write("ssc_firmware_name", "other") || uke::readPhysicalSar(tree))
+        return 104;
+
+    uke::SarLevels signal;
+    qint64 now = 0;
+    for (int i = 0; i < 24; ++i) {
+        signal.observe(i == 10 ? 900 : i % 7, now += 2000);
+        if (signal.level(now))
+            return 105;
+    }
+    signal = {};
+    for (int value : {10, 14, 12, 15, 190, 180, 200, 185})
+        signal.observe(value, now += 2000);
+    if (signal.level(now))
+        return 106;
+    signal.observe(188, now += 2000);
+    if (signal.level(now) != 2 || signal.level(now + 7000))
+        return 107;
+    signal.observe(11, now += 2000);
+    if (signal.level(now))
+        return 108;
+    signal.observe(12, now += 2000);
+    if (signal.level(now) != 1)
+        return 109;
+    signal.observe(105, now += 2000);
+    if (signal.level(now))
+        return 110;
+    signal.pause();
+    signal.observe(188, now += 2000);
+    if (signal.level(now))
+        return 111;
+    return 0;
+}
+
+static int testAsyncGrip() {
+    static qint64 now = 0;
+    static std::atomic<int> code{0}, reads{0};
+    static std::atomic<bool> onGui{false};
+    uke::GripSampler sensor([]() -> std::optional<int> {
+        onGui = QThread::isMainThread();
+        ++reads;
+        return code == -1 ? std::nullopt : std::optional<int>(code.load());
+    }, [] { return now; });
+    const auto done = [&] { return QTest::qWaitFor([&] { return !sensor.pending(); }, 1500); };
+    sensor.request();
+    sensor.request();
+    if (!done() || reads != 1 || onGui)
+        return 122;
+    sensor.request();
+    if (sensor.pending())
+        return 123;
+    for (int value : {1, 2, 3, 80, 83, 81, 82, 80}) {
+        code = value;
+        now += 2000;
+        sensor.request();
+        if (!done())
+            return 124;
+    }
+    if (sensor.level() != 2 || reads != 9)
+        return 125;
+    now += 2000;
+    sensor.request();
+    if (sensor.pending())
+        return 126;
+    now += 2000;
+    sensor.request();
+    sensor.reset();
+    if (!done() || sensor.level())
+        return 127;
+    code = -1;
+    now += 5000;
+    sensor.request();
+    if (!done() || sensor.level())
+        return 128;
+    now += 20000;
+    sensor.request();
+    if (sensor.pending())
+        return 129;
+    return 0;
+}
+
+static int testBoundaries() {
+    QQuickItem root;
+    root.setSize({500, 300});
+    uke::TapBias model;
+    const QRectF left{50, 50, 50, 50}, right{350, 50, 50, 50};
+    ulong t = 10;
+    const auto train = [&](QRectF key, QPointF offset, int level = 0, int count = 16) {
+        for (int i = 0; i < count; ++i) {
+            const auto p = key.center() + offset;
+            model.begin(&root, key, p, t, level);
+            model.observe(p, t + 60, true);
+            t += 100;
+        }
+    };
+    const auto shift = [&](QRectF key, int level = 0, bool horizontal = true) {
+        model.begin(&root, {}, {}, t, level);
+        return model.correction(horizontal, 50, key, key.translated(horizontal ? 50 : 0, horizontal ? 0 : 50));
+    };
+    model.begin(&root, {}, {}, t);
+    const auto posterior = [&](int a, int b, qreal offset = 0.) {
+        return model.posteriorShift(left, left.translated(50, 0), 50, 12, offset, a, b);
+    };
+    if (posterior(1, 1) != 0 || posterior(4, 0) <= 0 || posterior(0, 4) >= 0
+        || posterior(8, 0) > 1.5 || posterior(8, 0, 4) != 4)
+        return 130;
+    train(left, {10, 0}, 0, 7);
+    if (shift(left) != 0)
+        return 112;
+    train(left, {10, 0});
+    if (posterior(0, 0) <= 0 || posterior(0, 8) >= 0)
+        return 131;
+    train(right, {-10, 0});
+    if (shift(left) != 4 || shift(right) != -4 || shift(left, 0, false) != 0)
+        return 113;
+    // Local evidence overrides the broader region in a different row.
+    const auto bottom = left.translated(0, 150);
+    train(bottom, {-10, 8});
+    if (shift(left) != 4 || shift(bottom) != -4 || shift(bottom, 0, false) != 4)
+        return 114;
+    model.setContext("symbols");
+    if (shift(left) != 0)
+        return 115;
+    train(left, {-12, 0});
+    model.setContext("");
+    if (shift(left) != 4)
+        return 116;
+    root.setSize({300, 500});
+    if (shift(left) != 0)
+        return 117;
+    root.setSize({500, 300});
+    if (shift(left) != 4)
+        return 118;
+    model = {};
+    for (int i = 0; i < 24; ++i) {
+        train(left, {10, 0}, 1, 1);
+        train(left, {-10, 0}, 2, 1);
+    }
+    if (shift(left, 1) != 4 || shift(left, 2) != -4 || shift(left) != 0)
+        return 119;
+    // One anomalous tap cannot reverse a mature estimate. Consistent
+    // changes must still overcome it in a bounded number of observations.
+    train(left, {-12, 0}, 1, 1);
+    if (shift(left, 1) <= 0)
+        return 120;
+    train(left, {-12, 0}, 1, 72);
+    if (shift(left, 1) >= 0)
+        return 121;
+    return 0;
+}
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
@@ -98,6 +275,12 @@ int main(int argc, char **argv) {
         }
         return 0;
     }
+    if (const int error = testGrip())
+        return error;
+    if (const int error = testAsyncGrip())
+        return error;
+    if (const int error = testBoundaries())
+        return error;
     QQuickWindow window;
     window.setGeometry(0, 0, 640, 400);
     Keys keys(window.contentItem());
@@ -133,6 +316,8 @@ int main(int argc, char **argv) {
         frame(103 + 30*i, {point(i, State::Updated, 81 + i%2)});
         frame(108 + 30*i, {point(i, State::Released, 81 + i%2)});
     }
+    if (!keys.property("contactInterrupted").toBool())
+        return 71;
     if (keys.down.size() != 1 || !keys.up.empty())
         return 1;
     if (!QTest::qWaitFor([&] { return keys.down == keys.up; }, 150)
@@ -140,6 +325,8 @@ int main(int argc, char **argv) {
         return 2;
     // Adjacent keys even with a short gap, then a real double tap.
     frame(900, {point(30, State::Pressed, 80)});
+    if (keys.property("contactInterrupted").toBool())
+        return 72;
     frame(950, {point(30, State::Released, 80)});
     frame(955, {point(31, State::Pressed, 175)});
     frame(980, {point(31, State::Released, 175)});
@@ -152,6 +339,8 @@ int main(int argc, char **argv) {
     frame(1200, {point(33, State::Pressed, 80)});
     frame(1230, {point(33, State::Stationary, 80), point(34, State::Pressed, 220)});
     frame(1260, {point(33, State::Released, 80), point(34, State::Stationary, 220)});
+    if (!keys.property("contactInterrupted").toBool())
+        return 73;
     frame(1270, {point(34, State::Released, 220)});
     QTest::qWait(70);
     if (keys.down.size() != 6 || keys.down != keys.up)
@@ -201,6 +390,37 @@ int main(int argc, char **argv) {
     QTest::qWait(70);
     if (keys.down.size() != 12 || keys.down != keys.up)
         return 18;
+
+    // Repeated off-centre taps shift the ambiguous seam, never the interior.
+    uke::TapBias profile;
+    uke::KeyBoundary adapted;
+    a.setProperty("text", QStringLiteral("e"));
+    b.setProperty("text", QStringLiteral("r"));
+    if (!adapted.locate(&keys, {100.5, 125}, {}, &profile, 0, 0, QStringLiteral("eeee"))
+        || adapted.correction({100.5, 125}).x() >= 0
+        || !adapted.locate(&keys, {99.5, 125}, {}, &profile, 0, 0, QStringLiteral("rrrr"))
+        || adapted.correction({99.5, 125}).x() <= 0
+        || adapted.locate(&keys, {110, 125}, {}, &profile, 0, 0, QStringLiteral("eeee")))
+        return 132;
+    for (int i = 0; i < 12; ++i) {
+        if (adapted.locate(&keys, {84, 125}, {}, &profile, 100 * i))
+            return 40;
+        profile.observe({85, 124}, 100 * i + 65, true);
+    }
+    if (!adapted.locate(&keys, {101, 125}, {}, &profile)
+        || adapted.correction({101, 125}).x() >= 0 || adapted.locate(&keys, {107, 125}, {}, &profile))
+        return 41;
+    if (adapted.locate(nullptr, {84, 125}, {}, &profile) || profile.correction(true, 50, adapted.box(&a), adapted.box(&b)) != 0)
+        return 42;
+    for (int i = 0; i < 12; ++i) {
+        adapted.locate(&keys, {65, 125}, {}, &profile, 500 * i);
+        profile.observe({65, 125}, 500 * i + 450, true);
+        adapted.locate(&keys, {65, 125}, {}, &profile, 500 * i);
+        profile.observe({45, 125}, 500 * i + 25, false);
+        profile.observe({65, 125}, 500 * i + 70, true);
+    }
+    if (profile.correction(true, 50, adapted.box(&a), adapted.box(&b)) != 0)
+        return 43;
 
     uke::KeyBoundary boundary;
     if (!boundary.locate(&keys, {80, 149}, {}) || boundary.correction({80, 153}).y() <= 1)
@@ -313,19 +533,48 @@ int main(int argc, char **argv) {
     if (!QTest::qWaitFor([&] { return keys.up.size() == baseline + 2; }, 150)
         || keys.down.size() != baseline + 2)
         return 27;
+    // Only a clean floating letter should be up before the event loop
+    // runs again. Keep ID recovery on fragments, holds and drift.
+    keys.setProperty("floatingKeys", QVariant::fromValue<QQuickItem *>(&keys));
+    const int quick = keys.up.size();
+    frame(3900, {point(110, State::Pressed, 75)});
+    frame(3980, {point(110, State::Released, 75)});
+    if (keys.up.size() != quick + 1)
+        return 74;
+    frame(3990, {point(111, State::Pressed, 75)});
+    frame(3997, {point(111, State::Released, 75)});
+    frame(4010, {point(112, State::Pressed, 75)});
+    frame(4070, {point(112, State::Released, 75)});
+    if (keys.up.size() != quick + 1 || keys.down.size() != quick + 2)
+        return 75;
+    if (!QTest::qWaitFor([&] { return keys.up.size() == quick + 2; }, 150))
+        return 76;
+    frame(4100, {point(113, State::Pressed, 75)});
+    frame(4160, {point(113, State::Updated, 89)});
+    frame(4180, {point(113, State::Released, 75)});
+    if (keys.up.size() != quick + 2)
+        return 77;
+    frame(4200, {point(114, State::Pressed, 125)});
+    frame(4700, {point(114, State::Released, 125)});
+    if (keys.up.size() != quick + 3)
+        return 78;
+    if (!QTest::qWaitFor([&] { return keys.up.size() == quick + 4; }, 150))
+        return 79;
+    keys.setProperty("floatingKeys", QVariant());
+
     // A deferred release from the previous field must not reach a newly
     // protected editor. Both subsequent taps are delivered natively.
     const auto previousReleases = keys.up.size();
-    frame(4100, {point(104, State::Pressed, 75)});
-    frame(4110, {point(104, State::Released, 75)});
+    frame(5100, {point(104, State::Pressed, 75)});
+    frame(5110, {point(104, State::Released, 75)});
     keys.setProperty("joinKeyContacts", false);
     QTest::qWait(85);
     if (keys.up.size() != previousReleases)
         return 28;
-    frame(4300, {point(105, State::Pressed, 75)});
-    frame(4305, {point(105, State::Released, 75)});
-    frame(4310, {point(106, State::Pressed, 75)});
-    frame(4315, {point(106, State::Released, 75)});
+    frame(5300, {point(105, State::Pressed, 75)});
+    frame(5305, {point(105, State::Released, 75)});
+    frame(5310, {point(106, State::Pressed, 75)});
+    frame(5315, {point(106, State::Released, 75)});
     if (keys.up.size() != previousReleases + 2)
         return 29;
     return 0;

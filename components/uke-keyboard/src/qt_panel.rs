@@ -77,9 +77,9 @@ mod ffi {
         fn clipboardImageIds(path: &QString, statement: &QString) -> QStringList;
         include!("qt_key_contact.h");
         #[namespace = "uke"]
-        fn useNativeKeyText();
+        fn configureKeyRendering(raster: bool);
         #[namespace = "uke"]
-        unsafe fn watchKeyContacts(item: *mut QQuickItem);
+        unsafe fn watchKeyContacts(item: *mut QQuickItem, fitted: bool);
         include!("qt_lease.h");
         #[namespace = "uke"]
         type PanelScene;
@@ -156,6 +156,12 @@ mod ffi {
         fn destroy(self: Pin<&mut QWindow>);
         fn screen(self: &QWindow) -> *mut QScreen;
         #[namespace = "uke"]
+        #[rust_name = "key_input_scale"]
+        fn keyInputScale(window: &QWindow) -> f64;
+        #[namespace = "uke"]
+        #[rust_name = "release_hidden_resources"]
+        unsafe fn releaseHiddenResources(window: *mut QWindow);
+        #[namespace = "uke"]
         #[rust_name = "borrowed_window_screen"]
         unsafe fn borrowedWindowScreen(window: *const QWindow) -> *mut QScreen;
         #[namespace = "uke"]
@@ -225,6 +231,7 @@ mod ffi {
             window: *mut QWindow,
             width: i32,
             height: i32,
+            radius: i32,
         ) -> bool;
 
         #[qinvokable]
@@ -341,6 +348,23 @@ mod ffi {
         fn request_static(self: &NativePanel);
 
         #[qinvokable]
+        #[cxx_name = "openSettings"]
+        fn open_settings(self: &NativePanel, section: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "settingsState"]
+        fn settings_state(
+            self: &NativePanel,
+            available: bool,
+            active: bool,
+            light: i32,
+            failed: bool,
+            mask: i32,
+            rate: i32,
+            speaker: bool,
+        );
+
+        #[qinvokable]
         #[cxx_name = "configurePad"]
         fn configure_pad(self: &NativePanel, enabled: bool);
 
@@ -359,6 +383,10 @@ mod ffi {
         #[qsignal]
         #[cxx_name = "workAreaChanged"]
         fn work_area_changed(self: Pin<&mut NativePanel>, width: i32, height: i32);
+
+        #[qsignal]
+        #[cxx_name = "dockBuffersIdle"]
+        fn dock_buffers_idle(self: Pin<&mut NativePanel>);
 
         #[qsignal]
         #[cxx_name = "dockVisibilityChanged"]
@@ -554,6 +582,10 @@ mod ffi {
         fn set_surface_in_use(self: &NativePanel, active: bool);
 
         #[qinvokable]
+        #[cxx_name = "reclaimIdleMemory"]
+        fn reclaim_idle_memory(self: &NativePanel);
+
+        #[qinvokable]
         #[cxx_name = "readClipboard"]
         fn read_clipboard(self: &NativePanel, request: u32, pins: &QStringList) -> bool;
 
@@ -697,6 +729,10 @@ mod ffi {
         #[qinvokable]
         #[cxx_name = "floatingMargins"]
         fn floating_margins(self: &NativePanel, left: i32, top: i32) -> QMargins;
+
+        #[qinvokable]
+        #[cxx_name = "commitFloatingPosition"]
+        unsafe fn commit_floating_position(self: &NativePanel, window: *mut QWindow);
 
         #[qinvokable]
         #[cxx_name = "floatingScreen"]
@@ -881,6 +917,8 @@ impl ffi::NativePanel {
         match unsafe { attach_window(window, has_editor, self.qt_thread()) } {
             Ok(session) => {
                 self.as_mut().rust_mut().session = Some(session);
+                // Wait for the first presentation before allocating full-size buffers.
+                self.as_mut().dock_buffers_idle();
                 true
             }
             Err(error) => {
@@ -895,6 +933,7 @@ impl ffi::NativePanel {
         window: *mut ffi::QWindow,
         width: i32,
         height: i32,
+        radius: i32,
     ) -> bool {
         let Some(session) = self.rust().session.as_ref() else {
             return false;
@@ -908,10 +947,18 @@ impl ffi::NativePanel {
         } else {
             None
         };
-        session
-            .input
-            .lock()
-            .is_ok_and(|mut input| input.set_window_blur(window as usize, surface, width, height))
+        // Use surface coordinates, excluding the compositor's buffer scale.
+        let scale = ffi::key_input_scale(unsafe { &*window });
+        let native = |value: i32| (f64::from(value) * scale).round() as i32;
+        session.input.lock().is_ok_and(|mut input| {
+            input.set_window_blur(
+                window as usize,
+                surface,
+                native(width),
+                native(height),
+                native(radius),
+            )
+        })
     }
 
     fn has_theme_icon(&self, name: &QString) -> bool {
@@ -940,7 +987,7 @@ impl ffi::NativePanel {
         // Recreate its platform window while keeping the input-method connection.
         let window = session.window;
         if let Ok(mut input) = session.input.lock() {
-            input.set_window_blur(window as usize, None, 0, 0);
+            input.set_window_blur(window as usize, None, 0, 0, 0);
         }
         unsafe { Pin::new_unchecked(&mut *window) }.destroy();
         let result = unsafe { dock_resources(window) }.and_then(|(_, surface, output)| {
@@ -1120,7 +1167,8 @@ impl ffi::NativePanel {
 
     unsafe fn watch_key_contacts(&self, item: *mut ffi::QQuickItem) {
         // The filter is owned by this QML item and follows its window.
-        unsafe { ffi::watchKeyContacts(item) };
+        let fitted = !*GREETER && crate::static_laptop::session::fitted();
+        unsafe { ffi::watchKeyContacts(item, fitted) };
     }
 
     unsafe fn start_panel_lease(mut self: Pin<&mut Self>, item: *mut ffi::QQuickItem) {
@@ -1309,6 +1357,35 @@ impl ffi::NativePanel {
         }
     }
 
+    fn open_settings(&self, section: &QString) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::OpenSettings(section.to_string()));
+        }
+    }
+
+    fn settings_state(
+        &self,
+        available: bool,
+        active: bool,
+        light: i32,
+        failed: bool,
+        mask: i32,
+        rate: i32,
+        speaker: bool,
+    ) {
+        if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
+            requests.send(PanelRequest::SettingsState {
+                available,
+                active,
+                light,
+                failed,
+                mask,
+                rate,
+                speaker,
+            });
+        }
+    }
+
     fn configure_pad(&self, enabled: bool) {
         if let Some(requests) = self.rust().session.as_ref().and_then(|s| s.requests.as_ref()) {
             requests.send(PanelRequest::ConfigurePad(enabled));
@@ -1399,7 +1476,32 @@ impl ffi::NativePanel {
     }
 
     fn floating_margins(&self, left: i32, top: i32) -> QMargins {
-        QMargins::new(left, top, 0, 0)
+        // LayerShellQt forwards margins in compositor coordinates while Qt
+        // scales the window size. Apply only Qt's additional coordinate scale.
+        let scale = self.rust().session.as_ref().map_or(1.0, |session| {
+            // SAFETY: the dock owns this window and supplies the floating screen.
+            ffi::key_input_scale(unsafe { &*session.window })
+        });
+        QMargins::new(
+            (f64::from(left) * scale).round() as i32,
+            (f64::from(top) * scale).round() as i32,
+            0,
+            0,
+        )
+    }
+
+    unsafe fn commit_floating_position(&self, window: *mut ffi::QWindow) {
+        // Layer margins are double-buffered. Input can arrive on the handle
+        // while the keyboard has no pending redraw, or vice versa. Commit
+        // the moved surface itself without swapping or copying its buffer.
+        if !window.is_null()
+            && let Some(session) = &self.rust().session
+            // SAFETY: QML provides the mapped window on the Qt GUI thread.
+            && let Some(surface) = unsafe { window_surface(&session.display, window) }
+        {
+            surface.commit();
+            let _ = session.display.flush();
+        }
     }
 
     fn floating_screen(&self) -> *mut ffi::QScreen {
@@ -1563,6 +1665,16 @@ impl ffi::NativePanel {
                     && input.set_private_typing(enabled)
             })
         })
+    }
+
+    fn reclaim_idle_memory(&self) {
+        if let Some(session) = &self.rust().session {
+            // SAFETY: invoked on the owning Qt thread with a live panel.
+            unsafe { ffi::release_hidden_resources(session.window) };
+            if let Some(requests) = &session.requests {
+                requests.send(PanelRequest::TrimHiddenPages);
+            }
+        }
     }
 
     fn set_surface_in_use(&self, active: bool) {
@@ -2383,6 +2495,10 @@ unsafe fn attach_window(
                         }
                         PanelUpdate::PlasmaPreferencesChanged => panel.plasma_preferences_changed(),
                         PanelUpdate::UkePreferencesChanged => panel.uke_preferences_changed(),
+                        PanelUpdate::ReleaseHiddenResources => {
+                            panel.as_mut().dock_buffers_idle();
+                            panel.reclaim_idle_memory();
+                        }
                         PanelUpdate::RecoverLockDock(focus) => {
                             let current = panel.session.as_ref().is_some_and(|session| {
                                 session.input.lock().is_ok_and(|input| {
@@ -2648,6 +2764,23 @@ pub fn check_panel_renderer() -> Result<(), Box<dyn Error>> {
     })
 }
 
+fn use_raster_panel(greeter: bool, tablet: bool, explicit_backend: bool) -> bool {
+    !explicit_backend && (greeter || !tablet)
+}
+
+#[test]
+fn keep_the_gl_lease_available_and_respect_explicit_renderers() {
+    assert!(!use_raster_panel(false, true, false));
+    assert!(use_raster_panel(true, true, false));
+    assert!(use_raster_panel(false, false, false));
+    assert!(use_raster_panel(true, false, false));
+    for greeter in [false, true] {
+        for tablet in [false, true] {
+            assert!(!use_raster_panel(greeter, tablet, true));
+        }
+    }
+}
+
 pub fn run_panel(qml: &Path) -> Result<i32, Box<dyn Error>> {
     if std::env::var_os("WAYLAND_SOCKET").is_none() {
         return Err("launch this panel as the compositor's input method".into());
@@ -2668,7 +2801,16 @@ pub fn run_panel(qml: &Path) -> Result<i32, Box<dyn Error>> {
     ) {
         return Err("the Qt Wayland platform is required".into());
     }
-    ffi::useNativeKeyText();
+    // The scene graph backend is process-wide. Only user sessions on the
+    // tablet can acquire the DSI lease, which needs OpenGL even after hotplug.
+    let explicit_backend = ["QT_QUICK_BACKEND", "QMLSCENE_DEVICE", "QSG_RHI_BACKEND"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()));
+    ffi::configureKeyRendering(use_raster_panel(
+        *GREETER,
+        crate::static_laptop::session::fitted(),
+        explicit_backend,
+    ));
     let mut engine = QQmlApplicationEngine::new();
     let failed = Arc::new(AtomicBool::new(false));
     let failed_signal = failed.clone();

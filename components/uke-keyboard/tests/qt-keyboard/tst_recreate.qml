@@ -30,6 +30,38 @@ Item {
                 panel.restorePanel()
         }
 
+        function test_idle_dock_buffers() {
+            const bridge = panel.nativeBridge
+            const keyboard = panel.inputPanel
+            const full = panel.dockKeysHeight
+            panel.visible = true
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            tryCompare(slide, "moving", false)
+            const restores = bridge.restores
+            verify(full > 1)
+            bridge.dockBuffersIdle()
+            tryCompare(panel, "height", 1)
+            bridge.dockBuffersIdle()
+            compare(bridge.restores, restores + 1)
+            for (let i = 0; i < 2; ++i) {
+                bridge.dockVisibilityChanged(true)
+                compare(panel.height, full)
+                bridge.dockBuffersIdle()
+                compare(panel.height, full)
+                compare(panel.inputPanel, keyboard)
+                bridge.dockVisibilityChanged(false)
+                compare(panel.height, full)
+                tryCompare(slide, "moving", false)
+                bridge.dockBuffersIdle()
+                tryCompare(panel, "height", 1)
+                compare(bridge.restores, restores + i + 2)
+                compare(panel.dockKeysHeight, full)
+            }
+            bridge.dockVisibilityChanged(true)
+            bridge.dockVisibilityChanged(false)
+            tryCompare(panel, "height", full)
+        }
+
         function test_staticPeripherals() {
             const bridge = panel.nativeBridge
             const initial = bridge.entryRequests
@@ -131,21 +163,12 @@ Item {
             panel.staticProtection = false
             tryCompare(shade, "visible", false)
             panel.staticProtection = true
-            panel.showSettings()
-            tryVerify(() => !!panel.optionsMenu?.opened)
-            const drawer = panel.optionsMenu
-            const widget = name => findChild(drawer.contentItem, name)
-            const options = widget("desktop-preferences")
-            options.checked = true
-            tryVerify(() => !!widget("desktop-setting-fitSideControls"))
-            verify(drawer.opened)
-            compare(widget("static-theme").count, 3)
-            verify(widget("keyboard-setting-blurBackground").visible)
-            verify(widget("keyboard-setting-touchCorrection").visible)
-            options.checked = false
-            tryVerify(() => !widget("desktop-setting-fitSideControls"))
-            drawer.close()
-            tryVerify(() => !panel.optionsMenu?.visible)
+            panel.nativeBridge.settingsRequests = []
+            findChild(root, "static-settings").clicked()
+            compare(panel.nativeBridge.settingsRequests, ["static"])
+            panel.nativeBridge.panelRefreshChanged(5, 60)
+            panel.nativeBridge.panelBrightnessChanged(-65)
+            tryCompare(panel.nativeBridge, "capabilities", [false, true, 65, false, 5, 60, false])
             surface.visible = false
             panel.setStaticOutput("",false)
             tryCompare(panel, "visible", true)

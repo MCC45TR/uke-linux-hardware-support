@@ -53,7 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let args: Vec<_> = std::env::args().skip(1).collect();
     let (kind, x, y, target) = match args.as_slice() {
-        [kind, x, y] if kind == "touch" || kind == "mouse" => (kind, x, y, None),
+        [kind, x, y] if matches!(kind.as_str(), "touch" | "mouse" | "hold") => (kind, x, y, None),
         [kind, x, y, end_x, end_y]
             if matches!(
                 kind.as_str(),
@@ -164,7 +164,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }
     }
-    std::thread::sleep(Duration::from_millis(100));
+    let hold_ms = if kind == "hold" { 750 } else { 100 };
+    std::thread::sleep(Duration::from_millis(hold_ms));
     if touch {
         for id in 0..contacts {
             input.touch_up(id);

@@ -35,6 +35,7 @@ const LAYOUT_INTERFACE: &str = "org.kde.KeyboardLayouts";
 const CONTROL_SERVICE: &str = "org.uke.PlasmaKeyboardRust";
 const CONTROL_PATH: &str = "/org/uke/PlasmaKeyboardRust";
 const CONTROL_INTERFACE: &str = "org.uke.PlasmaKeyboardRust";
+const SETTINGS_SERVICE: &str = "org.uke.KeyboardSettings";
 const SCREEN_LOCK: &str = "org.freedesktop.ScreenSaver";
 const PLASMA_CONFIG: &str = "org.kde.kconfig.notify";
 const PLASMA_KEYBOARD_CONFIG: &str = "/plasmakeyboardrc";
@@ -72,6 +73,7 @@ impl IdleReclaim {
 }
 
 pub(crate) enum PanelRequest {
+    TrimHiddenPages,
     Refresh(FocusToken),
     Open(FocusToken),
     OpenDock(FocusToken),
@@ -84,6 +86,16 @@ pub(crate) enum PanelRequest {
     DesktopHints(u32),
     StaticDisplayChanged,
     RequestStatic,
+    OpenSettings(String),
+    SettingsState {
+        available: bool,
+        active: bool,
+        light: i32,
+        failed: bool,
+        mask: i32,
+        rate: i32,
+        speaker: bool,
+    },
     ConfigurePad(bool),
     NormalKeyboard,
     AnswerStatic(u32, bool),
@@ -167,6 +179,7 @@ pub(crate) enum PanelUpdate {
     RecoverLockDock(FocusToken),
     PlasmaPreferencesChanged,
     UkePreferencesChanged,
+    ReleaseHiddenResources,
     Suggestions {
         locale: String,
         prefix: String,
@@ -488,6 +501,12 @@ pub(crate) fn start(
                     break;
                 }
                 for request in receiver.try_iter() {
+                    if let PanelRequest::TrimHiddenPages = request {
+                        if !reclaim.visible {
+                            release_free_pages();
+                        }
+                        continue;
+                    }
                     if let PanelRequest::SurfaceInUse(visible) = request {
                         reclaim.update(visible, Instant::now());
                         continue;
@@ -743,6 +762,31 @@ pub(crate) fn start(
                             if matches!(session_lock_state(connection), Ok((false,))) {
                                 publish(PanelUpdate::DesktopHints(serial, desktop_hints(connection)));
                             }
+                        } else if let PanelRequest::OpenSettings(section) = request {
+                            // Activate through the session bus so the application never
+                            // inherits the input method socket or its Qt overrides.
+                            if !*GREETER && desktop_unlocked(connection)
+                                && let Ok(message) = Message::new_method_call(
+                                    SETTINGS_SERVICE, "/org/uke/KeyboardSettings", SETTINGS_SERVICE, "Open",
+                                )
+                            {
+                                let mut message = message.append1(section);
+                                message.set_no_reply(true);
+                                let _ = connection.channel().send(message);
+                            }
+                        } else if let PanelRequest::SettingsState {
+                            available, active, light, failed, mask, rate, speaker,
+                        } = request {
+                            if !*GREETER && let Ok(mut message) = Message::new_signal(
+                                CONTROL_PATH, CONTROL_INTERFACE, "SettingsState",
+                            ) {
+                                message.set_destination(Some(SETTINGS_SERVICE.into()));
+                                message.set_auto_start(false);
+                                let _ = connection.channel().send(message
+                                    .append3(available, active, light)
+                                    .append3(failed, mask, rate)
+                                    .append1(speaker));
+                            }
                         } else if let PanelRequest::SelectLayout(locale) = request {
                             select_layout(connection, &locales, &locale);
                         } else if matches!(request, PanelRequest::ToggleDesktop) {
@@ -816,7 +860,16 @@ pub(crate) fn start(
                 // Drain any reopen event before returning free pages. Keep
                 // live Qt objects and the dictionary warm across short hides.
                 if reclaim.take_due(Instant::now(), ready.memory_pressure) {
-                    release_free_pages();
+                    if reclaim.visible {
+                        release_free_pages();
+                    } else {
+                        if !physical.load(Ordering::Acquire) {
+                            suggestions = Suggestions::default();
+                            glide_result = None;
+                        }
+                        // Trim on this thread once Qt has released its caches.
+                        publish(PanelUpdate::ReleaseHiddenResources);
+                    }
                 }
                 if let Some(connection) = &bus {
                     if lock_probe.deadline.is_some_and(|due| Instant::now() >= due) {

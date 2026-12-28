@@ -93,19 +93,49 @@ record "$scratch/kwin.log" 'UKE_FLOAT_GEOMETRY '
 wait_visibility false
 read_geometry
 original_x=$gx original_y=$gy original_width=$gw
-"$pointer" drag "$move_x" "$move_y" "$((move_x+55))" "$((move_y-140))"
+"$pointer" touch-drag "$move_x" "$move_y" "$((move_x+55))" "$((move_y-140))"
 wait_geometry 2
 read_geometry
-(( gx > original_x + 15 && gy < original_y - 30 ))
-count=$(grep -c 'UKE_FLOAT_GEOMETRY ' "$scratch/kwin.log")
-"$pointer" drag "$size_x" "$size_y" "$((size_x+45))" "$size_y"
-wait_geometry "$((count+1))"
-read_geometry
-(( gw > original_width + 15 ))
+(( gx == original_x + 55 && gy == original_y - 140 ))
+# A margin request on its own does not move a layer. Require intermediate
+# commits on the keyboard itself, while the finger is still on the handle.
+awk '
+    /get_layer_surface\(.*"uke-floating-keyboard"/ {
+        split($0, parts, ", ")
+        split(parts[1], names, " ")
+        layer = names[length(names)]
+        surface = parts[2]
+    }
+    /wl_touch#.*\.down\(/ { touching = 1 }
+    /wl_touch#.*\.up\(/ { touching = pending = 0 }
+    touching && layer && index($0, layer ".set_margin(") { pending = 1 }
+    pending && index($0, surface ".commit()") { updates++; pending = 0 }
+    END { exit updates < 2 }
+' "$scratch/kwin.log" || { echo "No live keyboard movement before release" >&2; exit 1; }
+for decision in cancel accept; do
+    count=$(grep -c 'UKE_FLOAT_GEOMETRY ' "$scratch/kwin.log")
+    "$pointer" touch "$size_x" "$size_y"
+    record "$scratch/kwin.log" 'UKE_FLOAT_RESIZE '
+    read -r edge_x edge_y accept_x accept_y cancel_x cancel_y <<<"$(sed -n 's/^.*UKE_FLOAT_RESIZE //p' "$scratch/kwin.log" | tail -1)"
+    "$pointer" touch-drag "$edge_x" "$edge_y" "$((edge_x+45))" "$edge_y"
+    if [[ $decision == cancel ]]; then
+        "$pointer" touch "$cancel_x" "$cancel_y"
+        expected=$original_width
+    else
+        "$pointer" touch "$((accept_x+45))" "$accept_y"
+        expected=$((original_width+45))
+    fi
+    wait_geometry "$((count+1))"
+    read_geometry
+    (( gw == expected ))
+done
 "$pointer" touch "$key_x" "$key_y"
 record "$scratch/client.log" 'uke-panel-first-key-received'
 "$pointer" touch "$dock_x" "$dock_y"
 wait_visibility true
+record "$scratch/kwin.log" 'UKE_DOCK_HIDE '
+read -r hide_x hide_y <<<"$(sed -n 's/^.*UKE_DOCK_HIDE //p' "$scratch/kwin.log" | tail -1)"
+"$pointer" hold "$hide_x" "$hide_y"
 record "$scratch/kwin.log" 'UKE_DOCK_FLOAT '
 read -r float_x float_y <<<"$(sed -n 's/^.*UKE_DOCK_FLOAT //p' "$scratch/kwin.log" | tail -1)"
 count=$(grep -c 'UKE_FLOAT_GEOMETRY ' "$scratch/kwin.log")
@@ -113,7 +143,7 @@ count=$(grep -c 'UKE_FLOAT_GEOMETRY ' "$scratch/kwin.log")
 wait_geometry "$((count+1))"
 wait_visibility false
 read_geometry
-(( gw > original_width + 15 ))
+(( gw == original_width + 45 ))
 "$pointer" touch "$key_x" "$key_y"
 status=0
 wait "$client" || status=$?

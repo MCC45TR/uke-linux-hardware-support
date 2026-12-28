@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtCore
+import org.kde.kirigami as Kirigami
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
@@ -16,6 +17,7 @@ Window {
     required property var keyboardScreen
     property bool desktop: false
     property bool touchCorrection: true
+    property bool sarGrip: false
     property list<string> keycaps
     property list<string> glideWords
     property bool voiceAvailable: false
@@ -24,42 +26,197 @@ Window {
     property real blurOpacity: 0.70
     readonly property bool backgroundBlurActive: backdrop.active
     readonly property alias keyboardHost: keyboardArea
+    signal settingsRequested()
     signal dockRequested()
-    signal surfaceClosed()
+    signal dismissed(bool restoreDock)
 
-    readonly property int inset: 10
+    readonly property int inset: 16
     readonly property var output: keyboardScreen ? nativePanel.floatingScreen() : null
     readonly property rect workArea: output ? output.availableGeometry : Qt.rect(0, 0, Screen.width, Screen.height)
     readonly property int widthLimit: Math.max(1, Math.min(780, workArea.width - 2 * inset))
     readonly property int heightLimit: Math.max(1, workArea.height - 2 * inset)
     readonly property int minimumPanelWidth: Math.min(desktop ? 500 : 300, widthLimit)
-    readonly property int moveSpanX: Math.max(0, workArea.width - width - 2 * inset)
-    readonly property int moveSpanY: Math.max(0, workArea.height - height - 2 * inset)
-    property real horizontal: placement.horizontal
-    property real vertical: placement.vertical
-    property real widthFraction: placement.widthFraction
-    property bool resizing: false
-    property int resizeLeft: 0
-    property int resizeTop: 0
+    readonly property int minimumPanelHeight: Math.min(desktop ? 210 : 150, heightLimit)
+    readonly property int header: 48
+    readonly property int gutter: 8
     readonly property Placement placement: desktop ? desktopPlacement : compactPlacement
     readonly property DesktopDeck deck: deckLoader.item as DesktopDeck
-    readonly property int marginLeft: inset + (resizing ? Math.min(moveSpanX, resizeLeft) : Math.round(moveSpanX * bounded(horizontal)))
-    readonly property int marginTop: inset + (resizing ? Math.min(moveSpanY, resizeTop) : Math.round(moveSpanY * bounded(vertical)))
-
-    function bounded(value) {
-        return Math.max(0, Math.min(1, value))
+    readonly property rect resting: {
+        const w = clamp(widthLimit * placement.widthFraction, minimumPanelWidth, widthLimit)
+        const h = clamp(placement.savedPercent === heightPercent && placement.heightFraction > 0
+                        ? heightLimit * placement.heightFraction : header + gutter + w * heightPercent / 100,
+                        minimumPanelHeight, heightLimit)
+        return Qt.rect(inset + Math.round(spanX(w) * clampRatio(placement.horizontal)),
+                       inset + Math.round(spanY(h) * clampRatio(placement.vertical)), w, h)
     }
+    property bool moving: false
+    property bool resizing: false
+    property int activeEdges: 0
+    property rect resizeStart
+    readonly property rect gripBounds: activeEdges ? resizeStart : bounds
+    property rect draft
+    readonly property rect bounds: (moving || resizing) ? draft : resting
+    readonly property int marginLeft: bounds.x
+    readonly property int marginTop: bounds.y
+
+    function clamp(value, low, high) {
+        return Math.round(Math.max(low, Math.min(high, value)))
+    }
+    function clampRatio(value) { return Math.max(0, Math.min(1, value)) }
+    function spanX(w) { return Math.max(0, workArea.width - 2 * inset - w) }
+    function spanY(h) { return Math.max(0, heightLimit - h) }
+
+    function savePosition(rect) {
+        if (spanX(rect.width))
+            placement.horizontal = (rect.x - inset) / spanX(rect.width)
+        if (spanY(rect.height))
+            placement.vertical = (rect.y - inset) / spanY(rect.height)
+    }
+
+    function beginResize() {
+        draft = resting
+        resizing = true
+    }
+
+    function finishResize(accept) {
+        if (resizing && accept && draft !== resting) {
+            placement.widthFraction = draft.width / widthLimit
+            placement.heightFraction = draft.height / heightLimit
+            placement.savedPercent = heightPercent
+            savePosition(draft)
+        }
+        resizing = false
+        activeEdges = 0
+    }
+
+    // Translation is cumulative from the press. Keep the opposite edges fixed.
+    function resizeFrom(start, edges, dx, dy) {
+        let x = start.x, y = start.y, w = start.width, h = start.height
+        if (edges & Qt.LeftEdge) {
+            w = clamp(w - dx, minimumPanelWidth, Math.min(widthLimit, x + w - inset))
+            x += start.width - w
+        } else if (edges & Qt.RightEdge) {
+            w = clamp(w + dx, minimumPanelWidth, Math.min(widthLimit, workArea.width - inset - x))
+        }
+        if (edges & Qt.TopEdge) {
+            h = clamp(h - dy, minimumPanelHeight, y + h - inset)
+            y += start.height - h
+        } else if (edges & Qt.BottomEdge) {
+            h = clamp(h + dy, minimumPanelHeight, workArea.height - inset - y)
+        }
+        draft = Qt.rect(x, y, w, h)
+    }
+
+    // KWin can rebase pointer coordinates when the receiving surface moves.
+    // Keep only the handle's input surface at the press position. The real
+    // keyboard moves via layer margins, without a readback or a second copy.
+    property bool popupOpen: false
+    // Qt rebases activeTranslation when another finger lands. Keep the
+    // original contact in scene coordinates, even as a resize grip moves.
+    component PanelDrag: DragHandler {
+        target: null
+        property point grabOrigin
+        property int contactId: -1
+        signal displaced(real dx, real dy)
+        onActiveChanged: {
+            if (active) {
+                grabOrigin = centroid.scenePressPosition
+                contactId = centroid.id
+            }
+        }
+        onActiveTranslationChanged: {
+            if (active && centroid.id === contactId)
+                displaced(centroid.scenePosition.x - grabOrigin.x,
+                          centroid.scenePosition.y - grabOrigin.y)
+        }
+    }
+
+    component MoveArea: Item {
+        HoverHandler { cursorShape: floating.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+        PanelDrag {
+            dragThreshold: 2
+            property rect start
+            onActiveChanged: {
+                if (active) {
+                    start = floating.resting
+                    floating.draft = start
+                    floating.moving = true
+                } else if (floating.moving) {
+                    floating.savePosition(floating.draft)
+                    floating.moving = false
+                    if (handle.visible)
+                        floating.nativePanel.commitFloatingPosition(handle)
+                }
+            }
+            onDisplaced: (dx, dy) => {
+                if (!floating.moving)
+                    return
+                // Forget travel beyond each screen edge independently. A
+                // reversal must move the panel on the very next sample.
+                const left = floating.inset, top = floating.inset
+                const right = left + floating.spanX(start.width)
+                const bottom = top + floating.spanY(start.height)
+                const rawX = start.x + dx, rawY = start.y + dy
+                const x = floating.clamp(rawX, left, right)
+                const y = floating.clamp(rawY, top, bottom)
+                if (rawX < left || rawX > right)
+                    start.x = x - dx
+                if (rawY < top || rawY > bottom)
+                    start.y = y - dy
+                if (x === floating.draft.x && y === floating.draft.y)
+                    return
+                floating.draft = Qt.rect(x, y, start.width, start.height)
+                floating.nativePanel.commitFloatingPosition(floating)
+            }
+        }
+    }
+
+    component InputHandle: Window {
+        transientParent: null
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+        color: "transparent"
+        screen: floating.keyboardScreen
+        LayerShell.Window.layer: LayerShell.Window.LayerOverlay
+        LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
+        LayerShell.Window.exclusionZone: 0
+        LayerShell.Window.activateOnShow: false
+        LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
+        LayerShell.Window.screen: floating.output
+    }
+
+    InputHandle {
+        id: handle
+        visible: Qt.platform.pluginName.startsWith("wayland") && floating.visible
+            && floating.progress === 1 && !floating.dismissing && !floating.resizing
+            && !floating.popupOpen && width > 0
+        width: moveButton.width
+        height: floating.header
+        LayerShell.Window.scope: "uke-floating-handle"
+        LayerShell.Window.margins: floating.nativePanel.floatingMargins(
+            floating.resting.x + floating.gutter + moveButton.x, floating.resting.y)
+        MoveArea { anchors.fill: parent }
+    }
+
+    function abortInteraction() {
+        moving = false
+        resizing = false
+        activeEdges = 0
+    }
+    onWorkAreaChanged: abortInteraction()
+    onDesktopChanged: abortInteraction()
+    onHeightPercentChanged: abortInteraction()
 
     title: desktop ? qsTr("Uke PC Keyboard and Touchpad") : qsTr("Uke Floating Keyboard")
     screen: keyboardScreen
-    width: Math.max(minimumPanelWidth, Math.round(widthLimit * bounded(widthFraction)))
-    height: Math.min(heightLimit, toolbar.height + Math.round(width * heightPercent / 100))
+    width: bounds.width
+    height: bounds.height
     transientParent: null
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
 
     BackgroundBlur {
         id: backdrop
+        cornerRadius: 18
         targetWindow: floating
         nativePanel: floating.nativePanel
         enabled: floating.blurEnabled
@@ -72,21 +229,38 @@ Window {
     LayerShell.Window.activateOnShow: false
     LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.screen: output
-    LayerShell.Window.margins: nativePanel.floatingMargins(marginLeft, marginTop)
+    LayerShell.Window.margins: nativePanel.floatingMargins(bounds.x, bounds.y)
 
-    onClosing: surfaceClosed()
-    onPlacementChanged: {
-        if (placement) {
-            horizontal = Qt.binding(() => floating.placement.horizontal)
-            vertical = Qt.binding(() => floating.placement.vertical)
-            widthFraction = Qt.binding(() => floating.placement.widthFraction)
-        }
+    property real progress: 0
+    property bool dismissing: false
+    property bool returnToDock: false
+    function dismiss(restoreDock) {
+        if (dismissing)
+            return
+        abortInteraction()
+        returnToDock = restoreDock
+        dismissing = true
+        transition.travel(progress, 0, transition.travelTime, Easing.InQuad)
+    }
+    onClosing: event => {
+        event.accepted = false
+        dismiss(false)
+    }
+    Component.onCompleted: transition.travel(0, 1, transition.travelTime, Easing.OutCubic)
+    FrameMotion {
+        id: transition
+        readonly property real travelTime: Math.min(150, Kirigami.Units.shortDuration)
+        hz: floating.screen?.refreshRate ?? 60
+        onAdvanced: value => floating.progress = value
+        onFinished: if (floating.dismissing) floating.dismissed(floating.returnToDock)
     }
 
     component Placement: Settings {
         property real horizontal: 0.5
         property real vertical: 0.82
         required property real widthFraction
+        property real heightFraction: 0
+        property int savedPercent: 0
     }
 
     Placement {
@@ -101,133 +275,146 @@ Window {
         widthFraction: 0.9
     }
 
+    component HeaderButton: Controls.ToolButton {
+        id: action
+        Layout.fillHeight: true
+        implicitWidth: 40
+        focusPolicy: Qt.NoFocus
+        background: Rectangle {
+            anchors.fill: parent
+            anchors.margins: 3
+            radius: 9
+            color: Qt.alpha(action.palette.windowText, action.down ? 0.17 : action.hovered ? 0.08 : 0)
+        }
+    }
+
+    component ResizeButton: Controls.Button {
+        id: decision
+        Layout.fillHeight: true
+        Layout.preferredWidth: Math.min(96, (floating.width - 92) / 3)
+        focusPolicy: Qt.NoFocus
+        palette.buttonText: highlighted ? frame.palette.highlightedText : frame.palette.buttonText
+        background: Rectangle {
+            radius: 9
+            color: decision.highlighted ? frame.palette.highlight : frame.palette.button
+            border.color: decision.highlighted ? frame.palette.highlight : frame.palette.mid
+            opacity: decision.down ? 0.7 : 1
+        }
+    }
+
     Controls.Control {
         id: frame
-        anchors.fill: parent
+        width: parent.width
+        height: parent.height
+        y: 24 * (1 - floating.progress)
+        scale: 0.96 + 0.04 * floating.progress
+        opacity: floating.progress
         padding: 0
         focusPolicy: Qt.NoFocus
 
         background: Rectangle {
-            radius: 8
+            radius: backdrop.cornerRadius
             color: backdrop.active ? Qt.alpha(frame.palette.window, floating.blurOpacity) : frame.palette.window
-            border.color: frame.palette.mid
+            border.color: floating.resizing ? frame.palette.highlight : frame.palette.mid
+            border.width: floating.resizing ? 2 : 1
         }
 
         contentItem: Item {
             RowLayout {
                 id: toolbar
                 z: 1
-                height: 36
-                width: parent.width
+                visible: !floating.resizing
+                height: floating.header
+                x: floating.gutter
+                width: parent.width - 2 * x
                 spacing: 2
 
-                Controls.ToolButton {
+                HeaderButton {
+                    id: moveButton
                     objectName: "move-floating-keyboard"
+                    Accessible.name: qsTr("Drag to move keyboard")
                     Layout.fillWidth: true
                     Layout.minimumWidth: 36
-                    Layout.fillHeight: true
-                    icon.name: "transform-move"
-                    icon.source: "icons/drag.svg"
-                    Accessible.name: qsTr("Drag to move keyboard")
-                    focusPolicy: Qt.NoFocus
-
-                    DragHandler {
-                        target: null
-                        onActiveChanged: {
-                            if (!active) {
-                                floating.placement.horizontal = floating.horizontal
-                                floating.placement.vertical = floating.vertical
-                            }
-                        }
-                        onActiveTranslationChanged: {
-                            if (!active)
-                                return
-                            if (floating.moveSpanX > 0)
-                                floating.horizontal = floating.bounded((floating.marginLeft - floating.inset + activeTranslation.x) / floating.moveSpanX)
-                            if (floating.moveSpanY > 0)
-                                floating.vertical = floating.bounded((floating.marginTop - floating.inset + activeTranslation.y) / floating.moveSpanY)
+                    contentItem: Item {
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width, 96)
+                            height: 6
+                            radius: 3
+                            color: floating.moving ? frame.palette.highlight : Qt.alpha(frame.palette.windowText, 0.45)
                         }
                     }
+                    MoveArea { anchors.fill: parent; enabled: !handle.visible }
                 }
 
-                Controls.ToolButton {
+                HeaderButton {
                     objectName: "resize-floating-keyboard"
-                    Layout.fillHeight: true
-                    implicitWidth: 40
                     icon.name: "transform-scale"
                     icon.source: "icons/resize-width.svg"
-                    Accessible.name: qsTr("Drag to resize keyboard")
-                    focusPolicy: Qt.NoFocus
-
-                    DragHandler {
-                        target: null
-                        property int startWidth
-                        xAxis.enabled: true
-                        yAxis.enabled: false
-                        onActiveChanged: {
-                            if (active) {
-                                startWidth = floating.width
-                                floating.resizeLeft = floating.marginLeft - floating.inset
-                                floating.resizeTop = floating.marginTop - floating.inset
-                                floating.resizing = true
-                            } else if (floating.resizing) {
-                                if (floating.moveSpanX > 0)
-                                    floating.horizontal = floating.bounded(floating.resizeLeft / floating.moveSpanX)
-                                if (floating.moveSpanY > 0)
-                                    floating.vertical = floating.bounded(floating.resizeTop / floating.moveSpanY)
-                                floating.resizing = false
-                                floating.placement.widthFraction = floating.widthFraction
-                                floating.placement.horizontal = floating.horizontal
-                                floating.placement.vertical = floating.vertical
-                            }
-                        }
-                        onActiveTranslationChanged: {
-                            if (active)
-                                floating.widthFraction = floating.bounded((startWidth + activeTranslation.x) / floating.widthLimit)
-                        }
-                    }
+                    Accessible.name: qsTr("Resize keyboard")
+                    onClicked: floating.beginResize()
                 }
 
-                Controls.ToolButton {
-                    Layout.fillHeight: true
-                    visible: floating.desktop
-                    icon.name: "configure"
-                    icon.source: "icons/settings.svg"
-                    Accessible.name: qsTr("PC keyboard settings")
-                    focusPolicy: Qt.NoFocus
-                    onClicked: if (floating.deck) floating.deck.settingsMenu.popup()
-                }
-
-                Controls.ToolButton {
+                HeaderButton {
                     objectName: "floating-options"
-                    Layout.fillHeight: true
                     readonly property bool protectedLayout: floating.privateTyping && floating.desktop
-                    icon.name: protectedLayout ? "object-locked" : "configure"
-                    icon.source: protectedLayout ? "icons/private-typing.svg" : "icons/settings.svg"
+                    icon.name: protectedLayout ? "object-locked" : "application-menu"
+                    icon.source: protectedLayout ? "icons/private-typing.svg" : "icons/menu.svg"
                     Accessible.name: protectedLayout ? qsTr("Private typing · Keyboard options") : qsTr("Keyboard options")
                     Controls.ToolTip.text: Accessible.name
                     Controls.ToolTip.visible: protectedLayout && (hovered || down)
-                    focusPolicy: Qt.NoFocus
                     onClicked: floating.optionsRequested(this)
                 }
-                Controls.ToolButton {
+
+                HeaderButton {
+                    objectName: "floating-settings"
+                    icon.name: "configure"
+                    icon.source: "icons/settings.svg"
+                    Accessible.name: floating.desktop ? qsTr("PC keyboard settings") : qsTr("Keyboard settings")
+                    onClicked: floating.settingsRequested()
+                }
+
+                HeaderButton {
                     objectName: "dock-floating-keyboard"
-                    Layout.fillHeight: true
                     icon.name: "input-keyboard-virtual"
                     icon.source: "icons/keyboard-dock.svg"
                     Accessible.name: qsTr("Dock keyboard")
-                    focusPolicy: Qt.NoFocus
                     onClicked: floating.dockRequested()
+                }
+            }
+
+            RowLayout {
+                visible: floating.resizing
+                x: 34
+                y: 17
+                width: parent.width - 2 * x
+                height: 30
+                ResizeButton {
+                    objectName: "cancel-floating-resize"
+                    text: qsTr("Cancel")
+                    onClicked: floating.finishResize(false)
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: floating.bounds.width + " × " + floating.bounds.height
+                    elide: Text.ElideRight
+                }
+                ResizeButton {
+                    objectName: "accept-floating-resize"
+                    text: qsTr("Done")
+                    highlighted: true
+                    onClicked: floating.finishResize(true)
                 }
             }
 
             Item {
                 id: keyboardArea
                 clip: true
-                anchors.top: toolbar.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
+                x: floating.gutter
+                y: floating.header
+                width: Math.max(1, floating.bounds.width - 2 * x)
+                height: Math.max(1, floating.bounds.height - y - floating.gutter)
 
                 Loader {
                     id: deckLoader
@@ -237,9 +424,103 @@ Window {
                         nativePanel: floating.nativePanel
                         keycaps: floating.keycaps
                         touchCorrection: floating.touchCorrection && !floating.privateTyping
+                        sarGrip: floating.sarGrip && !floating.resizing && !floating.dismissing
+                    }
+                }
+            }
+
+            MultiPointTouchArea {
+                width: parent.width
+                y: keyboardArea.y
+                height: parent.height - y
+                // A second contact or a tracking replacement below the
+                // handle must not type on the number row during a move.
+                visible: floating.resizing || floating.moving
+                mouseEnabled: true
+            }
+
+            Repeater {
+                model: floating.resizing ? [Qt.LeftEdge, Qt.TopEdge, Qt.RightEdge, Qt.BottomEdge,
+                    Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.TopEdge,
+                    Qt.LeftEdge | Qt.BottomEdge, Qt.RightEdge | Qt.BottomEdge] : []
+                delegate: Item {
+                    id: grip
+                    required property int modelData
+                    readonly property bool horizontal: !!(modelData & (Qt.LeftEdge | Qt.RightEdge))
+                    readonly property bool vertical: !!(modelData & (Qt.TopEdge | Qt.BottomEdge))
+                    readonly property bool corner: horizontal && vertical
+                    objectName: "resize-edge-" + modelData
+                    width: horizontal ? (corner ? 34 : 32) : 68
+                    height: vertical ? (corner ? 34 : 30) : 58
+                    function offsetX(w) { return !horizontal ? (w - width) / 2 : modelData & Qt.LeftEdge ? 0 : w - width }
+                    function offsetY(h) { return !vertical ? (h - height) / 2 : modelData & Qt.TopEdge ? 0 : h - height }
+                    x: offsetX(parent.width)
+                    y: offsetY(parent.height)
+                    Rectangle {
+                        anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: !grip.horizontal ? 0 : grip.modelData & Qt.LeftEdge ? -6 : 6
+                        anchors.verticalCenterOffset: !grip.vertical ? 0 : grip.modelData & Qt.TopEdge ? -6 : 6
+                        width: grip.corner ? 14 : grip.horizontal ? 6 : 40
+                        height: grip.corner ? 14 : grip.vertical ? 6 : 32
+                        radius: 7
+                        color: frame.palette.highlight
+                        border.color: frame.palette.window
+                    }
+                    // Moving the window origin rebases Wayland pointer events.
+                    // Hold just the leading grips still until release. The frame,
+                    // label and keys stay on the live keyboard surface.
+                    Loader {
+                        id: input
+                        active: Qt.platform.pluginName.startsWith("wayland")
+                            && !!(grip.modelData & (Qt.LeftEdge | Qt.TopEdge))
+                        sourceComponent: InputHandle {
+                            id: hit
+                            visible: floating.visible && floating.resizing
+                            width: grip.width
+                            height: grip.height
+                            readonly property rect area: floating.gripBounds
+                            LayerShell.Window.scope: "uke-resize-grip"
+                            LayerShell.Window.margins: floating.nativePanel.floatingMargins(
+                                area.x + grip.offsetX(area.width), area.y + grip.offsetY(area.height))
+                            onAreaChanged: if (visible) Qt.callLater(commit)
+                            function commit() {
+                                if (visible)
+                                    floating.nativePanel.commitFloatingPosition(hit)
+                            }
+                        }
+                    }
+                    Item {
+                        parent: input.item?.contentItem ?? grip
+                        anchors.fill: parent
+                        HoverHandler {
+                            cursorShape: !grip.corner ? (grip.horizontal ? Qt.SizeHorCursor : Qt.SizeVerCursor)
+                                : !!(grip.modelData & Qt.LeftEdge) === !!(grip.modelData & Qt.TopEdge)
+                                    ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor
+                        }
+                        PanelDrag {
+                            dragThreshold: 3
+                            onActiveChanged: {
+                                if (active && !floating.activeEdges) {
+                                    floating.resizeStart = floating.draft
+                                    floating.activeEdges = grip.modelData
+                                } else if (!active && floating.activeEdges === grip.modelData) {
+                                    floating.activeEdges = 0
+                                }
+                            }
+                            onDisplaced: (dx, dy) => {
+                                if (floating.resizing && floating.activeEdges === grip.modelData)
+                                    floating.resizeFrom(floating.resizeStart, grip.modelData, dx, dy)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    MultiPointTouchArea {
+        anchors.fill: parent
+        visible: floating.dismissing
+        mouseEnabled: true
     }
 }

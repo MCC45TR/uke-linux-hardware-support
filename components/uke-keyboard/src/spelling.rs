@@ -26,6 +26,8 @@ pub(crate) struct Request {
 #[derive(Default)]
 struct Inbox {
     next: Option<Request>,
+    // A prediction is in flight or the worker still owns dictionaries.
+    active: bool,
     reset: bool,
     stopped: bool,
 }
@@ -61,6 +63,9 @@ impl Worker {
     pub(crate) fn cancel(&self) {
         if let Ok(mut inbox) = self.0.inbox.lock() {
             inbox.next = None;
+            if !inbox.active || inbox.reset {
+                return;
+            }
             inbox.reset = true;
             self.0.wake.notify_one();
         }
@@ -88,7 +93,8 @@ impl Queue {
     }
 
     fn receive(&self, loaded: bool) -> Option<Action> {
-        let inbox = self.inbox.lock().ok()?;
+        let mut inbox = self.inbox.lock().ok()?;
+        inbox.active = loaded;
         let mut inbox = if loaded {
             self.wake.wait_timeout_while(inbox, Duration::from_secs(60), |s| s.idle()).ok()?.0
         } else {
@@ -103,7 +109,9 @@ impl Queue {
             // old dictionaries first and leave that request in the slot.
             return Some(Action::Release);
         }
-        Some(inbox.next.take().map_or(Action::Release, Action::Predict))
+        let next = inbox.next.take();
+        inbox.active = next.is_some();
+        Some(next.map_or(Action::Release, Action::Predict))
     }
 }
 
@@ -300,6 +308,23 @@ mod worker_tests {
             limit: 3,
             generation,
         }
+    }
+
+    #[test]
+    fn cancel_without_work_does_not_wake_an_empty_worker() {
+        let queue = Arc::new(Queue::default());
+        let worker = Worker(queue.clone());
+        worker.cancel();
+        assert!(queue.current());
+        worker.send(request(1)).unwrap();
+        worker.cancel();
+        assert!(queue.current());
+        worker.send(request(2)).unwrap();
+        assert!(matches!(queue.receive(false), Some(Action::Predict(r)) if r.generation == 2));
+        worker.cancel();
+        worker.cancel();
+        assert!(matches!(queue.receive(true), Some(Action::Release)));
+        assert!(queue.current());
     }
 
     #[test]

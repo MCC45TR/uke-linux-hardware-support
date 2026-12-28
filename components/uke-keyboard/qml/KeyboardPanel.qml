@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtCore
-import org.kde.layershell as Shell
 import "LockGeometry.js" as LockGeometry
+import "Preferences.js" as Preferences
 import QtQuick
 import QtQuick.Controls.Basic as Controls
 import QtQuick.Controls as Platform
@@ -23,7 +23,6 @@ Window {
     readonly property var plasmaPreferences: PlasmaStyle.PlasmaKeyboardSettings.preferences
     readonly property alias inputPanel: keyboard
     readonly property alias modeMenu: keyboardModes.item
-    readonly property alias optionsMenu: keyboardOptions.item
     readonly property alias emojiMenu: emojiPicker.item
     readonly property alias languageSelector: languagePicker.item
     readonly property alias clipboardMenu: clipboardPicker.item
@@ -39,7 +38,6 @@ Window {
         if (!staticAvailable || staticMode || sessionLocked || floatingOpen)
             return
         keyboardModes.close()
-        keyboardOptions.close()
         nativePanel.requestStatic()
     }
     property bool keyboardKnown: false
@@ -81,8 +79,42 @@ Window {
     property bool keyPreview: false
     property bool slideToHide: true
     property bool dockPresented: false
+    property bool dockIdle: false
+    property bool sleeping: false
+    readonly property bool canSleep: dockIdle && !surfaceInUse && !openDockOnFrame && !dockSlide.moving
+    onCanSleepChanged: if (!canSleep) sleeping = false
+    Timer {
+        objectName: "keyboard-deep-sleep"
+        interval: 30000
+        running: panel.canSleep && !panel.sleeping
+        onTriggered: {
+            if (!panel.canSleep)
+                return
+            panel.sleeping = true
+            Qt.callLater(() => {
+                if (panel.sleeping)
+                    nativePanel.reclaimIdleMemory()
+            })
+        }
+    }
+
+    // Keep the editor, input method and locale. Rebuild only the key delegates.
+    Binding {
+        target: keyboard.keyboard.keyboardLayoutLoader
+        property: "active"
+        when: panel.sleeping
+        value: false
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+
     readonly property bool surfaceInUse: dockPresented || staticMode || floatingOpen
-    onSurfaceInUseChanged: nativePanel.setSurfaceInUse(surfaceInUse)
+    onSurfaceInUseChanged: {
+        if (surfaceInUse)
+            dockIdle = false
+        else
+            clearGlideChoices()
+        nativePanel.setSurfaceInUse(surfaceInUse)
+    }
     property bool showArrows: false
     property bool showTab: false
     property bool terminalEditor: false
@@ -90,6 +122,9 @@ Window {
     readonly property bool pinVisible: sessionLocked && lockPin && shared.visible
     property bool showModifiers: false
     property bool touchCorrection: true
+    property bool sarGrip: true
+    property bool verticalSpaceCursor: false
+    property bool swipeToErase: true
     property bool showNumbers: false
     property bool showHomeEnd: false
     property bool showAlternativeHints: false
@@ -97,7 +132,7 @@ Window {
     property int offeredPanel: 0
     function trackDrawer() {
         if (staticMode)
-            nativePanel.setPanelDrawerVisible(keyboardOptions.animating || clipboardPicker.animating)
+            nativePanel.setPanelDrawerVisible(clipboardPicker.animating)
     }
     property bool showIndicators: false
     property bool statusWifi: true
@@ -117,12 +152,6 @@ Window {
     property int staticRefresh: 60
     property int refreshMask: 0
     property int panelRate: 0
-    function chooseRate(hz) {
-        if (sessionLocked || !staticMode || ![30, 48, 60, 90].includes(hz))
-            return
-        setAppearance("staticRefresh", hz)
-        nativePanel.setPanelRefresh(hz)
-    }
     property int staticBrightness: 0
     property int panelLight: 0
     property bool staticAutomatic: false
@@ -141,17 +170,28 @@ Window {
     readonly property real staticLetterScale: !staticMode ? 1 : [1, 1.25, 1.5][staticLetterSize]
     function showSettings() {
         if (!sessionLocked)
-            keyboardOptions.obtain()?.open()
+            nativePanel.openSettings(staticMode ? "static" : desktopFloating ? "desktop"
+                : floatingOpen ? "display" : "typing")
     }
+    // Publish hardware capabilities only, never input or clipboard state.
+    readonly property bool canEnterStatic: !sessionLocked && staticAvailable && !staticMode && !floatingOpen
+    readonly property bool liveStatic: staticMode && !sessionLocked
+    function publishSettingsState() {
+        nativePanel.settingsState(canEnterStatic, liveStatic, liveStatic ? panelLight : 0,
+            liveStatic && lightFailure, liveStatic ? refreshMask : 0, liveStatic ? panelRate : 0,
+            liveStatic && speakerReady)
+    }
+    onCanEnterStaticChanged: Qt.callLater(publishSettingsState)
+    onLiveStaticChanged: Qt.callLater(publishSettingsState)
+    onPanelLightChanged: Qt.callLater(publishSettingsState)
+    onLightFailureChanged: Qt.callLater(publishSettingsState)
+    onRefreshMaskChanged: Qt.callLater(publishSettingsState)
+    onPanelRateChanged: Qt.callLater(publishSettingsState)
+    onSpeakerReadyChanged: Qt.callLater(publishSettingsState)
+
     function playStaticKey() {
         if (staticMode && !sessionLocked && staticSound)
             staticFeedback.item?.play()
-    }
-    function saveVolume(value) {
-        staticVolume = Math.max(0, Math.min(100, value))
-        appearance.setValue("staticVolume", staticVolume)
-        appearance.sync()
-        playStaticKey()
     }
     function answerOffer(accept) {
         const id = offeredPanel
@@ -238,7 +278,9 @@ Window {
     readonly property bool touchBar: showWordSuggestions && surfaceInUse && dockToolsVisible && touchLayout
         && glideAllowed && !privateTyping && !terminalEditor && nativePanel.glideSupported(suggestionLocale)
     // Keep the keys stationary between words. Glide alternatives use the same row.
-    readonly property int dockToolsHeight: touchBar ? 36 : dockToolsVisible && glideWords.length > 0 ? 32 : 0
+    readonly property int dockToolsHeight: !dockToolsVisible ? 0
+        : glide.heldToolsHeight >= 0 ? glide.heldToolsHeight
+        : touchBar ? 36 : glideWords.length > 0 ? 32 : 0
     onTouchBarChanged: {
         nativePanel.setTouchSuggestions(touchBar)
         updateSuggestions()
@@ -263,7 +305,7 @@ Window {
         }
     }
     onKeyboardSelectionChanged: nativePanel.setKeyboardNavigation(keyboardNavigation, keyboardSelection)
-    readonly property FloatingKeyboard floatingWindow: floatingKeyboard.item as FloatingKeyboard
+    readonly property var floatingWindow: floatingKeyboard.item
     readonly property string suggestionLocale: VirtualKeyboardSettings.locale || Qt.locale().name
     readonly property var dockOutput: Qt.application.screens.find(output => output && output.name === dockOutputName)
     readonly property var staticOutput: Qt.application.screens.find(output => output && output.name === staticOutputName)
@@ -294,6 +336,10 @@ Window {
           : !keyboardKnown ? 1
           : floatingOpen ? 0
           : typingKeyboard ? (tools.item?.implicitHeight ?? 0)
+          // KWin needs a mapped surface to report the next presentation.
+          // Keep the key layout and input role intact while releasing the
+          // full-size backing buffers after the exit animation.
+          : dockIdle && !surfaceInUse && !openDockOnFrame && !dockSlide.moving ? 1
           : dockKeysHeight + mirrorPad.height
     width: desiredWidth
     height: desiredHeight
@@ -307,22 +353,20 @@ Window {
 
     function reloadAppearance() {
         appearance.sync()
-        const rate = Number(appearance.value("staticRefresh", 60))
-        staticRefresh = [30, 48, 60, 90].includes(rate) ? rate : 60
-        const toggles = ["touchCorrection", "padWithKeyboard", "shrinkWithMouse", "staticProtection", "staticSound", "showMedia", "mediaButtons", "mediaTitle", "mediaSeek", "lockPin", "showWordSuggestions", "keyPreview", "slideToHide", "blurBackground", "showArrows", "showTab", "showModifiers", "showNumbers", "showHomeEnd", "showAlternativeHints", "emojiKey", "tabletLayout", "staticTouch", "staticAutomatic", "showIndicators", "statusWifi", "statusBluetooth", "statusAudio"]
-        for (const name of toggles) {
-            const value = appearance.value(name, name === "touchCorrection" || name === "slideToHide" || name === "staticTouch" || name.startsWith("status") || name.startsWith("media") || name === "staticProtection" || name === "shrinkWithMouse")
-            panel[name] = value === true || value === "true"
-        }
-        for (const [name, fallback, min, max] of [["staticVolume", 35, 0, 100], ["staticTheme", 0, 0, 2], ["dockPercent", 30, 20, 50],
-                ["floatPercent", 40, 30, 65], ["staticPercent", 55, 40, 70], ["staticLetterSize", 0, 0, 2], ["staticBrightness", 0, 0, 100]]) {
-            const value = Number(appearance.value(name, fallback))
-            panel[name] = Number.isFinite(value) ? Math.max(min, Math.min(max, Math.round(value))) : fallback
-        }
-        for (const name of ["backgroundOpacity", "keyOpacity"]) {
-            const fallback = name === "keyOpacity" ? 20 : 70
-            const value = Number(appearance.value(name, fallback))
-            panel[name] = Number.isFinite(value) ? Math.max(10, Math.min(100, Math.round(value / 10) * 10)) : fallback
+        const rate = staticRefresh
+        const volume = staticVolume
+        const light = staticBrightness
+        const automatic = staticAutomatic
+        const values = Preferences.appearance((key, fallback) => appearance.value(key, fallback))
+        for (const key in values)
+            panel[key] = values[key]
+        if (liveStatic) {
+            if (rate !== staticRefresh && (refreshMask & (1 << [30, 48, 60, 90].indexOf(staticRefresh))))
+                nativePanel.setPanelRefresh(staticRefresh)
+            if (automatic !== staticAutomatic || light !== staticBrightness)
+                adjustLight(staticAutomatic ? 0 : staticBrightness || panelLight)
+            if (volume !== staticVolume)
+                playStaticKey()
         }
     }
 
@@ -484,7 +528,6 @@ Window {
         keyboardModes.close()
         if (tools.item)
             tools.item.emojiOpen = false
-        keyboardOptions.close()
         emojiPicker.close()
         languagePicker.close()
         clipboardPicker.close()
@@ -498,6 +541,9 @@ Window {
     }
 
     function detachDock() {
+        // A fading modal popup would follow the shared keyboard onto the new
+        // window and intercept its first key. Drop it before changing parents.
+        keyboardModes.active = false
         restoreTimer.stop()
         restoreTimer.pending = false
         closeTools()
@@ -560,12 +606,17 @@ Window {
         detached = true
     }
 
-    function leaveFloating(restoreDock) {
+    function leaveFloating(restoreDock, immediate = false) {
         if (!floatingOpen)
             return
         cancelDictation()
         languagePicker.close()
         clipboardPicker.close()
+        if (!immediate && floatingWindow) {
+            closePopups()
+            floatingWindow.dismiss(restoreDock)
+            return
+        }
         openDockOnFrame = restoreDock
         panel.visible = false
         if (desktopFloating)
@@ -665,12 +716,29 @@ Window {
             panel.updatePlasmaLocales()
         }
         onPlasmaPreferencesChanged: plasmaPreferences.reload()
+        onDockBuffersIdle: {
+            // A queued idle notification can arrive after a reopen.
+            if (panel.surfaceInUse || panel.dockIdle || panel.openDockOnFrame || dockSlide.moving)
+                return
+            const mapped = panel.visible && panel.keyboardKnown && !panel.typingKeyboard && panel.height > 1
+            panel.clearWarmSurface()
+            panel.dockIdle = true
+            // An invisible surface may never receive another frame callback.
+            // A resize alone can retain both old buffers until the next tap.
+            if (mapped) {
+                panel.visible = false
+                panel.restorePanel()
+            }
+        }
         onDockVisibilityChanged: visible => {
             panel.dockPresented = visible
             if (!visible && !panel.staticMode && !panel.floatingOpen)
                 panel.closePopups()
         }
-        onUkePreferencesChanged: panel.reloadAppearance()
+        onUkePreferencesChanged: {
+            panel.reloadAppearance()
+            Qt.callLater(panel.publishSettingsState)
+        }
         onNavigationKey: (key, pressed) => {
             if (!panel.keyboardNavigation)
                 return
@@ -691,7 +759,7 @@ Window {
         onStaticAvailableChanged: available => panel.staticAvailable = available
         onTypingKeyboardChanged: attached => {
             if (attached)
-                panel.leaveFloating(false)
+                panel.leaveFloating(false, true)
             if (panel.typingKeyboard !== attached && panel.staticMode) {
                 panel.closePopups()
                 clipboardPicker.close()
@@ -813,6 +881,10 @@ Window {
         }
         onTerminalContextChanged: terminal => panel.terminalEditor = terminal
         onClipboardContextChanged: available => {
+            // The bridge announces an eligible text editor before the dock is
+            // presented. Warm just the layout without fetching any clipboard data.
+            if (available && panel.sleeping && panel.dockToolsVisible && !panel.privateTyping)
+                panel.sleeping = false
             if (gamepad.item)
                 gamepad.item.reset()
             clipboardPicker.close()
@@ -833,6 +905,7 @@ Window {
             const restoreDock = enteringLock && !panel.floatingOpen && panel.staticOutputName.length === 0
                 && panel.keyboardKnown && !panel.typingKeyboard
             const lockChanged = panel.sessionLocked !== locked
+            if (locked) panel.clearWarmSurface()
             panel.sessionLocked = locked
             if (lockChanged && clipboardSettings.expiryMinutes) panel.applyClipboardExpiry()
             if (locked) panel.answerOffer(false)
@@ -850,7 +923,7 @@ Window {
             panel.clearGlideChoices()
             panel.cancelDictation()
             clipboardPicker.close()
-            panel.leaveFloating(false)
+            panel.leaveFloating(false, true)
             panel.setStaticOutput("", false)
             if (restoreDock) {
                 panel.visible = false
@@ -953,11 +1026,36 @@ Window {
     Item {
         id: shared
         objectName: "shared-keyboard"
+        property bool contactInterrupted: false
         readonly property bool joinKeyContacts: !panel.sessionLocked && !panel.privateRequired
-        readonly property Item contactLayout: panel.touchCorrection && !panel.privateTyping
-            && !keyboardModes.showing && !keyboardOptions.showing && !clipboardPicker.showing
+        readonly property bool contactSafe: panel.touchCorrection && !panel.sessionLocked && !panel.privateTyping
+        // Pass only possible next letters, never editor text, to hit testing.
+        readonly property string contactPredictions: {
+            if (!contactSafe || !panel.touchBar || panel.touchUpdating || !panel.prefix.length
+                || panel.glideWords.length || panel.prefix.length > 64)
+                return ""
+            const lower = text => panel.suggestionLocale.startsWith("tr_")
+                ? text.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase() : text.toLowerCase()
+            const prefix = lower(panel.prefix)
+            let result = ""
+            for (const word of panel.touchWords.slice(0, 8)) {
+                const folded = lower(word)
+                if (folded.startsWith(prefix))
+                    result += folded.charAt(prefix.length)
+            }
+            return result
+        }
+        readonly property bool contactUseSar: panel.sarGrip
+        readonly property bool contactSar: contactSafe && contactUseSar && panel.surfaceInUse && !panel.typingKeyboard
+        readonly property string contactContext: [panel.suggestionLocale, keyboard.keyboard.layoutType,
+            panel.split, panel.floatingOpen, panel.staticMode].join("/")
+        readonly property Item keySurface: !panel.floatingWindow?.resizing
+            && !panel.floatingWindow?.dismissing
+            && !keyboardModes.showing && !clipboardPicker.showing
             && !emojiPicker.showing && !languagePicker.showing && !extras.choosing
             ? keyboard.keyboard.keyboardLayoutLoader : null
+        readonly property Item contactLayout: contactSafe ? keySurface : null
+        readonly property Item floatingKeys: panel.floatingOpen && !panel.privateTyping ? keySurface : null
         Component.onCompleted: nativePanel.watchKeyContacts?.(shared)
         parent: panel.touchLayout && panel.hostWindow !== panel ? panel.hostWindow.keyboardHost : panel.contentItem
         visible: panel.touchLayout && !panel.typingKeyboard
@@ -1028,7 +1126,6 @@ Window {
         onActiveChanged: {
             if (!active) {
                 keyboardModes.close()
-                keyboardOptions.close()
                 extras.clearModifiers()
                 languagePicker.close()
                 panel.clearGlideChoices()
@@ -1452,10 +1549,17 @@ Window {
         request: panel.glideRequest
         accent: Kirigami.Theme.highlightColor
         enabled: !extras.choosing && keyboard.active && keyboard.visible && !panel.gamepadActive && !panel.voiceBusy
-            && !languagePicker.showing && !clipboardPicker.showing && !keyboardModes.showing && !keyboardOptions.showing
+            && !languagePicker.showing && !clipboardPicker.showing && !keyboardModes.showing
             && !extras.control && !extras.alt
         glideEnabled: !panel.privateTyping && panel.glideAllowed && nativePanel.glideSupported(locale)
         cursorEnabled: panel.dockToolsVisible
+        verticalCursor: panel.verticalSpaceCursor
+        eraseEnabled: panel.swipeToErase && !panel.privateTyping
+        interrupted: shared.contactInterrupted
+        // A late result or clearing the last alternatives must not resize
+        // the keys under the finger and cancel the next word.
+        property int heldToolsHeight: -1
+        onTouchIdChanged: heldToolsHeight = touchId >= 0 ? panel.dockToolsHeight : -1
         onStarted: panel.clearGlideChoices()
         onLocaleChanged: panel.clearGlideChoices()
     }
@@ -1486,8 +1590,24 @@ Window {
         onChosen: index => panel.chooseGlide(index)
     }
 
-    Loader {
+    // A sourceComponent still resolves its entire type tree at startup.
+    // Load the URL and its required bindings together, only while in use.
+    component OptionalSurface: Loader {
+        required property url file
+        required property var initialProperties
+        // An initially active Loader does not emit activeChanged.
+        Component.onCompleted: if (active && !source.toString()) setSource(file, initialProperties())
+        onActiveChanged: {
+            if (active)
+                setSource(file, initialProperties())
+            else
+                source = ""
+        }
+    }
+
+    OptionalSurface {
         id: mirrorPad
+        objectName: "mirror-pad-loader"
         parent: dockSlide
         anchors.top: parent.top
         anchors.left: parent.left
@@ -1496,9 +1616,8 @@ Window {
         height: active ? Math.max(65, Math.min(130, panel.dockHeight * 0.15)) : 0
         active: !panel.staticMode && panel.mirrorTouchpad && !panel.sessionLocked && !panel.floatingOpen && !panel.typingKeyboard
         visible: active
-        sourceComponent: DesktopTouchpad {
-            nativePanel: panel.nativeBridge
-        }
+        file: "DesktopTouchpad.qml"
+        initialProperties: () => ({ nativePanel: panel.nativeBridge })
     }
 
     // The first click must open the popup synchronously. Keep it alive
@@ -1508,22 +1627,46 @@ Window {
         readonly property bool showing: !!item?.visible
         property bool animating: false
         onAnimatingChanged: panel.trackDrawer()
+        property url file
+        property var initialProperties
         function obtain() {
+            if (!active && file.toString())
+                setSource(file, initialProperties())
             active = true
             return item
         }
         function close() { item?.close() }
         function release() {
-            if (!showing)
+            if (!showing) {
                 active = false
+                if (file.toString())
+                    source = ""
+            }
         }
         onLoaded: item.closed.connect(() => Qt.callLater(release))
     }
 
+    // Compile the common surface for Float and PC while the user chooses.
+    // The loader uses the same URL and engine cache, without creating a window here.
+    property var warmSurface: null
+    function prepareSurface() {
+        if (!warmSurface && dockToolsVisible && !privateTyping && !floatingOpen && !staticMode && !sleeping)
+            warmSurface = Qt.createComponent(floatingKeyboard.file, Component.Asynchronous, panel)
+    }
+    function clearWarmSurface() {
+        if (warmSurface) {
+            warmSurface.destroy()
+            warmSurface = null
+        }
+    }
+    onPrivateTypingChanged: if (privateTyping) clearWarmSurface()
+
     PopupSlot {
         id: keyboardModes
+        onShowingChanged: if (!showing) panel.clearWarmSurface()
         sourceComponent: KeyboardPopup {
             id: menu
+            onAboutToShow: panel.prepareSurface()
             objectName: "keyboard-mode-menu"
             parent: panel.popupParent
             width: Math.min(Kirigami.Units.gridUnit * 22, parent.width - 2 * padding)
@@ -1616,6 +1759,7 @@ Window {
                     Controls.ToolButton {
                         objectName: "open-keyboard-options"
                         icon.name: "configure"
+                        icon.source: "icons/settings.svg"
                         Accessible.name: qsTr("Keyboard settings")
                         display: Controls.AbstractButton.IconOnly
                         focusPolicy: Qt.NoFocus
@@ -1638,17 +1782,6 @@ Window {
     }
 
     PopupSlot {
-        id: keyboardOptions
-        sourceComponent: KeyboardSettingsPopup {
-            onAboutToShow: keyboardOptions.animating = true
-            onClosed: keyboardOptions.animating = false
-            parent: panel.popupParent
-            preferences: panel
-            onChanged: (name, value) => panel.setAppearance(name, value)
-        }
-    }
-
-    PopupSlot {
         id: emojiPicker
         sourceComponent: KeyboardPopup {
             objectName: "emoji-picker"
@@ -1667,84 +1800,99 @@ Window {
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: floatingKeyboard
         active: panel.floatingOpen
         // Defer destroying the window until the shared keyboard has moved home.
         onStatusChanged: {
             if (status === Loader.Error)
-                panel.leaveFloating(true)
+                panel.leaveFloating(true, true)
         }
-        sourceComponent: FloatingKeyboard {
-            privateTyping: panel.privateTyping
-            nativePanel: panel.nativeBridge
-            heightPercent: panel.floatPercent
-            onOptionsRequested: key => keyboardModes.obtain()?.present(key)
-            keyboardScreen: panel.screen
-            desktop: panel.desktopFloating
-            touchCorrection: panel.touchCorrection
-            keycaps: panel.desktopKeycaps
-            blurEnabled: panel.blurBackground && !panel.sessionLocked
-            blurOpacity: panel.backgroundOpacity / 100
-            visible: panel.floatingOpen
-            onDockRequested: panel.leaveFloating(true)
-            onSurfaceClosed: Qt.callLater(() => panel.leaveFloating(false))
+        file: "FloatingKeyboard.qml"
+        initialProperties: () => ({
+            nativePanel: panel.nativeBridge,
+            privateTyping: Qt.binding(() => panel.privateTyping),
+            heightPercent: Qt.binding(() => panel.floatPercent),
+            keyboardScreen: Qt.binding(() => panel.screen),
+            desktop: Qt.binding(() => panel.desktopFloating),
+            popupOpen: Qt.binding(() => keyboardModes.showing || clipboardPicker.showing
+                || languagePicker.showing || emojiPicker.showing || extras.choosing),
+            touchCorrection: Qt.binding(() => panel.touchCorrection && !panel.sessionLocked && !panel.privateTyping),
+            sarGrip: Qt.binding(() => panel.sarGrip),
+            keycaps: Qt.binding(() => panel.desktopKeycaps),
+            blurEnabled: Qt.binding(() => panel.blurBackground && !panel.sessionLocked),
+            blurOpacity: Qt.binding(() => panel.backgroundOpacity / 100),
+            visible: Qt.binding(() => panel.floatingOpen)
+        })
+        onLoaded: {
+            item.optionsRequested.connect(key => keyboardModes.obtain()?.present(key))
+            item.settingsRequested.connect(() => panel.showSettings())
+            item.dockRequested.connect(() => panel.leaveFloating(true))
+            item.dismissed.connect(restoreDock => panel.leaveFloating(restoreDock, true))
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: staticKeyboard
         objectName: "static-keyboard-loader"
         active: panel.staticOutputName === "lease:DSI-1" && !panel.sessionLocked
         onStatusChanged: if (status === Loader.Error) nativePanel.normalKeyboard()
-        sourceComponent: StaticKeyboard {
-            privateTyping: panel.privateTyping
-            leased: panel.staticOutputName === "lease:DSI-1"
-            tabletScreen: panel.staticOutput ?? null
-            touchLayout: panel.staticTouch
-            letterScale: panel.staticLetterScale
-            preferences: panel
-            onSettingsRequested: panel.showSettings()
-            keyboardFraction: panel.staticPercent / 100
-            clipboardAvailable: panel.clipboardAvailable && !panel.sessionLocked && !panel.privateTyping
-            onClipboardRequested: panel.showClipboard()
-            onShareRequested: percent => panel.setAppearance("staticPercent", percent)
-            onLayoutRequested: panel.setAppearance("staticTouch", !panel.staticTouch)
-            onOptionsRequested: key => keyboardModes.obtain()?.present(key)
-            nativePanel: panel.nativeBridge
-            keycaps: panel.desktopKeycaps
-            blurEnabled: panel.blurBackground
-            blurOpacity: panel.backgroundOpacity / 100
-            onNormalRequested: nativePanel.normalKeyboard()
+        file: "StaticKeyboard.qml"
+        initialProperties: () => ({
+            preferences: panel,
+            nativePanel: panel.nativeBridge,
+            privateTyping: Qt.binding(() => panel.privateTyping),
+            leased: Qt.binding(() => panel.staticOutputName === "lease:DSI-1"),
+            tabletScreen: Qt.binding(() => panel.staticOutput ?? null),
+            touchLayout: Qt.binding(() => panel.staticTouch),
+            letterScale: Qt.binding(() => panel.staticLetterScale),
+            keyboardFraction: Qt.binding(() => panel.staticPercent / 100),
+            clipboardAvailable: Qt.binding(() => panel.clipboardAvailable && !panel.sessionLocked && !panel.privateTyping),
+            keycaps: Qt.binding(() => panel.desktopKeycaps),
+            blurEnabled: Qt.binding(() => panel.blurBackground),
+            blurOpacity: Qt.binding(() => panel.backgroundOpacity / 100)
+        })
+        onLoaded: {
+            item.settingsRequested.connect(() => panel.showSettings())
+            item.clipboardRequested.connect(() => panel.showClipboard())
+            item.shareRequested.connect(percent => panel.setAppearance("staticPercent", percent))
+            item.layoutRequested.connect(() => panel.setAppearance("staticTouch", !panel.staticTouch))
+            item.optionsRequested.connect(key => keyboardModes.obtain()?.present(key))
+            item.normalRequested.connect(() => nativePanel.normalKeyboard())
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: tools
         anchors.fill: parent
         active: panel.typingKeyboard && panel.toolsAllowed && !panel.sessionLocked && !panel.staticMode
-        onLoaded: panel.updateSuggestions()
-        sourceComponent: SuggestionBar {
-            offerPad: panel.staticAvailable
-            onPadRequested: panel.requestStatic()
-            translucentBackground: dockBlur.active
-            onEntryPressed: nativePanel.beginToolKey(emojiOpen ? "" : panel.prefix)
-            onEntryCanceled: nativePanel.cancelKey()
-            onCandidateChosen: index => nativePanel.chooseToolText(suggestions[index])
-            onEmojiChosen: emoji => nativePanel.chooseToolText(emoji)
+        file: "SuggestionBar.qml"
+        initialProperties: () => ({
+            offerPad: Qt.binding(() => panel.staticAvailable),
+            translucentBackground: Qt.binding(() => dockBlur.active)
+        })
+        onLoaded: {
+            const bar = item
+            bar.padRequested.connect(() => panel.requestStatic())
+            bar.entryPressed.connect(() => nativePanel.beginToolKey(bar.emojiOpen ? "" : panel.prefix))
+            bar.entryCanceled.connect(() => nativePanel.cancelKey())
+            bar.candidateChosen.connect(index => nativePanel.chooseToolText(bar.suggestions[index]))
+            bar.emojiChosen.connect(emoji => nativePanel.chooseToolText(emoji))
+            panel.updateSuggestions()
         }
     }
 
     PopupSlot {
         id: languagePicker
-        sourceComponent: LanguagePicker {
-            parent: panel.popupParent
-            onOpened: panel.cancelDictation()
-            onChosen: locale => {
+        file: "LanguagePicker.qml"
+        initialProperties: () => ({ parent: Qt.binding(() => panel.popupParent) })
+        onLoaded: {
+            item.openedChanged.connect(() => { if (item?.opened) panel.cancelDictation() })
+            item.chosen.connect(locale => {
                 VirtualKeyboardSettings.locale = locale
                 if (panel.requestedLocale.length === 0)
                     nativePanel.selectPlasmaLayout(locale)
-            }
+            })
         }
     }
 
@@ -1788,38 +1936,46 @@ Window {
 
     PopupSlot {
         id: clipboardPicker
+        objectName: "clipboard-loader"
         property int request: 0
-        sourceComponent: ClipboardPicker {
-            onAboutToShow: clipboardPicker.animating = true
-            onClosed: clipboardPicker.animating = false
-            parent: panel.popupParent
-            nativePanel: panel.nativeBridge
-            request: clipboardPicker.request
-            expiryMinutes: clipboardSettings.expiryMinutes
-            onExpirySelected: minutes => {
+        file: "ClipboardPicker.qml"
+        initialProperties: () => ({
+            parent: Qt.binding(() => panel.popupParent),
+            nativePanel: panel.nativeBridge,
+            request: Qt.binding(() => clipboardPicker.request),
+            expiryMinutes: Qt.binding(() => clipboardSettings.expiryMinutes),
+            layoutKeys: Qt.binding(() => extras.layoutKeys),
+            keyLayout: Qt.binding(() => keyboard.keyboard.keyboardLayoutLoader.item),
+            localeName: Qt.binding(() => panel.suggestionLocale)
+        })
+        onLoaded: {
+            item.aboutToShow.connect(() => clipboardPicker.animating = true)
+            item.closed.connect(() => clipboardPicker.animating = false)
+            item.openedChanged.connect(() => { if (item?.opened) panel.cancelDictation() })
+            item.expirySelected.connect(minutes => {
                 clipboardSettings.expiryMinutes = minutes
                 clipboardSettings.sync()
                 panel.applyClipboardExpiry()
-            }
-            layoutKeys: extras.layoutKeys
-            keyLayout: keyboard.keyboard.keyboardLayoutLoader.item
-            localeName: panel.suggestionLocale
-            onOpened: panel.cancelDictation()
+            })
         }
     }
 
-    Loader {
+    OptionalSurface {
         id: gamepad
+        objectName: "gamepad-loader"
         active: panel.gamepadActive
-        sourceComponent: GamepadNavigation {
-            inputPanel: panel.inputPanel
-            clipboardPicker: panel.clipboardMenu
-            languagePicker: panel.languageSelector
-            onDismissRequested: panel.hideKeyboard()
-            onClipboardRequested: {
+        file: "GamepadNavigation.qml"
+        initialProperties: () => ({
+            inputPanel: panel.inputPanel,
+            clipboardPicker: Qt.binding(() => panel.clipboardMenu),
+            languagePicker: Qt.binding(() => panel.languageSelector)
+        })
+        onLoaded: {
+            item.dismissRequested.connect(() => panel.hideKeyboard())
+            item.clipboardRequested.connect(() => {
                 if (panel.clipboardAvailable)
                     panel.showClipboard()
-            }
+            })
         }
     }
 

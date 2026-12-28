@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "Motion.js" as Motion
 import org.kde.kirigami as Kirigami
 
 Loader {
@@ -45,7 +46,7 @@ Loader {
         property: "progressShown"
         from: 0
         to: 1
-        duration: Kirigami.Units.longDuration
+        duration: Motion.duration(Kirigami.Units.longDuration, view.Screen.refreshRate)
         easing.type: Easing.OutCubic
     }
     // A single clock reveals the visible rows. No shimmer or delegate

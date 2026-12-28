@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.37.10
+Version:        6.38.2
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -26,6 +26,9 @@ BuildRequires:  kf6-kconfig-devel
 BuildRequires:  kf6-kcoreaddons-devel
 BuildRequires:  kf6-kwindowsystem-devel
 BuildRequires:  pkgconfig(Qt6Quick)
+BuildRequires:  pkgconfig(Qt6Widgets)
+BuildRequires:  pkgconfig(Qt6DBus)
+BuildRequires:  kf6-kirigami
 BuildRequires:  pkgconfig(Qt6Test)
 BuildRequires:  pkgconfig(Qt6Sql)
 BuildRequires:  pkgconfig(dbus-1)
@@ -88,6 +91,7 @@ export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-Clink-arg=-fuse-ld=lld"
 cargo build --release --frozen --features qt-panel --bin %{name}
 bash packaging/build-kwin-static-pointer.sh target/kwin-extension
+bash packaging/build-settings.sh target/settings "%{_datadir}/%{name}"
 cargo build -j2 --release --frozen --features dictation --bin uke-keyboard-dictation
 
 %install
@@ -103,9 +107,14 @@ install -Dpm0755 target/release/uke-keyboard-dictation %{buildroot}%{_libexecdir
 for model in config.json tokenizer.json model.gguf model-tr.gguf melfilters.bytes; do
     install -Dpm0644 "dictation/$model" "%{buildroot}%{_datadir}/%{name}/dictation/$model"
 done
+install -Dpm0755 target/settings/uke-keyboard-settings %{buildroot}%{_bindir}/uke-keyboard-settings
+install -Dpm0644 packaging/org.uke.KeyboardSettings.desktop %{buildroot}%{_datadir}/applications/org.uke.KeyboardSettings.desktop
+install -Dpm0644 packaging/org.uke.KeyboardSettings.service %{buildroot}%{_datadir}/dbus-1/services/org.uke.KeyboardSettings.service
+install -Dpm0644 qml/Motion.js %{buildroot}%{_datadir}/%{name}/Motion.js
+install -Dpm0644 qml/Preferences.js %{buildroot}%{_datadir}/%{name}/Preferences.js
 install -Dpm0644 qml/KeyboardPanel.qml %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qml
 install -Dpm0644 qml/LockGeometry.js %{buildroot}%{_datadir}/%{name}/LockGeometry.js
-install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettingsPopup,NormalKey,PanelKey,KeyboardIcon}.qml %{buildroot}%{_datadir}/%{name}/
+install -pm0644 qml/{ActionEditor,DesktopSettings,TabletFeedback,MediaStrip,KeyPreview,DockSlide,FrameMotion,KeyboardExtras,CharacterChoices,KeyboardPopup,KeyboardSettings,DesktopActions,SettingsSlider,SettingsSwitch,NormalKey,PanelKey,KeyboardIcon}.qml %{buildroot}%{_datadir}/%{name}/
 install -Dpm0644 qml/GridSearch.qml %{buildroot}%{_datadir}/%{name}/GridSearch.qml
 install -Dpm0644 qml/EffectKeyboardSurface.qml %{buildroot}%{_datadir}/%{name}/EffectKeyboardSurface.qml
 install -Dpm0644 qml/BackgroundBlur.qml %{buildroot}%{_datadir}/%{name}/BackgroundBlur.qml
@@ -135,6 +144,7 @@ install -Dpm0644 qml/TouchSuggestions.qml %{buildroot}%{_datadir}/%{name}/TouchS
 install -Dpm0644 qml/VoiceButton.qml %{buildroot}%{_datadir}/%{name}/VoiceButton.qml
 install -Dpm0644 qml/SuggestionBar.qml %{buildroot}%{_datadir}/%{name}/SuggestionBar.qml
 install -pm0644 qml/EmojiView.qml qml/EmojiPane.qml qml/EmojiLayout.qml qml/EmojiCatalog.qml %{buildroot}%{_datadir}/%{name}/
+bash packaging/compile-qml.sh %{buildroot}%{_datadir}/%{name}
 bash packaging/install-layouts.sh %{buildroot}%{_datadir}/%{name}/layouts
 install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
@@ -144,6 +154,8 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+test -s %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qmlc
+test -s %{buildroot}%{_datadir}/%{name}/Motion.jsc
 grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
 target/test-shortcut-contacts
@@ -170,6 +182,11 @@ cargo test --release --frozen --features qt-panel --all-targets
 cargo test -j2 --release --frozen --features dictation --bin uke-keyboard-dictation
 bash packaging/verify-dictation.sh target/release/uke-keyboard-dictation dictation
 test "$(target/release/%{name} --version)" = "%{name} %{version}"
+test "$(target/settings/uke-keyboard-settings --version)" = "uke-keyboard-settings %{version}"
+desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.KeyboardSettings.desktop
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
+    "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_KeyboardSettings.qml
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_Motion.qml
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
@@ -187,6 +204,13 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_prefix}/lib/udev/rules.d/72-uke-keyboard-mouse.rules
 %license LICENSE dictation/LICENSE-Apache-2.0 protocols/COPYING.LGPL-2.1 protocols/COPYING.MIT-CMU src/static_laptop/kwin/COPYING qml/icons/TUX-LICENSE
 %{_bindir}/%{name}
+%{_bindir}/uke-keyboard-settings
+%{_datadir}/applications/org.uke.KeyboardSettings.desktop
+%{_datadir}/dbus-1/services/org.uke.KeyboardSettings.service
+%{_datadir}/%{name}/*.qmlc
+%{_datadir}/%{name}/*.jsc
+%{_datadir}/%{name}/Motion.js
+%{_datadir}/%{name}/Preferences.js
 %{_qt6_plugindir}/kwin/plugins/uke_static_pointer.so
 %{_qt6_plugindir}/kwin/plugins/uke_effect_keyboard.so
 %dir %{_datadir}/%{name}
@@ -207,6 +231,30 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Sun Dec 27 2026 Uke Maintainers - 6.38.2-1
+- Resize floating keys and the frame live from each edge without a scaled snapshot.
+
+* Sun Dec 27 2026 Uke Maintainers - 6.38.1-1
+- Keep the first finger in control while moving or resizing with a second contact.
+
+* Sun Dec 27 2026 Uke Maintainers - 6.38.0-1
+- Open Uke Keyboard Settings from the launcher or keyboard in a separate window.
+- Share preferences across modes and retain live tablet controls in static mode.
+- Adapt shared key edges to local taps and optional SAR grip profiles on Uke.
+- Separate two-thumb typing from continuous swipes.
+- Follow rounded turns and preserve direction changes on long glide paths.
+- Recognize loops for double letters, filter jitter and use SIMD for path matching.
+- Use Bayesian touch estimates and predict the next dock or floating animation frame.
+- Share a mapped compressed dictionary and cache frequent initial letters on demand.
+- Configure vertical cursor movement on Space and word deletion on Backspace.
+- Precompile the panel, release idle caches and align animations with the display.
+- Load optional tools on demand and reduce memory use on PCs and at login.
+- Allocate full-size dock buffers on first use and release them after hiding.
+- Track floating drags and preview edge or corner resizing with Done and Cancel.
+- Move the keyboard live and reverse at screen edges without sticking or typing.
+- Deliver steady floating letter taps on release while filtering broken contacts.
+- Animate floating windows, update glide segments and unload idle key layouts.
+
 * Sun Dec 27 2026 Uke Maintainers - 6.37.10-1
 - Keep Tab and Clipboard at letter width in generated Turkish F rows.
 

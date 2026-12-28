@@ -1,6 +1,7 @@
 import QtQuick
 
 CommitProbe {
-    expectedText: "ğğ"
+    firstText: "Ğ"
+    expectedText: "Ğğ"
     acknowledgeFirstKey: true
 }

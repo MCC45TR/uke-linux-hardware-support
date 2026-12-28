@@ -85,12 +85,12 @@ Window {
     // Only the offscreen KMS renderer may display the deck.
     Component.onCompleted: {
         if (!leased) {
-            normalRequested()
+            nativePanel.normalKeyboard()
             return
         }
         const screen = Qt.application.screens.find(s => s?.name === "DSI-1")
         if (!screen || !screen.width || !screen.height) {
-            normalRequested()
+            nativePanel.normalKeyboard()
             return
         }
         leaseSize = Qt.size(screen.width, screen.height)
@@ -265,6 +265,7 @@ Window {
                 compactPad: tablet.compactPad
                 touchLayout: tablet.touchLayout
                 touchCorrection: !!tablet.preferences?.touchCorrection && !tablet.privateTyping
+                sarGrip: tablet.leased && !!tablet.preferences?.sarGrip
                 letterScale: tablet.letterScale
                 keyboardFraction: tablet.keyboardFraction
                 clipboardAvailable: tablet.clipboardAvailable

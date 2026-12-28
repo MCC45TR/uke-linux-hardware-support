@@ -36,10 +36,8 @@ Item {
                 commit()
             return
         }
-        motion.duration = Math.max(1, Math.round(Kirigami.Units.longDuration * Math.sqrt(distance)))
-        motion.easing.type = closing ? Easing.OutQuad : Easing.OutCubic
-        motion.to = destination
-        motion.start()
+        motion.travel(displacement, destination, Kirigami.Units.longDuration * Math.sqrt(distance),
+                      closing ? Easing.OutQuad : Easing.OutCubic)
     }
 
     function dismiss() {
@@ -81,10 +79,10 @@ Item {
             settle(1)
     }
 
-    NumberAnimation {
+    FrameMotion {
         id: motion
-        target: slide
-        property: "displacement"
+        hz: slide.Screen.refreshRate
+        onAdvanced: value => slide.displacement = value
         onFinished: if (slide.closing && slide.animate && slide.presented)
             slide.commit()
     }

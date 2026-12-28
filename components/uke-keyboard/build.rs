@@ -16,6 +16,7 @@ mod qt {
         println!("cargo:rerun-if-changed=src/qt_screen.h");
         println!("cargo:rerun-if-changed=src/qt_clipboard.h");
         println!("cargo:rerun-if-changed=src/qt_key_boundary.h");
+        println!("cargo:rerun-if-changed=src/qt_grip.h");
         println!("cargo:rerun-if-changed=src/qt_input_scale.h");
         println!("cargo:rerun-if-changed=src/qt_key_contact.h");
         println!("cargo:rerun-if-changed=src/qt_lease.h");

@@ -2,6 +2,8 @@
 #ifndef UKE_KEYBOARD_QT_KEY_CONTACT_H
 #define UKE_KEYBOARD_QT_KEY_CONTACT_H
 #include "qt_key_boundary.h"
+#include "qt_grip.h"
+#include <QtCore/QMetaProperty>
 #include "qt_input_scale.h"
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
@@ -18,7 +20,9 @@ namespace uke {
 
 // Keep rapidly changing key and suggestion labels out of the shared
 // distance-field glyph atlas. Set the default before loading the QML scene.
-inline void useNativeKeyText() {
+inline void configureKeyRendering(bool raster) {
+    if (raster)
+        QQuickWindow::setSceneGraphBackend(QStringLiteral("software"));
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 }
 
@@ -42,6 +46,56 @@ class KeyContacts final : public QObject {
     QElapsedTimer armed;
     QTimer sample;
     KeyBoundary edge;
+    TapBias profile;
+    std::optional<GripSampler> sensor;
+    QPointer<QQuickItem> learningLayout;
+
+    bool gripAllowed() const {
+        return sensor && keys->property("contactSar").toBool() && keys->isVisible()
+            && keys->isEnabled() && layout();
+    }
+
+    void resetLearning() {
+        profile = {};
+        profile.setContext(keys->property("contactContext").toString());
+        learningLayout.clear();
+        if (sensor)
+            sensor->reset();
+    }
+
+    bool interrupted = false;
+    void interruptGesture(bool value) {
+        if (value == interrupted)
+            return;
+        interrupted = value;
+        keys->setProperty("contactInterrupted", value);
+    }
+    // A full, steady tap on one floating letter need not wait for a
+    // replacement tracking ID. Fragments and holds still use the join timer.
+    QPointer<QQuickItem> tapKey;
+    QPointF tapOrigin;
+    ulong tapStart = 0;
+
+    QQuickItem *floatingKeys() const {
+        return keys->property("floatingKeys").value<QQuickItem *>();
+    }
+
+    void trackTap(const QEventPoint &point, ulong timestamp) {
+        if (interrupted) {
+            tapKey.clear();
+        } else if (point.state() == State::Pressed) {
+            tapOrigin = point.position();
+            tapStart = timestamp;
+            tapKey = KeyBoundary::keyAt(floatingKeys(), tapOrigin);
+            if (tapKey && !KeyBoundary::box(tapKey).adjusted(5, 5, -5, -5).contains(tapOrigin))
+                tapKey.clear();
+        } else if (tapKey) {
+            const auto delta = point.position() - tapOrigin;
+            if (timestamp - tapStart > 240 || QPointF::dotProduct(delta, delta) > 36)
+                tapKey.clear();
+        }
+    }
+
     Point initial;
     ulong started = 0;
     QTimer grace;
@@ -84,7 +138,8 @@ class KeyContacts final : public QObject {
 
     void deliverStart(QPointF position) {
         sample.stop();
-        if (!keys->property("joinKeyContacts").toBool() || !window || !edge.low || !edge.high || !source || !layout()
+        if (!keys->property("joinKeyContacts").toBool() || !window || !edge.low || !edge.high || !source
+            || !learningLayout || learningLayout != layout()
             || !edge.low->isVisible() || !edge.high->isVisible()
             || !edge.low->isEnabled() || !edge.high->isEnabled()) {
             cancel();
@@ -102,6 +157,12 @@ class KeyContacts final : public QObject {
             return;
         }
         grace.stop();
+        // Commit evidence only after the lost-ID grace period. A resumed
+        // hold or overlapping thumb must never become a training example.
+        if (!interrupted && learningLayout && learningLayout == layout()
+            && profile.observe(last, lifted, true) && gripAllowed())
+            sensor->request();
+        profile.cancel();
         if (ids.isEmpty())
             source.clear();
         auto frame = std::exchange(peers, {});
@@ -111,6 +172,10 @@ class KeyContacts final : public QObject {
     }
 
     void cancel() {
+        tapKey.clear();
+        profile.cancel();
+        if (sensor)
+            sensor->pause();
         if (!source && !grace.isActive() && ids.isEmpty())
             return;
         const bool deferred = sample.isActive() || edge.low || edge.high;
@@ -148,8 +213,7 @@ class KeyContacts final : public QObject {
             return false;
         if (!keys->property("joinKeyContacts").toBool()) {
             // Never replay a pending tap when a secure editor takes over.
-            if (source)
-                cancel();
+            cancel();
             return false;
         }
         if (type == QEvent::TouchCancel || !touch->pointCount()) {
@@ -214,11 +278,18 @@ class KeyContacts final : public QObject {
             changes = 0;
         }
 
+        // A lost ID may continue a hold, but never bridge two glide paths.
+        if (resumed >= 0 || touch->pointCount() > 1) {
+            profile.cancel();
+            interruptGesture(true);
+        } else if (type == QEvent::TouchBegin)
+            interruptGesture(false);
         if (resumed >= 0) {
             resumedContact = ids.value(resumed);
             resumedAt = touch->timestamp();
         }
 
+        trackTap(first, touch->timestamp());
         if (sample.isActive()) {
             const bool moved = touch->pointCount() == 1 && first.state() == State::Updated
                 && touch->timestamp() - started <= KeyBoundary::sampleMs;
@@ -248,6 +319,16 @@ class KeyContacts final : public QObject {
             const auto ellipse = p.ellipseDiameters();
             out.area = QRectF(QPointF(), ellipse.isEmpty() ? QSizeF(4, 4) : ellipse * scale);
             out.area.moveCenter(keyNativePosition(*window, p.globalPosition(), scale));
+            // Correct simultaneous thumbs independently without delaying
+            // either press or learning from a chord or a resumed touch.
+            if (out.state == State::Pressed && interrupted && layout()) {
+                KeyBoundary seam;
+                if (seam.locate(layout(), p.position(), ellipse, &profile, touch->timestamp(),
+                                gripAllowed() ? sensor->level() : 0,
+                                keys->property("contactPredictions").toString()))
+                    out.area.translate(seam.correction(p.position()) * scale);
+                profile.cancel();
+            }
             points.append(out);
             if (p.state() == State::Released)
                 ids.remove(p.id());
@@ -255,14 +336,20 @@ class KeyContacts final : public QObject {
         event->accept();
         if (!changes && !moved)
             return true;
-        if (type == QEvent::TouchBegin && points.size() == 1
-            && edge.locate(layout(), first.position(), first.ellipseDiameters())) {
-            initial = points.first();
-            started = touch->timestamp();
-            mods = touch->modifiers();
-            armed.start();
-            sample.start(KeyBoundary::sampleMs);
-            return true;
+        if (!interrupted && type != QEvent::TouchBegin)
+            profile.observe(first.position(), touch->timestamp(), false);
+        if (type == QEvent::TouchBegin && !interrupted && points.size() == 1) {
+            learningLayout = layout();
+            if (learningLayout && edge.locate(learningLayout, first.position(), first.ellipseDiameters(),
+                                               &profile, touch->timestamp(), gripAllowed() ? sensor->level() : 0,
+                                               keys->property("contactPredictions").toString())) {
+                initial = points.first();
+                started = touch->timestamp();
+                mods = touch->modifiers();
+                armed.start();
+                sample.start(KeyBoundary::sampleMs);
+                return true;
+            }
         }
         if (release >= 0 && changes == 1 && inside(up->position())) {
             pending = points.takeAt(release);
@@ -274,6 +361,15 @@ class KeyContacts final : public QObject {
             gapMs = pending.id == resumedContact && lifted - resumedAt <= 33
                 ? 2 * normalGapMs : normalGapMs;
             resumedContact = -1;
+            if (tapKey && lifted - tapStart >= normalGapMs && ids.isEmpty()
+                && KeyBoundary::keyAt(floatingKeys(), last) == tapKey) {
+                tapKey.clear();
+                frameTime = lifted;
+                mods = touch->modifiers();
+                finish();
+                return true;
+            }
+            tapKey.clear();
             armed.start();
             grace.start(gapMs);
         }
@@ -311,7 +407,30 @@ class KeyContacts final : public QObject {
         return true;
     }
 public:
-    explicit KeyContacts(QQuickItem *item) : QObject(item), keys(item) {
+    explicit KeyContacts(QQuickItem *item, bool fitted) : QObject(item), keys(item) {
+        if (fitted)
+            sensor.emplace();
+        const auto watch = [this](const char *name, auto callback) {
+            const auto *meta = keys->metaObject();
+            const int index = meta->indexOfProperty(name);
+            if (index >= 0 && meta->property(index).hasNotifySignal())
+                QMetaObject::connect(keys, meta->property(index).notifySignal(), this, callback);
+        };
+        profile.setContext(keys->property("contactContext").toString());
+        watch("contactContext", [this] {
+            profile.setContext(keys->property("contactContext").toString());
+            learningLayout.clear();
+        });
+        watch("contactUseSar", [this] { resetLearning(); });
+        watch("contactSafe", [this] {
+            resetLearning();
+            if (!keys->property("joinKeyContacts").toBool())
+                cancel();
+        });
+        watch("contactSar", [this] {
+            if (sensor && !gripAllowed())
+                sensor->pause();
+        });
         Qpa::registerInputDevice(&relay);
         sample.setSingleShot(true);
         sample.setTimerType(Qt::PreciseTimer);
@@ -333,9 +452,9 @@ public:
         attach(keys->window());
     }
 };
-inline void watchKeyContacts(QQuickItem *item) {
+inline void watchKeyContacts(QQuickItem *item, bool fitted = false) {
     if (item)
-        new KeyContacts(item);
+        new KeyContacts(item, fitted);
 }
 }
 #endif

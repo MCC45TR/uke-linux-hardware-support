@@ -1,9 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtCore
-import QtQml.Models
 import QtQuick
-import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 
 Item {
@@ -11,9 +9,9 @@ Item {
 
     required property var nativePanel
     required property list<string> keycaps
-    readonly property alias settingsMenu: options
     property bool touchLayout: false
     property bool touchCorrection: true
+    property bool sarGrip: false
     property real keyboardFraction: 0
     readonly property alias keyboardHost: touchHost
     readonly property alias pcSettings: preferences
@@ -26,45 +24,11 @@ Item {
     property int lockMask: indicators.item ? indicators.item.mask : 0
     property bool fnLocked: false
     property real letterScale: 1
-    readonly property var actions: [
-        [113, qsTr("Mute"), "volume-mute"], [114, qsTr("Volume down"), "volume-down"],
-        [115, qsTr("Volume up"), "volume-up"], [248, qsTr("Mute microphone"), "mic-mute"],
-        [224, qsTr("Brightness down"), "brightness-down"], [225, qsTr("Brightness up"), "brightness-up"],
-        [165, qsTr("Previous"), "previous"], [164, qsTr("Play or pause"), "play-pause"],
-        [163, qsTr("Next"), "next"], [166, qsTr("Stop"), "stop"],
-        [99, qsTr("Screenshot"), "capture"], [140, qsTr("Calculator"), "calculator"],
-        [46, qsTr("Copy"), "copy"], [47, qsTr("Paste"), "paste"],
-        [0, qsTr("Clipboard"), "clipboard"], [0, qsTr("Hidden"), "hidden"]
-    ]
-    // Saved names are stable across translations. Never accept file paths or
-    // arbitrary event codes from the settings file.
-    readonly property var defaults: actions.slice(0, 12).map(a => a[2]).concat(
-        ["copy", "paste", "clipboard", "volume-up", "volume-mute", "volume-down"])
-    readonly property var assignments: {
-        const saved = preferences.actionSlots.split("|", defaults.length)
-        return defaults.map((fallback, i) => {
-            const name = saved[i]
-            const found = actions.findIndex(a => a[2] === name)
-            return found < 0 || (i < 12 && found >= 12) ? actions.find(a => a[2] === fallback) : actions[found]
-        })
+    DesktopActions {
+        id: buttons
+        actionSlots: preferences.actionSlots
     }
-    readonly property var mediaKeys: [null].concat(assignments.slice(0, 12))
-    function assign(slot, choice) {
-        if (!Number.isInteger(slot) || slot < 0 || slot >= defaults.length ||
-            !Number.isInteger(choice) || choice < 0 || choice >= (slot < 12 ? 12 : actions.length))
-            return
-        const names = assignments.map(a => a[2])
-        names[slot] = actions[choice][2]
-        saveAssignments(names.join("|"))
-    }
-    function saveAssignments(names) {
-        preferences.actionSlots = names
-        preferences.setValue("actionSlots", names)
-        preferences.sync()
-    }
-    function resetAssignments() {
-        saveAssignments("")
-    }
+    readonly property var mediaKeys: [null].concat(buttons.assignments.slice(0, 12))
     property bool shiftHeld: false
     property bool rightShiftHeld: false
     property bool alternateHeld: false
@@ -207,75 +171,6 @@ Item {
         property bool modifiers: true
     }
 
-    Controls.Menu {
-        id: options
-
-        Controls.MenuItem { text: qsTr("ANSI layout"); checkable: true; checked: preferences.ansi; onToggled: preferences.ansi = checked }
-        Controls.MenuItem { text: qsTr("Number pad"); checkable: true; checked: preferences.numberPad; onToggled: preferences.numberPad = checked }
-        Controls.MenuItem { text: qsTr("Function keys"); checkable: true; checked: preferences.functionRow; onToggled: preferences.functionRow = checked }
-        Controls.MenuItem { text: qsTr("Navigation keys"); checkable: true; checked: preferences.navigation; onToggled: preferences.navigation = checked }
-        Controls.MenuItem { text: qsTr("Modifier row"); checkable: true; checked: preferences.modifiers; onToggled: preferences.modifiers = checked }
-        Controls.MenuSeparator {}
-        Controls.MenuItem { text: qsTr("Touchpad above keyboard"); checkable: true; checked: touchpad.settings.padAbove; onToggled: touchpad.settings.padAbove = checked }
-        Controls.MenuItem { text: qsTr("Side buttons"); visible: deck.isStatic; height: visible ? implicitHeight : 0; checkable: true; checked: touchpad.settings.sideControls; onToggled: { touchpad.settings.sideControls = checked; if (!checked) touchpad.settings.fitSideControls = false } }
-        Controls.MenuItem {
-            text: qsTr("Fit touchpad between side buttons")
-            visible: deck.isStatic
-            height: visible ? implicitHeight : 0
-            checkable: true
-            checked: touchpad.settings.fitSideControls
-            onToggled: {
-                if (checked) touchpad.settings.sideControls = true
-                touchpad.settings.fitSideControls = checked
-            }
-        }
-        Controls.MenuItem { text: qsTr("Drag lock"); checkable: true; checked: touchpad.settings.dragLock; onToggled: touchpad.settings.dragLock = checked }
-        Controls.MenuItem { text: qsTr("Continue dragging at edges"); checkable: true; checked: touchpad.settings.edgeMotion; onToggled: touchpad.settings.edgeMotion = checked }
-        Controls.MenuItem { text: qsTr("Typing guard"); checkable: true; checked: touchpad.settings.typingGuard; onToggled: touchpad.settings.typingGuard = checked }
-        Controls.MenuItem { text: qsTr("Natural scrolling"); checkable: true; checked: touchpad.settings.naturalScrolling; onToggled: touchpad.settings.naturalScrolling = checked }
-        Controls.Menu {
-            title: qsTr("Touchpad buttons")
-            Controls.MenuItem { text: qsTr("Left"); checkable: true; checked: touchpad.settings.leftButton; onToggled: touchpad.settings.leftButton = checked }
-            Controls.MenuItem { text: qsTr("Middle"); checkable: true; checked: touchpad.settings.middleButton; onToggled: touchpad.settings.middleButton = checked }
-            Controls.MenuItem { text: qsTr("Right"); checkable: true; checked: touchpad.settings.rightButton; onToggled: touchpad.settings.rightButton = checked }
-        }
-        Controls.Menu {
-            id: speedOptions
-            title: qsTr("Pointer speed")
-            Instantiator {
-                model: [0.6, 1.0, 1.5, 2.0]
-                onObjectAdded: (index, item) => speedOptions.insertItem(index, item)
-                onObjectRemoved: (index, item) => speedOptions.removeItem(item)
-                delegate: Controls.MenuItem {
-                    required property real modelData
-                    text: qsTr("%1×").arg(modelData)
-                    checkable: true
-                    checked: touchpad.settings.pointerSpeed === modelData
-                    onTriggered: touchpad.settings.pointerSpeed = modelData
-                }
-            }
-        }
-        Controls.Menu {
-            id: widthOptions
-            title: qsTr("Touchpad width")
-            Instantiator {
-                model: [0.4, 0.56, 0.72, 0.9, 1.0]
-                onObjectAdded: (index, item) => widthOptions.insertItem(index, item)
-                onObjectRemoved: (index, item) => widthOptions.removeItem(item)
-                delegate: Controls.MenuItem {
-                    required property real modelData
-                    text: qsTr("%1%").arg(Math.round(modelData * 100))
-                    checkable: true
-                    checked: !(deck.isStatic && touchpad.settings.fitSideControls) && touchpad.settings.touchpadWidth === modelData
-                    onTriggered: {
-                        if (deck.isStatic) touchpad.settings.fitSideControls = false
-                        touchpad.settings.touchpadWidth = modelData
-                    }
-                }
-            }
-        }
-    }
-
     readonly property bool isStatic: keyboardFraction > 0
     readonly property bool reversed: touchpad.settings.padAbove
     readonly property alias padSettings: touchpad.settings
@@ -294,7 +189,13 @@ Item {
         id: keys
         objectName: "pc-keys"
         readonly property bool joinKeyContacts: !deck.touchLayout
-        readonly property Item contactLayout: deck.touchCorrection && !deck.touchLayout ? keys : null
+        readonly property bool contactSafe: deck.touchCorrection && !deck.touchLayout
+        readonly property bool contactUseSar: deck.sarGrip
+        readonly property bool contactSar: contactSafe && contactUseSar && visible
+        readonly property string contactContext: [preferences.ansi, preferences.numberPad,
+            preferences.functionRow, preferences.navigation].join("/")
+        readonly property Item contactLayout: contactSafe ? keys : null
+        readonly property Item floatingKeys: !deck.isStatic && !deck.touchLayout ? keys : null
         Component.onCompleted: deck.nativePanel?.watchKeyContacts?.(keys)
         visible: !deck.padOnly
         y: deck.reversed ? touchpad.height + divider.height : 0
@@ -546,7 +447,7 @@ Item {
         y: deck.reversed ? 0 : keys.height + divider.height
         showSides: deck.isStatic && !deck.padOnly
         fullWidth: deck.padOnly
-        sideActions: deck.assignments.slice(12)
+        sideActions: buttons.assignments.slice(12)
         clipboardAvailable: deck.clipboardAvailable
         onClipboardRequested: deck.clipboardRequested()
         nativePanel: deck.nativePanel

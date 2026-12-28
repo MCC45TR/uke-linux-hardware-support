@@ -14,6 +14,9 @@ Item {
     required property color accent
     property bool glideEnabled: false
     property bool cursorEnabled: false
+    property bool verticalCursor: false
+    property bool eraseEnabled: true
+    property bool interrupted: false
     signal started()
 
     property int touchId: -1
@@ -27,7 +30,12 @@ Item {
     property string selectedText: ""
     property bool space: false
     property bool movingCursor: false
-    property real cursorX: 0
+    property bool vertical: false
+    property real cursorPosition: 0
+    property point previous
+    property real pitch: 0
+    property Item initialKey
+    property size keySize
     property bool shift: false
     property bool caps: false
     property list<string> keys
@@ -69,13 +77,16 @@ Item {
     }
 
     function begin(touchPoints) {
+        // pressed() contains only the newly pressed fingers. Do not treat
+        // the second thumb as a new single-finger gesture.
+        const overlap = touchId >= 0
         cancel()
-        if (!enabled || touchPoints.length !== 1)
+        if (!enabled || interrupted || overlap || touchPoints.length !== 1)
             return
         const point = touchPoints[0]
         const key = parent.keyOnPoint(point.x, point.y)
         space = cursorEnabled && !!key && key.key === Qt.Key_Space
-        erasing = cursorEnabled && key?.key === Qt.Key_Backspace
+        erasing = eraseEnabled && cursorEnabled && key?.key === Qt.Key_Backspace
             && !InputContext.preeditText && nativePanel.beginErase()
         if (!erasing && !space && (!glideEnabled || !gesture.isLetter(key)))
             return
@@ -84,10 +95,14 @@ Item {
         radius = Math.min(key.width, key.height) / 2
         first = Qt.point(point.x, point.y)
         if (space) {
-            cursorX = point.x
+            vertical = false
             nativePanel.beginKey()
             return
         }
+        pitch = Math.max(key.width, key.height)
+        previous = first
+        initialKey = erasing ? null : key
+        keySize = Qt.size(key.width, key.height)
         shift = InputContext.shiftActive
         caps = InputContext.capsLockActive
     }
@@ -106,13 +121,48 @@ Item {
             moveCursor(point)
             return
         }
+        // A genuine stroke crosses a key edge with intermediate samples.
+        // Do not turn jitter or a discontinuous digitizer jump into a word.
+        const step = Math.hypot(point.x - previous.x, point.y - previous.y)
+        if (!initialKey || step > 2.25 * pitch) {
+            cancel()
+            return
+        }
         if (!tracking) {
             if (Date.now() - pressedAt >= keyboard.pressAndHoldDelay) {
                 cancel()
                 return
             }
-            if (Math.hypot(point.x - first.x, point.y - first.y) <= radius)
+            if (step < Math.max(2, radius * 0.15))
                 return
+            // Measure motion in pitches so a wide landscape key and a
+            // narrow floating key require the same deliberate crossing.
+            const dx = (point.x - first.x) / keySize.width
+            const dy = (point.y - first.y) / keySize.height
+            const travel = Math.hypot(dx, dy)
+            const px = (previous.x - first.x) / keySize.width
+            const py = (previous.y - first.y) / keySize.height
+            const gap = Math.hypot(dx - px, dy - py)
+            // A small roll followed by a leap is not a continuous stroke.
+            // Once underway allow more distance between fast samples.
+            if (gap > 1.45 && Math.hypot(px, py) < 0.6) {
+                cancel()
+                return
+            }
+            const crossed = travel >= 0.85
+                && Math.hypot(point.x - first.x, point.y - first.y) >= Qt.styleHints.startDragDistance
+            const key = crossed ? parent.keyOnPoint(point.x, point.y) : null
+            // An intermediate sample must show progress toward the new
+            // key. One jump followed by a stationary finger is still a tap.
+            const progress = px * dx + py * dy
+            // Accumulate tiny steps instead of starving a high-rate panel.
+            if (gap < 0.09)
+                return
+            if (!gesture.isLetter(key) || key === initialKey
+                || progress < 0.18 * travel || progress > (travel - 0.05) * travel) {
+                previous = Qt.point(point.x, point.y)
+                return
+            }
             if (!nativePanel.beginGlide()) {
                 cancel()
                 return
@@ -120,10 +170,17 @@ Item {
             keys = letterCenters()
             tracking = true
             started()
+            // A synchronous context or geometry change may cancel us.
+            if (!tracking)
+                return
             InputContext.inputEngine.virtualKeyCancel()
             parent.reset()
+            if (!tracking)
+                return
             append(first.x, first.y)
+            append(previous.x, previous.y)
         }
+        previous = Qt.point(point.x, point.y)
         append(point.x, point.y)
     }
 
@@ -151,37 +208,61 @@ Item {
     }
 
     function moveCursor(point) {
-        const stepWidth = Math.max(9, Math.min(22, radius / 2))
-        const distance = point.x - cursorX
+        const stride = Math.max(9, Math.min(22, radius / 2))
         if (!movingCursor) {
-            if (Date.now() - pressedAt < 300 || Math.abs(distance) < stepWidth
-                    || Math.abs(point.y - first.y) > Math.abs(distance))
+            const dx = Math.abs(point.x - first.x)
+            const dy = Math.abs(point.y - first.y)
+            if (Date.now() - pressedAt < 300 || Math.max(dx, dy) < stride)
                 return
+            vertical = dy > dx
+            if (vertical && !verticalCursor)
+                return
+            cursorPosition = vertical ? first.y : first.x
             movingCursor = true
             InputContext.inputEngine.virtualKeyCancel()
             parent.reset()
         }
-        const steps = Math.min(12, Math.floor(Math.abs(distance) / stepWidth))
-        if (steps === 0)
+        // Lock the axis until release so diagonal drift never changes lines.
+        const distance = (vertical ? point.y : point.x) - cursorPosition
+        const steps = Math.min(12, Math.floor(Math.abs(distance) / stride))
+        if (!steps)
             return
-        if (!nativePanel.navigateEditor(distance < 0 ? Qt.Key_Left : Qt.Key_Right, steps)) {
+        const key = vertical ? (distance < 0 ? Qt.Key_Up : Qt.Key_Down)
+                             : (distance < 0 ? Qt.Key_Left : Qt.Key_Right)
+        if (!nativePanel.navigateEditor(key, steps)) {
             cancel()
             return
         }
-        cursorX += Math.sign(distance) * steps * stepWidth
+        cursorPosition += Math.sign(distance) * steps * stride
+    }
+
+    function compactPath() {
+        // Keep endpoints and the sharper bend in each adjacent pair.
+        // Extra distance via the middle point also catches a U-turn,
+        // unlike a triangle-area test. Snapshot the QML sequence once.
+        const path = Array.from(points)
+        const result = [path[0]]
+        function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y) }
+        for (let i = 1; i + 2 < path.length; i += 2) {
+            const a = path[i - 1], b = path[i], c = path[i + 1], d = path[i + 2]
+            // Both losses contain distance(b, c), which cancels.
+            const dropB = distance(a, b) - distance(a, c)
+            const dropC = distance(c, d) - distance(b, d)
+            result.push(dropB > dropC ? b : c)
+        }
+        result.push(path[path.length - 1])
+        points = result
     }
 
     function append(x, y) {
         const previous = points[points.length - 1]
         if (previous && Math.hypot(x - previous.x, y - previous.y) < 2)
             return
-        if (points.length >= 96) {
-            // Thin early samples while retaining both endpoints and the newest motion.
-            points = points.filter((_, index) => index % 2 === 0)
-        }
+        if (points.length >= 96)
+            compactPath()
         points.push(Qt.point(x, y))
-        if (trail.item)
-            trail.item.requestPaint()
+        if (previous && trail.item)
+            trail.item.add(previous, x, y)
     }
 
     function release(touchPoints) {
@@ -196,7 +277,7 @@ Item {
                 verifyErase.restart()
                 return
             }
-        } else if (tracking) {
+        } else if (tracking && Math.hypot(point.x - previous.x, point.y - previous.y) <= 2.25 * pitch) {
             append(point.x, point.y)
             nativePanel.finishGlide(request, locale, keys, points.map(p => p.x + "," + p.y), shift, caps)
         }
@@ -217,6 +298,7 @@ Item {
     function cancel() {
         verifyErase.stop()
         touchId = -1
+        initialKey = null
         if (erasing) {
             nativePanel.cancelErase()
             selecting = false
@@ -236,11 +318,15 @@ Item {
         keys = []
     }
 
+    onInterruptedChanged: if (interrupted) cancel()
+    onEraseEnabledChanged: if (!eraseEnabled && erasing) cancel()
+    onGlideEnabledChanged: if (!glideEnabled && !space && !erasing) cancel()
+    onVerticalCursorChanged: if (movingCursor && vertical) cancel()
     onEnabledChanged: if (!enabled) cancel()
-    onVisibleChanged: if (!visible && erasing) cancel()
+    onVisibleChanged: if (!visible) cancel()
     onLocaleChanged: cancel()
-    onWidthChanged: if (tracking || space || erasing) cancel()
-    onHeightChanged: if (tracking || space || erasing) cancel()
+    onWidthChanged: if (touchId >= 0 || erasing) cancel()
+    onHeightChanged: if (touchId >= 0 || erasing) cancel()
 
     onCursorEnabledChanged: if (!cursorEnabled && (space || erasing)) cancel()
     Connections {
@@ -292,6 +378,10 @@ Item {
         target: gesture.parent
         enabled: gesture.enabled
         function onPressed(touchPoints) { gesture.begin(touchPoints) }
+        function onTouchUpdated(touchPoints) {
+            if (touchPoints.length > 1)
+                gesture.cancel()
+        }
         function onUpdated(touchPoints) { gesture.move(touchPoints) }
         function onReleased(touchPoints) { gesture.release(touchPoints) }
         function onCanceled() { gesture.cancel() }
@@ -307,22 +397,42 @@ Item {
         height: gesture.height
         z: 5
         active: gesture.tracking
-        sourceComponent: Canvas {
-            id: canvas
-            onPaint: {
-                const context = getContext("2d")
-                context.reset()
-                if (gesture.points.length < 2)
-                    return
-                context.beginPath()
-                context.lineWidth = Math.max(3, gesture.radius / 4)
-                context.lineCap = "round"
-                context.lineJoin = "round"
-                context.strokeStyle = Qt.alpha(gesture.accent, 0.94)
-                context.moveTo(gesture.points[0].x, gesture.points[0].y)
-                for (let index = 1; index < gesture.points.length; ++index)
-                    context.lineTo(gesture.points[index].x, gesture.points[index].y)
-                context.stroke()
+        // Each sample dirties only the new segment. Retire the oldest one
+        // independently of the thinned recognition path on long strokes.
+        sourceComponent: Item {
+            id: trace
+            readonly property real thickness: Math.max(3, gesture.radius / 4)
+            ListModel { id: segments }
+
+            function add(from, x, y) {
+                const dx = x - from.x, dy = y - from.y
+                if (segments.count >= 96)
+                    segments.remove(0)
+                segments.append({sx: from.x, sy: from.y, span: Math.hypot(dx, dy),
+                                 direction: Math.atan2(dy, dx) * 180 / Math.PI})
+            }
+
+            Repeater {
+                model: segments
+                delegate: Rectangle {
+                    id: stroke
+                    required property real sx
+                    required property real sy
+                    required property real span
+                    required property real direction
+                    height: trace.thickness
+                    width: span + height
+                    radius: height / 2
+                    x: sx - radius
+                    y: sy - radius
+                    transform: Rotation {
+                        origin.x: stroke.radius
+                        origin.y: stroke.radius
+                        angle: stroke.direction
+                    }
+                    color: gesture.accent
+                    antialiasing: true
+                }
             }
         }
     }

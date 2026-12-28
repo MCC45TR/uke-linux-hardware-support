@@ -23,7 +23,7 @@ QtObject {
     function cancelShortcut() {}
     function navigateEditor(key, count) { navigation = navigation.concat([[key, count]]); return true }
     function sendShortcut(key, label, control, alt) { shortcuts = shortcuts.concat([[key, label, control, alt]]); return true }
-    function setBackgroundBlur(window, width, height) { return width > 0 }
+    function setBackgroundBlur(window, width, height, radius) { return width > 0 }
     function glideSupported(locale) { return true }
     function beginGlide() { return true }
     function cancelGlide() {}
@@ -48,6 +48,12 @@ QtObject {
     signal navigationKey(int key, bool pressed)
     signal staticAvailableChanged(bool available)
     signal physicalMouseChanged(bool present)
+    property var settingsRequests: []
+    property var capabilities: []
+    function openSettings(section) { settingsRequests = settingsRequests.concat([section]) }
+    function settingsState(available, active, light, failed, mask, rate, speaker) {
+        capabilities = [available, active, light, failed, mask, rate, speaker]
+    }
     property int entryRequests: 0
     property bool padRequested: false
     function requestStatic() { entryRequests++ }
@@ -76,6 +82,9 @@ QtObject {
     signal desktopToggleRequested()
     signal desktopKeycapsChanged(var labels)
     signal mirrorTouchpadChanged(bool enabled)
+    signal dockBuffersIdle()
+    property int idleTrims: 0
+    function reclaimIdleMemory() { ++idleTrims }
     signal dockVisibilityChanged(bool visible)
     signal dockOutputChanged(string name)
     signal workAreaChanged(int width, int height)
@@ -159,6 +168,8 @@ QtObject {
         question = window
         return allowScreen && name === "DSI-1" ? window.screen : null
     }
+    property int moveCommits: 0
+    function commitFloatingPosition(window) { moveCommits++ }
     function floatingScreen() { return null }
     function floatingMargins(x,y) { return undefined }
     function closeClipboard(x) {}
