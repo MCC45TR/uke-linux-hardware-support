@@ -483,6 +483,40 @@ Item {
             tryCompare(keyPanel.background.shadow, "size", 3)
             panel.keyOpacity = 20
         }
+        function test_blur_during_dock_slide() {
+            openKeyboard()
+            const slide = findChild(panel.contentItem, "keyboard-slide")
+            const bridge = panel.nativeBridge
+            const height = slide.height
+            verify(height > 16)
+            try {
+                panel.blurBackground = true
+                tryCompare(panel, "blurActive", true)
+                for (const rows of [16, 9, 8, 7, 4, 2, 1, 3, 7, 8, 12]) {
+                    slide.reset(1 - rows / height)
+                    compare(bridge.slideHeight, rows)
+                    if (rows < 8)
+                        verify(!panel.blurActive)
+                    else
+                        tryCompare(panel, "blurActive", true)
+                    verify(panel.blurBackground)
+                    compare(slide.height, height)
+                }
+                // A queued activation must not re-enable a clipped or disabled effect.
+                slide.reset(1)
+                compare(bridge.slideHeight, 1)
+                verify(!panel.blurActive)
+                slide.reset()
+                panel.blurBackground = false
+                wait(0)
+                verify(!panel.blurActive)
+                compare(bridge.slideHeight, height)
+                verify(panel.inputPanel.active)
+            } finally {
+                panel.blurBackground = false
+                slide.reset()
+            }
+        }
         function test_static_action_uses_symbolic_icon() {
             openKeyboard()
             const bridge = panel.nativeBridge

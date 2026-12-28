@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.38.5
+Version:        6.38.6
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -196,7 +196,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.KeyboardSetti
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
     "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_KeyboardSettings.qml
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_Motion.qml
-# Exercise both the dock display binding and the actual mode popup with a mock panel.
+# Check output changes, the dock blur boundary and the mode popup with a mock panel.
 (
     export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic
     export QT_IM_MODULE=qtvirtualkeyboard QT_VIRTUALKEYBOARD_LAYOUT_PATH="%{buildroot}%{_datadir}/%{name}/layouts"
@@ -204,7 +204,8 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$(qtpaths6 --query QT_INSTA
     export XDG_CONFIG_HOME="$PWD/target/test-config" XDG_CACHE_HOME="$PWD/target/test-cache"
     runner="$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner"
     timeout 30 "$runner" -input tests/qt-keyboard/tst_recreate.qml DockRecovery::test_slide_follows_output
-    timeout 30 "$runner" -input tests/qt-keyboard/tst_normal.qml NormalKeyboard::test_static_action_uses_symbolic_icon
+    timeout 30 "$runner" -input tests/qt-keyboard/tst_normal.qml \
+        NormalKeyboard::test_static_action_uses_symbolic_icon NormalKeyboard::test_blur_during_dock_slide
 )
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
@@ -250,6 +251,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 28 2026 Uke Maintainers - 6.38.6-1
+- Avoid invalid blur framebuffers while the dock slides in and out.
+- Test the last visible rows and restore blur when the keyboard returns.
+
 * Mon Dec 28 2026 Uke Maintainers - 6.38.5-1
 - Apply Fedora compiler and linker hardening to both KWin plugins.
 - Verify immediate binding, RELRO and non-executable stacks in the installed plugins.
