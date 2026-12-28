@@ -1,6 +1,6 @@
 --- a/src/up-history.c
 +++ b/src/up-history.c
-@@ -21,6 +21,10 @@
+@@ -21,6 +21,11 @@
  
  #include "config.h"
  
@@ -8,17 +8,24 @@
 +#include <fcntl.h>
 +#include <sys/stat.h>
 +#include <unistd.h>
++#include <string.h>
  #include <stdlib.h>
  #include <stdio.h>
  #include <math.h>
-@@ -38,8 +42,23 @@
+@@ -33,13 +38,29 @@
+ 
+ static void	up_history_finalize	(GObject		*object);
+ 
++#define UP_HISTORY_ROW_FORMAT		"%i\t%.3f\t%s\n"
+ #define UP_HISTORY_SAVE_INTERVAL	(10*60)		/* seconds */
+ #define UP_HISTORY_SAVE_INTERVAL_LOW_POWER	5	/* seconds */
  #define UP_HISTORY_LOW_POWER_PERCENT	10
  #define UP_HISTORY_DEFAULT_MAX_DATA_AGE	(7*24*60*60)	/* seconds */
  
 +typedef struct {
 +	struct stat snapshot;
 +	guint saved, oldest, expired, first_expired;
-+	gboolean valid;
++	gboolean valid, unordered, load_failed;
 +} HistoryCursor;
 +
 +/* Persist values, not a GObject and an owning pointer per sample. The
@@ -35,7 +42,7 @@
  	gchar			*id;
  	gdouble			 rate_last;
  	gint64			 time_full_last;
-@@ -47,11 +66,11 @@
+@@ -47,11 +68,11 @@
  	gdouble			 percentage_last;
  	gdouble			 voltage_last;
  	UpDeviceState		 state;
@@ -52,7 +59,7 @@
  	GSource			*save_source;
  	guint			 max_data_age;
  	gchar			*dir;
-@@ -68,18 +87,37 @@
+@@ -68,18 +89,45 @@
  	history->priv->max_data_age = max_data_age;
  }
  
@@ -80,39 +87,54 @@
 +	g_array_append_val (list, sample);
 +}
 +
++typedef struct {
++	const GArray *samples;
++	const GArray *indices;
++	guint len;
++	gboolean reverse;
++} HistoryView;
++
 +static const HistorySample *
-+history_sample_at (const GArray *array, const GArray *order, guint i)
++history_sample_at (const HistoryView *view, guint i)
 +{
-+	if (order)
-+		i = g_array_index (order, guint, i);
-+	return &g_array_index (array, HistorySample, i);
++	if (view->indices)
++		i = g_array_index (view->indices, guint, i);
++	else if (view->reverse)
++		i = view->samples->len - 1 - i;
++	return &g_array_index (view->samples, HistorySample, i);
  }
  
  /**
   * up_history_array_limit_resolution:
-  * @array: The data we have for a specific graph
-+ * @order: Selected sample indices, or NULL for the complete history
+- * @array: The data we have for a specific graph
++ * @view: Selected history samples in graph order
   * @max_num: The max desired points
   *
   * We need to reduce the number of data points else the graph will take a long
-@@ -111,9 +149,9 @@
+@@ -111,14 +159,14 @@
   * 3 = 85,30
   **/
  static GPtrArray *
 -up_history_array_limit_resolution (GPtrArray *array, guint max_num)
-+up_history_array_limit_resolution (const GArray *array, const GArray *order, guint max_num)
++up_history_array_limit_resolution (const HistoryView *view, guint max_num)
  {
 -	UpHistoryItem *item;
 +	const HistorySample *item;
  	UpHistoryItem *item_new;
  	guint length;
  	guint i;
-@@ -127,26 +165,30 @@
+ 	guint64 last;
+-	guint64 first;
++	guint64 first, preset;
+ 	GPtrArray *new;
+ 	UpDeviceState state = UP_DEVICE_STATE_UNKNOWN;
+ 	guint64 time_s = 0;
+@@ -127,40 +175,42 @@
  	guint step = 1;
  
  	new = g_ptr_array_new_with_free_func ((GDestroyNotify) g_object_unref);
 -	g_debug ("length of array (before) %i", array->len);
-+	length = order ? order->len : array->len;
++	length = view->len;
 +	g_debug ("length of array (before) %i", length);
  
  	if (max_num == 0)
@@ -127,7 +149,7 @@
 -		g_ptr_array_foreach (array, (GFunc) up_history_array_copy_cb, new);
 +		for (i = 0; i < length; i++) {
 +			item_new = up_history_item_new ();
-+			history_sample_assign (item_new, history_sample_at (array, order, i));
++			history_sample_assign (item_new, history_sample_at (view, i));
 +			g_ptr_array_add (new, item_new);
 +		}
  		goto out;
@@ -138,20 +160,21 @@
 -	last = up_history_item_get_time (item);
 -	item = (UpHistoryItem *) g_ptr_array_index (array, 0);
 -	first = up_history_item_get_time (item);
-+	item = history_sample_at (array, order, length-1);
++	item = history_sample_at (view, length-1);
 +	last = item->time;
-+	item = history_sample_at (array, order, 0);
++	item = history_sample_at (view, 0);
 +	first = item->time;
++	preset = first - ((first - last) * (guint64) step) / max_num;
  
  	/* Reduces the number of points to a pre-set level using a time
  	 * division algorithm so we don't keep diluting the previous
-@@ -154,13 +196,13 @@
+ 	 * data with a conventional 1-in-x type algorithm. */
  	for (i = 0; i < length; i++) {
- 		guint64 preset;
- 
+-		guint64 preset;
+-
 -		item = (UpHistoryItem *) g_ptr_array_index (array, i);
-+		item = history_sample_at (array, order, i);
- 		preset = first - ((first - last) * (guint64) step) / max_num;
+-		preset = first - ((first - last) * (guint64) step) / max_num;
++		item = history_sample_at (view, i);
  
  		/* if state changed or we went over the preset do a new point */
  		if (count > 0 &&
@@ -162,13 +185,14 @@
  			item_new = up_history_item_new ();
  			up_history_item_set_time (item_new, time_s / count);
  			up_history_item_set_value (item_new, value / count);
-@@ -168,14 +210,14 @@
+@@ -168,14 +218,15 @@
  			g_ptr_array_add (new, item_new);
  
  			step++;
 -			time_s = up_history_item_get_time (item);
 -			value = up_history_item_get_value (item);
 -			state = up_history_item_get_state (item);
++			preset = first - ((first - last) * (guint64) step) / max_num;
 +			time_s = item->time;
 +			value = item->value;
 +			state = item->state;
@@ -182,7 +206,7 @@
  		}
  	}
  
-@@ -194,41 +236,21 @@
+@@ -194,41 +245,33 @@
  	return new;
  }
  
@@ -191,23 +215,33 @@
 - **/
 -static GPtrArray *
 -up_history_copy_array_timespan (const GPtrArray *array, guint timespan)
-+/* Keep the original reverse order and range for windowed queries. A
-+ * backwards clock jump can leave in-range samples behind older rows.
-+ * Store only indices so a graph never copies the entire sample buffer. */
-+static GArray *
-+history_timespan_indices (const GArray *array, guint timespan)
- {
+-{
 -	guint i;
 -	UpHistoryItem *item;
 -	GPtrArray *array_new;
 -	gint64 time_now;
-+	GArray *order = g_array_new (FALSE, FALSE, sizeof (guint));
++/* Windowed queries visit newest first and exclude row zero. A contiguous
++ * suffix needs no index array. New rows can arrive after a clock change,
++ * so only skip a prefix checked at load or save. For a discontinuity
++ * gather all matching indices in the original reverse order. */
++static GArray *
++history_window (HistoryView *view, guint timespan, const HistoryCursor *cursor)
++{
++	const GArray *array = view->samples;
 +	gint64 now = g_get_real_time () / G_USEC_PER_SEC;
++	guint first = array->len;
++	GArray *order;
  
 -	/* no data */
 -	if (array->len == 0)
--		return NULL;
--
++	timespan *= 0.95f;
++	while (first > 1 && now - g_array_index (array, HistorySample, first - 1).time < timespan)
++		first--;
++	view->reverse = TRUE;
++	view->len = array->len - first;
++	if (first == 1 || (!cursor->unordered && first <= cursor->saved))
+ 		return NULL;
+ 
 -	/* no limit on data */
 -	if (timespan == 0) {
 -		array_new = g_ptr_array_ref ((GPtrArray *) array);
@@ -220,22 +254,24 @@
 -	g_debug ("limiting data to last %i seconds", timespan);
 -
 -	/* treat the timespan like a range, and search backwards */
- 	timespan *= 0.95f;
+-	timespan *= 0.95f;
 -	for (i=array->len-1; i>0; i--) {
 -		item = (UpHistoryItem *) g_ptr_array_index (array, i);
 -		if ((time_now / 1000000) - up_history_item_get_time (item) < timespan)
 -			g_ptr_array_add (array_new, g_object_ref (item));
++	order = g_array_sized_new (FALSE, FALSE, sizeof (guint), view->len);
 +	for (guint i = array->len - 1; i > 0; i--) {
-+		if (now - g_array_index (array, HistorySample, i).time < timespan)
++		if (i >= first || now - g_array_index (array, HistorySample, i).time < timespan)
 +			g_array_append_val (order, i);
  	}
 -out:
 -	return array_new;
++	view->len = order->len;
 +	return order;
  }
  
  /**
-@@ -237,9 +259,8 @@
+@@ -237,9 +280,8 @@
  GPtrArray *
  up_history_get_data (UpHistory *history, UpHistoryType type, guint timespan, guint resolution)
  {
@@ -243,17 +279,32 @@
 -	GPtrArray *array_resolution;
 -	const GPtrArray *array_data = NULL;
 +	g_autoptr(GArray) order = NULL;
-+	const GArray *array_data = NULL;
++	HistoryView view = { 0 };
  
  	g_return_val_if_fail (UP_IS_HISTORY (history), NULL);
  
-@@ -257,20 +278,12 @@
+@@ -247,30 +289,24 @@
+ 		return NULL;
+ 
+ 	if (type == UP_HISTORY_TYPE_CHARGE)
+-		array_data = history->priv->data_charge;
++		view.samples = history->priv->data_charge;
+ 	else if (type == UP_HISTORY_TYPE_RATE)
+-		array_data = history->priv->data_rate;
++		view.samples = history->priv->data_rate;
+ 	else if (type == UP_HISTORY_TYPE_TIME_FULL)
+-		array_data = history->priv->data_time_full;
++		view.samples = history->priv->data_time_full;
+ 	else if (type == UP_HISTORY_TYPE_TIME_EMPTY)
+-		array_data = history->priv->data_time_empty;
++		view.samples = history->priv->data_time_empty;
  	else if (type == UP_HISTORY_TYPE_VOLTAGE)
- 		array_data = history->priv->data_voltage;
+-		array_data = history->priv->data_voltage;
++		view.samples = history->priv->data_voltage;
  
 -	/* not recognized */
 -	if (array_data == NULL)
-+	if (array_data == NULL || array_data->len == 0)
++	if (view.samples == NULL || view.samples->len == 0)
  		return NULL;
  
 -	/* only return a certain time */
@@ -266,13 +317,15 @@
 -	g_ptr_array_unref (array);
 -
 -	return array_resolution;
++	view.len = view.samples->len;
 +	if (timespan && resolution)
-+		order = history_timespan_indices (array_data, timespan);
-+	return up_history_array_limit_resolution (array_data, order, resolution);
++		order = history_window (&view, timespan, &history->priv->cursor[type]);
++	view.indices = order;
++	return up_history_array_limit_resolution (&view, resolution);
  }
  
  /**
-@@ -284,11 +297,11 @@
+@@ -284,11 +320,11 @@
  	gfloat average = 0.0f;
  	guint bin;
  	guint oldbin = 999;
@@ -288,7 +341,7 @@
  	GPtrArray *data;
  	guint time_s;
  	gdouble value;
-@@ -305,15 +318,15 @@
+@@ -305,26 +341,32 @@
  
  	array = history->priv->data_charge;
  	for (i=0; i<array->len; i++) {
@@ -301,22 +354,37 @@
  			goto cont;
  		}
  
- 		/* round to the nearest int */
+-		/* round to the nearest int */
 -		bin = rint (up_history_item_get_value (item));
-+		bin = rint (item->value);
+-
+-		/* ensure bin is in range */
+-		if (bin >= data->len)
+-			bin = data->len - 1;
++		/* A clock rollback invalidates the two intervals touching that
++		 * sample. Keep raw readings, but never turn a negative interval
++		 * into an unsigned duration or cast an invalid value to an index. */
++		value = rint (item->value);
++		if (item->time < item_last->time ||
++		    !isfinite (value) || value < 0 || value > G_MAXUINT) {
++			item_old = NULL;
++			oldbin = 999;
++			goto cont;
++		}
++		bin = MIN ((guint) value, data->len - 1);
  
- 		/* ensure bin is in range */
- 		if (bin >= data->len)
-@@ -324,7 +337,7 @@
+ 		/* different */
+ 		if (oldbin != bin) {
  			oldbin = bin;
- 			if (item_old != NULL) {
+-			if (item_old != NULL) {
++			/* Same-second changes have no duration to average. */
++			if (item_old != NULL && item->time > item_old->time) {
  				/* not enough or too much difference */
 -				value = fabs (up_history_item_get_value (item) - up_history_item_get_value (item_old));
 +				value = fabs (item->value - item_old->value);
  				if (value < 0.01f) {
  					item_old = NULL;
  					goto cont;
-@@ -334,10 +347,10 @@
+@@ -334,10 +376,10 @@
  					goto cont;
  				}
  
@@ -330,7 +398,7 @@
  					stats = (UpStatsItem *) g_ptr_array_index (data, bin);
  					up_stats_item_set_value (stats, up_stats_item_get_value (stats) + time_s);
  					up_stats_item_set_accuracy (stats, up_stats_item_get_accuracy (stats) + 1);
-@@ -415,89 +428,181 @@
+@@ -415,129 +457,284 @@
  	g_mkdir_with_parents (dir, 0755);
  }
  
@@ -435,12 +503,16 @@
 +static void
 +expire_rows (GArray *list, HistoryCursor *cursor, gint64 cutoff)
 +{
-+	guint start = cursor->oldest < cutoff ? 0 : cursor->saved;
++	/* The first pass must check order even when a custom retention
++	 * interval starts before the epoch. */
++	guint start = (!cursor->oldest || cursor->oldest < cutoff) ? 0 : cursor->saved;
 +	guint keep = start;
 +	guint removed = 0;
 +
-+	if (!start)
++	if (!start) {
 +		cursor->oldest = G_MAXUINT;
++		cursor->unordered = FALSE;
++	}
 +	for (guint i = start; i < list->len; i++) {
 +		guint when = g_array_index (list, HistorySample, i).time;
 +		if (when < cutoff) {
@@ -454,20 +526,29 @@
  		}
 -		g_string_append_printf (string, "%s\n", part);
 -		g_free (part);
++		if (keep && when < g_array_index (list, HistorySample, keep - 1).time)
++			cursor->unordered = TRUE;
 +		cursor->oldest = MIN (when, cursor->oldest);
 +		if (keep != i)
 +			g_array_index (list, HistorySample, keep) = g_array_index (list, HistorySample, i);
 +		keep++;
-+	}
+ 	}
+-	part = g_string_free (string, FALSE);
 +	if (keep != list->len) {
 +		cursor->saved -= removed;
 +		g_array_set_size (list, keep);
- 	}
--	part = g_string_free (string, FALSE);
++	}
 +}
  
 -	/* how many did we kill? */
 -	g_debug ("culled %i of %i", cull_count, list->len);
++static void up_history_array_from_file (UpHistory *history, GArray *list, const gchar *filename,
++					UpHistoryType type);
+ 
+-	/* we failed to convert to string */
+-	if (!ret) {
+-		g_warning ("failed to convert");
+-		goto out;
 +static gboolean
 +up_history_array_to_file (UpHistory *history, GArray *list, const gchar *filename,
 +			  UpHistoryType type)
@@ -480,6 +561,18 @@
 +	g_autoptr(GError) error = NULL;
 +	gboolean append;
 +
++	/* A failed read is not an empty file. At the next normal save, recover
++	 * the persisted prefix before appending any newly collected samples. */
++	if (cursor->load_failed) {
++		g_autoptr(GArray) older = g_array_new (FALSE, FALSE, sizeof (HistorySample));
++		up_history_array_from_file (history, older, filename, type);
++		if (cursor->load_failed) {
++			expire_rows (list, cursor, cutoff);
++			return FALSE;
++		}
++		if (older->len)
++			g_array_prepend_vals (list, older->data, older->len);
+ 	}
 +	expire_rows (list, cursor, cutoff);
 +	/* Bound deferred physical cleanup to 6h or 1/8 of the live rows.
 +	 * Never defer for short/custom windows. Keep the Fedora text format. */
@@ -490,32 +583,43 @@
 +		  cutoff - cursor->first_expired < 6 * 3600)) &&
 +		lstat (filename, &st) == 0 && same_snapshot (&st, &cursor->snapshot);
  
--	/* we failed to convert to string */
--	if (!ret) {
--		g_warning ("failed to convert");
--		goto out;
--	}
-+	if (append && cursor->saved == list->len)
-+		return TRUE;
- 
 -	/* save to disk */
 -	ret = g_file_set_contents_full (filename, part, -1, G_FILE_SET_CONTENTS_CONSISTENT, 0640, &error);
 -	if (!ret) {
 -		g_warning ("failed to set data: %s", error->message);
 -		g_error_free (error);
 -		goto out;
++	if (append && cursor->saved == list->len)
++		return TRUE;
++
 +	/* Match the pinned up_history_item_to_string() without constructing
 +	 * temporary objects or emitting property notifications on every row. */
 +	for (guint i = append ? cursor->saved : 0; i < list->len; i++) {
 +		const HistorySample *sample = &g_array_index (list, HistorySample, i);
-+		g_autofree gchar *line = g_strdup_printf ("%i\t%.3f\t%s\n",
-+							  (gint) sample->time, sample->value,
-+							  up_device_state_to_string (sample->state));
-+		if (!line)
-+			return FALSE;
-+		g_string_append (rows, line);
-+	}
++		const char *state = up_device_state_to_string (sample->state);
 +
++		/* Common rows fit on the stack. Keep full precision and locale
++		 * formatting even for an unusually wide legacy value. */
++		char line[96];
++		int len = g_snprintf (line, sizeof line, UP_HISTORY_ROW_FORMAT,
++				      (gint) sample->time, sample->value, state);
++		if (len < 0)
++			return FALSE;
++		if ((gsize) len < sizeof line) {
++			g_string_append_len (rows, line, len);
++		} else {
++			g_autofree gchar *large = g_strdup_printf (UP_HISTORY_ROW_FORMAT,
++								   (gint) sample->time, sample->value, state);
++			if (!large)
++				return FALSE;
++			g_string_append (rows, large);
++		}
+ 	}
+-	g_debug ("saved %s", filename);
+ 
+-out:
+-	g_free (part);
+-	return ret;
 +	/* After any failure the in-memory list is authoritative. Do not
 +	 * blindly retry an append that might have reached storage. */
 +	cursor->valid = FALSE;
@@ -534,14 +638,28 @@
 +		if (lstat (filename, &cursor->snapshot) < 0 ||
 +		    cursor->snapshot.st_size != (off_t) rows->len)
 +			return FALSE;
- 	}
--	g_debug ("saved %s", filename);
--
--out:
--	g_free (part);
--	return ret;
++	}
 +	cursor->saved = list->len;
 +	cursor->valid = TRUE;
++	return TRUE;
++}
++
++/* Match the pinned up_history_item_set_from_string() format in place.
++ * Split before conversion so whitespace and empty fields cannot consume
++ * the next column. Keep the library's locale and state conversions. */
++static gboolean
++history_sample_parse (char *line, HistorySample *sample)
++{
++	char *value = strchr (line, '\t');
++	char *state = value ? strchr (value + 1, '\t') : NULL;
++
++	if (!state || strchr (state + 1, '\t'))
++		return FALSE;
++	*value++ = '\0';
++	*state++ = '\0';
++	sample->time = (guint) strtol (line, NULL, 10);
++	sample->value = atof (value);
++	sample->state = up_device_state_from_string (state);
 +	return TRUE;
  }
  
@@ -553,35 +671,47 @@
   *
   * Appends the list from a file
   **/
- static gboolean
+-static gboolean
 -up_history_array_from_file (GPtrArray *list, const gchar *filename)
++static void
 +up_history_array_from_file (UpHistory *history, GArray *list, const gchar *filename,
 +			    UpHistoryType type)
  {
-+	HistoryCursor *cursor = &history->priv->cursor[type];
-+	struct stat st;
-+	gsize len;
-+	gboolean clean = lstat (filename, &st) == 0;
- 	gboolean ret;
- 	GError *error = NULL;
- 	gchar *data = NULL;
+-	gboolean ret;
+-	GError *error = NULL;
+-	gchar *data = NULL;
 -	gchar **parts = NULL;
 -	guint i;
 -	guint length;
-+	gchar *line;
- 	UpHistoryItem *item;
- 
- 	/* do we exist */
-@@ -508,34 +613,44 @@
- 	}
- 
- 	/* get contents */
+-	UpHistoryItem *item;
+-
+-	/* do we exist */
+-	ret = g_file_test (filename, G_FILE_TEST_EXISTS);
+-	if (!ret) {
++	HistoryCursor *cursor = &history->priv->cursor[type];
++	struct stat st;
++	gsize cap = 0, len = 0, invalid = 0;
++	gboolean clean = lstat (filename, &st) == 0;
++	guint original = list->len;
++	char *line = NULL;
++	ssize_t n;
++	FILE *file = fopen (filename, "re");
++
++	if (!file) {
++		if (errno != ENOENT)
++			goto error;
++		cursor->load_failed = FALSE;
+ 		g_debug ("failed to get data from %s as file does not exist", filename);
+-		goto out;
+-	}
+-
+-	/* get contents */
 -	ret = g_file_get_contents (filename, &data, NULL, &error);
-+	ret = g_file_get_contents (filename, &data, &len, &error);
- 	if (!ret) {
- 		g_warning ("failed to get data: %s", error->message);
- 		g_error_free (error);
- 		goto out;
+-	if (!ret) {
+-		g_warning ("failed to get data: %s", error->message);
+-		g_error_free (error);
+-		goto out;
++		return;
  	}
  
 -	/* split by line ending */
@@ -591,7 +721,11 @@
 -		g_debug ("no data in %s", filename);
 -		goto out;
 -	}
--
++	/* Ignore a torn tail or embedded NUL and force replacement on save.
++	 * Reuse one buffer rather than retain a copy of the entire file. */
++	while ((n = getline (&line, &cap, file)) > 0) {
++		HistorySample sample;
+ 
 -	/* add valid entries */
 -	g_debug ("loading %i items of data from %s", length, filename);
 -	for (i=0; i<length-1; i++) {
@@ -599,69 +733,80 @@
 -		ret = up_history_item_set_from_string (item, parts[i]);
 -		if (ret)
 -			g_ptr_array_add (list, item);
--		else
--			g_object_unref (item);
-+	/* Parse in place. Only complete rows are durable. Do not allocate
-+	 * a second copy of the entire file and one string per record. */
-+	if (len != strlen (data))
-+		clean = FALSE;
-+	line = data;
-+	item = up_history_item_new ();
-+	for (char *p = data; *p; p++) {
-+		if (*p != '\n')
-+			continue;
-+		*p = '\0';
-+		ret = up_history_item_set_from_string (item, line);
-+		if (ret) {
-+			HistorySample sample = {
-+				.time = up_history_item_get_time (item),
-+				.state = up_history_item_get_state (item),
-+				.value = up_history_item_get_value (item),
-+			};
-+			g_array_append_val (list, sample);
-+		} else {
++		if (line[n - 1] != '\n' || memchr (line, '\0', n)) {
 +			clean = FALSE;
++			break;
 +		}
-+		line = p + 1;
++		len += n;
++		line[n - 1] = '\0';
++		if (history_sample_parse (line, &sample))
++			g_array_append_val (list, sample);
+ 		else
+-			g_object_unref (item);
++			invalid++;
  	}
-+	g_object_unref (item);
++	if (ferror (file) || (n < 0 && !feof (file)))
++		goto error;
  
++	/* Report the count once per file without logging its contents. */
++	if (invalid)
++		g_warning ("Skipped %" G_GSIZE_FORMAT " invalid rows in history type %u",
++			   invalid, (guint) type);
++
++	cursor->load_failed = FALSE;
++	cursor->oldest = 0;
 +	cursor->saved = list->len;
-+	cursor->valid = clean && !*line &&
++	cursor->valid = clean && !invalid &&
 +		st.st_size == (off_t) len && lstat (filename, &cursor->snapshot) == 0 &&
 +		same_snapshot (&st, &cursor->snapshot);
 +	expire_rows (list, cursor, g_get_real_time () / G_USEC_PER_SEC - history->priv->max_data_age);
++	goto out;
++error:
++	if (!cursor->load_failed)
++		g_warning ("Cannot read history type %u, preserving file (%s)",
++			   (guint) type, g_strerror (errno));
++	cursor->load_failed = TRUE;
++	g_array_set_size (list, original);
  out:
 -	g_strfreev (parts);
- 	g_free (data);
- 	return ret;
+-	g_free (data);
+-	return ret;
++	free (line);
++	if (file)
++		fclose (file);
  }
-@@ -567,19 +682,19 @@
+ 
+ /**
+@@ -566,22 +763,12 @@
+ 	filename_time_empty = up_history_get_filename (history, "time-empty");
  	filename_voltage = up_history_get_filename (history, "voltage");
  
- 	/* save to disk */
+-	/* save to disk */
 -	ret = up_history_array_to_file (history, history->priv->data_rate, filename_rate);
-+	ret = up_history_array_to_file (history, history->priv->data_rate, filename_rate, UP_HISTORY_TYPE_RATE);
- 	if (!ret)
- 		goto out;
+-	if (!ret)
+-		goto out;
 -	ret = up_history_array_to_file (history, history->priv->data_charge, filename_charge);
-+	ret = up_history_array_to_file (history, history->priv->data_charge, filename_charge, UP_HISTORY_TYPE_CHARGE);
- 	if (!ret)
- 		goto out;
+-	if (!ret)
+-		goto out;
 -	ret = up_history_array_to_file (history, history->priv->data_time_full, filename_time_full);
-+	ret = up_history_array_to_file (history, history->priv->data_time_full, filename_time_full, UP_HISTORY_TYPE_TIME_FULL);
- 	if (!ret)
- 		goto out;
+-	if (!ret)
+-		goto out;
 -	ret = up_history_array_to_file (history, history->priv->data_time_empty, filename_time_empty);
-+	ret = up_history_array_to_file (history, history->priv->data_time_empty, filename_time_empty, UP_HISTORY_TYPE_TIME_EMPTY);
- 	if (!ret)
- 		goto out;
+-	if (!ret)
+-		goto out;
 -	ret = up_history_array_to_file (history, history->priv->data_voltage, filename_voltage);
-+	ret = up_history_array_to_file (history, history->priv->data_voltage, filename_voltage, UP_HISTORY_TYPE_VOLTAGE);
- 	if (!ret)
- 		goto out;
+-	if (!ret)
+-		goto out;
++	/* Track failures without blocking unrelated history files. */
++	ret = up_history_array_to_file (history, history->priv->data_rate, filename_rate, UP_HISTORY_TYPE_RATE);
++	ret &= up_history_array_to_file (history, history->priv->data_charge, filename_charge, UP_HISTORY_TYPE_CHARGE);
++	ret &= up_history_array_to_file (history, history->priv->data_time_full, filename_time_full, UP_HISTORY_TYPE_TIME_FULL);
++	ret &= up_history_array_to_file (history, history->priv->data_time_empty, filename_time_empty, UP_HISTORY_TYPE_TIME_EMPTY);
++	ret &= up_history_array_to_file (history, history->priv->data_voltage, filename_voltage, UP_HISTORY_TYPE_VOLTAGE);
  out:
-@@ -591,6 +706,14 @@
+ 	g_free (filename_rate);
+ 	g_free (filename_charge);
+@@ -591,6 +778,14 @@
  	return ret;
  }
  
@@ -676,7 +821,7 @@
  /**
   * up_history_schedule_save_cb:
   **/
-@@ -598,7 +721,7 @@
+@@ -598,7 +793,7 @@
  up_history_schedule_save_cb (UpHistory *history)
  {
  	up_history_save_data (history);
@@ -685,7 +830,7 @@
  	return FALSE;
  }
  
-@@ -609,7 +732,7 @@
+@@ -609,7 +804,7 @@
  up_history_is_low_power (UpHistory *history)
  {
  	guint length;
@@ -694,7 +839,7 @@
  
  	/* current status is always up to date */
  	if (history->priv->state != UP_DEVICE_STATE_DISCHARGING)
-@@ -621,12 +744,12 @@
+@@ -621,12 +816,12 @@
  		return FALSE;
  
  	/* get the last saved charge object */
@@ -710,7 +855,7 @@
  		return FALSE;
  
  	/* we are low power */
-@@ -651,10 +774,10 @@
+@@ -651,10 +846,10 @@
  
  	/* we already have one saved, clear it if it will fire earlier */
  	if (history->priv->save_source) {
@@ -724,7 +869,7 @@
  		} else {
  			g_debug ("deferring as earlier timeout is already queued");
  			return TRUE;
-@@ -679,42 +802,40 @@
+@@ -679,42 +874,40 @@
  up_history_load_data (UpHistory *history)
  {
  	gchar *filename;
@@ -779,7 +924,7 @@
  	up_history_schedule_save (history);
  
  	return TRUE;
-@@ -762,8 +883,6 @@
+@@ -762,8 +955,6 @@
  gboolean
  up_history_set_charge_data (UpHistory *history, gdouble percentage)
  {
@@ -788,7 +933,7 @@
  	g_return_val_if_fail (UP_IS_HISTORY (history), FALSE);
  
  	if (history->priv->id == NULL)
-@@ -774,11 +893,7 @@
+@@ -774,11 +965,7 @@
  		return FALSE;
  
  	/* add to array and schedule save file */
@@ -801,7 +946,7 @@
  	up_history_schedule_save (history);
  
  	/* save last value */
-@@ -793,8 +908,6 @@
+@@ -793,8 +980,6 @@
  gboolean
  up_history_set_rate_data (UpHistory *history, gdouble rate)
  {
@@ -810,7 +955,7 @@
  	g_return_val_if_fail (UP_IS_HISTORY (history), FALSE);
  
  	if (history->priv->id == NULL)
-@@ -805,11 +918,7 @@
+@@ -805,11 +990,7 @@
  		return FALSE;
  
  	/* add to array and schedule save file */
@@ -823,7 +968,7 @@
  	up_history_schedule_save (history);
  
  	/* save last value */
-@@ -824,8 +933,6 @@
+@@ -824,8 +1005,6 @@
  gboolean
  up_history_set_time_full_data (UpHistory *history, gint64 time_s)
  {
@@ -832,7 +977,7 @@
  	g_return_val_if_fail (UP_IS_HISTORY (history), FALSE);
  
  	if (history->priv->id == NULL)
-@@ -838,11 +945,7 @@
+@@ -838,11 +1017,7 @@
  		return FALSE;
  
  	/* add to array and schedule save file */
@@ -845,7 +990,7 @@
  	up_history_schedule_save (history);
  
  	/* save last value */
-@@ -857,8 +960,6 @@
+@@ -857,8 +1032,6 @@
  gboolean
  up_history_set_time_empty_data (UpHistory *history, gint64 time_s)
  {
@@ -854,7 +999,7 @@
  	g_return_val_if_fail (UP_IS_HISTORY (history), FALSE);
  
  	if (history->priv->id == NULL)
-@@ -871,11 +972,7 @@
+@@ -871,11 +1044,7 @@
  		return FALSE;
  
  	/* add to array and schedule save file */
@@ -867,7 +1012,7 @@
  	up_history_schedule_save (history);
  
  	/* save last value */
-@@ -890,8 +987,6 @@
+@@ -890,8 +1059,6 @@
  gboolean
  up_history_set_voltage_data (UpHistory *history, gdouble voltage)
  {
@@ -876,7 +1021,7 @@
  	g_return_val_if_fail (UP_IS_HISTORY (history), FALSE);
  
  	if (history->priv->id == NULL)
-@@ -902,11 +997,7 @@
+@@ -902,11 +1069,7 @@
  		return FALSE;
  
  	/* add to array and schedule save file */
@@ -889,7 +1034,7 @@
  	up_history_schedule_save (history);
  
  	/* save last value */
-@@ -948,11 +1039,11 @@
+@@ -948,11 +1111,11 @@
  up_history_init (UpHistory *history)
  {
  	history->priv = up_history_get_instance_private (history);
@@ -906,7 +1051,7 @@
  	history->priv->max_data_age = UP_HISTORY_DEFAULT_MAX_DATA_AGE;
  
  	if (g_getenv ("UPOWER_HISTORY_DIR"))
-@@ -975,15 +1066,15 @@
+@@ -975,15 +1138,15 @@
  	history = UP_HISTORY (object);
  
  	/* save */
