@@ -14,6 +14,10 @@ Item {
         name: "DockRecovery"
         when: windowShown
 
+        function initTestCase() {
+            Qt.application.organization = "UkeKeyboardTests"
+        }
+
         function unplug(failures) {
             panel.visible = false
             panel.staticOutputName = "lease:DSI-1"

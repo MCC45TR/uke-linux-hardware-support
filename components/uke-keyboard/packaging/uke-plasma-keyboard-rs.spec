@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.38.3
+Version:        6.38.4
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -187,6 +187,16 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.KeyboardSetti
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic \
     "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_KeyboardSettings.qml
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner" -input tests/qml/tst_Motion.qml
+# Exercise both the dock display binding and the actual mode popup with a mock panel.
+(
+    export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=Basic
+    export QT_IM_MODULE=qtvirtualkeyboard QT_VIRTUALKEYBOARD_LAYOUT_PATH="%{buildroot}%{_datadir}/%{name}/layouts"
+    export QML_IMPORT_PATH="$PWD/tests/qt-keyboard/import:$PWD/qml/plasma-style"
+    export XDG_CONFIG_HOME="$PWD/target/test-config" XDG_CACHE_HOME="$PWD/target/test-cache"
+    runner="$(qtpaths6 --query QT_INSTALL_BINS)/qmltestrunner"
+    timeout 30 "$runner" -input tests/qt-keyboard/tst_recreate.qml DockRecovery::test_slide_follows_output
+    timeout 30 "$runner" -input tests/qt-keyboard/tst_normal.qml NormalKeyboard::test_static_action_uses_symbolic_icon
+)
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.Floating.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
@@ -231,6 +241,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 28 2026 Uke Maintainers - 6.38.4-1
+- Use the symbolic touchpad icon for the static keyboard action when available.
+- Skip loading the icon while the action is hidden.
+
 * Mon Dec 28 2026 Uke Maintainers - 6.38.3-1
 - Follow the active display refresh rate during keyboard transitions.
 - Keep the move handle stable after resizing the floating keyboard.
