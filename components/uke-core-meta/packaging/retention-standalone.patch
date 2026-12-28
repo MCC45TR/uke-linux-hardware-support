@@ -1,0 +1,31 @@
+--- a/uke-core-meta.spec
++++ b/uke-core-meta.spec
+@@ -1,5 +1,5 @@
+ %global debug_package %{nil}
+ Name: uke-core-meta
+-Version: 1.15.4
++Version: 1.15.5
+ Release: 1%{?dist}
+ License: MIT AND GPL-2.0-or-later
+@@ -223,5 +223,5 @@
+ Obsoletes: material-decoration < 20261006.094154-7.fc46
+ Conflicts: material-decoration
+-Version: 1.15.4
++Version: 1.15.5
+ Release: 1%{?dist}
+ Provides: kde-plasma-uke-meta = 1.0.0-23
+@@ -339,5 +339,5 @@
+ 
+ %package -n uke-gnome-meta
+-Version: 1.15.4
++Version: 1.15.5
+ Release: 1%{?dist}
+ Summary: Original Fedora GNOME applications and native Uke Control
+@@ -742,4 +742,7 @@
+ 
+ %changelog
++* Mon Dec 28 2026 Uke contributors - 1.15.5-1
++- Retire obsolete pre-transition package pins after verified standalone Recovery migration.
++
+ * Mon Dec 28 2026 Uke contributors - 1.15.4-1
+ - Stop waking paused UHD video clients and preserve activity reports on resume.

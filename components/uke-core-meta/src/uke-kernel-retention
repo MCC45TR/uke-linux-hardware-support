@@ -97,6 +97,49 @@ dev_release() {
     fi
 }
 
+# Standalone Recovery verifies the running kernel against its slot ramdisk.
+# Early 7.4 pair.* records are receipts, not boot targets. Only retire their
+# package pins after BOTH bootable slots have crossed the ABI transition.
+standalone_matched() {
+    local status slot=$1
+    case $slot in a) slot=1 ;; b) slot=2 ;; *) return 1 ;; esac
+    status=$(uke-recoveryctl recovery-status) || return 1
+    [[ $status =~ ^mode=standalone$'\n'version=3[.][0-9]+[.][0-9]+$'\n'system_slot=$slot$'\n'boot_pair=matched$ ]]
+}
+
+recovery_pins() {
+    local dir=$1 status=$2 receipt release slot line size current migrated=false
+    local digest='[0-9a-f]{64}'
+    [[ -d $dir && ! -L $dir && $(stat -c '%a:%u' "$dir") == "700:$EUID" ]] || return 1
+    if jq -e '(.slots | length) == 2 and all(.slots[]; .kernel_release | endswith("-senemos-development"))' <<<"$status" >/dev/null; then
+        current=$(jq -er '.current_slot' <<<"$status") || return 1
+        standalone_matched "$current" || return 1
+        migrated=true
+    fi
+    if [[ ${3:-} == lock ]]; then
+        exec 8<"$dir" || return 1
+        flock -sn 8 || return 1
+    fi
+    [[ ! -e $dir/firmware-request && ! -L $dir/firmware-request ]] || return 1
+    for receipt in "$dir"/pair.*; do
+        [[ $receipt != "$dir/pair.*" || -e $receipt || -L $receipt ]] || continue
+        [[ -f $receipt && ! -L $receipt && $(stat -c '%a:%u:%h' "$receipt") == "600:$EUID:1" ]] || return 1
+        slot=${receipt#"$dir/pair."}
+        release=${slot#?.}
+        slot=${slot%%.*}
+        [[ $slot == [ab] && $release =~ $release_re && $receipt == "$dir/pair.$slot.$release" ]] || return 1
+        size=$(stat -c %s "$receipt") || return 1
+        (( size <= 256 )) || return 1
+        IFS= read -r line <"$receipt" || return 1
+        (( size == ${#line} + 1 )) || return 1
+        [[ $line == "$slot $release "* && ${line#"$slot $release "} =~ ^$digest\ $digest\ $digest$ ]] || return 1
+        if [[ $migrated == true && $release =~ ^7[.]4[.]0-([1-9]|1[0-5])-unstable$ ]]; then
+            continue
+        fi
+        keep[$release]=1
+    done
+}
+
 # Protect two predecessors even if both slots point to one release.
 # Future packages have not necessarily been staged yet.
 select_pairs() {
@@ -206,12 +249,8 @@ main() {
     local -a packages=("$family" "$family-core") remove=()
     if [[ $family == *-dev ]]; then
         packages+=("$family-deploy-control")
-        for backup in /var/lib/uke-recovery/pair.[ab].*; do
-            [[ -e $backup ]] || continue
-            release=${backup#*/pair.?.}
-            [[ $release =~ $release_re ]] || skip recovery
-            keep[$release]=1
-        done
+        local recovery=/var/lib/uke-recovery
+        recovery_pins "$recovery" "$before" || skip 'unknown Recovery state'
     fi
     work=$(mktemp -d /var/tmp/uke-kernel-retention.XXXXXXXX)
     trap 'rm -rf -- "$work"' EXIT
@@ -252,7 +291,16 @@ main() {
     echo "Verified removal plan for ${#remove[@]} packages"
     [[ $1 == --apply ]] || return 0
     [[ $(ukectl update status --json) == "$before" && $(efi_release) == "$efi" ]] || skip 'changed boot state'
+    if [[ $family == *-dev ]]; then
+        local -A planned=()
+        for release in "${!keep[@]}"; do planned[$release]=1; done
+        recovery_pins "$recovery" "$before" lock || skip 'changed Recovery state'
+        for release in "${!keep[@]}"; do
+            [[ -n ${planned[$release]:-} ]] || skip 'new Recovery dependency'
+        done
+    fi
     retention_dnf replay "$work/plan"
+    if [[ $family == *-dev ]]; then exec 8<&-; fi
     rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}\n' >"$work/after"
     if grep -Fxf "$work/wanted" "$work/after"; then fail 'incomplete removal'; fi
     [[ $(ukectl update status --json) == "$before" ]] || fail 'changed boot state after replay'
