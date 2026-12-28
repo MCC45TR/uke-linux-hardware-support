@@ -749,7 +749,7 @@ index f17b8cf..4f1a771 100644
      QList<int> delivered;
      const auto publish = [&](int number) {
 diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
-index e899255..8373540 100644
+index e899255..95aa203 100644
 --- a/tests/recordingtimeline.cpp
 +++ b/tests/recordingtimeline.cpp
 @@ -36,15 +36,50 @@ int main()
@@ -768,7 +768,7 @@ index e899255..8373540 100644
      QFile replacement(file.fileName());
      check(QFile::rename(file.fileName(), dir.filePath(QStringLiteral("moved"))) && replacement.open(create), "Replace path");
      check(!finishRecordingFile(file) && replacement.exists(), "Unrelated empty replacement");
-+    const auto atom = [](QByteArray type, const QByteArray &data, bool large = false) {
++    const auto atom = [](QByteArray type, const QByteArray &data, bool large = false) -> QByteArray {
 +        QByteArray box(large ? 16 : 8, 0);
 +        qToBigEndian<quint32>(large ? 1U : quint32(data.size() + 8), box.data());
 +        box.replace(4, 4, type);
@@ -779,7 +779,7 @@ index e899255..8373540 100644
 +    const auto format = atom("ftyp", QByteArray("isom0000"));
 +    const auto index = atom("moov", atom("mvhd", "clock") + atom("trak", "track"));
 +    const auto media = atom("mdat", "video");
-+    const auto movie = format + media + index;
++    const QByteArray movie = format + media + index;
 +    int attempt = 0;
 +    const auto finish = [&](const QByteArray &data, bool success) {
 +        QFile recording(dir.filePath(QString::number(++attempt)));
