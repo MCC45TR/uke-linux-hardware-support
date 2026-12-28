@@ -1,0 +1,84 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Offline parser tests. No builds, network, RPM generation or key imports.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+here=$(dirname "$(realpath "$0")")
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cd "$tmp"
+cat >log <<'LOG'
+ 'build_id': 42,
+ 'chroot': 'fedora-rawhide-aarch64',
+ 'package_name': 'app',
+ 'package_version': '1.0-1',
+ 'project_dirname': 'uke-linux-dev',
+ 'project_name': 'uke-linux-dev',
+ 'project_owner': 'mcc45tr',
+ 'repos': [{'baseurl': 'https://download.copr.fedorainfracloud.org/results/mcc45tr/uke-linux-dev/fedora-rawhide-aarch64/',
+            'id': 'copr_base',
+ 'task_id': '42-fedora-rawhide-aarch64',
+Start: installing minimal buildroot with dnf5
+Package Arch Version Repository Size
+ compiler aarch64 0:1.0-2.fc46 fedora 1 MiB
+Transaction Summary:
+ Installing: 1 package
+Running transaction
+Complete!
+Finish: installing minimal buildroot with dnf5
+Start: build phase for app-1.0-1.fc46.src.rpm
+Start: build setup for app-1.0-1.fc46.src.rpm
+Package Arch Version Repository Size
+ library aarch64 1:2.0-3.fc46 copr_base 1 MiB
+ data noarch 0:2.0-3.fc46 copr_base 1 MiB
+Transaction Summary:
+ Installing: 2 packages
+Running transaction
+Warning: skipped OpenPGP checks for 2 packages from repository: copr_base
+Complete!
+Finish: build setup for app-1.0-1.fc46.src.rpm
+Finish: build phase for app-1.0-1.fc46.src.rpm
+RPMResults finished
+LOG
+scan() {
+    awk -v id=42 -v package=app -v version=1.0-1 -f "$here/build-inputs.awk"
+}
+scan <log >actual
+printf 'library\taarch64\t1:2.0-3.fc46\ndata\tnoarch\t0:2.0-3.fc46\n' | cmp - actual
+sed '/^Start: build setup/,/^Finish: build setup/{ /^Start:/b; /^Finish:/b; /^Package/c Nothing to do.
+d; }' log | scan >actual
+test ! -s actual
+
+reject() {
+    sed "$1" log >changed
+    if scan <changed >actual 2>reason; then echo "Accepted unexpected log after $1" >&2; exit 1; fi
+    grep -q '^42: ' reason
+}
+reject "s/'build_id': 42/'build_id': 43/"
+reject "s/'mcc45tr'/'other'/"
+reject "s/'project_name': 'uke-linux-dev'/'project_name': 'uke-linux'/"
+reject "s,/results/mcc45tr/,/results/other/,"
+reject "s/'1.0-1'/'1.1-1'/"
+reject "s/fedora-rawhide-aarch64/fedora-rawhide-x86_64/g"
+reject '/project_owner/p'
+reject '/^Start: build phase/d'
+reject '/^Start: build phase/p'
+reject '/^Start: build phase/s/1.fc46/2.fc46/'
+reject 's/app-1.0-1.fc46/app-helper-1.0-1.fc46/g'
+reject 's/app-1.0-1.fc46/app-1.0-2.fc46/g'
+reject 's/app-1.0-1.fc46/app-1.0-1.fc46.fc46/g'
+reject '/^Finish: build setup/s/1.fc46/2.fc46/'
+reject '/^Finish: build phase/s/1.fc46/2.fc46/'
+reject '/^ library/d'
+reject '/^ library/s/aarch64/x86_64/'
+reject '/^ data/s/copr_base/elsewhere/'
+reject '/^ data/c\ library aarch64 1:2.0-3.fc46 copr_base 1 MiB'
+reject '/^ library/s/1:2.0/../'
+reject '/^Warning:/d'
+reject '/^Warning:/p'
+reject 's/checks for 2/checks for 1/'
+reject '/^Complete!/d'
+reject '/^Finish: build phase/d'
+reject '/^RPMResults/d'
+echo "Builder log checks passed"

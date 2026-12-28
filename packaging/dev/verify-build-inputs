@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# SPDX-License-Identifier: MIT
+# Offline PC check for the existing Dev builders. See BUILD-INPUTS.md.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+[[ $# == 5 ]] || { echo "usage: $0 builds.tsv log-dir sha256sums rpm-dir dev-rpmdb" >&2; exit 2; }
+here=$(dirname "$(realpath "$0")")
+dir=$(realpath -e -- "$4")
+db=$(realpath -e -- "$5")
+fingerprint=67f63efd4602a9fc1d506c9f323c18871901f98c
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+keys=$(rpmkeys --dbpath "$db" --list | cut -d' ' -f1)
+[[ $keys == "$fingerprint" ]] ||
+    fail "Expected the isolated Dev keyring"
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+declare -A digests=() builds=()
+while read -r sha file extra || [[ -n $sha ]]; do
+    [[ $sha =~ ^[0-9a-f]{64}$ && $file =~ ^[a-zA-Z0-9][a-zA-Z0-9_~+.^-]+\.rpm$ && -z $extra ]] ||
+        fail "Expected a SHA-256 and RPM basename on every line"
+    [[ -z ${digests[$file]+present} ]] || fail "Duplicate digest entry for $file"
+    digests[$file]=$sha
+done <"$3"
+
+while IFS=$'\t' read -r id pkg evr extra || [[ -n $id ]]; do
+    [[ $id =~ ^[1-9][0-9]+$ && $pkg =~ ^[a-zA-Z0-9][a-zA-Z0-9_+.-]*$ &&
+       $evr =~ ^([0-9]+:)?[0-9a-zA-Z.+_~^]+-[0-9a-zA-Z.+_~^]+$ && -z $extra ]] ||
+        fail "Expected a build ID, source name and version"
+    [[ -z ${builds[$id]+present} ]] || fail "Duplicate build ID $id"
+    builds[$id]=$pkg
+    gzip -dc -- "$2/$id.gz" |
+        awk -v id="$id" -v package="$pkg" -v version="$evr" -f "$here/build-inputs.awk" >>"$work/used"
+done <"$1"
+(( ${#builds[@]} )) || fail "Empty build list"
+sort -u "$work/used" >"$work/packages"
+while IFS=$'\t' read -r name arch evr; do
+    # Filenames omit Epoch. The signed header must still match it.
+    file="$name-${evr#*:}.$arch.rpm"
+    path="$dir/$file"
+    [[ -n ${digests[$file]+present} && -f $path && ! -L $path ]] || fail "Missing input for $file"
+    # Reopen the same inode for each check, even if the cache rotates.
+    exec {input}<"$path"
+    pinned="/proc/$$/fd/$input"
+    sum=$(sha256sum <"$pinned")
+    [[ ${sum%% *} == "${digests[$file]}" ]] || fail "Digest mismatch for $file"
+    rpmkeys --dbpath "$db" -Kv "$pinned" >"$work/signature"
+    for header in Header Legacy; do
+        grep -Eq "^ +$header OpenPGP .* signature, key fingerprint: $fingerprint: OK$" "$work/signature" ||
+            fail "Missing $header signature for $file"
+    done
+    grep -Fxq '    Payload SHA256 digest: OK' "$work/signature" || fail "Unverified payload for $file"
+    actual=$(rpm --dbpath "$db" -qp --qf '%{NAME} %{ARCH} %{EPOCHNUM}:%{VERSION}-%{RELEASE}' "$pinned")
+    exec {input}<&-
+    [[ $actual == "$name $arch $evr" ]] || fail "Header mismatch for $file"
+    printf '%s  %s\n' "${digests[$file]}" "$file"
+done <"$work/packages"
+printf 'Checked %d builds, %d Dev dependency rows, %d distinct signed RPMs\n' \
+    "${#builds[@]}" "$(wc -l <"$work/used")" "$(wc -l <"$work/packages")"
