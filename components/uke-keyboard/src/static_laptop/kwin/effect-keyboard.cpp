@@ -41,6 +41,36 @@
 #endif
 
 namespace {
+// The lock and final forward filters can consume a down with no eligible
+// surface. Only stop a tail immediately before either would notify an
+// empty seat. Earlier gesture, input method and screen-edge owners keep
+// their full stream. Never guess the owner of an individual finger.
+class EmptySeatGuard final : public KWin::InputEventFilter
+{
+public:
+    explicit EmptySeatGuard(KWin::InputFilterOrder::Order stage)
+        : InputEventFilter(stage)
+        , lockBoundary(stage == KWin::InputFilterOrder::LockScreen)
+    {
+    }
+
+    bool touchMotion(KWin::TouchMotionEvent *) override { return orphaned(); }
+    bool touchUp(KWin::TouchUpEvent *) override { return orphaned(); }
+
+private:
+    bool orphaned() const
+    {
+        auto *server = KWin::waylandServer();
+        if (!server || (lockBoundary && !server->isScreenLocked())) {
+            return false;
+        }
+        auto *seat = server->seat();
+        return seat && !seat->isTouchSequence();
+    }
+
+    const bool lockBoundary;
+};
+
 // KWin 6.8.4 can finish a three-finger shortcut before a fourth or fifth
 // finger lifts. Its remaining events must not reach a client that never
 // received the down. Observe both sides without taking over the gesture.
@@ -180,6 +210,8 @@ public:
         KWin::input()->installInputEventFilter(this);
         KWin::input()->installInputEventFilter(&beforeShortcut);
         KWin::input()->installInputEventFilter(&afterShortcut);
+        KWin::input()->installInputEventFilter(&lockGuard);
+        KWin::input()->installInputEventFilter(&forwardGuard);
         auto *seat = KWin::waylandServer()->seat();
         auto *text = seat->textInputV2();
         connect(text, &KWin::TextInputV2Interface::requestShowInputPanel, this, [this] {
@@ -904,6 +936,8 @@ private:
         item->setProperty("blurEnabled", panel->surface() && !panel->surface()->blurRegion().isEmpty());
     }
 
+    EmptySeatGuard lockGuard{KWin::InputFilterOrder::LockScreen};
+    EmptySeatGuard forwardGuard{KWin::InputFilterOrder::Forward};
     BeforeShortcut beforeShortcut;
     AfterShortcut afterShortcut{beforeShortcut.contacts};
     QQmlComponent component;
