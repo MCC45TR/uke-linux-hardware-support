@@ -21,15 +21,6 @@ QVariantList modelTimingKey(const QFileInfo &file) {
   return {file.canonicalFilePath(), file.size(), file.lastModified(), file.metadataChangeTime()};
 }
 
-void signalSession(QProcess &process, int signal) {
-  const auto pid = static_cast<pid_t>(process.processId());
-  if (pid > 0 && ::kill(-pid, signal) == 0)
-    return;
-  if (signal == SIGTERM)
-    process.terminate();
-  else
-    process.kill();
-}
 }
 
 LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
@@ -43,8 +34,9 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
     });
     process->setStandardErrorFile(QProcess::nullDevice());
     connect(process, &QProcess::started, this, [this, process] {
+      group(*process).attach(*process);
       if (phase_ == Phase::stopping)
-        signalSession(*process, SIGTERM);
+        group(*process).send(*process, SIGTERM);
     });
     connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
       if (error == QProcess::FailedToStart) {
@@ -88,12 +80,16 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
     }
   });
 
-  probe_.setInterval(350);
+  probe_.setSingleShot(true);
   connect(&probe_, &QTimer::timeout, this, [this] {
+    if (phase_ != Phase::loading || socketPath_.isEmpty()) return;
     health_.abort();
     health_.connectToServer(socketPath_);
+    probeDelay_ = qMin(1050, probeDelay_ * 2);
+    if (phase_ == Phase::loading) probe_.start(probeDelay_);
   });
   connect(&health_, &QLocalSocket::connected, this, [this] {
+    if (phase_ != Phase::loading) { health_.abort(); return; }
     health_.write("GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
   });
   health_.setReadBufferSize(512);
@@ -101,8 +97,8 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
   deadline_.setSingleShot(true);
   connect(&deadline_, &QTimer::timeout, this, [this] {
     if (phase_ == Phase::stopping) {
-      signalSession(client_, SIGKILL);
-      signalSession(server_, SIGKILL);
+      clientGroup_.send(client_, SIGKILL);
+      serverGroup_.send(server_, SIGKILL);
     } else if (busy()) {
       stop(i18n("The local model timed out."));
     }
@@ -110,15 +106,17 @@ LocalAiSession::LocalAiSession(QObject *parent) : QObject(parent) {
 }
 
 LocalAiSession::~LocalAiSession() {
+  probe_.stop();
+  deadline_.stop();
+  health_.abort();
   for (QProcess *process : {&client_, &server_}) {
     disconnect(process, nullptr, this, nullptr);
-    if (process->state() == QProcess::NotRunning)
-      continue;
-    signalSession(*process, SIGTERM);
-    if (!process->waitForFinished(700)) {
-      signalSession(*process, SIGKILL);
-      process->waitForFinished(700);
-    }
+    auto &owner = group(*process);
+    if (process->state() == QProcess::Starting && process->waitForStarted(700)) owner.attach(*process);
+    owner.send(*process, SIGTERM);
+    if (process->state() == QProcess::Running) process->waitForFinished(700);
+    owner.send(*process, SIGKILL);
+    if (process->state() == QProcess::Running) process->waitForFinished(700);
   }
 }
 
@@ -228,7 +226,8 @@ void LocalAiSession::readLocation() {
   }
   socketPath_ = path;
   location_.clear();
-  probe_.start();
+  probeDelay_ = 175;
+  probe_.start(probeDelay_);
   health_.connectToServer(socketPath_);
 }
 
@@ -300,13 +299,17 @@ void LocalAiSession::stop(QString message) {
   deadline_.start(2500);
   for (QProcess *process : {&client_, &server_}) {
     if (process->state() != QProcess::NotRunning)
-      signalSession(*process, SIGTERM);
+      group(*process).send(*process, SIGTERM);
   }
   finishIfStopped();
 }
 
 void LocalAiSession::finishIfStopped() {
   if (server_.state() == QProcess::NotRunning && client_.state() == QProcess::NotRunning) {
+    for (QProcess *process : {&client_, &server_}) {
+      group(*process).send(*process, SIGKILL);
+      group(*process).release();
+    }
     deadline_.stop();
     runtime_.reset();
     socketPath_.clear();

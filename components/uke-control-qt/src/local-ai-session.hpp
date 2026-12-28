@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "process-group.hpp"
 
 #include <QElapsedTimer>
 #include <QLocalSocket>
@@ -45,8 +46,11 @@ private:
   Phase phase_ = Phase::idle;
   QProcess server_;
   QProcess client_;
+  ProcessGroup serverGroup_, clientGroup_;
+  ProcessGroup &group(QProcess &process) { return &process == &server_ ? serverGroup_ : clientGroup_; }
   QLocalSocket health_;
   QTimer probe_;
+  int probeDelay_ = 0;
   QTimer deadline_;
   std::unique_ptr<QTemporaryDir> runtime_;
   QString socketPath_;

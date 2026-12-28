@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "settings.hpp"
+#include "torch-events.hpp"
 #include "native.hpp"
 #include <QtConcurrentRun>
 #include <KLocalizedString>
@@ -198,6 +199,11 @@ QVariantList informationRows(const QString &id,const QJsonObject &data) {
   walk(d,0);return rows;
 }
 Settings::Settings(Fixture f,QObject *parent,bool restricted):QObject(parent),fixture_(std::move(f)),restricted_(restricted),audioOutputs_(restricted,fixture_.enabled),audioPriorities_(restricted,fixture_.enabled),nfc_(fixture_.enabled,this,restricted),manager_(fixture_,this,restricted) {
+  torchUpdate_.setSingleShot(true);
+  torchUpdate_.setInterval(50);
+  connect(&torchUpdate_, &QTimer::timeout, this, [this] {
+    if (torchDirty_ && !flashlightJob_ && torchEvents_) refresh();
+  });
   connect(&chargeTelemetry_, &ChargeTelemetry::changed, this, [this] {
     const auto source = chargeTelemetry_.state().value("wiredSource").toString();
     if (source == wiredChargingSource_) return;
@@ -553,6 +559,19 @@ QVariantMap Settings::flashlight() const {
       {"pending", bool(flashlightJob_)}, {"error", flashlightError_}
   };
 }
+void Settings::invalidateFlashlight(bool present) {
+  if (!torchEvents_) return;
+  // Cancel just the obsolete page read. Never cancel a user-authorized
+  // write to service an event from that write.
+  if (currentRead() == "flashlight.status") stopReads();
+  torchDirty_ = present;
+  if (flashlightJob_) torchWriteStale_ = true;
+  torchUpdate_.stop();
+  data_.remove("flashlight.status");
+  stamps_.remove("flashlight.status");
+  if (present && !flashlightJob_) torchUpdate_.start();
+  emit changed();
+}
 void Settings::setFlashlight(bool enabled) {
   requestFlashlight(false, enabled);
 }
@@ -566,6 +585,7 @@ void Settings::requestFlashlight(bool brightness, std::uint32_t value) {
      flashlightJob_ || !flashlight().value("available").toBool())
     return;
   flashlightError_.clear();
+  torchWriteStale_ = false;
   flashlightJob_.reset(uke_qt_flashlight_start(brightness, value));
   if (!flashlightJob_) {
     finishFlashlight(UkeQtFlashlightFailed);
@@ -589,6 +609,11 @@ void Settings::requestFlashlight(bool brightness, std::uint32_t value) {
 
 void Settings::finishFlashlight(UkeQtFlashlightStatus status, const QJsonObject &report) {
   const QString id = "flashlight.status";
+  if (torchWriteStale_) {
+    if (torchDirty_ && torchEvents_) torchUpdate_.start();
+    emit changed();
+    return;
+  }
   if (status == UkeQtFlashlightDenied) {
     flashlightError_ = i18n("Flashlight controls require an active local session.");
   } else if (status == UkeQtFlashlightConfirmed) {
@@ -766,6 +791,15 @@ bool Settings::open(const QString &id) {
 }
 void Settings::refresh() {
   stopReads();notice_.clear();flashlightError_.clear();if(!topic_)return;
+  if (topic_->id == "flashlight" && !fixture_.enabled && !restricted_) {
+    torchDirty_ = false;
+    torchUpdate_.stop();
+    if (!torchEvents_) {
+      torchEvents_ = std::make_unique<TorchEvents>(this);
+      connect(torchEvents_.get(), &TorchEvents::ownerChanged, this, &Settings::invalidateFlashlight);
+      connect(torchEvents_.get(), &TorchEvents::stateChanged, this, [this] { invalidateFlashlight(true); });
+    }
+  }
   QJsonArray cached;
   if (topic_->id == "about" && fixture_.enabled) {
     for (auto it = data_.constBegin(); it != data_.constEnd(); ++it)
@@ -786,6 +820,10 @@ void Settings::refresh() {
   if (refresh.monitor && topic_) manager_.open(topic_->id);
 }
 void Settings::stop() {
+  if (flashlightJob_) torchWriteStale_ = true;
+  torchEvents_.reset();
+  torchUpdate_.stop();
+  torchDirty_ = false;
   chargeTelemetry_.setActive(false);
   stopReads();
 }

@@ -191,7 +191,9 @@ PC.ScrollView {
             visible: night.checked && !!view.control.sessionState.wake
             readonly property string wake: view.shown("target", view.control.sessionState.wake || "learn")
             readonly property bool fixed: wake.includes(":")
-            readonly property string timeText: fixed ? wake : wake === "alarm" ? (view.control.sessionState.alarm || "") : ""
+            readonly property bool readingAlarm: view.control.sessionBusy || view.control.sessionState.alarmStatus === "reading"
+                || (wake === "alarm" && view.control.sessionState.wake !== wake)
+            readonly property string timeText: fixed ? wake : wake === "alarm" && !readingAlarm ? (view.control.sessionState.alarm || "") : ""
             function choose(target) {
                 view.request("target", target, v => view.control.setNightTarget(v === "alarm" ? 1440 :
                     v === "learn" ? 1441 : Number(v.slice(0, 2)) * 60 + Number(v.slice(3))))
@@ -258,9 +260,11 @@ PC.ScrollView {
             PC.Label {
                 objectName: "targetStatus"
                 Layout.fillWidth: true
-                wrapMode: Text.WordWrap
+                wrapMode: Text.Wrap
                 text: schedule.fixed ? tr.i18n("Target time %1", schedule.wake)
                     : schedule.wake === "learn" ? tr.i18n("Uses your charging history.")
+                    : schedule.readingAlarm ? tr.i18nd("uke-control-qt", "Reading…")
+                    : view.control.sessionState.alarmStatus === "failed" ? tr.i18n("Unavailable")
                     : view.control.sessionState.alarm ? tr.i18n("Next alarm %1", view.control.sessionState.alarm)
                     : tr.i18n("No alarm in the next 12 hours. Using charging history.")
             }
@@ -277,7 +281,11 @@ PC.ScrollView {
             PC.Label {
                 id: lightReading
                 objectName: "torchReading"
-                text: !light.enabled ? "—" : light.value === 0 ? tr.i18n("Off")
+                Layout.minimumWidth: 0
+                wrapMode: Text.Wrap
+                text: !light.enabled ? (view.control.torchBusy ? tr.i18nd("uke-control-qt", "Reading…") : tr.i18n("Unavailable"))
+                    : light.value === 0 && view.control.torch.on === true && !light.reported ? tr.i18nd("uke-control-qt", "Not reported")
+                    : light.value === 0 ? tr.i18n("Off")
                     : tr.i18n("%1 / %2 · %3%", Math.round(light.value / light.stepSize), 100 / light.stepSize, Math.round(light.value))
             }
         }
@@ -906,7 +914,7 @@ PC.ScrollView {
             Item { Layout.fillWidth: true }
             PC.Label {
                 objectName: "penLevel"
-                visible: view.control.pen >= 0
+                visible: view.control.pen >= 0 && view.control.pen <= 100
                 text: tr.i18n("%1%", view.control.pen)
             }
         }

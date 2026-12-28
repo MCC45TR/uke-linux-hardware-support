@@ -26,6 +26,7 @@ class QNetworkAccessManager;
 class QNetworkReply;
 
 namespace uq {
+class TorchEvents;
 struct Topic {
   QString id, title, subtitle, icon;
   int area;
@@ -162,6 +163,10 @@ class Settings : public QObject {
   std::unique_ptr<UkeQtFlashlightJob, decltype(&uke_qt_flashlight_drop)> flashlightJob_{nullptr, uke_qt_flashlight_drop};
   std::unique_ptr<QSocketNotifier> flashlightNotifier_;
   QString flashlightError_;
+  std::unique_ptr<TorchEvents> torchEvents_;
+  QTimer torchUpdate_;
+  bool torchDirty_ = false, torchWriteStale_ = false;
+  void invalidateFlashlight(bool present);
   void requestFlashlight(bool brightness, std::uint32_t value);
   void finishFlashlight(UkeQtFlashlightStatus status, const QJsonObject &report = {});
   UkeQtLedState led_{};

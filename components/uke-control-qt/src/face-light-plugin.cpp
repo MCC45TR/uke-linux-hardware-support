@@ -28,7 +28,7 @@ class FaceLight : public QObject {
     QTimer deadline;
     QString wallpaper;
     KConfigPropertyMap *options = nullptr;
-    bool builtIn = false, permitted = false, allowBoost = false;
+    bool builtIn = false, permitted = false, allowBoost = false, restoring = false;
     int value = 0, updates = 0;
 
     static bool worker(QLocalSocket *client)
@@ -48,24 +48,42 @@ class FaceLight : public QObject {
             && status.read(4096).split('\n').contains("PPid:\t" + QByteArray::number(getpid()));
     }
 
+    void startBoost()
+    {
+        if (boost || value != 2 || !allowBoost || !active) return;
+        // The helper holds the original level until stdin closes, even if
+        // the greeter exits. Never race that restore with another boost.
+        auto *child = new QProcess;
+        boost = child;
+        connect(child, &QProcess::finished, child, &QObject::deleteLater);
+        connect(child, &QProcess::finished, this, [this, child] {
+            if (boost != child) return;
+            boost = nullptr;
+            const bool released = restoring;
+            restoring = false;
+            if (released) startBoost();
+        });
+        connect(child, &QProcess::errorOccurred, child, [child](auto error) {
+            if (error == QProcess::FailedToStart) child->deleteLater();
+        });
+        connect(child, &QProcess::errorOccurred, this, [this, child](auto error) {
+            if (error == QProcess::FailedToStart && boost == child) {
+                boost = nullptr;
+                restoring = false;
+            }
+        });
+        child->start(QStringLiteral("/usr/libexec/uke-control-qt/face-brightness"), {});
+    }
+
     void apply(int next)
     {
         if (value == next) return;
         value = next;
-        if (boost && value != 2) {
+        if (boost && value != 2 && !restoring) {
+            restoring = true;
             boost->closeWriteChannel();
-            boost = nullptr;
         }
-        if (value == 2 && allowBoost) {
-            // An independent process can restore the level even on greeter exit.
-            auto *child = new QProcess;
-            boost = child;
-            connect(child, &QProcess::finished, child, &QObject::deleteLater);
-            connect(child, &QProcess::errorOccurred, child, [child](auto error) {
-                if (error == QProcess::FailedToStart) child->deleteLater();
-            });
-            child->start(QStringLiteral("/usr/libexec/uke-control-qt/face-brightness"), {});
-        }
+        startBoost();
         Q_EMIT levelChanged();
     }
 

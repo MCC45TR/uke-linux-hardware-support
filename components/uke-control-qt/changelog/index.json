@@ -15,7 +15,9 @@
         "Use the built-in speakers or DisplayPort audio while the external screen runs at 3840 × 2160 and 60 Hz.",
         "Connect the POCO Pad X1 to a compatible computer at up to 10 Gbit/s with a USB 3.2 Gen 2 data cable.",
         "FastRPC diagnostics count normal DSP listener shutdowns separately from failed calls.",
-        "Power Saver limits peak CPU speeds across all three clusters. Balanced and Performance restore the full frequency range as thermal limits allow."
+        "Power Saver limits peak CPU speeds across all three clusters. Balanced and Performance restore the full frequency range as thermal limits allow.",
+        "The USB controller enters low power when the cable is disconnected and wake support is available.",
+        "Read screen-on time in milliseconds since the backlight driver started from /sys/class/backlight/uke-backlight/device/screen_on_time_ms. Time with the backlight off or the tablet asleep is excluded."
       ]
     },
     {
@@ -114,6 +116,19 @@
     }
   ],
   "entries": [
+    {
+      "version": "Uke Control Qt 1.114.1",
+      "date": "2026-12-28",
+      "summary": "Quick settings after device and schedule changes",
+      "changes": [
+        "Ignore late alarm replies after changing the night charging target.",
+        "Refresh the flashlight when its service changes and clear stale pen readings after Bluetooth disconnects.",
+        "Refresh the display once after reconnecting a monitor during a settings change.",
+        "Keep canceled background commands from leaving processes behind.",
+        "Wait for the previous screen brightness to be restored before requesting more light on the lock screen.",
+        "Keep absolute journal times and unrecognized identifiers out of shared diagnostic summaries."
+      ]
+    },
     {
       "version": "Uke Control Qt 1.114.0",
       "date": "2026-12-27",
