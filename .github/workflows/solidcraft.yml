@@ -17,11 +17,11 @@ jobs:
   publish:
     if: github.repository == 'MCC45TR/uke-linux-hardware-support' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 150
     container: registry.fedoraproject.org/fedora:rawhide
     steps:
       - name: Install COPR and release tracking tools
-        run: dnf5 -y install copr-cli curl git jq
+        run: dnf5 -y install copr-cli curl git jq rpm-build gawk
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
@@ -30,6 +30,7 @@ jobs:
         env:
           COPR_BUILD_CONFIG: ${{ secrets.COPR_MESA_CONFIG }}
           RETRY_FAILED: ${{ inputs.retry_failed }}
+          UKE_COPR_RPMS: ${{ runner.temp }}/copr-rpms
         run: |
           test -n "$COPR_BUILD_CONFIG"
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

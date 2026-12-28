@@ -12,6 +12,7 @@ URL:            https://solidcraft.io/
 Source0:        https://github.com/tangency-labs/solidcraft/releases/download/v%{version}/solidcraft-%{version}-linux-aarch64.rpm
 ExclusiveArch:  aarch64
 BuildRequires:  cpio
+BuildRequires:  gawk
 BuildRequires:  rpm
 AutoReqProv:    no
 @RPM_REQUIRES@
@@ -35,8 +36,17 @@ set -o pipefail
 )
 
 %check
+# Verify the packaged files after all buildroot processing. Never run the
+# third-party application or its scriptlets in the build environment.
+set -o pipefail
+test "$(rpm -qp --qf '%%{FILEDIGESTALGO}' %{SOURCE0})" = 8
+rpm -qp --qf '[%%{FILEMODES:perms} %%{FILEDIGESTS} %%{FILENAMES}\n]' %{SOURCE0} |
+    awk '$1 ~ /^-/ { print $2 "  ." $3 }' |
+    (cd %{buildroot} && sha256sum -c --strict --quiet -)
+echo "SolidCraft upstream file verification passed"
 test -x %{buildroot}%{_bindir}/solidcraft
 test -x %{buildroot}%{_bindir}/solidcraft-cli
+test -s %{buildroot}%{_prefix}/lib/solidcraft/SolidCraft.sym.gz
 test -s %{buildroot}%{_datadir}/applications/io.tangencylabs.solidcraft.desktop
 test -s %{buildroot}%{_docdir}/solidcraft/THIRD-PARTY-LICENSES.txt
 
@@ -67,8 +77,11 @@ exit 0
 %files
 %{_bindir}/solidcraft
 %{_bindir}/solidcraft-cli
+%dir %{_prefix}/lib/solidcraft
+%{_prefix}/lib/solidcraft/SolidCraft.sym.gz
 %{_datadir}/applications/io.tangencylabs.solidcraft*.desktop
 %{_datadir}/icons/hicolor/*/apps/io.tangencylabs.solidcraft.png
+%{_datadir}/icons/hicolor/*/mimetypes/io.tangencylabs.solidcraft.*.png
 %{_datadir}/metainfo/io.tangencylabs.solidcraft.metainfo.xml
 %{_datadir}/mime/packages/io.tangencylabs.solidcraft.xml
 %dir %{_docdir}/solidcraft
