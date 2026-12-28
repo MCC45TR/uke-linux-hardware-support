@@ -68,3 +68,11 @@ present and valid for the same charge-based pack. Polls, synthetic events
 and incomplete messages use sysfs. Presence, status, temperature, voltage,
 current and charge limits continue to use live readings. No event data
 is kept for the next refresh.
+
+A validated change can confirm the published battery model and technology.
+The model must match exactly and the technology must be known and match
+the reported chemistry. UPower still checks the vendor and serial directly.
+A missing or different identity, a new battery or an ordinary poll uses
+the original sysfs readings for both fields. The kernel cannot perform this
+comparison against the device already published on D-Bus. Retire the
+optimization when returning to the Fedora provider.

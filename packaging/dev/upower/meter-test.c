@@ -10,6 +10,11 @@ typedef struct _Meter {
         struct _Meter *change_event;
         const char *path, *action, *subsystem, *kind, *supply, *installed, *synthetic;
         const char *cycles, *full, *rated;
+        const char *model, *technology, *vendor, *serial;
+        const char *published_model, *published_vendor, *published_serial;
+        gboolean published, live_labels;
+        UpDeviceTechnology published_tech;
+        unsigned label_reads, identity_reads;
         unsigned seqnum, info_reads, refs;
         gboolean skip_refresh;
         gint reported_cycles;
@@ -23,7 +28,7 @@ typedef struct _Meter {
         double design;
         const char *mode;
         UpBatteryValues result;
-} UpDevice, GUdevDevice, UpDeviceSupplyBattery, UpDeviceBattery;
+} UpDevice, GUdevDevice, UpDeviceSupplyBattery, UpDeviceBattery, UpExportedDevice;
 typedef int UpRefreshReason;
 
 static double read_meter(UpDevice *dev, const char *key)
@@ -61,8 +66,30 @@ static const char *event_property(UpDevice *ev, const char *key)
         if (g_str_equal(key, "POWER_SUPPLY_CYCLE_COUNT")) return ev->cycles;
         if (g_str_equal(key, "POWER_SUPPLY_CHARGE_FULL")) return ev->full;
         if (g_str_equal(key, "POWER_SUPPLY_CHARGE_FULL_DESIGN")) return ev->rated;
+        if (g_str_equal(key, "POWER_SUPPLY_MODEL_NAME")) return ev->model;
+        if (g_str_equal(key, "POWER_SUPPLY_TECHNOLOGY")) return ev->technology;
         if (g_str_equal(key, "SYNTH_UUID")) return ev->synthetic;
         return NULL;
+}
+
+static char *get_sysfs_attr_uncached(UpDevice *d, const char *key)
+{
+        if (g_str_equal(key, "model_name") || g_str_equal(key, "technology")) {
+                d->label_reads++;
+                return g_strdup(g_str_equal(key, "model_name") ? "Example pack" : "Li-poly");
+        }
+        if (g_str_equal(key, "manufacturer") || g_str_equal(key, "serial_number")) {
+                d->identity_reads++;
+                return g_strdup(g_str_equal(key, "manufacturer") ? d->vendor : d->serial);
+        }
+        return g_strdup(g_str_equal(key, "charge_type") ? "Fast" : "");
+}
+
+static UpDeviceTechnology up_convert_device_technology(const char *s)
+{
+        if (g_strcmp0(s, "Li-poly") == 0) return UP_DEVICE_TECHNOLOGY_LITHIUM_POLYMER;
+        if (g_strcmp0(s, "Li-ion") == 0) return UP_DEVICE_TECHNOLOGY_LITHIUM_ION;
+        return UP_DEVICE_TECHNOLOGY_UNKNOWN;
 }
 
 #define UP_REFRESH_EVENT 1
@@ -90,14 +117,21 @@ static const char *event_property(UpDevice *ev, const char *key)
 #define g_udev_device_get_sysfs_attr_as_int_uncached(d, k) ((d)->info_reads++, 45)
 #define g_udev_device_get_sysfs_attr(d, k) "USB"
 #define g_udev_device_get_property(d, k) event_property(d, k)
-#define get_sysfs_attr_uncached(d, k) g_strdup(g_str_equal(k, "charge_type") ? "Fast" : "")
 #define up_make_safe_string(v) (v)
-#define up_convert_device_technology(v) ((void)(v), UP_DEVICE_TECHNOLOGY_UNKNOWN)
+#define up_exported_device_get_is_present(d) ((d)->published)
+#define up_exported_device_get_vendor(d) ((d)->published_vendor)
+#define up_exported_device_get_serial(d) ((d)->published_serial)
+#define up_exported_device_get_model(d) ((d)->published_model)
+#define up_exported_device_get_technology(d) ((d)->published_tech)
 #define up_device_supply_battery_get_charge_control_limits(d, p) FALSE
 #define up_device_battery_get_supported_charge_types(d, p, v) ((void)0)
 #define up_device_supply_battery_is_charge_threshold_by_charge_type(d) FALSE
 #define up_device_battery_update_info(d, p) do { \
         g_assert_null((d)->change_event); \
+        (d)->live_labels = g_strcmp0((p)->model, "Example pack") == 0 && \
+                           (p)->technology == UP_DEVICE_TECHNOLOGY_LITHIUM_POLYMER && \
+                           g_strcmp0((p)->vendor, (d)->vendor) == 0 && \
+                           g_strcmp0((p)->serial, (d)->serial) == 0; \
         (d)->design = (p)->voltage_design; \
         (d)->reported_cycles = (p)->charge_cycles; \
         (d)->reported_full = (p)->charge.full; \
@@ -131,12 +165,17 @@ static void check_event(UpDevice *event, gboolean use)
                 .name = "qcom-battmgr-bat", .path = "/test/battery", .present = TRUE,
                 .state = UP_DEVICE_STATE_CHARGING,
                 .voltage = { 3900000 }, .current = { -100000 },
+                .published = TRUE, .published_model = "Example pack",
+                .published_tech = UP_DEVICE_TECHNOLOGY_LITHIUM_POLYMER,
         };
 
         g_assert_true(up_device_supply_battery_refresh_event(&d, event));
         g_assert_null(d.change_event);
         g_assert_cmpuint(d.refs, ==, 0);
         g_assert_cmpuint(d.info_reads, ==, use ? 0 : 3);
+        g_assert_cmpuint(d.label_reads, ==, use ? 0 : 2);
+        g_assert_cmpuint(d.identity_reads, ==, 2);
+        g_assert_true(d.live_labels);
         g_assert_cmpint(d.reported_cycles, ==, use ? 42 : 45);
         g_assert_cmpfloat(d.reported_full, ==, use ? 8.8 : 8.6);
         g_assert_cmpfloat(d.reported_rated, ==, use ? 8.7 : 8.9);
@@ -144,10 +183,52 @@ static void check_event(UpDevice *event, gboolean use)
         g_assert_cmpuint(d.current_reads, ==, 1);
         g_assert_cmpint(d.result.state, ==, UP_DEVICE_STATE_DISCHARGING);
 
-        d.info_reads = 0;
+        d.info_reads = d.label_reads = 0;
         check(&d, 1, 1, 3.9, 0.1, UP_DEVICE_STATE_DISCHARGING, "discharging");
         g_assert_cmpuint(d.info_reads, ==, 3);
         g_assert_cmpint(d.reported_cycles, ==, 45);
+        g_assert_cmpuint(d.label_reads, ==, 2);
+        g_assert_true(d.live_labels);
+}
+
+static void check_labels(UpDevice *event)
+{
+        UpDevice stable = {
+                .name = event->name, .path = event->path, .present = TRUE,
+                .state = UP_DEVICE_STATE_CHARGING,
+                .vendor = "Vendor", .serial = "ABC", .published = TRUE,
+                .published_vendor = "Vendor", .published_serial = "ABC",
+                .published_model = "Example pack",
+                .published_tech = UP_DEVICE_TECHNOLOGY_LITHIUM_POLYMER,
+        };
+
+#define LABELS(change, count) do { \
+        UpDevice d = stable, ev = *event; \
+        change; \
+        g_assert_true(up_device_supply_battery_refresh_event(&d, &ev)); \
+        g_assert_true(d.live_labels); \
+        g_assert_cmpuint(d.label_reads, ==, count); \
+        g_assert_cmpuint(d.identity_reads, ==, 2); \
+        g_assert_null(d.change_event); \
+} while (0)
+        LABELS((void)0, 0);
+        LABELS(d.published = FALSE, 2);
+        LABELS(d.vendor = NULL, 2);
+        LABELS(d.serial = "DEF", 2);
+        LABELS(d.published_vendor = "Other", 2);
+        LABELS(d.published_model = NULL, 2);
+        LABELS(d.published_tech = UP_DEVICE_TECHNOLOGY_LITHIUM_ION, 2);
+        LABELS(ev.model = NULL, 2);
+        LABELS(ev.model = "", 2);
+        LABELS(ev.model = "Example pack ", 2);
+        LABELS(ev.model = "Changed", 2);
+        LABELS(ev.technology = NULL, 2);
+        LABELS(ev.technology = "Unknown", 2);
+        LABELS(ev.technology = "Li-ion", 2);
+        LABELS(d.energy = TRUE, 2);
+        LABELS(d.name = "BAT0", 2);
+#undef LABELS
+        g_print("Battery event label checks passed\n");
 }
 
 static void check_events(void)
@@ -157,6 +238,7 @@ static void check_events(void)
                 .action = "change", .subsystem = "power_supply", .kind = "Battery",
                 .supply = "qcom-battmgr-bat", .installed = "1", .seqnum = 42,
                 .cycles = "42", .full = "8800000", .rated = "8700000",
+                .model = "Example pack", .technology = "Li-poly",
         };
         UpDevice d = {
                 .name = event.name, .path = event.path, .present = TRUE,
@@ -167,6 +249,7 @@ static void check_events(void)
                                   "2147483648", "18446744073709551616" };
 
         check_event(&event, TRUE);
+        check_labels(&event);
         check_event(NULL, FALSE);
 #define REJECT(field, value) do { UpDevice bad = event; bad.field = (value); check_event(&bad, FALSE); } while (0)
         REJECT(name, "BAT0");

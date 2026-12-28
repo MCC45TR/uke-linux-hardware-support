@@ -29,7 +29,7 @@
  		g_debug ("using present voltage (alternate)");
  		return voltage;
  	}
-@@ -372,6 +376,62 @@
+@@ -372,6 +376,86 @@
  	}
  }
  
@@ -89,10 +89,34 @@
 +	return TRUE;
 +}
 +
++/* A change of identity can cause a logical unplug. Only confirm an
++ * already published pack here. Let sysfs identify new or changed packs.
++ * The model belongs to the event for this synchronous call. */
++static gboolean
++qcom_event_pack_labels (UpDevice *device, GUdevDevice *event, UpBatteryInfo *info)
++{
++	UpExportedDevice *published = UP_EXPORTED_DEVICE (device);
++	const char *model = g_udev_device_get_property (event, "POWER_SUPPLY_MODEL_NAME");
++	const char *type = g_udev_device_get_property (event, "POWER_SUPPLY_TECHNOLOGY");
++	UpDeviceTechnology tech = up_convert_device_technology (type);
++
++	if (!up_exported_device_get_is_present (published) || !model || !*model ||
++	    g_strcmp0 (model, up_exported_device_get_model (published)) != 0 ||
++	    g_strcmp0 (info->vendor, up_exported_device_get_vendor (published)) != 0 ||
++	    g_strcmp0 (info->serial, up_exported_device_get_serial (published)) != 0 ||
++	    tech == UP_DEVICE_TECHNOLOGY_UNKNOWN ||
++	    tech != up_exported_device_get_technology (published))
++		return FALSE;
++
++	info->model = model;
++	info->technology = tech;
++	return TRUE;
++}
++
  static gboolean
  up_device_supply_battery_refresh (UpDevice *device,
  				  UpRefreshReason reason)
-@@ -379,8 +439,11 @@
+@@ -379,8 +463,11 @@
  	UpDeviceSupplyBattery *self = UP_DEVICE_SUPPLY_BATTERY (device);
  	UpDeviceBattery *battery = UP_DEVICE_BATTERY (device);
  	GUdevDevice *native;
@@ -104,8 +128,15 @@
  	const gchar *sys_vendor = NULL;
  	g_autofree gchar *vendor = NULL;
  	g_autofree gchar *model = NULL;
-@@ -412,17 +475,27 @@
- 	info.model = model;
+@@ -405,24 +492,32 @@
+ 	}
+ 
+ 	vendor = up_make_safe_string (get_sysfs_attr_uncached (native, "manufacturer"));
+-	model = up_make_safe_string (get_sysfs_attr_uncached (native, "model_name"));
+ 	serial = up_make_safe_string (get_sysfs_attr_uncached (native, "serial_number"));
+ 
+ 	info.vendor = vendor;
+-	info.model = model;
  	info.serial = serial;
  
 -	info.voltage_design = up_device_supply_battery_get_design_voltage (self, native);
@@ -138,7 +169,22 @@
  	} else {
  		g_info ("energy_full and charge_full are not found, set energy_full to 0.0");
  		info.units = UP_BATTERY_UNIT_ENERGY;
-@@ -484,9 +557,13 @@
+@@ -430,8 +525,12 @@
+ 		info.energy.design = 0.0;
+ 	}
+ 
+-	technology = get_sysfs_attr_uncached (native, "technology");
+-	info.technology = up_convert_device_technology (technology);
++	if (!from_event || !qcom_event_pack_labels (device, event, &info)) {
++		model = up_make_safe_string (get_sysfs_attr_uncached (native, "model_name"));
++		technology = get_sysfs_attr_uncached (native, "technology");
++		info.model = model;
++		info.technology = up_convert_device_technology (technology);
++	}
+ 
+ 	info.voltage_max_design = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_max_design") / 1000000.0;
+ 	info.voltage_min_design = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_min_design") / 1000000.0;
+@@ -484,9 +583,13 @@
  	 */
  	values.units = info.units;
  
@@ -154,7 +200,7 @@
  
  	switch (values.units) {
  	case UP_BATTERY_UNIT_CHARGE:
-@@ -500,7 +577,9 @@
+@@ -500,7 +603,9 @@
  		 * which's reports energy_now of 15.05 Wh while our calculation
  		 * will be ~16.4Wh by multiplying charge with voltage).
  		 */
@@ -165,7 +211,7 @@
  		values.energy.cur = fabs (g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_now") / 1000000.0);
  		break;
  	case UP_BATTERY_UNIT_ENERGY:
-@@ -535,13 +614,20 @@
+@@ -535,13 +640,20 @@
  	 * found and is a negative value as long as the battery isn't fully charged.*/
  	values.state = up_device_supply_get_state (native);
  
