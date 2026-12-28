@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.38.6
+Version:        6.38.7
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -154,6 +154,7 @@ install -Dpm0644 packaging/org.uke.PlasmaKeyboardRust.DesktopMode.desktop \
     %{buildroot}%{_datadir}/applications/org.uke.PlasmaKeyboardRust.DesktopMode.desktop
 
 %check
+bash tests/empty-seat.sh
 test -s %{buildroot}%{_datadir}/%{name}/KeyboardPanel.qmlc
 test -s %{buildroot}%{_datadir}/%{name}/Motion.jsc
 grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
@@ -251,6 +252,9 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 28 2026 Uke Maintainers - 6.38.7-1
+- Stop unclaimed touch motion and release events at the lock and desktop forwarding boundaries.
+
 * Mon Dec 28 2026 Uke Maintainers - 6.38.6-1
 - Avoid invalid blur framebuffers while the dock slides in and out.
 - Test the last visible rows and restore blur when the keyboard returns.
