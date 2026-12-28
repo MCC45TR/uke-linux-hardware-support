@@ -101,6 +101,62 @@ done
 main_pkg=() core_pkg=() keep=() remove=()
 declare -A companion=()
 running=$(dev_release 7.4.0-42)
+# Nine installed cohorts, two current slots and four historical receipts.
+(
+    dir=$tmp/standalone
+    mkdir -m700 "$dir"
+    state=$(jq '.slots[0].kernel_release="7.4.0-40-senemos-development" |
+                .slots[1].kernel_release="7.4.0-42-senemos-development"' <<<"$status")
+    answer=matched
+    uke-recoveryctl() { printf 'mode=standalone\nversion=3.22.2\nsystem_slot=2\nboot_pair=%s\n' "$answer"; }
+    keep=() remove=() main_pkg=() core_pkg=() companion=()
+    for version in 7.3.9-71 7.4.0-{6,7,8,9,15,39,40,42}; do
+        abi=$(dev_release "$version")
+        main_pkg[$abi]=$version.fc46
+        core_pkg[$abi]=$version.fc46
+        companion[$abi]=$version.fc46
+    done
+    for n in 6 7 8 9; do
+        slot=b
+        if [[ $n == 9 ]]; then slot=a; fi
+        abi=7.4.0-$n-unstable
+        receipt=$dir/pair.$slot.$abi
+        printf '%s %s %064d %064d %064d\n' "$slot" "$abi" 1 2 3 >"$receipt"
+    done
+    recovery_pins "$dir" "$status"
+    [[ ${#keep[@]} == 4 ]]
+    keep=()
+    recovery_pins "$dir" "$state"
+    [[ ${#keep[@]} == 0 ]]
+    select_pairs
+    [[ ${#remove[@]} == 12 && ${#keep[@]} == 5 ]]
+    for n in 6 7 8 9; do
+        [[ " ${remove[*]} " == *" $family-7.4.0-$n.fc46.aarch64 "* ]]
+    done
+    (
+        exec 7<"$dir"
+        flock -xn 7
+        if recovery_pins "$dir" "$state" lock; then exit 1; fi
+    )
+    answer=unverified
+    if recovery_pins "$dir" "$state"; then exit 1; fi
+    answer=matched
+    if recovery_pins "$dir" "$(jq '.current_slot="a"' <<<"$state")"; then exit 1; fi
+    touch "$dir/firmware-request"
+    if recovery_pins "$dir" "$state"; then exit 1; fi
+    rm "$dir/firmware-request"
+    ln -s /nonexistent "$dir/pair.b.7.4.0-11-unstable"
+    if recovery_pins "$dir" "$state"; then exit 1; fi
+    rm "$dir/pair.b.7.4.0-11-unstable"
+    chmod 644 "$receipt"
+    if recovery_pins "$dir" "$state"; then exit 1; fi
+    chmod 600 "$receipt"
+    sed -i 's/^a /b /' "$receipt"
+    if recovery_pins "$dir" "$state"; then exit 1; fi
+    echo 'invalid' >"$receipt"
+    if recovery_pins "$dir" "$state"; then exit 1; fi
+    echo 'Four superseded sets, five retained, Recovery refusal paths passed'
+)
 for version in 7.3.9-{68,71} 7.4.0-{6,9,15,16,20,38,39,40,42,43}; do
     abi=$(dev_release "$version")
     main_pkg[$abi]=$version.fc46
