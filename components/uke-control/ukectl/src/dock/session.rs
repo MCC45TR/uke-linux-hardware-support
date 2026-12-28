@@ -139,9 +139,7 @@ fn read_bounded(path: &Path, limit: u64) -> Option<Vec<u8>> {
 }
 
 fn is_uke() -> bool {
-    read_bounded(Path::new("/proc/device-tree/compatible"), 8192).is_some_and(|bytes| {
-        bytes.split(|byte| *byte == 0).any(|item| item == b"xiaomi,uke")
-    })
+    crate::board::is_uke_at(Path::new("/proc/device-tree/compatible"), 8192)
 }
 
 fn property(

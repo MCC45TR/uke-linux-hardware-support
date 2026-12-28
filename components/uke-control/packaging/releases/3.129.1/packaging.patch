@@ -1,0 +1,36 @@
+--- a/uke-control.spec
++++ b/uke-control.spec
+@@ -26,5 +26,5 @@
+ BuildRequires: xfsprogs-devel
+ BuildRequires: findutils createrepo_c rpm-sign gnupg2 pkgconfig(fdisk)
+-%global uke_control_version 3.129.0
++%global uke_control_version 3.129.1
+ Name: uke-control
+ Version: %{uke_control_version}
+@@ -721,4 +721,5 @@
+ Source10004: mobile.patch
+ Source10005: adb-isolation.patch
++Source10006: audio-health.patch
+ Requires: uke-firmware(optional-cdsp-boot-v1) = 1
+ Provides: uke-control(htp-launcher-v1) = 1
+@@ -1769,4 +1770,5 @@
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10004})
+ (cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10005})
++(cd %{_builddir}/ukectl && git apply --whitespace=error %{SOURCE10006})
+ %build
+ g++ %{build_cxxflags} -std=c++20 -Wall -Wextra -Werror %{SOURCE9971} %{build_ldflags} -o %{_builddir}/adsp-stream
+@@ -2978,4 +2980,5 @@
+ readelf -d %{buildroot}%{_libexecdir}/uke-control-audio-reprobe > audio-reprobe-linkage.txt
+ if grep -F 'libstdc++' audio-reprobe-linkage.txt; then exit 1; fi
++if grep -E 'NEEDED.*lib(cairo|pango|gstreamer|Qt|wayland|rpm|drm)' audio-reprobe-linkage.txt; then exit 1; fi
+ printf 'Rust audio reprobe fixtures and installed linkage passed\n'
+ )
+@@ -6179,4 +6182,8 @@
+ 
+ %changelog
++* Sun Dec 27 2026 Uke Linux Maintainers - 3.129.1-1
++- Limit audio recovery queries and validate saved profiles before restarting WirePlumber.
++- Reject incomplete board identifiers in audio, display and video checks.
++
+ * Sun Dec 27 2026 Uke Linux Maintainers - 3.129.0-1
+ - Isolate wired debugging from login accounts and desktop services.

@@ -156,6 +156,7 @@ pub mod kernel_update;
 #[cfg(feature = "backend")]
 pub mod o82_color;
 pub mod adreno_stats;
+mod board;
 pub mod process;
 pub mod speaker_preflight;
 #[cfg(feature = "backend")]

@@ -96,11 +96,7 @@ fn live_kernel(release: &str) -> bool {
 pub(super) fn open_commands(fd: RawFd) -> Result<File, String> {
     let supported = fs::read_to_string("/proc/sys/kernel/osrelease")
         .is_ok_and(|release| live_kernel(&release))
-        && fs::read("/proc/device-tree/compatible").is_ok_and(|value| {
-            value
-                .split(|&byte| byte == 0)
-                .any(|part| part == b"xiaomi,uke")
-        });
+        && crate::board::is_uke_at(std::path::Path::new("/proc/device-tree/compatible"), 4096);
     if !supported {
         return Err(
             "Live HEVC layer control requires Uke Dev 7.3.8-16 or later".into(),

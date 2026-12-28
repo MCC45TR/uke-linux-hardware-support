@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 use std::ffi::OsString;
-use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::process::Command;
 use std::time::Duration;
 
@@ -156,10 +155,7 @@ pub fn run_cli(args: &[OsString]) -> u8 {
         _ => return 1,
     }
     let kernel = query("/usr/bin/uname", &["-r"], 0, 512).unwrap_or_default();
-    let mut compatible = Vec::new();
-    let model = File::open("/sys/firmware/devicetree/base/compatible")
-        .and_then(|file| file.take(4097).read_to_end(&mut compatible))
-        .is_ok_and(|size| size <= 4096 && compatible.split(|&byte| byte == 0).any(|name| name == b"xiaomi,uke"));
+    let model = crate::board::is_uke_at(std::path::Path::new("/sys/firmware/devicetree/base/compatible"), 4096);
     let read_only = query("/usr/bin/findmnt", &["-nr", "-M", "/mnt/vendor/persist", "-o", "OPTIONS"], 0, 4096)
         .is_some_and(|options| String::from_utf8_lossy(&options).trim_end_matches('\n').split(',').any(|item| item == "ro"));
     let installed = query("/usr/bin/rpm", &["-q", "--whatprovides", "uke-speaker-runtime(gain-readiness-v1)"], 0, 65536).is_some();
