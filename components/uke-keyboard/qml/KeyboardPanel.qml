@@ -456,8 +456,13 @@ Window {
         id: dockBlur
         targetWindow: panel
         nativePanel: panel.nativeBridge
+        // KWin clips blur to the dock's input rectangle. At the fourth
+        // downsample, QSize rounds an extent below 8 to zero (extent / 16).
+        // Keep the one-row input surface while the last pixels slide out.
+        readonly property int minimumExtent: 8
         enabled: panel.blurBackground && !panel.sessionLocked && !panel.floatingOpen
-            && panel.staticOutputName.length === 0 && panel.height > 0
+            && panel.staticOutputName.length === 0 && panel.width >= minimumExtent
+            && panel.height - dockSlide.topInset >= minimumExtent
     }
 
     DockSlide {
