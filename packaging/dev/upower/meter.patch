@@ -1,6 +1,14 @@
 --- a/src/linux/up-device-supply-battery.c
 +++ b/src/linux/up-device-supply-battery.c
-@@ -60,7 +60,8 @@
+@@ -48,6 +48,7 @@
+ struct _UpDeviceSupplyBattery
+ {
+ 	UpDeviceBattery		 parent;
++	GUdevDevice		*change_event;
+ 	gboolean		 has_coldplug_values;
+ 	guint			 supported_charge_types;
+ 	UpDeviceChargeStrategies charge_strategy;
+@@ -60,7 +61,8 @@
  
  static gdouble
  up_device_supply_battery_get_design_voltage (UpDeviceSupplyBattery *self,
@@ -10,7 +18,7 @@
  {
  	gdouble voltage;
  	const gchar *device_type = NULL;
-@@ -81,7 +82,9 @@
+@@ -81,7 +83,9 @@
  
  	/* current voltage, alternate form */
  	voltage = g_udev_device_get_sysfs_attr_as_double_uncached (native, "voltage_now") / 1000000.0;
@@ -21,28 +29,116 @@
  		g_debug ("using present voltage (alternate)");
  		return voltage;
  	}
-@@ -381,6 +384,8 @@
+@@ -372,6 +376,62 @@
+ 	}
+ }
+ 
++/* Consume the borrowed change event on entry to the synchronous refresh.
++ * A nested refresh, poll or later update must always make its own reads. */
++gboolean
++up_device_supply_battery_refresh_event (UpDeviceSupplyBattery *self,
++                                        GUdevDevice           *event)
++{
++	gboolean ret;
++
++	g_object_ref (self);
++	self->change_event = event;
++	ret = up_device_refresh_internal (UP_DEVICE (self), UP_REFRESH_EVENT);
++	self->change_event = NULL;
++	g_object_unref (self);
++	return ret;
++}
++
++/* Each of these sysfs reads can trigger a separate firmware transaction.
++ * Only take pack metadata from a complete change on the same supply.
++ * Presence, live meters, status, temperature and limits stay on sysfs. */
++static gboolean
++qcom_event_pack_info (GUdevDevice *native,
++                      GUdevDevice *event,
++                      UpBatteryInfo *info)
++{
++	const char *path, *full, *design, *cycles;
++	guint64 full_uah, design_uah, count;
++
++	if (!event || !g_udev_device_get_seqnum (event) ||
++	    g_strcmp0 (g_udev_device_get_action (event), "change") != 0 ||
++	    g_strcmp0 (g_udev_device_get_subsystem (event), "power_supply") != 0 ||
++	    g_strcmp0 (g_udev_device_get_name (event), "qcom-battmgr-bat") != 0 ||
++	    g_udev_device_get_property (event, "SYNTH_UUID") != NULL)
++		return FALSE;
++
++	path = g_udev_device_get_sysfs_path (native);
++	if (!path || !*path || g_strcmp0 (path, g_udev_device_get_sysfs_path (event)) != 0 ||
++	    g_strcmp0 (g_udev_device_get_property (event, "POWER_SUPPLY_NAME"), "qcom-battmgr-bat") != 0 ||
++	    g_strcmp0 (g_udev_device_get_property (event, "POWER_SUPPLY_TYPE"), "Battery") != 0 ||
++	    g_strcmp0 (g_udev_device_get_property (event, "POWER_SUPPLY_PRESENT"), "1") != 0)
++		return FALSE;
++
++	full = g_udev_device_get_property (event, "POWER_SUPPLY_CHARGE_FULL");
++	design = g_udev_device_get_property (event, "POWER_SUPPLY_CHARGE_FULL_DESIGN");
++	cycles = g_udev_device_get_property (event, "POWER_SUPPLY_CYCLE_COUNT");
++	if (!full || !design || !cycles ||
++	    !g_ascii_string_to_unsigned (full, 10, 1, G_MAXINT, &full_uah, NULL) ||
++	    !g_ascii_string_to_unsigned (design, 10, 1, G_MAXINT, &design_uah, NULL) ||
++	    !g_ascii_string_to_unsigned (cycles, 10, 0, G_MAXINT, &count, NULL))
++		return FALSE;
++
++	info->charge_cycles = count;
++	info->charge.full = full_uah / 1000000.0;
++	info->charge.design = design_uah / 1000000.0;
++	return TRUE;
++}
++
+ static gboolean
+ up_device_supply_battery_refresh (UpDevice *device,
+ 				  UpRefreshReason reason)
+@@ -379,8 +439,11 @@
+ 	UpDeviceSupplyBattery *self = UP_DEVICE_SUPPLY_BATTERY (device);
+ 	UpDeviceBattery *battery = UP_DEVICE_BATTERY (device);
  	GUdevDevice *native;
++	GUdevDevice *event = g_steal_pointer (&self->change_event);
  	UpBatteryInfo info = { 0 };
  	UpBatteryValues values = { 0 };
-+	gboolean qcom;
++	gboolean qcom, has_energy, has_charge, from_event;
 +	gdouble voltage = 0.0, current = 0.0;
  	const gchar *sys_vendor = NULL;
  	g_autofree gchar *vendor = NULL;
  	g_autofree gchar *model = NULL;
-@@ -412,7 +417,10 @@
+@@ -412,17 +475,27 @@
  	info.model = model;
  	info.serial = serial;
  
 -	info.voltage_design = up_device_supply_battery_get_design_voltage (self, native);
+-	info.charge_cycles = g_udev_device_get_sysfs_attr_as_int_uncached (native, "cycle_count");
 +	/* Each live Qualcomm meter read can require a firmware transaction.
 +	 * Only share successful samples within this refresh. */
 +	qcom = g_strcmp0 (g_udev_device_get_name (native), "qcom-battmgr-bat") == 0;
 +	info.voltage_design = up_device_supply_battery_get_design_voltage (self, native, qcom ? &voltage : NULL);
- 	info.charge_cycles = g_udev_device_get_sysfs_attr_as_int_uncached (native, "cycle_count");
++	has_energy = g_udev_device_has_sysfs_attr (native, "energy_full");
++	has_charge = !has_energy && g_udev_device_has_sysfs_attr (native, "charge_full");
++	from_event = qcom && has_charge && reason == UP_REFRESH_EVENT &&
++		     qcom_event_pack_info (native, event, &info);
++	if (!from_event)
++		info.charge_cycles = g_udev_device_get_sysfs_attr_as_int_uncached (native, "cycle_count");
  
- 	if (g_udev_device_has_sysfs_attr (native, "energy_full")) {
-@@ -484,9 +492,13 @@
+-	if (g_udev_device_has_sysfs_attr (native, "energy_full")) {
++	if (has_energy) {
+ 		info.units = UP_BATTERY_UNIT_ENERGY;
+ 		info.energy.full = g_udev_device_get_sysfs_attr_as_double_uncached (native, "energy_full") / 1000000.0;
+ 		info.energy.design = g_udev_device_get_sysfs_attr_as_double_uncached (native, "energy_full_design") / 1000000.0;
+-	} else if (g_udev_device_has_sysfs_attr (native, "charge_full")) {
++	} else if (has_charge) {
+ 		info.units = UP_BATTERY_UNIT_CHARGE;
+-		info.energy.full = g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_full") / 1000000.0;
+-		info.energy.design = g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_full_design") / 1000000.0;
++		if (!from_event) {
++			info.charge.full = g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_full") / 1000000.0;
++			info.charge.design = g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_full_design") / 1000000.0;
++		}
+ 	} else {
+ 		g_info ("energy_full and charge_full are not found, set energy_full to 0.0");
+ 		info.units = UP_BATTERY_UNIT_ENERGY;
+@@ -484,9 +557,13 @@
  	 */
  	values.units = info.units;
  
@@ -58,7 +154,7 @@
  
  	switch (values.units) {
  	case UP_BATTERY_UNIT_CHARGE:
-@@ -500,7 +512,9 @@
+@@ -500,7 +577,9 @@
  		 * which's reports energy_now of 15.05 Wh while our calculation
  		 * will be ~16.4Wh by multiplying charge with voltage).
  		 */
@@ -69,7 +165,7 @@
  		values.energy.cur = fabs (g_udev_device_get_sysfs_attr_as_double_uncached (native, "charge_now") / 1000000.0);
  		break;
  	case UP_BATTERY_UNIT_ENERGY:
-@@ -535,13 +549,20 @@
+@@ -535,13 +614,20 @@
  	 * found and is a negative value as long as the battery isn't fully charged.*/
  	values.state = up_device_supply_get_state (native);
  
@@ -94,3 +190,46 @@
  		g_autofree gchar *active = NULL;
  
  		if (values.state == UP_DEVICE_STATE_CHARGING)
+--- a/src/linux/up-device-supply-battery.h
++++ b/src/linux/up-device-supply-battery.h
+@@ -20,6 +20,7 @@
+ 
+ #pragma once
+ 
++#include <gudev/gudev.h>
+ #include "up-device-battery.h"
+ 
+ G_BEGIN_DECLS
+@@ -30,4 +31,7 @@
+ 
+ G_DECLARE_FINAL_TYPE (UpDeviceSupplyBattery, up_device_supply_battery, UP, DEVICE_SUPPLY_BATTERY, UpDeviceBattery)
+ 
++gboolean up_device_supply_battery_refresh_event (UpDeviceSupplyBattery *self,
++                                                 GUdevDevice           *event);
++
+ G_END_DECLS
+--- a/src/linux/up-enumerator-udev.c
++++ b/src/linux/up-enumerator-udev.c
+@@ -359,6 +359,8 @@
+ 				power_supply_add_helper (self, action, device, client, obj, device_key);
+ 
+ 		} else {
++			gboolean refreshed;
++
+ 			if (!UP_IS_DEVICE (obj)) {
+ 				g_autoptr(GUdevDevice) d = get_latest_udev_device (self, obj);
+ 				if (d)
+@@ -367,7 +369,12 @@
+ 			}
+ 
+ 			g_debug ("refreshing device for path %s", g_udev_device_get_sysfs_path (device));
+-			if (!up_device_refresh_internal (UP_DEVICE (obj), UP_REFRESH_EVENT))
++			if (UP_IS_DEVICE_SUPPLY_BATTERY (obj) && g_strcmp0 (action, "change") == 0 &&
++			    g_strcmp0 (g_udev_device_get_name (device), "qcom-battmgr-bat") == 0)
++				refreshed = up_device_supply_battery_refresh_event (UP_DEVICE_SUPPLY_BATTERY (obj), device);
++			else
++				refreshed = up_device_refresh_internal (UP_DEVICE (obj), UP_REFRESH_EVENT);
++			if (!refreshed)
+ 				g_debug ("no changes on %s", up_device_get_object_path (UP_DEVICE (obj)));
+ 
+ 		}

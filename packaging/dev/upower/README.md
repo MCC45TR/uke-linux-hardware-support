@@ -54,3 +54,10 @@ readings retain the normal retry. No sample persists into the next refresh.
 The build exercises changing readings, full and absent packs, energy units,
 other battery names, and invalid values. Check meter behavior alongside
 history and supply detection when returning to Fedora.
+
+For a Qualcomm battery change, UPower uses the cycle count and full and
+design capacities carried by that event. All three readings must be
+present and valid for the same charge-based pack. Polls, synthetic events
+and incomplete messages use sysfs. Presence, status, temperature, voltage,
+current and charge limits continue to use live readings. No event data
+is kept for the next refresh.
