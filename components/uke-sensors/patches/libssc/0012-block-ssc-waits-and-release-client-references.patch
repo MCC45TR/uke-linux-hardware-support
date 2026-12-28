@@ -1,0 +1,938 @@
+diff --git a/src/libssc-client.c b/src/libssc-client.c
+index 77da618caa5bfffae0f0cb802af58bfcac45d152..33ea69029b6d504e868660391369f86a06c1aa16 100644
+--- a/src/libssc-client.c
++++ b/src/libssc-client.c
+@@ -35,8 +35,8 @@ typedef struct _SSCClientPrivate {
+ 	QmiClientSsc *qmi_client_ssc;
+ 	QrtrBus *bus;
+ 	guint32 node_id;
+-	guint indication_report_small_id;
+-	guint indication_report_large_id;
++	gulong indication_report_small_id;
++	gulong indication_report_large_id;
+ 	guint sensor_initialized_id;
+ 	guint discovery_requests;
+ 	guint sensor_init_requests;
+@@ -398,61 +398,39 @@ ssc_client_init (SSCClient *self)
+ static void
+ ssc_client_dispose (GObject *object)
+ {
+-	QmiDeviceReleaseClientFlags flags = QMI_DEVICE_RELEASE_CLIENT_FLAGS_NONE;
+-	SSCClientPrivate *priv = NULL;
+-	GError *error = NULL;
++	SSCClientPrivate *priv = ssc_client_get_instance_private (SSC_CLIENT (object));
++	QmiClientSsc *client = g_steal_pointer (&priv->qmi_client_ssc);
++	QmiDevice *device = g_steal_pointer (&priv->device);
++	g_autoptr(GError) error = NULL;
+ 	SyncContext ctx;
+ 
+-	priv = ssc_client_get_instance_private (SSC_CLIENT (object));
+-
+-	if (!priv->qmi_client_ssc) {
+-		g_debug ("No SSC QMI client to release.");
+-		return;
++	/* A partially initialised client can still own a QRTR bus or an open
++	 * device. Detach the indications before entering either nested wait. */
++	if (client) {
++		g_clear_signal_handler (&priv->indication_report_small_id, client);
++		g_clear_signal_handler (&priv->indication_report_large_id, client);
++		ssc_common_init_sync_context (&ctx);
++		qmi_device_release_client (device, QMI_CLIENT (client),
++		                           QMI_DEVICE_RELEASE_CLIENT_FLAGS_RELEASE_CID,
++		                           10, NULL, ssc_common_callback_sync_context, &ctx);
++		ssc_common_wait_sync_context (&ctx);
++		if (!qmi_device_release_client_finish (device, ctx.result, &error))
++			g_warning ("Could not release SSC QMI client: %s", error ? error->message : "unknown error");
++		ssc_common_clear_sync_context (&ctx);
++		g_clear_error (&error);
++		g_object_unref (client);
+ 	}
+-
+-	ssc_common_init_sync_context (&ctx);
+-
+-	/* Release QMI client */
+-	g_debug ("Releasing SSC QMI client");
+-	g_assert_nonnull (priv->qmi_client_ssc);
+-	flags |= QMI_DEVICE_RELEASE_CLIENT_FLAGS_RELEASE_CID;
+-
+-	qmi_device_release_client (priv->device,
+-				   QMI_CLIENT (priv->qmi_client_ssc),
+-				   flags,
+-				   10,
+-				   NULL,
+-				   ssc_common_callback_sync_context,
+-				   &ctx);
+-
+-	ssc_common_wait_sync_context (&ctx);
+-
+-	/* QMI client released, check result */
+-	if (!qmi_device_release_client_finish (priv->device, ctx.result, &error))
+-		g_warning ("Could not release SSC QMI client: %s\n", error->message);
+-
+-	ssc_common_clear_sync_context (&ctx);
+-
+-	g_debug ("Closing SSC QMI client");
+-	ssc_common_init_sync_context (&ctx);
+-	qmi_device_close_async (priv->device,
+-				10,
+-				NULL,
+-				ssc_common_callback_sync_context,
+-				&ctx);
+-
+-	ssc_common_wait_sync_context (&ctx);
+-
+-	if (!qmi_device_close_finish (priv->device, ctx.result, &error))
+-		g_warning ("Could not close SSC QMI client: %s\n", error->message);
+-
+-	g_clear_object (&priv->qmi_client_ssc);
+-	g_clear_object (&priv->device);
++	if (device && qmi_device_is_open (device)) {
++		ssc_common_init_sync_context (&ctx);
++		qmi_device_close_async (device, 10, NULL, ssc_common_callback_sync_context, &ctx);
++		ssc_common_wait_sync_context (&ctx);
++		if (!qmi_device_close_finish (device, ctx.result, &error))
++			g_warning ("Could not close SSC QMI client: %s", error ? error->message : "unknown error");
++		ssc_common_clear_sync_context (&ctx);
++	}
++	g_clear_object (&device);
+ 	g_clear_object (&priv->bus);
+-
+ 	G_OBJECT_CLASS (ssc_client_parent_class)->dispose (object);
+-
+-	ssc_common_clear_sync_context (&ctx);
+ }
+ 
+ static void
+diff --git a/src/libssc-common-private.h b/src/libssc-common-private.h
+index e427c118cead6b9170c3f7e0d93b77176f032160..d6cf56ee25a1341a13ae3ad0852f1dc78a8e66ef 100644
+--- a/src/libssc-common-private.h
++++ b/src/libssc-common-private.h
+@@ -75,6 +75,7 @@
+ typedef struct {
+ 	GMutex mutex;
+ 	GCond condition;
++	GMainContext *context;
+ 	GAsyncResult *result;
+ 	gboolean finished;
+ 	GObject *object;
+diff --git a/src/libssc-common.c b/src/libssc-common.c
+index 3648f47c90e4918a1cf20e0a6355cf04cf4acb09..8f2ae70d656847303eb2d0a3ce97123204978f9d 100644
+--- a/src/libssc-common.c
++++ b/src/libssc-common.c
+@@ -44,6 +44,7 @@ void
+ ssc_common_init_sync_context (SyncContext *ctx) {
+ 	g_mutex_init (&ctx->mutex);
+ 	g_cond_init (&ctx->condition);
++	ctx->context = g_main_context_ref_thread_default ();
+ 	ctx->finished = FALSE;
+ 	ctx->result = NULL;
+ }
+@@ -52,8 +53,18 @@ void
+ ssc_common_wait_sync_context (SyncContext *ctx) {
+ 	g_mutex_lock (&ctx->mutex);
+ 	while (!ctx->finished) {
++		/* GTask delivers on the initiating thread's context. Avoid racing a
++		 * completion between the predicate check and a blocking iteration. */
++		if (!g_main_context_acquire (ctx->context)) {
++			/* Another thread dispatches this context. It may relinquish it
++			 * before completing our task, so periodically retry ownership. */
++			g_cond_wait_until (&ctx->condition, &ctx->mutex,
++			                   g_get_monotonic_time () + 50 * G_TIME_SPAN_MILLISECOND);
++			continue;
++		}
+ 		g_mutex_unlock (&ctx->mutex);
+-		g_main_context_iteration (g_main_context_default (), FALSE);
++		g_main_context_iteration (ctx->context, TRUE);
++		g_main_context_release (ctx->context);
+ 		g_mutex_lock (&ctx->mutex);
+ 	}
+ 	g_mutex_unlock (&ctx->mutex);
+@@ -68,6 +79,8 @@ ssc_common_callback_sync_context (GObject *source, GAsyncResult *result, gpointe
+ 	ctx->result = g_object_ref (result);
+ 	ctx->finished = TRUE;
+ 	g_cond_signal (&ctx->condition);
++	if (!g_main_context_is_owner (ctx->context))
++		g_main_context_wakeup (ctx->context);
+ 	g_mutex_unlock (&ctx->mutex);
+ }
+ 
+@@ -75,5 +88,6 @@ void
+ ssc_common_clear_sync_context (SyncContext *ctx) {
+ 	g_mutex_clear (&ctx->mutex);
+ 	g_cond_clear (&ctx->condition);
++	g_main_context_unref (ctx->context);
+ 	g_object_unref (ctx->result);
+ }
+diff --git a/src/libssc-sensor-accelerometer.c b/src/libssc-sensor-accelerometer.c
+index de22bc43273775ec0420b5d328a37206f77d5996..f7b600587768293647fe63b852da8e47a59b8640 100644
+--- a/src/libssc-sensor-accelerometer.c
++++ b/src/libssc-sensor-accelerometer.c
+@@ -29,7 +29,7 @@ enum {
+ static guint signals[N_SIGNALS];
+ 
+ typedef struct _SSCSensorAccelerometerPrivate {
+-	guint report_id;
++	gulong report_id;
+ } SSCSensorAccelerometerPrivate;
+ 
+ G_DEFINE_TYPE_WITH_CODE (SSCSensorAccelerometer, ssc_sensor_accelerometer, SSC_TYPE_SENSOR,
+@@ -136,7 +136,7 @@ void
+ ssc_sensor_accelerometer_close (SSCSensorAccelerometer *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	GTask *task = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorAccelerometerPrivate *priv = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_accelerometer_parent_class)->close &&
+@@ -150,8 +150,7 @@ ssc_sensor_accelerometer_close (SSCSensorAccelerometer *self, GCancellable *canc
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+ 
+-	if (priv->report_id)
+-		g_signal_handler_disconnect (client, priv->report_id);
++	g_clear_signal_handler (&priv->report_id, client);
+ 
+ 	/* Close sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_accelerometer_parent_class)->close (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)accelerometer_close_ready, task);
+@@ -199,7 +198,7 @@ ssc_sensor_accelerometer_open_finish (SSCSensorAccelerometer *self, GAsyncResult
+ void
+ ssc_sensor_accelerometer_open (SSCSensorAccelerometer *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorAccelerometerPrivate *priv = NULL;
+ 	GTask *task = NULL;
+ 
+@@ -214,10 +213,10 @@ ssc_sensor_accelerometer_open (SSCSensorAccelerometer *self, GCancellable *cance
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	priv->report_id = g_signal_connect (client,
+-					    "report",
+-					    G_CALLBACK (report_received),
+-					    self);
++	if (!priv->report_id)
++		priv->report_id = g_signal_connect_object (client, "report",
++		                                           G_CALLBACK (report_received),
++		                                           self, 0);
+ 
+ 	/* Open sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_accelerometer_parent_class)->open (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)accelerometer_open_ready, task);
+diff --git a/src/libssc-sensor-compass.c b/src/libssc-sensor-compass.c
+index 3b35f3bd317b79c7f3e8bcd66e3e3ab9bd7988b5..ab879812bc7aa0422094d249508cbd2b15970207 100644
+--- a/src/libssc-sensor-compass.c
++++ b/src/libssc-sensor-compass.c
+@@ -29,7 +29,7 @@ enum {
+ static guint signals[N_SIGNALS];
+ 
+ typedef struct _SSCSensorCompassPrivate {
+-	guint report_id;
++	gulong report_id;
+ } SSCSensorCompassPrivate;
+ 
+ G_DEFINE_TYPE_WITH_CODE (SSCSensorCompass, ssc_sensor_compass, SSC_TYPE_SENSOR,
+@@ -163,7 +163,7 @@ void
+ ssc_sensor_compass_close (SSCSensorCompass *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	GTask *task = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorCompassPrivate *priv = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_compass_parent_class)->close &&
+@@ -177,8 +177,7 @@ ssc_sensor_compass_close (SSCSensorCompass *self, GCancellable *cancellable, GAs
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+ 
+-	if (priv->report_id)
+-		g_signal_handler_disconnect (client, priv->report_id);
++	g_clear_signal_handler (&priv->report_id, client);
+ 
+ 	/* Close sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_compass_parent_class)->close (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)compass_close_ready, task);
+@@ -227,7 +226,7 @@ void
+ ssc_sensor_compass_open (SSCSensorCompass *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	SSCSensorCompassPrivate *priv = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	GTask *task = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_compass_parent_class)->open &&
+@@ -241,10 +240,10 @@ ssc_sensor_compass_open (SSCSensorCompass *self, GCancellable *cancellable, GAsy
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	priv->report_id = g_signal_connect (client,
+-			"report",
+-			G_CALLBACK (report_received),
+-			self);
++	if (!priv->report_id)
++		priv->report_id = g_signal_connect_object (client, "report",
++		                                           G_CALLBACK (report_received),
++		                                           self, 0);
+ 
+ 	/* Open sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_compass_parent_class)->open (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)compass_open_ready, task);
+diff --git a/src/libssc-sensor-gyroscope.c b/src/libssc-sensor-gyroscope.c
+index c462eaa283288f551b56d0e4324cbe7ac97d55fc..8b77a2336ede0721cea4cfc2e89bed11393b35bd 100644
+--- a/src/libssc-sensor-gyroscope.c
++++ b/src/libssc-sensor-gyroscope.c
+@@ -29,7 +29,7 @@ enum {
+ static guint signals[N_SIGNALS];
+ 
+ typedef struct _SSCSensorGyroscopePrivate {
+-	guint report_id;
++	gulong report_id;
+ } SSCSensorGyroscopePrivate;
+ 
+ G_DEFINE_TYPE_WITH_CODE (SSCSensorGyroscope, ssc_sensor_gyroscope, SSC_TYPE_SENSOR,
+@@ -131,7 +131,7 @@ void
+ ssc_sensor_gyroscope_close (SSCSensorGyroscope *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	GTask *task = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorGyroscopePrivate *priv = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_gyroscope_parent_class)->close &&
+@@ -145,8 +145,7 @@ ssc_sensor_gyroscope_close (SSCSensorGyroscope *self, GCancellable *cancellable,
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+ 
+-	if (priv->report_id)
+-		g_signal_handler_disconnect (client, priv->report_id);
++	g_clear_signal_handler (&priv->report_id, client);
+ 
+ 	/* Close sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_gyroscope_parent_class)->close (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)gyroscope_close_ready, task);
+@@ -194,7 +193,7 @@ ssc_sensor_gyroscope_open_finish (SSCSensorGyroscope *self, GAsyncResult *result
+ void
+ ssc_sensor_gyroscope_open (SSCSensorGyroscope *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorGyroscopePrivate *priv = NULL;
+ 	GTask *task = NULL;
+ 
+@@ -209,10 +208,10 @@ ssc_sensor_gyroscope_open (SSCSensorGyroscope *self, GCancellable *cancellable,
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	priv->report_id = g_signal_connect (client,
+-					    "report",
+-					    G_CALLBACK (report_received),
+-					    self);
++	if (!priv->report_id)
++		priv->report_id = g_signal_connect_object (client, "report",
++		                                           G_CALLBACK (report_received),
++		                                           self, 0);
+ 
+ 	/* Open sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_gyroscope_parent_class)->open (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)gyroscope_open_ready, task);
+diff --git a/src/libssc-sensor-light.c b/src/libssc-sensor-light.c
+index cdcf1a535647d869c28cfc3a286c661882af99b9..f65ec220f09d8a450681a01e4a374e59beb16662 100644
+--- a/src/libssc-sensor-light.c
++++ b/src/libssc-sensor-light.c
+@@ -30,7 +30,7 @@ enum {
+ static guint signals[N_SIGNALS];
+ 
+ typedef struct _SSCSensorLightPrivate {
+-	guint report_id;
++	gulong report_id;
+ } SSCSensorLightPrivate;
+ 
+ G_DEFINE_TYPE_WITH_CODE (SSCSensorLight, ssc_sensor_light, SSC_TYPE_SENSOR,
+@@ -127,7 +127,7 @@ void
+ ssc_sensor_light_close (SSCSensorLight *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	GTask *task = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorLightPrivate *priv = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_light_parent_class)->close &&
+@@ -141,8 +141,7 @@ ssc_sensor_light_close (SSCSensorLight *self, GCancellable *cancellable, GAsyncR
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+ 
+-	if (priv->report_id)
+-		g_signal_handler_disconnect (client, priv->report_id);
++	g_clear_signal_handler (&priv->report_id, client);
+ 
+ 	/* Close sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_light_parent_class)->close (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)light_close_ready, task);
+@@ -193,7 +192,7 @@ void
+ ssc_sensor_light_open (SSCSensorLight *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	SSCSensorLightPrivate *priv = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	GTask *task = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_light_parent_class)->open &&
+@@ -207,10 +206,10 @@ ssc_sensor_light_open (SSCSensorLight *self, GCancellable *cancellable, GAsyncRe
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	priv->report_id = g_signal_connect (client,
+-					    "report",
+-					    G_CALLBACK (report_received),
+-					    self);
++	if (!priv->report_id)
++		priv->report_id = g_signal_connect_object (client, "report",
++		                                           G_CALLBACK (report_received),
++		                                           self, 0);
+ 
+ 	/* Open sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_light_parent_class)->open (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)light_open_ready, task);
+diff --git a/src/libssc-sensor-magnetometer.c b/src/libssc-sensor-magnetometer.c
+index 7a8a9191295a866ebaa7fa1c73501cddf8b6ff21..b4ae52a012b8719961d964e19ce05f3bd56b8d11 100644
+--- a/src/libssc-sensor-magnetometer.c
++++ b/src/libssc-sensor-magnetometer.c
+@@ -29,7 +29,7 @@ enum {
+ static guint signals[N_SIGNALS];
+ 
+ typedef struct _SSCSensorMagnetometerPrivate {
+-	guint report_id;
++	gulong report_id;
+ } SSCSensorMagnetometerPrivate;
+ 
+ G_DEFINE_TYPE_WITH_CODE (SSCSensorMagnetometer, ssc_sensor_magnetometer, SSC_TYPE_SENSOR,
+@@ -131,7 +131,7 @@ void
+ ssc_sensor_magnetometer_close (SSCSensorMagnetometer *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	GTask *task = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorMagnetometerPrivate *priv = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_magnetometer_parent_class)->close &&
+@@ -145,8 +145,7 @@ ssc_sensor_magnetometer_close (SSCSensorMagnetometer *self, GCancellable *cancel
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+ 
+-	if (priv->report_id)
+-		g_signal_handler_disconnect (client, priv->report_id);
++	g_clear_signal_handler (&priv->report_id, client);
+ 
+ 	/* Close sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_magnetometer_parent_class)->close (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)magnetometer_close_ready, task);
+@@ -195,7 +194,7 @@ void
+ ssc_sensor_magnetometer_open (SSCSensorMagnetometer *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	SSCSensorMagnetometerPrivate *priv = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	GTask *task = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_magnetometer_parent_class)->open &&
+@@ -209,10 +208,10 @@ ssc_sensor_magnetometer_open (SSCSensorMagnetometer *self, GCancellable *cancell
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	priv->report_id = g_signal_connect (client,
+-			"report",
+-			G_CALLBACK (report_received),
+-			self);
++	if (!priv->report_id)
++		priv->report_id = g_signal_connect_object (client, "report",
++		                                           G_CALLBACK (report_received),
++		                                           self, 0);
+ 
+ 	/* Open sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_magnetometer_parent_class)->open (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)magnetometer_open_ready, task);
+diff --git a/src/libssc-sensor-proximity.c b/src/libssc-sensor-proximity.c
+index f6abd617ec7d2a0b5c47a9078f644deaa470e757..60fdec5cd4b5cb594c66f0ea9509eca2dec6fcf6 100644
+--- a/src/libssc-sensor-proximity.c
++++ b/src/libssc-sensor-proximity.c
+@@ -34,7 +34,7 @@ enum {
+ static guint signals[N_SIGNALS];
+ 
+ typedef struct _SSCSensorProximityPrivate {
+-	guint report_id;
++	gulong report_id;
+ 	gboolean near;
+ 	gboolean reported_once;
+ } SSCSensorProximityPrivate;
+@@ -178,7 +178,7 @@ void
+ ssc_sensor_proximity_close (SSCSensorProximity *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+ 	GTask *task = NULL;
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorProximityPrivate *priv = NULL;
+ 
+ 	g_assert (SSC_SENSOR_CLASS (ssc_sensor_proximity_parent_class)->close &&
+@@ -191,8 +191,7 @@ ssc_sensor_proximity_close (SSCSensorProximity *self, GCancellable *cancellable,
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	if (priv->report_id)
+-		g_signal_handler_disconnect (client, priv->report_id);
++	g_clear_signal_handler (&priv->report_id, client);
+ 
+ 	/* Close sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_proximity_parent_class)->close (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)proximity_close_ready, task);
+@@ -240,7 +239,7 @@ ssc_sensor_proximity_open_finish (SSCSensorProximity *self, GAsyncResult *result
+ void
+ ssc_sensor_proximity_open (SSCSensorProximity *self, GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data)
+ {
+-	SSCClient *client = NULL;
++	g_autoptr(SSCClient) client = NULL;
+ 	SSCSensorProximityPrivate *priv = NULL;
+ 	GTask *task = NULL;
+ 
+@@ -256,10 +255,10 @@ ssc_sensor_proximity_open (SSCSensorProximity *self, GCancellable *cancellable,
+ 	g_object_get (SSC_SENSOR (self),
+ 		      SSC_SENSOR_CLIENT, &client,
+ 		      NULL);
+-	priv->report_id = g_signal_connect (client,
+-					    "report",
+-					    G_CALLBACK (report_received),
+-					    self);
++	if (!priv->report_id)
++		priv->report_id = g_signal_connect_object (client, "report",
++		                                           G_CALLBACK (report_received),
++		                                           self, 0);
+ 
+ 	/* Open sensor */
+ 	SSC_SENSOR_CLASS (ssc_sensor_proximity_parent_class)->open (SSC_SENSOR (self), cancellable, (GAsyncReadyCallback)proximity_open_ready, task);
+diff --git a/src/libssc-sensor.c b/src/libssc-sensor.c
+index 0d28d7eb5ed32b50b18e673e9d6945bfd2221798..c59505a58a17c431539b94cbbd9a556d8d71e2aa 100644
+--- a/src/libssc-sensor.c
++++ b/src/libssc-sensor.c
+@@ -797,16 +797,11 @@ sensor_dispose (GObject *object)
+ 	SSCSensor *self = SSC_SENSOR (object);
+ 	SSCSensorPrivate *priv = ssc_sensor_get_instance_private (self);
+ 
+-	if (priv->name)
+-		g_free (priv->name);
+-
+-	if (priv->vendor)
+-		g_free (priv->vendor);
+-
+-	if (priv->data_type)
+-		g_free (priv->data_type);
+-
++	g_clear_pointer (&priv->name, g_free);
++	g_clear_pointer (&priv->vendor, g_free);
++	g_clear_pointer (&priv->data_type, g_free);
+ 	g_clear_object (&priv->client);
++	G_OBJECT_CLASS (ssc_sensor_parent_class)->dispose (object);
+ }
+ 
+ static void
+diff --git a/tests/uke-client-refs.c b/tests/uke-client-refs.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..03f91ef5bf285f7bf85b9b126646c16e17ff16d6
+--- /dev/null
++++ b/tests/uke-client-refs.c
+@@ -0,0 +1,76 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++/* Run the real libssc subclasses and substitute only the parent transport. */
++#include <gio/gio.h>
++#include "libssc-sensor-accelerometer.h"
++#include "libssc-sensor-compass.h"
++#include "libssc-sensor-gyroscope.h"
++#include "libssc-sensor-light.h"
++#include "libssc-sensor-magnetometer.h"
++#include "libssc-sensor-proximity.h"
++
++static void
++complete (SSCSensor *self, GCancellable *c, GAsyncReadyCallback cb, gpointer data)
++{
++	g_autoptr(GTask) task = g_task_new (self, c, cb, data);
++	g_task_return_boolean (task, TRUE);
++}
++
++typedef gboolean (*Call) (gpointer, GError **);
++
++#define ADAPTERS(name) \
++static gboolean start_##name (gpointer s, GError **error) \
++{ return ssc_sensor_##name##_open_sync (s, NULL, error); } \
++static gboolean stop_##name (gpointer s, GError **error) \
++{ return ssc_sensor_##name##_close_sync (s, NULL, error); }
++
++ADAPTERS (accelerometer)
++ADAPTERS (compass)
++ADAPTERS (gyroscope)
++ADAPTERS (light)
++ADAPTERS (magnetometer)
++ADAPTERS (proximity)
++
++int
++main (void)
++{
++	SSCSensorClass *base = g_type_class_ref (SSC_TYPE_SENSOR);
++	GParamSpec *prop = g_object_class_find_property (G_OBJECT_CLASS (base), SSC_SENSOR_CLIENT);
++	GType client_type = G_PARAM_SPEC_VALUE_TYPE (prop);
++	unsigned int leaks = 0;
++#define DRIVER(name) { ssc_sensor_##name##_get_type (), start_##name, stop_##name }
++	const struct { GType type; Call start, stop; } drivers[] = {
++		DRIVER (accelerometer), DRIVER (compass), DRIVER (gyroscope),
++		DRIVER (light), DRIVER (magnetometer), DRIVER (proximity),
++	};
++
++	base->open = complete;
++	base->close = complete;
++	for (guint i = 0; i < G_N_ELEMENTS (drivers); i++) {
++		GObject *client = g_object_new (client_type, NULL);
++		GObject *sensor = g_object_new (drivers[i].type, SSC_SENSOR_CLIENT, client, NULL);
++		GError *error = NULL;
++		guint id = g_signal_lookup ("report", client_type);
++		g_assert_cmpuint (id, !=, 0);
++		g_object_add_weak_pointer (client, (gpointer *) &client);
++		g_object_add_weak_pointer (sensor, (gpointer *) &sensor);
++		for (int n = 0; n < 10; n++) {
++			g_assert_true (drivers[i].start (sensor, &error));
++			g_assert_no_error (error);
++			g_assert_true (g_signal_has_handler_pending (client, id, 0, TRUE));
++			g_assert_true (drivers[i].stop (sensor, &error));
++			g_assert_no_error (error);
++			g_assert_false (g_signal_has_handler_pending (client, id, 0, TRUE));
++		}
++		g_object_unref (sensor);
++		g_assert_null (sensor);
++		g_object_unref (client);
++		if (client) {
++			g_printerr ("%s retained a client\n", g_type_name (drivers[i].type));
++			leaks++;
++			g_object_remove_weak_pointer (client, (gpointer *) &client);
++		}
++	}
++	g_type_class_unref (base);
++	g_print ("Sensor client lifecycle 60 cycles, %u clients retained\n", leaks);
++	return leaks != 0;
++}
+diff --git a/tests/uke-dispose.c b/tests/uke-dispose.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf08dcb4bba908553802c156995a7c76a09bd91b
+--- /dev/null
++++ b/tests/uke-dispose.c
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++/* Exercise SSC disposal without a QRTR connection, using real GLib objects. */
++#include "libssc-client-private.h"
++
++static gboolean opened, release_error, close_error;
++static guint closes, releases;
++static GObject *transport, *node, *indications;
++
++static void
++complete_transport (QmiDevice *device, gboolean release, GAsyncReadyCallback cb, gpointer data)
++{
++	g_autoptr(GTask) task = g_task_new (G_OBJECT (device), NULL, cb, data);
++	g_assert_true (G_OBJECT (device) == transport);
++	if (release) {
++		g_assert_cmpuint (closes, ==, 0);
++		g_assert_false (g_signal_has_handler_pending (indications,
++		                g_signal_lookup ("notify", G_TYPE_OBJECT), 0, TRUE));
++		releases++;
++	} else {
++		g_assert_true (opened);
++		closes++;
++	}
++	if (release ? release_error : close_error)
++		g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_FAILED, "Test failure");
++	else
++		g_task_return_boolean (task, TRUE);
++}
++
++#define qmi_device_release_client(dev, client, flags, timeout, cancel, cb, data) \
++	complete_transport (dev, TRUE, cb, data)
++#define qmi_device_close_async(dev, timeout, cancel, cb, data) \
++	complete_transport (dev, FALSE, cb, data)
++#define qmi_device_release_client_finish(dev, result, error) g_task_propagate_boolean (G_TASK (result), error)
++#define qmi_device_close_finish(dev, result, error) g_task_propagate_boolean (G_TASK (result), error)
++#define qmi_device_is_open(dev) opened
++#include "libssc-client.c"
++
++static gpointer
++tracked (GObject **weak)
++{
++	*weak = g_object_new (G_TYPE_OBJECT, NULL);
++	g_object_add_weak_pointer (*weak, (gpointer *) weak);
++	return *weak;
++}
++
++static void
++unexpected (GObject *object, GParamSpec *property, gpointer data)
++{
++	g_assert_not_reached ();
++}
++
++static void
++exercise (guint stage, guint errors)
++{
++	SSCClient *client = g_object_new (SSC_TYPE_CLIENT, NULL);
++	SSCClientPrivate *priv = ssc_client_get_instance_private (client);
++	gboolean acquired = stage == 4;
++
++	opened = stage >= 3;
++	close_error = errors & 1;
++	release_error = errors & 2;
++	closes = 0;
++	releases = 0;
++	if (stage >= 1)
++		priv->bus = tracked (&node);
++	if (stage >= 2)
++		priv->device = tracked (&transport);
++	if (acquired) {
++		priv->qmi_client_ssc = tracked (&indications);
++		priv->indication_report_small_id = g_signal_connect (indications, "notify", G_CALLBACK (unexpected), NULL);
++		priv->indication_report_large_id = g_signal_connect (indications, "notify", G_CALLBACK (unexpected), NULL);
++	}
++	if (release_error && acquired)
++		g_test_expect_message (NULL, G_LOG_LEVEL_WARNING, "*release SSC QMI client*Test failure*");
++	if (close_error && opened)
++		g_test_expect_message (NULL, G_LOG_LEVEL_WARNING, "*close SSC QMI client*Test failure*");
++	g_object_run_dispose (G_OBJECT (client));
++	g_object_run_dispose (G_OBJECT (client));
++	g_object_unref (client);
++	g_test_assert_expected_messages ();
++	g_assert_cmpuint (releases, ==, acquired);
++	g_assert_cmpuint (closes, ==, opened);
++	g_assert_null (node);
++	g_assert_null (transport);
++	g_assert_null (indications);
++}
++
++int
++main (int argc, char **argv)
++{
++	g_test_init (&argc, &argv, NULL);
++	for (guint stage = 0; stage < 5; stage++)
++		for (guint errors = 0; errors < (stage == 4 ? 4 : stage == 3 ? 2 : 1); errors++)
++			exercise (stage, errors);
++	g_print ("SSC client teardown passed for nine device states and repeated disposal\n");
++	return 0;
++}
+diff --git a/tests/uke-retained.sh b/tests/uke-retained.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..3360cb66e383c83b99fe1fd14a1a0a311941f8f9
+--- /dev/null
++++ b/tests/uke-retained.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Run the retained SSC regressions on the library built for the proxy.
++set -euo pipefail
++original=$(realpath "$1")
++inputs="$original/uke-libssc-0.4.4/inputs/libssc"
++export LD_LIBRARY_PATH="$PWD/build/src${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
++export G_DEBUG=fatal-criticals
++ulimit -c 0
++cxx=(-std=c++20 -UNDEBUG -Wall -Wextra -Werror)
++read -ra gio <<< "$(pkg-config --cflags --libs gio-2.0)"
++read -ra protobuf <<< "$(pkg-config --cflags --libs libprotobuf-c)"
++read -ra proto_cflags <<< "$(pkg-config --cflags libprotobuf-c)"
++read -ra glib <<< "$(pkg-config --cflags --libs glib-2.0)"
++for sanitize in 0 1; do
++    extra=()
++    if [[ $sanitize == 1 ]]; then
++        extra=(-O1 -g "-fsanitize=address,undefined" -fno-sanitize-recover=all -fno-omit-frame-pointer)
++    fi
++    SANITIZE=$sanitize bash "$original/libssc-measurement-lifetime.sh" src \
++        "$original/libssc-measurement-lifetime-seam.c" "$original/libssc-measurement-lifetime.cpp"
++    SANITIZE=$sanitize bash "$original/libssc-request-lifetime.sh" src/libssc-sensor.c \
++        "$original/libssc-request-lifetime-seam.c" "$original/libssc-request-lifetime.cpp"
++    SANITIZE=$sanitize bash "$original/libssc-proximity-values.sh" src/libssc-sensor-proximity.c
++    g++ "${cxx[@]}" "${extra[@]}" -Isrc "$original/libssc-sample-rate-property.cpp" \
++        "${gio[@]}" -Lbuild/src -lssc -o build/sample-rate-test
++    ./build/sample-rate-test
++    SANITIZE=$sanitize bash tests/uke-waits.sh build
++done
++gcc -Wall -Wextra -Werror -Ibuild/data "${proto_cflags[@]}" \
++    -c build/data/ssc-sensor-proximity.pb-c.c -o build/proximity.o
++g++ "${cxx[@]}" -Ibuild/data "$inputs/libssc-proximity-empty.cpp" \
++    build/proximity.o "${protobuf[@]}" -o build/empty-test
++./build/empty-test
++bash "$inputs/libssc-mount-matrix.sh" src/libssc-sensor.c
++g++ "${cxx[@]}" -Isrc "$inputs/libssc-light-constructor.cpp" \
++    "${gio[@]}" -Lbuild/src -lssc -o build/light-test
++./build/light-test
++g++ "${cxx[@]}" -pthread -Isrc "$inputs/libssc-proximity-context.cpp" \
++    "${glib[@]}" -o build/proximity-test
++./build/proximity-test
++echo "All retained SSC library checks passed"
+diff --git a/tests/uke-sync.c b/tests/uke-sync.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..27d6d23adc226ca16b62f08bc32fb681010ef4c8
+--- /dev/null
++++ b/tests/uke-sync.c
+@@ -0,0 +1,140 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++/* Verify the wait strategy without a transport or a CPU timing threshold. */
++#include <gio/gio.h>
++#include "libssc-common-private.h"
++
++static guint waits;
++
++static gboolean
++observe_iteration (GMainContext *context, gboolean block)
++{
++	g_assert_true (block);
++	g_assert_true (g_main_context_is_owner (context));
++	waits++;
++	return g_main_context_iteration (context, block);
++}
++
++#define g_main_context_iteration observe_iteration
++#include "libssc-common.c"
++#undef g_main_context_iteration
++
++static gboolean
++finish (gpointer data)
++{
++	g_task_return_boolean (G_TASK (data), TRUE);
++	return G_SOURCE_REMOVE;
++}
++
++static void
++check (SyncContext *sync)
++{
++	ssc_common_wait_sync_context (sync);
++	g_assert_true (sync->finished);
++	g_assert_true (g_task_propagate_boolean (G_TASK (sync->result), NULL));
++	ssc_common_clear_sync_context (sync);
++}
++
++static void
++scheduled (GMainContext *context)
++{
++	SyncContext sync;
++	g_autoptr(GTask) task = NULL;
++	g_autoptr(GSource) source = g_timeout_source_new (3);
++
++	ssc_common_init_sync_context (&sync);
++	task = g_task_new (NULL, NULL, ssc_common_callback_sync_context, &sync);
++	g_source_set_callback (source, finish, task, NULL);
++	g_source_attach (source, context);
++	check (&sync);
++}
++
++static gboolean
++nested (gpointer data)
++{
++	scheduled (NULL);
++	return finish (data);
++}
++
++static void
++reentrant (void)
++{
++	SyncContext sync;
++	g_autoptr(GTask) task = NULL;
++
++	ssc_common_init_sync_context (&sync);
++	task = g_task_new (NULL, NULL, ssc_common_callback_sync_context, &sync);
++	g_idle_add (nested, task);
++	check (&sync);
++}
++
++typedef struct {
++	SyncContext sync;
++	GAsyncQueue *ready;
++	gboolean own;
++	gboolean relinquish;
++} Fixture;
++
++static gpointer
++deliver (gpointer data)
++{
++	Fixture *fixture = data;
++	GMainContext *context = g_main_context_default ();
++	g_autoptr(GTask) task = g_task_new (NULL, NULL, NULL, NULL);
++
++	if (fixture->own)
++		g_assert_true (g_main_context_acquire (context));
++	g_async_queue_push (fixture->ready, fixture);
++	g_usleep (3000);
++	if (!fixture->relinquish) {
++		g_task_return_boolean (task, TRUE);
++		ssc_common_callback_sync_context (NULL, G_ASYNC_RESULT (task), &fixture->sync);
++	}
++	if (fixture->own)
++		g_main_context_release (context);
++	return NULL;
++}
++
++static void
++worker (gboolean own, gboolean relinquish)
++{
++	Fixture fixture = { .own = own, .relinquish = relinquish };
++	g_autoptr(GTask) task = NULL;
++	GThread *thread;
++
++	fixture.ready = g_async_queue_new ();
++	ssc_common_init_sync_context (&fixture.sync);
++	thread = g_thread_new ("ssc-test", deliver, &fixture);
++	g_assert_true (g_async_queue_pop (fixture.ready) == &fixture);
++	if (relinquish) {
++		task = g_task_new (NULL, NULL, ssc_common_callback_sync_context, &fixture.sync);
++		g_idle_add (finish, task);
++	}
++	check (&fixture.sync);
++	g_thread_join (thread);
++	g_async_queue_unref (fixture.ready);
++}
++
++int
++main (void)
++{
++	g_autoptr(GMainContext) private = g_main_context_new ();
++	g_autoptr(GTask) task = g_task_new (NULL, NULL, NULL, NULL);
++	SyncContext sync;
++
++	ssc_common_init_sync_context (&sync);
++	g_task_return_boolean (task, TRUE);
++	ssc_common_callback_sync_context (NULL, G_ASYNC_RESULT (task), &sync);
++	check (&sync);
++	g_assert_cmpuint (waits, ==, 0);
++	scheduled (NULL);
++	g_main_context_push_thread_default (private);
++	scheduled (private);
++	g_main_context_pop_thread_default (private);
++	reentrant ();
++	worker (FALSE, FALSE);
++	worker (TRUE, FALSE);
++	worker (TRUE, TRUE);
++	g_assert_cmpuint (waits, >, 0);
++	g_print ("SSC blocking waits passed for immediate, default, private, nested and three worker completions\n");
++	return 0;
++}
+diff --git a/tests/uke-waits.sh b/tests/uke-waits.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..91c59abb06a9c8d13f7bbd1ecb86b8d5239b16ae
+--- /dev/null
++++ b/tests/uke-waits.sh
+@@ -0,0 +1,27 @@
++#!/usr/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++set -euo pipefail
++build=$1
++ulimit -c 0
++read -ra flags <<< "$(pkg-config --cflags --libs qmi-glib gio-2.0 libprotobuf-c)"
++extra=()
++if [[ ${SANITIZE:-0} == 1 ]]; then
++    extra+=("-fsanitize=address,undefined" -fno-sanitize-recover=all -fno-omit-frame-pointer)
++fi
++for test in sync client-refs dispose; do
++    deps=()
++    if [[ $test == client-refs ]]; then
++        deps=(-L"$build/src" -lssc)
++    elif [[ $test == dispose ]]; then
++        objects=("$build"/src/libssc.so*.p)
++        [[ ${#objects[@]} == 1 && -d ${objects[0]} ]]
++        for obj in "${objects[0]}"/*.o; do
++            [[ $obj == */libssc-client.c.o ]] || deps+=("$obj")
++        done
++    fi
++    gcc -std=gnu11 -O2 -UNDEBUG -Wall -Werror -Wformat=2 -Wno-cast-function-type \
++        "${extra[@]}" -Isrc -I"$build/data" "tests/uke-$test.c" "${deps[@]}" \
++        "${flags[@]}" -lm -o "$build/uke-$test"
++    LD_LIBRARY_PATH="$build/src${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
++        G_DEBUG=fatal-warnings timeout -k 2 20 "$build/uke-$test"
++done

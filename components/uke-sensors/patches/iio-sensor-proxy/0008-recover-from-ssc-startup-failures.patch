@@ -1,0 +1,1297 @@
+diff --git a/src/drivers.h b/src/drivers.h
+index 5e0347c6b603287156f84228e46b29bd752332fb..588c06ce28b313140a6af001d226e59e3b110c0d 100644
+--- a/src/drivers.h
++++ b/src/drivers.h
+@@ -61,9 +61,24 @@ typedef struct {
+ 	void           (*set_polling) (SensorDevice       *device,
+ 				       gboolean            state);
+ 	void           (*close)       (SensorDevice       *device);
++	/* SSC can report a synchronous start failure and dispatch callbacks
++	 * inside its wait. Other drivers retain their existing contract. */
++	gboolean       (*try_set_polling) (SensorDevice   *device,
++	                                   gboolean        state);
+ } SensorDriver;
+ 
++typedef struct {
++	gboolean received;
++	union {
++		AccelReadings accel;
++		LightReadings light;
++		CompassReadings compass;
++		ProximityReadings proximity;
++	} value;
++} PollTransition;
++
+ struct SensorDevice {
++	PollTransition      *transition;
+ 	SensorDriver        *drv;
+ 	gpointer             priv;
+ 	char                *name;
+@@ -114,26 +129,28 @@ driver_open (SensorDriver       *driver,
+ 	sensor_device = driver->open (device);
+ 	if (!sensor_device)
+ 		return NULL;
++	sensor_device->transition = NULL;
+ 	sensor_device->drv = driver;
+ 	sensor_device->callback_func = callback_func;
+ 	sensor_device->user_data = user_data;
+ 	return sensor_device;
+ }
+ 
+-static inline void
++static inline gboolean
+ driver_set_polling (SensorDevice *sensor_device,
+-		    gboolean      state)
++                    gboolean      state)
+ {
+ 	SensorDriver *driver;
+ 
+-	g_return_if_fail (sensor_device);
++	g_return_val_if_fail (sensor_device, FALSE);
+ 	driver = sensor_device->drv;
+-	g_return_if_fail (driver);
+-
+-	if (!driver->set_polling)
+-		return;
++	g_return_val_if_fail (driver, FALSE);
+ 
+-	driver->set_polling (sensor_device, state);
++	if (driver->try_set_polling)
++		return driver->try_set_polling (sensor_device, state);
++	if (driver->set_polling)
++		driver->set_polling (sensor_device, state);
++	return TRUE;
+ }
+ 
+ static inline void
+diff --git a/src/drv-input-accel.c b/src/drv-input-accel.c
+index a6eab9f4b6b7146259b375a2d3ac8d30e6c60b81..3ce8098988414a3ae9f223b1178932b21e4cb829 100644
+--- a/src/drv-input-accel.c
++++ b/src/drv-input-accel.c
+@@ -81,9 +81,8 @@ get_sibling_with_subsystem (GUdevDevice *device,
+ static gboolean
+ is_part_of_joypad (GUdevDevice *device)
+ {
+-	g_autoptr(GUdevDevice) sibling;
++	g_autoptr(GUdevDevice) sibling = get_sibling_with_subsystem (device, "input");
+ 
+-	sibling = get_sibling_with_subsystem (device, "input");
+ 	if (!sibling)
+ 		return FALSE;
+ 	return g_udev_device_get_property_as_boolean (sibling, "ID_INPUT_JOYSTICK");
+diff --git a/src/drv-ssc-accel.c b/src/drv-ssc-accel.c
+index 41306573d1a3f890c097b096c0f29cb7f8a9e1b6..5c25fdf867838dc0fb4e9c7608768f21be0cb9b9 100644
+--- a/src/drv-ssc-accel.c
++++ b/src/drv-ssc-accel.c
+@@ -68,27 +68,31 @@ measurement_cb (SSCSensorAccelerometer *sensor, gfloat accel_x, gfloat accel_y,
+ 	readings.accel_z = tmp.z;
+ 	copy_accel_scale (&readings.scale, drv_data->scale);
+ 
+-	sensor_device->callback_func (sensor_device, (gpointer) &readings, sensor_device->user_data);
++	if (sensor_device->transition) {
++		sensor_device->transition->value.accel = readings;
++		sensor_device->transition->received = TRUE;
++		return;
++	}
++	sensor_device->callback_func (sensor_device, &readings, sensor_device->user_data);
+ }
+ 
+ static SensorDevice *
+ ssc_accelerometer_open (GUdevDevice *device)
+ {
+ 	g_autoptr(GError) error = NULL;
++	g_autoptr(SSCSensorAccelerometer) sensor = NULL;
+ 	SensorDevice *sensor_device;
+ 	DrvData *drv_data;
+ 
++	sensor = ssc_sensor_accelerometer_new_sync (NULL, &error);
++	if (!sensor) {
++		g_warning ("Creating SSC accelerometer sensor failed: %s", error ? error->message : "unknown error");
++		return NULL;
++	}
+ 	sensor_device = g_new0 (SensorDevice, 1);
+-	sensor_device->priv = g_new0 (DrvData, 1);
+-
+-	drv_data = (DrvData *) sensor_device->priv;
+-	drv_data->sensor = ssc_sensor_accelerometer_new_sync (NULL, &error);
+-	if (!drv_data->sensor)
+-		g_warning ("Creating SSC accelerometer sensor failed: %s", error->message);
+-	else
+-		g_object_get (drv_data->sensor,
+-		              SSC_SENSOR_NAME, &sensor_device->name,
+-		              NULL);
++	sensor_device->priv = drv_data = g_new0 (DrvData, 1);
++	drv_data->sensor = g_steal_pointer (&sensor);
++	g_object_get (drv_data->sensor, SSC_SENSOR_NAME, &sensor_device->name, NULL);
+ 
+ 	/* Setup accel attributes */
+ 	drv_data->mount_matrix = setup_mount_matrix (device);
+@@ -98,14 +102,14 @@ ssc_accelerometer_open (GUdevDevice *device)
+ 	return sensor_device;
+ }
+ 
+-static void
++static gboolean
+ ssc_accelerometer_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 	g_autoptr(GError) error = NULL;
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+@@ -114,20 +118,26 @@ ssc_accelerometer_set_polling (SensorDevice *sensor_device, gboolean state)
+ 							     sensor_device);
+ 		/* Enable sensor */
+ 		if (!ssc_sensor_accelerometer_open_sync (drv_data->sensor, NULL, &error)) {
+-			g_warning ("Opening SSC accelerometer sensor failed: %s", error->message);
+-			return;
++			g_warning ("Opening SSC accelerometer sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++			/* libssc attaches the report handler before sending the request. */
++			ssc_sensor_accelerometer_close_sync (drv_data->sensor, NULL, NULL);
++			return FALSE;
+ 		}
+ 	} else {
+ 		if (!drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 
+ 		/* Disable sensor */
+-		if (!ssc_sensor_accelerometer_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC accelerometer sensor failed: %s", error->message);
++		if (!ssc_sensor_accelerometer_close_sync (drv_data->sensor, NULL, &error)) {
++			g_warning ("Closing SSC accelerometer sensor failed: %s", error ? error->message : "unknown error");
++			return FALSE;
++		}
+ 	}
++	return TRUE;
+ }
+ 
+ static void
+@@ -148,6 +158,6 @@ SensorDriver ssc_accel = {
+ 
+ 	.discover = ssc_accelerometer_discover,
+ 	.open = ssc_accelerometer_open,
+-	.set_polling = ssc_accelerometer_set_polling,
++	.try_set_polling = ssc_accelerometer_set_polling,
+ 	.close = ssc_accelerometer_close,
+ };
+diff --git a/src/drv-ssc-compass.c b/src/drv-ssc-compass.c
+index 3b1a5c1ea018045adfcb73bf78207fa5ae2041bb..d6a9f9cb0d762cc9baa5124173915aa96f3d682a 100644
+--- a/src/drv-ssc-compass.c
++++ b/src/drv-ssc-compass.c
+@@ -52,33 +52,36 @@ measurement_cb (SSCSensorCompass *sensor, gfloat azimuth, gpointer user_data)
+ 
+ 	readings.heading = azimuth;
+ 
+-	sensor_device->callback_func (sensor_device, (gpointer) &readings, sensor_device->user_data);
++	if (sensor_device->transition) {
++		sensor_device->transition->value.compass = readings;
++		sensor_device->transition->received = TRUE;
++		return;
++	}
++	sensor_device->callback_func (sensor_device, &readings, sensor_device->user_data);
+ }
+ 
+ static SensorDevice *
+ ssc_compass_open (GUdevDevice *device)
+ {
+ 	g_autoptr(GError) error = NULL;
++	g_autoptr(SSCSensorCompass) sensor = NULL;
+ 	SensorDevice *sensor_device;
+ 	DrvData *drv_data;
+ 
+-	sensor_device = g_new0 (SensorDevice, 1);
+-	sensor_device->priv = g_new0 (DrvData, 1);
+-
+-	drv_data = (DrvData *) sensor_device->priv;
+-	drv_data->sensor = ssc_sensor_compass_new_sync (NULL, &error);
+-	if (!drv_data->sensor)
+-		g_warning ("Creating SSC compass sensor failed: %s", error->message);
+-	else {
+-	  g_object_get (drv_data->sensor,
+-			SSC_SENSOR_NAME, &sensor_device->name,
+-			NULL);
++	sensor = ssc_sensor_compass_new_sync (NULL, &error);
++	if (!sensor) {
++		g_warning ("Creating SSC compass sensor failed: %s", error ? error->message : "unknown error");
++		return NULL;
+ 	}
++	sensor_device = g_new0 (SensorDevice, 1);
++	sensor_device->priv = drv_data = g_new0 (DrvData, 1);
++	drv_data->sensor = g_steal_pointer (&sensor);
++	g_object_get (drv_data->sensor, SSC_SENSOR_NAME, &sensor_device->name, NULL);
+ 
+ 	return sensor_device;
+ }
+ 
+-static void
++static gboolean
+ ssc_compass_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+@@ -86,7 +89,7 @@ ssc_compass_set_polling (SensorDevice *sensor_device, gboolean state)
+ 
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+ 					                     "measurement",
+@@ -94,19 +97,27 @@ ssc_compass_set_polling (SensorDevice *sensor_device, gboolean state)
+ 							     sensor_device);
+ 
+ 		/* Enable sensor */
+-		if (!ssc_sensor_compass_open_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Opening SSC compass sensor failed: %s", error->message);
++		if (!ssc_sensor_compass_open_sync (drv_data->sensor, NULL, &error)) {
++			g_warning ("Opening SSC compass sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++			/* libssc attaches the report handler before sending the request. */
++			ssc_sensor_compass_close_sync (drv_data->sensor, NULL, NULL);
++			return FALSE;
++		}
+ 	} else {
+ 		if (!drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 
+ 		/* Disable sensor */
+-		if (!ssc_sensor_compass_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC compass sensor failed: %s", error->message);
++		if (!ssc_sensor_compass_close_sync (drv_data->sensor, NULL, &error)) {
++			g_warning ("Closing SSC compass sensor failed: %s", error ? error->message : "unknown error");
++			return FALSE;
++		}
+ 	}
++	return TRUE;
+ }
+ 
+ static void
+@@ -126,6 +137,6 @@ SensorDriver ssc_compass = {
+ 
+ 	.discover = ssc_compass_discover,
+ 	.open = ssc_compass_open,
+-	.set_polling = ssc_compass_set_polling,
++	.try_set_polling = ssc_compass_set_polling,
+ 	.close = ssc_compass_close,
+ };
+diff --git a/src/drv-ssc-light.c b/src/drv-ssc-light.c
+index 0deed92f4015efd7fc3a8a1c8a788c9638292140..d9a405f37397174cfa7c54a62ef116d9a4ac7465 100644
+--- a/src/drv-ssc-light.c
++++ b/src/drv-ssc-light.c
+@@ -69,49 +69,55 @@ measurement_cb (SSCSensorLight *sensor, gfloat intensity, gpointer user_data)
+ 
+ 	readings.level = intensity;
+ 	readings.uses_lux = TRUE;
+-	sensor_device->callback_func (sensor_device, (gpointer) &readings, sensor_device->user_data);
++	if (sensor_device->transition) {
++		sensor_device->transition->value.light = readings;
++		sensor_device->transition->received = TRUE;
++		return;
++	}
++	sensor_device->callback_func (sensor_device, &readings, sensor_device->user_data);
+ }
+ 
+ static SensorDevice *
+ ssc_light_open (GUdevDevice *device)
+ {
+ 	g_autoptr(GError) error = NULL;
++	g_autoptr(SSCSensorLight) sensor = NULL;
+ 	SensorDevice *sensor_device;
+ 	DrvData *drv_data;
+ 
++	sensor = ssc_sensor_light_new_sync (NULL, &error);
++	if (!sensor) {
++		g_warning ("Creating SSC light sensor failed: %s", error ? error->message : "unknown error");
++		return NULL;
++	}
+ 	sensor_device = g_new0 (SensorDevice, 1);
+-	sensor_device->priv = g_new0 (DrvData, 1);
+-
+-	drv_data = (DrvData *) sensor_device->priv;
+-	drv_data->sensor = ssc_sensor_light_new_sync (NULL, &error);
+-	if (drv_data->sensor && g_udev_device_get_property_as_boolean (device, "UKE_SSC_DUAL_LIGHT")) {
++	sensor_device->priv = drv_data = g_new0 (DrvData, 1);
++	drv_data->sensor = g_steal_pointer (&sensor);
++	if (g_udev_device_get_property_as_boolean (device, "UKE_SSC_DUAL_LIGHT")) {
+ 		drv_data->rear = ssc_sensor_light_new_for_type_sync ("ambient_light_back", NULL, &error);
+ 		if (!drv_data->rear) {
+-			g_warning ("Creating rear SSC light sensor failed: %s", error ? error->message : "UNKNOWN");
++			g_warning ("Creating rear SSC light sensor failed: %s", error ? error->message : "unknown error");
+ 			g_clear_object (&drv_data->sensor);
+ 			g_free (drv_data);
+ 			g_free (sensor_device);
+ 			return NULL;
+ 		}
+ 	}
+-	if (!drv_data->sensor)
+-		g_warning ("Creating SSC light sensor failed: %s", error->message);
+-	else
+-		g_object_get (drv_data->sensor,
+-		              SSC_SENSOR_NAME, &sensor_device->name,
+-		              NULL);
++	g_object_get (drv_data->sensor, SSC_SENSOR_NAME, &sensor_device->name, NULL);
+ 
+ 	return sensor_device;
+ }
+ 
+-static void
++static gboolean
+ ssc_light_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 	g_autoptr (GError) error = NULL;
++	gboolean success = TRUE;
++
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 		memset (&drv_data->combined, 0, sizeof (drv_data->combined));
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+@@ -122,38 +128,45 @@ ssc_light_set_polling (SensorDevice *sensor_device, gboolean state)
+ 			drv_data->rear_measurement_id = g_signal_connect (drv_data->rear, "measurement", G_CALLBACK (measurement_cb), sensor_device);
+ 		/* Enable sensor */
+ 		if (!ssc_sensor_light_open_sync (drv_data->sensor, NULL, &error)) {
+-			g_warning ("Opening SSC light sensor failed: %s", error->message);
++			g_warning ("Opening SSC light sensor failed: %s", error ? error->message : "unknown error");
+ 			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 			if (drv_data->rear)
+ 				g_clear_signal_handler (&drv_data->rear_measurement_id, drv_data->rear);
+ 			g_clear_error (&error);
+ 			ssc_sensor_light_close_sync (drv_data->sensor, NULL, &error);
++			return FALSE;
+ 		} else if (drv_data->rear && !ssc_sensor_light_open_sync (drv_data->rear, NULL, &error)) {
+-			g_warning ("Opening rear SSC light sensor failed: %s", error ? error->message : "UNKNOWN");
++			g_warning ("Opening rear SSC light sensor failed: %s", error ? error->message : "unknown error");
+ 			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 			g_clear_signal_handler (&drv_data->rear_measurement_id, drv_data->rear);
+ 			g_clear_error (&error);
+ 			ssc_sensor_light_close_sync (drv_data->rear, NULL, &error);
+ 			g_clear_error (&error);
+ 			ssc_sensor_light_close_sync (drv_data->sensor, NULL, &error);
++			return FALSE;
+ 		}
+ 	} else {
+ 		if (!drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 		if (drv_data->rear) {
+ 			g_clear_signal_handler (&drv_data->rear_measurement_id, drv_data->rear);
+-			if (!ssc_sensor_light_close_sync (drv_data->rear, NULL, &error))
+-				g_warning ("Closing rear SSC light sensor failed: %s", error ? error->message : "UNKNOWN");
++			if (!ssc_sensor_light_close_sync (drv_data->rear, NULL, &error)) {
++				g_warning ("Closing rear SSC light sensor failed: %s", error ? error->message : "unknown error");
++				success = FALSE;
++			}
+ 			g_clear_error (&error);
+ 		}
+ 
+ 		/* Disable sensor */
+-		if (!ssc_sensor_light_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC light sensor failed: %s", error->message);
++		if (!ssc_sensor_light_close_sync (drv_data->sensor, NULL, &error)) {
++			g_warning ("Closing SSC light sensor failed: %s", error ? error->message : "unknown error");
++			success = FALSE;
++		}
+ 	}
++	return success;
+ }
+ 
+ static void
+@@ -174,6 +187,6 @@ SensorDriver ssc_light = {
+ 
+ 	.discover = ssc_light_discover,
+ 	.open = ssc_light_open,
+-	.set_polling = ssc_light_set_polling,
++	.try_set_polling = ssc_light_set_polling,
+ 	.close = ssc_light_close,
+ };
+diff --git a/src/drv-ssc-proximity.c b/src/drv-ssc-proximity.c
+index fbb4482732f67ad771b24213e366d7c538378cc0..e96e7a80f6209551b2f1ce9ca5ad5a411bca343f 100644
+--- a/src/drv-ssc-proximity.c
++++ b/src/drv-ssc-proximity.c
+@@ -55,38 +55,43 @@ measurement_cb (SSCSensorProximity *sensor, gboolean near, gpointer user_data)
+ 	ProximityReadings readings;
+ 
+ 	readings.is_near = near ? PROXIMITY_NEAR_TRUE : PROXIMITY_NEAR_FALSE;
+-	sensor_device->callback_func (sensor_device, (gpointer) &readings, sensor_device->user_data);
++	if (sensor_device->transition) {
++		sensor_device->transition->value.proximity = readings;
++		sensor_device->transition->received = TRUE;
++		return;
++	}
++	sensor_device->callback_func (sensor_device, &readings, sensor_device->user_data);
+ }
+ 
+ static SensorDevice *
+ ssc_proximity_open (GUdevDevice *device)
+ {
+ 	g_autoptr(GError) error = NULL;
++	g_autoptr(SSCSensorProximity) sensor = NULL;
+ 	SensorDevice *sensor_device;
+ 	DrvData *drv_data;
+ 
++	sensor = ssc_sensor_proximity_new_sync (NULL, &error);
++	if (!sensor) {
++		g_warning ("Creating SSC proximity sensor failed: %s", error ? error->message : "unknown error");
++		return NULL;
++	}
+ 	sensor_device = g_new0 (SensorDevice, 1);
+-	sensor_device->priv = g_new0 (DrvData, 1);
+-	drv_data = (DrvData *) sensor_device->priv;
+-	drv_data->sensor = ssc_sensor_proximity_new_sync (NULL, &error);
+-	if (!drv_data->sensor)
+-		g_warning ("Creating SSC proximity sensor failed: %s", error->message);
+-	else
+-		g_object_get (drv_data->sensor,
+-		              SSC_SENSOR_NAME, &sensor_device->name,
+-		              NULL);
++	sensor_device->priv = drv_data = g_new0 (DrvData, 1);
++	drv_data->sensor = g_steal_pointer (&sensor);
++	g_object_get (drv_data->sensor, SSC_SENSOR_NAME, &sensor_device->name, NULL);
+ 
+ 	return sensor_device;
+ }
+ 
+-static void
++static gboolean
+ ssc_proximity_set_polling (SensorDevice *sensor_device, gboolean state)
+ {
+ 	DrvData *drv_data = (DrvData *) sensor_device->priv;
+ 	g_autoptr(GError) error = NULL;
+ 	if (state) {
+ 		if (drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 		/* Start listening for measurements */
+ 		drv_data->measurement_id = g_signal_connect (drv_data->sensor,
+ 					                     "measurement",
+@@ -95,18 +100,24 @@ ssc_proximity_set_polling (SensorDevice *sensor_device, gboolean state)
+ 
+ 		/* Enable sensor */
+ 		if (!ssc_sensor_proximity_open_sync (drv_data->sensor, NULL, &error)) {
+-			g_warning ("Opening SSC proximity sensor failed: %s", error ? error->message : "UNKNOWN");
+-			return;
++			g_warning ("Opening SSC proximity sensor failed: %s", error ? error->message : "unknown error");
++			g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
++			/* libssc attaches the report handler before sending the request. */
++			ssc_sensor_proximity_close_sync (drv_data->sensor, NULL, NULL);
++			return FALSE;
+ 		}
+ 	} else {
+ 		if (!drv_data->measurement_id)
+-			return;
++			return TRUE;
+ 		/* Stop listening for measurements */
+ 		g_clear_signal_handler (&drv_data->measurement_id, drv_data->sensor);
+ 		/* Disable sensor */
+-		if (!ssc_sensor_proximity_close_sync (drv_data->sensor, NULL, &error))
+-			g_warning ("Closing SSC proximity sensor failed: %s", error->message);
++		if (!ssc_sensor_proximity_close_sync (drv_data->sensor, NULL, &error)) {
++			g_warning ("Closing SSC proximity sensor failed: %s", error ? error->message : "unknown error");
++			return FALSE;
++		}
+ 	}
++	return TRUE;
+ }
+ 
+ static void
+@@ -125,6 +136,6 @@ SensorDriver ssc_proximity = {
+ 
+ 	.discover = ssc_proximity_discover,
+ 	.open = ssc_proximity_open,
+-	.set_polling = ssc_proximity_set_polling,
++	.try_set_polling = ssc_proximity_set_polling,
+ 	.close = ssc_proximity_close,
+ };
+diff --git a/src/iio-sensor-proxy.c b/src/iio-sensor-proxy.c
+index 4455bcc08c0f792d80ebdf44a7c224e94e05cbbd..31b3e12216d5b63acae6fdd9c5f81be95f1d45ef 100644
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -40,6 +40,7 @@ typedef struct {
+ 	GDBusNodeInfo *introspection_data;
+ 	GDBusConnection *connection;
+ 	guint name_id;
++	guint proxy_id, compass_id;
+ 	int ret;
+ 
+ 	PolkitAuthority *auth;
+@@ -430,6 +431,75 @@ cancel_pending_claims (SensorData *data, DriverType type, const char *sender)
+ 	}
+ }
+ 
++/* A synchronous SSC call can dispatch D-Bus or udev events. Unpublish
++ * immediately, but only the outermost caller may close an in-flight device. */
++static void
++detach_sensor (SensorData *data, DriverType type, gboolean removed)
++{
++	SensorDevice *device = DEVICE_FOR_TYPE(type);
++
++	DEVICE_FOR_TYPE(type) = NULL;
++	DRIVER_FOR_TYPE(type) = NULL;
++	g_clear_object (&UDEV_DEVICE_FOR_TYPE(type));
++	data->sensor_startup_dbus_event_delayed[type] = FALSE;
++	if (removed) {
++		g_hash_table_remove_all (data->clients[type]);
++		cancel_pending_claims (data, type, NULL);
++		send_driver_changed_dbus_event (data, type);
++	}
++	if (device && !device->transition)
++		driver_close (device);
++}
++
++static void
++sync_polling (SensorData *data, DriverType type)
++{
++	SensorDevice *device = DEVICE_FOR_TYPE(type);
++	GHashTable *clients = data->clients[type];
++	GPtrArray *pending = data->sensor_startup_dbus_invocations_delayed[type];
++
++	if (!device->drv->try_set_polling) {
++		driver_set_polling (device, g_hash_table_size (clients) > 0);
++		return;
++	}
++	if (device->transition)
++		return;
++
++	for (;;) {
++		PollTransition transition = { 0 };
++		gboolean start = g_hash_table_size (clients) > 0;
++		gboolean success;
++
++		/* Coalesce changes in demand and keep an early sample until the
++		 * complete sensor (including the optional rear light) has started. */
++		device->transition = &transition;
++		success = driver_set_polling (device, start);
++		device->transition = NULL;
++		if (DEVICE_FOR_TYPE(type) != device) {
++			driver_close (device);
++			return;
++		}
++		if (start && !success) {
++			while (pending->len) {
++				GDBusMethodInvocation *call = g_ptr_array_steal_index (pending, pending->len - 1);
++
++				g_hash_table_remove (clients, g_dbus_method_invocation_get_sender (call));
++				g_dbus_method_invocation_return_error_literal (call, G_DBUS_ERROR, G_DBUS_ERROR_FAILED,
++				                                              "Could not start sensor");
++			}
++			/* Keep pre-existing claims for a later hotplug. */
++			if (data->sensor_startup_dbus_event_delayed[type])
++				detach_sensor (data, type, FALSE);
++			return;
++		}
++		if (start != (g_hash_table_size (clients) > 0))
++			continue;
++		if (start && transition.received)
++			device->callback_func (device, &transition.value, device->user_data);
++		return;
++	}
++}
++
+ static void
+ client_release (SensorData            *data,
+ 		const char            *sender,
+@@ -451,10 +521,8 @@ client_release (SensorData            *data,
+ 	cancel_pending_claims (data, driver_type, sender);
+ 
+ 	if (driver_type_exists (data, driver_type) &&
+-	    g_hash_table_size (ht) == 0) {
+-		SensorDevice *sensor_device = DEVICE_FOR_TYPE(driver_type);
+-		driver_set_polling (sensor_device, FALSE);
+-	}
++	    g_hash_table_size (ht) == 0)
++		sync_polling (data, driver_type);
+ }
+ 
+ static void
+@@ -550,8 +618,6 @@ handle_generic_method_call (SensorData            *data,
+ 		g_hash_table_insert (ht, g_strdup (sender), GUINT_TO_POINTER (watch_id));
+ 
+ 		if (driver_type_exists (data, driver_type)) {
+-			SensorDevice *sensor_device = DEVICE_FOR_TYPE(driver_type);
+-
+ 			/* No other clients for this sensor? Start it */
+ 			if (g_hash_table_size (ht) == 1) {
+ 				/* Return the dbus invocation only after we receive the first
+@@ -560,7 +626,7 @@ handle_generic_method_call (SensorData            *data,
+ 				g_ptr_array_add (data->sensor_startup_dbus_invocations_delayed[driver_type],
+ 						 invocation);
+ 
+-				driver_set_polling (sensor_device, TRUE);
++				sync_polling (data, driver_type);
+ 			} else if (data->sensor_startup_dbus_invocations_delayed[driver_type]->len > 0 ||
+ 				   data->sensor_startup_dbus_event_delayed[driver_type]) {
+ 				/* Client added while the sensor is still starting up, add it to
+@@ -840,6 +906,29 @@ wait_for_uke_sensor (const char *subsystem,
+ }
+ #endif
+ 
++static void
++open_discovered_sensor (SensorData *data, DriverType type)
++{
++	SensorDriver *driver = DRIVER_FOR_TYPE(type);
++	g_autoptr(GUdevDevice) device = g_object_ref (UDEV_DEVICE_FOR_TYPE(type));
++	SensorDevice *sensor;
++
++	sensor = driver_open (driver, device, driver_type_to_callback_func (type), data);
++	/* Opening can dispatch an intervening remove or replacement. */
++	if (UDEV_DEVICE_FOR_TYPE(type) != device || DRIVER_FOR_TYPE(type) != driver ||
++	    DEVICE_FOR_TYPE(type)) {
++		if (sensor)
++			driver_close (sensor);
++		return;
++	}
++	if (!sensor) {
++		DRIVER_FOR_TYPE(type) = NULL;
++		g_clear_object (&UDEV_DEVICE_FOR_TYPE(type));
++		return;
++	}
++	DEVICE_FOR_TYPE(type) = sensor;
++}
++
+ static void
+ bus_acquired_handler (GDBusConnection *connection,
+ 		      const gchar     *name,
+@@ -882,9 +971,7 @@ bus_acquired_handler (GDBusConnection *connection,
+ 			  G_CALLBACK (sensor_changes), data);
+ 
+ 	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
+-		SensorDevice *sensor_device;
+-
+-		if (!driver_type_exists (data, i))
++		if (!driver_type_exists (data, i) || DEVICE_FOR_TYPE(i))
+ 			continue;
+ 
+ #ifdef HAS_LIBSSC
+@@ -899,21 +986,13 @@ bus_acquired_handler (GDBusConnection *connection,
+ 			}
+ 		}
+ #endif
+-		sensor_device = driver_open (DRIVER_FOR_TYPE(i), UDEV_DEVICE_FOR_TYPE(i),
+-					     driver_type_to_callback_func (data->drivers[i]->type), data);
+-		if (!sensor_device) {
+-			DRIVER_FOR_TYPE(i) = NULL;
+-			g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
+-			continue;
+-		}
+-
+-		DEVICE_FOR_TYPE(i) = sensor_device;
++		open_discovered_sensor (data, i);
+ 	}
+ 
+ 	if (!any_sensors_left (data))
+ 		goto bail;
+ 
+-	g_dbus_connection_register_object (connection,
++	data->proxy_id = g_dbus_connection_register_object (connection,
+ 					   SENSOR_PROXY_DBUS_PATH,
+ 					   data->introspection_data->interfaces[0],
+ 					   &interface_vtable,
+@@ -921,7 +1000,7 @@ bus_acquired_handler (GDBusConnection *connection,
+ 					   NULL,
+ 					   NULL);
+ 
+-	g_dbus_connection_register_object (connection,
++	data->compass_id = g_dbus_connection_register_object (connection,
+ 					   SENSOR_PROXY_COMPASS_DBUS_PATH,
+ 					   data->introspection_data->interfaces[1],
+ 					   &compass_interface_vtable,
+@@ -1159,12 +1238,28 @@ free_sensor_data (SensorData *data)
+ 		data->name_id = 0;
+ 	}
+ 
++	/* SSC close can run the main context. Stop new requests, uevents and
++	 * client watches first, keeping every table alive through the last close. */
++	if (data->proxy_id)
++		g_dbus_connection_unregister_object (data->connection, data->proxy_id);
++	if (data->compass_id)
++		g_dbus_connection_unregister_object (data->connection, data->compass_id);
++	if (data->client)
++		g_signal_handlers_disconnect_by_data (data->client, data);
+ 	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
+-		if (driver_type_exists (data, i))
++		if (data->clients[i])
++			g_hash_table_remove_all (data->clients[i]);
++		cancel_pending_claims (data, i, NULL);
++	}
++	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
++		if (DEVICE_FOR_TYPE(i))
+ 			driver_close (DEVICE_FOR_TYPE(i));
++		DEVICE_FOR_TYPE(i) = NULL;
++		DRIVER_FOR_TYPE(i) = NULL;
+ 		g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
++	}
++	for (i = 0; i < NUM_SENSOR_TYPES; i++) {
+ 		g_clear_pointer (&data->clients[i], g_hash_table_unref);
+-		cancel_pending_claims (data, i, NULL);
+ 		g_clear_pointer (&data->sensor_startup_dbus_invocations_delayed[i], g_ptr_array_unref);
+ 	}
+ 
+@@ -1199,22 +1294,7 @@ sensor_changes (GUdevClient *client,
+ 					 driver_type_to_str (i),
+ 					 g_udev_device_get_sysfs_path (dev));
+ 
+-				g_clear_object (&UDEV_DEVICE_FOR_TYPE(i));
+-				driver_close (DEVICE_FOR_TYPE(i));
+-				DEVICE_FOR_TYPE(i) = NULL;
+-				DRIVER_FOR_TYPE(i) = NULL;
+-
+-				g_clear_pointer (&data->clients[i], g_hash_table_unref);
+-				data->clients[i] = create_clients_hash_table ();
+-
+-				/* If the driver is still starting up and never sent us a
+-				 * reading, we might still be waiting for that. */
+-				if (data->sensor_startup_dbus_event_delayed[i])
+-					data->sensor_startup_dbus_event_delayed[i] = FALSE;
+-
+-				cancel_pending_claims (data, i, NULL);
+-
+-				send_driver_changed_dbus_event (data, i);
++				detach_sensor (data, i, TRUE);
+ 			}
+ 		}
+ 
+@@ -1247,14 +1327,12 @@ sensor_changes (GUdevClient *client,
+ 					ht = data->clients[driver->type];
+ 
+ 					if (g_hash_table_size (ht) > 0) {
+-						SensorDevice *sensor_device = DEVICE_FOR_TYPE(driver->type);
+-
+ 						/* Sensor just appeared but it's already claimed by some clients. Wait
+ 						 * with calling send_driver_changed_dbus_event() until the first measurement
+ 						 * appears, so that the clients have a valid measurement to work with. */
+ 						data->sensor_startup_dbus_event_delayed[driver->type] = TRUE;
+ 
+-						driver_set_polling (sensor_device, TRUE);
++						sync_polling (data, driver->type);
+ 					} else {
+ 						send_driver_changed_dbus_event (data, driver->type);
+ 					}
+diff --git a/src/uke-client-test.sh b/src/uke-client-test.sh
+index 2690d742541f41fd9aa52cf00d60408403d0e888..97bcdd3b66c8b12675c53d33890b4aaf1d8a958f 100644
+--- a/src/uke-client-test.sh
++++ b/src/uke-client-test.sh
+@@ -12,3 +12,16 @@ gcc -std=gnu11 -O2 -Wall -Werror -Wformat=2 -UNDEBUG -ffunction-sections -fdata-
+     -I"$build/src" -Isrc "${cflags[@]}" src/uke-client-test.c src/orientation.c \
+     -Wl,--gc-sections "${libs[@]}" -lm -o sensor-client-test
+ timeout 20 ./sensor-client-test
++
++sdk=${2:?retained SSC headers required}
++test -s "$sdk/libssc-sensor.h"
++for test in startup ssc-startup; do
++    sources=(src/orientation.c)
++    if [[ $test == ssc-startup ]]; then
++        sources=(src/drv-ssc-{accel,compass,light,proximity}.c)
++    fi
++    gcc -std=gnu11 -O2 -Wall -Werror -Wformat=2 -UNDEBUG -ffunction-sections -fdata-sections \
++        -I"$build/src" -Isrc -I"$sdk" "${cflags[@]}" "src/uke-$test-test.c" "${sources[@]}" \
++        -Wl,--gc-sections "${libs[@]}" -lm -o "$build/$test-test"
++    G_DEBUG=fatal-criticals timeout 20 "$build/$test-test"
++done
+diff --git a/src/uke-ssc-startup-test.c b/src/uke-ssc-startup-test.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9564c99cba1582a9c50288e56d93aa4dc04cf231
+--- /dev/null
++++ b/src/uke-ssc-startup-test.c
+@@ -0,0 +1,186 @@
++// SPDX-License-Identifier: GPL-3.0-only
++/* Exercise the production SSC drivers without opening a real sensor. */
++#include <gio/gio.h>
++#include "config.h"
++#include "drivers.h"
++#include "accel-mount-matrix.h"
++#include <libssc-sensor-accelerometer.h>
++#include <libssc-sensor-compass.h>
++#include <libssc-sensor-light.h>
++#include <libssc-sensor-proximity.h>
++
++enum Fault { NONE, CREATE, START, STOP };
++static enum Fault fault;
++static gboolean dual, fail_rear, silent;
++static GObject *objects[2];
++static unsigned int starts[2], stops[2], warnings, failures;
++static guint measurement;
++
++static gboolean
++fail (enum Fault where, gboolean rear, GError **error)
++{
++	if (where != fault || rear != fail_rear)
++		return FALSE;
++	if (!silent)
++		g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_FAILED, "SSC test");
++	return TRUE;
++}
++
++static gpointer
++create (gboolean rear, GError **error)
++{
++	g_assert_null (objects[rear]);
++	if (fail (CREATE, rear, error))
++		return NULL;
++	objects[rear] = G_OBJECT (g_simple_action_new (rear ? "rear" : "front", NULL));
++	g_object_add_weak_pointer (objects[rear], (gpointer *) &objects[rear]);
++	return objects[rear];
++}
++
++static gboolean
++toggle (gpointer sensor, enum Fault operation, GError **error)
++{
++	gboolean rear = sensor == objects[1];
++	g_assert_nonnull (sensor);
++	g_assert_true (sensor == objects[rear]);
++	if (operation == START)
++		starts[rear]++;
++	else
++		stops[rear]++;
++	return !fail (operation, rear, error);
++}
++
++#define MOCK_SSC(name, Type) \
++Type *ssc_sensor_##name##_new_sync (GCancellable *c, GError **e) \
++{ return create (FALSE, e); } \
++gboolean ssc_sensor_##name##_open_sync (Type *s, GCancellable *c, GError **e) \
++{ return toggle (s, START, e); } \
++gboolean ssc_sensor_##name##_close_sync (Type *s, GCancellable *c, GError **e) \
++{ return toggle (s, STOP, e); }
++MOCK_SSC (accelerometer, SSCSensorAccelerometer)
++MOCK_SSC (light, SSCSensorLight)
++MOCK_SSC (compass, SSCSensorCompass)
++MOCK_SSC (proximity, SSCSensorProximity)
++
++SSCSensorLight *
++ssc_sensor_light_new_for_type_sync (const gchar *type, GCancellable *c, GError **error)
++{
++	g_assert_cmpstr (type, ==, "ambient_light_back");
++	return create (TRUE, error);
++}
++
++gboolean drv_check_udev_sensor_type (GUdevDevice *d, const gchar *m, const char *n) { return TRUE; }
++const gchar *g_udev_device_get_sysfs_path (GUdevDevice *d) { return "/test"; }
++AccelLocation setup_accel_location (GUdevDevice *d) { return ACCEL_LOCATION_DISPLAY; }
++AccelVec3 *setup_mount_matrix (GUdevDevice *d) { return g_new0 (AccelVec3, 3); }
++gboolean apply_mount_matrix (const AccelVec3 v[3], AccelVec3 *a) { return TRUE; }
++void set_accel_scale (AccelScale *s, double v) { s->x = s->y = s->z = v; }
++void copy_accel_scale (AccelScale *d, AccelScale s) { *d = s; }
++
++gboolean
++g_udev_device_get_property_as_boolean (GUdevDevice *d, const gchar *name)
++{
++	g_assert_cmpstr (name, ==, "UKE_SSC_DUAL_LIGHT");
++	return dual;
++}
++
++static void
++unused_reading (SensorDevice *d, gpointer values, gpointer data)
++{
++	g_assert_not_reached ();
++}
++
++static void
++capture_warning (const gchar *domain, GLogLevelFlags level, const gchar *message, gpointer data)
++{
++	g_assert_nonnull (strstr (message, "sensor failed"));
++	warnings++;
++}
++
++static gboolean
++connected (gboolean rear)
++{
++	return g_signal_has_handler_pending (objects[rear], measurement, 0, TRUE);
++}
++
++static void
++exercise (SensorDriver *driver, enum Fault which)
++{
++	GUdevDevice *device = (GUdevDevice *) driver;
++	SensorDevice *sensor;
++	guint expected = 1;
++
++	warnings = 0;
++	memset (starts, 0, sizeof starts);
++	memset (stops, 0, sizeof stops);
++	fault = NONE;
++	g_assert_true (driver->discover (device));
++	g_assert_null (objects[0]);
++	g_assert_null (objects[1]);
++	memset (stops, 0, sizeof stops);
++
++	fault = which;
++	sensor = driver_open (driver, device, unused_reading, NULL);
++	if (which == CREATE) {
++		if (sensor) {
++			g_printerr ("%s returned an unusable sensor\n", driver->driver_name);
++			failures++;
++			driver_close (sensor);
++		}
++		goto out;
++	}
++	g_assert_nonnull (sensor);
++	g_assert_cmpstr (sensor->name, ==, "front");
++	g_assert_cmpint (driver_set_polling (sensor, TRUE), ==, which != START);
++	if (which == START) {
++		if (connected (FALSE) || (dual && connected (TRUE)) ||
++		    stops[0] != 1 || stops[1] != (guint) fail_rear) {
++			g_printerr ("%s did not unwind a failed start\n", driver->driver_name);
++			failures++;
++		}
++		fault = NONE;
++		g_assert_true (driver_set_polling (sensor, TRUE));
++		expected++;
++	}
++	g_assert_true (driver_set_polling (sensor, TRUE));
++	if (starts[0] != expected || !connected (FALSE) ||
++	    (dual && (starts[1] != 1u + (which == START && fail_rear) || !connected (TRUE)))) {
++		g_printerr ("%s did not start exactly once on retry\n", driver->driver_name);
++		failures++;
++	}
++	g_assert_cmpint (driver_set_polling (sensor, FALSE), ==, which != STOP);
++	g_assert_true (driver_set_polling (sensor, FALSE));
++	g_assert_false (connected (FALSE));
++	if (dual)
++		g_assert_false (connected (TRUE));
++	driver_close (sensor);
++	g_assert_cmpuint (stops[0], ==, starts[0]);
++	g_assert_cmpuint (stops[1], ==, starts[1]);
++out:
++	g_assert_cmpuint (warnings, ==, (which != NONE));
++	g_assert_null (objects[0]);
++	g_assert_null (objects[1]);
++}
++
++int
++main (void)
++{
++	SensorDriver *drivers[] = { &ssc_accel, &ssc_light, &ssc_proximity, &ssc_compass, &ssc_light, &ssc_light };
++	guint cases = 0;
++
++	g_log_set_handler (NULL, G_LOG_LEVEL_WARNING, capture_warning, NULL);
++	measurement = g_signal_new ("measurement", G_TYPE_SIMPLE_ACTION, G_SIGNAL_RUN_LAST,
++	                            0, NULL, NULL, NULL, G_TYPE_NONE, 0);
++	for (guint i = 0; i < G_N_ELEMENTS (drivers); i++) {
++		dual = i >= 4;
++		fail_rear = i == 5;
++		for (enum Fault which = NONE; which <= STOP; which++) {
++			for (silent = FALSE; silent <= (which != NONE); silent++) {
++				exercise (drivers[i], which);
++				cases++;
++			}
++		}
++	}
++	g_print ("SSC lifecycle cases %u, failures %u\n", cases, failures);
++	return failures != 0;
++}
+diff --git a/src/uke-startup-test.c b/src/uke-startup-test.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a3e3bf3e4fe8f90b7bb1518ba52eeace1ab215ad
+--- /dev/null
++++ b/src/uke-startup-test.c
+@@ -0,0 +1,291 @@
++// SPDX-License-Identifier: GPL-3.0-only
++/* Model nested main-loop dispatch in the real SensorProxy claim path. */
++#include <gio/gio.h>
++
++typedef struct {
++	const char *sender;
++	guint ok;
++	guint errors;
++} Call;
++
++static guint watches, dropped, changed;
++
++static void
++failed (Call *call, GQuark domain, gint code, const gchar *message)
++{
++	g_assert_cmpuint (domain, ==, G_DBUS_ERROR);
++	g_assert_cmpint (code, ==, G_DBUS_ERROR_FAILED);
++	g_assert_nonnull (message);
++	call->errors++;
++}
++
++static gboolean
++emit (GVariant *args)
++{
++	g_variant_unref (g_variant_ref_sink (args));
++	changed++;
++	return TRUE;
++}
++
++#define g_dbus_connection_emit_signal(bus, peer, path, iface, signal, args, error) emit (args)
++#define g_dbus_method_invocation_return_error_literal(call, d, c, m) failed ((Call *) (call), d, c, m)
++#define g_dbus_method_invocation_get_sender(call) (((Call *) (call))->sender)
++#define g_dbus_method_invocation_return_value(call, val) (((Call *) (call))->ok++)
++#define g_bus_watch_name_on_connection(bus, s, flags, appear, vanish, data, free) (++watches)
++#define g_bus_unwatch_name(id) ((void) (++dropped))
++#define main sensor_proxy_program
++#include "iio-sensor-proxy.c"
++#undef main
++
++typedef enum { DELAY, EARLY, FAIL, NESTED_FAIL, CANCEL, REMOVE, NEW_ON_STOP, RECLAIM_FAIL } Mode;
++
++static Mode mode;
++static guint starts, stops, closes, samples;
++static gboolean running;
++static Call second;
++static const DriverType type = DRIVER_TYPE_LIGHT;
++
++static void
++claim (SensorData *data, Call *call)
++{
++	handle_generic_method_call (data, call->sender, NULL, NULL, "ClaimLight",
++	                            NULL, (GDBusMethodInvocation *) call, type);
++}
++
++static void
++sample (SensorDevice *device, gpointer reading, gpointer data)
++{
++	g_assert_null (device->transition);
++	g_assert_true (running);
++	g_assert_cmpfloat (((LightReadings *) reading)->level, ==, 23.0);
++	samples++;
++	maybe_notify_sensor_startup_finished (data, type);
++}
++
++static gboolean
++toggle (SensorDevice *device, gboolean state)
++{
++	SensorData *data = device->user_data;
++
++	if (!state) {
++		if (running) {
++			stops++;
++			running = FALSE;
++			if (mode == NEW_ON_STOP || mode == RECLAIM_FAIL) {
++				mode = mode == NEW_ON_STOP ? EARLY : FAIL;
++				claim (data, &second);
++			}
++		}
++		return TRUE;
++	}
++	g_assert_nonnull (device->transition);
++	g_assert_false (running);
++	starts++;
++	if (mode != DELAY) {
++		device->transition->value.light = (LightReadings) { 23.0, TRUE };
++		device->transition->received = TRUE;
++	}
++	if (mode == NESTED_FAIL)
++		claim (data, &second);
++	if (mode == CANCEL)
++		client_vanished_cb (NULL, ":1.1", data);
++	if (mode == REMOVE) {
++		detach_sensor (data, type, TRUE);
++		g_assert_cmpuint (closes, ==, 0);
++	}
++	if (mode == FAIL || mode == NESTED_FAIL)
++		return FALSE;
++	running = TRUE;
++	return TRUE;
++}
++
++static void
++retire (SensorDevice *device)
++{
++	g_assert_null (device->transition);
++	g_assert_false (running);
++	closes++;
++}
++
++static void
++exercise (Mode current)
++{
++	SensorData storage = { 0 }, *data = &storage;
++	SensorDriver driver = { .type = type, .try_set_polling = toggle, .close = retire };
++	SensorDevice sensor = { .drv = &driver, .user_data = data, .callback_func = sample };
++	Call first = { ":1.1", 0, 0 }, retry = { ":1.1", 0, 0 };
++	LightReadings reading = { 23.0, TRUE };
++	GPtrArray *waiting;
++
++	mode = current;
++	starts = stops = closes = samples = watches = dropped = changed = 0;
++	running = FALSE;
++	second = (Call) { ":1.2", 0, 0 };
++	data->connection = (GDBusConnection *) data;
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		data->clients[i] = create_clients_hash_table ();
++		data->sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
++	}
++	waiting = data->sensor_startup_dbus_invocations_delayed[type];
++	DRIVER_FOR_TYPE(type) = &driver;
++	DEVICE_FOR_TYPE(type) = &sensor;
++	claim (data, &first);
++	g_assert_cmpuint (starts, ==, 1);
++	switch (current) {
++	case DELAY:
++		claim (data, &second);
++		g_assert_cmpuint (waiting->len, ==, 2);
++		g_assert_cmpuint (first.ok + second.ok, ==, 0);
++		sample (&sensor, &reading, data);
++		g_assert_cmpuint (first.ok + second.ok, ==, 2);
++		g_assert_cmpuint (starts, ==, 1);
++		break;
++	case EARLY:
++		g_assert_cmpuint (first.ok, ==, 1);
++		g_assert_cmpuint (samples, ==, 1);
++		break;
++	case FAIL:
++	case NESTED_FAIL:
++	case CANCEL:
++		g_assert_cmpuint (first.errors, ==, 1);
++		g_assert_cmpuint (second.errors, ==, current == NESTED_FAIL);
++		g_assert_cmpuint (first.ok + second.ok + samples, ==, 0);
++		g_assert_cmpuint (g_hash_table_size (data->clients[type]), ==, 0);
++		g_assert_cmpuint (watches, ==, dropped);
++		g_assert_cmpuint (waiting->len, ==, 0);
++		g_assert_false (running);
++		mode = EARLY;
++		claim (data, &retry);
++		g_assert_cmpuint (retry.ok, ==, 1);
++		g_assert_cmpuint (starts, ==, 2);
++		break;
++	case REMOVE:
++		g_assert_cmpuint (first.errors, ==, 1);
++		g_assert_cmpuint (first.ok + samples, ==, 0);
++		g_assert_cmpuint (closes, ==, 1);
++		g_assert_cmpuint (stops, ==, 1);
++		g_assert_null (DEVICE_FOR_TYPE(type));
++		break;
++	case NEW_ON_STOP:
++	case RECLAIM_FAIL:
++		client_release (data, first.sender, type);
++		g_assert_cmpuint (first.ok, ==, 1);
++		g_assert_cmpuint (second.ok, ==, current == NEW_ON_STOP);
++		g_assert_cmpuint (second.errors, ==, current == RECLAIM_FAIL);
++		g_assert_cmpuint (starts, ==, 2);
++		g_assert_cmpuint (stops, ==, 1);
++		break;
++	}
++	g_assert_cmpuint (waiting->len, ==, 0);
++	client_release (data, first.sender, type);
++	client_release (data, second.sender, type);
++	g_assert_false (running);
++	g_assert_cmpuint (watches, ==, dropped);
++
++	/* Existing absent-device subscriptions survive a failed hotplug. */
++	DEVICE_FOR_TYPE(type) = NULL;
++	DRIVER_FOR_TYPE(type) = NULL;
++	Call absent = { ":1.3", 0, 0 };
++	claim (data, &absent);
++	g_assert_cmpuint (absent.ok, ==, 1);
++	DRIVER_FOR_TYPE(type) = &driver;
++	DEVICE_FOR_TYPE(type) = &sensor;
++	data->sensor_startup_dbus_event_delayed[type] = TRUE;
++	mode = FAIL;
++	sync_polling (data, type);
++	g_assert_false (data->sensor_startup_dbus_event_delayed[type]);
++	g_assert_true (g_hash_table_contains (data->clients[type], absent.sender));
++	g_assert_null (DEVICE_FOR_TYPE(type));
++	g_assert_null (DRIVER_FOR_TYPE(type));
++	DRIVER_FOR_TYPE(type) = &driver;
++	DEVICE_FOR_TYPE(type) = &sensor;
++	data->sensor_startup_dbus_event_delayed[type] = TRUE;
++	mode = EARLY;
++	sync_polling (data, type);
++	g_assert_false (data->sensor_startup_dbus_event_delayed[type]);
++	g_assert_true (running);
++	g_assert_cmpuint (changed, ==, 1);
++	client_release (data, absent.sender, type);
++	g_assert_false (running);
++	g_assert_cmpuint (watches, ==, dropped);
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		g_ptr_array_unref (data->sensor_startup_dbus_invocations_delayed[i]);
++		g_hash_table_unref (data->clients[i]);
++	}
++}
++
++static SensorDevice *
++interrupted_open (GUdevDevice *device)
++{
++	SensorData *data = g_object_get_data (G_OBJECT (device), "data");
++	SensorDevice *result = g_new0 (SensorDevice, 1);
++	gpointer ref = device;
++
++	g_object_add_weak_pointer (G_OBJECT (device), &ref);
++	detach_sensor (data, type, TRUE);
++	g_assert_nonnull (ref);
++	g_object_remove_weak_pointer (G_OBJECT (device), &ref);
++	return result;
++}
++
++static void
++close_during_shutdown (SensorDevice *device)
++{
++	SensorData *data = device->user_data;
++
++	g_assert_cmpuint (watches, ==, dropped);
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		g_assert_nonnull (data->clients[i]);
++		g_assert_cmpuint (g_hash_table_size (data->clients[i]), ==, 0);
++		g_assert_cmpuint (data->sensor_startup_dbus_invocations_delayed[i]->len, ==, 0);
++	}
++	closes++;
++	g_free (device);
++}
++
++static void
++shutdown_cases (void)
++{
++	SensorData *data = g_new0 (SensorData, 1);
++	SensorDriver driver = { .type = type, .open = interrupted_open, .close = close_during_shutdown };
++	Call pending = { ":1.1", 0, 0 };
++
++	closes = watches = dropped = 0;
++	data->connection = g_object_new (G_TYPE_OBJECT, NULL);
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		data->clients[i] = create_clients_hash_table ();
++		data->sensor_startup_dbus_invocations_delayed[i] = g_ptr_array_new ();
++	}
++	DRIVER_FOR_TYPE(type) = &driver;
++	UDEV_DEVICE_FOR_TYPE(type) = g_object_new (G_TYPE_OBJECT, NULL);
++	g_object_set_data (G_OBJECT (UDEV_DEVICE_FOR_TYPE(type)), "data", data);
++	open_discovered_sensor (data, type);
++	g_assert_null (DEVICE_FOR_TYPE(type));
++	g_assert_null (DRIVER_FOR_TYPE(type));
++	g_assert_null (UDEV_DEVICE_FOR_TYPE(type));
++	g_assert_cmpuint (closes, ==, 1);
++
++	for (guint i = 0; i < NUM_SENSOR_TYPES; i++) {
++		DRIVER_FOR_TYPE(i) = &driver;
++		DEVICE_FOR_TYPE(i) = g_new0 (SensorDevice, 1);
++		DEVICE_FOR_TYPE(i)->drv = &driver;
++		DEVICE_FOR_TYPE(i)->user_data = data;
++		g_hash_table_insert (data->clients[i], g_strdup (pending.sender),
++		                     GUINT_TO_POINTER (++watches));
++	}
++	g_ptr_array_add (data->sensor_startup_dbus_invocations_delayed[type], &pending);
++	free_sensor_data (data);
++	g_assert_cmpuint (pending.errors, ==, 1);
++	g_assert_cmpuint (closes, ==, 1 + NUM_SENSOR_TYPES);
++	free_sensor_data (g_new0 (SensorData, 1));
++}
++
++int
++main (void)
++{
++	for (Mode i = DELAY; i <= RECLAIM_FAIL; i++)
++		exercise (i);
++	shutdown_cases ();
++	g_print ("Sensor claim transitions passed including removal, overlapping clients and hotplug retry\n");
++	return 0;
++}
