@@ -7,7 +7,7 @@ version := $(shell awk '/^Version:/ {print $$2; exit}' $(package).spec)
 outdir ?= $(CURDIR)/build/srpm
 TARGET_ARCH ?= aarch64
 CONTROL_SOURCE ?= $(CURDIR)/../uke-control
-SOURCE_DATE_EPOCH ?= 1798416000
+SOURCE_DATE_EPOCH ?= 1798484550
 source_tar = tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w'
 CARGO_TARGET_DIR ?= $(CURDIR)/build/cargo
 export CARGO_TARGET_DIR

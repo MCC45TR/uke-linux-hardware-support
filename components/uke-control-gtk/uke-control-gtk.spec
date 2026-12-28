@@ -2,7 +2,7 @@
 %global uke_gtk_providers boot-selector-settings usb-protection root-encryption live-floor application-status application-control display-white-balance local-inference frequency-status frequency-control resource-status resource-control kernel-information uke-kernel-status wet-touch-filter waydroid-installer
 %global provider_link_flags -Clink-arg=-fuse-ld=lld -Clink-arg=-Wl,-z,pack-relative-relocs,-O2
 Name: uke-control-gui-gtk
-Version: 2.2.2
+Version: 2.2.3
 Release: 1%{?dist}
 Summary: Native GTK frontend for Uke device controls
 License: MIT
@@ -137,6 +137,11 @@ grep -F '>%{_libexecdir}/uke-control-gtk/root-encryption<' %{buildroot}%{_datadi
 %{_datadir}/icons/hicolor/scalable/apps/org.uke.Control.Gtk.svg
 
 %changelog
+* Mon Dec 28 2026 Uke Maintainers - 2.2.3-1
+- Read both supported v1 audio layouts and preserve the saved preferences.
+- Share the audio writer lock with Control and check the revision before replacing a file.
+- Restore saved audio values in the form and translate its labels and feedback.
+
 * Mon Dec 28 2026 Uke Maintainers - 2.2.2-1
 - Skip unused provider libraries and pack relative relocations in native helpers.
 
