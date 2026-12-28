@@ -18,7 +18,7 @@ cmp "patches/iio-sensor-proxy/$prev" "$top/SOURCES/$prev"
 install -m644 patches/iio-sensor-proxy/0007-route-sensor-updates-to-subscribers.patch \
     patches/iio-sensor-proxy/0008-recover-from-ssc-startup-failures.patch \
     patches/libssc/0012-block-ssc-waits-and-release-client-references.patch "$top/SOURCES/"
-for rev in 34 35; do
+for rev in 34 36; do
     patch -d "$top/SPECS" -p1 --fuzz=0 --no-backup-if-mismatch -f \
         <"packaging/iio-sensor-proxy/3.9-$rev.spec.patch"
 done
@@ -33,7 +33,7 @@ touch -d "@$SOURCE_DATE_EPOCH" "$top"/{SOURCES,SPECS}/*
         --define '_buildhost uke-dev' --define 'source_date_epoch_from_changelog 0' \
         --define 'use_source_date_epoch_as_buildtime 1' "SPECS/$spec"
 )
-rpm=uke-iio-sensor-proxy-3.9-35.fc46.src.rpm
+rpm=uke-iio-sensor-proxy-3.9-36.fc46.src.rpm
 staged=$(mktemp "$dest/.proxy.XXXXXXXX")
 install -m644 "$top/SRPMS/$rpm" "$staged"
 if ! ln -T -- "$staged" "$dest/$rpm" 2>/dev/null; then

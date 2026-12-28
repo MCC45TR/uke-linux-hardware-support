@@ -10,16 +10,19 @@
  %global ssc_overlay %{_builddir}/uke-libssc-sdk
  BuildRequires: rpm cpio coreutils grep
  ExclusiveArch: aarch64
-@@ -27,9 +30,11 @@
+@@ -25,11 +28,13 @@
+ BuildRequires:  python3-dbusmock
+ BuildRequires:  systemd
  BuildRequires:  umockdev
- BuildRequires: gcc-c++ pkgconf-pkg-config pkgconfig(qmi-glib) protobuf-c
+-BuildRequires: gcc-c++ pkgconf-pkg-config pkgconfig(qmi-glib) protobuf-c
++BuildRequires: gcc-c++ pkgconf-pkg-config pkgconfig(qmi-glib)
  BuildRequires: meson >= 1.12.1
-+BuildRequires: ninja-build binutils pkgconfig(libprotobuf-c) protobuf-c-compiler protobuf-compiler
++BuildRequires: ninja-build binutils protobuf-c-devel protobuf-c-compiler protobuf-compiler
 +BuildRequires: libasan libubsan
  Name: uke-iio-sensor-proxy
  Version: 3.9
 -Release: 34%{?dist}
-+Release: 35%{?dist}
++Release: 36%{?dist}
  License:        GPL-3.0-or-later
  
  
@@ -31,13 +34,13 @@
 -Provides: libssc%{?_isa} = 0.4.4-26.fc46
 -Provides: uke-libssc = 0.4.4-26.fc46
 -Provides: uke-libssc%{?_isa} = 0.4.4-26.fc46
-+Provides: libssc = 0.4.4-35%{?dist}
-+Provides: libssc%{?_isa} = 0.4.4-35%{?dist}
-+Provides: uke-libssc = 0.4.4-35%{?dist}
-+Provides: uke-libssc%{?_isa} = 0.4.4-35%{?dist}
++Provides: libssc = 0.4.4-36%{?dist}
++Provides: libssc%{?_isa} = 0.4.4-36%{?dist}
++Provides: uke-libssc = 0.4.4-36%{?dist}
++Provides: uke-libssc%{?_isa} = 0.4.4-36%{?dist}
  Obsoletes: uke-libssc <= 0.4.4-26.fc46
 -Obsoletes: libssc < 0.4.4-26.fc46
-+Obsoletes: libssc < 0.4.4-35%{?dist}
++Obsoletes: libssc < 0.4.4-36%{?dist}
  Conflicts: libssc
  Provides: uke-iio-sensor-proxy(ssc) = 1
  Provides: uke-iio-sensor-proxy(uke-dual-light) = 1
@@ -46,7 +49,7 @@
  %package -n uke-iio-sensor-proxy-docs
  Version: 3.9
 -Release: 34%{?dist}
-+Release: 35%{?dist}
++Release: 36%{?dist}
  License:        GFDL-1.1-or-later
  Summary:        Documentation for uke-iio-sensor-proxy
  BuildArch:      noarch
@@ -55,17 +58,17 @@
  %package -n uke-libssc-devel
  Version: 0.4.4
 -Release: 34%{?dist}
-+Release: 35%{?dist}
++Release: 36%{?dist}
  Summary: Development files for the Uke Qualcomm Sensor Core library
  License: GPL-3.0-or-later
 -Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-34%{?dist}
 -Provides: libssc-devel = 0.4.4-34%{?dist}
 -Provides: libssc-devel%{?_isa} = 0.4.4-34%{?dist}
 -Obsoletes: libssc-devel < 0.4.4-34%{?dist}
-+Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-35%{?dist}
-+Provides: libssc-devel = 0.4.4-35%{?dist}
-+Provides: libssc-devel%{?_isa} = 0.4.4-35%{?dist}
-+Obsoletes: libssc-devel < 0.4.4-35%{?dist}
++Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-36%{?dist}
++Provides: libssc-devel = 0.4.4-36%{?dist}
++Provides: libssc-devel%{?_isa} = 0.4.4-36%{?dist}
++Obsoletes: libssc-devel < 0.4.4-36%{?dist}
  
  %description -n uke-libssc-devel
  Headers, build metadata and the linker name for the Uke Sensor Core library.
@@ -184,7 +187,7 @@
  %{_libdir}/pkgconfig/libssc.pc
  
  %changelog
-+* Mon Dec 28 2026 Uke Maintainers - 3.9-35
++* Mon Dec 28 2026 Uke Maintainers - 3.9-36
 +- Block while waiting for sensor replies and release SSC clients on close.
 +- Handle failed claims, early readings and device removal during startup.
 +
