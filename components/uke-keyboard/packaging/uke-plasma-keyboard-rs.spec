@@ -1,5 +1,5 @@
 Name:           uke-plasma-keyboard-rs
-Version:        6.38.4
+Version:        6.38.5
 Release:        1%{?dist}
 Summary:        Uke virtual keyboard provider for Plasma Wayland
 License:        MIT AND Apache-2.0 AND (Apache-2.0 OR MIT) AND LGPL-2.1-or-later AND MIT-CMU AND Unicode-3.0 AND GPL-2.0-or-later AND GPL-2.0-only
@@ -159,6 +159,15 @@ test -s %{buildroot}%{_datadir}/%{name}/Motion.jsc
 grep -Fx "ExecStart=%{_bindir}/kwin_wayland --no-lockscreen --no-global-shortcuts --no-kactivities --inputmethod %{_bindir}/%{name} --locale1" %{buildroot}%{_prefix}/lib/systemd/user/plasma-login-kwin_wayland.service.d/50-uke-keyboard.conf
 g++ -fPIC -std=c++20 -Isrc tests/shortcut-contacts.cpp -o target/test-shortcut-contacts $(pkg-config --cflags --libs Qt6Core)
 target/test-shortcut-contacts
+# Check both installed KWin plugins after RPM post-processing.
+for plugin in uke_static_pointer uke_effect_keyboard; do
+    report="target/$plugin.elf"
+    LC_ALL=C readelf -W -l -d "%{buildroot}%{_qt6_plugindir}/kwin/plugins/$plugin.so" > "$report"
+    grep -Eq '^[[:space:]]*GNU_RELRO[[:space:]]' "$report"
+    grep -Eq '^[[:space:]]*GNU_STACK[[:space:]].*[[:space:]]RW[[:space:]]' "$report"
+    grep -Eq '\(BIND_NOW\)|\((FLAGS|FLAGS_1)\).*[[:space:]](BIND_NOW|NOW)([[:space:]]|$)' "$report"
+    echo "Checked KWin plugin $plugin"
+done
 # The input filter must leave client scheduling to the kernel.
 nm -D --undefined-only target/kwin-extension/uke_effect_keyboard.so > target/effect-imports
 if grep -E ' (sched_setattr|sched_setscheduler|sched_setaffinity|setpriority)(@|$)' target/effect-imports; then
@@ -241,6 +250,10 @@ test -s "%{buildroot}%{_datadir}/%{name}/icons/emoji-grid.svg"
 %{_datadir}/%{name}/dictation/
 
 %changelog
+* Mon Dec 28 2026 Uke Maintainers - 6.38.5-1
+- Apply Fedora compiler and linker hardening to both KWin plugins.
+- Verify immediate binding, RELRO and non-executable stacks in the installed plugins.
+
 * Mon Dec 28 2026 Uke Maintainers - 6.38.4-1
 - Use the symbolic touchpad icon for the static keyboard action when available.
 - Skip loading the icon while the action is hidden.

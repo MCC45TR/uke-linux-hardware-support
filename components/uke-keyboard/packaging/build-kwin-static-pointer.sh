@@ -22,18 +22,22 @@ moc="$(qtpaths6 --query QT_INSTALL_LIBEXECS)/moc"
 qt_modules=(Qt6Core Qt6DBus Qt6Gui Qt6Qml Qt6Quick Qt6Widgets)
 read -r -a qt_compile <<<"$(pkg-config --cflags "${qt_modules[@]}")"
 read -r -a qt_link <<<"$(pkg-config --libs "${qt_modules[@]}")"
+# Preserve the distribution build flags without evaluating shell syntax.
+read -r -a cxx_flags <<<"${CXXFLAGS:--O2}"
+read -r -a ld_flags <<<"${LDFLAGS:--Wl,-z,relro,-z,now}"
+plugin_flags=("${cxx_flags[@]}" -std=c++23 -fPIC -shared -Wall -Wextra
+              -ffunction-sections -fdata-sections "${ld_flags[@]}"
+              "-Wl,-z,defs,--as-needed,--gc-sections")
 includes=(-I"$output" -I"$target/cxxbridge" -I"$headers"
           -I"$kf6/KConfigCore" -I"$kf6/KConfig" -I"$kf6/KCoreAddons" -I"$kf6/KWindowSystem")
 cd -- "$root"
 cargo build --frozen --release --target-dir "$target" --package uke-kwin-static-pointer "${features[@]}"
 "$moc" "${includes[@]}" "${qt_compile[@]}" "$source_dir/qt-adapter.cpp" -o "$output/qt-adapter.moc"
-"${CXX:-c++}" -std=c++23 -fPIC -shared -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
-    -Wl,-z,defs,--as-needed,--gc-sections,--exclude-libs,ALL \
+"${CXX:-c++}" "${plugin_flags[@]}" -Wl,--exclude-libs,ALL \
     "${includes[@]}" "${qt_compile[@]}" "$source_dir/qt-adapter.cpp" \
     "$target/release/libuke_kwin_static_pointer.a" "$kwin_library" -lKF6ConfigCore "${qt_link[@]}" \
     -o "$output/uke_static_pointer.so"
 "$moc" "${includes[@]}" "${qt_compile[@]}" "$source_dir/effect-keyboard.cpp" -o "$output/effect-keyboard.moc"
-"${CXX:-c++}" -std=c++23 -fPIC -shared -O2 -Wall -Wextra -ffunction-sections -fdata-sections \
-    -Wl,-z,defs,--as-needed,--gc-sections "${includes[@]}" "${qt_compile[@]}" \
+"${CXX:-c++}" "${plugin_flags[@]}" "${includes[@]}" "${qt_compile[@]}" \
     "$source_dir/effect-keyboard.cpp" "$kwin_library" -lKF6ConfigCore "${qt_link[@]}" \
     -o "$output/uke_effect_keyboard.so"
