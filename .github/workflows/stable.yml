@@ -19,21 +19,18 @@ jobs:
         run: |
           make -C components/uke-desktop-packaging track-stable
           make validate
-      - name: Publish changed source pins and request their COPR builds
-        env:
-          COPR_SUPPORT_BUILD_HOOK_BASE: ${{ secrets.COPR_SUPPORT_BUILD_HOOK_BASE }}
+      - name: Record changed source pins
         run: |
           set -Eeuo pipefail
-          changed=()
-          git diff --quiet -- components/uke-desktop-packaging/manifests/material-decoration.json || changed+=(material-decoration)
-          if ((${#changed[@]} == 0)); then exit 0; fi
-          test -n "$COPR_SUPPORT_BUILD_HOOK_BASE"
+          files=(components/uke-desktop-packaging/manifests/material-decoration.json
+                 components/uke-desktop-packaging/packaging/material-decoration/material-decoration.spec)
+          if git diff --quiet -- "${files[@]}"; then
+            exit 0
+          else
+            test "$?" = 1
+          fi
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add components/uke-desktop-packaging/manifests/material-decoration.json components/uke-desktop-packaging/packaging/material-decoration/material-decoration.spec
+          git add -- "${files[@]}"
           git commit -m 'Track verified stable hardware support source releases'
           git push origin HEAD:main
-          for package in "${changed[@]}"; do
-            # An uncertain POST must be inspected, never retried automatically.
-            curl -fsS --max-time 120 -X POST "$COPR_SUPPORT_BUILD_HOOK_BASE/$package/" >/dev/null
-          done

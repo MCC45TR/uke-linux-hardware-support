@@ -6,7 +6,8 @@ and **POCO Pad X1** (`uke`, Qualcomm SM7675).
 [Main project](https://github.com/MCC45TR/uke-linux) ·
 [Kernel](https://github.com/MCC45TR/senemos-uke-kernel-mainline) ·
 [Fedora image builder](https://github.com/MCC45TR/uke-fedora-builder) ·
-[Development COPR](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux-unstable/)
+[Development COPR](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux-dev/) ·
+[Stable COPR](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux/)
 
 The `main` branch contains the Uke applications and hardware packages.
 The [Uke Control release feed](components/uke-control-qt/changelog/index.json)

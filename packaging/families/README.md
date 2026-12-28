@@ -3,6 +3,11 @@
 The [Mesa Rawhide workflow](mesa-rawhide/README.md) builds the combined
 `uke-mesa` runtime for Uke Dev from signed Fedora sources.
 
+Use [Dev](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux-dev/)
+for current development and [Stable](https://copr.fedorainfracloud.org/coprs/mcc45tr/uke-linux/)
+for promoted releases. Testing is reserved for the signed `uke-core-meta`
+transition. Earlier project names below identify historical inputs.
+
 11 November 2026: the [native ownership inventory and source guard](consolidation/NATIVE-MIGRATION.md)
 cover all current unstable producers, installed project sources and same-name
 rebuilds. Coverage is separate from functional parity and retirement acceptance.
@@ -417,16 +422,10 @@ also deletes its builds: never use it merely to hide a dashboard row. Preserve
 referenced historical builds and test the new dependency closure before a
 source-definition cutover. Stable promotion remains distinct from test builds.
 
-Source-family automation watches each family's inputs, requires a higher RPM
-revision, runs validation and suppresses duplicate active or published builds.
-Shared composer changes rebuild only families with an explicit revision bump;
-unchanged families retain their published RPMs. Changes to a family's own
-sources, policy or pinned inputs without a revision bump still fail admission.
-The COPR source definitions track the published branch with auto-rebuild enabled.
-The direct GitHub integration accepts tag creation events; validated CI requests
-changed families through the existing custom hook. This avoids two builds for
-one branch push. Remaining upstream-only frozen inputs require an explicit hash
-and revision refresh. Fedora-derived inputs use the signed Rawhide watcher.
+The Rawhide and stable trackers maintain source pins. The general validation
+workflow checks the recipes locally in CI. The nine historical family recipes
+remain available for source replay. They have no automatic COPR submissions.
+Package-specific workflows retain their own review and delivery steps.
 
 Primary contracts: [RPM spec format](https://rpm.org/docs/6.0.x/manual/spec.html),
 [DNF5 native transaction API](https://dnf5.readthedocs.io/en/latest/tutorial/transaction.html)

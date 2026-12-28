@@ -4,11 +4,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      before:
-        description: Previous commit for a reviewed failed build-request retry
-        required: true
-        type: string
 permissions:
   contents: read
 concurrency:
@@ -28,16 +23,4 @@ jobs:
         run: make validate
       - run: make -C packaging/families check
       - name: Record the native build boundary
-        run: echo 'Native compilation and package checks run in COPR; this workflow validates source only.' >> "$GITHUB_STEP_SUMMARY"
-      - name: Request changed source families after validation
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-        env:
-          UKE_CONTROL_BEFORE: ${{ github.event.before || inputs.before }}
-          UKE_CONTROL_COMMIT: ${{ github.sha }}
-          COPR_SUPPORT_BUILD_HOOK_BASE: ${{ secrets.COPR_SUPPORT_BUILD_HOOK_BASE }}
-        run: |
-          set -Eeuo pipefail
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          for family in $(jq -r '.families[].name' packaging/families/families.json); do
-            UKE_COPR_FAMILY="$family" bash components/uke-control/host/request-copr.sh
-          done
+        run: echo 'This workflow validates source inputs. Native compilation and package checks run in COPR.' >> "$GITHUB_STEP_SUMMARY"
